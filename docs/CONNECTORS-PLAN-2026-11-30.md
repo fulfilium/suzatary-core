@@ -364,7 +364,7 @@ plugin's one Suzatary dependency, `suzatary-address`'s `AttendeeName`, is handle
 
     [[plugins]]
     name = "ics"
-    from = "plugins:<commit>"          # or "data:plugins/ics" in the data repository
+    from = "plugins:<commit>#ics"      # or "data:plugins/ics" in the data repository
     component = "sha256:<hex>"         # one per component a bundle holds, by its world
     schema = "sha256:<hex>"
 
@@ -489,9 +489,10 @@ These are the choices stage 1a makes beyond the sketch above:
 Each stage is one or more pull requests, gated in full. Each core stage deletes the built-in
 code it replaces. Every mail stage keeps continuity in the same way:
 
-1. **Compare before the switch.** At the box's terminal, `plugin-check --live --compare
-   <the account's maildir>` must show the same message set, by canonical hash, over the
-   routine window.
+1. **Compare before the switch.** At the box's terminal, `suzatary plugin compare --account
+   <address> --instance <file>`, run on an instance that already holds the account's table and
+   `sync = "plugin"`, must exit 0, which means the same message set, by canonical hash, in each
+   declared folder over the routine window.
 2. **Switch in one deploy.** One deploy moves the code pin and the account's table together. A
    rollback is a deploy of the earlier rev, with the earlier table.
 3. **Duplicates are harmless.** The first pull after the switch starts from an empty cursor. The
@@ -674,14 +675,24 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
         `Account::table` spells the `[[plugins]]` table, and the setup's parse reads each
         option's table through the manifest parser, so a table written for any listed option
         reads back. `Template::of_setup` gives `Table::Plugin`, which writes that table and a
-        `[[mail.accounts]]` entry with `sync = "plugin"`; a text outside the options, an address
-        already on the roster and a plugin whose table the file already declares are refused by
-        name. The account reads back as a connection whose choice is the option whose table
-        equals the one held. `calendar_account` offers the calendar sign-in card only when the
-        table declares a calendar grant, and refuses by name when it does not.
-      - **Not yet:** a plugin has one table, so one account per bundle. The roster entry held no
-        `kept_folders`, since the Sent folder's name follows the tenant; piece c gives it
-        `[setup.kept]`. b3 is closed.
+        `[[mail.accounts]]` entry with `sync = "plugin"`; a text outside the options and an
+        address already on the roster are refused by name. The account reads back as a
+        connection whose choice is the option whose table equals the one held.
+        `calendar_account` offers the calendar sign-in card only when the table declares a
+        calendar grant, and refuses by name when it does not.
+      - **Done: several accounts of one bundle.** A table's `name` is the table's own: the
+        namespace of its credentials and grants (`PLUGIN_<NAME>_…`), the cursor of the account
+        it reads, its health key and its fetched link. Its `from` names the bundle it runs
+        (`Whence::bundle`): `release:<bundle>`, `plugins:<commit>#<bundle>`, or
+        `data:<path>/<bundle>`. The calendar's provider is the bundle's (`Provider::of_table`),
+        and an account's connection reads its table's bundle's setup. Settings writes the
+        first account of a bundle into a table of the bundle's name, and each further one into
+        `<bundle>2`, `<bundle>3`, … (`Declared::new_table`); the setup's grants, spelled in the
+        bundle's namespace, are written in the table's (`Account::table`). Two accounts on one
+        `authority` are two tables with the same choice. Disconnect removes the account and the
+        table it names.
+      - The roster entry held no `kept_folders`, since the Sent folder's name follows the
+        tenant; piece c gives it `[setup.kept]`. b3 is closed.
     - **b4, done: `suzatary mail move-grants`.** `suzatary_io_mail::move_grants`: `Moves::plan`
       reads each `<tokens>/<account>.json` of an account on `sync = "plugin"` and matches each
       slot it holds to the grant its table declares (`Tables::slot_grant`), as `Found::Move` or
@@ -690,10 +701,18 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
       Unmatched}` per slot. It prints names and counts, never a value. The token file stays until
       stage 6. A calendar slot whose grant is not declared for `send` gets a line naming the grant
       and the table, because a tapped calendar write asks for `send` (b1). **Deploy step:** before
-      the deploy moves an account to `sync = "plugin"`, the table's calendar grant must declare
-      `purpose = ["read", "send"]`; the deploy then runs `suzatary mail move-grants` once. A test
+      the deploy moves an account to `sync = "plugin"`, the account names a table of its own
+      (`microsoft`, `microsoft2`, … for three Microsoft accounts, whatever their `authority`),
+      each table's grants are in its own namespace (`PLUGIN_MICROSOFT2_IMAP`), and each
+      calendar grant declares `purpose = ["read", "send"]`; the deploy then runs `suzatary mail
+      move-grants` once, which moves each account's token file into its own table's grants. A
+      `from = "plugins:<commit>"` gains the bundle's name, `plugins:<commit>#<bundle>`. A test
       on a scratch directory holds that the three grants are under the new names with the same
       values, that the token file is unchanged, and that a second run writes nothing.
+    - **b5, done: `suzatary plugin compare`.** The compare that step 1 of every mail stage asks for
+      exists. It runs the account's table on the routine ask with no cursor and holds the answer
+      beside the account's maildir leaves, printing counts and folder names only. The switch of the
+      three Microsoft accounts (`msswitch`) no longer waits on it.
   - **c, done: the deletions.** A Microsoft account lives only as a plugin account.
     - Deleted: `Sync::MsImap` and its `MsImap` record, `Authority`, `Sender::Microsoft`,
       `app/google/src/microsoft.rs`, `app/io-mail/src/{dial,server,oauth}.rs`, the read half of

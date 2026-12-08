@@ -34,7 +34,7 @@ use suzatary_memory::secretary::memory::{Fact, Kind, Origin};
 use suzatary_record::record::{ChainEvent, mk_authored};
 use suzatary_store::store::Prodrome;
 use suzatary_store::store::Reads as _;
-use suzatary_testkit::world::{At, Fixed};
+use suzatary_testkit::world::Fixed;
 use suzatary_triage::mail::known::Known;
 use suzatary_triage::mail::local_state::Kept;
 use suzatary_triage::mail::state::Decision;
@@ -244,7 +244,7 @@ fn literals(store: &Objects<ChainEvent>) -> Vec<(Hash, String)> {
         .expect("reads")
         .into_iter()
         .map(|(name, _)| {
-            let text = std::fs::read_to_string(objects.join(format!("{}.py", name.as_str())))
+            let text = std::fs::read_to_string(objects.join(format!("{}.py", name.to_hex())))
                 .expect("an object");
             (name, text)
         })
@@ -264,10 +264,7 @@ fn rooted<E: suzatary_stores::stores::Store<Vocabulary: Clone>>(store: &Objects<
         prodrome_data::genesis::mk_genesis(label, &"0".repeat(32)).expect("a genesis"),
     );
     let name = prodrome_data::event::seal_hash(&genesis);
-    let print = BTreeMap::from([(
-        name.clone(),
-        prodrome_data::event::canonical_envelope(&genesis),
-    )]);
+    let print = BTreeMap::from([(name, prodrome_data::event::canonical_envelope(&genesis))]);
     prodrome_store::store::EventStore::<E, Untrusted>::at(
         store.inner().root(),
         Untrusted::none(),
@@ -477,12 +474,12 @@ fn calendar_schema() -> prodrome_declared::Declaration {
 fn devices(root: &Path) {
     let store = suzatary_io_chains::devices::Devices::open(root.join("devices"));
     let register = |actor: &str, platform: &str, token: &str, minute: u32| {
-        suzatary_signatures::devices::register_device(
+        suzatary_signatures::devices::register(
             &store,
-            &At(at(14, minute)),
-            &serde_json::from_value(serde_json::json!({"platform": platform, "token": token}))
-                .expect("a registration"),
             &Actor::new(actor).expect("an actor"),
+            serde_json::from_value(serde_json::json!(platform)).expect("a platform"),
+            &suzatary_signatures::devices::PushToken::new(token).expect("a token"),
+            at(14, minute),
             &suzatary_connect::cast::keys::secret(suzatary_connect::cast::keys::PHONE).public(),
         )
         .expect("registers");
@@ -611,15 +608,17 @@ fn topics(root: &Path) {
 fn asks(root: &Path) {
     let asks: Objects<suzatary_stores::asks::AskEvent> = Objects::open(root.join(ASKS));
     rooted(&asks, "asks");
-    asks.append(suzatary_store::receipt::refused(
-        Hash::new("ab".repeat(32)).expect("a name"),
-        at(17, 0),
-        suzatary_stores::asks::keeper(),
-        (
-            suzatary_stores::stores::Kind::Topics,
-            suzatary_store::receipt::Grounds::Final,
+    asks.append(suzatary_stores::asks::AskEvent::from(
+        suzatary_store::receipt::refused(
+            Hash::new("ab".repeat(32)).expect("a name"),
+            at(17, 0),
+            suzatary_stores::asks::keeper(),
+            (
+                suzatary_stores::stores::Kind::Topics,
+                suzatary_store::receipt::Grounds::Final,
+            ),
+            "rests on cd…, which this box does not hold".to_owned(),
         ),
-        "rests on cd…, which this box does not hold".to_owned(),
     ))
     .expect("appends");
 }
@@ -689,7 +688,7 @@ fn records_are_the_derived_heads(root: &Path) {
             assert!(
                 store
                     .join("objects")
-                    .join(format!("{}.py", tip.as_str()))
+                    .join(format!("{}.py", tip.to_hex()))
                     .exists(),
                 "{} names a present tip",
                 store.display()
@@ -854,7 +853,7 @@ fn decisions_and_topics_read(database: &suzatary_stores::stores::Database<'_>) {
     .expect("reads");
     assert_eq!(reading.memberships().len(), 1);
     let asks = database.asks.objects().expect("reads");
-    let refused = suzatary_store::receipt::refusals(
+    let refused = suzatary_stores::asks::refusals(
         asks.iter().map(|(name, object)| (name, object)),
         &suzatary_stores::stores::Kind::Topics,
     );
@@ -1055,7 +1054,7 @@ fn the_lines_store_records_the_derived_heads() {
         .expect("reads")
         .objects()
         .keys()
-        .cloned()
+        .copied()
         .collect();
     assert!(
         writer.husk(&names).expect("husked").objects > 0,
@@ -1137,7 +1136,7 @@ fn script() -> &'static Script {
             match object {
                 prodrome_data::event::Envelope::Change(change) => events.push(change.event),
                 prodrome_data::event::Envelope::Genesis(_) => {
-                    let file = format!("{}.py", name.as_str());
+                    let file = format!("{}.py", name.to_hex());
                     let bytes = std::fs::read(dir.path().join(LINES).join("objects").join(&file))
                         .expect("the genesis");
                     genesis = Some((file, bytes));
@@ -1392,15 +1391,15 @@ fn added(objects: &Path, event: &LineEvent) -> Hash {
     let name = Objects::<LineEvent>::open(&theirs)
         .append(event.clone())
         .expect("written elsewhere");
-    let file = format!("{}.py", name.as_str());
+    let file = format!("{}.py", name.to_hex());
     std::fs::copy(theirs.join("objects").join(&file), objects.join(&file)).expect("copied in");
     name
 }
 
 /// The newest of `written` removed from `objects`, as `git clean` removes it: its name.
 fn removed_newest(objects: &Path, written: &[Hash]) -> Hash {
-    let newest = written.last().expect("a line").clone();
-    std::fs::remove_file(objects.join(format!("{}.py", newest.as_str()))).expect("removed");
+    let newest = *written.last().expect("a line");
+    std::fs::remove_file(objects.join(format!("{}.py", newest.to_hex()))).expect("removed");
     newest
 }
 
@@ -1466,7 +1465,7 @@ fn settled(
             proptest::prop_assert!(
                 found
                     .iter()
-                    .all(|finding| finding.contains(removed.as_str())),
+                    .all(|finding| finding.contains(&removed.to_hex())),
                 "{found:?}"
             );
             proptest::prop_assert_eq!(found.is_empty(), lost.len() == 1, "{:?}", found);
@@ -1535,7 +1534,7 @@ fn a_door_in_the_data_tree_is_read_before_the_box_s_next_line() {
     );
     let pulled: BTreeSet<Hash> = read_by(&lines_at(tree.path()).0)
         .difference(&before)
-        .cloned()
+        .copied()
         .collect();
     assert!(!pulled.is_empty(), "the pull brought a line");
     push(2);
@@ -1604,8 +1603,8 @@ fn another_door_reads_as_the_recorded_heads_until_they_are_recorded_again() {
 
     // A record naming a head whose file is gone is not served.
     std::fs::write(dir.path().join(LINES).join(".heads"), now.print()).expect("recorded");
-    let tip = now.tips().iter().next().expect("a tip").clone();
-    std::fs::remove_file(objects.join(format!("{}.py", tip.as_str()))).expect("removed");
+    let tip = *now.tips().iter().next().expect("a tip");
+    std::fs::remove_file(objects.join(format!("{}.py", tip.to_hex()))).expect("removed");
     assert_ne!(heads(), now, "the record names an absent head");
     assert_eq!(heads(), derived(dir.path()));
 }
@@ -1634,7 +1633,7 @@ fn a_post_whose_print_does_not_hash_to_its_name_is_refused() {
         .objects()
         .iter()
         .find(|(name, _)| !held.objects().contains_key(*name))
-        .map(|(name, object)| (name.clone(), object.clone()))
+        .map(|(name, object)| (*name, object.clone()))
         .expect("a line this store does not hold");
     let prodrome_data::event::Envelope::Change(change) = &whole else {
         panic!("a line is a change");
@@ -1647,7 +1646,7 @@ fn a_post_whose_print_does_not_hash_to_its_name_is_refused() {
     );
     for (print, reads_as) in [(husk, "its husk"), (other, "another whole")] {
         assert!(
-            store.accept(&[(name.clone(), print)]).is_err(),
+            store.accept(&[(name, print)]).is_err(),
             "a print that reads as {reads_as} is refused"
         );
         assert!(
@@ -1661,10 +1660,7 @@ fn a_post_whose_print_does_not_hash_to_its_name_is_refused() {
         );
     }
     store
-        .accept(&[(
-            name.clone(),
-            prodrome_data::event::canonical_envelope(&whole),
-        )])
+        .accept(&[(name, prodrome_data::event::canonical_envelope(&whole))])
         .expect("the whole is taken");
     assert!(
         store

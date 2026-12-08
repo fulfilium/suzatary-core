@@ -29,7 +29,6 @@ wasm=$!
   cargo build --workspace --tests
   cargo test -p suzatary-api --lib --no-run
   cargo test -p suzatary-pages --test boundary --no-run
-  cargo test -p viewtree --features host --test contract --no-run
   cargo build -p suzatary-todo --example vector_json') || status=$?
 wait "$wasm" || status=$?
 exit "$status"

@@ -1,11 +1,13 @@
 # One owner per fact: the device's replica, and the box's readings (2026-11-02)
 
-Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at 5974ea0, one node held once: the
-lines' index holds each node once, the own lines' settle scans and reads less, and the tail after the take fell
-from a median 299 ms to 204 ms. The take is 431 ms and the node decode is still its larger part. The stream
-answers a median 1.6 s from asked and the first draw is 2.5 s in this container, so neither target is met in all
-three runs. The next causes are the node decode, which needs a `Hash` from bytes in the Prodrome, and the serial
-device reads of the restore, §5 item 3). Stages 6 to 9
+Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at 843cc94, the lines' take: a node's
+text form is spelled when asked for and `Outlines::hold` copies a key only on a miss, which cuts the take's mean
+by 122 ± 46 ms (579 to 457) over 18 loads of each build. The stream answers a median 1.3 s from asked, not under
+1 s, and the first draw is a median 2.4 s, under 2.5 s in 10 of 18 loads. The core module, measured at 34ddff0,
+cannot reach 1 s on the present design and its cut is not made. The next causes are the names' `Hash` from hex
+(a change to the Prodrome), the replacement's `Outlines::hold` (110 ms; a cut of its children sets and of `naming`
+took 38 ± 38 ms of the take, under the spread, and is not kept) and the stream's two device reads, §5
+item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -479,6 +481,215 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    restore's end to the stream's first scope about 100, and from there to the content's first read about
    200: the stream's own work after the lines' load, outside this step. The stream still waits for them
    after the restore, which is why its answer did not move with the tail.
+
+   *Measured at 1c57408, the stream's wait* (master at 50e594e against this branch; the same scene, three pairs of
+   three warm loads at `SUZATARY_E2E_BROWSER_CPU=0.67`, the two builds alternating, a 4-core cloud container
+   slower than the one above, so compare the pairs and not the earlier medians; `performance.mark` calls in
+   separate builds, removed again). Medians in milliseconds with the range of the nine loads. **What the stream
+   needs.** Its first scope is chosen from the lines' outlines and the topics' reading, so it needs the lines
+   whole, the own lines put back among them (a stream that answered before `take_own` would lack a line the
+   device wrote and the box has not served), and the two topic stores. It reads nothing of the inbox or the asks,
+   which it waited for, and the inbox is the last store to restore, about 90 after the lines. **The change** is
+   one commit: the stream waits for the restore of the lines, the topics and the topic aliases (a readiness
+   scope, `Stream`, beside `Inbox` and `All`). **Whole scene, before then after:** the stream answered from
+   asked 2103 (1606 to 3005) before and 1603 (1423 to 1906) after, per run of three 2402, 2103 and 1999 before and
+   1603, 1527 and 1698 after; the first draw 3667 (2683 to 4356) and 2870 (2566 to 3004), per run 3996, 3667 and
+   3106 before and 2895, 2805 and 2870 after. Both are lower in every pair. The scene's spread is wide (the
+   before runs differ by 400 ms), so the size of the gain is not resolved, its sign is. **Changes tried and not
+   kept.** (1) The aside read begun with the log's read: it broke the law over two tabs' acts in
+   `web/test/chains.test.ts` (seed 14), since the log's read can move a part aside. (2) The lines' own row read
+   begun before the log's read and taken after the restore is reported, so that its device read hides in the
+   take. Held under the device's lock it kept the lock across the restore; read under a short hold and taken with
+   no lock, with the usual settle after it, it measured the answer at 1823 (1240 to 3409) against 1803 (1513 to
+   2019) and the first draw at 2896 (2520 to 5206) against 2978 (2765 to 3281): no gain. **Neither target is
+   met:** the stream answers in 1.6 s, not under 1 s, and the first draw is 2.9 s here, over 2.5 s in every run.
+   **Where the answer's time goes** (marks, median of three loads, from the stream's first mark in the worker):
+   the lines' log taken 427, the restore of the topics and the inbox 600, the topics' reading 14, `chosen` 94,
+   the first read of the content from the device about 200, the stream's read 90, the read of the blocks the
+   stream drew 110 (5 in one load), and the answer is posted at once after it. The page's question also waits
+   about 310 before that first mark, while the worker loads the core. **The next causes, with their figures.**
+   (1) The core's load before the stream is answerable, about 310 (`app/wasm`, the worker's start). (2) Two
+   device reads in the stream's own path that wait on names known only after the step before: the content, 200,
+   and the blocks, 110; the blocks' keys are known once `stream` has read, so only a copy of the last stream's
+   keys, begun with the content's read, can overlap them. (3) The lines' take, 430, and the stream's two wasm
+   reads, `chosen` 94 and `stream` 90, which are CPU on a capped device.
+
+   *Measured at dd8cfdf, the stream's reads* (master at `dd8cfdf`; the same scene at
+   `SUZATARY_E2E_BROWSER_CPU=0.67`, builds alternating, a 4-core cloud container, so compare the pairs and not the
+   earlier medians; `performance.mark` calls in separate builds, removed again). Medians in milliseconds with the
+   range of the loads. **Where the time goes** (marks, from the stream's first mark in the worker, one load; the
+   others agree within 100): the restore ends at 695, `chosen` 96 later, the content's read about 300 under the
+   cap, `stream` 100, and the blocks' read 90 (90 blocks; no join, since every drawn block is held). The question
+   arrives about 310 before the first mark, and the core's load is that wait: the worker's script starts at 110
+   from the worker's creation, the glue is in at 210, and the module of 7 MB is compiled and instantiated at 700.
+   The stream needs the whole module, since one module holds the lines, the topics and the blocks. **Tried and not
+   kept.** (1) The blocks' read begun with the content's read. The keys are the `memo` names of the words, known
+   only after `stream` has read, and the device keeps no copy of the last stream's keys (a copy is a stored
+   format). The nearest read that needs no keys is the 90 rows last used, by the `used` index: it took 1100 and
+   ended after the blocks were needed, and the answer was 1903 (1323 to 2417) against 1707 (1213 to 2592), two
+   pairs of three loads, the first draw 2997 (2360 to 3695) against 2703 (2189 to 3774). (2) The module compiled
+   in parallel with the glue (`WebAssembly.compileStreaming`, the glue given the module): the compile still ends
+   about 500 after the script starts, and over three pairs of three loads the answer was 1690 (1417 to 2892)
+   against 1503 (1301 to 2409), the first draw 2879 (2170 to 4194) against 2563 (2275 to 3894). Neither gains; the
+   spread of one set, about 1 s, is wider than any gain that a 90 or 100 ms step could show. **Neither target is
+   met.** **The next causes, with their figures.** (1) The core's compile, about 500 from the script's start, of which
+   the question waits 310: a smaller module for the stream's first answer, which `measuremodulesize`
+   says to measure before it is cut. (2) The lines' restore after its take: the take ends at 502 and the restore
+   at 695, 190 of the aside's read and the own lines' row, each about 90 under the cap and the second begun when
+   the first has ended; both need only the log's read, and the aside's read begun with the log's read broke
+   `chains.test.ts` (seed 14), so a read of the row alone begun with the aside's is the step to try.
+
+   *Measured at 34ddff0, the core module* (master after core #156; no code kept. The module is
+   `suzatary-wasm` built with the `wasm-release` profile with symbols kept, then `wasm-bindgen` 0.2.127 and the
+   flake's `wasm-opt -Os`: 6,987,523 bytes, against 6,975,830 for `.#suzatary-wasm`. Sizes by `twiggy` on a
+   named copy. A smaller module is the same build with the exports of other classes removed before `wasm-opt`,
+   which drops what they alone reach. Loads: Chrome for Testing 158, one new browser per load, the module and
+   the glue served by Brotli from loopback, `WebAssembly.compileStreaming` in a worker, then the glue's `init`
+   with the compiled module, a cgroup of 0.67 cores as `SUZATARY_E2E_BROWSER_CPU=0.67` sets it, a 4-core cloud
+   container whose background build was paused, the builds alternating in each round.) **What the module is.**
+   Of the 6.99 MB, `twiggy` puts 6.25 MB in function bodies and 0.75 MB in data. The largest crates by bodies
+   are `core` 1.38 MB and `alloc` 0.74 MB (the generics that the other crates instantiate), the `wasm-bindgen`
+   shims 1.04 MB, then `suzatary_lines` 0.28, `prodrome_term` 0.26, `suzatary_wasm` 0.24, `prodrome_data` 0.21,
+   `prodrome_dag` 0.19, `regex_automata` 0.17, `suzatary_store` 0.17, `suzatary_inbox` 0.14 and `prodrome_fpl`
+   0.13. **What the stream's first answer needs.** The worker builds every class at its start (`storeset.ts`,
+   `questions.ts`), but the first answer reads `Lines` (the restore, `chosen`, `stream`), `Memberships`,
+   `TopicAliases`, `TopicReading`, `Blocks`, `Fetches` and `Asks`. The table gives the module that holds only
+   what the exports of those classes reach, and a floor that keeps only the calls the restore and the stream
+   make (14 `Lines` methods, 7 each of `Memberships` and `TopicAliases`, 2 of `TopicReading`); the floor
+   cannot serve the page, so it is a lower bound.
+
+   | Module | Exports | Bytes | Brotli | Compile and instantiate, 0.67 cores, ms |
+   |---|---|---|---|---|
+   | the present module | 378 | 6,987,523 | 1,681,525 | 200 ± 8 (median 198, 119 to 287; 60 loads) |
+   | the seven classes whole | 193 | 4,903,704 | 1,238,342 | 140 ± 10 (median 118, 100 to 193; 60) |
+   | the same without 8 `Lines` methods of other readings (`window`, `search`, `talks`, `listing`, `list`, `conversation`, `seal`, `whole_of`) | 180 | 4,352,475 | 1,114,839 | 140 ± 16 (median 127, 94 to 185; 20) |
+   | the floor | 48 | 3,564,351 | 956,705 | 106 ± 8 (median 99, 31 to 188; 60) |
+   | the other classes and functions, left over | 188 | 4,949,045 | 1,262,375 | 147 ± 15 (median 148, 107 to 187; 20) |
+
+   The figures are means with the 95% half-width of the mean; the instantiate step is 1 to 2 of each. The loads
+   of a small build fall in two groups (the seven classes: 34 at 100 to 139, 26 at 160 to 199; the floor: 52
+   under 120, 8 over 160), probably because the cap's period is 100 ms and a compile of about 70 ms of CPU
+   either fits in one or waits for the next; this was not checked. The present module's loads are mostly one
+   group, 180 to 219. The spread of one build (sd 30 to 38) is under the differences, which the 60 loads
+   resolve: **the seven classes save 60 ± 13 ms and the floor 94 ± 11 ms** of the 200. With the four cores
+   open the same loads are 73 ± 6, 51 ± 4 and 39 ± 3 (10 loads each), so the cap makes the compile 2.7 times
+   as long. **The largest parts the seven classes do not reach** (the crates' bodies in the present module
+   against those in the floor): `core` and `alloc` 1.24 MB between them (generics; the floor still holds
+   0.88), the shims 0.76, `suzatary_wasm` 0.18, `prodrome_term` 0.15, `prodrome_dag` 0.13, `prodrome_fpl` 0.13
+   (the evaluator; 1 KB in the floor), `suzatary_store` 0.10, `prodrome_data` 0.09, `suzatary_topics` 0.08,
+   `prodrome_store` 0.06 and `suzatary_signatures` 0.05, the last two none in the floor. By export, what leaves
+   the present module with a class: `Todos` 0.49 MB, the free functions 0.24, `Session`, `Readings`, `Telling`
+   and the other readers 0.20, `Proposals` 0.19, `Chains` and `Chain` 0.18, `Asks` 0.14. What the first answer
+   does reach and does not need as such: the regex crates, 0.40 MB, which stay in the floor, and the 8 `Lines`
+   methods, 0.55 MB. **Most of the size is shared:** the floor is 51% of the module, and the seven classes
+   are 70%.
+   **What the figures leave out.** In the scene the module arrives at about 700 from the script, 490 after the
+   glue; this harness, which has no service worker, no box and no page in the cap, takes 200 for the compile
+   and the instantiate, and the gap is not explained here. If the scene's whole 490 grew with the module like
+   this harness's 200, the seven classes would save 147 and the floor 230; the question's wait of 310 is the
+   most any cut can take.
+   **(a) A module that holds only what the stream's first answer needs saves 60 ± 13 ms (the seven classes) to
+   94 ± 11 (the floor, which no page can use) in the harness; 147 to 230 is the most the scene could take, if
+   it all scaled, and 310 the most any cut could.** **(b) With the lines' restore, about 190, the answer cannot
+   reach 1 s.** The answer is 1.5 to 1.7 s from asked (1.6 at `1c57408` and at `5974ea0`). 60 + 190 leaves
+   1.35 s, 94 + 190 leaves 1.32 s, 230 + 190 leaves 1.18 s, and a module that costs nothing, 310 + 190,
+   leaves 1.1 s from 1.6 s (1.0 s from the best 1.5, which is not under). After the measured saving 350 ms
+   more is needed, and what is left is outside the module: the take 430, the content's read 200, `chosen` 94,
+   `stream` 90 and the blocks' read 110, device reads and CPU on a capped device. **The cut that this implies,
+   not made:** a second wasm module (a new crate beside `app/wasm`, a second `wasmModule` in `flake.nix`, a
+   unit in `context.toml`, `build-web.sh`) that holds `Lines`, `Memberships`, `TopicAliases`, `TopicReading`,
+   `Blocks`, `Fetches` and `Asks`. A class cannot be split between modules, since its state is in one module's
+   memory, so the 8 methods cannot leave `Lines` and only the 60 ms is available. `Fetches` serves the inbox
+   too and would be in both. Ten files of `app/wasm/src` name the seven classes (`asks`, `bars`, `fetches`,
+   `lib`, `line_rows`, `memo`, `object_rows`, `seal`, `secretary`, `topics`; `secretary.rs`, 800 lines, also
+   holds `Proposals` and is split); 20 files of `web/src` name them by a word search, six name `loadCore`, which
+   would load two modules, and 36 files of `web/test` and `web/e2e` load the glue: about 70 files. The two
+   modules ship 2.50 MB in all, 0.82 MB (49%) more than the 1.68 MB, since the shared code is in both; the
+   second module's compile, 147 ± 15 ms at the cap, is CPU in the same cap as the restore, so the compile work
+   grows from 200 to about 290. **Neither target is met, and the cut is not worth its cost:** about 70 files
+   and 0.82 MB shipped for 60 ms of an answer that stays near 1.3 s. The next causes are the take and the
+   stream's two reads of the device, above; none of them is in the module.
+
+   *Measured at 843cc94, the lines' take* (master at `843cc94` against this branch; the same scene at
+   `SUZATARY_E2E_BROWSER_CPU=0.67`, six runs of three warm loads for each build, the two builds alternating
+   with the order of each pair swapped from the fourth run on, the wasm as `build-web.sh` ships it, a 4-core
+   cloud container with nothing else running; `performance.mark` calls and a clock in separate builds, removed
+   again). Milliseconds, from the mark `lines restore read`. **Where the take goes** (master with the marks,
+   three loads, then six with sums of a clock over the steps): the snapshot's postcard read 15, 81, 7; the
+   decode of the nodes (`of_given`) 393, 510, 308; the replacement (`HeldReplica::load`) 191, 120, 181. In the
+   decode, medians over six loads: the names and the parents' names (`Hash` from hex, through `Interned`) 68
+   (25 to 199), the keys' names 56 (13 to 169), `Parsed::named` 91 (20 to 156), the header's text 7 and the
+   node's text form 6. In the replacement: `Outlines::hold` 105 (86 to 238), of which `restand` 23, the rekey
+   65 (11 to 72), the copy of the nodes `came` 1, the swap of the rows 0. A sum is wall time under the cap,
+   and the cap's pauses of 33 ms land in whatever step is running: in four of six loads one step holds an extra
+   80 to 150 ms and it is not always the same step, so the order of the steps is a reading and no one figure is
+   exact. No one step holds more than a third of the take, and the largest, the names, is the
+   `Hash::new` of 13,000 hex texts, which needs the Prodrome's `Hash` from 32 bytes (`Hash::of_digest` is
+   `doc(hidden)`; the core does not call it).
+   **The change** is two commits. (1) `Parsed` kept each node twice, as parts and as the text the box serves
+   (name and parents as hex, keys as text, the header); a snapshot read made both for every node, and nothing
+   on the warm path reads the text. `Parsed` keeps the parts and the print's length and spells the text the
+   first time `given()` is called; the snapshot prints from the parts, so it spells none. The stored form is
+   the same bytes, so no snapshot is read again and none is made again; the test in `snapshot.rs` pins that the
+   spelled text is the text the node was parsed from. (2) `Outlines::hold` made an owned conversation id and
+   parent name for every line to look them up with, and dropped them when the lookup hit; it looks first now.
+   A native release run over 13,000 generated lines (nine runs, the minimum) makes 170,233 allocations in
+   `from_snapshot`, where it made 248,234, and 84,901 in `HeldReplica::load`, where it made 110,638; `from_snapshot`
+   took 43 to 63 ms (median of nine 53) and takes 41 to 50 in two runs of three, a gain the native clock does not
+   resolve either. **Whole scene, 18 loads of each
+   build, before then after:** the take median 601 (318 to 982, mean 579, sd 165) and 466 (304 to 704, mean
+   457, sd 106), a fall of 122 ± 46 ms of the mean (one standard error of the difference), lower in six of six
+   runs (the medians of a run: 600, 603, 637, 615, 523, 425 and 534, 420, 501, 413, 488, 344); the stream
+   answered, from asked, 1570 (1013 to 2494) and 1317 (1011 to 1725), lower in five of six runs; the first draw
+   2956 (1915 to 4550) and 2406 (1986 to 3102), lower in five of six runs, and under 2.5 s in 5 of 18 loads
+   before and 10 of 18 after. The take's fall is what the change makes; the answer's and the draw's fall are
+   larger than the take's (the answer 198 ± 97, the draw 469 ± 177) and are not credited to it, since a 120 ms
+   cut of one step does not make a 470 ms cut of the draw, and the spread of one run, 0.5 to 1 s, is wider
+   than the take. **Neither target is met:** the stream answers in 1.3 s, not under 1 s, and the first draw
+   median is 2.4 s, under 2.5 s but over it in 8 of 18 loads. **The next causes, with their figures.** (1) The
+   names: the `Hash` of each node and parent, about 70 of the 466, needs a public `Hash` from 32 bytes in the
+   Prodrome, a change outside this repository. (2) The replacement, 120 to 191 before the change: the rekey (median 65; the clone and union of
+   the landed row's keys, and `rekey`) is not split further here, and `hold` makes a `BTreeSet` of children for each
+   parent, a 640-byte node for one child in a chain of lines (about 8 MB for 13,000, by the node's size), which a one-child case in place of the set would drop. (3) `Parsed::named`'s checks of the conversation id and the instant, 91.
+
+   *Measured at b340689, the replacement* (master at `b340689` against this branch's cut; the same scene at
+   `SUZATARY_E2E_BROWSER_CPU=0.67`, six runs of three warm loads of each build, the builds alternating with the
+   order of each pair swapped from the fourth run on, the wasm as `build-web.sh` ships it, a 4-core cloud
+   container with nothing else running; the marks are `performance.mark` calls in a separate build of master,
+   removed again). **Where the replacement goes** (six loads, milliseconds, median and range): `Outlines::hold`
+   110 (99 to 198); the keys made for the rekey 1 (1 to 51); `rekey` 4 (3 to 9); `naming`, which the take's
+   `touched.extend` runs after the rekey, 34 (9 to 61; three loads at 57 to 61 and three at 9 to 15); the
+   copy of the nodes `came` 1; the swap of the rows and the husks 1. The decode before it, `from_snapshot`, is
+   325 (225 to 490). The paragraph above counted the rekey at 65; the rekey is 4, and the rest of that
+   figure is `naming`. **The cut** was two commits, not kept: (1) `naming` copied the conversation id of
+   every line that names a key (13,000 copies) and a set dropped all but one for each conversation (300); it
+   collected the ids by reference and copied each once. (2) `Outlines::hold` made a `BTreeSet<Hash>` for each
+   parent, a 640-byte node for the one child most parents have, and copied the child's name into it; a
+   `Children` index held one child as the shared `Parsed` and many as a set of shared `Parsed` found by name
+   (an `Rc` copy, no name copied), and the three readers of it read lines from it, not names looked up in
+   `held`. A native release run over 13,000 generated lines in 300 conversations with 6,000 keys (nine runs
+   of `HeldReplica::load` with a counting allocator, not committed): 112,664 allocations and 21.7 MB before,
+   61,596 and 10.2 MB after; 56 to 98 ms (median 82) before and 49 to 70 (median 52) after, and with the
+   step clocks in, 60 to 83 (median 65) before, so the native gain is 13 to 30 ms. The laws over `hold`
+   (`frontier` and `line_replica` at 20,000 cases, `sequence` at 20,000) passed on it. **Whole scene, 18 loads
+   of each build, before then after:** the take mean 582 (median 534, 410 to 813, sd 121) and 545 (median 519,
+   411 to 794, sd 104), a fall of 38 ± 38 ms (one standard error of the difference), lower in four of six
+   runs by the median; the stream answered, from asked, 1688 (1497 to 2013) and 1784 (1311 to 3196), higher
+   after by 96 ± 100; the first draw 2874 (2501 to 3206) and 2980 (2495 to 4554), higher after by 106 ± 119.
+   **The gain is under the spread and the cut is not kept:** one standard error of the take's fall is the
+   fall, and the answer and the draw did not move. The scene's first draw here is 2.9 s, not the 2.4 s of the
+   paragraph above, on a container that was not the same one; the two builds ran in this one, so the
+   difference between them stands and the level does not compare. **The next causes, with their figures.**
+   (1) `Outlines::hold`, 110, is the largest step left in the replacement, and the 61,596 allocations that
+   remain, 4.7 for a line, are copies of a name into the collections that key by it (`held`, a conversation's
+   lines and heads, the parent's entry of `children`): a `Hash` owns its 64-byte text, so each copy is an
+   allocation. They go only where a name is shared and not copied, which is a change to the Prodrome's `Hash`
+   (the same change as the names' `Hash` from 32 bytes), or an index of `Outlines` by position in place of
+   by name, which is a rewrite of its readers and is not made here. (2) `naming`, 34 median with a spread of
+   9 to 61, is a scan of every line for a key: a lookup per line, which a key's index to its lines would end.
+   (3) The decode before the replacement, 325, is the larger and is the names' `Hash` and `Parsed::named`
+   of the paragraph above.
+
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,
    P2 and W1 go; writes seal through the core (with or after LOCALWRITES stage

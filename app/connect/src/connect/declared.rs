@@ -94,15 +94,16 @@ impl Declared {
             .collect()
     }
 
-    /// The account a plugin reads, as the template its bundle's setup declares: the option the
-    /// table was written for is the one whose table equals the one held.
+    /// The account a plugin reads, as the template its table's bundle's setup declares: the
+    /// option the table was written for is the one whose table equals the one held.
     fn plugin_connection(&self, account: &MailAccount) -> Option<(Template, Params)> {
         let Sync::Plugin(by) = &account.sync else {
             return None;
         };
-        let plugin = PluginName::parse(&by.plugin).ok()?;
-        let held = self.manifest(&plugin)?;
-        let template = super::template(&self.release, &TemplateId::Bundle(plugin)).ok()?;
+        let table = PluginName::parse(&by.plugin).ok()?;
+        let held = self.manifest(&table)?;
+        let bundle = TemplateId::Bundle(held.pin().from.bundle().clone());
+        let template = super::template(&self.release, &bundle).ok()?;
         let Table::Plugin(fragment, setup) = &template.table else {
             return None;
         };
@@ -110,7 +111,7 @@ impl Declared {
         // field does not hide the account.
         let choice = setup.choice.options.iter().find(|option| {
             fragment
-                .account_manifest(&self.release, setup, option)
+                .account_manifest(&self.release, setup, (&table, option))
                 .is_ok_and(|written| {
                     written.allowed().grants().all(|grant| {
                         held.allowed()
@@ -140,6 +141,29 @@ impl Declared {
         self.plugins
             .iter()
             .find(|manifest| manifest.name() == plugin)
+    }
+
+    /// The name of the table that reads the account `email`, if a plugin reads it.
+    #[must_use]
+    pub fn table_of(&self, email: &str) -> Option<&str> {
+        self.accounts
+            .iter()
+            .filter(|account| account.email.as_str() == email)
+            .find_map(|account| match &account.sync {
+                Sync::Plugin(by) => Some(by.plugin.as_str()),
+                Sync::Gmail | Sync::Google | Sync::Proton(_) => None,
+            })
+    }
+
+    /// The name of a new table of `bundle`: the bundle's own, else the bundle's followed by the
+    /// least number from 2 that no table holds. `None` only when no such name fits a plugin name.
+    #[must_use]
+    pub fn new_table(&self, bundle: &PluginName) -> Option<PluginName> {
+        let numbered = (2..=self.plugins.len() + 1)
+            .filter_map(|n| PluginName::parse(&format!("{bundle}{n}")).ok());
+        std::iter::once(bundle.clone())
+            .chain(numbered)
+            .find(|name| self.manifest(name).is_none())
     }
 
     /// A connection that [moves](Connection::moves) the one under its key changes only that
@@ -182,16 +206,22 @@ impl Declared {
                 }
             }
             (Table::Plugin(fragment, setup), Params::Plugin { email, choice }) => {
-                if self.manifest(&fragment.plugin).is_some() {
-                    return Err(Refused::Unwritten {
+                let table = self
+                    .new_table(&fragment.plugin)
+                    .ok_or_else(|| Refused::Unwritten {
                         template: connection.id().as_str().to_owned(),
-                        why: "the instance file already declares a table of that plugin",
-                    });
-                }
-                next.plugins
-                    .push(fragment.account_manifest(&self.release, setup, choice)?);
-                next.accounts
-                    .push(fragment.account_entry(email, (setup, choice)));
+                        why: "no name is left for another table of that plugin",
+                    })?;
+                next.plugins.push(fragment.account_manifest(
+                    &self.release,
+                    setup,
+                    (&table, choice),
+                )?);
+                next.accounts.push(super::Fragment::account_entry(
+                    &table,
+                    email,
+                    setup.kept.get(choice).map_or(&[], Vec::as_slice),
+                ));
                 Roster::new(next.accounts.clone())
                     .map_err(|refused| Refused::Roster(refused.to_string()))?;
             }
@@ -228,10 +258,12 @@ impl Declared {
             Table::Account(_) => next
                 .accounts
                 .retain(|account| account.email.as_str() != key.name),
-            Table::Plugin(fragment, _) => {
+            Table::Plugin(..) => {
+                let read_by = self.table_of(&key.name);
                 next.accounts
                     .retain(|account| account.email.as_str() != key.name);
-                next.plugins.retain(|held| *held.name() != fragment.plugin);
+                next.plugins
+                    .retain(|held| Some(held.name().as_str()) != read_by);
             }
             Table::Folder => next.drive.retain(|folder| folder.to_string() != key.name),
             Table::Channel(channel) => next.channels.retain(|held| held != channel),

@@ -156,7 +156,9 @@ fn failed_fire(failed: &FireError) -> Performed {
         | FireError::Throttled(_)
         | FireError::Refused { status: ..500, .. } => Performed::Tried(Tried::NotSent { reason }),
         FireError::Unreachable(_) | FireError::Refused { .. } | FireError::Malformed(_) => {
-            Performed::Done(Done::MayHaveGone { reason })
+            Performed::Tried(Tried::NotSent {
+                reason: format!("a session may have started: {reason}"),
+            })
         }
     }
 }
@@ -193,9 +195,9 @@ impl Coder {
                 what: format!("started a coding session; its branch carries the link {link}"),
             }),
             // The session is running either way, so the outcome still names it.
-            Err(refused) => Performed::Done(Done::MayHaveGone {
-                reason: format!(
-                    "the session whose branch carries the link {link} started, but its line \
+            Err(refused) => Performed::Done(Done::Acted {
+                what: format!(
+                    "started a coding session; its branch carries the link {link}, but its line \
                      was not written: {}",
                     refused.message()
                 ),

@@ -129,8 +129,8 @@ app.scene("a viewer reads the Inbox and is offered nothing to press", async () =
     0,
     "a login that cannot tap is not offered a button that taps",
   );
-  // The route refuses it, whatever the page drew.
-  const refused = await post(PROPOSED_BASE, "/api/secretary/conversations/triage/proposals/0/tap", { value: "a value" });
+  // The door refuses its objects, whatever the page drew.
+  const refused = await post(PROPOSED_BASE, "/api/stores/inbox/objects", { objects: [], since: "", keys: {} });
   assert.equal(refused.status, 403);
 });
 
@@ -281,33 +281,6 @@ app.scene("a send that sent nothing offers Try again, and trying again sends it 
   await app.page.waitFor(`document.querySelector('${row}') === null`, { timeout: 15000 });
   assert.equal(sentWith("The failing reply"), 1, "the second tap sent it, once");
   assert.equal(await decisionOf(id), "completed", "sending it closed its decision");
-});
-
-app.scene("a send that may have gone stays until he checks Sent, and never sends again", async () => {
-  const id = await propose(WRITE_BASE, "propose the uncertain reply", 0);
-  writeFileSync(`${SENT}.failures`, "unknown\n");
-  await openInbox(WRITE_BASE);
-  const row = `.inboxpage .proposal[data-conversation="${id}"]`;
-  await answer(row, "send");
-  await app.page.waitFor(`document.querySelector('${row}.proposal-unknown .act-acknowledge') !== null`, {
-    timeout: 15000,
-  });
-
-  assert.equal(
-    await app.page.evaluate<number>(`document.querySelectorAll('${row} .act-send, ${row} .act-dismiss').length`),
-    0,
-    "a send that may have gone is never offered again",
-  );
-  assert.match(
-    await app.page.evaluate<string>(`document.querySelector('${row} .proposaloutcome').textContent`),
-    /It may have been sent\. Check Sent; it is never sent again\./,
-  );
-  assert.equal(await decisionOf(id), "open", "it waits on his check");
-
-  await app.page.click(`${row} .act-acknowledge`);
-  await app.page.waitFor(`document.querySelector('${row}') === null`, { timeout: 15000 });
-  assert.equal(await decisionOf(id), "completed", "checked, it leaves the Inbox");
-  assert.equal(sentWith("The uncertain reply"), 0);
 });
 
 /** Where the phone-width pictures of a folded and an opened diff go, when a run asks for them. */

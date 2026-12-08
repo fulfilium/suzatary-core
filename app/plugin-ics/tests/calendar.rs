@@ -27,7 +27,7 @@ fn hosted(events: &[Vec<u8>]) -> Result<Calendar, String> {
     let ics = PluginName::parse("ics").map_err(|refused| refused.to_string())?;
     let schema = Declaration::admit(suzatary_google::calendar::SCHEMA)
         .map_err(|refused| refused.to_string())?;
-    if schema.name().as_str() != SCHEMA || !Occurrence::reads(&schema) {
+    if schema.name().to_hex() != SCHEMA || !Occurrence::reads(&schema) {
         return Err("the schema is not the calendar's under its name".to_owned());
     }
     let mut admitted = Vec::new();

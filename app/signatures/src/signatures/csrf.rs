@@ -16,6 +16,10 @@ pub struct ActHeaders<'a> {
     pub site: Option<&'a str>,
 }
 
+/// The content types a write carries: a JSON act, or the bytes of a file. A page cannot send either
+/// across sites without a preflight this server never answers.
+const WRITTEN_AS: [&str; 2] = ["application/json", "application/octet-stream"];
+
 /// Whether code this app served made this request.
 pub fn check_csrf(headers: &ActHeaders<'_>) -> Result<(), Refusal> {
     if headers.act != Some("1") {
@@ -32,9 +36,9 @@ pub fn check_csrf(headers: &ActHeaders<'_>) -> Result<(), Refusal> {
         .unwrap_or_default()
         .trim()
         .to_ascii_lowercase();
-    if kind != "application/json" {
+    if !WRITTEN_AS.contains(&kind.as_str()) {
         return Err(Refusal::forbidden(
-            "a write must be Content-Type: application/json",
+            "a write must be Content-Type: application/json or application/octet-stream",
         ));
     }
     match headers.site {
@@ -51,10 +55,10 @@ pub const CLIENT_HEADER: &str = "x-suzatary-client";
 
 /// The oldest write contract the box takes from a page. Raise it with any change to what a page
 /// writes.
-pub const CLIENT_MIN: u32 = 19;
+pub const CLIENT_MIN: u32 = 28;
 
 /// The contract this build's own page writes by.
-pub const CLIENT: &str = "19";
+pub const CLIENT: &str = "28";
 
 fn current(client: Option<&str>) -> Result<(), Refusal> {
     match client.and_then(|said| said.trim().parse::<u32>().ok()) {
@@ -114,8 +118,13 @@ mod tests {
         };
         assert_eq!(
             check_csrf(&wrong_type).unwrap_err().message(),
-            "a write must be Content-Type: application/json"
+            "a write must be Content-Type: application/json or application/octet-stream"
         );
+        let bytes = ActHeaders {
+            content_type: Some("application/octet-stream"),
+            ..good.clone()
+        };
+        assert_eq!(check_csrf(&bytes), Ok(()), "a put of a file's bytes");
 
         let cross = ActHeaders {
             site: Some("cross-site"),

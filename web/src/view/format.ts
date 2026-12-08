@@ -15,12 +15,6 @@ export function chip(label: string, kind: ChipKind = ""): HTMLElement {
   return el("span", { class: kind === "" ? "chip" : `chip ${kind}` }, label);
 }
 
-/** The owner's day an instant falls on, `YYYY-MM-DD`; "" for "", and a string that names no instant as it came. */
-export function dayOf(at: string, zone: time.Zone): string {
-  const t = time.ms(at);
-  return t === null ? at : time.date(zone, t);
-}
-
 /** An instant for a sentence, `11:32 on 2026-09-04` on the owner's clock; zero is a moment nobody recorded, not 1970. */
 export function when(ms: number, zone: time.Zone): string {
   if (ms === 0) return "an unknown time";

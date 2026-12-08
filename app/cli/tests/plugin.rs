@@ -480,3 +480,64 @@ fn a_grant_the_host_refuses_is_a_run_that_fails_as_the_tape_says() {
         "{broken:#}"
     );
 }
+
+/// The messages `MAILBOX_TAPE`'s INBOX holds, answered over its scripted server by the fence's
+/// mailbox, then held beside the INBOX leaf of a maildir that holds `kept` of them.
+fn compared(scratch: &Path, name: &str, kept: &[&str]) -> suzatary_io_mail::compare::Comparison {
+    let dir = mailbox_bundle(scratch, name, MAILBOX_TAPE);
+    let files = plugin::bundled::Files::read(&dir).expect("the bundle");
+    let tape = suzatary_plugin::Tape::parse(&PluginName::known("mailbox"), MAILBOX_TAPE)
+        .expect("the tape");
+    let source = Host::new(Budget::default())
+        .expect("a host")
+        .load_mailbox(tape.allowed().clone(), &files.component)
+        .expect("the component");
+    let world = tape.world();
+    let account = world.mailbox().expect("the tape's mailbox");
+    let opens: Arc<dyn suzatary_plugin::imap::Opens> = account.clone();
+    let day = chrono::NaiveDate::from_ymd_opt(2026, 11, 23).expect("a day");
+    let pulled = source
+        .pull(&world.effects(), opens, account.ask(), None)
+        .result
+        .expect("the run answers");
+    let root = scratch.join(format!("{name}-mail"));
+    let leaf = root.join("ada-at-example-test/INBOX/cur");
+    std::fs::create_dir_all(&leaf).expect("a maildir");
+    for (n, text) in kept.iter().enumerate() {
+        std::fs::write(leaf.join(format!("{n}:2,S")), text).expect("a message");
+    }
+    let by = suzatary_mail::mail::account::ByPlugin {
+        plugin: "mailbox".to_owned(),
+        inbox_folders: suzatary_mail::mail::folders::Folders::new(vec!["INBOX".to_owned()])
+            .expect("a folder"),
+        kept_folders: Vec::new(),
+    };
+    let ada = suzatary_mail::mail::account::MailAccount {
+        email: suzatary_mail::mail::account_email::AccountEmail::new("ada@example.test")
+            .expect("an address"),
+        subdir: "ada-at-example-test".to_owned(),
+        sync: suzatary_mail::mail::account::Sync::Plugin(by),
+    };
+    plugin::compare::beside(pulled, &ada, (&root, day)).expect("the comparison")
+}
+
+/// `plugin compare` counts, by canonical hash and with no subject or address in what it prints,
+/// what a plugin's answer and a maildir share: a maildir that lacks a message is not equal.
+#[test]
+fn a_maildir_that_lacks_a_message_the_plugin_answers_is_not_equal() {
+    const ONE: &str = "From: Ada <ada@example.test>\r\nSubject: one\r\n\r\nhello\r\n";
+    const TWO: &str = "From: Ada <ada@example.test>\r\nSubject: two\r\n\r\nhello\r\n";
+    let scratch = suzatary_testkit::scratch("mailbox-compare");
+    let same = compared(scratch.path(), "same", &[ONE, TWO]);
+    assert!(same.equal(), "{same}");
+    assert_eq!(
+        same.to_string(),
+        "INBOX: 2 in both, 0 only in the plugin's answer, 0 only in the maildir\n"
+    );
+    let short = compared(scratch.path(), "short", &[ONE]);
+    assert!(!short.equal(), "{short}");
+    assert_eq!(
+        short.to_string(),
+        "INBOX: 1 in both, 1 only in the plugin's answer, 0 only in the maildir\n"
+    );
+}

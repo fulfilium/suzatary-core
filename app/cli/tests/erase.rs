@@ -1,5 +1,6 @@
-//! The owner erases a conversation's words over a real server: a turn, or the whole of it, read
-//! back as erased with every line's shape standing, and gone from every file the box keeps.
+//! The owner erases a conversation's words over a real server, by an `Erased` line a tab posts: a
+//! turn, or the whole of it, read back as erased with every line's shape standing, and gone from
+//! every file the box keeps once the box holds the line.
 
 use crate::common;
 use common::ada;
@@ -42,26 +43,29 @@ fn held(root: &std::path::Path, words: &str) -> bool {
 #[test]
 fn the_owner_erases_one_turn_and_its_neighbours_stand() {
     let (_, base, id) = one_round("erase-turn", "the spare key is in the blue folder");
-    let mut erased = common::act(
-        &format!("{base}/api/secretary/conversations/{id}/erase"),
-        &common::erasing(&base, &id, &[0]),
-    );
-    assert_eq!(common::status(&erased), 200);
-    let erased = common::body_json(&mut erased);
+    let _ = common::erased(&base, &id, &[0]);
+    let erased = common::reading(&base, &id, &[]);
     assert_eq!(erased["turns"][0]["who"], "person");
     assert_eq!(erased["turns"][0]["text"], "[Ada erased these words]");
     assert_eq!(erased["turns"][1]["text"], "Noted, the blue folder.");
+}
 
-    let nowhere = common::act(
-        &format!("{base}/api/secretary/conversations/{id}/erase"),
-        &serde_json::json!({"lines": ["f".repeat(64)]}),
+/// Law: an erasure is a fact about words, so a second one of the same words, by another line,
+/// reads as the first and deletes nothing more.
+#[test]
+fn a_second_erasure_of_the_same_words_changes_nothing() {
+    let words = "the spare key is in the blue folder";
+    let (fakes, base, id) = one_round("erase-twice", words);
+    let _ = common::erased(&base, &id, &[0]);
+    let keys = fakes.root.join("secretary-lines-keys");
+    let (read, left) = (
+        common::reading(&base, &id, &[]),
+        std::fs::read_dir(&keys).expect("keys").count(),
     );
-    assert_eq!(common::status(&nowhere), 404);
-    let empty = common::act(
-        &format!("{base}/api/secretary/conversations/{id}/erase"),
-        &serde_json::json!({"lines": []}),
-    );
-    assert_eq!(common::status(&empty), 400);
+    let _ = common::erased(&base, &id, &[0]);
+    assert_eq!(common::reading(&base, &id, &[]), read);
+    assert_eq!(std::fs::read_dir(&keys).expect("keys").count(), left);
+    assert!(!held(&fakes.root, words));
 }
 
 #[test]
@@ -71,12 +75,8 @@ fn the_owner_erases_a_whole_conversation_and_no_file_keeps_it() {
     let keys = fakes.root.join("secretary-lines-keys");
     let before = std::fs::read_dir(&keys).expect("keys").count();
     assert!(before >= 3, "a title, a question and an answer: {before}");
-    let mut erased = common::act(
-        &format!("{base}/api/secretary/conversations/{id}/erase"),
-        &serde_json::json!({"whole": true}),
-    );
-    assert_eq!(common::status(&erased), 200);
-    let erased = common::body_json(&mut erased);
+    let _ = common::erased_whole(&base, &id);
+    let erased = common::reading(&base, &id, &[]);
     let turns = erased["turns"].as_array().expect("turns");
     assert_eq!(turns.len(), 2, "every turn stands, as a shape: {erased}");
     assert!(
@@ -93,7 +93,7 @@ fn the_owner_erases_a_whole_conversation_and_no_file_keeps_it() {
     );
 }
 
-/// Law: erasing one turn over the tap route deletes every model session the conversation's
+/// Law: erasing one turn deletes every model session the conversation's
 /// retired lines name, since an older box's session files hold its words in the clear.
 #[test]
 fn an_erasure_deletes_the_conversation_s_model_session() {
@@ -122,11 +122,7 @@ fn an_erasure_deletes_the_conversation_s_model_session() {
             .iter()
             .any(|forgot| forgot.starts_with("session "))
     );
-    let erased = common::act(
-        &format!("{base}/api/secretary/conversations/{id}/erase"),
-        &common::erasing(&base, &id, &[0]),
-    );
-    assert_eq!(common::status(&erased), 200);
+    let _ = common::erased(&base, &id, &[0]);
     assert!(
         fakes
             .forgot
@@ -138,7 +134,7 @@ fn an_erasure_deletes_the_conversation_s_model_session() {
     );
 }
 
-/// A summary that read erased words is a copy of them: the erasure's route runs the memory's
+/// A summary that read erased words is a copy of them: the box runs the memory's
 /// sweep after the lines', so no digest text the box keeps holds them.
 #[test]
 fn an_erasure_takes_the_summaries_that_read_it() {
@@ -164,16 +160,12 @@ fn an_erasure_takes_the_summaries_that_read_it() {
         .history
         .append(
             suzatary_digest::secretary::digest_event::summarized(
-                root.name().clone(),
+                *root.name(),
                 prodrome_data::literal::Datetime::new(2026, 10, 9, 9, 0, 0, 0).expect("an instant"),
                 suzatary_digest::secretary::digests::compactor(),
                 &text,
                 suzatary_digest::secretary::digest_event::Attempt {
-                    over: root
-                        .children()
-                        .iter()
-                        .map(|child| child.name().clone())
-                        .collect(),
+                    over: root.children().iter().map(|child| *child.name()).collect(),
                     model: suzatary_digest::model_name::ModelName::parse("claude-sonnet-5-5")
                         .expect("a model"),
                     taint: root.measure().taint,
@@ -188,11 +180,7 @@ fn an_erasure_takes_the_summaries_that_read_it() {
         held_in(&texts, &summary),
         "the summary is kept while its words stand"
     );
-    let erased = common::act(
-        &format!("{base}/api/secretary/conversations/{id}/erase"),
-        &serde_json::json!({"whole": true}),
-    );
-    assert_eq!(common::status(&erased), 200);
+    let _ = common::erased_whole(&base, &id);
     assert!(
         !held_in(&texts, &summary),
         "no summary that read them is kept"

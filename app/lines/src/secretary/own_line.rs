@@ -69,8 +69,7 @@ pub enum OwnLine {
 impl OwnLine {
     /// The object `print` is, with the keys `keys` (by name, in hex) of a line's slots.
     pub fn read(print: String, keys: &BTreeMap<KeyName, String>) -> Result<Self, String> {
-        let name = Hash::new(hex::encode(Sha256::digest(print.as_bytes())))
-            .unwrap_or_else(|_| unreachable!("a SHA-256 in lowercase hex is a name"));
+        let name = Hash::of_digest(Sha256::digest(print.as_bytes()).into());
         match parse_envelope::<LineEvent>(&LineVocabulary, &print).map_err(|e| e.to_string())? {
             Envelope::Signed(signed) => Ok(OwnLine::Signature {
                 name,
@@ -166,6 +165,17 @@ impl OwnLine {
         }
     }
 
+    /// The files a question names, by id: what the box must hold before it may take this line.
+    #[must_use]
+    pub fn uploads(&self) -> Vec<suzatary_held::attachment::AttachmentId> {
+        match self.words() {
+            Some(Words::Question { attachments, .. } | Words::Edit { attachments, .. }) => {
+                attachments.into_iter().map(|a| a.id).collect()
+            }
+            Some(Words::Title(_)) | None => Vec::new(),
+        }
+    }
+
     #[must_use]
     pub fn opens(&self) -> bool {
         matches!(
@@ -229,7 +239,7 @@ impl OwnLine {
     pub fn role(&self) -> Role {
         match self {
             OwnLine::Line { .. } => Role::Change,
-            OwnLine::Signature { signs: [line], .. } => Role::Signs(line.clone()),
+            OwnLine::Signature { signs: [line], .. } => Role::Signs(*line),
         }
     }
 }

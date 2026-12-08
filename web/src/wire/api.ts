@@ -1,7 +1,7 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
-import type { AboutPayload, BlockRender, ConversationPayload, DevicePayload, DrawnPayload, Erasing, FactId, MePayload, MemoryPayload, RecordPayload, Registering, Revealing, Tapping, WaitingPayload } from "./generated/wire";
+import type { AboutPayload, BlockRender, DrawnPayload, MePayload, MemoryPayload, Revealing, SealTo, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";
@@ -25,10 +25,6 @@ const conversationPath = (id: string, rest = ""): string =>
 const proposalPath = (id: string, index: number, verb: string): string =>
   conversationPath(id, `/proposals/${index}/${verb}`);
 
-/** The owner's tap: the words are destroyed on the box and, at their next pull, on every device. */
-export const eraseLines = (id: string, lines: readonly string[]): Promise<ConversationPayload> =>
-  http.act(conversationPath(id, "/erase"), { lines: [...lines] } satisfies Erasing, payload.ConversationPayload);
-
 /** Drawn by the box, since no replica in the tab holds the todo chains whole. */
 export const drawnProposals = (id: string, indices: readonly number[]): Promise<DrawnPayload> =>
   http.get(conversationPath(id, `/drawn?indices=${indices.join(",")}`), payload.DrawnPayload);
@@ -40,31 +36,9 @@ export const block = (id: string, sha: string): Promise<BlockRender> =>
 export const blockBySource = async (id: string, source: string): Promise<BlockRender> =>
   block(id, [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(source)))].map((b) => b.toString(16).padStart(2, "0")).join(""));
 
-/** A send answers in seconds; past this the card asks the box what happened. */
-export const TAP_BOUND = 30_000;
-
-/** The irreversible act: it carries an index, never a body that could change what is performed. */
-export const tapProposal = (
-  id: string,
-  index: number,
-  note = "",
-  value?: string,
-  endorsement?: { readonly key: string; readonly signature: string },
-): Promise<ConversationPayload> =>
-  http.act(
-    proposalPath(id, index, "tap"),
-    // `value` and `endorsement` only when set.
-    {
-      note,
-      ...(value === undefined ? {} : { value }),
-      ...(endorsement === undefined ? {} : { endorsement }),
-    } satisfies Tapping,
-    payload.ConversationPayload,
-    TAP_BOUND,
-  );
-
-export const fixProposal = (id: string, index: number): Promise<ConversationPayload> =>
-  http.act(proposalPath(id, index, "tap"), { fix: true } satisfies Tapping, payload.ConversationPayload, TAP_BOUND);
+/** The one-time key that a card taking a value is answered under, which the box draws on the first ask. */
+export const cardKey = (id: string, index: number): Promise<SealTo> =>
+  http.get(proposalPath(id, index, "key"), payload.SealTo);
 
 export const getMemory = (): Promise<MemoryPayload> => http.get("/api/secretary/memory", payload.MemoryPayload);
 
@@ -80,13 +54,3 @@ export const revealHeld = (conversation: string | null): heldvalue.Reveal => (ha
         return { type: "Gone" };
     }
   });
-
-/** Signed here for the native code, which holds no key. */
-export const reportPushToken = (token: string): Promise<DevicePayload> =>
-  http.act("/api/act/device", { platform: "android", token } satisfies Registering, payload.DevicePayload);
-
-export const forgetFact = (id: FactId): Promise<MemoryPayload> =>
-  http.act(`/api/secretary/memory/${id}/forget`, {}, payload.MemoryPayload);
-
-export const retractSummary = (node: string): Promise<RecordPayload> =>
-  http.act(`/api/secretary/record/${node}/retract`, {}, payload.RecordPayload);

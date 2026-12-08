@@ -63,15 +63,11 @@ use suzatary_topics::secretary::readings;
 
 /// Every head, sorted, with none of them picked.
 pub(crate) fn head_set<E: Schema>(store: &dyn Prodrome<E>) -> Result<Vec<String>, Refusal> {
-    Ok(store
-        .tips()?
-        .iter()
-        .map(|h| h.as_str().to_owned())
-        .collect())
+    Ok(store.tips()?.iter().map(|h| h.to_hex()).collect())
 }
 
 fn names(set: &std::collections::BTreeSet<Hash>) -> Vec<String> {
-    set.iter().map(|h| h.as_str().to_owned()).collect()
+    set.iter().map(|h| h.to_hex()).collect()
 }
 
 /// Every object in linearisation order, and `untrusted`, so the browser folds as the box does.
@@ -149,7 +145,7 @@ fn rows<'s>(
         .dag
         .objects()
         .iter()
-        .map(|(name, envelope)| (name.clone(), envelope))
+        .map(|(name, envelope)| (*name, envelope))
         .collect();
     Ok((by_hash, held.sides, rows))
 }
@@ -551,7 +547,7 @@ fn stored<E: Schema>(name: &Hash, envelope: &event::Envelope<E>) -> (StoredObjec
     let bytes = literal.len();
     (
         StoredObject {
-            hash: name.as_str().to_owned(),
+            hash: name.to_hex(),
             literal,
         },
         bytes,
@@ -669,7 +665,7 @@ impl Sends<line_event::LineEvent> for Nodes {
             newest_first(&every)
                 .into_iter()
                 .enumerate()
-                .map(|(place, at)| (every[at].0.clone(), place))
+                .map(|(place, at)| (*every[at].0, place))
                 .collect::<std::collections::HashMap<_, _>>()
         });
         // `closed_order` makes the answer a linear extension whatever the places say, and the
@@ -796,7 +792,7 @@ where
             graph.reading(S::WEIGHTS, |graph| {
                 graph
                     .objects()
-                    .map(|(name, envelope)| (name.clone(), sends.weigh(name, envelope)))
+                    .map(|(name, envelope)| (*name, sends.weigh(name, envelope)))
                     .collect::<std::collections::HashMap<_, _>>()
             })
         });
@@ -818,7 +814,7 @@ where
                         full = true;
                     }
                     Cut::Whole | Cut::Bytes(_) => {
-                        piece.sent.push((name.clone(), item));
+                        piece.sent.push((*name, item));
                         piece.weight += weight;
                     }
                 }
@@ -828,7 +824,7 @@ where
         });
         // The pieces are sent in `order`, not as a prefix of the linear order, so the frontier is
         // what the asker held joined to the closure of what it was sent.
-        let sent: Vec<_> = piece.sent.iter().map(|(name, _)| name.clone()).collect();
+        let sent: Vec<_> = piece.sent.iter().map(|(name, _)| *name).collect();
         let frontier = frontier_of(
             &parts::part("record", || lacking.record_with(sent)).map_err(StoreError::from)?,
         );
@@ -1097,7 +1093,7 @@ fn since_read(reached: Reached<'_>) -> SinceRead {
 
 fn frontier_of(recorded: &frontier::Recorded) -> Frontier {
     Frontier {
-        digest: recorded.token.as_str().to_owned(),
+        digest: recorded.token.to_hex(),
         count: recorded.count,
     }
 }
@@ -1252,7 +1248,7 @@ fn weight(node: &SkeletonNode) -> usize {
                     Step::Began { covers, run } => {
                         covers
                             .iter()
-                            .map(|line| line.as_str().len() + 3)
+                            .map(|line| line.to_hex().len() + 3)
                             .sum::<usize>()
                             + run.as_str().len()
                     }
@@ -1268,7 +1264,7 @@ fn weight(node: &SkeletonNode) -> usize {
                     | Step::Coding { .. }
                     | Step::Titled
                     | Step::Still => 0,
-                    Step::Again { question, .. } => question.as_str().len() + 10,
+                    Step::Again { question, .. } => question.to_hex().len() + 10,
                 }
         }
     };
@@ -1319,7 +1315,7 @@ pub fn lines_content(
     hashes: &query::Hashes,
 ) -> Answered<wire::ContentPayload> {
     let graph = conversations.lines.graph()?;
-    let names: Vec<Hash> = hashes.iter().cloned().collect();
+    let names: Vec<Hash> = hashes.iter().copied().collect();
     let printed = husks(conversations, &graph, &names)?;
     answer(conversations.lines, &graph, hashes, &printed)
 }
@@ -1334,14 +1330,14 @@ fn answer<E: Schema>(
     let read: Vec<Hash> = hashes
         .iter()
         .filter(|name| !husks.contains_key(*name) && graph.dag().get(name).is_some())
-        .cloned()
+        .copied()
         .collect();
     let mut literals: BTreeMap<_, _> = read.iter().zip(store.literals(&read)?).collect();
     let mut unheld = Vec::new();
     let sent: Vec<Content> = hashes
         .iter()
         .filter_map(|name| {
-            let hash = name.as_str().to_owned();
+            let hash = name.to_hex();
             match (husks.get(name), literals.remove(name).flatten()) {
                 (Some(husk), _) => Some(Content::Husk {
                     hash,
@@ -1589,7 +1585,7 @@ where
             .outcome
             .taken
             .iter()
-            .map(|(name, _)| name.clone())
+            .map(|(name, _)| *name)
             .collect();
         part("keep", || (beside.keep)(&taken))?;
         part("take", || store.accept(&received.outcome.taken))?;
@@ -1614,7 +1610,7 @@ fn left<E: Schema>(
 ) -> Dag<E> {
     dag.extend(taken.iter().filter_map(|(name, print)| {
         let object = parse_envelope(vocabulary, print).ok()?;
-        Some((name.clone(), object))
+        Some((*name, object))
     }));
     dag
 }
@@ -1630,20 +1626,19 @@ fn record(
     }
     let _held = asks.locked()?;
     let objects = asks.objects()?;
-    let mut recorded =
-        receipt::refusals(objects.iter().map(|(name, object)| (name, object)), &store);
+    let mut recorded = suzatary_stores::asks::refusals(
+        objects.iter().map(|(name, object)| (name, object)),
+        &store,
+    );
     for (name, grounds, reason) in refused {
-        if recorded
-            .insert(name.clone(), (*grounds, reason.said()))
-            .is_none()
-        {
-            asks.append(receipt::refused(
-                name.clone(),
+        if recorded.insert(*name, (*grounds, reason.said())).is_none() {
+            asks.append(AskEvent::from(receipt::refused(
+                *name,
                 at,
                 suzatary_stores::asks::keeper(),
                 (store, *grounds),
                 reason.said(),
-            ))?;
+            )))?;
         }
     }
     Ok(())
@@ -1663,23 +1658,19 @@ fn receipt<E: Schema>(
         .iter()
         .map(|(name, _)| name)
         .chain(&outcome.already)
-        .cloned();
+        .copied();
     let frontier =
         frontier_of(&part("frontier", || lacking.record_with(posted)).map_err(StoreError::from)?);
     Ok(ReceiptPayload {
         since: read,
         frontier,
-        heads: dag.tips().iter().map(|h| h.as_str().to_owned()).collect(),
+        heads: dag.tips().iter().map(|h| h.to_hex()).collect(),
         adopted: outcome
             .taken
             .iter()
-            .map(|(name, _)| name.as_str().to_owned())
+            .map(|(name, _)| name.to_hex())
             .collect(),
-        already: outcome
-            .already
-            .iter()
-            .map(|name| name.as_str().to_owned())
-            .collect(),
+        already: outcome.already.iter().map(|name| name.to_hex()).collect(),
         refused: outcome
             .refused
             .iter()
@@ -1687,7 +1678,7 @@ fn receipt<E: Schema>(
                 hash: refused
                     .name
                     .as_ref()
-                    .map_or_else(String::new, |name| name.as_str().to_owned()),
+                    .map_or_else(String::new, |name| name.to_hex()),
                 reason: refused.reason.said(),
                 kind: refused.reason.kind(),
             })
@@ -1881,30 +1872,6 @@ pub fn author(
                 note,
                 typeset,
             )?;
-            (id, event)
-        }
-        wire::Authoring::Confirm(wire::ConfirmTodo { todo, note }) => {
-            let id = todo_id(todo)?.to_owned();
-            let Some(before) = suzatary_todo::todos::current(nodes, at, &id) else {
-                return Err(Refusal::not_found(format!(
-                    "the chain holds no content for todo {}",
-                    shown(&id)
-                )));
-            };
-            let event =
-                authoring::confirm_todo(&before, at, actor.as_str(), &chain.untrusted, note)?;
-            (id, event)
-        }
-        wire::Authoring::Undo(todo) => {
-            let id = todo_id(todo)?.to_owned();
-            let stream = view::stream_of(nodes, &id);
-            let event = authoring::undo(&stream, &id, at, actor.as_str(), &chain.untrusted)?;
-            (id, event)
-        }
-        wire::Authoring::Redo(todo) => {
-            let id = todo_id(todo)?.to_owned();
-            let stream = view::stream_of(nodes, &id);
-            let event = authoring::redo(&stream, &id, at, actor.as_str(), &chain.untrusted)?;
             (id, event)
         }
     };

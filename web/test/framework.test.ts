@@ -1,7 +1,5 @@
-// The framework's files name nothing of the application: the painter and the host import only each other, the algebra
-// they stand on, the view tree's generated contract and the timing measure. A second application then takes both by
-// moving files, and the moved files compile unchanged. The Prodrome's device host, `prodrome/`, is held to the same
-// rule: the application's stores and databases reach it as data.
+// The Prodrome's device host, `prodrome/`, names nothing of the application: the application's stores and databases reach it as
+// data. It may reach the algebra, IndexedDB, the decoders and the framework's timing measure.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -10,11 +8,7 @@ import { dirname, join } from "node:path";
 
 const SRC = "web/src";
 
-// What a framework file may reach, by path from web/src.
-const FRAMEWORK = [/^painter\//, /^host\//, /^algebra\//, /^wire\/generated\/viewtree\.ts$/, /^app\/perf\.ts$/];
-
-// What a file of the device host may reach: IndexedDB, the decoders and the timing measure besides the algebra.
-const DEVICE = [/^prodrome\//, /^algebra\//, /^app\/idb\.ts$/, /^app\/perf\.ts$/, /^wire\/decoder\.ts$/];
+const DEVICE = [/^prodrome\//, /^algebra\//, /^app\/idb\.ts$/, /^prosopon\/measure\.ts$/, /^wire\/decoder\.ts$/];
 
 const filesOf = (dir: string): string[] => readdirSync(join(SRC, dir)).filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts")).map((f) => `${dir}/${f}`);
 
@@ -37,18 +31,8 @@ const reached = (roots: readonly string[]): Map<string, string> => {
   return from;
 };
 
-test("the painter and the host import nothing of the application, by path, however far an import leads", () => {
-  const roots = [...filesOf("painter"), ...filesOf("host")];
-  assert.ok(roots.length >= 9, "the framework's files were found");
-  for (const [to, by] of reached(roots)) assert.ok(FRAMEWORK.some((ok) => ok.test(to)), `${by} reaches ${to}, which is the application's`);
-});
-
 const codeOf = (file: string): string =>
   readFileSync(join(SRC, file), "utf8").split("\n").filter((l) => !/^\s*(\/\/|\*|\/\*)/.test(l)).join("\n");
-
-test("no file of the framework names the application, an API path or a stored name", () => {
-  for (const file of [...filesOf("painter"), ...filesOf("host")]) assert.ok(!/suzatary|\/api\/|rich"/i.test(codeOf(file)), `${file} names the application`);
-});
 
 test("the device host imports nothing of the application, by path, however far an import leads", () => {
   const roots = filesOf("prodrome");

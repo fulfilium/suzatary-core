@@ -3,7 +3,7 @@
 
 use crate::common;
 use common::scene::{Live, Want, Want::Len, World, has, is, text};
-use common::{FakeModel, Fakes};
+use common::{FakeModel, Fakes, signed_by};
 
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -282,7 +282,7 @@ fn a_chain_s_objects_are_asked_for_by_hash() {
         .iter()
         .map(|(hash, literal)| {
             (
-                hash.as_str().to_owned(),
+                hash.to_hex(),
                 String::from_utf8(literal.clone()).expect("a literal"),
             )
         })
@@ -313,12 +313,7 @@ fn the_lines_skeleton_and_their_content_are_the_whole_pull() {
         let hash = node["hash"].as_str().expect("a name");
         assert_eq!(node["size"], held[hash].len(), "{hash}");
     }
-    live.post(
-        "erase",
-        &format!("/api/secretary/conversations/{id}/erase"),
-        &common::erasing(&live.base, &id, &[0]),
-    )
-    .expect(200, &[]);
+    let _ = common::erased(&live.base, &id, &[0]);
     let after = skeleton_of(&live, "lines");
     let keys = after["keys"].as_object().expect("keys");
     let nodes = after["nodes"].as_array().expect("nodes");
@@ -427,21 +422,8 @@ fn added(
             common::actor(actor),
         );
     prodrome_data::event::Envelope::Change(
-        prodrome_data::change::mk_change(genesis.clone(), deps, event).expect("a change"),
+        prodrome_data::change::mk_change(*genesis, deps, event).expect("a change"),
     )
-}
-
-/// `change`'s print, then the print of `key`'s signature of it.
-fn signed_by<E: prodrome_data::schema::Schema>(
-    change: &prodrome_data::event::Envelope<E>,
-    key: &prodrome_dag::sign::Secret,
-) -> Vec<String> {
-    let signature: prodrome_data::event::Envelope<E> =
-        prodrome_data::event::Envelope::Signed(key.sign(&prodrome_data::event::seal_hash(change)));
-    vec![
-        prodrome_data::event::canonical_envelope(change),
-        prodrome_data::event::canonical_envelope(&signature),
-    ]
 }
 
 /// The asks the box recorded as refused changes.
@@ -529,12 +511,11 @@ fn a_trusted_tab_writes_a_topic_as_its_own_actor() {
     text(
         "the one record",
         &refusals[0],
-        [has(name.as_str()), has("store='topics'")],
+        [has(&name.to_hex()), has("store='topics'")],
     );
 }
 
-/// An untrusted or unsigned change is refused and recorded nowhere, and the box alone writes the
-/// inbox, the lines and the asks.
+/// An untrusted or unsigned change is refused and recorded nowhere.
 #[test]
 fn only_a_trusted_device_of_a_mapped_peer_writes_a_topic() {
     let live = writing("stores-topic-refused");
@@ -585,12 +566,6 @@ fn only_a_trusted_device_of_a_mapped_peer_writes_a_topic() {
     )));
     assert_eq!(after["heads"], begun["heads"]);
     assert_eq!(objects(&live, "topics", "")["heads"], json!(heads));
-    live.post(
-        "the asks",
-        "/api/stores/asks/objects",
-        &json!({"objects": []}),
-    )
-    .expect(405, &[]);
 }
 
 /// Each key one more than the last.
@@ -622,7 +597,7 @@ fn a_tab_opens_a_conversation_and_a_refused_line_s_key_is_kept_nowhere() {
     let entropy = Counting(std::sync::atomic::AtomicU8::new(7));
     let change = |line: LineEvent| {
         prodrome_data::event::Envelope::Change(
-            prodrome_data::change::mk_change(genesis.clone(), Vec::new(), line).expect("a change"),
+            prodrome_data::change::mk_change(genesis, Vec::new(), line).expect("a change"),
         )
     };
     let (open, open_keys) = LineEvent::begin(
@@ -654,9 +629,8 @@ fn a_tab_opens_a_conversation_and_a_refused_line_s_key_is_kept_nowhere() {
     let hex = |keys: &[suzatary_memory::secretary::locked_text::TextKey]| -> Vec<String> {
         keys.iter().map(|key| hex::encode(key.bytes())).collect()
     };
-    let name = |o: &prodrome_data::event::Envelope<LineEvent>| {
-        prodrome_data::event::seal_hash(o).as_str().to_owned()
-    };
+    let name =
+        |o: &prodrome_data::event::Envelope<LineEvent>| prodrome_data::event::seal_hash(o).to_hex();
     let posted = json!({
         "objects": signed_by(&open, &common::phone()).into_iter()
             .chain(signed_by(&forged, &common::phone())).collect::<Vec<_>>(),
@@ -721,7 +695,7 @@ fn a_key_beside_anything_but_a_posted_line_is_refused() {
         .expect("parses"),
     );
     let mut body = posted.body.clone();
-    body["keys"][signature_name.as_str()] = json!([hex::encode([0x5a_u8; 32])]);
+    body["keys"][signature_name.to_hex()] = json!([hex::encode([0x5a_u8; 32])]);
     live.post(
         "a key beside a signature",
         "/api/stores/lines/objects",
@@ -837,4 +811,54 @@ fn a_trusted_tab_taps_a_filed_card_and_a_retry_is_held() {
     };
     post("first", &[("/adopted", Len(2))]);
     post("again", &[("/adopted", Len(0)), ("/already", Len(2))]);
+}
+
+/// A trusted tab's ask is taken at the asks' door and performed by the executor, which answers it
+/// once in the box's words: this fixture holds no fact 7, so the answer declines.
+#[test]
+fn a_trusted_tab_asks_and_the_box_answers_once() {
+    use prodrome_data::event::Envelope;
+    use suzatary_stores::asks::{Ask, AskEvent};
+    let live = writing("stores-ask");
+    let begun = objects(&live, "asks", "");
+    let genesis = prodrome_data::event::Hash::new(
+        begun["objects"][0]["hash"]
+            .as_str()
+            .expect("the box began the asks"),
+    )
+    .expect("a name");
+    let ask = Envelope::Change(
+        prodrome_data::change::mk_change(
+            genesis,
+            Vec::new(),
+            AskEvent::asked(
+                Ask::Forget {
+                    fact: suzatary_memory::secretary::memory::FactId(7),
+                },
+                prodrome_data::literal::Datetime::new(2026, 12, 1, 9, 0, 0, 0).expect("an instant"),
+                common::actor("ada"),
+            ),
+        )
+        .expect("a change"),
+    );
+    let body = json!({ "objects": signed_by(&ask, &common::phone()) });
+    live.post("asked", "/api/stores/asks/objects", &body)
+        .expect(200, &[("/adopted", Len(2))]);
+    let answers = || -> Vec<String> {
+        objects(&live, "asks", "")["objects"]
+            .as_array()
+            .expect("objects")
+            .iter()
+            .filter_map(|o| o["literal"].as_str())
+            .filter(|literal| literal.contains("AnsweredDeclined("))
+            .map(str::to_owned)
+            .collect()
+    };
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    while answers().is_empty() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+    let answers = answers();
+    assert_eq!(answers.len(), 1, "{answers:?}");
+    text("the answer", &answers[0], [has("no standing fact")]);
 }

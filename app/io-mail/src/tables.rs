@@ -35,12 +35,18 @@ impl Tables {
         Self { manifests, effects }
     }
 
-    /// The table named `plugin`, which the roster's check makes at most one account's.
+    /// The table named `plugin`, which the roster's check makes at most one account's; another
+    /// account of the same bundle has a table of its own.
     #[must_use]
     pub fn of(&self, plugin: &str) -> Option<&Allowed> {
         (self.manifests.iter())
             .find(|manifest| manifest.name().as_str() == plugin)
             .map(Manifest::allowed)
+    }
+
+    #[must_use]
+    pub fn manifests(&self) -> &[Manifest] {
+        &self.manifests
     }
 
     /// What a run of a table reaches and signs in with.
@@ -156,6 +162,7 @@ mod tests {
     use std::sync::Arc;
 
     use suzatary_base::capability::Secret;
+    use suzatary_google::calendar::Provider;
     use suzatary_io_access::http::{Resp, Scripted};
     use suzatary_io_access::secrets::{Resolves, SecretError};
     use suzatary_mail::mail::folders::Folders;
@@ -166,7 +173,7 @@ mod tests {
     const MICROSOFT: &str = r#"
         [[plugins]]
         name = "microsoft"
-        from = "data:plugins/microsoft"
+        from = "data:plugins/microsoftmail"
         component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
         schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
         origins = ["https://graph.example.test"]
@@ -355,6 +362,92 @@ mod tests {
         );
         assert_eq!(http.sent().len(), before, "and nothing was asked");
         assert_eq!(kept.0.lock().expect("the lock").len(), 1);
+    }
+
+    /// A stored format: two tables of one bundle, each read by its own account, parse. Each
+    /// table's grants are in its own namespace and its cursor is its own, both run the same
+    /// bundle, and a table that names another table's grant is refused when the file is read.
+    #[test]
+    fn two_tables_of_one_bundle_keep_their_grants_and_cursors_apart() {
+        #[derive(Debug, serde::Deserialize)]
+        struct Instance {
+            #[serde(deserialize_with = "suzatary_services::plugin::manifests")]
+            plugins: Vec<Manifest>,
+            accounts: suzatary_mail::mail::account::Roster,
+        }
+        let second = MICROSOFT
+            .replace("name = \"microsoft\"", "name = \"microsoft2\"")
+            .replace("PLUGIN_MICROSOFT_", "PLUGIN_MICROSOFT2_");
+        let accounts = r#"
+            [[accounts]]
+            email = "ada@example.test"
+            subdir = "ada-at-example-test"
+            sync = "plugin"
+            plugin = "microsoft"
+            inbox_folders = ["INBOX"]
+
+            [[accounts]]
+            email = "grace@example.test"
+            subdir = "grace-at-example-test"
+            sync = "plugin"
+            plugin = "microsoft2"
+            inbox_folders = ["INBOX"]
+        "#;
+        let read = |plugins: &str| toml::from_str::<Instance>(&format!("{accounts}{plugins}"));
+        let instance = read(&format!("{MICROSOFT}{second}")).expect("two tables of one bundle");
+        let tables = Tables::new(
+            instance.plugins,
+            tables_over(Vec::new()).0.effects().clone(),
+        );
+        let state = std::path::Path::new("/state");
+        let read_by: Vec<(String, String, String)> = (instance.accounts.accounts().iter())
+            .map(|account| {
+                let Some(by) = account.plugin() else {
+                    panic!("a plugin account");
+                };
+                let table = tables.of(&by.plugin).expect("its table");
+                let grant = slot_grant(table, Slot::Calendar).expect("its calendar grant");
+                assert!(
+                    Provider::is_microsoft(&account.sync, tables.manifests()),
+                    "{}",
+                    by.plugin
+                );
+                let cursor = crate::plugged::cursor_file(state, account, &by.plugin);
+                (
+                    by.plugin.clone(),
+                    grant.name().to_string(),
+                    cursor.display().to_string(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            read_by,
+            [
+                (
+                    "microsoft".to_owned(),
+                    "PLUGIN_MICROSOFT_CALENDAR".to_owned(),
+                    "/state/ada-at-example-test.microsoft.cursor".to_owned()
+                ),
+                (
+                    "microsoft2".to_owned(),
+                    "PLUGIN_MICROSOFT2_CALENDAR".to_owned(),
+                    "/state/grace-at-example-test.microsoft2.cursor".to_owned()
+                ),
+            ]
+        );
+        let bundles: Vec<&str> = (tables.manifests().iter())
+            .map(|table| table.pin().from.bundle().as_str())
+            .collect();
+        assert_eq!(bundles, ["microsoftmail", "microsoftmail"]);
+        let borrowed = second.replace("PLUGIN_MICROSOFT2_CALENDAR", "PLUGIN_MICROSOFT_CALENDAR");
+        let refused = read(&format!("{MICROSOFT}{borrowed}"))
+            .expect_err("a grant of another table, declared with a flow");
+        assert!(
+            refused
+                .message()
+                .contains("must start with PLUGIN_MICROSOFT2_"),
+            "{refused}"
+        );
     }
 
     /// An answer that needs an administrator's approval reads as that class, for a sign-in that

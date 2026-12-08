@@ -62,6 +62,16 @@ pub trait Words: Clone + Eq {
     fn read(print: &str) -> Option<Self>;
 }
 
+impl Words for suzatary_base::capability::Secret {
+    fn print(&self) -> std::borrow::Cow<'_, str> {
+        self.expose().into()
+    }
+
+    fn read(print: &str) -> Option<Self> {
+        Some(Self::new(print))
+    }
+}
+
 /// Words and the salt they are kept with; the salt only hides the name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Text<T> {

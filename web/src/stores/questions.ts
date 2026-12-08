@@ -13,7 +13,7 @@ import type {
   SkeletonScope,
   SpecNode,
 } from "../wire/generated/wire"
-import type { Basis, Dressed, Offset, Placed, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
+import type { Basis, Dressed, Offset, Placed, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
 import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Standing, Todos, Window, Withheld } from "./core"
 import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
 import {
@@ -35,6 +35,7 @@ import {
   listingOf,
   orderIn,
   policyOf,
+  revisionOf,
   unsentIn,
   searchOf,
   streamOf,
@@ -49,13 +50,13 @@ import lanes from "../prodrome/lanes"
 import phases from "../prodrome/phases"
 import storeset from "./storeset"
 import storeevents from "./storeevents"
-import stream from "../algebra/stream"
+import stream from "../prosopon/stream"
 import type stores from "./stores"
 import lo from "../algebra/lo"
 import last from "../algebra/last"
 import rendered from "../app/rendered"
 import time from "../app/time"
-import { measure } from "../app/perf"
+import { measure } from "../prosopon/measure"
 import text from "../wire/text"
 import http from "../wire/http"
 import payload from "../wire/generated/payload"
@@ -103,6 +104,8 @@ export namespace questions {
     Fold: { q: { readonly chain: string; readonly early: http.Early | null }; a: text.Text<FoldPayload> }
     // Sealed as `actor`'s, kept, and handed over behind the answer: the fold after it.
     Act: { q: { readonly chain: string; readonly event: string; readonly at: string; readonly actor: string }; a: Listed }
+    // The event `how` revises a todo by, spelled by the core from the replica, then sealed as `Act` seals it.
+    Revise: { q: { readonly chain: string; readonly todo: string; readonly how: Revision; readonly at: string; readonly actor: string }; a: Listed }
     // What the tab wrote that the box has not taken.
     Unsent: { q: { readonly chain: string }; a: UnsentRead }
     // What the tab wrote handed over, then the chain pulled, and the others served after it; whether its pull ended whole.
@@ -166,6 +169,10 @@ export namespace questions {
     Line: { q: { readonly line: storeset.Line; readonly at: string; readonly actor: string }; a: storeset.Told }
     Acted: { q: { readonly lines: readonly string[] }; a: null }
     Tap: { q: { readonly proposal: string; readonly tap: storeset.Tap; readonly at: string; readonly actor: string }; a: null }
+    // Sealed as this tab's ask and handed over behind the answer; nothing where the ask waits already.
+    Ask: { q: { readonly ask: string; readonly at: string; readonly actor: string }; a: null }
+    // The asks a page draws, as JSON: each as its latest asking stands in the asks store this tab holds.
+    Asked: { q: Readonly<Record<never, never>>; a: string }
     // The copies this device keeps from before the last change of form: the stores it writes and the chains, by name.
     Earlier: { q: Readonly<Record<never, never>>; a: readonly string[] }
   }
@@ -219,6 +226,14 @@ export namespace questions {
       todos.set(c.name, { version: c.store.version(), t })
       return t
     }
+    // Decided when the act is kept: a reading that fails after it answers that the fold follows with the chain's next
+    // move, never that nothing was recorded.
+    const acted = (chain: string, event: string, actor: string, at: string): Promise<Listed> =>
+      chains.act(chain, event, actor).then(c =>
+        allReadable()
+          .then(() => listed(c, at))
+          .catch((): Listed => ({ type: "Unheld" })),
+      )
     // Who a chain does not believe, as the box last said for its rows; a chain it has not said that of is read nowhere,
     // never as one that believes everyone.
     const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() ? (policyOf(c.store)?.untrusted ?? null) : null)
@@ -363,13 +378,13 @@ export namespace questions {
         case "Fold":
           return http.checked(primed.fold(q.chain), payload.FoldPayload, q.early)
         case "Act":
-          // Decided when the act is kept: a reading that fails after it answers that the fold follows with the chain's
-          // next move, never that nothing was recorded.
-          return chains.act(q.chain, q.event, q.actor).then(c =>
-            allReadable()
-              .then(() => listed(c, q.at))
-              .catch((): Listed => ({ type: "Unheld" })),
-          )
+          return acted(q.chain, q.event, q.actor, q.at)
+        case "Revise":
+          return chains.readable(q.chain).then(c => {
+            const untrusted = heldUnder(c)
+            if (untrusted === null) throw new Error("this device holds no copy of this chain yet, so it cannot say what to revise")
+            return acted(q.chain, revisionOf(todosOf(c), q.how, q.todo, q.at, q.actor, untrusted), q.actor, q.at)
+          })
         case "Unsent":
           return chains.ready(q.chain).then(c => unsentIn(c.store))
         case "Exchange":
@@ -511,6 +526,7 @@ export namespace questions {
               measure("stream:read", start)
               return answer
             },
+            "Stream",
           ).then(async (w): Promise<Whole<Worded<Dressed<Streamed>>>> => (w.type === "Held" ? { type: "Held", v: await dressing(w.v.read, w.v.blocks, []) } : w))
         case "Topic":
           return stores.write(q.write, q.at, q.actor).then(() => null)
@@ -520,6 +536,10 @@ export namespace questions {
           return stores.acted(q.lines).then(() => null)
         case "Tap":
           return stores.tap(q.proposal, q.tap, q.at, q.actor).then(() => null)
+        case "Ask":
+          return stores.ask(q.ask, q.at, q.actor).then(() => null)
+        case "Asked":
+          return stores.asked()
         case "Earlier":
           return Promise.all([stores.earlier(), Promise.all(chains.held().map(c => c.sync.earlier().then(e => (e ? [`chain/${c.name}`] : []))))]).then(
             ([written, chained]) => [...written, ...chained.flat()],

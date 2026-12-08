@@ -14,13 +14,13 @@ use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::parse_instant;
 use suzatary_base::capability::Entropy;
 use suzatary_base::conversation_id::ConversationId;
+use suzatary_conversations::nonempty::NonEmpty;
 use suzatary_conversations::secretary::store::Title;
 use suzatary_lines::secretary::held_replica::{AskedAgain, Moved, NotSealed, Question, Sealing};
 use suzatary_lines::secretary::line_shape::TemplateId;
 use suzatary_lines::secretary::object_stores;
 use suzatary_lines::secretary::own_line::OwnLine;
 use suzatary_lines::wire::lines::{NodeHeader, ReceiptPayload};
-use suzatary_store::receipt;
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::writes::{Answer, Own, Refusal};
 use wasm_bindgen::prelude::*;
@@ -32,7 +32,7 @@ use crate::told::Told;
 use crate::{json, parsed, refused};
 
 /// Bytes the worker drew, handed out once each; a seal that needs more is refused.
-struct Drawn(Mutex<Vec<u8>>);
+pub(crate) struct Drawn(pub(crate) Mutex<Vec<u8>>);
 
 impl Entropy for Drawn {
     fn fill(&self, bytes: &mut [u8]) -> Result<(), String> {
@@ -77,6 +77,11 @@ enum Asked {
     },
     Stop {
         conversation: String,
+    },
+    /// The words of the lines named, by name.
+    Erase {
+        conversation: String,
+        lines: Vec<String>,
     },
     /// The question named `question` asked again, `how`, over the lines named `seen`, those the
     /// page drew.
@@ -198,7 +203,7 @@ impl Unheld {
 
 #[wasm_bindgen]
 impl Lines {
-    /// `asked` (an `app/pages` `Sealing`, or a rename, as `Asked` reads it) sealed by `actor` at `at` (ISO),
+    /// `asked` (an `app/pages` `Sealing`, as `Asked` reads it) sealed by `actor` at `at` (ISO),
     /// its keys drawn from `entropy`, bytes the worker drew: kept unsent and read at once, a begun
     /// topic's two lines and an edit's in one move: [`Sealed`]. Where nothing was sealed for a
     /// cause a pull may cure, [`Unheld`]; any other refusal throws.
@@ -245,6 +250,20 @@ impl Lines {
                 conversation: ConversationId::new(conversation)
                     .map_err(|e| refused(e.to_string()))?,
             },
+            Asked::Erase {
+                conversation,
+                lines,
+            } => Sealing::Erase {
+                conversation: ConversationId::new(conversation)
+                    .map_err(|e| refused(e.to_string()))?,
+                lines: NonEmpty::of(
+                    lines
+                        .into_iter()
+                        .map(|line| Hash::new(line).map_err(|e| refused(format!("a line: {e}"))))
+                        .collect::<Result<_, _>>()?,
+                )
+                .ok_or_else(|| refused("an erasure names a line"))?,
+            },
             Asked::Again {
                 conversation,
                 question,
@@ -274,7 +293,7 @@ impl Lines {
         Ok(Sealed {
             delta: records(&owned)?,
             moved: said(&moved)?,
-            name: name.as_str().to_owned(),
+            name: name.to_hex(),
             conversation,
         }
         .into())
@@ -295,7 +314,7 @@ impl Lines {
         let released = self.0.releasable(&told_refused);
         json(&serde_json::json!({
             "free": released.prints,
-            "refused": released.refused.iter().map(Hash::as_str).collect::<Vec<_>>(),
+            "refused": released.refused.iter().map(|name| name.to_hex()).collect::<Vec<_>>(),
         }))
     }
 
@@ -350,7 +369,7 @@ impl Lines {
             .into_iter()
             .map(|(own, _)| {
                 serde_json::json!({
-                    "hash": own.name().as_str(),
+                    "hash": own.name().to_hex(),
                     "literal": own.print(),
                     "line": matches!(own, OwnLine::Line { .. }),
                 })
@@ -358,8 +377,9 @@ impl Lines {
             .collect()
     }
 
-    /// `[[{hash, literal, keys}]]`: the own writes the box may take, in posts it takes whole,
-    /// each line beside its signatures, `keys` each slot's key in hex in slot order.
+    /// `[[{hash, literal, keys, uploads}]]`: the own writes the box may take, in posts it takes whole,
+    /// each line beside its signatures, `keys` each slot's key in hex in slot order, `uploads` the
+    /// files it names by id.
     pub fn unsent(&self) -> Result<String, JsError> {
         json(
             &self
@@ -378,7 +398,7 @@ impl Lines {
                 .0
                 .unsigned()
                 .iter()
-                .map(|own| own.name().as_str())
+                .map(|own| own.name().to_hex())
                 .collect::<Vec<_>>(),
         )
     }
@@ -439,7 +459,7 @@ impl Lines {
                 .iter()
                 .map(|(own, kind, reason)| {
                     serde_json::json!({
-                        "hash": own.name().as_str(),
+                        "hash": own.name().to_hex(),
                         "kind": kind,
                         "reason": reason,
                         "literal": own.print(),
@@ -462,7 +482,7 @@ impl Lines {
                 .iter()
                 .map(|(own, reason)| {
                     serde_json::json!({
-                        "hash": own.name().as_str(),
+                        "hash": own.name().to_hex(),
                         "reason": reason,
                         "literal": own.print(),
                         "words": own.words().map(|words| words.quoted().to_owned()),
@@ -490,7 +510,7 @@ impl Lines {
 
     /// The asks' refusals of the own writes, held as refused; none where none is new.
     pub fn refused_in(&mut self, asks: &crate::asks::Asks) -> Result<Option<Step>, JsError> {
-        let refused = receipt::refusals(
+        let refused = suzatary_stores::asks::refusals(
             asks.0
                 .standing_envelopes()
                 .iter()
@@ -569,7 +589,7 @@ fn posted(own: &OwnLine) -> serde_json::Value {
         },
         OwnLine::Signature { .. } => Vec::new(),
     };
-    serde_json::json!({ "hash": own.name().as_str(), "literal": own.print(), "keys": in_order })
+    serde_json::json!({ "hash": own.name().to_hex(), "literal": own.print(), "keys": in_order, "uploads": own.uploads() })
 }
 
 /// What one post of a tab's writes may carry: the route's count, and its body's bytes less room

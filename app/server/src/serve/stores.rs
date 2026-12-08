@@ -59,7 +59,7 @@ pub(crate) fn heads(
         StoreName::TopicAliases => caps.secretary.topics.aliases.tips()?,
         StoreName::Asks => asks.tips()?,
     };
-    let mut heads: Vec<String> = tips.iter().map(|h| h.as_str().to_owned()).collect();
+    let mut heads: Vec<String> = tips.iter().map(|h| h.to_hex()).collect();
     heads.sort();
     Ok(heads)
 }
@@ -216,6 +216,7 @@ pub(crate) fn take(
             let lines = conversations.lines;
             let receipt =
                 routes::receive_changes(lines, posted, &beside, frontiers, writer, recording)?;
+            erased(&call.state, &call.body.objects, &receipt);
             woken(&call.state, &call.body.objects, &receipt);
             Ok(receipt)
         }
@@ -236,6 +237,23 @@ pub(crate) fn take(
             };
             let aliases = topics.aliases;
             routes::receive_changes(aliases, posted, &shared, frontiers, writer, recording)
+        }
+        WrittenName::Asks => {
+            let seats = routes::Beside {
+                posted: &keyless()?,
+                keep: &nothing,
+                world: &(),
+            };
+            let receipt = routes::receive_changes(
+                &*call.state.asks,
+                posted,
+                &seats,
+                frontiers,
+                writer,
+                recording,
+            )?;
+            call.state.tapped();
+            Ok(receipt)
         }
     }
     .map(Json)
@@ -302,29 +320,31 @@ fn posted_lines(posted: &[String]) -> std::collections::BTreeSet<Hash> {
         .collect()
 }
 
+/// The lines among `posted`, each beside its name; a signature and a line that does not read are
+/// passed over, the rule having judged both.
+fn lines_of(posted: &[String]) -> impl Iterator<Item = (Hash, line_event::LineEvent)> {
+    let vocabulary = line_event::LineVocabulary;
+    posted.iter().filter_map(move |literal| {
+        let envelope = event::parse_envelope::<line_event::LineEvent>(&vocabulary, literal).ok()?;
+        let name = event::seal_hash(&envelope);
+        Some((name, envelope.event()?.clone()))
+    })
+}
+
 /// Each conversation a taken line is in told to its worker, so what the line starts is written;
 /// and for a taken stop, each round the stop's line ended told to stop.
 fn woken(state: &super::State, posted: &[String], receipt: &ReceiptPayload) {
     use prodrome_data::schema::Schema as _;
-    let vocabulary = line_event::LineVocabulary;
     let mut conversations = std::collections::BTreeSet::new();
-    for literal in posted {
-        let Ok(envelope) = event::parse_envelope::<line_event::LineEvent>(&vocabulary, literal)
-        else {
-            continue;
-        };
-        let name = event::seal_hash(&envelope);
-        let Some(line) = envelope.event() else {
-            continue;
-        };
-        if !receipt.adopted.iter().any(|n| n == name.as_str()) {
+    for (name, line) in lines_of(posted) {
+        if !receipt.adopted.iter().any(|n| *n == name.to_hex()) {
             continue;
         }
         if let suzatary_lines::secretary::line_shape::LineShape::Stopped { .. } = line.shape() {
             super::conversation_worker::Workers::stopped(
                 std::sync::Arc::new(state.clone()),
                 line.conversation(),
-                name.clone(),
+                name,
                 line.actor().clone(),
             );
         }
@@ -332,6 +352,49 @@ fn woken(state: &super::State, posted: &[String], receipt: &ReceiptPayload) {
     }
     for id in &conversations {
         state.heard(id);
+    }
+}
+
+/// What the box does once it holds an erasure of words, whether the post adopted it or found it
+/// held: the round running in its conversation stops, the keys of the erased words are destroyed,
+/// and the copies that read them go (the summaries and the upload index). Each step reads the lines
+/// the box holds and removes what they say is dead, so a post repeated, or made again after a crash
+/// between the line and the deletion, finds nothing left to do.
+fn erased(state: &super::State, posted: &[String], receipt: &ReceiptPayload) {
+    use prodrome_data::schema::Schema as _;
+    use suzatary_lines::secretary::line_shape::LineShape;
+    let held = |name: &Hash| {
+        receipt
+            .adopted
+            .iter()
+            .chain(&receipt.already)
+            .any(|n| *n == name.to_hex())
+    };
+    let mut erasures = lines_of(posted)
+        .filter(|(name, line)| held(name) && matches!(line.shape(), LineShape::Erased { .. }))
+        .peekable();
+    if erasures.peek().is_none() {
+        return;
+    }
+    let caps = state.first.caps;
+    for (_, line) in erasures {
+        state
+            .workers
+            .halt_round(line.conversation(), line.actor().clone());
+    }
+    if let Err(failed) = suzatary_lines::secretary::transcript::sweep(caps.secretary.conversations)
+    {
+        tracing::warn!("secretary: the sweep after an erasure kept keys: {failed}");
+    }
+    caps.secretary.memories.sweep_after_write();
+    if let Err(failed) = suzatary_secretary::secretary::file_search::reindex(
+        caps.secretary.conversations,
+        caps.secretary.upload_index,
+    ) {
+        tracing::warn!(
+            "secretary: reindexing the uploads after an erasure: {}",
+            failed.message()
+        );
     }
 }
 

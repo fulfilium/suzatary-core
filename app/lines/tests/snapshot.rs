@@ -172,3 +172,27 @@ fn bytes_of_another_form_cut_short_or_holding_a_wrong_key_read_as_no_rows() {
         "a key whose bytes are not its name's"
     );
 }
+
+/// A node's text form is spelled from its parsed parts when first asked for, and it is the form
+/// the box served: the order of its keys, its instant's spelling and its kind come back as given.
+#[test]
+fn a_node_spells_the_text_it_was_parsed_from() {
+    let (a, b) = (key(1).0, key(2).0);
+    let root = vec![name(0)];
+    let nodes = [
+        SkeletonNode {
+            hash: name(0),
+            parents: Vec::new(),
+            size: 3,
+            header: NodeHeader::Structure {
+                kind: "Genesis".to_owned(),
+            },
+        },
+        line(7, &root, &[&b, &a], Step::Asks),
+        line(8, &[name(7), name(9)], &[], Step::Titled),
+    ];
+    for node in nodes {
+        let parsed = Parsed::of(node.clone()).expect("a node");
+        assert_eq!(parsed.given(), &node);
+    }
+}

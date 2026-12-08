@@ -280,14 +280,15 @@ fn authorise(instance: &Instance, email: &str, scope: &str) -> anyhow::Result<()
         );
     }
     let accounts = instance.mail.accounts.accounts();
+    let tables = crate::commands::plugin::tables(instance);
     let Some((account, by)) = accounts
         .iter()
         .filter(|account| account.email.is(email))
-        .find_map(|account| microsoft_table(account).map(|by| (account, by)))
+        .find_map(|account| microsoft_table(account, tables.manifests()).map(|by| (account, by)))
     else {
         let known: Vec<&str> = accounts
             .iter()
-            .filter(|account| microsoft_table(account).is_some())
+            .filter(|account| microsoft_table(account, tables.manifests()).is_some())
             .map(|account| account.email.as_str())
             .collect();
         bail!(
@@ -297,7 +298,6 @@ fn authorise(instance: &Instance, email: &str, scope: &str) -> anyhow::Result<()
     };
 
     let consent = Consent::given_at_a_terminal();
-    let tables = crate::commands::plugin::tables(instance);
     let Some(slot) = Slot::ALL.into_iter().find(|slot| slot.name() == scope) else {
         bail!("--scope is imap, smtp or calendar, got {scope:?}");
     };
@@ -327,7 +327,7 @@ pub fn grants(instance: &Instance) -> Vec<(String, Vec<&'static str>)> {
         .accounts()
         .iter()
         .filter_map(|account| {
-            let by = microsoft_table(account)?;
+            let by = microsoft_table(account, tables.manifests())?;
             let held = Slot::ALL
                 .into_iter()
                 .filter(|slot| tables.holds(by, *slot))

@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use crate::secretary::coding::Advanced;
+use prodrome_data::event::Hash;
 use suzatary_base::capability::Datetime;
 use suzatary_base::chains::ChainPolicy;
 use suzatary_base::conversation_id::ConversationId;
@@ -56,15 +57,22 @@ pub fn record<'b>(believed: &'b Believed, todo: &TodoRef) -> Result<&'b Authored
     }
 }
 
+/// The first sentence of the task of the card the ask `ask` files for `todo`. The card is found
+/// by it, and a later ask for the same todo files a card of its own, since its name differs.
+#[must_use]
+pub fn frame(todo: &TodoRef, ask: &Hash) -> String {
+    format!("Build {todo}, asked as {ask}.")
+}
+
 /// The task `todo`'s card carries: a fixed frame around the text the chain holds, as typst
-/// source, so the card shows the session everything it will be told. `attempt` makes a retry
-/// after an earlier card or session ended a request of its own.
-pub fn task(todo: &TodoRef, record: &Authored, attempt: usize) -> Result<Task, Refusal> {
+/// source, so the card shows the session everything it will be told.
+pub fn task(todo: &TodoRef, record: &Authored, ask: &Hash) -> Result<Task, Refusal> {
     let detail = record.payload.detail.as_str().trim();
     Task::try_from(format!(
-        "Build {todo}, attempt {attempt}. Its text follows, as the owner's prodrome holds it.\n\
+        "{} Its text follows, as the owner's prodrome holds it.\n\
          When the pull request finishes it, put `Completes: {}` on a line of its description.\n\n\
          {}{}{detail}",
+        frame(todo, ask),
         todo.id.as_str(),
         record.payload.body.as_str().trim(),
         if detail.is_empty() { "" } else { "\n\n" },
@@ -157,8 +165,13 @@ pub fn admitted(
     Ok(())
 }
 
-/// The attempt a new card serving `todo` is, counted from the cards that served it before.
+/// Whether the ask `ask` filed a card for `todo`, whatever has become of the card.
 #[must_use]
-pub fn attempt(fold: &Fold, todo: &TodoRef) -> usize {
-    serving(fold).filter(|(served, _)| *served == todo).count() + 1
+pub fn filed_by(fold: &Fold, todo: &TodoRef, ask: &Hash) -> bool {
+    let frame = frame(todo, ask);
+    serving(fold).any(|(served, object)| {
+        served == todo
+            && matches!(&object.asked.proposal,
+                Proposal::Act(Act::CodingSession { task }) if task.as_str().starts_with(&frame))
+    })
 }

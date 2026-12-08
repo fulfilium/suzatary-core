@@ -9,7 +9,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
-import { suite, trustThisDevice, opened } from "./harness";
+import { notInTheClear, suite, trustThisDevice, opened } from "./harness";
 
 const app = await suite("google");
 
@@ -129,14 +129,12 @@ app.scene("a Google account connects from Settings in one walk, and a calendar c
   assert.match(said, /In production/, "the card says to publish the app");
   assert.match(said, /7 days/, "and what Testing costs");
 
-  const stopCapture = await app.page.captureNetwork(["/tap", "/api/"]);
+  const stopCapture = await app.page.captureNetwork(["/api/"]);
   await app.page.type(`${clientCard} .proposalsecretfield input`, client(redirect));
   await app.page.click(`${clientCard} .act-store`);
   await app.page.waitFor(`document.querySelector('${cardOf("google_sign_in")} .act-sign_in') !== null`, { timeout: 20000 });
   const traffic = await stopCapture();
-  const carrying = traffic.filter((exchange) => exchange.requestBody.includes(SECRET));
-  assert.equal(carrying.length, 1, `one request carried the client: ${JSON.stringify(traffic.map((e) => e.url))}`);
-  assert.match(carrying[0]?.url ?? "", /\/tap$/, "the one that carried it is the card's tap");
+  notInTheClear(traffic, SECRET)
   for (const exchange of traffic) assert.equal(exchange.responseBody.includes(SECRET), false, `an answer carried it: ${exchange.url}`);
   assert.ok(stored().includes(SECRET), "the client's secret is kept");
 

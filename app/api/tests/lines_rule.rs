@@ -12,8 +12,10 @@
 //! - a slot sealed under a key a held line names, or another slot of the same post names;
 //! - any shape the box alone writes;
 //! - a person's turn not stamped as its poster where the post came from, naming an upload the
-//!   box does not hold, or past a full queue;
+//!   box does not hold (for now: posted again once a put delivers it), or past a full queue;
 //! - a stop of a conversation with nothing being answered;
+//! - an erasure naming anyone but its poster, a fact forgotten, no words, or a key that is no slot of
+//!   the conversation by its first key;
 //! - an `Again` that does not rest on every live line descending from its question, asks again
 //!   of a question a running round covers, or regenerates a question with no answer yet.
 //!
@@ -40,8 +42,8 @@ use suzatary_memory::secretary::words::Words;
 
 use crate::door::{Door, Posted, Seal, stored};
 use crate::kit::{
-    BY_KEY, MOVED, ON_A_DEVICE, ada, again, answer, at, claim, fixed, gmail_setup, minute, opened,
-    person, question, question_at, stopped, titled, topic, unstamped,
+    BY_KEY, MOVED, ON_A_DEVICE, ada, again, answer, at, claim, erased, fixed, gmail_setup, minute,
+    opened, person, pictured, question, question_at, stopped, titled, topic, unstamped,
 };
 use crate::verdict::{Said, Want, expect};
 
@@ -404,7 +406,7 @@ fn a_tab_s_line_carried_from_elsewhere_is_refused() {
             None => LineEvent::begin(ada(), entry, &door.entropy),
         }
         .expect("a line");
-        door.change(line.carried_from(elsewhere.clone()), keys)
+        door.change(line.carried_from(elsewhere), keys)
     };
     for (step, posted) in [
         ("an opening", carried(&opened(20), None)),
@@ -418,32 +420,22 @@ fn a_tab_s_line_carried_from_elsewhere_is_refused() {
     }
 }
 
-/// A tab's question stamped as its poster is taken; one naming an upload the box does not hold is
-/// refused for good.
+/// A tab's question stamped as its poster is taken; one naming an upload the box does not hold yet
+/// is posted again later, and taken once a put has delivered the file.
 #[test]
-fn a_tab_s_question_naming_an_upload_the_box_does_not_hold_is_refused() {
-    let door = Door::new();
+fn a_tab_s_question_naming_an_upload_the_box_does_not_hold_yet_waits_for_it() {
+    let mut door = Door::new();
     let asked = door.seal(&question(1, "Is the permit due?"), Seal::default());
     door.judges("a question", &asked, Want::Taken);
 
-    let photo = suzatary_held::attachment::Attachment::accept(PNG).expect("a photo");
-    let pictured = door.seal(
-        &Entry::Said {
-            at: at(21),
-            turn: Turn::Person {
-                text: String::new(),
-                references: Vec::new(),
-                attachments: vec![photo],
-            },
-            by: Some(Stamp::Actor(Speaker::device("device0"))),
-        },
-        Seal::default(),
-    );
+    let pictured = door.seal(&pictured(21), Seal::default());
     door.judges(
         "an upload the box lacks",
         &pictured,
-        Want::Final("no upload"),
+        Want::Later("no upload"),
     );
+    door.world = &MOVED;
+    door.judges("the upload put", &pictured, Want::Taken);
 }
 
 /// A stop is taken only where something beneath it is being answered.
@@ -466,6 +458,55 @@ fn a_stop_stops_only_what_is_being_answered() {
         &door.seal(&stopped(4, "bob"), on_it()),
         Want::Final("someone else"),
     );
+}
+
+/// An erasure is taken only as its poster's, naming words the conversation holds by the first key of
+/// their slot; a fact forgotten erases its copies, and the box alone writes that.
+#[test]
+fn an_erasure_is_its_poster_s_and_names_slots_the_conversation_holds() {
+    let mut door = Door::new();
+    let asked = door.seal(&question(1, "Is the permit due?"), Seal::default());
+    door.adopt(&[&asked]);
+    let key = asked.keys[0].name();
+    let on_it = || Seal::default().on(&[&asked.name()]);
+    let elsewhere = door.seal(&question(2, "Other?"), Seal::default()).keys[0].name();
+    let forgot = Entry::Erased {
+        at: at(5),
+        keys: [key.clone()].into(),
+        erasure: suzatary_memory::secretary::erasure::Erasure::Forgot {
+            fact: suzatary_memory::secretary::memory::FactId(1),
+        },
+    };
+    let cases = [
+        (
+            "an erasure of a slot",
+            erased(3, "device0", std::slice::from_ref(&key)),
+            Want::Taken,
+        ),
+        (
+            "an erasure naming someone else",
+            erased(4, "bob", std::slice::from_ref(&key)),
+            Want::Final("someone else"),
+        ),
+        (
+            "a forgotten fact's",
+            forgot,
+            Want::Final("the box alone writes"),
+        ),
+        (
+            "an erasure of nothing",
+            erased(6, "device0", &[]),
+            Want::Final("each by the first key"),
+        ),
+        (
+            "an erasure of a key no slot holds",
+            erased(7, "device0", &[elsewhere]),
+            Want::Final("each by the first key"),
+        ),
+    ];
+    for (step, entry, want) in cases {
+        door.judges(step, &door.seal(&entry, on_it()), want);
+    }
 }
 
 /// Law 11: an `Again` is taken only when it rests on every live line descending from its
@@ -537,15 +578,6 @@ fn an_again_that_makes_a_question_owed_asks_the_queue() {
         door.judges(&format!("beside {owed} owed"), &regenerate, want);
     }
 }
-
-/// The smallest PNG: one transparent pixel.
-const PNG: &[u8] = &[
-    0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x48, 0x44, 0x52,
-    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1F, 0x15, 0xC4,
-    0x89, 0x00, 0x00, 0x00, 0x0D, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9C, 0x63, 0x00, 0x01, 0x00, 0x00,
-    0x05, 0x00, 0x01, 0x0D, 0x0A, 0x2D, 0xB4, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45, 0x4E, 0x44, 0xAE,
-    0x42, 0x60, 0x82,
-];
 
 /// A seat is proven by a signature the trust admits, never by one merely posted: a device's
 /// question stamped at the operator's seat, beside a worthless signature naming the root key, is
@@ -867,7 +899,7 @@ fn a_conversation_is_opened_once() {
 #[test]
 fn sibling_questions_never_pass_the_queue() {
     let (door, _) = written_in_a_row(15, &[]);
-    let head = door.lines.last().expect("a held line").0.clone();
+    let head = door.lines.last().expect("a held line").0;
     let siblings: Vec<Posted> = (0..20)
         .map(|k| {
             door.seal(
@@ -936,6 +968,10 @@ enum Wrote {
     Ahead {
         on: usize,
     },
+    /// A turn that is only a file the box holds once a put has delivered it.
+    Pictured {
+        on: usize,
+    },
     /// A question resting on a line no one holds.
     Orphan,
     /// An opening of the topic the store already holds, in one of two forms.
@@ -961,6 +997,7 @@ fn wrote() -> impl proptest::strategy::Strategy<Value = Wrote> {
         2 => any::<bool>().prop_map(|form| Wrote::Open { form }),
         2 => any::<usize>().prop_map(|on| Wrote::AskTopic { on }),
         1 => any::<usize>().prop_map(|on| Wrote::Ahead { on }),
+        1 => any::<usize>().prop_map(|on| Wrote::Pictured { on }),
         1 => Just(Wrote::Orphan),
         1 => any::<bool>().prop_map(|form| Wrote::Reopen { form }),
         1 => Just(Wrote::SetUp),
@@ -972,18 +1009,13 @@ fn wrote() -> impl proptest::strategy::Strategy<Value = Wrote> {
 /// alike.
 fn written_beside(owed: u32, script: &[Wrote]) -> (Door, Vec<Posted>) {
     let (door, asked, answered) = law_store(owed);
-    let mut default: Vec<Hash> = door.lines.iter().map(|(name, _)| name.clone()).collect();
-    let mut questions: Vec<Hash> = door
-        .lines
-        .iter()
-        .skip(1)
-        .map(|(name, _)| name.clone())
-        .collect();
+    let mut default: Vec<Hash> = door.lines.iter().map(|(name, _)| *name).collect();
+    let mut questions: Vec<Hash> = door.lines.iter().skip(1).map(|(name, _)| *name).collect();
     let mut topic_lines: Vec<Hash> = Vec::new();
     let mut lines = Vec::new();
     for (k, wrote) in script.iter().enumerate() {
         let second = 30 + u32::try_from(k).expect("few lines");
-        let pick = |from: &[Hash], at: usize| from[at % from.len()].clone();
+        let pick = |from: &[Hash], at: usize| from[at % from.len()];
         let line = match *wrote {
             Wrote::Ask { on, key } => {
                 let on = Seal::default().on(&[&pick(&default, on)]);
@@ -1024,6 +1056,10 @@ fn written_beside(owed: u32, script: &[Wrote]) -> (Door, Vec<Posted>) {
                 &question_at(minute(11), "ahead"),
                 Seal::default().on(&[&pick(&default, on)]),
             ),
+            Wrote::Pictured { on } => door.seal(
+                &pictured(second),
+                Seal::default().on(&[&pick(&default, on)]),
+            ),
             Wrote::Orphan => door.seal(
                 &question(second, "on nothing held"),
                 Seal::default().on(&[&Hash::new("f".repeat(64)).expect("a name")]),
@@ -1046,8 +1082,8 @@ fn written_beside(owed: u32, script: &[Wrote]) -> (Door, Vec<Posted>) {
         let name = line.name();
         match wrote {
             Wrote::Open { .. } | Wrote::AskTopic { .. } => topic_lines.push(name),
-            Wrote::Ask { .. } | Wrote::Ahead { .. } => {
-                questions.push(name.clone());
+            Wrote::Ask { .. } | Wrote::Ahead { .. } | Wrote::Pictured { .. } => {
+                questions.push(name);
                 default.push(name);
             }
             Wrote::Stop { .. }
@@ -1119,7 +1155,7 @@ fn canonical_order(lines: &[Posted]) -> Vec<usize> {
     while done.len() < lines.len() {
         let next = (0..lines.len())
             .filter(|k| !done.contains(k) && parents(*k).iter().all(|p| done.contains(p)))
-            .min_by_key(|k| names[*k].clone())
+            .min_by_key(|k| names[*k])
             .expect("a dag");
         done.push(next);
     }
@@ -1180,10 +1216,11 @@ proptest::proptest! {
 
     /// THE POST LAWS, over generated posts of siblings and chains, openings of one id and of an id
     /// the store holds, setups, stops, edits and regenerates, renames and questions under a shared
-    /// key and under a held line's, lines dated ahead (taken once the box's clock moves) and lines
-    /// resting on nothing held: (i) a post takes exactly what its lines posted one by one in the
-    /// box's order take; (ii) however they are cut into posts and the posts ordered, the store
-    /// keeps its invariants. (iii), a writer's own chain taken the same however it is split, is
+    /// key and under a held line's, lines dated ahead (taken once the box's clock moves), turns
+    /// naming a file (taken once it is put) and lines resting on nothing held: (i) a post takes
+    /// exactly what its lines posted one by one in the box's order take; (ii) however they are cut
+    /// into posts and the posts ordered, the store keeps its invariants. (iii), a writer's own
+    /// chain taken the same however it is split, is
     /// [`the_lines_taken_do_not_depend_on_how_they_are_posted`]: over these siblings it does not
     /// hold, since of two conflicting lines the one judged first is taken.
     #[test]
@@ -1228,7 +1265,7 @@ fn renamed(conversation: &ConversationId, n: u8, genesis: &Hash, deps: Vec<Hash>
     )
     .expect("a line");
     Posted {
-        change: Envelope::Change(mk_change(genesis.clone(), deps, line).expect("a change")),
+        change: Envelope::Change(mk_change(*genesis, deps, line).expect("a change")),
         keys,
     }
 }
@@ -1267,12 +1304,12 @@ fn deep() -> (Door, ConversationId, [Hash; 4]) {
 fn the_door_refuses_each_finding_of_one_change_in_the_check_s_words() {
     let (mut door, other, [opening, first, second, garden]) = deep();
     let default = ConversationId::new("default").expect("a slug");
-    let genesis = door.genesis.clone();
+    let genesis = door.genesis;
     // A second prodrome in the store, with a line of its own.
     let elsewhere: Envelope<LineEvent> =
         Envelope::Genesis(mk_genesis("lines", &"1".repeat(32)).expect("a genesis"));
     let elsewhere_name = seal_hash(&elsewhere);
-    door.history.extend([(elsewhere_name.clone(), elsewhere)]);
+    door.history.extend([(elsewhere_name, elsewhere)]);
     let (line, _) = LineEvent::older(
         default.clone(),
         Actor::new("assistant").expect("an actor"),
@@ -1287,16 +1324,11 @@ fn the_door_refuses_each_finding_of_one_change_in_the_check_s_words() {
     let before = findings(&door.history);
     assert_eq!(before, Vec::<String>::new(), "the store reports nothing");
 
-    let redundant = renamed(&default, 0, &genesis, vec![second.clone(), first.clone()]);
-    let foreign = renamed(&other, 1, &genesis, vec![garden.clone(), opening.clone()]);
-    let stranger = renamed(&default, 2, &second, vec![second.clone()]);
-    let crossing = renamed(
-        &default,
-        3,
-        &genesis,
-        vec![second.clone(), theirs.0.clone()],
-    );
-    let whole = renamed(&default, 4, &genesis, vec![second.clone()]);
+    let redundant = renamed(&default, 0, &genesis, vec![second, first]);
+    let foreign = renamed(&other, 1, &genesis, vec![garden, opening]);
+    let stranger = renamed(&default, 2, &second, vec![second]);
+    let crossing = renamed(&default, 3, &genesis, vec![second, theirs.0]);
+    let whole = renamed(&default, 4, &genesis, vec![second]);
     let received = door.post(&[&redundant, &foreign, &stranger, &crossing, &whole]);
     let reported = "the store's check would report it for ever once held: ";
     for (posted, finding) in [
@@ -1355,8 +1387,8 @@ proptest::proptest! {
         let mut posted = Vec::new();
         for (n, (of_default, deps, stranger)) in drawn.into_iter().enumerate() {
             let n = u8::try_from(n).expect("few lines");
-            let deps = deps.into_iter().filter_map(|i| pool.get(i).cloned()).collect();
-            let genesis = if stranger { held[1].clone() } else { door.genesis.clone() };
+            let deps = deps.into_iter().filter_map(|i| pool.get(i).copied()).collect();
+            let genesis = if stranger { held[1] } else { door.genesis };
             let line = renamed(if of_default { &default } else { &other }, n, &genesis, deps);
             pool.push(line.name());
             posted.push(line);
@@ -1369,9 +1401,9 @@ proptest::proptest! {
             };
             let line = posted.iter().find(|line| line.name() == *name).expect("posted");
             let mut held = door.history.clone();
-            held.extend([(name.clone(), line.change.clone())]);
+            held.extend([(*name, line.change.clone())]);
             proptest::prop_assert!(
-                findings(&held).iter().any(|finding| finding.contains(name.as_str()) && !before.contains(finding)),
+                findings(&held).iter().any(|finding| finding.contains(&name.to_hex()) && !before.contains(finding)),
                 "refused as {:?}, and the check reports nothing of it once held", said
             );
         }

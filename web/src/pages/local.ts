@@ -12,14 +12,13 @@ import { boxFolds, ensureFold, signingHere, unsent, watchOthers, watchReplica, w
 import onscreen, { store } from "../app/store"
 import { loadCore } from "../stores/core"
 import signer from "../stores/signer"
+import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
-import intentsync from "../stores/intentsync"
-import intents from "../stores/intents"
 import reading from "../algebra/reading"
 import dressed from "../chat/dressed"
 import drafts from "../chat/drafts"
 import draftbox from "../chat/draftbox"
-import scroll from "../painter/scroll"
+import scroll from "../prosopon/scroll"
 import rehearsal from "./rehearsal"
 import d from "../wire/decoder"
 import { drawnProposals } from "../wire/api"
@@ -129,12 +128,8 @@ export namespace local {
   type Cards = Extract<Local, { type: "Cards" }>
   const cards = asked.family((c: Cards) => JSON.stringify([c.conversation, c.indices]), (c: Cards) => drawnProposals(c.conversation, c.indices))
 
-  const held = async (): Promise<text.Text<Answer<"Intents">>> => {
-    const t = intentsync.held()
-    const core = await loadCore()
-    return text.said(core.local_intents(JSON.stringify([...t.asked].map(([key, v]) => ({ act: v.act, answer: v.answer, retracted: !intents.isIn(t, key) })))))
-  }
-  const asking = reading.againOn(asked.question(held), intentsync.watch)
+  // The asks of the box, each as its latest asking stands in the asks store; read again when the replicas move.
+  const asking = reading.againOn(asked.question(async (): Promise<text.Text<Answer<"Asks">>> => text.said(await storesync.asks())), storesync.watch)
 
   // One per conversation for the tab's life: what the box holds, and the other words a conflict sets beside it.
   const boxes = new Map<string, { readonly draft: drafts.Draft; box: draftbox.T }>()
@@ -189,6 +184,9 @@ export namespace local {
   )
 
   // What this tab wrote that the box has not taken, as the worker last read it.
+  // The files this device holds for the box, read again whenever a row moves.
+  const filesHeld = reading.againOn(asked.question(() => uploads.files()), uploads.watch)
+
   const unsentRead = reading.held((): Answer<"Unsent"> => unsent(), watchUnsent)
 
   const waiting = reading.held((): Answer<"Waiting"> => app.now().waiting, heard => app.hear(a => a.waiting, heard))
@@ -218,10 +216,14 @@ export namespace local {
     Window: l => reading.againOn(fromFirst(l), heard => storesync.watchConversation(l.id, heard)),
     // Asked again when the box moves, never when this tab's copies land.
     Cards: l => printed(reading.againOn(cards(l), storesync.watchBox)),
-    Intents: () => asking,
+    Asks: () => asking,
     Draft: l => printed(draftOf(l.id)),
+    Uploads: () => printed(filesHeld),
     Ui: l => printed(page(l.key)),
-    Scroll: (_, box) => printed(scroll.of(box)),
+    Scroll: (_, box) => {
+      const watched = scroll.of(box)
+      return printed(reading.held(watched.now, watched.hear))
+    },
     Route: () => printed(route),
     Fold: () => printed(folded),
     Unsent: () => printed(unsentRead),

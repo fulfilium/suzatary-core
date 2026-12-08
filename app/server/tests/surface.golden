@@ -4,9 +4,6 @@
 # asks, under a deployment that signs: signed, a device key the history trusts for the
 # actor signed the request; possession, the key the request asks for signed it; -, nothing.
 GET /api/about read -
-POST /api/act/device act signed
-POST /api/act/key act possession
-POST /api/act/pair act possession
 GET /api/act/{*verb} read -
 POST /api/author act signed
 GET /api/briefings read -
@@ -15,6 +12,7 @@ GET /api/calendar/{date} read -
 GET /api/chain read -
 POST /api/client-errors write -
 GET /api/content read -
+POST /api/devices/ask act possession
 GET /api/fold read -
 POST /api/held/reveal tap signed
 GET /api/mail/inbox read -
@@ -22,7 +20,6 @@ GET /api/mail/message/{id} read -
 GET /api/mail/search read -
 GET /api/mail/thread/{id} read -
 GET /api/mail/watches read -
-POST /api/mail/watches/{id}/cancel tap signed
 GET /api/me read -
 GET /api/oauth/google/callback read -
 GET /api/oauth/google/consent/{card} read -
@@ -31,17 +28,13 @@ GET /api/overview read -
 GET /api/portal read -
 GET /api/presence actor -
 GET /api/releases read -
-POST /api/secretary/attachments write signed
 GET /api/secretary/attachments/{id} read -
 GET /api/secretary/conversations/{conversation}/blocks/{sha} read -
 GET /api/secretary/conversations/{conversation}/drawn read -
-POST /api/secretary/conversations/{conversation}/erase tap signed
-POST /api/secretary/conversations/{conversation}/proposals/{index}/tap tap signed
+GET /api/secretary/conversations/{conversation}/proposals/{index}/key read -
 GET /api/secretary/conversations/{conversation}/stream read -
 GET /api/secretary/memory read -
-POST /api/secretary/memory/{id}/forget act signed
 GET /api/secretary/record read -
-POST /api/secretary/record/{node}/retract tap signed
 POST /api/secretary/replace/{handle} write signed
 GET /api/skeleton read -
 GET /api/stores/events read -
@@ -52,8 +45,8 @@ GET /api/stores/{store}/objects read -
 POST /api/stores/{store}/objects act -
 GET /api/tip read -
 GET /api/todo/{id} read -
-POST /api/todo/{id}/build tap signed
 GET /api/tree read -
+PUT /api/uploads/{id} write signed
 GET /api/waiting read -
 POST /api/{chain}/author act signed
 GET /api/{chain}/chain read -
@@ -65,6 +58,5 @@ POST /api/{chain}/objects act -
 GET /api/{chain}/skeleton read -
 GET /api/{chain}/tip read -
 GET /api/{chain}/todo/{id} read -
-POST /api/{chain}/todo/{id}/build tap signed
 GET /api/{chain}/tree read -
 GET /events read -

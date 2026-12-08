@@ -89,12 +89,17 @@ app.scene("a conversation on its way shows turns above the composer, at the bott
     await app.page.evaluate(`location.hash = "#/secretary/${id}"`);
     await app.page.waitFor(`document.querySelector(".transcriptcontent .placeholder.ph-turns") !== null && document.querySelector(".composebox") !== null`, { timeout: 8000 });
     await app.page.waitFor(`getComputedStyle(document.querySelector(".transcriptcontent .placeholder")).visibility === "visible"`, { timeout: 8000 });
-    const at = await app.page.evaluate<{ placeholder: number; composer: number; height: number }>(`({
-      placeholder: document.querySelector(".transcriptcontent .placeholder").getBoundingClientRect().bottom,
-      composer: document.querySelector(".compose").getBoundingClientRect().top,
-      height: innerHeight,
-    })`);
-    assert.ok(at.placeholder <= at.composer + 1, "the turns stand above the composer");
+    // Read at the document's end, in the task that scrolls there: the sticky composer covers the placeholder at the top
+    // of a page taller than the window, and a sync's bar can make the page that tall at any moment while requests are held.
+    const at = await app.page.evaluate<{ placeholder: number; composer: number; height: number }>(`(() => {
+      scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" });
+      return {
+        placeholder: document.querySelector(".transcriptcontent .placeholder").getBoundingClientRect().bottom,
+        composer: document.querySelector(".compose").getBoundingClientRect().top,
+        height: innerHeight,
+      };
+    })()`);
+    assert.ok(at.placeholder <= at.composer + 1, `the turns stand above the composer: ${JSON.stringify(at)}`);
     assert.ok(at.composer > at.height / 2, "the composer is at the bottom, where a thumb is");
   } finally {
     await release();

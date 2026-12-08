@@ -243,10 +243,7 @@ fn log(reading: &Reading) -> Vec<prodrome_data::event::Hash> {
         .collect();
     while let Some(node) = stack.pop() {
         if node.is_leaf() {
-            at.push((
-                node.span().start,
-                reading.digest().line(node.name()).clone(),
-            ));
+            at.push((node.span().start, *reading.digest().line(node.name())));
         } else {
             stack.extend(node.children());
         }

@@ -6,6 +6,7 @@ use suzatary_google::calendar::Provider;
 use suzatary_mail::mail::account::{ByPlugin, MailAccount};
 use suzatary_mail::mail::oauth::{Consent, DeviceCode, OauthError};
 use suzatary_mail::mail::slot::Slot;
+use suzatary_services::plugin::Manifest;
 
 use crate::tables::Tables;
 
@@ -20,13 +21,13 @@ pub struct Signing {
     waiting: Waiting,
 }
 
-/// The table of the plugin that reads `account` when that plugin is Microsoft's, or `None` for any
+/// The table of the plugin that reads `account` when its bundle is Microsoft's, or `None` for any
 /// other account.
 #[must_use]
-pub fn microsoft_table(account: &MailAccount) -> Option<&ByPlugin> {
+pub fn microsoft_table<'a>(account: &'a MailAccount, tables: &[Manifest]) -> Option<&'a ByPlugin> {
     account
         .plugin()
-        .filter(|by| Provider::of_table(by) == Some(Provider::Microsoft))
+        .filter(|_| Provider::is_microsoft(&account.sync, tables))
 }
 
 impl Signing {

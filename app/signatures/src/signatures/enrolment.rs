@@ -68,7 +68,7 @@ impl Endorsement {
     #[must_use]
     pub fn of(&self, object: &Hash) -> Signed {
         Signed {
-            object: object.clone(),
+            object: *object,
             key: self.key.clone(),
             signature: self.signature.clone(),
         }

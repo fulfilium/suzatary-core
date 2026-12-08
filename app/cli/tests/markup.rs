@@ -60,27 +60,18 @@ fn an_untrusted_todo_is_source_until_it_is_confirmed() {
     );
 }
 
-/// What the phone does with `POST /api/author`'s answer: seal it, and sync it.
+/// What the phone does: spell the confirmation with the core from what it holds, seal it and
+/// sync it.
 fn confirm(base: &str, caps: &Fakes, todo: &str) {
-    let mut authored = common::act(
-        &format!("{base}/api/author"),
-        &serde_json::json!({ "confirm": { "todo": todo } }),
-    );
-    assert_eq!(
-        common::status(&authored),
-        200,
-        "{:?}",
-        common::body_json(&mut authored)
-    );
-    let print = common::body_json(&mut authored)["event"]
-        .as_str()
-        .expect("an event print")
-        .to_owned();
-    let event: suzatary_record::record::TodoEvent = prodrome_data::event::parse_event(
-        &suzatary_record::record::TodoVocabulary::default(),
-        &print,
-    )
-    .expect("the core printed it");
+    use suzatary_base::capability::Clock as _;
+    use suzatary_signatures::believed::ChainSides as _;
+    let at = caps.clock.now();
+    let sides = caps.chain.sides().expect("the chain reads");
+    let before =
+        suzatary_todo::todos::current(&sides.0, at, todo).expect("the todo is on the chain");
+    let event =
+        suzatary_todo::authoring::confirm_todo(&before, at, "ada", &common::chain().untrusted, "")
+            .expect("an unconfirmed todo is confirmed by its owner");
     let object = common::written(&caps.chain, event);
     let mut posted = common::act(
         &format!("{base}/api/objects"),

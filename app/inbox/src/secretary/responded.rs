@@ -94,6 +94,11 @@ pub enum Withdrawal {
 pub enum Performed {
     Tried(Tried),
     Done(Done),
+    /// The transport lost the answer of a send, so it may have gone. Nothing is recorded: the
+    /// executor reads the account's Sent before it performs the card again.
+    Unknown {
+        reason: String,
+    },
 }
 
 impl From<Tried> for Performed {
@@ -118,7 +123,7 @@ impl Performed {
         let reason = failed.to_string();
         match failed.delivery() {
             suzatary_mail::mail::send::Delivery::NotSent => Tried::NotSent { reason }.into(),
-            suzatary_mail::mail::send::Delivery::Unknown => Done::MayHaveGone { reason }.into(),
+            suzatary_mail::mail::send::Delivery::Unknown => Performed::Unknown { reason },
         }
     }
 }
@@ -173,11 +178,13 @@ pub enum Responded<C = ()> {
 }
 
 impl Responded {
+    /// The response `performed` is recorded as; none for an outcome that is not yet known.
     #[must_use]
-    pub fn performed(performed: Performed, attempt: u32) -> Self {
+    pub fn performed(performed: Performed, attempt: u32) -> Option<Self> {
         match performed {
-            Performed::Tried(tried) => Responded::Tried { attempt, tried },
-            Performed::Done(done) => Responded::Done(done),
+            Performed::Tried(tried) => Some(Responded::Tried { attempt, tried }),
+            Performed::Done(done) => Some(Responded::Done(done)),
+            Performed::Unknown { .. } => None,
         }
     }
 }

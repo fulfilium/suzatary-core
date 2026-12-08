@@ -106,7 +106,7 @@ fn pulled(held: &InMemory) -> HeldReplica {
 fn again(boxed: &Boxed, held: &InMemory, mut tab: HeldReplica) -> HeldReplica {
     let since = match tab.rows().holding().replica().frontier().digest() {
         Some(digest) => Since::Frontier(
-            prodrome_store::store::frontier::Token::parse(digest.as_str()).expect("a digest"),
+            prodrome_store::store::frontier::Token::parse(&digest.to_hex()).expect("a digest"),
         ),
         None => Since::Nothing,
     };

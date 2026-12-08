@@ -29,7 +29,7 @@ import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
 import type stores from "./stores";
-import type { GroupedWindow, Offset, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
+import type { GroupedWindow, Offset, Revision, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
@@ -38,7 +38,7 @@ export interface Core {
   Lines: new () => Lines;
   Memberships: new () => TopicStore;
   TopicAliases: new () => TopicStore;
-  Asks: new () => ObjectStore;
+  Asks: new () => AskStore;
   Chain: new () => ChainStore;
   EarlierChain: new () => EarlierChain;
   TopicReading: new (memberships: ObjectStore, aliases: ObjectStore) => TopicReading;
@@ -80,8 +80,6 @@ export interface Core {
   prose: (markup: string) => string | undefined;
   /** `Local::Decisions`'s answer: the JSON of a box fold with the entries whose block is a decision alone. */
   local_decisions: (fold: string) => string;
-  /** `Local::Intents`'s answer, of the JSON `[{act, answer, retracted}]` the tab's asks make. */
-  local_intents: (held: string) => string;
   /** The box's tripwire, `suzatary_base::tripwire`: the reason a compiled page is refused, or `undefined`. */
   suspicious: (html: string) => string | undefined;
   /** `prodrome::memo::name`: a node's content name. */
@@ -91,6 +89,10 @@ export interface Core {
   erase_warning: () => string;
   /** The print of the owner's tap `answer` (`TapAnswer` JSON) of the proposal `proposal`, an event for `Proposals.append`. */
   tap_event: (proposal: string, at: string, actor: string, answer: string) => string;
+  /** The ask `ask` (a page's `Act` of the box, as JSON) as an event of the asks store. */
+  ask_event: (ask: string, at: string, actor: string) => string;
+  /** `value` sealed to the card `proposal`'s one-time key `to`, with the 32 bytes `entropy` drew: a value tap's `sealed`. */
+  seal_value: (proposal: string, to: string, value: string, entropy: Uint8Array) => string;
   /** `{hash, text}`: the `Signed`, refused unless `signature` verifies. */
   signed: (object: string, key: string, signature: string) => string;
   /** Why a text is no topic (`Topic::new`'s refusal), or `undefined` for a topic. */
@@ -106,6 +108,10 @@ export interface Todos {
   list: (at: string | null, untrusted: string, chain: string, others: Chains) => string;
   /** `thirty::Thirty` of todo `id` at `at`, linked through `chains`. */
   thirty: (id: string, at: string, untrusted: string, chains: Chains) => string;
+  /** The events that revise todo `id` from what the replica holds of it, as the box spells them. */
+  confirm: (id: string, at: string, actor: string, untrusted: string, note: string) => string;
+  undo: (id: string, at: string, actor: string, untrusted: string) => string;
+  redo: (id: string, at: string, actor: string, untrusted: string) => string;
   append: (event: string, genesis: string | null) => string;
   key_added: (actor: string, key: string) => string;
   /** `trusted`, `untrusted` or `revoked` under `root`. */
@@ -398,6 +404,14 @@ export interface Lines extends Written, Refusable, Pulls {
 
 export type TopicStore = ObjectStore & Written & Refusable;
 
+/** The asks store: what this tab asks of the box, and what the box answered. */
+export type AskStore = ObjectStore & Written & Refusable & {
+  /** Whether the latest asking of the ask `ask` (a page's `Act` of the box, as JSON) waits for the box's answer. */
+  waits: (ask: string) => boolean;
+  /** Each ask a page draws, as JSON `{asked: [{act, asking, standing}]}`: the latest asking of each, and where it stands. */
+  asked: () => string;
+};
+
 /** A reading printed whole for a page, and beside it the little the worker reads of it (`said`, JSON). */
 export interface Printed {
   readonly text: Uint8Array;
@@ -497,6 +511,19 @@ export function termJson(core: Core, literal: string): SpecNode {
 /** Todo `id`'s thirty days at `at`, to the millisecond, linked through `chains`. */
 export const thirtyOf = (todos: Todos, chains: Chains, untrusted: readonly string[], id: string, at: string): text.Text<Thirty> =>
   text.said(todos.thirty(id, at, JSON.stringify(untrusted), chains));
+
+/** The event `how` revises todo `id` by, spelled by the core from what the replica holds of it. */
+export const revisionOf = (todos: Todos, how: Revision, id: string, at: string, actor: string, untrusted: readonly string[]): string => {
+  const trusting = JSON.stringify(untrusted)
+  switch (how.type) {
+    case "Confirm":
+      return todos.confirm(id, at, actor, trusting, how.note)
+    case "Undo":
+      return todos.undo(id, at, actor, trusting)
+    case "Redo":
+      return todos.redo(id, at, actor, trusting)
+  }
+}
 
 /** The box's own `GET …/fold`, from these objects. */
 export function listOf(todos: Todos, at: string | null, untrusted: readonly string[], chain: string, others: Chains): FoldPayload {

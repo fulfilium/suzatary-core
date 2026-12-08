@@ -1,5 +1,5 @@
 // Instants and the owner's days. An instant is a point in time, written naive and UTC by definition, as every `at` on
-// the chain is; an explicit `Z` or offset (a mail's date carries one) is honoured. A day is the owner's, read in the
+// the chain is; the Rust core reads one (`prodrome_data::instant::parse_iso`). A day is the owner's, read in the
 // zone the instance names; this device's zone never enters either.
 
 export namespace time {
@@ -14,31 +14,6 @@ export namespace time {
 
   /** Epoch milliseconds: the one read of the clock. */
   export const now = (): number => Date.now()
-
-  const SHAPE = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.(\d{1,9}))?)?)?(Z|[+-]\d{2}:?\d{2})?$/
-
-  const offsetMs = (z: string | undefined): number =>
-    z === undefined || z === "Z" ? 0 : (z[0] === "-" ? -1 : 1) * (Number(z.slice(1, 3)) * 60 + Number(z.slice(-2))) * MINUTE_MS
-
-  /** The one reading of a written instant: epoch milliseconds, or null for a string that names none. */
-  export const ms = (s: string): number | null => {
-    const m = SHAPE.exec(s.trim())
-    if (m === null) return null
-    const n = (i: number): number => Number(m[i] ?? 0)
-    const [y, mo, d, h, mi, sec] = [n(1), n(2), n(3), n(4), n(5), n(6)]
-    const t = Date.UTC(y, mo - 1, d, h, mi, sec, Number(`${m[7] ?? ""}000`.slice(0, 3)))
-    const back = new Date(t)
-    // `Date.UTC` carries an overflow over (the 31st of April is the 1st of May); a string that needs it names nothing.
-    const real = back.getUTCFullYear() === y && back.getUTCMonth() === mo - 1 && back.getUTCDate() === d && h < 24 && mi < 60 && sec < 60
-    return real ? t - offsetMs(m[8]) : null
-  }
-
-  /** Epoch seconds of an instant; a string that is not one is an error. */
-  export const parse = (s: string): number => {
-    const t = ms(s)
-    if (t === null) throw new Error(`not an ISO instant: ${s}`)
-    return t / 1000
-  }
 
   const naive = (t: number): string => new Date(t).toISOString().slice(0, 23)
 

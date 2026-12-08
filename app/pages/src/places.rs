@@ -128,32 +128,21 @@ pub(crate) enum Question<'a> {
     Message(&'a str),
     Thread(&'a str),
     Watches,
-    /// A POST, answered by the watches that still wait.
-    Cancel(&'a str),
     Overview,
     /// A POST filing the card that asks for a new value of a stored secret, by its handle.
     Replace(&'a str),
-    /// A POST filing this device's card for a trusted device to tap.
-    Key,
-    /// A POST trusting this device with the code from the box.
-    Pair,
+    /// A POST asking the box to trust this device, by a card for a trusted device to tap or by
+    /// the code from the box.
+    Device,
     Memory,
-    Forget(u64),
     /// The summaries of the owner's words a conversation is told.
     Record,
-    /// A POST rewriting a summary from the owner's lines.
-    Retract(&'a str),
     Briefings,
     Briefing(&'a str),
     Calendar(&'a str),
     About,
     Releases,
     Todo {
-        chain: &'a str,
-        id: &'a str,
-    },
-    /// The coding session's card that builds a todo filed (a POST).
-    Build {
         chain: &'a str,
         id: &'a str,
     },
@@ -186,15 +175,11 @@ impl Question<'_> {
             Question::Message(id) => format!("/api/mail/message/{}", component(id)),
             Question::Thread(id) => format!("/api/mail/thread/{}?limit={THREAD}", component(id)),
             Question::Watches => "/api/mail/watches".to_owned(),
-            Question::Cancel(id) => format!("/api/mail/watches/{}/cancel", component(id)),
             Question::Overview => "/api/overview".to_owned(),
             Question::Replace(handle) => format!("/api/secretary/replace/{}", component(handle)),
-            Question::Key => "/api/act/key".to_owned(),
-            Question::Pair => "/api/act/pair".to_owned(),
+            Question::Device => "/api/devices/ask".to_owned(),
             Question::Memory => "/api/secretary/memory".to_owned(),
-            Question::Forget(id) => format!("/api/secretary/memory/{id}/forget"),
             Question::Record => "/api/secretary/record".to_owned(),
-            Question::Retract(node) => format!("/api/secretary/record/{}/retract", component(node)),
             Question::Briefings => "/api/briefings".to_owned(),
             Question::Briefing(day) => format!("/api/briefings/{}", component(day)),
             Question::Calendar(day) => format!("/api/calendar/{}", component(day)),
@@ -202,9 +187,6 @@ impl Question<'_> {
             Question::Releases => "/api/releases".to_owned(),
             Question::Todo { chain, id } => {
                 format!("/api/{}/todo/{}", component(chain), component(id))
-            }
-            Question::Build { chain, id } => {
-                format!("/api/{}/todo/{}/build", component(chain), component(id))
             }
             Question::Author(chain) => format!("/api/{}/author", component(chain)),
         }

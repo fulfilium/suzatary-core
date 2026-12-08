@@ -1,7 +1,8 @@
 /**
  * A browser whose key nobody trusted sees This device first in Settings, is sent there from its own card, and types
  * the code `suzatary device pair` printed: a wrong code is refused with the tries left, and the right one trusts this
- * device, its card leaves the Inbox, and the code then trusts nothing else. A key trusted at the terminal instead
+ * device even when its answer is lost, since the page draws trusted from the chain's `KeyAdded`. The card leaves the
+ * Inbox, and the code then trusts nothing else but the same key asking again. A key trusted at the terminal instead
  * leaves no card behind either.
  */
 
@@ -60,9 +61,12 @@ app.scene("an untrusted device is trusted with the code from the box, its card l
 
   await app.page.evaluate(`(() => { const f = document.querySelector(".settingshere .paircode"); f.value = ""; f.dispatchEvent(new Event("input")); return true })()`);
   await app.page.type(".settingshere .paircode", code.toLowerCase());
+  // The box takes the code and its answer is lost: the page goes on from the chain, and nothing it asked is left standing.
+  await app.page.loseResponses(["/api/devices/ask"]);
   await app.page.click(".settingshere .act-paircode");
-  await app.page.waitFor(`(${toast}).includes("This device is trusted.")`, { timeout: 20000 });
   await app.page.waitFor(`(${keyLine}).includes("which the chain trusts")`, { timeout: 30000 });
+  await app.page.waitFor(`document.querySelector(".settingshere .settingsasked, .settingshere .act-askagain") === null`);
+  await app.page.resumeRequests();
 
   await app.page.navigate(`${WRITE_BASE}/#/inbox`);
   await app.page.waitFor(
@@ -70,11 +74,12 @@ app.scene("an untrusted device is trusted with the code from the box, its card l
     { timeout: 20000 },
   );
 
-  const again = await app.page.evaluate<{ status: number; error: string }>(
-    `${SIGNED_POST}("/api/act/pair", JSON.stringify({ code: ${JSON.stringify(code)} })).then(async (r) => ({ status: r.status, error: (await r.json()).error }))`,
+  const again = await app.page.evaluate<{ status: number; trusted: string }>(
+    `${SIGNED_POST}("/api/devices/ask", JSON.stringify({ code: ${JSON.stringify(code)} })).then(async (r) => ({ status: r.status, trusted: (await r.json()).trusted }))`,
   );
-  assert.equal(again.status, 403);
-  assert.match(again.error, /already used/);
+  // A lost answer is asked again by the same key, and the box answers it as trusted.
+  assert.equal(again.status, 200);
+  assert.equal(again.trusted, key);
 });
 
 app.scene("a key trusted at the terminal leaves no card waiting in the Inbox", async () => {

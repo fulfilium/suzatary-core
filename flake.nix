@@ -9,7 +9,7 @@
     #
     # PINNED TO THE COMMIT `app/Cargo.toml` names, as two shas would be two readings of one spec:
     # move this url (with `flake.lock`), the `rev`s in `app/Cargo.toml` and `app/Cargo.lock` together.
-    prodrome.url = "github:fulfilium/prodrome/955b7440d463f2551ab98245aa81264cfa75130e";
+    prodrome.url = "github:fulfilium/prodrome/62d9f5e7e79bcd3b5c9619484555fcac1a80e728";
     # One nixpkgs in the closure: this pin carries what the Prodrome's build needs, `cargo`/`rustc`
     # and `wasm-bindgen-cli_0_2_127` (in lockstep with the `=0.2.127` crate).
     prodrome.inputs.nixpkgs.follows = "nixpkgs";
@@ -17,6 +17,13 @@
     prodrome.inputs.crane.follows = "crane";
     # Its Typst package's look, the same design system as ours (below).
     prodrome.inputs.typst-design.follows = "typst-design";
+
+    # THE PAGE FRAMEWORK, public under MIT OR Apache-2.0: its crates by `app/Cargo.toml`, its web sources and its generated
+    # TypeScript by the outputs below. PINNED TO THE SAME COMMIT as the `rev`s in `app/Cargo.toml` and `app/Cargo.lock`.
+    prosopon.url = "github:fulfilium/prosopon/f7b6fb98a4836422e1b993c64d0b61679a69781e";
+    prosopon.inputs.nixpkgs.follows = "nixpkgs";
+    prosopon.inputs.flake-utils.follows = "flake-utils";
+    prosopon.inputs.crane.follows = "crane";
 
     # THE RUST BUILD IS CRANE: the dependencies are one derivation keyed on Cargo.lock alone
     # (`cargoArtifacts` below).
@@ -46,7 +53,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, flake-utils, prodrome, crane, typst-design, disposable-email-domains, blocklist-project, rust-overlay }:
+  outputs = { self, nixpkgs, flake-utils, prodrome, prosopon, crane, typst-design, disposable-email-domains, blocklist-project, rust-overlay }:
     let
       inherit (nixpkgs) lib;
 
@@ -143,7 +150,7 @@
         # manifest, or cargo cannot load the workspace.
         members = part: except: map (crate: ./app + "/${crate}${part}") (lib.subtractLists except [
           "cli" "os" "io-access" "io-local" "io-typeset" "io-chains" "io-model" "io-mail" "io-sources" "server" "plugin" "plugin-fence" "plugin-ics" "testkit" "script-guards"
-          "viewtree" "tiles" "prosopon" "prosopon-example" "pages" "wasm" "tooling" ]);
+          "pages" "wasm" "tooling" ]);
 
         # THE SOURCE IS `app/` AND THE FILES ITS TESTS READ: a `fileset`, so a briefing, a commit
         # or a document does not change this hash, and `target/` never reaches the store.
@@ -240,6 +247,27 @@
           };
         };
 
+        # THE MERGE TRAIN'S TOOL (`train`, app/tooling), built alone from the flake's pins: the
+        # publication's two jobs measure what they push with it, and it runs nothing of the tree.
+        toolingSrc = lib.fileset.toSource {
+          root = ./.;
+          fileset = lib.fileset.unions ([ ./app/Cargo.toml ./app/Cargo.lock ./app/tooling ]
+            ++ members "/Cargo.toml" [ "tooling" ] ++ library "/Cargo.toml");
+        };
+        toolingArgs = commonArgs // {
+          pname = "suzatary-tooling";
+          src = toolingSrc;
+          cargoExtraArgs = "--locked -p suzatary-tooling";
+        };
+        suzatary-tooling = craneLib.buildPackage (toolingArgs // {
+          cargoArtifacts = depsOf toolingArgs;
+          doCheck = false;
+          meta = {
+            description = "The merge train's typed program";
+            mainProgram = "train";
+          };
+        });
+
         # The binary COPIED (a link would resolve to `suzatary-bin`, which holds no release) beside
         # its release, so a release commit rebuilds this copy alone. The binary finds gitleaks,
         # the mail tools and the design system at these paths, so no unit's PATH needs them.
@@ -285,7 +313,7 @@
           optimised = { profile = "wasm-release"; suffix = ""; wasmOpt = true; };
           development = { profile = "wasm-dev"; suffix = "-dev"; wasmOpt = false; };
         };
-        browserCrates = [ "wasm" "viewtree" "tiles" "prosopon" "pages" ];
+        browserCrates = [ "wasm" "pages" ];
         wasmSrc = crates: lib.fileset.toSource {
           root = ./.;
           fileset = lib.fileset.unions ([
@@ -387,7 +415,7 @@
           pname = "suzatary-views-wasm";
           package = "suzatary-pages";
           name = "views";
-          crates = [ "viewtree" "tiles" "prosopon" "pages" ];
+          crates = [ "pages" ];
           description = "Suzatary's pages as Rust programs, with the JS glue the painter loads";
         };
         suzatary-views-wasm-libs = (viewsModule "optimised").libs;
@@ -509,13 +537,13 @@
           meta.description = "The TypeScript for Suzatary's wire, generated from suzatary-api";
         };
         # THE PAGES' BOUNDARY TYPES (`app/pages/tests/boundary.rs`): what a host hands each page
-        # of `app/pages` and what the page asks of it, from the model crates' sources and the two
-        # crates of the view tree, so the wire's own derivation stays the model crates' alone.
+        # of `app/pages` and what the page asks of it, from the model crates' sources, so the wire's own derivation
+        # stays the model crates' alone.
         suzatary-pages-ts = modelCrate {
           pname = "suzatary-pages-ts";
           src = lib.fileset.toSource {
             root = ./.;
-            fileset = lib.fileset.unions [ modelFiles ./app/viewtree ./app/tiles ./app/prosopon ./app/pages ];
+            fileset = lib.fileset.unions [ modelFiles ./app/pages ];
           };
           doCheck = false;
           doNotPostBuildInstallCargoBinaries = true;
@@ -523,20 +551,28 @@
             runHook preBuild
             mkdir -p $out
             TS_RS_EXPORT_DIR=$out cargo test --offline -p suzatary-pages --test boundary -- generates
-            TS_RS_EXPORT_DIR=$out cargo test --offline -p viewtree --features host --test contract
             runHook postBuild
           '';
           installPhase = ''
             runHook preInstall
             test -s $out/pages.ts
-            test -s $out/viewtree.ts
             runHook postInstall
           '';
           meta.description = "The TypeScript of the pages' boundary, generated from suzatary-pages";
         };
+        # THE FRAMEWORK'S TYPESCRIPT, from its input: the two contract files (`viewtree.ts`, `prosopon.ts`) that `pages.ts`
+        # imports, and the page runtime (`web/src/prosopon`) `scripts/web-inputs.sh` puts in the checkout.
+        suzatary-framework-ts = prosopon.packages.${system}.prosopon-ts;
+        suzatary-framework-web = pkgs.runCommand "suzatary-framework-web" { } ''
+          mkdir -p $out
+          cp -r ${prosopon}/web/src/prosopon/. $out
+          # The slides' door, which parses markup its own typesetter draws; no page of ours imports it, and the one door for
+          # markup here is `web/src/rich.ts`.
+          rm $out/typeset.ts
+        '';
         suzatary-web-ts = pkgs.symlinkJoin {
           name = "suzatary-web-ts";
-          paths = [ suzatary-wire-ts suzatary-pages-ts ];
+          paths = [ suzatary-wire-ts suzatary-pages-ts suzatary-framework-ts ];
         };
 
         # THE FRONTEND BUNDLE, AS A BUILD: content-addressed, so a rebuild in a dev checkout cannot
@@ -564,6 +600,7 @@
           SUZATARY_VIEWS_WASM = "${suzatary-views-wasm}";
           SUZATARY_TYPST_WASM = "${suzatary-typst-wasm}";
           SUZATARY_WIRE_TS = "${suzatary-web-ts}";
+          SUZATARY_FRAMEWORK_WEB = "${suzatary-framework-web}";
           TYPST_PACKAGE_PATH = "${typstPackages}";
           dontConfigure = true;
           buildPhase = ''
@@ -687,12 +724,14 @@
           apk-sign = apk.sign;
           suzatary = suzatary-app;
           inherit suzatary-bin;
+          inherit suzatary-tooling;
           # The dependency builds, exposed so a gate can root them: no output keeps them alive.
           suzatary-deps = cargoArtifacts;
           inherit suzatary-wasm-deps suzatary-wasm-libs suzatary-views-wasm-libs suzatary-model-deps;
           inherit suzatary-wasm-dev-deps suzatary-wasm-dev-libs suzatary-views-wasm-dev-libs;
           inherit suzatary-wire-ts;
           inherit suzatary-pages-ts suzatary-web-ts;
+          inherit suzatary-framework-web suzatary-framework-ts;
           inherit suzatary-web;
           inherit suzatary-vector-json;
           inherit suzatary-wasm;
@@ -741,6 +780,8 @@
           program = "${apk.sign}/bin/suzatary-sign-apk";
           meta.description = "Sign an unsigned Suzatary APK from $SUZATARY_KEYSTORE";
         };
+        # A first run of the framework: its example application, built and served on localhost by the framework's own flake.
+        apps.prosopon-example = prosopon.apps.${system}.prosopon-example;
         apps.default = {
           type = "app";
           program = toString (pkgs.writeShellScript "suzatary" ''

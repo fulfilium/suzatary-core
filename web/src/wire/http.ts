@@ -7,7 +7,7 @@ import lease from "../app/lease"
 import inflight from "../app/inflight"
 import wait from "./wait"
 import text from "./text"
-import { measure } from "../app/perf"
+import { measure } from "../prosopon/measure"
 
 export namespace http {
   // `status` is 0 when the answer came and its shape was wrong, so a page can tell a 404 from a drift without reading prose.
@@ -28,7 +28,11 @@ export namespace http {
 
   // What a device shows of itself to sign a request, and the signature the application makes of it.
   export type Signer = { readonly key: string; readonly sign: (name: string) => Promise<string> }
-  export type Signing = { readonly method: string; readonly path: string; readonly body: string }
+  // What a request carries: a JSON act as text, a put's file as its bytes. The box digests the bytes either way.
+  export type Body = string | Uint8Array<ArrayBuffer>
+  // A write: what it sends, and the body it signs.
+  type Write = RequestInit & { readonly body: Body }
+  export type Signing = { readonly method: string; readonly path: string; readonly body: Body }
   export type Signature = { readonly headers: Readonly<Record<string, string>>; readonly name: string; readonly at: string }
 
   // What the application says of the box it talks to.
@@ -60,10 +64,17 @@ export namespace http {
     unheard = false
   }
 
-  export const actRequest = (body: unknown): RequestInit => ({
+  export const actRequest = (body: unknown): Write => ({
     method: "POST",
     headers: { "content-type": "application/json", accept: "application/json", ...dialect.act },
     body: JSON.stringify(body),
+  })
+
+  // A file's bytes put under the name they hash to.
+  export const putRequest = (bytes: Uint8Array<ArrayBuffer>): Write => ({
+    method: "PUT",
+    headers: { "content-type": "application/octet-stream", accept: "application/json", ...dialect.act },
+    body: bytes,
   })
 
   // The box's own sentence for a refusal, shown verbatim: it names the field that was wrong.
@@ -158,7 +169,7 @@ export namespace http {
       method: "GET",
       headers: { accept: "application/json", ...(had === undefined ? {} : { "if-none-match": had.tag }) },
       signal,
-    })
+    }, "")
     const sent = Date.now()
     const response = await fetch(path, init).catch(wait.waited(path))
     timed(response, sent)
@@ -281,12 +292,12 @@ export namespace http {
   type Trace = { name: string; at: string; stages: [string, number][] }
 
   // Stamped now, so the box answers a resend of this very request from its record, and two asks made apart are two.
-  const signed = async (path: string, init: RequestInit): Promise<[RequestInit, Trace | null]> => {
+  const signed = async (path: string, init: RequestInit, body: Body): Promise<[RequestInit, Trace | null]> => {
     const started = performance.now()
     const by = await signs()
     if (by === null) return [init, null]
     const keyed = performance.now()
-    const signature = await dialect.signature(by, { method: init.method ?? "GET", path, body: typeof init.body === "string" ? init.body : "" })
+    const signature = await dialect.signature(by, { method: init.method ?? "GET", path, body })
     const stages: [string, number][] = [
       ["key", keyed - started],
       ["sign", performance.now() - keyed],
@@ -302,19 +313,22 @@ export namespace http {
 
   // `bound` is how long, in ms, an act waits for its answer; a caller that sets one asks the box what happened instead of waiting forever.
   export const act = <A>(path: string, body: unknown, decoder: d.Decoder<A>, bound?: number): Promise<A> =>
-    inflight.held(acting(path, body, bound, "Page")).then(t => decoded(path, decoder, JSON.parse(t)))
+    inflight.held(acting(path, actRequest(body), bound, "Page")).then(t => decoded(path, decoder, JSON.parse(t)))
 
   // A post the browser still delivers once the page is gone (`keepalive`), within its 64 KiB for such requests: a larger
   // one goes as `act` does, and what it carried is posted again at the next load.
   // Bounded like a read, so nothing waits on it for ever: an unanswered post goes with the next sync.
   export const handOver = <A>(path: string, body: unknown, decoder: d.Decoder<A>): Promise<A> =>
-    inflight.held(acting(path, body, wait.MS, "Outlives")).then(t => decoded(path, decoder, JSON.parse(t)))
+    inflight.held(acting(path, actRequest(body), wait.MS, "Outlives")).then(t => decoded(path, decoder, JSON.parse(t)))
 
   // The most bytes a post that outlives its page carries, under the browser's 64 KiB for every such post in flight.
   const OUTLIVES = 60_000
 
   // The box's answer as it came, for a reader that parses it itself.
-  export const acted = (path: string, body: unknown, bound?: number): Promise<text.Text<unknown>> => inflight.held(acting(path, body, bound, "Page")).then(text.said)
+  export const acted = (path: string, body: unknown, bound?: number): Promise<text.Text<unknown>> => inflight.held(acting(path, actRequest(body), bound, "Page")).then(text.said)
+
+  // The box's answer to a file put at `path`, which names the file by its hash.
+  export const put = (path: string, bytes: Uint8Array<ArrayBuffer>, bound?: number): Promise<text.Text<unknown>> => inflight.held(acting(path, putRequest(bytes), bound, "Page")).then(text.said)
 
   // A refusal's body, whose error the box words, or null where it is not JSON.
   const parsedOrNull = (body: string): unknown => {
@@ -325,10 +339,9 @@ export namespace http {
     }
   }
 
-  const acting = async (path: string, body: unknown, bound: number | undefined, lives: "Page" | "Outlives"): Promise<string> => {
-    const request = actRequest(body)
+  const acting = async (path: string, request: Write, bound: number | undefined, lives: "Page" | "Outlives"): Promise<string> => {
     const keepalive = lives === "Outlives" && typeof request.body === "string" && request.body.length <= OUTLIVES
-    const [init, trace] = await signed(path, { ...request, keepalive })
+    const [init, trace] = await signed(path, { ...request, keepalive }, request.body)
     const [sent, at] = [performance.now(), Date.now()]
     const response = await fetch(path, { ...init, signal: bound === undefined ? null : AbortSignal.timeout(bound) }).catch((e: unknown) => {
       said(path, trace, 0, performance.now() - sent)

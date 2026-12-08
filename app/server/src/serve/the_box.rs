@@ -4,23 +4,16 @@ use axum::Json;
 use axum::extract::Request;
 use axum::http::StatusCode;
 use axum::response::Response;
-use prodrome_data::sign::PublicKey;
 use suzatary_api::clienterror::{MAX_BODY_BYTES, Report, Sent};
 use suzatary_api::{routes, wire};
-use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::refusal::Refusal;
-use suzatary_signatures::devices;
-use suzatary_signatures::signatures::Code;
-use suzatary_signatures::wire::signatures::Registering;
 
-use super::body::{Body, MAX_ACT_BYTES};
+use super::body::Body;
 use super::call::Call;
-use super::guard::{Asker, Mapped, Reader, Registrant, Reporter};
+use super::guard::{Mapped, Reader, Reporter};
 use super::params::{Asked, Params};
 use super::reply::refused;
 use super::{Chained, State};
-use suzatary_signatures::signatures;
-use suzatary_signatures::signatures::Presented;
 
 /// The day a path names, `YYYY-MM-DD`.
 pub(crate) struct Day(chrono::NaiveDate);
@@ -31,16 +24,6 @@ impl Params for Day {
         suzatary_base::day::parse_day(raw)
             .map(Self)
             .map_err(|failed| Refusal::bad_request(format!("date {failed}")))
-    }
-}
-
-impl Body for Registering {
-    const CAP: usize = MAX_ACT_BYTES;
-
-    type Wire = Self;
-
-    fn parse(registering: Self, _: &State) -> Result<Self, Refusal> {
-        Ok(registering)
     }
 }
 
@@ -157,115 +140,6 @@ pub(crate) fn releases(
 pub(crate) fn client_errors(call: &Call<Reporter, (), Report>) -> StatusCode {
     tracing::warn!("{}", call.body.line(&call.guard.0));
     StatusCode::NO_CONTENT
-}
-
-/// `POST /api/act/device`: the phone saying "wake me here"; nothing on the chain.
-pub(crate) fn device(
-    call: &Call<Registrant, (), Registering>,
-) -> Result<Json<suzatary_signatures::wire::signatures::DevicePayload>, Refusal> {
-    let caps = call.chain.caps;
-    let Registrant(actor, key) = &call.guard;
-    devices::register_device(caps.devices, caps.secretary.clock, &call.body, actor, key).map(Json)
-}
-
-pub(crate) struct DeviceKey(PublicKey);
-
-impl Body for DeviceKey {
-    const CAP: usize = MAX_ACT_BYTES;
-
-    type Wire = wire::KeyAsked;
-
-    fn parse(asked: wire::KeyAsked, _: &State) -> Result<Self, Refusal> {
-        PublicKey::new(&asked.key)
-            .map(Self)
-            .map_err(|e| Refusal::bad_request(format!("key: {e}")))
-    }
-}
-
-/// `POST /api/act/key`: files one Inbox card asking to trust a device as the gate's actor;
-/// trusting is the tap on it from a device already trusted.
-pub(crate) fn key(call: &Call<Asker, (), DeviceKey>) -> Result<Json<serde_json::Value>, Refusal> {
-    // The request is signed by the key it asks for, so nobody files a card for a key they do
-    // not hold.
-    if call.guard.1 != call.body.0 {
-        return Err(Refusal::forbidden(
-            "a device asks for its own key: this request is signed by another",
-        ));
-    }
-    let caps = call.state.first.caps;
-    let index = crate::secretary::routes::ask_trust(caps, &call.guard.0, &call.body.0)?;
-    call.state.heard(&DEFAULT);
-    Ok(Json(serde_json::json!({ "proposed": index })))
-}
-
-pub(crate) struct PairingCode(Code);
-
-impl Body for PairingCode {
-    const CAP: usize = MAX_ACT_BYTES;
-
-    type Wire = wire::Pairing;
-
-    fn parse(pairing: wire::Pairing, _: &State) -> Result<Self, Refusal> {
-        Code::typed(&pairing.code)
-            .map_err(|refused| Refusal::bad_request(refused.to_string()))
-            .map(Self)
-    }
-}
-
-/// `POST /api/act/pair`: the key it trusts is the one that signed this request, never a field of
-/// it, so a code trusts only the device that typed it; neither the code nor its hash is logged.
-pub(crate) fn pair(
-    call: &Call<Asker, (), PairingCode>,
-) -> Result<Json<serde_json::Value>, Refusal> {
-    let state = &call.state;
-    let Asker(actor, device) = &call.guard;
-    let pairings = &*state.pairings;
-    let Some(keys) = state.keys.as_deref() else {
-        return Err(Refusal::forbidden(
-            "this box trusts no device by a code: it holds no root key to register one with",
-        ));
-    };
-    let signatures::Keeping::Keyed(keyed) = state.keeping() else {
-        return Err(Refusal::forbidden(
-            "this box trusts no device by a code: every chain it mounts is public",
-        ));
-    };
-    // Asked before the code is read, so a revoked key spends no try and no code.
-    for chain in keyed.iter() {
-        if signatures::revoked_for(chain.store, &keys.root().public(), actor, device)? {
-            return Err(Refusal::forbidden(
-                "This device's key was revoked, so no code can trust it again. Use a new key on \
-                 this device (Settings, This device), then type the code.",
-            ));
-        }
-    }
-    let presented = signatures::present(pairings, &call.body.0, actor, (state.wall)())?;
-    match presented {
-        Presented::Refused(refused) => Err(Refusal::forbidden(refused.said())),
-        Presented::Matched => {
-            for chain in keyed.iter() {
-                signatures::trust(chain.store, keys.root(), actor, device)?;
-            }
-            tracing::info!(
-                "paired: trusted the device key {} for {actor}",
-                device.as_str()
-            );
-            let caps = state.first.caps;
-            match crate::secretary::routes::withdraw_trusted(
-                caps.secretary.inbox,
-                keyed.first().store,
-                &keys.root().public(),
-                caps.secretary.clock.now(),
-            ) {
-                Ok(withdrawn) if !withdrawn.is_empty() => {
-                    state.heard(&DEFAULT);
-                }
-                Ok(_) => {}
-                Err(failed) => tracing::warn!("paired: its card: {}", failed.message()),
-            }
-            Ok(Json(serde_json::json!({ "trusted": device.as_str() })))
-        }
-    }
 }
 
 /// A GET under `/api/act/` is 405, or the frontend's index would answer it.

@@ -18,12 +18,6 @@ tests = 500000
 # not refuse them; a unit not listed that crosses `use` is refused.
 over_use = ["cli", "inbox", "lines", "secretary"]
 
-# The units that stand on no unit of this application: `viewtree`, `tiles` and `prosopon` are the
-# page framework (docs/FRAMEWORK-PLAN-2026-11-02.md §4), which can leave for a repository of its own
-# as they are. The guard refuses a `depends` of one of them that names a unit outside this list.
-[framework]
-units = ["prosopon", "prosopon-example", "tiles", "viewtree"]
-
 # Characters per token for each kind of file, measured with Claude's tokenizer by
 # `scripts/context.sh calibrate` over the files of `tokens.sample`.
 [tokens]
@@ -51,10 +45,6 @@ tokens = 9421
 path = "app/cli/src/verb.rs"
 characters = 9717
 tokens = 3428
-[[tokens.sample]]
-path = "app/viewtree/src/node.rs"
-characters = 16088
-tokens = 6730
 [[tokens.sample]]
 path = "web/src/algebra/lo.ts"
 characters = 2501
@@ -331,7 +321,7 @@ scripts = []
 name = "stores"
 path = "app/stores"
 shape = "crate"
-depends = ["base", "connect", "conversations", "digest", "health", "held", "inbox", "lines", "memory", "prodrome-data", "prodrome-declared", "prodrome-store", "prodrome-todo", "record", "signatures", "store", "todo", "topics", "triage"]
+depends = ["base", "connect", "conversations", "digest", "health", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-declared", "prodrome-store", "prodrome-todo", "record", "signatures", "store", "todo", "topics", "triage"]
 scripts = []
 
 [[unit]]
@@ -436,36 +426,8 @@ scripts = ["scripts/app-bin.sh", "scripts/app-build.sh", "scripts/merge-gate.sh"
 name = "wasm"
 path = "app/wasm"
 shape = "crate"
-depends = ["api", "base", "conversations", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-memo", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "signatures", "skeleton", "store", "stores", "todo", "topics"]
+depends = ["api", "base", "conversations", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-memo", "prodrome-reading", "prodrome-term", "prodrome-todo", "prodrome-wasm-exports", "record", "signatures", "skeleton", "store", "stores", "todo", "topics", "triage"]
 scripts = ["scripts/web-inputs.sh"]
-
-[[unit]]
-name = "viewtree"
-path = "app/viewtree"
-shape = "crate"
-depends = ["prodrome-json"]
-scripts = ["scripts/wire.sh"]
-
-[[unit]]
-name = "tiles"
-path = "app/tiles"
-shape = "crate"
-depends = []
-scripts = []
-
-[[unit]]
-name = "prosopon"
-path = "app/prosopon"
-shape = "crate"
-depends = ["prodrome-json", "viewtree"]
-scripts = ["scripts/wire.sh"]
-
-[[unit]]
-name = "prosopon-example"
-path = "app/prosopon-example"
-shape = "crate"
-depends = ["prodrome-json", "prosopon", "viewtree"]
-scripts = []
 
 [[unit]]
 name = "pages"
@@ -526,7 +488,6 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 "views_bg.wasm" = "pages"
 "prodrome_bg.wasm" = "wasm"
 "typst_bg.wasm" = "prodrome-typst-wasm"
-"app/viewtree/" = "viewtree"
 "typst-design" = "typst-design"
 
 # The libraries this repository uses from outside it, each at the one revision `pinned_in` holds,
@@ -536,7 +497,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "955b7440d463f2551ab98245aa81264cfa75130e"
+rev = "62d9f5e7e79bcd3b5c9619484555fcac1a80e728"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
@@ -664,3 +625,26 @@ name = "typst-design"
 path = ""
 shape = "typst"
 use = 9991
+
+[[library]]
+source = "https://github.com/fulfilium/prosopon"
+rev = "f7b6fb98a4836422e1b993c64d0b61679a69781e"
+pinned_in = "app/Cargo.toml"
+
+[[library.external]]
+name = "viewtree"
+path = "crates/viewtree"
+shape = "crate"
+use = 15034
+
+[[library.external]]
+name = "tiles"
+path = "crates/tiles"
+shape = "crate"
+use = 12630
+
+[[library.external]]
+name = "prosopon"
+path = "crates/prosopon"
+shape = "crate"
+use = 4656

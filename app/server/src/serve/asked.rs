@@ -25,6 +25,7 @@ use suzatary_signatures::signatures::{
 };
 
 use super::State;
+use super::body;
 use super::guard::{Asks, Proof};
 use super::route::blocking;
 
@@ -170,7 +171,7 @@ pub(crate) async fn answered(
     asking: &Performing,
 ) -> Result<Option<Response>, Refusal> {
     let requests = Arc::clone(&state.requests);
-    let name = asking.name.clone();
+    let name = asking.name;
     let (answer, performed) = blocking(move || {
         Ok(match requests.answer(&name)? {
             Some(answer) => (Some(answer), true),
@@ -209,10 +210,11 @@ pub(crate) struct Performing {
 
 impl Performing {
     /// Claim the request's name; a conflict when the same request is being performed now.
-    pub(crate) fn claim(state: &State, proven: &Proven) -> Result<Self, Refusal> {
-        let record = proven.record().clone();
+    pub(crate) fn claim<B: body::Body>(state: &State, proven: &Proven) -> Result<Self, Refusal> {
+        let mut record = proven.record().clone();
+        record.target = B::recorded(&record.target);
         let name = Hash::new(record.name.clone()).map_err(|e| Refusal::internal(e.to_string()))?;
-        if !super::locks::held(&state.performing).insert(name.clone()) {
+        if !super::locks::held(&state.performing).insert(name) {
             return Err(Refusal::conflict(
                 "this request is being performed now; its answer comes to the first asking",
             ));
@@ -238,7 +240,7 @@ impl Performing {
             .map_err(|_| Refusal::internal("an answer too large to keep"))?;
         let answer = Answer::of(parts.status.as_u16(), &bytes);
         self.record.status = answer.status;
-        self.record.wrote = wrote.iter().map(|name| name.as_str().to_owned()).collect();
+        self.record.wrote = wrote.iter().map(|name| name.to_hex()).collect();
         let record = self.record.clone();
         blocking(move || Ok(requests.keep(&record, &answer)?)).await?;
         Ok(Response::from_parts(parts, Body::from(bytes)))

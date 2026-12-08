@@ -73,7 +73,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         }
     };
     println!("{}", String::from_utf8_lossy(&answer.body));
-    eprintln!("request: {}", answer.request.as_str());
+    eprintln!("request: {}", answer.request.to_hex());
     Ok(())
 }
 
@@ -166,6 +166,7 @@ impl Operator {
                 method: match method {
                     route::Method::Get => Method::Get,
                     route::Method::Post => Method::Post,
+                    route::Method::Put => Method::Put,
                 },
                 url: format!("{}{target}", self.base),
                 headers,
@@ -220,7 +221,7 @@ impl Operator {
         > = prodrome_data::event::Envelope::Signed(self.key.sign(name));
         let posted = serde_json::json!({
             "objects": [own.print(), prodrome_data::event::canonical_envelope(&signature)],
-            "keys": { name.as_str(): own.keys().into_values().collect::<Vec<_>>() },
+            "keys": { name.to_hex(): own.keys().into_values().collect::<Vec<_>>() },
         });
         let answered = self.request(
             route::Method::Post,
@@ -229,7 +230,7 @@ impl Operator {
         )?;
         let receipt: suzatary_lines::wire::lines::ReceiptPayload =
             serde_json::from_slice(&answered.body).context("the lines' receipt")?;
-        if let Some(refused) = receipt.refused.iter().find(|r| r.hash == name.as_str()) {
+        if let Some(refused) = receipt.refused.iter().find(|r| r.hash == name.to_hex()) {
             bail!("the box refused the line: {}", refused.reason);
         }
         Ok(())
@@ -276,9 +277,10 @@ impl Operator {
     ) -> anyhow::Result<(Hash, Vec<(String, String)>)> {
         let at = (self.wall)().to_rfc3339_opts(chrono::SecondsFormat::Millis, true);
         let nonce = suzatary_io_local::requests::fresh_nonce().map_err(|e| anyhow::anyhow!(e))?;
-        let method = match method {
-            route::Method::Get => "GET",
-            route::Method::Post => "POST",
+        let (method, content_type) = match method {
+            route::Method::Get => ("GET", "application/json"),
+            route::Method::Post => ("POST", "application/json"),
+            route::Method::Put => ("PUT", "application/octet-stream"),
         };
         let Signed { name, headers } = Signed::of(method, target, body, &self.key, &at, &nonce);
         let headers = headers
@@ -290,7 +292,7 @@ impl Operator {
                     suzatary_signatures::signatures::ACT_HEADER.to_owned(),
                     "1".to_owned(),
                 ),
-                ("content-type".to_owned(), "application/json".to_owned()),
+                ("content-type".to_owned(), content_type.to_owned()),
             ])
             .collect();
         Ok((name, headers))
@@ -408,10 +410,6 @@ mod tests {
             (route::Method::Get, "/api/life/todo/lease"),
             (route::Method::Get, "/api/mail/search?q=from:a"),
             (route::Method::Post, "/api/stores/lines/objects"),
-            (
-                route::Method::Post,
-                "/api/secretary/conversations/c1/proposals/0/tap",
-            ),
         ] {
             assert!(routed(method, target).is_ok(), "{target}");
         }
@@ -419,10 +417,6 @@ mod tests {
             (route::Method::Post, "/api/waiting"),
             (route::Method::Get, "/api/todo/"),
             (route::Method::Get, "/api/secretary/send"),
-            (
-                route::Method::Post,
-                "/api/secretary/conversations/c1/proposals/0/tap/x",
-            ),
             (route::Method::Get, "/index.html"),
         ] {
             assert!(routed(method, target).is_err(), "{target}");

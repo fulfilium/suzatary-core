@@ -277,7 +277,7 @@ impl<N: Node> Writes<N> {
                     }
                 }
                 None => {
-                    self.0.insert(own.node.name().clone(), own.clone());
+                    self.0.insert(*own.node.name(), own.clone());
                 }
             }
         }

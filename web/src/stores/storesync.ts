@@ -6,6 +6,7 @@ import { CoreError } from "./core"
 import remote from "./remote"
 import type questions from "./questions"
 import type linesync from "./linesync"
+import type acts from "./acts"
 import lanes from "../prodrome/lanes"
 import type storeset from "./storeset"
 import chains, { heardChain } from "./sync"
@@ -20,7 +21,7 @@ import once from "../algebra/once"
 import sources from "../algebra/source"
 import type { ConversationsPayload, InboxProposalsPayload, MemoryPayload, SearchPayload } from "../wire/generated/wire"
 import type { Offset } from "../wire/generated/pages"
-import { measure } from "../app/perf"
+import { measure } from "../prosopon/measure"
 import text from "../wire/text"
 
 export namespace storesync {
@@ -117,6 +118,17 @@ export namespace storesync {
     if (actor === null) throw new Error("this device only reads, so it taps nothing")
     await inflight.held(remote.ask({ type: "Tap", proposal, tap, at, actor }, "Page"))
   }
+
+  // The ask `ask` sealed by the worker as this tab's actor and kept before this answers; the box performs it behind the
+  // answer, and the asks store holds what it answered.
+  export const ask = async (ask: acts.Boxed, at: string): Promise<void> => {
+    const actor = app.actor(app.now())
+    if (actor === null) throw new Error("this device only reads, so it asks nothing")
+    await inflight.held(remote.ask({ type: "Ask", ask: JSON.stringify(ask), at, actor }, "Page"))
+  }
+
+  // The asks a page draws, each as its latest asking stands, in the text a page parses.
+  export const asks = (): Promise<string> => remote.ask({ type: "Asked" }, "Page")
 
   // The person acted on the refusals of the own lines named `lines`, by the worker, which lets their words go.
   export const acted = (lines: readonly string[]): Promise<void> => inflight.held(remote.ask({ type: "Acted", lines }, "Page")).then(() => undefined)

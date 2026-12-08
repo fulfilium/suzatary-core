@@ -1,28 +1,56 @@
-//! The executor's laws over a script of the owner's taps, passes, deaths, restarts and restores,
-//! against a sink whose input shows each effect within its filing bound: each effect is performed
-//! at most once (§8, law 1), and every tapped card ends settled by exactly one response (law 2).
+//! The executor's laws over a script of the owner's taps and asks, passes, deaths, restarts and
+//! restores, against a sink whose input shows each effect within its filing bound and a world that
+//! shows each ask's effect: each effect is performed at most once (§8, law 1), and every tapped
+//! card and every ask ends settled by exactly one response (law 2).
 //!
-//! The script covers taps one after another on one box; two devices' taps that are concurrent
+//! The script covers taps and asks one after another on one box; two devices' that are concurrent
 //! need a replica and are the door's law, not this one's.
 
 use std::collections::BTreeSet;
 use std::time::Duration;
 
 use prodrome_data::event::Actor;
+use prodrome_data::literal::Datetime;
 use proptest::prelude::*;
 
 use suzatary_base::reference::{MailHash, Reference};
-use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::executor::{Act, Executor, Looked, MAIL_FILING};
 use suzatary_inbox::secretary::inbox::{self, Object, ProposalId};
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::responded::{Done, Performed, Responded};
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
-use suzatary_store::store::Prodrome as _;
+use suzatary_store::store::{Prodrome as _, Reads as _};
+use suzatary_stores::asks::{self, Answer, Ask, AskEvent, Effect, Standing};
+use suzatary_stores::stores::InMemory;
 
 use super::inbox::{Memory, filed, now};
 
 const PROPOSALS: usize = 2;
+const ASKS: usize = 4;
+
+type AskStore = InMemory<AskEvent>;
+
+fn ask_of(n: usize) -> Ask {
+    match n {
+        0 => Ask::Forget {
+            fact: suzatary_memory::secretary::memory::FactId(7),
+        },
+        1 => Ask::Retract {
+            node: prodrome_data::event::Hash::new("ab".repeat(32)).expect("a name"),
+        },
+        2 => Ask::Register {
+            platform: suzatary_signatures::devices::Platform::Android,
+            token: suzatary_signatures::devices::PushToken::new("a-token").expect("a token"),
+        },
+        _ => Ask::Build {
+            todo: "todo:life/reply".parse().expect("a ref"),
+        },
+    }
+}
+
+fn asker() -> Actor {
+    Actor::new("ada").expect("an actor")
+}
 
 /// The effects the sink holds, each shown in its input from an instant on.
 #[derive(Default)]
@@ -53,15 +81,29 @@ impl Sink {
 #[derive(Debug, Clone)]
 enum Op {
     Tap(usize),
+    /// A tab asks: forget a fact, retract a summary, or register a push token.
+    Ask(usize),
     /// The owner taps through the route, which performs only where the run's decision does.
     RouteTap(usize),
     Advance(i64),
     Pass,
     /// A pass whose first effect is handed to the sink and whose run dies before it answers.
     Die,
+    /// A pass whose first effect is handed to the sink and whose answer the transport loses.
+    Lose,
     Restart,
     /// The store comes back with the asks and the taps but none of the responses.
     Restore,
+}
+
+/// What happens to the first effect a pass hands to the sink.
+#[derive(Clone, Copy)]
+enum Fate {
+    Answered,
+    /// The run dies before it records the answer.
+    Died,
+    /// The transport loses the answer; the run lives on.
+    Lost,
 }
 
 struct Sim {
@@ -73,6 +115,11 @@ struct Sim {
     clock: i64,
     sink: Sink,
     delays: Vec<i64>,
+    asks: AskStore,
+    /// Each asking a tab made: which ask, and the clock second it was made at.
+    asked: Vec<(usize, i64)>,
+    /// The effects the asks changed in the world, which outlives a restore of the stores.
+    world: Vec<Ask>,
 }
 
 impl Sim {
@@ -89,7 +136,87 @@ impl Sim {
             clock: 0,
             sink: Sink::default(),
             delays,
+            asks: AskStore::default(),
+            asked: Vec::new(),
+            world: Vec::new(),
         }
+    }
+
+    /// A tab asks, and asks again once the last asking of that content is answered, as a person
+    /// does who has read the answer. While it waits, asking again is no new asking.
+    fn ask(&mut self, n: usize) {
+        let held = asks::read(&self.asks.nodes().expect("reads"));
+        if !asks::waits(&held, &ask_of(n)) {
+            Self::write_ask(&self.asks, n, self.clock);
+            self.asked.push((n, self.clock));
+        }
+    }
+
+    /// Where the latest asking of the content `n` stands, as a page reads it.
+    fn standing(&self, n: usize) -> Option<Standing> {
+        let held = asks::read(&self.asks.nodes().expect("reads"));
+        asks::latest(&held)
+            .into_iter()
+            .find(|held| held.ask == ask_of(n))
+            .map(|held| held.standing.clone())
+    }
+
+    fn write_ask(store: &AskStore, n: usize, second: i64) {
+        let second = u32::try_from(second).expect("a clock");
+        let at = Datetime::new(
+            2026,
+            9,
+            28,
+            9 + second / 3600,
+            second / 60 % 60,
+            second % 60,
+            0,
+        )
+        .expect("an instant");
+        let held = asks::read(&store.nodes().expect("reads"));
+        let name = AskEvent::name_of(&ask_of(n), at, &asker());
+        if !held.iter().any(|held| held.name == name) {
+            store
+                .append(AskEvent::asked(ask_of(n), at, asker()))
+                .expect("an ask is appended");
+        }
+    }
+
+    /// One pass over the asks; whether the run died before it answered.
+    fn run_asks(&mut self, mut fate: Fate) -> bool {
+        let held = asks::read(&self.asks.nodes().expect("reads"));
+        let due = asks::due(&held, |held| {
+            if self.world.contains(&held.ask) {
+                Effect::Stands
+            } else {
+                Effect::Absent
+            }
+        });
+        for (held, act) in &due.acts {
+            let answer = match act {
+                Act::Perform => {
+                    self.world.push(held.ask.clone());
+                    match std::mem::replace(&mut fate, Fate::Answered) {
+                        Fate::Died => return true,
+                        Fate::Lost => continue,
+                        Fate::Answered => Answer::Done,
+                    }
+                }
+                Act::Record(answer) => answer.clone(),
+            };
+            self.asks
+                .append(AskEvent::answered(held.name, answer, now()))
+                .expect("an answer is appended");
+        }
+        false
+    }
+
+    fn answered(&self, n: usize) -> Vec<Standing> {
+        asks::read(&self.asks.nodes().expect("reads"))
+            .into_iter()
+            .filter(|held| held.ask == ask_of(n))
+            .map(|held| held.standing)
+            .collect()
     }
 
     fn tap(&mut self, n: usize) {
@@ -124,12 +251,16 @@ impl Sim {
             self.write_tap(&store, n);
         }
         self.store = store;
+        self.asks = AskStore::default();
+        for (n, second) in self.asked.clone() {
+            Self::write_ask(&self.asks, n, second);
+        }
         self.restart();
     }
 
     /// One pass of the executor; whether the run died before it answered.
-    fn pass(&mut self, die: bool) -> bool {
-        self.run(die, None)
+    fn pass(&mut self, fate: Fate) -> bool {
+        self.run(fate, None)
     }
 
     /// The route's tap: written, then performed only where the run's decision for that card
@@ -137,63 +268,75 @@ impl Sim {
     fn route_tap(&mut self, n: usize) {
         self.tap(n);
         let id = self.ids[n].clone();
-        self.run(false, Some(&id));
+        self.run(Fate::Answered, Some(&id));
     }
 
     /// What the run decides, for every card or for `only`; whether it died before it answered.
-    fn run(&mut self, die: bool, only: Option<&ProposalId>) -> bool {
+    fn run(&mut self, fate: Fate, only: Option<&ProposalId>) -> bool {
         let fold = inbox::fold(&self.store).expect("reads");
         let elapsed = Duration::from_secs(u64::try_from(self.clock - self.started).expect("time"));
         let due = self.executor.due(&fold, now(), elapsed, |object| {
             self.sink.look(object, self.clock)
         });
-        let mut dying = die;
+        let mut fate = fate;
         for (held, act) in due
             .acts
             .iter()
             .filter(|(held, _)| only.is_none_or(|id| *id == held.object.id))
         {
-            let answered = inbox::submit(
+            let performed = match act {
+                Act::Perform => {
+                    let delay = self.delays[self.sink.effects.len() % self.delays.len()];
+                    self.sink
+                        .effects
+                        .push((held.object.id.clone(), self.clock + delay));
+                    self.executor.performed(
+                        held.object,
+                        Duration::from_secs(
+                            u64::try_from(self.clock - self.started).expect("time"),
+                        ),
+                    );
+                    match std::mem::replace(&mut fate, Fate::Answered) {
+                        Fate::Died => return true,
+                        Fate::Lost => Performed::Unknown {
+                            reason: "the transport lost the answer".to_owned(),
+                        },
+                        Fate::Answered => Performed::Done(Done::Sent {
+                            recipients: vec!["mira@example.com".to_owned()],
+                            message_id: "<e@example.com>".to_owned(),
+                        }),
+                    }
+                }
+                Act::Record(done) => Performed::Done(done.clone()),
+            };
+            inbox::submit(
                 &self.store,
                 &held.object.id,
                 &held.tap.actor,
                 now(),
-                |_| match act {
-                    Act::Perform => {
-                        let delay = self.delays[self.sink.effects.len() % self.delays.len()];
-                        self.sink
-                            .effects
-                            .push((held.object.id.clone(), self.clock + delay));
-                        if std::mem::take(&mut dying) {
-                            return Err(Refusal::internal("the run died"));
-                        }
-                        Ok(Performed::Done(Done::Sent {
-                            recipients: vec!["mira@example.com".to_owned()],
-                            message_id: "<e@example.com>".to_owned(),
-                        }))
-                    }
-                    Act::Record(done) => Ok(Performed::Done(done.clone())),
-                },
-            );
-            if answered.is_err() {
-                return true;
-            }
+                performed,
+            )
+            .expect("an outcome is recorded");
         }
-        false
+        only.is_none() && self.run_asks(fate)
     }
 
     fn step(&mut self, op: &Op) {
         match op {
             Op::Tap(n) => self.tap(*n),
+            Op::Ask(n) => self.ask(*n),
             Op::RouteTap(n) => self.route_tap(*n),
             Op::Advance(secs) => self.clock += secs,
             Op::Pass => {
-                self.pass(false);
+                self.pass(Fate::Answered);
             }
             Op::Die => {
-                if self.pass(true) {
+                if self.pass(Fate::Died) {
                     self.restart();
                 }
+            }
+            Op::Lose => {
+                self.pass(Fate::Lost);
             }
             Op::Restart => self.restart(),
             Op::Restore => self.restore(),
@@ -216,50 +359,15 @@ impl Sim {
     }
 }
 
-/// A check of Sent is performed on a card that reads as a send that may have gone, and on no other.
-#[test]
-fn a_check_is_performed_only_on_a_send_that_may_have_gone() {
-    let due = |gone: bool| {
-        let store = Memory::default();
-        let id = filed(&store, 0);
-        if gone {
-            inbox::submit(
-                &store,
-                &id,
-                &Actor::new("ada").expect("an actor"),
-                now(),
-                |_| {
-                    Ok(Performed::Done(Done::MayHaveGone {
-                        reason: "no answer".to_owned(),
-                    }))
-                },
-            )
-            .expect("recorded");
-        }
-        store
-            .append(InboxEvent {
-                proposal: id,
-                at: now(),
-                actor: Actor::new("ada").expect("an actor"),
-                said: Said::Tapped(TapAnswer::Check),
-            })
-            .expect("a tap is appended");
-        let fold = inbox::fold(&store).expect("reads");
-        let executor = Executor::start(&fold);
-        let due = executor.due(&fold, now(), MAIL_FILING, |_| Looked::Missing);
-        due.acts.len()
-    };
-    assert_eq!(due(true), 1, "a send that may have gone is checked");
-    assert_eq!(due(false), 0, "a card that stands has nothing to check");
-}
-
 fn ops() -> impl Strategy<Value = Vec<Op>> {
     let op = prop_oneof![
         4 => (0..PROPOSALS).prop_map(Op::Tap),
+        3 => (0..ASKS).prop_map(Op::Ask),
         3 => (0..PROPOSALS).prop_map(Op::RouteTap),
         3 => (0..=130_i64).prop_map(Op::Advance),
         4 => Just(Op::Pass),
         2 => Just(Op::Die),
+        2 => Just(Op::Lose),
         1 => Just(Op::Restart),
         1 => Just(Op::Restore),
     ];
@@ -287,19 +395,46 @@ proptest! {
     ) {
         let mut sim = Sim::new(delays);
         for op in &ops {
+            let before: Vec<Option<Standing>> = (0..ASKS).map(|n| sim.standing(n)).collect();
             sim.step(op);
+            // A page's reading of an ask only moves forward: it holds an answer until the person asks again.
+            if !matches!(op, Op::Restore | Op::Ask(_)) {
+                for (n, was) in before.iter().enumerate() {
+                    if let Some(was) = was.as_ref().filter(|was| **was != Standing::Waiting) {
+                        let now = sim.standing(n);
+                        prop_assert_eq!(now.as_ref(), Some(was), "ask {} moved after {:?}", n, op);
+                    }
+                }
+            }
             for id in sim.ids.clone() {
                 prop_assert!(sim.sink.performed(&id) <= 1, "{id} was performed twice after {op:?}");
             }
+            for n in 0..ASKS {
+                let performed = sim.world.iter().filter(|ask| **ask == ask_of(n)).count();
+                prop_assert!(performed <= 1, "ask {n} was performed twice after {op:?}");
+            }
         }
         sim.clock += 2 * MAIL_FILING.as_secs().cast_signed();
-        sim.pass(false);
-        sim.pass(false);
+        sim.pass(Fate::Answered);
+        sim.pass(Fate::Answered);
         let tapped: BTreeSet<usize> = sim.taps.iter().copied().collect();
         for n in 0..PROPOSALS {
             let id = sim.ids[n].clone();
             prop_assert!(sim.sink.performed(&id) <= 1);
             prop_assert_eq!(sim.settled(&id), usize::from(tapped.contains(&n)), "{}", id);
+        }
+        for n in 0..ASKS {
+            let answered = sim.answered(n);
+            if sim.asked.iter().any(|(asked, _)| *asked == n) {
+                prop_assert!(
+                    answered.iter().all(|s| matches!(s, Standing::Answered(_))),
+                    "ask {n} reads {answered:?}"
+                );
+                prop_assert!(matches!(sim.standing(n), Some(Standing::Answered(_))));
+            } else {
+                prop_assert!(answered.is_empty());
+                prop_assert_eq!(sim.standing(n), None);
+            }
         }
     }
 }
@@ -311,19 +446,19 @@ fn a_restart_holding_a_tap_looks_before_it_performs() {
     let mut sim = Sim::new(vec![90]);
     sim.tap(0);
     assert!(
-        sim.pass(true),
+        sim.pass(Fate::Died),
         "the run dies after the sink took the effect"
     );
     sim.restart();
     sim.tap(0);
-    sim.pass(false);
+    sim.pass(Fate::Answered);
     assert_eq!(
         sim.sink.performed(&sim.ids[0]),
         1,
         "nothing is performed before the look"
     );
     sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
-    sim.pass(false);
+    sim.pass(Fate::Answered);
     assert_eq!(sim.sink.performed(&sim.ids[0]), 1);
     let fold = inbox::fold(&sim.store).expect("reads");
     assert!(matches!(
@@ -339,7 +474,7 @@ fn a_restart_holding_a_tap_looks_before_it_performs() {
     sim.tap(1);
     sim.restart();
     sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
-    sim.pass(false);
+    sim.pass(Fate::Answered);
     assert_eq!(
         sim.sink.performed(&sim.ids[1]),
         1,
@@ -353,7 +488,7 @@ fn a_restart_holding_a_tap_looks_before_it_performs() {
 fn a_route_tap_after_a_dead_run_waits_for_the_look() {
     let mut sim = Sim::new(vec![90]);
     sim.tap(0);
-    assert!(sim.pass(true));
+    assert!(sim.pass(Fate::Died));
     sim.restart();
     sim.route_tap(0);
     assert_eq!(
@@ -362,6 +497,6 @@ fn a_route_tap_after_a_dead_run_waits_for_the_look() {
         "the route performs nothing before the look"
     );
     sim.clock += i64::try_from(MAIL_FILING.as_secs()).expect("seconds");
-    sim.pass(false);
+    sim.pass(Fate::Answered);
     assert_eq!(sim.sink.performed(&sim.ids[0]), 1);
 }

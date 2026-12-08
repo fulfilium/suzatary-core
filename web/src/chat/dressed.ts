@@ -13,7 +13,7 @@ import type questions from "../stores/questions"
 import type { AnsweredBlock, AskedWindow, Drawing } from "../stores/core"
 import type { Offset } from "../wire/generated/pages"
 import type lanes from "../prodrome/lanes"
-import { measure } from "../app/perf"
+import { measure } from "../prosopon/measure"
 import text from "../wire/text"
 
 export namespace dressed {

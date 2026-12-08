@@ -15,7 +15,7 @@ mod scene;
 use prodrome_data::schema::Schema;
 use prodrome_declared::Declared;
 
-use crate::asks::AskEvent;
+use crate::asks::{AskEvent, AskRule};
 use suzatary_digest::secretary::digest_event::DigestEvent;
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::inbox_rule::InboxRule;
@@ -173,8 +173,9 @@ stores! {
     Topics = "topics", Local, Objects: MembershipEvent, Hold::File("topics.lock") => Shared<MembershipEvent>;
     /// The topics' aliases.
     TopicAliases = "topic-aliases", Local, Objects: AliasEvent, Hold::File("topic-aliases.lock") => Shared<AliasEvent>;
-    /// The box's refusals of what a tab posted; a reason may quote a topic.
-    Asks = "asks", Local, Objects: AskEvent, Hold::File("asks.lock");
+    /// What a tab asks of the box and its answers, and the box's refusals of what a tab posted; a
+    /// reason may quote a topic.
+    Asks = "asks", Local, Objects: AskEvent, Hold::File("asks.lock") => AskRule;
     /// What a plugin learned, at its declared schema.
     Plugin = "plugin", Cache, Objects: Declared, Hold::File("store.lock");
     /// The triage's dedup authority, decisions under keyed names.

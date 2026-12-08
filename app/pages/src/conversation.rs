@@ -24,15 +24,15 @@ use viewtree::{Key, Node, Program, view};
 use crate::answer::{self, Dressable, Dressed, Worn};
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chats;
-use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, prose};
+use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, inline_wait, link, mark, prose};
 use crate::composer::{self, Composer};
-use crate::intents::{Intents, Shown};
 use crate::named::{Known, Names};
 use crate::part::Who;
+use crate::pending::{Asks, Heard, Pending};
 use crate::places::Place;
 use crate::refused;
 use crate::runtime::{
-    self, Act, AppEffect, Context, Listening, Local, Outcome, Reach, Said, Secret, Window,
+    self, Act, AppEffect, Context, Kept, Listening, Local, Reach, Secret, Window,
 };
 use crate::slices::Slices;
 use crate::zone;
@@ -70,14 +70,15 @@ pub enum Hold {
     /// A streaming block's render, by its sha.
     Block(String),
     Card(card::Key),
-    Intents,
+    Asks,
     Titles,
     Subject(String),
     Draft,
+    Uploads,
     Scroll,
 }
 
-viewtree::kinded!(Hold: Window, Block, Card, Intents, Titles, Subject, Draft, Scroll);
+viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Uploads, Scroll);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
@@ -90,6 +91,7 @@ pub enum Ask {
         title: String,
     },
     Forget(u64),
+    /// An erasure sealed in the tab.
     Erase,
     /// The person acted on refused own lines' words.
     Acted,
@@ -273,7 +275,7 @@ pub struct Model {
     pill: bool,
     composer: Composer,
     cards: Cards,
-    intents: Intents,
+    asks: Heard,
     known: Known,
     erasing: Option<usize>,
     renaming: Option<String>,
@@ -445,7 +447,7 @@ impl Program for Conversation {
             pill: false,
             composer,
             cards: Cards::default(),
-            intents: Intents::default(),
+            asks: Heard::default(),
             known: Known::default(),
             erasing: None,
             renaming: None,
@@ -518,7 +520,7 @@ impl Program for Conversation {
                     prosopon::component(&m.id)
                 ),
             ),
-            watch(Hold::Intents, Local::Intents),
+            watch(Hold::Asks, Local::Asks),
             watch(Hold::Scroll, Local::Scroll),
             watch(Hold::Draft, m.composer.watching()),
         ]
@@ -527,6 +529,7 @@ impl Program for Conversation {
         .chain(cards)
         .chain(slices)
         .chain(Known::listening(&mentioned(m), Hold::Titles, Hold::Subject))
+        .chain([watch(Hold::Uploads, Local::Uploads)])
         .collect()
     }
 
@@ -569,14 +572,14 @@ impl Program for Conversation {
                 m.erasing = None;
                 line_of(m, turn)
                     .map(|line| {
-                        Effect::Other(AppEffect::Act {
+                        Effect::Other(AppEffect::Core {
                             ask: Ask::Erase,
-                            act: Act::Erase {
-                                conversation: m.id.clone(),
-                                lines: vec![line],
+                            question: runtime::Core::Line {
+                                line: runtime::Sealing::Erase {
+                                    conversation: m.id.clone(),
+                                    lines: vec![line],
+                                },
                             },
-                            secret: Secret::None,
-                            told: runtime::Told::Held,
                         })
                     })
                     .into_iter()
@@ -588,15 +591,9 @@ impl Program for Conversation {
                     fact: suzatary_memory::secretary::memory::FactId(fact),
                 },
                 secret: Secret::None,
-                told: runtime::Told::Held,
             })],
             Msg::Rename => {
-                let stored = m
-                    .intents
-                    .renamed(&m.id)
-                    .map(str::to_owned)
-                    .or_else(|| payload(m).map(|p| p.title.clone()))
-                    .unwrap_or_default();
+                let stored = payload(m).map(|p| p.title.clone()).unwrap_or_default();
                 m.renaming = Some(stored);
                 vec![Effect::Focus {
                     field: "rename".to_owned(),
@@ -667,16 +664,16 @@ fn composed(m: &mut Model, outs: Vec<composer::Out>) -> Vec<Effect> {
 
 fn rename(m: &mut Model, title: String) -> Effect {
     m.renaming = Some(title.clone());
-    Effect::Other(AppEffect::Act {
+    Effect::Other(AppEffect::Core {
         ask: Ask::Rename {
             title: title.clone(),
         },
-        act: Act::Rename {
-            conversation: m.id.clone(),
-            title,
+        question: runtime::Core::Line {
+            line: runtime::Sealing::Rename {
+                conversation: m.id.clone(),
+                title,
+            },
         },
-        secret: Secret::None,
-        told: runtime::Told::Answered,
     })
 }
 
@@ -838,12 +835,12 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             Vec::new()
         }
         Input::Held {
-            ask: Hold::Intents,
+            ask: Hold::Asks,
             reading,
             ..
         } => {
-            if let Reading::Val { v } = read(reading) {
-                m.intents = v;
+            if let Reading::Val { v } = read::<Asks>(reading) {
+                m.asks.hear(v);
             }
             Vec::new()
         }
@@ -870,6 +867,14 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
         } => {
             m.composer.held(reading);
             taken_back(m)
+        }
+        Input::Held {
+            ask: Hold::Uploads,
+            reading,
+            ..
+        } => {
+            m.composer.on_device(reading);
+            Vec::new()
         }
         Input::Held {
             ask: Hold::Scroll,
@@ -1145,32 +1150,13 @@ fn seen(m: &mut Model) -> Vec<Effect> {
 }
 
 fn asked(m: &mut Model, ask: Ask, a: Answer) -> Vec<Effect> {
-    // A line sealed in the tab is answered with what it sealed, an act with how the box took it.
+    // A line sealed in the tab is answered with what it sealed, an act with the replica keeping it.
     let sealed = || answered::<runtime::Sealed>(a.clone()).err();
-    let said = answered::<Outcome>(a.clone());
-    let refused = match &said {
-        Ok(Outcome::Answered {
-            answer: Said::Refused { e } | Said::Lost { e },
-            ..
-        })
-        | Err(e) => Some(e.clone()),
-        Ok(
-            Outcome::Answered {
-                answer: Said::Taken,
-                ..
-            }
-            | Outcome::Already,
-        ) => None,
-    };
     let refused = match &ask {
-        Ask::Said(_) | Ask::Stop | Ask::Regenerate => sealed(),
-        Ask::Acted
-        | Ask::Rename { .. }
-        | Ask::Forget(_)
-        | Ask::Erase
-        | Ask::Card(_)
-        | Ask::Composer(_)
-        | Ask::Slice => refused,
+        Ask::Said(_) | Ask::Stop | Ask::Regenerate | Ask::Erase | Ask::Rename { .. } => sealed(),
+        Ask::Acted | Ask::Forget(_) | Ask::Card(_) | Ask::Composer(_) | Ask::Slice => {
+            answered::<Kept>(a.clone()).err()
+        }
     };
     match ask {
         Ask::Said(spoken) => answered_said(m, *spoken, refused),
@@ -1202,7 +1188,7 @@ fn asked(m: &mut Model, ask: Ask, a: Answer) -> Vec<Effect> {
             carded(m, outs)
         }
         Ask::Composer(c) => {
-            let outs = m.composer.answered(c, a);
+            let outs = m.composer.answered(&c, a);
             composed(m, outs)
         }
         Ask::Slice => {
@@ -1220,13 +1206,10 @@ fn not_here(lines: u32, why: &str) -> String {
 }
 
 fn title(m: &Model) -> String {
-    match (m.intents.renamed(&m.id), &m.held) {
-        (Some(t), _) => t.to_owned(),
-        (None, Held::Loaded { grouped, .. }) => chats::named(&grouped.payload.title).to_owned(),
-        (None, Held::Failed(_)) => "Conversation".to_owned(),
-        (None, Held::Loading | Held::NotHere(..) | Held::Unheard | Held::Refused(_)) => {
-            String::new()
-        }
+    match &m.held {
+        Held::Loaded { grouped, .. } => chats::named(&grouped.payload.title).to_owned(),
+        Held::Failed(_) => "Conversation".to_owned(),
+        Held::Loading | Held::NotHere(..) | Held::Unheard | Held::Refused(_) => String::new(),
     }
 }
 
@@ -1243,7 +1226,7 @@ fn head(m: &Model) -> Node<Msg> {
     let model = payload(m)
         .map(|p| p.model.clone())
         .filter(|named| !named.is_empty());
-    let waiting = m.intents.renamed(&m.id).is_none() && matches!(m.held, Held::Loading);
+    let waiting = matches!(m.held, Held::Loading);
     let heading = match &m.renaming {
         Some(typed) => {
             view! { Input "renamefield" {Type => "text", Maxlength => "80", Value => typed, AriaLabel => "Conversation name", Data("field") => "rename"} @input(Msg::Renamed) @keydown(rename_key) }
@@ -1402,25 +1385,18 @@ fn refusals(m: &Model) -> Node<Msg> {
     refused::view(waiting, Msg::Copy, Msg::Dismissed)
 }
 
-/// Whether `a` erases the turn `t` alone.
-fn erases(m: &Model, a: &Act, t: &TurnRow) -> bool {
-    matches!(a, Act::Erase { conversation, lines } if *conversation == m.id && line_of(m, t.index).is_some_and(|line| lines == &vec![line]))
-}
-
-/// The turn is drawn erased once the replica holds the box's erasure.
+/// Erase on a turn, and its confirm. The turn is drawn erased as the tab's own line folds.
 fn erase(m: &Model, t: &TurnRow) -> Node<Msg> {
-    let shown = m.intents.about(|a| erases(m, a, t), |_| t.gone.is_some());
-    let idle = || view! { Button "act act-erase" {Type => "button"} @click(Msg::Erasing(Some(t.index))) ["Erase"] };
-    let parts = match shown {
-        Shown::Pending | Shown::Taken => vec![chrome::inline_wait()],
-        Shown::Refused { e } => vec![para("problem", e), idle()],
-        Shown::Unanswered { e } => vec![para("problem", crate::card::unanswered(&e)), idle()],
-        Shown::Absent if m.erasing == Some(t.index) => vec![
+    let parts = if m.erasing == Some(t.index) {
+        vec![
             view! { Span "proposalconfirm" [format!("Erase these words for good? {}", Erasure::for_good())] },
             view! { Button "act act-erase confirming" {Type => "button"} @click(Msg::Erase(t.index)) ["Erase"] },
             view! { Button "act act-keep" {Type => "button"} @click(Msg::Erasing(None)) ["Keep"] },
-        ],
-        Shown::Absent => vec![idle()],
+        ]
+    } else {
+        vec![
+            view! { Button "act act-erase" {Type => "button"} @click(Msg::Erasing(Some(t.index))) ["Erase"] },
+        ]
     };
     view! { Div "turnerase" [parts] }
 }
@@ -1492,9 +1468,7 @@ fn turn(
         && matches!(t.who, Speaker::Model { .. } | Speaker::Person { .. });
     let reply = replies.then(|| view! { Button "turnreply" {Type => "button"} @click(Msg::Quote(t.text.clone())) ["Reply"] });
     let erasable = writes(m) && t.gone.is_none() && !queued(t);
-    let at_rest = !erasable
-        || (m.erasing != Some(t.index)
-            && m.intents.about(|a| erases(m, a, t), |_| t.gone.is_some()) == Shown::Absent);
+    let at_rest = !erasable || m.erasing != Some(t.index);
     let mut items = rich
         .map(|b| answer::copies(&t.text, b, Msg::Copy))
         .unwrap_or_default();
@@ -1595,10 +1569,22 @@ fn receipt(m: &Model, r: &Receipt) -> Node<Msg> {
             mark(Mark::Diamond),
             view! { Span "receiptstate" [format!("merged into fact {}", into.0)] },
         ]),
-        Receipt::Standing { .. } | Receipt::Unread { .. } if writes(m) => Some(vec![
-            mark(Mark::Diamond),
-            view! { Button "act forget" {Type => "button"} @click(Msg::Forget(fact)) ["Forget"] },
-        ]),
+        Receipt::Standing { .. } | Receipt::Unread { .. } if writes(m) => {
+            let idle = || view! { Button "act forget" {Type => "button"} @click(Msg::Forget(fact)) ["Forget"] };
+            let asked = Act::Forget {
+                fact: suzatary_memory::secretary::memory::FactId(fact),
+            };
+            Some(vec![
+                mark(Mark::Diamond),
+                match m.asks.about(&asked) {
+                    Pending::Waiting => view! { Span "memorydoing" [inline_wait(), "Forgetting…"] },
+                    Pending::Refused { e } => {
+                        view! { Span "memorydoing" [para("problem", e), idle()] }
+                    }
+                    Pending::Quiet => idle(),
+                },
+            ])
+        }
         Receipt::Standing { .. } | Receipt::Unread { .. } => None,
     };
     view! { P "receipt" {Data("fact") => fact.to_string(), Data("state") => state} [link("", Place::Memory, "Remembered"), ": ", words, tail] }
@@ -1654,7 +1640,6 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, No
                 row,
                 placed: Placed::Conversation,
                 reach: &m.context.reach,
-                intents: &m.intents,
                 offsets: &m.context.offsets,
                 names,
                 opened: false,
@@ -2193,6 +2178,24 @@ mod tests {
                 seen: drawn(3),
             }]
         );
+    }
+
+    /// An erasure names the line the page drew for the turn, never the turn's index, which
+    /// another writer's line can move.
+    #[test]
+    fn an_erasure_names_the_line_drawn_for_the_turn() {
+        let mut rt = page();
+        rt.step(window_again(3, &json!([]), "idle", &json!(2)));
+        rt.step(Msg::Erasing(Some(1)));
+        let (_, effects) = rt.step(Msg::Erase(1));
+        assert_eq!(
+            sealings(&effects),
+            [runtime::Sealing::Erase {
+                conversation: "c".to_owned(),
+                lines: vec![format!("{:064x}", 1)],
+            }]
+        );
+        assert_eq!(rt.model().erasing, None, "the confirm closes");
     }
 
     /// An edit's question the box refused comes back as an edit of the question it edited: in the

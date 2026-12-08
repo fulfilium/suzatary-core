@@ -5,6 +5,7 @@ import type { Core, Written } from "./core"
 import type { Stepped } from "../prodrome/replicasync"
 import { CoreError, signedObject } from "./core"
 import signer from "./signer"
+import type uploads from "./uploads"
 import clock from "../algebra/clock"
 import lo from "../algebra/lo"
 import d from "../wire/decoder"
@@ -22,6 +23,8 @@ export namespace written {
     // Called only inside `exclusive`.
     readonly stepped: (step: Stepped) => Promise<void>
     readonly post: (literals: readonly string[], since: string, keys: Readonly<Record<string, readonly string[]>>) => Promise<ReceiptPayload>
+    // What the box must hold before it may take a line naming the files `names`: each put, or the word that one is withheld. Only a store whose lines name files has one.
+    readonly ready?: (names: readonly string[]) => Promise<uploads.Ready>
     // Whether its writes are signed; `Unknown` until the box has said, when nothing of it is posted.
     readonly signs: () => Signing
     readonly told?: { readonly seen: (literals: readonly string[]) => Promise<void>; readonly told: () => Promise<ReadonlySet<string>> }
@@ -52,9 +55,10 @@ export namespace written {
   export type Signed<A> = { readonly type: "Signed"; readonly made: readonly A[] } | { readonly type: "Partly"; readonly made: readonly A[]; readonly why: string }
 
   // In posts the box takes whole, each change beside its signatures, and each line beside its slots' keys, which
-  // travel beside the objects and never in one.
-  type Posted = { hash: string; literal: string; keys: readonly string[] }
-  const Unsent = d.json(d.arr(d.arr(d.obj<Posted>({ hash: d.str, literal: d.str, keys: d.arr(d.str) }))))
+  // travel beside the objects and never in one. `uploads` are the files a line names, which the box holds before it takes it.
+  type Posted = { hash: string; literal: string; keys: readonly string[]; uploads: readonly string[] }
+  const Unsent = d.json(d.arr(d.arr(d.obj<Posted>({ hash: d.str, literal: d.str, keys: d.arr(d.str), uploads: d.arr(d.str) }))))
+  const READY: uploads.Ready = { type: "Ready" }
   const Names = d.json(d.arr(d.str))
   const Changes = d.json(d.arr(d.obj<{ hash: string; literal: string }>({ hash: d.str, literal: d.str })))
   const read = <A>(what: string, decoded: lo.Settled<A>): A => {
@@ -162,6 +166,12 @@ export namespace written {
       })
       for (const posting of postings) {
         try {
+          const ready = (await e.ready?.(posting.flatMap(o => o.uploads))) ?? READY
+          if (ready.type === "Withheld") {
+            const why = `a file this line names is withheld: ${ready.why}`
+            await e.exclusive(() => settled(e, () => e.store.refuse(JSON.stringify(posting.map(o => o.hash)), why)))
+            continue
+          }
           const keys = Object.fromEntries(posting.filter(o => o.keys.length > 0).map(o => [o.hash, o.keys]))
           const receipt = await e.post(
             posting.map(o => o.literal),

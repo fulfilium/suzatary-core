@@ -1,6 +1,7 @@
 use chrono::{DateTime, TimeDelta, Utc};
 use hmac::{Hmac, Mac as _};
 use prodrome_data::event::Actor;
+use prodrome_data::sign::PublicKey;
 use serde::{Deserialize, Serialize};
 use sha2::Sha256;
 
@@ -105,10 +106,15 @@ pub enum Pairing {
         /// 1 to [`TRIES`].
         left: u8,
     },
-    /// A device's key was trusted with it.
+    /// A device's key was trusted with it. The hash stays, so that the same key presenting the
+    /// same code again is answered as trusted, and anything else as used.
     Used {
         /// When.
         at: DateTime<Utc>,
+        /// The device that was trusted.
+        key: PublicKey,
+        salt: Salt,
+        digest: [u8; 32],
     },
     /// The last wrong try ended it.
     Spent {
@@ -125,7 +131,11 @@ impl std::fmt::Debug for Pairing {
                 .field("expires", expires)
                 .field("left", left)
                 .finish_non_exhaustive(),
-            Pairing::Used { at } => f.debug_struct("Used").field("at", at).finish(),
+            Pairing::Used { at, key, .. } => f
+                .debug_struct("Used")
+                .field("at", at)
+                .field("key", key)
+                .finish_non_exhaustive(),
             Pairing::Spent { at } => f.debug_struct("Spent").field("at", at).finish(),
         }
     }
@@ -192,19 +202,31 @@ impl Pairing {
         }
     }
 
-    /// The answer and what to keep (`None`: unchanged). An expired, used or spent code is refused
-    /// before the constant-time compare (`Mac::verify_slice`).
-    /// A match is used at once, so a later failure to trust costs a new code, never a second use.
+    /// The answer and what to keep (`None`: unchanged). An expired or spent code is refused
+    /// before the constant-time compare (`Mac::verify_slice`). A match is used at once, by the
+    /// key that presented it, so a later failure to trust costs nothing: that key presents the
+    /// code again and is trusted again. A used code answers any other key, or any other letters,
+    /// as used.
     #[must_use]
     pub(crate) fn presented(
         held: Option<&Pairing>,
         code: &Code,
         actor: &Actor,
+        device: &PublicKey,
         now: DateTime<Utc>,
     ) -> (Presented, Option<Pairing>) {
         match held {
             None => (Presented::Refused(Refused::NotAsked), None),
-            Some(Pairing::Used { .. }) => (Presented::Refused(Refused::Used), None),
+            Some(Pairing::Used {
+                key, salt, digest, ..
+            }) => (
+                if key == device && code.mac(salt, actor).verify_slice(digest).is_ok() {
+                    Presented::Matched
+                } else {
+                    Presented::Refused(Refused::Used)
+                },
+                None,
+            ),
             Some(Pairing::Spent { .. }) => (Presented::Refused(Refused::Spent), None),
             Some(Pairing::Waiting { expires, .. }) if now >= *expires => {
                 (Presented::Refused(Refused::Expired), None)
@@ -216,7 +238,15 @@ impl Pairing {
                 left,
             }) => {
                 if code.mac(salt, actor).verify_slice(digest).is_ok() {
-                    (Presented::Matched, Some(Pairing::Used { at: now }))
+                    (
+                        Presented::Matched,
+                        Some(Pairing::Used {
+                            at: now,
+                            key: device.clone(),
+                            salt: salt.clone(),
+                            digest: *digest,
+                        }),
+                    )
                 } else if *left <= 1 {
                     (
                         Presented::Refused(Refused::Died),
@@ -252,16 +282,17 @@ pub trait Pairings: Send + Sync {
     ) -> Result<(), StoreError>;
 }
 
-/// Counts the try and uses a match in one step.
+/// Counts the try and uses a match in one step; `device` is the key that signed the request.
 pub fn present(
     held: &dyn Pairings,
     code: &Code,
     actor: &Actor,
+    device: &PublicKey,
     now: DateTime<Utc>,
 ) -> Result<Presented, StoreError> {
     let mut presented = Presented::Refused(Refused::NotAsked);
     held.rewrite(&mut |pairing| {
-        let (answer, kept) = Pairing::presented(pairing, code, actor, now);
+        let (answer, kept) = Pairing::presented(pairing, code, actor, device, now);
         presented = answer;
         kept
     })?;
@@ -280,6 +311,9 @@ enum Spelled {
     },
     Used {
         at: DateTime<Utc>,
+        key: String,
+        salt: String,
+        digest: String,
     },
     Spent {
         at: DateTime<Utc>,
@@ -300,7 +334,17 @@ impl Serialize for Pairing {
                 expires: *expires,
                 left: *left,
             },
-            Pairing::Used { at } => Spelled::Used { at: *at },
+            Pairing::Used {
+                at,
+                key,
+                salt,
+                digest,
+            } => Spelled::Used {
+                at: *at,
+                key: key.as_str().to_owned(),
+                salt: hex::encode(salt.0),
+                digest: hex::encode(digest),
+            },
             Pairing::Spent { at } => Spelled::Spent { at: *at },
         }
         .serialize(serializer)
@@ -335,7 +379,17 @@ impl<'de> Deserialize<'de> for Pairing {
                     left,
                 }
             }
-            Spelled::Used { at } => Pairing::Used { at },
+            Spelled::Used {
+                at,
+                key,
+                salt,
+                digest,
+            } => Pairing::Used {
+                at,
+                key: PublicKey::new(&key).map_err(D::Error::custom)?,
+                salt: Salt(bytes(&salt)?),
+                digest: bytes(&digest)?,
+            },
             Spelled::Spent { at } => Pairing::Spent { at },
         })
     }
@@ -353,6 +407,18 @@ mod tests {
             .and_then(|day| day.and_hms_opt(12, minute, 0))
             .expect("a real instant")
             .and_utc()
+    }
+
+    fn phone() -> PublicKey {
+        prodrome_dag::sign::Secret::new(&"1".repeat(64))
+            .expect("a seed")
+            .public()
+    }
+
+    fn other() -> PublicKey {
+        prodrome_dag::sign::Secret::new(&"2".repeat(64))
+            .expect("a seed")
+            .public()
     }
 
     fn code(text: &str) -> Code {
@@ -398,15 +464,25 @@ mod tests {
     }
 
     #[test]
-    fn the_right_code_matches_once_and_is_then_used() {
+    fn the_right_code_matches_for_the_key_it_trusted_and_is_used_for_any_other() {
         let store = waiting("BCDF-GHJK");
         assert_eq!(
-            present(&store, &code("bcdfghjk"), &ada(), at(9)).expect("read"),
+            present(&store, &code("bcdfghjk"), &ada(), &phone(), at(9)).expect("read"),
             Presented::Matched
         );
+        // A lost answer is asked again by the same key, with the same code.
         assert_eq!(
-            present(&store, &code("BCDF-GHJK"), &ada(), at(9)).expect("read"),
-            Presented::Refused(Refused::Used)
+            present(&store, &code("BCDF-GHJK"), &ada(), &phone(), at(9)).expect("read"),
+            Presented::Matched
+        );
+        let used = Presented::Refused(Refused::Used);
+        assert_eq!(
+            present(&store, &code("BCDF-GHJK"), &ada(), &other(), at(9)).expect("read"),
+            used
+        );
+        assert_eq!(
+            present(&store, &code("ZZZZ-ZZZZ"), &ada(), &phone(), at(9)).expect("read"),
+            used
         );
     }
 
@@ -415,7 +491,7 @@ mod tests {
         let store = waiting("BCDF-GHJK");
         let grace = Actor::new("grace").expect("a roster name");
         assert_eq!(
-            present(&store, &code("BCDF-GHJK"), &grace, at(1)).expect("read"),
+            present(&store, &code("BCDF-GHJK"), &grace, &phone(), at(1)).expect("read"),
             Presented::Refused(Refused::Wrong { left: TRIES - 1 })
         );
     }
@@ -425,16 +501,16 @@ mod tests {
         let store = waiting("BCDF-GHJK");
         for left in (1..TRIES).rev() {
             assert_eq!(
-                present(&store, &code("ZZZZ-ZZZZ"), &ada(), at(1)).expect("read"),
+                present(&store, &code("ZZZZ-ZZZZ"), &ada(), &phone(), at(1)).expect("read"),
                 Presented::Refused(Refused::Wrong { left })
             );
         }
         assert_eq!(
-            present(&store, &code("ZZZZ-ZZZZ"), &ada(), at(1)).expect("read"),
+            present(&store, &code("ZZZZ-ZZZZ"), &ada(), &phone(), at(1)).expect("read"),
             Presented::Refused(Refused::Died)
         );
         assert_eq!(
-            present(&store, &code("BCDF-GHJK"), &ada(), at(1)).expect("read"),
+            present(&store, &code("BCDF-GHJK"), &ada(), &phone(), at(1)).expect("read"),
             Presented::Refused(Refused::Spent)
         );
     }
@@ -444,12 +520,12 @@ mod tests {
         let store = waiting("BCDF-GHJK");
         let before = held(&store);
         assert_eq!(
-            present(&store, &code("ZZZZ-ZZZZ"), &ada(), at(10)).expect("read"),
+            present(&store, &code("ZZZZ-ZZZZ"), &ada(), &phone(), at(10)).expect("read"),
             Presented::Refused(Refused::Expired)
         );
         assert_eq!(held(&store), before, "nothing counted");
         assert_eq!(
-            present(&store, &code("BCDF-GHJK"), &ada(), at(10)).expect("read"),
+            present(&store, &code("BCDF-GHJK"), &ada(), &phone(), at(10)).expect("read"),
             Presented::Refused(Refused::Expired)
         );
     }
@@ -457,7 +533,7 @@ mod tests {
     #[test]
     fn no_code_is_not_asked_and_every_refusal_says_what_to_run() {
         let store = InMemoryPairings::default();
-        let presented = present(&store, &code("BCDF-GHJK"), &ada(), at(0)).expect("read");
+        let presented = present(&store, &code("BCDF-GHJK"), &ada(), &phone(), at(0)).expect("read");
         assert_eq!(presented, Presented::Refused(Refused::NotAsked));
         for refused in [
             Refused::NotAsked,

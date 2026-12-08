@@ -171,10 +171,10 @@ impl<E: Store + Husking> Objects<E> {
     /// [`StoreError::Unwritable`]; what was replaced stays.
     pub fn husk(&self, names: &std::collections::BTreeSet<Hash>) -> Result<LetGo, StoreError> {
         let _held = self.locked()?;
-        let names: Vec<Hash> = names.iter().cloned().collect();
+        let names: Vec<Hash> = names.iter().copied().collect();
         let was: BTreeMap<Hash, usize> = names
             .iter()
-            .cloned()
+            .copied()
             .zip(self.sizes(&names)?)
             .filter_map(|(name, size)| Some((name, size?)))
             .collect();
@@ -303,7 +303,7 @@ impl<E: Store> Reads<E> for Objects<E> {
         self.with(|held| {
             held.graph
                 .objects()
-                .map(|(name, object)| (name.clone(), object.clone()))
+                .map(|(name, object)| (*name, object.clone()))
                 .collect()
         })
     }
@@ -321,7 +321,7 @@ impl<E: Store> Reads<E> for Objects<E> {
                     .events
                     .root()
                     .join("objects")
-                    .join(format!("{}.py", name.as_str()));
+                    .join(format!("{}.py", name.to_hex()));
                 match std::fs::metadata(&path) {
                     Ok(meta) => usize::try_from(meta.len())
                         .map(Some)
@@ -345,13 +345,13 @@ impl<E: Store> Reads<E> for Objects<E> {
                     .events
                     .root()
                     .join("objects")
-                    .join(format!("{}.py", name.as_str()));
+                    .join(format!("{}.py", name.to_hex()));
                 let bytes = match std::fs::read(&path) {
                     Ok(bytes) => bytes,
                     Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
                     Err(e) => return Err(Self::unreadable(format!("{}: {e}", path.display()))),
                 };
-                if hex::encode(sha2::Sha256::digest(&bytes)) != name.as_str() {
+                if hex::encode(sha2::Sha256::digest(&bytes)) != name.to_hex() {
                     return Err(Self::unreadable(format!(
                         "{} does not hash to its name",
                         path.display()
@@ -453,9 +453,9 @@ impl<E: Store> Prodrome<E> for Objects<E> {
             for (name, print) in objects {
                 let object =
                     prodrome_data::event::parse_envelope::<E>(Replica::schema(&self.events), print)
-                        .map_err(|e| Self::not_appended(format!("{}: {e}", name.as_str())))?;
+                        .map_err(|e| Self::not_appended(format!("{}: {e}", name.to_hex())))?;
                 self.receives(&object)
-                    .map_err(|shut| Self::shut(shut.of(name.as_str())))?;
+                    .map_err(|shut| Self::shut(shut.of(&name.to_hex())))?;
             }
         }
         let by_name: BTreeMap<&Hash, &String> =
@@ -463,7 +463,7 @@ impl<E: Store> Prodrome<E> for Objects<E> {
         let watching = self.watching()?;
         let taken = Replica::receive(
             &self.events,
-            by_name.keys().map(|name| (*name).clone()).collect(),
+            by_name.keys().map(|name| *(*name)).collect(),
             &|name| by_name.get(name).map(|print| print.as_bytes().to_vec()),
             Sender::Stranger,
         );
@@ -492,10 +492,7 @@ mod tests {
     use suzatary_digest::model_name::ModelName;
 
     use super::*;
-    use suzatary_inbox::secretary::inbox;
-    use suzatary_inbox::secretary::inbox::Response;
-    use suzatary_inbox::secretary::proposal::{Draft, Proposal, Reasons};
-    use suzatary_inbox::secretary::responded::{Done, Performed};
+    use suzatary_inbox::secretary::proposal::Reasons;
 
     fn owners() -> std::collections::BTreeSet<prodrome_data::event::Actor> {
         [suzatary_testkit::world::ada()].into()
@@ -585,7 +582,7 @@ mod tests {
         std::fs::write(
             dir.path()
                 .join("damaged/objects")
-                .join(format!("{}.py", first.as_str())),
+                .join(format!("{}.py", first.to_hex())),
             "Created(not an object",
         )
         .expect("damaged");
@@ -627,7 +624,7 @@ mod tests {
         let file = |name: &Hash| {
             dir.path()
                 .join("literals/objects")
-                .join(format!("{}.py", name.as_str()))
+                .join(format!("{}.py", name.to_hex()))
         };
         let held = std::fs::read_to_string(file(&second)).expect("the file");
         assert_eq!(
@@ -647,9 +644,7 @@ mod tests {
         // A removal by hand is a door the store does not own, read at the next hold that lists.
         store.inner().record_heads().expect("recorded");
         assert_eq!(
-            store
-                .literals(&[first.clone(), second.clone()])
-                .expect("reads"),
+            store.literals(&[first, second]).expect("reads"),
             vec![None, Some(held.clone())],
             "a missing file is not held; one resting on it is still its file's bytes, which the \
              history no longer holds"
@@ -1046,7 +1041,7 @@ mod tests {
     fn object_file(dir: &std::path::Path, store: &str, name: &Hash) -> std::path::PathBuf {
         dir.join(store)
             .join("objects")
-            .join(format!("{}.py", name.as_str()))
+            .join(format!("{}.py", name.to_hex()))
     }
 
     /// The files in `path`, none when it does not exist.
@@ -1097,7 +1092,7 @@ mod tests {
             .remember(&fact, Kind::Person, &said, at)
             .expect("remembers");
         let ada = suzatary_testkit::world::ada();
-        let node = memories.digests.reads().read().expect("reads").pending()[0].clone();
+        let node = memories.digests.reads().read().expect("reads").pending()[0];
         let (line, _) = lines
             .lines
             .objects()
@@ -1127,13 +1122,13 @@ mod tests {
             .sweep()
             .expect_err("a sweep over a partial read refuses");
         assert!(
-            refused.message().contains(line.as_str()),
+            refused.message().contains(&line.to_hex()),
             "{}",
             refused.message()
         );
         let model = ModelName::parse("claude-sonnet-5-5").expect("a model");
         let summary = Line::new("the first lines").expect("a line");
-        let over = vec![node.clone()];
+        let over = vec![node];
         let refused = partial
             .hold()
             .expect("held")
@@ -1184,7 +1179,7 @@ mod tests {
             &DigestVocabulary::default(),
             &format!(
                 "Retracted(node='{}', at=datetime(2026, 10, 6, 10, 0, 0), actor='ada')",
-                line.as_str()
+                line.to_hex()
             ),
         )
         .expect("a retraction");
@@ -1217,82 +1212,9 @@ mod tests {
             .sweep()
             .expect_err("a damaged digest event refuses");
         assert!(
-            refused.message().contains(retracted.as_str()),
+            refused.message().contains(&retracted.to_hex()),
             "{}",
             refused.message()
-        );
-    }
-
-    fn now() -> Datetime {
-        Datetime::new(2026, 9, 28, 9, 0, 0, 0).expect("an instant")
-    }
-
-    /// Two threads submitting one proposal on the real store send once: the
-    /// hold is the file's, and it waits across threads as across processes.
-    #[test]
-    fn two_threads_on_the_store_send_once() {
-        let dir = suzatary_testkit::this_test().join("inbox");
-        let _ = std::fs::remove_dir_all(&dir);
-        let caps = Objects::open(&dir);
-        let asked = inbox::Asked {
-            proposer: suzatary_inbox::secretary::proposer::Proposer::Secretary,
-            proposal: Proposal::Email(Draft {
-                account: "ada@example.com".to_owned(),
-                to: vec!["mira@example.com".to_owned()],
-                cc: Vec::new(),
-                subject: "Thursday".to_owned(),
-                body: "Thursday works.".to_owned(),
-                attachments: Vec::new(),
-            }),
-            reasons: Reasons::new(
-                "she asked",
-                vec!["mail:abcdef012345".parse().expect("a ref")],
-            )
-            .expect("reasons"),
-            asked: "proposal:default/0".parse().expect("a ref"),
-            price: inbox::Price::unpriced(),
-        };
-        let assistant = Actor::new("assistant").expect("an actor");
-        let id = inbox::ask(&caps, asked, &assistant, now()).expect("filed");
-        let sends = std::sync::atomic::AtomicUsize::new(0);
-        let owner = suzatary_testkit::world::ada();
-        let responses: Vec<Response> = std::thread::scope(|scope| {
-            let taps: Vec<_> = (0..2)
-                .map(|_| {
-                    scope.spawn(|| {
-                        inbox::submit(&caps, &id, &owner, now(), |_| {
-                            sends.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-                            std::thread::sleep(std::time::Duration::from_millis(50));
-                            Ok(Performed::Done(Done::Sent {
-                                recipients: vec!["mira@example.com".to_owned()],
-                                message_id: "<1@box>".to_owned(),
-                            }))
-                        })
-                        .expect("answered")
-                    })
-                })
-                .collect();
-            taps.into_iter()
-                .map(|tap| tap.join().expect("a thread"))
-                .collect()
-        });
-        assert_eq!(sends.load(std::sync::atomic::Ordering::SeqCst), 1);
-        let said: Vec<String> = responses
-            .iter()
-            .map(|response| match response {
-                Response::Ran(ran) => ran.to_string(),
-                Response::Recorded(reading) => reading
-                    .shown()
-                    .map_or_else(String::new, |answer| answer.response.to_string()),
-            })
-            .collect();
-        assert_eq!(
-            said[0], said[1],
-            "the second tap answers what the first recorded"
-        );
-        assert!(
-            said[0].starts_with("Sent("),
-            "the one send is what both answer: {said:?}"
         );
     }
 }

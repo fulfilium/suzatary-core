@@ -78,7 +78,7 @@ impl Plugged {
 ///
 /// # Errors
 /// The table could not be loaded, or the run failed, in the host's words.
-pub(crate) fn ask(
+pub fn ask(
     mailboxes: &dyn Mailboxes,
     (account, plugged): (&MailAccount, &ByPlugin),
     ask: &Ask,
@@ -124,7 +124,7 @@ pub fn watch(
 
 /// Where the cursor of `table`'s reading of `account` is kept: by both, so an account moved to
 /// another table starts that table's reading afresh.
-fn cursor_file(state_dir: &Path, account: &MailAccount, table: &str) -> PathBuf {
+pub(crate) fn cursor_file(state_dir: &Path, account: &MailAccount, table: &str) -> PathBuf {
     state_dir.join(format!("{}.{table}.cursor", account.slug()))
 }
 

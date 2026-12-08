@@ -8,6 +8,134 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.391] - 2026-12-08
+
+### Added
+- `suzatary plugin compare --account <address>` runs an account's mailbox table on the routine ask and holds its answer beside the account's maildir. For each declared folder it prints how many messages both hold, only the plugin's answer holds and only the maildir holds, by canonical hash, and it exits non-zero when they differ. It lands nothing and keeps no cursor, state file or message.
+
+### Changed
+- A file picked in the secretary's composer is kept on the device and drawn at once, without waiting for the box. The device builds the file's attachment from its bytes, puts the bytes when it can, and always before it hands over the line that names them, so the box never meets a line for a file it does not hold. A file the box withholds (a PDF naming an identity number) is still offered for the private keep, now as soon as the device has put it. Pages may now draw images from `blob:` addresses, which the device makes from its own bytes.
+
+## [2.1.390] - 2026-12-08
+
+### Changed
+- The Prodrome moves to its revision where a name is 32 bytes and a copy of one allocates nothing. The box and the tab turn a name into 32 bytes without hex and spell its text only where a print, a route or a log line shows it. No stored byte, route body or print changes.
+
+## [2.1.389] - 2026-12-08
+
+### Changed
+- A file picked in the secretary's composer is put as its bytes, under the name its SHA-256 gives it (`PUT /api/uploads/<sha256>`), instead of being posted as base64 text. The box refuses bytes that do not hash to the name, keeps the same file once however often it is put, and a line naming a file the box does not hold yet waits and is taken once the file arrives, where it used to be refused for good. `POST /api/secretary/attachments` is gone, and a page older than this release is told to reload.
+
+## [2.1.388] - 2026-12-08
+
+### Changed
+- Confirming a todo, and undoing or redoing its last act, no longer ask the box to spell the event. The tab spells it from the todo's history it holds, with the same function the box used, and keeps it as any other act, so it works with no network. `POST /api/<chain>/author` still answers `add` and `update`.
+
+## [2.1.387] - 2026-12-08
+
+### Changed
+- Settings no longer waits for the box when an untrusted device asks to be trusted. It draws "Trusting this device…" (or, for the card, "Waiting for a trusted device to tap the card in the Inbox.") at once and stays so until the chain it pulls says the key is trusted, whatever became of the answer. A wrong code is still refused in the box's words ("4 tries left"), and an ask that got no answer offers "Ask again" with the same code or key. The toast "This device is trusted." is gone.
+
+## [2.1.386] - 2026-12-08
+
+### Changed
+- A page opened from its saved copy of the conversations' lines reads that copy about 120 ms sooner, measured with the browser held to 0.67 of a core: a line's text form is built only when something asks for it. The saved copy is the same, so nothing is read again.
+- A device that is not trusted yet asks the box through one route, `POST /api/devices/ask`, with its key (a card for a trusted device to tap) or with the pairing code. `/api/act/key` and `/api/act/pair` are gone, and a page older than this release is asked to reload.
+- Typing a pairing code a second time from the device it trusted now answers that the device is trusted, so a lost answer is safe to ask again. Any other device, or other letters, still gets "already used". A pairing file written by an earlier release does not read: remove `pairing/<instance>.json` in the box's state directory before the next `suzatary device pair`.
+
+## [2.1.385] - 2026-12-08
+
+### Changed
+- The page framework, Prosopon, now comes from its own repository, github.com/fulfilium/prosopon, by revision: its `viewtree`, `tiles` and `prosopon` crates, its page runtime in `web/src/prosopon` and its generated contract types. This repository no longer holds a copy. Nothing the app does has changed.
+- The page reads the instant a fold next changes through the Rust core (`fold_until`), and the TypeScript instant parser `time.ms` is gone. Nothing the app does has changed.
+- What a page draws of a write that is not yet in its history comes from the tab's replicas alone. A cancelled watch, a forgotten fact, a retracted summary and a build read where their latest asking stands in the asks store, and a card reads its tap from the inbox store, so a refusal stays drawn in a second tab and after a reload until the person asks again. The page no longer holds a set of what it asked, so the set, its read-back and its poll of the box are gone. A rename is a line the page seals, like any other.
+
+## [2.1.384] - 2026-12-08
+
+### Changed
+- Erasing a turn's words is a line the page writes, as stopping an answer is. The box deletes the keys, the summaries that read the words and the upload index entries when it holds the line, and a second erase of the same words changes nothing. The route that took the request is gone, and the write contract is 25, so an older page is told to reload.
+
+## [2.1.383] - 2026-12-08
+
+### Changed
+- "Build it" on a todo is asked through the asks store the page writes, as forgetting a fact is. The box files the coding-session card once for each ask, under the ask's name, and answers it. The route that took the request is gone, and the write contract is 24, so an older page is told to reload.
+
+## [2.1.382] - 2026-12-07
+
+### Changed
+- The Android app's push token is kept through the asks store the page writes, as forgetting a fact is. The box answers each registration once, and a token it already holds for the device is not changed. The route that took the token is gone, and the write contract is 23, so an older page is told to reload.
+
+## [2.1.381] - 2026-12-07
+
+### Changed
+- A warm load of the conversations answers the stream sooner: the stream waits for the restore of the lines and the topics, no longer for the inbox's.
+- Forgetting a fact, retracting a summary and cancelling a watch are asked of the box through the asks store the tab writes. The control says "Forgetting…", "Retracting…" or "Cancelling…" until the box's answer is read, and a refusal stays beside it in the box's words until you ask again. The three routes that did this are gone, and the write contract is 22, so an older page is told to reload.
+
+## [2.1.380] - 2026-12-07
+
+### Added
+- The asks store takes a tab's ask: forget a fact, retract a summary or cancel a watch. The box performs each ask once, after the taps, and answers it once, and an ask whose effect already stands is answered without being performed again. Nothing in the page asks this way yet; the routes stay until it does.
+
+### Fixed
+- **A plugin account's calendar provider no longer depends on its bundle being named for the
+  provider.** Each provider lists the directory names of the bundles that serve it: a table of
+  `graph-calendar` or `microsoftmail` reads as Microsoft, and one of `google-calendar` or `gmail`
+  as Google. Before, only a bundle named `microsoft` or `google`, which no bundle is, had a provider.
+
+## [2.1.379] - 2026-12-07
+
+### Changed
+- **No lock is held while a tap's effect runs.** The executor is the one performer of a tap and
+  records the outcome afterwards, so the inbox's lock covers only the read and the append of a
+  response. A send whose answer the mail server lost is no longer recorded as "may have gone"
+  for the owner to check: the executor reads the account's Sent before it sends that card
+  again. A card that was already marked may have gone still reads so, but its check button and
+  the label of it are gone, and the write contract is 21, so an older page is told to reload.
+
+### Fixed
+- The waiting scene for a conversation on its way read the placeholder and the composer at the top of the page, where a sync bar coming up above the page made it fail on a slow runner. It reads them at the page's end.
+
+## [2.1.378] - 2026-12-07
+
+### Added
+- `nix run .#prosopon-example` builds the Prosopon example application (a counter, a keyed list with a field per row, a block) and serves it on `127.0.0.1:8788` with no deployment behind it; `web/example/run.sh` does the same from a checkout. The page is `web/src/example/main.ts`, which mounts the program through `web/src/prosopon/` alone.
+- `web/src/prosopon/awaited.ts`: the content a host holds for its blocks, which a block waits for. The application's `blocks.ts` uses it.
+- `prosopon::verdict`: what a host does with each of the framework's own effects while a page is hidden or let go, generated into `prosopon.ts` as `VERDICTS`.
+
+## [2.1.377] - 2026-12-07
+
+### Added
+- **Several accounts of one plugin bundle.** A `[[plugins]]` table's `name` is the table's own (its grants' namespace, its account's cursor), and its `from` names the bundle it runs, so two Microsoft accounts on the same `authority` are two tables of one bundle. Settings writes a further account of a bundle into a new table, `<bundle>2`, `<bundle>3` and so on, with its grants in that table's namespace, and Disconnect removes the account's own table.
+
+### Changed
+- A bundle from the plugins repository is spelt `from = "plugins:<commit>#<bundle>"`, and the last segment of a `data:` path is the bundle's name. An instance file with `from = "plugins:<commit>"` is refused until it names the bundle.
+- A plugin account's calendar provider is its table's bundle, not its table's name.
+
+## [2.1.376] - 2026-12-07
+
+### Changed
+- `scripts/train.sh` runs core's settings (`core-settings`) and the signature adoption (`adopt-signatures`), and publication.yml runs the cache measure (`cache-unserved`) from the flake's `suzatary-tooling`, as typed code in `app/tooling`; `scripts/core-settings.sh`, `scripts/cache-unserved.sh` and `scripts/adopt-signatures.sh` are gone. A red nightly gate files its todo from the same program, with no child `train.sh`.
+- `train table read`, `train failing`, `train locked` and `train live --ruleset` are gone, with the shell that called them.
+- **The stop test that writes a question with no nudge no longer races the conversation's task.**
+  The task `open` starts could read the conversation after the test's write and answer the
+  question, so the stop was refused with "nothing here is being answered". The test now waits
+  until that task has left the table, and `secretary.rs` shares the same wait. No product code
+  changed.
+
+## [2.1.375] - 2026-12-07
+
+### Changed
+- **A secret's value, a device's endorsement and a card's fix are taps the tab signs, like every
+  other answer to a card.** The value is sealed in the tab to a one-time key that the box keeps
+  for the card and destroys once the card settles, so the stored tap holds the value only
+  sealed and opens for no one afterwards. The box's tap route and the settings page's last call
+  to it are gone, and the write contract is 20, so an older page is told to reload.
+
+## [2.1.374] - 2026-12-07
+
+### Changed
+- The browser side of the page framework is the directory `web/src/prosopon/` (the painter, the host, the handlers of the effects that need nothing of the application), which imports only itself and the generated `prosopon.ts` and `viewtree.ts`; `prosopon.ts` is generated from `app/prosopon` with the application's types as parameters, and `pages.ts` instantiates them.
+
 ## [2.1.373] - 2026-12-07
 
 ### Changed

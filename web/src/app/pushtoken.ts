@@ -1,4 +1,4 @@
-// The Android portal's push token: its native code holds no key, so it hands the token to this page, which reports it signed.
+// The Android portal's push token: its native code holds no key, so it hands the token to this page, which asks the box to keep it, signed.
 
 import kv from "./kv"
 

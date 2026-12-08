@@ -4,7 +4,7 @@
 use suzatary_api::wire::{AuthoredPayload, Authoring};
 
 use crate::places::Question;
-use crate::runtime::{Act, AppEffect, Body, Effect, Secret, Told};
+use crate::runtime::{Act, AppEffect, Body, Effect, Secret};
 use crate::todoparts::Seal;
 use prosopon::answered;
 use viewtree::Answer;
@@ -44,7 +44,6 @@ pub(crate) fn sealed<A>(
                     event,
                 },
                 secret: Secret::None,
-                told: Told::Answered,
             })
         })
         .collect();

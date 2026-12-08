@@ -103,7 +103,7 @@ const routes = (wired: readonly Wired[], drawnAt: number): Record<string, Route>
 }
 
 // In every worker before its own script: its measures summed by name as they are taken, since a tab keeps only the
-// latest of each name (`perf.KEPT`); read back as \`self.__summed\`.
+// latest of each name (`measure.KEPT`); read back as \`self.__summed\`.
 const SUMMED = `(() => {
   const by = (self.__summed = {})
   new PerformanceObserver((list) => {

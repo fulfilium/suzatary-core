@@ -352,6 +352,13 @@ impl Secretary {
         self.beside("-lines-keys")
     }
 
+    /// The one-time keys of the cards that take a value: box-local, never pushed and never
+    /// vaulted, so deleting a key leaves no copy.
+    #[must_use]
+    pub fn card_keys(&self) -> PathBuf {
+        self.beside("-card-keys")
+    }
+
     /// The runs that claim the conversations' rounds: box-local, a lock file each.
     #[must_use]
     pub fn line_runs(&self) -> PathBuf {

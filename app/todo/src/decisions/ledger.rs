@@ -284,7 +284,7 @@ impl Decision {
             .content
             .reading::<super::ContentRegister>()
             .into_iter()
-            .map(|stamp| stamp.name.clone())
+            .map(|stamp| stamp.name)
             .collect();
         (!statements.is_empty()).then(|| Self {
             statements,

@@ -101,10 +101,10 @@ impl Trust {
         for (name, object) in dag.objects() {
             if let Envelope::Signed(signed) = object {
                 signatures
-                    .entry(signed.object.clone())
+                    .entry(signed.object)
                     .or_default()
                     .push(Signature {
-                        name: name.clone(),
+                        name: *name,
                         key: signed.key.clone(),
                         verifies: checks.verifies(signed),
                     });
@@ -143,17 +143,14 @@ impl Trust {
                         revocation.key.clone(),
                     ))
                     .or_default()
-                    .push(dag.closure(revocation.deps.iter().cloned())),
+                    .push(dag.closure(revocation.deps.iter().copied())),
                 Envelope::Snapshot(_) if attested(name) => {
-                    epochs.insert(name.clone());
+                    epochs.insert(*name);
                 }
                 _ => {}
             }
             if let Some(event) = object.event() {
-                whose.insert(
-                    name.clone(),
-                    (prodrome(dag, name, object), event.actor().clone()),
-                );
+                whose.insert(*name, (prodrome(dag, name, object), event.actor().clone()));
             }
         }
         for revoked in kept.keys() {
@@ -167,7 +164,7 @@ impl Trust {
             .filter(|(name, (genesis, actor))| {
                 signatures.get(*name).is_some_and(|by| {
                     by.iter().any(|one| {
-                        let whose = (genesis.clone(), actor.clone(), one.key.clone());
+                        let whose = (*genesis, actor.clone(), one.key.clone());
                         one.verifies
                             && keys.contains_key(&whose)
                             && kept.get(&whose).is_none_or(|pasts| {
@@ -176,12 +173,12 @@ impl Trust {
                     })
                 })
             })
-            .map(|(name, _)| name.clone())
+            .map(|(name, _)| *name)
             .partition(|name| dag.husks().contains(name));
         Trust {
             proven,
             vouched,
-            predating: dag.closure(epochs.iter().cloned()),
+            predating: dag.closure(epochs.iter().copied()),
             epochs,
             signatures,
             keys,
@@ -208,7 +205,7 @@ impl Trust {
     #[must_use]
     pub fn standing(&self, genesis: &Genesis, actor: &Actor, key: &PublicKey) -> KeyStanding {
         self.keys
-            .get(&(genesis.clone(), actor.clone(), key.clone()))
+            .get(&(*genesis, actor.clone(), key.clone()))
             .copied()
             .unwrap_or(KeyStanding::Untrusted)
     }
@@ -412,7 +409,7 @@ mod tests {
 
     fn named(objects: &mut Objects, object: Envelope<ChainEvent>) -> Hash {
         let name = seal_hash(&object);
-        objects.push((name.clone(), object));
+        objects.push((name, object));
         name
     }
 
@@ -438,7 +435,7 @@ mod tests {
         rooted(
             objects,
             Envelope::KeyAdded(KeyAdded {
-                genesis: genesis.clone(),
+                genesis: *genesis,
                 actor: ada(),
                 key,
             }),
@@ -446,7 +443,7 @@ mod tests {
     }
 
     fn revoked(objects: &mut Objects, genesis: &Hash) {
-        let revoked = mk_key_revoked(genesis.clone(), Vec::new(), ada(), secret('2').public())
+        let revoked = mk_key_revoked(*genesis, Vec::new(), ada(), secret('2').public())
             .expect("a revocation");
         rooted(objects, Envelope::KeyRevoked(revoked));
     }

@@ -1,8 +1,9 @@
 // This application's side of a page that is a Rust program (`app/pages`): the handler of each effect of the runtime's sum
-// (`app/pages/src/runtime.rs`), registered by name with the host (`host/host.ts`), and the turning of a source into a
+// (`app/pages/src/runtime.rs`), registered by name with the host (`prosopon/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { Act, ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Nothing, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { Nothing } from "../wire/generated/prosopon"
 import type { Answer, Handle, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
@@ -13,25 +14,23 @@ import portal from "../app/portal"
 import clock from "../algebra/clock"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
-import stream from "../algebra/stream"
 import { toast } from "../view/toast"
 import { UNDO_WINDOW_MS } from "../todo/undo"
-import host from "../host/host"
+import host from "../prosopon/host"
 import { VERDICTS } from "../wire/generated/pages"
 import address from "../shell/address"
-import scroll from "../painter/scroll"
+import effects from "../prosopon/effects"
+import sources from "../prosopon/sources"
 import blocks from "../app/blocks"
 import rendered from "../app/rendered"
 import door from "./door"
 import signer from "../stores/signer"
-import intentsync from "../stores/intentsync"
-import type intents from "../stores/intents"
-import type asks from "../stores/asks"
+import acts from "../stores/acts"
+import uploads from "../stores/uploads"
 import vouch from "../stores/vouch"
 import storesync from "../stores/storesync"
 import chains, { resetReplica } from "../stores/sync"
 import lanes from "../prodrome/lanes"
-import { lifecycleEvent, loadCore } from "../stores/core"
 import parts from "./parts"
 import loaded from "./loaded"
 import type { KeyTarget } from "../shell/keyboard"
@@ -113,7 +112,6 @@ export namespace program {
     (path: string) => path,
     (path: string) => answer(http.read(path)),
   )
-  const done = (v: unknown): Answer => ({ type: "Done", body: text.printed(v).bytes })
 
   // Kept in this tab's memory only (no register, replica or storage) so a later act resends it; the page never holds it.
   const secrets = new Map<string, string>()
@@ -135,12 +133,6 @@ export namespace program {
     }
   }
 
-  // A lifecycle event is spelled by the core at the instant it is asked, as this device's actor.
-  const ask = async (a: Act): Promise<asks.Ask> =>
-    a.type === "Topic" ? { type: "Topic", write: a.write, at: time.moment() }
-    : a.type === "Lifecycle" ? { type: "Seal", chain: a.chain, event: lifecycleEvent(await loadCore(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note) }
-    : a
-
   const core = (q: Core, lane: lanes.Lane): Promise<text.Text<unknown>> => {
     switch (q.type) {
       case "Reading":
@@ -152,9 +144,11 @@ export namespace program {
       case "Line":
         return storesync.seal(q.line, time.moment()).then(sealed => text.printed(sealed))
       case "Acted":
-        return storesync.acted(q.lines).then(() => text.printed(null))
+        return storesync.acted(q.lines).then(() => text.printed({}))
     }
   }
+
+  const bytesOf = (base64: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(base64), c => c.charCodeAt(0))
 
   type Args = {
     readonly MailPage: Omit<MailFlags, "context">
@@ -189,11 +183,15 @@ export namespace program {
   // What each mount keeps for its handlers: where the page scrolls, the lane behind it, its place in the application, and
   // the keys it holds, installed again when it is drawn again.
   type Held = { readonly box: () => Element; readonly lane: lanes.Lane; readonly placed: Placed; readonly keys: { held: KeyTarget | null } }
-  type At = host.At<In, Held>
 
-  const answered = (at: At, ask: Handle) => (a: Answer): void => {
-    at.send({ type: "Answered", ask, answer: a })
-    at.answered()
+  const { answered } = effects
+
+  // What the framework's handlers ask of this application: the box, the notice, and how long an offer stays.
+  const ports: effects.Ports = {
+    read: path => settled(http.read(path)),
+    post: (path, body) => settled(http.acted(path, body)),
+    toast,
+    offered: UNDO_WINDOW_MS,
   }
 
   const handlers: host.Handlers<In, Out, Held> = {
@@ -202,52 +200,33 @@ export namespace program {
     Again: e => held(e.path).again(),
     AgainWindow: e => local.againWindow(e.id, e.window),
     Rendered: e => void blocks.store.join(rendered.unslotted(e.pairs)).catch(() => []),
-    Get: (e, at) => void settled(http.read(e.path)).then(answered(at, e.ask)),
-    Post: (e, at) => void settled(http.acted(e.path, e.body)).then(answered(at, e.ask)),
     NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
     Act: (e, at) => {
       const secret = secretOf(at.field, e.secret)
-      if (secret === null) return answered(at, e.ask)(done({ type: "Already" }))
-      // Told as answered, a taken answer reaches the page before the read-back; anything else waits for it.
-      let told = false
-      const heard = (a: intents.Answer): void => {
-        if (e.told !== "Answered" || a.type !== "Taken") return
-        told = true
-        answered(at, e.ask)(done({ type: "Answered", answer: a, held: false }))
-      }
-      return void settled(ask(e.act).then(a => intentsync.ask(a, secret.value, heard)).then(text.printed)).then(a => (told ? undefined : answered(at, e.ask)(a)))
+      if (secret === null) return answered(at, e.ask)({ type: "Refused", status: 0, words: "The value you typed is not kept on this page any more; type it again." })
+      return void settled(acts.keep(e.act, secret.value).then(() => text.printed({}))).then(answered(at, e.ask))
     },
     Endorse: (e, at) => void settled(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
-    Timer: (e, at) => at.later(e.after, () => answered(at, e.ask)(done(time.now()))),
-    Focus: (e, at) => {
-      const target = at.field(e.field)
-      const busy = document.activeElement
-      if (!(target instanceof HTMLElement)) return
-      if (busy !== target && (busy instanceof HTMLInputElement || busy instanceof HTMLTextAreaElement)) return
-      target.focus()
-      // A field takes the caret at the end of its words; anything else is brought into sight.
-      if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return target.setSelectionRange(target.value.length, target.value.length)
-      return target.scrollIntoView({ block: "nearest" })
-    },
-    Scroll: (e, at) => (e.to.type === "Keep" ? undefined : scroll.move(at.around.box(), at.root, e.to)),
-    Copy: (e, at) => void navigator.clipboard.writeText(e.text).then(() => toast("Copied", undefined, at.root), (x: unknown) => toast(lo.reason(x), undefined, at.root)),
+    // The put follows at once so a file the box withholds is said while the person is still choosing; where it cannot, the
+    // exchange puts it before the line that names it.
+    Hold: e =>
+      void uploads.hold(e.id, bytesOf(e.base64)).then(
+        () => uploads.ready([e.id]).catch(() => {}),
+        () => toast("This device could not keep that file: remove it and pick it again."),
+      ),
+    LetGo: e => void uploads.release(e.id).catch(() => {}),
+    Put: (e, at) => void settled(uploads.keepPrivate(e.id, e.name)).then(answered(at, e.ask)),
     Go: (e, at) => at.around.placed.request({ type: "Push", url: e.href }),
     Leave: e => address.leave(e.href),
     Replace: (e, at) => at.around.placed.request({ type: "Replace", url: e.href }),
     Back: e => address.back(e.fallback),
-    Toast: (e, at) => void toast(e.words, undefined, at.root),
-    Offer: (e, at) => {
-      at.lived("Offered")
-      setTimeout(() => (at.unasked(e.ask), at.lived("Expired")), UNDO_WINDOW_MS)
-      return void toast(e.words, { label: e.label, onClick: () => answered(at, e.ask)(done(null)) }, at.root)
-    },
+    ...effects.performs<Held>(ports),
     Core: (e, at) => void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)),
     Reset: e => void resetReplica(new Set(e.losses)),
     Screenshots: e => portal.ask(e.to),
     Release: (_e, at) => at.around.placed.release(),
     // The page below holds the keys again once this one is let go.
     Press: (e, at) => (at.around.placed.release(), void pass(e.key)),
-    Mark: e => void requestAnimationFrame(() => (performance.clearMarks(e.name), performance.mark(e.name))),
   }
 
   // A source is turned into its listener here and nowhere else; the slot is the handle of the ask its inputs carry.
@@ -274,7 +253,7 @@ export namespace program {
         return () => (unhear(), unwatch())
       }
       case "Stream":
-        return stream.open(stream.of(source.path), { opened: () => send({ type: "Opened", ask }), gaveUp: () => send({ type: "Lost", ask }), frame: frame => send({ type: "Heard", ask, frame }) }, stream.browser)
+        return sources.open(source.path, ask, send)
       case "Keys": {
         const press = (key: Keyed) => (): void => send({ type: "Heard", ask, frame: JSON.stringify(key) })
         const on = new Set(source.keys)
@@ -296,16 +275,9 @@ export namespace program {
         return () => ((keys.held = keys.held === target ? null : keys.held), clearKeyTarget(target))
       }
       case "At":
-        // Answered with the instant at the earliest, so a timer that fires a moment early still reaches it.
-        return clock.wake(clock.at(source.instant), () => send({ type: "Answered", ask, answer: done(Math.max(time.now(), source.instant)) }))
-      case "Frames": {
-        // The next frame is asked before this one is answered: the answer may end the source, which cancels the next.
-        let f = requestAnimationFrame(function tick() {
-          f = requestAnimationFrame(tick)
-          send({ type: "Answered", ask, answer: done(null) })
-        })
-        return () => cancelAnimationFrame(f)
-      }
+        return sources.at((instant, k) => clock.wake(clock.at(instant), k), ask, source.instant, send)
+      case "Frames":
+        return sources.frames(ask, send)
     }
   }
 

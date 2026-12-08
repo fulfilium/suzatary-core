@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { DESKTOP, PHONE, PROPOSED_BASE, SIGNED_POST, askAtTheTerminal, suite, topicRounds, WRITE_BASE, opened } from "./harness";
+import { DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, WRITE_BASE, opened } from "./harness";
 import cast from "../test/cast";
 
 const { owner, counsel } = cast.world;
@@ -720,7 +720,8 @@ async function sendsFrom(scope: string, said: string, by: "button" | "Enter" | "
     `[...document.querySelectorAll(${JSON.stringify(`${scope} .turn-person .turntext`)})].some((t) => t.textContent.includes(${JSON.stringify(said)}))`,
     { timeout: 15000 },
   );
-  assert.equal(await app.page.evaluate<string>(`document.querySelector(${JSON.stringify(`${scope} .composebox`)}).value`), "", `${said}: the box is empty once sent`);
+  // The box empties when the seal's answer reaches the page, a step after the turn is drawn from the move the seal published.
+  await app.page.waitFor(`document.querySelector(${JSON.stringify(`${scope} .composebox`)}).value === ""`, { timeout: 15000 });
   const send = await app.page.evaluate<{ inside: boolean; hit: boolean }>(`(() => {
     const n = document.querySelector(${JSON.stringify(`${scope} .composesend`)});
     const r = n.getBoundingClientRect();
@@ -732,21 +733,7 @@ async function sendsFrom(scope: string, said: string, by: "button" | "Enter" | "
 
 app.scene("a photo sent in the chat is drawn on its turn, and an edit of its question keeps it", async () => {
   await app.page.navigate(`${WRITE_BASE}/#/`);
-  const conversation = await app.page.evaluate<string>(`(async () => {
-    const post = ${SIGNED_POST};
-    const opened = { id: await ${opened("A photo")} };
-    const canvas = document.createElement("canvas");
-    canvas.width = 8;
-    canvas.height = 8;
-    const context = canvas.getContext("2d");
-    context.fillStyle = "red";
-    context.fillRect(0, 0, 8, 8);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg"));
-    const photo = btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())));
-    const stored = await (await post("/api/secretary/attachments", JSON.stringify({ file: photo }))).json();
-    if (stored.kind !== "kept") throw new Error("the photo was not kept");
-    return opened.id;
-  })()`);
+  const conversation = await app.page.evaluate<string>(opened("A photo"));
   await app.page.evaluate(`location.hash = "#/secretary/${conversation}"`);
   await app.page.waitFor(`document.querySelector(".compose input[type=file]") !== null`, { timeout: 8000 });
   // Picked as a person picks it, so the tab seals the turn with the file as the upload answered it.
@@ -1046,14 +1033,19 @@ app.scene("a remembered fact shows as a receipt and on the memory page, and Forg
     /^#\/secretary\/[0-9a-f-]+\?at=\d+$/,
     "the fact links to the round that said it",
   );
+  // The ask is sealed in the tab and the page says so until the box's answer is read: a watcher sees every draw of it.
+  await app.page.evaluate(
+    `window.__forgetting = false; new MutationObserver(() => { if (document.querySelector(".memorydoing")?.textContent.includes("Forgetting")) window.__forgetting = true }).observe(document.body, { childList: true, subtree: true, characterData: true })`,
+  );
   await app.page.click(".memoryfact .act.forget");
-  await app.page.waitFor(`document.querySelector(".memoryfact") === null`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector(".memoryfact") === null`, { timeout: 30000 });
+  assert.equal(await app.page.evaluate<boolean>(`window.__forgetting`), true, "the fact said it was being forgotten until the box answered");
   assert.equal(
     await app.page.evaluate<boolean>(
       `fetch("/api/secretary/memory").then((r) => r.text()).then((t) => t.includes("calls after ten"))`,
     ),
     false,
-    "the route no longer answers it",
+    "the box no longer lists the fact",
   );
   await app.page.navigate(`${WRITE_BASE}/${round}`);
   await app.page.waitFor(`document.querySelector(".receipt")?.dataset.state === "forgotten"`, { timeout: 15000 });

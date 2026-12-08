@@ -9,7 +9,7 @@ use prodrome_data::event::Hash;
 use serde::{Deserialize, Serialize};
 
 use crate::secretary::line_event::LineEvent;
-use crate::secretary::outlines::Parsed;
+use crate::secretary::outlines::{LineParts, Parsed, View};
 use crate::secretary::step::Step;
 use crate::wire::lines::{LineWriter, NodeHeader, SkeletonNode};
 use prodrome_data::husk::Husk;
@@ -58,7 +58,7 @@ impl LineReplica {
     pub fn apply(&mut self, frame: &LineFrame) {
         self.rows.apply(&frame.delta);
         for husked in &frame.husked {
-            self.husks.insert(husked.name.clone(), husked.clone());
+            self.husks.insert(husked.name, husked.clone());
         }
     }
 }
@@ -163,7 +163,7 @@ impl snapshot::Held for LineReplica {
             husks: given
                 .husks
                 .iter()
-                .map(|form| husked(form).map(|h| (h.name.clone(), h)))
+                .map(|form| husked(form).map(|h| (h.name, h)))
                 .collect::<Result<_, _>>()?,
         })
     }
@@ -195,37 +195,33 @@ pub fn unframe(bytes: &[u8]) -> Result<LineFrame, NotASnapshot> {
 
 fn husk_form(husked: &Husked) -> HuskForm {
     HuskForm {
-        name: bytes(husked.name.as_str()),
-        parents: husked.parents.iter().map(|p| bytes(p.as_str())).collect(),
+        name: husked.name.to_digest(),
+        parents: husked.parents.iter().map(|p| p.to_digest()).collect(),
         line: husked.husk.print(),
     }
 }
 
 fn husked(form: &HuskForm) -> Result<Husked, String> {
     Ok(Husked {
-        name: hash(&form.name)?,
-        parents: form.parents.iter().map(hash).collect::<Result<_, _>>()?,
+        name: hash(&form.name),
+        parents: form.parents.iter().map(hash).collect(),
         husk: Husk::read(&form.line).map_err(|e| e.to_string())?,
     })
 }
 
 fn row_form(row: &Row<Parsed, KeyRing>) -> LineRowForm {
-    form::row_form(
-        row,
-        |n| node_form(n.given()),
-        |keys| {
-            keys.iter()
-                .map(|(name, key)| (bytes(name.as_str()), *key))
-                .collect()
-        },
-    )
+    form::row_form(row, node_form, |keys| {
+        keys.iter()
+            .map(|(name, key)| (bytes(name.as_str()), *key))
+            .collect()
+    })
 }
 
 fn row_of(form: LineRowForm) -> Result<Row<Parsed, KeyRing>, String> {
-    let (hashes, key_names) = (Interned::default(), Interned::default());
+    let key_names = Interned::default();
     form::row_of(
         form,
-        |n| parsed(n, &hashes, &key_names),
+        |n| parsed(n, &key_names),
         |keys| {
             let keys: BTreeMap<KeyName, [u8; KEY_BYTES]> = keys
                 .iter()
@@ -236,49 +232,48 @@ fn row_of(form: LineRowForm) -> Result<Row<Parsed, KeyRing>, String> {
     )
 }
 
-fn node_form(node: &SkeletonNode) -> NodeForm {
-    NodeForm {
-        name: bytes(&node.hash),
-        parents: node.parents.iter().map(|p| bytes(p)).collect(),
-        size: node.size,
-        header: match &node.header {
-            NodeHeader::Structure { kind } => HeaderForm::Structure { kind: kind.clone() },
-            NodeHeader::Line {
-                conversation,
-                at,
-                kind,
-                keys,
-                step,
-                writer,
-            } => HeaderForm::Line {
-                conversation: conversation.clone(),
-                at: at.clone(),
-                kind: kind.clone(),
-                keys: keys.iter().map(|k| bytes(k)).collect(),
-                step: step_form(step),
-                writer: match writer {
+fn node_form(node: &Parsed) -> NodeForm {
+    let (name, parents, header) = match node.view() {
+        View::Structure {
+            name,
+            parents,
+            kind,
+        } => (
+            name,
+            parents,
+            HeaderForm::Structure {
+                kind: kind.to_owned(),
+            },
+        ),
+        View::Line(line) => (
+            &line.name,
+            line.parents.as_slice(),
+            HeaderForm::Line {
+                conversation: line.conversation.as_str().to_owned(),
+                at: line.spelling.clone(),
+                kind: line.kind.clone(),
+                keys: line.keys.iter().map(|k| bytes(k.as_str())).collect(),
+                step: step_form(&line.step),
+                writer: match line.writer {
                     LineWriter::Box => WriterForm::Box,
                     LineWriter::Other => WriterForm::Other,
                 },
             },
-        },
+        ),
+    };
+    NodeForm {
+        name: name.to_digest(),
+        parents: parents.iter().map(|p| p.to_digest()).collect(),
+        size: node.size(),
+        header,
     }
 }
 
-fn parsed(
-    form: NodeForm,
-    hashes: &Interned<Name, Hash>,
-    key_names: &Interned<Name, KeyName>,
-) -> Result<Parsed, String> {
-    let name = hashes.of(&form.name, hash)?;
-    let parents: Vec<Hash> = form
-        .parents
-        .iter()
-        .map(|parent| hashes.of(parent, hash))
-        .collect::<Result<_, _>>()?;
-    let text = |hashes: &[Hash]| hashes.iter().map(|h| h.as_str().to_owned()).collect();
-    let (keys, header) = match form.header {
-        HeaderForm::Structure { kind } => (Vec::new(), NodeHeader::Structure { kind }),
+fn parsed(form: NodeForm, key_names: &Interned<Name, KeyName>) -> Result<Parsed, String> {
+    let name = hash(&form.name);
+    let parents: Vec<Hash> = form.parents.iter().map(hash).collect();
+    match form.header {
+        HeaderForm::Structure { kind } => Ok(Parsed::structure(name, parents, form.size, kind)),
         HeaderForm::Line {
             conversation,
             at,
@@ -286,32 +281,27 @@ fn parsed(
             keys,
             step,
             writer,
-        } => {
-            let keys: Vec<KeyName> = keys
-                .iter()
-                .map(|key| key_names.of(key, key_name))
-                .collect::<Result<_, _>>()?;
-            let header = NodeHeader::Line {
+        } => Parsed::from_line(
+            LineParts {
+                name,
+                parents,
+                keys: keys
+                    .iter()
+                    .map(|key| key_names.of(key, key_name))
+                    .collect::<Result<_, _>>()?,
                 conversation,
                 at,
                 kind,
-                keys: keys.iter().map(|k| k.as_str().to_owned()).collect(),
                 step: step_of(step)?,
                 writer: match writer {
                     WriterForm::Box => LineWriter::Box,
                     WriterForm::Other => LineWriter::Other,
                 },
-            };
-            (keys, header)
-        }
-    };
-    let node = SkeletonNode {
-        hash: name.as_str().to_owned(),
-        parents: text(&parents),
-        size: form.size,
-        header,
-    };
-    Parsed::named(name, parents, keys, node).map_err(|e| e.to_string())
+            },
+            form.size,
+        )
+        .map_err(|e| e.to_string()),
+    }
 }
 
 fn step_form(step: &Step) -> StepForm {
@@ -340,11 +330,11 @@ fn step_form(step: &Step) -> StepForm {
         },
         Step::Still => StepForm::Still,
         Step::Again { question, how } => StepForm::Again {
-            question: bytes(question.as_str()),
+            question: question.to_digest(),
             how: how.as_str().to_owned(),
         },
         Step::Began { covers, run } => StepForm::Began {
-            covers: covers.iter().map(|line| bytes(line.as_str())).collect(),
+            covers: covers.iter().map(|line| line.to_digest()).collect(),
             run: run.as_str().to_owned(),
         },
     }
@@ -382,14 +372,14 @@ fn step_of(form: StepForm) -> Result<Step, String> {
         },
         StepForm::Still => Step::Still,
         StepForm::Again { question, how } => Step::Again {
-            question: hash(&question)?,
+            question: hash(&question),
             how: suzatary_conversations::secretary::store::Rewind::ALL
                 .into_iter()
                 .find(|known| known.as_str() == how)
                 .ok_or("an again's how is no rewind")?,
         },
         StepForm::Began { covers, run } => Step::Began {
-            covers: covers.iter().map(hash).collect::<Result<_, _>>()?,
+            covers: covers.iter().map(hash).collect(),
             run: RunId::parse(&run).ok_or("a claim's run is no run")?,
         },
     })

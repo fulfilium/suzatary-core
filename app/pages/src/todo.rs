@@ -14,7 +14,8 @@ use suzatary_record::wire::record::SubTodo;
 use suzatary_todo::wire::todo::{
     Authored, AuthoredSource, Entry, FieldChange, Holds, Link, Neighbour, Reverses,
 };
-use suzatary_topics::wire::topics::{ConversationPayload, InboxState};
+use suzatary_topics::secretary::build;
+use suzatary_topics::wire::topics::InboxState;
 use ts_rs::TS;
 use viewtree::Attr::{
     AriaLabel, Checked, Class, Data, Disabled, For, Href, Id, Open, Role, Title, Type,
@@ -24,11 +25,14 @@ use viewtree::node::text;
 use viewtree::{Node, Program, view};
 
 use crate::authoring::author;
-use crate::chrome::{self, Chrome, Masthead, Shape, Status, Width, chip, link, mark};
+use crate::chrome::{self, Chrome, Masthead, Shape, Status, Width, chip, inline_wait, link, mark};
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Unsents};
+use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
-use crate::runtime::{self, AppEffect, Body, Context, Core, Effect, Gate, Input, Listening, Local};
+use crate::runtime::{
+    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret,
+};
 use crate::todoparts::{
     Acting, Came, Phase, Seal, Standing, Verb, applicable, begin, came, chips, conflicts, is_open,
     mark as value_mark, markup, said, worded,
@@ -58,9 +62,11 @@ pub enum Hold {
     Unsent,
     /// The Inbox's proposals, for those that serve this todo.
     Proposals,
+    /// The asks of the box this tab made, where the build of this todo stands.
+    Asks,
 }
 
-viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals);
+viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals, Asks);
 
 /// A write the page asks for, one at a time of each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -173,6 +179,9 @@ pub struct Model {
     fold: Reading<Option<Folded>>,
     unsent: Reading<Unsents>,
     proposed: usize,
+    asks: Heard,
+    /// The build this page asked for, which it goes on from once the box has filed its card.
+    building: bool,
     thirty: Thirty,
     /// The instant the thirty days were last asked at, so a fold that moves asks again.
     sampled: Option<i64>,
@@ -239,6 +248,8 @@ impl Model {
             fold: Reading::Loading,
             unsent: Reading::Loading,
             proposed: 0,
+            asks: Heard::default(),
+            building: false,
             thirty: Thirty::Sampling,
             sampled: None,
             running: BTreeSet::new(),
@@ -257,6 +268,7 @@ impl Model {
             watch(Hold::Fold, Local::Fold),
             watch(Hold::Unsent, Local::Unsent),
             watch(Hold::Proposals, Local::Proposals),
+            watch(Hold::Asks, Local::Asks),
         ]
         .into_iter()
         .collect()
@@ -295,6 +307,12 @@ impl Model {
         match &self.fold {
             Reading::Val { v: Some(f) } => crate::zone::ms(&f.at),
             Reading::Val { v: None } | Reading::Error { .. } | Reading::Loading => None,
+        }
+    }
+
+    fn build(&self) -> Act {
+        Act::Build {
+            todo: self.reference(),
         }
     }
 
@@ -338,15 +356,12 @@ impl Model {
                 if !self.writes() {
                     return Vec::new();
                 }
-                vec![Effect::Post {
+                self.building = true;
+                vec![Effect::Other(AppEffect::Act {
+                    act: self.build(),
                     ask: Ask::Built,
-                    path: Question::Build {
-                        chain: &self.chain,
-                        id: &self.id,
-                    }
-                    .path(),
-                    body: Body::Build {},
-                }]
+                    secret: Secret::None,
+                })]
             }
             Msg::Edit(m) => self.edited(m),
             Msg::Defer(m) => self.deferred(m),
@@ -568,6 +583,30 @@ impl Model {
                 out
             }
             Input::Held {
+                ask: Hold::Asks,
+                reading,
+                ..
+            } => {
+                let Reading::Val { v } = read::<Asks>(reading) else {
+                    return Vec::new();
+                };
+                let build = self.build();
+                let filed = self.asks.hear(v).contains(&build);
+                match self.asks.about(&build) {
+                    _ if self.building && filed => {
+                        self.building = false;
+                        vec![Effect::Go {
+                            href: Place::conversation(build::CONVERSATION.as_str()).href(),
+                        }]
+                    }
+                    Pending::Refused { .. } => {
+                        self.building = false;
+                        Vec::new()
+                    }
+                    Pending::Waiting | Pending::Quiet => Vec::new(),
+                }
+            }
+            Input::Held {
                 ask: Hold::Proposals,
                 reading,
                 ..
@@ -601,11 +640,12 @@ impl Model {
                 };
                 Vec::new()
             }
-            Ask::Built => match answered::<ConversationPayload>(answer) {
-                Ok(c) => vec![Effect::Go {
-                    href: Place::conversation(&c.id).href(),
-                }],
-                Err(words) => vec![Effect::Toast { words }],
+            Ask::Built => match answered::<Kept>(answer) {
+                Ok(Kept {}) => Vec::new(),
+                Err(words) => {
+                    self.building = false;
+                    vec![Effect::Toast { words }]
+                }
             },
             Ask::Undo => self.run(Acting::Undo),
             Ask::Printed { write } => self.came(Phase::Printed, write, answer),
@@ -853,10 +893,14 @@ impl Model {
             });
             view! { Button {Type => "button", Class => verb.class(), Disabled => busy} @click(Msg::Run(verb)) [verb.label()] }
         };
-        let build = self
-            .payload()
-            .filter(|p| p.builder.is_some() && is_open(e))
-            .map(|_| view! { Button "act act-build" {Type => "button"} @click(Msg::Build) ["Build it"] });
+        let build = self.payload().filter(|p| p.builder.is_some() && is_open(e)).map(|_| {
+            let idle = || view! { Button "act act-build" {Type => "button"} @click(Msg::Build) ["Build it"] };
+            match self.asks.about(&self.build()).or(self.building) {
+                Pending::Waiting => view! { Span "buildwaiting" [inline_wait(), "Building…"] },
+                Pending::Refused { e } => view! { Span "buildwaiting" [para("problem", e), idle()] },
+                Pending::Quiet => idle(),
+            }
+        });
         Some(view! { Div "actrow" [
             applicable(e).into_iter().map(button).collect::<Vec<_>>(),
             build,

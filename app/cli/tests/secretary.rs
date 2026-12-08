@@ -12,6 +12,18 @@ use serde_json::{Value, json};
 
 const MAIL: &str = "mail:a1b2c3d4e5f6";
 
+/// The first bytes of a JPEG, which is all the sniff reads.
+const JPEG: [u8; 4] = [0xFF, 0xD8, 0xFF, 0xE0];
+
+/// Where `bytes` are put, and kept private in the Drive under `private` where it is named.
+fn uploads_path(bytes: &[u8], private: Option<&str>) -> String {
+    let id = suzatary_held::attachment::AttachmentId::of(bytes);
+    match private {
+        None => format!("/api/uploads/{id}"),
+        Some(name) => format!("/api/uploads/{id}?private={name}"),
+    }
+}
+
 fn says(text: &str) -> String {
     json!({ "say": text }).to_string()
 }
@@ -158,7 +170,7 @@ fn a_question_asked_twice_is_asked_once() {
     assert!(
         again["already"]
             .as_array()
-            .is_some_and(|already| already.iter().any(|n| n == first.name.as_str())),
+            .is_some_and(|already| already.iter().any(|n| *n == first.name.to_hex())),
         "the same bytes are that line: {again}"
     );
     assert_eq!(common::settled(base, &id)["total"], 2);
@@ -340,6 +352,55 @@ fn a_tap_with_a_value_stores_it_and_never_echoes_it() {
         recorder.calls(),
         vec![("NTFY_TOPIC".to_owned(), distinctive.to_owned())]
     );
+    a_sealed_value_dies_with_its_card_key(&live, &id, distinctive);
+}
+
+/// Law 7 of docs/LOCALTAPS-PLAN-2026-11-23.md: the tap the inbox keeps holds the value only
+/// sealed, the card's key is gone once the card settles, and a settled card gets no new key, so
+/// the value opens for no one.
+fn a_sealed_value_dies_with_its_card_key(live: &Live, id: &str, value: &str) {
+    let keys = live.fakes.root.join("secretary-card-keys");
+    let held = || std::fs::read_dir(&keys).map_or(0, Iterator::count);
+    let began = std::time::Instant::now();
+    while held() > 0 {
+        assert!(
+            began.elapsed() < std::time::Duration::from_secs(15),
+            "the card's key outlives the card"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    let mut stored_tap = false;
+    let mut files = vec![live.fakes.root.clone()];
+    while let Some(path) = files.pop() {
+        if path.is_dir() {
+            files.extend(
+                std::fs::read_dir(&path)
+                    .expect("a directory")
+                    .flatten()
+                    .map(|e| e.path()),
+            );
+            continue;
+        }
+        let bytes = std::fs::read(&path).unwrap_or_default();
+        let holds = |text: &str| bytes.windows(text.len()).any(|w| w == text.as_bytes());
+        assert!(
+            !holds(value),
+            "{} holds the value in the clear",
+            path.display()
+        );
+        stored_tap |= holds("TappedValue");
+    }
+    assert!(stored_tap, "the sealed tap is kept in the inbox");
+    let asked = common::get(&format!(
+        "{}/api/secretary/conversations/{id}/proposals/0/key",
+        live.base
+    ));
+    assert_ne!(
+        common::status(&asked),
+        200,
+        "a settled card is given no key"
+    );
+    assert_eq!(held(), 0, "asking for a settled card's key draws none");
 }
 
 #[test]
@@ -377,9 +438,9 @@ fn a_value_on_an_auth_act_is_refused_and_the_performer_never_runs() {
     })
     .start();
     let (id, _) = exchange(&live, "the Microsoft sync needs a grant");
-    // A value belongs only to a secret act.
+    // A value belongs only to a card that takes one.
     tap_with(&live, &id, &json!({"value": "should-never-reach-anything"}))
-        .expect(400, &[("", has("secret act"))]);
+        .expect(409, &[("", has("takes no value"))]);
     assert!(
         live.acts.begun().is_empty(),
         "a smuggled value must not start the flow: {:?}",
@@ -504,21 +565,12 @@ fn a_tap_with_no_note_asks_the_model_nothing() {
     let (id, _) = exchange(&live, "propose the harrow reply");
     let conversation =
         suzatary_base::conversation_id::ConversationId::new(id.clone()).expect("a slug");
-    let idle = || {
-        for _ in 0..200 {
-            if !live.workers.is_running(&conversation) {
-                return;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
-        panic!("the worker never went idle");
-    };
-    idle();
+    common::worker_gone(&live.workers, &conversation);
     let before = turns(&common::settled(&live.base, &id)).len();
 
     tap(&live, &id).expect(200, &[]);
     assert_eq!(live.sent.sent().len(), 1);
-    idle();
+    common::worker_gone(&live.workers, &conversation);
     let quiet = common::settled(&live.base, &id);
     assert_eq!(turns(&quiet).len(), before, "no round ran: {quiet:?}");
 
@@ -679,12 +731,11 @@ fn a_viewer_and_the_boxs_own_shell_answer_no_proposal() {
         .this_box(common::loopback_is_this_box())
         .start();
 
-    let prefix = "/api/secretary/conversations/anything/proposals/0";
     for (who, live) in [("a viewer", &viewer), ("this box's own shell", &shell)] {
         live.post(
             &format!("{who}: tap"),
-            &format!("{prefix}/tap"),
-            &json!({"value": "a value"}),
+            "/api/stores/inbox/objects",
+            &json!({ "objects": [], "since": "", "keys": {} }),
         )
         .expect(403, &[]);
     }
@@ -1220,22 +1271,26 @@ fn a_photo_is_kept_served_as_an_image_and_named_by_a_turn() {
     let base = &live.base;
     // FF D8 FF E0 starts a JPEG, which is all the sniff reads. A photo has no name, and is kept
     // on the box.
-    let kept = live
-        .post(
-            "keep",
-            "/api/secretary/attachments",
-            &json!({"file": "/9j/4A=="}),
-        )
-        .expect(
-            200,
-            &[
-                ("/kind", is("kept")),
-                ("/file/media_type", is("image/jpeg")),
-                ("/file/name", is("")),
-                ("/file/private", is("")),
-            ],
-        );
+    let kept = live.put("keep", &uploads_path(&JPEG, None), &JPEG).expect(
+        200,
+        &[
+            ("/kind", is("kept")),
+            ("/file/media_type", is("image/jpeg")),
+            ("/file/name", is("")),
+            ("/file/private", is("")),
+        ],
+    );
     let id = kept.body["file"]["id"].as_str().expect("an id").to_owned();
+    // The same bytes put by a second request are the one file, answered as before.
+    let again = live
+        .put_drawing(
+            "again",
+            &uploads_path(&JPEG, None),
+            &JPEG,
+            "fedcba9876543210fedcba9876543210",
+        )
+        .expect(200, &[]);
+    assert_eq!(again.body, kept.body);
     let mut served = common::get(&format!("{base}/api/secretary/attachments/{id}"));
     assert_eq!(common::status(&served), 200);
     assert_eq!(
@@ -1266,18 +1321,10 @@ fn a_photo_is_kept_served_as_an_image_and_named_by_a_turn() {
 /// only a note on the box, which a turn names and the file route will not serve.
 #[test]
 fn a_pdf_naming_an_ssn_is_held_then_kept_privately_in_the_drive() {
-    use base64::Engine as _;
     let live = World::ada("private").model(script()).start();
     let base = &live.base;
     let w2 = common::pdf_saying("SSN 123-45-6789 wages 70000");
-    let file = base64::engine::general_purpose::STANDARD.encode(&w2);
-    let upload = |step, private: Option<bool>| {
-        let mut body = json!({ "file": file, "name": "w2.pdf" });
-        if let Some(private) = private {
-            body["private"] = json!(private);
-        }
-        live.post(step, "/api/secretary/attachments", &body)
-    };
+    let upload = |step, private: Option<&str>| live.put(step, &uploads_path(&w2, private), &w2);
 
     upload("held", None).expect(
         200,
@@ -1292,7 +1339,7 @@ fn a_pdf_naming_an_ssn_is_held_then_kept_privately_in_the_drive() {
         "nothing kept yet"
     );
 
-    let kept = upload("kept", Some(true)).expect(200, &[("/kind", is("kept"))]);
+    let kept = upload("kept", Some("w2.pdf")).expect(200, &[("/kind", is("kept"))]);
     let id = kept.body["file"]["id"].as_str().expect("an id").to_owned();
     let drive_name = format!("{} w2.pdf", &id[..8]);
     let private = format!("/my-files/Suzatary/Private/{drive_name}");
@@ -1346,11 +1393,12 @@ thread_local! {
 }
 
 fn uploaded(live: &Live, bytes: &[u8], name: &str, private: bool) -> Value {
-    use base64::Engine as _;
-    let file = base64::engine::general_purpose::STANDARD.encode(bytes);
-    let body = json!({ "file": file, "name": name, "private": private });
     let answered = live
-        .post("upload", "/api/secretary/attachments", &body)
+        .put(
+            "upload",
+            &uploads_path(bytes, private.then_some(name)),
+            bytes,
+        )
         .expect(200, &[])
         .body;
     if let Some(id) = answered["file"]["id"].as_str() {
@@ -1527,13 +1575,7 @@ fn erasing_the_turn_that_sent_a_file_takes_it_out_of_the_index() {
         .join(format!("{lease}.json"));
     assert!(entry.exists(), "the lease's words are in the index");
 
-    let erasing = common::erasing(base, &sent_in, &[0]);
-    live.post(
-        "erase",
-        &format!("/api/secretary/conversations/{sent_in}/erase"),
-        &erasing,
-    )
-    .expect(200, &[]);
+    let _ = common::erased(base, &sent_in, &[0]);
     assert!(
         !entry.exists(),
         "erasing its turn takes its words out of the index"
@@ -1637,13 +1679,28 @@ fn upload_read_opens_a_file_a_turn_sent_and_no_other() {
 fn what_is_not_a_stored_photo_is_refused() {
     let live = world("notaphoto", script()).start();
     let base = &live.base;
-    // "<svg/>" in base64.
-    live.post(
-        "svg",
-        "/api/secretary/attachments",
-        &json!({"file": "PHN2Zy8+"}),
+    live.put("svg", &uploads_path(b"<svg/>", None), b"<svg/>")
+        .expect(400, &[]);
+    // Bytes under another's name are refused, and nothing is kept under either.
+    let other = [0xFF, 0xD8, 0xFF, 0xE1];
+    live.put("another name", &uploads_path(&JPEG, None), &other)
+        .expect(400, &[("/error", has("these bytes are not"))]);
+    live.get(
+        "neither",
+        &format!(
+            "/api/secretary/attachments/{}",
+            suzatary_held::attachment::AttachmentId::of(&other)
+        ),
     )
-    .expect(400, &[]);
+    .expect(404, &[]);
+    live.get(
+        "nor",
+        &format!(
+            "/api/secretary/attachments/{}",
+            suzatary_held::attachment::AttachmentId::of(&JPEG)
+        ),
+    )
+    .expect(404, &[]);
 
     let conversation = common::opened(base, "No photo");
     let nobody_stored = suzatary_held::attachment::Attachment::accept(&[0xFF, 0xD8, 0xFF, 0xE0, 7])

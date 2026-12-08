@@ -128,9 +128,7 @@ fn a_posted_record_is_rendered_before_the_chain_holds_it() {
     )
     .expect("answered");
     assert!(
-        receipt
-            .adopted
-            .contains(&seal_hash(&record).as_str().to_owned()),
+        receipt.adopted.contains(&seal_hash(&record).to_hex()),
         "the record is taken: {:?}",
         receipt.refused
     );

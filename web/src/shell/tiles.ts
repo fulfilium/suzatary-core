@@ -20,7 +20,7 @@ import type program from "../pages/program"
 import address from "./address"
 import app from "../app/app"
 import placing from "./placing"
-import soon from "../painter/soon"
+import soon from "../prosopon/soon"
 import tokens from "../view/tokens"
 
 export namespace tiles {

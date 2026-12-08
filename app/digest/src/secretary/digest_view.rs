@@ -147,7 +147,7 @@ pub fn summarized<G: Log>(log: &G, handle: &str) -> Option<Hash> {
     };
     loop {
         if log.summary(node.name()).is_some() {
-            return Some(node.name().clone());
+            return Some(*node.name());
         }
         let [only] = node.children() else {
             return None;
@@ -164,7 +164,7 @@ fn span_of(handle: &str) -> Option<std::ops::Range<usize>> {
 
 fn part<L>(node: &Node<L>) -> Part {
     Part {
-        node: node.name().clone(),
+        node: *node.name(),
         span: node.span(),
     }
 }

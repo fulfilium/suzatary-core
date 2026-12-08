@@ -93,31 +93,28 @@ fn asked(the: &Held, fact: &Fact, (kind, replaces): (Kind, Replaces), index: usi
 /// Tap a card, as the route does: the memory's hold first, then the inbox's.
 fn tap(the: &Held, id: &ProposalId, index: usize) {
     let held = the.memories().hold().expect("held");
-    inbox::submit(&the.cards, id, &ada(), now(), |asked| {
-        let Proposal::Remember {
-            text,
-            kind,
-            replaces,
-        } = &asked.proposal
-        else {
-            unreachable!("only cards are asked here")
-        };
-        let origin = Origin::Tapped {
-            conversation: conversation(),
-            proposal: index,
-        };
-        Ok(
-            match held.write_kept(text, *kind, replaces, &origin, now()) {
-                Ok(remembered) => Performed::Done(Done::Acted {
-                    what: format!("remembered as fact {}", remembered.id),
-                }),
-                Err(refusal) => Performed::Tried(Tried::NotSent {
-                    reason: refusal.message().to_owned(),
-                }),
-            },
-        )
-    })
-    .expect("tapped");
+    let fold = inbox::fold(&the.cards).expect("reads");
+    let Proposal::Remember {
+        text,
+        kind,
+        replaces,
+    } = &fold.one(id).expect("held").asked.proposal
+    else {
+        unreachable!("only cards are asked here")
+    };
+    let origin = Origin::Tapped {
+        conversation: conversation(),
+        proposal: index,
+    };
+    let performed = match held.write_kept(text, *kind, replaces, &origin, now()) {
+        Ok(remembered) => Performed::Done(Done::Acted {
+            what: format!("remembered as fact {}", remembered.id),
+        }),
+        Err(refusal) => Performed::Tried(Tried::NotSent {
+            reason: refusal.message().to_owned(),
+        }),
+    };
+    inbox::submit(&the.cards, id, &ada(), now(), performed).expect("tapped");
 }
 
 /// Dismiss a card, as `secretary::dismiss` does: the response, then the sweep.

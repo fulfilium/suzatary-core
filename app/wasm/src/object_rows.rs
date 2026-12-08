@@ -15,7 +15,7 @@ use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::objects::Printed;
 use suzatary_store::replica::objects::{self, Move, Object, Objects, Policy};
 use suzatary_store::replica::writes::{Answer, Refusal};
-use suzatary_store::{receipt, snapshot};
+use suzatary_store::snapshot;
 use suzatary_stores::asks::{AskEvent, AskVocabulary};
 use wasm_bindgen::JsError;
 
@@ -82,12 +82,12 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
             .replica()
             .frontier()
             .digest()
-            .map_or_else(String::new, |d| d.as_str().to_owned())
+            .map_or_else(String::new, |d| d.to_hex())
     }
 
     pub fn heads(&self) -> Result<String, JsError> {
         let heads = self.replica.rows().holding().replica().read().heads();
-        json(&heads.iter().map(Hash::as_str).collect::<Vec<_>>())
+        json(&heads.iter().map(|name| name.to_hex()).collect::<Vec<_>>())
     }
 
     pub fn heard(&self) -> bool {
@@ -194,7 +194,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         json(
             &reading
                 .word()
-                .map(|w| w.heads.iter().map(Hash::as_str).collect::<Vec<_>>()),
+                .map(|w| w.heads.iter().map(|name| name.to_hex()).collect::<Vec<_>>()),
         )
     }
 
@@ -250,8 +250,8 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         )
     }
 
-    /// `[[{hash, literal, keys}]]`: the unsent, in posts the box takes whole; an object of a store
-    /// that locks no words travels with no keys.
+    /// `[[{hash, literal, keys, uploads}]]`: the unsent, in posts the box takes whole; an object of a store
+    /// that locks no words travels with no keys, and only a line names uploads.
     pub fn unsent(&self) -> Result<String, JsError> {
         json(
             &self
@@ -263,7 +263,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
                 .map(|piece| {
                     piece
                         .iter()
-                        .map(|o| serde_json::json!({ "hash": o.name().as_str(), "literal": o.literal(), "keys": [] }))
+                        .map(|o| serde_json::json!({ "hash": o.name().to_hex(), "literal": o.literal(), "keys": [], "uploads": [] }))
                         .collect::<Vec<_>>()
                 })
                 .collect::<Vec<_>>(),
@@ -282,7 +282,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
                 .replica
                 .unsigned::<E>(&E::vocabulary())
                 .iter()
-                .map(|o| o.name().as_str())
+                .map(|o| o.name().to_hex())
                 .collect::<Vec<_>>(),
         )
     }
@@ -296,7 +296,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
                 .replica
                 .refusals()
                 .iter()
-                .map(|(o, kind, reason)| serde_json::json!({ "hash": o.name().as_str(), "kind": kind, "reason": reason, "literal": null, "words": null, "signature": o.is_signature() }))
+                .map(|(o, kind, reason)| serde_json::json!({ "hash": o.name().to_hex(), "kind": kind, "reason": reason, "literal": null, "words": null, "signature": o.is_signature() }))
                 .collect::<Vec<_>>(),
         )
     }
@@ -394,7 +394,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
             &theirs
                 .into_iter()
                 .chain(mine)
-                .map(|(name, text)| serde_json::json!({ "hash": name.as_str(), "text": text }))
+                .map(|(name, text)| serde_json::json!({ "hash": name.to_hex(), "text": text }))
                 .collect::<Vec<_>>(),
         )
         .map_err(|e| format!("could not print the objects: {e}"))
@@ -433,13 +433,8 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
             let names = landed
                 .nodes()
                 .filter(|n| n.reads(SIGNATURES))
-                .map(|n| n.name().clone())
-                .chain(
-                    this.replica
-                        .standing_own()
-                        .into_iter()
-                        .map(|o| o.name().clone()),
-                )
+                .map(|n| *n.name())
+                .chain(this.replica.standing_own().into_iter().map(|o| *o.name()))
                 .collect();
             (names, this.replica.policy().cloned(), this.prints.moves())
         };
@@ -475,7 +470,13 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
     /// `[<name>, …]`: every literal held.
     pub fn held(&self) -> Result<String, JsError> {
-        json(&self.prints.names().map(Hash::as_str).collect::<Vec<_>>())
+        json(
+            &self
+                .prints
+                .names()
+                .map(|name| name.to_hex())
+                .collect::<Vec<_>>(),
+        )
     }
 
     /// `[<name>, …]`: every object the skeleton names, landed or not.
@@ -487,7 +488,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
                 .holding()
                 .replica()
                 .nodes()
-                .map(|node| node.name().as_str())
+                .map(|node| node.name().to_hex())
                 .collect::<Vec<_>>(),
         )
     }
@@ -499,7 +500,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         let named = |lacks: Vec<Lack<'_>>| {
             lacks
                 .into_iter()
-                .map(|l| serde_json::json!({ "hash": l.hash.as_str(), "size": l.size }))
+                .map(|l| serde_json::json!({ "hash": l.hash.to_hex(), "size": l.size }))
                 .collect::<Vec<_>>()
         };
         json(&serde_json::json!({ "first": named(first), "rest": named(rest) }))
@@ -559,11 +560,11 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Pulled for Store<E, N, SIGNA
 
 impl Store<AskEvent> {
     pub(crate) fn standing_envelopes(&self) -> Vec<(Hash, Envelope<AskEvent>)> {
-        let schema = AskVocabulary::default();
+        let schema = AskVocabulary;
         self.replica
             .standing()
             .iter()
-            .filter_map(|o| Some((o.name().clone(), parse_envelope(&schema, o.literal()).ok()?)))
+            .filter_map(|o| Some((*o.name(), parse_envelope(&schema, o.literal()).ok()?)))
             .collect()
     }
 }
@@ -572,7 +573,8 @@ impl<E: suzatary_stores::stores::Store + Opened> Store<E> {
     /// The asks' refusals of what the tab wrote here, held as refused; none where none is new.
     pub fn refused_in(&mut self, asks: &Store<AskEvent>) -> Result<Option<Step>, JsError> {
         let objects = asks.standing_envelopes();
-        let refused = receipt::refusals(objects.iter().map(|(name, o)| (name, o)), &E::KIND);
+        let refused =
+            suzatary_stores::asks::refusals(objects.iter().map(|(name, o)| (name, o)), &E::KIND);
         let m = self.moved(|r| r.refused(refused));
         match &m {
             Move::Own(owned) if owned.is_empty() => Ok(None),
@@ -593,7 +595,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
                 .replica
                 .waiting()
                 .iter()
-                .map(|(o, reason)| serde_json::json!({ "hash": o.name().as_str(), "reason": reason, "literal": null, "words": null, "at": null, "signature": o.is_signature() }))
+                .map(|(o, reason)| serde_json::json!({ "hash": o.name().to_hex(), "reason": reason, "literal": null, "words": null, "at": null, "signature": o.is_signature() }))
                 .collect::<Vec<_>>(),
         )
     }
@@ -621,9 +623,13 @@ struct Text {
 /// `waiting`; a store not named so is asserted the box's alone.
 macro_rules! objects_store {
     ($name:ident = $schema:ty, written) => {
+        $crate::object_rows::objects_store!($name = $schema, written, unread);
+        $crate::object_rows::objects_store!(@readings $name);
+    };
+    // A written store whose schema has no JSON view, so no register readings.
+    ($name:ident = $schema:ty, written, unread) => {
         $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());
         $crate::object_rows::objects_store!(@refusable $name);
-        $crate::object_rows::objects_store!(@readings $name);
         $crate::object_rows::objects_store!(@waiting $name);
     };
     // A todo chain: a tab writes it, under the policy the box serves it with; the asks name none

@@ -204,7 +204,7 @@ impl Box {
             }
             for node in pending.into_iter().take(most - written.len()) {
                 let over = read.over(&node).expect("children read");
-                let words = format!("summary {} of {}", written.len(), &node.as_str()[..12]);
+                let words = format!("summary {} of {}", written.len(), &node.to_hex()[..12]);
                 self.summarize(&node, &words, over, 0);
                 written.push(words);
             }
@@ -502,9 +502,9 @@ proptest! {
         accept_lines(&two.lines, &one.lines, |given| given);
         let pending = one.read().pending();
         prop_assume!(!pending.is_empty(), "the lines settled no node");
-        let node = pending[0].clone();
+        let node = pending[0];
         for (the, words) in [(&one, "seen from here"), (&two, "seen from there")] {
-            the.summarize(&node, words, vec![node.clone()], 1);
+            the.summarize(&node, words, vec![node], 1);
         }
         let joined = |first: &Box, then: &Box| {
             let the = Box::default();
@@ -581,7 +581,7 @@ fn above(read: &Digest, line: &Hash) -> Vec<Hash> {
         let spans = node.is_leaf() && node.name() == line
             || node.children().iter().any(|child| holds(child, line));
         if spans && !node.is_leaf() && read.summary(node.name()).is_some() {
-            found.push(node.name().clone());
+            found.push(*node.name());
         }
         stack.extend(node.children());
     }
@@ -608,7 +608,7 @@ pub(crate) fn order(read: &Digest) -> Vec<Hash> {
     nodes_of(read.tree().expect("lines"))
         .into_iter()
         .filter(|node| node.is_leaf())
-        .map(|node| node.name().clone())
+        .map(|node| *node.name())
         .collect()
 }
 
@@ -619,26 +619,22 @@ pub(crate) fn order(read: &Digest) -> Vec<Hash> {
 fn an_edit_s_again_is_a_leaf_only_once_its_own_question_takes_it_up() {
     let the_box = Box::default();
     the_box.say("ask", 1);
-    let leaves = |read: &Digest| -> Vec<Hash> {
-        order(read)
-            .iter()
-            .map(|leaf| read.line(leaf).clone())
-            .collect()
-    };
+    let leaves =
+        |read: &Digest| -> Vec<Hash> { order(read).iter().map(|leaf| *read.line(leaf)).collect() };
     let read = the_box.read();
     let Ok([question]) = <[Hash; 1]>::try_from(leaves(&read)) else {
         panic!("one line: {:?}", leaves(&read));
     };
     let again = Entry::Again {
         at: at(1),
-        question: question.clone(),
+        question,
         how: suzatary_conversations::secretary::store::Rewind::Edit,
         by: "ada".to_owned(),
     };
     write_line_as(&the_box.lines, id("ask"), ada(), 1, &again);
     assert_eq!(
         leaves(&the_box.read()),
-        vec![question.clone()],
+        vec![question],
         "an edit's Again nothing takes up reads as nothing"
     );
     let edited = entry(
@@ -684,7 +680,7 @@ fn summarised(read: &Digest) -> Vec<(Hash, std::ops::Range<usize>)> {
     nodes_of(read.tree().expect("lines"))
         .into_iter()
         .filter(|node| !node.is_leaf() && read.summary(node.name()).is_some())
-        .map(|node| (node.name().clone(), node.span()))
+        .map(|node| (*node.name(), node.span()))
         .collect()
 }
 
@@ -712,7 +708,7 @@ fn a_line_whose_words_are_erased_stays_and_renames_what_read_it() -> Verdict {
         the.summarise_all();
         let read = the.read();
         let before = order(&read);
-        let line = before[index].clone();
+        let line = before[index];
         let gone = texts_of(&read, &above(&read, &line));
         let all = summarised(&read);
         let erasing = the
@@ -722,10 +718,7 @@ fn a_line_whose_words_are_erased_stays_and_renames_what_read_it() -> Verdict {
         the.erase("a", 400, &erasing.expect("the line").1, 500);
         the.memories().sweep().expect("swept");
         let after = the.read();
-        let lines: Vec<Hash> = order(&after)
-            .iter()
-            .map(|leaf| after.line(leaf).clone())
-            .collect();
+        let lines: Vec<Hash> = order(&after).iter().map(|leaf| *after.line(leaf)).collect();
         claim("no line moves", &lines[..400], &before[..])?;
         prop_assert_ne!(&order(&after)[index], &line, "its leaf is renamed");
         prop_assert!(
@@ -767,7 +760,7 @@ fn only_an_owner_retracts() {
     for actor in ["assistant", "triage", "plugin", "compactor"] {
         let print = format!(
             "Retracted(node='{}', at=datetime(2026, 10, 6, 12, 0, 0), actor='{actor}')",
-            node.as_str()
+            node.to_hex()
         );
         let vocabulary = digest_event::DigestVocabulary::default();
         let forged =
@@ -784,7 +777,7 @@ fn only_an_owner_retracts() {
     assert_eq!(the.kept(), kept, "and no words go");
 
     the.history
-        .append(digest_event::retracted(node.clone(), at(600), &tap()).expect("a retraction"))
+        .append(digest_event::retracted(node, at(600), &tap()).expect("a retraction"))
         .expect("the owner's retraction");
     let retracted = the.read();
     assert!(
@@ -831,11 +824,11 @@ proptest! {
         let spine: BTreeSet<Hash> = all
             .iter()
             .filter(|(other, covers)| *other != node && covers.start <= span.start && span.end <= covers.end)
-            .map(|(other, _)| other.clone())
+            .map(|(other, _)| *other)
             .collect();
         let before: Vec<(Hash, Hash)> = all
             .iter()
-            .map(|(other, _)| (other.clone(), read.candidates(other)[0].object.clone()))
+            .map(|(other, _)| (*other, read.candidates(other)[0].object))
             .collect();
         let words = texts_of(&read, std::slice::from_ref(&node));
         prop_assert!(
@@ -888,7 +881,7 @@ fn a_call_never_answered_keeps_the_summary() {
     let (node, _) = summarised(&read).into_iter().next().expect("a summary");
     let summary = read.summary(&node).cloned();
     let words = texts_of(&read, std::slice::from_ref(&node));
-    the.call(node.clone(), 600);
+    the.call(node, 600);
     assert!(summary.is_some());
     let after = the.read();
     assert_eq!(after.summary(&node).cloned(), summary);
@@ -1346,8 +1339,8 @@ fn a_node_one_model_finds_unfit_is_owed_to_the_next() {
     );
     let printed = census.to_string();
     for node in &unfit {
-        assert!(said.to_string().contains(&node.as_str()[..12]), "{said}");
-        assert!(printed.contains(&node.as_str()[..12]), "{printed}");
+        assert!(said.to_string().contains(&node.to_hex()[..12]), "{said}");
+        assert!(printed.contains(&node.to_hex()[..12]), "{printed}");
     }
 }
 
@@ -1478,7 +1471,7 @@ impl Box {
                         Written::Unfit { .. } | Written::Retracted => None,
                     })
                     .collect();
-                (node.name().clone(), words)
+                (*node.name(), words)
             })
             .collect()
     }
@@ -1702,7 +1695,7 @@ impl Box {
                     .is_some_and(|line| line.conversation() == conversation)
             })
             .nth(k)
-            .map(|(name, _)| name.clone())
+            .map(|(name, _)| *name)
             .expect("a line")
     }
 
@@ -2279,7 +2272,7 @@ fn a_carried_line_is_leafed_by_the_line_it_carries() {
     let print = canonical(&written);
     let carried = parse_event::<LineEvent>(
         &LineVocabulary,
-        &print.replace("carried=None", &format!("carried='{}'", old.as_str())),
+        &print.replace("carried=None", &format!("carried='{}'", old.to_hex())),
     )
     .expect("a carried line");
     let lines = InMemory::<LineEvent>::default();
@@ -2289,7 +2282,7 @@ fn a_carried_line_is_leafed_by_the_line_it_carries() {
         .iter()
         .find(|(_, object)| object.event().is_some())
         .expect("the line");
-    let opened = [(name.clone(), widened(said))].into();
+    let opened = [(*name, widened(said))].into();
     let named: Vec<_> = objects
         .iter()
         .map(|(name, object)| (name, object))
@@ -2408,7 +2401,7 @@ mod recompacting {
         let the = Box::saying("a", 24);
         let read = the.read();
         let first = read.pending();
-        let child = first.first().expect("a node to summarise").clone();
+        let child = *first.first().expect("a node to summarise");
         let label = *read.node(&child).expect("in the tree").measure();
         assert_eq!(label.taint, Taint::Clean, "the owner's words alone");
         let tainted = "a summary that read more";
@@ -2460,7 +2453,7 @@ mod recompacting {
         let mut out: Vec<_> = nodes_of(tree)
             .into_iter()
             .filter(|node| !node.is_leaf())
-            .map(|node| (node.name().clone(), *node.measure()))
+            .map(|node| (*node.name(), *node.measure()))
             .collect();
         out.reverse();
         out
@@ -2483,7 +2476,7 @@ mod recompacting {
                     let words = if label.is_owners() {
                         RESTATED.to_owned()
                     } else {
-                        format!("an older summary of {}", &node.as_str()[..12])
+                        format!("an older summary of {}", &node.to_hex()[..12])
                     };
                     self.write_summary(&read, &node, label, label.taint, &words, Version::Never);
                 }
@@ -2513,7 +2506,7 @@ mod recompacting {
                 taint,
                 beside,
             };
-            let event = digest_event::summarized(node.clone(), at(0), compactor(), &text, attempt);
+            let event = digest_event::summarized(*node, at(0), compactor(), &text, attempt);
             let event = event.expect("an event");
             let print = canonical(&event);
             let current = format!(", asked='{}'", Asking::current(beside));
@@ -2553,7 +2546,7 @@ mod recompacting {
                     Said::Unfit { .. } | Said::Retracted => None,
                     Said::Asked { .. } => continue,
                 };
-                newest.insert(prodrome_data::schema::Schema::key(event).clone(), asked);
+                newest.insert(*prodrome_data::schema::Schema::key(event), asked);
             }
             let mut store = BTreeMap::new();
             for (node, label) in inner(tree) {
@@ -2783,7 +2776,7 @@ mod recompacting {
             }
             let here = under || marked.contains(node.name());
             if here && read.standing(node.name()).is_some() {
-                out.insert(node.name().clone());
+                out.insert(*node.name());
             }
             here
         }
@@ -2937,7 +2930,7 @@ fn kept_words_leave_with_their_node() {
 fn held_node(reading: &Digest, prefix: &str) -> bool {
     nodes_of(reading.tree().expect("lines"))
         .iter()
-        .any(|node| node.name().as_str().starts_with(prefix))
+        .any(|node| node.name().to_hex().starts_with(prefix))
 }
 
 /// The span a record line names by its handle, `first+lines` at its head, or by the handle its

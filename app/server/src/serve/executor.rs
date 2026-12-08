@@ -1,20 +1,24 @@
-//! The executor: the one code that performs a tap.
+//! The executor: the one code that performs a tap or an ask.
 //!
-//! A tap is a `Tapped` the inbox holds. The tap route writes one and performs it here; a tab's
-//! posted one is performed by [`executing`], which reads the taps no response answers.
+//! A tap is a `Tapped` the inbox holds, an ask an `Asked` the asks hold. A tab posts either, and
+//! [`executing`] performs it: it reads the taps no response answers and then the asks no answer
+//! rests on, one pass at a time, and holds no lock while an effect runs.
 
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
+use suzatary_base::capability::Secret;
 use suzatary_base::reference::{MailHash, ProposalRef, Reference};
 use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::executor::{self, Act, Executor, Looked, Pending};
-use suzatary_inbox::secretary::inbox::{self, Object};
+use suzatary_inbox::secretary::inbox::{self, Object, ProposalId};
 use suzatary_inbox::secretary::responded::{Performed, Tried};
+use suzatary_inbox::secretary::sealed_value::SealedValue;
 use suzatary_inbox::secretary::tap_answer::TapAnswer as Asked;
 use suzatary_mail::mail::mailbox::{Mailbox, Query};
-use suzatary_signatures::signatures::{Keeping, Tap};
+use suzatary_signatures::signatures::{Endorsement, Keeping, Tap};
 
-use super::State;
+use super::{State, locks};
 use crate::secretary::routes::{self, AfterTap, Effectors, TapAnswer};
 
 /// What a tap asks of its card.
@@ -30,7 +34,6 @@ pub(crate) enum Order<'a> {
     Drop {
         reason: &'a str,
     },
-    Check,
 }
 
 /// How long the loop sleeps when nothing waits on the filing bound and nothing nudged it.
@@ -89,14 +92,6 @@ impl State {
                         Order::Fix => routes::fix(caps, &effectors, tap, cards, card),
                         Order::Dismiss { reason } => {
                             routes::dismiss(caps, tap, cards, card, reason).map(|conversation| {
-                                AfterTap {
-                                    conversation,
-                                    opened: None,
-                                }
-                            })
-                        }
-                        Order::Check => {
-                            routes::acknowledge(caps, tap, cards, card).map(|conversation| {
                                 AfterTap {
                                     conversation,
                                     opened: None,
@@ -171,9 +166,9 @@ impl State {
     }
 }
 
-/// What a stored tap asks, as the order the tap route gives.
-fn order_of(answer: &Asked) -> OwnedOrder {
-    match answer {
+/// What a stored tap asks, with a sealed value opened by the card's key.
+fn order_of(state: &State, card: &ProposalId, answer: &Asked) -> Result<OwnedOrder, Refusal> {
+    Ok(match answer {
         Asked::Perform { note, always } => OwnedOrder::Tap {
             note: note.clone(),
             answer: if *always {
@@ -182,17 +177,48 @@ fn order_of(answer: &Asked) -> OwnedOrder {
                 TapAnswer::Plain
             },
         },
+        Asked::Value { note, sealed } => OwnedOrder::Tap {
+            note: note.clone(),
+            answer: TapAnswer::Value(opened(state, card, sealed)?),
+        },
+        Asked::Endorse {
+            note,
+            key,
+            signature,
+        } => OwnedOrder::Tap {
+            note: note.clone(),
+            answer: TapAnswer::Endorsed(Endorsement {
+                key: key.clone(),
+                signature: signature.clone(),
+            }),
+        },
+        Asked::Fix => OwnedOrder::Fix,
         Asked::Dismiss { reason } => OwnedOrder::Dismiss(reason.clone()),
         Asked::Drop { reason } => OwnedOrder::Drop(reason.clone()),
-        Asked::Check => OwnedOrder::Check,
-    }
+        Asked::Check => return Err(Refusal::conflict("a check of Sent is no longer asked")),
+    })
+}
+
+/// The value a tap sealed to the card, opened with the key the box kept for it.
+fn opened(state: &State, card: &ProposalId, sealed: &SealedValue) -> Result<Secret, Refusal> {
+    let key = match state.card_keys.as_deref() {
+        Some(keys) => keys
+            .get(card)
+            .map_err(|e| Refusal::conflict(e.to_string()))?,
+        None => None,
+    };
+    key.and_then(|key| key.open(card, sealed)).ok_or_else(|| {
+        Refusal::conflict(
+            "this card's key no longer opens the value, so it was not used: type it again",
+        )
+    })
 }
 
 enum OwnedOrder {
     Tap { note: String, answer: TapAnswer },
+    Fix,
     Dismiss(String),
     Drop(String),
-    Check,
 }
 
 impl OwnedOrder {
@@ -202,9 +228,9 @@ impl OwnedOrder {
             card,
             &match self {
                 OwnedOrder::Tap { note, answer } => Order::Tap { note, answer },
+                OwnedOrder::Fix => Order::Fix,
                 OwnedOrder::Dismiss(reason) => Order::Dismiss { reason },
                 OwnedOrder::Drop(reason) => Order::Drop { reason },
-                OwnedOrder::Check => Order::Check,
             },
         )
     }
@@ -226,21 +252,47 @@ fn look(mail: &dyn Mailbox, object: &Object) -> Looked {
     }
 }
 
-/// Perform what a pass finds due: every tap no response answers.
+/// Perform what a pass finds due: every tap no response answers, then every ask no answer rests on.
 fn pass(state: &State, run: &Run) -> Result<bool, Refusal> {
     let caps = state.first.caps;
     let fold = inbox::fold(caps.secretary.inbox)?;
     let due = run.due(state, &fold);
     for (held, act) in &due.acts {
         match act {
-            Act::Perform => perform_held(state, held),
+            Act::Perform => perform_held(state, run, held),
             Act::Record(done) => record(state, held, Performed::Done(done.clone())),
         }
     }
-    Ok(due.waiting)
+    destroy_settled_keys(state)?;
+    let asking = super::asking::pass(state)?;
+    Ok(due.waiting || asking)
 }
 
-/// Write `outcome` as the response to the card, under the inbox's hold.
+/// Destroy the key of every card that no tap can perform any more, so the values sealed to it
+/// open for no one. The inbox is read again, after the taps of this pass.
+fn destroy_settled_keys(state: &State) -> Result<(), Refusal> {
+    let Some(keys) = state.card_keys.as_deref() else {
+        return Ok(());
+    };
+    let held = keys.held().map_err(|e| Refusal::conflict(e.to_string()))?;
+    if held.is_empty() {
+        return Ok(());
+    }
+    let fold = inbox::fold(state.first.caps.secretary.inbox)?;
+    for card in held {
+        if fold
+            .one(&card)
+            .is_ok_and(|object| object.reading.performs())
+        {
+            continue;
+        }
+        keys.remove(&card)
+            .map_err(|e| Refusal::conflict(e.to_string()))?;
+    }
+    Ok(())
+}
+
+/// Write `outcome` as the response to the card, if the card still takes one.
 fn record(state: &State, held: &Pending<'_>, outcome: Performed) {
     let caps = state.first.caps;
     let recorded = inbox::submit(
@@ -248,7 +300,7 @@ fn record(state: &State, held: &Pending<'_>, outcome: Performed) {
         &held.object.id,
         &held.tap.actor,
         caps.secretary.clock.now(),
-        |_| Ok(outcome),
+        outcome,
     );
     if let Err(refusal) = recorded {
         tracing::warn!(card = %held.object.id, refused = %refusal, "executor: not recorded");
@@ -283,7 +335,7 @@ fn session_of(state: &State, card: &ProposalRef) -> Session {
 /// tap is answered once, in words, and never read again. A drop is answered by its session's end,
 /// which the conversation holds; one of a card with no session is refused in words; one of a card
 /// whose session already ended is answered by the card's settled reading.
-fn perform_held(state: &State, held: &Pending<'_>) {
+fn perform_held(state: &State, run: &Run, held: &Pending<'_>) {
     if matches!(held.tap.answer, Asked::Drop { .. }) {
         match session_of(state, &held.object.asked.asked) {
             Session::Open => {}
@@ -303,22 +355,48 @@ fn perform_held(state: &State, held: &Pending<'_>) {
     }
     let witness = Tap::of_stored(held.tap.actor.clone());
     let card = held.object.asked.asked.clone();
-    if let Err(refusal) = order_of(&held.tap.answer).performed(state, &witness, &card) {
-        let reason = refusal.message().to_owned();
-        record(state, held, Performed::Tried(Tried::NotSent { reason }));
+    let performed = order_of(state, &held.object.id, &held.tap.answer)
+        .and_then(|order| order.performed(state, &witness, &card));
+    run.performed(held.object);
+    match performed {
+        Ok(_) if matches!(held.tap.answer, Asked::Fix) => answer_fix(state, held),
+        Ok(_) => {}
+        Err(refusal) => {
+            let reason = refusal.message().to_owned();
+            record(state, held, Performed::Tried(Tried::NotSent { reason }));
+        }
+    }
+}
+
+/// A fix performs the card that connects what the lacking card lacked, and writes its response
+/// there, so the fix is answered by the card's lack as it stands: a later tap of the card tries it
+/// again once the connection is made.
+fn answer_fix(state: &State, held: &Pending<'_>) {
+    let lacking = held
+        .object
+        .reading
+        .shown()
+        .and_then(|answer| answer.response.lacking());
+    if let Some(lacking) = lacking {
+        record(state, held, Performed::Tried(Tried::Lacks(lacking.clone())));
     }
 }
 
 /// One run of the executor: what it held at its start, and when that was.
 pub(crate) struct Run {
-    executor: Executor,
+    executor: Mutex<Executor>,
     started: Instant,
 }
 
 impl Run {
+    /// A tap of `object` was performed now: a send that lost its answer is read for first.
+    fn performed(&self, object: &Object) {
+        locks::held(&self.executor).performed(object, self.started.elapsed());
+    }
+
     fn due<'f>(&self, state: &State, fold: &'f inbox::Fold) -> executor::Due<'f> {
         let caps = state.first.caps;
-        self.executor.due(
+        locks::held(&self.executor).due(
             fold,
             caps.secretary.clock.now(),
             self.started.elapsed(),
@@ -336,7 +414,7 @@ impl State {
         }
         let fold = inbox::fold(self.first.caps.secretary.inbox)?;
         Ok(self.run.get_or_init(|| Run {
-            executor: Executor::start(&fold),
+            executor: Mutex::new(Executor::start(&fold)),
             started: Instant::now(),
         }))
     }

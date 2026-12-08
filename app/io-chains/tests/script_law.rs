@@ -38,7 +38,7 @@ use suzatary_record::record::{
     ChainEvent, MarkupSource, Record, TodoEvent, chain_vocabulary, mk_authored, stored,
 };
 use suzatary_store::receipt::{Grounds, refused};
-use suzatary_stores::asks::{AskEvent, AskVocabulary};
+use suzatary_stores::asks::{Answer, Ask, AskEvent, AskVocabulary};
 use suzatary_stores::stores::Kind;
 use suzatary_todo::decisions::{
     DecisionEvent, DecisionId, DecisionVocabulary, Statement, decided, revised, withdrawn,
@@ -294,9 +294,10 @@ pub(crate) fn a_digest_write(who: Who) -> impl Strategy<Value = DigestEvent> {
     )
 }
 
-/// The box's refusal of an object posted to a store a tab writes, final or outdated.
+/// The box's refusal of an object posted to a store a tab writes, final or outdated; a tab's ask;
+/// the box's answer to one.
 pub(crate) fn an_ask_write(who: Who) -> impl Strategy<Value = AskEvent> {
-    (
+    let refusal = (
         0..3u8,
         a_minute(),
         prop::sample::select(vec![Kind::Topics, Kind::TopicAliases, Kind::Lines]),
@@ -308,14 +309,29 @@ pub(crate) fn an_ask_write(who: Who) -> impl Strategy<Value = AskEvent> {
             } else {
                 Grounds::Outdated
             };
-            refused(
+            AskEvent::from(refused(
                 node(n),
                 at,
                 who.actor(),
                 (store, grounds),
                 format!("refused at {at:?}"),
-            )
-        })
+            ))
+        });
+    let asked = (0..3u8, a_minute()).prop_map(move |(n, at)| {
+        let fact = FactId(u64::from(n));
+        AskEvent::asked(Ask::Forget { fact }, at, who.actor())
+    });
+    let answered = (0..3u8, a_minute(), 0..3u8).prop_map(|(n, at, how)| {
+        let answer = match how {
+            0 => Answer::Done,
+            1 => Answer::Found,
+            _ => Answer::Declined {
+                reason: "no".to_owned(),
+            },
+        };
+        AskEvent::answered(node(n), answer, at)
+    });
+    prop_oneof![refusal, asked, answered]
 }
 
 fn runs<E: Schema, P: Policy<E> + Clone>(
@@ -379,5 +395,5 @@ script_laws! {
     topics: MembershipVocabulary::default(), Everything, a_membership_write;
     topic_aliases: AliasVocabulary::default(), Everything, an_alias_write;
     digests: DigestVocabulary::default(), Owners(&owners()), a_digest_write;
-    asks: AskVocabulary::default(), Everything, an_ask_write;
+    asks: AskVocabulary, Everything, an_ask_write;
 }

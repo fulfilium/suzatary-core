@@ -27,12 +27,15 @@ use suzatary_signatures::epoch::Epochs;
 use suzatary_signatures::signatures::{self, BoxKeys, Pairings};
 use suzatary_stores::asks::AskEvent;
 pub mod asked;
+mod asking;
 mod body;
 mod call;
+pub mod card_keys;
 mod chain;
 pub mod checks;
 pub mod compaction;
 mod conversation_worker;
+mod devices;
 mod executor;
 mod fresh;
 pub mod google;
@@ -46,7 +49,6 @@ pub mod models;
 mod noting;
 mod params;
 mod patches;
-mod proposals;
 pub(crate) mod reply;
 pub mod route;
 mod secretary;
@@ -165,6 +167,8 @@ pub struct Inner {
     pub reach: Arc<Reach>,
     /// `None` refuses an upload by name.
     pub uploads: Option<Arc<Uploads>>,
+    /// The one-time keys of the cards that take a value; `None` where a box keeps none.
+    pub card_keys: Option<Arc<card_keys::CardKeys>>,
     /// `None` names a topic with the record's model.
     pub titler: Option<Arc<dyn model::Picker + Send + Sync>>,
     pub compactor: Option<Arc<compaction::Compactor>>,
@@ -419,6 +423,7 @@ impl State {
             checks: Arc::new(checks::Unsynced),
             reach: Arc::new(suzatary_connect::connect::PLAIN.clone()),
             uploads: None,
+            card_keys: None,
             titler: None,
             compactor: None,
             presence: Presence::default(),
@@ -658,6 +663,12 @@ impl State {
     #[must_use]
     pub fn with_uploads(mut self, store: AttachmentStore, vault: Arc<dyn Vault>) -> Self {
         self.building().uploads = Some(Arc::new(Uploads { store, vault }));
+        self
+    }
+
+    #[must_use]
+    pub fn with_card_keys(mut self, keys: card_keys::CardKeys) -> Self {
+        self.building().card_keys = Some(Arc::new(keys));
         self
     }
 
@@ -958,7 +969,7 @@ pub fn app(state: State, dist: &std::path::Path) -> Gated {
 
 /// Every page's CSP; inline `style` is for typst's layout and reaches no other origin.
 pub const POLICY: &str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; \
-    style-src-attr 'unsafe-inline'; worker-src 'self'; object-src 'none'; base-uri 'none'; \
+    img-src 'self' blob:; style-src-attr 'unsafe-inline'; worker-src 'self'; object-src 'none'; base-uri 'none'; \
     form-action 'none'; frame-ancestors 'none'";
 
 /// Everything serve does before it listens, each step timed (`Started`); none folds the

@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { suite, trustThisDevice } from "./harness";
+import { notInTheClear, suite, trustThisDevice } from "./harness";
 
 const app = await suite("bootstrap");
 
@@ -45,15 +45,13 @@ app.scene("with no model answering, Settings connects one by signing in", async 
     "the button opens the link the CLI drew",
   );
 
-  const stopCapture = await app.page.captureNetwork(["/tap", "/api/"]);
+  const stopCapture = await app.page.captureNetwork(["/api/"]);
   await app.page.type(`${code} .proposalsecretfield input`, CODE);
   await app.page.click(`${code} .act-finish`);
   await app.page.waitFor(`document.querySelector(".settingsunanswered") === null`, { timeout: 30000 });
 
   const traffic = await stopCapture();
-  const carrying = traffic.filter((exchange) => exchange.requestBody.includes(CODE));
-  assert.equal(carrying.length, 1, `one request carried the code: ${JSON.stringify(traffic.map((e) => e.url))}`);
-  assert.match(carrying[0]?.url ?? "", /\/tap$/, "the one that carried it is the code card's tap");
+  notInTheClear(traffic, CODE)
   for (const exchange of traffic) {
     assert.equal(exchange.requestBody.includes(TOKEN), false, `a request carried the token: ${exchange.url}`);
     assert.equal(exchange.responseBody.includes(TOKEN), false, `a response carried the token: ${exchange.url}`);

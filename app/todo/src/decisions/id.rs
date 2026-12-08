@@ -44,7 +44,7 @@ impl DecisionId {
     pub fn of_node(node: &prodrome_data::event::Hash) -> Self {
         Self(
             std::iter::once('n')
-                .chain(node.as_str().chars().take(63))
+                .chain(node.to_hex().chars().take(63))
                 .collect(),
         )
     }

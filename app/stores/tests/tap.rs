@@ -38,9 +38,8 @@ fn a_write_without_the_apps_own_header_gets_no_tap() {
     );
 }
 
-/// The tap's rule holds on a standing proposal, performs once under the inbox's Decision, and
-/// its recorded response discharges it: a second tap, and the rule after a restart, perform
-/// nothing.
+/// The tap's rule holds on a standing proposal, and its recorded response discharges it: a
+/// second outcome and the rule after a restart record nothing.
 #[test]
 fn a_tap_performs_once_and_its_response_discharges_the_rule() {
     use prodrome_data::literal::Datetime;
@@ -94,23 +93,20 @@ fn a_tap_performs_once_and_its_response_discharges_the_rule() {
         Seat::Device,
     )
     .expect("a tap");
-    let mut performed = 0;
-    let mut send = |_: &inbox::Asked| {
-        performed += 1;
-        Ok(Performed::Done(Done::Sent {
+    let sent = || {
+        Performed::Done(Done::Sent {
             recipients: vec!["a@b.test".to_owned()],
             message_id: "<x@box.example>".to_owned(),
-        }))
+        })
     };
     assert!(matches!(
-        rule.fire(&store, &id, &tap, &mut send).expect("taps"),
+        inbox::submit(&store, &id, tap.who(), now, sent()).expect("taps"),
         Response::Ran(_)
     ));
     assert!(matches!(
-        rule.fire(&store, &id, &tap, &mut send).expect("taps"),
+        inbox::submit(&store, &id, tap.who(), now, sent()).expect("taps"),
         Response::Recorded(_)
     ));
-    assert_eq!(performed, 1);
     assert!(!rule.holds(&standing(&store)));
     assert!(!Tapped { now }.holds(&standing(&store)));
 }

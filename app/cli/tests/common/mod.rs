@@ -39,6 +39,7 @@ use suzatary_mail::mail::{AttachmentMeta, MailMessage, MailRow};
 use suzatary_record::record::{
     EventStore, SubTodo, chain_vocabulary, mk_authored, mk_source, mk_subtodo,
 };
+use suzatary_server::serve::card_keys::CardKeys;
 use suzatary_server::serve::{self, Chained, State};
 use suzatary_services::repository::{Repository, RepositoryError};
 use suzatary_todo::render::{Html, Render};
@@ -134,7 +135,7 @@ pub fn begun(store: &EventStore) {
     store
         .adopt_objects(
             &std::collections::BTreeMap::from([(
-                name.clone(),
+                name,
                 prodrome_data::event::canonical_envelope(&genesis),
             )]),
             &name,
@@ -154,16 +155,11 @@ pub fn tab(
         .objects()
         .expect("the box's objects read")
         .iter()
-        .map(|(name, object)| {
-            (
-                name.clone(),
-                prodrome_data::event::canonical_envelope(object),
-            )
-        })
+        .map(|(name, object)| (*name, prodrome_data::event::canonical_envelope(object)))
         .collect();
     let tab = prodrome_store::store::MemoryStore::default();
     tab.receive(
-        prints.keys().cloned().collect(),
+        prints.keys().copied().collect(),
         &|name| prints.get(name).map(|print| print.clone().into_bytes()),
         prodrome_data::husk::Sender::Stranger,
     )
@@ -1966,6 +1962,21 @@ pub fn poll_conversation(
     );
 }
 
+/// Wait until the conversation's task has left `workers`, which it does once nothing is due and
+/// the server's idle wait is over.
+pub fn worker_gone(
+    workers: &suzatary_server::serve::Workers,
+    id: &suzatary_base::conversation_id::ConversationId,
+) {
+    for _ in 0..200 {
+        if !workers.is_running(id) {
+            return;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    panic!("the worker of {id} never left the table");
+}
+
 pub fn settled(base: &str, id: &str) -> serde_json::Value {
     poll_conversation(base, id, |read| read["state"] == "idle")
 }
@@ -2057,12 +2068,12 @@ pub fn say_with(
     attachments: Vec<suzatary_held::attachment::Attachment>,
 ) -> prodrome_data::event::Hash {
     let posted = sealed(base, id, &question(base, text, references, attachments));
-    let name = posted.name.clone();
+    let name = posted.name;
     let receipt = post_lines(base, &posted.body);
     assert!(
         receipt["adopted"]
             .as_array()
-            .is_some_and(|adopted| adopted.iter().any(|n| n == name.as_str())),
+            .is_some_and(|adopted| adopted.iter().any(|n| *n == name.to_hex())),
         "the box took the line: {receipt}"
     );
     name
@@ -2134,7 +2145,7 @@ pub fn sealed(base: &str, id: &str, entry: &suzatary_lines::secretary::spoken::P
             prodrome_data::event::canonical_envelope(&change),
             prodrome_data::event::canonical_envelope(&signature),
         ],
-        "keys": { name.as_str(): keys.iter().map(|k| hex::encode(k.bytes())).collect::<Vec<_>>() },
+        "keys": { name.to_hex(): keys.iter().map(|k| hex::encode(k.bytes())).collect::<Vec<_>>() },
     });
     Sealed { name, body }
 }
@@ -2148,7 +2159,7 @@ pub fn refused_line(base: &str, sealed: &Sealed) -> String {
     let receipt = post_lines(base, &sealed.body);
     receipt["refused"]
         .as_array()
-        .and_then(|refused| refused.iter().find(|r| r["hash"] == sealed.name.as_str()))
+        .and_then(|refused| refused.iter().find(|r| r["hash"] == sealed.name.to_hex()))
         .and_then(|r| r["reason"].as_str())
         .unwrap_or_else(|| panic!("the box refused {}: {receipt}", sealed.name))
         .to_owned()
@@ -2175,7 +2186,7 @@ pub fn again_line(
 ) -> suzatary_lines::secretary::spoken::Plain {
     suzatary_conversations::secretary::store::Entry::Again {
         at: next_instant(),
-        question: question.clone(),
+        question: *question,
         how,
         by: poster(base).as_str().to_owned(),
     }
@@ -2281,14 +2292,14 @@ fn handed(
             prodrome_data::event::canonical_envelope(&change),
             prodrome_data::event::canonical_envelope(&signature),
         ],
-        "keys": { name.as_str(): keys.iter().map(|k| hex::encode(k.bytes())).collect::<Vec<_>>() },
+        "keys": { name.to_hex(): keys.iter().map(|k| hex::encode(k.bytes())).collect::<Vec<_>>() },
     });
     let mut taken = act(&format!("{base}/api/stores/lines/objects"), &posted);
     let receipt = body_json(&mut taken);
     assert!(
         receipt["adopted"]
             .as_array()
-            .is_some_and(|adopted| adopted.iter().any(|n| n == name.as_str())),
+            .is_some_and(|adopted| adopted.iter().any(|n| *n == name.to_hex())),
         "the box took the line: {receipt}"
     );
     name
@@ -3268,9 +3279,7 @@ impl Server {
             door,
             serve::Signed {
                 requests: Arc::new(requests.clone()),
-                asks: Arc::new(suzatary_io_chains::objects::Objects::open(
-                    held.root.join("secretary-asks"),
-                )),
+                asks: asks_begun(&held.root),
                 pairings: pairings.clone(),
                 nodes: Arc::new(suzatary_io_local::nodes::Nodes::open(
                     &held.root.join("nodes"),
@@ -3283,7 +3292,8 @@ impl Server {
         .with_keys(self.keys)
         .with_projects(suzatary_cli::commands::serve::projects(self.mounts))
         .with_wall(stamped)
-        .with_uploads(upload_store(&held.root), vault.clone());
+        .with_uploads(upload_store(&held.root), vault.clone())
+        .with_card_keys(CardKeys::open(held.root.join("secretary-card-keys")));
         let state = match self.checks {
             Some(checks) => state.with_checks(checks),
             None => state,
@@ -3544,6 +3554,97 @@ pub fn act(url: &str, body: &serde_json::Value) -> ureq::http::Response<ureq::Bo
     act_fresh(url, body, &phone())
 }
 
+/// `change`'s print, then the print of `key`'s signature of it.
+#[must_use]
+pub fn signed_by<E: prodrome_data::schema::Schema>(
+    change: &prodrome_data::event::Envelope<E>,
+    key: &prodrome_dag::sign::Secret,
+) -> Vec<String> {
+    let signature: prodrome_data::event::Envelope<E> =
+        prodrome_data::event::Envelope::Signed(key.sign(&prodrome_data::event::seal_hash(change)));
+    vec![
+        prodrome_data::event::canonical_envelope(change),
+        prodrome_data::event::canonical_envelope(&signature),
+    ]
+}
+
+/// What a tab does to ask the box for `ask`: the ask posted to the asks store as the owner's
+/// phone, each at an instant of its own, and the print of the box's answer once it holds one.
+#[must_use]
+pub fn box_asked(base: &str, ask: suzatary_stores::asks::Ask) -> String {
+    box_asked_as(base, ask, &phone())
+}
+
+/// [`box_asked`] by the device holding `key`.
+#[must_use]
+pub fn box_asked_as(
+    base: &str,
+    ask: suzatary_stores::asks::Ask,
+    key: &prodrome_dag::sign::Secret,
+) -> String {
+    box_asked_named(base, ask, key).1
+}
+
+/// [`box_asked_as`], with the name the ask holds before the print of the box's answer.
+#[must_use]
+pub fn box_asked_named(
+    base: &str,
+    ask: suzatary_stores::asks::Ask,
+    key: &prodrome_dag::sign::Secret,
+) -> (String, String) {
+    use prodrome_data::schema::Schema as _;
+    use suzatary_stores::asks::AskEvent;
+    static AT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let objects = format!("{base}/api/stores/asks/objects");
+    let mut begun = get(&format!("{objects}?since="));
+    let genesis = prodrome_data::event::Hash::new(
+        body_json(&mut begun)["objects"][0]["hash"]
+            .as_str()
+            .expect("the box began the asks"),
+    )
+    .expect("a name");
+    let at = prodrome_data::literal::Datetime::new(
+        2026,
+        12,
+        1,
+        9,
+        0,
+        AT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
+        0,
+    )
+    .expect("an instant");
+    let event = AskEvent::asked(ask, at, actor("ada"));
+    let name = event.key().to_hex();
+    let change = prodrome_data::event::Envelope::Change(
+        prodrome_data::change::mk_change(genesis, Vec::new(), event).expect("a change"),
+    );
+    let taken = act_fresh(
+        &objects,
+        &serde_json::json!({ "objects": signed_by(&change, key) }),
+        key,
+    );
+    assert_eq!(status(&taken), 200, "the box takes a trusted tab's ask");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+    loop {
+        let mut read = get(&format!("{objects}?since="));
+        let held = body_json(&mut read);
+        let answer = held["objects"]
+            .as_array()
+            .expect("objects")
+            .iter()
+            .filter_map(|o| o["literal"].as_str())
+            .find(|literal| literal.contains("Answered") && literal.contains(&name));
+        if let Some(answer) = answer {
+            return (name, answer.to_owned());
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the box answers the ask"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(100));
+    }
+}
+
 /// [`act`] as the device holding `key`: each request drawn a nonce of its own.
 #[must_use]
 pub fn act_fresh(
@@ -3640,23 +3741,34 @@ pub fn request_named(
     at: &str,
     key: &prodrome_data::sign::PublicKey,
 ) -> prodrome_data::event::Hash {
-    named_with(url, body, at, NONCE, key)
+    let bytes = serde_json::to_vec(body).expect("JSON prints");
+    named_with("POST", url, &bytes, at, key)
+}
+
+/// The name of the request [`put_bytes`] sends.
+#[must_use]
+pub fn put_named(
+    url: &str,
+    bytes: &[u8],
+    at: &str,
+    key: &prodrome_data::sign::PublicKey,
+) -> prodrome_data::event::Hash {
+    named_with("PUT", url, bytes, at, key)
 }
 
 fn named_with(
+    method: &str,
     url: &str,
-    body: &serde_json::Value,
+    bytes: &[u8],
     at: &str,
-    nonce: &str,
     key: &prodrome_data::sign::PublicKey,
 ) -> prodrome_data::event::Hash {
-    let bytes = serde_json::to_vec(body).expect("JSON prints");
     suzatary_signatures::signatures::request_name(
-        "POST",
+        method,
         &target_of(url),
         at,
-        nonce,
-        &suzatary_signatures::signatures::body_digest(&bytes),
+        NONCE,
+        &suzatary_signatures::signatures::body_digest(bytes),
         key.as_str(),
     )
 }
@@ -3684,6 +3796,7 @@ fn sent_signed(
     nonce: &str,
 ) -> ureq::http::Response<ureq::Body> {
     sent_bytes_signed(
+        "POST",
         url,
         &serde_json::to_vec(body).expect("JSON prints"),
         key,
@@ -3717,9 +3830,8 @@ pub fn act_card(url: &str, body: &serde_json::Value) -> ureq::http::Response<ure
 
 /// What a device does when it taps, dismisses or drops a card: the answer is an object of the
 /// inbox, which the device signs and posts and the box's executor answers. A plain or `always`
-/// tap, a dismissal and a drop go so, and the answer is the conversation once the executor
-/// has written a response to the card, or the door's refusal; a value, an endorsement and a
-/// fix are still the route's.
+/// tap, a value, an endorsement, a fix, a dismissal and a drop all go so, and the answer is the
+/// conversation once the executor has written a response to the card, or the door's refusal.
 #[must_use]
 pub fn act_card_signed(
     url: &str,
@@ -3729,7 +3841,7 @@ pub fn act_card_signed(
     card_acted(url, body, key, || act_signed(url, body, key))
 }
 
-/// [`act_card`] with `route` the request a value, an endorsement or a fix is sent by.
+/// [`act_card`] with `route` the request any other url is sent by.
 fn card_acted(
     url: &str,
     body: &serde_json::Value,
@@ -3737,30 +3849,8 @@ fn card_acted(
     route: impl Fn() -> ureq::http::Response<ureq::Body>,
 ) -> ureq::http::Response<ureq::Body> {
     use suzatary_cli::commands::tap;
-    use suzatary_inbox::secretary::tap_answer::TapAnswer;
     let Some((base, id, index, verb)) = card_of(url) else {
         return route();
-    };
-    let text = |field: &str| body[field].as_str().unwrap_or_default().to_owned();
-    let answer = match verb {
-        "tap"
-            if ["value", "endorsement", "fix"]
-                .iter()
-                .any(|k| body.get(k).is_some()) =>
-        {
-            return route();
-        }
-        "tap" => TapAnswer::Perform {
-            note: text("note"),
-            always: body["always"] == true,
-        },
-        "dismiss" => TapAnswer::Dismiss {
-            reason: text("reason"),
-        },
-        "drop" => TapAnswer::Drop {
-            reason: text("reason"),
-        },
-        other => panic!("{other} is no card route"),
     };
     let mut drawn = get(&format!(
         "{base}/api/secretary/conversations/{id}/drawn?indices={index}"
@@ -3773,6 +3863,10 @@ fn card_acted(
         .as_str()
         .expect("the card names its proposal")
         .to_owned();
+    let answer = match card_answer(base, (id, index, verb), &proposal, body) {
+        Ok(answer) => answer,
+        Err(refused) => return *refused,
+    };
     // A card no tap performs again is answered by the response on record; nothing is awaited.
     // A card that ran is still answered by a drop of its session.
     let settled = [
@@ -3830,6 +3924,81 @@ fn card_acted(
         until_answered(base, (id, index, verb), &card, &proposal, &before);
     }
     answer_of(200, &reading(base, id, &[]))
+}
+
+/// The answer a card route's body is, as the tab would tap it, or the box's refusal.
+fn card_answer(
+    base: &str,
+    (id, index, verb): (&str, &str, &str),
+    proposal: &str,
+    body: &serde_json::Value,
+) -> Result<suzatary_inbox::secretary::tap_answer::TapAnswer, Box<ureq::http::Response<ureq::Body>>>
+{
+    use suzatary_inbox::secretary::tap_answer::TapAnswer;
+    let text = |field: &str| body[field].as_str().unwrap_or_default().to_owned();
+    Ok(match verb {
+        "tap" if body.get("fix").is_some() => TapAnswer::Fix,
+        "tap" if body.get("endorsement").is_some() => TapAnswer::Endorse {
+            note: text("note"),
+            key: prodrome_data::sign::PublicKey::new(
+                body["endorsement"]["key"].as_str().unwrap_or_default(),
+            )
+            .expect("a key"),
+            signature: prodrome_data::sign::Signature::new(
+                body["endorsement"]["signature"]
+                    .as_str()
+                    .unwrap_or_default(),
+            )
+            .expect("a signature"),
+        },
+        "tap" if body.get("value").is_some() => {
+            sealed_value(base, (id, index), proposal, &text("note"), &text("value"))?
+        }
+        "tap" => TapAnswer::Perform {
+            note: text("note"),
+            always: body["always"] == true,
+        },
+        "dismiss" => TapAnswer::Dismiss {
+            reason: text("reason"),
+        },
+        "drop" => TapAnswer::Drop {
+            reason: text("reason"),
+        },
+        other => panic!("{other} is no card route"),
+    })
+}
+
+/// The tap that carries `value` sealed to the key the box gives for the card, or the box's refusal.
+fn sealed_value(
+    base: &str,
+    (id, index): (&str, &str),
+    proposal: &str,
+    note: &str,
+    value: &str,
+) -> Result<suzatary_inbox::secretary::tap_answer::TapAnswer, Box<ureq::http::Response<ureq::Body>>>
+{
+    let mut given = get(&format!(
+        "{base}/api/secretary/conversations/{id}/proposals/{index}/key"
+    ));
+    if status(&given) != 200 {
+        return Err(Box::new(given));
+    }
+    let to = body_json(&mut given)["key"]
+        .as_str()
+        .expect("the card's key")
+        .to_owned();
+    let card = suzatary_inbox::secretary::inbox::ProposalId::new(proposal).expect("an id");
+    Ok(suzatary_inbox::secretary::tap_answer::TapAnswer::Value {
+        note: note.to_owned(),
+        sealed: suzatary_inbox::secretary::sealed_value::CardPublic::parse(&to)
+            .expect("a key")
+            .seal(
+                &card,
+                &suzatary_base::capability::Secret::new(value),
+                &suzatary_io_local::texts::SystemEntropy,
+            )
+            .expect("sealed"),
+    })
 }
 
 /// Waits for the executor to answer a tap, and fails the test if it does not. A drop ends the
@@ -3891,29 +4060,41 @@ fn until_answered(
 /// route's guard and door see of a write before its body is read.
 #[must_use]
 pub fn act_bytes(url: &str, bytes: &[u8]) -> ureq::http::Response<ureq::Body> {
-    sent_bytes_signed(url, bytes, &phone(), STAMPED, NONCE)
+    sent_bytes_signed("POST", url, bytes, &phone(), STAMPED, NONCE)
+}
+
+/// `bytes` put as the owner's [`phone`] signs a request, drawing `nonce`: two puts of one file are
+/// one request under one nonce and two under two.
+#[must_use]
+pub fn put_bytes(url: &str, bytes: &[u8], nonce: &str) -> ureq::http::Response<ureq::Body> {
+    sent_bytes_signed("PUT", url, bytes, &phone(), STAMPED, nonce)
 }
 
 fn sent_bytes_signed(
+    method: &str,
     url: &str,
     bytes: &[u8],
     key: &prodrome_dag::sign::Secret,
     at: &str,
     nonce: &str,
 ) -> ureq::http::Response<ureq::Body> {
-    suzatary_cli::commands::call::Signed::of("POST", &target_of(url), bytes, key, at, nonce)
+    let (builder, content_type) = if method == "PUT" {
+        (agent().put(url), "application/octet-stream")
+    } else {
+        (agent().post(url), "application/json")
+    };
+    suzatary_cli::commands::call::Signed::of(method, &target_of(url), bytes, key, at, nonce)
         .headers
         .into_iter()
         .fold(
-            agent()
-                .post(url)
+            builder
                 .header("x-suzatary-act", "1")
                 .header(
                     suzatary_signatures::signatures::CLIENT_HEADER,
                     suzatary_signatures::signatures::CLIENT_MIN.to_string(),
                 )
                 .header("sec-fetch-site", "same-origin")
-                .header("content-type", "application/json"),
+                .header("content-type", content_type),
             |request, (name, value)| request.header(name, value),
         )
         .send(bytes)
@@ -4702,18 +4883,61 @@ pub fn a_plan_store(root: &std::path::Path) -> PathBuf {
     dir
 }
 
-pub fn erasing(base: &str, id: &str, turns: &[usize]) -> serde_json::Value {
+/// The words of the turns `turns` erased as a tab erases them: one `Erased` line over the first
+/// keys of their lines' slots, which the box takes and then deletes the keys of.
+pub fn erased(base: &str, id: &str, turns: &[usize]) -> prodrome_data::event::Hash {
     let read = reading(base, id, &[]);
     let rows = read["turns"].as_array().expect("turns");
-    let lines: Vec<serde_json::Value> = turns
+    let named: Vec<String> = turns
         .iter()
         .map(|turn| {
             let at = rows
                 .iter()
                 .position(|row| row["index"] == *turn)
                 .unwrap_or_else(|| panic!("no turn {turn} drawn"));
-            read["lines"][at].clone()
+            read["lines"][at].as_str().expect("a line").to_owned()
         })
         .collect();
-    serde_json::json!({ "lines": lines })
+    erasure_of(base, id, |name| named.iter().any(|line| line == name))
+}
+
+/// The words of every line of the conversation erased, as a tab erases them.
+pub fn erased_whole(base: &str, id: &str) -> prodrome_data::event::Hash {
+    erasure_of(base, id, |_| true)
+}
+
+fn erasure_of(base: &str, id: &str, wanted: impl Fn(&str) -> bool) -> prodrome_data::event::Hash {
+    use suzatary_conversations::secretary::store::Entry;
+    use suzatary_memory::secretary::erasure::Erasure;
+    use suzatary_memory::secretary::locked_text::KeyName;
+    let mut answer = get(&format!("{base}/api/stores/lines/skeleton"));
+    let skeleton = body_json(&mut answer);
+    let keys = skeleton["nodes"]
+        .as_array()
+        .expect("nodes")
+        .iter()
+        .filter(|n| n["header"]["conversation"] == id && n["header"]["step"]["step"] != "resealed")
+        .filter(|n| wanted(n["hash"].as_str().expect("a name")))
+        .flat_map(|n| n["header"]["keys"].as_array().expect("keys").iter())
+        .map(|key| KeyName::new(key.as_str().expect("a key name")).expect("a key name"))
+        .collect();
+    line_written(
+        base,
+        id,
+        &Entry::Erased {
+            at: next_instant(),
+            keys,
+            erasure: Erasure::Asked { by: poster(base) },
+        },
+    )
+}
+
+/// The asks store under `root`, begun as the box begins it, so a tab's first ask has a prodrome to
+/// rest on.
+fn asks_begun(
+    root: &std::path::Path,
+) -> Arc<suzatary_io_chains::objects::Objects<suzatary_stores::asks::AskEvent>> {
+    let asks = suzatary_io_chains::objects::Objects::open(root.join("secretary-asks"));
+    asks.begin().expect("the scene begins its asks");
+    Arc::new(asks)
 }

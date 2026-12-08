@@ -314,7 +314,7 @@ fn retracting(node: &prodrome_data::event::Hash) -> String {
     format!(
         "mark wrong the summary {}… on the Memory page: it is deleted, never shown to a model \
          again, and written again from your lines, with every summary above it",
-        suzatary_base::spelling::shorten(node.as_str(), 12).to_owned()
+        suzatary_base::spelling::shorten(&node.to_hex(), 12).to_owned()
     )
 }
 
@@ -596,7 +596,7 @@ mod node_text {
     use serde::{Deserialize, Deserializer, Serializer};
 
     pub fn serialize<S: Serializer>(node: &Hash, to: S) -> Result<S::Ok, S::Error> {
-        to.serialize_str(node.as_str())
+        to.serialize_str(&node.to_hex())
     }
 
     pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Hash, D::Error> {

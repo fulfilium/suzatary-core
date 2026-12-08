@@ -90,8 +90,9 @@ fn hand(live: &Live, prints: &[String]) -> Reply {
     live.post("objects", "/api/objects", &json!({ "objects": prints }))
 }
 
-/// A tap of card `index` by `key`, endorsing `new`: its status and the name of its request.
-fn tap(live: &Live, index: u64, key: &Secret, new: &Secret) -> (u16, Hash) {
+/// A tap of card `index` by `key`, endorsing `new`: the status of the object the door took or
+/// refused.
+fn tap(live: &Live, index: u64, key: &Secret, new: &Secret) -> u16 {
     let history: Dag<ChainEvent> = live
         .fakes
         .chain
@@ -107,26 +108,21 @@ fn tap(live: &Live, index: u64, key: &Secret, new: &Secret) -> (u16, Hash) {
     .expect("a prodrome");
     let signed = key.sign(&seal_hash(&added));
     let default = suzatary_base::conversation_id::DEFAULT.as_str().to_owned();
-    let path = format!("/api/secretary/conversations/{default}/proposals/{index}/tap");
+    let url = format!(
+        "{}/api/secretary/conversations/{default}/proposals/{index}/tap",
+        live.base
+    );
     let body = json!({
         "endorsement": {"key": signed.key.as_str(), "signature": signed.signature.as_str()}
     });
-    (
-        live.post_as("tap", &path, &body, key).status,
-        common::request_named(
-            &format!("{}{path}", live.base),
-            &body,
-            common::STAMPED,
-            &key.public(),
-        ),
-    )
+    common::status(&common::act_card_signed(&url, &body, key))
 }
 
 /// `new` asks to be trusted: the answer.
 fn ask(live: &Live, new: &Secret) -> Reply {
     live.post_as(
         "ask",
-        "/api/act/key",
+        "/api/devices/ask",
         &json!({ "key": new.public().as_str() }),
         new,
     )
@@ -149,11 +145,11 @@ fn a_new_device_is_refused_until_a_trusted_device_taps_its_card() {
     );
 
     let body = json!({ "key": new.public().as_str() });
-    live.post("an unsigned ask", "/api/act/key", &body)
+    live.post("an unsigned ask", "/api/devices/ask", &body)
         .expect(403, &[]);
     live.post_as(
         "an ask for a key the asker does not hold",
-        "/api/act/key",
+        "/api/devices/ask",
         &body,
         &phone,
     )
@@ -162,35 +158,25 @@ fn a_new_device_is_refused_until_a_trusted_device_taps_its_card() {
     let index = asked.body["proposed"].as_u64().expect("an index");
 
     assert_eq!(
-        tap(&live, index, &new, &new).0,
+        tap(&live, index, &new, &new),
         403,
         "a device cannot vouch for itself"
     );
     hand(&live, &theirs).expect(200, &[("/adopted", Len(0))]);
-    let (tapped, request) = tap(&live, index, &phone, &new);
-    assert_eq!(tapped, 200);
-    let record = live
-        .requests
-        .get(&request)
-        .expect("the record reads")
-        .expect("kept");
-    assert_eq!(record.key, phone.public().as_str());
-    assert!(record.verifies());
+    assert_eq!(tap(&live, index, &phone, &new), 200);
     let written: Vec<Envelope<ChainEvent>> = live
         .fakes
         .chain
         .objects()
         .expect("reads")
         .into_iter()
-        .filter(|(name, _)| record.wrote.contains(&name.as_str().to_owned()))
         .map(|(_, object)| object)
         .collect();
     assert!(
         written
             .iter()
             .any(|object| matches!(object, Envelope::KeyAdded(added) if added.key == new.public())),
-        "the record names the key object the tap wrote: {:?}",
-        record.wrote
+        "the tap wrote the key object"
     );
     hand(&live, &theirs).expect(200, &[("/adopted", Len(2))]);
 }
@@ -226,8 +212,8 @@ fn a_revoked_key_is_refused_and_its_earlier_objects_still_read() {
 fn a_box_route_is_held_to_the_key_that_asked() {
     let phone = phone();
     let live = signing("signatures-requests").start();
-    let accept = "/api/secretary/conversations/nothing/proposals/0/tap";
-    let body = json!({ "value": "not now" });
+    let accept = "/api/secretary/replace/nothing";
+    let body = json!({});
 
     let passed = live.post_as("a trusted phone", accept, &body, &phone);
     assert_ne!(
@@ -299,7 +285,7 @@ fn paired(live: &Live, code: &str) {
 
 /// `key` types `code` as a pairing code.
 fn typed(live: &Live, key: &Secret, code: &str) -> Reply {
-    live.post_as("typed", "/api/act/pair", &json!({ "code": code }), key)
+    live.post_as("typed", "/api/devices/ask", &json!({ "code": code }), key)
 }
 
 /// THE FIRST DEVICE'S CODE: the device whose signed request carries the code the box printed is
@@ -317,7 +303,7 @@ fn a_pairing_code_trusts_the_one_device_that_typed_it() {
     typed(&live, &new, "not a code").expect(400, &[]); // malformed, and not counted
     live.post_unsigned(
         "an unsigned code",
-        "/api/act/pair",
+        "/api/devices/ask",
         &json!({ "code": "BCDF-GHJK" }),
     )
     .expect(403, &[]);
@@ -330,6 +316,9 @@ fn a_pairing_code_trusts_the_one_device_that_typed_it() {
     let waiting: Vec<_> = cards.objects().filter(|o| o.reading.performs()).collect();
     assert!(waiting.is_empty(), "its card left the Inbox: {waiting:?}");
 
+    // A lost answer is asked again by the key the code trusted, and is answered as trusted.
+    // Another print of the code: the same print again is a replay of the first refusal.
+    typed(&live, &new, "BCDFGHJK").expect(200, &[("/trusted", is(new.public().as_str()))]);
     typed(&live, &other, "BCDF-GHJK").expect(403, &[("/error", has("already used"))]);
     // A used code trusts nobody else.
     hand(&live, &act(&live.fakes, &other, "gamma").1).expect(200, &[("/adopted", Len(0))]);
@@ -510,24 +499,8 @@ fn twice(live: &Live, path: &str, body: &Value, ok: u16) -> Value {
 /// effect is not repeated.
 #[test]
 fn a_replayed_request_is_answered_from_its_record_and_performs_nothing() {
-    let (live, secrets) = replaying("signatures-replay");
-    let carded = common::opened(&live.base, "A key");
-    let _ = common::say(&live.base, &carded, "the notifications topic is missing");
-    assert_eq!(
-        common::settled(&live.base, &carded)["proposals"][0]["act"]["kind"],
-        "secret"
-    );
-    twice(
-        &live,
-        &format!("/api/secretary/conversations/{carded}/proposals/0/tap"),
-        &json!({ "value": "sk-tapped-once" }),
-        200,
-    );
-    assert_eq!(
-        secrets.calls(),
-        vec![("NTFY_TOPIC".to_owned(), "sk-tapped-once".to_owned())],
-        "the tapped secret was set exactly once"
-    );
+    let (live, _) = replaying("signatures-replay");
+    twice(&live, "/api/secretary/replace/nothing", &json!({}), 404);
 }
 
 /// The same line handed over many times AT ONCE is taken once: each copy's receipt adopts it or
@@ -557,7 +530,7 @@ fn a_line_handed_over_many_times_at_once_is_taken_once() {
             let has = |list: &str| {
                 receipt[list]
                     .as_array()
-                    .is_some_and(|names| names.iter().any(|n| n == sealed.name.as_str()))
+                    .is_some_and(|names| names.iter().any(|n| *n == sealed.name.to_hex()))
             };
             ["adopted", "already"]
                 .into_iter()
@@ -612,20 +585,33 @@ impl Sent {
         ));
         answer
     }
+
+    /// A put of `bytes`, as the owner's phone signs it.
+    fn put(&mut self, live: &Live, path: &str, bytes: &[u8]) -> Reply {
+        self.digests
+            .push(suzatary_signatures::signatures::body_digest(bytes));
+        let answer = live.put(path, path, bytes);
+        self.requests.push((
+            path.to_owned(),
+            answer.status,
+            common::put_named(
+                &format!("{}{path}", live.base),
+                bytes,
+                common::STAMPED,
+                &common::phone().public(),
+            ),
+        ));
+        answer
+    }
 }
 
 fn performed_body(route: &str) -> (Value, Secret) {
-    use base64::Engine as _;
     let body = match route
         .trim_start_matches("/api/")
         .trim_start_matches("{chain}/")
     {
-        "act/device" => json!({ "platform": "android", "token": SECRET }),
-        "act/key" => {
-            return (json!({ "key": seed('7').public().as_str() }), seed('7'));
-        }
         // A code typed by a device nobody trusts yet; none waits, so the box refuses it.
-        "act/pair" => {
+        "devices/ask" => {
             return (json!({ "code": "BCDF-GHJK" }), seed('7'));
         }
         "held/reveal" => json!({
@@ -635,17 +621,6 @@ fn performed_body(route: &str) -> (Value, Secret) {
             "body": MARKER, "category": "home",
             "priority": { "how": "flat", "percent": 75 }, "rationale": SECRET,
         }}),
-        "secretary/attachments" => {
-            let jpeg = [&[0xFF, 0xD8, 0xFF, 0xE0][..], SECRET.as_bytes()].concat();
-            json!({
-                "file": base64::engine::general_purpose::STANDARD.encode(jpeg),
-                "name": MARKER,
-            })
-        }
-        "secretary/conversations/{conversation}/erase" => json!({ "lines": ["a".repeat(64)] }),
-        "secretary/conversations/{conversation}/proposals/{index}/tap" => {
-            json!({ "value": SECRET })
-        }
         // The rest read no body, and each request still signs the bytes it carries.
         _ => json!({ "said": MARKER }),
     };
@@ -723,45 +698,45 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
     let remembered = common::opened(base, "Remember");
     let _ = common::say(base, &remembered, "remember both");
     common::settled(base, &remembered);
-    let carded = common::opened(base, "A key");
-    let _ = common::say(base, &carded, "the notifications topic is missing");
-    common::settled(base, &carded);
-    sent.send(
-        &live,
-        "/api/secretary/memory/2/forget",
-        &json!({}),
-        &phone(),
-    )
-    .expect(200, &[("", has(KEPT))]); // the answer lists the standing fact
     let mut listed = 0;
     for line in include_str!("../../server/tests/surface.golden").lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
-        if line.starts_with('#') || words.len() != 4 || words[0] != "POST" || words[3] == "-" {
+        if line.starts_with('#')
+            || words.len() != 4
+            || !["POST", "PUT"].contains(&words[0])
+            || words[3] == "-"
+        {
             continue;
         }
         listed += 1;
         let route = words[1];
-        let conversation = if route.ends_with("/tap") {
-            &carded
-        } else {
-            &remembered
-        };
+        let conversation = &remembered;
         let path = route
             .replace("{chain}", "life")
             .replace("{conversation}", conversation)
             .replace("{index}", "0")
-            .replace("{id}", id_in(route))
+            .replace("{id}", "1")
             .replace("{node}", &"0".repeat(64))
             .replace("{store}", "topics")
             .replace("{template}", "google");
-        let (body, key) = performed_body(route);
-        let answer = sent.send(&live, &path, &body, &key);
+        let answer = if words[0] == "PUT" {
+            // A photo whose bytes carry a secret, put under the name they hash to.
+            let file = [&[0xFF, 0xD8, 0xFF, 0xE0][..], SECRET.as_bytes()].concat();
+            let at = route.replace(
+                "{id}",
+                suzatary_held::attachment::AttachmentId::of(&file).as_str(),
+            );
+            sent.put(&live, &at, &file)
+        } else {
+            let (body, key) = performed_body(route);
+            sent.send(&live, &path, &body, &key)
+        };
         // A body the route cannot read is refused before it performs, and leaves no record; every
         // body here is one it reads, so each route performs (its own 404 or 409 included).
         assert_ne!(answer.status, 400, "{path}: {}", answer.text);
     }
 
-    assert!(listed >= 15, "the route list was read: {listed}");
+    assert!(listed >= 6, "the route list was read: {listed}");
     for ((path, status, name), digest) in sent.requests.iter().zip(&sent.digests) {
         let record = live
             .requests
@@ -774,7 +749,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         let named = |nonce: &str| {
             suzatary_signatures::signatures::request_name(
                 &record.method,
-                &record.target,
+                path,
                 &record.at,
                 nonce,
                 digest,
@@ -795,25 +770,15 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
     }
 }
 
-/// The `{id}` in `route`'s path: a watch is named by 16 hex digits, and a path naming none is
-/// refused before the route performs.
-fn id_in(route: &str) -> &'static str {
-    if route.starts_with("/api/mail/watches/") {
-        "0123456789abcdef"
-    } else {
-        "1"
-    }
-}
-
 /// A request is stamped by its device, and one stamped far from the box's clock is refused, so a
 /// capture kept past the window cannot be sent at all; one with no stamp or no nonce is unsigned.
 #[test]
 fn a_request_outside_the_window_or_unstamped_is_refused() {
     let phone = phone();
     let live = signing("signatures-window").start();
-    let path = "/api/act/device";
+    let path = "/api/held/reveal";
     let url = format!("{}{path}", live.base);
-    let body = json!({ "platform": "android", "token": "a-push-token" });
+    let body = json!({ "handle": "held:YQ.0", "conversation": null });
     // Whole seconds: a minute and a half past ten minutes is outside, as is one second past.
     for at in [
         "2026-09-02T12:11:00.000Z",
@@ -881,15 +846,21 @@ fn revoked(live: &Live, key: &Secret, whole_node: bool) -> (usize, NodeFate) {
     .expect("revokes")
 }
 
-/// `key` registers a push token from its node, which a trusted write records.
+/// `key` asks the box to keep a push token from its node, which a trusted write records.
 fn registered(live: &Live, key: &Secret, token: &str) {
+    // Any trusted write records the node its key asks from.
     live.post_as(
         token,
-        "/api/act/device",
-        &json!({ "platform": "android", "token": token }),
+        "/api/held/reveal",
+        &json!({ "handle": "held:YQ.0", "conversation": null }),
         key,
     )
     .expect(200, &[]);
+    let ask = suzatary_stores::asks::Ask::Register {
+        platform: suzatary_signatures::devices::Platform::Android,
+        token: suzatary_signatures::devices::PushToken::new(token).expect("a token"),
+    };
+    assert!(common::box_asked_as(&live.base, ask, key).contains("AnsweredDone"));
 }
 
 const FOLD: &str = "/api/fold?limit=5";

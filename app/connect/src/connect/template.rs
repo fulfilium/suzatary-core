@@ -298,15 +298,16 @@ impl AccountKind {
 /// under the plugin's own name.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fragment {
-    /// The plugin, which is also its credentials' namespace and its release bundle's name.
+    /// The bundle, by the release's name for it: the name of its first table, and the namespace
+    /// its setup spells its grants in.
     pub plugin: PluginName,
     /// The origins it may reach before any grant.
     pub origins: Vec<Origin>,
 }
 
 impl Fragment {
-    /// The `[[plugins]]` table that `account` declares for the option `choice`, pinned to the
-    /// bundle `release` ships.
+    /// The `[[plugins]]` table named `table` that `account` declares for the option `choice`,
+    /// pinned to the bundle `release` ships.
     ///
     /// # Errors
     /// [`Refused::Param`] for a text that is no option of the choice, and [`Refused::NoBundle`]
@@ -315,13 +316,13 @@ impl Fragment {
         &self,
         release: &Release,
         account: &Account,
-        choice: &str,
+        (table, choice): (&PluginName, &str),
     ) -> Result<toml::Table, Refused> {
         let pin = release
             .pin(&self.plugin)
             .ok_or_else(|| Refused::NoBundle(self.plugin.to_string()))?;
         account
-            .table(&self.plugin, (pin, &self.origins), choice)
+            .table(table, (pin, &self.origins), choice)
             .ok_or_else(|| Refused::Param {
                 param: "choice",
                 said: format!(
@@ -339,29 +340,25 @@ impl Fragment {
         &self,
         release: &Release,
         account: &Account,
-        choice: &str,
+        named: (&PluginName, &str),
     ) -> Result<Manifest, Refused> {
         Ok(Manifest::from_table(
-            self.account_table(release, account, choice)?,
+            self.account_table(release, account, named)?,
         )?)
     }
 
-    /// The roster entry of the account `email`, which this plugin's table reads, keeping the
-    /// folders `account` names for the option `choice`.
+    /// The roster entry of the account `email`, which the table `table` reads, keeping the
+    /// `kept` folders.
     #[must_use]
-    pub fn account_entry(
-        &self,
-        email: &EmailAddress,
-        (account, choice): (&Account, &str),
-    ) -> MailAccount {
+    pub fn account_entry(table: &PluginName, email: &EmailAddress, kept: &[String]) -> MailAccount {
         let email = AccountEmail::folded(email);
         MailAccount {
             subdir: slug_of(email.as_str()),
             email,
             sync: Sync::Plugin(ByPlugin {
-                plugin: self.plugin.to_string(),
+                plugin: table.to_string(),
                 inbox_folders: Folders::inbox(),
-                kept_folders: account.kept.get(choice).cloned().unwrap_or_default(),
+                kept_folders: kept.to_vec(),
             }),
         }
     }

@@ -11,11 +11,15 @@ use prodrome_data::event::{Actor, Hash};
 use prodrome_data::literal::Datetime;
 use proptest::prelude::*;
 
+use prodrome_data::sign::Signature;
+use suzatary_base::capability::Secret;
+use suzatary_inbox::secretary::card_key::CardKey;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::responded::{Done, Responded, Tried};
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
 use suzatary_store::store::Prodrome as _;
+use suzatary_testkit::world::Fixed;
 use suzatary_topics::secretary::tap_drawn::{Door, Here, Sealed, drawn};
 use suzatary_topics::wire::topics::TapDrawn;
 
@@ -106,15 +110,7 @@ impl Replica {
                 })
                 .expect("appended")
         };
-        let tap = |n: usize| {
-            append(
-                n,
-                Said::Tapped(TapAnswer::Perform {
-                    note: String::new(),
-                    always: false,
-                }),
-            )
-        };
+        let tap = |n: usize| append(n, Said::Tapped(answer(n, &id)));
         let mut tries = 0;
         for (at, event) in self.taken.iter().enumerate() {
             match event {
@@ -175,6 +171,34 @@ impl Replica {
         held.chain(unsent)
             .max_by_key(|(n, _)| *n)
             .map_or("quiet", |(_, line)| line)
+    }
+}
+
+/// The constructor the `n`th tap is, in turn: what a card says of a tap does not depend on which
+/// of them the owner made.
+fn answer(n: usize, card: &inbox::ProposalId) -> TapAnswer {
+    let note = String::new();
+    match n % 4 {
+        0 => TapAnswer::Perform {
+            note,
+            always: false,
+        },
+        1 => TapAnswer::Value {
+            note,
+            sealed: CardKey::draw(&Fixed(3))
+                .expect("a key")
+                .public()
+                .seal(card, &Secret::new("a value"), &Fixed(5))
+                .expect("sealed"),
+        },
+        2 => TapAnswer::Endorse {
+            note,
+            key: prodrome_dag::sign::Secret::new(&"1".repeat(64))
+                .expect("a seed")
+                .public(),
+            signature: Signature::new("ab".repeat(64)).expect("a signature"),
+        },
+        _ => TapAnswer::Fix,
     }
 }
 

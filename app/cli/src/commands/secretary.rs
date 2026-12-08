@@ -561,7 +561,7 @@ fn microsoft_account(
         .accounts
         .into_iter()
         .filter(|held| held.email.is(address.as_str()))
-        .find_map(|held| Some((microsoft_table(&held)?.clone(), held)))
+        .find_map(|held| Some((microsoft_table(&held, &declared.plugins)?.clone(), held)))
         .map(|(by, held)| (held, by))
         .ok_or_else(|| format!("{address} is no Microsoft account on this box's roster"))
 }
@@ -643,7 +643,12 @@ fn ended(
             ),
         }),
         Inserted::NotSent(reason) => Performed::Tried(Tried::NotSent { reason }),
-        Inserted::Unknown(reason) => Performed::Done(Done::MayHaveGone { reason }),
+        Inserted::Unknown(reason) => Performed::Tried(Tried::NotSent {
+            reason: format!(
+                "the event may have been added: {reason}; a tap again names the same event, so \
+                 the calendar holds it once"
+            ),
+        }),
     }
 }
 
@@ -705,7 +710,7 @@ fn begin_real(
     let Some((named, by)) = accounts
         .names()
         .filter(|(_, held)| held.email.is(account.as_str()))
-        .find_map(|(named, held)| microsoft_table(held).map(|by| (named, by)))
+        .find_map(|(named, held)| microsoft_table(held, tables.manifests()).map(|by| (named, by)))
     else {
         return Performed::Tried(Tried::NotSent {
             reason: format!(
@@ -1229,10 +1234,10 @@ fn record(
     if !first.trim().is_empty() {
         std::fs::write(&cue, rest).map_err(|failed| not_sent(&failed))?;
         return Err(match first.trim() {
-            "unknown" => Performed::Done(Done::MayHaveGone {
+            "unknown" => Performed::Unknown {
                 reason: "the fixture's transport lost the connection after the final dot"
                     .to_owned(),
-            }),
+            },
             "not_sent" => Performed::Tried(Tried::NotSent {
                 reason: "the fixture's transport refused at AUTH".to_owned(),
             }),
@@ -1533,7 +1538,7 @@ fn act(instance: &Instance, action: &Action) -> anyhow::Result<()> {
             let asked = crate::commands::ask::ask(&operator, &id, text)?;
             println!("{}", asked.answer);
             eprintln!("conversation: {}", asked.conversation);
-            eprintln!("line: {}", asked.line.as_str());
+            eprintln!("line: {}", asked.line.to_hex());
             Ok(())
         }
         Action::Brief {

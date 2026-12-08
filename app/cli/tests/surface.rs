@@ -100,16 +100,19 @@ struct Answer {
 }
 
 fn ask(method: &str, url: &str, triple: bool) -> Answer {
-    let mut response = if method == "GET" {
-        common::agent().get(url).call()
-    } else if triple {
+    let mut response = match (method, triple) {
+        ("GET", _) => common::agent().get(url).call(),
         // Not JSON, so a write that passes its guard and the door stops at its body.
-        Ok(common::act_bytes(url, b"not json"))
-    } else {
-        common::agent()
+        ("PUT", true) => Ok(common::put_bytes(url, b"not json", common::NONCE)),
+        ("PUT", false) => common::agent()
+            .put(url)
+            .header("content-type", "application/json")
+            .send("not json"),
+        (_, true) => Ok(common::act_bytes(url, b"not json")),
+        (_, false) => common::agent()
             .post(url)
             .header("content-type", "application/json")
-            .send("not json")
+            .send("not json"),
     }
     .expect("the request completes");
     let status = common::status(&response);
@@ -133,7 +136,7 @@ fn ask(method: &str, url: &str, triple: bool) -> Answer {
     }
 }
 
-/// The file is sorted, parses, every POST carries a write guard, and every write asks for a
+/// The file is sorted, parses, every write carries a write guard, and every write asks for a
 /// trusted device's signature but the three that cannot: a post of objects (each carries its
 /// own), a device asking for its key, and an error report.
 #[test]
@@ -149,7 +152,7 @@ fn the_golden_list_is_sorted_and_every_write_is_guarded() {
     );
     for line in &lines {
         assert!(
-            ["GET", "POST"].contains(&line.method),
+            ["GET", "POST", "PUT"].contains(&line.method),
             "{} {}",
             line.method,
             line.path
@@ -161,8 +164,9 @@ fn the_golden_list_is_sorted_and_every_write_is_guarded() {
             line.path
         );
         assert!(
-            line.method != "POST" || line.guard != "read",
-            "POST {} is a write with no write guard",
+            line.method == "GET" || line.guard != "read",
+            "{} {} is a write with no write guard",
+            line.method,
             line.path
         );
         let asks = match (line.method, line.path) {
@@ -174,7 +178,7 @@ fn the_golden_list_is_sorted_and_every_write_is_guarded() {
                 | "/api/stores/{store}/objects"
                 | "/api/client-errors",
             ) => "-",
-            (_, "/api/act/key" | "/api/act/pair") => "possession",
+            (_, "/api/devices/ask") => "possession",
             _ => "signed",
         };
         assert_eq!(line.asks, asks, "{} {}", line.method, line.path);
@@ -234,7 +238,7 @@ fn no_unlisted_method_answers_on_a_listed_path() {
     let listed: BTreeSet<(&str, &str)> =
         lines.iter().map(|line| (line.method, line.path)).collect();
     for line in &lines {
-        for method in ["GET", "POST"] {
+        for method in ["GET", "POST", "PUT"] {
             if listed.contains(&(method, line.path)) {
                 continue;
             }

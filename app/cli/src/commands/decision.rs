@@ -150,13 +150,13 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         Action::Record(stated) => {
             let at = stated.at.unwrap_or_else(|| SystemClock.now());
             let name = decisions.decide(&draft(stated)?, at, &actor(&stated.actor)?, &typeset)?;
-            println!("decided {} as {}", stated.id, name.as_str());
+            println!("decided {} as {}", stated.id, name.to_hex());
             governed(&decisions, stated, at)?;
         }
         Action::Revise(stated) => {
             let at = stated.at.unwrap_or_else(|| SystemClock.now());
             let name = decisions.revise(&draft(stated)?, at, &actor(&stated.actor)?, &typeset)?;
-            println!("revised {} as {}", stated.id, name.as_str());
+            println!("revised {} as {}", stated.id, name.to_hex());
             governed(&decisions, stated, at)?;
         }
         Action::Withdraw {
@@ -171,7 +171,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
                 at.unwrap_or_else(|| SystemClock.now()),
                 &actor(who)?,
             )?;
-            println!("withdrew {id} as {}", name.as_str());
+            println!("withdrew {id} as {}", name.to_hex());
         }
         Action::List { grep } => {
             let words = grep.as_deref().map_or_else(Vec::new, words);
@@ -207,7 +207,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
                 at.unwrap_or_else(|| SystemClock.now()),
                 &actor(who)?,
             )?;
-            println!("{id} governs {} as {}", area.join(", "), name.as_str());
+            println!("{id} governs {} as {}", area.join(", "), name.to_hex());
         }
         Action::View { html } => {
             let called = suzatary_todo::rendering::DECISIONS
@@ -333,8 +333,8 @@ fn summarized(
         at.unwrap_or_else(|| SystemClock.now()),
         &actor(who)?,
         |step| match step {
-            Step::Wrote { node, words } => println!("summarized {}: {words}", node.as_str()),
-            Step::Unfit { node } => println!("no answer fitted {}", node.as_str()),
+            Step::Wrote { node, words } => println!("summarized {}: {words}", node.to_hex()),
+            Step::Unfit { node } => println!("no answer fitted {}", node.to_hex()),
         },
     )?;
     println!("{wrote} summaries written");
@@ -356,7 +356,7 @@ fn governed(decisions: &Decisions<'_>, stated: &Stated, at: Datetime) -> anyhow:
         "{} governs {} as {}",
         stated.id,
         stated.area.join(", "),
-        name.as_str()
+        name.to_hex()
     );
     Ok(())
 }

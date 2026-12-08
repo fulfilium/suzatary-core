@@ -3,7 +3,7 @@
 # no network.
 #
 #   scripts/build-web.sh          build web/dist/
-#   scripts/build-web.sh --dev    …with __DEV__ true (web/src/app/perf.ts), for `suzatary serve`
+#   scripts/build-web.sh --dev    …with __DEV__ true (web/src/build.d.ts), for `suzatary serve`
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

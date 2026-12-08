@@ -18,7 +18,7 @@ a sentence here.
   into its tiles and each tile's `Route` (`app/pages/src/route.rs`, the one
   grammar); `pages.table` (`web/src/pages/table.ts`) mounts each tile's page.
 - **A page**: a `viewtree::Program` (`app/pages/`), painted by
-  `web/src/painter/painter.ts` and run by `web/src/pages/program.ts`. No page
+  `web/src/prosopon/painter.ts` and run by `web/src/pages/program.ts`. No page
   is drawn in TypeScript.
 - **What the tab holds**: replicas of the box's objects, the chains' and the
   stores' (`app/store/src/replica/`), read and moved by the core in its worker

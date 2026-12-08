@@ -44,7 +44,7 @@ pub fn performed(
 ) -> Performed {
     match decisions.decide(draft, clock.now(), by, render) {
         Ok(name) => Performed::Done(Done::Acted {
-            what: format!("recorded the decision {} as {}", draft.id(), name.as_str()),
+            what: format!("recorded the decision {} as {}", draft.id(), name),
         }),
         Err(refusal) => Performed::Tried(Tried::NotSent {
             reason: refusal.message().to_owned(),

@@ -19,12 +19,6 @@ pub enum Finding {
         /// Shown and not named in `depends`.
         unnamed: BTreeSet<String>,
     },
-    /// A framework unit that depends on a unit of this application.
-    Framework {
-        unit: String,
-        /// The units it names that are not framework.
-        on: BTreeSet<String>,
-    },
     /// A unit not named in `budget.over_use` whose USE is over `budget.use`.
     OverUse {
         unit: String,
@@ -65,11 +59,6 @@ impl fmt::Display for Finding {
                 "{unit}: {FILE} names {unshown:?} that its code does not use, and its code uses \
                  {unnamed:?} that {FILE} does not name"
             ),
-            Self::Framework { unit, on } => write!(
-                f,
-                "{unit}: it is a framework unit in {FILE}, which depends on no unit of this \
-                 application, and it names {on:?}"
-            ),
             Self::OverUse {
                 unit,
                 tokens,
@@ -108,23 +97,6 @@ pub(crate) fn findings(plan: &Plan, tree: &Tree, report: &Report) -> Vec<Finding
                 unshown: unit.depends.difference(&measured.uses).cloned().collect(),
                 unnamed: measured.uses.difference(&unit.depends).cloned().collect(),
             });
-        }
-        if plan.framework.units.contains(&unit.name) {
-            let on: BTreeSet<String> = unit
-                .depends
-                .iter()
-                .filter(|name| {
-                    !plan.framework.units.contains(*name)
-                        && plan.units.iter().any(|other| &other.name == *name)
-                })
-                .cloned()
-                .collect();
-            if !on.is_empty() {
-                found.push(Finding::Framework {
-                    unit: unit.name.clone(),
-                    on,
-                });
-            }
         }
         if measured.figures.use_ > plan.budget.use_ && !plan.budget.over_use.contains(&unit.name) {
             found.push(Finding::OverUse {

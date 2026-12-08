@@ -642,25 +642,6 @@ pub fn dismiss(
     read(conversations, &card.conversation)
 }
 
-/// Record that the owner has checked Sent for proposal `index`; the send is never retried.
-pub fn acknowledge(
-    conversations: Conversations<'_>,
-    inbox: &dyn suzatary_store::store::Prodrome<suzatary_inbox::secretary::inbox_event::InboxEvent>,
-    clock: &dyn Clock,
-    by: &Actor,
-    card: &ProposalRef,
-) -> Result<Stored, Refusal> {
-    let standing =
-        read(conversations, &card.conversation)?.standing(card.index, &inbox::fold(inbox)?)?;
-    let answered = inbox::acknowledge(inbox, &standing.object.id, by, clock.now())?;
-    let said = (
-        "checked Sent for",
-        "it may have gone, and it is never sent again",
-    );
-    heard(conversations, clock, by, card, said, &answered)?;
-    read(conversations, &card.conversation)
-}
-
 /// Say in `card`'s conversation what `by` did to it; answers whether it did.
 fn heard(
     conversations: Conversations<'_>,

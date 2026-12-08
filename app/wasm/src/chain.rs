@@ -81,7 +81,7 @@ impl Chain {
             };
             acts.push(serde_json::json!({
                 "todo": todo,
-                "name": o.name().as_str(),
+                "name": o.name().to_hex(),
                 "at": at.format("%Y-%m-%dT%H:%M:%S%.6f").to_string(),
             }));
             let now = if held_back.contains(o.name()) {
@@ -108,7 +108,7 @@ impl Chain {
             "refused": refusals,
             "blocked": untaken.iter().filter(|o| held_back.contains(o.name())).count(),
             "stranded": replica.stranded().into_iter().filter(|o| !o.is_signature()).count(),
-            "losses": untaken.iter().map(|o| o.name().as_str()).collect::<Vec<_>>(),
+            "losses": untaken.iter().map(|o| o.name().to_hex()).collect::<Vec<_>>(),
             "waiting": untaken.iter().filter(|o| trusting.contains(o.name())).count(),
         }))
     }
@@ -162,7 +162,7 @@ impl EarlierChain {
                 .0
                 .replica()
                 .own()
-                .map(|own| serde_json::json!({ "hash": own.node.name().as_str(), "literal": own.node.literal(), "answer": own.answer }))
+                .map(|own| serde_json::json!({ "hash": own.node.name().to_hex(), "literal": own.node.literal(), "answer": own.answer }))
                 .collect::<Vec<_>>(),
         )
     }
@@ -228,7 +228,11 @@ impl Chain {
             .map(|own| &own.node)
             .filter(|o| o.is_signature() && o.rests_on().iter().any(|n| made.contains(n)))
             .map(suzatary_store::replica::held::Node::name);
-        let through: BTreeSet<&str> = made.iter().chain(signatures).map(Hash::as_str).collect();
+        let through: BTreeSet<String> = made
+            .iter()
+            .chain(signatures)
+            .map(|name| name.to_hex())
+            .collect();
         json(&through)
     }
 
@@ -237,10 +241,10 @@ impl Chain {
     pub fn elsewhere(&self, was: &str, now: &str, made: &str) -> Result<String, JsError> {
         let (was, made) = (hashes(was, "was")?, hashes(made, "made")?);
         let now = hash_list(now, "now")?;
-        let news: Vec<&str> = now
+        let news: Vec<String> = now
             .iter()
             .filter(|h| !was.contains(*h) && !made.contains(*h))
-            .map(Hash::as_str)
+            .map(|name| name.to_hex())
             .collect();
         json(&news)
     }
@@ -283,12 +287,12 @@ impl Chain {
             .collect();
         let under = |names: &BTreeSet<Hash>| -> Option<BTreeSet<Hash>> {
             let mut seen = BTreeSet::new();
-            let mut left: Vec<Hash> = names.iter().cloned().collect();
+            let mut left: Vec<Hash> = names.iter().copied().collect();
             while let Some(name) = left.pop() {
                 if seen.contains(&name) {
                     continue;
                 }
-                left.extend(by.get(&name)?.iter().cloned());
+                left.extend(by.get(&name)?.iter().copied());
                 seen.insert(name);
             }
             Some(seen)
@@ -341,8 +345,8 @@ mod tests {
         let schema = suzatary_record::record::chain_vocabulary();
         let hash = Object::read::<Event>(&schema, genesis.clone())
             .name()
-            .as_str()
-            .to_owned();
+            .to_hex()
+            .clone();
         let answer = serde_json::json!({
             "nodes": [{ "hash": hash, "parents": [], "size": genesis.len(), "header": { "node": "structure", "kind": "Genesis" } }],
             "heads": { "are": "these", "heads": [hash] }, "untrusted": [], "root": null,
@@ -523,8 +527,8 @@ mod tests {
         let schema = suzatary_record::record::chain_vocabulary();
         let hash = Object::read::<Event>(&schema, genesis.clone())
             .name()
-            .as_str()
-            .to_owned();
+            .to_hex()
+            .clone();
         let answer = serde_json::json!({
             "objects": [{ "hash": hash, "literal": genesis }], "heads": [hash], "untrusted": [],
             "root": null, "geneses": [hash], "epoch": 1, "since": "Known",

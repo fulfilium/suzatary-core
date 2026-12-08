@@ -186,6 +186,17 @@ impl Transcript {
         &self.lines
     }
 
+    /// The key of every slot, by the key it was first sealed under: what an erasure names, since
+    /// that erases every seal of the slot.
+    #[must_use]
+    pub fn slots(&self) -> BTreeSet<&KeyName> {
+        self.lines
+            .iter()
+            .filter(|written| !matches!(written.line.shape(), LineShape::Resealed { .. }))
+            .flat_map(|written| written.line.keys())
+            .collect()
+    }
+
     /// The line of turn `turn`, by its position in [`Transcript::lines`].
     #[must_use]
     pub fn line_of(&self, turn: usize) -> Option<usize> {
@@ -584,7 +595,7 @@ impl Transcript {
                 .iter()
                 .filter_map(|&line| {
                     Some(Covered {
-                        line: self.lines[line].name.clone(),
+                        line: self.lines[line].name,
                         taint: judged(line)?,
                     })
                 })
@@ -719,7 +730,7 @@ pub fn folding(writes: &[(Write<'_>, Entry)]) -> Folding {
     let mut lines: Vec<Written> = order
         .into_iter()
         .map(|(at, rests_on)| Written {
-            name: writes[at].0.name.clone(),
+            name: *writes[at].0.name,
             line: writes[at].0.line.clone(),
             entry: writes[at].1.clone(),
             rests_on,
@@ -892,7 +903,7 @@ impl suzatary_triage::rule::Named for Transcript {
                 .iter()
                 .enumerate()
                 .filter(|(at, _)| !rested_on.contains(at))
-                .map(|(_, written)| written.name.as_str()),
+                .map(|(_, written)| written.name.to_hex()),
         )
     }
 }
@@ -1028,7 +1039,7 @@ impl Retired {
                     .map(|(from, reseals)| {
                         (
                             from.clone(),
-                            reseals.into_iter().map(|(name, _)| name.clone()).collect(),
+                            reseals.into_iter().map(|(name, _)| *name).collect(),
                         )
                     })
                     .collect();
@@ -1672,14 +1683,7 @@ pub fn erase(
     {
         let _held = conversations.lines.locked()?;
         let transcript = read(conversations, id)?;
-        // A slot is named by the key it was first sealed under. An erasure of a reseal's own key
-        // alone would leave the slot's first seal open on a device that never held that key.
-        let slots: std::collections::BTreeSet<&KeyName> = transcript
-            .lines()
-            .iter()
-            .filter(|written| !matches!(written.line.shape(), LineShape::Resealed { .. }))
-            .flat_map(|written| written.line.keys())
-            .collect();
+        let slots = transcript.slots();
         if keys.is_empty() || keys.iter().any(|key| !slots.contains(key)) {
             return Err(StoreError::not_appended(
                 "conversation store",
@@ -1941,7 +1945,7 @@ pub fn judgments<'e>(entries: impl IntoIterator<Item = &'e Entry>) -> BTreeMap<H
     for entry in entries {
         if let Entry::Began { covers, .. } = entry {
             for covered in covers {
-                let taint = judgments.entry(covered.line.clone()).or_default();
+                let taint = judgments.entry(covered.line).or_default();
                 *taint = taint.join(covered.taint);
             }
         }

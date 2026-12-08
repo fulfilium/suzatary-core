@@ -31,7 +31,7 @@ use crate::named::Known;
 use crate::part::Who;
 use crate::places::Place;
 use crate::runtime::{
-    self, Act, AppEffect, Context, Listening, Local, Outcome, Reach, Said, Secret, TopicWrite,
+    self, Act, AppEffect, Context, Kept, Listening, Local, Reach, Secret, TopicWrite,
 };
 use crate::slices::Slices;
 use crate::zone::{self, recent};
@@ -54,13 +54,14 @@ pub enum Hold {
     Found,
     Scroll,
     Draft,
+    Uploads,
     /// The newest page of rounds, whatever the filter: where a question sent under topics is found.
     Placed,
     Titles,
     Subject(String),
 }
 
-viewtree::kinded!(Hold: Stream, Found, Scroll, Draft, Placed, Titles, Subject);
+viewtree::kinded!(Hold: Stream, Found, Scroll, Draft, Uploads, Placed, Titles, Subject);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
@@ -286,7 +287,6 @@ fn wrote(write: TopicWrite, follows: Wrote) -> Vec<Effect> {
         ask: Ask::Topic(follows),
         act: Act::Topic { write },
         secret: Secret::None,
-        told: runtime::Told::Held,
     })]
 }
 
@@ -353,6 +353,7 @@ impl Program for Secretary {
             Hold::Titles,
             Hold::Subject,
         ))
+        .chain([watch(Hold::Uploads, Local::Uploads)])
         .collect()
     }
 
@@ -590,6 +591,14 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             Vec::new()
         }
         Input::Held {
+            ask: Hold::Uploads,
+            reading,
+            ..
+        } => {
+            m.composer.on_device(reading);
+            Vec::new()
+        }
+        Input::Held {
             ask: Hold::Placed,
             reading,
             ..
@@ -601,12 +610,7 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             ask: Hold::Scroll,
             reading,
             ..
-        } => {
-            if let Reading::Val { v } = read::<runtime::Scrolled>(reading) {
-                m.at_end = v.at == runtime::Place::Bottom;
-            }
-            Vec::new()
-        }
+        } => scrolled(m, reading),
         Input::Answered {
             ask: Ask::Search(chats::Asking::Rested(n)),
             ..
@@ -623,17 +627,12 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
         Input::Answered {
             ask: Ask::Day,
             answer,
-        } => {
-            if let Ok(now) = answered::<i64>(answer) {
-                m.now = now;
-            }
-            Vec::new()
-        }
+        } => day(m, answer),
         Input::Answered {
             ask: Ask::Composer(c),
             answer,
         } => {
-            let outs = m.composer.answered(c, answer);
+            let outs = m.composer.answered(&c, answer);
             composed(m, outs)
         }
         Input::Answered {
@@ -646,6 +645,22 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
         } => topic_answered(m, &w, answer),
         Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => match ask {},
     }
+}
+
+/// Whether the reader is at the foot of the stream, as the page last read it.
+fn scrolled(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
+    if let Reading::Val { v } = read::<runtime::Scrolled>(reading) {
+        m.at_end = v.at == runtime::Place::Bottom;
+    }
+    Vec::new()
+}
+
+/// The instant the day timer fired.
+fn day(m: &mut Model, answer: Answer) -> Vec<Effect> {
+    if let Ok(now) = answered::<i64>(answer) {
+        m.now = now;
+    }
+    Vec::new()
 }
 
 /// The stream read anew: drawn, and the box placed where the reader is or the filter moved it.
@@ -717,11 +732,8 @@ fn drawn(m: &mut Model) -> Vec<Effect> {
 }
 
 fn topic_answered(m: &mut Model, w: &Wrote, a: Answer) -> Vec<Effect> {
-    match answered::<Outcome>(a) {
-        Ok(Outcome::Answered {
-            answer: Said::Taken,
-            ..
-        }) => match &w.renamed {
+    match answered::<Kept>(a) {
+        Ok(Kept {}) => match &w.renamed {
             Some((from, to)) => {
                 let chosen = filter(
                     m.chosen
@@ -735,11 +747,6 @@ fn topic_answered(m: &mut Model, w: &Wrote, a: Answer) -> Vec<Effect> {
             }
             None => Vec::new(),
         },
-        Ok(Outcome::Answered {
-            answer: Said::Refused { e } | Said::Lost { e },
-            ..
-        }) => vec![Effect::Toast { words: e }],
-        Ok(Outcome::Already) => Vec::new(),
         Err(words) => vec![Effect::Toast { words }],
     }
 }

@@ -129,6 +129,13 @@ impl FreshKey {
         entropy.fill(&mut key)?;
         Ok(Self(key))
     }
+
+    /// The key a sender and a receiver computed from one exchange of public keys. It locks one
+    /// text, and nobody can compute it again once the receiver deletes its half.
+    #[must_use]
+    pub fn agreed(shared: [u8; KEY_BYTES]) -> Self {
+        Self(shared)
+    }
 }
 
 impl Drop for FreshKey {

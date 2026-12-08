@@ -6,7 +6,7 @@
 use crate::server::Server;
 use prodrome_data::event::{Actor, Hash};
 use prodrome_data::sign::{PublicKey, Signed};
-use suzatary_api::wire::{DrawnPayload, Erasing, RecordPayload, Yes};
+use suzatary_api::wire::{DrawnPayload, RecordPayload};
 use suzatary_base::capability::{Clock, Secret};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::conversation_id::ConversationId;
@@ -15,7 +15,6 @@ use suzatary_base::reference::{ProposalRef, Reference, TodoRef};
 use suzatary_base::refusal::{Answered, Refusal};
 use suzatary_base::zone::Moment;
 use suzatary_cards::secretary::done_elsewhere::Seen;
-use suzatary_cards::secretary::noticed::Lock;
 use suzatary_cards::secretary::{connections, google_sign_in};
 use suzatary_connect::connect;
 use suzatary_connect::connect::{Connection, Reach, RoutineId, Table};
@@ -42,7 +41,6 @@ use suzatary_inbox::secretary::proposal::{Draft, Proposal};
 use suzatary_inbox::secretary::proposal::{Reasons, Style};
 use suzatary_inbox::secretary::proposer::Proposer;
 use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
-use suzatary_inbox::secretary::sending::performs;
 use suzatary_inbox::secretary::sign_in::{Sessions, SignInUrl};
 use suzatary_inbox::secretary::stamp::Stamp;
 use suzatary_inbox::secretary::tapped::Tapped;
@@ -70,6 +68,7 @@ use suzatary_topics::secretary::readings::{self, Draw, Dress, Window};
 use suzatary_topics::secretary::tap_drawn::Here;
 use suzatary_topics::secretary::{build, filed};
 use suzatary_topics::wire::topics as wire;
+use suzatary_triage::rule::Rule as _;
 
 /// Sending a proposed message; in no capability bundle, so no verb can send.
 pub trait Post {
@@ -335,55 +334,6 @@ pub fn replace(caps: &Server<'_>, cards: &Cards<'_>, handle: &str) -> Result<(),
         .holding()
         .file(caps.secretary.conversations, caps.secretary.inbox, at)?;
     Ok(())
-}
-
-/// `POST …/<id>/erase`: erase turns, or all of it, behind the same [`Tap`] as a send.
-pub fn erase(
-    caps: &Server<'_>,
-    cards: &Cards<'_>,
-    tap: &Tap,
-    id: &ConversationId,
-    erasing: &Erasing,
-) -> Answered<wire::ConversationPayload> {
-    let read = transcript::read(caps.secretary.conversations, id)?;
-    let lines: Vec<usize> = match erasing {
-        Erasing::Whole(Yes) => (0..read.lines().len()).collect(),
-        Erasing::Lines(names) => names
-            .as_slice()
-            .iter()
-            .map(|name| {
-                read.lines()
-                    .iter()
-                    .position(|written| written.name == name.0)
-                    .ok_or_else(|| Refusal::not_found(format!("{id} has no line {}", name.0)))
-            })
-            .collect::<Result<_, _>>()?,
-    };
-    let erased = suzatary_lines::secretary::transcript::erasures(
-        read.lines()
-            .iter()
-            .map(|written| (&written.name, &written.line)),
-    );
-    let keys: std::collections::BTreeSet<_> = lines
-        .iter()
-        .flat_map(|&line| read.lines()[line].line.keys())
-        .filter(|key| !erased.contains_key(*key))
-        .cloned()
-        .collect();
-    if !keys.is_empty() {
-        transcript::erase(
-            caps.secretary.conversations,
-            id,
-            keys,
-            erasure::Erasure::Asked {
-                by: tap.who().clone(),
-            },
-            caps.secretary.clock.now(),
-        )?;
-    }
-    // The summaries that read them are copies, deleted by the memory's sweep.
-    caps.secretary.memories.sweep_after_write();
-    newest(caps, cards, id)
 }
 
 /// One conversation's newest window, dressed: what a write answers.
@@ -776,8 +726,8 @@ fn minted(settables: &Settables, name: &str) -> Result<Settable, Refusal> {
     })
 }
 
-/// `POST …/proposals/<n>/tap`: submits one proposal, at most once under the inbox's hold; a
-/// failure that may have happened completes the proposal, and one that did not is a note.
+/// Performs one proposal the executor holds a tap of, then records what it came to; a failure
+/// that may have happened is recorded as it is, and one that did not is a note.
 #[allow(clippy::too_many_arguments)]
 pub fn tap(
     caps: &Server<'_>,
@@ -791,7 +741,6 @@ pub fn tap(
     let (id, index) = (&card.conversation, card.index);
     let stored = conversations::read(caps.secretary.conversations, id)?;
     let standing = stored.standing(index, &inbox::fold(caps.secretary.inbox)?)?;
-    performs(tap, &standing.object.asked.proposal)?;
     let hold = || caps.secretary.memories.hold();
     let withdrawn =
         |card: &ProposalRef| suzatary_cards::secretary::undo::withdrawn(caps.secretary.inbox, card);
@@ -806,36 +755,39 @@ pub fn tap(
             withdrawn: &withdrawn,
         },
     )?;
+    let mut then = None;
+    let done = performed(
+        &Performing {
+            caps,
+            effectors,
+            cards,
+            tap,
+        },
+        prepared,
+        (id, index, &standing.object),
+        &mut then,
+    )?;
+    if let Performed::Unknown { reason } = &done {
+        tracing::warn!(card = %standing.object.id, %reason, "tap: the send may have gone");
+    }
+    // What the tap leaves for after it (a card it asks for, a file it writes) is done before the
+    // response is recorded, so whoever reads the response reads what the act made. A source's
+    // check is slow: left for after the response, which nothing reads it by. What a removal
+    // forgets is read by whoever reads its response (its turn says what was kept), so that is done
+    // before it.
     let mut opened = None;
     let mut later = None;
-    let response = Tapped {
-        now: caps.secretary.clock.now(),
+    match then {
+        Some(then @ Then::Check(_)) => later = Some(then),
+        then => opened = afterwards(caps, effectors, then, card)?,
     }
-    // The proposal read under the hold is the one prepared: its id names its content. What the
-    // tap leaves for after it (a card it asks for, a file it writes) is done under the same hold,
-    // before the response is recorded, so whoever reads the response reads what the act made.
-    .fire(caps.secretary.inbox, &standing.object.id, tap, |_| {
-        let mut then = None;
-        let done = performed(
-            &Performing {
-                caps,
-                effectors,
-                cards,
-                tap,
-            },
-            prepared,
-            (id, index, &standing.object),
-            &mut then,
-        )?;
-        match then {
-            // A source's check is slow: left for after the response, which nothing reads it by. What a
-            // removal forgets is read by whoever reads its response (its turn says what was kept), so
-            // that is done before it.
-            Some(then @ Then::Check(_)) => later = Some(then),
-            then => opened = afterwards(caps, effectors, then, card)?,
-        }
-        Ok(done)
-    })?;
+    let response = inbox::submit(
+        caps.secretary.inbox,
+        &standing.object.id,
+        tap.who(),
+        caps.secretary.clock.now(),
+        done,
+    )?;
     afterwards(caps, effectors, later, card)?;
     summaries_after(caps, &standing.object.asked.proposal);
     if matches!(response, Response::Ran(_)) {
@@ -1013,7 +965,6 @@ pub fn fix(
     let lacked = stored
         .standing(index, &inbox::fold(caps.secretary.inbox)?)?
         .object;
-    performs(tap, &lacked.asked.proposal)?;
     let lacking = lacked
         .reading
         .shown()
@@ -1050,24 +1001,22 @@ pub fn fix(
         Fix::GoogleSignIn { account, scopes } if at.reading.running() => {
             match begin(account, scopes) {
                 Performed::Tried(tried) => tried.said(),
-                Performed::Done(_) => None,
+                Performed::Done(_) | Performed::Unknown { .. } => None,
             }
         }
         Fix::GoogleSignIn { .. } | Fix::Consent { .. } => {
-            let answered = Tapped { now }.fire(caps.secretary.inbox, fixing, tap, |_| {
-                Ok(match &fix {
-                    Fix::GoogleSignIn { account, scopes } => begin(account, scopes),
-                    Fix::Consent { .. } | Fix::GoogleClient { .. } => effectors.performer.begin(
-                        &at.asked.asked.conversation,
-                        at.asked.asked.index,
-                        fixing,
-                        &at.asked.proposer,
-                        &fix.act(),
-                        Consent::given_by_tap(tap),
-                    ),
-                })
-            })?;
-            match answered {
+            let performed = match &fix {
+                Fix::GoogleSignIn { account, scopes } => begin(account, scopes),
+                Fix::Consent { .. } | Fix::GoogleClient { .. } => effectors.performer.begin(
+                    &at.asked.asked.conversation,
+                    at.asked.asked.index,
+                    fixing,
+                    &at.asked.proposer,
+                    &fix.act(),
+                    Consent::given_by_tap(tap),
+                ),
+            };
+            match inbox::submit(caps.secretary.inbox, fixing, tap.who(), now, performed)? {
                 Response::Ran(responded::Responded::Tried { tried, .. }) => tried.said(),
                 Response::Ran(_) | Response::Recorded(_) => None,
             }
@@ -1109,31 +1058,28 @@ pub fn retry(
     signed: &Performed,
 ) -> Result<Option<ConversationId>, Refusal> {
     let fold = inbox::fold(caps.inbox)?;
-    let Some(asked) = fold
-        .objects()
-        .find(|object| object.id == *card)
-        .map(|object| object.asked.clone())
-    else {
+    let Some(object) = fold.objects().find(|object| object.id == *card) else {
         return Ok(None);
     };
+    let asked = &object.asked;
     let now = caps.clock.now();
     let at = &asked.asked;
     match signed {
+        Performed::Unknown { .. } => {}
+        Performed::Done(_) if !(Tapped { now }).holds(object) => {}
         Performed::Done(_) => {
-            inbox::submit(caps.inbox, card, by, now, |asked| {
-                let Proposal::Act(act @ Act::CalendarEvent { account, .. }) = &asked.proposal
-                else {
-                    return Err(Refusal::conflict(
-                        "only a calendar event is performed again",
-                    ));
-                };
-                Ok(calendar_event(
-                    (edits, (caps.secrets, settables), performer),
-                    (&at.conversation, at.index, card, &asked.proposer),
-                    (act, account),
-                    consent,
-                ))
-            })?;
+            let Proposal::Act(act @ Act::CalendarEvent { account, .. }) = &asked.proposal else {
+                return Err(Refusal::conflict(
+                    "only a calendar event is performed again",
+                ));
+            };
+            let again = calendar_event(
+                (edits, (caps.secrets, settables), performer),
+                (&at.conversation, at.index, card, &asked.proposer),
+                (act, account),
+                consent,
+            );
+            inbox::submit(caps.inbox, card, by, now, again)?;
         }
         Performed::Tried(tried) => {
             let Some(why) = tried.said() else {
@@ -1182,7 +1128,7 @@ fn afterwards(
     let done = match then {
         None => Ok(()),
         Some(Then::Opened(opened)) => return Ok(Some(opened)),
-        Some(Then::End(began, ended)) => inbox::end_held(
+        Some(Then::End(began, ended)) => inbox::end(
             caps.secretary.inbox,
             &began,
             &transcript::writer(),
@@ -1192,17 +1138,14 @@ fn afterwards(
         .map(|_| ()),
         Some(Then::Grant(plugin, origin)) => connections::grant(
             caps.secretary.files_into(),
-            Lock::Held,
             &plugin,
             &origin,
             &caps.secretary.configuration.release(),
         ),
         Some(Then::Connect(connection)) => {
-            connections::connect(caps.secretary.files_into(), Lock::Held, connection, card)
+            connections::connect(caps.secretary.files_into(), connection, card)
         }
-        Some(Then::Retire(link)) => {
-            connections::retire(caps.secretary.files_into(), Lock::Held, link, card)
-        }
+        Some(Then::Retire(link)) => connections::retire(caps.secretary.files_into(), link, card),
         Some(Then::Check(plugin)) => {
             effectors
                 .checks
@@ -1509,7 +1452,7 @@ fn allowed(edits: &dyn Edits, allowing: Allowing<'_>) -> Result<(), Refusal> {
 /// How many device cards may wait at once.
 pub const WAITING_DEVICES: usize = 3;
 
-/// `POST /api/act/key`: a device asks to be trusted as the gate's `actor`; files one card.
+/// `POST /api/devices/ask` with a key: a device asks to be trusted as the gate's `actor`; files one card.
 pub fn ask_trust(caps: &Server<'_>, actor: &Actor, key: &PublicKey) -> Answered<usize> {
     let secretary = caps.secretary;
     let stored = conversations::read_or_open_default(
@@ -1789,9 +1732,11 @@ fn calendar_account(
         });
     };
     match (provider, &declared.sync) {
-        (Provider::Microsoft, sync) if !Provider::is_microsoft(sync) => Err(Tried::Refused {
-            reason: format!("nothing was written: {account} is no Microsoft account"),
-        }),
+        (Provider::Microsoft, sync) if !Provider::is_microsoft(sync, &tables.plugins) => {
+            Err(Tried::Refused {
+                reason: format!("nothing was written: {account} is no Microsoft account"),
+            })
+        }
         (Provider::Microsoft, Sync::Plugin(by))
             if !tables.plugins.iter().any(|table| {
                 table.name().as_str() == by.plugin
@@ -2093,14 +2038,14 @@ fn apply(cards: &Cards<'_>, changeset: &Changeset) -> Performed {
         secretary::WRITES_AS,
     ) {
         Ok(names) => Performed::Done(Done::Applied {
-            objects: names.iter().map(|name| name.as_str().to_owned()).collect(),
+            objects: names.iter().map(|name| name.to_hex()).collect(),
             chain: changeset.chain().to_owned(),
         }),
         Err(changes::Unapplied::Refused(refusal)) => Performed::Tried(Tried::NotSent {
             reason: refusal.message().to_owned(),
         }),
-        Err(changes::Unapplied::Appending(refusal)) => Performed::Done(Done::MayHaveGone {
-            reason: refusal.message().to_owned(),
+        Err(changes::Unapplied::Appending(refusal)) => Performed::Tried(Tried::Refused {
+            reason: format!("the chain may hold part of it: {}", refusal.message()),
         }),
     }
 }
@@ -2124,32 +2069,16 @@ pub fn dismiss(
     payload(&after.id, caps, cards)
 }
 
-/// The owner's check of a send that may have gone, which the executor records.
-pub fn acknowledge(
-    caps: &Server<'_>,
-    by: &Tap,
-    cards: &Cards<'_>,
-    card: &ProposalRef,
-) -> Answered<wire::ConversationPayload> {
-    let after = secretary::acknowledge(
-        caps.secretary.conversations,
-        caps.secretary.inbox,
-        caps.secretary.clock,
-        by.who(),
-        card,
-    )?;
-    payload(&after.id, caps, cards)
-}
-
-/// `POST …/todo/<id>/build`: file the card whose tap fires a coding session for `todo`, a todo of
-/// the plan store `plan_store`.
+/// Build `todo`, a todo of the plan store `plan_store`, as the ask `ask` of `by` asks: file the
+/// card whose tap fires a coding session for it, named by the ask so that the ask files it once.
 pub fn build(
     caps: &Server<'_>,
-    by: &Tap,
+    by: &Actor,
     cards: &Cards<'_>,
     todo: &TodoRef,
     plan_store: Option<&suzatary_base::chains::ChainName>,
-) -> Answered<wire::ConversationPayload> {
+    ask: &Hash,
+) -> Result<(), Refusal> {
     cards.deployment.builder(&todo.chain, plan_store)?;
     let bound = secretary::bound_of(cards.chains, Some(todo.chain.as_str()))?;
     let at = caps.secretary.clock.now();
@@ -2161,13 +2090,11 @@ pub fn build(
     .map_err(|failed| Refusal::internal(failed.to_string()))?;
     let record = build::record(&believed, todo)?;
     let (conversations, inbox) = (caps.secretary.conversations, caps.secretary.inbox);
-    // One hold, so two builds asked at once are not the same attempt.
-    let _held = inbox.locked()?;
-    let task = build::task(todo, record, build::attempt(&inbox::fold(inbox)?, todo))?;
+    let task = build::task(todo, record, ask)?;
     let conversation = &*build::CONVERSATION;
     let proposer = Proposer::Box;
     filed::opened(conversations, conversation, "Builds", &proposer, at)?;
-    filed::file_held(
+    filed::file(
         conversations,
         inbox,
         &cards
@@ -2181,7 +2108,7 @@ pub fn build(
             proposer,
             proposal: Proposal::Act(Act::CodingSession { task }),
             reasons: Reasons::new(
-                format!("{} asked for {todo} to be built.", by.who().as_str()),
+                format!("{} asked for {todo} to be built.", by.as_str()),
                 vec![Reference::Todo(todo.clone())],
             )
             .map_err(|failed| Refusal::internal(failed.to_string()))?,
@@ -2189,7 +2116,7 @@ pub fn build(
             revises: None,
         },
     )?;
-    payload(conversation, caps, cards)
+    Ok(())
 }
 
 /// `POST …/proposals/<n>/drop`: let a session go, with a reason.
@@ -2266,17 +2193,6 @@ fn card_words(memories: Memories<'_>) -> Result<Vec<wire::CardWords>, Refusal> {
     Ok(words)
 }
 
-/// `POST /api/secretary/memory/<id>/forget`: the fact forgotten and its words deleted.
-pub fn forget(
-    memories: Memories<'_>,
-    clock: &dyn Clock,
-    by: &Actor,
-    id: memory::FactId,
-) -> Answered<wire::MemoryPayload> {
-    memories.forget(id, clock.now(), by)?;
-    memory(memories)
-}
-
 /// `GET /api/secretary/record`: the summaries a call is told.
 pub fn record(
     digests: &suzatary_digest::secretary::digests::Digests<'_>,
@@ -2289,24 +2205,13 @@ pub fn record(
             .summaries(suzatary_digest::secretary::digest_view::VIEW_BYTES)
             .into_iter()
             .map(|(part, line)| suzatary_api::wire::RecordSummary {
-                node: part.node.as_str().to_owned(),
+                node: part.node.to_hex(),
                 handle: part.handle(),
                 lines: u32::try_from(part.span.len()).unwrap_or(u32::MAX),
                 text: line.as_str().to_owned(),
             })
             .collect(),
     })
-}
-
-/// `POST /api/secretary/record/<node>/retract`: the summary and every one above it are asked again.
-pub fn retract(
-    memories: Memories<'_>,
-    clock: &dyn Clock,
-    tap: &signatures::Tap,
-    node: &Hash,
-) -> Answered<RecordPayload> {
-    memories.hold()?.retract(node, clock.now(), tap)?;
-    record(&memories.digests)
 }
 
 fn memory_payload(memory: &memory::Memory) -> wire::MemoryPayload {

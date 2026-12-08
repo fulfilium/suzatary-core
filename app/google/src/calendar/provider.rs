@@ -1,6 +1,7 @@
 //! Which service keeps an account's calendars.
 
-use suzatary_mail::mail::account::{ByPlugin, Sync};
+use suzatary_mail::mail::account::Sync;
+use suzatary_services::plugin::Manifest;
 
 use crate::google::Held;
 
@@ -60,19 +61,34 @@ impl Provider {
             .find(|provider| provider.word() == word)
     }
 
-    /// The provider whose calendars a plugin table keeps: the one its name spells, since the
-    /// table's name is also the actor of its occurrences.
+    /// The directory names of the plugin bundles that serve this provider.
     #[must_use]
-    pub fn of_table(table: &ByPlugin) -> Option<Self> {
-        Self::of_word(&table.plugin)
+    pub const fn bundles(self) -> &'static [&'static str] {
+        match self {
+            Provider::Google => &["google-calendar", "gmail"],
+            Provider::Microsoft => &["graph-calendar", "microsoftmail"],
+        }
     }
 
-    /// Whether the account's calendars are Microsoft's: a plugin table named for Microsoft reads
-    /// it.
+    /// The provider whose calendars a plugin table keeps: the one whose `bundles` list the table's
+    /// bundle directory name, whatever the table is named. A bundle in no list has no provider.
     #[must_use]
-    pub fn is_microsoft(sync: &Sync) -> bool {
+    pub fn of_table(table: &Manifest) -> Option<Self> {
+        let bundle = table.pin().from.bundle().as_str();
+        [Provider::Google, Provider::Microsoft]
+            .into_iter()
+            .find(|provider| provider.bundles().contains(&bundle))
+    }
+
+    /// Whether the account's calendars are Microsoft's: it signs in to Microsoft over IMAP, or the
+    /// table of `tables` that reads it runs a bundle that `Provider::bundles` lists for Microsoft.
+    #[must_use]
+    pub fn is_microsoft(sync: &Sync, tables: &[Manifest]) -> bool {
         match sync {
-            Sync::Plugin(table) => Self::of_table(table) == Some(Provider::Microsoft),
+            Sync::Plugin(by) => (tables.iter())
+                .find(|table| table.name().as_str() == by.plugin)
+                .and_then(Self::of_table)
+                .is_some_and(|provider| provider == Provider::Microsoft),
             Sync::Google | Sync::Gmail | Sync::Proton(_) => false,
         }
     }
@@ -80,8 +96,8 @@ impl Provider {
     /// The provider an event for an account goes to when its proposal names none: where the
     /// account's mail is. A plugin table that names no provider is Google, as a Gmail account is.
     #[must_use]
-    pub fn home(sync: &Sync) -> Self {
-        if Self::is_microsoft(sync) {
+    pub fn home(sync: &Sync, tables: &[Manifest]) -> Self {
+        if Self::is_microsoft(sync, tables) {
             Provider::Microsoft
         } else {
             Provider::Google
@@ -101,14 +117,15 @@ impl Provider {
     }
 
     /// Every provider whose calendar grant the box holds for an account, each written under its own
-    /// names and none replacing another: a Microsoft account's calendar consent counts when held.
+    /// names and none replacing another: `microsoft_calendar` says a Microsoft account's calendar
+    /// consent is held.
     #[must_use]
     pub fn held(sync: &Sync, google: &Held, microsoft_calendar: bool) -> Vec<Self> {
         let mut held = Vec::new();
         if Self::reads_google(sync, google) {
             held.push(Provider::Google);
         }
-        if microsoft_calendar && Self::is_microsoft(sync) {
+        if microsoft_calendar {
             held.push(Provider::Microsoft);
         }
         held

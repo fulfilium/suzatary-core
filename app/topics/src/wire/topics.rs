@@ -433,7 +433,7 @@ impl Ruling {
                         references,
                         attachments,
                     } => Given::Edit {
-                        question: question.as_str().to_owned(),
+                        question: question.to_hex(),
                         text,
                         references: references.iter().map(ToString::to_string).collect(),
                         files: attachments.iter().map(AttachmentRow::from).collect(),

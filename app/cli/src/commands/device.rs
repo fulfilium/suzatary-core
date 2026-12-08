@@ -311,7 +311,7 @@ fn sign_unsigned(instance: &Instance, yes: bool) -> anyhow::Result<()> {
         for write in &writes {
             println!(
                 "{}\t{}\t{}\t{}",
-                write.name.as_str(),
+                write.name.to_hex(),
                 chain.policy.name,
                 write.actor,
                 iso(instant_of(write.at))

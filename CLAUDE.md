@@ -91,8 +91,9 @@ confirm. Everything below derives from this.
   `Change` rests on its todo's HEADS (→ `changeheads`).
 - **The inbox is a schema of its own, a machine that only climbs**: one
   inflationary state register, a `Phase` ordered by "further along"; a
-  proposal in conflict performs nothing, and `submit.lock` guards the one
-  non-monotone question (→ `inboxschema`). A proposal is priced by the todo
+  proposal in conflict performs nothing, and `submit.lock` covers only the
+  append of an outcome to a card that still takes it, never an effect (→
+  `inboxschema`). A proposal is priced by the todo
   it serves, through `chain_set::ChainSet` (→ `proposalpriced`). A remember
   card names its words and never holds them (→ `remembercard`).
 - **A register holds its frontier** (`prodrome_core::fold`): the writes to one
@@ -231,11 +232,12 @@ confirm. Everything below derives from this.
   SMTP grant is a separate consent from the IMAP one, in a separate slot, so a
   leaked IMAP token cannot send; Gmail's one grant reads and sends, so its
   sign-in card sends (`Sending::granting`). Do not "helpfully" add a send MCP tool.
-- **The secretary proposes and the owner taps**: only `POST
-  …/proposals/<n>/tap` turns a proposal into mail, through a `Tap` minted by
-  `Tap::of` from the door's proof and the CSRF triple; loopback mints none, and
-  the tap carries an index, never a body. Exactly ONE file names the
-  transport, `commands::mail::deliver` (→ `secretaryproposes`).
+- **The secretary proposes and the owner taps**: only a signed `Tapped` object
+  that the inbox's door took turns a proposal into mail, and the executor
+  performs it through a `Tap` that `Tap::of_stored` mints at the device seat;
+  the door refuses a card that sends to the root key, and the tap names a card,
+  never a body. Exactly ONE file names the transport,
+  `commands::mail::deliver` (→ `secretaryproposes`).
 - **A proposal carries its reasons and can be answered no**: `why` and
   `sources` are required, and dismissing sits behind the same `Tap`. There is
   NO CLI twin of the tap (→ `proposalreasons`).
@@ -430,7 +432,7 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   127.0.0.1:8787; the unit binds the tailnet via `scripts/serve-web.sh`).
   - Reads are GETs. The ONE chain write is `POST /api/objects`, a replica
     handing over its objects. `POST /api/author` builds an
-    event and appends nothing; `POST /api/act/device` writes a push token;
+    event and appends nothing;
     `app/cli/tests/writes.rs` pins that nothing else answers a POST.
   - A tab is a trusted actor exactly when the local Tailscale daemon names its
     peer as a login in `web.act_as` (the actor is that mapping's value, never a

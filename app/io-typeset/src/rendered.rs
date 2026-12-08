@@ -36,7 +36,7 @@ impl Rendered {
     pub fn on_disk(disk: impl Into<PathBuf>, capacity: usize, current: &[&Hash]) -> Rendered {
         let disk = Disk {
             dir: disk.into(),
-            current: current.iter().map(|f| (*f).clone()).collect(),
+            current: current.iter().map(|f| *(*f)).collect(),
         };
         // A failed sweep is retried, and reported, by the next forget.
         let _ = sweep(&disk);
@@ -135,8 +135,8 @@ impl Rendered {
 impl Disk {
     fn file(&self, key: &Key) -> PathBuf {
         self.dir
-            .join(key.function.as_str())
-            .join(format!("{}.html", key.argument.as_str()))
+            .join(key.function.to_hex())
+            .join(format!("{}.html", key.argument.to_hex()))
     }
 }
 
@@ -152,7 +152,7 @@ fn sweep(disk: &Disk) -> std::io::Result<()> {
         } else if path.is_dir()
             && let Some(name) = path.file_name().and_then(|n| n.to_str())
             && Hash::new(name).is_ok()
-            && !disk.current.iter().any(|f| f.as_str() == name)
+            && !disk.current.iter().any(|f| f.to_hex() == name)
         {
             std::fs::remove_dir_all(path).present()?;
         }
@@ -194,7 +194,7 @@ mod tests {
 
     fn key(function: &Hash, source: &str) -> Key {
         Key {
-            function: function.clone(),
+            function: *function,
             argument: suzatary_todo::template::named(source),
         }
     }
@@ -286,7 +286,7 @@ mod tests {
                 .remember(key(&function(), &n.to_string()), "<p>x</p>")
                 .expect("kept");
         }
-        let sub = dir.join(function().as_str());
+        let sub = dir.join(function().to_hex());
         trim(&sub, 3);
         assert_eq!(std::fs::read_dir(&sub).expect("dir").count(), 3);
     }
@@ -301,7 +301,7 @@ mod tests {
         std::fs::create_dir_all(dir.join("not-a-function")).expect("dir");
         let _ = Rendered::on_disk(&dir, 8, &[&function()]);
         assert!(
-            !dir.join(old.as_str()).exists(),
+            !dir.join(old.to_hex()).exists(),
             "the old function's folder went"
         );
         assert!(
@@ -323,7 +323,7 @@ mod tests {
         here.forget(&key(&function(), "erased words"))
             .expect("forgot");
         assert!(
-            !dir.join(old.as_str()).exists(),
+            !dir.join(old.to_hex()).exists(),
             "the older build's folder went"
         );
         assert_eq!(

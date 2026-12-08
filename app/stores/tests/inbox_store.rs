@@ -185,22 +185,14 @@ fn two_answers_apart_are_a_conflict_of_two() {
         .objects()
         .expect("reads")
         .iter()
-        .map(|(name, object)| {
-            (
-                name.clone(),
-                prodrome_data::event::canonical_envelope(object),
-            )
-        })
+        .map(|(name, object)| (*name, prodrome_data::event::canonical_envelope(object)))
         .collect();
     two.accept(&asking).expect("takes the asking");
-    submit(&one, &id, &ada, at(1), |_| {
-        Ok(Done::Sent {
-            recipients: vec!["mira@example.com".to_owned()],
-            message_id: "<1@box>".to_owned(),
-        }
-        .into())
-    })
-    .expect("sent here");
+    let sent = Done::Sent {
+        recipients: vec!["mira@example.com".to_owned()],
+        message_id: "<1@box>".to_owned(),
+    };
+    submit(&one, &id, &ada, at(1), sent.into()).expect("sent here");
     dismiss(&two, &id, &ada, at(1), "not this one").expect("dismissed there");
     let union: Vec<_> = one
         .objects()
@@ -249,12 +241,7 @@ fn a_withdrawal_and_a_no_apart_settle_as_the_no() {
         .objects()
         .expect("reads")
         .iter()
-        .map(|(name, object)| {
-            (
-                name.clone(),
-                prodrome_data::event::canonical_envelope(object),
-            )
-        })
+        .map(|(name, object)| (*name, prodrome_data::event::canonical_envelope(object)))
         .collect();
     two.accept(&asking).expect("takes the asking");
     withdraw(&one, &id, &assistant, at(1), Withdrawal::Superseded).expect("withdrawn here");

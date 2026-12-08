@@ -3,13 +3,11 @@
 use axum::routing::get;
 
 use super::route::{Route, Scope};
-use super::{chain, google, held, mail, proposals, secretary, settings, stores, stream, the_box};
+use super::{
+    card_keys, chain, devices, google, held, mail, secretary, settings, stores, stream, the_box,
+};
 
 #[must_use]
-#[expect(
-    clippy::too_many_lines,
-    reason = "one entry per route, so the table reads against the path strings"
-)]
 pub fn table() -> Vec<Route> {
     vec![
         Route::get("/chain", Scope::Chain, chain::chain),
@@ -17,7 +15,6 @@ pub fn table() -> Vec<Route> {
         Route::get("/fold", Scope::Chain, chain::fold),
         Route::get("/todo/{id}", Scope::Chain, chain::todo),
         // Files a card and fires nothing: the owner's tap on that card starts the session.
-        Route::post("/todo/{id}/build", Scope::Chain, chain::build),
         Route::get("/tree", Scope::Chain, chain::tree),
         Route::get("/me", Scope::Chain, chain::me),
         // Replica sync: the skeleton is what the caller lacks, the POST its objects, rehashed.
@@ -37,10 +34,8 @@ pub fn table() -> Vec<Route> {
         Route::get("/api/portal", Scope::Box, the_box::portal),
         // A per-login budget, one log line, nothing stored.
         Route::post("/api/client-errors", Scope::Box, the_box::client_errors),
-        Route::post("/api/act/device", Scope::Box, the_box::device),
         // Only the tap on its card, from a trusted device, trusts the asking device.
-        Route::post("/api/act/key", Scope::Box, the_box::key),
-        Route::post("/api/act/pair", Scope::Box, the_box::pair),
+        Route::post("/api/devices/ask", Scope::Box, devices::ask),
         Route::post("/api/held/reveal", Scope::Box, held::reveal),
         // A GET under /api/act/ is 405 here, or the catch-all would answer the index.
         Route::special("/api/act/{*verb}", Scope::Box, get(the_box::act_read)),
@@ -61,11 +56,6 @@ pub fn table() -> Vec<Route> {
         Route::get("/api/mail/message/{id}", Scope::Box, mail::message),
         Route::get("/api/mail/thread/{id}", Scope::Box, mail::thread),
         Route::get("/api/mail/watches", Scope::Box, mail::watches),
-        Route::post(
-            "/api/mail/watches/{id}/cancel",
-            Scope::Box,
-            mail::cancel_watch,
-        ),
         // A tab posts only to the topic stores.
         Route::get("/api/stores/{store}/objects", Scope::Box, stores::objects),
         Route::post("/api/stores/{store}/objects", Scope::Box, stores::take),
@@ -78,26 +68,20 @@ pub fn table() -> Vec<Route> {
         ),
         Route::special("/api/stores/events", Scope::Box, get(stream::store_events)),
         Route::get("/api/waiting", Scope::Box, stores::waiting),
-        Route::post(
-            "/api/secretary/conversations/{conversation}/proposals/{index}/tap",
+        Route::get(
+            "/api/secretary/conversations/{conversation}/proposals/{index}/key",
             Scope::Box,
-            proposals::tap,
+            card_keys::key,
         ),
         Route::get(
             "/api/secretary/conversations/{conversation}/drawn",
             Scope::Box,
-            proposals::drawn,
+            secretary::drawn,
         ),
         Route::post(
             "/api/secretary/replace/{handle}",
             Scope::Box,
             secretary::replace,
-        ),
-        // An erasure takes the same `Tap` witness as a send.
-        Route::post(
-            "/api/secretary/conversations/{conversation}/erase",
-            Scope::Box,
-            secretary::erase,
         ),
         Route::special(
             "/api/secretary/conversations/{conversation}/stream",
@@ -110,24 +94,14 @@ pub fn table() -> Vec<Route> {
             Scope::Box,
             secretary::block,
         ),
-        Route::post("/api/secretary/attachments", Scope::Box, secretary::upload),
+        Route::put("/api/uploads/{id}", Scope::Box, secretary::put),
         Route::get(
             "/api/secretary/attachments/{id}",
             Scope::Box,
             secretary::photo,
         ),
         Route::get("/api/secretary/memory", Scope::Box, secretary::memory),
-        Route::post(
-            "/api/secretary/memory/{id}/forget",
-            Scope::Box,
-            secretary::forget,
-        ),
         Route::get("/api/secretary/record", Scope::Box, secretary::record),
-        Route::post(
-            "/api/secretary/record/{node}/retract",
-            Scope::Box,
-            secretary::retract,
-        ),
     ]
 }
 

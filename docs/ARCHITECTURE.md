@@ -102,13 +102,9 @@ with the evaluator, so the tab and the box give the same answers. It depends on 
 crates. Start at
 its `README.md`.
 
-**viewtree** (`app/viewtree`). A page's view as data, the keyed diff and the patches a painter
-applies. It knows nothing of Suzatary. Start at `program.rs` and `patch.rs`.
-
-**tiles** (`app/tiles`). One tree of pages, changed by acts and arranged for a viewport: the
-layout every page stands in. It depends on nothing. Start at its `README.md`.
-
 **pages** (`app/pages`). The app's pages as `viewtree` programs, compiled to wasm for the tab.
+`viewtree`, `tiles` and `prosopon` are the page framework, github.com/fulfilium/prosopon, taken by revision
+(`app/Cargo.toml`, `flake.nix`); its TypeScript is put in `web/src/prosopon` by `scripts/web-inputs.sh`.
 It depends on the model crates, viewtree and tiles; `desk.rs` holds the app's tiles. Start at `lib.rs` and `runtime.rs`.
 
 **web** (`web/`). The frontend: TypeScript, one esbuild bundle, no framework, no npm. It owns
@@ -179,8 +175,9 @@ change is wrong, not the mechanism.
   (`app/wasm`). The browser computes no fulfillment of its own. The conformance vectors are
   frozen. Held by `web/test/wasm.test.ts` and the Prodrome's conformance tests.
 - Low fulfillment is urgent. Never flip the renderer.
-- The inbox's phase only climbs, and `inbox::submit` under `submit.lock` is the only door that
-  performs a proposal. Held by `app/stores/tests/inbox.rs` and `inbox_schema.rs`.
+- The inbox's phase only climbs. The executor is the one performer of a tap, and `inbox::submit`
+  records an outcome under `submit.lock` and runs no effect. Held by
+  `app/stores/tests/executor.rs` and `inbox_schema.rs`.
 - Every stored format is frozen once shipped; evolution adds kinds. Held by the stored
   vocabulary snapshots under `app/secretary/tests/` and `suzatary verify --pins`.
 

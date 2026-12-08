@@ -6,7 +6,7 @@ import d from "../wire/decoder"
 import idb from "../app/idb"
 import lo from "../algebra/lo"
 import phases from "./phases"
-import { measure } from "../app/perf"
+import { measure } from "../prosopon/measure"
 import { sha256Hex } from "./hash"
 
 // A store's content fetch, decided by the core's machine (`replica::fetch`, `app/wasm/src/fetches.rs`): each event a

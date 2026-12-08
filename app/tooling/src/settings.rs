@@ -1,4 +1,4 @@
-//! Core's merge queue as `scripts/core-settings.sh` sets it, in shadow: on, with `live` posted by
+//! Core's merge queue as `train core-settings` sets it, in shadow: on, with `live` posted by
 //! the box and not required.
 
 use crate::Error;

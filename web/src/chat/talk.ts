@@ -3,7 +3,7 @@
 // moves, and never a value asked before it began, so a page arrived at is never shown by an older talk. The secretary
 // beside a page reads the same window (`At::Panel` in `app/pages/src/conversation.rs`).
 
-import { measure } from "../app/perf"
+import { measure } from "../prosopon/measure"
 import storesync from "../stores/storesync"
 import type { Talk } from "../wire/generated/pages"
 

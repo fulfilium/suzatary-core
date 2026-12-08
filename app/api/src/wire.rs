@@ -22,7 +22,7 @@ use suzatary_cards::wire::cards::{AboutPayload, HeldTodo, Overview};
 use suzatary_lines::wire::lines::{
     Content, ObjectsPayload, ReceiptPayload, SkeletonPayload, SkeletonScope,
 };
-use suzatary_signatures::wire::signatures::{DevicePayload, FailedChain, Registering};
+use suzatary_signatures::wire::signatures::FailedChain;
 use suzatary_stores::stores;
 use suzatary_todo::wire::todo::{Entry, FieldChange, Link, Neighbour, TreeNode};
 use suzatary_topics::wire::topics::{
@@ -197,14 +197,17 @@ pub enum WrittenName {
     Topics,
     #[serde(rename = "topic-aliases")]
     TopicAliases,
+    #[serde(rename = "asks")]
+    Asks,
 }
 
 impl WrittenName {
-    pub const ALL: [WrittenName; 4] = [
+    pub const ALL: [WrittenName; 5] = [
         WrittenName::Inbox,
         WrittenName::Lines,
         WrittenName::Topics,
         WrittenName::TopicAliases,
+        WrittenName::Asks,
     ];
 
     /// The store a path segment names, where a tab writes it.
@@ -222,6 +225,7 @@ impl WrittenName {
             WrittenName::Lines => StoreName::Lines,
             WrittenName::Topics => StoreName::Topics,
             WrittenName::TopicAliases => StoreName::TopicAliases,
+            WrittenName::Asks => StoreName::Asks,
         }
     }
 }
@@ -324,9 +328,6 @@ pub struct ThreadPayload {
 pub enum Authoring {
     Add(Box<NewTodo>),
     Update(Box<UpdateTodo>),
-    Confirm(ConfirmTodo),
-    Undo(String),
-    Redo(String),
 }
 
 /// `POST /api/author` `{"add": …}`.
@@ -356,17 +357,6 @@ pub struct UpdateTodo {
     #[serde(flatten)]
     #[ts(flatten)]
     pub patch: todo::TodoPatch,
-    /// `""` for none.
-    #[serde(default)]
-    #[ts(as = "Option<String>", optional)]
-    pub note: String,
-}
-
-/// `POST /api/author` `{"confirm": …}`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct ConfirmTodo {
-    pub todo: String,
     /// `""` for none.
     #[serde(default)]
     #[ts(as = "Option<String>", optional)]
@@ -411,52 +401,16 @@ pub struct PostedObjects {
     pub keys: std::collections::BTreeMap<String, Vec<String>>,
 }
 
-/// `POST /api/secretary/attachments`.
+/// `POST /api/devices/ask`: a device asking to be trusted, by a card in the Inbox of a trusted
+/// device or by the code the box printed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct Uploading {
-    /// Base64.
-    pub file: String,
-    /// `""` for a photo.
-    #[serde(default)]
-    #[ts(as = "Option<String>", optional)]
-    pub name: String,
-    #[serde(default)]
-    #[ts(as = "Option<bool>", optional)]
-    pub private: bool,
+#[serde(untagged)]
+pub enum DeviceAsked {
+    Key(KeyAsked),
+    Code(Pairing),
 }
 
-/// `POST …/proposals/<n>/tap`: an index in its path, never a body that could change the act. A plain
-/// tap, a dismissal and a drop are objects of the inbox, which the tab posts.
-#[derive(Debug, Clone, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct Tapping {
-    /// `""` for none.
-    #[serde(default)]
-    #[ts(as = "Option<String>", optional)]
-    pub note: String,
-    #[serde(default)]
-    #[ts(as = "Option<String>", optional)]
-    pub value: Option<suzatary_base::capability::Secret>,
-    #[serde(default)]
-    #[ts(optional)]
-    pub endorsement: Option<Endorsing>,
-    /// The tap of a card's fix: what its last try lacked is connected, then the card is tried.
-    #[serde(default)]
-    #[ts(as = "Option<bool>", optional)]
-    pub fix: bool,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct Endorsing {
-    /// 64 hex.
-    pub key: String,
-    /// 128 hex.
-    pub signature: String,
-}
-
-/// `POST /api/act/key`: a device asking to be trusted.
+/// The card's key.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct KeyAsked {
@@ -464,7 +418,7 @@ pub struct KeyAsked {
     pub key: String,
 }
 
-/// `POST /api/act/pair`.
+/// The code the box printed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct Pairing {
@@ -536,47 +490,6 @@ impl std::fmt::Debug for RevealPayload {
     }
 }
 
-/// `true`, the one value a yes takes on the wire, so `{"whole": false}` is no request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, TS)]
-#[ts(type = "true")]
-pub struct Yes;
-
-impl<'de> Deserialize<'de> for Yes {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        if bool::deserialize(deserializer)? {
-            Ok(Yes)
-        } else {
-            Err(serde::de::Error::invalid_value(
-                serde::de::Unexpected::Bool(false),
-                &"true",
-            ))
-        }
-    }
-}
-
-/// A line's name as a request spells it, parsed where it is read.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LineName(pub prodrome_data::event::Hash);
-
-impl<'de> Deserialize<'de> for LineName {
-    fn deserialize<D: serde::Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
-        prodrome_data::event::Hash::new(String::deserialize(from)?)
-            .map(Self)
-            .map_err(|_| serde::de::Error::custom("a line is named by its 64-hex object name"))
-    }
-}
-
-/// `POST …/erase`'s body: `{"lines": [<name>, …]}` or `{"whole": true}`. A line is named, never
-/// a turn's index, which another writer's line can move.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
-#[serde(rename_all = "lowercase")]
-pub enum Erasing {
-    /// These lines' words, by name.
-    Lines(#[ts(as = "Vec<String>")] NonEmpty<LineName>),
-    /// Every line's words, the name included.
-    Whole(Yes),
-}
-
 /// `GET /api/portal`: what the Android portal reads from a box.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct PortalPayload {
@@ -646,6 +559,7 @@ pub struct AuthoredPayload {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
+/// The answer to `PUT /api/uploads/<sha256>`.
 pub enum Uploaded {
     /// `attachment` is the file as a person's turn holds it, which a tab seals into its turn and
     /// the lines' rule checks against the uploads.
@@ -681,6 +595,14 @@ pub struct RecordSummary {
 pub struct DrawnPayload {
     pub title: String,
     pub proposals: Vec<ProposalRow>,
+}
+
+/// `GET …/proposals/<n>/key`: the public half of the one-time key a card that takes a value is
+/// answered under.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+pub struct SealTo {
+    /// 64 lowercase hex.
+    pub key: String,
 }
 
 /// `GET /api/waiting`, read on the box.
@@ -993,11 +915,11 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<PortalPayload>();
     visit.visit::<ReleasesPayload>();
     visit.visit::<AuthoredPayload>();
-    visit.visit::<DevicePayload>();
     visit.visit::<MemoryPayload>();
     visit.visit::<RecordPayload>();
     visit.visit::<InboxProposalsPayload>();
     visit.visit::<DrawnPayload>();
+    visit.visit::<SealTo>();
     visit.visit::<Frame>();
     visit.visit::<BlockRender>();
     visit.visit::<AttachmentRow>();
@@ -1017,13 +939,9 @@ fn answers(visit: &mut impl TypeVisitor) {
 fn bodies(visit: &mut impl TypeVisitor) {
     visit.visit::<Authoring>();
     visit.visit::<WrittenName>();
-    visit.visit::<Erasing>();
-    visit.visit::<Uploading>();
-    visit.visit::<Tapping>();
     visit.visit::<KeyAsked>();
     visit.visit::<Pairing>();
     visit.visit::<Revealing>();
-    visit.visit::<Registering>();
     visit.visit::<crate::clienterror::Sent>();
     visit.visit::<PostedObjects>();
     visit.visit::<SkeletonScope>();
@@ -1062,7 +980,6 @@ impl TypeVisitor for Declarations {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use suzatary_signatures::wire::signatures::Registering;
     use suzatary_todo::wire::todo::{Block, Fulfillment};
 
     #[test]
@@ -1163,43 +1080,14 @@ mod tests {
         }
         reads::<PostedObjects>(&serde_json::json!({"objects": ["Created(...)"]}));
         reads::<Authoring>(&serde_json::json!({"update": {"todo": "t", "body": "b", "note": "n"}}));
-        reads::<Authoring>(&serde_json::json!({"confirm": {"todo": "t"}}));
         reads::<Authoring>(&serde_json::json!({"add": {
             "body": "b", "category": "home", "rationale": "r",
             "priority": {"how": "flat", "percent": 75},
         }}));
-        reads::<Uploading>(&serde_json::json!({"file": "AAAA", "private": true}));
-        reads::<Tapping>(&serde_json::json!({"note": "n", "fix": true}));
-        reads::<Endorsing>(&serde_json::json!({"key": "k", "signature": "s"}));
         reads::<KeyAsked>(&serde_json::json!({"key": "k"}));
         reads::<Pairing>(&serde_json::json!({"code": "c"}));
         reads::<Revealing>(&serde_json::json!({"handle": "held:YQ.0"}));
-        reads::<Registering>(&serde_json::json!({"platform": "android", "token": "t"}));
         reads::<crate::clienterror::Sent>(&serde_json::json!({"kind": "error", "message": "m"}));
-    }
-
-    #[test]
-    fn an_erasure_is_some_lines_or_the_whole() {
-        let read = |body: serde_json::Value| serde_json::from_value::<Erasing>(body);
-        let name = "a".repeat(64);
-        assert!(matches!(
-            read(serde_json::json!({"lines": [name]})),
-            Ok(Erasing::Lines(_))
-        ));
-        assert_eq!(
-            read(serde_json::json!({"whole": true})).expect("the whole"),
-            Erasing::Whole(Yes)
-        );
-        for refused in [
-            serde_json::json!({"lines": []}),
-            serde_json::json!({"lines": ["not a name"]}),
-            serde_json::json!({"turns": [0]}),
-            serde_json::json!({"whole": false}),
-            serde_json::json!({"lines": [name], "whole": true}),
-            serde_json::json!({}),
-        ] {
-            assert!(read(refused.clone()).is_err(), "{refused}");
-        }
     }
 
     #[test]

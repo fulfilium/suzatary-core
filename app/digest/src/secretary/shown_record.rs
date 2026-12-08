@@ -150,7 +150,7 @@ impl<S: Shows> ShownRecord<S> {
             };
             if let Some(excerpt) = needle.excerpt(&text, search::RECALL_CONTEXT) {
                 let part = Part {
-                    node: node.name().clone(),
+                    node: *node.name(),
                     span: node.span(),
                 };
                 found.push((

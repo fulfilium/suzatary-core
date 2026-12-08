@@ -66,7 +66,7 @@ pub(crate) async fn events(AxumState(state): AxumState<State>, raw: RawPathParam
                 let tips = bound.caps.secretary.chain.tips();
                 vec![(
                     (),
-                    tips.map(|tips| tips.iter().map(|hash| hash.as_str().to_owned()).collect()),
+                    tips.map(|tips| tips.iter().map(|hash| hash.to_hex()).collect()),
                 )]
             },
             |(), heads| wire::TipFrame { heads },
