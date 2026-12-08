@@ -66,10 +66,7 @@ pub fn beside(
 ) -> anyhow::Result<Comparison> {
     let mailbox = Mailbox::of(root, account);
     let admitted = pulled.admit(&mailbox)?;
-    let leaves: Vec<String> = (account.inbox_folders().iter())
-        .chain(account.kept_folders())
-        .cloned()
-        .collect();
+    let leaves: Vec<String> = account.declared_folders().cloned().collect();
     Ok(Comparison::of(
         &admitted.batch,
         (&root.join(&account.subdir), &leaves),
