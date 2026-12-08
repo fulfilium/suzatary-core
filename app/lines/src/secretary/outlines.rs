@@ -57,34 +57,50 @@ pub enum Nodes {
     Naming(BTreeSet<KeyName>),
 }
 
-/// One skeleton node, parsed once where it arrives, beside the node as it was given. A copy shares
-/// the node.
+/// One skeleton node, parsed once where it arrives. Its text form, the node as the box serves it,
+/// is spelled when first asked for. A copy shares the node.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Parsed(Rc<Shared>);
 
 #[derive(Debug, PartialEq, Eq)]
 struct Shared {
-    given: wire::SkeletonNode,
     read: Read,
+    size: usize,
+    spelled: Spelled,
 }
 
-/// What a node is: a line, or a node that carries none, such as the genesis, by its name and
-/// what it rests on.
+/// The node's text form once spelled: a cache of `read`, so it takes no part in equality.
+#[derive(Debug, Default)]
+struct Spelled(OnceCell<wire::SkeletonNode>);
+
+impl PartialEq for Spelled {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
+impl Eq for Spelled {}
+
+/// What a node is: a line, or a node that carries none, such as the genesis, by its name, what it
+/// rests on and its kind.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Read {
     Line(Node),
-    Structure(Hash, Vec<Hash>),
+    Structure(Hash, Vec<Hash>, String),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Node {
-    name: Hash,
-    conversation: ConversationId,
-    at: Datetime,
-    parents: Vec<Hash>,
-    keys: Vec<KeyName>,
-    step: Step,
-    writer: wire::LineWriter,
+    pub(crate) name: Hash,
+    pub(crate) conversation: ConversationId,
+    pub(crate) at: Datetime,
+    /// The instant as its node spells it.
+    pub(crate) spelling: String,
+    pub(crate) kind: String,
+    pub(crate) parents: Vec<Hash>,
+    pub(crate) keys: Vec<KeyName>,
+    pub(crate) step: Step,
+    pub(crate) writer: wire::LineWriter,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -99,45 +115,97 @@ impl Parsed {
             .iter()
             .map(|parent| name(parent))
             .collect::<Result<_, _>>()?;
-        let keys = match &node.header {
-            wire::NodeHeader::Structure { .. } => Vec::new(),
-            wire::NodeHeader::Line { keys, .. } => keys
-                .iter()
-                .map(|key| KeyName::new(key.clone()).map_err(|e| NotANode(e.to_string())))
-                .collect::<Result<_, _>>()?,
-        };
-        Self::named(name(&node.hash)?, parents, keys, node)
-    }
-
-    pub(crate) fn named(
-        name: Hash,
-        parents: Vec<Hash>,
-        keys: Vec<KeyName>,
-        node: wire::SkeletonNode,
-    ) -> Result<Self, NotANode> {
-        let read = match &node.header {
-            wire::NodeHeader::Structure { .. } => Read::Structure(name, parents),
+        let wire::SkeletonNode {
+            hash,
+            parents: _,
+            size,
+            header,
+        } = node;
+        let name = name(&hash)?;
+        Ok(match header {
+            wire::NodeHeader::Structure { kind } => Self::structure(name, parents, size, kind),
             wire::NodeHeader::Line {
                 conversation,
                 at,
+                kind,
+                keys,
                 step,
                 writer,
-                ..
-            } => Read::Line(Node {
+            } => Self::from_line(
+                LineParts {
+                    name,
+                    parents,
+                    keys: keys
+                        .into_iter()
+                        .map(|key| KeyName::new(key).map_err(|e| NotANode(e.to_string())))
+                        .collect::<Result<_, _>>()?,
+                    conversation,
+                    at,
+                    kind,
+                    step,
+                    writer,
+                },
+                size,
+            )?,
+        })
+    }
+
+    /// A node that carries no line, such as the genesis.
+    pub(crate) fn structure(name: Hash, parents: Vec<Hash>, size: usize, kind: String) -> Self {
+        Self::shared(Read::Structure(name, parents, kind), size)
+    }
+
+    /// A line's node from its parts, the instant and the conversation still as text.
+    pub(crate) fn from_line(line: LineParts, size: usize) -> Result<Self, NotANode> {
+        let LineParts {
+            name,
+            parents,
+            keys,
+            conversation,
+            at,
+            kind,
+            step,
+            writer,
+        } = line;
+        let instant = instant::parse_iso(&at)
+            .map_err(|e| NotANode(e.to_string()))
+            .and_then(|at| instant::datetime_of(at).map_err(|e| NotANode(e.to_string())))?;
+        Ok(Self::shared(
+            Read::Line(Node {
                 name,
-                conversation: ConversationId::new(conversation.clone())
+                conversation: ConversationId::new(conversation)
                     .map_err(|e| NotANode(e.to_string()))?,
-                at: instant::parse_iso(at)
-                    .map_err(|e| NotANode(e.to_string()))
-                    .and_then(|at| instant::datetime_of(at).map_err(|e| NotANode(e.to_string())))?,
+                at: instant,
+                spelling: at,
+                kind,
                 parents,
                 keys,
-                step: step.clone(),
-                writer: *writer,
+                step,
+                writer,
             }),
-        };
-        Ok(Parsed(Rc::new(Shared { given: node, read })))
+            size,
+        ))
     }
+
+    fn shared(read: Read, size: usize) -> Self {
+        Parsed(Rc::new(Shared {
+            read,
+            size,
+            spelled: Spelled::default(),
+        }))
+    }
+}
+
+/// The parts of a line's node.
+pub(crate) struct LineParts {
+    pub name: Hash,
+    pub parents: Vec<Hash>,
+    pub keys: Vec<KeyName>,
+    pub conversation: String,
+    pub at: String,
+    pub kind: String,
+    pub step: Step,
+    pub writer: wire::LineWriter,
 }
 
 impl Parsed {
@@ -145,7 +213,7 @@ impl Parsed {
     pub fn name(&self) -> &Hash {
         match &self.0.read {
             Read::Line(line) => &line.name,
-            Read::Structure(name, _) => name,
+            Read::Structure(name, ..) => name,
         }
     }
 
@@ -153,13 +221,61 @@ impl Parsed {
     pub fn parents(&self) -> &[Hash] {
         match &self.0.read {
             Read::Line(line) => &line.parents,
-            Read::Structure(_, parents) => parents,
+            Read::Structure(_, parents, _) => parents,
         }
     }
 
+    /// The node as the box serves it, spelled on first use.
     #[must_use]
     pub fn given(&self) -> &wire::SkeletonNode {
-        &self.0.given
+        self.0.spelled.0.get_or_init(|| self.spell())
+    }
+
+    /// The length of the node's print.
+    #[must_use]
+    pub fn size(&self) -> usize {
+        self.0.size
+    }
+
+    fn spell(&self) -> wire::SkeletonNode {
+        let text = |hashes: &[Hash]| hashes.iter().map(|h| h.as_str().to_owned()).collect();
+        let (hash, parents, header) = match &self.0.read {
+            Read::Structure(name, parents, kind) => (
+                name,
+                parents,
+                wire::NodeHeader::Structure { kind: kind.clone() },
+            ),
+            Read::Line(line) => (
+                &line.name,
+                &line.parents,
+                wire::NodeHeader::Line {
+                    conversation: line.conversation.as_str().to_owned(),
+                    at: line.spelling.clone(),
+                    kind: line.kind.clone(),
+                    keys: line.keys.iter().map(|k| k.as_str().to_owned()).collect(),
+                    step: line.step.clone(),
+                    writer: line.writer,
+                },
+            ),
+        };
+        wire::SkeletonNode {
+            hash: hash.as_str().to_owned(),
+            parents: text(parents),
+            size: self.0.size,
+            header,
+        }
+    }
+
+    /// The node as it is, for a print of it.
+    pub(crate) fn view(&self) -> View<'_> {
+        match &self.0.read {
+            Read::Line(line) => View::Line(line),
+            Read::Structure(name, parents, kind) => View::Structure {
+                name,
+                parents,
+                kind,
+            },
+        }
     }
 
     fn line(&self) -> Option<&Node> {
@@ -168,6 +284,16 @@ impl Parsed {
             Read::Structure(..) => None,
         }
     }
+}
+
+/// A node of the lines as it is held.
+pub(crate) enum View<'a> {
+    Structure {
+        name: &'a Hash,
+        parents: &'a [Hash],
+        kind: &'a str,
+    },
+    Line(&'a Node),
 }
 
 /// A node of the lines' replica: a genesis is its own prodrome, and a line rests on its genesis
@@ -182,9 +308,9 @@ impl suzatary_store::replica::held::Node for Parsed {
     }
 
     fn prodrome(&self) -> Option<&Hash> {
-        match &self.0.given.header {
-            wire::NodeHeader::Structure { kind } => (kind == "Genesis").then(|| self.name()),
-            wire::NodeHeader::Line { .. } => None,
+        match &self.0.read {
+            Read::Structure(name, _, kind) => (kind == "Genesis").then_some(name),
+            Read::Line(_) => None,
         }
     }
 }
@@ -258,21 +384,36 @@ impl Outlines {
                 self.held.insert(parsed.name().clone(), parsed);
                 continue;
             };
-            self.conversations
-                .entry(node.conversation.clone())
-                .or_default()
-                .lines
-                .insert(node.name.clone());
+            // Each of these looks first, since a line's conversation and parent are mostly held
+            // already and an owned key made for a lookup that hits is a copy for nothing.
+            let lines = match self.conversations.get_mut(&node.conversation) {
+                Some(conversation) => &mut conversation.lines,
+                None => {
+                    &mut self
+                        .conversations
+                        .entry(node.conversation.clone())
+                        .or_default()
+                        .lines
+                }
+            };
+            lines.insert(node.name.clone());
             for parent in &node.parents {
-                self.children
-                    .entry(parent.clone())
-                    .or_default()
-                    .insert(node.name.clone());
+                match self.children.get_mut(parent) {
+                    Some(children) => {
+                        children.insert(node.name.clone());
+                    }
+                    None => {
+                        self.children
+                            .insert(parent.clone(), BTreeSet::from([node.name.clone()]));
+                    }
+                }
                 touched.add(|| (parent.clone(), node.conversation.clone()));
             }
             touched.add(|| (node.name.clone(), node.conversation.clone()));
             touched.extend(|| self.resting_on(&node.name));
-            moved.insert(node.conversation.clone());
+            if !moved.contains(&node.conversation) {
+                moved.insert(node.conversation.clone());
+            }
             self.held.insert(node.name.clone(), parsed);
         }
         self.restand(touched);
@@ -469,7 +610,7 @@ impl Outlines {
             let size: usize = more
                 .iter()
                 .filter_map(|name| self.held.get(*name))
-                .map(|node| node.given().size)
+                .map(Parsed::size)
                 .sum();
             if bytes + size > budget {
                 break;
