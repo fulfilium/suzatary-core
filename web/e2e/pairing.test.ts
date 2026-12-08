@@ -61,10 +61,9 @@ app.scene("an untrusted device is trusted with the code from the box, its card l
 
   await app.page.evaluate(`(() => { const f = document.querySelector(".settingshere .paircode"); f.value = ""; f.dispatchEvent(new Event("input")); return true })()`);
   await app.page.type(".settingshere .paircode", code.toLowerCase());
-  // The box takes the code and its answer is lost: the page asks again by the same code and goes on from the chain.
+  // The box takes the code and its answer is lost: the page goes on from the chain, and nothing it asked is left standing.
   await app.page.loseResponses(["/api/devices/ask"]);
   await app.page.click(".settingshere .act-paircode");
-  await app.page.waitFor(`document.querySelector(".settingshere .act-askagain") !== null`, { timeout: 20000 });
   await app.page.waitFor(`(${keyLine}).includes("which the chain trusts")`, { timeout: 30000 });
   await app.page.waitFor(`document.querySelector(".settingshere .settingsasked, .settingshere .act-askagain") === null`);
   await app.page.resumeRequests();
