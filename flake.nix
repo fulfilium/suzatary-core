@@ -562,10 +562,13 @@
         };
         # THE FRAMEWORK'S TYPESCRIPT, from its input: the two contract files (`viewtree.ts`, `prosopon.ts`) that `pages.ts`
         # imports, and the page runtime (`web/src/prosopon`) `scripts/web-inputs.sh` puts in the checkout.
-        suzatary-framework-ts = prosopon.packages.${system}.prosopon-example-ts;
+        suzatary-framework-ts = prosopon.packages.${system}.prosopon-ts;
         suzatary-framework-web = pkgs.runCommand "suzatary-framework-web" { } ''
           mkdir -p $out
           cp -r ${prosopon}/web/src/prosopon/. $out
+          # The slides' door, which parses markup its own typesetter draws; no page of ours imports it, and the one door for
+          # markup here is `web/src/rich.ts`.
+          rm $out/typeset.ts
         '';
         suzatary-web-ts = pkgs.symlinkJoin {
           name = "suzatary-web-ts";
