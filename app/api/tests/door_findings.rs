@@ -18,6 +18,7 @@ use prodrome_store::store::{MemoryStore, Replica as _};
 use prodrome_todo::event::{mk_completed, mk_created};
 use proptest::prelude::*;
 use suzatary_api::sync::{Objects, Reason, receive};
+use suzatary_base::capability::Parses;
 use suzatary_record::record::{ChainEvent, Envelope, chain_vocabulary, stored};
 
 use suzatary_testkit::world::{ada, minutes as at};
@@ -217,6 +218,7 @@ fn a_signed_change_over_an_adopted_chain_is_taken() {
         &ada(),
         &chain.root.public(),
         &policy(),
+        &Parses,
     );
     assert!(outcome.refused.is_empty(), "{outcome:?}");
     assert!(outcome.taken.iter().any(|(taken, _)| *taken == name));
@@ -246,7 +248,7 @@ proptest! {
                 prints.extend(posted);
             }
             let before = findings(&chain.held, &[]);
-            let outcome = receive(&chain.held, &prints, &ada(), &chain.root.public(), &policy());
+            let outcome = receive(&chain.held, &prints, &ada(), &chain.root.public(), &policy(), &Parses);
             for (name, print) in &outcome.taken {
                 let (parsed_name, object) = parsed(print);
                 prop_assert_eq!(&parsed_name, name);

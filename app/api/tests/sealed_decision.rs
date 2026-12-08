@@ -38,6 +38,7 @@ fn refusal_of(held: &[&Envelope], posted: &[&Envelope], completed: &Hash) -> Opt
         &ada,
         &root,
         &prodrome_data::policy::Untrusted::none(),
+        &suzatary_base::capability::Parses,
     )
     .refused
     .into_iter()

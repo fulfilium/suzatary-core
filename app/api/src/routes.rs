@@ -1452,6 +1452,7 @@ pub fn receive_objects(
         actor,
         &chain.root,
         &chain.untrusted,
+        render,
     );
     let taken: Vec<TodoEvent> = outcome
         .taken
