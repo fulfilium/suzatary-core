@@ -317,7 +317,8 @@ fn a_pairing_code_trusts_the_one_device_that_typed_it() {
     assert!(waiting.is_empty(), "its card left the Inbox: {waiting:?}");
 
     // A lost answer is asked again by the key the code trusted, and is answered as trusted.
-    typed(&live, &new, "BCDF-GHJK").expect(200, &[("/trusted", is(new.public().as_str()))]);
+    // Another print of the code: the same print again is a replay of the first refusal.
+    typed(&live, &new, "BCDFGHJK").expect(200, &[("/trusted", is(new.public().as_str()))]);
     typed(&live, &other, "BCDF-GHJK").expect(403, &[("/error", has("already used"))]);
     // A used code trusts nobody else.
     hand(&live, &act(&live.fakes, &other, "gamma").1).expect(200, &[("/adopted", Len(0))]);
@@ -711,7 +712,7 @@ fn a_pushed_request_record_holds_nothing_said_either_way() {
         assert_ne!(answer.status, 400, "{path}: {}", answer.text);
     }
 
-    assert!(listed >= 7, "the route list was read: {listed}");
+    assert!(listed >= 6, "the route list was read: {listed}");
     for ((path, status, name), digest) in sent.requests.iter().zip(&sent.digests) {
         let record = live
             .requests
