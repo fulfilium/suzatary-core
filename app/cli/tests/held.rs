@@ -63,11 +63,11 @@ fn revealing(url: &str, body: &serde_json::Value) -> String {
             .collect()
     };
     let named = |field: &str| body[field].as_str().map(escaped);
-    let mut asked = format!("{url}?handle={}", named("handle").unwrap_or_default());
-    if let Some(conversation) = named("conversation") {
-        asked.push_str(&format!("&conversation={conversation}"));
+    let handle = named("handle").unwrap_or_default();
+    match named("conversation") {
+        Some(conversation) => format!("{url}?handle={handle}&conversation={conversation}"),
+        None => format!("{url}?handle={handle}"),
     }
-    asked
 }
 
 fn answered(response: ureq::http::Response<ureq::Body>) -> (u16, String) {
