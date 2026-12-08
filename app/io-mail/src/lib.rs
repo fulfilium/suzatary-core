@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod calendar;
+pub mod compare;
 pub mod corpus;
 pub mod dial;
 pub mod gmail;
