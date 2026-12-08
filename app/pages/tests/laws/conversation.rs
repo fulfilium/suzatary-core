@@ -54,11 +54,6 @@ fn uploaded() -> impl Strategy<Value = Answer> {
                 &json!({"kind": "kept", "file": {"id": "f1", "media_type": "application/pdf", "name": "w2.pdf", "private": ""}}),
             ),
         },
-        Answer::Done {
-            body: Text::printed(
-                &json!({"kind": "sensitive", "why": "its text names an identity number", "folder": "/my-files/Suzatary/Private"}),
-            ),
-        },
         Answer::Refused {
             status: 413,
             words: "too big".to_owned(),
@@ -84,6 +79,15 @@ fn conversation_msg() -> impl Strategy<Value = conversation::Msg> {
             prop::sample::select(vec![
                 json!({"text": "", "others": []}),
                 json!({"text": "draft", "others": ["elsewhere"]})
+            ])
+        )
+        .prop_map(host),
+        held(
+            Hold::Uploads,
+            prop::sample::select(vec![
+                json!({"files": []}),
+                json!({"files": [{"id": PICKED_ID, "preview": "blob:x", "standing": {"type": "Owed"}}]}),
+                json!({"files": [{"id": PICKED_ID, "preview": "blob:x", "standing": {"type": "Withheld", "why": "its text names an identity number", "folder": "/my-files/Suzatary/Private"}}]})
             ])
         )
         .prop_map(host),
@@ -133,12 +137,8 @@ fn conversation_msg() -> impl Strategy<Value = conversation::Msg> {
                 answer
             })
         ),
-        (1u32..3, uploaded()).prop_map(move |(n, answer)| host(Input::Answered {
-            ask: Ask::Composer(composer::Asking::Upload(n)),
-            answer
-        })),
-        (1u32..3, uploaded()).prop_map(move |(n, answer)| host(Input::Answered {
-            ask: Ask::Composer(composer::Asking::Keep(n)),
+        uploaded().prop_map(move |answer| host(Input::Answered {
+            ask: Ask::Composer(composer::Asking(picked_id())),
             answer
         })),
         Just(host(Input::Answered {
