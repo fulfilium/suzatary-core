@@ -6,8 +6,9 @@ use prodrome_json::FromJson;
 use std::collections::BTreeMap;
 
 use serde::Serialize;
-use suzatary_api::wire::{Uploaded, Uploading};
+use suzatary_api::wire::Uploaded;
 use suzatary_base::reference::Reference;
+use suzatary_held::attachment::AttachmentId;
 use suzatary_topics::wire::topics::{AttachmentRow, TurnRow};
 use ts_rs::TS;
 use viewtree::Attr::{
@@ -19,7 +20,7 @@ use viewtree::{Key, Node, Picked, view};
 use crate::chats::readonly;
 use crate::chrome::mark;
 use crate::places::Place;
-use crate::runtime::{AppEffect, Keys, Local, Reach, Register};
+use crate::runtime::{AppEffect, Keeping, Keys, Local, Reach, Register, Upload};
 use prosopon::{answered, read};
 use viewtree::Answer;
 
@@ -29,6 +30,7 @@ const MAX_FILES: usize = suzatary_lines::secretary::lines_rule::MAX_ATTACHMENTS_
 /// A file the box held back until the owner says to keep it private in their Drive.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Withheld {
+    id: AttachmentId,
     base64: String,
     name: String,
     why: String,
@@ -110,7 +112,7 @@ pub(crate) fn effects<A>(
     outs: Vec<Out>,
     ask: fn(Asking) -> A,
 ) -> (Vec<crate::runtime::Effect<A>>, Vec<Then>) {
-    use crate::runtime::{Body, Effect};
+    use crate::runtime::Effect;
     let mut effects = Vec::new();
     let mut then = Vec::new();
     for o in outs {
@@ -118,11 +120,10 @@ pub(crate) fn effects<A>(
             Out::Keep(register, value) => {
                 effects.push(Effect::Other(AppEffect::Keep { register, value }));
             }
-            Out::Upload(a, body) => effects.push(Effect::Post {
+            Out::Put(a, upload) => effects.push(Effect::Other(AppEffect::Put {
                 ask: ask(a),
-                path: "/api/secretary/attachments".to_owned(),
-                body: Body::Upload(body),
-            }),
+                upload,
+            })),
             Out::Focus => effects.push(Effect::Focus {
                 field: "compose".to_owned(),
             }),
@@ -138,7 +139,7 @@ pub(crate) fn effects<A>(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Out {
     Keep(Register, serde_json::Value),
-    Upload(Asking, Uploading),
+    Put(Asking, Upload),
     Focus,
     Send(Sent),
     Stop,
@@ -156,7 +157,7 @@ pub(crate) struct Composer {
     kept: BTreeMap<String, serde_json::Value>,
     mode: Mode,
     picks: u32,
-    uploading: Vec<(u32, Picked)>,
+    uploading: Vec<(u32, Picked, AttachmentId)>,
     /// By the number each was picked with, so an answer reaches only its own file.
     held: BTreeMap<u32, Held>,
     others: Vec<String>,
@@ -371,18 +372,21 @@ impl Composer {
                 let mut out: Vec<Out> = files
                     .into_iter()
                     .take(room)
-                    .map(|f| {
-                        self.picks += 1;
-                        let post = Out::Upload(
-                            Asking::Upload(self.picks),
-                            Uploading {
-                                file: f.base64.clone(),
-                                name: f.name.clone(),
-                                private: false,
-                            },
-                        );
-                        self.uploading.push((self.picks, f));
-                        post
+                    .map(|f| match named(&f.base64) {
+                        None => Out::Toast("That file could not be read.".to_owned()),
+                        Some(id) => {
+                            self.picks += 1;
+                            let put = Out::Put(
+                                Asking::Upload(self.picks),
+                                Upload {
+                                    id: id.clone(),
+                                    base64: f.base64.clone(),
+                                    keep: Keeping::OnTheBox,
+                                },
+                            );
+                            self.uploading.push((self.picks, f, id));
+                            put
+                        }
                     })
                     .collect();
                 if over {
@@ -404,12 +408,14 @@ impl Composer {
             Ev::KeepPrivate(id) => match self.held.get_mut(&id) {
                 Some(h @ Held::Asking(_)) => {
                     let w = h.w().clone();
-                    let out = Out::Upload(
+                    let out = Out::Put(
                         Asking::Keep(id),
-                        Uploading {
-                            file: w.base64.clone(),
-                            name: w.name.clone(),
-                            private: true,
+                        Upload {
+                            id: w.id.clone(),
+                            base64: w.base64.clone(),
+                            keep: Keeping::Private {
+                                name: w.name.clone(),
+                            },
                         },
                     );
                     *h = Held::Keeping(w);
@@ -481,10 +487,10 @@ impl Composer {
                 let picked = self
                     .uploading
                     .iter()
-                    .position(|(u, _)| *u == id)
-                    .map(|at| self.uploading.remove(at).1);
+                    .position(|(u, ..)| *u == id)
+                    .map(|at| self.uploading.remove(at));
                 // A pick no longer on its way went with a cancelled question: nothing of it stays.
-                let Some(picked) = picked else {
+                let Some((_, picked, hash)) = picked else {
                     return Vec::new();
                 };
                 match answered::<Uploaded>(a) {
@@ -500,6 +506,7 @@ impl Composer {
                         self.held.insert(
                             id,
                             Held::Asking(Withheld {
+                                id: hash,
                                 base64: picked.base64,
                                 name: picked.name,
                                 why,
@@ -536,6 +543,15 @@ impl Composer {
 
 const fn focus() -> Out {
     Out::Focus
+}
+
+/// The name a pick's bytes are put under, where its base64 reads.
+fn named(base64: &str) -> Option<AttachmentId> {
+    use base64::Engine as _;
+    base64::engine::general_purpose::STANDARD
+        .decode(base64.trim())
+        .ok()
+        .map(|bytes| AttachmentId::of(&bytes))
 }
 
 /// A photo as itself, a PDF by its name, a private file by its name and where it is kept.

@@ -401,21 +401,6 @@ pub struct PostedObjects {
     pub keys: std::collections::BTreeMap<String, Vec<String>>,
 }
 
-/// `POST /api/secretary/attachments`.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct Uploading {
-    /// Base64.
-    pub file: String,
-    /// `""` for a photo.
-    #[serde(default)]
-    #[ts(as = "Option<String>", optional)]
-    pub name: String,
-    #[serde(default)]
-    #[ts(as = "Option<bool>", optional)]
-    pub private: bool,
-}
-
 /// `POST /api/devices/ask`: a device asking to be trusted, by a card in the Inbox of a trusted
 /// device or by the code the box printed.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -574,6 +559,7 @@ pub struct AuthoredPayload {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "lowercase")]
+/// The answer to `PUT /api/uploads/<sha256>`.
 pub enum Uploaded {
     /// `attachment` is the file as a person's turn holds it, which a tab seals into its turn and
     /// the lines' rule checks against the uploads.
@@ -953,7 +939,6 @@ fn answers(visit: &mut impl TypeVisitor) {
 fn bodies(visit: &mut impl TypeVisitor) {
     visit.visit::<Authoring>();
     visit.visit::<WrittenName>();
-    visit.visit::<Uploading>();
     visit.visit::<KeyAsked>();
     visit.visit::<Pairing>();
     visit.visit::<Revealing>();
@@ -1099,7 +1084,6 @@ mod tests {
             "body": "b", "category": "home", "rationale": "r",
             "priority": {"how": "flat", "percent": 75},
         }}));
-        reads::<Uploading>(&serde_json::json!({"file": "AAAA", "private": true}));
         reads::<KeyAsked>(&serde_json::json!({"key": "k"}));
         reads::<Pairing>(&serde_json::json!({"code": "c"}));
         reads::<Revealing>(&serde_json::json!({"handle": "held:YQ.0"}));

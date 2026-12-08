@@ -2,7 +2,7 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`prosopon/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { ActName, Upload, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
 import type { Nothing } from "../wire/generated/prosopon"
 import type { Answer, Handle, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
@@ -147,6 +147,10 @@ export namespace program {
     }
   }
 
+  // Where a file is put, named by its hash, and kept private in the owner's Drive where it is named.
+  const uploadPath = (u: Upload): string => `/api/uploads/${u.id}${u.keep.type === "Private" ? `?private=${encodeURIComponent(u.keep.name)}` : ""}`
+  const bytesOf = (base64: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(base64), c => c.charCodeAt(0))
+
   type Args = {
     readonly MailPage: Omit<MailFlags, "context">
     readonly MessagePage: MessageAt
@@ -204,6 +208,7 @@ export namespace program {
       return void settled(acts.keep(e.act, secret.value).then(() => text.printed({}))).then(answered(at, e.ask))
     },
     Endorse: (e, at) => void settled(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
+    Put: (e, at) => void settled(http.put(uploadPath(e.upload), bytesOf(e.upload.base64))).then(answered(at, e.ask)),
     Go: (e, at) => at.around.placed.request({ type: "Push", url: e.href }),
     Leave: e => address.leave(e.href),
     Replace: (e, at) => at.around.placed.request({ type: "Replace", url: e.href }),

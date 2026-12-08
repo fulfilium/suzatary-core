@@ -565,6 +565,18 @@ The push token becomes an `Asked { Push }` object the page signs, so the APK is 
      `RefusalKind::Later`. `POST /api/secretary/attachments` and `Uploading` go, and `CLIENT_MIN`
      is raised. *Laws:* a put stores bytes once and refuses a wrong hash; a line naming an unheld
      upload is asked again later, never held back for good.
+
+     The code said four more things. (a) The route table gains a method, `Route::put`, beside
+     `get` and `post`, so a put goes through the same door, claim and record as every write, and a
+     put sent twice by one request is answered from its record. The body is the bytes under the
+     largest PDF's cap, and the hash and the `private` name are the route's params. (b) The
+     operator's `suzatary call` takes the new method in its exhaustive matches (and `io-access`'s
+     `Method` gains `Put`), but gains no verb: nothing asks the box to take a file from a shell.
+     (c) `GET /api/secretary/attachments/<id>` stays, since it reads a file by its name and the
+     thumbnail draws from it. (d) The answer to a put stays `Uploaded::Kept`, which carries the
+     file as a person's turn holds it: the tab seals that into its turn, so the page still waits
+     for the answer until pull 4 lets the device build the file itself from its bytes. A pick whose
+     base64 does not read is refused on the page with a notice and puts nothing.
   3. **Add and update in the worker.** `build_todo` and `update_todo`, with the term from a price,
      run in the worker; the markup's closed-world check moves to the chain's admission rule, and the
      row draws the source until the box renders it (as an unconfirmed todo's source is drawn).

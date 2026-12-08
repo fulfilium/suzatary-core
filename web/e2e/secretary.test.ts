@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { DESKTOP, PHONE, PROPOSED_BASE, SIGNED_POST, askAtTheTerminal, suite, topicRounds, WRITE_BASE, opened } from "./harness";
+import { DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, WRITE_BASE, opened } from "./harness";
 import cast from "../test/cast";
 
 const { owner, counsel } = cast.world;
@@ -733,21 +733,7 @@ async function sendsFrom(scope: string, said: string, by: "button" | "Enter" | "
 
 app.scene("a photo sent in the chat is drawn on its turn, and an edit of its question keeps it", async () => {
   await app.page.navigate(`${WRITE_BASE}/#/`);
-  const conversation = await app.page.evaluate<string>(`(async () => {
-    const post = ${SIGNED_POST};
-    const opened = { id: await ${opened("A photo")} };
-    const canvas = document.createElement("canvas");
-    canvas.width = 8;
-    canvas.height = 8;
-    const context = canvas.getContext("2d");
-    context.fillStyle = "red";
-    context.fillRect(0, 0, 8, 8);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg"));
-    const photo = btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())));
-    const stored = await (await post("/api/secretary/attachments", JSON.stringify({ file: photo }))).json();
-    if (stored.kind !== "kept") throw new Error("the photo was not kept");
-    return opened.id;
-  })()`);
+  const conversation = await app.page.evaluate<string>(opened("A photo"));
   await app.page.evaluate(`location.hash = "#/secretary/${conversation}"`);
   await app.page.waitFor(`document.querySelector(".compose input[type=file]") !== null`, { timeout: 8000 });
   // Picked as a person picks it, so the tab seals the turn with the file as the upload answered it.
