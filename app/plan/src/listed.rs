@@ -8,11 +8,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_dag::policy::Policy;
 use prodrome_dag::{fold, registers};
 use prodrome_data::event::{Hash, TodoId};
-use prodrome_data::instant::Instant;
 use prodrome_data::policy::Standing;
 use prodrome_data::schema::Schema;
-use prodrome_fpl::fpl;
-use prodrome_fpl::plan::Course;
 use serde::Serialize;
 use suzatary_base::chains::ChainName;
 use suzatary_base::escape::string_text;
@@ -177,12 +174,11 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
         .iter()
         .filter_map(|(place, store, .., env)| match (store.ranking, env) {
             (Ranking::Objectives(objectives), Some(env)) => {
-                let courses = open_tasks
+                let open = open_tasks
                     .iter()
                     .filter(|open| open.place == *place)
-                    .filter_map(|open| course(open, now))
-                    .collect();
-                Some((*place, objectives.prices(courses, env, now)))
+                    .map(|open| open.entry);
+                Some((*place, objectives.prices(open, env, now)))
             }
             (Ranking::Objectives(_), None) | (Ranking::Own, _) => None,
         })
@@ -226,16 +222,6 @@ impl Basis<'_> {
             Basis::Own(value) => *value,
             Basis::Priced { price, .. } => Some(*price),
         }
-    }
-}
-
-/// The course of `open` as the kernel's plan reads it: its function in force now, where its
-/// fulfillment now is a number.
-fn course(open: &OpenTask<'_>, now: Instant) -> Option<(TodoId, Course)> {
-    open.entry.value().ok().flatten()?;
-    match open.entry.linked().at(now) {
-        fpl::Standing::Term(closed) => Some((open.entry.key.clone(), Course::Open(closed.clone()))),
-        fpl::Standing::OnLoop | fpl::Standing::Unknown(_) => None,
     }
 }
 

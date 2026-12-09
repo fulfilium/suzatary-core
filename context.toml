@@ -345,14 +345,14 @@ scripts = []
 name = "api"
 path = "app/api"
 shape = "crate"
-depends = ["base", "cards", "connect", "conversations", "held", "inbox", "lines", "mail", "memory", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-store", "prodrome-term", "prodrome-todo", "record", "release", "signatures", "skeleton", "store", "stores", "todo", "topics", "triage"]
+depends = ["base", "cards", "connect", "conversations", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-store", "prodrome-term", "prodrome-todo", "record", "release", "signatures", "skeleton", "store", "stores", "todo", "topics", "triage"]
 scripts = ["scripts/wire.sh"]
 
 [[unit]]
 name = "server"
 path = "app/server"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "grant", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "lines", "mail", "memory", "os", "prodrome-data", "prodrome-memo", "prodrome-store", "record", "release", "secretary", "services", "signatures", "store", "stores", "todo", "topics", "triage"]
+depends = ["api", "base", "cards", "connect", "conversations", "digest", "google", "grant", "health", "held", "inbox", "io-access", "io-chains", "io-local", "io-mail", "io-model", "io-sources", "lines", "mail", "memory", "os", "plan", "prodrome-data", "prodrome-memo", "prodrome-store", "record", "release", "secretary", "services", "signatures", "store", "stores", "todo", "topics", "triage"]
 scripts = []
 
 [[unit]]

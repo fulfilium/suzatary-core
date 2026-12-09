@@ -13,6 +13,7 @@ pub fn table() -> Vec<Route> {
         Route::get("/chain", Scope::Chain, chain::chain),
         Route::get("/tip", Scope::Chain, chain::tip),
         Route::get("/fold", Scope::Chain, chain::fold),
+        Route::get("/prices", Scope::Chain, chain::prices),
         Route::get("/todo/{id}", Scope::Chain, chain::todo),
         // Files a card and fires nothing: the owner's tap on that card starts the session.
         Route::get("/tree", Scope::Chain, chain::tree),

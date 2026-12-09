@@ -1,5 +1,6 @@
 //! One todo as a page: a tile beside the list it is opened from, or over it on a phone.
 
+use crate::needs::{Shifted, Why};
 use crate::part::Mark;
 use std::collections::BTreeSet;
 
@@ -26,7 +27,7 @@ use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, Width, chip, inline_wait, link, mark};
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
-use crate::held::{Folded, Unsents};
+use crate::held::{Folded, Prices, Unsents};
 use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
 use crate::runtime::{
@@ -63,9 +64,11 @@ pub enum Hold {
     Proposals,
     /// The asks of the box this tab made, where the build of this todo stands.
     Asks,
+    /// What the box prices the chain's open todos at under its objectives.
+    Prices,
 }
 
-viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals, Asks);
+viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals, Asks, Prices);
 
 /// A write the page asks for, one at a time of each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -165,6 +168,8 @@ pub struct Model {
     today: NaiveDate,
     page: Held<TodoPayload>,
     fold: Reading<Option<Folded>>,
+    /// The box's last prices, kept for each fold that arrives after them.
+    prices: Prices,
     unsent: Reading<Unsents>,
     proposed: usize,
     asks: Heard,
@@ -234,6 +239,7 @@ impl Model {
             id: f.id,
             page: Held::loading(),
             fold: Reading::Loading,
+            prices: Prices::default(),
             unsent: Reading::Loading,
             proposed: 0,
             asks: Heard::default(),
@@ -257,6 +263,7 @@ impl Model {
             watch(Hold::Unsent, Local::Unsent),
             watch(Hold::Proposals, Local::Proposals),
             watch(Hold::Asks, Local::Asks),
+            hold(Hold::Prices, Question::Prices { chain: &self.chain }.path()),
         ]
         .into_iter()
         .collect()
@@ -566,8 +573,23 @@ impl Model {
                 reading,
                 ..
             } => {
-                self.fold = read(reading);
-                self.resample()
+                self.fold = priced(read(reading), &self.prices);
+                // A fold that moved moves the prices with it.
+                let mut effects = self.resample();
+                effects.extend(self.prices.again(&self.chain));
+                effects
+            }
+            Input::Held {
+                ask: Hold::Prices,
+                reading,
+                ..
+            } => {
+                if let Reading::Val { v } = read::<suzatary_api::wire::PricesPayload>(reading) {
+                    self.prices.heard(v);
+                    let fold = std::mem::replace(&mut self.fold, Reading::Loading);
+                    self.fold = priced(fold, &self.prices);
+                }
+                Vec::new()
             }
             Input::Held {
                 ask: Hold::Unsent,
@@ -834,11 +856,22 @@ impl Model {
         let waiting = needs
             .is_some_and(|n| n.waits(&e.todo))
             .then(|| chip("waiting", ""));
-        match needs.and_then(|n| n.raise(&e.todo)) {
+        match needs.and_then(|n| n.shifted(&e.todo)) {
             None => view! { Div "todofulfil" [view! { Span "todopct" [own] }, waiting] },
-            Some(raise) => view! { Div "todofulfil" [
-                view! { Span "todopct" [worded(Standing::Value(raise.value))] },
-                view! { Span "todoraised" ["raised by ", view! { A {Href => Place::Todo(&raise.by).href()} [raise.by.as_str()] }, format!(" · own price {own}")] },
+            Some(Shifted {
+                value,
+                why: Why::Raised { by },
+            }) => view! { Div "todofulfil" [
+                view! { Span "todopct" [worded(Standing::Value(*value))] },
+                view! { Span "todoraised" ["raised by ", view! { A {Href => Place::Todo(by).href()} [by.as_str()] }, format!(" · own price {own}")] },
+                waiting,
+            ] },
+            Some(Shifted {
+                value,
+                why: Why::Priced { objective },
+            }) => view! { Div "todofulfil" [
+                view! { Span "todopct" [worded(Standing::Value(*value))] },
+                view! { Span "todoraised" [format!("objective {objective} · own {own}")] },
                 waiting,
             ] },
         }
@@ -1552,6 +1585,16 @@ impl Program for Todo {
 
     fn view(m: &Model) -> Node<Msg> {
         m.view()
+    }
+}
+
+/// `fold` with its todos priced at `prices`.
+fn priced(fold: Reading<Option<Folded>>, prices: &Prices) -> Reading<Option<Folded>> {
+    match fold {
+        Reading::Val { v: Some(f) } => Reading::Val {
+            v: Some(prices.on(f)),
+        },
+        other @ (Reading::Val { v: None } | Reading::Loading | Reading::Error { .. }) => other,
     }
 }
 
