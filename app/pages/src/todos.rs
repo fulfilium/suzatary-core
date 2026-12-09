@@ -24,7 +24,7 @@ use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, pie};
 use crate::form::{self, Markup, PriceMsg, Pricing};
-use crate::held::{Folded, Own, Unsent, Unsents};
+use crate::held::{Folded, Own, Prices, Unsent, Unsents};
 use crate::needs::{Needs, Shifted, Why};
 use crate::needsyou::Route;
 use crate::places::{Place as To, Question};
@@ -658,7 +658,7 @@ pub struct Model {
     now: i64,
     fold: Option<Folded>,
     /// The box's last prices, kept for each fold that arrives after them.
-    prices: Vec<suzatary_api::wire::Priced>,
+    prices: Prices,
     unsent: Unsents,
     /// This tab's acts that left `unsent` and that no reading drawn since holds: each keeps its
     /// todo's line on the list until a reading drawn holds it, or no longer names it.
@@ -763,7 +763,7 @@ impl Model {
             title: f.title,
             now: f.now,
             fold: None,
-            prices: Vec::new(),
+            prices: Prices::default(),
             unsent: Unsents::default(),
             owed: Vec::new(),
             waiting: 0,
@@ -800,7 +800,7 @@ impl Model {
             watch(Hold::Route, Local::Route),
             hold(Hold::Briefings, Question::Briefings.path()),
             hold(Hold::Overview, Question::Overview.path()),
-            hold(Hold::Prices, self.prices_path()),
+            hold(Hold::Prices, Question::Prices { chain: &self.chain }.path()),
             keys(Listen::Keys, self.wanted_keys()),
         ]
         .into_iter()
@@ -1334,10 +1334,6 @@ impl Model {
         }
     }
 
-    fn prices_path(&self) -> String {
-        Question::Prices { chain: &self.chain }.path()
-    }
-
     fn held(&mut self, ask: Hold, reading: Reading<Answer>) -> Vec<Fx> {
         let value = |r: Reading<Answer>| match read::<Opaque>(r) {
             Reading::Val { v } => Some(v.0),
@@ -1349,7 +1345,7 @@ impl Model {
                     Reading::Val { v } => {
                         let moved = self.fold.as_ref().map(|f| f.at.clone())
                             != v.as_ref().map(|f| f.at.clone());
-                        self.fold = v.map(|fold| fold.priced(self.prices.clone()));
+                        self.fold = v.map(|fold| self.prices.on(fold));
                         self.problem = None;
                         // An act stays owed while the reading drawn names it and does not yet hold it; a
                         // fold that unloads names nothing.
@@ -1409,11 +1405,8 @@ impl Model {
             }
             Hold::Prices => {
                 if let Reading::Val { v } = read::<PricesPayload>(reading) {
-                    self.prices = v.prices;
-                    self.fold = self
-                        .fold
-                        .take()
-                        .map(|fold| fold.priced(self.prices.clone()));
+                    self.prices.heard(v);
+                    self.fold = self.fold.take().map(|fold| self.prices.on(fold));
                 }
                 Vec::new()
             }
@@ -1450,9 +1443,7 @@ impl Model {
                 })
             })
             .into_iter()
-            .chain((!self.prices.is_empty()).then(|| Effect::Again {
-                path: self.prices_path(),
-            }))
+            .chain(self.prices.again(&self.chain))
             .collect()
     }
 

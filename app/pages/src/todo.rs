@@ -27,7 +27,7 @@ use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, Width, chip, inline_wait, link, mark};
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
-use crate::held::{Folded, Unsents};
+use crate::held::{Folded, Prices, Unsents};
 use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
 use crate::runtime::{
@@ -169,7 +169,7 @@ pub struct Model {
     page: Held<TodoPayload>,
     fold: Reading<Option<Folded>>,
     /// The box's last prices, kept for each fold that arrives after them.
-    prices: Vec<suzatary_api::wire::Priced>,
+    prices: Prices,
     unsent: Reading<Unsents>,
     proposed: usize,
     asks: Heard,
@@ -239,7 +239,7 @@ impl Model {
             id: f.id,
             page: Held::loading(),
             fold: Reading::Loading,
-            prices: Vec::new(),
+            prices: Prices::default(),
             unsent: Reading::Loading,
             proposed: 0,
             asks: Heard::default(),
@@ -574,7 +574,10 @@ impl Model {
                 ..
             } => {
                 self.fold = priced(read(reading), &self.prices);
-                self.resample()
+                // A fold that moved moves the prices with it.
+                let mut effects = self.resample();
+                effects.extend(self.prices.again(&self.chain));
+                effects
             }
             Input::Held {
                 ask: Hold::Prices,
@@ -582,7 +585,7 @@ impl Model {
                 ..
             } => {
                 if let Reading::Val { v } = read::<suzatary_api::wire::PricesPayload>(reading) {
-                    self.prices = v.prices;
+                    self.prices.heard(v);
                     let fold = std::mem::replace(&mut self.fold, Reading::Loading);
                     self.fold = priced(fold, &self.prices);
                 }
@@ -1586,13 +1589,10 @@ impl Program for Todo {
 }
 
 /// `fold` with its todos priced at `prices`.
-fn priced(
-    fold: Reading<Option<Folded>>,
-    prices: &[suzatary_api::wire::Priced],
-) -> Reading<Option<Folded>> {
+fn priced(fold: Reading<Option<Folded>>, prices: &Prices) -> Reading<Option<Folded>> {
     match fold {
         Reading::Val { v: Some(f) } => Reading::Val {
-            v: Some(f.priced(prices.to_vec())),
+            v: Some(prices.on(f)),
         },
         other @ (Reading::Val { v: None } | Reading::Loading | Reading::Error { .. }) => other,
     }
