@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.403] - 2026-12-09
+
+### Changed
+- Prosopon is pinned at 8db7501, which pins the same Prodrome revision as this repository, so the temporary `prodrome-json` patch is gone.
+
 ## [2.1.402] - 2026-12-09
 
 ### Changed
