@@ -61,11 +61,12 @@ impl Needs {
             .enumerate()
             .map(|(at, e)| (e.todo.as_str(), at))
             .collect();
-        let priced: BTreeMap<&str, &Priced> = prices.iter().map(|p| (p.todo.as_str(), p)).collect();
+        let at_price: BTreeMap<&str, &Priced> =
+            prices.iter().map(|p| (p.todo.as_str(), p)).collect();
         let own: Vec<Option<f64>> = open
             .iter()
             .map(
-                |e| match (priced.get(e.todo.as_str()), Standing::of_entry(e)) {
+                |e| match (at_price.get(e.todo.as_str()), Standing::of_entry(e)) {
                     (Some(p), _) => Some(p.price),
                     (None, Standing::Value(v)) => Some(v),
                     (None, Standing::Absent | Standing::OnLoop(_) | Standing::Unlinked(_)) => None,
@@ -98,7 +99,7 @@ impl Needs {
             .into_iter()
             .zip(&open)
             .filter_map(|(reading, e)| {
-                let shift = match (reading, priced.get(e.todo.as_str())) {
+                let shift = match (reading, at_price.get(e.todo.as_str())) {
                     (Reading::Raised { value, by }, _) => Shifted {
                         value,
                         why: Why::Raised {

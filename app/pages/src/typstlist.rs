@@ -558,10 +558,13 @@ mod tests {
                 objective: (*objective).to_owned(),
             })
             .collect();
-        let own = fold(&entries);
-        assert_eq!(shown_ids(&own), ["e1", "s1", "e2", "e3", "s2", "s3"]);
-        let priced = own.priced(prices);
-        assert_eq!(shown_ids(&priced), ["s1", "e1", "e2", "e3", "s2", "s3"]);
+        let unpriced = fold(&entries);
+        assert_eq!(shown_ids(&unpriced), ["e1", "s1", "e2", "e3", "s2", "s3"]);
+        let by_objectives = unpriced.priced(prices);
+        assert_eq!(
+            shown_ids(&by_objectives),
+            ["s1", "e1", "e2", "e3", "s2", "s3"]
+        );
     }
 
     fn shown_ids(f: &Folded) -> Vec<&str> {
