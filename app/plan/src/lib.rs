@@ -4,5 +4,6 @@
 #![forbid(unsafe_code)]
 
 pub mod listed;
+pub mod objectives;
 pub mod wait;
 pub mod waits;
