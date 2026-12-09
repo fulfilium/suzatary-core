@@ -80,7 +80,10 @@ pub fn beside(
     let admitted = (answers.into_iter())
         .map(|pulled| pulled.admit(&mailbox))
         .collect::<Result<Vec<_>, _>>()?;
-    let leaves: Vec<String> = account.declared_folders().cloned().collect();
+    let leaves: Vec<String> = account
+        .served_folders()
+        .map(|(leaf, _)| leaf.clone())
+        .collect();
     Ok(Comparison::of(
         admitted.iter().map(|admitted| &admitted.batch),
         (&root.join(&account.subdir), &leaves),

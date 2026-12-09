@@ -13,7 +13,7 @@ pub mod grants;
 pub mod hash_prefix;
 pub mod idle;
 pub mod imap;
-pub mod kept;
+mod kept;
 pub mod lacking;
 pub mod mail_sync;
 pub mod mailbox;

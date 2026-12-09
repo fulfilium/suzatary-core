@@ -64,8 +64,7 @@ pub struct MsImap {
     pub authority: Authority,
     /// Each pulled by [`crate::mail::declared`].
     pub inbox_folders: Folders,
-    /// "Sent Items" on M365, "Sent" on personal Outlook (list the folders, do not guess), pulled
-    /// whole and read-only on every sync so "did I reply to X" has evidence.
+    /// "Sent Items" on M365, "Sent" on personal Outlook (list the folders, do not guess).
     pub sent_folder: String,
 }
 
@@ -73,11 +72,9 @@ pub struct MsImap {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Proton {
-    /// A group in the mbsync configuration, not a bare channel: the inbox
-    /// channel plus a `Sync Pull` sent channel, so upstream cannot be mutated.
+    /// A group in the mbsync configuration: the inbox channel plus a `Sync Pull` sent channel.
     pub channel: String,
-    /// The Bridge SMTP login: the Proton account, while mail may go out from any
-    /// address it holds.
+    /// The Bridge SMTP login.
     pub smtp_user: String,
     pub send_addresses: Vec<String>,
     /// Not just `Inbox`, since Proton's rules file mail into custom folders; it must match mbsync's
@@ -102,11 +99,9 @@ pub struct ByPlugin {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "sync", rename_all = "kebab-case", deny_unknown_fields)]
 pub enum Sync {
-    /// Gmail through lieer, which maps labels to notmuch tags itself, so no
-    /// `+inbox` tagging and no `inbox_folders`.
+    /// Gmail through lieer, which tags its own mail.
     Gmail,
-    /// Signed in from the box's card: mail through lieer under the grant the box keeps and hands
-    /// lieer before each sync, calendars through Google's Calendar API.
+    /// Signed in from the box's card: mail through lieer, calendars through Google's API.
     Google,
     MsImap(MsImap),
     Proton(Proton),
@@ -155,12 +150,7 @@ impl MailAccount {
         }
     }
 
-    /// Every leaf the syncer lands mail in: the inbox leaves, then the kept ones.
-    pub fn declared_folders(&self) -> impl Iterator<Item = &String> {
-        self.inbox_folders().iter().chain(self.kept_folders())
-    }
-
-    /// Each declared leaf with the server folder it is read from.
+    /// Each leaf the syncer lands mail in, with its server folder.
     pub fn served_folders(&self) -> impl Iterator<Item = (&String, &String)> {
         (self.inbox_folders().iter())
             .map(|leaf| (leaf, leaf))
