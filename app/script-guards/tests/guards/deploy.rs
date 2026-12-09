@@ -2237,3 +2237,18 @@ fn deploy_with_a_fetched_plugin_bundle_is_live() {
     let roots = deployed.scratch.join("roots");
     assert!(!roots.join("admit-plugin-ics").exists());
 }
+
+/// A `deploy-plugin-` link a failed deploy left is not this deploy's build: the deploy is still live.
+#[test]
+fn deploy_after_a_failed_one_ignores_its_links() {
+    let deployed = Box_::new("stale-links");
+    deployed.set("next-result", "success");
+    let roots = deployed.scratch.join("roots");
+    std::os::unix::fs::symlink(deployed.store(&deployed.old), roots.join("deploy-plugin-x"))
+        .expect("a stale link");
+    let out = deployed.deploy(&[&deployed.new], &[]);
+    let stderr = text(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(stderr.contains("is live"), "{stderr}");
+    assert!(!roots.join("deploy-plugin-x").exists());
+}

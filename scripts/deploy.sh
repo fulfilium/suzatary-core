@@ -22,7 +22,7 @@
 # instance the new binary refuses to `verify`, or a plugin bundle it does not admit by the digests
 # the instance pins (scripts/plugin-bundles.sh fetches those of the plugins repository, rooted under `admit-`), moves
 # nothing. The previous app stays rooted under
-# `previous-` until success.
+# `previous-` until success. The `deploy-` and `admit-` links are removed before the first fetch and after success.
 #
 # The lock is committed through the deploy's own index under safe-push's push lock, then checked
 # out, so suzatary-roots.path only ever sees a committed state. If the units do not move to the
@@ -309,6 +309,8 @@ published() {
     unasked) die "could not ask GitHub for the publication run of ${core:0:12} (gh's words above). Nothing moved." ;;
   esac
 }
+# A failed, reverted or killed deploy leaves its links, and the comparison below must see only this one's.
+rm -f "$roots"/deploy-* "$roots"/admit-*
 status=0
 fetch || status=$?
 case "$status" in
