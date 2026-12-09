@@ -5,7 +5,8 @@ use viewtree::Attr::{AriaLabel, Class, Role, Title};
 use viewtree::{Node, view};
 
 use crate::chrome::{chip, pct, percent, pie};
-use crate::runtime::{AppEffect, Effect, Lifecycle};
+use crate::runtime::{AppEffect, Effect, Kept, Lifecycle};
+use prosopon::answered;
 
 /// An act on a todo: a lifecycle event this tab's core spells, or a confirmation the box prints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -285,104 +286,48 @@ pub enum Acting {
     Redo,
 }
 
-/// Where an act stands: asked of the box, which prints its event, or of the replica, which
-/// seals it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Phase {
-    Printed,
-    Sealed(Seal),
-}
-
-/// A printed act's own event, or the parent's revision a subtodo carries after it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Seal {
-    Event,
-    Parent,
-}
-
-#[derive(Debug)]
-pub(crate) enum Came<A> {
-    /// The box printed it: these seal it.
-    Seals(Vec<Effect<A>>),
-    Taken,
-    /// It was asked already and stands asked.
-    Already,
-    Refused(String),
-}
-
-/// The first step of an act on `todo`: spelled by the tab's core and sealed, or printed by
-/// the box; `ask` names each phase's answer.
-pub(crate) fn begin<A>(
-    chain: &str,
-    todo: &str,
-    acting: Acting,
-    note: String,
-    ask: impl Fn(Phase) -> A,
-) -> Effect<A> {
+/// An act on `todo`, answered as `ask`.
+pub(crate) fn begin<A>(chain: &str, todo: &str, acting: Acting, note: String, ask: A) -> Effect<A> {
     use crate::runtime::{Act, Revision};
-    let act = |act| {
-        Effect::Other(AppEffect::Act {
-            ask: ask(Phase::Sealed(Seal::Event)),
-            act,
-            secret: crate::runtime::Secret::None,
-        })
-    };
-    let revise = |how| {
-        act(Act::Revise {
-            chain: chain.to_owned(),
-            todo: todo.to_owned(),
-            how,
-        })
-    };
-    match acting {
+    let chain = chain.to_owned();
+    let todo = todo.to_owned();
+    let act = match acting {
         Acting::Verb(verb) => match verb.spelled() {
-            Spelled::Lifecycle(kind) => act(Act::Lifecycle {
-                chain: chain.to_owned(),
-                todo: todo.to_owned(),
+            Spelled::Lifecycle(kind) => Act::Lifecycle {
+                chain,
+                todo,
                 kind,
                 note,
-            }),
-            Spelled::Confirm => revise(Revision::Confirm { note }),
+            },
+            Spelled::Confirm => Act::Revise {
+                chain,
+                todo,
+                how: Revision::Confirm { note },
+            },
         },
-        Acting::Undo => revise(Revision::Undo),
-        Acting::Redo => revise(Revision::Redo),
-    }
+        Acting::Undo => Act::Revise {
+            chain,
+            todo,
+            how: Revision::Undo,
+        },
+        Acting::Redo => Act::Revise {
+            chain,
+            todo,
+            how: Revision::Redo,
+        },
+    };
+    Effect::Other(AppEffect::Act {
+        ask,
+        act,
+        secret: crate::runtime::Secret::None,
+    })
 }
 
-pub(crate) fn came<A>(
-    chain: &str,
-    phase: Phase,
-    answer: viewtree::Answer,
-    ask: impl Fn(Phase) -> A,
-) -> Came<A> {
-    use crate::runtime::Kept;
-    use prosopon::answered;
-    match phase {
-        Phase::Printed => {
-            match crate::authoring::sealed(chain, answer, |_, seal| ask(Phase::Sealed(seal))) {
-                Ok((_, seals)) => Came::Seals(seals),
-                Err(words) => Came::Refused(words),
-            }
-        }
-        Phase::Sealed(seal) => match answered::<Kept>(answer) {
-            Ok(Kept {}) if seal == Seal::Parent => Came::Already,
-            Ok(Kept {}) => Came::Taken,
-            Err(e) => Came::Refused(e),
-        },
-    }
-}
-
-/// An act on a todo at its phase, and the Undo offered after it.
+/// An act on a todo, and the Undo offered after it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Asked {
-    Act {
-        todo: String,
-        acting: Acting,
-        phase: Phase,
-    },
-    Undo {
-        todo: String,
-    },
+    Act { todo: String, acting: Acting },
+    Undo { todo: String },
 }
 
 viewtree::kinded!(Asked: Act, Undo);
@@ -390,34 +335,26 @@ viewtree::kinded!(Asked: Act, Undo);
 impl Asked {
     /// The first step of `acting` on `todo`.
     pub(crate) fn begin(chain: &str, todo: &str, acting: Acting) -> Effect<Asked> {
-        begin(chain, todo, acting, String::new(), |phase| Asked::Act {
-            todo: todo.to_owned(),
+        begin(
+            chain,
+            todo,
             acting,
-            phase,
-        })
+            String::new(),
+            Asked::Act {
+                todo: todo.to_owned(),
+                acting,
+            },
+        )
     }
 
     /// What follows the box's `answer` to this ask.
     pub(crate) fn answered(self, chain: &str, answer: viewtree::Answer) -> Vec<Effect<Asked>> {
         match self {
             Asked::Undo { todo } => vec![Asked::begin(chain, &todo, Acting::Undo)],
-            Asked::Act {
-                todo,
-                acting,
-                phase,
-            } => {
-                let next = |phase| Asked::Act {
-                    todo: todo.clone(),
-                    acting,
-                    phase,
-                };
-                match came(chain, phase, answer, next) {
-                    Came::Seals(seals) => seals,
-                    Came::Taken => said(acting, Asked::Undo { todo }),
-                    Came::Already => Vec::new(),
-                    Came::Refused(words) => vec![Effect::Toast { words }],
-                }
-            }
+            Asked::Act { todo, acting } => match answered::<Kept>(answer) {
+                Ok(Kept {}) => said(acting, Asked::Undo { todo }),
+                Err(words) => vec![Effect::Toast { words }],
+            },
         }
     }
 }

@@ -432,6 +432,8 @@ run_half() {
 # shellcheck source=scripts/nix-out.sh
 . "$root/scripts/nix-out.sh"
 
+target_dir="${CARGO_TARGET_DIR:-$root/app/target}"
+
 if ((!planning)) && [[ -z "${SUZATARY_GATE_RUN:-}" ]]; then
   # Always off: a flip rebuilds the workspace's crates.
   export CARGO_INCREMENTAL=0
@@ -443,8 +445,8 @@ if ((!planning)) && [[ -z "${SUZATARY_GATE_RUN:-}" ]]; then
   fi
   # A cold gate grows the disk by about 10 GB, and a full disk stops the triage pass.
   if [ "$(free_gb)" -lt 16 ]; then
-    echo "==> $(free_gb) GB free: clearing app/target/debug for a cold build" >&2
-    rm -rf app/target/debug
+    echo "==> $(free_gb) GB free: clearing $target_dir/debug for a cold build" >&2
+    rm -rf "$target_dir/debug"
     if [ "$(free_gb)" -lt 12 ]; then
       echo "==> only $(free_gb) GB free after clearing the debug target: not starting a cold gate that needs 12" >&2
       exit 75
@@ -505,7 +507,7 @@ cargo_app() { cargo "$1" --manifest-path app/Cargo.toml "${@:2}"; }
 # workspace's features (as app-build.sh builds the fixture).
 # shellcheck disable=SC2329
 tree_app() {
-  cargo_app build -q --workspace --bin suzatary && "${CARGO_TARGET_DIR:-$root/app/target}/debug/suzatary" "$@"
+  cargo_app build -q --workspace --bin suzatary && "$target_dir/debug/suzatary" "$@"
 }
 
 # `--all-targets` leaves out the `test = false` targets, and beside it cargo drops a `--test

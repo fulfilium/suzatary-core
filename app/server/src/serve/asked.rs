@@ -25,8 +25,8 @@ use suzatary_signatures::signatures::{
 };
 
 use super::State;
-use super::body;
 use super::guard::{Asks, Proof};
+use super::params::Params;
 use super::route::blocking;
 
 /// The device key that signed the request.
@@ -210,9 +210,9 @@ pub(crate) struct Performing {
 
 impl Performing {
     /// Claim the request's name; a conflict when the same request is being performed now.
-    pub(crate) fn claim<B: body::Body>(state: &State, proven: &Proven) -> Result<Self, Refusal> {
+    pub(crate) fn claim<P: Params>(state: &State, proven: &Proven) -> Result<Self, Refusal> {
         let mut record = proven.record().clone();
-        record.target = B::recorded(&record.target);
+        record.target = P::recorded(&record.target);
         let name = Hash::new(record.name.clone()).map_err(|e| Refusal::internal(e.to_string()))?;
         if !super::locks::held(&state.performing).insert(name) {
             return Err(Refusal::conflict(

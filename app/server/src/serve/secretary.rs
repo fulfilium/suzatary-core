@@ -133,6 +133,15 @@ impl Params for Put {
             },
         })
     }
+
+    /// A file is named by its hash in the path and may be named in the query: a pushed record
+    /// holds neither.
+    fn recorded(target: &str) -> String {
+        let path = target.split('?').next().unwrap_or_default();
+        path.rsplit_once('/')
+            .map_or(path, |(directory, _)| directory)
+            .to_owned()
+    }
 }
 
 impl IntoResponse for Served {
@@ -174,22 +183,6 @@ pub(crate) fn memory(call: &Call<Reader, (), ()>) -> Result<Json<wire::MemoryPay
 /// `GET …/record`.
 pub(crate) fn record(call: &Call<Reader, (), ()>) -> Result<Json<RecordPayload>, Refusal> {
     secretary_routes::record(&call.chain.caps.secretary.memories.digests).map(Json)
-}
-
-pub(crate) struct Handle(String);
-
-impl Params for Handle {
-    fn parse(asked: &Asked, _: &Chained) -> Result<Self, Refusal> {
-        Ok(Self(asked.segment("handle")?.to_owned()))
-    }
-}
-
-/// `POST …/replace/<handle>`: the value comes only in the card's tap.
-pub(crate) fn replace(call: &Call<Writer, Handle, ()>) -> Result<Json<serde_json::Value>, Refusal> {
-    call.state
-        .with_cards(|caps, cards| secretary_routes::replace(caps, cards, &call.params.0))?;
-    call.state.heard(&suzatary_base::conversation_id::SETUP);
-    Ok(Json(serde_json::json!({})))
 }
 
 /// `GET …/<id>/drawn?indices=<n>,…`: the proposals named, drawn in one read.

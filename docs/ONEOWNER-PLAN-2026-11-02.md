@@ -4,10 +4,14 @@ Status: open. Roadmap `coreskeleton` (stage 3's timing target, measured at 843cc
 text form is spelled when asked for and `Outlines::hold` copies a key only on a miss, which cuts the take's mean
 by 122 ± 46 ms (579 to 457) over 18 loads of each build. The stream answers a median 1.3 s from asked, not under
 1 s, and the first draw is a median 2.4 s, under 2.5 s in 10 of 18 loads. The core module, measured at 34ddff0,
-cannot reach 1 s on the present design and its cut is not made. The next causes are the names' `Hash` from hex
-(a change to the Prodrome), the replacement's `Outlines::hold` (110 ms; a cut of its children sets and of `naming`
-took 38 ± 38 ms of the take, under the spread, and is not kept) and the stream's two device reads, §5
-item 3). Stages 6 to 9
+cannot reach 1 s on the present design and its cut is not made. The names' `Hash` is now 32 bytes (Prodrome
+62d9f5e): in the browser the take falls by 170 ± 40 ms (612 to 442 over 18 loads of each build), the stream answers
+a median 1.45 s from asked (1.70 before) and the first draw is a median 2.84 s (3.08 before), under 2.5 s in 3 of 18
+loads. The content's read by name (the stream's 61 names no longer scan the store's 17,396 keys) holds the stream's
+content 257 ± 70 ms sooner; the stream answers a median 1.31 s from asked and the first draw is a median 2.40 s, under
+2.5 s in 12 of 18 loads. Neither target is met at that host. The wait for the worker's `ready` is the core's compile (0.32 to 0.42 s of 500 to 690 ms from the worker's start) and the stream waits on it 0.09 to 0.19 s, not 0.29 to 0.50; starting the worker as the loader names the build is not kept (the answer falls 56 ± 81 ms, the first draw rises 172 ± 132 ms). On another host master's medians are 0.93 s and 1.81 s, so the targets are not claimed. The page's own compile of the same module is cut: the worker compiles the module once and hands it to the page, which makes its core from it. On a third host, in 20 alternating runs of 3 loads, the stream answers a median 1.11 s from asked (master 1.41 s) and the first draw is a median 2.30 s (master 2.64 s), under 2.5 s in 18 of 30 loads (master 11 of 30). The first draw's target is met at that host and the stream's is not, so the timing stage is not done: the largest cause left is the lines' restore (0.33 s, 30 % of the answer). The next causes are the module's size, the lines' restore, the decode's per-line strings and key names
+(123,055 allocations) and a one-child index for `Outlines::hold` (its allocations fall by 58 % and its time by less than
+the spread, so it is not kept), §5 item 3). Stages 6 to 9
 have no roadmap task of their own yet; stage 6's writes meet `localwrites`.
 
 The decision is `oneowner`. Each fact has ONE owner, and everything else is a
@@ -689,6 +693,162 @@ three warm loads after the snapshot is written; the target is under 2.5 s).
    9 to 61, is a scan of every line for a key: a lookup per line, which a key's index to its lines would end.
    (3) The decode before the replacement, 325, is the larger and is the names' `Hash` and `Parsed::named`
    of the paragraph above.
+
+   *Measured at the Prodrome's `Hash` of 32 bytes* (master at `a7e8f40` against master at `c1dbc2b`, the first of
+   this plan's two pull requests; the Prodrome at `955b744` and at `62d9f5e`). **In the browser:** the `bigstore`
+   scene at `SUZATARY_E2E_BROWSER_CPU=0.67`, the web as `build-web.sh` ships it from each tree and the debug fixture
+   server of each, three warm loads a run; six runs of each build, the builds alternating, the old build first in
+   the first three pairs and second in the last three, on a 4-core cloud container with nothing else running. The
+   take is the span between the marks `lines restore read` and `lines restore taken`; the answer, from the stream
+   asked to the stream answered. Eighteen loads of each build, milliseconds, before then after, mean with the
+   standard deviation and median: **the take** 612 (133), median 594, and 442 (104), median 488, a fall of 170 ± 40
+   (one standard error of the difference), lower in six of six runs by the median; **the stream's answer** 1,678
+   (151), median 1,695, and 1,521 (343), median 1,452, a fall of 158 ± 88, lower in five of six runs; **the first
+   draw** 3,067 (303), median 3,076, and 2,908 (388), median 2,844, a fall of 159 ± 116, lower in six of six runs
+   and under 2.5 s in 0 of 18 loads before and 3 of 18 after; the lines' restore end (`lines restored`) 883 and 746.
+   The take's fall is what the change makes, well over its spread; the answer's and the draw's falls are of the
+   take's size (the fall of the take is 170) and each is 1.4 to 1.8 times its standard error, so they are
+   consistent with it, and not proved apart from it. **Neither target is met:** the stream answers in a median 1.45 s, not
+   under 1 s, and the first draw is a median 2.84 s, over 2.5 s in 15 of 18 loads. (The scene's later test, the
+   rehearsal's, failed in two of the six runs of the old build with `the rehearsal compiled nothing: the page was
+   handed a views module an earlier page compiled and ran`; it runs after the loads above and does not touch them.)
+   **In Rust, natively:** a test that is not committed: 13,000 generated lines in 300 conversations and 6,000 keys, a snapshot of 2.28 MB, then
+   `snapshot::from_snapshot` (the decode) and `HeldReplica::load` (the load, `Outlines::hold` and `naming`
+   in it), with a counting allocator. Six runs of each build, each the median of nine loads, three pairs with
+   the old build first and three with it second, on a 4-core container. **Before then after, milliseconds, mean
+   of the six medians with the standard deviation:** the decode 46.9 (5.6) and 24.6 (1.1); the load 43.3 (5.6) and
+   31.1 (4.4); the two together 90.2 and 55.7, a fall of 34.5 ± 3.7 (one standard error of the difference), lower
+   in every one of the six pairs. **Allocations:** the decode 175,079 and 123,055; the load 86,552 and 21,849.
+   The fall is what the change makes: a `Hash` of 32 bytes is copied where it was cloned (the copies counted
+   in the paragraph above), and the replica's forms make it from its 32 bytes, with no hex. The browser's take
+   falls by 170 ms where the native one falls by 35 ms; the two runs differ in the host, the allocator and the
+   core cap, and this plan does not say which of them makes the difference.
+   **The cut, not kept.** After the change the load's 21,849 allocations are a node of `BTreeSet<Hash>` for each
+   name that has children (about 13,000: one child each in a chain of lines). A `Children` index that holds one
+   child as the name itself and makes a set for the second takes the load to 9,149 allocations. The load's time
+   did not move beyond the spread: the least of 30 loads, six runs, 25.5 and 23.8 ms (1.7 lower), the median
+   29.4 and 31.7 ms (2.3 higher), and the decode, which the cut does not touch, differed between the same two
+   binaries by 5.3 ms in the median and 1.4 ms in the least. The cut is not kept. **The next causes.** (1) The
+   decode, 24.6 of 55.7 ms, is 123,055 allocations, each seventh sampled with its stack: the header form's
+   strings (the conversation, the instant's spelling, the kind) 33 %, the parents' vector 22 %, a `KeyName`
+   cloned out of `Interned` for each key of each line 18 %, the keys' vector 11 %, the form's own vector 11 %.
+   The last two and the parents are a `Vec` for each line, which a node of at most two parents and one key would
+   hold in place. (2) The load, 31.1 ms, has no allocation left to cut that a sample names but the tree nodes
+   (`held`, a conversation's lines, `children`). The key index for `naming` is not made: the allocation sample
+   names `naming` in no cause of the load, and a mark for its time (34 ms median at #166, in the browser) has not
+   been taken since. (3) The stream's answer, 1.45 s median from asked, and the first
+   draw, 2.84 s, are still far from 1 s and 2.5 s. The lines' restore ends a median 0.71 s after the stream is
+   asked (`lines restored`), the take 0.44 s of it; what the rest of the answer waits on, after the restore, is
+   the next mark to take.
+
+   *Measured at the content's read by name* (master at `0ded80e` against master with that one change). **The marks
+   (taken, then removed):** the scene's marks in milliseconds from the worker's mark `stream asked`, with temporary
+   marks in `stored` (`web/src/prodrome/content.ts`), in `dressing` and where the answer is posted, three warm loads of
+   each of three runs. After `lines restored` (500 to 700), the core's scope of the stream (`lines First scoped`)
+   takes 100 to 115; the content's read (`content First read`) takes 205 to 308 and **its time is one call**: in
+   `stored`, `getAllKeys` over the range the 61 names span returns 17,396 keys and takes 180 to 215 (a `count` of
+   the same range took 100 to 200 in the load and 41 to 79 alone, so the cost is the browser's walk of the range,
+   not the keys' transfer), then the reads by name, which the 61 names of 17,396 rows allow (`present` 61 of 17,396),
+   take 8 to 13; `content First held` follows by 5 to 85; `streamOf` (`stream drawn`) by 20 to 100; the dressing's
+   `blocks.get`, its join and the post of the answer by 2 to 190 in all. So the largest step after the restore is the
+   content's key scan, and it is inside `web/`. **A second finding, not cut:** the worker's mark `stream asked` is
+   set 285 to 500 ms (six loads) after the page's question reaches the worker, the question waiting on `ready` in
+   `worker.ts` (`loadCore` and the stores `questions.serve` makes); the scene's answer is measured from the question,
+   so this wait is in the answer's 1.4 s, and the plan's 0.74 s "after the restore, with no mark" is partly before the
+   mark, not after the restore. **The cut:** `stored` chooses its read by the lane, in one match: the lane `First` (the stream's
+   and a conversation's lines) reads each name by name and scans no range; `Behind` (the whole store) keeps the keys
+   and rows of the range in one read; `Ahead` (the prefetch), which wants the names present and no rows, keeps its
+   scan of the keys. The choice from the keys' count, which needed the scan, is gone. Read by name in a throwaway scene on the same store (17,629 rows, rates 1 and 0.67, one run
+   each): 64 names took 3 to 4 ms, 1,024 took 110 to 170 ms, 4,096 took 470 to 510 ms, 13,000 took 1.59 to 1.60 s and
+   17,000 took 1.80 to 2.01 s, where a scan of the range's keys and rows took 1.11 to 1.40 s. So a read of most of the
+   store is slower by name, by 0.2 to 0.4 s at 13,000 names and 0.6 to 0.7 s at all of them, and a sparse read is cut
+   by the whole of the scan; that is why `Behind`, which a search waits on, keeps its range read, and the cost is not
+   taken on. The break-even is at names of about 0.65 of the rows.
+   **In the browser:** the `bigstore` scene at `SUZATARY_E2E_BROWSER_CPU=0.67`, the web as `build-web.sh` ships it
+   from each tree and the debug fixture server, three warm loads a run; six runs of each build, the builds
+   alternating, the old build first in the first three pairs and second in the last three, on a 4-core cloud
+   container with nothing else running. Eighteen loads of each build, milliseconds, before then after, mean with the
+   standard deviation and median: **the content held** (`content First held`, from the stream's mark) 1,041 (207),
+   median 1,003, and 784 (212), median 717, a fall of 257 ± 70 (one standard error of the difference), lower in six
+   of six runs by the median; **the take** 411 (90), median 406, and 403 (104), median 399, a fall of 8 ± 32, as it
+   should be, the change not touching it; **the stream's answer** 1,574 (359), median 1,509, and 1,410 (348),
+   median 1,312, a fall of 164 ± 118, lower in five of six runs; **the first draw** 2,743 (505), median 2,642, and
+   2,496 (491), median 2,402, a fall of 246 ± 166, lower in five of six runs and under 2.5 s in 7 of 18 loads before
+   and 12 of 18 after. The content's fall is what the change makes, 3.7 times its error; the answer's and the draw's
+   falls are 1.4 and 1.5 times theirs and about the content's size (257), so they are consistent with it and not
+   proved apart from it, as at the Prodrome's `Hash` of 32 bytes. **Neither target is met:** the stream answers in a
+   median 1.31 s, not under 1 s, and the first draw is a median 2.40 s, under 2.5 s in 12 of 18 loads, not in all.
+   **The next causes**, from the marks above, of the answer's median 1.31 s: (1) the wait for `ready` before the
+   stream's mark, 0.29 to 0.50 s, which is not marked inside (the core's fetch and compile, and the stores
+   `questions.serve` makes); (2) the lines' restore, 0.60 s from the mark, the take 0.40 of it, a Prodrome decode and
+   a stored format; (3) the core's scope of the stream, 0.11 s, and `streamOf`, 0.09 s. The next mark to take is the
+   wait for `ready`, split into `loadCore` and `questions.serve`.
+
+   *Measured at the `ready` wait* (master at `67db7e1`, the same scene, on another host than the paragraphs above). **The marks (taken, then removed):** the
+   worker's marks from its start, in `worker.ts`, in `loadCore` and in `questions.serve`, and the page's marks where
+   it makes the worker and posts the stream; three warm loads. From the worker's start to the core's load: the
+   module's response headers 8 to 105 ms, the glue's import 98 to 186 ms (beside the headers), then the compile and
+   instantiate of the 8 MB module 319 to 418 ms, ending 500 to 690 ms after the start. `questions.serve` makes its
+   stores in 3 ms, and the stream is asked 3 to 5 ms after that. **A correction to the finding above:** the 0.29 to
+   0.50 s matches a count from the worker's first message, which is not the stream's question: the page asks `Events`,
+   `Shown` and others 80 to 100 ms after it makes the worker, and posts the stream 317 to 506 ms after it makes the
+   worker, when the page's own work ahead of the question is done. So the stream waits on `ready` 94 to 187 ms, of the
+   core's 500 to 690 ms; the largest step is the module's compile (0.32 to 0.42 s), and `serve`'s stores are no part of
+   the wait. **The cut:** the loader (`boot.ts`) started the worker as it names the build, before `app.js` is fetched,
+   and the app took it at its first question (as `primed` hands over the first read), keeping what the worker said
+   before then. **In the browser:** the `bigstore` scene at `SUZATARY_E2E_BROWSER_CPU=0.67`, six runs of each build,
+   three warm loads a run, the builds alternating, the old build first in the first three pairs and second in the last
+   three. Eighteen loads of each, before then after, milliseconds, mean (standard deviation) and median: **the
+   stream's answer** 1,022 (226), median 931, and 966 (260), median 905, a fall of 56 ± 81 (one standard error of the
+   difference), lower in three of six runs by the median; **the first draw** 1,921 (318), median 1,811, and 2,093
+   (462), median 1,998, a rise of 172 ± 132, under 2.5 s in 17 of 18 loads before and 14 of 18 after. The answer's
+   fall is under its spread and the draw is slower. The new build was slower in the three pairs where the old ran first
+   (first draw medians 2.68, 2.77, 2.21 s against 1.88, 2.11, 1.80 s) and level in the three where it ran first (1.81,
+   1.91, 1.60 s against 1.78, 1.77, 1.81 s), so the order matters and no run shows a gain. A likely reason, not
+   measured: with the browser held to 0.67 of a core, the worker's compile ahead of the page's own start takes the
+   page's time. **The cut is not kept.** On this host master's medians
+   are 0.93 s for the answer (under 1 s in 12 of 18 loads) and 1.81 s for the first draw; they were 1.31 s and 2.40 s
+   on the host of the paragraphs above, so the host's speed moves them by more than any cut here, and this paragraph
+   does not say the targets are met. **The next causes:** (1) the page compiles a second copy of the same 8 MB module
+   on its main thread (`loadCore` in `pages/local.ts` and `typst/page.ts`, begun at about 0.9 s on the page's clock,
+   while the worker's compile ends); a `WebAssembly.Module` can be handed to the worker, so one compile serves both;
+   its cost is not measured; (2) the worker's own compile of the module, 0.32 to 0.42 s, which falls with the module's
+   size (`measuremodulesize`); (3) the lines' restore and the core's scope, as above. The next mark to take is the
+   page's `loadCore` on its main thread.
+
+   *Measured at the page's `loadCore`* (master at `446fdcc`, the same scene, on a third host). **The marks (taken, then
+   removed):** the page's marks where `loadCore` starts, where the response arrives and where the module is instantiated,
+   and where the reading of the local decisions asks for the core and gets it; three warm loads at
+   `SUZATARY_E2E_BROWSER_CPU=0.67`. `loadCore` starts 0.99, 1.29 and 1.12 s into the page's clock, when the first
+   reading of the local decisions asks for the core, and nothing asks earlier. The response arrives 99 to 109 ms later and
+   the compile and instantiate of the module take 400, 595 and 903 ms, so the second copy is ready at 1.49 to 2.12 s and
+   the decisions reading waits on all of it. The typst page and the typst editor did not ask in these loads. That compile
+   runs when the worker's has long ended (the worker's ends 0.5 to 0.7 s after its start) and takes the browser's
+   0.67 of a core while the worker restores the lines. **The cut:** the worker compiles the module (`compile`, then
+   `instantiate` over it, in `core.ts`) and posts it to the page as soon as it is compiled, before its own instantiate;
+   the page makes its core from that module (`remote.core`), which starts the worker if no question has. The worker
+   compiled first and ends before the page asks, so the page takes the module and compiles none. A worker that stops
+   before it hands the module over fails the page's core with its words (`web/test/worker.test.ts`). The worker's
+   own `ready` is as before, a compile and an instantiate of the same module; the worker's first answer is covered by
+   the `bigstore` scene below and by `web/test/worker.test.ts`'s channel tests. **In the browser:** the `bigstore`
+   scene at `SUZATARY_E2E_BROWSER_CPU=0.67`, twenty runs, ten of each build, three warm loads a run, the builds
+   alternating in pairs: the old build first in the first three pairs, second in the next three, then two pairs of each
+   order. Thirty loads of each, before then after, milliseconds, mean (standard
+   deviation) and median: **the stream's answer** 1,487 (326), median 1,407, and 1,254 (374), median 1,112, a fall of
+   233 ± 103 (one standard error of the difference, over the runs' means); **the first draw** 2,773 (503), median 2,642,
+   and 2,488 (511), median 2,300, a fall of 285 ± 131. The first draw is under 2.5 s in 11 of 30 loads before and 18 of
+   30 after; the answer is under 1 s in 0 of 30 before and 4 of 30 after. Each fall is 2.2 to 2.3 times its standard
+   error and lower in 6 of the 10 pairs by the runs' medians; it is smaller than the standard deviation of single loads,
+   so one load does not show it, and the order did not decide it (the new build was lower in 3 of 5 pairs run second and in 3
+   of 5 run first). The cut is kept on the standard #183 used, the fall against its standard error; a reader who holds
+   it to the spread of single loads can drop `remote.core` and the module's handover, which are one change. **The
+   targets:** on this host master's medians are 1.41 s for the answer and 2.64 s for the first draw, and the final
+   build's are 1.11 s and 2.30 s. The first draw's target is met at this host, the answer's is not, so coreskeleton's
+   timing stage is not done. **The largest cause left:** the lines' restore, 0.33 s in the median (the worker's marks
+   from the stream's start to `lines restore taken`, 30 loads), 30 % of the answer's 1.11 s. The wait for the core
+   to be ready is the next, about 0.2 s (18 %; six loads, from the stream's arrival to the start of its serving). The
+   stream's own work from its start to its draw is 0.78 s in the median, and the answer is posted 15 to 90 ms after the
+   draw.
 
 6. **The chains into the core.** The chains become replicas of the generic kind
    in the worker; the page's `source` becomes a view; `remote.hold` and P3, P1,

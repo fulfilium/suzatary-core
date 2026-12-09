@@ -1,4 +1,4 @@
-/** prodrome-core as WebAssembly in this tab, so the tab and the box have one evaluator; `loadCore()` is the only effect. */
+/** prodrome-core as WebAssembly in this tab, so the tab and the box have one evaluator; `compile` and `instantiate` are the only effects. */
 
 import type {
   BlockCopied,
@@ -14,12 +14,12 @@ import type {
   SearchPayload,
   SkeletonNode,
   SkeletonScope,
+  Spelled,
   StreamPayload,
   TopicsPayload,
   SpecNode,
   VerifiedPayload,
 } from "../wire/generated/wire";
-import once from "../algebra/once";
 import register from "../algebra/register";
 import d from "../wire/decoder";
 import payload from "../wire/generated/payload";
@@ -29,7 +29,7 @@ import type { Fetches } from "../prodrome/content";
 import type { Pulls, Stepped } from "../prodrome/replicasync";
 import excluded from "./excluded";
 import type stores from "./stores";
-import type { GroupedWindow, Offset, Revision, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
+import type { Act, GroupedWindow, Offset, Revision, Thirty, Unsent, UnsentRead, WindowAbout } from "../wire/generated/pages";
 
 /** The glue's own surface, named by the Rust names; `loadCore` casts the import to it. */
 export interface Core {
@@ -112,6 +112,9 @@ export interface Todos {
   confirm: (id: string, at: string, actor: string, untrusted: string, note: string) => string;
   undo: (id: string, at: string, actor: string, untrusted: string) => string;
   redo: (id: string, at: string, actor: string, untrusted: string) => string;
+  /** A `Spelled` of a new todo (a `NewTodo`) or of a change (an `UpdateTodo`). */
+  add: (add: string, setting: string, at: string, actor: string, untrusted: string) => string;
+  update: (update: string, setting: string, at: string, actor: string, untrusted: string) => string;
   append: (event: string, genesis: string | null) => string;
   key_added: (actor: string, key: string) => string;
   /** `trusted`, `untrusted` or `revoked` under `root`. */
@@ -431,25 +434,24 @@ export class CoreError extends Error {}
 
 
 interface Glue extends Core {
-  default: (init: { module_or_path: Response }) => Promise<unknown>;
+  default: (init: { module_or_path: WebAssembly.Module }) => Promise<unknown>;
 }
 
-/** Lazy; a failed load is not kept, so a retry retries. */
-export const loadCore: () => Promise<Core> = once.of(async (): Promise<Core> => {
+/** The module, compiled while it downloads. The tab compiles it once, in the worker, which hands the module to the page. */
+export const compile = (): Promise<WebAssembly.Module> => WebAssembly.compileStreaming(fetch(new URL("./prodrome_bg.wasm", import.meta.url).href));
+
+/** A core of its own over a compiled module: the glue's import runs beside the wait for the module. */
+export const instantiate = async (module: Promise<WebAssembly.Module>): Promise<Core> => {
   try {
-    // The glue and the module in one round trip; the glue compiles the module while it downloads.
-    const [glue, response] = await Promise.all([
-      import("./prodrome.js") as Promise<unknown> as Promise<Glue>,
-      fetch(new URL("./prodrome_bg.wasm", import.meta.url).href),
-    ]);
-    await glue.default({ module_or_path: response });
+    const [glue, compiled] = await Promise.all([import("./prodrome.js") as Promise<unknown> as Promise<Glue>, module]);
+    await glue.default({ module_or_path: compiled });
     return glue;
   } catch (error: unknown) {
     // Loaded only on a failure, so the worker's bundle, which reads no page, evaluates none of the page's modules.
     void import("../app/beacon").then((b) => b.default.tell("core", error));
     throw new CoreError(`the core could not be loaded: ${String(error)}`);
   }
-}).get;
+};
 
 
 function checked<T>(what: string, text: string, decoder: d.Decoder<T>): T {
@@ -523,6 +525,25 @@ export const revisionOf = (todos: Todos, how: Revision, id: string, at: string, 
     case "Redo":
       return todos.redo(id, at, actor, trusting)
   }
+}
+
+export interface Setting {
+  readonly chain: string
+  readonly categories: readonly string[]
+  readonly zone: string
+}
+
+export const spelledOf = (
+  todos: Todos,
+  write: Extract<Act, { readonly type: "Add" | "Update" }>,
+  setting: Setting,
+  at: string,
+  actor: string,
+  untrusted: readonly string[],
+): Spelled => {
+  const [trusting, where] = [JSON.stringify(untrusted), JSON.stringify(setting)]
+  const spelled = write.type === "Add" ? todos.add(JSON.stringify(write.todo), where, at, actor, trusting) : todos.update(JSON.stringify(write.update), where, at, actor, trusting)
+  return checked("spell", spelled, payload.Spelled)
 }
 
 /** The box's own `GET …/fold`, from these objects. */

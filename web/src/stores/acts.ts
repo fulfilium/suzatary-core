@@ -4,16 +4,17 @@
 import type { Act, Answering } from "../wire/generated/pages"
 import type storeset from "./storeset"
 import storesync from "./storesync"
-import { appendAct, reviseAct } from "./sync"
+import { appendAct, reviseAct, writeAct } from "./sync"
 import { cardKey } from "../wire/api"
-import { lifecycleEvent, loadCore } from "./core"
+import { lifecycleEvent } from "./core"
+import remote from "./remote"
 import time from "../app/time"
 import app from "../app/app"
 
 export namespace acts {
   // What the box performs, which it answers in the asks store; a push token is the shell's, no page's.
   export type Boxed =
-    | Extract<Act, { readonly type: "Forget" | "Retract" | "CancelWatch" | "Build" }>
+    | Extract<Act, { readonly type: "Forget" | "Retract" | "CancelWatch" | "Build" | "Replace" }>
     | { readonly type: "Register"; readonly platform: "android" | "ios"; readonly token: string }
 
   // The tap object an answer is, with the value typed for it sealed to the key the box keeps for the card.
@@ -34,13 +35,15 @@ export namespace acts {
     }
   }
 
-  // Resolves once the replica holds the write; rejects in the words of whatever refused to keep it.
-  export const keep = async (a: Act, secret: string | undefined): Promise<void> => {
+  // The todo a new one is; every other act has no answer beyond its being kept.
+  const perform = async (a: Act, secret: string | undefined): Promise<string | void> => {
     switch (a.type) {
-      case "Seal":
-        return appendAct(a.event)
+      case "Add":
+        return writeAct(a)
+      case "Update":
+        return void (await writeAct(a))
       case "Lifecycle":
-        return appendAct(lifecycleEvent(await loadCore(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note))
+        return appendAct(lifecycleEvent(await remote.core(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note))
       case "Revise":
         return reviseAct(a.todo, a.how)
       case "Topic":
@@ -54,8 +57,15 @@ export namespace acts {
       case "Retract":
       case "CancelWatch":
       case "Build":
+      case "Replace":
         return storesync.ask(a, time.moment())
     }
+  }
+
+  // Resolves once the replica holds the write; rejects in the words of whatever refused to keep it.
+  export const keep = async (a: Act, secret: string | undefined): Promise<{ readonly todo?: string }> => {
+    const todo = await perform(a, secret)
+    return todo === undefined ? {} : { todo }
   }
 }
 export default acts

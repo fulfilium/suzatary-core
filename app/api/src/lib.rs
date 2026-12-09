@@ -3,6 +3,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod authored;
 pub mod clienterror;
 pub mod fold_key;
 pub mod query;

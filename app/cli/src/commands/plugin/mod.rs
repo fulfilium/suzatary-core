@@ -70,7 +70,7 @@ pub struct Bundles {
     /// The release's bundles: `$SUZATARY_PLUGINS`, else the data root.
     #[arg(long)]
     components: Option<PathBuf>,
-    /// The prefix a fetched bundle's link starts with (`<prefix>plugin-<name>`):
+    /// The prefix a fetched bundle's link starts with (`<prefix>plugin-<name>/<bundle>`):
     /// `$SUZATARY_ROOTS/`, else the development roots.
     #[arg(long)]
     fetched: Option<PathBuf>,

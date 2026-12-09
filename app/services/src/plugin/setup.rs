@@ -11,6 +11,7 @@ use crate::group::Group;
 use suzatary_health::health::plugin::{
     CredentialName, MAX_SETUP_TEXT, ManifestError, Origin, PluginName,
 };
+use suzatary_mail::mail::kept::Kept;
 use suzatary_mail::mail::slot::Slot;
 
 /// `[setup]`, parsed: one of the two shapes of [`Steps`].
@@ -37,7 +38,7 @@ pub struct Account {
     pub choice: Choice,
     pub consents: Vec<SignIn>,
     rest: BTreeMap<String, Spelling>,
-    pub kept: BTreeMap<String, Vec<String>>,
+    pub kept: BTreeMap<String, Vec<Kept>>,
 }
 
 /// What a step tells the owner, each text at most [`MAX_SETUP_TEXT`] bytes and shown as text.
@@ -533,7 +534,7 @@ fn account(
 fn kept_folders(
     kept: Option<Value>,
     options: &[String],
-) -> Result<BTreeMap<String, Vec<String>>, ManifestError> {
+) -> Result<BTreeMap<String, Vec<Kept>>, ManifestError> {
     let Some(Value::Table(kept)) = kept else {
         return kept.map_or(Ok(BTreeMap::new()), |_| {
             Err(ManifestError::SetupMissing("kept as a table of lists"))
@@ -544,8 +545,21 @@ fn kept_folders(
         if !options.contains(&option) {
             return Err(ManifestError::SetupKey(option));
         }
-        let folders = strings(folders, "kept folders as a list of texts")?;
-        if folders.iter().any(|folder| folder.trim().is_empty()) {
+        let Value::Array(folders) = folders else {
+            return Err(ManifestError::SetupMissing("kept folders as a list"));
+        };
+        let folders = folders
+            .into_iter()
+            .map(|folder| {
+                folder.try_into::<Kept>().map_err(|_| {
+                    ManifestError::SetupMissing("a kept folder as a text or a leaf and a folder")
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if folders
+            .iter()
+            .any(|kept| kept.leaf().trim().is_empty() || kept.folder().trim().is_empty())
+        {
             return Err(ManifestError::SetupMissing("a kept folder's name"));
         }
         by_option.insert(option, folders);
@@ -839,13 +853,19 @@ mod tests {
             let text = account("authority", &["PLUGIN_MICROSOFT_IMAP"]);
             parsed_for("microsoft", &format!("{text}{kept}"))
         };
-        let setup = with("[kept]\norganizations = [\"Sent Items\"]\nconsumers = [\"Sent\"]\n")
+        let setup = with("[kept]\norganizations = [{ leaf = \"Sent\", folder = \"Sent Items\" }]\nconsumers = [\"Sent\"]\n")
             .expect("a setup");
         let Steps::Account(account) = setup.steps() else {
             panic!("an account setup");
         };
-        assert_eq!(account.kept["organizations"], ["Sent Items"]);
-        assert_eq!(account.kept["consumers"], ["Sent"]);
+        assert_eq!(
+            account.kept["organizations"],
+            [Kept::Renamed {
+                leaf: "Sent".to_owned(),
+                folder: "Sent Items".to_owned()
+            }]
+        );
+        assert_eq!(account.kept["consumers"], [Kept::Leaf("Sent".to_owned())]);
         assert!(!account.kept.contains_key("common"));
         assert_eq!(
             with("[kept]\ncommon = [\"Sent\"]\n").err(),

@@ -284,7 +284,7 @@ const REFUSALS: &[(&str, &str, &str)] = &[
     (
         "a reserved chain name",
         "name = \"suzatary\"",
-        "name = \"act\"",
+        "name = \"todo\"",
     ),
     (
         "a chain named twice",

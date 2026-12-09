@@ -48,6 +48,7 @@ serde_json.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true
+suzatary-stores = { workspace = true, features = ["nothing"] }
 
 [lints]
 workspace = true

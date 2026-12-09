@@ -8,7 +8,7 @@ import type { EditAnswer, EditAsk, EditEffect, EditEvent, EditKey, EditReading, 
 import loaded from "../pages/loaded"
 import type { Tripwire } from "../rich"
 import { checked } from "../rich"
-import { loadCore } from "../stores/core"
+import remote from "../stores/remote"
 import { el } from "../view/dom"
 
 export namespace editor {
@@ -62,7 +62,7 @@ export namespace editor {
       worker.postMessage({ id, ask: a } satisfies edit.Asked)
     })
 
-  export const effects: Effects = { ask, tripwire: () => loadCore().then(c => c.suspicious) }
+  export const effects: Effects = { ask, tripwire: () => remote.core().then(c => c.suspicious) }
 
   type Control = { readonly node: HTMLElement; paint(v: string): void; free(): void }
 

@@ -204,7 +204,7 @@ export namespace program {
     Act: (e, at) => {
       const secret = secretOf(at.field, e.secret)
       if (secret === null) return answered(at, e.ask)({ type: "Refused", status: 0, words: "The value you typed is not kept on this page any more; type it again." })
-      return void settled(acts.keep(e.act, secret.value).then(() => text.printed({}))).then(answered(at, e.ask))
+      return void settled(acts.keep(e.act, secret.value).then(text.printed)).then(answered(at, e.ask))
     },
     Endorse: (e, at) => void settled(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
     // The put follows at once so a file the box withholds is said while the person is still choosing; where it cannot, the

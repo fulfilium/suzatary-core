@@ -100,7 +100,7 @@ a chain name is 1-32 characters of a-z, 0-9 and -, starting with a letter: "../e
 
 
 ## a reserved chain name
-<file>: "act" is a reserved chain name — the server's own route segments would shadow it (act, briefings, todo)
+<file>: "todo" is a reserved chain name — the server's own route segments would shadow it (briefings, todo)
 
 ## a chain named twice
 <file>: two chains are named "life"; a name is how a route and a verb pick one

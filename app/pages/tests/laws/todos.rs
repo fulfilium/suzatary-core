@@ -47,7 +47,7 @@ fn list_unsent() -> impl Strategy<Value = Value> {
 }
 
 fn list_host() -> impl Strategy<Value = todos::Msg> {
-    use suzatary_pages::todoparts::{Acting, Phase};
+    use suzatary_pages::todoparts::Acting;
     use todos::{Ask, Hold, Kept, Listen, Msg};
     type In = Input<Hold, Ask, Listen>;
     let host = |i: In| Msg::Host(Box::new(i));
@@ -93,7 +93,9 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         kept.prop_map(move |(k, v)| host(Input::Held {
             ask: Hold::Kept(k),
             reading: Reading::Val {
-                v: Answer::Done { body: Text::printed(&v) }
+                v: Answer::Done {
+                    body: Text::printed(&v)
+                }
             },
             behind: None
         })),
@@ -104,25 +106,11 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
             r
         ))),
         list_prices().prop_map(host),
-        prop::sample::select(vec![Value::Null, json!("Revised(...)")]).prop_map(move |revision| host(done(
-            Ask::Added,
-            json!({"todo": "x", "event": "Created(...)", "revision": revision})
-        ))),
-        (prop::sample::select(vec!["x", "y"]), prop::sample::select(vec![Seal::Event, Seal::Parent]), any::<bool>()).prop_map(
-            move |(todo, seal, taken)| host(done(
-                Ask::Sealed { todo: todo.to_owned(), seal },
-                if taken {
-                    json!({"type": "Answered", "answer": {"type": "Taken"}, "held": false})
-                } else {
-                    json!({"type": "Answered", "answer": {"type": "Refused", "e": "no"}, "held": false})
-                }
-            ))
-        ),
+        Just(host(done(Ask::Added, json!({"todo": "x"})))),
         Just(host(done(
             Ask::Line {
                 todo: "a".to_owned(),
-                acting: Acting::Verb(Verb::Done),
-                phase: Phase::Sealed(Seal::Event)
+                acting: Acting::Verb(Verb::Done)
             },
             json!({"type": "Answered", "answer": {"type": "Taken"}, "held": false})
         ))),

@@ -1,7 +1,7 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
-import type { AboutPayload, BlockRender, DrawnPayload, MePayload, MemoryPayload, Revealing, SealTo, WaitingPayload } from "./generated/wire";
+import type { AboutPayload, BlockRender, DrawnPayload, MePayload, MemoryPayload, SealTo, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";
@@ -44,7 +44,7 @@ export const getMemory = (): Promise<MemoryPayload> => http.get("/api/secretary/
 
 /** `conversation` is `null` on a mail page; answered once and kept nowhere. */
 export const revealHeld = (conversation: string | null): heldvalue.Reveal => (handle) =>
-  http.act("/api/held/reveal", { handle, conversation } satisfies Revealing, payload.RevealPayload).then((p): heldvalue.Opened => {
+  http.get(`/api/held/reveal?handle=${encodeURIComponent(handle)}${conversation === null ? "" : `&conversation=${encodeURIComponent(conversation)}`}`, payload.RevealPayload, http.WALL, "Never").then((p): heldvalue.Opened => {
     switch (p.type) {
       case "Shown":
       case "File":

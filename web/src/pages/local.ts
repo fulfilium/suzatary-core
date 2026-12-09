@@ -10,7 +10,7 @@ import registers from "../app/registers"
 import time from "../app/time"
 import { boxFolds, ensureFold, signingHere, unsent, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
 import onscreen, { store } from "../app/store"
-import { loadCore } from "../stores/core"
+import remote from "../stores/remote"
 import signer from "../stores/signer"
 import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
@@ -67,7 +67,7 @@ export namespace local {
   const decisions = asked.family(
     (chain: string) => chain,
     async (chain: string) => {
-      const [fold, core] = await Promise.all([boxFolds.of(chain), loadCore()])
+      const [fold, core] = await Promise.all([boxFolds.of(chain), remote.core()])
       return text.said<Answer<"Decisions">>(core.local_decisions(JSON.stringify(fold)))
     },
   )

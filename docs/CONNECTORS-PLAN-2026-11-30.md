@@ -369,7 +369,8 @@ plugin's one Suzatary dependency, `suzatary-address`'s `AttendeeName`, is handle
     schema = "sha256:<hex>"
 
 - **The box compiles no plugin**, as it compiles none of the app (`scripts/deploy.sh`).
-- A `plugins:` bundle is the plugins repository's flake output at that commit. The deploy
+- A `plugins:` bundle is the plugins repository's flake output at that commit, which holds the
+  bundle in a directory named by it (`<link>/<bundle>/plugin.toml`). The deploy
   fetches it from the binary cache that the repository's publication filled, with the same
   bounded wait it uses for the app's builds. When no cache holds the output, the deploy refuses
   and moves nothing.

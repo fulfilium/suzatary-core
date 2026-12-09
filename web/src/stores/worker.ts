@@ -1,7 +1,7 @@
 // The core in its own thread: one module, the chains and the stores pulled and read here, and every question about
 // them answered here (`questions.serve`), so a page change never waits on the core's reading of a chain or of the lines.
 
-import { loadCore } from "./core"
+import { compile, instantiate } from "./core"
 import linesync from "./linesync"
 import questions from "./questions"
 import signer from "./signer"
@@ -26,6 +26,8 @@ http.whenStale(() => say({ type: "Stale" }))
 linesync.ahead()
 
 // A core that did not load fails every question, and is said once, so the page tells the box.
-const ready = loadCore().then(core => questions.serve(core, say))
+const module = compile()
+void lo.of(module).then(settled => scope.postMessage({ module: settled }))
+const ready = instantiate(module).then(core => questions.serve(core, say))
 ready.catch((e: unknown) => say({ type: "Unloaded", why: lo.reason(e) }))
 questions.listen(scope, ready)

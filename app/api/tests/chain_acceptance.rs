@@ -32,8 +32,8 @@ struct Watching<'s> {
 }
 
 impl Typeset for Watching<'_> {
-    fn closed(&self, _source: &str) -> Result<String, Rejected> {
-        Err(Rejected::whole("unrendered"))
+    fn closed(&self, source: &str) -> Result<String, Rejected> {
+        suzatary_base::capability::parsed(source).map(|()| String::new())
     }
 }
 

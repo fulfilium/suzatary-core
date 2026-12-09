@@ -322,16 +322,8 @@ pub struct ThreadPayload {
     pub messages: Vec<MailPage>,
 }
 
-/// By its one key, so a body naming two or none is refused at the parse.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "lowercase")]
-pub enum Authoring {
-    Add(Box<NewTodo>),
-    Update(Box<UpdateTodo>),
-}
-
-/// `POST /api/author` `{"add": …}`.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+/// A new todo as a person typed it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct NewTodo {
     /// An empty rationale gets the app's sentence.
@@ -348,7 +340,28 @@ pub struct NewTodo {
     pub parent: Option<String>,
 }
 
-/// `POST /api/author` `{"update": …}`.
+impl FromJson for NewTodo {
+    fn read(at: prodrome_json::At<'_>) -> Result<Self, prodrome_json::Refused> {
+        through_serde(at)
+    }
+}
+
+impl FromJson for UpdateTodo {
+    fn read(at: prodrome_json::At<'_>) -> Result<Self, prodrome_json::Refused> {
+        through_serde(at)
+    }
+}
+
+fn through_serde<T: serde::de::DeserializeOwned>(
+    at: prodrome_json::At<'_>,
+) -> Result<T, prodrome_json::Refused> {
+    let suzatary_base::opaque::Opaque(value) = FromJson::read(at)?;
+    serde_json::from_value(value).map_err(|why| {
+        prodrome_json::Refused::new(prodrome_json::Problem::Message(why.to_string()))
+    })
+}
+
+/// A change to a todo as a person typed it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct UpdateTodo {
@@ -423,16 +436,6 @@ pub struct KeyAsked {
 #[serde(deny_unknown_fields)]
 pub struct Pairing {
     pub code: String,
-}
-
-/// `POST /api/held/reveal`.
-#[derive(Debug, Clone, PartialEq, Eq, Deserialize, TS)]
-#[serde(deny_unknown_fields)]
-pub struct Revealing {
-    /// As the placeholder prints it (`held:…`).
-    pub handle: String,
-    /// Must have read a file the handle names; `null` on a mail page.
-    pub conversation: Option<String>,
 }
 
 /// A replay of the request is answered [`RevealPayload::NotKept`], never the value.
@@ -549,9 +552,10 @@ pub struct MePayload {
     pub zone: String,
 }
 
-/// `POST /api/author`: the authoring without the append.
+/// What a write spells: the todo it is about, its event, and for a subtodo the revision of its
+/// parent, which a replica seals after the event.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
-pub struct AuthoredPayload {
+pub struct Spelled {
     pub todo: String,
     pub event: String,
     pub revision: Option<String>,
@@ -914,7 +918,7 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<AboutPayload>();
     visit.visit::<PortalPayload>();
     visit.visit::<ReleasesPayload>();
-    visit.visit::<AuthoredPayload>();
+    visit.visit::<Spelled>();
     visit.visit::<MemoryPayload>();
     visit.visit::<RecordPayload>();
     visit.visit::<InboxProposalsPayload>();
@@ -937,11 +941,9 @@ fn answers(visit: &mut impl TypeVisitor) {
 
 /// What a tab sends, decoded by the box or by the core in the tab.
 fn bodies(visit: &mut impl TypeVisitor) {
-    visit.visit::<Authoring>();
     visit.visit::<WrittenName>();
     visit.visit::<KeyAsked>();
     visit.visit::<Pairing>();
-    visit.visit::<Revealing>();
     visit.visit::<crate::clienterror::Sent>();
     visit.visit::<PostedObjects>();
     visit.visit::<SkeletonScope>();
@@ -1079,14 +1081,8 @@ mod tests {
             );
         }
         reads::<PostedObjects>(&serde_json::json!({"objects": ["Created(...)"]}));
-        reads::<Authoring>(&serde_json::json!({"update": {"todo": "t", "body": "b", "note": "n"}}));
-        reads::<Authoring>(&serde_json::json!({"add": {
-            "body": "b", "category": "home", "rationale": "r",
-            "priority": {"how": "flat", "percent": 75},
-        }}));
         reads::<KeyAsked>(&serde_json::json!({"key": "k"}));
         reads::<Pairing>(&serde_json::json!({"code": "c"}));
-        reads::<Revealing>(&serde_json::json!({"handle": "held:YQ.0"}));
         reads::<crate::clienterror::Sent>(&serde_json::json!({"kind": "error", "message": "m"}));
     }
 

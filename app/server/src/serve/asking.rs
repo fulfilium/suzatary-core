@@ -19,6 +19,8 @@ use suzatary_topics::secretary::build;
 use suzatary_triage::mail::watch;
 
 use super::State;
+use crate::secretary::routes;
+use suzatary_cards::secretary::fixes;
 
 /// Perform what the asks hold and no answer rests on; whether one waits on a read that failed.
 pub(super) fn pass(state: &State) -> Result<bool, Refusal> {
@@ -85,6 +87,14 @@ fn look(state: &State, held: &Held) -> Effect {
             Ok(_) => Effect::Absent,
             Err(_) => Effect::Unread,
         },
+        // A handle no card may ask for is absent, so the perform declines it in the route's words.
+        Ask::Replace { handle } => match inbox::fold(caps.secretary.inbox) {
+            Ok(fold) => stands(state.with_cards(|_, cards| {
+                Ok(routes::replaceable(cards, handle)
+                    .is_ok_and(|name| fixes::is_replacing(&name, &fold)))
+            })),
+            Err(_) => Effect::Unread,
+        },
     }
 }
 
@@ -115,8 +125,13 @@ fn perform(state: &State, held: &Held) -> Result<(), Refusal> {
             let project = state.project()?;
             let plan_store = project.as_ref().map(|project| &project.chain);
             state.with_cards(|caps, cards| {
-                crate::secretary::routes::build(caps, by, cards, todo, plan_store, &held.name)
+                routes::build(caps, by, cards, todo, plan_store, &held.name)
             })
+        }
+        Ask::Replace { handle } => {
+            state.with_cards(|caps, cards| routes::replace(caps, cards, handle))?;
+            state.heard(&suzatary_base::conversation_id::SETUP);
+            Ok(())
         }
     }
 }

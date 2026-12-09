@@ -8,6 +8,70 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.403] - 2026-12-09
+
+### Changed
+- Prosopon is pinned at 8db7501, which pins the same Prodrome revision as this repository, so the temporary `prodrome-json` patch is gone.
+
+## [2.1.402] - 2026-12-09
+
+### Changed
+- The roadmap push also commits and pushes `releases.toml` and `objectives.toml` beside a store when they change.
+
+## [2.1.401] - 2026-12-09
+
+### Added
+- A todo store can declare its objectives in an `objectives.toml` beside its objects. `todos open` and `todo show` then order that store's open todos by their price under the plan value the Prodrome's kernel computes, and print the price as the row's percent, with the todo's own fulfillment and its objective beside it.
+
+### Changed
+- The Prodrome is pinned at 52e5590, the merge of its `plan` module.
+
+## [2.1.400] - 2026-12-09
+
+### Changed
+- A plugin account now reads its inbox when the server lists it as `INBOX`, and a kept folder may name its server folder (`{ leaf = "Sent", folder = "Sent Items" }`). `suzatary plugin compare` repeats the routine ask until the plugin answers no message, so an inbox of more than 50 messages can compare equal.
+
+## [2.1.399] - 2026-12-09
+
+### Changed
+- The page no longer compiles a second copy of the core's WebAssembly module. The core's worker compiles it once and hands it to the page, which makes its own core from it, so a warm first draw is about 0.3 s sooner on a slow device.
+
+## [2.1.398] - 2026-12-08
+
+### Changed
+- Revealing a held number or file is now a signed read, `GET /api/held/reveal?handle=…`, answered once and never tagged, so no `ETag` stands for the value; `POST /api/held/reveal` and the `/api/act/` 405 are gone, and no page waits on an act any more. The box's record of a reveal keeps the path without the handle. A page older than this release is told to reload.
+
+## [2.1.397] - 2026-12-08
+
+### Fixed
+- A mailbox plugin account now syncs. A plugin is shown, and may examine, only the folders its account declares, so a server that holds more (Archive, Drafts, Deleted Items) no longer makes the lander refuse every pull with "names a leaf that the account does not declare". The junk sweep still reads the server's junk folder.
+
+## [2.1.396] - 2026-12-08
+
+### Changed
+- A page opened from its saved copy of the conversations reads the prints of its first stream about 250 ms sooner, measured with the browser held to 0.67 of a core: each print is read by its name and no scan of the saved prints' keys comes first. What is saved is the same.
+
+## [2.1.395] - 2026-12-08
+
+### Fixed
+- A table that declares a read grant and a send-only grant can now be read. A pull is lent the grants that read, so the mail plugin no longer refuses with "expected the one grant to read"; the send grant stays the host's, for submission.
+
+## [2.1.394] - 2026-12-08
+
+### Changed
+- `suzatary todo add` and `todo update` now write through the function the app's worker runs, so they take its limits on text length, and a todo may be added with no category on any kind (it files under "other"). A blank `--rationale` is still refused at the flag.
+- Asking to replace a stored secret in Settings is now an ask the device writes and the box answers, as a build is: the box files the card to type the new value in, and `POST /api/secretary/replace/<handle>` is gone. The page no longer waits for the box to file the card, and says that the card comes to the line. A page older than this release is told to reload.
+
+## [2.1.393] - 2026-12-08
+
+### Fixed
+- A table of a `plugins:` bundle that holds grants now works on a real deployment. The secret store is told each grant's name beside the table's credentials, so `mail move-grants`, a sync's read of a grant and a Settings sign-in's keep are no longer refused as undeclared. A fetched bundle is read in `<link>/<bundle>`, where the plugins flake puts it, so `plugin admit` finds its `plugin.toml`.
+
+## [2.1.392] - 2026-12-08
+
+### Changed
+- A todo added or changed in the app is now written on the device, from the ids and the record the device holds, by the same function the box ran, and the box no longer prints it: `POST /api/<chain>/author` is gone. The device checks a record's markup with typst's parser alone, and the box compiles it in the closed world when it takes the record, so a record that passes the parser and fails the compile is refused there, in the words the route used. A page older than this release is told to reload.
+
 ## [2.1.391] - 2026-12-08
 
 ### Added

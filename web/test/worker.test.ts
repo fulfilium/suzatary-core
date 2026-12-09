@@ -13,6 +13,7 @@ import { entriesOf, objectsOf, thirtyOf, verifyObjects } from "../src/stores/cor
 import { foldObjects, linked, linker, linkerOf } from "./evaluate"
 import questions from "../src/stores/questions"
 import remote from "../src/stores/remote"
+import lo from "../src/algebra/lo"
 import time from "../src/app/time"
 import { forAllAsync } from "./gen"
 import { chainContentOf, chainSkeletonOf, heldChain, holdAll } from "./held"
@@ -181,6 +182,21 @@ test("a worker that is gone fails every question waiting and every one after, in
   fail("the core's worker stopped")
   await assert.rejects(waiting, /stopped/)
   await assert.rejects(r.ask({ type: "List", chain: "life", at: null }, "Page"), /stopped/)
+})
+
+// The tab makes its core from the worker's module (`remote.core`): a module that never came would wait for the tab's life.
+test("a worker that stops before it hands over its module fails the wait for it, and one that hands it over serves it", async () => {
+  let fail: (why: string) => void = () => {}
+  const stopped = remote.over({ postMessage: () => {}, addEventListener: () => {} }, f => (fail = f))
+  const waiting = stopped.module()
+  fail("the core's worker stopped")
+  await assert.rejects(waiting, /stopped/)
+
+  let hear: (e: { readonly data: questions.Out }) => void = () => {}
+  const handing = remote.over({ postMessage: () => {}, addEventListener: (_, f) => (hear = f) })
+  const empty = new WebAssembly.Module(new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]))
+  hear({ data: { module: lo.val(empty) } })
+  assert.equal(await handing.module(), empty)
 })
 
 test("a chain no pull of which has landed reads as unheld", () =>

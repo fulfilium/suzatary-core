@@ -518,7 +518,7 @@ fn compared(scratch: &Path, name: &str, kept: &[&str]) -> suzatary_io_mail::comp
         subdir: "ada-at-example-test".to_owned(),
         sync: suzatary_mail::mail::account::Sync::Plugin(by),
     };
-    plugin::compare::beside(pulled, &ada, (&root, day)).expect("the comparison")
+    plugin::compare::beside(vec![pulled], &ada, (&root, day)).expect("the comparison")
 }
 
 /// `plugin compare` counts, by canonical hash and with no subject or address in what it prints,

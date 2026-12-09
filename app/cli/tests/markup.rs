@@ -95,36 +95,22 @@ fn a_todo_added_now_comes_back_rendered() {
     let caps = std::sync::Arc::new(fakes);
     let base = common::start(std::sync::Arc::clone(&caps), deployment, Vec::new());
 
-    let mut authored = common::act(
-        &format!("{base}/api/author"),
-        &serde_json::json!({"add": {
-            "body": "Send the letter",
-            "category": "work",
-            "priority": {"how": "flat", "percent": 40},
-            "rationale": "because",
-        }}),
-    );
-    assert_eq!(
-        common::status(&authored),
-        200,
-        "{:?}",
-        common::body_json(&mut authored)
-    );
-    let answer = common::body_json(&mut authored);
-    let event: suzatary_record::record::TodoEvent = prodrome_data::event::parse_event(
-        &suzatary_record::record::TodoVocabulary::default(),
-        answer["event"].as_str().expect("a print"),
-    )
-    .expect("the core printed it");
-    let object = common::written(&caps.chain, event);
+    let new: suzatary_api::wire::NewTodo = serde_json::from_value(serde_json::json!({
+        "body": "Send the letter",
+        "category": "work",
+        "priority": {"how": "flat", "percent": 40},
+        "rationale": "because",
+    }))
+    .expect("a new todo");
+    let written = common::spelled(&caps, |sides, at, writing, typeset| {
+        suzatary_api::authored::add(sides, &new, at, "ada", writing, typeset)
+    });
+    let object = common::written(&caps.chain, written.event.clone());
     let posted = common::act(
         &format!("{base}/api/objects"),
         &serde_json::json!({"objects": common::signed_prints(&object)}),
     );
     assert_eq!(common::status(&posted), 200);
 
-    assert_eq!(
-        rich(&base, answer["todo"].as_str().expect("a todo id"))["body"],
-        "<p>Send the letter</p>"
-    );
+    assert_eq!(rich(&base, &written.todo)["body"], "<p>Send the letter</p>");
 }

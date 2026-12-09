@@ -327,15 +327,15 @@ app.scene("a write in flight when its tile goes still lands, and says so", async
   await app.page.click(".deferbox summary");
   const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   await app.page.evaluate(`(() => { const n = document.querySelector(".deferbox input[type=date]"); n.value = "${future}"; n.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-  // The box's print of the deferral is held: the todo's tile is closed before it answers.
-  const release = await app.page.holdRequests(["/author"]);
+  // The tab's handing of the deferral to the box is held: the todo's tile is closed before the box has it.
+  const release = await app.page.holdRequests(["/api/life/objects"]);
   await app.page.click(".deferbox .addbtn");
+  await app.page.waitFor(`document.getElementById("toast")?.textContent?.includes("deferred") === true`, { timeout: 15000 });
   await app.page.untilHeld();
   await reveal(app.page, other);
   await app.page.click(`${row(other)} .rowmain`);
   await app.page.waitFor(`location.hash === "#/todo/${other}" && document.querySelector(".tile .todoview") !== null`, { timeout: 20000 });
   await release();
-  await app.page.waitFor(`document.getElementById("toast")?.textContent?.includes("deferred") === true`, { timeout: 15000 });
   await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${id}")?.value === 1)`, { timeout: 15000 });
   await app.resize(PHONE);
 });

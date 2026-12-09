@@ -94,6 +94,42 @@ test("the core spells an undo, a redo and a refused confirmation from what the r
   assert.throws(() => spelled(held, t => t.confirm(todo, "2026-09-10T15:00:00", actor, "[]", "")), /nothing to confirm/)
 })
 
+test("the core spells a new todo, a subtodo and a change from what the replica holds, and refuses what the parser refuses", () => {
+  const setting = JSON.stringify({ chain: "life", categories: ["home"], zone: "UTC" })
+  const fields = { body: "Pay the rent", category: "home", rationale: "", priority: { how: "flat", percent: 40 } }
+  const at = "2026-09-30T12:00:00"
+  const spelled = (held: readonly Named[], ask: (t: Todos) => string): { todo: string; event: string; revision: string | null } => {
+    const t = new core.Todos(objectsOf(held))
+    try {
+      return JSON.parse(ask(t)) as { todo: string; event: string; revision: string | null }
+    } finally {
+      t.free()
+    }
+  }
+  const add = (held: readonly Named[], more: object): { todo: string; event: string; revision: string | null } =>
+    spelled(held, t => t.add(JSON.stringify({ ...fields, ...more }), setting, at, actor, "[]"))
+  const first = add(base, {})
+  assert.equal(first.todo, "paytherent", "the id is the body's letters")
+  assert.equal(first.revision, null)
+  const held = [...base, ...writing(base, append => append(first.event))]
+  assert.notEqual(add(held, {}).todo, first.todo, "an id the replica holds is not spelled again")
+  const sub = add(held, { parent: ids[0] })
+  assert.ok(sub.revision !== null, "a subtodo comes with its parent's revision")
+  const changed = spelled(base, t => t.update(JSON.stringify({ todo: ids[0], body: "A new action line" }), setting, at, actor, "[]"))
+  assert.equal(changed.todo, ids[0])
+  assert.match(changed.event, /A new action line/)
+  const refused = (more: object): void => {
+    const t = new core.Todos(objectsOf(base))
+    try {
+      t.add(JSON.stringify({ ...fields, ...more }), setting, at, actor, "[]")
+    } finally {
+      t.free()
+    }
+  }
+  assert.throws(() => refused({ body: "Water #[" }), /body is typst markup/)
+  assert.throws(() => refused({ category: "nowhere" }), /category must be one of/)
+})
+
 test("a twin of a held event writes nothing and answers the held name", () => {
   const event = lifecycleEvent(core, "Cancelled", cast.world.todos.flat.id, "2026-09-11T08:00:00", actor)
   const [first] = writing(base, append => append(event))

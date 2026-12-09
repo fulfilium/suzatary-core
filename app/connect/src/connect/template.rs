@@ -12,6 +12,7 @@ use suzatary_mail::mail::account::{ByPlugin, MailAccount, Proton, Sync, slug_of}
 use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::folders::Folders;
+use suzatary_mail::mail::kept::Kept;
 use suzatary_services::plugin::{Account, Manifest, Release, Setup, Steps};
 
 /// How one kind of connection is made; every value that grants access is here or parsed by its
@@ -350,7 +351,7 @@ impl Fragment {
     /// The roster entry of the account `email`, which the table `table` reads, keeping the
     /// `kept` folders.
     #[must_use]
-    pub fn account_entry(table: &PluginName, email: &EmailAddress, kept: &[String]) -> MailAccount {
+    pub fn account_entry(table: &PluginName, email: &EmailAddress, kept: &[Kept]) -> MailAccount {
         let email = AccountEmail::folded(email);
         MailAccount {
             subdir: slug_of(email.as_str()),

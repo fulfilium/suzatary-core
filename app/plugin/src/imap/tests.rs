@@ -16,8 +16,12 @@ use suzatary_mail::mail::idle::Wake;
 use suzatary_mail::mail::imap::{Criteria, ImapError, Key, Owed, Quoted, SyncState, settle};
 use suzatary_services::plugin::{Admitted, Grant, Manifest, Reads, Unadmitted};
 
+use super::fenced::Leaves;
 use super::scripted::{Log, Mailbox, Scripted};
-use super::{Endpoint, Field, Marking, Peek, Peeked, Reach, Session, SessionError, Trust};
+use super::{
+    Endpoint, Fence, Fenced, Field, Marking, Peek, Peeked, Reach, Reading as _, Session,
+    SessionError, Trust,
+};
 use crate::{Credential, Pin};
 
 /// Self-signed, `CA:TRUE`, IP SAN 127.0.0.1: the shape of the Proton Bridge's certificate.
@@ -487,4 +491,52 @@ fn a_session_signs_in_with_the_credential_its_grant_gives() {
         unset.err()
     );
     assert!(log.lock().expect("the log").is_empty());
+}
+
+/// An account that declares the leaves `Inbox` and `Sent` (read from `Sent Items`) sees those two
+/// names alone: a server that lists `INBOX`, `Sent Items` and `Archive` answers the plugin with the
+/// leaves, `examine` of a leaf reaches the server's folder, and the server's own names and the
+/// undeclared folder are refused whatever the plugin asks.
+#[test]
+fn a_fenced_session_shows_the_plugin_leaves_and_examines_the_server_folders() {
+    let (inbox, sent, items) = (
+        "Inbox".to_owned(),
+        "Sent".to_owned(),
+        "Sent Items".to_owned(),
+    );
+    let fence = Fence::Declared(Leaves::new([(&inbox, &inbox), (&sent, &items)]));
+    let log = Log::default();
+    let server = Scripted::new(
+        log.clone(),
+        vec![
+            Mailbox::numbered("INBOX", [message("one")]),
+            Mailbox::numbered("Sent Items", []),
+            Mailbox::numbered("Archive", []),
+        ],
+    );
+    let mut session = Fenced::new(signed_in_over(server), fence);
+    let listed: Vec<String> = session
+        .list()
+        .expect("a list")
+        .into_iter()
+        .map(|folder| folder.name)
+        .collect();
+    assert_eq!(listed, ["Inbox", "Sent"]);
+    session.examine("Inbox").expect("the inbox leaf");
+    session.examine("Sent").expect("the renamed leaf");
+    let examined: Vec<String> = log
+        .lock()
+        .expect("the log")
+        .iter()
+        .filter(|line| line.starts_with("EXAMINE"))
+        .cloned()
+        .collect();
+    assert_eq!(examined, ["EXAMINE \"INBOX\"", "EXAMINE \"Sent Items\""]);
+    for refused in ["INBOX", "Sent Items", "Archive"] {
+        let error = session.examine(refused).expect_err("not a declared leaf");
+        assert!(
+            matches!(error, SessionError::Refused { ref what, .. } if *what == format!("EXAMINE {refused}")),
+            "{error:?}"
+        );
+    }
 }

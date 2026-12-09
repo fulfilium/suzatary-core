@@ -12,10 +12,13 @@ use suzatary_io_mail::plugged;
 use suzatary_mail::mail::account::{MailAccount, Sync};
 use suzatary_mail::mail::imap::window_start;
 use suzatary_plugin::land::Mailbox;
-use suzatary_plugin::{Ask, Pulled};
+use suzatary_plugin::{Answer as _, Ask, Pulled};
 
 use super::mailboxes::Deployed;
 use crate::instance::Instance;
+
+/// The most calls of the routine ask a compare makes: a sync reaches every message by repeating it.
+const CALLS: usize = 1000;
 
 /// Print each declared leaf's counts, and fail when the two sets differ.
 ///
@@ -38,40 +41,51 @@ pub fn compare(path: &Path, address: &str) -> anyhow::Result<()> {
         .day(prodrome_data::instant::instant_of(SystemClock.now()));
     let since = window_start(today);
     let root = &instance.mail.root;
-    let pulled = plugged::ask(
-        &Deployed::of(&instance),
-        (account, by),
-        &Ask::Routine(since),
-        None,
-    )
-    .map_err(anyhow::Error::msg)?;
-    let comparison = beside(pulled, account, (root, since))?;
-    print!("{comparison}");
-    if comparison.equal() {
-        Ok(())
-    } else {
-        bail!("the plugin's answer and the maildir differ")
+    let mailboxes = Deployed::of(&instance);
+    let mut answers = Vec::new();
+    let mut cursor: Option<Vec<u8>> = None;
+    for _ in 0..CALLS {
+        let pulled = plugged::ask(
+            &mailboxes,
+            (account, by),
+            &Ask::Routine(since),
+            cursor.as_deref(),
+        )
+        .map_err(anyhow::Error::msg)?;
+        if pulled.count() == 0 {
+            let comparison = beside(answers, account, (root, since))?;
+            print!("{comparison}");
+            if !comparison.equal() {
+                bail!("the plugin's answers and the maildir differ");
+            }
+            return Ok(());
+        }
+        cursor = Some(pulled.cursor().to_vec());
+        answers.push(pulled);
     }
+    bail!("the plugin still answered messages after {CALLS} calls")
 }
 
-/// What `pulled`, the answer to `account`'s routine ask from `since`, holds beside the maildir under
-/// `root`, after the law that lands it.
+/// What `answers`, the calls of `account`'s routine ask from `since` to its end, hold beside the
+/// maildir under `root`, after the law that lands each.
 ///
 /// # Errors
 /// As [`compare`].
 pub fn beside(
-    pulled: Pulled,
+    answers: Vec<Pulled>,
     account: &MailAccount,
     (root, since): (&Path, chrono::NaiveDate),
 ) -> anyhow::Result<Comparison> {
     let mailbox = Mailbox::of(root, account);
-    let admitted = pulled.admit(&mailbox)?;
-    let leaves: Vec<String> = (account.inbox_folders().iter())
-        .chain(account.kept_folders())
-        .cloned()
+    let admitted = (answers.into_iter())
+        .map(|pulled| pulled.admit(&mailbox))
+        .collect::<Result<Vec<_>, _>>()?;
+    let leaves: Vec<String> = account
+        .served_folders()
+        .map(|(leaf, _)| leaf.clone())
         .collect();
     Ok(Comparison::of(
-        &admitted.batch,
+        admitted.iter().map(|admitted| &admitted.batch),
         (&root.join(&account.subdir), &leaves),
         since,
     )?)

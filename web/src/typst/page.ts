@@ -3,7 +3,7 @@
 // every redraw reports, per node and by depth, what hit, what was computed and what was placed.
 
 import type { Core } from "../stores/core"
-import { loadCore } from "../stores/core"
+import remote from "../stores/remote"
 import memo from "../algebra/memo"
 import reading from "../algebra/reading"
 import table from "../algebra/table"
@@ -49,7 +49,7 @@ export namespace typstpage {
 
   const tools: reading.Reading<Tools> = reading.once(async (): Promise<Tools> => {
     const t0 = performance.now()
-    const [typst, core] = await Promise.all([compiler.load(), loadCore()])
+    const [typst, core] = await Promise.all([compiler.load(), remote.core()])
     performance.measure("typst:load", { start: t0, end: performance.now(), detail: typst.phases })
     const named = memo.tabulatedNamer((own, kids) => core.memo_name(own, kids), table.of(table.lru(8192)))
     const made = <A>(module: kit.View, part: (a: A) => draw.Part): Promise<Fold<A>> =>
