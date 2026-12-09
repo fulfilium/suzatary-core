@@ -31,6 +31,10 @@ source "$scripts/public-identity.sh"
 export "${public_identity[@]}"
 git=(git -C "$clone")
 
+# The paths a push carries: the objects, the pinned lock and the two declarations the binary reads
+# beside a store (`releases.toml`, `objectives.toml`). `.gitignore` is `ignore()`'s.
+carried=(objects flake.lock releases.toml objectives.toml)
+
 # One pusher at a time per clone: the land and the data push both come here.
 exec 9>"$("${git[@]}" rev-parse --path-format=absolute --git-dir)/suzatary-push.lock"
 flock 9
@@ -51,7 +55,7 @@ ignore() {
 
 commit() {
   local path
-  for path in objects flake.lock; do
+  for path in "${carried[@]}"; do
     [[ ! -e "$clone/$path" ]] || "${git[@]}" add -- "$path"
   done
   ignore
@@ -93,7 +97,7 @@ join() {
 
 [[ ! -e "$owed" ]] || record
 # Read against the local origin/master, so a quiet pass reaches no remote and draws nothing.
-if [[ -z "$("${git[@]}" status --porcelain --untracked-files=all -- objects flake.lock .gitignore)" &&
+if [[ -z "$("${git[@]}" status --porcelain --untracked-files=all -- "${carried[@]}" .gitignore)" &&
   -z "$("${git[@]}" rev-list origin/master..HEAD)" ]]; then
   say "nothing to push"
   exit 0

@@ -908,3 +908,33 @@ fn nightly_waits_for_a_running_train() {
     assert!(out.success(), "{printed}");
     assert_eq!(night.runs().len(), 2);
 }
+
+/// A declaration beside the store, new or changed, is a push of its own: `objectives.toml` and
+/// `releases.toml` reach origin as they do the objects.
+#[test]
+fn roadmap_push_carries_the_declarations_beside_the_store() {
+    let scratch = Scratch::new("train-roadmap-push-declarations");
+    let data = scratch.join("data");
+    std::fs::create_dir_all(&data).expect("a data root");
+    let instance = a_release_deployment(&data);
+    let env = release_env(&instance);
+    let roadmap = data.join("roadmap");
+    write(&roadmap, "objectives.toml", "# an objective\n");
+    let releases = std::fs::read_to_string(roadmap.join("releases.toml")).expect("a plan");
+    write(&roadmap, "releases.toml", &format!("{releases}# edited\n"));
+    let out = isolated(Command::new(repo().join("scripts/roadmap-push.sh")))
+        .arg(&roadmap)
+        .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
+        .env("SUZATARY_BIN", drawing(&data))
+        .output()
+        .expect("roadmap-push.sh runs");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_eq!(
+        roadmap_origin(&data, &["show", "master:objectives.toml"]),
+        "# an objective"
+    );
+    assert!(
+        roadmap_origin(&data, &["show", "master:releases.toml"]).ends_with("# edited"),
+        "the plan's edit is pushed"
+    );
+}
