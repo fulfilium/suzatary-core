@@ -45,9 +45,9 @@ prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium
 prodrome-wasm-exports = { git = "https://github.com/fulfilium/prodrome", rev = "52e55909a9cee41e3d4f482af86a65abaa10a0b4" }
 # THE PAGE FRAMEWORK, Prosopon (github.com/fulfilium/prosopon), by revision like the Prodrome: the same sha as
 # `flake.nix`'s `inputs.prosopon.url` and `app/Cargo.lock`. Its `prodrome_json` is the revision above.
-viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "f7b6fb98a4836422e1b993c64d0b61679a69781e" }
-tiles = { git = "https://github.com/fulfilium/prosopon", rev = "f7b6fb98a4836422e1b993c64d0b61679a69781e" }
-prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "f7b6fb98a4836422e1b993c64d0b61679a69781e" }
+viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "8db75019b2e0923f1dc16462d60389ce6a113eb7" }
+tiles = { git = "https://github.com/fulfilium/prosopon", rev = "8db75019b2e0923f1dc16462d60389ce6a113eb7" }
+prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "8db75019b2e0923f1dc16462d60389ce6a113eb7" }
 suzatary-address = { path = "address" }
 suzatary-base = { path = "base" }
 suzatary-record = { path = "record" }
@@ -228,10 +228,3 @@ panic = "abort"
 inherits = "wasm-release"
 codegen-units = 16
 lto = false
-
-# Prosopon pins the Prodrome at 62d9f5e, one revision before the one above, and two copies of
-# `prodrome-json` do not link: `pages` passes this workspace's types to Prosopon's traits. Cargo
-# refuses a patch from the URL a dependency names, so this one names the same repository through
-# `www.github.com`. Delete it when Prosopon pins the revision above.
-[patch."https://github.com/fulfilium/prodrome"]
-prodrome-json = { git = "https://www.github.com/fulfilium/prodrome", rev = "52e55909a9cee41e3d4f482af86a65abaa10a0b4" }
