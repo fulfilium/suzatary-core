@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.407] - 2026-12-09
+
+### Fixed
+- The deploy's live half no longer fails when the copy's server files a setup card while the page check draws the inbox: `serve --no-noticing`, a fixture-only flag, makes the server over the copy file none of the cards its own missing secrets owe, and `web-e2e.sh` passes it.
+
 ## [2.1.406] - 2026-12-09
 
 ### Added
