@@ -5,10 +5,13 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use suzatary_api::wire::{Priced, PricesPayload};
 use suzatary_todo::wire::todo::Entry;
 use ts_rs::TS;
 
 use crate::needs::Needs;
+use crate::places::Question;
+use crate::runtime::Effect;
 use crate::zone::Instant;
 
 /// The rows of the fold the tab shows, at the instant they were read.
@@ -16,17 +19,33 @@ use crate::zone::Instant;
 pub(crate) struct Folded {
     pub(crate) entries: Vec<Entry>,
     pub(crate) at: String,
-    /// Read from `entries` on first use, so once for each fold the tab reads.
+    /// What the box last priced the open todos at under the chain's objectives; none for a chain
+    /// that declares none.
+    #[serde(skip)]
+    #[ts(skip)]
+    prices: Vec<Priced>,
+    /// Read from `entries` and `prices` on first use, so once for each fold the tab reads.
     #[serde(skip)]
     #[ts(skip)]
     needs: OnceCell<Needs>,
 }
 
 impl Folded {
+    /// This fold with the todos priced at `prices`.
+    #[must_use]
+    pub(crate) fn priced(self, prices: Vec<Priced>) -> Folded {
+        Folded {
+            prices,
+            needs: OnceCell::new(),
+            ..self
+        }
+    }
+
     /// What the open todos of `chain` wait on, read from this fold once. A fold is of one chain.
     #[must_use]
     pub(crate) fn needs(&self, chain: &str) -> &Needs {
-        self.needs.get_or_init(|| Needs::of(chain, &self.entries))
+        self.needs
+            .get_or_init(|| Needs::of(chain, &self.entries, &self.prices))
     }
 
     /// The row of `todo`.
@@ -50,6 +69,31 @@ impl Folded {
     #[must_use]
     pub(crate) fn holds(&self, act: &Own) -> bool {
         self.names(act) && Instant::of(&self.at).is_some_and(|t| act.at <= t)
+    }
+}
+
+/// The prices the box last sent for a chain's open todos. A page applies them to each fold that
+/// arrives, and asks again when its fold moves, once the box has sent any: a chain that declares no
+/// objectives sends none, and is never asked again.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Prices(Vec<Priced>);
+
+impl Prices {
+    pub(crate) fn heard(&mut self, sent: PricesPayload) {
+        self.0 = sent.prices;
+    }
+
+    /// `fold` with its todos priced at these prices.
+    #[must_use]
+    pub(crate) fn on(&self, fold: Folded) -> Folded {
+        fold.priced(self.0.clone())
+    }
+
+    /// The effect that asks the box for the prices of `chain` again, where it has sent any.
+    pub(crate) fn again<A>(&self, chain: &str) -> Option<Effect<A>> {
+        (!self.0.is_empty()).then(|| Effect::Again {
+            path: Question::Prices { chain }.path(),
+        })
     }
 }
 

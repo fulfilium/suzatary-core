@@ -140,6 +140,10 @@ pub(crate) enum Question<'a> {
     Calendar(&'a str),
     About,
     Releases,
+    /// The prices of a chain's open todos under its objectives.
+    Prices {
+        chain: &'a str,
+    },
     Todo {
         chain: &'a str,
         id: &'a str,
@@ -180,6 +184,7 @@ impl Question<'_> {
             Question::Calendar(day) => format!("/api/calendar/{}", component(day)),
             Question::About => "/api/about".to_owned(),
             Question::Releases => "/api/releases".to_owned(),
+            Question::Prices { chain } => format!("/api/{}/prices", component(chain)),
             Question::Todo { chain, id } => {
                 format!("/api/{}/todo/{}", component(chain), component(id))
             }

@@ -134,6 +134,24 @@ pub struct TreePayload {
     pub root: TreeNode,
 }
 
+/// `GET /api/<chain>/prices`: each open todo's price under the chain's objectives.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
+pub struct PricesPayload {
+    /// ISO 8601: the instant the prices were read at.
+    pub at: String,
+    /// Empty where the chain declares no objectives.
+    pub prices: Vec<Priced>,
+}
+
+/// A todo's price, and the objective it is under.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
+pub struct Priced {
+    pub todo: String,
+    /// Low is urgent.
+    pub price: f64,
+    pub objective: String,
+}
+
 /// `GET /api/tip`: the box's heads alone, what a phone polls.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 pub struct TipPayload {
@@ -918,6 +936,7 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<AboutPayload>();
     visit.visit::<PortalPayload>();
     visit.visit::<ReleasesPayload>();
+    visit.visit::<PricesPayload>();
     visit.visit::<Spelled>();
     visit.visit::<MemoryPayload>();
     visit.visit::<RecordPayload>();

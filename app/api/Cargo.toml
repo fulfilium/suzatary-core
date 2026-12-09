@@ -21,6 +21,7 @@ prodrome_fpl.workspace = true
 prodrome_todo.workspace = true
 suzatary-base.workspace = true
 suzatary-record.workspace = true
+suzatary-plan.workspace = true
 suzatary-release.workspace = true
 suzatary-store.workspace = true
 suzatary-skeleton.workspace = true

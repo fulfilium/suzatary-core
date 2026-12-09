@@ -2711,6 +2711,28 @@ fn the_answers_vector_holds_every_answer() {
         },
     ]);
 
+    samples.add([
+        api::PricesPayload {
+            at: "2026-12-09T12:00:00".to_owned(),
+            prices: vec![
+                api::Priced {
+                    todo: "portsuites".to_owned(),
+                    price: 0.721,
+                    objective: "safety".to_owned(),
+                },
+                api::Priced {
+                    todo: "easyinstall".to_owned(),
+                    price: 0.75,
+                    objective: "ease".to_owned(),
+                },
+            ],
+        },
+        api::PricesPayload {
+            at: "2026-12-09T12:00:00".to_owned(),
+            prices: Vec::new(),
+        },
+    ]);
+
     samples.add([api::RecordPayload {
         summaries: vec![api::RecordSummary {
             node: "a".repeat(64),
@@ -2767,6 +2789,7 @@ fn pages_read_what_serde_printed(samples: &BTreeMap<String, Vec<Sample>>) {
         api::FoldPayload,
         api::InboxPayload,
         api::MailSearchPayload,
+        api::PricesPayload,
         api::RecordPayload,
         api::ReleasesPayload,
         api::ThreadPayload,
