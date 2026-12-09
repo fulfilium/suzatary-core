@@ -47,6 +47,7 @@ pub mod live;
 pub(crate) mod locks;
 mod mail;
 pub mod models;
+pub mod noticing;
 mod noting;
 mod params;
 mod patches;
@@ -1151,13 +1152,16 @@ fn open_default(caps: &Server<'_>) {
 }
 
 /// The first fold runs alone on the box's cores before what else folds or files.
-pub fn after_started(state: &State, moved: Arc<tokio::sync::Notify>) {
+pub fn after_started(state: &State, moved: Arc<tokio::sync::Notify>, noticing: noticing::Noticing) {
     let (after, caps) = (state.clone(), state.first.caps);
     tokio::spawn(async move {
         let waiting = after.clone();
         after_start("waiting", move || resume_waiting(&waiting)).await;
         erase_after_start(caps);
-        notice_from_now_on(&after, moved);
+        match noticing {
+            noticing::Noticing::Files => notice_from_now_on(&after, moved),
+            noticing::Noticing::Silent => {}
+        }
         tokio::spawn(executor::executing(after));
     });
 }

@@ -30,6 +30,7 @@ use suzatary_plan::objectives::Objectives;
 use suzatary_server::serve::compaction::Compactor;
 use suzatary_server::serve::live::{self, Live};
 use suzatary_server::serve::models::Models;
+use suzatary_server::serve::noticing::Noticing;
 use suzatary_server::serve::sign_ins;
 use suzatary_server::serve::{
     self, Build, Chained, Declarations, Performers, Project, Projects, Settings, Signed, Stamp,
@@ -75,7 +76,11 @@ fn asks_begun(instance: &Instance) -> Arc<Objects<suzatary_stores::asks::AskEven
     Arc::new(asks)
 }
 
-pub async fn listen(instance: &Instance, serving: Serving) -> anyhow::Result<()> {
+pub async fn listen(
+    instance: &Instance,
+    serving: Serving,
+    noticing: Noticing,
+) -> anyhow::Result<()> {
     use suzatary_io_local::{epochs, frontiers};
     // Declared first, so a server that cannot write them does not start.
     instance
@@ -170,7 +175,7 @@ pub async fn listen(instance: &Instance, serving: Serving) -> anyhow::Result<()>
     // Its first round folds the conversations, which a start step would wait for.
     let state = compacting(state, instance, serving.compacting);
     files_watched(&state, instance, &serving.moved);
-    serve::after_started(&state, serving.moved);
+    serve::after_started(&state, serving.moved, noticing);
     watch_from_now_on(instance, stores, &state, &first, rest);
     // `scripts/e2e-servers.sh` reads this line.
     #[cfg(feature = "fixture")]
@@ -239,6 +244,10 @@ pub struct Args {
     #[cfg(feature = "fixture")]
     #[arg(long, value_name = "URL")]
     google_fixture: Option<String>,
+    /// Test only: file no card of the box's own.
+    #[cfg(feature = "fixture")]
+    #[arg(long)]
+    no_noticing: bool,
 }
 
 fn tls(
@@ -251,6 +260,20 @@ fn tls(
     }
     let (cert, key) = (tls_dir.join("cert.pem"), tls_dir.join("key.pem"));
     (cert.is_file() && key.is_file()).then_some((cert, key))
+}
+
+#[cfg(feature = "fixture")]
+fn noticing(args: &Args) -> Noticing {
+    if args.no_noticing {
+        Noticing::Silent
+    } else {
+        Noticing::Files
+    }
+}
+
+#[cfg(not(feature = "fixture"))]
+fn noticing(_: &Args) -> Noticing {
+    Noticing::Files
 }
 
 /// Refused for a fixture flag anywhere but loopback.
@@ -615,11 +638,12 @@ pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
             tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()),
         )
         .try_init();
+    let noticing = noticing(&args);
     let serving = serving(&instance, args, bound)?;
     tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()?
-        .block_on(listen(&instance, serving))
+        .block_on(listen(&instance, serving, noticing))
 }
 
 /// The settings a running server reads, as the instance file declares them now.
