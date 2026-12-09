@@ -5348,6 +5348,33 @@
       "maps": []
     }
   ],
+  "PricesPayload": [
+    {
+      "value": {
+        "at": "2026-12-09T12:00:00",
+        "prices": [
+          {
+            "objective": "safety",
+            "price": 0.721,
+            "todo": "portsuites"
+          },
+          {
+            "objective": "ease",
+            "price": 0.75,
+            "todo": "easyinstall"
+          }
+        ]
+      },
+      "maps": []
+    },
+    {
+      "value": {
+        "at": "2026-12-09T12:00:00",
+        "prices": []
+      },
+      "maps": []
+    }
+  ],
   "ProvenanceRow": [
     {
       "value": {

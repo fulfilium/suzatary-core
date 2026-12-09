@@ -25,6 +25,7 @@ POST /api/objects act -
 GET /api/overview read -
 GET /api/portal read -
 GET /api/presence actor -
+GET /api/prices read -
 GET /api/releases read -
 GET /api/secretary/attachments/{id} read -
 GET /api/secretary/conversations/{conversation}/blocks/{sha} read -
@@ -51,6 +52,7 @@ GET /api/{chain}/events read -
 GET /api/{chain}/fold read -
 GET /api/{chain}/me read -
 POST /api/{chain}/objects act -
+GET /api/{chain}/prices read -
 GET /api/{chain}/skeleton read -
 GET /api/{chain}/tip read -
 GET /api/{chain}/todo/{id} read -
