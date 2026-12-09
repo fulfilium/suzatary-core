@@ -40,33 +40,15 @@ pub(crate) fn add(
             }
         }
         (Table::Plugin(fragment, account), Params::Plugin { email, choice }) => {
-            let table = (before.new_table(&fragment.plugin))
-                .ok_or_else(|| not_a("plugins", "list with room for another table"))?;
-            let plugin = fragment.account_table(release, account, (&table, choice))?;
-            let listed = toml::Table::from_iter([(
-                "plugins".to_owned(),
-                toml::Value::Array(vec![toml::Value::Table(plugin)]),
-            )]);
-            let spelled = toml::to_string(&listed)
-                .map_err(|failed| EditError::Malformed(failed.to_string()))?;
-            let spelled = parse(&spelled)?;
-            let first = spelled
-                .get("plugins")
-                .and_then(Item::as_array_of_tables)
-                .and_then(|tables| tables.get(0))
-                .ok_or_else(|| not_a("plugins", "list of tables"))?;
-            plugins_mut(&mut doc)?.push(first.clone());
-            let entry = Fragment::account_entry(
-                &table,
-                email,
-                account.kept.get(choice).map_or(&[], Vec::as_slice),
-            );
-            let entry = toml::to_string(&entry)
-                .map_err(|failed| EditError::Malformed(failed.to_string()))?;
-            append(
-                table_mut(&mut doc, "mail")?,
-                "accounts",
-                parse(&entry)?.as_table().clone(),
+            let held = (fragment, account);
+            add_plugin_account(&mut doc, (&before, release), held, (email, Some(choice)))?;
+        }
+        (Table::Plugin(fragment, account), Params::Address(email)) => {
+            add_plugin_account(
+                &mut doc,
+                (&before, release),
+                (fragment, account),
+                (email, None),
             )?;
         }
         (Table::Link(fragment), _) => {
@@ -207,6 +189,40 @@ pub(crate) fn declared(path: &Path, text: &str, release: &Release) -> Result<Dec
             ..instance.declared()
         })
         .map_err(|failed| EditError::Malformed(format!("{failed:#}")))
+}
+
+/// Appends the `[[plugins]]` table of a plugin account and the roster entry that names it.
+fn add_plugin_account(
+    doc: &mut DocumentMut,
+    (before, release): (&Declared, &Release),
+    (fragment, account): (&Fragment, &suzatary_services::plugin::Account),
+    (email, choice): (&suzatary_mail::mail::address::EmailAddress, Option<&str>),
+) -> Result<(), EditError> {
+    let table = (before.new_table(&fragment.plugin))
+        .ok_or_else(|| not_a("plugins", "list with room for another table"))?;
+    let plugin = fragment.account_table(release, account, (&table, choice))?;
+    let listed = toml::Table::from_iter([(
+        "plugins".to_owned(),
+        toml::Value::Array(vec![toml::Value::Table(plugin)]),
+    )]);
+    let spelled =
+        toml::to_string(&listed).map_err(|failed| EditError::Malformed(failed.to_string()))?;
+    let spelled = parse(&spelled)?;
+    let first = spelled
+        .get("plugins")
+        .and_then(Item::as_array_of_tables)
+        .and_then(|tables| tables.get(0))
+        .ok_or_else(|| not_a("plugins", "list of tables"))?;
+    plugins_mut(doc)?.push(first.clone());
+    let entry = Fragment::account_entry(&table, email, account.kept_for(choice));
+    let entry =
+        toml::to_string(&entry).map_err(|failed| EditError::Malformed(failed.to_string()))?;
+    append(
+        table_mut(doc, "mail")?,
+        "accounts",
+        parse(&entry)?.as_table().clone(),
+    )?;
+    Ok(())
 }
 
 fn parse(text: &str) -> Result<DocumentMut, EditError> {
@@ -662,6 +678,54 @@ steps = [
         );
         let removed = remove(&path(), &repinned, &account("consumers"), &release).expect("removed");
         assert_eq!(removed, BASE);
+    }
+
+    /// A bundle whose setup is a plugin account with no choice: one grant that an authorization
+    /// code gives, and the client the owner makes first.
+    const GMAIL: &str = r#"
+name = "gmail"
+component = "gmail.wasm"
+schema = "gmail.schema"
+
+[setup]
+group = "mail"
+title = "a Gmail account"
+origins = ["https://api.example.test"]
+params = [{ name = "address", kind = "address" }]
+steps = [
+  { consent = "PLUGIN_GMAIL_ACCOUNT", label = "sign in", text = "Sign in.", purpose = ["read", "send"], parts = ["mail"], origin = "https://api.example.test", paths = ["/mail/v1/"], flow = { kind = "auth-code", authorize = "https://auth.example.test/authorize", token = "https://auth.example.test/token", client-id = "PLUGIN_GMAIL_CLIENT_ID", client-secret = "PLUGIN_GMAIL_CLIENT_SECRET", parts = [{ name = "mail", sentence = "its mail", scopes = ["https://api.example.test/mail"] }] } },
+  { oauth-client = "PLUGIN_GMAIL_ACCOUNT", label = "its client", text = "Make it." },
+]
+"#;
+
+    /// An account with no choice is written as a table and a roster entry too, takes one
+    /// parameter, reads back by its address alone and leaves with its table.
+    #[test]
+    fn a_plugin_account_with_no_choice_writes_and_reads_back_by_its_address() {
+        let release = release().or_shipping(Release::default().shipping(GMAIL));
+        let account = Connection::parse("gmail", &["ada@example.test".to_owned()])
+            .expect("an address is an account")
+            .shipped(&release)
+            .expect("shipped");
+        let added = add(&path(), BASE, &account, &release).expect("added");
+        assert!(added.contains("PLUGIN_GMAIL_ACCOUNT"), "{added}");
+        assert!(added.contains("PLUGIN_GMAIL_CLIENT_ID"), "{added}");
+        let held = declared(&path(), &added, &release).expect("it reads");
+        let kept = held.connections();
+        let kept = kept
+            .get(&account.key())
+            .expect("the account is a connection");
+        assert_eq!(kept.params().texts(), ["ada@example.test"], "{added}");
+        assert!(add(&path(), &added, &account, &release).is_err());
+        let with_choice =
+            Connection::parse("gmail", &["ada@example.test".to_owned(), "x".to_owned()])
+                .expect("two texts read as a choice")
+                .shipped(&release);
+        assert!(with_choice.is_err());
+        assert_eq!(
+            remove(&path(), &added, &account, &release),
+            Ok(BASE.to_owned())
+        );
     }
 
     #[test]

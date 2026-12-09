@@ -13,7 +13,7 @@ use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::folders::Folders;
 use suzatary_mail::mail::kept::Kept;
-use suzatary_services::plugin::{Account, Manifest, Release, Setup, Steps};
+use suzatary_services::plugin::{Account, How, Manifest, Release, Setup, Steps};
 
 /// How one kind of connection is made; every value that grants access is here or parsed by its
 /// constructor. The catalog's are constants, a bundle's are its setup's.
@@ -53,7 +53,19 @@ impl Template {
                 account
                     .consents
                     .iter()
-                    .map(|consent| StepShape::Consent(consent.slot))
+                    .flat_map(|consent| match &consent.how {
+                        How::DeviceCode(slot) => vec![StepShape::Consent(*slot)],
+                        How::AuthCode { client } => vec![
+                            StepShape::Client {
+                                help: Words {
+                                    label: Cow::Owned(client.label().to_owned()),
+                                    text: Cow::Owned(client.text().to_owned()),
+                                    page: Page::Unknown,
+                                },
+                            },
+                            StepShape::Grant,
+                        ],
+                    })
                     .collect(),
             ),
         };
@@ -114,6 +126,8 @@ impl Template {
             StepShape::GoogleClient => !client.is_set(),
             StepShape::Secret { .. }
             | StepShape::Consent(_)
+            | StepShape::Client { .. }
+            | StepShape::Grant
             | StepShape::AuthCode
             | StepShape::SignIn
             | StepShape::Terminal { .. } => true,
@@ -226,7 +240,8 @@ impl Table {
             Table::Account(AccountKind::Gmail | AccountKind::Google | AccountKind::Proton) => {
                 Shape::Address
             }
-            Table::Plugin(..) => Shape::Plugin,
+            Table::Plugin(_, account) if account.choice.is_some() => Shape::Plugin,
+            Table::Plugin(..) => Shape::Address,
             Table::Folder => Shape::Folder,
         }
     }
@@ -317,7 +332,7 @@ impl Fragment {
         &self,
         release: &Release,
         account: &Account,
-        (table, choice): (&PluginName, &str),
+        (table, choice): (&PluginName, Option<&str>),
     ) -> Result<toml::Table, Refused> {
         let pin = release
             .pin(&self.plugin)
@@ -326,9 +341,9 @@ impl Fragment {
             .table(table, (pin, &self.origins), choice)
             .ok_or_else(|| Refused::Param {
                 param: "choice",
-                said: format!(
-                    "{choice:?} is none of {}",
-                    account.choice.options.join(", ")
+                said: account.choice.as_ref().map_or_else(
+                    || "the bundle has no choice".to_owned(),
+                    |held| format!("{choice:?} is none of {}", held.options.join(", ")),
                 ),
             })
     }
@@ -341,7 +356,7 @@ impl Fragment {
         &self,
         release: &Release,
         account: &Account,
-        named: (&PluginName, &str),
+        named: (&PluginName, Option<&str>),
     ) -> Result<Manifest, Refused> {
         Ok(Manifest::from_table(
             self.account_table(release, account, named)?,
@@ -479,6 +494,8 @@ pub fn channel_secrets(channel: crate::connect::Channel) -> Vec<&'static str> {
                 ..
             }
             | StepShape::Consent(_)
+            | StepShape::Client { .. }
+            | StepShape::Grant
             | StepShape::GoogleClient
             | StepShape::AuthCode
             | StepShape::SignIn

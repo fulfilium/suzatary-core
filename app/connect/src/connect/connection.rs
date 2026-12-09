@@ -96,9 +96,12 @@ impl Connection {
     pub fn parse(template: &str, params: &[String]) -> Result<Self, Refused> {
         let id = TemplateId::parse(template)?;
         let template = id.template();
-        // A bundle's shape is its setup's, which only the release knows; two texts are an account.
-        let shape = match (&id, params.len()) {
-            (TemplateId::Bundle(_), 2) => super::Shape::Plugin,
+        // A bundle's shape is its setup's, which only the release knows; two texts are an account
+        // with a choice, and one text that is an address (no label holds an `@`) is an account
+        // without one.
+        let shape = match (&id, params) {
+            (TemplateId::Bundle(_), [_, _]) => super::Shape::Plugin,
+            (TemplateId::Bundle(_), [one]) if one.contains('@') => super::Shape::Address,
             _ => template.shape(),
         };
         let params = Params::parse(shape, template.id.as_str(), params)?;
@@ -195,14 +198,12 @@ impl Connection {
                 }
                 sources
             }
-            (Table::Plugin(_, account), Params::Plugin { email, .. }) => {
+            (Table::Plugin(_, account), Params::Plugin { email, .. } | Params::Address(email)) => {
                 let email = AccountEmail::folded(email);
                 let mut sources = vec![SourceKey::Mail(email.clone())];
-                if account
-                    .consents
-                    .iter()
-                    .any(|consent| consent.slot == suzatary_mail::mail::slot::Slot::Calendar)
-                {
+                if account.consents.iter().any(|consent| {
+                    consent.slot() == Some(suzatary_mail::mail::slot::Slot::Calendar)
+                }) {
                     sources.push(SourceKey::GoogleCalendar(email));
                 }
                 sources
@@ -313,6 +314,8 @@ impl Connection {
                 Step::Secret { name, .. } => Some(name),
                 Step::AuthCode { account } => Some(suzatary_google::google::grant_name(&account)),
                 Step::Consent { .. }
+                | Step::Client { .. }
+                | Step::Grant { .. }
                 | Step::GoogleClient
                 | Step::SignIn
                 | Step::Terminal { .. } => None,

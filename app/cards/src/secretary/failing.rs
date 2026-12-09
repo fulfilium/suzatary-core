@@ -134,6 +134,8 @@ impl Failing {
             }),
             Step::Consent { .. }
             | Step::Secret { .. }
+            | Step::Client { .. }
+            | Step::Grant { .. }
             | Step::GoogleClient
             | Step::SignIn
             | Step::Terminal { .. } => None,

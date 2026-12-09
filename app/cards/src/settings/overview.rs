@@ -358,10 +358,19 @@ impl Connected<'_> {
                 .get(email.as_str())
                 .is_some_and(|grants| grants.holds(slot))
         };
+        let granted = |email: &EmailAddress| {
+            (self.observed.grants.get(email.as_str())).is_some_and(|grants| grants.account.held)
+        };
+        let client = |email: &EmailAddress| {
+            (self.observed.grants.get(email.as_str()))
+                .map_or(SecretState::Missing, |g| g.account.client)
+        };
         connection.standing(&connect::Seen {
             secret: &secret,
             signed_in: &signed_in,
             held: &held,
+            granted: &granted,
+            client: &client,
             checked,
             reach: self.reach,
         })
@@ -1103,6 +1112,7 @@ pub(crate) mod tests {
                                 imap: *imap,
                                 smtp: *smtp,
                                 calendar: *calendar,
+                                ..MailGrants::default()
                             },
                         );
                         if *failing {
