@@ -2,6 +2,8 @@
 
 #[path = "listed.rs"]
 mod listed;
+#[path = "objectives.rs"]
+mod objectives;
 #[path = "wait.rs"]
 mod wait;
 #[path = "waits.rs"]

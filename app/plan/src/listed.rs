@@ -7,9 +7,12 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_dag::policy::Policy;
 use prodrome_dag::{fold, registers};
-use prodrome_data::event::Hash;
+use prodrome_data::event::{Hash, TodoId};
+use prodrome_data::instant::Instant;
 use prodrome_data::policy::Standing;
 use prodrome_data::schema::Schema;
+use prodrome_fpl::fpl;
+use prodrome_fpl::plan::Course;
 use serde::Serialize;
 use suzatary_base::chains::ChainName;
 use suzatary_base::escape::string_text;
@@ -18,6 +21,7 @@ use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Authored, Entry};
 use suzatary_signatures::chain_set::{ChainSet, NotAMember, home};
 
+use crate::objectives::Objectives;
 use crate::wait::{self, Held, Kept, Missing, Wait};
 use crate::waits::{self, Reading};
 use suzatary_todo::shown::{OpenRow, open, open_row, percent};
@@ -40,8 +44,10 @@ pub struct ListRow {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type")]
 pub enum Urgency {
-    /// Its own price orders it.
+    /// Its own fulfillment orders it.
     Own,
+    /// Its price under its store's objectives orders it, the objective it is under named.
+    Priced { percent: String, objective: String },
     /// A task that waits on it is more urgent, and its price orders this row.
     Raised { percent: String, by: TodoRef },
 }
@@ -65,6 +71,17 @@ pub struct Store<'a> {
     pub chain: &'a ChainName,
     pub kept: Kept,
     pub units: Units<'a>,
+    pub ranking: Ranking<'a>,
+}
+
+/// What a store's tasks take as their own reading.
+#[derive(Debug, Clone, Copy)]
+pub enum Ranking<'a> {
+    /// Each task's fulfillment now.
+    Own,
+    /// Each task's price under the store's objectives; a task whose fulfillment now is no
+    /// number is in no objective and keeps its own.
+    Objectives(&'a Objectives),
 }
 
 /// A wait the list could not follow: a task's reference to a todo that moves nothing here.
@@ -106,14 +123,15 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
                 chain.untrusted,
                 // A store of several geneses does not read, so `entries` refused it already.
                 home(chain.dag).unwrap_or(None),
+                set.env(store.chain)?,
             ))
         });
         match read {
-            Ok((records, entries, folded, untrusted, home)) => {
+            Ok((records, entries, folded, untrusted, home, env)) => {
                 if let Some(home) = &home {
                     holding = holding.with(store.chain.clone(), *home, store.kept);
                 }
-                read_stores.push((place, store, records, entries, folded, untrusted, home));
+                read_stores.push((place, store, records, entries, folded, untrusted, home, env));
             }
             Err(why) => failed.push(why),
         }
@@ -122,7 +140,7 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
     let open_tasks: Vec<OpenTask<'_>> = read_stores
         .iter()
         .flat_map(
-            |(place, store, records, entries, folded, untrusted, home)| {
+            |(place, store, records, entries, folded, untrusted, home, _)| {
                 open(entries, records)
                     .into_iter()
                     .filter_map(move |(entry, record)| {
@@ -155,29 +173,84 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
             id: open.entry.key.clone(),
         })
         .collect();
-    let own: Vec<Option<f64>> = open_tasks
+    let prices: BTreeMap<usize, BTreeMap<TodoId, f64>> = read_stores
         .iter()
-        .map(|open| open.entry.value().ok().flatten())
+        .filter_map(|(place, store, .., env)| match (store.ranking, env) {
+            (Ranking::Objectives(objectives), Some(env)) => {
+                let courses = open_tasks
+                    .iter()
+                    .filter(|open| open.place == *place)
+                    .filter_map(|open| course(open, now))
+                    .collect();
+                Some((*place, objectives.prices(courses, env, now)))
+            }
+            (Ranking::Objectives(_), None) | (Ranking::Own, _) => None,
+        })
         .collect();
+    let bases: Vec<Basis<'_>> = open_tasks
+        .iter()
+        .map(|open| {
+            let by_price = match open.store.ranking {
+                Ranking::Objectives(objectives) => prices
+                    .get(&open.place)
+                    .and_then(|prices| prices.get(&open.entry.key))
+                    .map(|price| Basis::Priced {
+                        price: *price,
+                        objective: &objectives.of(&open.entry.key).name,
+                    }),
+                Ranking::Own => None,
+            };
+            by_price.unwrap_or_else(|| Basis::Own(open.entry.value().ok().flatten()))
+        })
+        .collect();
+    let own: Vec<Option<f64>> = bases.iter().map(Basis::value).collect();
     let (edges, unresolved) = followed(&open_tasks, &refs, &holding);
     let readings = waits::readings(&own, &edges);
     Listed {
-        rows: ordered(open_tasks, readings, &refs),
+        rows: ordered(open_tasks, &bases, readings, &refs),
         failed,
         unresolved,
+    }
+}
+
+/// What a task's own reading is: its fulfillment, or its price under its store's objectives.
+#[derive(Debug, Clone, Copy)]
+enum Basis<'a> {
+    Own(Option<f64>),
+    Priced { price: f64, objective: &'a str },
+}
+
+impl Basis<'_> {
+    fn value(&self) -> Option<f64> {
+        match self {
+            Basis::Own(value) => *value,
+            Basis::Priced { price, .. } => Some(*price),
+        }
+    }
+}
+
+/// The course of `open` as the kernel's plan reads it: its function in force now, where its
+/// fulfillment now is a number.
+fn course(open: &OpenTask<'_>, now: Instant) -> Option<(TodoId, Course)> {
+    open.entry.value().ok().flatten()?;
+    match open.entry.linked().at(now) {
+        fpl::Standing::Term(closed) => Some((open.entry.key.clone(), Course::Open(closed.clone()))),
+        fpl::Standing::OnLoop | fpl::Standing::Unknown(_) => None,
     }
 }
 
 /// Each open task's row, ordered by its reading, most urgent first.
 fn ordered(
     open_tasks: Vec<OpenTask<'_>>,
+    bases: &[Basis<'_>],
     readings: Vec<Reading>,
     refs: &[TodoRef],
 ) -> Vec<ListRow> {
     let mut rows: Vec<(Option<f64>, usize, &Entry, ListRow)> = open_tasks
         .into_iter()
+        .zip(bases)
         .zip(readings)
-        .map(|(open, reading)| {
+        .map(|((open, basis), reading)| {
             let OpenTask {
                 place,
                 store,
@@ -188,7 +261,7 @@ fn ordered(
             } = open;
             let row = open_row(entry, record);
             (
-                reading.value(entry.value().ok().flatten()),
+                reading.value(basis.value()),
                 place,
                 entry,
                 ListRow {
@@ -199,7 +272,7 @@ fn ordered(
                     },
                     package: package(store.units, &row.category),
                     row,
-                    reading: urgency(reading, refs),
+                    reading: urgency(reading, *basis, refs),
                 },
             )
         })
@@ -275,10 +348,14 @@ fn package(units: Units<'_>, category: &str) -> Package {
     }
 }
 
-fn urgency(reading: Reading, refs: &[TodoRef]) -> Urgency {
-    match reading {
-        Reading::Own => Urgency::Own,
-        Reading::Raised { value, by } => Urgency::Raised {
+fn urgency(reading: Reading, basis: Basis<'_>, refs: &[TodoRef]) -> Urgency {
+    match (reading, basis) {
+        (Reading::Own, Basis::Own(_)) => Urgency::Own,
+        (Reading::Own, Basis::Priced { price, objective }) => Urgency::Priced {
+            percent: percent(price),
+            objective: objective.to_owned(),
+        },
+        (Reading::Raised { value, by }, _) => Urgency::Raised {
             percent: percent(value),
             by: refs[by].clone(),
         },
