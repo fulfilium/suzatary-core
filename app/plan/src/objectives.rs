@@ -7,10 +7,11 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::Instant;
-use prodrome_fpl::fpl::{Env, mk_conj};
+use prodrome_fpl::fpl::{self, Env, mk_conj};
 use prodrome_fpl::plan::{self, Course, PLAN_EXPONENT, Plan, Todo, Todos};
 use prodrome_term::term::{Expanded, ExpandedF, KernelF};
 use serde::Deserialize;
+use suzatary_record::record::Entry;
 
 /// The file beside a store that declares its objectives.
 pub const FILE: &str = "objectives.toml";
@@ -208,16 +209,21 @@ impl Objectives {
         (!objectives.is_empty()).then(|| conj(objectives, ROOT))
     }
 
-    /// The price of each todo of `courses` under the plan in which no todo is done: the
-    /// kernel's [`plan::Objective::price`] over [`Objectives::tree`], each course read against
-    /// `env` at `now`.
+    /// The price of each of `open` under the plan in which no todo is done: the kernel's
+    /// [`plan::Objective::price`] over [`Objectives::tree`], each todo's course read against
+    /// `env` at `now`. A todo whose fulfillment now is no number is in no objective and has no
+    /// price.
     #[must_use]
-    pub fn prices(
+    pub fn prices<'e>(
         &self,
-        courses: BTreeMap<TodoId, Course>,
+        open: impl IntoIterator<Item = &'e Entry>,
         env: &Env,
         now: Instant,
     ) -> BTreeMap<TodoId, f64> {
+        let courses: BTreeMap<TodoId, Course> = open
+            .into_iter()
+            .filter_map(|entry| course(entry, now))
+            .collect();
         let Some(tree) = self.tree(courses.keys()) else {
             return BTreeMap::new();
         };
@@ -240,6 +246,16 @@ impl Objectives {
                 (id, price)
             })
             .collect()
+    }
+}
+
+/// The course of `entry` as the kernel's plan reads it: its function in force now, where its
+/// fulfillment now is a number.
+fn course(entry: &Entry, now: Instant) -> Option<(TodoId, Course)> {
+    entry.value().ok().flatten()?;
+    match entry.linked().at(now) {
+        fpl::Standing::Term(closed) => Some((entry.key.clone(), Course::Open(closed.clone()))),
+        fpl::Standing::OnLoop | fpl::Standing::Unknown(_) => None,
     }
 }
 
