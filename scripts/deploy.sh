@@ -20,7 +20,7 @@
 # stores the units serve. A red live half, or one that gives no verdict, moves nothing, and the
 # deploy says which. Then app-builds.sh makes the operator's shell, which no cache carries. A live
 # instance the new binary refuses to `verify`, or a plugin bundle it does not admit by the digests
-# the instance pins (scripts/plugin-bundles.sh fetches those of the plugins repository), moves
+# the instance pins (scripts/plugin-bundles.sh fetches those of the plugins repository, rooted under `admit-`), moves
 # nothing. The previous app stays rooted under
 # `previous-` until success.
 #
@@ -340,16 +340,17 @@ live_half
   || die "the operator's shell of ${rev:0:12} did not build; see nix's message above. Nothing moved."
 
 # Each plugin the instance declares runs the bundle its table pins: those of the public plugins
-# repository come from the binary cache, and every bundle is held to its digests and to the host's
+# repository come from the binary cache, rooted under `admit-` so that `deploy-` holds only what the
+# roots run also builds, and every bundle is held to its digests and to the host's
 # laws over its tapes by the new binary. A bundle that is not the bytes the instance pins moves
 # nothing, unless only its component was built again at the contract the running bundle has: the
 # binary then writes the instance with that digest, and the deploy carries it as an --instance file.
 admit_plugins() {
   local said repinned="$scratch/instance-repinned.toml"
-  "$here/scripts/plugin-bundles.sh" "$roots/deploy-bin/bin/suzatary" "$roots/deploy-" "$checked" \
+  "$here/scripts/plugin-bundles.sh" "$roots/deploy-bin/bin/suzatary" "$roots/admit-" "$checked" \
     || die "a plugin bundle the instance names could not be fetched from the binary cache (above). Nothing moved."
   said="$(SUZATARY_REPO="$app" "$roots/deploy-bin/bin/suzatary" --instance "$checked" plugin admit \
-    --components "$roots/deploy-plugins" --fetched "$roots/deploy-" \
+    --components "$roots/deploy-plugins" --fetched "$roots/admit-" \
     --live "$roots/lock-" --repin-to "$repinned" 2>&1)" \
     || die "${rev:0:12} refuses a plugin bundle the instance names, in its own words:\n$said\nNothing moved. Pin each table to the digests \`nix run .#plugin-check -- <its bundle>\` prints, and pass the instance with --instance <file>."
   say "the plugins' bundles are admitted: $said"
@@ -668,7 +669,7 @@ for name in $(builds deploy-); do
   [[ "$(readlink -f "$roots/lock-$name")" == "$(readlink -f "$roots/deploy-$name")" ]] \
     || die "the roots run linked lock-$name to $(readlink -f "$roots/lock-$name"), not $(readlink -f "$roots/deploy-$name"), which the deploy built; no unit was restarted."
 done
-rm -f "$roots"/deploy-*
+rm -f "$roots"/deploy-* "$roots"/admit-*
 say "suzatary-roots run started $started linked $app and exactly the builds the deploy made"
 
 # The old server, until it restarts, can start a triage run on new mail, and a run started before

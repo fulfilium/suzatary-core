@@ -13,7 +13,7 @@ export namespace worker {
   type Fetching = Waiting & { request: Request; respondWith: (r: Promise<Response>) => void }
   type Messaged = Event & { data: unknown }
   type Page = { postMessage: (message: unknown, transfer: Transferable[]) => void }
-  type Worker = { scriptURL: string } | null
+  type Worker = { scriptURL: string; postMessage: (message: unknown) => void } | null
   export type Scope = {
     location: { href: string }
     registration: { scope: string; installing: Worker; waiting: Worker; active: Worker }
@@ -69,6 +69,7 @@ export namespace worker {
 
   // How long a page has to say which build it runs before the sweep keeps every cache.
   const ANSWER_MS = 3000
+  const IDLE_MS = 200
 
   export const run = (self: Scope, id: string, chunks: readonly string[], named: shell.Content, rules: shell.Rules): void => {
     const files = rules.files(chunks)
@@ -147,6 +148,7 @@ export namespace worker {
     self.addEventListener("message", e => {
       if (!messaged(e)) return
       if (said(e.data, "sweep") && waiting(e)) e.waitUntil(sweep())
+      if (said(e.data, "takeover") && waiting(e)) e.waitUntil(self.skipWaiting())
     })
 
     // A build's file is the box's under that build's name only while the box serves that build, so what the network
@@ -196,8 +198,13 @@ export namespace worker {
       }
     }
 
+    // A new worker that is kept takes over by itself, and Chromium drops that when the old worker is asked for a file as it
+    // stops, which a page's own workers do at any time; it never tries again. A takeover asked of an old worker at rest
+    // succeeds, so the old worker asks again each time it has been left alone.
+    const takeover = (): void => self.registration.waiting?.postMessage({ type: "takeover" })
     self.addEventListener("fetch", e => {
       if (!fetching(e)) return
+      if (self.registration.waiting !== null) e.waitUntil(new Promise<void>(done => setTimeout(done, IDLE_MS)).then(takeover))
       const r = rules.route(e.request.url, self.registration.scope, e.request.method)
       if (r.type !== "Pass") e.respondWith(respond(e, r))
     })
