@@ -4,6 +4,8 @@
 # <prefix>`). `--max-jobs 0`: the box compiles no plugin, and a bundle no cache holds fails here.
 #
 #   scripts/plugin-bundles.sh <suzatary> <prefix> [<instance>]
+#
+# `nix build` runs from `/`: inside a store-path flake source it roots that source, not the bundle.
 set -euo pipefail
 
 if [[ $# -lt 2 || $# -gt 3 ]]; then
@@ -15,5 +17,5 @@ fetches="$("$bin" ${3:+--instance "$3"} plugin fetches)"
 mkdir -p "${prefix%/*}"
 while read -r link output; do
   [[ -n "$link" ]] || continue
-  nix build "$output" --max-jobs 0 -o "$prefix$link" --print-out-paths >/dev/null
+  (cd / && nix build "$output" --max-jobs 0 -o "$prefix$link" --print-out-paths >/dev/null)
 done <<<"$fetches"
