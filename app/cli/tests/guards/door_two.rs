@@ -91,7 +91,11 @@ fn tokens(text: &str) -> Vec<Token> {
                     i += 1;
                 } else if c == b'\\' && bytes.get(i + 1) == Some(&b'\n') {
                     i += 2;
-                } else if text[i..].starts_with("$((") || text[i..].starts_with("((") {
+                } else if text[i..].starts_with("$((")
+                    || text[i..].starts_with("((")
+                    || (c == b'(' && i > 0 && bytes[i - 1] == b'=')
+                {
+                    // An arithmetic expression or an array assignment: its words are values.
                     let mut depth = 0;
                     let mut j = i;
                     while j < bytes.len() {
@@ -237,14 +241,14 @@ fn door_two_runs_only_what_the_hourly_pass_has() {
 }
 
 /// The reading finds a program in each place a script calls one, and no keyword, function,
-/// assignment, quoted word or `case` pattern.
+/// assignment, array value, quoted word or `case` pattern.
 #[test]
 fn door_two_reads_the_commands_a_script_runs() {
     let script = "#!/usr/bin/env bash\n# a comment naming nothing\nsay() { printf '%s' \"$1\"; }\n\
                   x=\"$(alpha --flag | bravo)\"\nif charlie; then delta; fi\n\
                   case \"$x\" in\n  echo.toml | objects/*) echo yes ;;\nesac\n\
                   value=$((1 + 2))\nLC_ALL=C echo2 \"say hi (now)\" && say\nexec foxtrot\n\
-                  (cd /tmp && golf \\\n  --long)\n";
+                  (cd /tmp && golf \\\n  --long)\nlist=(hotel india)\n";
     assert_eq!(
         programs(script),
         [
