@@ -8,7 +8,6 @@ use super::{
 };
 use crate::settings::{Page, Words};
 use suzatary_health::health::Refused;
-use suzatary_mail::mail::slot::Slot;
 use suzatary_services::plugin::Release;
 
 const GIT_REMOTE: Template = Template {
@@ -58,20 +57,6 @@ const GOOGLE: Template = Template {
     title: Cow::Borrowed("a Google account (its mail and calendars)"),
     table: Table::Account(AccountKind::Google),
     steps: Cow::Borrowed(&[StepShape::GoogleClient, StepShape::AuthCode]),
-    check: Check::MailSynced,
-};
-
-/// Sending is a second device-code grant, kept separate from reading's. A third, for the
-/// account's calendars, is the owner's choice and no step of the template.
-const MS_IMAP: Template = Template {
-    id: TemplateId::MsImap,
-    group: Group::Mail,
-    title: Cow::Borrowed("a Microsoft 365 or Outlook account"),
-    table: Table::Account(AccountKind::Microsoft),
-    steps: Cow::Borrowed(&[
-        StepShape::Consent(Slot::Imap),
-        StepShape::Consent(Slot::Smtp),
-    ]),
     check: Check::MailSynced,
 };
 
@@ -146,8 +131,8 @@ const FCM: Template = Template {
 
 /// Every catalog template, in [`TemplateId::CATALOG`]'s order, which Settings offers within a
 /// group.
-pub const CATALOG: [Template; 9] = [
-    GIT_REMOTE, DRIVE_CLI, GOOGLE, GMAIL, MS_IMAP, PROTON, MODEL, NTFY, FCM,
+pub const CATALOG: [Template; 8] = [
+    GIT_REMOTE, DRIVE_CLI, GOOGLE, GMAIL, PROTON, MODEL, NTFY, FCM,
 ];
 
 /// The template `id` names: the catalog's, or the one a bundle `release` ships declares.
@@ -163,7 +148,6 @@ pub fn template(release: &Release, id: &TemplateId) -> Result<Template, Refused>
         | TemplateId::DriveCli
         | TemplateId::Gmail
         | TemplateId::Google
-        | TemplateId::MsImap
         | TemplateId::Proton
         | TemplateId::Model
         | TemplateId::Ntfy
@@ -214,7 +198,6 @@ pub(super) fn of(id: &TemplateId) -> Template {
         TemplateId::DriveCli => DRIVE_CLI,
         TemplateId::Gmail => GMAIL,
         TemplateId::Google => GOOGLE,
-        TemplateId::MsImap => MS_IMAP,
         TemplateId::Proton => PROTON,
         TemplateId::Model => MODEL,
         TemplateId::Ntfy => NTFY,

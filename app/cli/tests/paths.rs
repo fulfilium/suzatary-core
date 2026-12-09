@@ -44,10 +44,11 @@ heartbeat = "triage-heartbeat"
 [[mail.accounts]]
 email = "her@example.test"
 subdir = "her"
-sync = "ms-imap"
-authority = "organizations"
+sync = "proton"
+channel = "work"
+smtp_user = "her@example.test"
+send_addresses = ["her@example.test"]
 inbox_folders = ["Inbox"]
-sent_folder = "Sent Items"
 "#;
 
 fn resolved(instance: &Instance) -> Vec<(&'static str, &Path)> {

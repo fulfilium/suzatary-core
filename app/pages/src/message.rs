@@ -259,7 +259,7 @@ fn gone(id: &str, said: &str) -> Vec<Node<Msg>> {
         ),
         para(
             "legend",
-            "The sync window is INBOX + 7 days; anything older or elsewhere needs a backfill.",
+            "The sync window is INBOX + 7 days; anything older or elsewhere needs a search of older mail.",
         ),
     ]
 }

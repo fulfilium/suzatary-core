@@ -324,11 +324,6 @@
        },
        {
         "group": "mail",
-        "template": "imap-device-code",
-        "title": "a Microsoft 365 or Outlook account"
-       },
-       {
-        "group": "mail",
         "template": "bridge",
         "title": "a Proton Mail account"
        },
@@ -787,11 +782,6 @@
        "group": "mail",
        "template": "lieer",
        "title": "a Gmail account"
-      },
-      {
-       "group": "mail",
-       "template": "imap-device-code",
-       "title": "a Microsoft 365 or Outlook account"
       },
       {
        "group": "mail",

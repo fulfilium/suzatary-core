@@ -56,7 +56,11 @@ pub(crate) fn add(
                 .and_then(|tables| tables.get(0))
                 .ok_or_else(|| not_a("plugins", "list of tables"))?;
             plugins_mut(&mut doc)?.push(first.clone());
-            let entry = Fragment::account_entry(&table, email);
+            let entry = Fragment::account_entry(
+                &table,
+                email,
+                account.kept.get(choice).map_or(&[], Vec::as_slice),
+            );
             let entry = toml::to_string(&entry)
                 .map_err(|failed| EditError::Malformed(failed.to_string()))?;
             append(
@@ -361,7 +365,6 @@ mod tests {
     use proptest::prelude::*;
     use suzatary_connect::connect::{Connection, Params, TemplateId};
     use suzatary_health::health::Refused;
-    use suzatary_mail::mail::account::Authority;
     use suzatary_mail::mail::address::EmailAddress;
 
     use super::*;
@@ -481,14 +484,6 @@ sync = "gmail"
             email().prop_map(move |email| made(TemplateId::Gmail, Params::Address(email))),
             email().prop_map(move |email| made(TemplateId::Google, Params::Address(email))),
             email().prop_map(move |email| made(TemplateId::Proton, Params::Address(email))),
-            (
-                email(),
-                prop_oneof![Just(Authority::Organizations), Just(Authority::Consumers)]
-            )
-                .prop_map(move |(email, tenant)| made(
-                    TemplateId::MsImap,
-                    Params::Microsoft { email, tenant }
-                )),
             Just(made(TemplateId::Ntfy, Params::Nothing)),
             Just(made(TemplateId::Fcm, Params::Nothing)),
         ]

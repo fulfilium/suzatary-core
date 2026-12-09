@@ -14,7 +14,7 @@ use suzatary_base::persona::Persona;
 use suzatary_base::writer::Writer;
 use suzatary_connect::connect::{AccountKind, Connection, Params, Reach};
 use suzatary_health::health::Refused;
-use suzatary_mail::mail::account::{Authority, MailAccount, Roster};
+use suzatary_mail::mail::account::{MailAccount, Roster};
 use suzatary_mail::mail::address::EmailAddress;
 
 use crate::instance::{Chain, File, Mail, Secretary, Serving, Upkeep, Web};
@@ -112,10 +112,6 @@ pub struct FirstAccount {
 pub enum Provider {
     /// Gmail, through lieer.
     Gmail,
-    /// A work or school Microsoft 365 account, over IMAP.
-    MicrosoftWork,
-    /// A personal Outlook.com account, over IMAP.
-    MicrosoftPersonal,
     /// Proton Mail, through its Bridge.
     Proton,
 }
@@ -354,58 +350,35 @@ impl FirstAccount {
             param: "email",
             said: refused.message().to_owned(),
         })?;
-        let microsoft = |tenant| Params::Microsoft {
-            email: email.clone(),
-            tenant,
-        };
         let (kind, params) = match self.provider {
             Provider::Gmail => (AccountKind::Gmail, Params::Address(email.clone())),
-            Provider::MicrosoftWork => {
-                (AccountKind::Microsoft, microsoft(Authority::Organizations))
-            }
-            Provider::MicrosoftPersonal => {
-                (AccountKind::Microsoft, microsoft(Authority::Consumers))
-            }
             Provider::Proton => (AccountKind::Proton, Params::Address(email.clone())),
         };
         Ok((kind, params))
     }
 
     /// The sign-in this account needs, given at a terminal by the person, never by the box: its
-    /// template's terminal steps, and a Microsoft account's two consents, which `auth` gives.
+    /// template's terminal steps.
     #[must_use]
     pub fn steps(&self, reach: &Reach) -> Vec<Step> {
-        match self.provider {
-            Provider::MicrosoftWork | Provider::MicrosoftPersonal => vec![
-                Step {
-                    command: reach.app(&format!("auth {}", self.email)),
-                    why: "the device-code sign-in, for reading",
-                },
-                Step {
-                    command: reach.app(&format!("auth {} --scope smtp", self.email)),
-                    why: "a separate consent, for sending",
-                },
-            ],
-            Provider::Gmail | Provider::Proton => self
-                .connection()
-                .map(|connection| connection.steps())
-                .unwrap_or_default()
-                .into_iter()
-                .filter_map(|step| match step {
-                    suzatary_connect::connect::Step::Terminal { run, why } => Some(Step {
-                        command: run.spelled(reach),
-                        // Lieer waits for Google's redirect to the box's own localhost.
-                        why: if self.provider == Provider::Gmail {
-                            "lieer's sign-in, in a browser; on a box with no browser, open the \
-                             SSH tunnel in AGENT.md §4.5 first"
-                        } else {
-                            why
-                        },
-                    }),
-                    _ => None,
-                })
-                .collect(),
-        }
+        self.connection()
+            .map(|connection| connection.steps())
+            .unwrap_or_default()
+            .into_iter()
+            .filter_map(|step| match step {
+                suzatary_connect::connect::Step::Terminal { run, why } => Some(Step {
+                    command: run.spelled(reach),
+                    // Lieer waits for Google's redirect to the box's own localhost.
+                    why: if self.provider == Provider::Gmail {
+                        "lieer's sign-in, in a browser; on a box with no browser, open the \
+                         SSH tunnel in AGENT.md §4.5 first"
+                    } else {
+                        why
+                    },
+                }),
+                _ => None,
+            })
+            .collect()
     }
 }
 
@@ -447,18 +420,13 @@ pub(crate) fn of(file: &File) -> Option<Onboarding> {
     let mail = match file.mail.accounts.accounts() {
         [] => None,
         [account] => Some(
-            [
-                Provider::Gmail,
-                Provider::MicrosoftWork,
-                Provider::MicrosoftPersonal,
-                Provider::Proton,
-            ]
-            .into_iter()
-            .map(|provider| FirstAccount {
-                provider,
-                email: account.email.to_string(),
-            })
-            .find(|first| first.account().as_ref() == Ok(account))?,
+            [Provider::Gmail, Provider::Proton]
+                .into_iter()
+                .map(|provider| FirstAccount {
+                    provider,
+                    email: account.email.to_string(),
+                })
+                .find(|first| first.account().as_ref() == Ok(account))?,
         ),
         _ => return None,
     };

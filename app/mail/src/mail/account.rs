@@ -9,65 +9,6 @@ use crate::mail::account_email::AccountEmail;
 use crate::mail::folders::Folders;
 use crate::mail::kept::Kept;
 
-/// The MSAL tenant a Microsoft account authenticates against: a closed set because the login URL
-/// is built from it, and a third spelling would be a 400 from Microsoft the hour a token expired.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
-#[serde(try_from = "String", into = "&'static str")]
-pub enum Authority {
-    /// Work / school tenants (M365).
-    Organizations,
-    /// Personal Microsoft accounts (Outlook.com, Hotmail).
-    Consumers,
-}
-
-impl Authority {
-    #[must_use]
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Authority::Organizations => "organizations",
-            Authority::Consumers => "consumers",
-        }
-    }
-
-    pub fn parse(text: &str) -> Result<Self, RosterError> {
-        match text {
-            "organizations" => Ok(Authority::Organizations),
-            "consumers" => Ok(Authority::Consumers),
-            other => Err(RosterError::Authority(other.to_owned())),
-        }
-    }
-}
-
-impl TryFrom<String> for Authority {
-    type Error = RosterError;
-    fn try_from(text: String) -> Result<Self, RosterError> {
-        Self::parse(&text)
-    }
-}
-
-impl From<Authority> for &'static str {
-    fn from(authority: Authority) -> Self {
-        authority.as_str()
-    }
-}
-
-impl std::fmt::Display for Authority {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-/// Microsoft 365 / personal Outlook, over IMAP + XOAUTH2.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct MsImap {
-    pub authority: Authority,
-    /// Each pulled by [`crate::mail::declared`].
-    pub inbox_folders: Folders,
-    /// "Sent Items" on M365, "Sent" on personal Outlook (list the folders, do not guess).
-    pub sent_folder: String,
-}
-
 /// Proton Mail, over `mbsync` against the local Proton Bridge daemon.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -103,7 +44,6 @@ pub enum Sync {
     Gmail,
     /// Signed in from the box's card: mail through lieer, calendars through Google's API.
     Google,
-    MsImap(MsImap),
     Proton(Proton),
     Plugin(ByPlugin),
 }
@@ -131,7 +71,6 @@ impl MailAccount {
     pub fn inbox_folders(&self) -> &[String] {
         match &self.sync {
             Sync::Gmail | Sync::Google => &[],
-            Sync::MsImap(ms) => ms.inbox_folders.as_slice(),
             Sync::Proton(proton) => proton.inbox_folders.as_slice(),
             Sync::Plugin(plugged) => plugged.inbox_folders.as_slice(),
         }
@@ -145,7 +84,7 @@ impl MailAccount {
 
     fn kept(&self) -> &[Kept] {
         match &self.sync {
-            Sync::Gmail | Sync::Google | Sync::MsImap(_) | Sync::Proton(_) => &[],
+            Sync::Gmail | Sync::Google | Sync::Proton(_) => &[],
             Sync::Plugin(plugged) => &plugged.kept_folders,
         }
     }
@@ -162,8 +101,7 @@ impl MailAccount {
     pub fn inbox_query(&self) -> String {
         match &self.sync {
             Sync::Gmail | Sync::Google => self.query(),
-            Sync::MsImap(MsImap { inbox_folders, .. })
-            | Sync::Proton(Proton { inbox_folders, .. })
+            Sync::Proton(Proton { inbox_folders, .. })
             | Sync::Plugin(ByPlugin { inbox_folders, .. }) => {
                 leaves_query(&self.subdir, inbox_folders.as_slice())
             }
@@ -176,11 +114,12 @@ impl MailAccount {
         slug_of(self.email.as_str())
     }
 
+    /// The table of the plugin that reads this account, if one does.
     #[must_use]
-    pub fn microsoft(&self) -> Option<&MsImap> {
+    pub fn plugin(&self) -> Option<&ByPlugin> {
         match &self.sync {
-            Sync::MsImap(ms) => Some(ms),
-            _ => None,
+            Sync::Plugin(by) => Some(by),
+            Sync::Gmail | Sync::Google | Sync::Proton(_) => None,
         }
     }
 }
@@ -241,13 +180,6 @@ pub fn folder_slug(folder: &str) -> String {
 /// Proton identity is also a send address and only the Bridge can send it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sender {
-    /// Microsoft SMTP + XOAUTH2; the `From` must be the account's own address.
-    Microsoft {
-        email: String,
-        /// Its maildir folder, for the token store's slug.
-        subdir: String,
-        authority: Authority,
-    },
     /// The local Proton Bridge; the `From` may be any address the account holds.
     Proton {
         /// The Bridge login.
@@ -280,7 +212,6 @@ impl Sender {
     #[must_use]
     pub fn from(&self) -> &str {
         match self {
-            Sender::Microsoft { email, .. } => email,
             Sender::Proton { from, .. }
             | Sender::Gmail { from, .. }
             | Sender::Google { from }
@@ -298,14 +229,8 @@ pub enum RosterError {
     /// where a message lives, so it would be a coin flip.
     #[error("two accounts claim the maildir folder {0:?}")]
     DuplicateSubdir(String),
-    /// A Microsoft account named no sent folder, without which "no trace in the
-    /// corpus" is not evidence of absence.
-    #[error("the Microsoft account {0:?} names no sent folder")]
-    NoSentFolder(String),
     #[error("the Proton account {0:?} names no send addresses")]
     NoSendAddresses(String),
-    #[error("{0:?} is not an MSAL authority (organizations, consumers)")]
-    Authority(String),
     #[error("{0:?} is not an email address")]
     Email(String),
     #[error("the account address {given:?} has a capital; write it as {folded:?}")]
@@ -343,8 +268,8 @@ impl std::fmt::Display for AccountName {
     }
 }
 
-/// Checked as a set by [`Roster::new`]: unique identities and folders, a sent folder on every
-/// Microsoft account.
+/// Checked as a set by [`Roster::new`]: unique identities and folders, and one account for each
+/// plugin table.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(try_from = "Vec<MailAccount>", into = "Vec<MailAccount>")]
 pub struct Roster(Vec<MailAccount>);
@@ -376,9 +301,6 @@ impl Roster {
             }
             // Exhaustive so a new strategy must decide its invariant here.
             match &account.sync {
-                Sync::MsImap(ms) if ms.sent_folder.trim().is_empty() => {
-                    return Err(RosterError::NoSentFolder(account.email.to_string()));
-                }
                 Sync::Proton(proton) if proton.send_addresses.is_empty() => {
                     return Err(RosterError::NoSendAddresses(account.email.to_string()));
                 }
@@ -401,11 +323,7 @@ impl Roster {
                 {
                     return Err(RosterError::OlderFolder(account.email.to_string()));
                 }
-                Sync::Gmail
-                | Sync::Google
-                | Sync::MsImap(_)
-                | Sync::Proton(_)
-                | Sync::Plugin(_) => {}
+                Sync::Gmail | Sync::Google | Sync::Proton(_) | Sync::Plugin(_) => {}
             }
         }
         Ok(Self(accounts))
@@ -424,7 +342,6 @@ impl Roster {
             let strategy = match account.sync {
                 Sync::Gmail => "gmail",
                 Sync::Google => "google",
-                Sync::MsImap(_) => "microsoft",
                 Sync::Proton(_) => "proton",
                 Sync::Plugin(_) => "plugin",
             };
@@ -442,7 +359,7 @@ impl Roster {
     pub fn plugins(&self) -> impl Iterator<Item = &str> {
         self.0.iter().filter_map(|account| match &account.sync {
             Sync::Plugin(by) => Some(by.plugin.as_str()),
-            Sync::Gmail | Sync::Google | Sync::MsImap(_) | Sync::Proton(_) => None,
+            Sync::Gmail | Sync::Google | Sync::Proton(_) => None,
         })
     }
 
@@ -453,18 +370,6 @@ impl Roster {
         self.0
             .iter()
             .find(|account| account.email.as_str() == email)
-    }
-
-    /// The Microsoft account with this address, case-insensitively.
-    #[must_use]
-    pub fn microsoft(&self, email: &str) -> Option<&MailAccount> {
-        self.microsoft_named(email).map(|(_, account)| account)
-    }
-
-    #[must_use]
-    pub fn microsoft_named(&self, email: &str) -> Option<(AccountName, &MailAccount)> {
-        self.names()
-            .find(|(_, account)| account.email.is(email) && account.microsoft().is_some())
     }
 
     /// Which transport may send as `address`, or `None` when nothing may; the
@@ -489,11 +394,6 @@ impl Roster {
                 continue;
             }
             return match &account.sync {
-                Sync::MsImap(ms) => Some(Sender::Microsoft {
-                    email: account.email.to_string(),
-                    subdir: account.subdir.clone(),
-                    authority: ms.authority,
-                }),
                 Sync::Gmail => Some(Sender::Gmail {
                     subdir: account.subdir.clone(),
                     from: account.email.to_string(),
@@ -518,7 +418,7 @@ impl Roster {
         let mut out: BTreeSet<String> = BTreeSet::new();
         for account in &self.0 {
             match &account.sync {
-                Sync::Gmail | Sync::Google | Sync::MsImap(_) | Sync::Plugin(_) => {
+                Sync::Gmail | Sync::Google | Sync::Plugin(_) => {
                     out.insert(account.email.to_string());
                 }
                 Sync::Proton(proton) => {
@@ -543,15 +443,15 @@ mod tests {
         }
     }
 
-    fn ms(email: &str, subdir: &str) -> MailAccount {
+    fn plugged(email: &str, subdir: &str) -> MailAccount {
         MailAccount {
             email: crate::mail::account_email::AccountEmail::new(email)
                 .expect("a lower-case address"),
             subdir: subdir.to_owned(),
-            sync: Sync::MsImap(MsImap {
-                authority: Authority::Organizations,
+            sync: Sync::Plugin(ByPlugin {
+                plugin: format!("table-{subdir}"),
                 inbox_folders: crate::mail::folders::Folders::inbox(),
-                sent_folder: "Sent Items".to_owned(),
+                kept_folders: Vec::new(),
             }),
         }
     }
@@ -579,7 +479,7 @@ mod tests {
     fn an_account_is_named_by_its_place_never_its_address() {
         let roster = Roster::new(vec![
             gmail("one@example.test", "one"),
-            ms("two@example.test", "two"),
+            plugged("two@example.test", "two"),
         ])
         .expect("a roster");
         let named: Vec<String> = roster.names().map(|(name, _)| name.to_string()).collect();
@@ -588,17 +488,15 @@ mod tests {
             roster.accounts().len(),
             "every account is named"
         );
-        let (name, _) = roster
-            .microsoft_named("TWO@example.test")
-            .expect("held, case-insensitively");
-        assert_eq!(name.to_string(), "account 2 (microsoft)");
+        let (name, _) = roster.names().nth(1).expect("the second account");
+        assert_eq!(name.to_string(), "account 2 (plugin)");
         assert!(named.iter().all(|n| !n.contains('@')));
     }
 
     #[test]
     fn slugs_flatten_punctuation_and_carry_no_edge_dashes() {
         assert_eq!(
-            ms("ada@university.example", "study").slug(),
+            plugged("ada@university.example", "study").slug(),
             "ada-at-university-example".to_owned()
         );
         for (folder, slug) in [
@@ -616,7 +514,7 @@ mod tests {
     fn the_send_identity_resolves_proton_before_an_account_match() {
         let roster = Roster::new(vec![
             gmail("her@gmail.test", "her-gmail"),
-            ms("her@study.test", "study"),
+            plugged("her@study.test", "study"),
             proton("contact@example.test", "contact"),
         ])
         .expect("a roster");
@@ -638,10 +536,9 @@ mod tests {
         );
         assert_eq!(
             roster.sending("her@study.test"),
-            Some(Sender::Microsoft {
-                email: "her@study.test".to_owned(),
-                subdir: "study".to_owned(),
-                authority: Authority::Organizations,
+            Some(Sender::Plugin {
+                plugin: "table-study".to_owned(),
+                from: "her@study.test".to_owned(),
             })
         );
         assert_eq!(

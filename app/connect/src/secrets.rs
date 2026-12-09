@@ -6,7 +6,7 @@ use suzatary_google::google::Held;
 use suzatary_mail::mail::account::{MailAccount, Sync};
 use suzatary_mail::mail::slot::Slot;
 
-/// One account's OAuth consents: Microsoft's IMAP, SMTP and calendar grants sit in separate
+/// One account's OAuth consents: a plugin's IMAP, SMTP and calendar grants sit in separate
 /// slots, so a leaked IMAP token cannot send and neither mail token reaches a calendar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct MailGrants {
@@ -35,16 +35,7 @@ impl MailGrants {
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(rename = "MailCredentialRow")]
 pub enum MailCredential {
-    /// Microsoft over IMAP and XOAUTH2, whose grants live in this box's token store.
-    Slots {
-        /// The IMAP grant.
-        imap: bool,
-        /// The SMTP grant, held separately.
-        smtp: bool,
-        /// The calendar grant, held separately from both.
-        calendar: bool,
-    },
-    /// Gmail through lieer, which keeps its own credential outside this box's token store.
+    /// Gmail through lieer, which keeps its own credential.
     Lieer,
     /// The box keeps the sign-in with Google in its secret store.
     Google {
@@ -61,11 +52,6 @@ impl MailCredential {
     #[must_use]
     pub fn of(account: &MailAccount, grants: MailGrants) -> Self {
         match &account.sync {
-            Sync::MsImap(_) => MailCredential::Slots {
-                imap: grants.imap,
-                smtp: grants.smtp,
-                calendar: grants.calendar,
-            },
             Sync::Gmail => MailCredential::Lieer,
             Sync::Google => MailCredential::Google {
                 granted: grants.imap,
@@ -199,7 +185,7 @@ pub trait Secrets: std::marker::Sync {
         Snapshot::each(self, names)
     }
 
-    /// This box's Microsoft OAuth slots for this account, read only through [`MailCredential::of`].
+    /// This box's OAuth slots for this account, read only through [`MailCredential::of`].
     fn mail_grants(&self, account: &MailAccount) -> MailGrants;
 
     /// Only the grant's parts cross, never the grant itself.

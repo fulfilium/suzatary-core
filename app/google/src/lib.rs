@@ -4,7 +4,6 @@
 
 pub mod calendar;
 pub mod google;
-pub mod microsoft;
 
 #[cfg(any(test, feature = "nothing"))]
 #[path = "../tests/support/nothing.rs"]

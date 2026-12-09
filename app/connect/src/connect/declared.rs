@@ -151,7 +151,7 @@ impl Declared {
             .filter(|account| account.email.as_str() == email)
             .find_map(|account| match &account.sync {
                 Sync::Plugin(by) => Some(by.plugin.as_str()),
-                Sync::Gmail | Sync::Google | Sync::MsImap(_) | Sync::Proton(_) => None,
+                Sync::Gmail | Sync::Google | Sync::Proton(_) => None,
             })
     }
 
@@ -217,8 +217,11 @@ impl Declared {
                     setup,
                     (&table, choice),
                 )?);
-                next.accounts
-                    .push(super::Fragment::account_entry(&table, email));
+                next.accounts.push(super::Fragment::account_entry(
+                    &table,
+                    email,
+                    setup.kept.get(choice).map_or(&[], Vec::as_slice),
+                ));
                 Roster::new(next.accounts.clone())
                     .map_err(|refused| Refused::Roster(refused.to_string()))?;
             }

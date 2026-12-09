@@ -221,20 +221,6 @@ One account at `init` (`--email` and `--mail-provider`); more are added to `[[ma
   $ ./suzatary tool sh -c 'mkdir -p Mail/her-at-example-invalid && cd Mail/her-at-example-invalid && gmi init her@example.invalid'   # lieer's sign-in, in a browser; on a box with no browser, open the SSH tunnel in AGENT.md §4.5 first
   ```
 
-- `microsoft-work`: A work or school Microsoft 365 account, over IMAP
-
-  ```console
-  $ ./suzatary auth her@example.invalid   # the device-code sign-in, for reading
-  $ ./suzatary auth her@example.invalid --scope smtp   # a separate consent, for sending
-  ```
-
-- `microsoft-personal`: A personal Outlook.com account, over IMAP
-
-  ```console
-  $ ./suzatary auth her@example.invalid   # the device-code sign-in, for reading
-  $ ./suzatary auth her@example.invalid --scope smtp   # a separate consent, for sending
-  ```
-
 - `proton`: Proton Mail, through its Bridge
 
   ```console

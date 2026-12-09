@@ -1,8 +1,8 @@
 /**
- * A connection's health and its links, on a server started with `--settings --connections lapsed`: a link from an
+ * A connection's health and its links, on a server started with `--settings`: a link from an
  * origin the calendar may not reach gets its Allow card inside the link's own card, and allowing it stores the link
  * pasted once, checked at the tap, whose unreachable host the line names in words. A calendar added to the instance
- * file by hand is drawn with no restart or reload, and a Microsoft account's consent to send is a card on its line.
+ * file by hand is drawn with no restart or reload.
  */
 
 import assert from "node:assert/strict";
@@ -75,20 +75,4 @@ app.scene("a calendar added to the instance file by hand is drawn with no restar
   writeFileSync(INSTANCE, declared.replace(one, `credentials = ["PLUGIN_ICS_WORK", "PLUGIN_ICS_HOME"]`));
   await app.page.waitFor(`document.querySelector('${home} .proposal.proposal-act-secret') !== null`, { timeout: 30000 });
   assert.equal(await text(`${home} h3`), "Home");
-});
-
-app.scene("a Microsoft account's consent to send is a card on its line", async () => {
-  const account = line("account:ada-work@example.test");
-  const card = `${account} .proposal.proposal-act-auth_send`;
-  await openSettings(card);
-  assert.match(await text(`${account} .settingsmeta`), /reading signed in, sending not signed in/);
-  await app.page.click(`${card} .act-run`);
-  await app.page.click(`${card} .act-run.confirming`);
-  // Answered, the card leaves the line, and its conversation says what the tap stored.
-  await app.page.waitFor(`document.querySelector('${card}') === null`, { timeout: 20000 });
-  await app.page.navigate(`${LINKS}/#/secretary/setup`);
-  await app.page.waitFor(
-    `[...document.querySelectorAll(".proposal.proposal-acted .proposaloutcome")].some((n) => n.textContent.includes("smtp grant stored for ada-work@example.test"))`,
-    { timeout: 20000 },
-  );
 });

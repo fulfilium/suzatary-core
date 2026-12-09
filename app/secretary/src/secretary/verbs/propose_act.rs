@@ -77,7 +77,7 @@ impl Verb for ProposeAct {
         `[\"Work\"]`), `google` with `[\"<address>\"]` (a Google account's mail and \
         calendars, by one sign-in with Google), `lieer` with `[\"<address>\"]` (a \
         Gmail account), \
-        `imap-device-code` with `[\"<address>\", \"consumers\"]` for Outlook or \
+        `microsoft` with `[\"<address>\", \"consumers\"]` for Outlook or \
         `[\"<address>\", \"organizations\"]` for Microsoft 365, `bridge` with \
         `[\"<address>\"]` (Proton Mail), `drive-cli` with `[\"<folder>\"]` (a Drive \
         folder you may read), and `ntfy` or `fcm` with `[]` (notifications). The \

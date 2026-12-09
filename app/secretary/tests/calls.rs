@@ -388,7 +388,7 @@ fn valid(verb: &str, name: &str) -> Value {
         ("propose_act", "act") => json!("auth"),
         ("propose_forward", "as") => json!("attached"),
         ("search_older", "query") => json!("subject:invite"),
-        ("junk_show", "id") => json!("uid:3"),
+        ("junk_show", "id") => json!("sha256:0000000000000003"),
         ("search_older", "since") => json!("2023-01-01"),
         ("drive_read", "path") => json!("/my-files/a.pdf"),
         ("drive_list", "path") => json!("/my-files"),

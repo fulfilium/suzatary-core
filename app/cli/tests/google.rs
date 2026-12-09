@@ -112,14 +112,12 @@ fn serving_as(tag: &str, sync: Sync, vary: impl FnOnce(World) -> World) -> Servi
             )
         })
         .served_over({
-            let tag = tag.to_owned();
             move |fakes, server| {
                 server
                     .settings(settings)
                     .google(endpoints, kept as _)
                     .checks(counted)
                     .real_acts_over_instance(
-                        &tag,
                         common::again(&fakes.conversations),
                         common::ScriptedOauth::new(Vec::new()),
                     )
@@ -159,10 +157,6 @@ fn marked_mail() -> suzatary_mail::mail::MailMessage {
         truncated: false,
         links: Vec::new(),
     }
-}
-
-pub(crate) fn setup(base: &str) -> Value {
-    common::poll_conversation(base, SETUP.as_str(), |_| true)
 }
 
 fn card(conversation: &Value, kind: &str, state: &str) -> Option<usize> {
@@ -1151,11 +1145,7 @@ fn calendars_are_read(s: &Serving, sync: &Sync) {
     std::fs::write(older.join("objects/kept.py"), &address).expect("writes");
     let (lines, healths, stored) = suzatary_cli::commands::calendars::read_calendars(
         &[account(sync.clone()), unsigned],
-        suzatary_cli::commands::calendars::Providers {
-            google: &grants,
-            microsoft: &suzatary_io_mail::oauth::TokenStore::new(root.join("oauth")),
-            tables: &common::no_tables(),
-        },
+        &grants,
         |account| root.join(&account.subdir),
         at,
     );

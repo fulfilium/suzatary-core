@@ -77,33 +77,6 @@ impl Operator {
             .day(prodrome_data::instant::instant_of(self.clock.now()))
     }
 
-    /// A one-off widening of the corpus; the CLI's alone, since the routine run must stay cheap.
-    pub fn backfill(
-        &self,
-        email: &str,
-        folder: &str,
-        subdir: Option<&str>,
-        limit: Option<usize>,
-    ) -> Result<verbs::Backfilled, CorpusError> {
-        let account = self.syncer.accounts().microsoft(email).ok_or_else(|| {
-            let known: Vec<&str> = self
-                .syncer
-                .accounts()
-                .accounts()
-                .iter()
-                .filter(|a| a.microsoft().is_some())
-                .map(|a| a.email.as_str())
-                .collect();
-            CorpusError::Refused(format!(
-                "{email} is not a Microsoft account in the roster (have: {})",
-                known.join(", ")
-            ))
-        })?;
-        self.syncer
-            .backfill(account, folder, subdir, limit)
-            .map_err(|failed| CorpusError::Refused(failed.to_string()))
-    }
-
     /// A failure goes to stderr and fails nothing: the next sync asks again.
     fn ring(&self) {
         let own: Vec<&str> = self
@@ -290,14 +263,11 @@ mod tests {
             "/nonexistent/notmuch",
             root.join("mbsyncrc"),
             root.join("imap"),
-            (
-                crate::oauth::TokenStore::new(root.join("oauth")),
-                crate::google::Grants::new(
-                    crate::google::Google::new(suzatary_google::google::Endpoints::google()),
-                    std::sync::Arc::new(suzatary_io_access::secrets::Secretspec::new(
-                        root.join("secretspec.toml"),
-                    )),
-                ),
+            crate::google::Grants::new(
+                crate::google::Google::new(suzatary_google::google::Endpoints::google()),
+                std::sync::Arc::new(suzatary_io_access::secrets::Secretspec::new(
+                    root.join("secretspec.toml"),
+                )),
             ),
             std::sync::Arc::new(crate::plugged::NoPlugin),
         );

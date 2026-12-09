@@ -62,7 +62,6 @@ pub struct Ground {
     accounts: Roster,
     mbsyncrc: PathBuf,
     imap_state: PathBuf,
-    tokens: suzatary_io_mail::oauth::TokenStore,
     grants: suzatary_io_mail::google::Grants,
     mailboxes: Arc<crate::commands::plugin::mailboxes::Deployed>,
     heartbeat: PathBuf,
@@ -84,7 +83,6 @@ impl Ground {
             accounts: instance.mail.accounts.clone(),
             mbsyncrc: instance.mail.mbsyncrc.clone(),
             imap_state: instance.paths.imap_state.clone(),
-            tokens: crate::commands::mail::tokens(instance),
             grants: crate::commands::mail::google_grants(instance),
             mailboxes: Arc::new(crate::commands::plugin::mailboxes::Deployed::of(instance)),
             heartbeat: instance.mail.heartbeat.clone(),
@@ -108,7 +106,6 @@ impl Ground {
             self.notmuch.clone(),
             self.notmuch_config.clone(),
             suzatary_io_mail::sync::lock(&self.imap_state),
-            self.tokens.clone(),
         )
     }
 
@@ -143,7 +140,7 @@ impl Ground {
             self.notmuch.clone(),
             self.mbsyncrc.clone(),
             self.imap_state.clone(),
-            (self.tokens.clone(), self.grants.clone()),
+            self.grants.clone(),
             self.mailboxes.clone(),
         );
         match &self.notmuch_config {
@@ -389,7 +386,6 @@ impl Opened {
             calendar: Clocked::new(instance.calendar_stores(), instance.persona.zone),
             secrets: Declared {
                 secrets: instance.secrets(),
-                tokens: crate::commands::mail::tokens(instance),
                 tables: crate::commands::plugin::tables(instance),
                 asking,
             },

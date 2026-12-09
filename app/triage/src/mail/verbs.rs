@@ -102,15 +102,6 @@ pub struct NoiseAdded {
     pub noise_added: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Backfilled {
-    pub account: String,
-    /// The server folder.
-    pub folder: String,
-    /// Messages newly written.
-    pub fetched: usize,
-}
-
 /// A parsed `Date:` header as `YYYY-MM-DD HH:MM:SS[±HH:MM]` (a space, not a `T`);
 /// `offset_minutes` is `None` for no resolvable zone, `-0000` ("unknown") included.
 #[must_use]

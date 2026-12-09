@@ -177,7 +177,10 @@ fn no_verb_answer_names_a_number_whatever_it_read() {
         agent("search", json!({"query": "folder:Sent"})),
         secretary("show", json!({"id": "form-1@example.test"})),
         secretary("search", json!({"query": "folder:Sent"})),
-        secretary("junk_show", json!({"account": ACCOUNT, "id": "uid:7"})),
+        secretary(
+            "junk_show",
+            json!({"account": ACCOUNT, "id": "sha256:0000000000000007"}),
+        ),
     ];
     for answer in &answers {
         for number in [SSN, ITIN] {

@@ -11,9 +11,9 @@ use suzatary_triage::mail::junk::{ChurnList, JunkHeader, JunkId, KeepList};
 const CHURN: &str = "offers.example.net";
 const SMALL: &str = "ada@example.org";
 
-fn header(uid: u32, name: &str, address: &str, subject: &str) -> JunkHeader {
+fn header(uid: u64, name: &str, address: &str, subject: &str) -> JunkHeader {
     JunkHeader::new(
-        JunkId::Uid(uid),
+        JunkId(uid),
         Some(name),
         Some(address),
         subject,

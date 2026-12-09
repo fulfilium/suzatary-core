@@ -9,13 +9,15 @@ pub enum Kept {
 }
 
 impl Kept {
-    pub(crate) fn leaf(&self) -> &String {
+    #[must_use]
+    pub fn leaf(&self) -> &String {
         match self {
             Self::Leaf(leaf) | Self::Renamed { leaf, .. } => leaf,
         }
     }
 
-    pub(crate) fn folder(&self) -> &String {
+    #[must_use]
+    pub fn folder(&self) -> &String {
         match self {
             Self::Leaf(leaf) => leaf,
             Self::Renamed { folder, .. } => folder,

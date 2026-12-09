@@ -13,8 +13,6 @@ pub enum JunkFailure {
     NeedsLogin(NeedsLogin),
     #[error("{0} is not an account whose Junk this box reads")]
     Unknown(String),
-    #[error("{0} has no Junk folder: nothing is marked \\Junk and nothing is named Junk")]
-    NoJunkFolder(String),
     #[error("{account}'s Junk holds no message {id}")]
     Missing {
         account: String,

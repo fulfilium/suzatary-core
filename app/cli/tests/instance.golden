@@ -42,7 +42,7 @@ mail.notmuch_config = Some("/srv/data/notmuch-config")
 mail.mbsyncrc = /srv/data/mbsyncrc
 mail.heartbeat = /srv/data/.local/state/triage-heartbeat
 mail.account.her@example.test = MailAccount { email: "her@example.test", subdir: "her-gmail", sync: Gmail }
-mail.account.work@example.test = MailAccount { email: "work@example.test", subdir: "work", sync: MsImap(MsImap { authority: Organizations, inbox_folders: ["Inbox", "Other"], sent_folder: "Sent Items" }) }
+mail.account.work@example.test = MailAccount { email: "work@example.test", subdir: "work", sync: Proton(Proton { channel: "work", smtp_user: "work@example.test", send_addresses: ["work@example.test"], inbox_folders: ["Inbox", "Other"] }) }
 mail.account.private@example.test = MailAccount { email: "private@example.test", subdir: "proton", sync: Proton(Proton { channel: "proton", smtp_user: "private@example.test", send_addresses: ["private@example.test", "alias@example.test"], inbox_folders: ["INBOX"] }) }
 mail.junk = ChurnList { domains: {Domain("offers.example.net"): Ours}, keep: KeepList({Domain("deals.offers.example.net")}), seed: None }
 persona = Persona { name: "Ada", city: "London", zone: Zone(Europe/London), prose: Prose { news_filter: [], email_voice: [], anchors: [] } }
@@ -152,26 +152,18 @@ parsing the instance file <file>: TOML parse error at line 49, column 1
    |
 49 | [[mail.accounts]]
    | ^^^^^^^^^^^^^^^^^
-unknown variant `pigeon`, expected one of `gmail`, `google`, `ms-imap`, `proton`, `plugin`
+unknown variant `pigeon`, expected one of `gmail`, `google`, `proton`, `plugin`
 
 
 ## a gmail account with folders
 accepted
 
-## an unknown key under ms-imap
+## an unknown key under proton
 parsing the instance file <file>: TOML parse error at line 54, column 1
    |
 54 | [[mail.accounts]]
    | ^^^^^^^^^^^^^^^^^
-unknown field `colour`, expected one of `authority`, `inbox_folders`, `sent_folder`
-
-
-## an unknown authority
-parsing the instance file <file>: TOML parse error at line 54, column 1
-   |
-54 | [[mail.accounts]]
-   | ^^^^^^^^^^^^^^^^^
-"everyone" is not an MSAL authority (organizations, consumers)
+unknown field `colour`, expected one of `channel`, `smtp_user`, `send_addresses`, `inbox_folders`
 
 
 ## two accounts at one address
@@ -207,169 +199,169 @@ an account's inbox_folders names a blank folder
 
 
 ## a churn domain that is not one
-parsing the instance file <file>: TOML parse error at line 71, column 1
+parsing the instance file <file>: TOML parse error at line 72, column 1
    |
-71 | [mail.junk]
+72 | [mail.junk]
    | ^^^^^^^^^^^
 [mail.junk] churn: "not a domain" is not a domain (letters, digits, dashes and dots, one dot at least)
 
 
 ## a keep domain that is not one
-parsing the instance file <file>: TOML parse error at line 71, column 1
+parsing the instance file <file>: TOML parse error at line 72, column 1
    |
-71 | [mail.junk]
+72 | [mail.junk]
    | ^^^^^^^^^^^
 [mail.junk] churn: "not a domain" is not a domain (letters, digits, dashes and dots, one dot at least)
 
 
 ## an unknown key in [mail.junk]
-parsing the instance file <file>: TOML parse error at line 73, column 1
+parsing the instance file <file>: TOML parse error at line 74, column 1
    |
-73 | colour = 1
+74 | colour = 1
    | ^^^^^^
 unknown field `colour`, expected `churn` or `keep`
 
 
 ## a bad model name
-parsing the instance file <file>: TOML parse error at line 80, column 9
+parsing the instance file <file>: TOML parse error at line 81, column 9
    |
-80 | model = "claude opus"
+81 | model = "claude opus"
    |         ^^^^^^^^^^^^^
 "claude opus" is not a model name (1 to 128 of A-Z a-z 0-9 . _ : / -)
 
 
 ## a bad web rule
-parsing the instance file <file>: TOML parse error at line 83, column 13
+parsing the instance file <file>: TOML parse error at line 84, column 13
    |
-83 | web_allow = ["http://"]
+84 | web_allow = ["http://"]
    |             ^^^^^^^^^^^
 not an allow rule: http://
 
 
 ## a bad drive folder
-parsing the instance file <file>: TOML parse error at line 84, column 15
+parsing the instance file <file>: TOML parse error at line 85, column 15
    |
-84 | drive_allow = ["my-files/../trash"]
+85 | drive_allow = ["my-files/../trash"]
    |               ^^^^^^^^^^^^^^^^^^^^^
 a Drive path is absolute (/my-files/…), without '.', '..', empty segments or control characters, at most 1024 bytes; got "my-files/../trash"
 
 
 ## a bad repo name
-parsing the instance file <file>: TOML parse error at line 91, column 8
+parsing the instance file <file>: TOML parse error at line 92, column 8
    |
-91 | name = "nope"
+92 | name = "nope"
    |        ^^^^^^
 a repository is owner/name, letters, digits, '-', '_' and '.', got "nope"
 
 
 ## an unknown key in [secretary]
-parsing the instance file <file>: TOML parse error at line 81, column 1
+parsing the instance file <file>: TOML parse error at line 82, column 1
    |
-81 | colour = 1
+82 | colour = 1
    | ^^^^^^
 unknown field `colour`, expected one of `conversations`, `renders`, `inbox`, `memory`, `digests`, `topics`, `model`, `compact`, `compactors`, `reserve`, `compact_calls_per_hour`, `compact_bytes_per_day`, `compact_workers`, `settings`, `web_allow`, `drive_allow`, `drive_cli`, `repos`
 
 
 ## an unknown key in [persona]
-parsing the instance file <file>: TOML parse error at line 98, column 1
+parsing the instance file <file>: TOML parse error at line 99, column 1
    |
-98 | colour = 1
+99 | colour = 1
    | ^^^^^^
 unknown field `colour`, expected one of `name`, `city`, `zone`
 
 
 ## the person's prose in the pushed [persona]
-parsing the instance file <file>: TOML parse error at line 98, column 1
+parsing the instance file <file>: TOML parse error at line 99, column 1
    |
-98 | email_voice = ["short"]
+99 | email_voice = ["short"]
    | ^^^^^^^^^^^
 unknown field `email_voice`, expected one of `name`, `city`, `zone`
 
 
 ## a zone no database names
-parsing the instance file <file>: TOML parse error at line 98, column 8
+parsing the instance file <file>: TOML parse error at line 99, column 8
    |
-98 | zone = "Mars/Olympus"
+99 | zone = "Mars/Olympus"
    |        ^^^^^^^^^^^^^^
 "Mars/Olympus" names no time zone (an IANA name, such as America/New_York)
 
 
 ## the offset a zone replaced
-parsing the instance file <file>: TOML parse error at line 98, column 1
+parsing the instance file <file>: TOML parse error at line 99, column 1
    |
-98 | timezone_offset_hours = -4
+99 | timezone_offset_hours = -4
    | ^^^^^^^^^^^^^^^^^^^^^
 unknown field `timezone_offset_hours`, expected one of `name`, `city`, `zone`
 
 
 ## a channel no template connects
-parsing the instance file <file>: TOML parse error at line 101, column 12
+parsing the instance file <file>: TOML parse error at line 102, column 12
     |
-101 | channels = ["fcm", "carrier-pigeon"]
+102 | channels = ["fcm", "carrier-pigeon"]
     |            ^^^^^^^^^^^^^^^^^^^^^^^^^
 "carrier-pigeon" is no notification channel; the channels are fcm, ntfy
 
 
 ## an unknown key in [notify]
-parsing the instance file <file>: TOML parse error at line 102, column 1
+parsing the instance file <file>: TOML parse error at line 103, column 1
     |
-102 | colour = 1
+103 | colour = 1
     | ^^^^^^
 unknown field `colour`, expected `channels` or `fcm_sender`
 
 
 ## a Firebase sender that is no number
-parsing the instance file <file>: TOML parse error at line 102, column 14
+parsing the instance file <file>: TOML parse error at line 103, column 14
     |
-102 | fcm_sender = "sender-1"
+103 | fcm_sender = "sender-1"
     |              ^^^^^^^^^^
 'sender-1' is no Firebase sender: a sender is the project's number, 1 to 20 digits
 
 
 ## a model provider, a table the binary does not read
-parsing the instance file <file>: TOML parse error at line 104, column 3
+parsing the instance file <file>: TOML parse error at line 105, column 3
     |
-104 | [[providers]]
+105 | [[providers]]
     |   ^^^^^^^^^
 unknown field `providers`, expected one of `repo`, `data`, `chains`, `follows`, `web`, `categories`, `mail`, `secretary`, `agent`, `persona`, `notify`, `coding`, `upkeep`, `github`, `cache`, `plugins`, `signatures`
 
 
 ## a model order, a table the binary does not read
-parsing the instance file <file>: TOML parse error at line 104, column 2
+parsing the instance file <file>: TOML parse error at line 105, column 2
     |
-104 | [models]
+105 | [models]
     |  ^^^^^^
 unknown field `models`, expected one of `repo`, `data`, `chains`, `follows`, `web`, `categories`, `mail`, `secretary`, `agent`, `persona`, `notify`, `coding`, `upkeep`, `github`, `cache`, `plugins`, `signatures`
 
 
 ## a reserve over one
-parsing the instance file <file>: TOML parse error at line 81, column 11
+parsing the instance file <file>: TOML parse error at line 82, column 11
    |
-81 | reserve = 1.5
+82 | reserve = 1.5
    |           ^^^
 a reserve is a share between 0 and 1, got 1.5
 
 
 ## a coding routine that is not one
-parsing the instance file <file>: TOML parse error at line 105, column 11
+parsing the instance file <file>: TOML parse error at line 106, column 11
     |
-105 | routine = "trig 01"
+106 | routine = "trig 01"
     |           ^^^^^^^^^
 a routine id is letters, digits, '_' and '-', got "trig 01"
 
 
 ## a coding chain, which no reading has
-parsing the instance file <file>: TOML parse error at line 107, column 1
+parsing the instance file <file>: TOML parse error at line 108, column 1
     |
-107 | chain = "suzatary"
+108 | chain = "suzatary"
     | ^^^^^
 unknown field `chain`, expected `routine` or `repo`
 
 
 ## a coding repo that is not one
-parsing the instance file <file>: TOML parse error at line 106, column 8
+parsing the instance file <file>: TOML parse error at line 107, column 8
     |
-106 | repo = "nope"
+107 | repo = "nope"
     |        ^^^^^^
 a repository is owner/name, letters, digits, '-', '_' and '.', got "nope"
 
@@ -393,9 +385,9 @@ accepted
 <file>: [github] accounts lists someorg, which no declared repository is in
 
 ## an empty account list
-parsing the instance file <file>: TOML parse error at line 109, column 12
+parsing the instance file <file>: TOML parse error at line 110, column 12
     |
-109 | accounts = []
+110 | accounts = []
     |            ^^
 [github] accounts names at least one account; without [github], the repositories are in one account
 

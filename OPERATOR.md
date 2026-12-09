@@ -63,7 +63,7 @@ Everything else is shared. A card you file is against one chain, never both.
 
 ## Accounts
 Every account is one `[[mail.accounts]]` table in `instance.toml` (`email`,
-`subdir`, `sync = "gmail" | "ms-imap" | "proton"`); the queue and the syncer
+`subdir`, `sync = "gmail" | "google" | "proton" | "plugin"`); the queue and the syncer
 both derive from it.
 
 ## Commands
@@ -91,8 +91,7 @@ Use `hash` for `mark`; use `id` for `show`. `sources` is HOW MANY PLACES that
 content hash was seen: the same human message on three accounts is one row with
 `sources: 3`, which is why identity is a content hash and not a `Message-ID`.
 
-Others are the OPERATOR's, and you have no verb for them: `backfill` (widens
-the corpus for one server folder), `send` (the human-only outbound path),
+Others are the OPERATOR's, and you have no verb for them: `send` (the human-only outbound path),
 `auth` (the Microsoft device-code flow, at a terminal), `mail idle` (the IMAP
 IDLE watcher that starts the timer's sync early). Nothing performs a card you
 file except the owner's tap, and you must not ask for one, for the same reason

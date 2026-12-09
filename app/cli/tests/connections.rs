@@ -212,14 +212,6 @@ fn lieer() -> Connection {
     Connection::parse("lieer", &["ada@example.test".to_owned()]).expect("an account")
 }
 
-fn microsoft() -> Connection {
-    Connection::parse(
-        "imap-device-code",
-        &["bo@example.test".to_owned(), "consumers".to_owned()],
-    )
-    .expect("an account")
-}
-
 fn connect() -> Act {
     Act::Connect {
         connection: calendar(),
@@ -551,33 +543,6 @@ fn a_dismissed_grant_is_asked_again_when_the_link_is_pasted_again() {
 }
 
 #[test]
-fn an_account_connected_again_is_asked_for_its_sign_in_again() {
-    let s = plain("resign").asking(Act::Connect {
-        connection: microsoft(),
-    });
-    let setup = SETUP.as_str();
-    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
-    s.dismiss(setup, 0, "later")
-        .expect(200, &[("/proposals/0/state", is("dismissed"))]);
-
-    s.ask(disconnect(microsoft()));
-    s.tap(CONNECT, 1, &json!({})).expect(200, &[]);
-    s.ask(Act::Connect {
-        connection: microsoft(),
-    });
-    s.tap(CONNECT, 2, &json!({})).expect(200, &[]);
-    s.read(
-        "the sign-in is asked for again",
-        setup,
-        &[
-            ("/proposals", Want::Len(2)),
-            ("/proposals/1/act/kind", is("auth")),
-            ("/proposals/1/state", is("standing")),
-        ],
-    );
-}
-
-#[test]
 fn a_link_in_the_clear_is_refused_before_any_grant() {
     let s = plain("clear").asking(connect());
     s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
@@ -654,44 +619,6 @@ fn a_connect_card_names_the_origins_its_plugin_may_reach_now() {
 }
 
 #[test]
-fn removing_a_microsoft_account_forgets_its_sign_in() {
-    let tokens = common::scratch("connections-grants");
-    std::fs::create_dir_all(&tokens).expect("a token directory");
-    let (grant, other) = (
-        tokens.join("bo-at-example-test.json"),
-        tokens.join("ada-at-example-test.json"),
-    );
-    let store = tokens.clone();
-    let s = scene("grants", move |world| {
-        world.served(move |server| server.grants(suzatary_io_mail::oauth::TokenStore::new(store)))
-    })
-    .asking(Act::Connect {
-        connection: microsoft(),
-    });
-    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
-    std::fs::write(&grant, "{}").expect("a grant");
-    std::fs::write(&other, "{}").expect("another account's grant");
-    s.ask(disconnect(microsoft()));
-    s.read(
-        "the card names what it forgets",
-        CONNECT,
-        &[(
-            "/proposals/1/act/forgets",
-            is(json!(["its sign-in to read and send mail"])),
-        )],
-    );
-    s.tap(CONNECT, 1, &json!({})).expect(
-        200,
-        &[
-            ("/proposals/1/state", is("acted")),
-            ("", has("forgot its sign-in")),
-        ],
-    );
-    assert!(!grant.exists(), "its grants are deleted");
-    assert!(other.exists(), "another account's are not");
-}
-
-#[test]
 fn a_link_is_refused_while_the_instance_file_does_not_read() {
     let s = plain("unread").asking(connect());
     s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
@@ -760,73 +687,6 @@ fn a_repository_pushing_nowhere_is_asked_for_no_push_token() {
         s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
         assert_eq!(push_token_card(&s), None, "{tag}");
     }
-}
-
-/// The tap begins its device flow against the instance file as it reads now, though the server
-/// started before the account was there.
-#[test]
-fn a_new_microsoft_account_is_asked_for_its_sign_in() {
-    let oauth = common::ScriptedOauth::new(vec![
-        Ok(common::answered(common::ScriptedOauth::device_code(
-            "WXYZ-1234",
-            1,
-            900,
-        ))),
-        Ok(common::answered(json!({"error": "authorization_pending"}))),
-        Ok(common::answered(common::ScriptedOauth::granted(
-            "refresh-for-bo",
-        ))),
-    ]);
-    let s = scene("signin", move |world| {
-        world.served_over(move |fakes, server| {
-            server.real_acts_over_instance(
-                "connections-signin",
-                common::again(&fakes.conversations),
-                oauth,
-            )
-        })
-    })
-    .asking(Act::Connect {
-        connection: microsoft(),
-    });
-    let setup = SETUP.as_str();
-    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
-    s.file_is([has("sent_folder = \"Sent\"")]);
-    s.read(
-        "the sign-in card",
-        setup,
-        &[
-            ("/proposals/0/act/kind", is("auth")),
-            ("/proposals/0/act/account", is("bo@example.test")),
-        ],
-    );
-
-    let signing = s
-        .tap(setup, 0, &json!({}))
-        .expect(200, &[("/proposals/0/state", is("started"))])
-        .body;
-    let announced = signing["turns"]
-        .as_array()
-        .and_then(|turns| turns.iter().rev().find(|turn| turn["who"] == "box"))
-        .and_then(|turn| turn["text"].as_str())
-        .expect("the flow's announced turn");
-    check(
-        "the flow's announcement",
-        &signing,
-        &[
-            ("/proposals/0/announced", is(announced)),
-            ("/proposals/0/announced", has("WXYZ-1234")),
-            ("/proposals/0/announced", has("bo@example.test")),
-        ],
-    );
-    let granted = common::poll_conversation(&s.base, setup, |body| {
-        body["proposals"][0]["state"] != "started"
-    });
-    assert_eq!(
-        granted["proposals"][0]["announced"],
-        Value::Null,
-        "once the flow ends the card says nothing more of it: {granted}"
-    );
 }
 
 #[test]

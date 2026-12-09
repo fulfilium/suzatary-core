@@ -8,12 +8,11 @@ use prodrome_data::literal::codec::Literal;
 use prodrome_data::literal::{ProdromeError, Value};
 use suzatary_health::health::Refused;
 use suzatary_health::health::plugin::{Origin, PluginName};
-use suzatary_mail::mail::account::{
-    Authority, ByPlugin, MailAccount, MsImap, Proton, Sync, slug_of,
-};
+use suzatary_mail::mail::account::{ByPlugin, MailAccount, Proton, Sync, slug_of};
 use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::folders::Folders;
+use suzatary_mail::mail::kept::Kept;
 use suzatary_services::plugin::{Account, Manifest, Release, Setup, Steps};
 
 /// How one kind of connection is made; every value that grants access is here or parsed by its
@@ -224,7 +223,6 @@ impl Table {
         match self {
             Table::Always | Table::Model | Table::Channel(_) => Shape::Nothing,
             Table::Link(_) => Shape::Label,
-            Table::Account(AccountKind::Microsoft) => Shape::Microsoft,
             Table::Account(AccountKind::Gmail | AccountKind::Google | AccountKind::Proton) => {
                 Shape::Address
             }
@@ -241,8 +239,6 @@ pub enum AccountKind {
     Gmail,
     /// Signed in from the box's card.
     Google,
-    /// Over IMAP and XOAUTH2.
-    Microsoft,
     Proton,
 }
 
@@ -252,7 +248,6 @@ impl AccountKind {
         match self {
             AccountKind::Gmail => TemplateId::Gmail,
             AccountKind::Google => TemplateId::Google,
-            AccountKind::Microsoft => TemplateId::MsImap,
             AccountKind::Proton => TemplateId::Proton,
         }
     }
@@ -262,18 +257,6 @@ impl AccountKind {
         let (email, sync) = match (self, params) {
             (AccountKind::Gmail, Params::Address(email)) => (email, Sync::Gmail),
             (AccountKind::Google, Params::Address(email)) => (email, Sync::Google),
-            (AccountKind::Microsoft, Params::Microsoft { email, tenant }) => (
-                email,
-                Sync::MsImap(MsImap {
-                    authority: *tenant,
-                    inbox_folders: Folders::inbox(),
-                    sent_folder: match tenant {
-                        Authority::Organizations => "Sent Items",
-                        Authority::Consumers => "Sent",
-                    }
-                    .to_owned(),
-                }),
-            ),
             (AccountKind::Proton, Params::Address(email)) => (
                 email,
                 Sync::Proton(Proton {
@@ -307,13 +290,6 @@ impl AccountKind {
             Sync::Gmail => Some((AccountKind::Gmail, Params::Address(email))),
             Sync::Google => Some((AccountKind::Google, Params::Address(email))),
             Sync::Proton(_) => Some((AccountKind::Proton, Params::Address(email))),
-            Sync::MsImap(ms) => Some((
-                AccountKind::Microsoft,
-                Params::Microsoft {
-                    email,
-                    tenant: ms.authority,
-                },
-            )),
             Sync::Plugin(_) => None,
         }
     }
@@ -372,9 +348,10 @@ impl Fragment {
         )?)
     }
 
-    /// The roster entry of the account `email`, which the table `table` reads.
+    /// The roster entry of the account `email`, which the table `table` reads, keeping the
+    /// `kept` folders.
     #[must_use]
-    pub fn account_entry(table: &PluginName, email: &EmailAddress) -> MailAccount {
+    pub fn account_entry(table: &PluginName, email: &EmailAddress, kept: &[Kept]) -> MailAccount {
         let email = AccountEmail::folded(email);
         MailAccount {
             subdir: slug_of(email.as_str()),
@@ -382,7 +359,7 @@ impl Fragment {
             sync: Sync::Plugin(ByPlugin {
                 plugin: table.to_string(),
                 inbox_folders: Folders::inbox(),
-                kept_folders: Vec::new(),
+                kept_folders: kept.to_vec(),
             }),
         }
     }
@@ -414,7 +391,6 @@ pub enum TemplateId {
     DriveCli,
     Gmail,
     Google,
-    MsImap,
     Proton,
     Model,
     Ntfy,
@@ -424,12 +400,11 @@ pub enum TemplateId {
 
 impl TemplateId {
     /// Every catalog template, in [`super::CATALOG`]'s order.
-    pub const CATALOG: [TemplateId; 9] = [
+    pub const CATALOG: [TemplateId; 8] = [
         TemplateId::GitRemote,
         TemplateId::DriveCli,
         TemplateId::Google,
         TemplateId::Gmail,
-        TemplateId::MsImap,
         TemplateId::Proton,
         TemplateId::Model,
         TemplateId::Ntfy,
@@ -444,7 +419,6 @@ impl TemplateId {
             TemplateId::DriveCli => "drive-cli",
             TemplateId::Gmail => "lieer",
             TemplateId::Google => "google",
-            TemplateId::MsImap => "imap-device-code",
             TemplateId::Proton => "bridge",
             TemplateId::Model => "model",
             TemplateId::Ntfy => "ntfy",

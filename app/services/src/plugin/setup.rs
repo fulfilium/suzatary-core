@@ -11,6 +11,7 @@ use crate::group::Group;
 use suzatary_health::health::plugin::{
     CredentialName, MAX_SETUP_TEXT, ManifestError, Origin, PluginName,
 };
+use suzatary_mail::mail::kept::Kept;
 use suzatary_mail::mail::slot::Slot;
 
 /// `[setup]`, parsed: one of the two shapes of [`Steps`].
@@ -37,6 +38,7 @@ pub struct Account {
     pub choice: Choice,
     pub consents: Vec<SignIn>,
     rest: BTreeMap<String, Spelling>,
+    pub kept: BTreeMap<String, Vec<Kept>>,
 }
 
 /// What a step tells the owner, each text at most [`MAX_SETUP_TEXT`] bytes and shown as text.
@@ -208,11 +210,12 @@ impl Setup {
             .into_iter()
             .filter_map(|key| table.remove(key).map(|value| (key, value)))
             .collect();
+        let kept = table.remove("kept");
         let steps = steps(
             plugin,
             params,
             take(&mut table, "steps", "steps as a list of tables")?,
-            account_rest,
+            (account_rest, kept),
         )?;
         rest(table)?;
         if let Steps::Account(account) = &steps {
@@ -429,7 +432,7 @@ fn steps(
     plugin: &PluginName,
     params: Params,
     value: Value,
-    account_rest: Vec<(&'static str, Value)>,
+    (account_rest, kept): (Vec<(&'static str, Value)>, Option<Value>),
 ) -> Result<Steps, ManifestError> {
     let mut parsed = Vec::new();
     for mut step in tables(value, "steps as a list of tables")? {
@@ -454,11 +457,14 @@ fn steps(
         rest(step)?;
     }
     match params {
-        Params::Label => match account_rest.into_iter().next() {
-            Some((key, _)) => Err(ManifestError::SetupKey(key.to_owned())),
-            None => link(parsed).map(Steps::Link),
+        Params::Label => match (account_rest.into_iter().next(), kept) {
+            (Some((key, _)), _) => Err(ManifestError::SetupKey(key.to_owned())),
+            (None, Some(_)) => Err(ManifestError::SetupKey("kept".to_owned())),
+            (None, None) => link(parsed).map(Steps::Link),
         },
-        Params::Account { choice, options } => account(parsed, (choice, options), account_rest),
+        Params::Account { choice, options } => {
+            account(parsed, (choice, options), (account_rest, kept))
+        }
     }
 }
 
@@ -488,7 +494,7 @@ fn link(parsed: Vec<Step>) -> Result<Asked, ManifestError> {
 fn account(
     parsed: Vec<Step>,
     (name, options): (String, Vec<String>),
-    rest: Vec<(&'static str, Value)>,
+    (rest, kept): (Vec<(&'static str, Value)>, Option<Value>),
 ) -> Result<Steps, ManifestError> {
     let (mut choice, mut consents): (Option<Asked>, Vec<SignIn>) = (None, Vec::new());
     for step in parsed {
@@ -515,11 +521,50 @@ fn account(
         .into_iter()
         .map(|(key, value)| Spelling::parse(value).map(|value| (key.to_owned(), value)))
         .collect::<Result<_, _>>()?;
+    let kept = kept_folders(kept, &options)?;
     Ok(Steps::Account(Account {
         choice: Choice { name, options },
+        kept,
         consents,
         rest,
     }))
+}
+
+/// `[setup.kept]`: for some of the choice's options, the folders an account of that option keeps.
+fn kept_folders(
+    kept: Option<Value>,
+    options: &[String],
+) -> Result<BTreeMap<String, Vec<Kept>>, ManifestError> {
+    let Some(Value::Table(kept)) = kept else {
+        return kept.map_or(Ok(BTreeMap::new()), |_| {
+            Err(ManifestError::SetupMissing("kept as a table of lists"))
+        });
+    };
+    let mut by_option = BTreeMap::new();
+    for (option, folders) in kept {
+        if !options.contains(&option) {
+            return Err(ManifestError::SetupKey(option));
+        }
+        let Value::Array(folders) = folders else {
+            return Err(ManifestError::SetupMissing("kept folders as a list"));
+        };
+        let folders = folders
+            .into_iter()
+            .map(|folder| {
+                folder.try_into::<Kept>().map_err(|_| {
+                    ManifestError::SetupMissing("a kept folder as a text or a leaf and a folder")
+                })
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        if folders
+            .iter()
+            .any(|kept| kept.leaf().trim().is_empty() || kept.folder().trim().is_empty())
+        {
+            return Err(ManifestError::SetupMissing("a kept folder's name"));
+        }
+        by_option.insert(option, folders);
+    }
+    Ok(by_option)
 }
 
 /// The words every step carries.
@@ -798,6 +843,35 @@ mod tests {
             names,
             ["PLUGIN_MICROSOFT2_CALENDAR", "PLUGIN_MICROSOFT2_IMAP"]
         );
+    }
+
+    /// The folders an account keeps follow its option, because the sent folder's name follows the
+    /// tenant: an option the setup lists keeps its own, and a name outside the list is refused.
+    #[test]
+    fn an_account_keeps_the_folders_its_option_names() {
+        let with = |kept: &str| {
+            let text = account("authority", &["PLUGIN_MICROSOFT_IMAP"]);
+            parsed_for("microsoft", &format!("{text}{kept}"))
+        };
+        let setup = with("[kept]\norganizations = [{ leaf = \"Sent\", folder = \"Sent Items\" }]\nconsumers = [\"Sent\"]\n")
+            .expect("a setup");
+        let Steps::Account(account) = setup.steps() else {
+            panic!("an account setup");
+        };
+        assert_eq!(
+            account.kept["organizations"],
+            [Kept::Renamed {
+                leaf: "Sent".to_owned(),
+                folder: "Sent Items".to_owned()
+            }]
+        );
+        assert_eq!(account.kept["consumers"], [Kept::Leaf("Sent".to_owned())]);
+        assert!(!account.kept.contains_key("common"));
+        assert_eq!(
+            with("[kept]\ncommon = [\"Sent\"]\n").err(),
+            Some(ManifestError::SetupKey("common".to_owned()))
+        );
+        assert!(with("[kept]\nconsumers = [\" \"]\n").is_err());
     }
 
     /// A choice's options are tokens a grant's URL may hold, none twice.

@@ -65,10 +65,11 @@ sync = "gmail"
 [[mail.accounts]]
 email = "work@example.test"
 subdir = "work"
-sync = "ms-imap"
-authority = "organizations"
+sync = "proton"
+channel = "work"
+smtp_user = "work@example.test"
+send_addresses = ["work@example.test"]
 inbox_folders = ["Inbox", "Other"]
-sent_folder = "Sent Items"
 
 [[mail.accounts]]
 email = "private@example.test"
@@ -338,14 +339,9 @@ const REFUSALS: &[(&str, &str, &str)] = &[
         "sync = \"gmail\"\ninbox_folders = [\"Inbox\"]",
     ),
     (
-        "an unknown key under ms-imap",
-        "sent_folder = \"Sent Items\"",
-        "sent_folder = \"Sent Items\"\ncolour = 1",
-    ),
-    (
-        "an unknown authority",
-        "authority = \"organizations\"",
-        "authority = \"everyone\"",
+        "an unknown key under proton",
+        "channel = \"work\"",
+        "channel = \"work\"\ncolour = 1",
     ),
     (
         "two accounts at one address",

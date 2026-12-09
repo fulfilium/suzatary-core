@@ -18,7 +18,6 @@ use suzatary_io_local::blobs::Blobs;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_io_local::model_health::Answered;
 use suzatary_io_local::upload_index::UploadIndexFiles;
-use suzatary_io_mail::dial::Granted;
 use suzatary_io_mail::junk::JunkFolders;
 use suzatary_io_mail::mail_sync::Timer;
 use suzatary_io_mail::older::Notmuched;
@@ -131,7 +130,6 @@ impl Weather for Forecast {
 /// Whether each declared secret resolves and which mail grants are held, never a value.
 pub struct Declared {
     pub secrets: Secretspec,
-    pub tokens: suzatary_io_mail::oauth::TokenStore,
     /// The tables of the plugins that read accounts, whose grants those accounts hold.
     pub tables: suzatary_io_mail::tables::Tables,
     /// The reason the store's audit records for each question.
@@ -163,18 +161,7 @@ impl suzatary_connect::secrets::Secrets for Declared {
                 smtp: self.tables.holds(by, Slot::Smtp),
                 calendar: self.tables.holds(by, Slot::Calendar),
             },
-            Sync::MsImap(_) | Sync::Gmail | Sync::Proton(_) => {
-                let held = self
-                    .tokens
-                    .granted(account)
-                    .inspect_err(|failed| tracing::warn!("grants of {}: {failed}", account.email))
-                    .unwrap_or_default();
-                MailGrants {
-                    imap: held.contains(&"imap"),
-                    smtp: held.contains(&"smtp"),
-                    calendar: held.contains(&"calendar"),
-                }
-            }
+            Sync::Gmail | Sync::Proton(_) => MailGrants::default(),
         }
     }
 
@@ -469,11 +456,10 @@ pub fn drive_vault(instance: &Instance) -> DriveVault {
     DriveVault(proton_drive(instance))
 }
 
-pub type Junk = JunkFolders<Granted>;
+pub type Junk = JunkFolders;
 
-/// The Junk of the roster's Microsoft accounts and of its plugin accounts, with `[mail.junk]`'s
-/// churn and the package's seed, reread per digest; a Microsoft token is minted silently from the
-/// grant store or not at all.
+/// The Junk of the roster's plugin accounts, with `[mail.junk]`'s churn and the package's seed,
+/// reread per digest.
 #[must_use]
 pub fn junk(instance: &Instance) -> Junk {
     JunkFolders::new(
@@ -482,17 +468,15 @@ pub fn junk(instance: &Instance) -> Junk {
             instance.mail.junk.clone(),
             crate::stamp::Package::running().junk_seed(),
         ),
-        Granted::new(crate::commands::mail::tokens(instance)),
         std::sync::Arc::new(crate::commands::plugin::mailboxes::Deployed::of(instance)),
     )
 }
 
 /// Every account's mail server, searched for mail older than the routine sync's window.
-pub type Older = Servers<Granted, Ureq, Notmuched>;
+pub type Older = Servers<Ureq, Notmuched>;
 
-/// The mail servers an older search reaches: Microsoft IMAP signed in silently, Gmail's API on
-/// lieer's grant or a Google account's own, and each account's mailbox plugin; leaves under the
-/// mail root, indexed as a sync does.
+/// The mail servers an older search reaches: Gmail's API on lieer's grant or a Google account's
+/// own, and each account's mailbox plugin; leaves under the mail root, indexed as a sync does.
 #[must_use]
 pub fn older(instance: &Instance) -> Older {
     Servers::new(
@@ -501,7 +485,6 @@ pub fn older(instance: &Instance) -> Older {
             instance.mail.root.clone(),
             instance.paths.imap_state.clone(),
         ),
-        Granted::new(crate::commands::mail::tokens(instance)),
         Ureq::new(),
         Notmuched::new(
             crate::commands::mail::syncer(instance),

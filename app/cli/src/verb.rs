@@ -61,8 +61,6 @@ pub enum Verb {
     LocateMail,
     /// Manage the wholesale-ignore list.
     Noise(mail::NoiseArgs),
-    /// A read-only pull of a whole server folder into its own maildir leaf, kept out of `sync`.
-    Backfill(mail::BackfillArgs),
     /// Send mail; human-only, since the agent's capability bundle has nothing that sends.
     Send(mail::SendArgs),
     /// Authorise an account with the device-code flow, or with no address set up this box.
@@ -130,7 +128,6 @@ impl Verb {
             Verb::Mark(args) => mail::mark(path, &args),
             Verb::LocateMail => mail::locate_mail(path),
             Verb::Noise(args) => mail::noise(path, &args),
-            Verb::Backfill(args) => mail::backfill(path, &args),
             Verb::Send(args) => mail::send(path, &args),
             Verb::Auth(args) => mail::auth(path, &args),
             Verb::Mail(args) => mail::mail_command(path, &args),

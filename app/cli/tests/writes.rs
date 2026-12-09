@@ -151,9 +151,6 @@ fn the_device_flow_consent_is_claimed_in_exactly_the_named_places() {
     let repo = app.parent().expect("app has a parent").to_path_buf();
     let mut terminal = Vec::new();
     let mut by_tap = Vec::new();
-    // `app/io-mail/src/oauth.rs` may claim `given_at_a_terminal` only from its test module.
-    let mut oauth_offsets: Vec<usize> = Vec::new();
-    let mut oauth_cfg_test_offset: Option<usize> = None;
     let mut walk = vec![app];
     while let Some(dir) = walk.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -184,10 +181,6 @@ fn the_device_flow_consent_is_claimed_in_exactly_the_named_places() {
                 // Assembled at runtime so this file's prose does not count itself.
                 let at_terminal = ["Consent::", "given_at_a_terminal("].concat();
                 let by_a_tap = ["Consent::", "given_by_tap("].concat();
-                if shown == "app/io-mail/src/oauth.rs" {
-                    oauth_offsets = text.match_indices(&at_terminal).map(|(i, _)| i).collect();
-                    oauth_cfg_test_offset = text.find("#[cfg(test)]");
-                }
                 if text.contains(&at_terminal) {
                     terminal.push(shown.clone());
                 }
@@ -199,27 +192,11 @@ fn the_device_flow_consent_is_claimed_in_exactly_the_named_places() {
     }
     terminal.sort();
     by_tap.sort();
-    // Exactly these two, since an `.all()` over an empty list would pass silently.
+    // Exactly this one, since an `.all()` over an empty list would pass silently.
     assert_eq!(
         terminal,
-        vec![
-            "app/cli/src/commands/mail.rs".to_owned(),
-            "app/io-mail/src/oauth.rs".to_owned(),
-        ],
+        vec!["app/cli/src/commands/mail.rs".to_owned()],
         "given_at_a_terminal callers"
-    );
-    let cfg_test_offset = oauth_cfg_test_offset.expect(
-        "app/io-mail/src/oauth.rs has a #[cfg(test)] module — it is where this call must live",
-    );
-    assert!(
-        !oauth_offsets.is_empty(),
-        "app/io-mail/src/oauth.rs was counted as a caller but no occurrence was found"
-    );
-    assert!(
-        oauth_offsets.iter().all(|&offset| offset > cfg_test_offset),
-        "every given_at_a_terminal( in app/io-mail/src/oauth.rs must sit after its #[cfg(test)] \
-         line (offset {cfg_test_offset}), so the only NON-TEST caller stays suzatary auth alone: \
-         {oauth_offsets:?}"
     );
     assert_eq!(
         by_tap,
@@ -258,10 +235,8 @@ fn the_connection_edits_and_the_mail_delete_are_called_from_the_tap_alone() {
     ];
     // An account is what the mail delete is handed; the rendered blocks' forget is not this.
     let forget = [".forget", "(&account"].concat();
-    let revoke = [".revoke", "("].concat();
     let mut editing: Vec<String> = Vec::new();
     let mut forgetting: Vec<String> = Vec::new();
-    let mut revoking: Vec<String> = Vec::new();
     // The cli's test support holds the fixture, compiled into the dev binary.
     for crate_dir in [
         "base",
@@ -312,17 +287,13 @@ fn the_connection_edits_and_the_mail_delete_are_called_from_the_tap_alone() {
                     editing.push(shown.clone());
                 }
                 if text.contains(&forget) {
-                    forgetting.push(shown.clone());
-                }
-                if text.contains(&revoke) {
-                    revoking.push(shown);
+                    forgetting.push(shown);
                 }
             }
         }
     }
     editing.sort();
     forgetting.sort();
-    revoking.sort();
     assert_eq!(
         editing,
         [
@@ -342,13 +313,6 @@ fn the_connection_edits_and_the_mail_delete_are_called_from_the_tap_alone() {
             "server/src/secretary/routes.rs",
         ],
         "callers of the mail delete"
-    );
-    // The token store's own deletion is called by the mail cache alone, under the sync's hold,
-    // and by the token store's own tests.
-    assert_eq!(
-        revoking,
-        ["cli/src/mail_cache.rs", "io-mail/src/oauth.rs"],
-        "callers of the sign-ins' delete"
     );
 }
 

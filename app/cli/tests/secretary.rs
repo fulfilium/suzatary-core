@@ -947,16 +947,10 @@ fn holding(account: &str) -> common::FakeMailbox {
 
 /// A world whose taps run the real acts against the scripted sign-in service `oauth`.
 fn acting(tag: &str, account: &str, oauth: common::ScriptedOauth) -> Live {
-    let name = tag.to_owned();
     world(&format!("secretary-{tag}"), auth_script(account))
         .faked(|fakes| fakes.mailbox(holding(account)))
         .served_over(move |fakes, server| {
-            server.real_acts(
-                &name,
-                "her@study.test",
-                common::again(&fakes.conversations),
-                oauth,
-            )
+            server.real_acts("her@study.test", common::again(&fakes.conversations), oauth)
         })
         .start()
 }

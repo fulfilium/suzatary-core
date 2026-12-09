@@ -18,21 +18,18 @@ use clap::Subcommand;
 use suzatary_held::excerpt::Excerpt;
 use suzatary_held::message_part::Attachment;
 use suzatary_io_mail::corpus::Operator;
-use suzatary_io_mail::dial::{Dial as _, Granted};
 use suzatary_io_mail::mail_sync::{TRIAGE_UNIT, Timer};
 use suzatary_io_mail::mailbox::Notmuch;
-use suzatary_io_mail::oauth::TokenStore;
-use suzatary_io_mail::server::Server;
-use suzatary_io_mail::signing::{Door, Signing};
+use suzatary_io_mail::move_grants::TokenFiles;
+use suzatary_io_mail::signing::{Signing, microsoft_table};
 use suzatary_io_mail::smtp::{self, Identity, Submit};
 use suzatary_io_mail::sync::Syncer;
 use suzatary_io_mail::tables::Tables;
-use suzatary_mail::mail::account::{AccountName, MailAccount, Sender};
+use suzatary_mail::mail::account::{AccountName, ByPlugin, MailAccount, Sender};
 use suzatary_mail::mail::idle;
-use suzatary_mail::mail::imap::INBOX;
 use suzatary_mail::mail::mailbox::Query;
 use suzatary_mail::mail::message_id::{MessageId, Named};
-use suzatary_mail::mail::oauth::{Consent, Smtp};
+use suzatary_mail::mail::oauth::Consent;
 use suzatary_mail::mail::send::{Composed, Outgoing, SendError, Step, build_mime, guess_mime_type};
 use suzatary_mail::mail::transport::Transport as _;
 use suzatary_plugin::Credential;
@@ -47,9 +44,10 @@ fn emit<T: serde::Serialize>(value: &T) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// The token store's files, which only `suzatary mail move-grants` reads.
 #[must_use]
-pub fn tokens(instance: &Instance) -> TokenStore {
-    TokenStore::new(&instance.paths.oauth)
+pub fn token_files(instance: &Instance) -> TokenFiles {
+    TokenFiles::at(&instance.paths.oauth)
 }
 
 /// The triage's bookkeeping: `state.json`, pushed, and the box-local rest, joined by the key
@@ -255,31 +253,6 @@ pub(crate) fn silence(ledger: &Ledger, sender: &str) -> anyhow::Result<NoiseAdde
 }
 
 #[derive(Debug, clap::Args)]
-pub struct BackfillArgs {
-    /// A Microsoft account in the roster.
-    #[arg(long)]
-    account: String,
-    /// The IMAP folder, e.g. "Sent Items".
-    #[arg(long)]
-    folder: String,
-    /// The maildir leaf (default: the folder's slug).
-    #[arg(long)]
-    subdir: Option<String>,
-    /// Only the newest N, for a trial run.
-    #[arg(long)]
-    limit: Option<usize>,
-}
-
-pub fn backfill(path: &Path, args: &BackfillArgs) -> anyhow::Result<()> {
-    emit(&operator(&Instance::open(path)?).backfill(
-        &args.account,
-        &args.folder,
-        args.subdir.as_deref(),
-        args.limit,
-    )?)
-}
-
-#[derive(Debug, clap::Args)]
 pub struct AuthArgs {
     /// A Microsoft account in the roster.
     email: Option<String>,
@@ -308,14 +281,14 @@ fn authorise(instance: &Instance, email: &str, scope: &str) -> anyhow::Result<()
     }
     let accounts = instance.mail.accounts.accounts();
     let tables = crate::commands::plugin::tables(instance);
-    let Some((account, door)) = accounts
+    let Some((account, by)) = accounts
         .iter()
         .filter(|account| account.email.is(email))
-        .find_map(|account| Door::of(account, &tables).map(|door| (account, door)))
+        .find_map(|account| microsoft_table(account, tables.manifests()).map(|by| (account, by)))
     else {
         let known: Vec<&str> = accounts
             .iter()
-            .filter(|account| Door::of(account, &tables).is_some())
+            .filter(|account| microsoft_table(account, tables.manifests()).is_some())
             .map(|account| account.email.as_str())
             .collect();
         bail!(
@@ -325,22 +298,18 @@ fn authorise(instance: &Instance, email: &str, scope: &str) -> anyhow::Result<()
     };
 
     let consent = Consent::given_at_a_terminal();
-    let store = tokens(instance);
     let Some(slot) = Slot::ALL.into_iter().find(|slot| slot.name() == scope) else {
         bail!("--scope is imap, smtp or calendar, got {scope:?}");
     };
-    let signing = Signing::begin(door, account, slot, (&consent, &store, &tables))?;
+    let signing = Signing::begin(by, slot, (&consent, &tables))?;
     // The code goes to stderr because stdout is this verb's JSON answer.
     eprintln!("\n{}\n", signing.code().message);
     signing.finish(&std::thread::sleep)?;
-    let granted = match door {
-        Door::TokenStore => store.granted(account)?,
-        Door::Table(by) => Slot::ALL
-            .into_iter()
-            .filter(|slot| tables.holds(by, *slot))
-            .map(Slot::name)
-            .collect(),
-    };
+    let granted: Vec<&str> = Slot::ALL
+        .into_iter()
+        .filter(|slot| tables.holds(by, *slot))
+        .map(Slot::name)
+        .collect();
     emit(&serde_json::json!({
         "authorised": account.email,
         "scope": scope,
@@ -348,22 +317,24 @@ fn authorise(instance: &Instance, email: &str, scope: &str) -> anyhow::Result<()
     }))
 }
 
-/// Which accounts can sync and which can send, read off the token store for `doctor`.
+/// Which grants each Microsoft plugin account holds, read off its table for `doctor`.
 #[must_use]
-pub fn grants(
-    instance: &Instance,
-) -> Vec<(
-    String,
-    Result<Vec<&'static str>, suzatary_mail::mail::oauth::OauthError>,
-)> {
-    let store = tokens(instance);
+pub fn grants(instance: &Instance) -> Vec<(String, Vec<&'static str>)> {
+    let tables = crate::commands::plugin::tables(instance);
     instance
         .mail
         .accounts
         .accounts()
         .iter()
-        .filter(|account| account.microsoft().is_some())
-        .map(|account| (account.email.to_string(), store.granted(account)))
+        .filter_map(|account| {
+            let by = microsoft_table(account, tables.manifests())?;
+            let held = Slot::ALL
+                .into_iter()
+                .filter(|slot| tables.holds(by, *slot))
+                .map(Slot::name)
+                .collect();
+            Some((account.email.to_string(), held))
+        })
         .collect()
 }
 
@@ -426,40 +397,6 @@ pub fn deliver(
 ) -> Result<suzatary_mail::mail::send::Sent, SendError> {
     let message_id = message_id.as_str();
     match sender {
-        Sender::Microsoft { email, .. } => {
-            let account = instance
-                .mail
-                .accounts
-                .microsoft(email)
-                .ok_or(SendError::Transport {
-                    step: Step::Auth,
-                    why: format!("{email} is not on this deployment's roster"),
-                })?;
-            let auth = |why: String| SendError::Transport {
-                step: Step::Auth,
-                why,
-            };
-            let bearer = || {
-                let token = tokens(instance)
-                    .access::<Smtp>(account)
-                    .map_err(|failed| auth(failed.to_string()))?
-                    .required()
-                    .map_err(|_| {
-                        SendError::Ungranted(suzatary_mail::mail::lacking::Lacking::Grant {
-                            account: account.email.address().clone(),
-                            grant: Grant::Microsoft(Slot::Smtp),
-                        })
-                    })?;
-                Ok(Credential::Bearer(token.secret().clone()))
-            };
-            Submit {
-                submission: &smtp::microsoft()?,
-                user: email,
-                identity: Identity::Account,
-                credential: &bearer,
-            }
-            .send(out, message_id, at)
-        }
         Sender::Proton { smtp_user, .. } => {
             let secrets = instance.secrets();
             Submit {
@@ -644,7 +581,7 @@ fn move_grants(instance: &Instance) -> anyhow::Result<()> {
     let planned = Moves::plan(
         &instance.mail.accounts,
         &super::plugin::tables(instance),
-        &tokens(instance),
+        &token_files(instance),
     )?;
     for line in planned.perform(&instance.secrets())?.lines() {
         println!("{line}");
@@ -652,8 +589,8 @@ fn move_grants(instance: &Instance) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The accounts `suzatary mail idle` would watch: the Microsoft ones and those a plugin reads,
-/// since Gmail and Proton do not speak IMAP here.
+/// The accounts `suzatary mail idle` would watch: those a plugin reads, since Gmail and Proton do
+/// not speak IMAP here.
 #[must_use]
 pub fn idle_watches(instance: &Instance) -> Vec<&str> {
     instance
@@ -661,7 +598,7 @@ pub fn idle_watches(instance: &Instance) -> Vec<&str> {
         .accounts
         .accounts()
         .iter()
-        .filter(|account| Server::of(account).is_some())
+        .filter(|account| account.plugin().is_some())
         .map(|account| account.email.as_str())
         .collect()
 }
@@ -674,9 +611,9 @@ fn log(scope: &str, message: &str) {
 /// end ends the process, and systemd restarts the whole watch.
 fn idle_run(instance: &Instance) -> anyhow::Result<()> {
     let roster = &instance.mail.accounts;
-    let accounts: Vec<(AccountName, MailAccount, Server)> = roster
+    let accounts: Vec<(AccountName, MailAccount, ByPlugin)> = roster
         .names()
-        .filter_map(|(name, account)| Some((name, account.clone(), Server::of(account)?)))
+        .filter_map(|(name, account)| Some((name, account.clone(), account.plugin()?.clone())))
         .collect();
 
     if accounts.is_empty() {
@@ -700,16 +637,15 @@ fn idle_run(instance: &Instance) -> anyhow::Result<()> {
     let (wakes, incoming) = mpsc::channel::<()>();
     let unit = Timer::new(instance.paths.last_sync.clone());
     let sign_ins = SignIns {
-        tokens: tokens(instance),
         tables: crate::commands::plugin::tables(instance),
     };
     let mut jobs: Vec<(String, Job)> = accounts
         .into_iter()
-        .map(|(name, account, server)| {
+        .map(|(name, account, plugged)| {
             let wakes = wakes.clone();
             let sign_ins = sign_ins.clone();
             let job: Job =
-                Box::new(move || account_loop(name, (&account, &server), &sign_ins, &wakes));
+                Box::new(move || account_loop(name, (&account, &plugged), &sign_ins, &wakes));
             (name.to_string(), job)
         })
         .collect();
@@ -751,7 +687,7 @@ fn first_to_end(jobs: Vec<(String, Job)>) -> Option<String> {
 /// `idle::after`'s, never decided here, and its lines name it by `name`, never by its address.
 fn account_loop(
     name: AccountName,
-    (account, server): (&MailAccount, &Server),
+    (account, plugged): (&MailAccount, &ByPlugin),
     sign_ins: &SignIns,
     wakes: &mpsc::Sender<()>,
 ) {
@@ -759,7 +695,7 @@ fn account_loop(
     let mut attempt: u32 = 0;
     'reconnect: loop {
         log(&name, "connecting");
-        let mut session = match sign_ins.connect(account, server) {
+        let mut session = match sign_ins.connect(account, plugged) {
             Ok(session) => session,
             Err(error) => {
                 let (delay, next_attempt) = idle::after_failure(attempt);
@@ -804,28 +740,21 @@ fn account_loop(
     }
 }
 
-/// What `mail idle` signs in with: the box's grants and the plugin tables' grants.
+/// What `mail idle` signs in with: the plugin tables' grants.
 #[derive(Clone)]
 struct SignIns {
-    tokens: TokenStore,
     tables: Tables,
 }
 
 impl SignIns {
     /// One fresh session for one account, its INBOX examined: this verb triggers the sync and
     /// never changes a mailbox itself.
-    fn connect(&self, account: &MailAccount, server: &Server) -> anyhow::Result<Box<dyn Reading>> {
-        match server {
-            Server::Dialled => {
-                let mut session = Granted::new(self.tokens.clone()).dial(account)?.session()?;
-                session.examine(INBOX)?;
-                Ok(Box::new(session))
-            }
-            Server::Plugged(plugged) => {
-                suzatary_io_mail::plugged::watch(&self.tables, account, plugged)
-                    .map_err(anyhow::Error::msg)
-            }
-        }
+    fn connect(
+        &self,
+        account: &MailAccount,
+        plugged: &ByPlugin,
+    ) -> anyhow::Result<Box<dyn Reading>> {
+        suzatary_io_mail::plugged::watch(&self.tables, account, plugged).map_err(anyhow::Error::msg)
     }
 }
 

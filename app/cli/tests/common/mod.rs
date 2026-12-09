@@ -2,7 +2,6 @@
 //! chain; the gate caches a whois answer per loopback address process-wide.
 
 pub mod fake_google;
-pub mod fake_graph;
 pub mod scene;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -1478,21 +1477,12 @@ impl suzatary_connect::settings::Checks for CheckRecorder {
 pub struct SecretRecorder {
     calls: Mutex<Vec<(String, String)>>,
     cleared: Mutex<Vec<String>>,
-    tokens: Option<suzatary_io_mail::oauth::TokenStore>,
 }
 
 impl SecretRecorder {
     #[must_use]
     pub fn new() -> Self {
         Self::default()
-    }
-
-    #[must_use]
-    pub fn with_tokens(self, tokens: suzatary_io_mail::oauth::TokenStore) -> Self {
-        Self {
-            tokens: Some(tokens),
-            ..self
-        }
     }
 
     #[must_use]
@@ -1553,15 +1543,10 @@ impl suzatary_connect::secrets::Secrets for SecretRecorder {
                     suzatary_google::google::Held::Signed(_)
                 )
             });
-        let slots = self
-            .tokens
-            .as_ref()
-            .and_then(|tokens| tokens.granted(account).ok())
-            .unwrap_or_default();
         suzatary_connect::secrets::MailGrants {
-            imap: held || slots.contains(&"imap"),
-            smtp: slots.contains(&"smtp"),
-            calendar: slots.contains(&"calendar"),
+            imap: held,
+            smtp: false,
+            calendar: false,
         }
     }
 
@@ -1804,7 +1789,6 @@ pub struct SettingsFixture {
     pub secrets: Arc<dyn suzatary_connect::settings::Writes + Send + Sync>,
     pub declares: Arc<dyn suzatary_connect::settings::Declares + Send + Sync>,
     pub edits: Arc<dyn suzatary_connect::settings::Edits + Send + Sync>,
-    pub grants: Option<suzatary_io_mail::oauth::TokenStore>,
 }
 
 impl SettingsFixture {
@@ -1815,7 +1799,7 @@ impl SettingsFixture {
             secrets: self.secrets,
             declares: self.declares,
             edits: self.edits,
-            forget: Arc::new(suzatary_cli::mail_cache::Unkept(self.grants)),
+            forget: Arc::new(suzatary_cli::mail_cache::Unkept),
             stamp: suzatary_cli::stamp::stamped(serve::Build::Compiled(
                 suzatary_cli::stamp::build(),
             )),
@@ -1847,7 +1831,6 @@ impl SettingsFixture {
             secrets: Arc::new(SecretRecorder::new()),
             declares: Arc::new(Undeclared),
             edits: Arc::new(EditsRecorder::new()),
-            grants: None,
         }
     }
 
@@ -2907,18 +2890,12 @@ enum Performer {
     #[cfg(feature = "fixture")]
     SigningIn,
     Real {
-        tag: String,
         /// The one Microsoft address its roster declares, or `None` for the roster the server's
         /// instance file declares as it reads at the tap.
         account: Option<String>,
         conversations: Box<suzatary_io_chains::conversations::ConversationStores>,
-        oauth: Oauth,
+        oauth: ScriptedOauth,
     },
-}
-
-enum Oauth {
-    Scripted(ScriptedOauth),
-    Store(suzatary_io_mail::oauth::TokenStore),
 }
 
 #[must_use]
@@ -3184,34 +3161,15 @@ impl Server {
 
     pub fn real_acts(
         self,
-        tag: &str,
         account: &str,
         conversations: suzatary_io_chains::conversations::ConversationStores,
         oauth: ScriptedOauth,
     ) -> Self {
         Self {
             performer: Performer::Real {
-                tag: tag.to_owned(),
                 account: Some(account.to_owned()),
                 conversations: Box::new(conversations),
-                oauth: Oauth::Scripted(oauth),
-            },
-            ..self
-        }
-    }
-
-    pub fn real_acts_with_tokens(
-        self,
-        tag: &str,
-        conversations: suzatary_io_chains::conversations::ConversationStores,
-        tokens: suzatary_io_mail::oauth::TokenStore,
-    ) -> Self {
-        Self {
-            performer: Performer::Real {
-                tag: tag.to_owned(),
-                account: None,
-                conversations: Box::new(conversations),
-                oauth: Oauth::Store(tokens),
+                oauth,
             },
             ..self
         }
@@ -3219,16 +3177,14 @@ impl Server {
 
     pub fn real_acts_over_instance(
         self,
-        tag: &str,
         conversations: suzatary_io_chains::conversations::ConversationStores,
         oauth: ScriptedOauth,
     ) -> Self {
         Self {
             performer: Performer::Real {
-                tag: tag.to_owned(),
                 account: None,
                 conversations: Box::new(conversations),
-                oauth: Oauth::Scripted(oauth),
+                oauth,
             },
             ..self
         }
@@ -3295,11 +3251,6 @@ impl Server {
 
     pub fn settings_names(mut self, names: suzatary_connect::settings::Settables) -> Self {
         self.settings.live.settables = names;
-        self
-    }
-
-    pub fn grants(mut self, tokens: suzatary_io_mail::oauth::TokenStore) -> Self {
-        self.settings.grants = Some(tokens);
         self
     }
 
@@ -3542,12 +3493,11 @@ fn performer(
             })
         }
         Performer::Real {
-            tag,
             account,
             conversations,
             oauth,
         } => {
-            use suzatary_mail::mail::account::{Authority, MailAccount, MsImap, Sync as MailSync};
+            use suzatary_mail::mail::account::{ByPlugin, MailAccount, Sync as MailSync};
             let roster: Arc<dyn suzatary_connect::settings::Edits + Send + Sync> = match account {
                 Some(account) => Arc::new(EditsRecorder::declaring(
                     suzatary_connect::connect::Declared {
@@ -3555,24 +3505,16 @@ fn performer(
                             email: suzatary_mail::mail::account_email::AccountEmail::new(&account)
                                 .expect("a lower-case address"),
                             subdir: "study".to_owned(),
-                            sync: MailSync::MsImap(MsImap {
-                                authority: Authority::Organizations,
+                            sync: MailSync::Plugin(ByPlugin {
+                                plugin: "microsoft".to_owned(),
                                 inbox_folders: suzatary_mail::mail::folders::Folders::inbox(),
-                                sent_folder: "Sent Items".to_owned(),
+                                kept_folders: Vec::new(),
                             }),
                         }],
                         ..suzatary_connect::connect::Declared::default()
                     },
                 )),
                 None => edits,
-            };
-            let root = scratch(&format!("{tag}-acting-real"));
-            let tokens = match oauth {
-                Oauth::Scripted(oauth) => suzatary_io_mail::oauth::TokenStore::with_http(
-                    root.join("oauth"),
-                    Arc::new(oauth),
-                ),
-                Oauth::Store(tokens) => tokens,
             };
             let conversations: &'static Conversations = Box::leak(conversations);
             Arc::new(Acting::Real {
@@ -3582,8 +3524,10 @@ fn performer(
                     conversations,
                 }),
                 conversations,
-                tokens: Arc::new(tokens),
-                tables: Arc::new(no_tables()),
+                graph: Arc::new(suzatary_io_mail::graph::Graph::new(
+                    suzatary_mail::mail::oauth::Endpoints::microsoft(),
+                )),
+                tables: Arc::new(microsoft_tables(oauth)),
                 // The same store `caps` reads, so an act's end lands where
                 // the test's own reads find it.
                 inbox: &caps.inbox,
@@ -4242,11 +4186,9 @@ impl FakeJunk {
         match self.folders.iter().find(|(name, _)| name == account) {
             Some((_, JunkFolder::Holds(held))) => Ok(held),
             Some((_, JunkFolder::NeedsLogin)) => Err(JunkFailure::NeedsLogin(
-                suzatary_mail::mail::oauth::NeedsLogin::Lapsed {
+                suzatary_mail::mail::oauth::NeedsLogin::NeverGranted {
                     email: account.to_owned(),
                     slot: "imap",
-                    code: suzatary_mail::mail::oauth::Lapse::InvalidGrant,
-                    description: "AADSTS700082: The refresh token has expired.".to_owned(),
                 },
             )),
             None => Err(JunkFailure::Unknown(account.to_owned())),
@@ -4442,13 +4384,46 @@ impl suzatary_plugin::Keeps for NoSecrets {
     }
 }
 
-/// The plugin tables of an instance that declares none.
+/// The one plugin table a Microsoft account is read by, its three grants device codes whose
+/// endpoints answer as `oauth` scripts; a sign-in's token is kept nowhere.
 #[must_use]
-pub fn no_tables() -> suzatary_io_mail::tables::Tables {
+pub fn microsoft_tables(oauth: ScriptedOauth) -> suzatary_io_mail::tables::Tables {
+    #[derive(serde::Deserialize)]
+    struct Instance {
+        #[serde(deserialize_with = "suzatary_services::plugin::manifests")]
+        plugins: Vec<suzatary_services::plugin::Manifest>,
+    }
+    let grant = |slot: &str, purpose: &str| {
+        format!(
+            r#"
+            [[plugins.grants]]
+            name = "PLUGIN_MICROSOFT_{slot}"
+            flow = {{ kind = "device-code", token = "https://login.example.test/token", device = "https://login.example.test/devicecode", client-id = "client-1", scope = "mail" }}
+            purpose = {purpose}
+            origin = "https://graph.example.test"
+            paths = ["/v1.0/me/"]
+            "#
+        )
+    };
+    let table = format!(
+        r#"
+        [[plugins]]
+        name = "microsoft"
+        from = "data:plugins/microsoftmail"
+        component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        origins = ["https://graph.example.test"]
+        {}{}{}
+        "#,
+        grant("IMAP", r#"["read"]"#),
+        grant("SMTP", r#"["send"]"#),
+        grant("CALENDAR", r#"["read", "send"]"#),
+    );
+    let plugins = toml::from_str::<Instance>(&table).expect("a table").plugins;
     suzatary_io_mail::tables::Tables::new(
-        Vec::new(),
+        plugins,
         suzatary_plugin::Effects {
-            http: Arc::new(suzatary_io_access::http::Ureq::public_only()),
+            http: Arc::new(oauth),
             secrets: Arc::new(NoSecrets),
             wall: suzatary_plugin::Wall::System,
         },

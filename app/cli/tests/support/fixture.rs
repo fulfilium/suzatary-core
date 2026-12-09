@@ -119,12 +119,10 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
         settings,
         model,
         connected,
-        connections,
         stock,
         tls,
         bulk,
     } = args;
-    let lapsed = *connections == Connections::Lapsed;
     let (root, port, propose, reviewed, settings) =
         (root.as_path(), *port, *propose, *reviewed, *settings);
     let no_model = *model == Model::Unanswered;
@@ -147,7 +145,6 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
         mail_config.clone(),
         settings,
         propose,
-        lapsed,
     )
     .write(&root.join("instance.toml"), FIXTURE_HEADER, true)?;
     if settings {
@@ -171,9 +168,6 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
     answers(&read, no_model)?;
     if settings {
         a_calendar(&read)?;
-    }
-    if lapsed {
-        reading_not_sending(&read, root)?;
     }
     bulk.write(&read)?;
     read.adopt(&signers)
@@ -638,58 +632,14 @@ fn a_calendar(read: &crate::instance::Instance) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn mail_accounts(lapsed: bool) -> Roster {
-    Roster::new(
-        std::iter::once(MailAccount {
-            email: AccountEmail::new(CAST.owner.email)
-                .expect("the cast's address is a lower-case address"),
-            subdir: MAIL_SUBDIR.to_owned(),
-            sync: Sync::Gmail,
-        })
-        .chain(
-            lapsed.then(|| MailAccount {
-                email: AccountEmail::new(LINKS_ACCOUNT)
-                    .expect("the links account is a lower-case address"),
-                subdir: suzatary_mail::mail::account::slug_of(LINKS_ACCOUNT),
-                sync: Sync::MsImap(suzatary_mail::mail::account::MsImap {
-                    authority: suzatary_mail::mail::account::Authority::Consumers,
-                    inbox_folders: suzatary_mail::mail::folders::Folders::inbox(),
-                    sent_folder: "Sent".to_owned(),
-                }),
-            }),
-        )
-        .collect(),
-    )
-    .expect("distinct accounts are a roster")
-}
-
-/// `--connections lapsed`'s Microsoft account as signed in to read and not to send: its grant file holds the
-/// IMAP slot alone, as `suzatary auth` without `--scope smtp` leaves it. Written only under
-/// `root`: a state directory outside it (`XDG_STATE_HOME` not pointed into the fixture) is this
-/// box's own, and is refused.
-fn reading_not_sending(read: &crate::instance::Instance, root: &Path) -> anyhow::Result<()> {
-    let dir = &read.paths.oauth;
-    anyhow::ensure!(
-        dir.starts_with(std::path::absolute(root)?),
-        "--connections lapsed writes a grant under {}, outside the fixture's root: set XDG_STATE_HOME inside it",
-        dir.display()
-    );
-    std::fs::create_dir_all(dir)?;
-    std::fs::write(
-        dir.join(format!(
-            "{}.json",
-            suzatary_mail::mail::account::slug_of(LINKS_ACCOUNT)
-        )),
-        serde_json::json!({
-            "version": 1,
-            "email": LINKS_ACCOUNT,
-            "authority": "consumers",
-            "imap": { "refresh_token": "fixture", "granted": "2026-10-08T09:00:00+00:00" },
-        })
-        .to_string(),
-    )
-    .context("writing the fixture's reading grant")?;
-    Ok(())
+fn mail_accounts() -> Roster {
+    Roster::new(vec![MailAccount {
+        email: AccountEmail::new(CAST.owner.email)
+            .expect("the cast's address is a lower-case address"),
+        subdir: MAIL_SUBDIR.to_owned(),
+        sync: Sync::Gmail,
+    }])
+    .expect("one account is a roster")
 }
 
 pub const CODING_CONVERSATION: &str = "codingsession";
@@ -1090,7 +1040,6 @@ fn instance_file(
     mail_config: Option<PathBuf>,
     settings: bool,
     propose: bool,
-    lapsed: bool,
 ) -> File {
     let actor = |name: &str| Actor::new(name).expect("the fixture's actors are actors");
     let roster = || {
@@ -1128,7 +1077,7 @@ fn instance_file(
         notmuch_config: mail_config,
         mbsyncrc: root.join("mbsyncrc"),
         heartbeat: root.join("triage-heartbeat"),
-        accounts: mail_accounts(lapsed),
+        accounts: mail_accounts(),
         junk: suzatary_triage::mail::junk::ChurnList::default(),
     };
     File {
@@ -1217,10 +1166,6 @@ pub struct Args {
     /// set and leaves its removal standing as a card.
     #[arg(long, value_enum, default_value_t = Connected::Nothing, requires = "settings")]
     connected: Connected,
-    /// What the connections beyond the fixture's own stand at: `lapsed` adds a Microsoft
-    /// account that reads its mail and holds no grant to send.
-    #[arg(long, value_enum, default_value_t = Connections::Fresh, requires = "settings")]
-    connections: Connections,
     /// Which of the cast's todos the life chain holds.
     #[arg(long, value_enum, default_value_t = Stock::Cast)]
     stock: Stock,
@@ -1743,17 +1688,6 @@ fn bulk_topics(read: &crate::instance::Instance, count: usize) -> anyhow::Result
     appended(&topics.memberships, events)
 }
 
-/// What the `--settings` fixture's further connections stand at.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
-pub enum Connections {
-    /// None beyond the fixture's own.
-    Fresh,
-    /// An account signed in to read and not to send.
-    Lapsed,
-}
-
-pub const LINKS_ACCOUNT: &str = "ada-work@example.test";
-
 /// Which rules a fixture's generated lines are sealed under.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Sealed {
@@ -2192,16 +2126,10 @@ mod tests {
             PathBuf::from("notmuch"),
             Some(config),
             root.join("sync.lock"),
-            suzatary_io_mail::oauth::TokenStore::new(root.join("oauth")),
         )
-        .forget(&account, suzatary_mail::mail::removal::Removal::Mail);
+        .forget(&account);
         assert!(
-            matches!(
-                forgot,
-                suzatary_mail::mail::cache::Forgotten::Mail(
-                    suzatary_mail::mail::cache::Forgot::Deleted { .. }
-                )
-            ),
+            matches!(forgot, suzatary_mail::mail::cache::Forgot::Deleted { .. }),
             "{forgot:?}"
         );
 
