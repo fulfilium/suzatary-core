@@ -277,18 +277,26 @@ pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
             match shown_as(&id, args.chain.as_deref())? {
                 Named::Here(chain, id) => {
                     let (_, name) = store.todos(path, chain.as_deref())?;
-                    let (read, stores) = store.every(path)?;
-                    show(&read, &stores, &name, at, &id)
+                    let super::store_at::Every {
+                        read,
+                        stores,
+                        declared,
+                    } = store.every(path)?;
+                    show(&read, &stores, &declared, &name, at, &id)
                 }
                 Named::Global(global) => {
-                    let (read, stores) = store.every(path)?;
+                    let super::store_at::Every {
+                        read,
+                        stores,
+                        declared,
+                    } = store.every(path)?;
                     let held = super::todos::held(&read.set(at), &stores);
                     let todo =
                         suzatary_plan::wait::by_genesis(Audience::Deployment, &global, &held)
                             .map_err(|missing| {
                                 anyhow::anyhow!("{global}: {}", super::todos::why(&missing))
                             })?;
-                    show(&read, &stores, &todo.chain, at, todo.id.as_str())
+                    show(&read, &stores, &declared, &todo.chain, at, todo.id.as_str())
                 }
             }
         }
@@ -619,6 +627,7 @@ fn appended(
 fn show(
     read: &Read,
     stores: &[(ChainName, Kept)],
+    declared: &super::todos::Declared,
     name: &ChainName,
     at: prodrome_data::literal::Datetime,
     id: &str,
@@ -645,7 +654,7 @@ fn show(
         .genesis
         .or(home)
         .context("a store that holds a todo holds its prodrome")?;
-    let reading = super::todos::reading_of(&set, stores, name, id);
+    let reading = super::todos::reading_of(&set, stores, declared, name, id);
     let printed = Printed {
         name: GlobalTodo {
             genesis: GenesisPrefix::whole(&prodrome),

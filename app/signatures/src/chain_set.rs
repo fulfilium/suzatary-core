@@ -305,6 +305,18 @@ impl<'a> ChainSet<'a> {
         Ok(rows)
     }
 
+    /// The environment the rows of chain `name` are priced against: its home prodrome's bindings,
+    /// `None` where it holds no prodrome.
+    pub fn env(&self, name: &ChainName) -> Result<Option<fpl::Env>, NotAMember> {
+        let Some(home) = home_of(self.held(name)?.dag) else {
+            return Ok(None);
+        };
+        Ok(self
+            .stores_of(name)
+            .member(&Prodrome::Genesis(home))
+            .map(|member| member.env.clone()))
+    }
+
     /// The set as the chain `name`'s rows read it: with its own reading at its genesis, where a
     /// chain held later began with the same one.
     fn stores_of(&self, name: &ChainName) -> std::borrow::Cow<'_, Stores> {

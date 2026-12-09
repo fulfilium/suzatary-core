@@ -150,6 +150,9 @@ task = "iosplit"
 [[in_force]]
 file = "docs/TILEDLAYOUT-PLAN-2026-11-22.md"
 task = "tiledlayout"
+[[in_force]]
+file = "docs/OBJECTIVES-PLAN-2026-12-09.md"
+task = "repohealth"
 
 # One unit per workspace member, and the web app. `depends` names the units and the external
 # libraries this unit's code uses: for a crate, its Cargo.toml's `[dependencies]` (crates.io
@@ -216,7 +219,7 @@ scripts = []
 name = "plan"
 path = "app/plan"
 shape = "crate"
-depends = ["base", "prodrome-dag", "prodrome-data", "record", "signatures", "todo"]
+depends = ["base", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-term", "record", "signatures", "todo"]
 scripts = []
 
 [[unit]]
@@ -497,14 +500,14 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "62d9f5e7e79bcd3b5c9619484555fcac1a80e728"
+rev = "52e55909a9cee41e3d4f482af86a65abaa10a0b4"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
 name = "prodrome-data"
 path = "data"
 shape = "crate"
-use = 27649
+use = 27871
 
 [[library.external]]
 name = "prodrome-memo"
@@ -518,7 +521,7 @@ path = "dag"
 shape = "crate"
 # Its `fold`, `policy` and `sign` re-export the data crate's modules of those names.
 reexports = ["prodrome-data"]
-use = 19348
+use = 20959
 
 [[library.external]]
 name = "prodrome-declared"
@@ -532,7 +535,7 @@ path = "store"
 shape = "crate"
 # Its `store` re-exports the data crate's husk types and `Sender`, its `snapshot` the data crate's.
 reexports = ["prodrome-data"]
-use = 22956
+use = 23521
 
 [[library.external]]
 name = "prodrome-json"
@@ -574,7 +577,7 @@ shape = "crate"
 # Its `fpl` re-exports the term crate's `fpl`.
 # The library's own figure is 5,705.
 reexports = ["prodrome-term"]
-use = 18771
+use = 21143
 
 [[library.external]]
 name = "prodrome-todo"
@@ -601,7 +604,7 @@ shape = "crate"
 # Every item of the twelve crates above is also at its old path in the core.
 # The law kit, behind the feature `laws`, is the core's own; the library's figure for the face is 13,392.
 reexports = ["prodrome-data", "prodrome-memo", "prodrome-dag", "prodrome-declared", "prodrome-store", "prodrome-tags", "prodrome-nest", "prodrome-digest", "prodrome-term", "prodrome-fpl", "prodrome-todo", "prodrome-reading"]
-use = 12289
+use = 12461
 
 [[library.external]]
 name = "prodrome-wasm-exports"

@@ -5,10 +5,12 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, bail};
 use prodrome_data::policy::Untrusted;
 use suzatary_base::chains::ChainName;
+use suzatary_plan::wait::Kept;
 use suzatary_signatures::chain_set::Read;
 use suzatary_store::store::Reads as _;
 
-use crate::instance::Instance;
+use super::todos::Declared;
+use crate::instance::{Instance, Mounts};
 
 #[derive(Debug, Clone, clap::Args)]
 pub struct StoreAt {
@@ -63,21 +65,36 @@ impl StoreAt {
 }
 
 impl StoreAt {
-    /// Every store read once, followed stores beside the chains, and the names they are read
-    /// under; or the path's store alone.
-    pub(crate) fn every(
-        &self,
-        path: &Path,
-    ) -> anyhow::Result<(Read, Vec<(ChainName, suzatary_plan::wait::Kept)>)> {
+    /// Every store read once, followed stores beside the chains; or the path's store alone.
+    pub(crate) fn every(&self, path: &Path) -> anyhow::Result<Every> {
         self.or_instance(
             path,
             |dir| {
-                by_path(dir)
-                    .map(|(read, name)| (read, vec![(name, suzatary_plan::wait::Kept::Followed)]))
+                let (read, name) = by_path(dir)?;
+                let declared = Declared::of(&Mounts(vec![(name.clone(), dir.to_owned())]));
+                Ok(Every {
+                    read,
+                    stores: vec![(name, Kept::Followed)],
+                    declared,
+                })
             },
-            |instance| Ok((super::plan_read(&instance), super::todos::kept(&instance))),
+            |instance| {
+                Ok(Every {
+                    read: super::plan_read(&instance),
+                    stores: super::todos::kept(&instance),
+                    declared: Declared::of(&instance.mounts()),
+                })
+            },
         )
     }
+}
+
+/// Every store a deployment reads, the names they are read under, and the objectives declared
+/// beside them.
+pub(crate) struct Every {
+    pub read: Read,
+    pub stores: Vec<(ChainName, Kept)>,
+    pub declared: Declared,
 }
 
 /// The store at `dir` read alone, believing every writer, and the name it is read under.
