@@ -65,8 +65,8 @@ impl Provider {
     #[must_use]
     pub const fn bundles(self) -> &'static [&'static str] {
         match self {
-            Provider::Google => &["google-calendar", "gmail"],
-            Provider::Microsoft => &["graph-calendar", "microsoftmail"],
+            Provider::Google => &["googlecalendar", "gmail"],
+            Provider::Microsoft => &["graphcalendar", "microsoftmail"],
         }
     }
 
