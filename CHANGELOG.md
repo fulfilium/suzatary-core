@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.402] - 2026-12-09
+
+### Changed
+- The roadmap push also commits and pushes `releases.toml` and `objectives.toml` beside a store when they change.
+
 ## [2.1.401] - 2026-12-09
 
 ### Added
