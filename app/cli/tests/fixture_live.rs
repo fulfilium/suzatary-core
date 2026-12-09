@@ -195,10 +195,10 @@ fn a_silent_server_over_a_copy_that_owes_setup_cards_files_none() {
         std::thread::sleep(std::time::Duration::from_millis(200));
     }
     let (filed, kept) = (held(&filing), held(&silent));
-    servers.iter_mut().for_each(|server| {
+    for server in &mut servers {
         let _ = server.kill();
         let _ = server.wait();
-    });
+    }
     assert!(filed > before, "the control copy's server filed no card");
     assert_eq!(kept, before, "the silent copy's server filed a card");
 }
