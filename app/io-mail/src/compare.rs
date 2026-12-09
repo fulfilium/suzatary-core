@@ -27,19 +27,19 @@ pub struct Counts {
 pub struct Comparison(Vec<(String, Counts)>);
 
 impl Comparison {
-    /// Hold `answer`, the plugin's admitted messages, beside the maildir leaves `leaves` under
-    /// `root`. A maildir message that the answer lacks counts only when its `Date` is on or after
+    /// Hold `answers`, the plugin's admitted messages of every call, beside the maildir leaves
+    /// `leaves` under `root`. A maildir message that no answer holds counts only when its `Date` is on or after
     /// `since`, or has no readable day: the server's window is by the day it received a message.
     ///
     /// # Errors
     /// A leaf directory or a message file that could not be read.
-    pub fn of(
-        answer: &Batch<'_>,
+    pub fn of<'a, 'm: 'a>(
+        answers: impl IntoIterator<Item = &'a Batch<'m>>,
         (root, leaves): (&Path, &[String]),
         since: NaiveDate,
     ) -> Result<Self, ImapError> {
         let mut answered: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
-        for (leaf, raw) in answer.leaves() {
+        for (leaf, raw) in answers.into_iter().flat_map(Batch::leaves) {
             answered
                 .entry(leaf)
                 .or_default()

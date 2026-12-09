@@ -140,7 +140,7 @@ impl Mailbox {
             .inbox_folders()
             .iter()
             .map(|leaf| (leaf, Role::Inbox));
-        let kept = account.kept_folders().iter().map(|leaf| (leaf, Role::Kept));
+        let kept = account.kept_folders().map(|leaf| (leaf, Role::Kept));
         Self::new(
             mail_root,
             account.email.to_string(),
