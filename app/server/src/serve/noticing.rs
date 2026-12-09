@@ -1,8 +1,7 @@
-/// Whether a server files the cards it owes once it has started and each time a reading moves.
+/// Whether a server files the cards it owes once it has started and as readings move.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Noticing {
     Files,
-    /// A server that reads a copy of a deployment's data: what it would owe is about the copy's
-    /// own missing secrets, and a card filed while a page is checked moves the reading under it.
+    /// A server over a copy of a deployment: the cards it owes are for the copy's missing secrets.
     Silent,
 }

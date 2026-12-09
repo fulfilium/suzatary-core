@@ -244,8 +244,7 @@ pub struct Args {
     #[cfg(feature = "fixture")]
     #[arg(long, value_name = "URL")]
     google_fixture: Option<String>,
-    /// Test only: file no card of the box's own, as a server over a copy of a deployment reads
-    /// the copy as it was copied.
+    /// Test only: file no card of the box's own.
     #[cfg(feature = "fixture")]
     #[arg(long)]
     no_noticing: bool,

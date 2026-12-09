@@ -551,9 +551,8 @@ names_given=("$@")
 
 # THE LIVE SMOKE: one server over a COPY of the deployment's data tree (`fixture-live`), as a viewer
 # that acts as nobody, with its own state, home and an empty secrets store, so nothing a scene does
-# reaches the data tree. Its server files no card (`--no-noticing`): the copy lacks the secrets the
-# deployment holds, so the cards it owes are the copy's, and one filed while a page draws moves the
-# inbox under the check.
+# reaches the data tree. The server files no card (`--no-noticing`): the cards a copy owes are for
+# the secrets it lacks, and one filed while a page draws moves the inbox under the check.
 if [[ -n "${SUZATARY_E2E_LIVE:-}" ]]; then
   [[ -f "$SUZATARY_E2E_LIVE" ]] || { echo "web-e2e.sh: SUZATARY_E2E_LIVE names no instance file: $SUZATARY_E2E_LIVE" >&2; exit 64; }
   echo "==> a copy of the data tree of $SUZATARY_E2E_LIVE"
