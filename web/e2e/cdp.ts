@@ -932,6 +932,7 @@ export class Page {
           : r?.fromDiskCache === true ? "http-cache" : "network";
       seen.push({ url, by });
     });
+    await this.workersToo();
     await this.command("Network.enable", {});
     return () => {
       open = false;
