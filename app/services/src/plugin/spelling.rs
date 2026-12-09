@@ -43,16 +43,20 @@ impl Spelling {
             .map(Spelling::Map)
     }
 
-    /// The value with `{blank}` in each text replaced by `option`.
-    pub(super) fn filled(&self, blank: &str, option: &str) -> Value {
+    /// The value with `{blank}` in each text replaced by `option`, for a setup with a choice
+    /// (`chosen` is its blank and the option the owner took); a setup with none keeps each text.
+    pub(super) fn filled(&self, chosen: Option<(&str, &str)>) -> Value {
         match self {
-            Spelling::Text(text) => Value::String(text.replace(&format!("{{{blank}}}"), option)),
+            Spelling::Text(text) => Value::String(match chosen {
+                Some((blank, option)) => text.replace(&format!("{{{blank}}}"), option),
+                None => text.clone(),
+            }),
             Spelling::List(values) => {
-                Value::Array(values.iter().map(|v| v.filled(blank, option)).collect())
+                Value::Array(values.iter().map(|v| v.filled(chosen)).collect())
             }
             Spelling::Map(map) => Value::Table(
                 map.iter()
-                    .map(|(key, value)| (key.clone(), value.filled(blank, option)))
+                    .map(|(key, value)| (key.clone(), value.filled(chosen)))
                     .collect(),
             ),
         }

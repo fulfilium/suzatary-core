@@ -48,6 +48,6 @@ pub use release::ICS_BUNDLE;
 pub use release::{Release, Shipped};
 pub use repin::{Found, Refusal, Repin, repin};
 pub use run::{Answer, Came, LastRun};
-pub use setup::{Account, Asked, Choice, Setup, SignIn, Steps};
+pub use setup::{Account, Asked, Choice, How, Setup, SignIn, Steps};
 pub use submitting::{Encoding, RawSubmission, Security, Submitting};
 pub use whence::{Commit, Roots, Whence};
