@@ -1294,7 +1294,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -3209,7 +3209,7 @@ dependencies = [
  "chrono",
  "ed25519-dalek",
  "memchr",
- "prodrome-derive 0.12.0 (git+https://github.com/fulfilium/prodrome?rev=52e55909a9cee41e3d4f482af86a65abaa10a0b4)",
+ "prodrome-derive",
  "sha2",
  "thiserror",
 ]
@@ -3228,16 +3228,6 @@ dependencies = [
 name = "prodrome-derive"
 version = "0.12.0"
 source = "git+https://github.com/fulfilium/prodrome?rev=52e55909a9cee41e3d4f482af86a65abaa10a0b4#52e55909a9cee41e3d4f482af86a65abaa10a0b4"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 2.0.119",
-]
-
-[[package]]
-name = "prodrome-derive"
-version = "0.12.0"
-source = "git+https://www.github.com/fulfilium/prodrome?rev=52e55909a9cee41e3d4f482af86a65abaa10a0b4#52e55909a9cee41e3d4f482af86a65abaa10a0b4"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -3267,9 +3257,9 @@ dependencies = [
 [[package]]
 name = "prodrome-json"
 version = "0.12.0"
-source = "git+https://www.github.com/fulfilium/prodrome?rev=52e55909a9cee41e3d4f482af86a65abaa10a0b4#52e55909a9cee41e3d4f482af86a65abaa10a0b4"
+source = "git+https://github.com/fulfilium/prodrome?rev=52e55909a9cee41e3d4f482af86a65abaa10a0b4#52e55909a9cee41e3d4f482af86a65abaa10a0b4"
 dependencies = [
- "prodrome-derive 0.12.0 (git+https://www.github.com/fulfilium/prodrome?rev=52e55909a9cee41e3d4f482af86a65abaa10a0b4)",
+ "prodrome-derive",
 ]
 
 [[package]]
@@ -3423,7 +3413,7 @@ dependencies = [
 [[package]]
 name = "prosopon"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=f7b6fb98a4836422e1b993c64d0b61679a69781e#f7b6fb98a4836422e1b993c64d0b61679a69781e"
+source = "git+https://github.com/fulfilium/prosopon?rev=8db75019b2e0923f1dc16462d60389ce6a113eb7#8db75019b2e0923f1dc16462d60389ce6a113eb7"
 dependencies = [
  "prodrome-json",
  "serde",
@@ -3845,7 +3835,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5681,7 +5671,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -5731,7 +5721,7 @@ dependencies = [
 [[package]]
 name = "tiles"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=f7b6fb98a4836422e1b993c64d0b61679a69781e#f7b6fb98a4836422e1b993c64d0b61679a69781e"
+source = "git+https://github.com/fulfilium/prosopon?rev=8db75019b2e0923f1dc16462d60389ce6a113eb7#8db75019b2e0923f1dc16462d60389ce6a113eb7"
 dependencies = [
  "serde",
  "serde_json",
@@ -6698,7 +6688,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "viewtree"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=f7b6fb98a4836422e1b993c64d0b61679a69781e#f7b6fb98a4836422e1b993c64d0b61679a69781e"
+source = "git+https://github.com/fulfilium/prosopon?rev=8db75019b2e0923f1dc16462d60389ce6a113eb7#8db75019b2e0923f1dc16462d60389ce6a113eb7"
 dependencies = [
  "prodrome-json",
  "serde",
@@ -7171,7 +7161,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
