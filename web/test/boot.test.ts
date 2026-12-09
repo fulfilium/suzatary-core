@@ -58,7 +58,7 @@ const page = (build: string) => ({
     if (port instanceof MessagePort) port.postMessage(build), port.close()
   },
 })
-const worked = (build: string | null) => (build === null ? null : { scriptURL: `${SCOPE}${shell.script(build).slice(2)}` })
+const worked = (build: string | null) => (build === null ? null : { scriptURL: `${SCOPE}${shell.script(build).slice(2)}`, postMessage: () => {} })
 
 // A worker of build `id` installed against a box serving `id`, and the page's way to ask it for a URL.
 // `kept` is the device's CacheStorage, which a worker installed before this one may have filled.
