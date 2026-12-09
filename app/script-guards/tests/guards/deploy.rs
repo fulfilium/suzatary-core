@@ -208,6 +208,7 @@ if [ "$1" = build ]; then
     printf '[secretary]\nmodel = "saved while it built"\n' >>"$s/user/instance.toml"
     git -C "$s/user" commit -q -am "a settings save" >/dev/null
   fi
+  if [ "${2##*#}" = ics ]; then echo "ics built from $PWD" >>"$s/log"; fi
   case "${2##*#}" in
     suzatary) out="${2%#*}-bin" ;;
     suzatary-web) out="${2%#*}-dist" ;;
@@ -2233,7 +2234,23 @@ fn deploy_with_a_fetched_plugin_bundle_is_live() {
     assert!(stderr.contains("is live"), "{stderr}");
     let log = deployed.log();
     assert!(log.contains("/roots/admit-plugin-ics"), "{log}");
+    assert!(log.contains("ics built from /\n"), "{log}");
     assert!(!log.contains("/roots/deploy-plugin-"), "{log}");
     let roots = deployed.scratch.join("roots");
     assert!(!roots.join("admit-plugin-ics").exists());
+}
+
+/// A `deploy-plugin-` link a failed deploy left is not this deploy's build: the deploy is still live.
+#[test]
+fn deploy_after_a_failed_one_ignores_its_links() {
+    let deployed = Box_::new("stale-links");
+    deployed.set("next-result", "success");
+    let roots = deployed.scratch.join("roots");
+    std::os::unix::fs::symlink(deployed.store(&deployed.old), roots.join("deploy-plugin-x"))
+        .expect("a stale link");
+    let out = deployed.deploy(&[&deployed.new], &[]);
+    let stderr = text(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(stderr.contains("is live"), "{stderr}");
+    assert!(!roots.join("deploy-plugin-x").exists());
 }

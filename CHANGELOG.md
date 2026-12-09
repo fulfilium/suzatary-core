@@ -8,6 +8,12 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.405] - 2026-12-09
+
+### Fixed
+- A deploy after a failed, reverted or killed one no longer reverts on that deploy's `deploy-` and `admit-` links: the deploy removes them before it makes its own.
+- The plugins service roots each fetched plugin bundle at the bundle, not at the app's own source: `plugin-bundles.sh` runs its `nix build` from `/`, whatever directory its caller is in.
+
 ## [2.1.404] - 2026-12-09
 
 ### Fixed
