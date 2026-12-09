@@ -9,6 +9,8 @@ use std::collections::BTreeMap;
 use suzatary_base::escape::Escaped;
 use suzatary_held::mail_error::MailError;
 use suzatary_lines::secretary::{act_lines, conversations, line_event};
+use suzatary_plan::objectives::Objectives;
+use suzatary_record::decoration::records_of;
 use suzatary_release::release::{Plan, Reading, Released, binding};
 use suzatary_signatures::chain_set::{ChainSet, NotAMember};
 use suzatary_signatures::chain_skeleton::{ChainHeader, ChainNode, ChainSkeleton, chain_node};
@@ -18,6 +20,7 @@ use suzatary_store::store::{Graph, Prodrome, StoreError};
 use suzatary_stores::asks::AskEvent;
 use suzatary_stores::stores;
 use suzatary_stores::stores::Store;
+use suzatary_todo::shown::open;
 use suzatary_triage::mail::gone::SAID;
 
 use prodrome_data::policy::Untrusted;
@@ -1740,6 +1743,36 @@ fn held_todos(
             })
             .collect(),
     ))
+}
+
+/// `GET …/prices`: each open todo of `name` priced under `objectives` as the one list prices it.
+pub fn prices(
+    name: &ChainName,
+    objectives: &Objectives,
+    set: &ChainSet<'_>,
+) -> Answered<wire::PricesPayload> {
+    let held = set.held(name).map_err(not_a_member)?;
+    let entries = set.entries(name).map_err(not_a_member)?;
+    let now = set.instant();
+    let priced = match set.env(name).map_err(not_a_member)? {
+        Some(env) => {
+            let records = records_of(&held.sides.0);
+            let open = open(&entries, &records).into_iter().map(|(entry, _)| entry);
+            objectives.prices(open, &env, now)
+        }
+        None => BTreeMap::new(),
+    };
+    Ok(wire::PricesPayload {
+        at: fpl::iso(now),
+        prices: priced
+            .into_iter()
+            .map(|(todo, price)| wire::Priced {
+                objective: objectives.of(&todo).name.clone(),
+                todo: todo.as_str().to_owned(),
+                price,
+            })
+            .collect(),
+    })
 }
 
 /// `GET /api/releases`: `plan`'s releases as `set` reads the plan store `name`.

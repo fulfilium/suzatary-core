@@ -18,6 +18,7 @@ prodrome_store.workspace = true
 suzatary-base.workspace = true
 suzatary-record.workspace = true
 suzatary-store.workspace = true
+suzatary-plan.workspace = true
 suzatary-signatures.workspace = true
 suzatary-todo.workspace = true
 suzatary-held.workspace = true

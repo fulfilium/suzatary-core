@@ -20,6 +20,7 @@ use suzatary_io_local::nodes::Nodes;
 use suzatary_io_local::requests::Requests;
 use suzatary_lines::parts::{Parts, part, scoped};
 use suzatary_lines::secretary::transcript::Retry;
+use suzatary_plan::objectives::Objectives;
 use suzatary_secretary::secretary::Bound;
 use suzatary_services::plugin::Plugins;
 use suzatary_signatures::chain_set;
@@ -216,6 +217,7 @@ pub struct Inner {
     pub frontiers: Arc<Frontiers>,
     pub portal: Arc<Portal>,
     pub projects: Projects,
+    pub objectives: Declarations,
 }
 
 pub struct Unresolved;
@@ -321,6 +323,11 @@ pub struct Project {
 /// Reads the plan store again at each call, so a plan written while the box runs is found;
 /// `None` where no mount holds a plan.
 pub type Projects = Arc<dyn Fn() -> anyhow::Result<Option<Project>> + Send + Sync>;
+
+/// Reads the objectives beside a chain's store again at each call; `None` where it declares none.
+pub type Declarations = Arc<
+    dyn Fn(&suzatary_base::chains::ChainName) -> anyhow::Result<Option<Objectives>> + Send + Sync,
+>;
 
 /// Whether a writer's page pinged within `PRESENT_SECONDS`.
 #[derive(Debug, Clone, Default)]
@@ -455,6 +462,7 @@ impl State {
             frontiers: Arc::new(Frontiers::remembered(prodrome_store::store::frontier::KEPT)),
             portal: Arc::new(Portal::Quiet),
             projects: Arc::new(|| Ok(None)),
+            objectives: Arc::new(|_| Ok(None)),
             models,
         }))
     }
@@ -563,6 +571,20 @@ impl State {
     /// "Build it", `GET /api/releases` and `GET /api/about` ask.
     pub(crate) fn project(&self) -> Result<Option<Project>, Refusal> {
         (self.projects)().map_err(|failed| Refusal::internal(format!("{failed:#}")))
+    }
+
+    #[must_use]
+    pub fn with_objectives(mut self, objectives: Declarations) -> Self {
+        self.building().objectives = objectives;
+        self
+    }
+
+    /// The objectives `chain`'s store declares, `None` where it declares none.
+    pub(crate) fn objectives(
+        &self,
+        chain: &suzatary_base::chains::ChainName,
+    ) -> Result<Option<Objectives>, Refusal> {
+        (self.objectives)(chain).map_err(|failed| Refusal::internal(format!("{failed:#}")))
     }
 
     #[must_use]

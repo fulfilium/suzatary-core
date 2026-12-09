@@ -26,6 +26,10 @@ pub(crate) struct Folding {
     limit: Option<usize>,
 }
 
+pub(crate) struct Pricing {
+    at: Datetime,
+}
+
 pub(crate) struct TodoAt {
     id: String,
     at: Datetime,
@@ -67,6 +71,14 @@ impl Params for Folding {
         Ok(Self {
             at: moment(asked, chain)?,
             limit: query::fold_limit(asked.query("limit"))?,
+        })
+    }
+}
+
+impl Params for Pricing {
+    fn parse(asked: &Asked, chain: &Chained) -> Result<Self, Refusal> {
+        Ok(Self {
+            at: moment(asked, chain)?,
         })
     }
 }
@@ -175,6 +187,26 @@ pub(crate) fn fold(call: &Call<Reader, Folding, ()>) -> Result<Json<wire::FoldPa
         &call.chain.policy.untrusted,
         &call.state.chains_read().set(call.params.at),
         call.params.limit,
+    )
+    .map(Json)
+}
+
+/// `GET …/prices`: each open todo's price under the chain's objectives, none where it declares
+/// none.
+pub(crate) fn prices(
+    call: &Call<Reader, Pricing, ()>,
+) -> Result<Json<wire::PricesPayload>, Refusal> {
+    let name = &call.chain.policy.name;
+    let Some(objectives) = call.state.objectives(name)? else {
+        return Ok(Json(wire::PricesPayload {
+            at: String::new(),
+            prices: Vec::new(),
+        }));
+    };
+    routes::prices(
+        name,
+        &objectives,
+        &call.state.chains_read().set(call.params.at),
     )
     .map(Json)
 }

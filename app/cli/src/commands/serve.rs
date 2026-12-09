@@ -20,18 +20,20 @@ use suzatary_io_local::requests::Requests;
 use suzatary_server::gate::{self, Door};
 
 use crate::commands::secretary::{Acting, ActingStores, Postman};
+use crate::instance::project::beside;
 use crate::instance::{Instance, InstanceEdits, Mounts};
 use crate::interpreters::{self, Brain, CompactorModel, Peers};
 use crate::mail_cache::MailCache;
 use suzatary_connect::settings::Verify;
 use suzatary_io_mail::google::Google;
+use suzatary_plan::objectives::Objectives;
 use suzatary_server::serve::compaction::Compactor;
 use suzatary_server::serve::live::{self, Live};
 use suzatary_server::serve::models::Models;
 use suzatary_server::serve::sign_ins;
 use suzatary_server::serve::{
-    self, Build, Chained, Performers, Project, Projects, Settings, Signed, Stamp, State, Workers,
-    google, listening,
+    self, Build, Chained, Declarations, Performers, Project, Projects, Settings, Signed, Stamp,
+    State, Workers, google, listening,
 };
 use world::World;
 
@@ -147,6 +149,7 @@ pub async fn listen(instance: &Instance, serving: Serving) -> anyhow::Result<()>
     .with_plugins(instance.plugins.clone())
     .with_reach(instance.reach())
     .with_projects(projects(instance.mounts()))
+    .with_objectives(objectives(instance.mounts()))
     .with_repos(instance.repos.clone())
     .with_portal(instance.portal.clone())
     .with_reveal(Arc::new(crate::commands::mail::notmuch(instance)))
@@ -539,6 +542,18 @@ pub fn projects(mounts: Mounts) -> Projects {
             chain: project.chain,
             plan: project.plan,
         }))
+    })
+}
+
+/// The objectives beside the store `mounts` holds for a chain, read again at each call.
+#[must_use]
+pub fn objectives(mounts: Mounts) -> Declarations {
+    Arc::new(move |chain| {
+        mounts
+            .0
+            .iter()
+            .find(|(name, _)| name == chain)
+            .map_or(Ok(None), |(_, store)| beside::<Objectives>(store))
     })
 }
 
