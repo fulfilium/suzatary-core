@@ -18,42 +18,55 @@ fn fixture(root: &Path) -> Command {
     command
 }
 
-#[test]
-fn a_copy_of_a_deployment_with_a_certificate_names_none_and_serves_its_viewer() {
-    let scratch = suzatary_testkit::scratch("fixture-live");
-    let root = scratch.path();
-    std::fs::create_dir_all(root.join("state")).expect("a directory");
-    let built = fixture(root)
+/// The fixture deployment at `root/box`, built with `flags`; its instance file.
+fn built(root: &Path, flags: &[&str]) -> std::path::PathBuf {
+    let made = fixture(root)
         .args(["fixture-chain", "--root"])
         .arg(root.join("box"))
         .args(["--port", "0", "--repo"])
         .arg(root)
+        .args(flags)
         .output()
         .expect("the fixture runs");
     assert!(
-        built.status.success(),
+        made.status.success(),
         "fixture-chain: {}",
-        String::from_utf8_lossy(&built.stderr)
+        String::from_utf8_lossy(&made.stderr)
     );
-    // The deployment's certificate, in its data tree, where `serve` finds one.
-    std::fs::create_dir_all(root.join("box/tls")).expect("a directory");
-    for pem in ["cert.pem", "key.pem"] {
-        std::fs::write(root.join("box/tls").join(pem), "a pem\n").expect("writes");
-    }
-    let copied = fixture(root)
+    root.join("box/instance.toml")
+}
+
+/// A copy of `instance`'s data tree, named `name`.
+fn copied(root: &Path, instance: &Path, name: &str) -> std::path::PathBuf {
+    let made = fixture(root)
         .args(["fixture-live", "--from"])
-        .arg(root.join("box/instance.toml"))
+        .arg(instance)
         .arg("--root")
-        .arg(root.join("copy"))
+        .arg(root.join(name))
         .args(["--port", "0", "--repo"])
         .arg(root)
         .output()
         .expect("fixture-live runs");
     assert!(
-        copied.status.success(),
+        made.status.success(),
         "fixture-live: {}",
-        String::from_utf8_lossy(&copied.stderr)
+        String::from_utf8_lossy(&made.stderr)
     );
+    root.join(name)
+}
+
+#[test]
+fn a_copy_of_a_deployment_with_a_certificate_names_none_and_serves_its_viewer() {
+    let scratch = suzatary_testkit::scratch("fixture-live");
+    let root = scratch.path();
+    std::fs::create_dir_all(root.join("state")).expect("a directory");
+    let instance = built(root, &[]);
+    // The deployment's certificate, in its data tree, where `serve` finds one.
+    std::fs::create_dir_all(root.join("box/tls")).expect("a directory");
+    for pem in ["cert.pem", "key.pem"] {
+        std::fs::write(root.join("box/tls").join(pem), "a pem\n").expect("writes");
+    }
+    copied(root, &instance, "copy");
     assert!(
         !root.join("copy/tls").exists(),
         "the certificate is not copied"
@@ -100,43 +113,11 @@ fn a_copy_of_a_deployment_with_a_certificate_names_none_and_serves_its_viewer() 
 /// root as a deployment's instance file names them (`fixture-chain` writes absolute paths), so a
 /// copy holds them.
 fn owing_deployment(root: &Path) -> std::path::PathBuf {
-    let built = fixture(root)
-        .args(["fixture-chain", "--root"])
-        .arg(root.join("box"))
-        .args(["--port", "0", "--repo"])
-        .arg(root)
-        .args(["--settings", "--connected", "calendar"])
-        .output()
-        .expect("the fixture runs");
-    assert!(
-        built.status.success(),
-        "fixture-chain: {}",
-        String::from_utf8_lossy(&built.stderr)
-    );
-    let instance = root.join("box/instance.toml");
+    let instance = built(root, &["--settings", "--connected", "calendar"]);
     let text = std::fs::read_to_string(&instance).expect("the instance");
     let held = format!("\"{}/", root.join("box").display());
     std::fs::write(&instance, text.replace(&held, "\"")).expect("the instance is written");
     instance
-}
-
-/// A copy of `instance`'s data tree, named `name`.
-fn copied(root: &Path, instance: &Path, name: &str) -> std::path::PathBuf {
-    let made = fixture(root)
-        .args(["fixture-live", "--from"])
-        .arg(instance)
-        .arg("--root")
-        .arg(root.join(name))
-        .args(["--port", "0", "--repo"])
-        .arg(root)
-        .output()
-        .expect("fixture-live runs");
-    assert!(
-        made.status.success(),
-        "fixture-live: {}",
-        String::from_utf8_lossy(&made.stderr)
-    );
-    root.join(name)
 }
 
 /// A server over `copy` as the live smoke runs one: no key resolves, and every secret is missing.
