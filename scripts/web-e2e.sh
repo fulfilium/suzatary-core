@@ -551,7 +551,9 @@ names_given=("$@")
 
 # THE LIVE SMOKE: one server over a COPY of the deployment's data tree (`fixture-live`), as a viewer
 # that acts as nobody, with its own state, home and an empty secrets store, so nothing a scene does
-# reaches the data tree.
+# reaches the data tree. Its server files no card (`--no-noticing`): the copy lacks the secrets the
+# deployment holds, so the cards it owes are the copy's, and one filed while a page draws moves the
+# inbox under the check.
 if [[ -n "${SUZATARY_E2E_LIVE:-}" ]]; then
   [[ -f "$SUZATARY_E2E_LIVE" ]] || { echo "web-e2e.sh: SUZATARY_E2E_LIVE names no instance file: $SUZATARY_E2E_LIVE" >&2; exit 64; }
   echo "==> a copy of the data tree of $SUZATARY_E2E_LIVE"
@@ -565,6 +567,7 @@ if [[ -n "${SUZATARY_E2E_LIVE:-}" ]]; then
     "XDG_CONFIG_HOME=$live_home/.config" "SECRETSPEC_PROVIDER=dotenv://$work/live-secrets.env" \
     "$fixture_bin" serve --instance "$work/live/instance.toml" --dist "$(pwd)/web/dist" \
     --whois-fixture "$(node -p "require('$work/live.json').login")" \
+    --no-noticing \
     --model-fixture "$script" --smtp-fixture "$sent" >"$work/live.argv"
   launch live
   # shellcheck disable=SC2329

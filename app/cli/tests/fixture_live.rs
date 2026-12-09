@@ -1,6 +1,7 @@
 //! `suzatary-dev fixture-live` over a deployment that names a certificate: the copy names none
 //! and holds none, so the browser suite's server serves it as a loopback viewer, which `serve`
-//! refuses to do beside a certificate.
+//! refuses to do beside a certificate. And the copy is read as it was copied: a server over it
+//! with `--no-noticing` files none of the cards its missing secrets owe.
 
 use std::io::BufRead as _;
 use std::path::Path;
@@ -93,4 +94,111 @@ fn a_copy_of_a_deployment_with_a_certificate_names_none_and_serves_its_viewer() 
         "the copy's server listened as a loopback viewer: {}",
         String::from_utf8_lossy(&ended.stderr)
     );
+}
+
+/// A fixture deployment that owes setup cards, its stores named by their place under the data
+/// root as a deployment's instance file names them (`fixture-chain` writes absolute paths), so a
+/// copy holds them.
+fn owing_deployment(root: &Path) -> std::path::PathBuf {
+    let built = fixture(root)
+        .args(["fixture-chain", "--root"])
+        .arg(root.join("box"))
+        .args(["--port", "0", "--repo"])
+        .arg(root)
+        .args(["--settings", "--connected", "calendar"])
+        .output()
+        .expect("the fixture runs");
+    assert!(
+        built.status.success(),
+        "fixture-chain: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+    let instance = root.join("box/instance.toml");
+    let text = std::fs::read_to_string(&instance).expect("the instance");
+    let held = format!("\"{}/", root.join("box").display());
+    std::fs::write(&instance, text.replace(&held, "\"")).expect("the instance is written");
+    instance
+}
+
+/// A copy of `instance`'s data tree, named `name`.
+fn copied(root: &Path, instance: &Path, name: &str) -> std::path::PathBuf {
+    let made = fixture(root)
+        .args(["fixture-live", "--from"])
+        .arg(instance)
+        .arg("--root")
+        .arg(root.join(name))
+        .args(["--port", "0", "--repo"])
+        .arg(root)
+        .output()
+        .expect("fixture-live runs");
+    assert!(
+        made.status.success(),
+        "fixture-live: {}",
+        String::from_utf8_lossy(&made.stderr)
+    );
+    root.join(name)
+}
+
+/// A server over `copy` as the live smoke runs one: no key resolves, and every secret is missing.
+fn serving(root: &Path, copy: &Path, extra: &[&str]) -> std::process::Child {
+    let secrets = root.join("no-secrets.env");
+    std::fs::write(&secrets, "").expect("an empty store");
+    let mut command = fixture(root);
+    command
+        .env_remove(suzatary_signatures::signatures::BOX_KEY)
+        .env_remove(suzatary_signatures::signatures::AGENT_KEY)
+        .env("XDG_STATE_HOME", copy.join("state"))
+        .env(
+            "SECRETSPEC_PROVIDER",
+            format!("dotenv://{}", secrets.display()),
+        )
+        .arg("serve")
+        .arg("--instance")
+        .arg(copy.join("instance.toml"))
+        .args([
+            "--whois-fixture",
+            suzatary_cli::commands::fixture_live::LIVE_LOGIN,
+        ])
+        .args(extra)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("the server starts")
+}
+
+/// How many objects the copy's inbox holds: one for each card and each answer to one.
+fn held(copy: &Path) -> usize {
+    std::fs::read_dir(copy.join("inbox/objects")).map_or(0, std::iter::Iterator::count)
+}
+
+/// The page check over a copy that owes setup cards read a card its own server filed while the
+/// page drew (`web/e2e/pages.test.ts`, over `SUZATARY_E2E_LIVE`): a copy has no secret the
+/// deployment has, so its server owes cards the deployment does not.
+#[test]
+fn a_silent_server_over_a_copy_that_owes_setup_cards_files_none() {
+    let scratch = suzatary_testkit::scratch("fixture-live-silent");
+    let root = scratch.path();
+    std::fs::create_dir_all(root.join("state")).expect("a directory");
+    let instance = owing_deployment(root);
+    let (filing, silent) = (
+        copied(root, &instance, "filing"),
+        copied(root, &instance, "silent"),
+    );
+    let before = held(&filing);
+    assert_eq!(before, held(&silent), "the copies start alike");
+    let mut servers = [
+        serving(root, &filing, &[]),
+        serving(root, &silent, &["--no-noticing"]),
+    ];
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    while held(&filing) == before && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+    }
+    let (filed, kept) = (held(&filing), held(&silent));
+    servers.iter_mut().for_each(|server| {
+        let _ = server.kill();
+        let _ = server.wait();
+    });
+    assert!(filed > before, "the control copy's server filed no card");
+    assert_eq!(kept, before, "the silent copy's server filed a card");
 }
