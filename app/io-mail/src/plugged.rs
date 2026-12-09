@@ -90,7 +90,7 @@ pub fn ask(
     let servers = Servers {
         user: account.email.to_string(),
     };
-    let fence = Fence::of(ask, account.declared_folders());
+    let fence = Fence::of(ask, account);
     let run = source.pull(&effects, Arc::new(Fenced::new(servers, fence)), ask, cursor);
     for said in &run.said {
         eprintln!("plugin {} said: {said}", plugged.plugin);

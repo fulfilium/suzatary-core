@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::mail::account_email::AccountEmail;
 use crate::mail::folders::Folders;
+use crate::mail::kept::Kept;
 
 /// The MSAL tenant a Microsoft account authenticates against: a closed set because the login URL
 /// is built from it, and a third spelling would be a 400 from Microsoft the hour a token expired.
@@ -94,7 +95,7 @@ pub struct ByPlugin {
     pub inbox_folders: Folders,
     /// Searchable and never queued, such as the sent mail.
     #[serde(default)]
-    pub kept_folders: Vec<String>,
+    pub kept_folders: Vec<Kept>,
 }
 
 /// Tagged on `sync`, so one strategy's fields are refused under another.
@@ -143,8 +144,11 @@ impl MailAccount {
 
     /// The leaves the syncer lands mail in and never tags `+inbox`, empty for a strategy that
     /// writes its own files.
-    #[must_use]
-    pub fn kept_folders(&self) -> &[String] {
+    pub fn kept_folders(&self) -> impl Iterator<Item = &String> {
+        self.kept().iter().map(Kept::leaf)
+    }
+
+    fn kept(&self) -> &[Kept] {
         match &self.sync {
             Sync::Gmail | Sync::Google | Sync::MsImap(_) | Sync::Proton(_) => &[],
             Sync::Plugin(plugged) => &plugged.kept_folders,
@@ -154,6 +158,13 @@ impl MailAccount {
     /// Every leaf the syncer lands mail in: the inbox leaves, then the kept ones.
     pub fn declared_folders(&self) -> impl Iterator<Item = &String> {
         self.inbox_folders().iter().chain(self.kept_folders())
+    }
+
+    /// Each declared leaf with the server folder it is read from.
+    pub fn served_folders(&self) -> impl Iterator<Item = (&String, &String)> {
+        (self.inbox_folders().iter())
+            .map(|leaf| (leaf, leaf))
+            .chain(self.kept().iter().map(|kept| (kept.leaf(), kept.folder())))
     }
 
     /// Narrower than [`MailAccount::query`], which would put years of sent mail in the queue.
@@ -386,14 +397,16 @@ impl Roster {
                 }
                 Sync::Plugin(plugged)
                     if plugged.kept_folders.iter().any(|kept| {
-                        kept.trim().is_empty() || plugged.inbox_folders.as_slice().contains(kept)
+                        kept.folder().trim().is_empty()
+                            || kept.leaf().trim().is_empty()
+                            || plugged.inbox_folders.as_slice().contains(kept.leaf())
                     }) =>
                 {
                     return Err(RosterError::KeptFolder(account.email.to_string()));
                 }
                 Sync::Plugin(plugged)
                     if (plugged.inbox_folders.as_slice().iter())
-                        .chain(&plugged.kept_folders)
+                        .chain(plugged.kept_folders.iter().map(Kept::leaf))
                         .any(|folder| folder.starts_with(OLDER)) =>
                 {
                     return Err(RosterError::OlderFolder(account.email.to_string()));
