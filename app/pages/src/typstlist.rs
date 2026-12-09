@@ -11,7 +11,7 @@ use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width};
 use crate::held::Folded;
-use crate::needs::{Needs, Raise};
+use crate::needs::{Needs, Shifted};
 use crate::needsyou::{Named, Route};
 use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local, Opens};
@@ -143,7 +143,7 @@ fn row(chain: &str, writes: bool, needs: &Needs, e: &Entry) -> Row {
             text(body, a.and_then(|a| a.rich.body.as_ref()))
         },
         category: a.map(|a| a.category.clone()).unwrap_or_default(),
-        value: needs.raise(&e.todo).map(|r| r.value).or(match e.value {
+        value: needs.shifted(&e.todo).map(|r| r.value).or(match e.value {
             Some(Fulfillment::Number(v)) => Some(v),
             Some(Fulfillment::Absent(_)) | None => None,
         }),
@@ -159,8 +159,8 @@ pub(crate) fn shown<'a>(f: &'a Folded, chain: &str) -> Vec<&'a Entry> {
     let needs = f.needs(chain);
     let worth = |e: &Entry| {
         needs
-            .raise(&e.todo)
-            .map_or_else(|| Worth::of(e), Raise::worth)
+            .shifted(&e.todo)
+            .map_or_else(|| Worth::of(e), Shifted::worth)
     };
     let filter = Filter::default();
     let now = ms(&f.at).unwrap_or_default();
@@ -344,8 +344,10 @@ impl Program for Typst {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::needs::Why;
     use proptest::prelude::*;
     use serde_json::{Value, json};
+    use suzatary_api::wire::Priced;
 
     fn entry() -> impl Strategy<Value = Value> {
         (
@@ -396,6 +398,18 @@ mod tests {
                         "rationale": [], "spec": null, "actor": "ada", "at": "", "source": null, "subtodos": []},
                     "candidates": [], "stream": []})
             })
+    }
+
+    /// An open todo `id` at fulfillment `value`, waiting on `waiting_on`.
+    fn open_entry(id: &str, value: f64, waiting_on: &str) -> Value {
+        json!({"todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "",
+            "value": value, "unlinked": "", "recurring": false, "unconfirmed": false, "conflicts": {},
+            "authored": {"rich": {"body": null, "detail": null, "rationale": null, "waiting_on": null,
+                    "keys": {"body": null, "detail": null, "rationale": null, "waiting_on": null}},
+                "block": {"kind": "todo", "name": "todo"}, "created": "2026-10-01", "body": id, "text": id,
+                "detail": "", "category": "home", "waiting_on": waiting_on, "rationale": [],
+                "spec": null, "actor": "ada", "at": "", "source": null, "subtodos": []},
+            "candidates": [], "stream": []})
     }
 
     fn fold(entries: &[Value]) -> Folded {
@@ -497,16 +511,7 @@ mod tests {
     /// reference, as `todos open` orders it; a wait into another chain moves nothing.
     #[test]
     fn a_todo_is_listed_at_the_price_of_the_todo_that_waits_on_it() {
-        let todo = |id: &str, value: f64, waiting_on: &str| {
-            json!({"todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "",
-                "value": value, "unlinked": "", "recurring": false, "unconfirmed": false, "conflicts": {},
-                "authored": {"rich": {"body": null, "detail": null, "rationale": null, "waiting_on": null,
-                        "keys": {"body": null, "detail": null, "rationale": null, "waiting_on": null}},
-                    "block": {"kind": "todo", "name": "todo"}, "created": "2026-10-01", "body": id, "text": id,
-                    "detail": "", "category": "home", "waiting_on": waiting_on, "rationale": [],
-                    "spec": null, "actor": "ada", "at": "", "source": null, "subtodos": []},
-                "candidates": [], "stream": []})
-        };
+        let todo = open_entry;
         let f = fold(&[
             todo("mid", 0.5, ""),
             todo("need", 0.9, ""),
@@ -519,9 +524,44 @@ mod tests {
             ["other", "need", "urgent", "mid", "elsewhere"]
         );
         assert_eq!(
-            f.needs("life").raise("need").map(|r| r.by.as_str()),
-            Some("urgent")
+            f.needs("life").shifted("need").map(|r| &r.why),
+            Some(&Why::Raised {
+                by: "urgent".to_owned()
+            })
         );
+    }
+
+    /// The table of `a_store_with_objectives_lists_its_todos_by_price` (`app/plan/tests/objectives.rs`):
+    /// the list is ordered by the price, which puts `s1` before `e1`, and not by the own
+    /// fulfillment, which puts `e1` first. The page orders by the whole percent a row shows, so
+    /// `s2` and `e3`, at 98.01% and 98.20%, tie and go by reference, where `todos open` puts `s2`
+    /// first.
+    #[test]
+    fn a_store_with_objectives_is_listed_by_price_and_not_by_its_own_fulfillment() {
+        let table = [
+            ("s1", 0.4, 0.7210, "safety"),
+            ("e1", 0.3, 0.7500, "ease"),
+            ("e2", 0.6, 0.9045, "ease"),
+            ("s2", 0.9, 0.9801, "safety"),
+            ("e3", 0.9, 0.9820, "ease"),
+            ("s3", 0.95, 0.9909, "safety"),
+        ];
+        let entries: Vec<Value> = table
+            .iter()
+            .map(|(id, own, ..)| open_entry(id, *own, ""))
+            .collect();
+        let prices: Vec<Priced> = table
+            .iter()
+            .map(|(todo, _, price, objective)| Priced {
+                todo: (*todo).to_owned(),
+                price: *price,
+                objective: (*objective).to_owned(),
+            })
+            .collect();
+        let own = fold(&entries);
+        assert_eq!(shown_ids(&own), ["e1", "s1", "e2", "e3", "s2", "s3"]);
+        let priced = own.priced(prices);
+        assert_eq!(shown_ids(&priced), ["s1", "e1", "e2", "e3", "s2", "s3"]);
     }
 
     fn shown_ids(f: &Folded) -> Vec<&str> {

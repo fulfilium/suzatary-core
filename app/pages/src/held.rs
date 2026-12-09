@@ -5,6 +5,7 @@ use std::cell::OnceCell;
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use suzatary_api::wire::Priced;
 use suzatary_todo::wire::todo::Entry;
 use ts_rs::TS;
 
@@ -16,17 +17,33 @@ use crate::zone::Instant;
 pub(crate) struct Folded {
     pub(crate) entries: Vec<Entry>,
     pub(crate) at: String,
-    /// Read from `entries` on first use, so once for each fold the tab reads.
+    /// What the box last priced the open todos at under the chain's objectives; none for a chain
+    /// that declares none.
+    #[serde(skip)]
+    #[ts(skip)]
+    prices: Vec<Priced>,
+    /// Read from `entries` and `prices` on first use, so once for each fold the tab reads.
     #[serde(skip)]
     #[ts(skip)]
     needs: OnceCell<Needs>,
 }
 
 impl Folded {
+    /// This fold with the todos priced at `prices`.
+    #[must_use]
+    pub(crate) fn priced(self, prices: Vec<Priced>) -> Folded {
+        Folded {
+            prices,
+            needs: OnceCell::new(),
+            ..self
+        }
+    }
+
     /// What the open todos of `chain` wait on, read from this fold once. A fold is of one chain.
     #[must_use]
     pub(crate) fn needs(&self, chain: &str) -> &Needs {
-        self.needs.get_or_init(|| Needs::of(chain, &self.entries))
+        self.needs
+            .get_or_init(|| Needs::of(chain, &self.entries, &self.prices))
     }
 
     /// The row of `todo`.

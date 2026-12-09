@@ -1,9 +1,11 @@
-//! What a chain's open todos wait on, read once from a fold: the todos whose shown price a
-//! waiter raises, and the todos that wait. The price itself is `suzatary_plan::waits::readings`,
-//! the one owner the box's list also uses.
+//! What a chain's open todos wait on, read once from a fold: the todos shown at a price other
+//! than their own fulfillment, and the todos that wait. A todo of a store that declares
+//! objectives has the price the box read it at under them. The waits are
+//! `suzatary_plan::waits::readings`, the one owner the box's list also uses.
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use suzatary_api::wire::Priced;
 use suzatary_base::escape::string_text;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_plan::waits::{Reading, readings};
@@ -12,15 +14,25 @@ use suzatary_todo::wire::todo::Entry;
 use crate::todoparts::{Standing, is_open, kind};
 use crate::todos::{Worth, whole};
 
-/// A todo shown at the price of an open todo upstream of it by waits.
+/// A todo shown at a price other than its own fulfillment.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Raise {
+pub(crate) struct Shifted {
     pub(crate) value: f64,
-    /// The todo whose own price it takes.
-    pub(crate) by: String,
+    pub(crate) why: Why,
 }
 
-impl Raise {
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Why {
+    /// The price of an open todo upstream of it by waits.
+    Raised {
+        /// The todo whose own price it takes.
+        by: String,
+    },
+    /// Its price under its store's objectives.
+    Priced { objective: String },
+}
+
+impl Shifted {
     /// The worth the list shows and orders by.
     pub(crate) fn worth(&self) -> Worth {
         Worth::Value(whole(self.value))
@@ -30,15 +42,16 @@ impl Raise {
 /// The waits among a chain's open todos, as the shown price reads them.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Needs {
-    raised: BTreeMap<String, Raise>,
+    shifted: BTreeMap<String, Shifted>,
     waiting: BTreeSet<String>,
 }
 
 impl Needs {
-    /// The needs of `entries`, the todos of the chain `chain`. A need is a `todo:` reference to an
+    /// The needs of `entries`, the todos of the chain `chain`, each open todo in `prices` taken at
+    /// its price. A need is a `todo:` reference to an
     /// open todo of that chain in the words a trusted record of the waiter holds: a todo named by
     /// its genesis is not read, since the tab holds no store's genesis.
-    pub(crate) fn of(chain: &str, entries: &[Entry]) -> Needs {
+    pub(crate) fn of(chain: &str, entries: &[Entry], prices: &[Priced]) -> Needs {
         let open: Vec<&Entry> = entries
             .iter()
             .filter(|e| is_open(e) && e.authored.as_ref().is_some_and(|a| kind(a) != "decision"))
@@ -48,12 +61,16 @@ impl Needs {
             .enumerate()
             .map(|(at, e)| (e.todo.as_str(), at))
             .collect();
+        let priced: BTreeMap<&str, &Priced> = prices.iter().map(|p| (p.todo.as_str(), p)).collect();
         let own: Vec<Option<f64>> = open
             .iter()
-            .map(|e| match Standing::of_entry(e) {
-                Standing::Value(v) => Some(v),
-                Standing::Absent | Standing::OnLoop(_) | Standing::Unlinked(_) => None,
-            })
+            .map(
+                |e| match (priced.get(e.todo.as_str()), Standing::of_entry(e)) {
+                    (Some(p), _) => Some(p.price),
+                    (None, Standing::Value(v)) => Some(v),
+                    (None, Standing::Absent | Standing::OnLoop(_) | Standing::Unlinked(_)) => None,
+                },
+            )
             .collect();
         let waits: Vec<(usize, usize)> = open
             .iter()
@@ -77,30 +94,38 @@ impl Needs {
                     .collect::<Vec<_>>()
             })
             .collect();
-        let raised = readings(&own, &waits)
+        let shifted = readings(&own, &waits)
             .into_iter()
             .zip(&open)
-            .filter_map(|(reading, e)| match reading {
-                Reading::Own => None,
-                Reading::Raised { value, by } => Some((
-                    e.todo.clone(),
-                    Raise {
+            .filter_map(|(reading, e)| {
+                let shift = match (reading, priced.get(e.todo.as_str())) {
+                    (Reading::Raised { value, by }, _) => Shifted {
                         value,
-                        by: open[by].todo.clone(),
+                        why: Why::Raised {
+                            by: open[by].todo.clone(),
+                        },
                     },
-                )),
+                    (Reading::Own, Some(p)) => Shifted {
+                        value: p.price,
+                        why: Why::Priced {
+                            objective: p.objective.clone(),
+                        },
+                    },
+                    (Reading::Own, None) => return None,
+                };
+                Some((e.todo.clone(), shift))
             })
             .collect();
         let waiting = waits
             .iter()
             .map(|(waiter, _)| open[*waiter].todo.clone())
             .collect();
-        Needs { raised, waiting }
+        Needs { shifted, waiting }
     }
 
-    /// The price that raises `todo`, where one does.
-    pub(crate) fn raise(&self, todo: &str) -> Option<&Raise> {
-        self.raised.get(todo)
+    /// The price `todo` is shown at where it is not its own fulfillment.
+    pub(crate) fn shifted(&self, todo: &str) -> Option<&Shifted> {
+        self.shifted.get(todo)
     }
 
     /// Whether `todo` has a need that is open.

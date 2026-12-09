@@ -1,5 +1,6 @@
 //! One todo as a page: a tile beside the list it is opened from, or over it on a phone.
 
+use crate::needs::{Shifted, Why};
 use crate::part::Mark;
 use std::collections::BTreeSet;
 
@@ -834,11 +835,22 @@ impl Model {
         let waiting = needs
             .is_some_and(|n| n.waits(&e.todo))
             .then(|| chip("waiting", ""));
-        match needs.and_then(|n| n.raise(&e.todo)) {
+        match needs.and_then(|n| n.shifted(&e.todo)) {
             None => view! { Div "todofulfil" [view! { Span "todopct" [own] }, waiting] },
-            Some(raise) => view! { Div "todofulfil" [
-                view! { Span "todopct" [worded(Standing::Value(raise.value))] },
-                view! { Span "todoraised" ["raised by ", view! { A {Href => Place::Todo(&raise.by).href()} [raise.by.as_str()] }, format!(" · own price {own}")] },
+            Some(Shifted {
+                value,
+                why: Why::Raised { by },
+            }) => view! { Div "todofulfil" [
+                view! { Span "todopct" [worded(Standing::Value(*value))] },
+                view! { Span "todoraised" ["raised by ", view! { A {Href => Place::Todo(by).href()} [by.as_str()] }, format!(" · own price {own}")] },
+                waiting,
+            ] },
+            Some(Shifted {
+                value,
+                why: Why::Priced { objective },
+            }) => view! { Div "todofulfil" [
+                view! { Span "todopct" [worded(Standing::Value(*value))] },
+                view! { Span "todoraised" [format!("objective {objective} · own {own}")] },
                 waiting,
             ] },
         }

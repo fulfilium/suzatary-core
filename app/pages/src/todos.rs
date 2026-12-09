@@ -8,7 +8,7 @@ use suzatary_todo::wire::todo::EntryState;
 
 use serde::Serialize;
 use serde_json::{Value, json};
-use suzatary_api::wire::{BriefingsPayload, NewTodo};
+use suzatary_api::wire::{BriefingsPayload, NewTodo, PricesPayload};
 use suzatary_base::opaque::{self, Opaque};
 use suzatary_base::tree::Tree;
 use suzatary_cards::wire::cards::Overview;
@@ -25,7 +25,7 @@ use viewtree::{Node, Program, view};
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, pie};
 use crate::form::{self, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Own, Unsent, Unsents};
-use crate::needs::{Needs, Raise};
+use crate::needs::{Needs, Shifted, Why};
 use crate::needsyou::Route;
 use crate::places::{Place as To, Question};
 use crate::runtime::{
@@ -64,9 +64,11 @@ pub enum Hold {
     Briefings,
     /// What is connected, for whether setup is finished.
     Overview,
+    /// What the box prices the open todos at under the chain's objectives.
+    Prices,
 }
 
-viewtree::kinded!(Hold: Fold, Unsent, Waiting, Route, Kept, Briefings, Overview);
+viewtree::kinded!(Hold: Fold, Unsent, Waiting, Route, Kept, Briefings, Overview, Prices);
 
 /// A register the list keeps of its own: on this device across loads, or in this tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -386,8 +388,8 @@ pub(crate) fn whole(v: f64) -> f64 {
 struct Line {
     place: Place,
     worth: Worth,
-    /// Set where a todo is shown at the price of a todo that waits on it: `worth` is that price.
-    raise: Option<Raise>,
+    /// Set where a todo is shown at a price that is not its own fulfillment: `worth` is that price.
+    shifted: Option<Shifted>,
 }
 
 /// Where a node stands, as the core's tree names it: the root, a group or a todo.
@@ -655,6 +657,8 @@ pub struct Model {
     title: String,
     now: i64,
     fold: Option<Folded>,
+    /// The box's last prices, kept for each fold that arrives after them.
+    prices: Vec<suzatary_api::wire::Priced>,
     unsent: Unsents,
     /// This tab's acts that left `unsent` and that no reading drawn since holds: each keeps its
     /// todo's line on the list until a reading drawn holds it, or no longer names it.
@@ -759,6 +763,7 @@ impl Model {
             title: f.title,
             now: f.now,
             fold: None,
+            prices: Vec::new(),
             unsent: Unsents::default(),
             owed: Vec::new(),
             waiting: 0,
@@ -795,6 +800,7 @@ impl Model {
             watch(Hold::Route, Local::Route),
             hold(Hold::Briefings, Question::Briefings.path()),
             hold(Hold::Overview, Question::Overview.path()),
+            hold(Hold::Prices, self.prices_path()),
             keys(Listen::Keys, self.wanted_keys()),
         ]
         .into_iter()
@@ -935,11 +941,11 @@ impl Model {
         let on_loop = todo_of(&g.place)
             .and_then(|todo| self.entry(todo))
             .and_then(|e| e.on_loop.as_ref());
-        let raise = todo_of(&g.place)
-            .and_then(|todo| needs.raise(todo))
+        let shifted = todo_of(&g.place)
+            .and_then(|todo| needs.shifted(todo))
             .cloned();
-        let worth = match (&raise, on_loop) {
-            (Some(raise), _) => raise.worth(),
+        let worth = match (&shifted, on_loop) {
+            (Some(shifted), _) => shifted.worth(),
             (None, Some(on_loop)) => Worth::OnLoop(on_loop.text.clone()),
             (None, None) => self.worth(g.priced, &g.term),
         };
@@ -953,7 +959,7 @@ impl Model {
             node: Line {
                 place: g.place,
                 worth,
-                raise,
+                shifted,
             },
             children,
         }
@@ -1328,6 +1334,10 @@ impl Model {
         }
     }
 
+    fn prices_path(&self) -> String {
+        Question::Prices { chain: &self.chain }.path()
+    }
+
     fn held(&mut self, ask: Hold, reading: Reading<Answer>) -> Vec<Fx> {
         let value = |r: Reading<Answer>| match read::<Opaque>(r) {
             Reading::Val { v } => Some(v.0),
@@ -1339,7 +1349,7 @@ impl Model {
                     Reading::Val { v } => {
                         let moved = self.fold.as_ref().map(|f| f.at.clone())
                             != v.as_ref().map(|f| f.at.clone());
-                        self.fold = v;
+                        self.fold = v.map(|fold| fold.priced(self.prices.clone()));
                         self.problem = None;
                         // An act stays owed while the reading drawn names it and does not yet hold it; a
                         // fold that unloads names nothing.
@@ -1397,6 +1407,16 @@ impl Model {
                 };
                 Vec::new()
             }
+            Hold::Prices => {
+                if let Reading::Val { v } = read::<PricesPayload>(reading) {
+                    self.prices = v.prices;
+                    self.fold = self
+                        .fold
+                        .take()
+                        .map(|fold| fold.priced(self.prices.clone()));
+                }
+                Vec::new()
+            }
             Hold::Overview => {
                 if let Reading::Val { v } = read::<Overview>(reading) {
                     let lines: Vec<_> = v.groups.iter().flat_map(|g| &g.lines).collect();
@@ -1415,6 +1435,8 @@ impl Model {
         }
     }
 
+    /// The reading asked again of the fold that moved; so are the prices, once the box has sent
+    /// any, since a todo's price moves with the fold.
     fn reread(&self) -> Vec<Fx> {
         self.fold
             .as_ref()
@@ -1428,6 +1450,9 @@ impl Model {
                 })
             })
             .into_iter()
+            .chain((!self.prices.is_empty()).then(|| Effect::Again {
+                path: self.prices_path(),
+            }))
             .collect()
     }
 
@@ -1703,7 +1728,7 @@ struct Card<'a> {
 struct Shown {
     place: Place,
     worth: Worth,
-    raise: Option<Raise>,
+    shifted: Option<Shifted>,
     depth: usize,
     key: String,
     parent: String,
@@ -1788,7 +1813,7 @@ fn visible(
         out.push(Shown {
             place: k.node.place.clone(),
             worth: k.node.worth.clone(),
-            raise: k.node.raise.clone(),
+            shifted: k.node.shifted.clone(),
             depth,
             key: at.clone(),
             parent: parent.to_owned(),
@@ -1812,10 +1837,19 @@ fn peek(t: &Tree<Line>) -> Option<&Line> {
         })
 }
 
-/// The note on a line shown at a price it does not own: the todo that waits on it, and its own price.
-fn raised_chip(raise: &Raise, e: &Entry, id: &str) -> Node<Msg> {
+/// The note on a line shown at a price it does not own: the todo that waits on it, or the
+/// objective it is priced under, and its own fulfillment.
+fn shifted_chip(shifted: &Shifted, e: &Entry, id: &str) -> Node<Msg> {
     let own = worded(Standing::of_entry(e));
-    view! { Span "chip raised" {Title => format!("{id} is shown at {}. Its own price is {own}.", percent(whole(raise.value)))} [format!("raised by {}", raise.by)] }
+    let at = percent(whole(shifted.value));
+    match &shifted.why {
+        Why::Raised { by } => {
+            view! { Span "chip raised" {Title => format!("{id} is shown at {at}. Its own price is {own}.")} [format!("raised by {by}")] }
+        }
+        Why::Priced { objective } => {
+            view! { Span "chip raised" {Title => format!("{id} is shown at {at}. Its own fulfillment is {own}.")} [format!("objective {objective}")] }
+        }
+    }
 }
 
 /// A node's mark: its pie with its number on hover, or the words for one with no number.
@@ -1877,7 +1911,7 @@ impl Model {
         let main = view! { Button "rowmain" {Type => "button", Data("key") => l.key.clone(), Data("field") => l.key.clone(), AriaExpanded => if opened { "true" } else { "false" }} @click(Msg::Tap(id.to_owned(), l.key.clone())) [
             worth_mark(&l.worth),
             title(e, id),
-            l.raise.as_ref().zip(e).map(|(r, e)| raised_chip(r, e, id)),
+            l.shifted.as_ref().zip(e).map(|(r, e)| shifted_chip(r, e, id)),
             self.waits(id).then(|| chip("waiting", "")),
             e.filter(|e| e.unconfirmed).map(|_| view! { Span "chip prov" {Title => "Not confirmed yet. The list shows its words; open it to read what was written and confirm it."} ["unconfirmed"] }),
             e.filter(|e| !conflicts(e).is_empty()).map(|_| chip("conflict", "prov")),
