@@ -804,9 +804,19 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   asks for the client again; sharing one client across a bundle's tables needs the setup to
   spell the client's names outside the table's rename, which is a question for piece f. Then the
   deletions the list below names.
+- Done (move-grants): `suzatary mail move-grants` moves a Google account the way it moves a
+  Microsoft one. A move is a stored value (`Was::Slot` of the token file, or `Was::Name` of the
+  secret store) and the table grant that takes it. For a plugin account whose table declares an
+  authorization-code grant, `GOOGLE_GRANT_<ACCOUNT>` moves to that grant's name, and
+  `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` move to the client names the grant declares. The
+  rules are those of stage 5: a set name is never overwritten, the report holds names and counts,
+  and the old values stay until the deletions. The stored grant keeps its printed form, which the
+  host reads as it read the old one. `Provider::bundles` names the directories `googlecalendar`
+  and `graphcalendar`. The Settings setup of a new Google plugin account and the deletions below
+  stay.
 - The `google` bundle holds:
   - a `gmail` mailbox over `fetch` (history, `format=raw`, search);
-  - a `google-calendar` source;
+  - a `googlecalendar` source;
   - one grant from an authorization code with PKCE, with its client by grant name;
   - the submission `raw-post` to `messages.send`.
 - **lieer is retired.** A `Sync::Gmail` account moves by signing in with Google once, which is
