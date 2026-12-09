@@ -212,6 +212,7 @@ if [ "$1" = build ]; then
     suzatary) out="${2%#*}-bin" ;;
     suzatary-web) out="${2%#*}-dist" ;;
     suzatary-plugins) out="${2%#*}-plugins" ;;
+    ics) out="$s/store/plugins-repo-ics" ;;
     *) exit 64 ;;
   esac
   if [ "$3" = --dry-run ]; then
@@ -304,7 +305,8 @@ const UNCOMMITTED: &str = "the lock holds a state no commit holds";
 
 /// The new app's binary: `instance get web.app_url` answers the file's; `migrate-ignores --check`
 /// fails while `unmigrated` is present, and `prodrome record` while `record-fails` is; `plugin
-/// fetches` names no bundle, and `plugin admit` refuses one while `plugin-refused` is; and
+/// fetches` names the plugins repository's `ics` bundle while `plugin-fetched` is, else none, and
+/// `plugin admit` refuses one while `plugin-refused` is; and
 /// `--instance <file> verify` reads the instance as the real one does; every verb refuses, in its
 /// own words, an instance naming a plugin world this host is past; with
 /// `term-at-verify`, it sends the deploy TERM while the carried copy stands beside the live
@@ -333,6 +335,7 @@ if [ "$1 $3 $4" = "--instance prodrome record" ]; then
   exit 0
 fi
 if [ "$1 $3 $4" = "--instance plugin fetches" ]; then
+  [ ! -f "$DEPLOY_STATE/plugin-fetched" ] || echo "plugin-ics plugins:0123456789ab#ics"
   exit 0
 fi
 if [ "$1 $3 $4" = "--instance plugin admit" ]; then
@@ -2215,4 +2218,22 @@ fn real_git() -> PathBuf {
 /// The subject of the last commit of the repository at `dir`.
 fn subject(dir: &Path) -> String {
     run_git(dir, &["log", "-1", "--format=%s"])
+}
+
+/// A bundle of the plugins repository is rooted for its admission apart from the builds the roots
+/// run also makes, so the deploy reaches "is live" and leaves no admission link behind.
+#[test]
+fn deploy_with_a_fetched_plugin_bundle_is_live() {
+    let deployed = Box_::new("plugin-fetched");
+    deployed.set("next-result", "success");
+    deployed.set("plugin-fetched", "");
+    let out = deployed.deploy(&[&deployed.new], &[]);
+    let stderr = text(&out.stderr);
+    assert!(out.status.success(), "{stderr}");
+    assert!(stderr.contains("is live"), "{stderr}");
+    let log = deployed.log();
+    assert!(log.contains("/roots/admit-plugin-ics"), "{log}");
+    assert!(!log.contains("/roots/deploy-plugin-"), "{log}");
+    let roots = deployed.scratch.join("roots");
+    assert!(!roots.join("admit-plugin-ics").exists());
 }
