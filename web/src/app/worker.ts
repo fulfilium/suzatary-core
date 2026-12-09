@@ -69,7 +69,6 @@ export namespace worker {
 
   // How long a page has to say which build it runs before the sweep keeps every cache.
   const ANSWER_MS = 3000
-  // How long an old worker is left alone before it asks the new one to take over.
   const IDLE_MS = 200
 
   export const run = (self: Scope, id: string, chunks: readonly string[], named: shell.Content, rules: shell.Rules): void => {
