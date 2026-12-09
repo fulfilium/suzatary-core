@@ -1745,6 +1745,15 @@ fn held_todos(
     ))
 }
 
+/// `GET …/prices` of a chain that declares no objectives: no prices, read at `set`'s instant.
+#[must_use]
+pub fn no_prices(set: &ChainSet<'_>) -> wire::PricesPayload {
+    wire::PricesPayload {
+        at: fpl::iso(set.instant()),
+        prices: Vec::new(),
+    }
+}
+
 /// `GET …/prices`: each open todo of `name` priced under `objectives` as the one list prices it.
 pub fn prices(
     name: &ChainName,

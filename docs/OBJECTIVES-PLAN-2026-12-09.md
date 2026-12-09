@@ -71,10 +71,11 @@ tree. A blocker is raised to its waiter's price, as the waits raise it today.
    62d9f5e, so a `[patch]` in `app/Cargo.toml` gives it this revision's `prodrome-json` until
    Prosopon moves.
 2. The maintainer writes the roadmap's `objectives.toml` and attaches its open todos. No code.
-3. The web app's list reads the same price. Done for the list. A tab's rows carry a number and no
+3. The web app's list and the briefing read the same price. A tab's rows carry a number and no
    closed term, so the tab cannot call `Objectives::prices`. The box calls it and serves the
-   answer, `GET /api/<chain>/prices`, which the list page holds beside its fold. The page of one
-   todo and the briefing do not read it yet.
+   answer, `GET /api/<chain>/prices`, which the list page and the page of one todo hold beside
+   their fold. The briefing reads `todos open --chain life`, which is `listed`, so it has read
+   the price since stage 1. Done.
 4. When the kernel's stage 2 lands, a todo with a deadline becomes a `Missable` course, and a
    plan (a day for each todo) can be valued, not only the empty plan.
 

@@ -64,9 +64,11 @@ pub enum Hold {
     Proposals,
     /// The asks of the box this tab made, where the build of this todo stands.
     Asks,
+    /// What the box prices the chain's open todos at under its objectives.
+    Prices,
 }
 
-viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals, Asks);
+viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals, Asks, Prices);
 
 /// A write the page asks for, one at a time of each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -166,6 +168,8 @@ pub struct Model {
     today: NaiveDate,
     page: Held<TodoPayload>,
     fold: Reading<Option<Folded>>,
+    /// The box's last prices, kept for each fold that arrives after them.
+    prices: Vec<suzatary_api::wire::Priced>,
     unsent: Reading<Unsents>,
     proposed: usize,
     asks: Heard,
@@ -235,6 +239,7 @@ impl Model {
             id: f.id,
             page: Held::loading(),
             fold: Reading::Loading,
+            prices: Vec::new(),
             unsent: Reading::Loading,
             proposed: 0,
             asks: Heard::default(),
@@ -258,6 +263,7 @@ impl Model {
             watch(Hold::Unsent, Local::Unsent),
             watch(Hold::Proposals, Local::Proposals),
             watch(Hold::Asks, Local::Asks),
+            hold(Hold::Prices, Question::Prices { chain: &self.chain }.path()),
         ]
         .into_iter()
         .collect()
@@ -567,8 +573,20 @@ impl Model {
                 reading,
                 ..
             } => {
-                self.fold = read(reading);
+                self.fold = priced(read(reading), &self.prices);
                 self.resample()
+            }
+            Input::Held {
+                ask: Hold::Prices,
+                reading,
+                ..
+            } => {
+                if let Reading::Val { v } = read::<suzatary_api::wire::PricesPayload>(reading) {
+                    self.prices = v.prices;
+                    let fold = std::mem::replace(&mut self.fold, Reading::Loading);
+                    self.fold = priced(fold, &self.prices);
+                }
+                Vec::new()
             }
             Input::Held {
                 ask: Hold::Unsent,
@@ -1564,6 +1582,19 @@ impl Program for Todo {
 
     fn view(m: &Model) -> Node<Msg> {
         m.view()
+    }
+}
+
+/// `fold` with its todos priced at `prices`.
+fn priced(
+    fold: Reading<Option<Folded>>,
+    prices: &[suzatary_api::wire::Priced],
+) -> Reading<Option<Folded>> {
+    match fold {
+        Reading::Val { v: Some(f) } => Reading::Val {
+            v: Some(f.priced(prices.to_vec())),
+        },
+        other @ (Reading::Val { v: None } | Reading::Loading | Reading::Error { .. }) => other,
     }
 }
 

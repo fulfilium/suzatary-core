@@ -197,18 +197,12 @@ pub(crate) fn prices(
     call: &Call<Reader, Pricing, ()>,
 ) -> Result<Json<wire::PricesPayload>, Refusal> {
     let name = &call.chain.policy.name;
-    let Some(objectives) = call.state.objectives(name)? else {
-        return Ok(Json(wire::PricesPayload {
-            at: String::new(),
-            prices: Vec::new(),
-        }));
-    };
-    routes::prices(
-        name,
-        &objectives,
-        &call.state.chains_read().set(call.params.at),
-    )
-    .map(Json)
+    let read = call.state.chains_read();
+    let set = read.set(call.params.at);
+    match call.state.objectives(name)? {
+        Some(objectives) => routes::prices(name, &objectives, &set).map(Json),
+        None => Ok(Json(routes::no_prices(&set))),
+    }
 }
 
 /// `GET …/todo/<id>`: one todo, its reading page included.
