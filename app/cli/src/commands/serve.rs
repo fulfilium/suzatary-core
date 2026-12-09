@@ -28,6 +28,7 @@ use suzatary_io_mail::google::Google;
 use suzatary_server::serve::compaction::Compactor;
 use suzatary_server::serve::live::{self, Live};
 use suzatary_server::serve::models::Models;
+use suzatary_server::serve::noticing::Noticing;
 use suzatary_server::serve::sign_ins;
 use suzatary_server::serve::{
     self, Build, Chained, Performers, Project, Projects, Settings, Signed, Stamp, State, Workers,
@@ -59,6 +60,7 @@ pub struct Serving {
     /// Rung when a model starts or stops answering.
     pub moved: Arc<tokio::sync::Notify>,
     pub google: Endpoints,
+    pub noticing: Noticing,
 }
 
 /// Performs a tapped act through the pages' handles.
@@ -167,7 +169,7 @@ pub async fn listen(instance: &Instance, serving: Serving) -> anyhow::Result<()>
     // Its first round folds the conversations, which a start step would wait for.
     let state = compacting(state, instance, serving.compacting);
     files_watched(&state, instance, &serving.moved);
-    serve::after_started(&state, serving.moved);
+    serve::after_started(&state, serving.moved, serving.noticing);
     watch_from_now_on(instance, stores, &state, &first, rest);
     // `scripts/e2e-servers.sh` reads this line.
     #[cfg(feature = "fixture")]
@@ -236,6 +238,11 @@ pub struct Args {
     #[cfg(feature = "fixture")]
     #[arg(long, value_name = "URL")]
     google_fixture: Option<String>,
+    /// Test only: file no card of the box's own, as a server over a copy of a deployment reads
+    /// the copy as it was copied.
+    #[cfg(feature = "fixture")]
+    #[arg(long)]
+    no_noticing: bool,
 }
 
 fn tls(
@@ -280,6 +287,14 @@ fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::
     };
     #[cfg(not(feature = "fixture"))]
     let google = Endpoints::google();
+    #[cfg(feature = "fixture")]
+    let noticing = if args.no_noticing {
+        Noticing::Silent
+    } else {
+        Noticing::Files
+    };
+    #[cfg(not(feature = "fixture"))]
+    let noticing = Noticing::Files;
     let live = live_of(instance).shared();
     let moved = Arc::new(tokio::sync::Notify::new());
     let answered = suzatary_io_local::model_health::beside(&instance.mail.heartbeat).ringing({
@@ -355,6 +370,7 @@ fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::
         answered,
         moved,
         google,
+        noticing,
     })
 }
 
