@@ -8,6 +8,41 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.417] - 2026-12-10
+
+- Completes `foldedpeek`: A folded group's peek is one clean line, and the Flat grouping is a flat list.
+
+### Fixed
+- A folded group in the todos list now shows one clean line under its rule, whatever the length of its most urgent todo's title.
+- The Flat grouping of the todos list now draws the open todos as rows with no group head, where it drew one folded group.
+
+## [2.1.416] - 2026-12-10
+
+- Completes `replicaasides`: What a device set aside of its own copy of a store is either read again or not kept: a part of this build's form that did not read is tried again by a later build, and what no build will read is dropped with one true sentence. With it: the lines' log, which holds nothing a pull could not, is treated as the box's alone before its form next changes; the fact that a store was started over once is kept across page loads, so a store whose box copy is not closed is not pulled whole at every open; and a move aside compares what it read with what is stored.
+
+### Added
+- A `googlecalendar` table reads an account's Google calendars. The table names the grant that the account's `gmail` table declares, with its own `read` and `calendar`, and the account is not asked to sign in again. `suzatary plugin compare-calendars --account <address>` counts, for each calendar, the occurrences in the reading window as the old reader and the table read them, masks the calendar names, and exits non-zero when a count differs; it lands nothing and keeps no cursor.
+
+### Changed
+- `suzatary plugin sync` no longer reads the calendars of an account that a `googlecalendar` table reads, and removes the old reader's store of it. Its output has one line for each account naming the reader: `google <address>` for the old reader, `calendars <address>: read by its table <table>` for a table.
+- A part of a store's copy that did not read in this build's form is read again by the next load: what reads is folded in and kept, and a part of an earlier form, which no build reads, is dropped and said on the store's row. A part is moved aside only where its row still holds what was read. A store whose box copy is not closed under its parents is no longer pulled whole at every open, and the lines' log no longer keeps an earlier build's copy aside.
+
+## [2.1.415] - 2026-12-10
+
+- Completes `icshealthflake`: The links.test scene that waits for the credential:ics/work health line to read "could not be reached" passes every time: find why it waits 70 to 100 s on some runs and fix the cause, without a longer timeout
+
+### Added
+- `app/wit/schemas/push.schema` and `Printed::object`: the bytes the core prints for one push to one address, which the `ntfy` and `fcm` sinks will read. Nothing sends it yet.
+
+### Changed
+- The data push is `train data-push`, typed code in `app/tooling`, and `scripts/safe-push.sh` is gone. `hourly-triage.sh` runs `scripts/app-bin.sh --train data-push commit <message>`, and the merge gate and `deployed-shape.sh` run `data-push dry --with <program>`; the one way to name another verifier is that flag, which only a dry run takes. What the push admits is a table of the pushed stores (`data_push::pushed::PUSHED`) in place of three spelled-out lists.
+
+### Removed
+- The Gmail and Google mail paths. A Google account is read, sent and synced only as the account of a plugin table; an instance file that says `sync = "gmail"` or `sync = "google"` is refused at start by the parser. What stops: lieer no longer runs, so a tag edited by hand in notmuch no longer reaches Gmail as a label (the plugin pushes nothing back). A sign-in with Google and the Google client are no longer asked for by a card; a card of that kind that an earlier box filed is drawn as retired and refused at a tap. A calendar event for an account whose Google calendar grant is missing or has lapsed is refused by name, until the calendars move to tables of their own.
+
+### Fixed
+- A calendar link whose host does not resolve now reads "its address could not be reached" within five seconds, whatever the box's resolver does, instead of "did not answer in time" after the plugin's whole thirty seconds.
+
 ## [2.1.414] - 2026-12-10
 
 ### Changed

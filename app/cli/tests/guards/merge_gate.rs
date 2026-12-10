@@ -230,12 +230,14 @@ fn merge_gate_live_half_runs_the_push_dry() {
     let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
     let pushes: Vec<&str> = gate
         .lines()
-        .filter(|line| !line.trim_start().starts_with('#') && line.contains("safe-push.sh"))
+        .filter(|line| !line.trim_start().starts_with('#') && line.contains("data-push"))
         .collect();
     assert_eq!(
         pushes,
-        vec!["      scripts/safe-push.sh --dry"],
-        "the gate runs safe-push.sh once, dry"
+        vec![
+            "  \"$(nix_out suzatary-tooling)/bin/train\" data-push dry --with \"${SUZATARY_DEPLOY_BIN:?deploy-build made no binary}\""
+        ],
+        "the gate runs the data push once, dry"
     );
 }
 
@@ -350,6 +352,7 @@ const NAMED_AS_DATA: &[(&str, &str)] = &[
     ("app/cli/tests/common/mod.rs", "memory"),
     ("app/cli/tests/memory.rs", "memory"),
     ("app/cli/tests/resident.rs", "memory"),
+    ("app/tooling/src/data_push/pushed.rs", "memory"),
     ("app/cli/tests/signatures.rs", "memory"),
     ("app/cli/tests/stores.rs", "memory"),
     ("app/cli/tests/warm_erase.rs", "memory"),

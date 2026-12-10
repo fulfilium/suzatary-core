@@ -1040,7 +1040,7 @@ impl Model {
         let folds = self.shown_folds();
         match self.by {
             Grouping::Flat if root.children.is_empty() => Vec::new(),
-            Grouping::Flat => vec![card(&folds, root)],
+            Grouping::Flat => vec![flat(&folds, root)],
             Grouping::Category | Grouping::Urgency => {
                 root.children.iter().map(|t| card(&folds, t)).collect()
             }
@@ -1052,11 +1052,14 @@ impl Model {
         self.cards()
             .into_iter()
             .flat_map(|c| {
-                let head = Stop {
-                    key: c.key.clone(),
-                    at: At::Card(c.key.clone(), c.open),
+                let head = match c.face {
+                    Face::Folded | Face::Unfolded => Some(Stop {
+                        key: c.key.clone(),
+                        at: At::Card(c.key.clone(), c.face == Face::Unfolded),
+                    }),
+                    Face::Headless => None,
                 };
-                std::iter::once(head).chain(c.lines.into_iter().map(|l| Stop {
+                head.into_iter().chain(c.lines.into_iter().map(|l| Stop {
                     key: l.key.clone(),
                     at: At::Line(l),
                 }))
@@ -1707,12 +1710,20 @@ impl Model {
     }
 }
 
-/// A card of the list: a group, or the whole list when nothing groups it.
+/// A card of the list: a group, or the rows of a flat list.
 struct Card<'a> {
     key: String,
     tree: &'a Tree<Line>,
-    open: bool,
+    face: Face,
     lines: Vec<Shown>,
+}
+
+/// A group has a head that folds; a flat list's rows stand with no head.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Face {
+    Folded,
+    Unfolded,
+    Headless,
 }
 
 #[derive(Debug, Clone)]
@@ -1747,7 +1758,19 @@ fn card<'a>(folds: &BTreeMap<String, bool>, t: &'a Tree<Line>) -> Card<'a> {
     Card {
         key: k,
         tree: t,
-        open,
+        face: if open { Face::Unfolded } else { Face::Folded },
+        lines,
+    }
+}
+
+fn flat<'a>(folds: &BTreeMap<String, bool>, root: &'a Tree<Line>) -> Card<'a> {
+    let k = key(&root.node.place);
+    let mut lines = Vec::new();
+    visible(folds, &root.children, 0, &k, &mut lines);
+    Card {
+        key: k,
+        tree: root,
+        face: Face::Headless,
         lines,
     }
 }
@@ -1952,13 +1975,14 @@ impl Model {
     fn card(&self, c: &Card<'_>) -> Node<Msg> {
         let n = &c.tree.node;
         let count = todos_in(c.tree).len();
-        let head = view! { Button "grouphead" {Type => "button", Data("key") => c.key.clone(), Data("field") => c.key.clone(), AriaExpanded => if c.open { "true" } else { "false" }} @click(Msg::Fold(c.key.clone(), !c.open)) [
+        let open = c.face != Face::Folded;
+        let head = view! { Button "grouphead" {Type => "button", Data("key") => c.key.clone(), Data("field") => c.key.clone(), AriaExpanded => if open { "true" } else { "false" }} @click(Msg::Fold(c.key.clone(), !open)) [
             mark(Mark::Chevron),
             view! { Span "grouplabel" [label(&n.place)] },
             worth_mark(&n.worth),
             view! { Span "groupcount" [format!("{count} open")] },
         ] };
-        let rows: Vec<(String, Node<Msg>)> = if c.open {
+        let rows: Vec<(String, Node<Msg>)> = if open {
             c.lines.iter().flat_map(|l| self.line(l)).collect()
         } else {
             peek(c.tree)
@@ -1969,11 +1993,24 @@ impl Model {
                 .into_iter()
                 .collect()
         };
-        view! { Section {Class => if c.open { "group open" } else { "group" }, Data("group") => c.key.clone(), Data("worth") => n.worth.number().map_or_else(|| "null".to_owned(), |v| v.to_string())} [
-            view! { Div "grouptop" [head] },
-            mark(Mark::Rule),
-            view! { Div "grouprows" => rows },
-        ] }
+        let worth = n
+            .worth
+            .number()
+            .map_or_else(|| "null".to_owned(), |v| v.to_string());
+        match c.face {
+            Face::Headless => {
+                view! { Section "group open" {Data("group") => c.key.clone(), Data("worth") => worth} [
+                    view! { Div "grouprows" => rows },
+                ] }
+            }
+            Face::Folded | Face::Unfolded => {
+                view! { Section {Class => if open { "group open" } else { "group" }, Data("group") => c.key.clone(), Data("worth") => worth} [
+                    view! { Div "grouptop" [head] },
+                    mark(Mark::Rule),
+                    view! { Div "grouprows" => rows },
+                ] }
+            }
+        }
     }
 
     /// Every category present, in the deployment's order first, then the rest alphabetically.

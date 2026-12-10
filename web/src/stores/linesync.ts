@@ -88,7 +88,7 @@ export namespace linesync {
   // A scope's fetch that failed is asked again after a wait that doubles from two seconds to a minute.
   const AGAIN_MS = { first: 2_000, most: 60_000 }
 
-  const HOLDS = "OwnWrites"
+  const HOLDS = "BoxAlone"
 
   // The lines' log read from the device before the core that takes it has loaded.
   export const ahead = (): void => replicalog.prepare(NAME, DEVICE, HOLDS)
@@ -308,7 +308,7 @@ export namespace linesync {
         held,
         ask: storereads.skeletonText,
         form,
-        // The lines hold this tab's own lines too: an earlier build's copy is kept aside.
+        // The log holds nothing a pull could not give again: this tab's own lines are the device's row of them.
         holds: HOLDS,
         own: {
           settle: purge,

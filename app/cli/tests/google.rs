@@ -519,6 +519,7 @@ fn calendars_are_read(s: &Serving, sync: &Sync) {
     std::fs::write(older.join("objects/kept.py"), &address).expect("writes");
     let (lines, healths, stored) = suzatary_cli::commands::calendars::read_calendars(
         &[account(sync.clone()), unsigned],
+        &[],
         &grants,
         |account| root.join(&account.subdir),
         at,
@@ -551,6 +552,89 @@ fn calendars_are_read(s: &Serving, sync: &Sync) {
         s.declared(),
         vec![account(sync.clone())],
         "its mail stays where it was read"
+    );
+}
+
+/// Ada's Gmail table and the `googlecalendar` table that names its grant, as the plugins'
+/// README spells the second.
+const TABLES: &str = r#"
+    [[plugins]]
+    name = "gmail"
+    from = "data:plugins/gmail"
+    component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    origins = ["https://api.example.test"]
+    [[plugins.grants]]
+    name = "PLUGIN_GMAIL_ACCOUNT"
+    purpose = ["read"]
+    parts = ["calendar"]
+    origin = "https://api.example.test"
+    paths = ["/calendar/v3/"]
+    [plugins.grants.flow]
+    kind = "auth-code"
+    authorize = "https://auth.example.test/authorize"
+    token = "https://auth.example.test/token"
+    client-id = "PLUGIN_GMAIL_CLIENT_ID"
+    client-secret = "PLUGIN_GMAIL_CLIENT_SECRET"
+    [[plugins.grants.flow.parts]]
+    name = "calendar"
+    sentence = "its calendars"
+    scopes = ["https://api.example.test/calendar"]
+
+    [[plugins]]
+    name = "googlecalendar"
+    from = "data:plugins/googlecalendar"
+    component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+    schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+    origins = ["https://api.example.test"]
+    [[plugins.grants]]
+    name = "PLUGIN_GMAIL_ACCOUNT"
+    purpose = ["read"]
+    parts = ["calendar"]
+    origin = "https://api.example.test"
+    paths = ["/calendar/v3/"]
+"#;
+
+/// An account whose calendars a `googlecalendar` table reads is left to that table, though its
+/// Google grant holds the calendars: nothing is fetched, no store is written, and the line names
+/// the table.
+#[test]
+fn an_account_a_googlecalendar_table_reads_is_skipped_by_the_old_reader() {
+    #[derive(serde::Deserialize)]
+    struct Instance {
+        #[serde(deserialize_with = "suzatary_services::plugin::manifests")]
+        plugins: Vec<suzatary_services::plugin::Manifest>,
+    }
+    let tables = toml::from_str::<Instance>(TABLES)
+        .expect("two tables")
+        .plugins;
+    let s = serving("google-calendars-by-table");
+    keep_grant(&s);
+    let scratch = suzatary_testkit::scratch("google-by-table");
+    let root = scratch.path();
+    let at = prodrome_data::literal::Datetime::new(2026, 10, 17, 9, 0, 0, 0).expect("an instant");
+    let (lines, healths, stored) = suzatary_cli::commands::calendars::read_calendars(
+        &[account(plugged())],
+        &tables,
+        &s.grants_over_the_fake(),
+        |account| root.join(&account.subdir),
+        at,
+    );
+    assert!(stored, "{lines:?}");
+    assert_eq!(
+        lines,
+        [format!("calendars {ADA}: read by its table googlecalendar")]
+    );
+    let key = suzatary_health::health::SourceKey::GoogleCalendar(
+        suzatary_mail::mail::account_email::AccountEmail::folded(&ada()),
+    );
+    assert!(
+        healths.health(&key).is_none(),
+        "the table keeps its own health"
+    );
+    assert!(
+        !root.join("ada-at-example-test").exists(),
+        "its store is not written"
     );
 }
 

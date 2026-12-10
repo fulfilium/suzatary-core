@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Every tracked file a commit message names must be in the staged diff, or declared:
 #
-#     Mentions: scripts/safe-push.sh nix/services.nix
+#     Mentions: scripts/hourly-triage.sh nix/services.nix
 #
 # A token names a file when it has a directory or a source extension and resolves to a tracked
 # blob (a bare basename only if unique). Directories are never checked.

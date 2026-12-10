@@ -31,14 +31,14 @@ units and their dependencies. The database's contract is the Prodrome's `SPEC.md
              ▲
    android/ portal (a WebView, push)
 
- scripts/safe-push.sh ─▶ the data repository's remote      vault ─▶ Proton Drive
+ train data-push    ─▶ the data repository's remote      vault ─▶ Proton Drive
  suzatary send / a tap ─▶ io_mail::smtp (the one path outward for mail)
  plugins timer ─▶ app/plugin host ─▶ plugin-ics ─▶ cache/plugins/<name>/store
 ```
 
 - The mail is a cache. The routine sync reads INBOX and the last seven days; the timer runs
   `scripts/hourly-triage.sh`, which syncs, runs the triage agent, and hands the data to
-  `scripts/safe-push.sh`.
+  `train data-push`.
 - The triage agent reads attacker-controlled mail. It holds only the `suzatary mcp` verbs, and
   each of its writes becomes a card in the inbox. Only the owner's tap performs a card.
 - The secretary is a conversation in the app. The box asks the model through the model port,
@@ -122,7 +122,7 @@ Gradle; `scripts/sign-apk.sh` signs it. Every update uses the same signing key.
 
 **scripts** (`scripts/`). The operator's shell, with no interpreter: decisions over data are
 verbs of the binary. The merge gate (`merge-gate.sh`), the merge queue (`train.sh`), the
-deploy (`deploy.sh`), the data push (`safe-push.sh`), the triage pass (`hourly-triage.sh`),
+deploy (`deploy.sh`), the data push (`train data-push`), the triage pass (`hourly-triage.sh`),
 the agent's fence (`tool-guard.sh`, `triage-fence.sh`), the web build and tests
 (`build-web.sh`, `web-test.sh`, `web-e2e.sh`, `web-static.sh`) and the generators
 (`wire.sh`, `gen-tokens.mjs`).

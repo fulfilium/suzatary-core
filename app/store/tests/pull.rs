@@ -1257,3 +1257,67 @@ proptest! {
         }
     }
 }
+
+/// A replica whose box copy is not closed under its parents.
+struct Open;
+
+impl Pulled for Open {
+    type Answer = ();
+    type Step = ();
+    type Refused = &'static str;
+
+    fn since(&self) -> Since {
+        Since::Nothing
+    }
+    fn heads(&self) -> BTreeSet<Hash> {
+        BTreeSet::new()
+    }
+    fn generation(&self) -> u64 {
+        0
+    }
+    fn behind(&self, _: &BTreeSet<Hash>) -> bool {
+        false
+    }
+    fn overtaken(&self, _: u64) -> bool {
+        false
+    }
+    fn went_back(&self, _: u64) -> bool {
+        false
+    }
+    fn closed(&self) -> bool {
+        false
+    }
+    fn piece(&mut self, (): (), _: u64) -> Result<(), &'static str> {
+        Err("no piece")
+    }
+    fn land(&mut self) {}
+    fn start_over(&mut self) {}
+}
+
+/// Pulling a store whose box copy is not closed whole at every open is what the fact kept across loads prevents.
+#[test]
+fn a_store_found_open_by_an_earlier_load_is_not_started_over_by_this_one() {
+    let shape = Shape {
+        lands: Lands::Whole,
+        settles: Settles::Never,
+    };
+    let restored = |was_open: bool| {
+        let mut pull = Pull::new(shape);
+        if was_open {
+            pull.step(&mut Open, Event::WasOpen)
+                .expect("heard while restoring");
+        }
+        pull.step(&mut Open, Event::Restored(Took::Frames))
+            .expect("restored")
+    };
+    assert!(
+        restored(false)
+            .iter()
+            .any(|e| matches!(e, Effect::Replaced)),
+        "an unclosed copy is started over once"
+    );
+    assert!(
+        !restored(true).iter().any(|e| matches!(e, Effect::Replaced)),
+        "and not again once the fact is kept"
+    );
+}

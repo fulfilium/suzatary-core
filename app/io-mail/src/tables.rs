@@ -574,6 +574,10 @@ mod tests {
             let client = [
                 ("PLUGIN_GMAIL_CLIENT_ID", "client-1"),
                 ("PLUGIN_GMAIL_CLIENT_SECRET", "client-secret-1"),
+                ("PLUGIN_GMAIL2_CLIENT_ID", "client-2"),
+                ("PLUGIN_GMAIL2_CLIENT_SECRET", "client-secret-2"),
+                ("PLUGIN_GMAIL3_CLIENT_ID", "client-3"),
+                ("PLUGIN_GMAIL3_CLIENT_SECRET", "client-secret-3"),
             ];
             Ok(client
                 .iter()
@@ -848,5 +852,66 @@ mod tests {
             ),
             "{read:?}"
         );
+    }
+
+    /// A stored format: the `googlecalendar` table the plugins' README spells, with no flow, its
+    /// own `read` and `calendar` and a grant it names, parses beside each of three Gmail tables.
+    /// The table is found from the account of the Gmail table whose grant it names, and the
+    /// account's consent begins through that grant, for the second and third table as for the first.
+    #[test]
+    fn a_googlecalendar_table_names_the_grant_of_its_accounts_gmail_table() {
+        let numbered = |n: &str| {
+            let gmail = GMAIL
+                .replace("name = \"gmail\"", &format!("name = \"gmail{n}\""))
+                .replace("PLUGIN_GMAIL_", &format!("PLUGIN_GMAIL{n}_"));
+            format!(
+                "{gmail}
+                [[plugins]]
+                name = \"googlecalendar{n}\"
+                from = \"data:plugins/googlecalendar\"
+                component = \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"
+                schema = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"
+                origins = [\"https://api.example.test\"]
+
+                [[plugins.grants]]
+                name = \"PLUGIN_GMAIL{n}_ACCOUNT\"
+                purpose = [\"read\"]
+                parts = [\"calendar\"]
+                origin = \"https://api.example.test\"
+                paths = [\"/calendar/v3/\"]
+                "
+            )
+        };
+        let all: String = ["", "2", "3"].map(numbered).concat();
+        let (tables, _, _) = gmail_tables(Vec::new(), Vec::new());
+        let tables = Tables::new(manifests_of(&all), tables.effects().clone());
+        for n in ["", "2", "3"] {
+            let sync = suzatary_mail::mail::account::Sync::Plugin(ByPlugin {
+                plugin: format!("gmail{n}"),
+                inbox_folders: Folders::inbox(),
+                kept_folders: Vec::new(),
+            });
+            let read_by = Provider::Google.calendar_table(&sync, tables.manifests());
+            assert_eq!(
+                read_by.map(|table| table.name().to_string()),
+                Some(format!("googlecalendar{n}"))
+            );
+            let ada = EmailAddress::new("ada@example.test").expect("an address");
+            let (state, verifier) = (
+                State::draw(&suzatary_testkit::world::Fixed(8)).expect("a state"),
+                Verifier::draw(&suzatary_testkit::world::Fixed(7)).expect("a verifier"),
+            );
+            let begun = tables.begin_code_sign_in(
+                &format!("PLUGIN_GMAIL{n}_ACCOUNT"),
+                &ada,
+                &redirect(),
+                (&state, verifier),
+            );
+            assert!(
+                matches!(begun, Ok(CodeBegun::Ask { .. })),
+                "{n}: {:?}",
+                begun.err()
+            );
+        }
     }
 }
