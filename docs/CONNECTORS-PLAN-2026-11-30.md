@@ -865,6 +865,38 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
 sinks. **Deleted:** `app/io-sources/src/notify/{ntfy,fcm}.rs` and the `NTFY` and `FCM`
 templates. `Push` stays the core's printed closed sum.
 
+- **Piece a, done (core: the world, hosted and checkable).**
+  - Contract 0.7 beside 0.6 (`app/wit/v0.6/plugin.wit` is 0.6 unchanged). `sink` exports
+    `render(object) -> list<request>`; a request is `{ method: post | put, url, headers, body,
+    grant }`. GET is not a word of the type. `source` and `mailbox` are unchanged.
+  - The manifest field is `reaches = "owner" | "others"` (default `owner`). The host refuses
+    `others` on a source or a mailbox, and `plugin check` prints it.
+  - `Rendered::admit` is the one door to a `Sendable`: a URL under a declared prefix, declared
+    headers, a body of at most 256 KiB and a grant that is declared for `send` and reaches the URL.
+    A sink may render at most 64 requests for an object. `Request::admit` for `fetch` shares the
+    checks of a URL and of a named grant with it, over the use of the grant (`Reads`, `Sends`).
+  - `Prepared::perform` signs each request with its grant (`bearer::mint`, once per object), claims
+    the object in a `Ledger` and sends each request in order. The claim comes before the first
+    byte leaves, so a half-sent object is not sent again; the read-back finds it. The ledger keys
+    a claim by the plugin and the digest of the object (`Dir` keeps one file for each claim,
+    a test keeps its own in memory). A refused set takes no claim.
+  - `plugin check` holds a sink to a tape with a `[sink]` table: the object, and either
+    `[[sink.sends]]` (the requests expected, in order) or `refuses` (the words of the refusal).
+    The laws are `replays` (the requests are performed against the tape's answers), `items` (every
+    request is admitted and is the tape's) and `deterministic` (a second render gives the same).
+- **Left, in this order.**
+  1. **Piece b, the bundles** (plugins repository): `ntfy` and `fcm` sinks. Two questions are
+     open. ntfy's topic is a secret that is part of the URL, and a sink imports nothing, so the
+     topic must reach the sink as a prefix the manifest declares or as part of the object. FCM
+     sends one request for each registered device, so its object must carry the device or
+     the sink must render one request for each device the object names.
+  2. **Piece c, the core switch**: `Notify` performs a `Push` through the sink and the
+     `Ledger` (`Dir`, under the box's state), the Connect card for a sink that says
+     `reaches = "others"` says so, and `notify/{ntfy,fcm}.rs` and the `NTFY` and `FCM` templates
+     are deleted. Today a push has no claim of its own: the watcher's cursor keeps it from repeating.
+  3. **Piece d, the calendar's event inserts** (Google, Graph), each a sink whose provider
+     answer is confirmed by the source reading the event back.
+
 **Stage 8. The `lookup` world and weather.**
 
 - Web search becomes a `lookup` plugin, and weather becomes a `source` at
