@@ -5,8 +5,8 @@ use crate::oid::Oid;
 use crate::{Ended, Half, Outcome};
 use rustix::process::Signal;
 
-pub const LIVE_EARLY: &str = "live,live-all,live-guards";
-pub const LIVE_AFTER: &str = "public-project,public-check,web-live,deploy-build,push-dry";
+pub const LIVE_EARLY: &str = "live,live-all,live-guards,public-project,public-check";
+pub const LIVE_AFTER: &str = "web-live,deploy-build,push-dry";
 
 /// Which of a half's gate steps one run of `merge-gate.sh` runs.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

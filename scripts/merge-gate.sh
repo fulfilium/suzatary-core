@@ -470,14 +470,13 @@ public_project() {
   unset SUZATARY_DEPLOY_BIN SUZATARY_DEPLOY_TREE
   SUZATARY_DEPLOY_TREE="$(scripts/public-tree.sh --store HEAD)" && export SUZATARY_DEPLOY_TREE
 }
-# The projected tree, built as the roots run builds it, so a file it needs from the private history
+# The projected tree (the one `public_project` exported), built as the roots run builds it, so a file it needs from the private history
 # is red here. Exports SUZATARY_DEPLOY_BIN by store path, never `gate-roots/public-bin`, a link every
 # checkout's gate moves. Unset until the build succeeds, so a reader after a failed one fails.
 # shellcheck disable=SC2329
 public_build() {
-  local tree="${SUZATARY_DEPLOY_TREE:-}"
+  local tree="$SUZATARY_DEPLOY_TREE"
   unset SUZATARY_DEPLOY_BIN
-  [[ -n "$tree" ]] || { echo "public-project made no tree" >&2; return 1; }
   scripts/app-builds.sh "${cached[@]}" "$tree" "$(git rev-parse --path-format=absolute --git-common-dir)/gate-roots/public-" &&
     SUZATARY_DEPLOY_BIN="$(nix build "$tree#suzatary" --no-link "${fetched[@]}" --print-out-paths ||
       missed "$tree#suzatary")/bin/suzatary" &&

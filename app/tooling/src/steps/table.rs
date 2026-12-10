@@ -260,10 +260,10 @@ pub const STEPS: &[Step] = &[
     // The leak guard reads every tracked file.
     live(Lane::LiveGuards, "live-guards", Reads::Unkept, STORES, Command::BoxGuards),
     live(Lane::LiveWeb, "web-live", Reads::Paths(WEB_LIVE), &[Beside::Stores, Beside::Runners], Command::Words(&["web_live"])),
-    // The projection and the leak guard come first in the lane, ahead of the heavy build; a red leak guard stops the half.
+    // The projection and the leak guard run in the early run, so a red leak guard stops it; the later run's deploy-build projects again (the store holds the tree) and builds.
     live(Lane::Deploy, "public-project", Reads::Unkept, NOTHING, Command::Words(&["public_project"])),
     live(Lane::Deploy, "public-check", Reads::Unkept, STORES, Command::Words(&["on_instance", "public_check"])),
     // The deploy's build, so the deploy of this commit finds every output in the store.
-    live(Lane::Deploy, "deploy-build", Reads::Unkept, RUNNERS, Command::Words(&["public_build"])),
+    live(Lane::Deploy, "deploy-build", Reads::Unkept, RUNNERS, Command::Words(&["public_tree"])),
     live(Lane::Deploy, "push-dry", Reads::Unkept, STORES, Command::Words(&["on_instance", "push_dry"])),
 ];
