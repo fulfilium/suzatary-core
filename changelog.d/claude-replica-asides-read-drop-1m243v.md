@@ -1,0 +1,2 @@
+### Changed
+- A part of a store's copy that did not read in this build's form is read again by the next load: what reads is folded in and kept, and a part of an earlier form, which no build reads, is dropped and said on the store's row. A part is moved aside only where its row still holds what was read. A store whose box copy is not closed under its parents is no longer pulled whole at every open, and the lines' log no longer keeps an earlier build's copy aside.

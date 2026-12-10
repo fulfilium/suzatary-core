@@ -269,6 +269,8 @@ pub enum Timer {
 /// What the host reports.
 #[derive(Debug, Clone)]
 pub enum Event<A> {
+    /// The box's copy was found open; heard before `Restored`.
+    WasOpen,
     /// The device's log read whole at load.
     Restored(Took),
     /// What other tabs kept since this one last read, read.
@@ -509,6 +511,12 @@ impl Pull {
     ) -> Result<Vec<Effect<R::Step>>, Unexpected> {
         let mut out = Vec::new();
         match event {
+            Event::WasOpen => {
+                if !matches!(self.phase, Phase::Restoring(_)) {
+                    return Err(self.unexpected("WasOpen"));
+                }
+                self.open = Open::Said;
+            }
             Event::Restored(took) => {
                 let Phase::Restoring(wanted) = self.phase else {
                     return Err(self.unexpected("Restored"));

@@ -10,6 +10,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import replicalog from "../src/prodrome/replicalog"
+import replicasync, { type Pulls } from "../src/prodrome/replicasync"
 import { DEVICE, REPLICA } from "../src/stores/objects"
 import idb from "../src/app/idb"
 import { fakeIndexedDB } from "./fakeidb"
@@ -156,4 +157,99 @@ test("a log prepared before the core loads is read once ahead, and no frame is l
   const later = since.v.from === "After" ? since.v.frames.map(f => f.bytes[1]) : []
   assert.deepEqual([...first, ...later], [1, 2], "each frame is read once")
   assert.notEqual(replicalog.of("inbox", DEVICE, "BoxAlone"), log, "the prepared log is handed over once")
+})
+
+// A later build of this form, one that reads what this one does not: a part reads where its first byte is READS or UNREAD.
+const later = (): replicalog.Reader & { readonly applied: number[] } => {
+  const r = reader()
+  const reads = (bytes: Uint8Array): void => {
+    if (bytes[0] === UNREAD) r.applied.push(bytes[1] ?? 0)
+    else r.apply(bytes)
+  }
+  return { ...r, apply: reads, form: bytes => (bytes[0] === EARLIER ? "Other" : "This") }
+}
+
+const compactWith = (log: replicalog.T, folded: readonly replicalog.Part[]): Promise<unknown> => log.compact(() => undefined, () => part(READS, 0), () => [], undefined, folded)
+
+test("a part set aside as unread is read again by a later build, folded once, and its key goes with the compaction that keeps it", async () => {
+  fakeIndexedDB()
+  const log = replicalog.of("topics", DEVICE, "OwnWrites")
+  await log.append(part(READS, 1))
+  await log.append(part(UNREAD, 2))
+  await read(log, reader())
+  await put("aside/topics/unread/snapshot", { through: 0, bytes: part(READS, 9) })
+  assert.equal(under(await rows(), "aside/topics/unread/").length, 2)
+  const build = later()
+  const again = await log.reread(build)
+  if (again.type !== "Val") throw new Error(again.e)
+  assert.equal(again.v.folded.length, 1)
+  assert.deepEqual(build.applied, [2], "the frame reads, and a snapshot is not loaded over what the log gave")
+  assert.equal(under(await rows(), "aside/topics/unread/").length, 2, "its key stays until the compaction that keeps it")
+  await compactWith(log, again.v.folded)
+  assert.deepEqual(under(await rows(), "aside/topics/unread/"), ["aside/topics/unread/snapshot"], "folded once, its key removed, the snapshot left")
+  const next = later()
+  await log.reread(next)
+  assert.deepEqual(next.applied, [], "nothing is read twice")
+})
+
+test("a part set aside as unread of a form older than this build's is dropped, and one of this form that still does not read stays", async () => {
+  fakeIndexedDB()
+  const log = replicalog.of("topics", DEVICE, "OwnWrites")
+  await put("aside/topics/unread/a", part(EARLIER, 1))
+  await put("aside/topics/unread/b", part(UNREAD, 2))
+  const again = await log.reread(reader())
+  if (again.type !== "Val") throw new Error(again.e)
+  assert.deepEqual({ folded: again.v.folded.length, dropped: again.v.dropped }, { folded: 0, dropped: 1 })
+  assert.deepEqual(under(await rows(), "aside/topics/unread/"), ["aside/topics/unread/b"])
+})
+
+test("a move aside whose read differs from what is stored is refused", async () => {
+  fakeIndexedDB()
+  const log = replicalog.of("topics", DEVICE, "OwnWrites")
+  await log.append(part(READS, 1))
+  await log.append(part(UNREAD, 2))
+  const kept = await log.read()
+  if (kept.type !== "Val") throw new Error(kept.e)
+  // Another tab replaced the frame after this one read it.
+  await put("topics/log/000000000002", part(READS, 5))
+  await log.take(kept.v, reader())
+  const all = await rows()
+  assert.deepEqual(under(all, "aside/topics/unread/"), [], "what was read is not what is stored: nothing is moved")
+  assert.deepEqual(all.get("topics/log/000000000002"), part(READS, 5), "the replacement stays")
+})
+
+test("a box-alone store has nothing to fold back: its unread parts are deleted, not read", async () => {
+  fakeIndexedDB()
+  const log = replicalog.of("lines", DEVICE, "BoxAlone")
+  await put("aside/lines/unread/a", part(UNREAD, 1))
+  await put("aside/lines/unread/b", { through: 0, bytes: part(READS, 2) })
+  const build = later()
+  const again = await log.reread(build)
+  if (again.type !== "Val") throw new Error(again.e)
+  assert.deepEqual(build.applied, [], "nothing is read")
+  assert.deepEqual(under(await rows(), "aside/lines/unread/"), [])
+})
+
+test("the first restore of a store folds a part set aside as unread that now reads, and its key is gone after that load's compaction", async () => {
+  fakeIndexedDB()
+  await put("aside/topics/unread/a", part(UNREAD, 2))
+  const applied: number[] = []
+  const held: Pulls = {
+    pull: () => "[]",
+    frame: () => new Uint8Array(),
+    wanted: () => false,
+    ever_whole: () => false,
+    heard: () => false,
+    apply: bytes => (applied.push(bytes[1] ?? 0), ""),
+    load: () => "",
+    snapshot: () => part(READS, 0),
+  }
+  const none = (): void => {}
+  const engine = replicasync.of(
+    { name: "topics", held, ask: () => Promise.resolve(""), form: bytes => (bytes[0] === EARLIER ? "Other" : "This"), holds: "OwnWrites", device: DEVICE, now: () => 0 },
+    { told: none, bars: none, moved: none, replaced: none, unread: none },
+  )
+  await engine.earlier()
+  assert.deepEqual(applied, [2], "the part is read at the first restore")
+  assert.deepEqual(under(await rows(), "aside/topics/unread/"), [], "and its key is gone")
 })
