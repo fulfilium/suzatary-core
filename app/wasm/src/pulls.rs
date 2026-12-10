@@ -2,7 +2,7 @@
 //! kind and one argument beside the box's answer as text, the effects out as JSON beside the
 //! frames they keep.
 //!
-//! The events, `kind` then `arg`: `Restored` and `CaughtUp` with `Nothing` or `Frames`; `Want`;
+//! The events, `kind` then `arg`: `WasOpen`; `Restored` and `CaughtUp` with `Nothing` or `Frames`; `Want`;
 //! `Heard` with the heads as a JSON array; `Wake`; `Answered` with the `since` asked (`""` for
 //! nothing), the answer in `text`, heard at `at` (an answer this build cannot read is the event
 //! `Unread`, never a throw); `Failed` with the `since` asked; `Settled` with `Done` or `Failed`
@@ -186,6 +186,7 @@ fn event<A>(
         _ => Err(unknown(kind, arg)),
     };
     Ok(match kind {
+        "WasOpen" => Event::WasOpen,
         "Restored" => Event::Restored(took()?),
         "CaughtUp" => Event::CaughtUp(took()?),
         "Want" => Event::Want,
