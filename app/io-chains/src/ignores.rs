@@ -36,7 +36,7 @@ pub enum Lacks {
     /// These lines, which [`bring`] adds at its end, giving a form a push commits.
     Lines(Vec<&'static str>),
     /// It is, or with these lines would be, in a form no push commits ([`STORE`],
-    /// [`PRIVATE_CHARTER`] and [`PUBLIC_CHARTER`] are the ones safe-push and `roadmap-push.sh`
+    /// [`PRIVATE_CHARTER`] and [`PUBLIC_CHARTER`] are the ones the data push and `roadmap-push.sh`
     /// commit), so [`bring`] leaves it alone: once staged, it would stop every push.
     Other(Vec<&'static str>),
 }

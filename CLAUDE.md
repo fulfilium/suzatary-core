@@ -30,7 +30,7 @@ confirm. Everything below derives from this.
   env).
 - **The language is Rust**, rustls and never OpenSSL, and ONE of it (→
   `rustlanguage`). **A data push verifies the data, never the code**:
-  `safe-push.sh` runs no cargo and builds nothing (→ `datapushverifiesdata`).
+  `train data-push` runs no cargo and builds nothing (→ `datapushverifiesdata`).
   Per clone: `git config blame.ignoreRevsFile .git-blame-ignore-revs` (→
   `blameignorerevs`).
 - **The web app is held to the same standard**: a page is a closed
@@ -294,7 +294,7 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   (the box rehashes every literal by REPRINTING it).
 - `Read(<glob>)` scoping is enforced; `Bash()` and `Edit()` argument scoping is
   NOT. Remaining layers, each live-fire tested: the edit-guard hook, the
-  alarm-only nix-store trust gate, safe-push's allowlist (→ `fencelayers`).
+  alarm-only nix-store trust gate, the data push's allowlist (→ `fencelayers`).
 - Agent runs are STATELESS by design (→ `statelessagent`). The agent reads the
   secretary's memory in the owner's words alone and never writes it (→
   `agentreadsmemory`).

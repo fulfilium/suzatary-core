@@ -72,7 +72,7 @@ fn pushes() -> Vec<String> {
 fn remote() -> Destination {
     Destination {
         to: "The data repository's git remote (GitHub, or wherever you point it), on \
-                 every push `safe-push.sh` makes."
+                 every push `train data-push` makes."
             .to_owned(),
         receives: "The stores: the todo chains (each todo's \
                        text, price and history, and `mail:` references by hash prefix), the \

@@ -22,9 +22,9 @@ pub enum Stage {
     Review,
     /// `suzatary secretary sweep`.
     Sweep,
-    /// `safe-push.sh`'s checks of the data before committing.
+    /// the data push's checks of the data before committing.
     Verify,
-    /// `safe-push.sh`'s `git commit`/`git push`.
+    /// the data push's `git commit`/`git push`.
     Push,
     /// Recording the pass itself, after everything it did succeeded.
     Record,
@@ -84,7 +84,7 @@ pub enum Pass {
 /// `triage-outcome`'s one line, the only thing the file is printed from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Recorded {
-    /// `ok <at>`: the pass reached `safe-push.sh`'s successful end.
+    /// `ok <at>`: the pass reached the data push's successful end.
     Ok {
         /// In [`stamp`]'s text, unparsed.
         at: String,
