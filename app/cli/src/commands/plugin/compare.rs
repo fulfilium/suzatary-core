@@ -22,6 +22,9 @@ const CALLS: usize = 1000;
 
 /// Print each declared leaf's counts, and fail when the two sets differ.
 ///
+/// A failed call is asked again after a minute with the same cursor, up to 5 in a row; only
+/// answered calls count against [`CALLS`].
+///
 /// # Errors
 /// No such account, an account not on `sync = "plugin"`, a run that failed or whose answer the
 /// provenance law refuses, an unreadable maildir, or sets that differ.
@@ -44,14 +47,31 @@ pub fn compare(path: &Path, address: &str) -> anyhow::Result<()> {
     let mailboxes = Deployed::of(&instance);
     let mut answers = Vec::new();
     let mut cursor: Option<Vec<u8>> = None;
-    for _ in 0..CALLS {
-        let pulled = plugged::ask(
+    let mut asked = 0;
+    let mut failed_in_a_row = 0;
+    while answers.len() < CALLS {
+        asked += 1;
+        let pulled = match plugged::ask(
             &mailboxes,
             (account, by),
             &Ask::Routine(since),
             cursor.as_deref(),
-        )
-        .map_err(anyhow::Error::msg)?;
+        ) {
+            Ok(pulled) => pulled,
+            Err(words) => {
+                failed_in_a_row += 1;
+                if failed_in_a_row == FAILED_IN_A_ROW {
+                    return Err(anyhow::Error::msg(words));
+                }
+                eprintln!(
+                    "call {asked} failed ({words}); asking again in {} s",
+                    PAUSE.as_secs()
+                );
+                std::thread::sleep(PAUSE);
+                continue;
+            }
+        };
+        failed_in_a_row = 0;
         if pulled.count() == 0 {
             let comparison = beside(answers, account, (root, since))?;
             print!("{comparison}");
@@ -65,6 +85,12 @@ pub fn compare(path: &Path, address: &str) -> anyhow::Result<()> {
     }
     bail!("the plugin still answered messages after {CALLS} calls")
 }
+
+/// The failed calls in a row after which a compare gives up.
+const FAILED_IN_A_ROW: usize = 5;
+
+/// The wait before a failed call is asked again, as the routine sync's next tick does on a longer clock.
+const PAUSE: std::time::Duration = std::time::Duration::from_mins(1);
 
 /// What `answers`, the calls of `account`'s routine ask from `since` to its end, hold beside the
 /// maildir under `root`, after the law that lands each.
