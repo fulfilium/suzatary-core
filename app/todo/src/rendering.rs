@@ -14,11 +14,10 @@ use serde::Serialize;
 use crate::template::{Checked, Kept, Library, Output, Template, named};
 use suzatary_base::answer::Renderable;
 
-/// The typesetter every template compiles with: the Prodrome's `prodrome-typst-wasm` at the
-/// revision `app/Cargo.lock` links; `the_typesetter_is_the_one_cargo_lock_links` fails when the lock
-/// moves without this.
-pub(crate) const LINKED: &str =
-    "prodrome-typst-wasm 52e55909a9cee41e3d4f482af86a65abaa10a0b4, typst 0.15.1";
+/// The typesetter every template compiles with: typst's version and a hash of the sources of the
+/// Prodrome's `prodrome-typst-wasm`. `the_typesetter_is_the_typst_and_typst_wasm_cargo_links` fails
+/// when a pin changes either, and prints the string to write.
+pub(crate) const LINKED: &str = "typst 0.15.1, prodrome-typst-wasm sources 1070e5b7774d7fee3dce8a5615d1ea3ce3a0d40dcb649617aadd9f4d938dae1a";
 
 /// [`LINKED`]'s name, which every template's function and the closed world's answers carry.
 pub(crate) static TYPESETTER: LazyLock<Hash> = LazyLock::new(|| named(LINKED));
@@ -142,28 +141,65 @@ pub fn all() -> [&'static dyn Checked; 6] {
 
 #[cfg(test)]
 mod tests {
-    use super::LINKED;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    use super::{LINKED, memo};
+
+    fn sources(dir: &Path, files: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("a source directory reads") {
+            let path = entry.expect("a directory entry").path();
+            if path.is_dir() {
+                sources(&path, files);
+            } else {
+                files.push(path);
+            }
+        }
+    }
+
+    fn output(command: &mut Command) -> Vec<u8> {
+        command.output().expect("the command runs").stdout
+    }
 
     #[test]
-    fn the_typesetter_is_the_one_cargo_lock_links() {
-        let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../Cargo.lock"))
-            .expect("app/Cargo.lock");
-        let field = |name: &str, field: &str| {
-            lock.split("[[package]]")
-                .find(|p| p.contains(&format!("\nname = \"{name}\"\n")))
-                .and_then(|p| p.split(&format!("{field} = \"")).nth(1))
-                .and_then(|s| s.split('"').next())
-                .unwrap_or_else(|| panic!("{name} has a {field} in the lock"))
-                .to_owned()
+    fn the_typesetter_is_the_typst_and_typst_wasm_cargo_links() {
+        let rustc = String::from_utf8(output(Command::new("rustc").arg("-vV"))).expect("text");
+        let host = rustc
+            .lines()
+            .find_map(|line| line.strip_prefix("host: "))
+            .expect("rustc names its host");
+        let metadata: serde_json::Value = serde_json::from_slice(&output(
+            Command::new(env!("CARGO"))
+                .args(["metadata", "--format-version", "1", "--locked", "--offline"])
+                .args(["--filter-platform", host]),
+        ))
+        .expect("cargo metadata prints JSON");
+        let package = |name: &str| {
+            metadata["packages"]
+                .as_array()
+                .and_then(|all| all.iter().find(|p| p["name"] == name))
+                .unwrap_or_else(|| panic!("the workspace links {name}"))
         };
-        let source = field("prodrome-typst-wasm", "source");
-        let rev = source
-            .rsplit('#')
-            .next()
-            .expect("a git source names its commit");
+        let manifest = package("prodrome-typst-wasm")["manifest_path"]
+            .as_str()
+            .expect("a manifest path");
+        let src = Path::new(manifest)
+            .parent()
+            .expect("a directory")
+            .join("src");
+        let mut files = Vec::new();
+        sources(&src, &mut files);
+        files.sort();
+        let mut namer = memo::Namer::new(b"prodrome-typst-wasm sources");
+        for file in &files {
+            let mut own = format!("{}\n", file.strip_prefix(&src).expect("in src").display());
+            own.push_str(&std::fs::read_to_string(file).expect("a source file reads"));
+            namer.child(&memo::name(own.as_bytes(), []));
+        }
         let linked = format!(
-            "prodrome-typst-wasm {rev}, typst {}",
-            field("typst", "version")
+            "typst {}, prodrome-typst-wasm sources {}",
+            package("typst")["version"].as_str().expect("a version"),
+            namer.finish().to_hex()
         );
         assert_eq!(LINKED, linked, "set rendering::LINKED to {linked:?}");
     }

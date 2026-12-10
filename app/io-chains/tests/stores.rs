@@ -933,7 +933,7 @@ fn lines_written_before_kinds_were_stored_read_whole() {
 
 /// The lines written by one handle into `dir` and read by another, as the box's serve and a
 /// command share the store: `(reader, writer, push)`, where `push(k)` says line `k`.
-fn two_handles(dir: &Path) -> (Lines, &'static Lines, impl Fn(u32)) {
+pub(crate) fn two_handles(dir: &Path) -> (Lines, &'static Lines, impl Fn(u32)) {
     two_handles_as(dir, |lines| lines)
 }
 

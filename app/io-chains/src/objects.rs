@@ -267,24 +267,34 @@ impl<E: Store> Objects<E> {
 
     /// `look` at what this head set reads: what the same heads produced, or the store read again.
     /// The key is the record of heads (one small file, no listing); what is kept is read from the
-    /// files, so a new handle reads what they hold. A door (a pull, a copy, a binary of an older
-    /// pin) reads, through a handle that already read, as it was until a hold that lists. A door
-    /// that also writes a true record (an older binary) moves the key while the mark keeps the old
-    /// history, kept under the new heads until the store's next append or a restart.
+    /// files, so a new handle reads what they hold. A handle that has read nothing asks the dag
+    /// at once and keys by the heads of what it read: a store with no record of its heads (a
+    /// fresh clone) is then read once, where asking the record first lists it and the dag lists
+    /// it again. A door (a pull, a copy, a binary of an older pin) reads, through a handle that
+    /// already read, as it was until a hold that lists. A door that also writes a true record (an
+    /// older binary) moves the key while the mark keeps the old history, kept under the new heads
+    /// until the store's next append or a restart.
     fn with<T>(&self, look: impl FnOnce(&mut Remembered<E>) -> T) -> Result<T, StoreError> {
-        let heads =
-            parts::part("record", || self.events.heads()).map_err(|e| Self::unreadable(e))?;
         let mut slot = self
             .remembered
             .lock()
             .unwrap_or_else(PoisonError::into_inner);
-        if let Some(held) = slot.as_mut().filter(|held| held.heads == heads) {
+        let heads = match slot.as_ref() {
+            None => None,
+            Some(_) => Some(
+                parts::part("record", || self.events.heads()).map_err(|e| Self::unreadable(e))?,
+            ),
+        };
+        if let Some(held) = slot
+            .as_mut()
+            .filter(|held| Some(&held.heads) == heads.as_ref())
+        {
             return Ok(look(held));
         }
         let dag = self.events.dag().map_err(|e| Self::unreadable(e))?;
         let excluded = parts::part("excluded", || suzatary_store::store::left_out(&dag));
         Ok(look(slot.insert(Remembered {
-            heads,
+            heads: heads.unwrap_or_else(|| dag.heads()),
             graph: std::sync::Arc::new(parts::part("graph", || Graph::over(dag))?),
             excluded,
             verified: None,
