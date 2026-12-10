@@ -98,6 +98,14 @@ impl Spec {
         }
     }
 
+    /// Every path but those `words` name: `<path>` skipped, `!<path>` read though a skip holds it.
+    pub(crate) fn all_but(words: Vec<String>) -> Spec {
+        let (but, skips): (Vec<String>, Vec<String>) =
+            words.into_iter().partition(|p| p.starts_with('!'));
+        let but = but.into_iter().map(|p| p[1..].to_owned()).collect();
+        Spec::AllBut { skips, but }
+    }
+
     /// The words of [`Spec::words`], the paths parted by commas or spaces.
     pub(crate) fn parse(text: &str) -> Result<Spec, Error> {
         let paths = |rest: &str| -> Vec<String> {

@@ -669,7 +669,6 @@ fn merge_gate_every_path_a_read_list_names_is_in_the_tree() {
 /// The workspace members' units as the gate computes them: each member with the paths it does
 /// not read.
 fn member_units() -> Vec<(String, Vec<String>)> {
-    let scratch = Scratch::new("member-units");
     let metadata = Command::new("cargo")
         .args([
             "metadata",
@@ -683,41 +682,28 @@ fn member_units() -> Vec<(String, Vec<String>)> {
         .output()
         .expect("cargo metadata runs");
     assert!(metadata.status.success(), "cargo metadata: {metadata:?}");
-    std::fs::write(scratch.join("metadata.json"), &metadata.stdout).expect("writes");
     let tree = Command::new("git")
-        .args(["ls-tree", "-r", "--full-tree", "HEAD"])
+        .args(["ls-tree", "-r", "--full-tree", "--name-only", "HEAD"])
         .current_dir(repo())
         .output()
         .expect("git runs");
     assert!(tree.status.success(), "git ls-tree: {tree:?}");
-    std::fs::write(scratch.join("tree"), &tree.stdout).expect("writes");
-    let out = Command::new("node")
-        .arg(repo().join("scripts/gate-units.mjs"))
-        .arg("crates")
-        .arg(scratch.join("metadata.json"))
-        .arg(repo())
-        .arg(scratch.join("tree"))
-        .arg("--base")
-        .args(units_base(Units::Crates))
-        .arg("--")
-        .args(
-            CRATE_READS
-                .iter()
-                .map(|(member, path)| format!("{member}={path}")),
-        )
-        .output()
-        .expect("node runs");
-    assert!(out.status.success(), "gate-units.mjs: {out:?}");
-    String::from_utf8_lossy(&out.stdout)
+    let tree: Vec<String> = String::from_utf8_lossy(&tree.stdout)
         .lines()
-        .filter_map(|line| line.split_once('\t'))
-        .map(|(name, skips)| {
-            (
-                name.to_owned(),
-                skips.split_whitespace().map(str::to_owned).collect(),
-            )
-        })
-        .collect()
+        .map(str::to_owned)
+        .collect();
+    let root = repo().canonicalize().expect("the checkout");
+    suzatary_tooling::steps::units::crates(
+        &metadata.stdout,
+        &root,
+        &tree,
+        &units_base(Units::Crates),
+        CRATE_READS,
+    )
+    .expect("the units read")
+    .into_iter()
+    .map(|unit| (unit.name, unit.skips))
+    .collect()
 }
 
 /// `path` with its `.` and `..` segments folded, or nothing when it climbs out of the root.

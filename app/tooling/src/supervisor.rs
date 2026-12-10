@@ -75,6 +75,18 @@ impl Child {
     pub fn group(self) -> Pid {
         self.0
     }
+
+    /// `cmd` started as the leader of a group of its own, its stdin empty.
+    pub(crate) fn lead(cmd: &mut Command) -> std::io::Result<Child> {
+        let child = cmd.process_group(0).stdin(Stdio::null()).spawn()?;
+        Ok(Child(Pid::from_child(&child)))
+    }
+
+    /// Waits until every process of the group is gone, the rest stopped `grace` after the leader
+    /// ends; the leader's status. Its processes must be this process's children: a subreaper's.
+    pub(crate) fn reap(self, grace: Duration) -> Status {
+        reap_group(self.0, grace)
+    }
 }
 
 pub(crate) struct Supervisor<K, A> {
@@ -151,7 +163,7 @@ impl<K: Send + 'static, A: Send + 'static> Supervisor<K, A> {
                     let _ = std::io::stderr().write_all(bytes);
                 });
             });
-            let status = reap_group(pid);
+            let status = reap_group(pid, GRACE);
             drop(wake);
             let _ = reader.join();
             let _ = to.send(Mail::Event(Event::Exited { key, status }));
@@ -217,8 +229,8 @@ impl<K: Send + 'static, A: Send + 'static> Supervisor<K, A> {
 }
 
 /// Reaps every process of the group `pid` leads, orphans included; the leader's status. Once the
-/// leader ends, the rest of the group is sent TERM, and KILL if it is not gone after `GRACE`.
-fn reap_group(pid: Pid) -> Status {
+/// leader ends, the rest of the group is sent TERM, and KILL if it is not gone after `grace`.
+fn reap_group(pid: Pid, grace: Duration) -> Status {
     let mut status = Status::Unread;
     let mut gone = None;
     loop {
@@ -230,7 +242,7 @@ fn reap_group(pid: Pid) -> Status {
                     let (told, waiting) = channel::<()>();
                     gone = Some(told);
                     std::thread::spawn(move || {
-                        if waiting.recv_timeout(GRACE) == Err(RecvTimeoutError::Timeout) {
+                        if waiting.recv_timeout(grace) == Err(RecvTimeoutError::Timeout) {
                             let _ = rustix::process::kill_process_group(pid, Signal::KILL);
                         }
                     });

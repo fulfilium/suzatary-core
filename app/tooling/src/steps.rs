@@ -1,15 +1,21 @@
 //! The merge gate's step table (`table`) and what decides which steps a run or a change runs:
 //! `scripts/merge-gate.sh` reads both through `train gate-steps` (`verb`) and runs the steps.
 
+mod kept;
 pub mod spec;
 pub mod table;
+pub mod units;
 mod verb;
 
 use crate::{Error, Half, git};
 use spec::{Spec, under};
-use std::ffi::OsStr;
+use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
 use std::path::Path;
 pub use verb::{Asked, run};
+
+/// The environment a step runs in.
+pub(crate) type Env = BTreeMap<OsString, OsString>;
 
 /// The table's own module: every step reads it, as it reads `scripts/merge-gate.sh`.
 pub(crate) const TABLE: &[&str] = &["app/tooling/src/steps.rs", "app/tooling/src/steps"];
