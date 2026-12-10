@@ -32,8 +32,7 @@ pub struct Args {
 }
 
 /// # Errors
-/// The file does not move into its store (`migration::Unmigrated`), or the store does not read
-/// or take the records.
+/// `migration::migrated` refuses the file, or the store does not read or take the records.
 pub fn run(path: &std::path::Path, args: &Args) -> anyhow::Result<()> {
     let instance = &Instance::open(path)?;
     let chain = instance.chain(args.chain.as_deref())?;

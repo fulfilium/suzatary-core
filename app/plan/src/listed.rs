@@ -10,6 +10,7 @@ use prodrome_dag::{fold, registers};
 use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::policy::Standing;
 use prodrome_data::schema::Schema;
+use prodrome_fpl::plan::Plan;
 use serde::Serialize;
 use suzatary_base::chains::ChainName;
 use suzatary_base::escape::string_text;
@@ -18,7 +19,7 @@ use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Authored, Entry};
 use suzatary_signatures::chain_set::{ChainSet, NotAMember, home};
 
-use crate::objectives::{self, Priced};
+use crate::objectives::{self, Price, Priced};
 use crate::wait::{self, Held, Kept, Missing, Wait};
 use crate::waits::{self, Reading};
 use suzatary_todo::shown::{OpenRow, open, open_row, percent};
@@ -45,6 +46,12 @@ pub enum Urgency {
     Own,
     /// Its price under its store's objectives orders it, the objective it is under named.
     Priced { percent: String, objective: String },
+    /// Its deadline has passed, so no plan can do it and no price orders it. It stands below the
+    /// numbered rows, with its reading at the deadline (`None` where that reads `∅`).
+    Missed {
+        at_deadline: Option<String>,
+        objective: String,
+    },
     /// A task that waits on it is more urgent, and its price orders this row.
     Raised { percent: String, by: TodoRef },
 }
@@ -167,7 +174,10 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
                 .filter(|open| open.place == *place)
                 .map(|open| (open.entry, open.record))
                 .collect();
-            Some((*place, objectives::prices(&open, env.as_ref()?, now)))
+            Some((
+                *place,
+                objectives::prices(&open, env.as_ref()?, now, &Plan::new()),
+            ))
         })
         .collect();
     let bases: Vec<Basis<'_>> = open_tasks
@@ -199,14 +209,21 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
 #[derive(Debug, Clone, Copy)]
 enum Basis<'a> {
     Own(Option<f64>),
-    Priced { price: f64, objective: &'a str },
+    Priced { price: Price, objective: &'a str },
 }
 
 impl Basis<'_> {
     fn value(&self) -> Option<f64> {
         match self {
             Basis::Own(value) => *value,
-            Basis::Priced { price, .. } => Some(*price),
+            Basis::Priced {
+                price: Price::Open(price),
+                ..
+            } => Some(*price),
+            Basis::Priced {
+                price: Price::Missed(_),
+                ..
+            } => None,
         }
     }
 }
@@ -323,8 +340,24 @@ fn package(units: Units<'_>, category: &str) -> Package {
 fn urgency(reading: Reading, basis: Basis<'_>, refs: &[TodoRef]) -> Urgency {
     match (reading, basis) {
         (Reading::Own, Basis::Own(_)) => Urgency::Own,
-        (Reading::Own, Basis::Priced { price, objective }) => Urgency::Priced {
+        (
+            Reading::Own,
+            Basis::Priced {
+                price: Price::Open(price),
+                objective,
+            },
+        ) => Urgency::Priced {
             percent: percent(price),
+            objective: objective.to_owned(),
+        },
+        (
+            Reading::Own,
+            Basis::Priced {
+                price: Price::Missed(reading),
+                objective,
+            },
+        ) => Urgency::Missed {
+            at_deadline: reading.map(percent),
             objective: objective.to_owned(),
         },
         (Reading::Raised { value, by }, _) => Urgency::Raised {

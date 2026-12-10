@@ -100,8 +100,8 @@ already there, so a weight goes up by a revision of the root's term.
 beside it**: `64.66%  roadmap  plan  …  (own 40.00%; objective safety)`. The price is what
 orders the row, so it stands where every row's ordering number stands. Low is urgent.
 
-**The course of a todo is its function in force now, read as `Course::Open`.** A todo whose
-reading now is not a number (`∅`, a loop, or a function that does not link) is in no
+**The course of a todo is its function in force now, read as `Course::Open`, or as
+`Course::Missable` where its term states a deadline (stage 5).** A todo whose reading now is not a number (`∅`, a loop, or a function that does not link) is in no
 objective. It keeps its own reading and is listed last, as today. Only open todos enter the
 tree. A blocker is raised to its waiter's price, as the waits raise it today.
 
@@ -124,8 +124,11 @@ repeated references (above). They replace stage 1's plain geometric mean.
 4. The objectives move into the store, as above. The file's reader, `Ranking`, the server's
    `Declarations` and the push's carrying are deleted. The maintainer runs the migration once on
    the roadmap.
-5. When the kernel's stage 2 lands, a todo with a deadline becomes a `Missable` course, and a
-   plan (a day for each todo) can be valued, not only the empty plan.
+5. A todo that states a deadline (the earliest `Decay` end date of its term) is read as a
+   `Missable` course. After the deadline the kernel answers missed with the reading at the
+   deadline: no plan can do the todo, so it has no price. The one list keeps it as a missed row
+   below the numbered rows, and `/prices` leaves it out. `objectives::prices` takes the plan to
+   value, so a plan (a day for each todo) can be valued, not only the empty plan. Done.
 
 ## Limits
 
@@ -135,5 +138,4 @@ repeated references (above). They replace stage 1's plain geometric mean.
 - The price is `m^(1/N)` for `N` objectives with open todos, so it moves toward 1 as objectives
   are added. It orders the rows of one store; it is not an anchor of the scale.
 - The cost is two values of the tree for each todo, at seven instants each: quadratic in the
-  open todos of the store. The roadmap holds about a hundred; the kernel's stage 3 is the
-  answer if a measurement asks.
+  open todos of the store. The roadmap holds about a hundred. The plain evaluation is the design.

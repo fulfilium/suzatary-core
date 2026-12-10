@@ -13,7 +13,7 @@ use prodrome_term::term::{Term, TermF};
 use prodrome_todo::event::mk_completed;
 use suzatary_base::chains::ChainName;
 use suzatary_plan::listed::{Store, Units, Urgency, listed};
-use suzatary_plan::objectives::{self, Planned, ROOT, key};
+use suzatary_plan::objectives::{self, Planned, Price, ROOT, key};
 use suzatary_plan::wait::Kept;
 use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored};
@@ -128,6 +128,7 @@ struct Row {
     objective: String,
     own: Vec<Option<f64>>,
     price: Option<f64>,
+    urgency: Urgency,
     rank: usize,
 }
 
@@ -150,11 +151,11 @@ fn read(objects: Vec<(Hash, Envelope)>, day: u32) -> Reading {
     let records = records_of(&held.sides.0);
     let env = set.env(&chain).expect("it reads").expect("an env");
     let open = open(&entries, &records);
-    let planned = Planned::of(&open, now);
+    let planned = Planned::of(&open, &env, now);
     let value = planned
         .as_ref()
         .and_then(|planned| planned.valued(&env, now).value(&Plan::new()));
-    let prices = objectives::prices(&open, &env, now);
+    let prices = objectives::prices(&open, &env, now, &Plan::new());
     let stores = [Store {
         chain: &chain,
         kept: Kept::Public,
@@ -189,7 +190,11 @@ fn read(objects: Vec<(Hash, Envelope)>, day: u32) -> Reading {
                 id: row.row.id.clone(),
                 objective: found.map_or(String::new(), |p| p.objective.as_str().to_owned()),
                 own,
-                price: found.map(|p| p.price),
+                price: found.and_then(|p| match p.price {
+                    Price::Open(price) => Some(price),
+                    Price::Missed(_) => None,
+                }),
+                urgency: row.reading.clone(),
                 rank: rank + 1,
             }
         })
@@ -382,8 +387,8 @@ fn scenario_6_doing_the_top_todo() {
 
 #[test]
 fn scenario_7_a_falling_todo_as_its_fall_comes_nearer() {
-    let falling =
-        fpl::mk_decay(0.9, 0.2, fpl::instant_of(at(11)), Delta::days(8), None).expect("a decay");
+    let falling = fpl::mk_decay(0.9, 0.2, fpl::instant_of(at(11)), Delta::days(8), None)
+        .expect("a decay due on day 11");
     let tasks = [
         task("steady", flat(0.5), "ease"),
         task("cliff", falling, "ease"),
@@ -395,7 +400,14 @@ fn scenario_7_a_falling_todo_as_its_fall_comes_nearer() {
         &today,
     );
     print("7b. Six days later", &later);
-    assert!(row(&later, "cliff").rank <= row(&today, "cliff").rank);
+    assert!(row(&later, "cliff").rank < row(&today, "cliff").rank);
+    // A day after its deadline the todo is missed: no price, and the last row of the list.
+    let missed = read(store(&tasks, &[], true), 12);
+    print("7c. The day after the deadline", &missed);
+    let cliff = row(&missed, "cliff");
+    assert!(matches!(cliff.urgency, Urgency::Missed { .. }));
+    assert_eq!(cliff.price, None);
+    assert_eq!(cliff.rank, missed.rows.len());
 }
 
 #[test]

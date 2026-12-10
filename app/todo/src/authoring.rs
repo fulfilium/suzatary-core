@@ -414,10 +414,9 @@ fn repricing(
     )))
 }
 
-/// A deferral, as a curve and never a flag: `Piecewise(Flat(1.0), [(to, term)])` with `term`
-/// unshifted, because a deadline does not move when work on it is postponed; deferring again
-/// replaces the outer deferral rather than nesting one. Refused for a day not after today, and
-/// past a `Decay`'s deadline, since postponing past the deadline is a reprice, not a deferral.
+/// A deferral: `Piecewise(Flat(1.0), [(to, term)])` with `term` unshifted, since a deadline does
+/// not move when work is postponed; deferring again replaces the deferral. Refused for a day not
+/// after today, and past the term's [`deadline`], which is a reprice.
 pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
     let today = now.today();
     if to <= today {
@@ -426,7 +425,7 @@ pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
         )));
     }
     let to_instant = now.zone.start(to);
-    if let Some(deadline) = decay_end_dates(term).into_iter().min()
+    if let Some(deadline) = deadline(term)
         && to_instant > deadline
     {
         return Err(Refusal::bad_request(format!(
@@ -443,7 +442,12 @@ pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
         .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// Every `Decay`'s `end_date` inside `term`: the deadlines a deferral must not cross.
+/// The earliest `Decay` end date inside `term`: the deadline it states.
+#[must_use]
+pub fn deadline(term: &Term) -> Option<fpl::Instant> {
+    decay_end_dates(term).into_iter().min()
+}
+
 fn decay_end_dates(term: &Term) -> Vec<fpl::Instant> {
     let mut out = if let TermF::Kernel(KernelF::Decay { end_date, .. }) = term.out() {
         vec![*end_date]
