@@ -551,6 +551,70 @@ header::before {
   margin: 0 auto;
 }
 
+/* Text a person reads wraps inside its box: a long word (a hash, an address, a
+   path) breaks only where it would overflow, and ordinary words never break.
+   `min-width: 0` lets a flex or grid child shrink to the box instead of growing
+   to its longest word. */
+h1,
+.pagetitle,
+.mailsubject,
+.sourcelink,
+.sourcewho,
+.meta,
+.problem,
+.nothere,
+.turnwaits,
+.cardid,
+.todoid,
+.todobody,
+.hashes,
+dl.diff .prose,
+dl.facts dd,
+pre,
+.assource,
+.rich,
+.mailbody,
+.mailid,
+.linkurl,
+.briefingsource,
+.excludedbar,
+.turntext,
+.answerblock.assource,
+.answertail,
+.composeuse,
+.composekeep,
+.proposalreaches,
+.proposalvalue,
+.proposalbody,
+.proposalfilename,
+.proposalfilemeta,
+.proposalfilepath,
+.proposaloutcome,
+.codingurl,
+.codingfiles code,
+.codinglink code,
+.composechip,
+.whytree,
+.diffline,
+.rowtitle,
+.needsyoutext,
+.settingsline,
+.release,
+.settingsatbox > code,
+.formrefusal,
+.ttitle,
+.tpanetitle,
+.tdetail,
+.twhy,
+.tcreated,
+.typedfield .typedinput,
+.typedfield .typedshade,
+.watchwhat,
+.rowrule {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+
 /* --- type ----------------------------------------------------------------- */
 
 h1,
@@ -675,25 +739,20 @@ a.chipbtn,
   color: var(--ink-muted);
   font-size: var(--t-tiny);
   font-family: var(--f-mono);
-  word-break: break-word;
 }
 
 .problem {
   color: var(--problem);
-  /* The box's own words, which can hold a whole hash or path. */
-  overflow-wrap: anywhere;
 }
 
 .nothere {
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
 }
 
 /* An own line the box has not taken yet, and why in its words. */
 .turnwaits {
   color: var(--ink-muted);
   font-size: var(--t-tiny);
-  overflow-wrap: anywhere;
 }
 
 .count {
@@ -867,7 +926,6 @@ a.chipbtn,
 .cardid {
   font-family: var(--f-mono);
   font-size: var(--t-tiny);
-  word-break: break-all;
 }
 
 /* --- the acts ------------------------------------------------------------ */
@@ -1122,7 +1180,6 @@ input.search {
   font-size: var(--t-small);
   font-weight: 500;
   color: var(--ink-muted);
-  word-break: break-all;
   margin-bottom: var(--s-2);
 }
 
@@ -1139,7 +1196,6 @@ input.search {
 
 .todobody {
   white-space: pre-wrap;
-  word-break: break-word;
   font-size: var(--t-body);
   line-height: 1.55;
   margin: var(--s-2) 0 var(--s-4);
@@ -1332,7 +1388,6 @@ input.search {
   font-family: var(--f-mono);
   font-size: var(--t-tiny);
   color: var(--ink-muted);
-  word-break: break-all;
   margin-top: var(--s-1);
 }
 
@@ -1376,7 +1431,6 @@ dl.diff .arrow {
 
 dl.diff .prose {
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 dl.diff code.literal {
@@ -1407,7 +1461,6 @@ dl.facts dt {
 
 dl.facts dd {
   margin: 0;
-  word-break: break-word;
 }
 
 /* A `#link("todo:<id>")` inside rendered prose points back INTO this app, and
@@ -1781,7 +1834,6 @@ pre {
   overflow-x: auto;
   font-size: var(--t-small);
   white-space: pre-wrap;
-  word-break: break-word;
 }
 
 ul.tree,
@@ -1957,11 +2009,6 @@ body:has(#view.tiled) {
 
 .assource {
   white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.rich {
-  word-break: break-word;
 }
 
 /* Block layout, in the todo view: paragraphs tight enough that a two-paragraph
@@ -2225,7 +2272,6 @@ a.chipbtn {
    sender's paragraphs; a monospace face would turn every mail into a log. */
 .mailbody {
   white-space: pre-wrap;
-  overflow-wrap: anywhere;
   line-height: 1.55;
   font-size: var(--t-body);
   background: var(--sheet);
@@ -2243,7 +2289,6 @@ a.chipbtn {
   font-family: var(--f-mono);
   font-size: var(--t-tiny);
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
 }
 
 .maillinks {
@@ -2273,7 +2318,6 @@ a.chipbtn {
 .linkurl {
   font-size: var(--t-tiny);
   color: var(--primary);
-  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
@@ -2829,7 +2873,6 @@ h1[tabindex="-1"]:focus {
 .briefingsource {
   display: block;
   white-space: pre-wrap;
-  word-break: break-word;
   font-family: var(--f-mono);
   font-size: var(--t-small);
   line-height: 1.5;
@@ -2969,7 +3012,6 @@ h1[tabindex="-1"]:focus {
   color: var(--ink);
   font-size: var(--t-small);
   line-height: 1.45;
-  overflow-wrap: anywhere;
 }
 
 .excludedbar summary {
@@ -3105,7 +3147,6 @@ h1[tabindex="-1"]:focus {
 
 .turntext {
   white-space: pre-wrap;
-  word-break: break-word;
   line-height: 1.45;
 }
 
@@ -3125,7 +3166,6 @@ h1[tabindex="-1"]:focus {
 
 .answerblock.assource {
   white-space: pre-wrap;
-  word-break: break-word;
   font-family: var(--f-mono);
   font-size: var(--t-small);
 }
@@ -3250,7 +3290,6 @@ h1[tabindex="-1"]:focus {
    arrives, until a blank line closes it into a block the box renders. */
 .answertail {
   white-space: pre-wrap;
-  word-break: break-word;
 }
 
 .answertail:not(:first-child) {
@@ -3406,7 +3445,6 @@ h1[tabindex="-1"]:focus {
   min-height: var(--tap);
   max-width: 100%;
   padding: 0 var(--s-3h);
-  overflow-wrap: anywhere;
   white-space: pre-wrap;
   text-align: start;
   font-size: var(--t-small);
@@ -3469,7 +3507,6 @@ h1[tabindex="-1"]:focus {
 .proposalreaches {
   margin: var(--s-1h) 0 0;
   line-height: 1.5;
-  overflow-wrap: anywhere;
   display: -webkit-box;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 3;
@@ -3575,17 +3612,12 @@ h1[tabindex="-1"]:focus {
   color: var(--ink-muted);
 }
 
-.proposalvalue {
-  word-break: break-word;
-}
-
 .proposalbody {
   margin: var(--s-2) 0 0;
   padding: var(--s-2) var(--s-2h);
   background: var(--tint);
   border-radius: var(--r-card);
   white-space: pre-wrap;
-  word-break: break-word;
   font-family: inherit;
   font-size: var(--t-body);
   line-height: 1.5;
@@ -3613,13 +3645,11 @@ h1[tabindex="-1"]:focus {
 
 .proposalfilename {
   font-weight: 600;
-  word-break: break-word;
 }
 
 .proposalfilemeta,
 .proposalfilepath {
   color: var(--ink-muted);
-  word-break: break-word;
 }
 
 .proposalact-row {
@@ -3639,7 +3669,6 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--s-2);
   font-size: var(--t-small);
   color: var(--ink-muted);
-  overflow-wrap: anywhere;
 }
 
 /* A CODING SESSION, under the proposal that started it
@@ -3661,7 +3690,6 @@ h1[tabindex="-1"]:focus {
 .codingfiles code,
 .codinglink code {
   font-family: var(--f-mono);
-  word-break: break-all;
 }
 
 .codingfiles {
@@ -3930,7 +3958,6 @@ h1[tabindex="-1"]:focus {
   background: var(--tint);
   font-family: var(--f-mono);
   font-size: var(--t-tiny);
-  word-break: break-all;
 }
 
 /* REMOVABLE, because a chip attached by a link is a decision the reader did not
@@ -4282,10 +4309,6 @@ h1[tabindex="-1"]:focus {
 /* The price in one sentence, the section's lead. */
 .whytree > .says {
   margin: 0 0 var(--s-2);
-}
-
-.whytree {
-  overflow-wrap: anywhere;
 }
 
 .offlinenote {
@@ -4749,7 +4772,6 @@ h1[tabindex="-1"]:focus {
   margin: 0;
   font-weight: 600;
   line-height: 1.4;
-  overflow-wrap: anywhere;
 }
 
 .diffflag,
@@ -5068,7 +5090,6 @@ h1[tabindex="-1"]:focus {
   font-size: var(--t-body);
   line-height: 1.3;
   white-space: normal;
-  overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
 }
@@ -5350,7 +5371,6 @@ h1[tabindex="-1"]:focus {
 
 .needsyoutext {
   margin: var(--s-1) 0 var(--s-2);
-  overflow-wrap: anywhere;
 }
 
 .needsyourow {
@@ -5920,7 +5940,6 @@ h1[tabindex="-1"]:focus {
   border: 2px solid var(--line);
   border-radius: var(--r-card);
   background: var(--sheet);
-  overflow-wrap: anywhere;
 }
 
 .settingsline h3,
@@ -5945,7 +5964,6 @@ h1[tabindex="-1"]:focus {
   border: 2px solid var(--line);
   border-radius: var(--r-card);
   background: var(--sheet);
-  overflow-wrap: anywhere;
 }
 
 .release-next {
@@ -5994,7 +6012,6 @@ h1[tabindex="-1"]:focus {
 .settingsatbox > code {
   display: block;
   margin: var(--s-1) 0 0;
-  overflow-wrap: anywhere;
 }
 
 .settingspage .act-ask {
@@ -6045,7 +6062,6 @@ h1[tabindex="-1"]:focus {
 .formrefusal {
   margin: 0;
   color: var(--primary);
-  overflow-wrap: anywhere;
 }
 
 /* --- a Typst view (web/typst/, compiled in the tab) ------------------------------------------- */
@@ -6142,7 +6158,6 @@ h1[tabindex="-1"]:focus {
   -webkit-line-clamp: 3;
   overflow: hidden;
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .tpct {
@@ -6206,14 +6221,12 @@ h1[tabindex="-1"]:focus {
   letter-spacing: normal;
   text-transform: none;
   color: var(--ink);
-  overflow-wrap: anywhere;
 }
 
 .tdetail,
 .twhy,
 .tcreated {
   margin: var(--s-2) 0;
-  overflow-wrap: anywhere;
 }
 
 .twhy,
@@ -6257,7 +6270,6 @@ h1[tabindex="-1"]:focus {
   line-height: 1.45;
   letter-spacing: normal;
   white-space: pre-wrap;
-  overflow-wrap: break-word;
   tab-size: 2;
 }
 
@@ -6443,15 +6455,10 @@ h1[tabindex="-1"]:focus {
   font-size: var(--t-small);
 }
 
-.watchwhat {
-  overflow-wrap: anywhere;
-}
-
 .rowrule {
   padding: 0 var(--s-3) var(--s-2) calc(var(--depth) * var(--indent) + var(--fold));
   color: var(--ink-muted);
   font-size: var(--t-small);
-  overflow-wrap: anywhere;
 }
 
 .rowrule p {
