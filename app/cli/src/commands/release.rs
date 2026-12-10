@@ -460,8 +460,16 @@ fn items(
     let stores = Believed::of(&sides, now, &dir.policy.untrusted)
         .context("folding the plan store")?
         .stores();
-    let event = suzatary_todo::authoring::rescope(&parent, add, remove, &stores, now, actor)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let event = suzatary_todo::authoring::recompose(
+        &parent,
+        add,
+        remove,
+        &suzatary_record::todo::Patch::Keep,
+        &stores,
+        now,
+        actor,
+    )
+    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     writer
         .append(stored(event))
         .context("appending the revision")?;
