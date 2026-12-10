@@ -756,6 +756,8 @@ fn show(
         }
         .to_string(),
         reading,
+        rule: suzatary_todo::view::rule(entry, &by_hash),
+        calibrated: suzatary_todo::view::calibrated(id, &entries, &by_hash),
         shown,
     };
     println!("{}", serde_json::to_string(&printed)?);
@@ -768,6 +770,10 @@ struct Printed<T> {
     name: String,
     /// The price the list orders it by: its own, or the raised one and the todo that raised it.
     reading: Urgency,
+    /// The group's rule in words, one line each; empty where the todo is no group.
+    rule: Vec<String>,
+    /// What the groups that hold it changed in calibration, oldest first.
+    calibrated: Vec<suzatary_todo::wire::todo::Calibrated>,
     #[serde(flatten)]
     shown: T,
 }

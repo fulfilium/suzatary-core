@@ -13,7 +13,7 @@ use suzatary_base::thirty::{Span, Thirty as Sampled};
 use suzatary_record::todo::{Cycle, Patch, TodoPatch};
 use suzatary_record::wire::record::SubTodo;
 use suzatary_todo::wire::todo::{
-    Authored, AuthoredSource, Entry, FieldChange, Holds, Link, Neighbour, Reverses,
+    Authored, AuthoredSource, Calibrated, Entry, FieldChange, Holds, Link, Neighbour, Reverses,
 };
 use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
@@ -978,8 +978,9 @@ impl Model {
                     markup("todobody", key, &a.detail),
                 ] }
             });
+        let rule = self.payload().and_then(|p| rule(&p.rule));
         let why = self.payload().map(|p| why(&p.why));
-        view! { Div "reading" [detail, why] }
+        view! { Div "reading" [detail, rule, why] }
     }
 
     fn content(&self, e: &Entry) -> Node<Msg> {
@@ -1155,6 +1156,10 @@ impl Model {
                 view! { Summary [view! { H2 [format!("History ({n} {})", suzatary_base::spelling::plural(n, "event", "events"))] }, mark(Mark::Chevron)] },
                 para("legend", "Oldest first."),
                 view! { Ol "timeline" [p.stream.iter().map(|l| event(&self.context.offsets, l, p.diffs.get(&l.hash), &p.stream)).collect::<Vec<_>>()] },
+                (!p.calibrated.is_empty()).then(|| view! { Div "calibrated" [
+                    view! { H3 ["Calibration of the groups that hold it"] },
+                    view! { Ul "timeline" [p.calibrated.iter().map(|c| calibration(&self.context.offsets, c)).collect::<Vec<_>>()] },
+                ] }),
             ] },
         ] }
     }
@@ -1330,6 +1335,27 @@ fn printed(v: &str) -> Node<Msg> {
     } else {
         view! { Code "literal" [v] }
     }
+}
+
+/// A group's rule in words: its first line says how strict it is, the rest what is not default.
+fn rule(lines: &[String]) -> Option<Node<Msg>> {
+    let (first, rest) = lines.split_first()?;
+    Some(view! { Section "grouprule" [
+        view! { H2 ["How this group is composed"] },
+        para("says", first.as_str()),
+        (!rest.is_empty()).then(|| view! { Ul "rationale" [rest.iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] }),
+    ] })
+}
+
+/// One calibration of a group that holds the todo: by whom, when, and what was and is now.
+fn calibration(offsets: &[Offset], c: &Calibrated) -> Node<Msg> {
+    view! { Li "tlitem" [
+        view! { Div "tlhead" [
+            view! { Strong [c.group.as_str()] },
+            view! { Span "meta" [format!("{} · {}", minute(offsets, &c.at), c.actor)] },
+        ] },
+        diff(Some(&c.changes)),
+    ] }
 }
 
 fn diff(changes: Option<&Vec<FieldChange>>) -> Option<Node<Msg>> {
