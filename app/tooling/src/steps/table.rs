@@ -24,7 +24,7 @@ const WEB_APP_SKIPS: &[&str] = &[
     "app/plugin-fence/wit-old", "app/plugin-fence/wit-previous", "app/plugin-ics/src",
     "app/plugin-ics/tests", "app/server/src", "app/tooling/src", "app/tooling/tests",
     "app/wit/plugin.wit", "app/wit/v0.4/plugin.wit", "app/wit/v0.5/plugin.wit",
-    "app/wit/v0.6/plugin.wit", "app/wit/actor.wit",
+    "app/wit/v0.6/plugin.wit", "app/wit/v0.7/plugin.wit", "app/wit/actor.wit",
 ];
 
 pub(crate) const RUST: Paths = Paths::AllBut(&[Part::Listed(RUST_BASE), Part::Listed(CLI_ONLY)]);

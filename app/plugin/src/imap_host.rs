@@ -196,3 +196,17 @@ pub(crate) mod v0_7 {
 
     imap_host!(wit);
 }
+
+pub(crate) mod v0_8 {
+    use crate::call::mailbox_v0_8::suzatary::plugin::imap as wit;
+    use std::time::{Duration, Instant};
+
+    use chrono::NaiveDate;
+    use suzatary_mail::mail::idle::Wake;
+    use suzatary_mail::mail::imap::{Criteria, Key, Quoted};
+    use wasmtime::component::Resource;
+
+    use crate::call::{Call, Mail, Reader};
+
+    imap_host!(wit);
+}

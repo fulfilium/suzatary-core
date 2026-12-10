@@ -842,7 +842,17 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   The host admits a table's item only when its actor is the table's name and its calendars are
   named `PLUGIN_<TABLE>_…`, so a component that names `PLUGIN_GOOGLE_…` is admitted by a table named
   `google` alone; the second and third table need the component to take its namespace from the
-  table (see the pull request).
+  table.
+- Done (core half, `calendartablename`): contract 0.8 beside 0.7 (`app/wit/v0.7/plugin.wit` is 0.7
+  unchanged). `sync` takes a third argument, `table`: the name of the table the instance runs the
+  component as, which is what `Allowed::name` holds and so the actor `item::admit` demands. It is a
+  new version because a changed function type is a change of the contract, and a `source` built
+  at 0.7 cannot take another argument. `mailbox` and `sink` are unchanged at 0.8, since one package
+  has one version. `plugin check` needs no new field: it runs the component as the name its
+  manifest declares, so tapes stay valid. `item::admit` and `Occurrence::of` are unchanged.
+  The plugins repository follows after a core release: it moves its pin to 0.8, and
+  `googlecalendar`, `graphcalendar` and `ics` take their `PLUGIN_<TABLE>_` namespace from `table`.
+  After that the core drops 0.7 (stage 9).
 - Left for stage 6, in this order:
   1. The scratch compare: a second Gmail table signed in by this route against the box's Google
      sign-in of the same account, mail and calendars read the same, before anything is deleted.

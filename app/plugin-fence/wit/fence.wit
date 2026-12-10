@@ -6,16 +6,16 @@
 package suzatary:fence;
 
 world fence {
-    include suzatary:plugin/source@0.7.0;
+    include suzatary:plugin/source@0.8.0;
     import wasi:clocks/monotonic-clock@0.2.0;
 }
 
 world mail {
-    include suzatary:plugin/mailbox@0.7.0;
+    include suzatary:plugin/mailbox@0.8.0;
 }
 
 world sinker {
-    include suzatary:plugin/sink@0.7.0;
+    include suzatary:plugin/sink@0.8.0;
 }
 
 world escapee {

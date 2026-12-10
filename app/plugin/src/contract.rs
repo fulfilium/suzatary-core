@@ -18,11 +18,13 @@ pub enum Contract {
     V0_6,
     /// The same `source` and `mailbox`, and `sink`.
     V0_7,
+    /// `sync` is told the name of its table.
+    V0_8,
 }
 
 impl Contract {
     /// Every version the host links, oldest first.
-    pub const HOSTED: [Self; 4] = [Self::V0_4, Self::V0_5, Self::V0_6, Self::V0_7];
+    pub const HOSTED: [Self; 5] = [Self::V0_4, Self::V0_5, Self::V0_6, Self::V0_7, Self::V0_8];
 
     #[must_use]
     pub const fn version(self) -> &'static str {
@@ -31,6 +33,7 @@ impl Contract {
             Self::V0_5 => "0.5.0",
             Self::V0_6 => "0.6.0",
             Self::V0_7 => "0.7.0",
+            Self::V0_8 => "0.8.0",
         }
     }
 
@@ -53,6 +56,7 @@ pub const HOSTED: &[&str] = &[
     Contract::V0_5.version(),
     Contract::V0_6.version(),
     Contract::V0_7.version(),
+    Contract::V0_8.version(),
 ];
 
 /// The package of every name in the contract, up to its version.
@@ -157,7 +161,7 @@ mod tests {
             assert_eq!(read(&at(contract.version())), Built::At(contract));
         }
         assert_eq!(read(&at("0.3.0")), Built::Refused("0.3.0".to_owned()));
-        assert_eq!(read(&at("0.8.0")), Built::Refused("0.8.0".to_owned()));
+        assert_eq!(read(&at("0.9.0")), Built::Refused("0.9.0".to_owned()));
         assert_eq!(built(["wasi:filesystem/preopens@0.2.0"]), Built::Unnamed);
         let mixed = [
             "suzatary:plugin/fetch@0.4.0".to_owned(),

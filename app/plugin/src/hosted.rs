@@ -1,6 +1,5 @@
 //! A component loaded in the world it exports.
 
-use crate::contract::Contract;
 use crate::{MailSource, Sink, Source};
 
 /// A component that passed [`crate::Host::load_hosted`].
@@ -20,7 +19,7 @@ impl Hosted {
         match self {
             Hosted::Source(source) => source.contract(),
             Hosted::Mailbox(mail) => mail.contract(),
-            Hosted::Sink(_) => Contract::V0_7.version(),
+            Hosted::Sink(sink) => sink.contract(),
         }
     }
 }
