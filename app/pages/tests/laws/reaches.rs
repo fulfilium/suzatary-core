@@ -182,6 +182,7 @@ proptest! {
             behind: None,
         }));
         let (mut m, _) = inbox::Inbox::init(inbox::Flags { context: context(true), open: String::new(), now: 1_790_000_000_000 });
+        crate::inbox::read_chains(&mut m);
         inbox::Inbox::update(&mut m, held(inbox::Hold::Rows(Watched::Proposals), &open));
         inbox::Inbox::update(&mut m, held(inbox::Hold::Rows(Watched::Cards("s".to_owned())), &json!({"title": "s", "proposals": [row]})));
         let (_, first) = viewtree::Painter::start(inbox::Inbox::view(&m));

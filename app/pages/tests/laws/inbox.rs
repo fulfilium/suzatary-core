@@ -415,7 +415,7 @@ fn nothing_is_drawn_until_every_card_is_read() {
 }
 
 /// Both chains the page reads have answered with nothing open.
-fn read_chains(m: &mut inbox::Model) {
+pub(crate) fn read_chains(m: &mut inbox::Model) {
     use viewtree::Program;
     for chain in ["life", "suzatary"] {
         inbox::Inbox::update(
