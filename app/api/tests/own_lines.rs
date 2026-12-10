@@ -12,7 +12,9 @@ use suzatary_api::routes;
 use suzatary_base::conversation_id::{ConversationId, DEFAULT};
 use suzatary_conversations::secretary::store::{Entry, Namer, Title};
 use suzatary_lines::secretary::conversations;
-use suzatary_lines::secretary::held_replica::{AskedAgain, HeldReplica, NotAnAnswer, Sealing};
+use suzatary_lines::secretary::held_replica::{
+    AskedAgain, HeldReplica, NotAnAnswer, Sealing, Seeking,
+};
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::lines_rule::SlotKeys;
 use suzatary_lines::secretary::own_line::OwnLine;
@@ -606,8 +608,8 @@ fn a_refused_edit_gives_its_words_back_as_an_edit() {
 
 /// A refused topic is defined by what the device wrote: a conversation whose opening is one of its
 /// own lines refused for good. Its opening's title and the question resting on it are elsewhere; a
-/// refused question of a conversation the rows hold is not. A refused line the rows hold all the
-/// same has no ruling.
+/// refused question of a conversation the device holds is not, and is not after the rows start
+/// over either, when they lack it. A refused line the rows hold all the same has no ruling.
 #[test]
 fn a_refused_topic_is_one_whose_opening_this_device_wrote() {
     use suzatary_store::replica::writes::{Answer, Refusal};
@@ -656,7 +658,7 @@ fn a_refused_topic_is_one_whose_opening_this_device_wrote() {
     };
     let _ = tab.answered(vec![never(&opening), never(&held_question)]);
     assert_eq!(
-        tab.refused_topics()
+        tab.refused_topics(Seeking::First)
             .keys()
             .map(ToString::to_string)
             .collect::<Vec<_>>(),
@@ -671,8 +673,7 @@ fn a_refused_topic_is_one_whose_opening_this_device_wrote() {
         .collect();
     let _ = tab.acted(&words);
     assert!(
-        !tab.refused_topics()
-            .contains_key(&ConversationId::new(topic.clone()).expect("an id")),
+        tab.refused_topics(Seeking::First).is_empty(),
         "a refused topic whose words the person acted on whole is absent"
     );
 
@@ -1205,21 +1206,44 @@ fn a_refused_question_of_an_erased_topic_has_a_page() {
         2,
         &fixed(35),
     );
-    let _ = tab.answered(vec![(
-        asked,
-        Answer::Refused {
-            kind: Refusal::Final,
-            reason: "say something".to_owned(),
+    let (_, held) = sealed(
+        &mut tab,
+        Sealing::Say {
+            conversation: DEFAULT.clone(),
+            question: question("And the fee?"),
         },
-    )]);
-    assert!(tab.refused_topics().is_empty(), "the rows hold the topic");
+        3,
+        &fixed(41),
+    );
+    let never = |name| {
+        (
+            name,
+            Answer::Refused {
+                kind: Refusal::Final,
+                reason: "say something".to_owned(),
+            },
+        )
+    };
+    let _ = tab.answered(vec![never(asked), never(held)]);
+    assert!(
+        tab.refused_topics(Seeking::Pulled).is_empty(),
+        "the rows hold the topic"
+    );
 
     // Another device erases the topic: the box serves none of it, and the rows lose it.
     let _ = tab.start_over();
+    assert!(
+        tab.refused_topics(Seeking::First).is_empty(),
+        "before a pull the box may still hold both, so the first look asks the box"
+    );
     land(&mut tab, &opened_box(), 2);
     assert!(
-        tab.refused_topics().contains_key(&topic),
-        "the topic is asked for by name and gives its words back"
+        tab.refused_topics(Seeking::First).is_empty(),
+        "another device opened it, so the first look still asks the box"
+    );
+    assert!(
+        tab.refused_topics(Seeking::Pulled).contains_key(&topic),
+        "after a whole pull the topic gives its words back"
     );
     let words: std::collections::BTreeSet<_> = tab
         .rulings(&topic)
@@ -1228,6 +1252,6 @@ fn a_refused_question_of_an_erased_topic_has_a_page() {
         .collect();
     assert_eq!(words, [asked].into(), "the refused question's words");
     let _ = tab.acted(&words);
-    assert!(tab.refused_topics().is_empty());
+    assert!(tab.refused_topics(Seeking::Pulled).is_empty());
     assert!(tab.rulings(&topic).is_empty(), "the record goes");
 }

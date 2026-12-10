@@ -67,6 +67,15 @@ pub enum Ruling {
     },
 }
 
+/// Which look at a conversation the device does not hold asks for its refused topics.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Seeking {
+    /// Before the box is asked.
+    First,
+    /// After a pull that ended whole.
+    Pulled,
+}
+
 /// A line a tab seals.
 #[derive(Debug, Clone)]
 pub enum Sealing {
@@ -445,27 +454,35 @@ impl HeldReplica {
         (own.edits() && !gone).then_some(*question)
     }
 
-    /// The topics the rows hold nothing of that the device wrote a refused line in: each
-    /// conversation with an own line refused for good, beside the box's sentence for it, while a
-    /// line of it still gives the person words back they have not acted on. A topic this device
-    /// began that the box refused is one; so is a topic the box held and another device erased.
+    /// The conversations with an own line refused for good, beside the box's sentence for it, while
+    /// a line of it still gives the person words back they have not acted on. A first look reads
+    /// only a topic this device opened: a conversation the rows lack may not be pulled yet. After a
+    /// whole pull, the rows lacking a conversation mean the box holds none of it (another device
+    /// erased it), and any refused line of it counts.
     #[must_use]
-    pub fn refused_topics(&self) -> BTreeMap<ConversationId, String> {
-        self.own
+    pub fn refused_topics(&self, seeking: Seeking) -> BTreeMap<ConversationId, String> {
+        let mut topics: Vec<_> = self
+            .own
             .refusals()
             .into_iter()
             .filter(|(own, _, _)| !self.holds(own.name()))
             .filter_map(|(own, _, why)| {
                 let id = ConversationId::new(own.conversation()?).ok()?;
-                Some((id, why))
+                Some((id, why, own.opens()))
             })
-            .filter(|(id, _)| self.outlines.frontier(id).is_none())
-            .filter(|(id, _)| {
+            .filter(|(id, _, opens)| match seeking {
+                Seeking::First => *opens,
+                Seeking::Pulled => *opens || self.outlines.frontier(id).is_none(),
+            })
+            .filter(|(id, _, _)| {
                 self.rulings(id)
                     .iter()
                     .any(|(_, ruling)| matches!(ruling, Ruling::Refused { .. }))
             })
-            .collect()
+            .collect();
+        // The sentence for a topic is its opening's where this device wrote it.
+        topics.sort_by_key(|(_, _, opens)| *opens);
+        topics.into_iter().map(|(id, why, _)| (id, why)).collect()
     }
 
     /// The person acted on the refusals of the own lines `names`, or the device let them go as

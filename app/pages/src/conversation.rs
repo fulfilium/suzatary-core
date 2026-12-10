@@ -167,7 +167,7 @@ pub enum Windowed {
     NotHere { lines: u32, why: String },
     /// The device holds no line of it, and the box has not said whether it holds one.
     Unheard,
-    /// A topic this device began that the box refused, in its words: its words stand on the page
+    /// The box refused a line of this device's in it, in its words: its words stand on the page
     /// that begins topics.
     Refused { why: String },
 }
@@ -247,7 +247,7 @@ enum Held {
     Failed(String),
     NotHere(u32, String),
     Unheard,
-    /// A topic this device began that the box refused, in its words.
+    /// The box refused a line of this device's in it, in its words.
     Refused(String),
     Loaded {
         grouped: Box<Grouped>,

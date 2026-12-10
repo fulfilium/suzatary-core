@@ -20,6 +20,7 @@ use suzatary_lines::secretary::held_lines::{Admitted, Part};
 use suzatary_lines::secretary::held_replica::HeldReplica;
 use suzatary_lines::secretary::held_replica::Quota;
 use suzatary_lines::secretary::held_replica::Ruling;
+use suzatary_lines::secretary::held_replica::Seeking;
 use suzatary_lines::secretary::held_replica::Whole;
 use suzatary_lines::secretary::outlines::{Nodes, Scope};
 use suzatary_lines::wire::lines::{NodeHeader, SkeletonScope};
@@ -409,12 +410,19 @@ impl Lines {
         read(&grouped, &said)
     }
 
-    /// The box's sentence where `id` is a topic this device began and the box refused, else
-    /// `undefined`: its page says so before it asks the box for the conversation.
+    /// The box's sentence where `id` is a conversation with a line of this device's the box
+    /// refused for good, else `undefined`: its page says so instead of reading it. Before a pull
+    /// that ended whole (`pulled` false) only a topic this device opened counts; after one, a
+    /// conversation the rows hold none of counts too.
     #[must_use]
-    pub fn refused_topic(&self, id: &str) -> Option<String> {
+    pub fn refused_topic(&self, id: &str, pulled: bool) -> Option<String> {
         let id = ConversationId::new(id).ok()?;
-        self.0.refused_topics().remove(&id)
+        let seeking = if pulled {
+            Seeking::Pulled
+        } else {
+            Seeking::First
+        };
+        self.0.refused_topics(seeking).remove(&id)
     }
 
     /// `[{hash, parents, size, header}, …]`: the node of every line whose words the newest `pages`
