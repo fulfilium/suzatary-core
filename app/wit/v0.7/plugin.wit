@@ -1,0 +1,249 @@
+/// The worlds a Suzatary plugin targets: `source`, with one function and one power, `mailbox`,
+/// which also holds a read-only IMAP session, and `sink`, which imports nothing.
+///
+/// The host links `fetch` and `imap` for each plugin from its manifest. Of WASI it links the
+/// clocks, random numbers, an empty environment, an empty standard input and a bounded standard
+/// error, and no filesystem and no sockets, so a component that imports either is refused at load.
+///
+/// The version is the contract's. A change to any type below is a new version of the package,
+/// and the host loads only the versions it was built against. `v0.6/plugin.wit`,
+/// `v0.5/plugin.wit` and `v0.4/plugin.wit` are the previous versions, still linked.
+package suzatary:plugin@0.7.0;
+
+/// The one door to the network, held by the host.
+///
+/// The host sends a request only to a place the manifest allows: an origin, whole or under path
+/// prefixes. A credential is named, never held: its value is a URL, which the host reads and
+/// requests, so the plugin never learns it. A grant is named too: the host signs in with it and
+/// sends the token as `Authorization`, only to a place the grant reaches. The host withholds an
+/// answer that contains a credential's value or a token, and follows no redirect.
+interface fetch {
+    /// One header of a request. Its name is one the manifest declares and its value is printable
+    /// ASCII; `Authorization`, `Cookie`, `Host`, `Proxy-*` and the hop-by-hop headers are never
+    /// declared.
+    record header {
+        name: string,
+        value: string,
+    }
+
+    /// A URL the plugin writes, sent with the bearer of one of its grants.
+    record granted {
+        /// `http` or `https`, a path and a query, no fragment, no userinfo.
+        url: string,
+        /// A grant the manifest declares, by name.
+        grant: string,
+    }
+
+    /// Where a request goes.
+    variant target {
+        /// A URL the plugin writes: `http` or `https`, a path and a query, no fragment, no
+        /// userinfo.
+        url(string),
+        /// A credential the manifest declares, by name: its value is the URL.
+        credential(string),
+        /// A URL, and the grant whose token goes with it.
+        granted(granted),
+    }
+
+    record request {
+        target: target,
+        headers: list<header>,
+    }
+
+    /// One answer, whatever its status.
+    record response {
+        status: u16,
+        body: list<u8>,
+    }
+
+    /// Send one GET through the host. A refusal says why in the host's words: it names an
+    /// origin, a header, a credential or a grant, never a secret's value.
+    fetch: func(request: request) -> result<response, string>;
+}
+
+/// A mail account's server, read and never changed.
+///
+/// A session has `list`, `examine`, `search`, `fetch-peek` and `idle`, and no command that selects
+/// a folder writable or stores, copies, moves, appends or expunges. The plugin never writes a byte
+/// of the protocol: the host's client prints each command from the values below.
+interface imap {
+    /// A calendar day, as the server's `SINCE` and `BEFORE` take it.
+    record date {
+        year: s32,
+        month: u32,
+        day: u32,
+    }
+
+    /// One condition of a search. Every key of a search must match, and no key is `ALL`. A text
+    /// is printable ASCII with no `"` and no `\`.
+    variant key {
+        since(date),
+        before(date),
+        sender(string),
+        recipient(string),
+        subject(string),
+        body(string),
+    }
+
+    /// One folder as `LIST` answered it.
+    record folder {
+        name: string,
+        /// It carries the `\Junk` attribute.
+        junk: bool,
+    }
+
+    /// What `examine` answered: the generation every UID is relative to.
+    record selected {
+        uidvalidity: string,
+    }
+
+    /// One message as the server sent it, in the literal the host read.
+    record fetched {
+        uid: u32,
+        bytes: list<u8>,
+    }
+
+    /// What one wait on the examined folder answered.
+    enum wake {
+        /// The server reported new mail.
+        changed,
+        /// Nothing happened before the deadline.
+        timed-out,
+    }
+
+    resource session {
+        /// Every folder the account declares that the server holds.
+        list-folders: func() -> result<list<folder>, string>;
+        /// Open a folder read-only.
+        examine: func(folder: string) -> result<selected, string>;
+        /// The UIDs of the examined folder that match, ascending.
+        search: func(criteria: list<key>) -> result<list<u32>, string>;
+        /// Each message of the examined folder named by `uids`, without setting `\Seen`. A UID
+        /// the server no longer holds is left out.
+        fetch-peek: func(uids: list<u32>) -> result<list<fetched>, string>;
+        /// Wait until the examined folder gains mail or `renew-after` seconds pass.
+        idle: func(renew-after: u32) -> result<wake, string>;
+    }
+
+    /// A session for the server of the grant the manifest declares under this name, signed in by
+    /// the host. A grant that does not admit a read there opens nothing.
+    open: func(grant: string) -> result<session, string>;
+}
+
+/// What a source exports.
+interface sync {
+    /// What one call learned, and where the next call starts.
+    record synced {
+        /// Events of the schema the manifest names, each in the objects' literal grammar.
+        items: list<list<u8>>,
+        /// Opaque to the host, which keeps it and hands it back.
+        cursor: list<u8>,
+    }
+
+    /// Read from `cursor`, or from the beginning when there is none, over the credentials the
+    /// manifest declares, by name: its links, then its grants.
+    ///
+    /// Each call runs in a fresh instance, so the cursor is the only state that survives it.
+    sync: func(cursor: option<list<u8>>, credentials: list<string>) -> result<synced, string>;
+}
+
+/// What a mailbox exports.
+interface pull {
+    use imap.{key, date};
+
+    /// What a call is asked to pull. One export serves the routine sync, the secretary's search of
+    /// older mail and the junk sweep.
+    variant ask {
+        /// Every folder the account declares, from this day.
+        routine(date),
+        /// A search of older mail.
+        older(list<key>),
+        /// The junk folder.
+        junk,
+    }
+
+    /// Whether the owner has read it, which decides where the host lands it.
+    enum seen {
+        unseen,
+        seen,
+    }
+
+    /// One message to land. `leaf` is one of the account's declared folders and `raw` holds RFC
+    /// 5322 bytes the host received in this call: a message of any other bytes is refused.
+    record message {
+        leaf: string,
+        seen: seen,
+        raw: list<u8>,
+    }
+
+    record pulled {
+        messages: list<message>,
+        /// Opaque to the host, which keeps it only when every message landed.
+        cursor: list<u8>,
+        /// Each folder and window the call covered, so "found nothing" says where it looked.
+        searched: list<string>,
+    }
+
+    /// Pull from `cursor`, or from the beginning when there is none, over the credentials the
+    /// manifest declares, by name (its links, then its grants), for `fetch`.
+    ///
+    /// Each call runs in a fresh instance, so the cursor is the only state that survives it.
+    pull: func(
+        ask: ask,
+        cursor: option<list<u8>>,
+        credentials: list<string>,
+    ) -> result<pulled, string>;
+}
+
+/// A plugin that reads the outside world: a calendar feed, a data provider.
+world source {
+    import fetch;
+    export sync;
+}
+
+/// A plugin that reads a mail account: the host lands the messages it returns.
+world mailbox {
+    import fetch;
+    import imap;
+    export pull;
+}
+
+/// What a sink exports.
+interface render {
+    /// How a request is sent. A sink writes to a place, so a read is not a word of this type.
+    enum method {
+        post,
+        put,
+    }
+
+    /// One header of a request, under the rules of `fetch`'s.
+    record header {
+        name: string,
+        value: string,
+    }
+
+    /// One request the host may send for the object. The host sends it only to a place the
+    /// manifest allows, and with the token of `grant` only when that grant is declared for
+    /// sending and reaches the URL.
+    record request {
+        method: method,
+        /// `http` or `https`, a path and a query, no fragment, no userinfo.
+        url: string,
+        headers: list<header>,
+        body: list<u8>,
+        /// A grant the manifest declares, by name.
+        grant: option<string>,
+    }
+
+    /// The requests that perform `object`, which is the bytes the core printed.
+    ///
+    /// The call runs in a fresh instance that is given the object and nothing else, so what it
+    /// returns is a function of the object. The host checks every request before it sends any,
+    /// and sends the requests of one object at most once.
+    render: func(object: list<u8>) -> result<list<request>, string>;
+}
+
+/// A plugin that performs an object outward: a push, a calendar event.
+world sink {
+    export render;
+}

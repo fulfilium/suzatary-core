@@ -6,6 +6,7 @@ use proptest::prelude::*;
 use std::fmt::Write;
 use std::process::Command;
 use suzatary_tooling::data::{Beside, Data};
+use suzatary_tooling::data_tree::DataTree;
 use suzatary_tooling::gate::Gate;
 use suzatary_tooling::instant::Instant;
 use suzatary_tooling::oid::Oid;
@@ -444,16 +445,53 @@ fn write_file(root: &std::path::Path, rel: &str) {
     std::fs::write(path, "x").expect("a file");
 }
 
-/// The live half's data: its digest moves with an object of a store beside the instance file and
-/// with nothing else there, and no store at all is the digest of no object.
+/// A data tree that holds the git repository and the store its instance file declares.
+fn a_data_tree(name: &str) -> (std::path::PathBuf, DataTree) {
+    let root = scratch(name);
+    write_file(&root, ".git/HEAD");
+    std::fs::create_dir_all(root.join("events")).expect("a store directory");
+    let file = "[[chains]]\nname = \"life\"\nevents = \"events\"\n";
+    std::fs::write(root.join("instance.toml"), file).expect("an instance file");
+    let tree = DataTree::parse(&root.join("instance.toml")).expect("a data tree");
+    (root, tree)
+}
+
+/// The gate refuses an instance file whose directory is no data tree, and names what is missing,
+/// before any live step costs an hour: no store directory, no git repository.
+#[test]
+fn an_instance_file_that_is_no_data_tree_is_refused_by_name() {
+    let (root, tree) = a_data_tree("data-tree-refusal");
+    assert_eq!(tree.root(), root.canonicalize().expect("a root"));
+    let file = "[[chains]]\nname = \"life\"\nevents = \"events\"\n";
+    let bare = |name: &str| {
+        let dir = scratch(name);
+        std::fs::write(dir.join("instance.toml"), file).expect("an instance file");
+        dir
+    };
+    let no_stores = bare("data-tree-no-stores");
+    write_file(&no_stores, ".git/HEAD");
+    let refused = DataTree::parse(&no_stores.join("instance.toml")).expect_err("no store");
+    assert!(
+        refused.to_string().contains("none of its stores exists"),
+        "{refused}"
+    );
+    let no_git = bare("data-tree-no-git");
+    std::fs::create_dir_all(no_git.join("events")).expect("a store directory");
+    let refused = DataTree::parse(&no_git.join("instance.toml")).expect_err("no git");
+    assert!(
+        refused.to_string().contains("no git repository"),
+        "{refused}"
+    );
+}
+
+/// The live half's data: its digest moves with an object of a store under the data root and with
+/// nothing else there, and no data tree at all is the digest of no object.
 #[test]
 fn the_data_digest_moves_with_the_stores_objects_alone() {
-    let root = scratch("data-digest");
-    write_file(&root, "instance.toml");
-    let instance = root.join("instance.toml");
-    let digest = || Data::now(Some(&instance)).expect("the stores read");
+    let (root, tree) = a_data_tree("data-digest");
+    let digest = || Data::now(Some(&tree)).expect("the stores read");
     let none = Data::now(None).expect("no stores");
-    assert_eq!(digest(), none, "no store is the digest of no object");
+    assert_eq!(digest(), none, "an empty store is the digest of no object");
     write_file(&root, &format!("events/objects/{}.py", "a".repeat(64)));
     let one = digest();
     assert_ne!(one, none);

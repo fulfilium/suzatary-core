@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # The box's gates on core's master: the nightly gate, and the live half of the merge queue's heads.
 #
-#   nightly          both halves, full, on origin/master; a red one files a todo
-#   live [--dry] [--watch]
+#   nightly [--instance <file>]
+#                    both halves, full, on origin/master; a red one files a todo
+#   live [--dry] [--watch] [--instance <file>]
 #                    core's merge queue polled: the live half of the head the poller names, and a
 #                    status `live` on each head; no lock but while it judges (the tool's `live`)
 #   admit <pr> <commit>
@@ -13,6 +14,11 @@
 #   core-settings [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>]
 #                    core's repository settings, set once by the operator at a terminal
 #   adopt-signatures device signatures adopted on the fetcher, after a deploy that signs
+#
+# `--instance <file>` gates the live half against that instance file in place of SUZATARY_INSTANCE
+# and the checkout's `instance.toml` link, for a changed file (a key renamed, say). The stores stay
+# those of the data tree the file's `data` key names; a directory with no git repository or no
+# declared store is refused before anything runs.
 #
 # Run inside `nix develop .#triage`, from a clean checkout; it never touches the data repository.
 #
@@ -34,7 +40,7 @@ die() {
 }
 say() { printf 'train: %s\n' "$*" >&2; }
 usage() {
-  echo "usage: scripts/train.sh nightly | live [--dry] [--watch] | admit <pr> <commit> | release | core-settings [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>] | adopt-signatures" >&2
+  echo "usage: scripts/train.sh nightly [--instance <file>] | live [--dry] [--watch] [--instance <file>] | admit <pr> <commit> | release | core-settings [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>] | adopt-signatures" >&2
   exit 64
 }
 

@@ -15,10 +15,12 @@ use wasmtime_wasi::{HostWallClock, WasiCtxBuilder};
 
 use crate::budget::{Limits, TICK};
 use crate::call::{
-    Call, Mail, mailbox_v0_5, mailbox_v0_6, mailbox_v0_7, sink_v0_7, v0_4, v0_5, v0_6, v0_7,
+    Call, Mail, mailbox_v0_5, mailbox_v0_6, mailbox_v0_7, mailbox_v0_8, sink_v0_7, sink_v0_8, v0_4,
+    v0_5, v0_6, v0_7, v0_8,
 };
 use crate::contract::{self, Built, Contract, World};
 use crate::mail_source::Pre as MailPre;
+use crate::sink::Pre as SinkPre;
 use crate::{Budget, Effects, Hosted, MailSource, Run, RunError, Sink, Synced, Wall};
 
 /// The most bytes of standard error a call may write; past it the write traps the plugin.
@@ -93,6 +95,7 @@ enum Pre {
     V0_5(v0_5::SourcePre<Call>),
     V0_6(v0_6::SourcePre<Call>),
     V0_7(v0_7::SourcePre<Call>),
+    V0_8(v0_8::SourcePre<Call>),
 }
 
 impl Host {
@@ -164,6 +167,7 @@ impl Host {
             Contract::V0_5 => v0_5::SourcePre::new(prepared).map(Pre::V0_5),
             Contract::V0_6 => v0_6::SourcePre::new(prepared).map(Pre::V0_6),
             Contract::V0_7 => v0_7::SourcePre::new(prepared).map(Pre::V0_7),
+            Contract::V0_8 => v0_8::SourcePre::new(prepared).map(Pre::V0_8),
         }
         .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
         let schema = Declaration::admit(schema)?;
@@ -233,6 +237,7 @@ impl Host {
             Contract::V0_5 => mailbox_v0_5::MailboxPre::new(prepared).map(MailPre::V0_5),
             Contract::V0_6 => mailbox_v0_6::MailboxPre::new(prepared).map(MailPre::V0_6),
             Contract::V0_7 => mailbox_v0_7::MailboxPre::new(prepared).map(MailPre::V0_7),
+            Contract::V0_8 => mailbox_v0_8::MailboxPre::new(prepared).map(MailPre::V0_8),
         }
         .map_err(unprepared)?;
         Ok(MailSource::new(Arc::new(allowed), pre, self.budget))
@@ -251,7 +256,10 @@ impl Host {
                 format!("contract {contract} has no sink world"),
             )),
             Contract::V0_7 => sink_v0_7::SinkPre::new(prepared)
-                .map(|pre| Sink::new(allowed, pre, self.budget))
+                .map(|pre| Sink::new(allowed, SinkPre::V0_7(pre), self.budget))
+                .map_err(unprepared),
+            Contract::V0_8 => sink_v0_8::SinkPre::new(prepared)
+                .map(|pre| Sink::new(allowed, SinkPre::V0_8(pre), self.budget))
                 .map_err(unprepared),
         }
     }
@@ -298,13 +306,13 @@ impl HostWallClock for Stopped {
 /// Instantiate `pre` in `store`, call its `sync` and read what it answers. Each version's
 /// bindings are their own types, so the one call is written once and expanded for each.
 macro_rules! synced {
-    ($pre:expr, $store:expr, $cursor:expr, $lent:expr) => {{
+    ($pre:expr, $store:expr, $cursor:expr, $lent:expr $(, $table:expr)?) => {{
         let instance = $pre
             .instantiate(&mut *$store)
             .map_err(|e| stopped($store, &e, RunError::Instantiate))?;
         instance
             .suzatary_plugin_sync()
-            .call_sync(&mut *$store, $cursor, &$lent)
+            .call_sync(&mut *$store, $cursor, &$lent $(, $table)?)
             .map_err(|e| stopped($store, &e, RunError::Trapped))?
             .map(|synced| Synced {
                 items: synced.items,
@@ -333,6 +341,7 @@ impl Source {
             Pre::V0_5(_) => Contract::V0_5,
             Pre::V0_6(_) => Contract::V0_6,
             Pre::V0_7(_) => Contract::V0_7,
+            Pre::V0_8(_) => Contract::V0_8,
         }
         .version()
     }
@@ -358,6 +367,7 @@ impl Source {
             Pre::V0_5(pre) => pre.engine(),
             Pre::V0_6(pre) => pre.engine(),
             Pre::V0_7(pre) => pre.engine(),
+            Pre::V0_8(pre) => pre.engine(),
         }
     }
 
@@ -368,6 +378,7 @@ impl Source {
             Pre::V0_5(pre) => synced!(pre, store, cursor, lent),
             Pre::V0_6(pre) => synced!(pre, store, cursor, lent),
             Pre::V0_7(pre) => synced!(pre, store, cursor, lent),
+            Pre::V0_8(pre) => synced!(pre, store, cursor, lent, self.allowed.name().as_str()),
         };
         in_time(store)?;
         answer.map_err(|said| RunError::Plugin(Said::clip(said)))

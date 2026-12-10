@@ -2,6 +2,7 @@
 //! into its message. The verbs that run plans are in `verbs.rs`.
 
 use crate::data::{Beside, Data};
+use crate::data_tree::DataTree;
 use crate::gating::{self, Alarm, Done, Effect, Gating, Msg, Plan, Steps};
 use crate::lock::{Holder, Lock};
 use crate::oid::Oid;
@@ -9,7 +10,7 @@ use crate::supervisor::{Child, Event, Status, Supervisor};
 use crate::{Ended, Error, Half, Reading, Row, Scope, Seen, Table, git};
 use rustix::process::Signal;
 use std::ffi::{OsStr, OsString};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::Duration;
 
@@ -89,7 +90,8 @@ pub struct Train {
     pub(crate) table: Table,
     /// The repository `core` names on GitHub, `owner/name`.
     pub(crate) repo: Option<String>,
-    pub(crate) instance: Option<PathBuf>,
+    /// What the live half reads: the owner's stores, found once from the instance file.
+    pub(crate) data: Option<DataTree>,
     pub(crate) lock: Option<Lock>,
     pub(crate) depth: Depth,
 }
@@ -114,11 +116,17 @@ impl Train {
             seams: seams(),
             table,
             repo: url.as_deref().and_then(github_repo),
-            instance: None,
+            data: None,
             lock: None,
             depth: Depth::Unkept,
             root,
         })
+    }
+
+    /// The tree this train's live half judges against, refused here if it is no data tree.
+    pub fn gating(mut self, asked: Option<&Path>) -> Result<Train, Error> {
+        self.data = DataTree::asked(&self.root, asked)?;
+        Ok(self)
     }
 
     pub(crate) fn holder<'a>(&'a self, verb: &'a str) -> Holder<'a> {
@@ -278,8 +286,8 @@ impl Train {
         for name in TRAIN_READS.into_iter().chain([SCRIPTS]) {
             cmd.env_remove(name);
         }
-        if let Some(instance) = &self.instance {
-            cmd.env("SUZATARY_INSTANCE", instance);
+        if let Some(tree) = &self.data {
+            cmd.env("SUZATARY_INSTANCE", tree.instance());
         }
         // In every live step's pass key, so a pass is kept for the data it was judged at.
         if let (Half::Live, Depth::Kept(_, data)) = (half, &self.depth) {

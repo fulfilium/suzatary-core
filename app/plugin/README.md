@@ -8,7 +8,7 @@ renders for an object, once.
 
 - `Host::new` holds one wasmtime engine and a linker for each world; `Host::load` loads a `source`
   and `Host::load_mailbox` a `mailbox`. Both refuse a component built against a contract version
-  the host does not link (`LoadError::Contract`; 0.4, 0.5, 0.6 and 0.7 are linked; only 0.7 has a `sink`) or one that imports a WASI
+  the host does not link (`LoadError::Contract`; 0.4 to 0.8 are linked; 0.7 and 0.8 have a `sink`, and from 0.8 `sync` is told its table's name) or one that imports a WASI
   filesystem or sockets.
 - `MailSource::pull(effects, opens, ask, cursor)` runs a mailbox. `opens` (`imap::Opens`) is the
   one way `imap.open(grant)` makes a session. The answer is a `Pulled`, and `Pulled::admit(account)`

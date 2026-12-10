@@ -74,13 +74,23 @@ const PRIVATE: &str =
 /// A throwaway checkout holding this gate and a file under each path a step may skip.
 struct Gate {
     scratch: Scratch,
+    /// The data tree the live half judges against: a git repository with one declared store.
+    data: Scratch,
 }
 
 impl Gate {
     fn new() -> Self {
         let gate = Gate {
             scratch: Scratch::new("merge-gate-kept"),
+            data: Scratch::new("merge-gate-data"),
         };
+        write(
+            &gate.data,
+            "instance.toml",
+            "[[chains]]\nname = \"life\"\nevents = \"events\"\n",
+        );
+        std::fs::create_dir_all(gate.data.join("events")).expect("a store");
+        git(&gate.data, &["init", "-q"]);
         gate.write(
             "scripts/gate-units.mjs",
             &std::fs::read_to_string(repo().join("scripts/gate-units.mjs")).expect("reads"),
@@ -160,6 +170,7 @@ impl Gate {
         let mut cmd = Command::new(self.scratch.join("scripts/merge-gate.sh"));
         cmd.args(args)
             .current_dir(&*self.scratch)
+            .env("SUZATARY_INSTANCE", self.data.join("instance.toml"))
             .env("SUZATARY_GATE_RUN", self.scratch.join(stub))
             .env("SUZATARY_GATE_TOOL", train_tool())
             .env("GATE_PROBES", self.scratch.join("probes"));
