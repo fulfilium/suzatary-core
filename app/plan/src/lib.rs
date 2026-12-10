@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod grouped;
 pub mod listed;
 pub mod migration;
 pub mod objectives;
