@@ -5210,6 +5210,7 @@ name = "suzatary-script-guards"
 version = "0.0.0"
 dependencies = [
  "suzatary-testkit",
+ "suzatary-tooling",
 ]
 
 [[package]]

@@ -2,13 +2,49 @@
 //! exactly the steps whose inputs moved, keeps a pass only for a clean checkout, hands the
 //! machine from one heavy step to the next, and lets one gate at a time into a checkout.
 
-use super::gate_list::{Step, heavies, heavy_order, steps, togethers};
 use super::process::{children, runs, until};
 use super::scratch::{Scratch, on_path, repo};
 use super::world::{git, write};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::OnceLock;
+use suzatary_tooling::Half;
+use suzatary_tooling::steps::table::{HEAVY, STEPS, TOGETHER};
+use suzatary_tooling::steps::{Checkout, Reads, Scripts, Step};
+
+/// The train's tool, built once from this checkout as `scripts/merge-gate.sh` builds it, for a gate
+/// in a throwaway checkout, which holds no `app/` (`SUZATARY_GATE_TOOL`).
+pub(super) fn train_tool() -> &'static Path {
+    static TOOL: OnceLock<PathBuf> = OnceLock::new();
+    TOOL.get_or_init(|| {
+        let target = repo().join("app/target/train-tool");
+        let out = Command::new("cargo")
+            .args([
+                "build",
+                "--quiet",
+                "--locked",
+                "-p",
+                "suzatary-tooling",
+                "--manifest-path",
+            ])
+            .arg(repo().join("app/Cargo.toml"))
+            .arg("--target-dir")
+            .arg(&target)
+            .output()
+            .expect("cargo runs");
+        assert!(out.status.success(), "the train's tool builds: {out:?}");
+        target.join("debug/train")
+    })
+}
+
+fn tree() -> impl Iterator<Item = &'static Step> {
+    STEPS.iter().filter(|s| s.half == Half::Tree)
+}
+
+fn checkout() -> Checkout {
+    Checkout::read(&repo()).expect("the checkout reads")
+}
 
 /// The stub run in every step's place: it logs the step's name and fails a step named in
 /// `red`. Run where a scene would, it records that each scene it runs fetched what the ignored
@@ -125,6 +161,7 @@ impl Gate {
         cmd.args(args)
             .current_dir(&*self.scratch)
             .env("SUZATARY_GATE_RUN", self.scratch.join(stub))
+            .env("SUZATARY_GATE_TOOL", train_tool())
             .env("GATE_PROBES", self.scratch.join("probes"));
         cmd
     }
@@ -228,19 +265,14 @@ fn names(list: &[&str]) -> BTreeSet<String> {
 
 /// Every step of the tree half.
 fn tree_names() -> BTreeSet<String> {
-    steps()
-        .into_iter()
-        .filter(|s| s.half == "tree")
-        .map(|s| s.name)
-        .collect()
+    tree().map(|s| s.name.to_owned()).collect()
 }
 
 /// The steps of the tree half that no pass is kept for.
 fn unkept_names() -> BTreeSet<String> {
-    steps()
-        .into_iter()
-        .filter(|s| s.half == "tree" && s.reads == "unkept")
-        .map(|s| s.name)
+    tree()
+        .filter(|s| s.reads == Reads::Unkept)
+        .map(|s| s.name.to_owned())
         .collect()
 }
 
@@ -259,34 +291,26 @@ fn lacks_unit_tools() -> bool {
 /// since both are in every key.
 #[test]
 fn merge_gate_runs_only_the_steps_whose_inputs_moved() {
-    let tree: Vec<Step> = steps().into_iter().filter(|s| s.half == "tree").collect();
-    let every: BTreeSet<String> = tree.iter().map(|s| s.name.clone()).collect();
-    let unkept: BTreeSet<String> = tree
-        .iter()
-        .filter(|s| s.reads == "unkept")
-        .map(|s| s.name.clone())
-        .collect();
-    let groups = togethers();
-    let units: BTreeSet<String> = tree
-        .iter()
-        .filter(|s| s.reads.contains('~'))
-        .map(|s| s.name.clone())
+    let (every, unkept) = (tree_names(), unkept_names());
+    let checkout = checkout();
+    let units: BTreeSet<&str> = tree()
+        .filter(|s| matches!(s.reads, Reads::Units(_)))
+        .map(|s| s.name)
         .collect();
     // The steps that read `path`, each with every step it is kept together with but a unit
     // step, which runs only its own units whose inputs moved.
     let reading = |path: &str| -> BTreeSet<String> {
-        let direct: BTreeSet<String> = tree
-            .iter()
-            .filter(|s| s.reads_path(path))
-            .map(|s| s.name.clone())
+        let direct: BTreeSet<&str> = tree()
+            .filter(|s| s.kept_by(&checkout).is_some_and(|spec| spec.reads(path)))
+            .map(|s| s.name)
             .collect();
-        groups
+        TOGETHER
             .iter()
             .filter(|g| g.iter().any(|n| direct.contains(n)))
-            .flatten()
+            .flat_map(|g| g.iter())
             .filter(|n| !units.contains(*n))
-            .cloned()
-            .chain(direct.iter().cloned())
+            .chain(direct.iter())
+            .map(|n| (*n).to_owned())
             .chain(unkept.iter().cloned())
             .collect()
     };
@@ -361,6 +385,9 @@ fn merge_gate_runs_only_the_steps_whose_inputs_moved() {
     gate.program("scripts/merge-gate.sh", &source);
     gate.commit();
     assert_eq!(gate.run(&[]).1, every, "the gate is in every key");
+    gate.write("app/tooling/src/steps/table.rs", "a changed row\n");
+    gate.commit();
+    assert_eq!(gate.run(&[]).1, every, "so is its table");
 }
 
 /// `--steps` runs the named steps of the halves chosen and no other, a heavy one among them
@@ -418,12 +445,14 @@ fn merge_gate_runs_only_the_steps_named() {
 /// untracked file is a difference too.
 #[test]
 fn merge_gate_keeps_nothing_for_a_dirty_checkout() {
-    let tree: Vec<Step> = steps().into_iter().filter(|s| s.half == "tree").collect();
-    let every: BTreeSet<String> = tree.iter().map(|s| s.name.clone()).collect();
-    let reading_e2e: BTreeSet<String> = tree
-        .iter()
-        .filter(|s| !s.skips().contains(&"web/e2e"))
-        .map(|s| s.name.clone())
+    let every = tree_names();
+    let checkout = checkout();
+    let reading_e2e: BTreeSet<String> = tree()
+        .filter(|s| {
+            s.kept_by(&checkout)
+                .is_none_or(|spec| !spec.skips().iter().any(|p| p == "web/e2e"))
+        })
+        .map(|s| s.name.to_owned())
         .collect();
     let gate = Gate::new();
     assert_eq!(gate.run(&[]).1, every);
@@ -546,12 +575,10 @@ fn merge_gate_public_tree_skips_only_the_private_history() {
         .chain(["docs", "memory", "android"].map(str::to_owned))
         .collect();
     private.sort();
-    let step = steps()
-        .into_iter()
-        .find(|s| s.name == "public-tree")
-        .expect("the gate builds the public tree");
-    assert_eq!(step.half, "tree", "a function of the tree");
-    let mut skips: Vec<String> = step.skips().into_iter().map(str::to_owned).collect();
+    let step = Step::named("public-tree").expect("the gate builds the public tree");
+    assert_eq!(step.half, Half::Tree, "a function of the tree");
+    let spec = step.kept_by(&checkout()).expect("a kept step");
+    let mut skips: Vec<String> = spec.skips().to_vec();
     skips.sort();
     assert_eq!(skips, private);
 
@@ -635,11 +662,22 @@ fn take_turns(env: &[(&str, &str)], order: &[&str]) -> (Vec<Pair>, BTreeSet<Pair
     let gate = Gate::new();
     let source = std::fs::read_to_string(gate.scratch.join("scripts/merge-gate.sh"))
         .expect("the gate reads");
+    let at = |name: &&str| {
+        STEPS
+            .iter()
+            .position(|s| s.name == *name)
+            .expect("a step")
+            .to_string()
+    };
+    let heavy_order = format!(
+        "heavy_order=({})",
+        order.iter().map(at).collect::<Vec<_>>().join(" ")
+    );
     let source: Vec<String> = source
         .lines()
         .map(|line| {
-            if line.starts_with("heavy ") {
-                format!("heavy {}", order.join(" "))
+            if line == "eval \"$declarations\"" {
+                format!("{line}\n{heavy_order}")
             } else {
                 line.to_owned()
             }
@@ -687,8 +725,9 @@ fn take_turns(env: &[(&str, &str)], order: &[&str]) -> (Vec<Pair>, BTreeSet<Pair
 /// The tree half's heavy steps in the order the gate names them.
 fn tree_heavy_order() -> Vec<String> {
     let tree = tree_names();
-    heavy_order()
-        .into_iter()
+    HEAVY
+        .iter()
+        .map(|h| (*h).to_owned())
         .filter(|h| tree.contains(h))
         .collect()
 }
@@ -700,7 +739,7 @@ fn tree_heavy_order() -> Vec<String> {
 /// `SUZATARY_GATE_SERIAL=1`, the fallback, runs one step at a time.
 #[test]
 fn merge_gate_runs_one_heavy_step_at_a_time_beside_light_ones() {
-    let heavy = heavies();
+    let heavy: BTreeSet<String> = HEAVY.iter().map(|h| (*h).to_owned()).collect();
     let named = tree_heavy_order();
     let named: Vec<&str> = named.iter().map(String::as_str).collect();
     let mut reversed = named.clone();
@@ -789,6 +828,7 @@ fn merge_gate_two_worktrees_share_the_heavy_lock() {
             .arg("--no-live")
             .current_dir(dir)
             .env("SUZATARY_GATE_RUN", &stub)
+            .env("SUZATARY_GATE_TOOL", train_tool())
             .env("GATE_PROBES", probes)
             .env("GATE_HEAVY", &heavy)
             .env("GATE_GO", &go)
@@ -1451,14 +1491,11 @@ fn merge_gate_affected_names_every_step_a_change_reruns() {
     if lacks_unit_tools() {
         return;
     }
-    let tree = tree_names();
     // A script no step's `runs` names is read by the steps that read all of scripts/.
-    let all_scripts: BTreeSet<String> = steps()
-        .into_iter()
-        .filter(|s| s.half == "tree" && s.reads_all_scripts())
-        .map(|s| s.name)
+    let all_scripts: BTreeSet<String> = tree()
+        .filter(|s| s.scripts == Scripts::Every)
+        .map(|s| s.name.to_owned())
         .collect();
-    let groups = togethers();
     let gate = Gate::new();
     units_fixture(&gate);
     gate.run(&[]);
@@ -1466,6 +1503,7 @@ fn merge_gate_affected_names_every_step_a_change_reruns() {
         let out = Command::new(gate.scratch.join("scripts/merge-gate.sh"))
             .args(["--affected", rev, "--no-live"])
             .current_dir(&*gate.scratch)
+            .env("SUZATARY_GATE_TOOL", train_tool())
             .output()
             .expect("the gate runs");
         assert!(out.status.success(), "--affected {rev}: {out:?}");
@@ -1484,7 +1522,7 @@ fn merge_gate_affected_names_every_step_a_change_reruns() {
         ("web/test/b.test.ts", None),
         ("docs/plan.md", Some(names(&["guards", "nix-module"]))),
         ("android/app.java", Some(names(&["guards", "nix-module"]))),
-        ("unknown/new.txt", Some(tree.clone())),
+        ("unknown/new.txt", Some(tree_names())),
         ("scripts/new.sh", Some(all_scripts.clone())),
     ] {
         let line = if path.starts_with("web/") {
@@ -1496,14 +1534,14 @@ fn merge_gate_affected_names_every_step_a_change_reruns() {
         gate.commit();
         let named = affected("HEAD^");
         let ran = gate.run(&[]).1;
-        let partners: BTreeSet<&String> = groups
+        let partners: BTreeSet<&str> = TOGETHER
             .iter()
-            .filter(|g| g.iter().any(|n| named.contains(n)))
-            .flatten()
+            .filter(|g| g.iter().any(|n| named.contains(*n)))
+            .flat_map(|g| g.iter().copied())
             .collect();
         for step in &ran {
             assert!(
-                named.contains(step) || partners.contains(step),
+                named.contains(step) || partners.contains(step.as_str()),
                 "{path} reran {step}, which --affected does not name: {named:?}"
             );
         }
