@@ -1576,3 +1576,52 @@ fn merge_gate_affected_names_every_step_a_change_reruns() {
         }
     }
 }
+
+/// A RED LEAK GUARD STOPS THE LIVE HALF: `public-check` is the Deploy lane's second step, and when
+/// it fails the steps after it never start and the report says they were stopped by it, not failed.
+#[test]
+fn merge_gate_a_failed_leak_check_stops_the_live_half() {
+    let gate = Gate::new();
+    let live = |red: &str| {
+        gate.write("red", red);
+        let _ = std::fs::remove_file(gate.scratch.join("probes"));
+        let out = gate
+            .command("stub", &["--only-live"])
+            .output()
+            .expect("the gate runs");
+        let ran: BTreeSet<String> = std::fs::read_to_string(gate.scratch.join("probes"))
+            .unwrap_or_default()
+            .lines()
+            .map(str::to_owned)
+            .collect();
+        (out, ran)
+    };
+    let (out, ran) = live("");
+    assert!(out.status.success(), "a green live half: {out:?}");
+    assert!(
+        ran.contains("deploy-build") && ran.contains("push-dry"),
+        "{ran:?}"
+    );
+
+    let (out, ran) = live("public-check\n");
+    let report = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{report}");
+    assert!(
+        ran.contains("public-project") && ran.contains("public-check"),
+        "{ran:?}"
+    );
+    for later in ["deploy-build", "push-dry"] {
+        assert!(
+            !ran.contains(later),
+            "{later} started after the red leak guard"
+        );
+        assert!(
+            report.contains(&format!("{later:<16} stopped (by public-check)")),
+            "{later} is reported as stopped: {report}"
+        );
+    }
+    assert!(
+        report.contains(&format!("{:<16} FAILED", "public-check")),
+        "{report}"
+    );
+}

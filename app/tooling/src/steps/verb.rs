@@ -264,6 +264,7 @@ fn declare(selection: &Selection, checkout: &Checkout) -> String {
         }),
     );
     out += &marks("s_heavy", |s| table::HEAVY.contains(&s.name));
+    out += &marks("s_stops", |s| table::STOPS.contains(&s.name));
     out += &marks("late", Step::loads_outputs);
     let heavy: Vec<String> = table::HEAVY
         .iter()
