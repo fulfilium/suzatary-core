@@ -445,20 +445,21 @@ impl HeldReplica {
         (own.edits() && !gone).then_some(*question)
     }
 
-    /// The topics this device began that the box refused: each conversation whose opening is one
-    /// of this device's own lines refused for good, beside the box's sentence for it, while a line
-    /// of it still gives the person words back they have not acted on. Defined by what the device
-    /// wrote, never by what the rows lack, which a reset or a pull in progress also lacks.
+    /// The topics the rows hold nothing of that the device wrote a refused line in: each
+    /// conversation with an own line refused for good, beside the box's sentence for it, while a
+    /// line of it still gives the person words back they have not acted on. A topic this device
+    /// began that the box refused is one; so is a topic the box held and another device erased.
     #[must_use]
     pub fn refused_topics(&self) -> BTreeMap<ConversationId, String> {
         self.own
             .refusals()
             .into_iter()
-            .filter(|(own, _, _)| own.opens() && !self.holds(own.name()))
+            .filter(|(own, _, _)| !self.holds(own.name()))
             .filter_map(|(own, _, why)| {
                 let id = ConversationId::new(own.conversation()?).ok()?;
                 Some((id, why))
             })
+            .filter(|(id, _)| self.outlines.frontier(id).is_none())
             .filter(|(id, _)| {
                 self.rulings(id)
                     .iter()

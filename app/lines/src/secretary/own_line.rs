@@ -176,15 +176,6 @@ impl OwnLine {
         }
     }
 
-    #[must_use]
-    pub fn opens(&self) -> bool {
-        matches!(
-            self,
-            OwnLine::Line { node, .. }
-                if matches!(&node.given().header, crate::wire::lines::NodeHeader::Line { step: crate::secretary::step::Step::Opened { .. }, .. })
-        )
-    }
-
     /// Whether it is an edit's own question.
     pub(crate) fn edits(&self) -> bool {
         matches!(

@@ -606,8 +606,8 @@ fn a_refused_edit_gives_its_words_back_as_an_edit() {
 
 /// A refused topic is defined by what the device wrote: a conversation whose opening is one of its
 /// own lines refused for good. Its opening's title and the question resting on it are elsewhere; a
-/// refused question of a conversation the device holds is not, and is not after the rows start
-/// over either, when they lack it. A refused line the rows hold all the same has no ruling.
+/// refused question of a conversation the rows hold is not. A refused line the rows hold all the
+/// same has no ruling.
 #[test]
 fn a_refused_topic_is_one_whose_opening_this_device_wrote() {
     use suzatary_store::replica::writes::{Answer, Refusal};
@@ -671,7 +671,8 @@ fn a_refused_topic_is_one_whose_opening_this_device_wrote() {
         .collect();
     let _ = tab.acted(&words);
     assert!(
-        tab.refused_topics().is_empty(),
+        !tab.refused_topics()
+            .contains_key(&ConversationId::new(topic.clone()).expect("an id")),
         "a refused topic whose words the person acted on whole is absent"
     );
 
@@ -1166,4 +1167,67 @@ fn two_tabs(
         }
     }
     Ok(sealed)
+}
+
+/// A question refused for good in a topic the box held and another device then erased has a page:
+/// the topic is a refused topic, its words come back, and acting on them lets the record go.
+#[test]
+fn a_refused_question_of_an_erased_topic_has_a_page() {
+    use suzatary_store::replica::writes::{Answer, Refusal};
+    let lines = opened_box();
+    let ada = suzatary_testkit::world::ada();
+    let mut other = pulled(&lines);
+    let (begun, _) = sealed(
+        &mut other,
+        Sealing::Open {
+            title: Some(Title::new("Permits").expect("a title")),
+        },
+        1,
+        &fixed(31),
+    );
+    let topic = ConversationId::new(
+        begun
+            .iter()
+            .find_map(|own| own.node.conversation())
+            .expect("its conversation"),
+    )
+    .expect("an id");
+    for own in &begun {
+        handed_over(&lines, &own.node, &ada);
+    }
+    let mut tab = pulled(&lines);
+    let (_, asked) = sealed(
+        &mut tab,
+        Sealing::Say {
+            conversation: topic.clone(),
+            question: question("Is the permit due?"),
+        },
+        2,
+        &fixed(35),
+    );
+    let _ = tab.answered(vec![(
+        asked,
+        Answer::Refused {
+            kind: Refusal::Final,
+            reason: "say something".to_owned(),
+        },
+    )]);
+    assert!(tab.refused_topics().is_empty(), "the rows hold the topic");
+
+    // Another device erases the topic: the box serves none of it, and the rows lose it.
+    let _ = tab.start_over();
+    land(&mut tab, &opened_box(), 2);
+    assert!(
+        tab.refused_topics().contains_key(&topic),
+        "the topic is asked for by name and gives its words back"
+    );
+    let words: std::collections::BTreeSet<_> = tab
+        .rulings(&topic)
+        .into_iter()
+        .map(|(own, _)| *own.name())
+        .collect();
+    assert_eq!(words, [asked].into(), "the refused question's words");
+    let _ = tab.acted(&words);
+    assert!(tab.refused_topics().is_empty());
+    assert!(tab.rulings(&topic).is_empty(), "the record goes");
 }
