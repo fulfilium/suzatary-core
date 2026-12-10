@@ -90,7 +90,7 @@ export namespace replicasync {
     | { readonly type: "Row"; readonly row: Row; readonly why: string | null }
     | { readonly type: "Epoch"; readonly wentBack: boolean }
     | { readonly type: "Open" }
-  export type Row = "pull" | "host" | "keep" | "refused" | "work"
+  export type Row = "pull" | "host" | "keep" | "refused" | "work" | "dropped"
 
   // Who hears the store: what it says of its copy, a pull's progress, what a move moved as the core said it, a later
   // epoch, after which what waited on the store waits again, and an answer of the box this build cannot read.
@@ -210,7 +210,7 @@ export namespace replicasync {
   type Took = "Nothing" | "Frames"
   type Event =
     | { readonly type: "Restored" | "CaughtUp"; readonly arg: Took }
-    | { readonly type: "Want" | "Wake" | "Hidden" | "Compact" | "Reset" }
+    | { readonly type: "WasOpen" | "Want" | "Wake" | "Hidden" | "Compact" | "Reset" }
     | { readonly type: "Settled"; readonly arg: "Done" | "Failed" }
     | { readonly type: "Heard"; readonly arg: string }
     | { readonly type: "Answered" | "Failed"; readonly arg: string }
@@ -348,9 +348,12 @@ export namespace replicasync {
       return report({ type: "CaughtUp", arg: took.type === "Val" && took.v.taken ? "Frames" : "Nothing" })
     }
 
+    const compacting = (folded: readonly replicalog.Part[]): ReturnType<replicalog.T["compact"]> =>
+      log.compact(frames => frames.forEach(f => fx.moved(held.apply(f.bytes))), () => held.snapshot(), own.husked, own.swept, folded)
+
     const compactNow = async (): Promise<void> => {
       if (!idb.available()) return report({ type: "Compacted", arg: "Done" })
-      const done = await log.compact(frames => frames.forEach(f => fx.moved(held.apply(f.bytes))), () => held.snapshot(), own.husked, own.swept)
+      const done = await compacting([])
       if (done.type === "Val" && done.v === "Done") phases.mark(`${name} snapshot written`)
       return report({ type: "Compacted", arg: done.type === "Error" ? "Failed" : done.v })
     }
@@ -380,14 +383,22 @@ export namespace replicasync {
       )
     }
 
-    const say = (s: Said): void => {
+    // The fact that the box's copy is open, kept on the device: a throw is the step's failure.
+    const keepOpen = async (): Promise<void> => {
+      if (!idb.available()) return
+      const kept = await log.holdOpen()
+      if (kept.type === "Error") throw new Error(`this device did not keep that the box's copy of ${name} is not closed (${kept.e})`)
+    }
+
+    const say = (s: Said): void | Promise<void> => {
       switch (s.type) {
         case "Epoch":
           return fx.told({ type: "Epoch", wentBack: s.wentBack })
         case "Keep":
           return row("keep", s.why === null ? null : `a move of it was not kept on this device (${s.why}); the next load takes it again from the box`)
         case "Open":
-          return fx.told({ type: "Open" })
+          fx.told({ type: "Open" })
+          return keepOpen()
         case "Refused":
           return row("refused", s.why === null ? null : `the box's answer for it does not read on this device (${s.why}); it is asked again once the box moves, or the copy is reset`)
         case "Work":
@@ -463,12 +474,29 @@ export namespace replicasync {
       }
     }
 
+    // What earlier loads set aside as unread, read again: what reads is folded into the core and kept by a compaction, and
+    // a part of an earlier form is dropped and said. Whether anything was taken into the core.
+    const rereadAside = async (): Promise<boolean> => {
+      const again = await log.reread(reader)
+      if (again.type === "Error") {
+        row("keep", `parts of it set aside by an earlier load were not read again on this device (${again.e}); the next load tries again`)
+        return false
+      }
+      if (again.v.dropped > 0) row("dropped", `${again.v.dropped} of its parts set aside by an earlier load are of a form no build reads, and are dropped`)
+      if (again.v.folded.length === 0) return false
+      const kept = await compacting(again.v.folded)
+      if (kept.type === "Error") row("keep", `parts of it set aside by an earlier load were read again but not kept on this device (${kept.e}); the next load reads them again`)
+      return true
+    }
+
     // One read of the device's log per page: the core loaded from it, before anything reads the store.
     const restored = once.of(async (): Promise<void> => {
       await exclusive(async (): Promise<void> => {
         phases.mark(`${name} restore`)
         let took: Took = "Nothing"
         if (idb.available()) {
+          const open = await log.heldOpen()
+          if (open.type === "Val" && open.v) await report({ type: "WasOpen" })
           const kept = await log.read()
           phases.mark(`${name} restore read`)
           let named = false
@@ -478,16 +506,23 @@ export namespace replicasync {
             phases.mark(`${name} restore taken`)
             if (read.type === "Error") told(read.e)
             else {
-              if (read.v.taken) took = "Frames"
+              if (read.v.taken || (await rereadAside())) took = "Frames"
               if (read.v.unread !== null) {
                 asideTold(read.v.unread)
                 named = true
               }
             }
           }
-          // What an earlier load set aside, where this one set nothing aside of its own to name.
-          const aside = named ? null : await log.aside()
-          if (aside !== null && aside.type === "Val" && aside.v.unread) asideTold("parts of it, from an earlier load")
+          const aside = await log.aside()
+          if (aside.type === "Val") {
+            // A copy this device has no write in is not kept for an earlier build: the box gives it again.
+            if (aside.v.earlier && spec.holds === "BoxAlone") {
+              const gone = await log.dropEarlier()
+              if (gone.type === "Error") row("keep", `an earlier build's copy of it was not let go on this device (${gone.e}); the next load tries again`)
+            }
+            // What an earlier load set aside, where this one set nothing aside of its own to name.
+            if (!named && aside.v.unread) asideTold("parts of it, from an earlier load")
+          }
         }
         await report({ type: "Restored", arg: took })
       })
