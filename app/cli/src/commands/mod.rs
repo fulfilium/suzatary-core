@@ -27,6 +27,7 @@ pub mod mail;
 pub mod mcp;
 pub mod migrate_ignores;
 pub mod migrate_objectives;
+pub mod migrate_plan_value;
 pub mod notify;
 pub mod outbound;
 pub(crate) mod pins;

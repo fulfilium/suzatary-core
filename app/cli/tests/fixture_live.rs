@@ -171,7 +171,7 @@ fn a_silent_server_over_a_copy_that_owes_setup_cards_files_none() {
         serving(root, &filing, &[]),
         serving(root, &silent, &["--no-noticing"]),
     ];
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(120);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_mins(2);
     while held(&filing) == before && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(200));
     }

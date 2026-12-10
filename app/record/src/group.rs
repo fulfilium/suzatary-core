@@ -4,17 +4,17 @@
 use prodrome_fpl::fpl;
 use prodrome_term::term::{KernelF, Term, TermF};
 
-/// A member of a group: the todo, how many references the term holds to it (its weight, since a
-/// `Conj` has no weights), and the offset the term puts on it.
+/// A member of a group: the todo, its weight, and the offset the term puts on it. A `Mean` states
+/// the weight; a `Conj` has none, so each reference it repeats adds 1.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Member<'a> {
     pub id: &'a str,
-    pub weight: usize,
+    pub weight: f64,
     pub offset: Option<f64>,
 }
 
-/// A `Conj` of one or more references into its own store, each bare or under an `Offset`, and
-/// nothing else; `exponent` is the power of its mean.
+/// A `Mean`, or a `Conj` (the form before `Mean`), of one or more references into its own store,
+/// each bare or under an `Offset`, and nothing else; `exponent` is the power of its mean.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Group<'a> {
     pub exponent: f64,
@@ -31,8 +31,8 @@ pub enum Change<'a> {
     },
     Weight {
         member: &'a str,
-        was: usize,
-        now: usize,
+        was: f64,
+        now: f64,
     },
     Offset {
         member: &'a str,
@@ -44,28 +44,31 @@ pub enum Change<'a> {
 impl<'a> Group<'a> {
     #[must_use]
     pub fn of(term: &'a Term) -> Option<Group<'a>> {
-        let TermF::Kernel(KernelF::Conj { terms, p }) = term.out() else {
-            return None;
+        let (weighted, exponent): (Vec<(&Term, f64)>, f64) = match term.out() {
+            TermF::Kernel(KernelF::Conj { terms, p }) => {
+                (terms.iter().map(|term| (term, 1.0)).collect(), *p)
+            }
+            TermF::Kernel(KernelF::Mean { members, p }) => (
+                members
+                    .iter()
+                    .map(|member| (&member.term, member.weight))
+                    .collect(),
+                *p,
+            ),
+            _ => return None,
         };
         let mut members: Vec<Member<'a>> = Vec::new();
-        for term in terms {
+        for (term, weight) in weighted {
             let (id, offset) = member(term)?;
             match members
                 .iter_mut()
                 .find(|held| held.id == id && held.offset == offset)
             {
-                Some(held) => held.weight += 1,
-                None => members.push(Member {
-                    id,
-                    weight: 1,
-                    offset,
-                }),
+                Some(held) => held.weight += weight,
+                None => members.push(Member { id, weight, offset }),
             }
         }
-        (!members.is_empty()).then_some(Group {
-            exponent: *p,
-            members,
-        })
+        (!members.is_empty()).then_some(Group { exponent, members })
     }
 
     /// The rule in plain words: the group's strictness and its members on the first line, then
@@ -83,9 +86,12 @@ impl<'a> Group<'a> {
         let names: Vec<String> = self
             .members
             .iter()
-            .map(|member| match member.weight {
-                1 => member.id.to_owned(),
-                weight => format!("{} ×{weight}", member.id),
+            .map(|member| {
+                if member.weight.total_cmp(&1.0).is_eq() {
+                    member.id.to_owned()
+                } else {
+                    format!("{} ×{}", member.id, member.weight)
+                }
             })
             .collect();
         format!("{}: {}", strictness(self.exponent), names.join(", "))
@@ -106,11 +112,15 @@ impl<'a> Group<'a> {
             });
         let members = now.members.iter().filter_map(|after| {
             let before = self.members.iter().find(|before| before.id == after.id)?;
-            let weight = (before.weight != after.weight).then_some(Change::Weight {
-                member: after.id,
-                was: before.weight,
-                now: after.weight,
-            });
+            let weight = before
+                .weight
+                .total_cmp(&after.weight)
+                .is_ne()
+                .then_some(Change::Weight {
+                    member: after.id,
+                    was: before.weight,
+                    now: after.weight,
+                });
             let offset = (before.offset != after.offset).then_some(Change::Offset {
                 member: after.id,
                 was: before.offset,
@@ -124,7 +134,11 @@ impl<'a> Group<'a> {
 
 impl Member<'_> {
     fn says(&self) -> Option<String> {
-        let weight = (self.weight > 1).then(|| format!("weight {}", self.weight));
+        let weight = self
+            .weight
+            .total_cmp(&1.0)
+            .is_ne()
+            .then(|| format!("weight {}", self.weight));
         let offset = self
             .offset
             .filter(|delta| delta.total_cmp(&0.0).is_ne())
@@ -154,8 +168,7 @@ impl Change<'_> {
     #[must_use]
     pub fn was(&self) -> String {
         match self {
-            Change::Exponent { was, .. } => was.to_string(),
-            Change::Weight { was, .. } => was.to_string(),
+            Change::Exponent { was, .. } | Change::Weight { was, .. } => was.to_string(),
             Change::Offset { was, .. } => offset(*was),
         }
     }
@@ -163,8 +176,7 @@ impl Change<'_> {
     #[must_use]
     pub fn now(&self) -> String {
         match self {
-            Change::Exponent { now, .. } => now.to_string(),
-            Change::Weight { now, .. } => now.to_string(),
+            Change::Exponent { now, .. } | Change::Weight { now, .. } => now.to_string(),
             Change::Offset { now, .. } => offset(*now),
         }
     }
@@ -238,6 +250,14 @@ mod tests {
         Term::new(TermF::Kernel(KernelF::Conj { terms, p }))
     }
 
+    fn mean(members: Vec<(f64, Term)>, p: f64) -> Term {
+        let members = members
+            .into_iter()
+            .map(|(weight, term)| prodrome_term::term::Member { weight, term })
+            .collect();
+        Term::new(TermF::Kernel(KernelF::Mean { members, p }))
+    }
+
     fn rule(term: &Term) -> Vec<String> {
         Group::of(term).expect("a group").rule()
     }
@@ -272,5 +292,13 @@ mod tests {
                 "c: matters little: cannot pull the group below 0.8",
             ]
         );
+    }
+
+    #[test]
+    fn a_mean_and_a_conj_that_repeats_a_reference_are_one_group() {
+        let stated = mean(vec![(2.0, reference("a")), (1.0, reference("b"))], -4.0);
+        let counted = conj(vec![reference("a"), reference("a"), reference("b")], -4.0);
+        assert_eq!(Group::of(&stated), Group::of(&counted));
+        assert!(Group::of(&stated).is_some());
     }
 }
