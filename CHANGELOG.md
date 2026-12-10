@@ -8,6 +8,12 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.409] - 2026-12-10
+
+### Changed
+- A bundle's account setup may sign in by an authorization code. Its `consent` step takes a grant whose flow is `auth-code`, and an `oauth-client` step names that grant and holds the words for the provider client the owner makes first. A setup may declare an address and no choice, as a Gmail account has no tenant. Settings writes such an account's `[[plugins]]` table and roster entry, reads it back by its address, and shows its client and sign-in as steps. The tapped sign-in and the client card follow in the next change; the Google path is unchanged.
+- `suzatary mail move-grants` also moves a Google account: its refresh grant and the box's Google client go to the names of its plugin table's authorization-code grant, so the account stays signed in. Nothing is overwritten and the old values stay.
+
 ## [2.1.408] - 2026-12-09
 
 ### Changed
