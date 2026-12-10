@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use suzatary_base::escape::Escaped;
 use suzatary_held::mail_error::MailError;
 use suzatary_lines::secretary::{act_lines, conversations, line_event};
-use suzatary_plan::objectives::Objectives;
+use suzatary_plan::objectives;
 use suzatary_record::decoration::records_of;
 use suzatary_release::release::{Plan, Reading, Released, binding};
 use suzatary_signatures::chain_set::{ChainSet, NotAMember};
@@ -1745,29 +1745,16 @@ fn held_todos(
     ))
 }
 
-/// `GET …/prices` of a chain that declares no objectives: no prices, read at `set`'s instant.
-#[must_use]
-pub fn no_prices(set: &ChainSet<'_>) -> wire::PricesPayload {
-    wire::PricesPayload {
-        at: fpl::iso(set.instant()),
-        prices: Vec::new(),
-    }
-}
-
-/// `GET …/prices`: each open todo of `name` priced under `objectives` as the one list prices it.
-pub fn prices(
-    name: &ChainName,
-    objectives: &Objectives,
-    set: &ChainSet<'_>,
-) -> Answered<wire::PricesPayload> {
+/// `GET …/prices`: each open todo of `name` priced under the objectives its store holds, as the
+/// one list prices it; none where the store holds no root.
+pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayload> {
     let held = set.held(name).map_err(not_a_member)?;
     let entries = set.entries(name).map_err(not_a_member)?;
     let now = set.instant();
     let priced = match set.env(name).map_err(not_a_member)? {
         Some(env) => {
             let records = records_of(&held.sides.0);
-            let open = open(&entries, &records).into_iter().map(|(entry, _)| entry);
-            objectives.prices(open, &env, now)
+            objectives::prices(&open(&entries, &records), &env, now)
         }
         None => BTreeMap::new(),
     };
@@ -1775,10 +1762,10 @@ pub fn prices(
         at: fpl::iso(now),
         prices: priced
             .into_iter()
-            .map(|(todo, price)| wire::Priced {
-                objective: objectives.of(&todo).name.clone(),
+            .map(|(todo, priced)| wire::Priced {
                 todo: todo.as_str().to_owned(),
-                price,
+                price: priced.price,
+                objective: priced.objective.as_str().to_owned(),
             })
             .collect(),
     })

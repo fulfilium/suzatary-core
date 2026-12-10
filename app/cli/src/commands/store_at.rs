@@ -9,8 +9,7 @@ use suzatary_plan::wait::Kept;
 use suzatary_signatures::chain_set::Read;
 use suzatary_store::store::Reads as _;
 
-use super::todos::Declared;
-use crate::instance::{Instance, Mounts};
+use crate::instance::Instance;
 
 #[derive(Debug, Clone, clap::Args)]
 pub struct StoreAt {
@@ -71,30 +70,25 @@ impl StoreAt {
             path,
             |dir| {
                 let (read, name) = by_path(dir)?;
-                let declared = Declared::of(&Mounts(vec![(name.clone(), dir.to_owned())]));
                 Ok(Every {
                     read,
                     stores: vec![(name, Kept::Followed)],
-                    declared,
                 })
             },
             |instance| {
                 Ok(Every {
                     read: super::plan_read(&instance),
                     stores: super::todos::kept(&instance),
-                    declared: Declared::of(&instance.mounts()),
                 })
             },
         )
     }
 }
 
-/// Every store a deployment reads, the names they are read under, and the objectives declared
-/// beside them.
+/// Every store a deployment reads, and the names they are read under.
 pub(crate) struct Every {
     pub read: Read,
     pub stores: Vec<(ChainName, Kept)>,
-    pub declared: Declared,
 }
 
 /// The store at `dir` read alone, believing every writer, and the name it is read under.

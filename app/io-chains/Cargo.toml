@@ -22,6 +22,7 @@ suzatary-signatures.workspace = true
 suzatary-todo.workspace = true
 suzatary-triage.workspace = true
 suzatary-google.workspace = true
+suzatary-services.workspace = true
 suzatary-conversations.workspace = true
 suzatary-lines.workspace = true
 suzatary-memory.workspace = true

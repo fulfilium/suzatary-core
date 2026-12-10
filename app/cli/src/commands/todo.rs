@@ -133,6 +133,20 @@ pub enum Act {
         /// Set the blocker back to nothing.
         #[arg(long, conflicts_with = "waiting_on")]
         clear_waiting_on: bool,
+        /// Todos to attach (`+id`) and detach (`-id`) as its members, comma-separated: an
+        /// objective's members. Exclusive with every field above.
+        #[arg(
+            long,
+            value_delimiter = ',',
+            allow_hyphen_values = true,
+            value_parser = member,
+            conflicts_with_all = PATCHING,
+        )]
+        members: Vec<Member>,
+        /// Make its function the mean of its members with this exponent and nothing of its own:
+        /// an objective. 0 is the geometric mean; −4 is strict. Exclusive with every field above.
+        #[arg(long, allow_hyphen_values = true, value_parser = exponent, conflicts_with_all = PATCHING)]
+        mean: Option<f64>,
         /// Who is authoring; the chain's owner when absent.
         #[arg(long)]
         actor: Option<String>,
@@ -150,6 +164,46 @@ pub enum Act {
     Undo(UndoRedo),
     /// Redo the event an undo just undid (`authoring::redo`).
     Redo(UndoRedo),
+}
+
+/// The flags of `update` that patch a record's fields, which a change of members or mean does not
+/// take with it.
+const PATCHING: [&str; 10] = [
+    "rationale",
+    "body",
+    "detail",
+    "detail_append",
+    "waiting_on",
+    "clear_waiting_on",
+    "priority",
+    "deadline",
+    "recur_days",
+    "periodic_days",
+];
+
+/// One todo of `--members`.
+#[derive(Debug, Clone)]
+pub enum Member {
+    Attach(String),
+    Detach(String),
+}
+
+fn member(text: &str) -> Result<Member, String> {
+    match (text.strip_prefix('+'), text.strip_prefix('-')) {
+        (Some(id), None) => Ok(Member::Attach(id.to_owned())),
+        (None, Some(id)) => Ok(Member::Detach(id.to_owned())),
+        (None, None) | (Some(_), Some(_)) => Err(format!(
+            "{text:?}: write +<id> to attach or -<id> to detach"
+        )),
+    }
+}
+
+/// An exponent the kernel's `Conj` admits.
+fn exponent(text: &str) -> Result<f64, String> {
+    let p: f64 = text.parse().map_err(|e| format!("{text:?}: {e}"))?;
+    prodrome_term::fpl::mk_conj(Vec::new(), p)
+        .map(|_| p)
+        .map_err(|refused| refused.0)
 }
 
 /// A rationale is the only record of why a number is what it is, so a blank one is refused where
@@ -277,26 +331,18 @@ pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
             match shown_as(&id, args.chain.as_deref())? {
                 Named::Here(chain, id) => {
                     let (_, name) = store.todos(path, chain.as_deref())?;
-                    let super::store_at::Every {
-                        read,
-                        stores,
-                        declared,
-                    } = store.every(path)?;
-                    show(&read, &stores, &declared, &name, at, &id)
+                    let super::store_at::Every { read, stores } = store.every(path)?;
+                    show(&read, &stores, &name, at, &id)
                 }
                 Named::Global(global) => {
-                    let super::store_at::Every {
-                        read,
-                        stores,
-                        declared,
-                    } = store.every(path)?;
+                    let super::store_at::Every { read, stores } = store.every(path)?;
                     let held = super::todos::held(&read.set(at), &stores);
                     let todo =
                         suzatary_plan::wait::by_genesis(Audience::Deployment, &global, &held)
                             .map_err(|missing| {
                                 anyhow::anyhow!("{global}: {}", super::todos::why(&missing))
                             })?;
-                    show(&read, &stores, &declared, &todo.chain, at, todo.id.as_str())
+                    show(&read, &stores, &todo.chain, at, todo.id.as_str())
                 }
             }
         }
@@ -344,6 +390,16 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
         ),
         Act::Update {
             id,
+            members,
+            mean,
+            actor,
+            ..
+        } if mean.is_some() || !members.is_empty() => {
+            let mean = mean.map_or(todo::Patch::Keep, todo::Patch::Set);
+            recomposed(chain, keys, &id, &who(actor)?, &members, &mean)
+        }
+        Act::Update {
+            id,
             rationale,
             price,
             body,
@@ -351,6 +407,8 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             detail_append,
             waiting_on,
             clear_waiting_on,
+            members: _,
+            mean: _,
             actor,
         } => update(
             instance,
@@ -451,7 +509,7 @@ pub(crate) fn named(chain: &ChainDir, actor: Option<&str>) -> anyhow::Result<Str
 
 /// The store `actor` writes through, after the roster check, signed by that actor's key: an
 /// untrusted actor's write is the agent key's, never the box's.
-fn writer(
+pub(crate) fn writer(
     chain: &ChainDir,
     signers: &Signers,
     actor: &str,
@@ -584,9 +642,46 @@ fn update(
     )
 }
 
+/// One revision of `id`'s members and mean (`authoring::recompose`), under the write lock.
+fn recomposed(
+    chain: &ChainDir,
+    keys: &Signers,
+    id: &str,
+    actor: &str,
+    members: &[Member],
+    mean: &todo::Patch<f64>,
+) -> anyhow::Result<()> {
+    let store = writer(chain, keys, actor)?;
+    let now = SystemClock.now();
+    let _held = store.locked()?;
+    let mut preview = Preview::of(store.objects()?)?;
+    let Some(parent) = suzatary_todo::todos::current(&preview.sides().0, now, id) else {
+        bail!("unknown todo id {id:?}: the chain holds no content for it");
+    };
+    let stores =
+        suzatary_signatures::believed::Believed::of(preview.sides(), now, &chain.policy.untrusted)?
+            .stores();
+    let (mut add, mut remove) = (Vec::new(), Vec::new());
+    for member in members {
+        match member {
+            Member::Attach(todo) => add.push(todo.clone()),
+            Member::Detach(todo) => remove.push(todo.clone()),
+        }
+    }
+    let event = authoring::recompose(&parent, &add, &remove, mean, &stores, now, actor)
+        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    appended(
+        &store,
+        &chain.policy.untrusted,
+        &mut preview,
+        vec![event],
+        now,
+    )
+}
+
 /// Render against the chain as it would be, then append: a block that does not render is not
 /// written.
-fn appended(
+pub(crate) fn appended(
     store: &impl Prodrome<suzatary_record::record::ChainEvent>,
     untrusted: &Untrusted,
     preview: &mut Preview,
@@ -627,7 +722,6 @@ fn appended(
 fn show(
     read: &Read,
     stores: &[(ChainName, Kept)],
-    declared: &super::todos::Declared,
     name: &ChainName,
     at: prodrome_data::literal::Datetime,
     id: &str,
@@ -654,7 +748,7 @@ fn show(
         .genesis
         .or(home)
         .context("a store that holds a todo holds its prodrome")?;
-    let reading = super::todos::reading_of(&set, stores, declared, name, id);
+    let reading = super::todos::reading_of(&set, stores, name, id);
     let printed = Printed {
         name: GlobalTodo {
             genesis: GenesisPrefix::whole(&prodrome),
