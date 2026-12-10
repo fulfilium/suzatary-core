@@ -5,11 +5,28 @@ use std::fmt::Display;
 
 use prodrome_data::event::Hash;
 
-/// The frontier a pull names as `since`: nothing yet, or the digest the box last named.
+use crate::wire::store::SinceRead;
+
+/// The most tips one pull names: any subset is correct (the box sends more, never less), and 64
+/// names keep a request under 5 KiB.
+pub const MOST_TIPS: usize = 64;
+
+/// What a `since` starts with when it names tips: `tips:` and the names, joined by commas.
+pub const TIPS_PREFIX: &str = "tips:";
+
+/// Where a pull starts: nothing yet, or the digest the box last named.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Since {
     Nothing,
     Named(Hash),
+}
+
+/// What a pull sends the box: where it starts, or, after the box let that digest go, the
+/// replica's own tips (at most [`MOST_TIPS`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Ask {
+    From(Since),
+    Tips(BTreeSet<Hash>),
 }
 
 impl Since {
@@ -24,6 +41,8 @@ impl Since {
 #[derive(Debug, Clone)]
 pub struct Piece<A> {
     pub answer: A,
+    /// Whether the box held the digest asked from. A piece it did not hold sends no object.
+    pub since: SinceRead,
     pub epoch: u64,
     /// What the box holds behind this piece; 0 ends a pull.
     pub rest: u64,
