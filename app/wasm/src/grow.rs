@@ -11,6 +11,7 @@ use suzatary_base::term_json;
 use suzatary_base::tree::{
     self, Band, By, Classifier, Member, Members, Monoid, Place, Segment, Tree, Trie,
 };
+use suzatary_record::group::Group;
 use wasm_bindgen::prelude::*;
 
 use crate::readings::Priced;
@@ -42,6 +43,8 @@ pub(crate) struct Line {
     place: Spot,
     term: Value,
     priced: Priced,
+    /// The rule of a todo whose one spec is a group, in `Group::rule`'s words; empty otherwise.
+    rule: Vec<String>,
     children: Vec<Line>,
 }
 
@@ -65,11 +68,22 @@ pub(crate) fn grow(
     let placed: Vec<Placed> = parsed("members", members)?;
     let ids: BTreeSet<&str> = placed.iter().map(|p| p.todo.as_str()).collect();
     let mut parents: BTreeMap<String, BTreeSet<TodoId>> = BTreeMap::new();
+    let mut rules: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for p in &placed {
         let Ok(parent) = TodoId::new(p.todo.clone()) else {
             continue;
         };
-        for spec in p.specs.iter().filter_map(|s| term_json::from_json(s).ok()) {
+        let specs: Vec<Term> = p
+            .specs
+            .iter()
+            .filter_map(|s| term_json::from_json(s).ok())
+            .collect();
+        if let [spec] = specs.as_slice()
+            && let Some(group) = Group::of(spec)
+        {
+            rules.insert(p.todo.clone(), group.rule());
+        }
+        for spec in specs {
             for child in tree::refs(&spec).into_iter().filter(|c| ids.contains(c)) {
                 parents
                     .entry(child.to_owned())
@@ -102,20 +116,34 @@ pub(crate) fn grow(
     }
     .combine(Classifier::by(By::Ancestry));
     let grown = Trie::of(&members, &classifier).tree().scan(&mut tree::term);
-    Ok(line(grown, price))
+    Ok(line(grown, &rules, price))
 }
 
-fn line(t: Tree<(Place, Term)>, price: &mut impl FnMut(&Term) -> Priced) -> Line {
+fn line(
+    t: Tree<(Place, Term)>,
+    rules: &BTreeMap<String, Vec<String>>,
+    price: &mut impl FnMut(&Term) -> Priced,
+) -> Line {
     let (place, term) = t.node;
+    let place = match place {
+        Place::All => Spot::All,
+        Place::At(Segment::Category(c)) => Spot::Category(c),
+        Place::At(Segment::Band(b)) => Spot::Band(b.label()),
+        Place::At(Segment::Todo(id)) => Spot::Todo(id.as_str().to_owned()),
+    };
+    let rule = match &place {
+        Spot::Todo(id) => rules.get(id).cloned().unwrap_or_default(),
+        Spot::All | Spot::Category(_) | Spot::Band(_) => Vec::new(),
+    };
     Line {
-        place: match place {
-            Place::All => Spot::All,
-            Place::At(Segment::Category(c)) => Spot::Category(c),
-            Place::At(Segment::Band(b)) => Spot::Band(b.label()),
-            Place::At(Segment::Todo(id)) => Spot::Todo(id.as_str().to_owned()),
-        },
+        place,
         priced: price(&term),
         term: term_json::to_json(&term),
-        children: t.children.into_iter().map(|c| line(c, price)).collect(),
+        rule,
+        children: t
+            .children
+            .into_iter()
+            .map(|c| line(c, rules, price))
+            .collect(),
     }
 }

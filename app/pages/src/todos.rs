@@ -390,6 +390,8 @@ struct Line {
     worth: Worth,
     /// Set where a todo is shown at a price that is not its own fulfillment: `worth` is that price.
     shifted: Option<Shifted>,
+    /// The rule of a todo that is a group, in the core's words; empty for any other node.
+    rule: Vec<String>,
 }
 
 /// Where a node stands, as the core's tree names it: the root, a group or a todo.
@@ -451,6 +453,14 @@ fn label(p: &Place) -> String {
     }
 }
 
+/// A group's rule under its line, the first line of `Group::rule` and then a line for each member
+/// the rule calls out.
+fn rule_lines(lines: &[String], depth: usize) -> Node<Msg> {
+    view! { Div "rowrule" {Data("depth") => depth.to_string()} [
+        lines.iter().map(|l| view! { P [l.as_str()] }).collect::<Vec<_>>(),
+    ] }
+}
+
 fn todo_of(p: &Place) -> Option<&str> {
     match p {
         Place::Todo(t) => Some(t.as_str()),
@@ -464,6 +474,7 @@ struct Grown {
     place: Place,
     term: Opaque,
     priced: Priced,
+    rule: Vec<String>,
     children: Vec<Grown>,
 }
 
@@ -960,6 +971,7 @@ impl Model {
                 place: g.place,
                 worth,
                 shifted,
+                rule: g.rule,
             },
             children,
         }
@@ -1731,6 +1743,7 @@ struct Shown {
     place: Place,
     worth: Worth,
     shifted: Option<Shifted>,
+    rule: Vec<String>,
     depth: usize,
     key: String,
     parent: String,
@@ -1828,6 +1841,7 @@ fn visible(
             place: k.node.place.clone(),
             worth: k.node.worth.clone(),
             shifted: k.node.shifted.clone(),
+            rule: k.node.rule.clone(),
             depth,
             key: at.clone(),
             parent: parent.to_owned(),
@@ -1934,6 +1948,9 @@ impl Model {
         ] };
         let row = view! { Div {Class => class, Data("depth") => l.depth.to_string(), Data("todo") => id.to_owned(), Data("key") => l.key.clone(), Data("worth") => l.worth.number().map_or_else(|| "null".to_owned(), |v| v.to_string()), AriaCurrent => selected.then_some("true")} [fold, main] };
         let mut out = vec![(l.key.clone(), row)];
+        if !l.rule.is_empty() {
+            out.push((format!("{}#rule", l.key), rule_lines(&l.rule, l.depth)));
+        }
         if let Some(e) = e.filter(|_| opened) {
             out.push((format!("{}#open", l.key), self.panel(e, l.depth)));
         }
@@ -2325,7 +2342,7 @@ mod tests {
         m.wants = Wants::Asking(2, m.question());
         let worth = |v: f64| Answer::Done {
             body: Text::printed(
-                &json!({"place": {"type": "All"}, "term": {"kind": "flat", "value": v}, "priced": {"type": "Value", "v": v}, "children": []}),
+                &json!({"place": {"type": "All"}, "term": {"kind": "flat", "value": v}, "rule": [], "priced": {"type": "Value", "v": v}, "children": []}),
             ),
         };
         m.tree(1, worth(0.88));
