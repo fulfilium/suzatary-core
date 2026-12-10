@@ -12,6 +12,7 @@ pub(crate) const USAGE: &str = "usage: train nightly
        train admit <pr> <commit>
        train data-push [--repo <dir>] [--instance <file>] dry [--with <program>] | commit <message>
        train release
+       train gate-steps list | affected <rev> [--no-live|--only-live] [--steps <a,b>] | declare [...] | read-by <step> <spec>
        train context [--repo <dir>] [files [<unit>] | external <name> <dir> | order <unit> [<cut>]]";
 
 /// What `core-settings` is asked to do with the merge queue; a timeout is for a queue set on.
@@ -51,6 +52,8 @@ pub enum Command {
     AdoptSignatures,
     /// The data tree's commit and push, or a dry run of both.
     DataPush(crate::data_push::Push),
+    /// The merge gate's step table and its selection, as `scripts/merge-gate.sh` reads them.
+    GateSteps(crate::steps::Asked),
     /// What a publication run sends to the binary cache.
     CacheUnserved {
         mode: Mode,
@@ -84,6 +87,9 @@ impl Command {
                 crate::data_push::Push::parse(rest).map(Command::DataPush)
             }
             ["core-settings", ref rest @ ..] => Command::core_settings(rest),
+            ["gate-steps", ref rest @ ..] => {
+                crate::steps::Asked::parse(rest).map(Command::GateSteps)
+            }
             ["cache-unserved", mode, input, dir] => Ok(Command::CacheUnserved {
                 mode: match mode {
                     "closure" => Mode::Closure,

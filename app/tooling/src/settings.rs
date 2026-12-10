@@ -29,17 +29,13 @@ impl Settings {
 
     /// The least timeout in minutes, above the live half plus one `poll`. The live half's time is
     /// the sum of its steps' longest times in the train's logs: an upper bound, since its lanes
-    /// overlap. `list` is `merge-gate.sh --list`; `logs` are the live half's logs, read by
-    /// [`timed`]. A step no log times is an error.
-    pub(crate) fn least(list: &str, logs: &[String], poll: Duration) -> Result<u64, Error> {
-        let steps: Vec<&str> = list
-            .lines()
-            .filter_map(
-                |line| match line.split_whitespace().collect::<Vec<_>>()[..] {
-                    ["live", _, _, name, ..] => Some(name),
-                    _ => None,
-                },
-            )
+    /// overlap. `logs` are the live half's logs, read by [`timed`]. A step no log times is an
+    /// error.
+    pub(crate) fn least(logs: &[String], poll: Duration) -> Result<u64, Error> {
+        let steps: Vec<&str> = crate::steps::table::STEPS
+            .iter()
+            .filter(|s| s.half == crate::Half::Live)
+            .map(|s| s.name)
             .collect();
         let mut longest: BTreeMap<&str, u64> = BTreeMap::new();
         for line in logs.iter().flat_map(|log| log.lines()) {
@@ -55,7 +51,7 @@ impl Settings {
             .copied()
             .filter(|step| !longest.contains_key(step))
             .collect();
-        if steps.is_empty() || !untimed.is_empty() {
+        if !untimed.is_empty() {
             return Err(Error::Said(format!(
                 "no log of the train times the live step(s) {}, so the live half's time is \
                  unknown: run the nightly gate (scripts/train.sh nightly), then ask again.",

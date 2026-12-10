@@ -1,14 +1,35 @@
-//! The merge gate's halves and kept passes (`scripts/merge-gate.sh`): every test that reads the
-//! owner's data tree is in the live half, since the tree half runs where the data never is, and
-//! each step's declared reads cover what it reads, since a step whose inputs did not move is kept.
+//! The merge gate's halves and kept passes (the train's table, `app/tooling/src/steps`, run by
+//! `scripts/merge-gate.sh`): every test that reads the owner's data tree is in the live half, since
+//! the tree half runs where the data never is, and each step's declared reads cover what it reads,
+//! since a step whose inputs did not move is kept.
 
-use super::gate_list::{Step, heavies, heavy_order, keyed_by_outputs, steps, togethers};
 use super::scratch::on_path;
 use super::{Scratch, binary, repo};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use suzatary_release::release::{Changelog, Fragment, Kind};
+use suzatary_tooling::Half;
+use suzatary_tooling::steps::spec::Spec;
+use suzatary_tooling::steps::table::{
+    BOX_GUARDS, CLI_ONLY, CRATE_READS, HEAVY, LIVE_MODULES, LIVE_WEB_UNITS, STEPS, TOGETHER, shared,
+};
+use suzatary_tooling::steps::{
+    Beside, Checkout, Lane, Reads, Shared, Step, TestDir, Units, units_base,
+};
+
+fn checkout() -> Checkout {
+    Checkout::read(&repo()).expect("the checkout reads")
+}
+
+/// A step's command as the gate's shell runs it.
+fn command(step: &Step) -> String {
+    step.command.words().join(" ")
+}
+
+fn step(name: &str) -> &'static Step {
+    Step::named(name).expect("a step of the gate")
+}
 
 /// A test source finds the owner's data tree through the instance file's variable, `this_box` or
 /// the web tests' live-chain variables; a file with no test of its own is a helper, read where its
@@ -51,55 +72,26 @@ fn all_modules() -> Vec<(String, String)> {
 /// commit but in an unkept `changelog`, and the live half no commit.
 #[test]
 fn merge_gate_every_step_is_in_one_half_and_says_what_it_reads_beside_the_tree() {
-    let steps = steps();
-    for step in &steps {
-        let beside: BTreeSet<&str> = match step.beside.as_str() {
-            "nothing" => BTreeSet::new(),
-            some => some.split(',').collect(),
-        };
-        assert!(
-            !beside.is_empty() || step.beside == "nothing",
-            "{} reads {:?} beside the tree",
-            step.name,
-            step.beside
-        );
-        assert!(
-            beside
-                .iter()
-                .all(|what| ["stores", "history", "runners"].contains(what)),
-            "{} reads {:?} beside the tree",
-            step.name,
-            step.beside
-        );
-        let fits = match step.half.as_str() {
-            "tree" => {
-                !beside.contains("stores")
-                    && (!beside.contains("history")
-                        || (step.name == "changelog" && step.reads == "unkept"))
+    for step in STEPS {
+        let reads = |what: Beside| step.beside.contains(&what);
+        let fits = match step.half {
+            Half::Tree => {
+                !reads(Beside::Stores)
+                    && (!reads(Beside::History)
+                        || (step.name == "changelog" && step.reads == Reads::Unkept))
             }
-            "live" => !beside.contains("history"),
-            other => panic!("{}'s half is {other:?}", step.name),
+            Half::Live => !reads(Beside::History),
         };
-        assert!(
-            fits,
-            "{} is in the {} half and reads {} beside the tree",
-            step.name, step.half, step.beside
-        );
-    }
-    for half in ["tree", "live"] {
-        assert!(
-            steps.iter().any(|s| s.half == half),
-            "no step in the {half} half"
-        );
+        assert!(fits, "{} is in the {:?} half", step.name, step.half);
     }
 }
 
 #[test]
 fn merge_gate_every_test_that_reads_the_data_tree_is_in_the_live_half() {
-    let live: Vec<String> = steps()
-        .into_iter()
-        .filter(|s| s.half == "live")
-        .map(|s| s.command)
+    let live: Vec<String> = STEPS
+        .iter()
+        .filter(|s| s.half == Half::Live)
+        .map(command)
         .collect();
     let words = |c: &String| c.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
     let runs_target = |target: &str| {
@@ -164,14 +156,8 @@ fn merge_gate_every_test_that_reads_the_data_tree_is_in_the_live_half() {
         }
     }
 
-    // The live half's web step runs the unit tests `live_web_units` names against the live chain.
-    let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
-    let units: Vec<&str> = gate
-        .lines()
-        .find_map(|l| l.strip_prefix("live_web_units=(")?.strip_suffix(')'))
-        .expect("the live half names its web units")
-        .split_whitespace()
-        .collect();
+    // The live half's web step runs the unit tests `LIVE_WEB_UNITS` names against the live chain.
+    let units = LIVE_WEB_UNITS;
     let web_live = live.iter().any(|c| c.trim() == "web_live");
     let mut web = Vec::new();
     files_under(&repo().join("web/test"), &mut web);
@@ -188,8 +174,8 @@ fn merge_gate_every_test_that_reads_the_data_tree_is_in_the_live_half() {
     assert!(
         missing.is_empty(),
         "these tests read the owner's data tree, so the tree half (where the data is hidden) \
-         skips them, and no step of the live half runs them: add them to scripts/merge-gate.sh's \
-         live half: {missing:?}"
+         skips them, and no step of the live half runs them: add them to the live half of \
+         app/tooling/src/steps/table.rs: {missing:?}"
     );
 }
 
@@ -198,23 +184,10 @@ fn merge_gate_every_test_that_reads_the_data_tree_is_in_the_live_half() {
 #[test]
 fn merge_gate_live_modules_are_modules_of_all() {
     let modules = all_modules();
-    let live_all = steps()
-        .into_iter()
-        .find(|s| s.half == "live" && s.command.contains("--test all"))
-        .expect("the live half runs the all target's live modules");
-    let named: Vec<&str> = live_all
-        .command
-        .split_once(" -- ")
-        .expect("filters after --")
-        .1
-        .split_whitespace()
-        .collect();
-    assert!(!named.is_empty());
-    for filter in named {
-        let module = filter.strip_suffix("::").unwrap_or(filter);
+    for module in LIVE_MODULES {
         assert!(
             modules.iter().any(|(_, m)| m == module),
-            "the live half filters on {filter}, which is no module of app/cli/tests/all.rs"
+            "the live half filters on {module}, which is no module of app/cli/tests/all.rs"
         );
     }
 }
@@ -222,11 +195,7 @@ fn merge_gate_live_modules_are_modules_of_all() {
 /// Only ever dry, so the gate sees what the box's next push would stage and commits nothing there.
 #[test]
 fn merge_gate_live_half_runs_the_push_dry() {
-    let step = steps()
-        .into_iter()
-        .find(|s| s.name == "push-dry")
-        .expect("the gate has a push-dry step");
-    assert_eq!(step.half, "live");
+    assert_eq!(step("push-dry").half, Half::Live);
     let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
     let pushes: Vec<&str> = gate
         .lines()
@@ -245,19 +214,15 @@ fn merge_gate_live_half_runs_the_push_dry() {
 /// would misread a deployment's chains is red before it deploys; no test target holds the pins.
 #[test]
 fn merge_gate_live_half_runs_the_candidates_verify_pins() {
-    let steps = steps();
-    let pins = steps
-        .iter()
-        .find(|s| s.name == "live")
-        .expect("the gate has the pins' step");
-    assert_eq!(pins.half, "live");
+    let pins = step("live");
+    assert_eq!(pins.half, Half::Live);
     assert_eq!(
-        pins.command.trim(),
+        command(pins),
         "on_instance tree_app verify --pins",
         "the candidate's verb, run from the tree's own binary"
     );
-    for step in &steps {
-        let words: Vec<&str> = step.command.split_whitespace().collect();
+    for step in STEPS {
+        let words = step.command.words();
         assert!(
             !words.windows(2).any(|w| w == ["--test", "live"]),
             "{} runs a test target named live",
@@ -276,18 +241,14 @@ fn merge_gate_live_half_runs_the_candidates_verify_pins() {
 /// steps is kept but the live pins and modules and the web's live run, kept by the code they read.
 #[test]
 fn merge_gate_keeps_no_live_step() {
-    for step in steps() {
-        assert!(
-            step.whole() == "all"
-                || step.reads == "unkept"
-                || !step.skips().is_empty()
-                || step.only().is_some(),
-            "{}'s reads is {:?}",
-            step.name,
-            step.reads
-        );
-        if step.half == "live" && !["live", "live-all", "web-live"].contains(&step.name.as_str()) {
-            assert_eq!(step.reads, "unkept", "the live step {} is kept", step.name);
+    for step in STEPS.iter().filter(|s| s.half == Half::Live) {
+        if !["live", "live-all", "web-live"].contains(&step.name) {
+            assert_eq!(
+                step.reads,
+                Reads::Unkept,
+                "the live step {} is kept",
+                step.name
+            );
         }
     }
 }
@@ -389,20 +350,6 @@ const NAMED_AS_DATA: &[(&str, &str)] = &[
     ("app/script-guards/tests/guards/vault.rs", "memory"),
 ];
 
-fn cli_only() -> Vec<String> {
-    let out = Command::new(repo().join("scripts").join("merge-gate.sh"))
-        .arg("--list")
-        .output()
-        .expect("merge-gate.sh runs");
-    String::from_utf8_lossy(&out.stdout)
-        .lines()
-        .find_map(|line| line.strip_prefix("cli_only "))
-        .expect("the gate lists its cli_only paths")
-        .split(',')
-        .map(str::to_owned)
-        .collect()
-}
-
 fn members() -> Vec<(String, String)> {
     let out = Command::new("cargo")
         .args([
@@ -436,27 +383,28 @@ fn members() -> Vec<(String, String)> {
 }
 
 fn declares(member: &str, path: &str) -> bool {
-    crate_reads().iter().any(|entry| {
-        entry.split_once('=').is_some_and(|(name, read)| {
-            name == member && (path == read || path.starts_with(&format!("{read}/")))
-        })
+    CRATE_READS.iter().any(|(name, read)| {
+        *name == member && (path == *read || path.starts_with(&format!("{read}/")))
     })
 }
 
 /// A cargo step that declares it never reads a path is kept across changes to it, so no Rust
 /// source it builds may name or climb to that path unless its member's unit declares it; the
-/// CLI's guards are exempt, since the `guards` step reads the whole tree.
+/// CLI's guards are exempt, since the `guards` step reads the whole tree, and so is the gate's
+/// table, whose paths are the declarations.
 #[test]
 fn merge_gate_no_rust_source_names_a_path_its_cargo_steps_skip() {
-    let skips = |steps: &[Step]| -> BTreeSet<String> {
+    let checkout = checkout();
+    let skips = |steps: &[&Step]| -> BTreeSet<String> {
         steps
             .iter()
-            .flat_map(|s| s.skips().into_iter().map(str::to_owned).collect::<Vec<_>>())
+            .filter_map(|s| s.kept_by(&checkout))
+            .flat_map(|spec| spec.skips().to_vec())
             .collect()
     };
-    let (script_guards, others): (Vec<Step>, Vec<Step>) = steps()
-        .into_iter()
-        .filter(|s| s.command.contains("cargo"))
+    let (script_guards, others): (Vec<&Step>, Vec<&Step>) = STEPS
+        .iter()
+        .filter(|s| command(s).contains("cargo"))
         .partition(|s| s.name == "script-guards");
     let (own, skipped) = (skips(&script_guards), skips(&others));
     assert!(!skipped.is_empty(), "the cargo steps skip the web");
@@ -466,6 +414,7 @@ fn merge_gate_no_rust_source_names_a_path_its_cargo_steps_skip() {
     );
     let script_guards = repo().join("app/script-guards");
     let guards = repo().join("app/cli/tests/guards");
+    let table = repo().join("app/tooling/src/steps");
     let mut sources = Vec::new();
     for krate in std::fs::read_dir(repo().join("app"))
         .expect("app/")
@@ -475,12 +424,14 @@ fn merge_gate_no_rust_source_names_a_path_its_cargo_steps_skip() {
             files_under(&krate.path(), &mut sources);
         }
     }
-    let (cli_only, members) = (cli_only(), members());
+    let members = members();
     let mut named = Vec::new();
     for file in sources.iter().filter(|f| {
         f.extension().is_some_and(|e| e == "rs")
             && !f.starts_with(&guards)
             && !f.ends_with("cli/tests/guards.rs")
+            && !f.starts_with(&table)
+            && **f != table.with_extension("rs")
     }) {
         let source = std::fs::read_to_string(file).unwrap_or_default();
         let relative = file.strip_prefix(repo()).unwrap_or(file).to_string_lossy();
@@ -498,7 +449,8 @@ fn merge_gate_no_rust_source_names_a_path_its_cargo_steps_skip() {
             let climbs = climbs_to(&source, path);
             if !climbs
                 && (NAMED_AS_DATA.contains(&(relative.as_ref(), path.as_str()))
-                    || (cli_only.contains(path) && member.is_some_and(|m| declares(m, path))))
+                    || (CLI_ONLY.contains(&path.as_str())
+                        && member.is_some_and(|m| declares(m, path))))
             {
                 continue;
             }
@@ -509,7 +461,7 @@ fn merge_gate_no_rust_source_names_a_path_its_cargo_steps_skip() {
     }
     assert!(
         named.is_empty(),
-        "a cargo step of scripts/merge-gate.sh declares it never reads these paths, so its \
+        "a cargo step of the merge gate declares it never reads these paths, so its \
          pass is kept when they change: {named:?}"
     );
 }
@@ -530,19 +482,18 @@ pub(super) const MADE_AND_READ: &[(&str, &str)] = &[
 /// runs after every other, since lanes run side by side.
 #[test]
 fn merge_gate_a_step_follows_what_it_reads_in_its_lane() {
-    let steps = steps();
     let at = |name: &str| {
-        steps
+        STEPS
             .iter()
             .position(|s| s.name == name)
             .unwrap_or_else(|| panic!("no step {name}"))
     };
     for &(made, reader) in MADE_AND_READ {
-        let (m, r) = (&steps[at(made)], &steps[at(reader)]);
+        let (m, r) = (&STEPS[at(made)], &STEPS[at(reader)]);
         assert!(
             m.half == r.half
                 && ((m.lane == r.lane && at(made) < at(reader))
-                    || (r.lane == "quiet" && m.lane != "quiet")),
+                    || (r.lane == Lane::Quiet && m.lane != Lane::Quiet)),
             "{reader} reads what {made} makes, so it runs after it in its lane"
         );
     }
@@ -552,22 +503,22 @@ fn merge_gate_a_step_follows_what_it_reads_in_its_lane() {
 /// lane names its heavy steps in its own order, since each waits for the one named before it.
 #[test]
 fn merge_gate_declares_the_builds_heavy() {
-    let all = steps();
-    let steps: BTreeSet<String> = all.iter().map(|s| s.name.clone()).collect();
-    let order = heavy_order();
-    for step in &all {
-        let in_lane: Vec<&String> = all
+    for step in STEPS {
+        let in_lane: Vec<&str> = STEPS
             .iter()
-            .filter(|s| s.half == step.half && s.lane == step.lane)
-            .map(|s| &s.name)
-            .filter(|n| order.contains(n))
+            .filter(|s| s.half == step.half && s.lane == step.lane && HEAVY.contains(&s.name))
+            .map(|s| s.name)
             .collect();
-        let as_named: Vec<&String> = order.iter().filter(|n| in_lane.contains(n)).collect();
-        assert_eq!(in_lane, as_named, "the {} lane's heavy steps", step.lane);
+        let as_named: Vec<&str> = HEAVY
+            .iter()
+            .copied()
+            .filter(|n| in_lane.contains(n))
+            .collect();
+        assert_eq!(in_lane, as_named, "the {:?} lane's heavy steps", step.lane);
     }
-    let heavy = heavies();
-    assert_eq!(heavy.len(), order.len(), "each heavy step is named once");
-    let unknown: Vec<&String> = heavy.iter().filter(|h| !steps.contains(*h)).collect();
+    let heavy: BTreeSet<&str> = HEAVY.iter().copied().collect();
+    assert_eq!(heavy.len(), HEAVY.len(), "each heavy step is named once");
+    let unknown: Vec<&&str> = heavy.iter().filter(|h| Step::named(h).is_err()).collect();
     assert!(unknown.is_empty(), "heavy names no step {unknown:?}");
     for build in [
         "clippy",
@@ -588,19 +539,15 @@ fn merge_gate_declares_the_builds_heavy() {
 /// again by itself.
 #[test]
 fn merge_gate_keeps_a_writer_and_its_readers_together() {
-    let groups = togethers();
-    let all = steps();
-    let keyed = keyed_by_outputs();
-    let kept = |name: &str| all.iter().any(|s| s.name == name && s.reads != "unkept");
-    for &(writer, reader) in MADE_AND_READ
-        .iter()
-        .filter(|(_, reader)| kept(reader) && !keyed.contains(*reader))
-    {
+    for &(writer, reader) in MADE_AND_READ.iter().filter(|(_, reader)| {
+        let reader = step(reader);
+        reader.reads != Reads::Unkept && !reader.loads_outputs()
+    }) {
         assert!(
-            groups
+            TOGETHER
                 .iter()
-                .any(|g| g.iter().any(|n| n == writer) && g.iter().any(|n| n == reader)),
-            "{reader} reads what {writer} writes outside the tree, so they are together: {groups:?}"
+                .any(|g| g.contains(&writer) && g.contains(&reader)),
+            "{reader} reads what {writer} writes outside the tree, so they are together"
         );
     }
 }
@@ -694,72 +641,29 @@ fn merge_gate_roots_the_shell_it_runs_in_before_it_collects() {
     );
 }
 
-/// The paths `<dir>` names that the merge gate declares a workspace member reads beyond its
-/// dependencies (`crate_reads`), as `<package>=<path>`.
-fn crate_reads() -> Vec<String> {
-    let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
-    gate.lines()
-        .find_map(|l| l.strip_prefix("crate_reads=("))
-        .and_then(|l| l.strip_suffix(')'))
-        .expect("the gate declares crate_reads")
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect()
-}
-
 /// Every path the gate's read lists name is in the tree, since a listed path that holds nothing
 /// keys a step by nothing and keeps it stale once something lands there; the private history may
 /// be absent.
 #[test]
 fn merge_gate_every_path_a_read_list_names_is_in_the_tree() {
-    let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
-    let scenes: Vec<String> = gate
-        .lines()
-        .find_map(|l| {
-            l.trim()
-                .strip_prefix("[files:web/e2e]=\"")?
-                .strip_suffix('"')
-        })
-        .expect("the scenes' base")
-        .split_whitespace()
-        .filter(|word| !word.contains(['$', '{', '}']))
-        .map(str::to_owned)
-        .collect();
-    let steps = steps();
-    let listed = steps
+    let checkout = checkout();
+    let listed = STEPS
         .iter()
-        .flat_map(|step| {
-            step.skips()
-                .into_iter()
-                .chain(step.only().unwrap_or_default())
+        .filter_map(|step| step.kept_by(&checkout))
+        .flat_map(|spec| match spec {
+            Spec::Only(paths) => paths,
+            spec => spec.skips().to_vec(),
         })
-        .map(str::to_owned)
-        .chain(
-            crate_reads()
-                .into_iter()
-                .filter_map(|declared| declared.split_once('=').map(|(_, path)| path.to_owned())),
-        )
-        .chain(scenes);
+        .chain(CRATE_READS.iter().map(|(_, path)| (*path).to_owned()))
+        .chain(units_base(Units::Files(TestDir::E2e)));
     let private: Vec<String> = PRIVATE_HISTORY.iter().map(|&p| private_path(p)).collect();
     let missing: BTreeSet<String> = listed
         .filter(|path| !private.contains(path) && !repo().join(path).exists())
         .collect();
     assert!(
         missing.is_empty(),
-        "scripts/merge-gate.sh's read lists name paths the tree does not hold: {missing:?}"
+        "the merge gate's read lists name paths the tree does not hold: {missing:?}"
     );
-}
-
-/// The paths every Rust unit skips unless it declares them: the fmt step's.
-fn rust_skips() -> Vec<String> {
-    steps()
-        .into_iter()
-        .find(|s| s.name == "fmt")
-        .expect("the fmt step")
-        .skips()
-        .into_iter()
-        .map(str::to_owned)
-        .collect()
 }
 
 /// The workspace members' units as the gate computes them: each member with the paths it does
@@ -794,9 +698,13 @@ fn member_units() -> Vec<(String, Vec<String>)> {
         .arg(repo())
         .arg(scratch.join("tree"))
         .arg("--base")
-        .args(rust_skips())
+        .args(units_base(Units::Crates))
         .arg("--")
-        .args(crate_reads())
+        .args(
+            CRATE_READS
+                .iter()
+                .map(|(member, path)| format!("{member}={path}")),
+        )
         .output()
         .expect("node runs");
     assert!(out.status.success(), "gate-units.mjs: {out:?}");
@@ -892,8 +800,8 @@ fn merge_gate_member_sources_reach_only_what_their_units_read() {
     }
     assert!(
         reached.is_empty(),
-        "these sources reach a path their unit skips (declare it in scripts/merge-gate.sh's \
-         crate_reads): {reached:?}"
+        "these sources reach a path their unit skips (declare it in the merge gate's \
+         CRATE_READS): {reached:?}"
     );
 }
 
@@ -902,16 +810,12 @@ fn merge_gate_member_sources_reach_only_what_their_units_read() {
 #[test]
 #[allow(clippy::too_many_lines)]
 fn merge_gate_live_reads_cover_what_the_live_tests_compile() {
-    let live = steps()
-        .into_iter()
-        .find(|s| s.name == "live-all")
-        .expect("the live modules' step");
-    let pins = steps()
-        .into_iter()
-        .find(|s| s.name == "live")
-        .expect("the pins' step");
+    let (live, pins) = (step("live-all"), step("live"));
     assert_eq!(pins.reads, live.reads, "one list");
-    let covered = |path: &str| live.reads_path(path);
+    let live = live
+        .kept_by(&checkout())
+        .expect("kept by the code it reads");
+    let covered = |path: &str| live.reads(path);
     let mut missing = Vec::new();
     let mut need = |path: String| {
         if !covered(&path) {
@@ -986,18 +890,14 @@ fn merge_gate_live_reads_cover_what_the_live_tests_compile() {
     if all.lines().any(|line| line.trim() == "mod common;") {
         need("app/cli/tests/common".to_owned());
     }
-    for target in [
-        "accounts.rs",
-        "context_headroom.rs",
-        "live_blocks.rs",
-        "perf_fold_chain.rs",
-    ] {
+    for module in LIVE_MODULES {
+        let target = format!("{module}.rs");
         let text =
-            std::fs::read_to_string(repo().join("app/cli/tests").join(target)).unwrap_or_default();
+            std::fs::read_to_string(repo().join("app/cli/tests").join(&target)).unwrap_or_default();
         need(format!("app/cli/tests/{target}"));
-        for path in cli_only() {
+        for path in CLI_ONLY {
             if text.contains(&format!("\"{path}\"")) {
-                need(path);
+                need((*path).to_owned());
             }
         }
         for line in text.lines() {
@@ -1015,20 +915,9 @@ fn merge_gate_live_reads_cover_what_the_live_tests_compile() {
     }
     assert!(
         missing.is_empty(),
-        "the live tests compile or read these, and scripts/merge-gate.sh's live_reads leaves \
-         them out: {missing:?}"
+        "the live tests compile or read these, and the live steps' reads leave them out: \
+         {missing:?}"
     );
-    let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
-    let modules: Vec<&str> = gate
-        .lines()
-        .find_map(|l| l.strip_prefix("live_modules=("))
-        .and_then(|l| l.strip_suffix(')'))
-        .expect("live_modules")
-        .split_whitespace()
-        .collect();
-    for module in modules {
-        assert!(covered(&format!("app/cli/tests/{module}.rs")), "{module}");
-    }
 }
 
 /// The sources of the flake builds the web steps and the public tree take hold no file under a
@@ -1039,8 +928,7 @@ fn merge_gate_web_and_public_builds_read_no_skipped_path() {
         eprintln!("merge_gate_web_and_public_builds_read_no_skipped_path: not in a Nix shell");
         return;
     }
-    let all = steps();
-    let step = |name: &str| all.iter().find(|s| s.name == name).expect("a step");
+    let checkout = checkout();
     let checks = [
         (
             "web-inputs",
@@ -1056,7 +944,7 @@ fn merge_gate_web_and_public_builds_read_no_skipped_path() {
     ];
     let mut read = Vec::new();
     for (name, outputs) in checks {
-        let step = step(name);
+        let spec = step(name).kept_by(&checkout).expect("a kept step");
         for output in outputs {
             let out = Command::new("nix")
                 .args(["eval", "--raw"])
@@ -1073,16 +961,16 @@ fn merge_gate_web_and_public_builds_read_no_skipped_path() {
                 let rel = rel.to_string_lossy();
                 // The public tree's builds hold no private history, which its step skips too.
                 let reads = if name == "public-tree" {
-                    let private = step
+                    let private = spec
                         .skips()
-                        .into_iter()
-                        .filter(|p| !["docs", "memory", "android"].contains(p));
+                        .iter()
+                        .filter(|p| !["docs", "memory", "android"].contains(&p.as_str()));
                     !["docs", "memory", "android"]
                         .iter()
                         .any(|p| rel.starts_with(&format!("{p}/")))
                         || private.into_iter().any(|p| rel.starts_with(p))
                 } else {
-                    step.reads_path(&rel)
+                    spec.reads(&rel)
                 };
                 if !reads {
                     read.push(format!("{name} skips {rel}, which {output} is built from"));
@@ -1113,50 +1001,33 @@ fn repo_paths(source: &str) -> Vec<String> {
 /// the units skip or one the graph alone decides.
 #[test]
 fn merge_gate_web_tests_name_only_paths_every_unit_reads() {
-    let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
-    let declared = |key: &str| -> Vec<String> {
-        let line = gate
-            .lines()
-            .find_map(|l| l.trim().strip_prefix(&format!("[{key}]=\"")))
-            .and_then(|l| l.split_once('"'))
-            .map_or_else(|| panic!("{key} is declared"), |(v, _)| v.to_owned());
-        line.split_whitespace().map(str::to_owned).collect()
-    };
-    let web = steps()
-        .into_iter()
-        .find(|s| s.name == "web-inputs")
-        .expect("web-inputs")
+    let web = step("web-inputs")
+        .kept_by(&checkout())
+        .expect("kept")
         .skips()
-        .into_iter()
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    let shared = |dir: &str| -> Vec<String> {
-        let line = gate
-            .lines()
-            .find(|l| l.starts_with("declare -A unit_shared="))
-            .expect("the shared paths are declared");
-        line.split_once(&format!("[{dir}]=\""))
-            .and_then(|(_, rest)| rest.split_once('"'))
-            .map(|(paths, _)| paths.split_whitespace().map(str::to_owned).collect())
-            .unwrap_or_default()
-    };
+        .to_vec();
+
     // Paths a test holds as data (a report on a coding branch), never a file it reads.
     let data = ["docs/reports/x.md"];
     let mut wrong = Vec::new();
     let scopes = ["web/src", "web/test", "web/e2e"];
     for (dir, skips, shared) in [
-        ("web/test", web, shared("web/test")),
-        ("web/e2e", declared("files:web/e2e"), shared("web/e2e")),
+        ("web/test", web, shared(TestDir::Test)),
+        (
+            "web/e2e",
+            units_base(Units::Files(TestDir::E2e)),
+            shared(TestDir::E2e),
+        ),
     ] {
         let mut files = Vec::new();
         files_under(&repo().join(dir), &mut files);
-        // A path named `<test>=<path>` is read by that test alone, so it must name one.
-        for entry in shared
-            .iter()
-            .filter_map(|s| s.split_once('=').map(|(t, _)| t))
-        {
+        // A path one test reads is read by that test alone, so it must name one.
+        for entry in shared.iter().filter_map(|s| match s {
+            Shared::One(test, _) => Some(test),
+            Shared::Every(_) => None,
+        }) {
             if !repo().join(entry).is_file() {
-                wrong.push(format!("unit_shared names {entry}, which is no test file"));
+                wrong.push(format!("`shared` names {entry}, which is no test file"));
             }
         }
         for file in files
@@ -1169,9 +1040,9 @@ fn merge_gate_web_tests_name_only_paths_every_unit_reads() {
                 .unwrap_or_default();
             let shared = shared
                 .iter()
-                .filter_map(|s| match s.split_once('=') {
-                    None => Some(s.as_str()),
-                    Some((test, path)) => (test == name).then_some(path),
+                .filter_map(|s| match *s {
+                    Shared::Every(path) => Some(path),
+                    Shared::One(test, path) => (test == name).then_some(path),
                 })
                 .collect::<Vec<_>>();
             let source = std::fs::read_to_string(file).unwrap_or_default();
@@ -1190,8 +1061,8 @@ fn merge_gate_web_tests_name_only_paths_every_unit_reads() {
     }
     assert!(
         wrong.is_empty(),
-        "these test files read a path their units are not keyed by (name it in \
-         scripts/merge-gate.sh's unit_shared): {wrong:?}"
+        "these test files read a path their units are not keyed by (name it in the merge gate's \
+         `shared`): {wrong:?}"
     );
 }
 
@@ -1520,8 +1391,14 @@ fn merge_gate_every_script_run_by_path_is_executable() {
         runners.push(format!(".github/workflows/{}", name.to_string_lossy()));
     }
     let mut lost = Vec::new();
-    for runner in &runners {
-        let text = std::fs::read_to_string(repo().join(runner)).expect("reads");
+    let table = "app/tooling/src/steps/table.rs";
+    let commands: String = STEPS.iter().map(|s| command(s) + "\n").collect();
+    for runner in runners.iter().chain([&table.to_owned()]) {
+        let text = if runner == table {
+            commands.clone()
+        } else {
+            std::fs::read_to_string(repo().join(runner)).expect("reads")
+        };
         for line in text.lines() {
             let code = line.split(" #").next().unwrap_or_default();
             if code.trim_start().starts_with('#') {
@@ -1667,7 +1544,7 @@ fn reads_beyond_the_public_tree(reads: &BTreeSet<Beyond>) -> bool {
 
 /// The live half runs on the box exactly the guards whose verdict the public tree cannot give,
 /// those whose reads, with their helpers', are beyond it ([`Beyond`]); every other guard is the
-/// tree half's, and `app/cli/tests/guards/on-the-box.txt` is the list this reading defines.
+/// tree half's, and the table's `BOX_GUARDS` is the list this reading defines.
 #[test]
 fn merge_gate_live_guards_are_the_guards_that_read_beyond_the_public_tree() {
     if let Ok(attributes) = std::fs::read_to_string(repo().join(".gitattributes")) {
@@ -1729,20 +1606,9 @@ fn merge_gate_live_guards_are_the_guards_that_read_beyond_the_public_tree() {
             }
         }
     }
-    let listed: BTreeSet<String> =
-        std::fs::read_to_string(repo().join("app/cli/tests/guards/on-the-box.txt"))
-            .expect("the box's guards are listed")
-            .lines()
-            .filter(|l| !l.is_empty() && !l.starts_with('#'))
-            .map(str::to_owned)
-            .collect();
+    let listed: BTreeSet<String> = BOX_GUARDS.iter().map(|g| (*g).to_owned()).collect();
     assert_eq!(
         listed, beyond,
-        "app/cli/tests/guards/on-the-box.txt lists the guards that read beyond the public tree"
-    );
-    let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
-    assert!(
-        gate.contains("guards/on-the-box.txt"),
-        "the live half runs the listed guards"
+        "BOX_GUARDS lists the guards that read beyond the public tree"
     );
 }

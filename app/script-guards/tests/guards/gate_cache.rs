@@ -116,6 +116,7 @@ fn gate(name: &str, steps: &str, builds: Option<&str>, miss: &str) -> (Scratch, 
         .env("FAKE_STORE", scratch.join("store"))
         .env("MISS", miss)
         .env("XDG_STATE_HOME", scratch.join("state"))
+        .env("SUZATARY_GATE_TOOL", super::gate_runs::train_tool())
         .env_remove("SUZATARY_GATE_RUN")
         .env_remove("SUZATARY_GATE_BUILDS");
     if let Some(builds) = builds {

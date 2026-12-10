@@ -16,6 +16,8 @@ test = false
 
 [dev-dependencies]
 suzatary-testkit = { path = "../testkit" }
+# The merge gate's step table, which the gate's guards read typed.
+suzatary-tooling.workspace = true
 
 [lints]
 workspace = true
