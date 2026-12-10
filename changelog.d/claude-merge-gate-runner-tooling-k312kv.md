@@ -1,2 +1,0 @@
-### Changed
-- The merge gate's steps run from the train's tool (`train merge-gate`, `app/tooling/src/steps`): the lanes, the heavy steps' turns, the kept passes, the stop on a red leak guard and the report are typed code, and the unit planner (`scripts/gate-units.mjs`) is Rust. `scripts/merge-gate.sh` keeps the steps' commands and launches the tool; its flags, its report rows, its exit codes and the passes it keeps under `.git/gate` are as before. `scripts/groups.sh` and `scripts/gate-units.mjs` are deleted.
