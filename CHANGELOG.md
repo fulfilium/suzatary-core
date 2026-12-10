@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.417] - 2026-12-10
+
+- Completes `foldedpeek`: A folded group's peek is one clean line, and the Flat grouping is a flat list.
+
+### Fixed
+- A folded group in the todos list now shows one clean line under its rule, whatever the length of its most urgent todo's title.
+- The Flat grouping of the todos list now draws the open todos as rows with no group head, where it drew one folded group.
+
 ## [2.1.416] - 2026-12-10
 
 - Completes `replicaasides`: What a device set aside of its own copy of a store is either read again or not kept: a part of this build's form that did not read is tried again by a later build, and what no build will read is dropped with one true sentence. With it: the lines' log, which holds nothing a pull could not, is treated as the box's alone before its form next changes; the fact that a store was started over once is kept across page loads, so a store whose box copy is not closed is not pulled whole at every open; and a move aside compares what it read with what is stored.
