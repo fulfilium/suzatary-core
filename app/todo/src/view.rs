@@ -5,8 +5,9 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
+use chrono::Duration;
 use prodrome_dag::registers::Genesis;
-use prodrome_data::event::{Hash, parents_of, seal_hash};
+use prodrome_data::event::{Hash, parents_of};
 use prodrome_data::literal::{Value, print_literal};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
@@ -20,9 +21,10 @@ use suzatary_record::record::{Authored, Entry, Envelope, Node, TodoEvent, todo_e
 use crate::render::Render;
 use crate::wire::todo as wire;
 use suzatary_base::capability::Datetime;
-use suzatary_base::escape::{Escaped, Quoted, escape_markup};
+use suzatary_base::escape::{Escaped, escape_markup};
 use suzatary_base::opaque::Opaque;
 use suzatary_base::tree::{self, Classifier, Member, Members, Place, Segment, Tree, Trie};
+use suzatary_record::group::{Change, Group};
 use suzatary_signatures::believed::one_outcome;
 
 /// Whether a row's content is still its untrusted writer's: authored by an actor the policy does
@@ -306,7 +308,7 @@ pub fn authored<R: Render + ?Sized>(
 
 /// Whether the piece of `term` in force at `now` holds a `Recur` over `todo`'s own tendings.
 #[must_use]
-pub fn recurs(term: &Term, todo: &str, now: fpl::Instant) -> bool {
+pub(crate) fn recurs(term: &Term, todo: &str, now: fpl::Instant) -> bool {
     match term.out() {
         TermF::Kernel(KernelF::Recur { todo: tended, .. }) if tended == todo => true,
         TermF::Kernel(KernelF::Piecewise(schedule)) => recurs(schedule.at(now), todo, now),
@@ -320,13 +322,13 @@ pub fn recurs(term: &Term, todo: &str, now: fpl::Instant) -> bool {
 /// The prodrome a row's references are named from: its own, or its chain's `home` for a row of
 /// the legacy chain, which the chain set keys by the chain's home.
 #[must_use]
-pub fn home_of(entry: &Entry, home: Option<&Hash>) -> Genesis {
+pub(crate) fn home_of(entry: &Entry, home: Option<&Hash>) -> Genesis {
     entry.genesis.or_else(|| home.copied())
 }
 
 /// The loop the row is on at its instant, named from `home` ([`home_of`]).
 #[must_use]
-pub fn on_loop(entry: &Entry, home: &Genesis) -> Option<wire::Loop> {
+pub(crate) fn on_loop(entry: &Entry, home: &Genesis) -> Option<wire::Loop> {
     entry
         .loop_path()
         .map(|path| wire::Loop::of(reading::Loop { path, home }))
@@ -335,7 +337,7 @@ pub fn on_loop(entry: &Entry, home: &Genesis) -> Option<wire::Loop> {
 /// Why the row does not link at its instant, in the library's words, named from `home`
 /// ([`home_of`]); `""` where it links.
 #[must_use]
-pub fn unlinked(entry: &Entry, home: &Genesis) -> String {
+pub(crate) fn unlinked(entry: &Entry, home: &Genesis) -> String {
     match entry.price.standing() {
         Standing::Unknown(nodes) => suzatary_signatures::believed::unlinked(nodes, home),
         Standing::Value(_) | Standing::OnLoop(_) => String::new(),
@@ -343,7 +345,7 @@ pub fn unlinked(entry: &Entry, home: &Genesis) -> String {
 }
 
 /// One todo as the folds see it, its content looked up by name among the caller's objects;
-/// `home` is its chain's ([`home_of`]).
+/// `home` is its chain's.
 pub fn entry<R: Render + ?Sized>(
     render: &R,
     entry: &Entry,
@@ -547,7 +549,7 @@ const HIDDEN_WHEN_EMPTY: [&str; 8] = [
 
 /// Each content field as its canonical print, skipping the event's identity.
 #[must_use]
-pub fn prints(record: &Authored) -> Vec<(String, String)> {
+pub(crate) fn prints(record: &Authored) -> Vec<(String, String)> {
     let Value::Call(call) = record.to_value() else {
         return Vec::new();
     };
@@ -589,22 +591,136 @@ pub(crate) fn authored_diff(
         .collect()
 }
 
-/// Each `Authored` in a stream against the one before it, keyed by its own hash.
+/// Each `Authored` in a stream against the one before it, keyed by its own hash. Where the spec
+/// of two groups differs in calibration, the changes follow the diff of the fields.
 #[must_use]
 pub fn diffs(
     stream: &[Hash],
     by_hash: &BTreeMap<Hash, &Envelope>,
 ) -> BTreeMap<String, Vec<wire::FieldChange>> {
     let mut out = BTreeMap::new();
-    let mut previous: Option<&Authored> = None;
-    for name in stream {
-        let Some(TodoEvent::Authored(record)) = by_hash.get(name).and_then(|e| todo_event(e))
-        else {
-            continue;
-        };
-        out.insert(name.to_hex(), authored_diff(previous, record));
-        previous = Some(record);
+    for (name, previous, record) in authored_steps(stream, by_hash) {
+        let mut changes = authored_diff(previous, record);
+        changes.extend(calibration(previous, record, |_, _| true));
+        out.insert(name.to_hex(), changes);
     }
+    out
+}
+
+/// Each `Authored` of a stream with the one before it.
+fn authored_steps<'a>(
+    stream: &'a [Hash],
+    by_hash: &'a BTreeMap<Hash, &'a Envelope>,
+) -> impl Iterator<Item = (&'a Hash, Option<&'a Authored>, &'a Authored)> {
+    let mut previous: Option<&Authored> = None;
+    stream.iter().filter_map(move |name| {
+        let TodoEvent::Authored(record) = by_hash.get(name).and_then(|e| todo_event(e))? else {
+            return None;
+        };
+        let record: &Authored = record;
+        Some((name, previous.replace(record), record))
+    })
+}
+
+/// The group `current` is, and the changes of calibration it makes to the group `previous`
+/// was; `None` unless both are groups.
+fn calibrated_by<'a>(
+    previous: Option<&'a Authored>,
+    current: &'a Authored,
+) -> Option<(Group<'a>, Vec<Change<'a>>)> {
+    let before = Group::of(&previous?.payload.spec)?;
+    let after = Group::of(&current.payload.spec)?;
+    let changes = before.changes(&after);
+    Some((after, changes))
+}
+
+/// The changes of calibration `current` makes to `previous`, as history lines, those `keep`
+/// accepts of the group it became.
+fn calibration(
+    previous: Option<&Authored>,
+    current: &Authored,
+    keep: impl Fn(&Group<'_>, &Change<'_>) -> bool,
+) -> Vec<wire::FieldChange> {
+    let Some((after, changes)) = calibrated_by(previous, current) else {
+        return Vec::new();
+    };
+    changes
+        .iter()
+        .filter(|change| keep(&after, change))
+        .map(|change| wire::FieldChange {
+            field: change.field(),
+            before: change.was(),
+            after: change.now(),
+        })
+        .collect()
+}
+
+/// The todos whose calibration changed within the day before `now`: each group that was calibrated and
+/// each member it moved, with the instant of the latest change.
+#[must_use]
+pub fn recalibrated(
+    entries: &[Entry],
+    by_hash: &BTreeMap<Hash, &Envelope>,
+    now: fpl::Instant,
+) -> BTreeMap<String, fpl::Instant> {
+    let since = now - Duration::days(1);
+    let mut out: BTreeMap<String, fpl::Instant> = BTreeMap::new();
+    for group in entries {
+        for (_, previous, record) in authored_steps(&group.stream, by_hash) {
+            let at = fpl::instant_of(record.at);
+            let Some((after, changes)) = calibrated_by(previous, record).filter(|_| at >= since)
+            else {
+                continue;
+            };
+            if changes.is_empty() {
+                continue;
+            }
+            let moved = after
+                .members
+                .iter()
+                .filter(|member| changes.iter().any(|change| change.moves(member.id)))
+                .map(|member| member.id)
+                .chain(std::iter::once(group.key.as_str()));
+            for todo in moved {
+                let latest = out.entry(todo.to_owned()).or_insert(at);
+                *latest = (*latest).max(at);
+            }
+        }
+    }
+    out
+}
+
+/// The calibrations of other groups that moved `todo`, oldest first.
+#[must_use]
+pub fn calibrated(
+    todo: &str,
+    rows: &[Entry],
+    by_hash: &BTreeMap<Hash, &Envelope>,
+) -> Vec<wire::Calibrated> {
+    let mut out: Vec<wire::Calibrated> = rows
+        .iter()
+        .filter(|group| group.key.as_str() != todo)
+        .flat_map(|group| {
+            authored_steps(&group.stream, by_hash).filter_map(move |(name, previous, record)| {
+                let changes = calibration(previous, record, |after, change| {
+                    after.members.iter().any(|member| member.id == todo) && change.moves(todo)
+                });
+                let Some(wire::Holds::Event { actor, at, .. }) =
+                    by_hash.get(name).map(|envelope| link(name, envelope).holds)
+                else {
+                    return None;
+                };
+                (!changes.is_empty()).then(|| wire::Calibrated {
+                    group: group.key.as_str().to_owned(),
+                    object: name.to_hex(),
+                    actor,
+                    at,
+                    changes,
+                })
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| a.at.cmp(&b.at));
     out
 }
 
@@ -665,7 +781,7 @@ pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Member
 
 /// A standing's band: one on a loop or that does not link is a problem to fix.
 #[must_use]
-pub fn band(standing: &Standing) -> tree::Band {
+pub(crate) fn band(standing: &Standing) -> tree::Band {
     match standing {
         Standing::Value(value) => tree::Band::of(*value),
         Standing::OnLoop(_) | Standing::Unknown(_) => tree::Band::Problem,
@@ -800,22 +916,18 @@ pub fn by_hash(objects: &[(Hash, Envelope)]) -> BTreeMap<Hash, &Envelope> {
         .collect()
 }
 
-/// Every object's own name, recomputed.
+/// The rule of `entry`'s group in words, one line each; empty where its content is no group.
 #[must_use]
-pub fn named(objects: &[Envelope]) -> Vec<(Hash, &Envelope)> {
-    objects
-        .iter()
-        .map(|envelope| (seal_hash(envelope), envelope))
-        .collect()
-}
-
-#[must_use]
-pub fn quoted(source: &str) -> Quoted {
-    Quoted::from_chain(source.to_owned())
+pub fn rule(entry: &Entry, by_hash: &BTreeMap<Hash, &Envelope>) -> Vec<String> {
+    content_of(entry, by_hash)
+        .and_then(|record| Group::of(&record.payload.spec))
+        .map(|group| group.rule())
+        .unwrap_or_default()
 }
 
 #[cfg(test)]
 mod tests {
+    use prodrome_data::event::seal_hash;
     use prodrome_reading::sides::Sided as _;
     use suzatary_record::record::{ChainEvent, MarkupSource, mk_authored, mk_source, stored};
 

@@ -10,7 +10,10 @@ use clap::Subcommand;
 use prodrome_data::literal::Datetime;
 use suzatary_base::chains::ChainName;
 use suzatary_base::reference::GlobalTodo;
-use suzatary_plan::listed::{ListRow, Package, Store, Units, Unresolved, Urgency, listed};
+use suzatary_plan::grouped::grouped;
+use suzatary_plan::listed::{
+    Calibration, Composition, ListRow, Package, Store, Units, Unresolved, Urgency, listed,
+};
 use suzatary_plan::wait::{Held, Kept, Missing};
 use suzatary_signatures::chain_set::{ChainSet, home};
 use suzatary_signatures::chain_set::{NotAMember, Read};
@@ -38,8 +41,12 @@ pub enum Action {
     /// Every open todo, ascending in its reading under the waits — LOW MEANS URGENT.
     Open {
         /// Print the rows as JSON instead of as a list.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "grouped")]
         json: bool,
+        /// Print the rows as the tree of their groups: each group with its rule, its members
+        /// beneath it in price order. The default is the flat list by price.
+        #[arg(long)]
+        grouped: bool,
     },
 }
 
@@ -99,8 +106,23 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         );
     }
     match args.action {
-        Action::Open { json } => open_todos(&read, args.chain.as_deref(), args.at.or_now(), json),
+        Action::Open { json, grouped } => {
+            let shape = match (json, grouped) {
+                (true, _) => Shape::Json,
+                (false, true) => Shape::Grouped,
+                (false, false) => Shape::Flat,
+            };
+            open_todos(&read, args.chain.as_deref(), args.at.or_now(), shape)
+        }
     }
+}
+
+/// How `todos open` prints its rows.
+#[derive(Clone, Copy)]
+enum Shape {
+    Json,
+    Flat,
+    Grouped,
 }
 
 /// Every store the instance reads, chains then followed stores, each with whose it is.
@@ -150,7 +172,12 @@ fn packages(mounts: &Mounts, code: Option<&Path>) -> Packages {
     }
 }
 
-fn open_todos(read: &Listing, only: Option<&str>, at: Datetime, json: bool) -> anyhow::Result<()> {
+fn open_todos(
+    read: &Listing,
+    only: Option<&str>,
+    at: Datetime,
+    shape: Shape,
+) -> anyhow::Result<()> {
     let set = read.read.set(at);
     let stores: Vec<Store<'_>> = read
         .stores
@@ -191,7 +218,7 @@ fn open_todos(read: &Listing, only: Option<&str>, at: Datetime, json: bool) -> a
             eprintln!("not read: {why}");
         }
     }
-    if json {
+    if matches!(shape, Shape::Json) {
         let failed: Vec<_> = broken
             .iter()
             .map(|why| serde_json::json!({ "chain": why.chain(), "why": why.to_string() }))
@@ -221,8 +248,21 @@ fn open_todos(read: &Listing, only: Option<&str>, at: Datetime, json: bool) -> a
         if let Packages::Unchecked { why } = &read.packages {
             eprintln!("packages unchecked: {why}");
         }
-        for row in rows {
-            println!("{}", line(&row));
+        match shape {
+            Shape::Grouped => {
+                for placed in grouped(&rows) {
+                    let indent = "  ".repeat(placed.depth);
+                    println!("{indent}{}", line(placed.row));
+                    if let Composition::Group { rule, .. } = &placed.row.composition {
+                        println!("{indent}        rule: {rule}");
+                    }
+                }
+            }
+            Shape::Flat | Shape::Json => {
+                for row in &rows {
+                    println!("{}", line(row));
+                }
+            }
         }
     }
     match only {
@@ -329,6 +369,10 @@ fn line(row: &ListRow) -> String {
             (percent.clone(), format!("  (own {own}; {by} waits on it)"))
         }
     };
+    let recalibrated = match &row.calibration {
+        Calibration::Steady => String::new(),
+        Calibration::Changed { at } => format!("  (recalibrated {at})"),
+    };
     let package = match &row.package {
         Package::Unit(name) | Package::Unchecked(name) => name.clone(),
         Package::Unlisted(name) => format!("{name}?"),
@@ -343,7 +387,7 @@ fn line(row: &ListRow) -> String {
         id: row.name.id.clone(),
     };
     format!(
-        "{price:>7}  {:<10} {package:<10} {:<40}{mark} {}{raised}",
+        "{price:>7}  {:<10} {package:<10} {:<40}{mark} {}{raised}{recalibrated}",
         row.chain.as_str(),
         name.to_string(),
         row.row.body

@@ -244,6 +244,8 @@ pub fn todo(
             .filter_map(|name| by_hash.get(name).map(|e| view::link(name, e)))
             .collect(),
         diffs: view::diffs(&row.stream, &by_hash),
+        rule: view::rule(row, &by_hash),
+        calibrated: view::calibrated(id, &rows, &by_hash),
         links: wire::TodoLinks {
             out: neighbours(refs.get(id)),
             inward: neighbours(back.get(id)),

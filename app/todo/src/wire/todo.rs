@@ -338,6 +338,17 @@ pub struct FieldChange {
     pub after: String,
 }
 
+/// A group's change of calibration, in the history of a member it holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+pub struct Calibrated {
+    pub group: String,
+    pub object: String,
+    pub actor: String,
+    /// ISO 8601.
+    pub at: String,
+    pub changes: Vec<FieldChange>,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum GroupBy {
