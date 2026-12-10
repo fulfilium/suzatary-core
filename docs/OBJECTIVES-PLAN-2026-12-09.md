@@ -54,7 +54,7 @@ Nothing new is stored, and the library needs no change.
 exponent `p`, with no term of its own. Both are `authoring::recompose`, which `release items`
 also calls. To declare an objective, add a todo and then give it members and a mean.
 
-**The migration.** `suzatary objectives migrate <objectives.toml> --chain <chain>` reads the
+**The migration.** `suzatary migrate-objectives <objectives.toml> --chain <chain>` reads the
 file once and appends, for each objective and then the root, one record whose term is the mean
 of its todos, sorted by id. A todo that no objective names and that is open and not itself a
 mean of references goes to the file's default objective. The prices before and after are equal
