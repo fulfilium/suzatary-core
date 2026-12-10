@@ -2342,7 +2342,7 @@ mod tests {
         m.wants = Wants::Asking(2, m.question());
         let worth = |v: f64| Answer::Done {
             body: Text::printed(
-                &json!({"place": {"type": "All"}, "term": {"kind": "flat", "value": v}, "priced": {"type": "Value", "v": v}, "children": []}),
+                &json!({"place": {"type": "All"}, "term": {"kind": "flat", "value": v}, "rule": [], "priced": {"type": "Value", "v": v}, "children": []}),
             ),
         };
         m.tree(1, worth(0.88));
