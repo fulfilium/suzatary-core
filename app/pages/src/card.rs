@@ -699,9 +699,18 @@ fn source(text: &str, names: Names<'_>) -> Node<Ev> {
     }
 }
 
-fn coding(s: &CodingSession, shown: &Pending, ui: &Ui, key: &Key, writes: bool) -> Node<Ev> {
+fn coding(
+    s: &CodingSession,
+    shown: &Pending,
+    ui: &Ui,
+    key: &Key,
+    writes: bool,
+    offsets: &[Offset],
+) -> Node<Ev> {
     let (state, id, head): (&str, &str, String) = match s {
-        CodingSession::Fired { id, at, .. } => ("fired", id, format!("Running since {at}")),
+        CodingSession::Fired { id, at, .. } => {
+            ("fired", id, format!("Running since {}", when(offsets, at)))
+        }
         CodingSession::Reported { id, branch, .. } => {
             ("reported", id, format!("Reported on {branch}"))
         }
@@ -1110,7 +1119,7 @@ fn view(d: Drawn<'_>, ui: &Ui, key: &Key, sending: bool) -> (Vec<(viewtree::Attr
         .then(|| {
             row.coding
                 .as_ref()
-                .map(|s| coding(s, &shown, ui, key, writes))
+                .map(|s| coding(s, &shown, ui, key, writes, d.offsets))
         })
         .flatten();
     let class = format!(

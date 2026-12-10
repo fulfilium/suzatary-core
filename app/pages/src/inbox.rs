@@ -465,7 +465,7 @@ fn settled_section(m: &Model, settled: &[(Waiting<'_>, &'static str, &str)]) -> 
                     view! { P "settledhead" [
                         view! { Span "settledwhat" [*how] },
                         view! { Span "settledchain" [w.source()] },
-                        view! { Span "settledwhen" [at.replace('T', " ")] },
+                        view! { Span "settledwhen" [zone::minute(&m.context.offsets, at)] },
                     ] },
                     why,
                 ] }
