@@ -3,9 +3,7 @@
 
 use std::borrow::Cow;
 
-use super::{
-    AccountKind, Channel, Check, Group, Run, SecretName, StepShape, Table, Template, TemplateId,
-};
+use super::{Channel, Check, Group, Run, SecretName, StepShape, Table, Template, TemplateId};
 use crate::settings::{Page, Words};
 use suzatary_health::health::Refused;
 use suzatary_services::plugin::Release;
@@ -38,33 +36,11 @@ const DRIVE_CLI: Template = Template {
     check: Check::Listed,
 };
 
-const GMAIL: Template = Template {
-    id: TemplateId::Gmail,
-    group: Group::Mail,
-    title: Cow::Borrowed("a Gmail account"),
-    table: Table::Account(AccountKind::Gmail),
-    steps: Cow::Borrowed(&[StepShape::Terminal {
-        run: Run::Script("mkdir -p Mail/{subdir} && cd Mail/{subdir} && gmi init {email}"),
-        why: "lieer's sign-in, in a browser",
-    }]),
-    check: Check::MailSynced,
-};
-
-/// One sign-in with Google grants the account's mail and calendars (view and edit).
-const GOOGLE: Template = Template {
-    id: TemplateId::Google,
-    group: Group::Mail,
-    title: Cow::Borrowed("a Google account (its mail and calendars)"),
-    table: Table::Account(AccountKind::Google),
-    steps: Cow::Borrowed(&[StepShape::GoogleClient, StepShape::AuthCode]),
-    check: Check::MailSynced,
-};
-
 const PROTON: Template = Template {
     id: TemplateId::Proton,
     group: Group::Mail,
     title: Cow::Borrowed("a Proton Mail account"),
-    table: Table::Account(AccountKind::Proton),
+    table: Table::Proton,
     steps: Cow::Borrowed(&[
         StepShape::Terminal {
             run: Run::Tool("protonmail-bridge --cli"),
@@ -131,9 +107,7 @@ const FCM: Template = Template {
 
 /// Every catalog template, in [`TemplateId::CATALOG`]'s order, which Settings offers within a
 /// group.
-pub const CATALOG: [Template; 8] = [
-    GIT_REMOTE, DRIVE_CLI, GOOGLE, GMAIL, PROTON, MODEL, NTFY, FCM,
-];
+pub const CATALOG: [Template; 6] = [GIT_REMOTE, DRIVE_CLI, PROTON, MODEL, NTFY, FCM];
 
 /// The template `id` names: the catalog's, or the one a bundle `release` ships declares.
 ///
@@ -146,8 +120,6 @@ pub fn template(release: &Release, id: &TemplateId) -> Result<Template, Refused>
             .ok_or_else(|| Refused::Template(name.to_string())),
         TemplateId::GitRemote
         | TemplateId::DriveCli
-        | TemplateId::Gmail
-        | TemplateId::Google
         | TemplateId::Proton
         | TemplateId::Model
         | TemplateId::Ntfy
@@ -175,7 +147,7 @@ pub fn offered(release: &Release, held: &[Channel]) -> Vec<Template> {
     let catalog = CATALOG
         .iter()
         .filter(|template| match template.table {
-            Table::Link(_) | Table::Account(_) | Table::Plugin(..) | Table::Folder => true,
+            Table::Link(_) | Table::Proton | Table::Plugin(..) | Table::Folder => true,
             Table::Channel(channel) => !held.contains(&channel),
             Table::Always | Table::Model => false,
         })
@@ -196,8 +168,6 @@ pub(super) fn of(id: &TemplateId) -> Template {
     match id {
         TemplateId::GitRemote => GIT_REMOTE,
         TemplateId::DriveCli => DRIVE_CLI,
-        TemplateId::Gmail => GMAIL,
-        TemplateId::Google => GOOGLE,
         TemplateId::Proton => PROTON,
         TemplateId::Model => MODEL,
         TemplateId::Ntfy => NTFY,
@@ -220,7 +190,7 @@ pub(crate) fn secret_words(name: &str, release: &Release) -> Option<Words> {
                     .is_some_and(|label| !label.is_empty()),
                 Table::Always
                 | Table::Model
-                | Table::Account(_)
+                | Table::Proton
                 | Table::Plugin(..)
                 | Table::Folder
                 | Table::Channel(_) => false,
@@ -237,8 +207,6 @@ pub(crate) fn secret_words(name: &str, release: &Release) -> Option<Words> {
                 StepShape::Consent(_)
                 | StepShape::Client { .. }
                 | StepShape::Grant
-                | StepShape::GoogleClient
-                | StepShape::AuthCode
                 | StepShape::SignIn
                 | StepShape::Terminal { .. } => None,
             })

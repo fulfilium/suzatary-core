@@ -30,7 +30,7 @@ confirm. Everything below derives from this.
   env).
 - **The language is Rust**, rustls and never OpenSSL, and ONE of it (→
   `rustlanguage`). **A data push verifies the data, never the code**:
-  `safe-push.sh` runs no cargo and builds nothing (→ `datapushverifiesdata`).
+  `train data-push` runs no cargo and builds nothing (→ `datapushverifiesdata`).
   Per clone: `git config blame.ignoreRevsFile .git-blame-ignore-revs` (→
   `blameignorerevs`).
 - **The web app is held to the same standard**: a page is a closed
@@ -219,8 +219,8 @@ confirm. Everything below derives from this.
 - **Every outbound email: show the owner final recipients/subject/body, get
   explicit confirm of THAT text.** "Send it" never carries to a new draft. Same
   for rebuilds/sudo/service changes — capability (passwordless sudo) is not
-  permission. All 7 accounts send (MS XOAUTH2, Proton Bridge, Gmail via lieer's
-  grant); Bcc unsupported by design.
+  permission. All 7 accounts send (the plugin accounts by their tables' submissions, Proton
+  Bridge); Bcc unsupported by design.
 - **Sending is structurally human-only, as a TYPE**: the agent's
   verbs take an `Agent` record, whose fields hold no `Notify`, no `Whois` and
   nothing that sends, so a send verb would not compile
@@ -294,7 +294,7 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
   (the box rehashes every literal by REPRINTING it).
 - `Read(<glob>)` scoping is enforced; `Bash()` and `Edit()` argument scoping is
   NOT. Remaining layers, each live-fire tested: the edit-guard hook, the
-  alarm-only nix-store trust gate, safe-push's allowlist (→ `fencelayers`).
+  alarm-only nix-store trust gate, the data push's allowlist (→ `fencelayers`).
 - Agent runs are STATELESS by design (→ `statelessagent`). The agent reads the
   secretary's memory in the owner's words alone and never writes it (→
   `agentreadsmemory`).

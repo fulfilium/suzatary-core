@@ -10,25 +10,7 @@ impl Notify for Nothing {
     }
 }
 
-impl crate::secretary::google_sign_in::Consents for Nothing {
-    fn redirect(&self) -> Option<&suzatary_google::google::RedirectUri> {
-        None
-    }
-
-    fn begin(
-        &self,
-        _: &suzatary_inbox::secretary::inbox::ProposalId,
-        _: &suzatary_mail::mail::address::EmailAddress,
-        _: &suzatary_google::google::Scopes,
-        _: &prodrome_data::event::Actor,
-        _: suzatary_base::capability::Datetime,
-        _: crate::secretary::google_sign_in::Then,
-    ) -> responded::Performed {
-        responded::Performed::Tried(responded::Tried::NotSent {
-            reason: "nothing opens a sign-in with Google here".to_owned(),
-        })
-    }
-
+impl crate::secretary::consent::Consents for Nothing {
     fn begin_grant(
         &self,
         _: &suzatary_inbox::secretary::inbox::ProposalId,

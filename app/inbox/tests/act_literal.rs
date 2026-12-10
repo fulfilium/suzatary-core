@@ -79,7 +79,7 @@ fn every_act() -> Vec<String> {
         r#"{"act":"act","kind":"connect","connection":{"template":"ics","params":["WORK"]}}"#.to_owned(),
         r#"{"act":"act","kind":"connect","connection":{"template":"microsoft","params":["ada@example.test","consumers"]}}"#.to_owned(),
         r#"{"act":"act","kind":"connect","connection":{"template":"git-remote","params":[]}}"#.to_owned(),
-        r#"{"act":"act","kind":"disconnect","connection":{"template":"lieer","params":["ada@example.test"]}}"#.to_owned(),
+        r#"{"act":"act","kind":"disconnect","connection":{"template":"bridge","params":["ada@example.test"]}}"#.to_owned(),
         r#"{"act":"act","kind":"grant","plugin":"ics","origin":"https://cal.example.test"}"#.to_owned(),
         r#"{"act":"act","kind":"afresh","conversation":"2026-11-01-2","turn":3}"#.to_owned(),
         format!(r#"{{"act":"act","kind":"retract","node":"{SHA}"}}"#),

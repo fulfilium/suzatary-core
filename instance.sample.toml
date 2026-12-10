@@ -67,7 +67,11 @@ heartbeat = ".local/state/triage-heartbeat"
 [[mail.accounts]]
 email = "her@example.test"
 subdir = "her-at-example-test"
-sync = "gmail"
+sync = "proton"
+channel = "proton"
+smtp_user = "her@example.test"
+send_addresses = ["her@example.test"]
+inbox_folders = ["Inbox"]
 
 [secretary]
 conversations = "secretary"

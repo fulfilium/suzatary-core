@@ -47,7 +47,7 @@ fn sample_args() -> init::Args {
         "--email",
         "her@example.test",
         "--mail-provider",
-        "gmail",
+        "proton",
         "--repo",
         ".",
     ])
@@ -96,7 +96,7 @@ fn doctor_over_a_fresh_init_passes_its_startup_checks() {
         "--email",
         "her@example.test",
         "--mail-provider",
-        "gmail",
+        "proton",
         "--repo",
         repo,
     ]);
@@ -131,7 +131,7 @@ fn the_binary_takes_its_code_root_from_the_unit_over_the_instance() {
         "--email",
         "her@example.test",
         "--mail-provider",
-        "gmail",
+        "proton",
         "--repo",
         dir.to_str().expect("a utf-8 temp path"),
     ]);
@@ -187,7 +187,7 @@ fn a_separate_data_root_gets_the_chain_directories_and_the_code_root_gets_none()
         "--email",
         "her@example.test",
         "--mail-provider",
-        "gmail",
+        "proton",
         "--repo",
         code_dir.to_str().expect("a utf-8 temp path"),
         "--data",

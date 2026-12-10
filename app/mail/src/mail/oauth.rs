@@ -125,9 +125,8 @@ pub enum NeedsLogin {
         description: String,
     },
     #[error(
-        "the Google sign-in for {email} is missing or has lapsed ({why}) — sign it in again from \
-         its card in the Inbox; a Google client left in Testing ends each sign-in after 7 days, \
-         so publish it to In production"
+        "the Google sign-in for {email} is missing or has lapsed ({why}); a Google client left in \
+         Testing ends each sign-in after 7 days, so publish it to In production"
     )]
     Google { email: String, why: String },
 }
@@ -176,18 +175,6 @@ impl Lapse {
     #[must_use]
     pub fn of_code(code: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|lapse| lapse.code() == code)
-    }
-
-    /// The lapse the last `RefreshError` of a lieer run names. Python prints it as
-    /// `RefreshError: ('<code>: <words>', {'error': '<code>', ...})`; this is the one place that
-    /// reads that text.
-    #[must_use]
-    pub fn of_refresh_error(output: &str) -> Option<Self> {
-        const KEY: &str = "'error': '";
-        let line = output.lines().rfind(|line| line.contains("RefreshError"))?;
-        let from = line.find(KEY)? + KEY.len();
-        let code = line[from..].split('\'').next()?;
-        Self::of_code(code)
     }
 }
 

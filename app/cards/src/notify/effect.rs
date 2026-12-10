@@ -2,6 +2,8 @@
 
 use std::num::NonZeroUsize;
 
+use prodrome_data::literal::{Value, print_literal};
+use suzatary_base::capability::Datetime;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::reference::MailHash;
 use suzatary_inbox::secretary::inbox::ProposalId;
@@ -66,6 +68,32 @@ pub struct Printed {
     pub click: String,
     /// The relay's icon shorthand (ntfy's `Tags`), naming a shape, never a subject.
     pub tag: &'static str,
+}
+
+/// The text of `app/wit/schemas/push.schema`: the event a sink's `render` reads.
+pub const SCHEMA: &str = include_str!("../../../wit/schemas/push.schema");
+
+/// The `actor` of every push object, which the schema requires of an event.
+const ACTOR: &str = "box";
+
+impl Printed {
+    /// The object for one push to one address, printed at `at`: the topic for ntfy, the
+    /// registration token for FCM. The time makes two equal pushes two objects, so each is
+    /// claimed and sent once.
+    #[must_use]
+    pub fn object(&self, to: &str, at: Datetime) -> Vec<u8> {
+        let fields = [
+            ("to", Value::str(to)),
+            ("at", Value::Datetime(at)),
+            ("actor", Value::str(ACTOR)),
+            ("title", Value::str(self.title)),
+            ("body", Value::str(&self.body)),
+            ("click", Value::str(&self.click)),
+            ("tag", Value::str(self.tag)),
+        ];
+        let fields = fields.map(|(name, value)| (name.to_owned(), value));
+        print_literal(&Value::call("Pushed", fields.into())).into_bytes()
+    }
 }
 
 impl Push {

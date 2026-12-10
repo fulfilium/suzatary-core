@@ -325,16 +325,8 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"I will ask to add it.\", \"calls\": [{\"verb\": \"propose_act\", \"args\": {\"act\": \"connect\", \"template\": \"ics\", \"params\": [\"Family\"], \"why\": \"Ada asked to add the Family calendar.\", \"sources\": \"briefing:2026-09-02\"}}]}"
   },
   {
-    "when": "ada@example.test",
-    "reply": "{\"say\": \"I will ask to connect it.\", \"calls\": [{\"verb\": \"propose_act\", \"args\": {\"act\": \"connect\", \"template\": \"google\", \"params\": [\"ada@example.test\"], \"why\": \"Ada asked to connect this Google account.\", \"sources\": \"briefing:2026-09-02\"}}]}"
-  },
-  {
     "when": "put the dentist in my calendar",
     "reply": "{\"say\": \"Here is the event.\", \"calls\": [{\"verb\": \"propose_act\", \"args\": {\"act\": \"calendar_event\", \"account\": \"her@example.invalid\", \"title\": \"Dentist\", \"start\": \"2026-12-01T14:00:00Z\", \"end\": \"2026-12-01T14:45:00Z\", \"why\": \"Ada asked for it.\", \"sources\": \"briefing:2026-09-02\"}}]}"
-  },
-  {
-    "when": "her@example.invalid",
-    "reply": "{\"say\": \"I will ask to sign it in with Google.\", \"calls\": [{\"verb\": \"propose_act\", \"args\": {\"act\": \"connect\", \"template\": \"google\", \"params\": [\"her@example.invalid\"], \"why\": \"Ada asked to connect this Google account.\", \"sources\": \"briefing:2026-09-02\"}}]}"
   },
   {
     "when": "propose_act",
@@ -493,7 +485,7 @@ own_writer() { # file stem
     "E2E_WRITE_LOG=$work/$name.log"
     "E2E_TRIAGE_INSTANCE=$work/$name/instance.toml"
     "E2E_WRITE_STATE=$work/$name/state"
-    "E2E_WRITE_MAIL=$work/$name/Mail/her/cur"
+    "E2E_WRITE_MAIL=$work/$name/Mail/her/Inbox/cur"
     "SUZATARY_E2E_SENT=$sent"
   )
 }
@@ -608,12 +600,6 @@ start bootstrap --settings --model unanswered
 start connect --settings --connected calendar
 # web/e2e/links.test.ts: an unstored calendar link.
 start links --settings
-# web/e2e/google.test.ts: every request the box makes to Google reaches the fake and nothing else.
-printf '%s\0' "$fixture_bin" fake-google --port 0 >"$work/fake-google.argv"
-launch fake-google
-up fake-google announced
-google_fake="$(announcement fake-google)"
-start google --settings --connected google -- --google-fixture "$google_fake"
 start epoch
 lines_shape=(
   --lines "${SUZATARY_E2E_LINES:-13000}"
@@ -638,7 +624,7 @@ shell_dist="$work/shell-dist"
 cp -r web/dist "$shell_dist"
 start shell -- --build-fixture "$shell_build" --dist "$shell_dist"
 # `read` is E2E_BASE, every other E2E_BASE_<NAME> beside E2E_<NAME>_INSTANCE.
-fixtures=(read proposed bootstrap connect links google epoch lines rescrub wide calm lone settled shell)
+fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled shell)
 for name in "${fixtures[@]}"; do
   up "$name" warm
 done
@@ -648,7 +634,6 @@ echo "    shell    $(base shell) (a writer, its build read from $shell_build)"
 
 e2e_env=(
   "E2E_BASE=$(base read)"
-  "E2E_FAKE_GOOGLE=$google_fake"
   "E2E_SHELL_BUILD=$shell_build"
   "E2E_SHELL_DIST=$shell_dist"
   "E2E_TRIAGE_BIN=$fixture_bin"
@@ -658,5 +643,5 @@ e2e_env=(
 for name in "${fixtures[@]:1}"; do
   e2e_env+=("E2E_BASE_${name^^}=$(base "$name")" "E2E_${name^^}_INSTANCE=$work/$name/instance.toml")
 done
-for name in connect links google; do e2e_env+=("E2E_${name^^}_STORE=$work/$name/secrets-store.env"); done
+for name in connect links; do e2e_env+=("E2E_${name^^}_STORE=$work/$name/secrets-store.env"); done
 run_scenes

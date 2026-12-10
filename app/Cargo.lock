@@ -4486,6 +4486,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "prodrome-data",
+ "prodrome-declared",
  "prodrome-json",
  "prodrome-term",
  "prodrome-todo",
@@ -5491,10 +5492,12 @@ name = "suzatary-tooling"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "clap",
  "proptest",
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "signal-hook",
  "thiserror",
  "toml 0.9.12+spec-1.1.0",

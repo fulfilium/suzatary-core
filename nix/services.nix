@@ -47,12 +47,12 @@ let
     gawk          # the COUNTS parse in hourly-triage.sh
     gnused
     gnutar gzip   # vault-backup.sh: tar -z shells out to gzip — the maiden timer run died on tar, the second on gzip (2026-08-30)
-    git           # safe-push.sh
+    git           # the data push (train data-push)
     nix
-    util-linux    # flock, for safe-push.sh's push serialization
+    util-linux    # flock, for the push locks
     claude-code   # the whole point: version-tracked and GC-rooted
     openssh       # git push over ssh, if the remote ever moves off https
-    # safe-push.sh's credential helper needs secretspec and its provider, pass+gnupg;
+    # the data push's credential helper needs secretspec and its provider, pass+gnupg;
     # the agent, with no Bash, reaches none of them.
     secretspec
     pass

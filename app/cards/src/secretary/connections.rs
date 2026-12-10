@@ -9,7 +9,7 @@ use suzatary_base::refusal::Refusal;
 use suzatary_connect::connect::{Checked, Connection, Declared, Group, Params, Seen, Step, Table};
 use suzatary_connect::secrets::{SecretState, Secrets};
 use suzatary_google::calendar::Provider;
-use suzatary_google::google::{Held, Scope, Scopes};
+use suzatary_google::google::{Held, Scope};
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::inbox;
@@ -24,43 +24,9 @@ use suzatary_mail::mail::slot::Slot;
 use suzatary_services::plugin::Release;
 use suzatary_store::store::Prodrome;
 
-/// What the rule reads of a deployment's Google accounts.
-#[derive(Debug, Clone, Copy)]
-pub struct Google<'a> {
-    /// Whether the box's Google Cloud client is stored, its id and its secret both.
-    pub client: SecretState,
-    /// The box's callback, if the app's URL allows one.
-    pub redirect: Option<&'a suzatary_google::google::RedirectUri>,
-}
-
 #[must_use]
-pub fn owed(
-    declared: &Declared,
-    secrets: &dyn Secrets,
-    google: Google<'_>,
-    inbox: &inbox::Fold,
-) -> Owed {
-    let secret = |name: &str| match name {
-        suzatary_google::google::CLIENT_ID | suzatary_google::google::CLIENT_SECRET => {
-            google.client
-        }
-        _ => SecretState::Set,
-    };
-    let signed_in = |email: &EmailAddress| {
-        declared
-            .accounts
-            .iter()
-            .find(|account| account.email.as_str() == email.as_str())
-            .is_some_and(|account| match account.sync {
-                Sync::Google => matches!(secrets.google_grant(email), Held::Signed(_)),
-                // A calendar's grant alone has not moved a lieer account's mail.
-                Sync::Gmail => matches!(
-                    secrets.google_grant(email),
-                    Held::Signed(parts) if parts.contains(Scope::Mail)
-                ),
-                Sync::Proton(_) | Sync::Plugin(_) => secrets.mail_grants(account).imap,
-            })
-    };
+pub fn owed(declared: &Declared, secrets: &dyn Secrets, inbox: &inbox::Fold) -> Owed {
+    let secret = |_: &str| SecretState::Set;
     let held = |slot: Slot, email: &EmailAddress| {
         declared
             .accounts
@@ -81,18 +47,16 @@ pub fn owed(
     let signins = declared
         .connections()
         .into_values()
-        .chain(moving(declared, inbox))
         .flat_map(|connection| {
             let unmet = connection.unmet(&Seen {
                 secret: &secret,
-                signed_in: &signed_in,
                 held: &held,
                 granted: &granted,
                 client: &client,
                 checked: Checked::Never,
                 reach: &suzatary_connect::connect::PLAIN,
             });
-            // One sign-in card at a time; a sign-in with Google needs the client first.
+            // One sign-in card at a time.
             let reads = !unmet.iter().any(|step| {
                 matches!(
                     step,
@@ -102,33 +66,29 @@ pub fn owed(
                     }
                 )
             });
-            let client_first = unmet.contains(&Step::GoogleClient);
             let code_client_first = unmet.iter().any(|step| matches!(step, Step::Client { .. }));
             unmet.into_iter().filter(move |step| match step {
                 Step::Consent { slot, .. } => *slot == Slot::Imap || reads,
-                Step::AuthCode { .. } => !client_first,
                 Step::Grant { .. } => !code_client_first,
                 Step::Secret { .. }
                 | Step::Client { .. }
-                | Step::GoogleClient
                 | Step::SignIn
                 | Step::Terminal { .. } => true,
             })
         })
-        .filter_map(|step| card(step, (declared, google), inbox));
+        .filter_map(|step| card(step, declared, inbox));
     let tapped = inbox
         .objects()
         .filter(|object| object.asked.proposer == Proposer::Box && object.reading.performs())
         .filter_map(|object| {
             unmet(
-                (declared, secrets, google),
+                (declared, secrets),
                 inbox,
                 &object.asked.proposal,
                 &object.asked.reasons,
             )
         });
     signins
-        .chain(lacking(declared, secrets, inbox))
         .chain(tapped)
         .chain(read_through(declared, secrets, inbox))
         .fold(Owed::default(), Owed::join)
@@ -136,28 +96,13 @@ pub fn owed(
 
 /// A card of the box's that a tap asked for, owed while what it asks is unmet.
 fn unmet(
-    (declared, secrets, google): (&Declared, &dyn Secrets, Google<'_>),
+    (declared, secrets): (&Declared, &dyn Secrets),
     inbox: &inbox::Fold,
     proposal: &Proposal,
     reasons: &Reasons,
 ) -> Option<Owed> {
     let asked = || Owed::one(proposal.clone(), reasons.why());
-    let google_account = |account: Option<&EmailAddress>| {
-        declared.accounts.iter().any(|held| {
-            matches!(held.sync, Sync::Google | Sync::Gmail)
-                && account.is_none_or(|account| held.email.as_str() == account.as_str())
-        })
-    };
     match proposal {
-        Proposal::Act(Act::GoogleClient { .. }) => {
-            (google_account(None) && !google.client.is_set()).then(asked)
-        }
-        Proposal::Act(Act::GoogleSignIn { account, scopes }) => (google_account(Some(account))
-            && match secrets.google_grant(account) {
-                Held::Signed(parts) => scopes.missing(&parts).is_some(),
-                Held::NotSignedIn => true,
-            })
-        .then(asked),
         Proposal::Act(Act::AuthCode { account, .. }) => declared
             .accounts
             .iter()
@@ -176,15 +121,14 @@ fn unmet(
         }
         Proposal::Act(Act::Grant { plugin, origin }) => outside(declared, plugin, origin)
             .then(|| Owed::one(proposal.clone(), asking(plugin, origin, &declared.release))),
-        Proposal::Act(Act::Connect { connection }) => {
-            let owed = match declared.holding(connection) {
-                None => true,
-                Some(held) => connection.moves(&held),
-            };
-            owed.then(|| Owed::one(proposal.clone(), connecting(connection)))
-        }
+        Proposal::Act(Act::Connect { connection }) => declared
+            .holding(connection)
+            .is_none()
+            .then(|| Owed::one(proposal.clone(), connecting(connection))),
         Proposal::Act(
             Act::Secret { .. }
+            | Act::GoogleClient { .. }
+            | Act::GoogleSignIn { .. }
             | Act::Web { .. }
             | Act::Patch { .. }
             | Act::DriveRead { .. }
@@ -206,33 +150,6 @@ fn unmet(
         | Proposal::Remember { .. }
         | Proposal::Decide(_) => None,
     }
-}
-
-/// Each lieer account whose Connect card for a sign-in with Google was tapped.
-fn moving<'a>(
-    declared: &'a Declared,
-    inbox: &'a inbox::Fold,
-) -> impl Iterator<Item = Connection> + 'a {
-    let held = declared.connections();
-    let mut asked: Vec<Connection> = inbox
-        .objects()
-        .filter(|object| {
-            object.reading.shown().is_some_and(|answer| {
-                matches!(answer.response, Responded::Done(Done::Acted { .. }))
-            })
-        })
-        .filter_map(move |object| {
-            let Proposal::Act(Act::Connect { connection }) = &object.asked.proposal else {
-                return None;
-            };
-            held.get(&connection.key())
-                .is_some_and(|account| connection.moves(account))
-                .then(|| connection.clone())
-        })
-        .collect();
-    asked.sort();
-    asked.dedup();
-    asked.into_iter()
 }
 
 /// The removal of every pasted link of an account that reads its calendars with Google.
@@ -261,7 +178,7 @@ fn reads_calendars(declared: &Declared, secrets: &dyn Secrets, account: &EmailAd
     let held = secrets.google_grant(account);
     declared.accounts.iter().any(|declared| {
         declared.email.as_str() == account.as_str()
-            && Provider::held(&declared.sync, &held, false).contains(&Provider::Google)
+            && Provider::held(&held, false).contains(&Provider::Google)
     }) && matches!(held, Held::Signed(parts) if parts.contains(Scope::Calendar))
 }
 
@@ -300,11 +217,7 @@ fn retiring(link: Connection, pasted: ProposalRef) -> Owed {
 }
 
 /// The box's card for a connection's unmet `step`.
-fn card(
-    step: Step,
-    (declared, google): (&Declared, Google<'_>),
-    inbox: &inbox::Fold,
-) -> Option<Owed> {
+fn card(step: Step, declared: &Declared, inbox: &inbox::Fold) -> Option<Owed> {
     match step {
         Step::Consent { slot, account } => Some(signing_in(
             inbox,
@@ -315,27 +228,6 @@ fn card(
             &account,
             slot.why_asked(&account),
         )),
-        Step::AuthCode { account } => Some(signing_in(
-            inbox,
-            Act::GoogleSignIn {
-                account: account.clone(),
-                scopes: Scopes::all(),
-            },
-            &account,
-            format!(
-                "{account} is connected and holds no sign-in with Google to read its mail \
-                 and calendars"
-            ),
-        )),
-        Step::GoogleClient => google.redirect.map(|redirect| {
-            Owed::one(
-                Proposal::Act(Act::GoogleClient {
-                    redirect: redirect.clone(),
-                }),
-                "A Google account is connected, and every Google account signs in through a \
-                 Google Cloud client of your own, which the box does not hold yet.",
-            )
-        }),
         Step::Grant { account } => {
             let (grant, _) = code_grant(declared, &account)?;
             Some(signing_in(
@@ -372,43 +264,6 @@ pub(super) fn code_grant<'a>(
         .find(|manifest| manifest.name().as_str() == by.plugin)?
         .allowed()
         .auth_code_grant()
-}
-
-/// Each Google account whose grant lacks a part its connection reads: a sign-in card for it.
-fn lacking<'a>(
-    declared: &'a Declared,
-    secrets: &'a dyn Secrets,
-    inbox: &'a inbox::Fold,
-) -> impl Iterator<Item = Owed> + 'a {
-    declared
-        .accounts
-        .iter()
-        .filter(|account| matches!(account.sync, Sync::Google))
-        .map(|account| account.email.address())
-        .filter_map(move |account| match secrets.google_grant(account) {
-            Held::Signed(parts) => Scopes::all().missing(&parts).map(|missing| {
-                let why = format!(
-                    "{account} is signed in with Google without {}, which it was not granted: \
-                     this asks Google for {} alone",
-                    missing.sentence(),
-                    if missing.iter().count() == 1 {
-                        "it"
-                    } else {
-                        "them"
-                    }
-                );
-                signing_in(
-                    inbox,
-                    Act::GoogleSignIn {
-                        account: account.clone(),
-                        scopes: missing,
-                    },
-                    account,
-                    why,
-                )
-            }),
-            Held::NotSignedIn => None,
-        })
 }
 
 fn signing_in(inbox: &inbox::Fold, act: Act, account: &EmailAddress, why: String) -> Owed {
@@ -483,15 +338,6 @@ pub fn grant(
             }),
             asking(plugin, origin, release),
         ),
-    )
-}
-
-/// File the box's card asking to connect `connection`, a Google account whose calendar was pasted.
-pub fn connect(to: Filer<'_>, connection: Connection, pasted: &ProposalRef) -> Result<(), Refusal> {
-    let why = connecting(&connection);
-    tapped(
-        to,
-        Owed::one(Proposal::Act(Act::Connect { connection }), why).about(&[pasted.clone().into()]),
     )
 }
 

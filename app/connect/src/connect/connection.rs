@@ -5,7 +5,7 @@ use std::fmt;
 use prodrome_data::literal::{ProdromeError, Value};
 use serde::{Deserialize, Serialize};
 
-use super::{AccountKind, Group, Params, Seen, Standing, Step, Table, Template, TemplateId};
+use super::{Group, Params, Seen, Standing, Step, Table, Template, TemplateId};
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, record};
 use suzatary_health::health::Refused;
 use suzatary_health::health::SourceKey;
@@ -161,42 +161,12 @@ impl Connection {
         }
     }
 
-    /// Whether writing it changes `held`, the connection under its key, instead of duplicating it:
-    /// a Gmail account read through lieer's own sign-in moves to sign-in with Google, which reads
-    /// the same mail and its calendars too.
-    #[must_use]
-    pub fn moves(&self, held: &Connection) -> bool {
-        self.key() == held.key()
-            && matches!(
-                (&held.template.id, &self.template.id),
-                (TemplateId::Gmail, TemplateId::Google)
-            )
-    }
-
-    /// For a Gmail account read through lieer, the Google connection that [moves](Self::moves)
-    /// it onto the box's own sign-in; none for any other.
-    #[must_use]
-    pub fn moved_to_google(&self) -> Option<Self> {
-        let TemplateId::Gmail = self.template.id else {
-            return None;
-        };
-        Self::new(TemplateId::Google.template(), self.params.clone()).ok()
-    }
-
     /// The sources its health is read from; none for what the box reads nothing from.
     #[must_use]
     pub fn sources(&self) -> Vec<SourceKey> {
         match (&self.template.table, &self.params) {
-            (Table::Account(kind), Params::Address(email)) => {
-                let email = AccountEmail::folded(email);
-                let mut sources = vec![SourceKey::Mail(email.clone())];
-                match kind {
-                    AccountKind::Google => {
-                        sources.push(SourceKey::GoogleCalendar(email));
-                    }
-                    AccountKind::Gmail | AccountKind::Proton => {}
-                }
-                sources
+            (Table::Proton, Params::Address(email)) => {
+                vec![SourceKey::Mail(AccountEmail::folded(email))]
             }
             (Table::Plugin(_, account), Params::Plugin { email, .. } | Params::Address(email)) => {
                 let email = AccountEmail::folded(email);
@@ -220,7 +190,7 @@ impl Connection {
             )
             | (
                 Table::Plugin(..)
-                | Table::Account(_)
+                | Table::Proton
                 | Table::Always
                 | Table::Model
                 | Table::Channel(_),
@@ -245,7 +215,7 @@ impl Connection {
                 Table::Model
                 | Table::Channel(_)
                 | Table::Link(_)
-                | Table::Account(_)
+                | Table::Proton
                 | Table::Plugin(..)
                 | Table::Folder,
                 _,
@@ -261,7 +231,7 @@ impl Connection {
                 "one link for {}",
                 super::catalog::grouped(self.template.group, fragment.plugin.as_str())
             ),
-            (Table::Account(_), _) => format!("a [[mail.accounts]] entry for {}", self.key().name),
+            (Table::Proton, _) => format!("a [[mail.accounts]] entry for {}", self.key().name),
             (Table::Plugin(fragment, _), _) => format!(
                 "a [[plugins]] table for {} and a [[mail.accounts]] entry for {}",
                 fragment.plugin,
@@ -281,11 +251,9 @@ impl Connection {
         let template = self.template();
         let plugin = match &template.table {
             Table::Link(fragment) | Table::Plugin(fragment, _) => Some(&fragment.plugin),
-            Table::Always
-            | Table::Model
-            | Table::Account(_)
-            | Table::Folder
-            | Table::Channel(_) => None,
+            Table::Always | Table::Model | Table::Proton | Table::Folder | Table::Channel(_) => {
+                None
+            }
         };
         template
             .steps
@@ -312,11 +280,9 @@ impl Connection {
             .into_iter()
             .filter_map(|step| match step {
                 Step::Secret { name, .. } => Some(name),
-                Step::AuthCode { account } => Some(suzatary_google::google::grant_name(&account)),
                 Step::Consent { .. }
                 | Step::Client { .. }
                 | Step::Grant { .. }
-                | Step::GoogleClient
                 | Step::SignIn
                 | Step::Terminal { .. } => None,
             })

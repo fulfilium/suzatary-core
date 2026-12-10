@@ -8,10 +8,10 @@ pub mod secretary {
     pub mod afresh;
     pub mod bootstrap;
     pub mod connections;
+    pub mod consent;
     pub mod done_elsewhere;
     pub mod failing;
     pub mod fixes;
-    pub mod google_sign_in;
     pub mod lapsed;
     pub mod merged_patches;
     pub mod noticed;

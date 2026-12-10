@@ -16,17 +16,16 @@ use rustls_pki_types::CertificateDer;
 use rustls_pki_types::pem::PemObject as _;
 use suzatary_base::capability::Secret;
 use suzatary_grant::Flow;
-use suzatary_health::health::plugin::{PluginName, PluginUrl};
+use suzatary_health::health::plugin::PluginName;
 use suzatary_mail::mail::send::{Outgoing, SendError, Sent, Step, angle, build_mime};
 use suzatary_mail::mail::transport::Transport;
 use suzatary_plugin::imap::{Endpoint, Reach, Trust};
-use suzatary_plugin::submission::{Encoding, Security, Submission};
+use suzatary_plugin::submission::{Security, Submission};
 use suzatary_plugin::{Credential, Pin};
 use suzatary_services::plugin::{Grant, Places};
 
 use suzatary_io_access::http::Ureq;
 use suzatary_io_access::secrets::Resolves;
-use suzatary_io_access::tokens::{Bearer, unix_now};
 
 use crate::tables::{SIGN_IN_WITHIN, Tables};
 
@@ -35,12 +34,6 @@ const BRIDGE_PORT: u16 = 1025;
 /// The box's send grant on the Bridge. Its value is still `PROTON_BRIDGE_PASSWORD`, until the
 /// Proton bundle names it.
 const BRIDGE_GRANT: &str = "PLUGIN_PROTON_BRIDGE_PASSWORD";
-
-const GMAIL_ORIGIN: &str = "https://gmail.googleapis.com";
-const GMAIL_SEND_PATH: &str = "/gmail/v1/users/me/messages/";
-/// Google's one grant, which reads and sends. Its value is still the account's own, until the
-/// Google bundle names it.
-const GMAIL_GRANT: &str = "PLUGIN_GOOGLE_GRANT";
 
 /// A fixed string, because secretspec's audit log is searched for exactly this text.
 const BRIDGE_REASON: &str = "suzatary send: proton smtp";
@@ -193,37 +186,6 @@ fn declared(
     Submission::smtp(endpoint, Security::Starttls, &grant).map_err(|error| failed(&error))
 }
 
-/// Gmail's `messages.send`, on Google's one grant.
-///
-/// # Errors
-/// `Transport` at `Credentials` if the declaration does not hold.
-pub fn gmail() -> Result<Submission, SendError> {
-    let failed = |why: &dyn std::fmt::Display| SendError::Transport {
-        step: Step::Credentials,
-        why: format!("the gmail submission: {why}"),
-    };
-    let url = PluginUrl::parse(&format!("{GMAIL_ORIGIN}{GMAIL_SEND_PATH}send"))
-        .ok_or_else(|| failed(&"its url is not one"))?;
-    let places = Places::parse(
-        GMAIL_GRANT,
-        None,
-        Some(GMAIL_ORIGIN),
-        &[GMAIL_SEND_PATH.to_owned()],
-    )
-    .map_err(|error| failed(&error))?;
-    let purpose = ["read".to_owned(), "send".to_owned()];
-    let grant = Grant::declare(
-        &PluginName::known("google"),
-        GMAIL_GRANT,
-        Flow::AuthCode(Box::new(suzatary_google::google::auth_code().clone())),
-        &purpose,
-        &["mail".to_owned()],
-        places,
-    )
-    .map_err(|error| failed(&error))?;
-    Submission::raw_post(url, "raw", Encoding::Base64url, &grant).map_err(|error| failed(&error))
-}
-
 /// The Bridge's password.
 ///
 /// # Errors
@@ -257,29 +219,6 @@ fn read_bridge_certificate(path: &Path) -> Result<CertificateDer<'static>, SendE
     CertificateDer::from_pem_slice(&pem).map_err(|error| failed("parsing", &error))
 }
 
-impl From<crate::gmail::GrantError> for SendError {
-    fn from(failed: crate::gmail::GrantError) -> Self {
-        let step = match failed {
-            crate::gmail::GrantError::Credentials(_) => Step::Credentials,
-            crate::gmail::GrantError::Auth(_) => Step::Auth,
-        };
-        SendError::Transport {
-            step,
-            why: failed.why().to_owned(),
-        }
-    }
-}
-
-/// The bearer lieer's grant in `maildir` mints, for [`gmail`]'s submission.
-///
-/// # Errors
-/// `Transport` at `Credentials` or `Auth`.
-pub fn lieer_bearer(maildir: &Path) -> Result<Credential, SendError> {
-    let creds = crate::gmail::Lieer::read(maildir)?;
-    let token = Bearer::new(creds).token(&Ureq::new(), unix_now())?;
-    Ok(Credential::Bearer(token))
-}
-
 /// The SMTP envelope (`to + cc`, hence no Bcc), refusing an address the RFC 5321 grammar
 /// rejects even when [`suzatary_mail::mail::address::EmailAddress`]'s thin check passed it.
 fn envelope(out: &Outgoing) -> Result<Envelope, SendError> {
@@ -295,6 +234,31 @@ fn envelope(out: &Outgoing) -> Result<Envelope, SendError> {
         .map(|address| parse(address))
         .collect::<Result<Vec<Address>, SendError>>()?;
     Envelope::new(Some(from), to).map_err(|error| SendError::Refused(error.to_string()))
+}
+
+/// A raw post to Gmail's `messages.send` on Google's one grant, which both transports' tests send
+/// through.
+#[cfg(test)]
+pub(crate) fn gmail_raw_post() -> Submission {
+    use suzatary_health::health::plugin::PluginUrl;
+    use suzatary_plugin::submission::Encoding;
+
+    const ORIGIN: &str = "https://gmail.googleapis.com";
+    const PATH: &str = "/gmail/v1/users/me/messages/";
+    const GRANT: &str = "PLUGIN_GOOGLE_GRANT";
+    let url = PluginUrl::parse(&format!("{ORIGIN}{PATH}send")).expect("a url");
+    let places = Places::parse(GRANT, None, Some(ORIGIN), &[PATH.to_owned()]).expect("places");
+    let purpose = ["read".to_owned(), "send".to_owned()];
+    let grant = Grant::declare(
+        &PluginName::known("google"),
+        GRANT,
+        Flow::AuthCode(Box::new(suzatary_google::google::auth_code().clone())),
+        &purpose,
+        &["mail".to_owned()],
+        places,
+    )
+    .expect("a grant");
+    Submission::raw_post(url, "raw", Encoding::Base64url, &grant).expect("a raw post")
 }
 
 #[cfg(test)]
@@ -322,7 +286,7 @@ mod tests {
             ..composed()
         })
         .expect("a sendable message");
-        let submission = gmail().expect("the declaration holds");
+        let submission = gmail_raw_post();
         let asked = Cell::new(false);
         let result = Submit {
             submission: &submission,
@@ -359,7 +323,6 @@ mod tests {
         let dir = suzatary_testkit::scratch("submissions");
         let cert = dir.path().join("bridge-cert.pem");
         std::fs::write(&cert, include_bytes!("../tests/fixtures/bridge-cert.pem")).expect("a pin");
-        assert!(gmail().is_ok());
         assert!(bridge(&cert).is_ok());
         let missing = bridge(&dir.path().join("none.pem")).map(|_| ());
         assert!(

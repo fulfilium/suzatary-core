@@ -60,8 +60,7 @@ take some effort: there is no shortcut for them today.
       published in the public Certificate Transparency logs, so the box's MagicDNS name
       (not its address, and nothing it serves) becomes public. Choose a box name that
       gives no hint of them.
-   4. Install Tailscale on the phone and sign in to the same tailnet. If any mail account
-      is Gmail, do the same on a laptop with a browser (§4.5 signs in through it).
+   4. Install Tailscale on the phone and sign in to the same tailnet.
 
    *Why:* the tailnet is the only door. The app listens on the box's tailnet address and
    opens only for the logins the person names. Tailscale says who each visitor is, so the
@@ -73,12 +72,7 @@ take some effort: there is no shortcut for them today.
 4. **A coding agent on the box.** This is you. Claude Code installs from
    <https://code.claude.com/docs>.
 5. **A Claude subscription.** The secretary and the mail triage answer with it (§3).
-6. **SSH into the box from that laptop**, if any mail account is Gmail: either
-   `services.openssh.enable = true;` or Tailscale SSH (`sudo tailscale up --ssh`). *Why:*
-   Gmail's sign-in finishes on the box's `localhost`, which the laptop reaches through an
-   SSH tunnel (§4.5).
-   - Check: `ssh ada-box.tailnet.ts.net true` from the laptop exits 0.
-7. **Somewhere private to keep the user repository**, if they want a copy off the box
+6. **Somewhere private to keep the user repository**, if they want a copy off the box
    (the default): any git remote they own, set to private. *Why:* one commit of it is the
    whole state, so a remote is the backup and the way back to any earlier state.
 
@@ -138,7 +132,7 @@ differs.
   Receives: Whatever a job puts in its prompt: the secretary's conversations and what its verbs read (mail bodies, todos, calendar titles, files you attach), the triage agent's mail and the open list, the manuals, your persona's prose and your triage notes. Every `claude` the box starts keeps no session it was not asked to and runs with `CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1`, `DISABLE_TELEMETRY=1`, `DISABLE_ERROR_REPORTING=1`, `DISABLE_GROWTHBOOK=1`, `DISABLE_AUTOUPDATER=1`, `DISABLE_BUG_COMMAND=1`, `DISABLE_FEEDBACK_COMMAND=1`, `CLAUDE_CODE_DISABLE_FEEDBACK_SURVEY=1`, `DO_NOT_TRACK=1`.
   Off: Set `[secretary] model` and `[secretary] compactors` in the instance file to choose which Claude model each job runs, and `[secretary] compact = false` to stop the compactor. There is no secretary without a model.
 
-- **The data repository's git remote (GitHub, or wherever you point it), on every push `safe-push.sh` makes.**
+- **The data repository's git remote (GitHub, or wherever you point it), on every push `train data-push` makes.**
   Receives: The stores: the todo chains (each todo's text, price and history, and `mail:` references by hash prefix), the inbox (each proposal whole: a drafted email's recipients, subject and body), the conversations (each line's shape, its words sealed), the memory's and the digest's histories (names, never the words), the decisions, `requests/` (who asked for each write) and `state.json` (how many messages were decided and how, each under an HMAC no one without SUZATARY_DEDUP_KEY can tie to a message); `instance.toml` (your name, city, zone, logins, accounts and the app's address, which names the box) and `FETCHER` (the box's hostname). Never the box-local tier, `local/`: `persona.toml`, `personal-terms.txt`, `context-terms.txt`, `mail.json`, `triage-notes.md`, `watches`. The repository's earlier commits keep whatever it held before: moving a file into the tier stops it being pushed, and rewrites no history.
   Off: Leave the data repository without a remote; the box then keeps its history alone, and the vault is the only copy off it.
 
@@ -214,12 +208,6 @@ the ones the app accepts.
 ### Mail
 
 One account at `init` (`--email` and `--mail-provider`); more are added to `[[mail.accounts]]` later. Each provider leaves a sign-in only the person can do:
-
-- `gmail`: Gmail, through lieer
-
-  ```console
-  $ ./suzatary tool sh -c 'mkdir -p Mail/her-at-example-invalid && cd Mail/her-at-example-invalid && gmi init her@example.invalid'   # lieer's sign-in, in a browser; on a box with no browser, open the SSH tunnel in AGENT.md §4.5 first
-  ```
 
 - `proton`: Proton Mail, through its Bridge
 
@@ -303,7 +291,7 @@ For Ada:
 
 ```console
 $ ./suzatary init --name Ada --zone Europe/London --box ada-box.tailnet.ts.net \
-    --login her@example.invalid --email her@example.invalid --mail-provider gmail
+    --login her@example.invalid --email her@example.invalid --mail-provider proton
 ```
 
 - Check: it prints `wrote …/instance.toml` and then `next, at a terminal:`, followed by
@@ -317,21 +305,8 @@ value; you never see one. If they skip the model's step, nothing is lost: once t
 runs (§4.8), the box files a **Connect a model** card in the Inbox. Its tap starts the
 same Claude sign-in, shows its link, and takes the code in a secure field.
 
-**Gmail on a box with no browser.** `gmi init` opens a sign-in page and waits for
-Google to redirect to `localhost:8080` on the box. To finish it from a laptop:
-
-1. On the laptop, open a tunnel to the box:
-   ```console
-   $ ssh -L 8080:localhost:8080 ada-box.tailnet.ts.net
-   ```
-2. In that SSH session, `cd ~/secretary`, then run the `gmi init` step `init` printed.
-3. Open the URL it prints in the laptop's browser and sign in.
-
-Google's redirect reaches the box through the tunnel. If the URL's `redirect_uri` names
-a port other than 8080, use that port in the tunnel instead.
-
 - Check: `./suzatary doctor` lists the account under `mail` with its sync strategy (for
-  Ada, `her@example.invalid … gmail (lieer)`). Under `models`, each job with an order is
+  Ada, `her@example.invalid … proton (proton)`). Under `models`, each job with an order is
   followed by `→ <backend>/<model> right now` once its key resolves (`→ nothing usable
   right now` means it does not). With the subscription the orders are empty and every
   job reads `(none — claude-cli/…)`. If its token is not set yet, `doctor` says so and

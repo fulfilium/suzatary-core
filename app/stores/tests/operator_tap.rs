@@ -3,7 +3,6 @@
 
 use suzatary_google::calendar::NewEvent;
 use suzatary_google::calendar::When;
-use suzatary_google::google::Scope;
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::sending::Sending;
@@ -44,7 +43,7 @@ fn every_kind() -> Vec<Proposal> {
         r#"{"act":"act","kind":"sign_in_code","url":"https://claude.ai/oauth/authorize"}"#.to_owned(),
         r#"{"act":"act","kind":"unlock_store"}"#.to_owned(),
         r#"{"act":"act","kind":"connect","connection":{"template":"ics","params":["WORK"]}}"#.to_owned(),
-        r#"{"act":"act","kind":"disconnect","connection":{"template":"lieer","params":["ada@example.test"]}}"#.to_owned(),
+        r#"{"act":"act","kind":"disconnect","connection":{"template":"bridge","params":["ada@example.test"]}}"#.to_owned(),
         r#"{"act":"act","kind":"grant","plugin":"ics","origin":"https://cal.example.test"}"#.to_owned(),
         r#"{"act":"act","kind":"google_client","redirect":"https://box.example.test/api/oauth/google/callback"}"#.to_owned(),
         r#"{"act":"act","kind":"google_sign_in","account":"her@example.test","scopes":["mail"]}"#.to_owned(),
@@ -79,8 +78,6 @@ fn sends(proposal: &Proposal) -> bool {
             }
             | Act::AuthCode { .. },
         ) => true,
-        // Gmail's grant to read is `gmail.modify`, which sends too.
-        Proposal::Act(Act::GoogleSignIn { scopes, .. }) => scopes.contains(Scope::Mail),
         Proposal::Changes(_)
         | Proposal::Remember { .. }
         | Proposal::Decide(_)
@@ -103,6 +100,8 @@ fn sends(proposal: &Proposal) -> bool {
             | Act::Grant { .. }
             | Act::Retract { .. }
             | Act::GoogleClient { .. }
+            // Retired: a tap performs nothing of it.
+            | Act::GoogleSignIn { .. }
             | Act::CalendarEvent { .. }
             | Act::Erase { .. }
             | Act::Afresh { .. }
@@ -140,5 +139,5 @@ fn the_operators_tap_performs_every_card_but_the_ones_that_send() {
             "{proposal:?}"
         );
     }
-    assert_eq!(every.iter().filter(|p| sends(p)).count(), 5);
+    assert_eq!(every.iter().filter(|p| sends(p)).count(), 4);
 }

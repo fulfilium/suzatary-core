@@ -1,4 +1,4 @@
-//! `suzatary verify`: the stores' fsck, non-zero on a problem, on which `scripts/safe-push.sh`
+//! `suzatary verify`: the stores' fsck, non-zero on a problem, on which `train data-push`
 //! aborts before committing, since a bad object in a Merkle log must not reach the remote.
 
 use std::collections::BTreeMap;

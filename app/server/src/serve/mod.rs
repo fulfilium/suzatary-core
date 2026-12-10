@@ -38,7 +38,6 @@ mod conversation_worker;
 mod devices;
 mod executor;
 mod fresh;
-pub mod google;
 mod guard;
 mod held;
 pub mod listening;
@@ -85,9 +84,7 @@ use suzatary_connect::secrets::Remembering;
 use suzatary_connect::settings::{Declares, Edits, Settables, Verify, Writes};
 use suzatary_conversations::secretary::model;
 use suzatary_digest::secretary::memories::Texts;
-use suzatary_google::google::Endpoints;
 use suzatary_inbox::secretary::sign_in;
-use suzatary_io_mail::google::Google;
 use suzatary_lines::secretary::transcript;
 use suzatary_release::release::{Plan, Released};
 use tower_http::compression::{CompressionLayer, CompressionLevel};
@@ -202,7 +199,7 @@ pub struct Inner {
     pub signing: Arc<dyn sign_in::Sessions + Send + Sync>,
     pub verify: Arc<dyn Verify + Send + Sync>,
     /// Begun only with a `Tap`, finished only by its callback.
-    pub consenting: Arc<google::Consenting>,
+    pub entering: Arc<oauth::Entering>,
     /// Held across a filing, so none files a card twice.
     pub noticing: Arc<Mutex<Option<Heard>>>,
     /// Rung when a tap is written, so the executor reads the inbox.
@@ -408,18 +405,14 @@ impl State {
             health::Outcome::Succeeded,
             "",
         ));
-        let consenting = Arc::new(google::Consenting::new(
-            Google::new(Endpoints::google()),
-            Arc::new(Unresolved),
+        let entering = Arc::new(oauth::Entering::new(
             Arc::clone(&edits) as _,
-            (
-                suzatary_plugin::Effects {
-                    http: Arc::new(suzatary_io_access::http::Ureq::public_only()),
-                    secrets: Arc::new(Unresolved),
-                    wall: suzatary_plugin::Wall::System,
-                },
-                &deployment.app_url,
-            ),
+            suzatary_plugin::Effects {
+                http: Arc::new(suzatary_io_access::http::Ureq::public_only()),
+                secrets: Arc::new(Unresolved),
+                wall: suzatary_plugin::Wall::System,
+            },
+            &deployment.app_url,
         ));
         let mut chains = BTreeMap::new();
         chains.insert(first.policy.name.as_str().to_owned(), first.clone());
@@ -466,7 +459,7 @@ impl State {
             answered: Arc::new(answered),
             signing: Arc::new(Closed),
             verify: Arc::new(Unverified),
-            consenting,
+            entering,
             noticing: Arc::default(),
             executing: Arc::default(),
             tapping: Arc::default(),
@@ -527,8 +520,8 @@ impl State {
     }
 
     #[must_use]
-    pub fn with_google(mut self, consenting: google::Consenting) -> Self {
-        self.building().consenting = Arc::new(consenting);
+    pub fn with_entering(mut self, entering: oauth::Entering) -> Self {
+        self.building().entering = Arc::new(entering);
         self
     }
 
@@ -790,9 +783,6 @@ impl State {
             heard: heard.as_ref(),
             pushed: &part("pushed", || settings::pushed(self)),
             now,
-            redirect: suzatary_cards::secretary::google_sign_in::Consents::redirect(
-                self.consenting.as_ref(),
-            ),
         };
         match noticed::notice(
             &seen,

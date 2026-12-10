@@ -1,6 +1,5 @@
 //! The repository's shell mechanisms: the containment fence (`scripts/tool-guard.sh`), its
-//! backstop (`scripts/edit-guard.sh`), the commit-message hook and its replay, the trusted
-//! push path (`scripts/safe-push.sh`) and the scripts and units around them.
+//! backstop (`scripts/edit-guard.sh`), the commit-message hook and its replay, and the scripts and units around them.
 //!
 //! The guards run as the real script on real hook JSON, since a reimplementation would share the
 //! script's bugs.
@@ -8,6 +7,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use suzatary_tooling::data_push::pushed::{Extras, PUSHED, Pushed};
 
 #[path = "guards/agent.rs"]
 mod agent;
@@ -810,11 +810,6 @@ fn check_commits_honest_commits_pass_the_range() {
     );
 }
 
-fn safe_push_script() -> String {
-    let path = repo().join("scripts").join("safe-push.sh");
-    std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
-}
-
 /// Every `KEY='value'` assignment that starts a line (after leading
 /// whitespace), in file order.
 fn assignments(script: &str, key: &str) -> Vec<String> {
@@ -828,53 +823,14 @@ fn assignments(script: &str, key: &str) -> Vec<String> {
         .collect()
 }
 
-/// The agent branch is the `else` of the `--code` test; its two settings are
-/// the last ones assigned in the file.
-fn agent_add_paths() -> Vec<String> {
-    let script = safe_push_script();
-    assignments(&script, "ADD_PATHS")
-        .last()
-        .expect("ADD_PATHS is assigned in safe-push.sh")
-        .split_whitespace()
-        .map(str::to_owned)
-        .collect()
-}
-
-fn agent_pattern() -> String {
-    let script = safe_push_script();
-    assignments(&script, "ALLOWED_PATTERN")
-        .last()
-        .expect("ALLOWED_PATTERN is assigned in safe-push.sh")
-        .clone()
-}
-
-/// Whether `probe` matches `pattern` under `grep -E`, the tool `safe-push.sh` itself uses, so
-/// this asks the question the script asks.
-fn matches_allowed_pattern(pattern: &str, probe: &str) -> bool {
-    let mut child = Command::new("grep")
-        .args(["-qE", pattern])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .expect("grep spawns");
-    child
-        .stdin
-        .take()
-        .expect("piped stdin")
-        .write_all(probe.as_bytes())
-        .expect("grep accepts stdin");
-    child.wait().expect("grep runs").success()
-}
-
-/// Every store `safe-push.sh` admits is classified by what its pushed objects say: `WORDLESS` (no
+/// Every store the data push admits is classified by what its pushed objects say: `WORDLESS` (no
 /// object holds a person's or a model's words, each with the law test that says so), `BY_DESIGN`
 /// (words the owner means to keep in history: the chains, his decisions, his notes, the
 /// deployment and its own plugin bundles) or `PENDING` (words still pushed in the clear, owed the same locking by decision
 /// `wordsowed`); a store admitted and in no table, or in a table and not admitted, fails, and no
 /// store of keys or texts, which hold the words themselves, is ever admitted.
 #[test]
-fn every_store_safe_push_admits_is_classified() {
+fn every_store_the_data_push_admits_is_classified() {
     const WORDLESS: &[(&str, &str)] = &[
         (
             "secretary-lines/",
@@ -899,16 +855,10 @@ fn every_store_safe_push_admits_is_classified() {
         "plugins/",
     ];
     const PENDING: &[&str] = &["inbox/", "state.json", "requests/", "briefings/"];
-    let script = safe_push_script();
-    let admitted: std::collections::BTreeSet<String> = assignments(&script, "ADD_PATHS")
-        .into_iter()
-        .chain(assignments(&script, "DATA_EXTRA"))
-        .flat_map(|paths| {
-            paths
-                .split_whitespace()
-                .map(str::to_owned)
-                .collect::<Vec<_>>()
-        })
+    let admitted: std::collections::BTreeSet<String> = PUSHED
+        .iter()
+        .map(Pushed::staged)
+        .chain(Extras::Beside.paths())
         .collect();
     let classified: std::collections::BTreeSet<String> = WORDLESS
         .iter()
@@ -933,7 +883,7 @@ fn every_store_safe_push_admits_is_classified() {
         "secretary-conversations/objects/0000000000000000000000000000000000000000000000000000000000000000.py",
     ] {
         assert!(
-            !matches_allowed_pattern(&agent_pattern(), probe),
+            !Extras::Beside.admits_path(probe),
             "{probe} is not admitted"
         );
     }
@@ -960,11 +910,11 @@ fn the_template_ignores_every_store_of_words_or_keys() {
     }
 }
 
-/// Every file the agent's push would stage is one its pattern accepts: an untracked file beside a
-/// store's objects (its lock) would refuse the next push; `--untracked-files=all` lists what
-/// `git add -A` would stage.
+/// Every file the agent's push would stage is one it admits: an untracked file beside a store's
+/// objects (its lock) would refuse the next push; `--untracked-files=all` lists what `git add -A`
+/// would stage.
 #[test]
-fn safe_push_every_file_it_would_stage_is_one_it_accepts() {
+fn the_data_push_stages_only_files_it_accepts() {
     let Some(instance) = this_box::instance() else {
         eprintln!(
             "skipped: no instance file to locate the data tree \
@@ -976,611 +926,30 @@ fn safe_push_every_file_it_would_stage_is_one_it_accepts() {
         .arg("-C")
         .arg(instance.roots.data.as_path())
         .args(["status", "--porcelain", "--untracked-files=all", "--"])
-        .args(agent_add_paths())
+        .args(PUSHED.iter().map(Pushed::staged))
         .output()
         .expect("git runs");
     assert!(out.status.success(), "git status fails in the data tree");
-    let pattern = agent_pattern();
     let refused: Vec<String> = String::from_utf8_lossy(&out.stdout)
         .lines()
         .filter_map(|line| line.get(3..))
-        .filter(|path| !matches_allowed_pattern(&pattern, path))
+        .filter(|path| !Extras::None.admits_path(path))
         .map(str::to_owned)
         .collect();
     assert!(
         refused.is_empty(),
-        "the agent's push would stage files its pattern refuses; track or ignore them in the \
-         data repository: {refused:?}"
+        "the agent's push would stage files it refuses; track or ignore them in the data \
+         repository: {refused:?}"
     );
 }
 
-/// The push's patterns admit what a pushed store writes (its objects, its `.gitattributes` and
-/// `.gitignore`, a request's record) and nothing that holds words, a key, the cache tier, a store's
-/// heads record or a write in progress: a pushed object can never be erased, and destroying a key
-/// is what erases the words it locks. Which stores are staged at all is the classification test's.
+/// The data extras are data: nothing the push stages beside the stores may be source.
 #[test]
-fn safe_push_patterns_admit_what_a_store_writes_and_never_words_keys_or_the_cache() {
-    let script = safe_push_script();
-    let agent = agent_pattern();
-    let all: Vec<String> = std::iter::once(agent.clone())
-        .chain(assignments(&script, "DATA_EXTRA_PATTERN"))
-        .collect();
-    let name = "a".repeat(64);
-    let stores = [
-        "events",
-        "events-suzatary",
-        "inbox",
-        "secretary-lines",
-        "memory",
-        "digests",
-        "decisions",
-    ];
-
-    let mut admitted = vec![
-        format!("requests/{name}.json"),
-        "requests/.gitignore".to_owned(),
-        format!("memory/objects/{name}.py"),
-        format!("digests/objects/{name}.py"),
-    ];
-    let mut refused = vec![
-        format!("requests/{name}.json.4242.writing"),
-        format!("requests/{name}"),
-        "requests/sub/x.json".to_owned(),
-        "secretary-memory-texts/.gitattributes".to_owned(),
-        format!("secretary-lines-keys/{name}"),
-        format!("secretary-lines-keys/objects/{name}.py"),
-        "secretary-lines-keys/.gitattributes".to_owned(),
-        "cache/plugins/ics/store/store.lock".to_owned(),
-        "cache/plugins/ics/store/schema".to_owned(),
-        "cache/plugins/ics/store/.lock".to_owned(),
-        "cache/plugins/ics/.store.lock".to_owned(),
-        "cache/plugins/ics/store/.heads".to_owned(),
-        "cache/plugins/ics/cursor".to_owned(),
-        format!("cache/plugins/ics/store/objects/{name}.py"),
-    ];
-    for store in stores {
-        admitted.push(format!("{store}/.gitattributes"));
-        admitted.push(format!("{store}/.gitignore"));
-        refused.push(format!("{store}/.heads"));
-    }
-    for (history, texts) in [
-        ("memory", "secretary-memory-texts"),
-        ("digests", "secretary-digest-texts"),
-    ] {
-        refused.extend([
-            format!("{texts}/{name}"),
-            format!("{texts}/objects/{name}.py"),
-            format!("{history}/{history}.lock"),
-            format!("{history}/.lock"),
-        ]);
-    }
-    for store in [
-        "secretary-topics",
-        "secretary-topic-aliases",
-        "secretary-asks",
-    ] {
-        refused.extend(
-            [
-                format!("objects/{name}.py"),
-                "topics.lock".to_owned(),
-                "topic-aliases.lock".to_owned(),
-                "asks.lock".to_owned(),
-                ".lock".to_owned(),
-                format!("quarantine/{name}.py"),
-                ".gitattributes".to_owned(),
-            ]
-            .map(|file| format!("{store}/{file}")),
-        );
-    }
-
-    for path in &admitted {
-        assert!(
-            matches_allowed_pattern(&agent, path),
-            "the pattern refuses {path}"
-        );
-    }
-    for path in &refused {
-        for pattern in &all {
-            assert!(
-                !matches_allowed_pattern(pattern, path),
-                "{pattern} admits {path}"
-            );
-        }
-    }
-}
-
-/// A store's `.gitignore` is committed while it holds `/.heads` and `/.writes`, and the record and
-/// the mark it keeps out stay on the box; one that ignores more commits nothing, since it could
-/// keep the store's objects out of every push, and neither does the form before the mark.
-#[test]
-fn safe_push_commits_a_store_s_gitignore_only_as_the_store_writes_it() {
-    let ignore = "/.heads\n/.writes\n";
-    let fixture = PushFixture::new("push-gitignore-marked", Verification::Passes);
-    fixture.write(&format!("inbox/objects/{}.py", "a".repeat(64)));
-    std::fs::write(fixture.data().join("inbox/.gitignore"), ignore).expect("written");
-    std::fs::write(
-        fixture.data().join("inbox/.heads"),
-        "Heads(count=1, tips=())",
-    )
-    .expect("written");
-    let out = fixture.push();
-    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), stderr(&out));
-    assert_eq!(code(&out), 0, "{ignore:?}: {said}");
-    assert_eq!(fixture.commits(), 2, "{said}");
-    let tracked = git(&fixture.data(), &["ls-files", "inbox"], None);
-    let tracked = String::from_utf8_lossy(&tracked.stdout).into_owned();
-    assert!(tracked.contains("inbox/.gitignore"), "{tracked}");
-    assert!(
-        !tracked.contains("inbox/.heads"),
-        "the record was committed: {tracked}"
-    );
-    for (at, ignore) in [
-        ("push-gitignore-before-the-mark", "/.heads\n"),
-        (
-            "push-gitignore-marked-wider",
-            "/.heads\n/.writes\nobjects/\n",
-        ),
-    ] {
-        let wider = PushFixture::new(at, Verification::Passes);
-        wider.write(&format!("inbox/objects/{}.py", "b".repeat(64)));
-        std::fs::write(wider.data().join("inbox/.gitignore"), ignore).expect("written");
-        let out = wider.push();
-        let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), stderr(&out));
-        assert_ne!(code(&out), 0, "{ignore:?} was committed: {said}");
-        assert!(
-            said.contains("inbox/.gitignore is not the store's own"),
-            "{said}"
-        );
-        assert_eq!(wider.commits(), 1, "{said}");
-    }
-}
-
-/// A throwaway data repository and code checkout for running the real `safe-push.sh`: the
-/// data tree holds an instance file, a `.gitignore` of `cache/` and one seed commit, pushed to a
-/// bare `origin` beside it. The checkout's `scripts/app-bin.sh` records each verb it is asked
-/// for and answers with the [`Verification`] asked for. A `cargo` and a `nix` on the push's
-/// `PATH` record that they were called and fail, since the data path builds nothing.
-struct PushFixture {
-    root: Scratch,
-}
-
-#[derive(Clone, Copy)]
-enum Verification {
-    Fails,
-    Passes,
-}
-
-impl PushFixture {
-    fn new(name: &str, verification: Verification) -> Self {
-        let root = Scratch::new(name);
-        let data = root.join("data");
-        std::fs::create_dir_all(&data).expect("data dir");
-        let init = git(&data, &["init", "-q", "-b", "master"], None);
-        assert!(init.status.success(), "git init");
-        std::fs::write(data.join("instance.toml"), "# a fixture\n").expect("instance file");
-        std::fs::write(data.join(".gitignore"), "cache/\n").expect("gitignore");
-        let fixture = PushFixture { root };
-        fixture.commit_all("seed");
-        let remote = fixture.root.join("remote.git");
-        assert!(
-            git(
-                &fixture.root,
-                &["init", "-q", "--bare", "-b", "master", "remote.git"],
-                None
-            )
-            .status
-            .success()
-        );
-        let remote = remote.to_string_lossy();
-        assert!(
-            git(&data, &["remote", "add", "origin", &remote], None)
-                .status
-                .success()
-        );
-        assert!(
-            git(&data, &["push", "-q", "-u", "origin", "master"], None)
-                .status
-                .success()
-        );
-
-        let exit = match verification {
-            Verification::Fails => 1,
-            Verification::Passes => 0,
-        };
-        let verified = fixture.root.join("verified");
-        fixture.script(
-            "code/scripts/app-bin.sh",
-            // `instance public` names no public store: the data push alone is under test.
-            &format!(
-                "echo \"$@\" >> '{}'\n[ \"$1\" != instance ] || exit 0\nexit {exit}",
-                verified.display()
-            ),
-        );
-        let built = fixture.root.join("built");
-        for tool in ["cargo", "nix"] {
-            fixture.script(
-                &format!("bin/{tool}"),
-                &format!("echo {tool} \"$@\" >> '{}'\nexit 1", built.display()),
-            );
-        }
-        fixture
-    }
-
-    /// An executable `#!/bin/sh` script at `rel` under the fixture's root.
-    fn script(&self, rel: &str, body: &str) {
-        let path = self.root.join(rel);
-        let dir = path.parent().expect("a parent");
-        std::fs::create_dir_all(dir).expect("parent dir");
-        let name = path.file_name().expect("a name").to_str().expect("utf-8");
-        let _ = suzatary_testkit::fake_program(dir, name, &format!("#!/bin/sh\n{body}\n"));
-    }
-
-    fn data(&self) -> PathBuf {
-        self.root.join("data")
-    }
-
-    fn write(&self, rel: &str) {
-        let path = self.data().join(rel);
-        std::fs::create_dir_all(path.parent().expect("a parent")).expect("parent dir");
-        std::fs::write(path, "x\n").unwrap_or_else(|e| panic!("{rel}: {e}"));
-    }
-
-    fn commit_all(&self, message: &str) {
-        assert!(git(&self.data(), &["add", "-A"], None).status.success());
-        assert!(
-            git(&self.data(), &["commit", "-q", "-F", "-"], Some(message))
-                .status
-                .success()
-        );
-    }
-
-    fn push(&self) -> Output {
-        self.safe_push(&["a fixture's push"], &[])
-    }
-
-    /// `safe-push.sh` with `args` and the extra environment `env`, over this fixture.
-    fn safe_push(&self, args: &[&str], env: &[(&str, &Path)]) -> Output {
-        let path = format!(
-            "{}:{}",
-            self.root.join("bin").display(),
-            std::env::var("PATH").unwrap_or_default()
-        );
-        Command::new(repo().join("scripts").join("safe-push.sh"))
-            .args(args)
-            .envs(env.iter().copied())
-            .env("SUZATARY_REPO", self.root.join("code"))
-            .env("SUZATARY_INSTANCE", self.data().join("instance.toml"))
-            .env("PATH", path)
-            .env("GIT_AUTHOR_NAME", "t")
-            .env("GIT_AUTHOR_EMAIL", "t@t")
-            .env("GIT_COMMITTER_NAME", "t")
-            .env("GIT_COMMITTER_EMAIL", "t@t")
-            .env("GIT_CONFIG_COUNT", "1")
-            .env("GIT_CONFIG_KEY_0", "commit.gpgsign")
-            .env("GIT_CONFIG_VALUE_0", "false")
-            .stdin(Stdio::null())
-            .output()
-            .expect("safe-push.sh runs")
-    }
-
-    /// Whether the deployed program was asked to verify.
-    fn verified(&self) -> bool {
-        self.asked().lines().any(|verb| verb == "verify")
-    }
-
-    /// Every verb the deployed program was asked for, one line each.
-    fn asked(&self) -> String {
-        std::fs::read_to_string(self.root.join("verified")).unwrap_or_default()
-    }
-
-    /// Every `cargo` or `nix` the push called, one line each; empty when it built nothing.
-    fn built(&self) -> String {
-        std::fs::read_to_string(self.root.join("built")).unwrap_or_default()
-    }
-
-    /// The commits on `rev` in `repo`.
-    fn count(repo: &Path, rev: &str) -> usize {
-        let out = git(repo, &["rev-list", "--count", rev], None);
-        String::from_utf8_lossy(&out.stdout)
-            .trim()
-            .parse()
-            .expect("a commit count")
-    }
-
-    fn commits(&self) -> usize {
-        Self::count(&self.data(), "HEAD")
-    }
-
-    /// The commits the bare `origin` holds.
-    fn pushed(&self) -> usize {
-        Self::count(&self.root.join("remote.git"), "master")
-    }
-
-    /// The paths HEAD's commit changed, with their status letters.
-    fn last_commit(&self) -> String {
-        let out = git(
-            &self.data(),
-            &["show", "--no-renames", "--name-status", "--format=", "HEAD"],
-            None,
-        );
-        String::from_utf8_lossy(&out.stdout).into_owned()
-    }
-}
-
-/// The agent's push with nothing of its own pending exits zero before verification and commits
-/// nothing, whether the tree is clean, holds only ignored files, or holds only files outside
-/// its set: the quiet triage pass calls it every tick.
-#[test]
-fn safe_push_with_nothing_of_its_own_pending_verifies_and_commits_nothing() {
-    for (name, files) in [
-        ("push-clean", &[][..]),
-        ("push-ignored", &["cache/calendar/objects/a.py"][..]),
-        (
-            "push-outside",
-            &["scratch.txt", "secretary-memory-texts/a"][..],
-        ),
-    ] {
-        let fixture = PushFixture::new(name, Verification::Fails);
-        for file in files {
-            fixture.write(file);
-        }
-        let out = fixture.push();
-        assert_eq!(code(&out), 0, "{name}: {}", stderr(&out));
-        assert!(
-            String::from_utf8_lossy(&out.stdout).contains("nothing to commit"),
-            "{name}: {}",
-            String::from_utf8_lossy(&out.stdout)
-        );
-        assert!(!fixture.verified(), "{name}: verification ran over nothing");
-        assert_eq!(fixture.commits(), 1, "{name}: a commit was made");
-    }
-}
-
-/// A file in the agent's set sends the push through verification, and a failed verification
-/// commits nothing.
-#[test]
-fn safe_push_with_its_own_writes_pending_verifies_before_committing() {
-    let fixture = PushFixture::new("push-pending", Verification::Fails);
-    fixture.write(&format!("inbox/objects/{}.py", "a".repeat(64)));
-    let out = fixture.push();
-    assert_ne!(code(&out), 0, "a failed verification must fail the push");
-    assert!(
-        fixture.verified(),
-        "the pending object never reached verification"
-    );
-    assert_eq!(
-        fixture.commits(),
-        1,
-        "a commit was made past a failed verification"
-    );
-}
-
-/// A store that has written nothing names nothing git could stage, which `git add` would refuse
-/// as fatal; the push says it skipped each such path
-/// and commits and pushes the rest.
-#[test]
-fn safe_push_skips_a_store_that_names_nothing_and_commits_the_rest() {
-    let fixture = PushFixture::new("push-absent", Verification::Passes);
-    let object = format!("inbox/objects/{}.py", "a".repeat(64));
-    fixture.write(&object);
-    // Holding only an ignored file is naming nothing too.
-    fixture.write("digests/x.swp");
-    std::fs::write(fixture.data().join(".git/info/exclude"), "*.swp\n").expect("excludes");
-    let out = fixture.push();
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(code(&out), 0, "{stdout}{}", stderr(&out));
-    for absent in ["digests/", "requests/", "memory/", "events/"] {
-        assert!(
-            stdout.contains(&format!(
-                "safe-push: {absent} names nothing git could stage; skipped"
-            )),
-            "{absent} is not said to be skipped: {stdout}"
-        );
-    }
-    assert!(!stdout.contains("inbox/ names nothing"), "{stdout}");
-    assert!(fixture.verified());
-    assert_eq!(fixture.commits(), 2, "{stdout}");
-    assert_eq!(fixture.pushed(), 2, "the commit was not pushed: {stdout}");
-    assert_eq!(fixture.last_commit(), format!("A\t{object}\n"));
-}
-
-/// A tracked store deleted whole still names its files in the index, so the deletion is staged,
-/// and then judged as every staged path is: a store's removal is a history rewrite the
-/// append-only check refuses.
-#[test]
-fn safe_push_stages_a_tracked_store_s_deletion() {
-    let object = format!("inbox/objects/{}.py", "b".repeat(64));
-    let fixture = PushFixture::new("push-gone-store", Verification::Passes);
-    fixture.write(&object);
-    fixture.commit_all("the store");
-    std::fs::remove_dir_all(fixture.data().join("inbox")).expect("removes the store");
-    let out = fixture.push();
-    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), stderr(&out));
-    assert!(!said.contains("inbox/ names nothing"), "{said}");
-    assert_ne!(code(&out), 0, "a store's deletion was pushed: {said}");
-    assert!(said.contains("APPEND-ONLY VIOLATION"), "{said}");
-    assert_eq!(fixture.commits(), 2, "{said}");
-}
-
-/// What a commit carries is bounded by the allowlist itself: a file under a staged store that the
-/// pattern refuses (a stray beside the objects) is staged into the judged copy of the index and
-/// refused there, and the push commits nothing and leaves the index as it was.
-#[test]
-fn safe_push_refuses_a_staged_file_its_allowlist_refuses() {
-    let fixture = PushFixture::new("push-stray", Verification::Passes);
-    fixture.write(&format!("inbox/objects/{}.py", "a".repeat(64)));
-    fixture.write("inbox/stray.txt");
-    let out = fixture.push();
-    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), stderr(&out));
-    assert_ne!(code(&out), 0, "a refused file was committed: {said}");
-    assert!(said.contains("the allowlist refuses"), "{said}");
-    assert!(said.contains("inbox/stray.txt"), "{said}");
-    assert_eq!(fixture.commits(), 1, "{said}");
-    let index = git(&fixture.data(), &["diff", "--cached", "--name-only"], None);
-    assert!(index.stdout.is_empty(), "the index moved: {index:?}");
-}
-
-/// The origin's two programs, each recording that a transport reached it before it does its
-/// work, so a test can tell a remote read or written from one never touched.
-fn watch_the_origin(fixture: &PushFixture) -> PathBuf {
-    let touched = fixture.root.join("origin-touched");
-    for (key, program) in [
-        ("remote.origin.uploadpack", "git-upload-pack"),
-        ("remote.origin.receivepack", "git-receive-pack"),
-    ] {
-        let wrapper = format!("bin/watch-{program}");
-        fixture.script(
-            &wrapper,
-            &format!("touch '{}'\nexec {program} \"$@\"", touched.display()),
-        );
-        // Git hands the value to a shell, and a scratch path holds parentheses.
-        let wrapper = format!("'{}'", fixture.root.join(wrapper).display());
-        assert!(
-            git(&fixture.data(), &["config", key, &wrapper], None)
-                .status
-                .success()
-        );
-    }
-    touched
-}
-
-/// `--dry` is the push up to its commit: it stages into the judged copy of the index, runs the
-/// checks on the data with the program `SUZATARY_BIN` names, says what it would commit, and
-/// commits nothing, leaves the index as it was and reaches no remote; the same tree then pushed
-/// for real does reach it, so the watch is live.
-#[test]
-fn safe_push_dry_commits_nothing_and_reaches_no_remote() {
-    let fixture = PushFixture::new("push-dry", Verification::Fails);
-    let touched = watch_the_origin(&fixture);
-    let object = format!("inbox/objects/{}.py", "a".repeat(64));
-    fixture.write(&object);
-    let ran = fixture.root.join("bin-ran");
-    fixture.script(
-        "bin/suzatary",
-        &format!("echo \"$@\" >> '{}'", ran.display()),
-    );
-    let bin = fixture.root.join("bin/suzatary");
-    let out = fixture.safe_push(&["--dry"], &[("SUZATARY_BIN", &bin)]);
-    let stdout = String::from_utf8_lossy(&out.stdout);
-    assert_eq!(code(&out), 0, "{stdout}{}", stderr(&out));
-    assert!(
-        stdout.contains(&format!("it would commit:\nA\t{object}\n")),
-        "{stdout}"
-    );
-    assert!(stdout.contains("requests/ names nothing git could stage; skipped"));
-    assert_eq!(
-        std::fs::read_to_string(&ran).expect("the named program ran"),
-        "verify\ninstance public\n",
-        "a dry run verifies the data, names the public stores and runs no suite"
-    );
-    assert!(!fixture.verified(), "the deployed program was resolved");
-    assert_eq!(fixture.commits(), 1, "a dry run committed: {stdout}");
-    let index = git(&fixture.data(), &["diff", "--cached", "--name-only"], None);
-    assert!(index.stdout.is_empty(), "a dry run moved the index");
-    assert!(!touched.exists(), "a dry run reached the origin");
-
-    // A refusal is a refusal dry too.
-    fixture.write("inbox/stray.txt");
-    let out = fixture.safe_push(&["--dry"], &[("SUZATARY_BIN", &bin)]);
-    assert_ne!(code(&out), 0, "a dry run accepted a refused file");
-    assert!(stderr(&out).contains("inbox/stray.txt"), "{}", stderr(&out));
-    std::fs::remove_file(fixture.data().join("inbox/stray.txt")).expect("removes the stray");
-
-    fixture.script("code/scripts/app-bin.sh", "exit 0");
-    let out = fixture.push();
-    assert_eq!(code(&out), 0, "{}", stderr(&out));
-    assert!(touched.exists(), "the watch never saw the real push");
-    assert_eq!(fixture.pushed(), 2);
-}
-
-/// A push verifies with the deployed program alone: naming another is for `--dry`, and a push
-/// that is handed one refuses before it verifies or commits anything.
-#[test]
-fn safe_push_refuses_a_named_program_outside_a_dry_run() {
-    let fixture = PushFixture::new("push-named-bin", Verification::Passes);
-    fixture.write(&format!("inbox/objects/{}.py", "a".repeat(64)));
-    let bin = fixture.root.join("code/scripts/app-bin.sh");
-    let out = fixture.safe_push(&["a push"], &[("SUZATARY_BIN", &bin)]);
-    assert_eq!(code(&out), 64, "{}", stderr(&out));
-    assert!(!fixture.verified());
-    assert_eq!(fixture.commits(), 1);
-}
-
-/// A data push verifies the data and nothing else: with a `cargo` and a `nix` on its `PATH`
-/// that fail when called, a pending object is verified by the deployed program's `verify`
-/// alone, committed and pushed, and neither tool ran.
-#[test]
-fn safe_push_verifies_the_data_and_builds_nothing() {
-    let fixture = PushFixture::new("push-builds-nothing", Verification::Passes);
-    let object = format!("inbox/objects/{}.py", "a".repeat(64));
-    fixture.write(&object);
-    let out = fixture.push();
-    let said = format!("{}{}", String::from_utf8_lossy(&out.stdout), stderr(&out));
-    assert_eq!(code(&out), 0, "{said}");
-    assert_eq!(fixture.built(), "", "the data push built code: {said}");
-    assert_eq!(fixture.asked(), "verify\ninstance public\n", "{said}");
-    assert_eq!(fixture.pushed(), 2, "{said}");
-    assert_eq!(fixture.last_commit(), format!("A\t{object}\n"));
-}
-
-/// A flag the push does not know is refused, never taken as a commit message: a data commit
-/// titled `--code` would hide that the mode is gone.
-#[test]
-fn safe_push_refuses_an_unknown_flag() {
-    let fixture = PushFixture::new("push-unknown-flag", Verification::Passes);
-    fixture.write(&format!("inbox/objects/{}.py", "a".repeat(64)));
-    for flag in ["--code", "--no-log", "--anything"] {
-        let out = fixture.safe_push(&[flag, "a message"], &[]);
-        assert_eq!(code(&out), 64, "{flag}: {}", stderr(&out));
-        assert!(stderr(&out).contains(flag), "{flag}: {}", stderr(&out));
-    }
-    assert!(!fixture.verified());
-    assert_eq!(fixture.commits(), 1);
-}
-
-/// A shell script's executable half: every line that is not a comment, for assertions about
-/// what a script does rather than says.
-fn commands(script: &str) -> String {
-    script
-        .lines()
-        .filter(|line| !line.trim_start().starts_with('#'))
-        .collect::<Vec<&str>>()
-        .join("\n")
-}
-
-/// The data push's message is private: the one call that pushes a public store's clone hands
-/// `roadmap-push.sh` the clone alone, so the public commit takes that script's own subject.
-#[test]
-fn safe_push_gives_a_public_commit_nothing_of_its_message() {
-    let script = commands(&safe_push_script());
-    let calls: Vec<&str> = script
-        .lines()
-        .filter(|line| line.contains("/roadmap-push.sh\""))
-        .collect();
-    assert_eq!(
-        calls,
-        vec!["    \"$SCRIPTS/roadmap-push.sh\" \"$clone\" || status=$?"],
-        "safe-push.sh pushes a clone in one call, naming the clone alone"
-    );
-}
-
-/// The data extras are data: nothing in `DATA_EXTRA`, the human-edited data files
-/// `safe-push.sh` stages beside the chains, may be source, and `DATA_EXTRA_PATTERN` admits
-/// every path in it.
-#[test]
-fn safe_push_the_data_extras_are_data_and_match_their_pattern() {
-    let script = safe_push_script();
-    let extras = assignments(&script, "DATA_EXTRA")
-        .last()
-        .expect("DATA_EXTRA is assigned in safe-push.sh")
-        .clone();
-    let pattern = assignments(&script, "DATA_EXTRA_PATTERN")
-        .last()
-        .expect("DATA_EXTRA_PATTERN is assigned in safe-push.sh")
-        .clone();
+fn the_data_extras_are_data_and_never_source() {
+    let extras = Extras::Beside.paths();
     assert!(!extras.is_empty(), "the widened set names the data files");
-    for path in extras.split_whitespace() {
-        for forbidden in [
+    for path in &extras {
+        for source in [
             "app/",
             "web/",
             "scripts/",
@@ -1590,15 +959,16 @@ fn safe_push_the_data_extras_are_data_and_match_their_pattern() {
             "flake.lock",
             "CLAUDE.md",
         ] {
-            assert_ne!(path, forbidden, "{forbidden} is source, never a data extra");
+            assert_ne!(path, source, "{source} is source, never a data extra");
         }
         let probe = match path.strip_suffix('/') {
             Some(dir) => format!("{dir}/anything.typ"),
-            None => path.to_owned(),
+            None => path.clone(),
         };
+        assert!(Extras::Beside.holds(&probe), "{probe:?} is not held");
         assert!(
-            matches_allowed_pattern(&pattern, &probe),
-            "{probe:?} does not match DATA_EXTRA_PATTERN {pattern:?}"
+            !Extras::None.admits_path(&probe),
+            "{probe:?} is not an extra"
         );
     }
 }

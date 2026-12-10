@@ -803,7 +803,7 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   parts, reads the client by the two names the flow declares, and draws the state and the PKCE
   verifier per consent. They are held in memory in the same `Open` table the Google consents use
   (now generic over what it holds) and dropped as the callback reads them: a state never drawn, or
-  already taken, ends no card and reads no code. The callback goes `Tables::finish_code_sign_in`,
+  already taken, ends no card and reads no code. The callback calls `CodeSignIn::finish`,
   which trades the code with that verifier and keeps `KeptGrant` under the grant's name only, only
   for the account asked, and only the parts the provider granted of those asked. The two client
   secrets are `Settables` names declared by the table, so the ordinary secret card asks for each;
@@ -812,16 +812,32 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   device's tap performs it. The portal opens the new consent route in a Custom Tab as it does
   Google's, and ends on the same `suzatary://google/<card>/<outcome>` link, so an APK that was not
   updated still ends a consent in the browser.
+- Done (piece g, the deletions of the Google mail path): no deployment syncs by `google` or
+  `gmail`, and the parser refuses both by its own unknown-variant error. Deleted: `Sync::Gmail`
+  and `Sync::Google`, `Sender::Gmail` and `Sender::Google`, the lieer and Google pullers,
+  `io-mail`'s Gmail API client, the Google halves of the older-mail search, the `GMAIL` and
+  `GOOGLE` templates with `AccountKind` (`Table::Proton` is the one mail account the catalog
+  connects), the Gmail-to-Google move of a connection, `StepShape::GoogleClient` and `AuthCode`
+  with their `Step`s, `Fix::GoogleSignIn` and `GoogleClient`, the `/api/oauth/google/*` routes,
+  `serve/google.rs` with `Consenting` (`Entering` is the table of open consents), `Begun`, the
+  Google words of `refused`, Google's code exchange and its redirect, the client file's reader,
+  the dev server of a fake Google's consent page and its browser scene, and lieer from the flake.
+  Kept: `Act::GoogleClient` and `Act::GoogleSignIn`, read, printed and drawn as one retired card
+  and refused at a tap; `Lacking`'s Google forms, which no card fixes; the Google calendar's
+  reader, its client and `GOOGLE_GRANT_<ACCOUNT>`, declared as before so that the store reads them;
+  `suzatary mail move-grants` and its readers of the old names. A calendar event for an account
+  that holds no Google grant is refused by name, because no card signs it in. `Pending` has one
+  implementor, the server's `Entered`. Next: the calendars move to
+  `googlecalendar` tables, and `Provider`, `app/google`, the old names and `FixThen::Leave`, which
+  nothing builds now, go with that move.
 - Left for stage 6, in this order:
   1. The scratch compare: a second Gmail table signed in by this route against the box's Google
      sign-in of the same account, mail and calendars read the same, before anything is deleted.
   2. The live switch: each Google account moves by `suzatary mail move-grants` and a sign-in by
      the new card; the client the owner pastes must list `/api/oauth/callback`.
-  3. The deletions: `Step::AuthCode`, `StepShape::GoogleClient`, `StepShape::AuthCode`, `Act::GoogleClient`
-     and `Act::GoogleSignIn` (their stored kinds stay readable until no card holds one), the
-     `/api/oauth/google/*` routes, `serve/google.rs`, `Begun`, the Google words of `refused` and the
-     rest of the list below. After them `Consenting` is `Entering` and `Pending` has one
-     implementor.
+  3. The deletions: done, as the next entry says. The calendars are the piece that is left: a
+     `googlecalendar` table for each account, read in the place of `app/google`'s reader, with its
+     own compare.
   4. The bundle's words for the client (`Step::Client`'s help) reach the two secret cards only for
      a table named as its bundle; a second table asks with the generic words. A table's client
      secrets are in the table's namespace, so a second Gmail account asks for the client again;
@@ -848,7 +864,9 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   today's `GOOGLE` path.
 - **Deleted:** `Sync` (its last arms), `Sender`, `Provider`, `app/google` (3,714 lines;
   what is general already left in stage 4), `app/io-mail/src/{gmail,google,pullers,older}.rs`,
-  the `GMAIL` and `GOOGLE` templates, and the `google_client` and `google_sign_in` acts. These
+  the `GMAIL` and `GOOGLE` templates, and the `google_client` and `google_sign_in` acts. Piece g
+  deleted what is mail; `Provider`, `app/google`'s calendar reader and `io-mail/src/google.rs`'s
+  calendar half go with the calendars' move. These
   acts become the generic `oauth-client` and `auth-code` acts over a grant.
 - **Risk:** `gmi sync` is two-way and pushes changed notmuch tags back to Gmail as labels. The
   plugin pushes nothing. This stage measures what the box pushes today and says in its
@@ -886,11 +904,19 @@ templates. `Push` stays the core's printed closed sum.
     The laws are `replays` (the requests are performed against the tape's answers), `items` (every
     request is admitted and is the tape's) and `deterministic` (a second render gives the same).
 - **Left, in this order.**
-  1. **Piece b, the bundles** (plugins repository): `ntfy` and `fcm` sinks. Two questions are
-     open. ntfy's topic is a secret that is part of the URL, and a sink imports nothing, so the
-     topic must reach the sink as a prefix the manifest declares or as part of the object. FCM
-     sends one request for each registered device, so its object must carry the device or
-     the sink must render one request for each device the object names.
+  1. **Piece b, the bundles** (plugins repository): `ntfy` and `fcm` sinks. Both read the object
+     of `app/wit/schemas/push.schema`, decided in piece b0.
+     - **Done (b0, core): the object.** One object is one push to one address, in
+       `to`: ntfy's topic, or FCM's registration token. A push to three devices is three objects,
+       each with its own claim in the `Ledger` and its own result, and a sink renders exactly
+       one request for an object. The topic travels in the object, not in a manifest prefix: it
+       is a secret, a manifest is public, and a sink imports nothing. A ntfy bundle declares the
+       relay's origin as its prefix (`https://ntfy.sh/`), and renders that prefix plus the topic.
+       The event `Pushed` has `to` (its key), `at`, `actor` and `Printed`'s `title`, `body`,
+       `click` and `tag`; the relay is not a field, because each sink is one relay.
+       `Printed::object` prints it, and `prodrome_data::literal::parse_literal` over a closed
+       `Table` reads it in a guest.
+     - **Left, b:** the two bundles and their tapes.
   2. **Piece c, the core switch**: `Notify` performs a `Push` through the sink and the
      `Ledger` (`Dir`, under the box's state), the Connect card for a sink that says
      `reaches = "others"` says so, and `notify/{ntfy,fcm}.rs` and the `NTFY` and `FCM` templates

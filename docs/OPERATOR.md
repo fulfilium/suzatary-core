@@ -236,7 +236,7 @@ the box's next write (a push with nothing to commit verifies nothing). In detail
   the box's last write. For such a door, the server rests its next lines on the heads it last
   read. `verify` then finds the lines' heads stale, and the data push records the stores opened
   as alone (`prodrome record --opened alone`), verifies again, and commits. A dry run
-  (`safe-push.sh --dry`) records nothing: it says that a push would record, and fails.
+  (`train data-push dry`) records nothing: it says that a push would record, and fails.
 - What such a missed door costs: an added line is never lost; the conversation forks into two
   heads, which the next line after the record joins. A removed line (a `git clean` of a line not
   yet pushed) is lost however the store is opened. Where the look missed the removal, the lines

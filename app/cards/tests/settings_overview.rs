@@ -11,7 +11,7 @@ proptest! {
     /// A draft waiting to be sent from an account never hides its sign-in: whichever was
     /// asked first, the account's line draws the sign-in's card, and the draft's nowhere.
     #[test]
-    fn a_waiting_draft_never_hides_the_accounts_sign_in(draft_first in any::<bool>(), kind in 0u8..4) {
+    fn a_waiting_draft_never_hides_the_accounts_sign_in(draft_first in any::<bool>(), kind in 0u8..2) {
         use suzatary_inbox::secretary::inbox;
         use suzatary_base::conversation_id::ConversationId;
         use suzatary_inbox::secretary::proposal::{Draft, Reasons};

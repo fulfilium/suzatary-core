@@ -9,7 +9,6 @@ use std::thread;
 use std::time::{Duration, Instant};
 use suzatary_io_local::state::Ledger;
 use suzatary_io_mail::google::Grants;
-use suzatary_mail::mail::lacking::Grant;
 use suzatary_mail::mail::slot::Slot;
 use suzatary_triage::mail::verbs::NoiseAdded;
 
@@ -30,7 +29,7 @@ use suzatary_mail::mail::idle;
 use suzatary_mail::mail::mailbox::Query;
 use suzatary_mail::mail::message_id::{MessageId, Named};
 use suzatary_mail::mail::oauth::Consent;
-use suzatary_mail::mail::send::{Composed, Outgoing, SendError, Step, build_mime, guess_mime_type};
+use suzatary_mail::mail::send::{Composed, Outgoing, SendError, build_mime, guess_mime_type};
 use suzatary_mail::mail::transport::Transport as _;
 use suzatary_plugin::Credential;
 use suzatary_plugin::imap::Reading;
@@ -407,16 +406,6 @@ pub fn deliver(
             }
             .send(out, message_id, at)
         }
-        Sender::Gmail { subdir, from } => {
-            let maildir = instance.mail.root.join(subdir);
-            Submit {
-                submission: &smtp::gmail()?,
-                user: from,
-                identity: Identity::Aliases,
-                credential: &|| smtp::lieer_bearer(&maildir),
-            }
-            .send(out, message_id, at)
-        }
         Sender::Plugin { plugin, from } => {
             let tables = crate::commands::plugin::tables(instance);
             let submission = smtp::plugged(&tables, plugin)?;
@@ -425,31 +414,6 @@ pub fn deliver(
                 user: from,
                 identity: Identity::Account,
                 credential: &|| smtp::plugged_credential(&submission, &tables),
-            }
-            .send(out, message_id, at)
-        }
-        Sender::Google { from } => {
-            let auth = |why: String| SendError::Transport {
-                step: Step::Auth,
-                why,
-            };
-            let bearer = || {
-                let account = suzatary_mail::mail::address::EmailAddress::new(from)
-                    .map_err(|refused| auth(refused.message().to_owned()))?;
-                let token =
-                    google_grants(instance).token(&account).map_err(|refused| {
-                        match refused.lacking(&account, Grant::GoogleSend) {
-                            Ok(lacking) => SendError::Ungranted(lacking),
-                            Err(words) => auth(words),
-                        }
-                    })?;
-                Ok(Credential::Bearer(token.token))
-            };
-            Submit {
-                submission: &smtp::gmail()?,
-                user: from,
-                identity: Identity::Aliases,
-                credential: &bearer,
             }
             .send(out, message_id, at)
         }

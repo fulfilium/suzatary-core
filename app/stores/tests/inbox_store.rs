@@ -218,11 +218,7 @@ fn two_answers_apart_are_a_conflict_of_two() {
         "Sign in".to_owned(),
     ));
     assert!(!card.answers.is_empty());
-    assert!(
-        card::at(card, &object.reading, &object.id)
-            .answers
-            .is_empty()
-    );
+    assert!(card::at(card, &object.reading).answers.is_empty());
     assert!(fold.one(&id).is_err());
 }
 

@@ -189,7 +189,7 @@ fn flagged(name: String, unread: bool) -> String {
     if unread { name } else { format!("{name}:2,S") }
 }
 
-/// Files written by another syncer (lieer, mbsync) have none, which is not a failure.
+/// Files written by another syncer (mbsync) have none, which is not a failure.
 #[must_use]
 pub(crate) fn uid_of_maildir_name(name: &str) -> Option<u32> {
     // `.u<digits>.ms`, anywhere in the name — the flags suffix may follow it.
@@ -598,7 +598,7 @@ mod tests {
         let mut server = FakeServer::new("7", &[(1, "one"), (2, "two")]);
         // UID 1 was read locally; UID 9 is a read file from another syncer's
         // numbering that this state has never fetched; a file with no UID at
-        // all belongs to lieer.
+        // all belongs to another syncer.
         let maildir = FakeMaildir::with(&[
             "aaaaaaaaaaaaaaaa.u1.ms:2,S",
             "bbbbbbbbbbbbbbbb.u9.ms:2,S",

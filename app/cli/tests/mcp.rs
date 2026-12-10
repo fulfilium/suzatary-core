@@ -115,7 +115,11 @@ heartbeat = "triage-heartbeat"
 [[mail.accounts]]
 email = "someone@example.com"
 subdir = "someone"
-sync = "gmail"
+sync = "proton"
+channel = "proton"
+smtp_user = "someone@example.com"
+send_addresses = ["someone@example.com"]
+inbox_folders = ["Inbox"]
 "#,
             repo = root.display()
         ),

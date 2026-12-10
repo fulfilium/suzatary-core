@@ -11,7 +11,7 @@ use super::Manifest;
 pub struct Plugins {
     /// Every manifest, each name once.
     pub manifests: Vec<Manifest>,
-    /// The cache tier's root: box-local, never pushed, never staged by `safe-push.sh`.
+    /// The cache tier's root: box-local, never pushed, never staged by the data push.
     pub cache: PathBuf,
 }
 

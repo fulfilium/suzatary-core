@@ -96,17 +96,15 @@ impl Words {
                     Some(Self {
                         label: Cow::Borrowed("the box's Google client"),
                         text: Cow::Borrowed(
-                            "Make it once in the Google Cloud console, from the card that asks \
-                               for it, and paste its downloaded file there.",
+                            "The Google client the box reads the account's Google calendars through.",
                         ),
-                        page: Page::At(suzatary_google::google::CONSOLE),
+                        page: Page::Unknown,
                     })
                 }
                 grant if grant.starts_with("GOOGLE_GRANT_") => Some(Self {
                     label: Cow::Borrowed("a Google account's sign-in with Google"),
                     text: Cow::Borrowed(
-                        "Sign the account in with Google from its card; the box keeps \
-                               what Google grants.",
+                        "The sign-in with Google the box reads the account's calendars through.",
                     ),
                     page: Page::Unknown,
                 }),

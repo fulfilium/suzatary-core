@@ -1,7 +1,7 @@
 //! A program the tool runs and reads.
 
 use crate::Error;
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, ExitStatus, Output, Stdio};
 
 /// The command as a person would type it, for an error that names it.
 fn shown(cmd: &Command) -> String {
@@ -50,4 +50,9 @@ pub(crate) fn succeeds(cmd: &mut Command, stderr: Stdio) -> Result<bool, Error> 
         .status()
         .map(|status| status.success())
         .map_err(|e| failed(cmd, e.to_string()))
+}
+
+/// The command's status, its output left where the tool's own goes.
+pub(crate) fn status(cmd: &mut Command) -> Result<ExitStatus, Error> {
+    cmd.status().map_err(|e| failed(cmd, e.to_string()))
 }

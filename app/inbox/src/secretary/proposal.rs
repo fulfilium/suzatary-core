@@ -47,8 +47,8 @@ pub enum Proposal {
 }
 
 impl Proposal {
-    /// Whether the card asks the owner for a value: a secret, a sign-in's code or the Google
-    /// client's file, which the owner's tap carries sealed to the card's key.
+    /// Whether the card asks the owner for a value: a secret or a sign-in's code, which the
+    /// owner's tap carries sealed to the card's key.
     #[must_use]
     pub fn takes_value(&self) -> bool {
         matches!(
@@ -56,7 +56,6 @@ impl Proposal {
             Proposal::Act(
                 crate::secretary::acts::Act::Secret { .. }
                     | crate::secretary::acts::Act::SignInCode { .. }
-                    | crate::secretary::acts::Act::GoogleClient { .. }
             )
         )
     }
@@ -101,7 +100,8 @@ impl Proposal {
                 | Act::Connect { .. }
                 | Act::Disconnect { .. }
                 | Act::Grant { .. }
-                // A client kept and lost is asked again, and a sign-in with Google lapses.
+                // A client kept and lost was asked again, and a sign-in with Google lapses: the
+                // retired kinds keep the answer they had when they were filed.
                 | Act::GoogleClient { .. }
                 | Act::GoogleSignIn { .. }
                 | Act::AuthCode { .. } => true,

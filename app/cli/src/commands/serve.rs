@@ -24,7 +24,6 @@ use crate::instance::{Instance, InstanceEdits, Mounts};
 use crate::interpreters::{self, Brain, CompactorModel, Peers};
 use crate::mail_cache::MailCache;
 use suzatary_connect::settings::Verify;
-use suzatary_io_mail::google::Google;
 use suzatary_server::serve::compaction::Compactor;
 use suzatary_server::serve::live::{self, Live};
 use suzatary_server::serve::models::Models;
@@ -32,7 +31,7 @@ use suzatary_server::serve::noticing::Noticing;
 use suzatary_server::serve::sign_ins;
 use suzatary_server::serve::{
     self, Build, Chained, Performers, Project, Projects, Settings, Signed, Stamp, State, Workers,
-    google, listening,
+    listening, oauth,
 };
 use world::World;
 
@@ -162,7 +161,7 @@ pub async fn listen(
         Arc::new(frontiers::open(instance.paths.frontiers.clone())),
     )
     .with_sign_ins(serving.signing, serving.verify)
-    .with_google(consenting(instance, serving.google));
+    .with_entering(entering(instance));
     serve::started_up(&first, &rest).await;
     // Its first round folds the conversations, which a start step would wait for.
     let state = compacting(state, instance, serving.compacting);
@@ -178,19 +177,12 @@ pub async fn listen(
     serve::serve_on(serving.bound, serve::app(state, &serving.dist)).await
 }
 
-/// The consents this server holds open: Google's, and those of every table's grant.
-fn consenting(
-    instance: &Instance,
-    google: suzatary_google::google::Endpoints,
-) -> google::Consenting {
-    google::Consenting::new(
-        Google::new(google),
-        Arc::new(instance.secrets()),
+/// The consents this server holds open: those of every table's grant.
+fn entering(instance: &Instance) -> oauth::Entering {
+    oauth::Entering::new(
         Arc::new(InstanceEdits::of(instance)),
-        (
-            crate::commands::plugin::effects(instance),
-            &instance.deployment.app_url,
-        ),
+        crate::commands::plugin::effects(instance),
+        &instance.deployment.app_url,
     )
 }
 
@@ -248,10 +240,6 @@ pub struct Args {
     #[cfg(feature = "fixture")]
     #[arg(long, value_name = "FILE")]
     build_fixture: Option<PathBuf>,
-    /// Test only: ask the fake Google at this base URL instead of Google's own.
-    #[cfg(feature = "fixture")]
-    #[arg(long, value_name = "URL")]
-    google_fixture: Option<String>,
     /// Test only: file no card of the box's own.
     #[cfg(feature = "fixture")]
     #[arg(long)]
@@ -287,12 +275,11 @@ fn noticing(_: &Args) -> Noticing {
 /// Refused for a fixture flag anywhere but loopback.
 fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::Result<Serving> {
     #[cfg(feature = "fixture")]
-    let (whois_fixture, model_fixture, smtp_fixture, build_fixture, google_fixture) = (
+    let (whois_fixture, model_fixture, smtp_fixture, build_fixture) = (
         args.whois_fixture,
         args.model_fixture,
         args.smtp_fixture,
         args.build_fixture,
-        args.google_fixture,
     );
     let door = gate::door_at(&instance.deployment.app_url, bound.listening.at())?;
     // A fixture runs only where no other machine reaches it: loopback, over http or https.
@@ -302,17 +289,6 @@ fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::
     let stamp = stamp_of(build_fixture, reachable)?;
     #[cfg(not(feature = "fixture"))]
     let stamp = crate::stamp::stamped(Build::Compiled(crate::stamp::build()));
-    #[cfg(feature = "fixture")]
-    let google = match google_fixture {
-        None => Endpoints::google(),
-        Some(_) if reachable => {
-            anyhow::bail!(
-                "--google-fixture is test-only and refuses to run where another machine reaches it"
-            )
-        }
-        Some(base) => Endpoints::at(&base),
-    };
-    #[cfg(not(feature = "fixture"))]
     let google = Endpoints::google();
     let live = live_of(instance).shared();
     let moved = Arc::new(tokio::sync::Notify::new());

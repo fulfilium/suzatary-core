@@ -14,7 +14,7 @@ use suzatary_mail::outcome::Outcome;
 
 use crate::mailbox::dedup::canonical_hash;
 use crate::plugged::{Mailboxes, Plugged, keep_cursor};
-use crate::pullers::{Google, LIEER, Lieer, MBSYNC, Mbsync};
+use crate::pullers::{MBSYNC, Mbsync};
 use suzatary_io_access::run::{Cmd, succeed};
 use suzatary_plugin::Admitted;
 use suzatary_plugin::land::{Batch, Index, Mailbox, Wrote, land};
@@ -35,7 +35,6 @@ pub struct Syncer {
     config: Option<PathBuf>,
     mbsyncrc: PathBuf,
     state_dir: PathBuf,
-    grants: crate::google::Grants,
     mailboxes: std::sync::Arc<dyn Mailboxes>,
 }
 
@@ -130,7 +129,6 @@ impl Syncer {
         notmuch: impl Into<PathBuf>,
         mbsyncrc: impl Into<PathBuf>,
         state_dir: impl Into<PathBuf>,
-        grants: crate::google::Grants,
         mailboxes: std::sync::Arc<dyn Mailboxes>,
     ) -> Self {
         Self {
@@ -140,7 +138,6 @@ impl Syncer {
             config: None,
             mbsyncrc: mbsyncrc.into(),
             state_dir: state_dir.into(),
-            grants,
             mailboxes,
         }
     }
@@ -216,18 +213,7 @@ impl Syncer {
     /// Pull one account: a built-in puller writes its own files, and a plugin's answer waits for
     /// the landing.
     fn pull(&self, account: &MailAccount, since: chrono::NaiveDate) -> Pulling {
-        let maildir = self.mail_root.join(&account.subdir);
-        let lieer = |maildir: PathBuf| Lieer {
-            program: PathBuf::from(LIEER),
-            maildir,
-        };
         let puller: Box<dyn Puller> = match &account.sync {
-            Sync::Gmail => Box::new(lieer(maildir)),
-            Sync::Google => Box::new(Google {
-                account: account.email.address().clone(),
-                lieer: lieer(maildir),
-                grants: self.grants.clone(),
-            }),
             Sync::Proton(proton) => Box::new(Mbsync {
                 program: PathBuf::from(MBSYNC),
                 config: self.mbsyncrc.clone(),
@@ -262,8 +248,8 @@ impl Syncer {
     }
 }
 
-/// What `cmd` said on both streams when it exited zero (`gmi` reports progress on stderr), or
-/// why it did not. A program that is not there is one failed account, not a crashed sweep.
+/// What `cmd` said on both streams when it exited zero, or why it did not. A program that is not
+/// there is one failed account, not a crashed sweep.
 pub(crate) fn said(cmd: &Cmd) -> Result<String, String> {
     succeed(cmd)
         .map(|ran| format!("{}{}", ran.out(), ran.err()))
@@ -281,7 +267,7 @@ mod tests {
     #[test]
     fn a_cursor_is_kept_only_when_its_batch_was_written() {
         let dir = suzatary_testkit::scratch("plugged-cursor");
-        let account = suzatary_testkit::world::mail::gmail("her@example.test", "her");
+        let account = suzatary_testkit::world::mail::plugged("her@example.test", "her");
         let owed = |name: &str| Owed::Cursor {
             path: dir.path().join(name),
             cursor: b"after".to_vec(),

@@ -108,7 +108,7 @@ impl suzatary_mail::mail::cache::Forget for Unkept {
 #[cfg(test)]
 mod tests {
     use suzatary_mail::mail::cache::Forget as _;
-    use suzatary_testkit::world::mail::gmail;
+    use suzatary_testkit::world::mail::plugged;
 
     use super::*;
 
@@ -125,7 +125,7 @@ mod tests {
         let lock = root.path().join("state").join("sync.lock");
         let cache = MailCache::new(root.path().to_path_buf(), "true".into(), None, lock.clone());
         let gone = |cache: &MailCache, subdir: &str| {
-            let account = gmail("ada@example.test", subdir);
+            let account = plugged("ada@example.test", subdir);
             cache.forget(&account)
         };
         assert_eq!(

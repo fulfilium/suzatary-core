@@ -83,7 +83,7 @@ impl State {
                         edits,
                         forget: self.forget.as_ref(),
                         enrolling,
-                        consents: self.consenting.as_ref(),
+                        consents: self.entering.as_ref(),
                     };
                     match order {
                         Order::Tap { note, answer } => {

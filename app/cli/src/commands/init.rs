@@ -365,7 +365,6 @@ fn provider_of(answer: &str) -> anyhow::Result<Provider> {
     }
     Provider::from_str(answer, true).map_err(|_| {
         let meant = match answer.to_lowercase().as_str() {
-            "google" | "googlemail" | "google mail" => Some("gmail"),
             "protonmail" | "proton mail" => Some("proton"),
             _ => None,
         };

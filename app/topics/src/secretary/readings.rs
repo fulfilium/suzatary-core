@@ -13,7 +13,6 @@ use suzatary_base::capability::Datetime;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::reference::{ProposalRef, Reference};
 use suzatary_base::refusal::{Answered, Refusal};
-use suzatary_connect::connect::AccountKind;
 use suzatary_connect::connect::Connection;
 use suzatary_connect::connect::RoutineId;
 use suzatary_connect::connect::Table;
@@ -828,11 +827,9 @@ fn connect_on_wire(connection: &Connection, draws: &dyn Draw, sentence: String) 
             Table::Link(fragment) | Table::Plugin(fragment, _) => draws
                 .origins(fragment.plugin.as_str())
                 .unwrap_or_else(|| fragment.origins.iter().map(ToString::to_string).collect()),
-            Table::Always
-            | Table::Model
-            | Table::Account(_)
-            | Table::Folder
-            | Table::Channel(_) => Vec::new(),
+            Table::Always | Table::Model | Table::Proton | Table::Folder | Table::Channel(_) => {
+                Vec::new()
+            }
         },
         sentence,
     }
@@ -847,13 +844,9 @@ fn disconnect_on_wire(connection: &Connection, draws: &dyn Draw, sentence: Strin
             .secrets()
             .iter()
             .map(|name| suzatary_connect::settings::Help::label(name, draws.release()))
-            .chain(match &connection.template().table {
-                Table::Account(AccountKind::Google) => Some("its sign-in with Google".to_owned()),
-                _ => None,
-            })
             .collect(),
         cached: match &connection.template().table {
-            Table::Account(_) | Table::Plugin(..) => Cached::Mail,
+            Table::Proton | Table::Plugin(..) => Cached::Mail,
             _ => Cached::Nothing,
         },
         sentence,
@@ -1000,21 +993,7 @@ fn act_on_wire(act: &Act, running: Option<&str>, draws: &dyn Draw) -> ProposedAc
             origin: origin.to_string(),
             sentence: act.sentence(draws.release()),
         },
-        Act::GoogleClient { redirect } => ProposedAct::GoogleClient {
-            redirect: redirect.to_string(),
-            steps: suzatary_google::google::CLIENT_STEPS
-                .iter()
-                .map(|&step| step.to_owned())
-                .collect(),
-            sentence: act.sentence(draws.release()),
-        },
-        Act::GoogleSignIn { account, scopes } => ProposedAct::GoogleSignIn {
-            account: account.to_string(),
-            parts: scopes
-                .iter()
-                .map(|part| part.sentence().to_owned())
-                .collect(),
-            consent: running.map(|card| format!("{}{card}", suzatary_google::google::CONSENT)),
+        Act::GoogleClient { .. } | Act::GoogleSignIn { .. } => ProposedAct::Retired {
             sentence: act.sentence(draws.release()),
         },
         Act::AuthCode { account, .. } => ProposedAct::AuthCode {
@@ -1242,7 +1221,7 @@ pub fn proposal(
             &standing.object.asked.proposal,
             &standing.object.asked.asked,
         ),
-        ..card::at(card::of(&act), reading, &standing.object.id)
+        ..card::at(card::of(&act), reading)
     };
     wire::ProposalRow {
         index,

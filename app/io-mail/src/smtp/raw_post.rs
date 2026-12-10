@@ -12,6 +12,9 @@ use suzatary_plugin::submission::{Encoding, RawPost};
 
 const TIMEOUT: Duration = Duration::from_mins(1);
 
+/// Characters of an error body kept, so a whole HTML page never lands in a refusal.
+const ERROR_CAP: usize = 300;
+
 /// Post `mime` and return the bytes of the encoded body field.
 ///
 /// A POST that never left, or a 4xx, did not send; one lost after leaving, or a 5xx, may have.
@@ -51,7 +54,7 @@ pub(super) fn submit(
         let why = format!(
             "HTTP {}: {}",
             resp.status,
-            suzatary_base::spelling::shorten(&resp.text(), crate::gmail::ERROR_CAP)
+            suzatary_base::spelling::shorten(&resp.text(), ERROR_CAP)
         );
         return Err(if resp.status < 500 {
             SendError::Transport {
@@ -76,7 +79,7 @@ mod tests {
     /// 4xx did not send, and one lost after leaving or a 5xx may have.
     #[test]
     fn a_post_that_may_have_gone_is_told_apart_from_one_that_did_not() {
-        let Ok(Submission::RawPost(post)) = crate::smtp::gmail() else {
+        let Submission::RawPost(post) = crate::smtp::gmail_raw_post() else {
             panic!("the gmail submission is a raw post");
         };
         let token = Secret::new("token");

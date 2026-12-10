@@ -45,6 +45,8 @@ echo "deployed-shape: HEAD's tree is $tree" >&2
 # The deploy's own binary, which the gate's public-tree step built.
 suzatary="$(nix build "$tree#suzatary" --out-link "$scratch/bin" "${fetched[@]}" --print-out-paths ||
   missed "$tree#suzatary")/bin/suzatary"
+train="$(nix build "$tree#suzatary-tooling" --out-link "$scratch/train-bin" "${fetched[@]}" --print-out-paths ||
+  missed "$tree#suzatary-tooling")/bin/train"
 
 # The runtimeDeps of nix/services.nix that the typesetter and the push reach; nothing of this
 # shell's PATH.
@@ -91,6 +93,7 @@ else
   done
 fi
 install -m 755 "$suzatary" "$scratch/suzatary"
+install -m 755 "$train" "$scratch/train"
 
 # Nothing of the shell; its state is this run's, so nothing lands in the box's own.
 units=("${as[@]}" env -i "PATH=$path" "HOME=$home" "SUZATARY_REPO=$tree"
@@ -121,8 +124,8 @@ echo "==> the decisions page, typeset through the binary, as uid $("${units[@]}"
 # Dry: it commits nothing and reaches no remote.
 echo "==> the data push, dry, from the tree" >&2
 "${units[@]}" git -C "$scratch/data" init -q
-"${units[@]}" "SUZATARY_INSTANCE=$scratch/data/instance.toml" "SUZATARY_BIN=$scratch/suzatary" \
-  "$tree/scripts/safe-push.sh" --dry
+"${units[@]}" "SUZATARY_INSTANCE=$scratch/data/instance.toml" \
+  "$scratch/train" data-push dry --with "$scratch/suzatary"
 
 # After the push, whose allowlist admits no charter in the data tree's stores. The package's
 # binary, not the copy: its gitleaks and rules lie beside it in the package.

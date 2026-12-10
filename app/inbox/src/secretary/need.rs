@@ -3,16 +3,12 @@
 
 use crate::secretary::acts::Act;
 use crate::secretary::proposal::Proposal;
-use suzatary_mail::mail::address::EmailAddress;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Need<'a> {
     /// A secret, by its name: the secrets rule and a failing link both ask for it, each in its
     /// own words.
     Secret(&'a str),
-    /// An account's sign-in with Google, by the account: a sign-in asking for one missing part
-    /// and one asking for every part are one sign-in.
-    GoogleSignIn(&'a EmailAddress),
     /// Any other proposal, by itself.
     Proposal(&'a Proposal),
 }
@@ -22,7 +18,6 @@ impl Proposal {
     pub fn need(&self) -> Need<'_> {
         match self {
             Proposal::Act(Act::Secret { name, .. }) => Need::Secret(name),
-            Proposal::Act(Act::GoogleSignIn { account, .. }) => Need::GoogleSignIn(account),
             Proposal::Act(
                 Act::Web { .. }
                 | Act::Patch { .. }
@@ -40,6 +35,7 @@ impl Proposal {
                 | Act::Retract { .. }
                 | Act::Afresh { .. }
                 | Act::GoogleClient { .. }
+                | Act::GoogleSignIn { .. }
                 | Act::AuthCode { .. }
                 | Act::CalendarEvent { .. }
                 | Act::Noise { .. }

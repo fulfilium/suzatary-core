@@ -217,9 +217,7 @@ fn the_stored_taps_witness_is_minted_only_by_the_executor() {
     );
 }
 
-/// No verb, read or other route reaches a connection edit or a mail delete; the one other edit
-/// caller, the Google callback, is admitted only by the state drawn for the tap and its actor,
-/// and moves a lieer account only once the grant read its mail.
+/// No verb, read or other route reaches a connection edit or a mail delete.
 #[test]
 fn the_connection_edits_and_the_mail_delete_are_called_from_the_tap_alone() {
     let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -299,7 +297,6 @@ fn the_connection_edits_and_the_mail_delete_are_called_from_the_tap_alone() {
         [
             "cli/tests/support/fixture.rs",
             "server/src/secretary/routes.rs",
-            "server/src/serve/google.rs",
             "server/src/serve/noting.rs",
         ],
         "callers of the connection edits"

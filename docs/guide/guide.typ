@@ -44,7 +44,7 @@ $ ./suzatary init
 template's flake names a placeholder that nothing answers until you replace it.
 `./suzatary` is how you reach the app from your repository: `./suzatary
 <verb>` runs the app your lock names, `./suzatary tool <command>` and
-`./suzatary shell` give you its tools (`claude`, lieer's `gmi`, the Proton
+`./suzatary shell` give you its tools (`claude`, the Proton
 Bridge, `secretspec`, `notmuch`), and `./suzatary secret <NAME>` sets a
 secret at a prompt. It reads only `flake.lock`; nothing ever evaluates your
 repository as a flake, since that would copy your data into the Nix store,
@@ -108,8 +108,6 @@ can never start a sign-in. `init` prints the one your first account needs.
 #table(
   columns: 2,
   [*Provider*], [*Sign-in*],
-  [Gmail (`--mail-provider gmail`)],
-  [lieer's `gmi init` in the account's mail folder, through `./suzatary tool`],
   [Microsoft 365 (`microsoft-work`) or Outlook.com (`microsoft-personal`)],
   [`./suzatary auth <address>` for reading, then again with `--scope smtp` for
     sending: two consents, so a leaked read token cannot send],
@@ -122,17 +120,13 @@ More accounts are more `[[mail.accounts]]` entries in `instance.toml`.
 
 == A Google account
 
-A Google account can instead be connected from the app, by one sign-in with
-Google that grants its mail and its calendars (view and edit). Its
-entry is `sync = "google"`: the box keeps the grant in the secret store, hands
-lieer a token good for an hour before each sync (never the grant itself), and
-reads the calendars through Google's
-Calendar API, so no iCal link is needed for them. An event is written to the
+A Google account is connected from the app, as the account of a plugin table: one
+sign-in with Google that grants its mail (read and send). The box keeps the grant in the
+secret store, and the table's mailbox reads the mail with it. An event is written to the
 calendar only when you tap its card.
 
-Google lets an app sign in only through a client its owner made, so you make
-one, once, for every Google account the box will hold. The Inbox asks for it
-on a card that lists these steps and the exact address to paste:
+Google lets an app sign in only through a client its owner made. The account's setup
+lists these steps and the exact address to paste:
 
 + Open the Google Cloud console (the card's button). If it asks, create a
   project, then press *Get started*: name the app, give your address, choose
@@ -147,18 +141,14 @@ on a card that lists these steps and the exact address to paste:
 + Under *Clients*, press *Create client* and choose the type *Web
   application*.
 + Under *Authorized redirect URIs*, add exactly your app's address followed
-  by `/api/oauth/google/callback` (the card shows it whole), and press
+  by `/api/oauth/callback` (the card shows it whole), and press
   *Create*.
-+ In the dialog that opens, press *Download JSON*, and paste the whole file
-  into the card's field.
++ In the dialog that opens, copy the client ID and the client secret, and paste each
+  into its card.
 
-The box keeps the client only when the file is a web client listing that
-exact address. The account's own card then opens Google's consent page; Google
-sends you back to the app, and the box keeps what it granted. If you untick
-the calendars on Google's page, the mail is still kept, and a card of its own
-asks Google for the calendars alone. A sign-in Google
-later refuses (revoked, or ended by a client still in Testing) puts the same
-card back in the Inbox.
+The account's own card then opens Google's consent page; Google sends you back to the
+app, and the box keeps what it granted. A sign-in Google later refuses (revoked, or
+ended by a client still in Testing) puts the same card back in the Inbox.
 
 == Running it on NixOS
 

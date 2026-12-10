@@ -1,4 +1,4 @@
-//! What one consent asks Google for, and where Google sends the owner back.
+//! What one consent asks Google for.
 
 use std::collections::BTreeSet;
 
@@ -11,7 +11,7 @@ use prodrome_data::literal::codec::Literal;
 /// owner, is the flow's table (`grant.toml`), which holds a part of each of these names.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Scope {
-    /// The mail, as lieer's sync of Gmail asks for it.
+    /// The mail, which the account's mail table reads and sends.
     Mail,
     /// The calendars, read, and the events of the calendars the account owns, written.
     Calendar,
@@ -147,118 +147,9 @@ impl<'de> serde::Deserialize<'de> for Scopes {
     }
 }
 
-/// Where Google sends the owner back: the app's own origin and [`super::CALLBACK`], exactly,
-/// since Google compares it byte for byte with what the client lists (RFC 9700 §2.1).
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Literal)]
-#[literal(crate = prodrome_data, new = RedirectUri::read)]
-pub struct RedirectUri(String);
-
-impl RedirectUri {
-    /// The callback on the origin of `app_url`, the URL the instance serves the app at: https,
-    /// or plain http on a loopback host (RFC 8252 §7.3), which only a test serves.
-    pub fn of_app(app_url: &str) -> Result<Self, String> {
-        suzatary_grant::Redirect::of_app(app_url, super::CALLBACK)
-            .map(|redirect| Self(redirect.to_string()))
-    }
-
-    #[must_use]
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl std::fmt::Display for RedirectUri {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-impl RedirectUri {
-    /// A callback read back: refused unless it is the callback on an origin, spelt as
-    /// [`RedirectUri::of_app`] spells it.
-    #[allow(
-        clippy::needless_pass_by_value,
-        reason = "the derived read passes what it read"
-    )]
-    fn read(text: String) -> Result<Self, ProdromeError> {
-        let read = text
-            .strip_suffix(super::CALLBACK)
-            .ok_or_else(|| ProdromeError::invalid(format!("{text:?} is not the callback")))
-            .and_then(|origin| Self::of_app(origin).map_err(ProdromeError::invalid))?;
-        if read.0 == text {
-            Ok(read)
-        } else {
-            Err(ProdromeError::invalid(format!(
-                "{text:?} is not spelt as the box spells a callback"
-            )))
-        }
-    }
-}
-
-impl serde::Serialize for RedirectUri {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(&self.0)
-    }
-}
-
-impl<'de> serde::Deserialize<'de> for RedirectUri {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let text = String::deserialize(deserializer)?;
-        Self::read(text).map_err(serde::de::Error::custom)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_redirect_is_the_apps_origin_and_the_callback() {
-        for (app, redirect) in [
-            (
-                "https://box.example.test/",
-                "https://box.example.test/api/oauth/google/callback",
-            ),
-            (
-                "https://Box.Example.test:8443/#/inbox",
-                "https://box.example.test:8443/api/oauth/google/callback",
-            ),
-            (
-                "http://127.0.0.1:8787",
-                "http://127.0.0.1:8787/api/oauth/google/callback",
-            ),
-        ] {
-            assert_eq!(
-                RedirectUri::of_app(app).map(|uri| uri.0),
-                Ok(redirect.to_owned())
-            );
-        }
-        for app in [
-            "http://box.example.test/",
-            "box.example.test",
-            "https://user@box.example.test/",
-            "https:///",
-            "javascript://x",
-        ] {
-            assert!(RedirectUri::of_app(app).is_err(), "{app}");
-        }
-    }
-
-    #[test]
-    fn a_stored_redirect_round_trips_and_nothing_else_reads() {
-        let uri = RedirectUri::of_app("https://box.example.test").expect("a callback");
-        assert_eq!(RedirectUri::from_value(&uri.to_value()), Ok(uri));
-        for text in [
-            "https://box.example.test/elsewhere",
-            "https://BOX.example.test/api/oauth/google/callback",
-            "http://box.example.test/api/oauth/google/callback",
-        ] {
-            assert!(
-                RedirectUri::from_value(&Value::str(text)).is_err(),
-                "{text}"
-            );
-        }
-    }
 
     /// The flow's table declares each part of [`Scope`] with scopes and a sentence, and a grant of
     /// them all reads back as all of them.
