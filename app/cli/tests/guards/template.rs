@@ -3,15 +3,14 @@
 //! the box would then leave in its tree either one the template ships, one the agent's push
 //! stages and its own pattern accepts, or one the template's `.gitignore` keeps out.
 
-use super::{
-    Scratch, agent_add_paths, agent_pattern, matches_allowed_pattern, repo, safe_push_script,
-};
+use super::{Scratch, repo};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use clap::Parser;
 use suzatary_cli::commands::{doctor, init};
 use suzatary_cli::instance::Instance;
+use suzatary_tooling::data_push::pushed::{Extras, PUSHED, Pushed};
 
 #[derive(Debug, Parser)]
 struct Wrapper {
@@ -60,15 +59,6 @@ fn git(dir: &Path, args: &[&str]) -> String {
         String::from_utf8_lossy(&out.stderr)
     );
     String::from_utf8_lossy(&out.stdout).into_owned()
-}
-
-/// The data pattern the push adds once the data is a repository of its own, as this one is.
-fn data_pattern() -> String {
-    let script = safe_push_script();
-    super::assignments(&script, "DATA_EXTRA_PATTERN")
-        .into_iter()
-        .find(|pattern| pattern != "^$")
-        .expect("DATA_EXTRA_PATTERN names the data repository's own files")
 }
 
 #[test]
@@ -147,16 +137,15 @@ fn the_template_begins_a_deployment_whose_every_file_is_shipped_staged_or_ignore
         std::fs::write(file, "").expect("written");
     }
 
-    let staged = agent_add_paths();
-    let (pattern, data) = (agent_pattern(), data_pattern());
+    let staged: Vec<String> = PUSHED.iter().map(Pushed::staged).collect();
     let listed = git(&user, &["status", "--porcelain", "--untracked-files=all"]);
     let mut stray = Vec::new();
     for line in listed.lines() {
         let file = line.get(3..).expect("a porcelain line");
         let ships = shipped.iter().any(|shipped| shipped == Path::new(file));
         let pushed = staged.iter().any(|path| file.starts_with(path.as_str()))
-            && matches_allowed_pattern(&pattern, file);
-        if !(ships || pushed || matches_allowed_pattern(&data, file)) {
+            && Extras::None.admits_path(file);
+        if !(ships || pushed || Extras::Beside.holds(file)) {
             stray.push(file.to_owned());
         }
     }

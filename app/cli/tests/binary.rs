@@ -54,33 +54,25 @@ pub(crate) fn keyed() -> Command {
     command
 }
 
-/// The script at `script` under `bash`, run as [`keyed`] runs the binary, with `code` as its code
-/// repository (`SUZATARY_REPO`), whose `scripts/app-bin.sh` this writes to run this build: a data
-/// push, real or dry, verifies and records with it as with the deployed program.
-pub(crate) fn keyed_script(script: &std::path::Path, code: &std::path::Path) -> Command {
-    let app_bin = code.join("scripts").join("app-bin.sh");
+/// The code repository's `scripts/app-bin.sh` for a data push run in this process: it runs this build
+/// as [`keyed`] runs it, from a clean environment, so the push verifies and records with it as with
+/// the deployed program.
+pub(crate) fn data_push_app_bin(code: &std::path::Path) {
+    let vars: String = keyed()
+        .get_envs()
+        .filter_map(|(name, value)| {
+            Some(format!(
+                "'{}={}' ",
+                name.to_string_lossy(),
+                value?.to_string_lossy()
+            ))
+        })
+        .collect();
     std::fs::create_dir_all(code.join("scripts")).expect("a code repository");
     suzatary_testkit::write_program(
-        &app_bin,
-        format!("#!/bin/sh\nexec '{}' \"$@\"\n", path()).as_bytes(),
+        &code.join("scripts").join("app-bin.sh"),
+        format!("#!/bin/sh\nexec env -i {vars}'{}' \"$@\"\n", path()).as_bytes(),
     );
-    let mut command = run(std::path::Path::new("bash"));
-    command
-        .arg(script)
-        .env("SUZATARY_REPO", code)
-        .env(
-            suzatary_signatures::signatures::BOX_KEY,
-            suzatary_connect::cast::keys::ROOT,
-        )
-        .env(
-            suzatary_signatures::signatures::AGENT_KEY,
-            suzatary_connect::cast::keys::AGENT,
-        )
-        .env(
-            suzatary_mail::mail::dedup_key::DEDUP_KEY,
-            suzatary_connect::cast::keys::DEDUP,
-        );
-    command
 }
 
 /// The binary's path, for a guard's script that calls only verbs reading no deployment and sets

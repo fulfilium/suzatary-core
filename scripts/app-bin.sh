@@ -6,6 +6,8 @@
 #   scripts/app-bin.sh <verb...>  resolve and exec suzatary with these args
 #   SUZATARY_APP_REV=<sha> scripts/app-bin.sh ...   that commit's public tree's, fetched, never built
 #   scripts/app-bin.sh --deployed [<verb...>]       the deployed app ($SUZATARY_ROOTS/lock-bin)
+#   scripts/app-bin.sh --train <verb...>            the train's tool (`.#suzatary-tooling`), built from
+#                                                   the flake's pins; the data push is its verb
 set -euo pipefail
 
 repo="${SUZATARY_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -23,6 +25,11 @@ fi
 # a dev checkout cannot repoint what the units run.
 roots="${SUZATARY_ROOTS:-${XDG_STATE_HOME:-$HOME/.local/state}/suzatary/roots-dev}"
 mkdir -p "$roots"
+
+if [[ "${1:-}" == --train ]]; then
+  shift
+  exec "$(nix build "$repo#suzatary-tooling" -o "$roots/train-bin" --print-out-paths)/bin/train" "$@"
+fi
 
 # stdout is exactly the store path.
 start="$(date +%s.%N)"

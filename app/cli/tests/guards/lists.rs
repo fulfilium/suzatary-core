@@ -1,11 +1,13 @@
-//! The data push's lists (`scripts/safe-push.sh`) and the vault's (`scripts/vault-backup.sh`),
-//! derived from the stores' rows for the deployment `suzatary init` writes
-//! (`instance.sample.toml`). The scripts spell the lists out, so a quiet push runs git and no
-//! other program; each test holds one spelling equal to its derivation.
+//! The data push's table (`suzatary_tooling::data_push::pushed`) and the vault's list
+//! (`scripts/vault-backup.sh`), derived from the stores' rows for the deployment `suzatary init`
+//! writes (`instance.sample.toml`). The tool links no member of the workspace and the script
+//! spells its list out, so a quiet push runs git and no other program; each test holds one
+//! spelling equal to its derivation.
 
-use super::{Scratch, assignments, repo, safe_push_script};
+use super::{Scratch, assignments, repo};
 use suzatary_cli::instance::Instance;
 use suzatary_stores::stores::{Files, Kind, Tier};
+use suzatary_tooling::data_push::pushed::{Dir, PUSHED, Shape};
 
 /// Every store of the sample deployment, by its row and its path under the data root.
 fn placed() -> Vec<(Kind, String)> {
@@ -35,68 +37,35 @@ fn listed(tier: Tier) -> Vec<(Kind, String)> {
         .collect()
 }
 
-/// `path` as `grep -E` reads it literally.
-fn literal(path: &str) -> String {
-    path.chars()
-        .flat_map(|c| {
-            let special = ".[]()*+?{}|^$\\".contains(c);
-            special.then_some('\\').into_iter().chain([c])
-        })
-        .collect()
-}
-
-/// The one file of each pushed store's that the push may commit.
-fn admitted((kind, path): &(Kind, String)) -> String {
-    let objects = r"objects/[0-9a-f]{64}\.py";
-    let dir = literal(path);
-    match kind.files() {
-        Files::Chain => format!(r"{dir}/({objects}|\.lock|\.gitattributes|\.gitignore)"),
-        Files::Objects => format!(r"{dir}/({objects}|\.gitattributes|\.gitignore)"),
-        Files::Records => format!(r"{dir}/([0-9a-f]{{64}}\.json|\.gitignore)"),
-        Files::File => dir,
-        Files::Directory => format!("{dir}/.+"),
-    }
-}
-
 fn assigned(script: &str, key: &str) -> String {
     let all = assignments(script, key);
     assert_eq!(all.len(), 1, "{key} is assigned once: {all:?}");
     all[0].clone()
 }
 
+/// Every pushed store of the sample deployment is a row of the push's table, in its shape, and the
+/// table holds no other: the push stages them, admits their files and walks the append-only ones
+/// for a rewrite from this one row each.
 #[test]
-fn the_push_stages_every_pushed_store() {
-    let staged: Vec<String> = listed(Tier::Pushed)
+fn the_push_carries_every_pushed_store_in_its_shape() {
+    let derived: Vec<(String, Shape)> = listed(Tier::Pushed)
         .into_iter()
-        .map(|(kind, path)| match kind.files() {
-            Files::File => path,
-            _ => format!("{path}/"),
+        .map(|(kind, path)| {
+            let shape = match kind.files() {
+                Files::Chain => Shape::Dir(Dir::Chain),
+                Files::Objects => Shape::Dir(Dir::Objects),
+                Files::Records => Shape::Dir(Dir::Records),
+                Files::File => Shape::File,
+                Files::Directory => panic!("{path} is a directory the push does not carry"),
+            };
+            (path, shape)
         })
         .collect();
-    assert_eq!(assigned(&safe_push_script(), "ADD_PATHS"), staged.join(" "));
-}
-
-#[test]
-fn the_push_admits_only_the_pushed_stores_files() {
-    let alternatives: Vec<String> = listed(Tier::Pushed).iter().map(admitted).collect();
-    assert_eq!(
-        assigned(&safe_push_script(), "ALLOWED_PATTERN"),
-        format!("^({})$", alternatives.join("|"))
-    );
-}
-
-/// Every pushed store whose objects are appended and never edited is walked for a rewrite.
-#[test]
-fn the_push_refuses_a_rewrite_of_every_append_only_store() {
-    let walked: Vec<String> = listed(Tier::Pushed)
-        .into_iter()
-        .filter(|(kind, _)| kind.append_only())
-        .map(|(kind, path)| match kind.files() {
-            Files::Records => format!("{path}/"),
-            _ => format!("{path}/objects/"),
-        })
+    let carried: Vec<(String, Shape)> = PUSHED
+        .iter()
+        .map(|pushed| (pushed.path.to_owned(), pushed.shape))
         .collect();
-    assert_eq!(assigned(&safe_push_script(), "WALKED"), walked.join(" "));
+    assert_eq!(carried, derived);
 }
 
 #[test]
