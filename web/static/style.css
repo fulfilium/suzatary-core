@@ -6429,3 +6429,14 @@ h1[tabindex="-1"]:focus {
 .watchwhat {
   overflow-wrap: anywhere;
 }
+
+.rowrule {
+  padding: 0 var(--s-3) var(--s-2) calc(var(--depth) * var(--indent) + var(--fold));
+  color: var(--ink-muted);
+  font-size: var(--t-small);
+  overflow-wrap: anywhere;
+}
+
+.rowrule p {
+  margin: 0;
+}
