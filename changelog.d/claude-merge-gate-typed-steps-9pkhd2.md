@@ -1,2 +1,0 @@
-### Changed
-- The merge gate's step table is typed data in the train's tool (`app/tooling/src/steps`, `train gate-steps`): each step's half, lane, reads, scripts and command, the steps kept together and the heavy order. `scripts/merge-gate.sh` builds the tool from its own checkout and reads the table and the choice of steps from it, and `--list` and `--affected` print what the tool prints. A change to the table re-runs every step, as a change to the script does. `--list` and `--affected` now need cargo.

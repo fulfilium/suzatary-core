@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.418] - 2026-12-10
+
+- Completes `typesettername`: The typesetter's name moves only when the typesetter does: a Prodrome pin that leaves typst-wasm unchanged re-keys no render
+
+### Changed
+- The merge gate's step table is typed data in the train's tool (`app/tooling/src/steps`, `train gate-steps`): each step's half, lane, reads, scripts and command, the steps kept together and the heavy order. `scripts/merge-gate.sh` builds the tool from its own checkout and reads the table and the choice of steps from it, and `--list` and `--affected` print what the tool prints. A change to the table re-runs every step, as a change to the script does. `--list` and `--affected` now need cargo.
+- The typesetter's name is now made from typst's version and a hash of the sources of the Prodrome's `prodrome-typst-wasm`, not from the Prodrome's revision, so a pin that leaves typst-wasm as it was renders no block again. Every kept rendered block is keyed once under the new name.
+
 ## [2.1.417] - 2026-12-10
 
 - Completes `foldedpeek`: A folded group's peek is one clean line, and the Flat grouping is a flat list.
