@@ -345,7 +345,7 @@ pub(crate) fn unlinked(entry: &Entry, home: &Genesis) -> String {
 }
 
 /// One todo as the folds see it, its content looked up by name among the caller's objects;
-/// `home` is its chain's ([`home_of`]).
+/// `home` is its chain's.
 pub fn entry<R: Render + ?Sized>(
     render: &R,
     entry: &Entry,
