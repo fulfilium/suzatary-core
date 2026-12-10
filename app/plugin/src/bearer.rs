@@ -13,10 +13,11 @@ use suzatary_grant::{
     ServiceKey,
 };
 use suzatary_health::health::plugin::{CredentialName, Refusal, Said};
-use suzatary_io_access::http::{HttpError, Req};
+use suzatary_io_access::http::Req;
 use suzatary_mail::mail::oauth::{Answered, FormPost, OauthError};
 use suzatary_services::plugin::{Admitted, Use};
 
+use crate::run::unanswered;
 use crate::{Credential, Effects, Rotated, Wall};
 
 /// The most bytes a token endpoint's answer is read to.
@@ -215,11 +216,7 @@ pub(crate) fn answer(
                 .timeout(left)
                 .limit(MAX_ANSWER),
         )
-        .map_err(|failed| match failed {
-            HttpError::NotSent(_) | HttpError::Private { .. } => Refusal::Unreachable,
-            HttpError::TimedOut(_) => Refusal::TimedOut,
-            HttpError::Lost(_) => Refusal::Lost,
-        })?;
+        .map_err(|failed| unanswered(&failed))?;
     Ok(Answered {
         status: sent.status,
         body: serde_json::from_slice(&sent.body).unwrap_or(serde_json::Value::Null),

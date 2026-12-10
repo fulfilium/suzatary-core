@@ -1,14 +1,14 @@
-/// The worlds a Suzatary plugin targets: `source`, with one function and one power, and `mailbox`,
-/// which also holds a read-only IMAP session.
+/// The worlds a Suzatary plugin targets: `source`, with one function and one power, `mailbox`,
+/// which also holds a read-only IMAP session, and `sink`, which imports nothing.
 ///
 /// The host links `fetch` and `imap` for each plugin from its manifest. Of WASI it links the
 /// clocks, random numbers, an empty environment, an empty standard input and a bounded standard
 /// error, and no filesystem and no sockets, so a component that imports either is refused at load.
 ///
 /// The version is the contract's. A change to any type below is a new version of the package,
-/// and the host loads only the versions it was built against. `v0.5/plugin.wit` and
-/// `v0.4/plugin.wit` are the previous versions, still linked.
-package suzatary:plugin@0.6.0;
+/// and the host loads only the versions it was built against. `v0.6/plugin.wit`,
+/// `v0.5/plugin.wit` and `v0.4/plugin.wit` are the previous versions, still linked.
+package suzatary:plugin@0.7.0;
 
 /// The one door to the network, held by the host.
 ///
@@ -206,4 +206,44 @@ world mailbox {
     import fetch;
     import imap;
     export pull;
+}
+
+/// What a sink exports.
+interface render {
+    /// How a request is sent. A sink writes to a place, so a read is not a word of this type.
+    enum method {
+        post,
+        put,
+    }
+
+    /// One header of a request, under the rules of `fetch`'s.
+    record header {
+        name: string,
+        value: string,
+    }
+
+    /// One request the host may send for the object. The host sends it only to a place the
+    /// manifest allows, and with the token of `grant` only when that grant is declared for
+    /// sending and reaches the URL.
+    record request {
+        method: method,
+        /// `http` or `https`, a path and a query, no fragment, no userinfo.
+        url: string,
+        headers: list<header>,
+        body: list<u8>,
+        /// A grant the manifest declares, by name.
+        grant: option<string>,
+    }
+
+    /// The requests that perform `object`, which is the bytes the core printed.
+    ///
+    /// The call runs in a fresh instance that is given the object and nothing else, so what it
+    /// returns is a function of the object. The host checks every request before it sends any,
+    /// and sends the requests of one object at most once.
+    render: func(object: list<u8>) -> result<list<request>, string>;
+}
+
+/// A plugin that performs an object outward: a push, a calendar event.
+world sink {
+    export render;
 }

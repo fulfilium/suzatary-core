@@ -26,6 +26,8 @@ old = []
 previous = []
 # A mailbox instead of a source: every mode tries the provenance law or a session's fences.
 mailbox = []
+# A sink instead of a source: every line of the object is a request it renders.
+sink = []
 
 [dependencies]
 wit-bindgen.workspace = true

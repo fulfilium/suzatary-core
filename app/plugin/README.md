@@ -1,13 +1,14 @@
 # suzatary-plugin
 
-The plugin host. It runs a WebAssembly component of `app/wit/plugin.wit`'s `source` or `mailbox`
-world with its grant, and lands the mail a `mailbox` returns.
+The plugin host. It runs a WebAssembly component of `app/wit/plugin.wit`'s `source`, `mailbox` or
+`sink` world with its grant, lands the mail a `mailbox` returns, and sends the requests a `sink`
+renders for an object, once.
 
 ## Use
 
 - `Host::new` holds one wasmtime engine and a linker for each world; `Host::load` loads a `source`
   and `Host::load_mailbox` a `mailbox`. Both refuse a component built against a contract version
-  the host does not link (`LoadError::Contract`; 0.4, 0.5 and 0.6 are linked) or one that imports a WASI
+  the host does not link (`LoadError::Contract`; 0.4, 0.5, 0.6 and 0.7 are linked; only 0.7 has a `sink`) or one that imports a WASI
   filesystem or sockets.
 - `MailSource::pull(effects, opens, ask, cursor)` runs a mailbox. `opens` (`imap::Opens`) is the
   one way `imap.open(grant)` makes a session. The answer is a `Pulled`, and `Pulled::admit(account)`
@@ -24,6 +25,9 @@ world with its grant, and lands the mail a `mailbox` returns.
   sees it.
   An authorization-code sign-in asks for only the parts its plugin's use needs, and is refused
   (`GrantLacksParts`) when the kept grant does not hold one of them.
+- `Sink::prepare(effects, object)` renders an `Object` and admits every request or none.
+  `Prepared::perform(effects, ledger)` signs in with each grant (a failure takes no claim), claims
+  the object in the `Ledger` (`Dir`: one file for each claim) and sends the requests once.
 - `Run` and `Synced` describe a call's result; `RunError` gives the reason a call stopped.
 - A `Tape` is a `World` for its trial and one for each scripted `Step`: the network, the secret
   store, the wall clock and, for a mailbox, its folders, each step's world being the tape's with

@@ -3,7 +3,7 @@
 
 use suzatary_base::capability::Secret;
 
-use super::{Admitted, Allowed, Headers, Place, Reads, Unadmitted};
+use super::{Admitted, Allowed, Headers, Place, Reads, Unadmitted, Use};
 use suzatary_health::health::plugin::{CredentialName, PluginUrl, Refusal, Said};
 
 /// The most bytes of an answer's body the host reads.
@@ -62,11 +62,7 @@ impl Request {
     ) -> Result<Outgoing, Refusal> {
         let headers = Headers::admit(allowed, self.headers)?;
         let (url, auth) = match self.target {
-            Target::Url(text) => {
-                let url = parse(text)?;
-                allowed.admit(&url)?;
-                (url, Auth::Open)
-            }
+            Target::Url(text) => (admitted_url(allowed, text)?, Auth::Open),
             Target::Credential(name) => {
                 let declared = allowed
                     .declared(&name)
@@ -85,17 +81,9 @@ impl Request {
                 (url, Auth::Link(declared, value))
             }
             Target::Granted { url, grant } => {
-                let url = parse(url)?;
-                allowed.admit(&url)?;
-                let declared = allowed
-                    .granted(&grant)
-                    .ok_or_else(|| Refusal::GrantNotDeclared(Said::clip(grant)))?;
-                let admitted = declared
-                    .admit::<Reads>(Place::Url(&url))
-                    .map_err(|unadmitted| match unadmitted {
-                        Unadmitted::Purpose { grant, .. } => Refusal::GrantNotForReading(grant),
-                        Unadmitted::Place { grant, .. } => Refusal::GrantNotReaching(grant),
-                    })?;
+                let url = admitted_url(allowed, url)?;
+                let admitted =
+                    admitted_grant::<Reads>(allowed, &url, grant, Refusal::GrantNotForReading)?;
                 (url, Auth::Grant(Box::new(admitted)))
             }
         };
@@ -105,6 +93,32 @@ impl Request {
 
 fn parse(text: String) -> Result<PluginUrl, Refusal> {
     PluginUrl::parse(&text).ok_or_else(|| Refusal::BadUrl(Said::clip(text)))
+}
+
+/// The URL `text` spells, when `allowed` reaches it.
+pub(super) fn admitted_url(allowed: &Allowed, text: String) -> Result<PluginUrl, Refusal> {
+    let url = parse(text)?;
+    allowed.admit(&url)?;
+    Ok(url)
+}
+
+/// The grant `name` of `allowed`, admitted for the use `U` at `url`. `not_for` is the refusal
+/// for a grant whose purpose leaves `U` out.
+pub(super) fn admitted_grant<U: Use>(
+    allowed: &Allowed,
+    url: &PluginUrl,
+    name: String,
+    not_for: fn(CredentialName) -> Refusal,
+) -> Result<Admitted<U>, Refusal> {
+    let declared = allowed
+        .granted(&name)
+        .ok_or_else(|| Refusal::GrantNotDeclared(Said::clip(name)))?;
+    declared
+        .admit::<U>(Place::Url(url))
+        .map_err(|unadmitted| match unadmitted {
+            Unadmitted::Purpose { grant, .. } => not_for(grant),
+            Unadmitted::Place { grant, .. } => Refusal::GrantNotReaching(grant),
+        })
 }
 
 impl Outgoing {

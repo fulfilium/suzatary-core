@@ -4,8 +4,8 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
-use suzatary_plugin::{Budget, Host, Law, Tape, hold};
-use suzatary_services::plugin::{Digest, Whence};
+use suzatary_plugin::{Budget, Host, Law, Opened, Tape, hold};
+use suzatary_services::plugin::{Digest, Reaches, Whence};
 
 use super::bundled::Files;
 
@@ -17,7 +17,8 @@ pub struct Admitted {
     pub contract: &'static str,
     pub component: Digest,
     pub schema: Digest,
-    /// One line for each tape: the laws it held and how many items its run emitted.
+    /// One line for each tape: the laws it held, how many items its run emitted or requests it
+    /// rendered, and whom a sink's requests reach when not only the owner.
     pub tapes: Vec<String>,
 }
 
@@ -96,7 +97,15 @@ fn trial(
     let held = hold(&hosted, &tape)
         .map_err(|refused| anyhow::anyhow!("plugin {name}: {shown}: {refused}"))?;
     let laws = held.laws().map(Law::as_str).collect::<Vec<_>>().join(", ");
-    let line = format!("  tape {shown}: {laws} ({} items)", held.items());
+    let count = match held.opened {
+        Opened::Rendered(requests) => format!("{requests} requests"),
+        Opened::Answered(_) | Opened::Failed => format!("{} items", held.items()),
+    };
+    let reaches = match tape.allowed().reaches() {
+        Reaches::Owner => "",
+        Reaches::Others => ", reaches others",
+    };
+    let line = format!("  tape {shown}: {laws} ({count}{reaches})");
     Ok((hosted.contract(), line))
 }
 

@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-use super::{Allowed, Grant, Places, RawSubmission};
+use super::{Allowed, Grant, Places, RawSubmission, Reaches};
 use suzatary_grant::RawFlow;
 use suzatary_health::health::plugin::{ManifestError, PluginName};
 
@@ -18,6 +18,7 @@ pub struct Declared {
     pub credentials: Vec<String>,
     pub grants: Vec<RawGrant>,
     pub submission: Option<RawSubmission>,
+    pub reaches: Reaches,
 }
 
 /// One `[[plugins.reach]]` table as the file spells it: an origin and the paths under which a
@@ -71,7 +72,7 @@ impl Declared {
     /// The plugin `name` with every table applied but those naming another plugin's grant.
     pub(crate) fn unshared(self, name: &str) -> Result<Unshared, ManifestError> {
         let origins: Vec<&str> = self.origins.iter().map(String::as_str).collect();
-        let allowed = Allowed::new(name, &origins)?;
+        let allowed = Allowed::new(name, &origins)?.reaching(self.reaches);
         let allowed = self.reach.iter().try_fold(allowed, |allowed, reach| {
             allowed.with_reach(&reach.origin, Some(&reach.paths))
         })?;

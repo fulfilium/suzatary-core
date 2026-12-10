@@ -83,11 +83,14 @@ fn refused(refusal: &Refusal) -> String {
         | Refusal::BadHeaderValue(_)
         | Refusal::GrantNotDeclared(_)
         | Refusal::GrantNotForReading(_)
+        | Refusal::GrantNotForSending(_)
         | Refusal::GrantNotReaching(_)
         | Refusal::GrantNoBearer(_)
         | Refusal::SignInFailed { .. }
         | Refusal::NeedsAdministrator { .. }
         | Refusal::GrantLacksParts { .. }
+        | Refusal::TooManyRequests
+        | Refusal::BodyTooLarge
         | Refusal::TooManyFetches => refusal.to_string(),
     }
 }

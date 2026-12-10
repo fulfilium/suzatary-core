@@ -10,7 +10,7 @@ use suzatary_health::health::plugin::{
 
 use suzatary_grant::{AuthCode, Flow};
 
-use super::{Grant, Places, Prefixes, RawSubmission, Reach, Submitting};
+use super::{Grant, Places, Prefixes, RawSubmission, Reach, Reaches, Submitting};
 
 /// The one thing the host checks a plugin's requests against. A [`super::Manifest`] holds one
 /// beside its pin, and `plugin check` makes one from a tape.
@@ -23,6 +23,7 @@ pub struct Allowed {
     credentials: BTreeSet<CredentialName>,
     grants: BTreeMap<CredentialName, Grant>,
     submission: Option<Submitting>,
+    reaches: Reaches,
 }
 
 impl Allowed {
@@ -39,6 +40,7 @@ impl Allowed {
             credentials: BTreeSet::new(),
             grants: BTreeMap::new(),
             submission: None,
+            reaches: Reaches::Owner,
         };
         for text in origins {
             allowed = allowed.with_reach(text, None)?;
@@ -68,6 +70,15 @@ impl Allowed {
             origins,
             ..self.clone()
         })
+    }
+
+    /// This plugin as its manifest says whom its requests can reach.
+    #[must_use]
+    pub fn reaching(&self, reaches: Reaches) -> Self {
+        Self {
+            reaches,
+            ..self.clone()
+        }
     }
 
     /// This plugin allowed to send the header `name`.
@@ -218,6 +229,12 @@ impl Allowed {
             origins,
             ..self.clone()
         }
+    }
+
+    /// Whom its requests can reach.
+    #[must_use]
+    pub fn reaches(&self) -> Reaches {
+        self.reaches
     }
 
     /// The plugin's name, and its credentials' namespace.
