@@ -830,14 +830,27 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   implementor, the server's `Entered`. Next: the calendars move to
   `googlecalendar` tables, and `Provider`, `app/google`, the old names and `FixThen::Leave`, which
   nothing builds now, go with that move.
+- Done (piece h, the calendars' reader): a `googlecalendar` table reads an account's Google
+  calendars. As the plugins' README spells it, the table has no flow and names the grant that the
+  account's `gmail` table declares, with its own `purpose = ["read"]`, `parts = ["calendar"]` and
+  places, so the account signs in once and the switch asks the owner for nothing.
+  `Provider::calendar_table` finds the table that reads an account: the table of the provider's
+  calendar bundle that names a grant the account's own table declares. The old reader skips such an
+  account, and `plugin sync` removes its old store as that of an account no longer read. One line of the sync says which reader read each account.
+  `suzatary plugin compare-calendars --account <address>` counts, for each calendar, the occurrences in the reading window as the old
+  reader and the table read them, with the calendar names masked, and fails when a count differs.
+  The host admits a table's item only when its actor is the table's name and its calendars are
+  named `PLUGIN_<TABLE>_…`, so a component that names `PLUGIN_GOOGLE_…` is admitted by a table named
+  `google` alone; the second and third table need the component to take its namespace from the
+  table (see the pull request).
 - Left for stage 6, in this order:
   1. The scratch compare: a second Gmail table signed in by this route against the box's Google
      sign-in of the same account, mail and calendars read the same, before anything is deleted.
   2. The live switch: each Google account moves by `suzatary mail move-grants` and a sign-in by
      the new card; the client the owner pastes must list `/api/oauth/callback`.
-  3. The deletions: done, as the next entry says. The calendars are the piece that is left: a
-     `googlecalendar` table for each account, read in the place of `app/google`'s reader, with its
-     own compare.
+  3. The deletions: piece g did the mail. What is left is the calendars' half, after the live
+     switch: `app/google`'s reader and `Provider`, `io-mail/src/google.rs`'s calendar half, the old
+     names and `FixThen::Leave`. The Google event insert waits for stage 7's Google sink.
   4. The bundle's words for the client (`Step::Client`'s help) reach the two secret cards only for
      a table named as its bundle; a second table asks with the generic words. A table's client
      secrets are in the table's namespace, so a second Gmail account asks for the client again;
