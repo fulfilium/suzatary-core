@@ -17,7 +17,7 @@ use crate::named::Known;
 use crate::places::Place;
 use crate::runtime::{self, Context, Listening};
 use crate::settings::Section;
-use crate::waiting::{CHAINS, Readings, Row, Waiting, Watched, unheld};
+use crate::waiting::{CHAINS, Readings, Reply, Row, Waiting, Watched, unheld};
 use crate::zone;
 use prosopon::{Slot, read};
 
@@ -190,21 +190,28 @@ impl Program for Inbox {
     }
 
     fn view(m: &Model) -> Node<Msg> {
-        let rows = m.readings.rows();
-        let (work, setup): (Vec<Row<'_>>, Vec<Row<'_>>) = rows.iter().partition(|r| !r.setup());
-        let unplaced = m.readings.unplaced();
         let problems = m.readings.problems();
         let problem = (!problems.is_empty()).then(|| problems.join(" "));
-        let answered = m.readings.answered();
-        let owed = rows.len() + unplaced.len();
+        // Nothing of the list is drawn while a reading is out, so what is drawn first stays where it is.
+        let (state, waiting, status, listed) = match m.readings.reply() {
+            Reply::Asking => (
+                "Asking",
+                String::new(),
+                if problem.is_none() {
+                    Status::Waiting
+                } else {
+                    Status::Quiet
+                },
+                Vec::new(),
+            ),
+            Reply::Answered(rows) => {
+                let (waiting, listed) = answered(m, &rows, problem.is_none());
+                ("Answered", waiting, Status::Quiet, listed)
+            }
+        };
         let legend = match &problem {
             Some(_) => "Something did not answer, so this may not be everything.".to_owned(),
-            None => waiting_sentence(owed - setup.len(), setup.len()),
-        };
-        let status = if problem.is_none() && !answered && owed == 0 {
-            Status::Waiting
-        } else {
-            Status::Quiet
+            None => waiting,
         };
         let chrome = Chrome {
             class: "inboxpage",
@@ -216,41 +223,52 @@ impl Program for Inbox {
             now: Vec::new(),
             shape: Shape::Cards,
         };
-        let all = m.readings.all();
-        let settled = crate::waiting::settled_on(&all, m.today, &m.context.offsets);
-        let unreadable: Vec<Waiting<'_>> = all
-            .iter()
-            .copied()
-            .filter(|w| matches!(w.standing(), Standing::Unreadable(_)))
-            .collect();
-        let nothing = (problem.is_none() && answered).then(|| chrome::empty("Nothing is waiting on you. Changes the triage agent and the secretary propose appear here."));
-        // Keyed by card, so a card's body arriving above another moves that card and never draws
-        // it again: a secret's field holds its words in the DOM alone.
-        let listed: Vec<(String, Node<Msg>)> = if owed == 0 {
-            nothing
-                .map(|n| ("nothing".to_owned(), n))
-                .into_iter()
-                .collect()
-        } else {
-            work.iter()
-                .map(|r| (field(*r), row(m, *r)))
-                .chain(setup_row(m, &setup).map(|n| ("setup".to_owned(), n)))
-                .collect()
-        };
-        let sections = [
-            ("unplaced", unplaced_section(&unplaced)),
-            ("unreadable", unreadable_section(&unreadable)),
-            ("settled", settled_section(m, &settled)),
-        ]
-        .into_iter()
-        .filter_map(|(k, n)| n.map(|n| (k.to_owned(), n)));
         // The problem's slot holds its place, so the cards below are never drawn anew.
         let body = vec![
             slot(problem.map(|p| para("problem", p))),
-            view! { Div "proposals" {Data("box") => if answered { "Answered" } else { "Asking" }} => listed.into_iter().chain(sections) },
+            view! { Div "proposals" {Data("box") => state} => listed },
         ];
         chrome::page(chrome, status, body)
     }
+}
+
+/// The count of what waits, and every keyed child of the list, for rows whose cards have all arrived.
+fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, Node<Msg>)>) {
+    let (work, setup): (Vec<Row<'_>>, Vec<Row<'_>>) = rows.iter().partition(|r| !r.setup());
+    let unplaced = m.readings.unplaced();
+    let owed = rows.len() + unplaced.len();
+    let all = m.readings.all();
+    let settled = crate::waiting::settled_on(&all, m.today, &m.context.offsets);
+    let unreadable: Vec<Waiting<'_>> = all
+        .iter()
+        .copied()
+        .filter(|w| matches!(w.standing(), Standing::Unreadable(_)))
+        .collect();
+    let nothing = whole.then(|| chrome::empty("Nothing is waiting on you. Changes the triage agent and the secretary propose appear here."));
+    // Keyed by card, so a card's body arriving above another moves that card and never draws
+    // it again: a secret's field holds its words in the DOM alone.
+    let listed: Vec<(String, Node<Msg>)> = if owed == 0 {
+        nothing
+            .map(|n| ("nothing".to_owned(), n))
+            .into_iter()
+            .collect()
+    } else {
+        work.iter()
+            .map(|r| (field(*r), row(m, *r)))
+            .chain(setup_row(m, &setup).map(|n| ("setup".to_owned(), n)))
+            .collect()
+    };
+    let sections = [
+        ("unplaced", unplaced_section(&unplaced)),
+        ("unreadable", unreadable_section(&unreadable)),
+        ("settled", settled_section(m, &settled)),
+    ]
+    .into_iter()
+    .filter_map(|(k, n)| n.map(|n| (k.to_owned(), n)));
+    (
+        waiting_sentence(owed - setup.len(), setup.len()),
+        listed.into_iter().chain(sections).collect(),
+    )
 }
 
 fn row_of<'a>(

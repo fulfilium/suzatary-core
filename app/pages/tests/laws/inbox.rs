@@ -142,6 +142,7 @@ fn a_failed_ask_keeps_the_cards_that_stood() {
         open: String::new(),
         now: 1_790_000_000_000,
     });
+    read_chains(&mut m);
     inbox::Inbox::update(&mut m, open(&[2]));
     inbox::Inbox::update(
         &mut m,
@@ -286,6 +287,7 @@ proptest! {
             answered(inbox::Hold::Rows(Watched::Proposals), &rows)
         };
         let (mut m, _) = inbox::Inbox::init(inbox::Flags { context: context(writes), open: String::new(), now: 1_790_000_000_000 });
+        read_chains(&mut m);
         inbox::Inbox::update(&mut m, rows(&json!({"payload": {"at": "", "proposals": [], "failed": []}, "held": []}), Some(0)));
         let (mut painter, first) = viewtree::Painter::start(inbox::Inbox::view(&m));
         let mut dom = viewtree::dom::Dom::default();
@@ -362,4 +364,66 @@ fn rows_of<'a>(rows: impl IntoIterator<Item = (&'a str, usize, Value)>) -> Value
         "asked": format!("proposal:{c}/{i}"), "serves": null, "headline": "", "by": {"kind": "secretary"},
         "why": "", "state": state, "value": null, "at": "2026-11-10T04:00:00"})).collect();
     json!({"payload": {"at": "", "proposals": proposals, "failed": []}, "held": []})
+}
+
+/// A draw while a card is still on its way shows no row, so what arrives later moves nothing
+/// already drawn.
+#[test]
+fn nothing_is_drawn_until_every_card_is_read() {
+    use proptest::strategy::ValueTree as _;
+    use viewtree::Program;
+    let row = proposal(0)
+        .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
+        .expect("a row")
+        .current();
+    let cards = |conversation: &str| {
+        answered(
+            inbox::Hold::Rows(Watched::Cards(conversation.to_owned())),
+            &json!({"title": conversation, "proposals": [row.clone()]}),
+        )
+    };
+    let (mut m, _) = inbox::Inbox::init(inbox::Flags {
+        context: context(true),
+        open: String::new(),
+        now: 1_790_000_000_000,
+    });
+    read_chains(&mut m);
+    inbox::Inbox::update(
+        &mut m,
+        answered(
+            inbox::Hold::Rows(Watched::Proposals),
+            &rows_of([
+                ("a", 0, json!({"kind": "open"})),
+                ("b", 0, json!({"kind": "open"})),
+            ]),
+        ),
+    );
+    inbox::Inbox::update(&mut m, cards("a"));
+    let drawn = |m: &inbox::Model| format!("{:?}", viewtree::dom::fresh(&inbox::Inbox::view(m)));
+    let asking = drawn(&m);
+    assert!(asking.contains("Asking"), "one card is still out: {asking}");
+    assert!(
+        !asking.contains("card/"),
+        "no card is drawn before the last arrives: {asking}"
+    );
+    inbox::Inbox::update(&mut m, cards("b"));
+    let answered = drawn(&m);
+    assert!(
+        answered.contains("Answered") && answered.contains("card/"),
+        "{answered}"
+    );
+}
+
+/// Both chains the page reads have answered with nothing open.
+fn read_chains(m: &mut inbox::Model) {
+    use viewtree::Program;
+    for chain in ["life", "suzatary"] {
+        inbox::Inbox::update(
+            m,
+            answered(
+                inbox::Hold::Rows(Watched::Decisions(chain.to_owned())),
+                &json!({"at": "2026-10-05T04:00:00", "heads": [], "entries": [], "failed": [], "next": null}),
+            ),
+        );
+    }
 }
