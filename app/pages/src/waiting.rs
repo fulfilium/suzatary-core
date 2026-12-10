@@ -441,7 +441,7 @@ impl Readings {
 
     /// No open row's card is on its way.
     #[must_use]
-    pub(crate) fn resolved(&self) -> bool {
+    fn resolved(&self) -> bool {
         self.rows().len() == open(&self.all()).len()
     }
 
@@ -484,11 +484,22 @@ impl Readings {
                 .all(|f| !matches!(f, Reading::Loading))
     }
 
-    /// Every reading the rows are drawn from has answered.
+    /// The rows, once every reading they are drawn from has answered, and not before.
     #[must_use]
-    pub(crate) fn answered(&self) -> bool {
-        self.read() && self.resolved()
+    pub(crate) fn reply(&self) -> Reply<'_> {
+        if self.read() && self.resolved() {
+            Reply::Answered(self.rows())
+        } else {
+            Reply::Asking
+        }
     }
+}
+
+/// What the Inbox may draw: nothing while a reading is out, then every row at once.
+#[derive(Debug)]
+pub(crate) enum Reply<'a> {
+    Asking,
+    Answered(Vec<Row<'a>>),
 }
 
 #[cfg(test)]

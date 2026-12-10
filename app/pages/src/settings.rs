@@ -520,7 +520,7 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
         view! { Div "settingsask" [ask] },
         slot(match &m.rows.proposals {
             Reading::Error { e } => Some(para("settingshealth settingshealth-failing settingscards", format!("The Inbox's cards could not be read: {e}"))),
-            Reading::Loading | Reading::Val { .. } if !m.rows.answered() => Some(para("settingsmeta settingscards", "The Inbox's cards are on their way.")),
+            Reading::Loading | Reading::Val { .. } if matches!(m.rows.reply(), crate::waiting::Reply::Asking) => Some(para("settingsmeta settingscards", "The Inbox's cards are on their way.")),
             Reading::Loading | Reading::Val { .. } => None,
         }),
         slot(offered(m, o)),
