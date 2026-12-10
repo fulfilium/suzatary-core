@@ -235,7 +235,7 @@ fn merge_gate_live_half_runs_the_push_dry() {
     assert_eq!(
         pushes,
         vec![
-            "  scripts/app-bin.sh --train data-push dry --with \"${SUZATARY_DEPLOY_BIN:?deploy-build made no binary}\""
+            "  \"$(nix_out suzatary-tooling)/bin/train\" data-push dry --with \"${SUZATARY_DEPLOY_BIN:?deploy-build made no binary}\""
         ],
         "the gate runs the data push once, dry"
     );

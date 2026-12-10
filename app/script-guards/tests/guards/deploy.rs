@@ -213,6 +213,7 @@ if [ "$1" = build ]; then
     suzatary) out="${2%#*}-bin" ;;
     suzatary-web) out="${2%#*}-dist" ;;
     suzatary-plugins) out="${2%#*}-plugins" ;;
+    suzatary-tooling) out="${2%#*}-train" ;;
     ics) out="$s/store/plugins-repo-ics" ;;
     *) exit 64 ;;
   esac
@@ -2193,7 +2194,7 @@ fn publication_of(core: &Path, rev: &str) -> String {
 /// after it, each binary the stub [`SUZATARY`].
 fn fill_store(store: &Path, pre: &[String], revs: &[String]) {
     for rev in pre.iter().chain(revs) {
-        for suffix in ["", "-bin", "-dist", "-plugins", "-shell"] {
+        for suffix in ["", "-bin", "-dist", "-plugins", "-train", "-shell"] {
             std::fs::create_dir_all(store.join(format!("app-{rev}{suffix}")))
                 .expect("a store path");
         }
