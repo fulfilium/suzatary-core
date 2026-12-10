@@ -15,7 +15,7 @@ import d from "./wire/decoder";
 import stream from "./prosopon/stream";
 import bfcache from "./app/bfcache";
 import payload from "./wire/generated/payload";
-import { listTitle, remember, said } from "./app/chain";
+import { remember } from "./app/chain";
 import type stores from "./stores/stores";
 import once from "./algebra/once";
 import program from "./pages/program";
@@ -349,7 +349,7 @@ const chromeOf = (g: desk.Asks, a: app.App): chrome.Chrome => {
     bar: host.bar() ?? { shown: [], more: [] },
     standing: {
       waiting: a.waiting?.count ?? 0,
-      picks: a.served.length < 2 ? [] : a.served.map((name) => ({ name, label: said(name), here: name === a.chain })),
+      picks: a.served.length < 2 ? [] : a.served.map((name) => ({ name, here: name === a.chain })),
       open: a.more,
       theme: theme(),
     },
