@@ -84,14 +84,8 @@ pub const BOX_GUARDS: &[&str] = &[
 pub const LIVE_WEB_UNITS: &[&str] = &["web/test/wasm.test.ts"];
 pub(crate) const LIVE_SCENES: &[&str] = &["pages"];
 
-/// The scripts every step reads: the gate's own, what it sources and the units' tool.
-pub const GATE_SCRIPTS: &[&str] = &[
-    "merge-gate.sh",
-    "background.sh",
-    "groups.sh",
-    "nix-out.sh",
-    "gate-units.mjs",
-];
+/// The scripts every step reads: the gate's own and what it sources.
+pub const GATE_SCRIPTS: &[&str] = &["merge-gate.sh", "background.sh", "nix-out.sh"];
 /// What flake.nix and nix/ build the Nix outputs from.
 #[rustfmt::skip]
 const NIX: &[&str] = &[

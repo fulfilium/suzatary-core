@@ -1,7 +1,5 @@
 //! What a step reads of the tree, as one set of paths.
 
-use crate::Error;
-
 /// A set of the tree's paths, each entry covering what is under it. `AllBut` holds every path
 /// under no skip, and those under a `but` though a skip holds them. `Only` holds its paths, the
 /// flake and, unless one of them is a script, all of `scripts/`.
@@ -98,27 +96,11 @@ impl Spec {
         }
     }
 
-    /// The words of [`Spec::words`], the paths parted by commas or spaces.
-    pub(crate) fn parse(text: &str) -> Result<Spec, Error> {
-        let paths = |rest: &str| -> Vec<String> {
-            rest.split([',', ' '])
-                .filter(|p| !p.is_empty())
-                .map(str::to_owned)
-                .collect()
-        };
-        if text == "all" {
-            Ok(Spec::All)
-        } else if let Some(rest) = text.strip_prefix("all-but:") {
-            let (but, skips): (Vec<String>, Vec<String>) =
-                paths(rest).into_iter().partition(|p| p.starts_with('!'));
-            let but = but.into_iter().map(|p| p[1..].to_owned()).collect();
-            Ok(Spec::AllBut { skips, but })
-        } else if let Some(rest) = text.strip_prefix("only:") {
-            Ok(Spec::Only(paths(rest)))
-        } else {
-            Err(Error::Usage(format!(
-                "a spec is all, all-but:<paths> or only:<paths>, not {text}"
-            )))
-        }
+    /// Every path but those `words` name: `<path>` skipped, `!<path>` read though a skip holds it.
+    pub(crate) fn all_but(words: Vec<String>) -> Spec {
+        let (but, skips): (Vec<String>, Vec<String>) =
+            words.into_iter().partition(|p| p.starts_with('!'));
+        let but = but.into_iter().map(|p| p[1..].to_owned()).collect();
+        Spec::AllBut { skips, but }
     }
 }
