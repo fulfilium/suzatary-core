@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.420] - 2026-12-10
+
+### Fixed
+- The publication run now builds and pushes the train's tool, `suzatary-tooling`, with the other outputs a deploy fetches, so a deploy no longer refuses for a binary cache that lacks it.
+
 ## [2.1.419] - 2026-12-10
 
 ### Changed
