@@ -274,9 +274,9 @@ impl Act {
                  and Google sends you back here",
                 scopes.sentence()
             ),
-            Act::AuthCode { grant, account } => format!(
-                "sign {account} in to {grant}: the box opens its provider's consent page, and the \
-                 provider sends you back here"
+            Act::AuthCode { account, .. } => format!(
+                "sign {account} in to its provider: the box opens the provider's consent page, \
+                 and the provider sends you back here"
             ),
             Act::CalendarEvent {
                 account,
