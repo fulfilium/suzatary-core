@@ -15,7 +15,7 @@ use suzatary_base::reference::{ProposalRef, Reference, TodoRef};
 use suzatary_base::refusal::{Answered, Refusal};
 use suzatary_base::zone::Moment;
 use suzatary_cards::secretary::done_elsewhere::Seen;
-use suzatary_cards::secretary::{connections, google_sign_in};
+use suzatary_cards::secretary::{connections, consent};
 use suzatary_connect::connect;
 use suzatary_connect::connect::{Connection, Reach, RoutineId, Table};
 use suzatary_connect::deployment::Deployment;
@@ -399,7 +399,7 @@ pub struct Effectors<'a> {
     pub forget: &'a dyn suzatary_mail::mail::cache::Forget,
     /// Registers a device's key on every keyed chain; `None` without a root key.
     pub enrolling: Option<Enrolling<'a>>,
-    pub consents: &'a dyn google_sign_in::Consents,
+    pub consents: &'a dyn consent::Consents,
 }
 
 /// What a tap's body carries beside its note: nothing, or exactly one of these.

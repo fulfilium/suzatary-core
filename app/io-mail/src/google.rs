@@ -9,10 +9,8 @@ use chrono::NaiveDateTime;
 use suzatary_base::capability::Secret;
 use suzatary_base::effect_name::EffectName;
 use suzatary_google::calendar::{CalendarName, NewEvent, Occurrence, Provider};
-use suzatary_google::google::{Endpoints, KeptGrant, RedirectUri};
-use suzatary_grant::{
-    AccessToken, Client, ClientId, ClientSecret, Code, Exchanged, RefreshToken, Refreshed, Verifier,
-};
+use suzatary_google::google::{Endpoints, KeptGrant};
+use suzatary_grant::{AccessToken, Client, ClientId, ClientSecret, RefreshToken, Refreshed};
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::{Answered, FormPost, NeedsLogin, OauthError, Silent};
 
@@ -72,26 +70,6 @@ impl Google {
     #[must_use]
     pub fn endpoints(&self) -> &Endpoints {
         &self.endpoints
-    }
-
-    /// Trade a callback's code for the grant of the account the consent was for; a grant for
-    /// another account is refused.
-    pub fn exchange(
-        &self,
-        client: &Client,
-        code: &Code,
-        verifier: &Verifier,
-        redirect: &RedirectUri,
-        asked: &EmailAddress,
-    ) -> Result<Exchanged, OauthError> {
-        let answered = post(
-            self.http.as_ref(),
-            &self
-                .endpoints
-                .flow()
-                .exchange(client, code, verifier, redirect.as_str()),
-        )?;
-        self.endpoints.flow().read_exchange(&answered, asked)
     }
 
     /// A fresh access token for `account` from its kept grant.
@@ -262,37 +240,20 @@ impl std::fmt::Debug for Grants {
     }
 }
 
-/// Why a Google account's sync did not reach lieer, as its health records it.
+/// Why a Google account's grant could not be used, as its health records it.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum NotReady {
-    #[error("the box's Google client is not kept yet: paste it into its card in the Inbox")]
+    #[error("the box keeps no Google client")]
     NoClient,
     /// The account's grant is missing or Google refused it.
     #[error("{0}")]
     NeedsLogin(NeedsLogin),
-    /// The store, the token endpoint or lieer's file failed.
+    /// The store or the token endpoint failed.
     #[error("{0}")]
     Failed(String),
 }
 
 impl NotReady {
-    /// What the box lacks to use `grant` of `account`, or the failure's words when it lacks
-    /// nothing.
-    pub fn lacking(
-        self,
-        account: &EmailAddress,
-        grant: suzatary_mail::mail::lacking::Grant,
-    ) -> Result<suzatary_mail::mail::lacking::Lacking, String> {
-        match self {
-            NotReady::NoClient => Ok(suzatary_mail::mail::lacking::Lacking::GoogleClient),
-            NotReady::NeedsLogin(_) => Ok(suzatary_mail::mail::lacking::Lacking::Grant {
-                account: account.clone(),
-                grant,
-            }),
-            NotReady::Failed(words) => Err(words),
-        }
-    }
-
     /// Its failure's class, which names its fix card.
     #[must_use]
     pub fn class(&self) -> suzatary_mail::mail::fault::Fault {
@@ -331,15 +292,6 @@ impl Grants {
 
     /// The grant kept for `account`, proved by minting a token from it.
     pub fn live(&self, account: &EmailAddress) -> Result<Grant, NotReady> {
-        self.minted(account).map(|(grant, _)| grant)
-    }
-
-    /// An access token minted from `account`'s grant, for one use of Google's APIs.
-    pub fn token(&self, account: &EmailAddress) -> Result<AccessToken, NotReady> {
-        self.minted(account).map(|(_, token)| token)
-    }
-
-    fn minted(&self, account: &EmailAddress) -> Result<(Grant, AccessToken), NotReady> {
         let grant = match Grant::read(self.store.as_ref(), account)
             .map_err(|failed| NotReady::Failed(failed.to_string()))?
         {
@@ -352,7 +304,7 @@ impl Grants {
             .access(&grant.client, &grant.refresh, account)
             .map_err(|failed| NotReady::Failed(failed.to_string()))?
         {
-            Silent::Token(token) => Ok((grant, token)),
+            Silent::Token(_) => Ok(grant),
             Silent::NeedsLogin(needs) => Err(NotReady::NeedsLogin(needs)),
         }
     }

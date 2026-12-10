@@ -173,21 +173,21 @@ app.scene("the answered card names the link on its conversation page, never the 
 app.scene("Settings offers each account the box can connect, and a tap begins its setup conversation", async () => {
   await app.page.viewport(PHONE[0], PHONE[1]);
   await openSettings(WRITE_BASE);
-  const google = `.settingsoffered .settingsoffers[data-group="mail"] .settingsoffer-google`;
-  await app.page.waitFor(`document.querySelector('${google}') !== null`, { timeout: 15000 });
+  const bridge = `.settingsoffered .settingsoffers[data-group="mail"] .settingsoffer-bridge`;
+  await app.page.waitFor(`document.querySelector('${bridge}') !== null`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".settingsoffered h2").textContent`), "Connect an account");
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector('.settingsoffers[data-group="mail"] button').textContent`),
-    "A Google account (its mail and calendars)",
-    "a Google account comes first under Mail",
+    "A Proton Mail account",
+    "a Proton Mail account comes first under Mail",
   );
   assert.ok(
-    await app.page.evaluate<boolean>(`document.querySelector('${google}').getBoundingClientRect().bottom <= window.innerHeight`),
+    await app.page.evaluate<boolean>(`document.querySelector('${bridge}').getBoundingClientRect().bottom <= window.innerHeight`),
     "it is on the first screen at phone width",
   );
-  await app.page.click(google);
+  await app.page.click(bridge);
   await app.page.waitFor(`location.hash.startsWith("#/secretary/") && !location.hash.startsWith("#/secretary/setup")`, { timeout: 15000 });
-  const opening = "Connect a Google account (its mail and calendars). First, make the box's Google Cloud client";
+  const opening = "Connect a Proton Mail account. First, run one command at a terminal on the box";
   await app.page.waitFor(`document.body.textContent.includes(${JSON.stringify(opening)})`, { timeout: 15000 });
   assert.ok(await app.page.evaluate<boolean>(`document.querySelector(".composebox") !== null`), "the reply it asks for is typed here");
 });

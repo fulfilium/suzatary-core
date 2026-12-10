@@ -515,8 +515,7 @@ fn secretspec(root: &Path) -> anyhow::Result<()> {
 
 fn standing_cards(root: &Path, connected: Connected) -> anyhow::Result<()> {
     match connected {
-        // The Google scene connects its accounts from Settings, through the setup conversation.
-        Connected::Nothing | Connected::Google => Ok(()),
+        Connected::Nothing => Ok(()),
         Connected::Calendar => a_connected_calendar(root),
     }
 }
@@ -576,39 +575,6 @@ fn a_connected_calendar(root: &Path) -> anyhow::Result<()> {
     .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     Ok(())
 }
-
-/// The account `suzatary-dev fake-google` signs in when a consent names none.
-pub const GOOGLE_ACCOUNT: &str = "ada@example.test";
-
-/// What `suzatary-dev fake-google` was told.
-#[derive(Debug, clap::Args)]
-pub struct FakeGoogleArgs {
-    /// The port to serve on.
-    #[arg(long)]
-    port: u16,
-    /// The account its consent page signs in.
-    #[arg(long, default_value_t = GOOGLE_ACCOUNT.to_owned())]
-    account: String,
-}
-
-/// # Errors
-/// Never; a port that cannot be bound panics with the fake's own words.
-pub fn fake_google(args: &FakeGoogleArgs) -> anyhow::Result<()> {
-    let fake = fake_google::FakeGoogle::start(args.port, &args.account);
-    fake.following_hints();
-    println!("{}", serde_json::json!({ "base": fake.base }));
-    loop {
-        std::thread::park();
-    }
-}
-
-/// The fake Google, one file with the cargo tests'.
-#[path = "../../tests/common/fake_google.rs"]
-#[allow(
-    dead_code,
-    reason = "the scene drives the consent and the callback; the counters are the cargo tests'"
-)]
-pub mod fake_google;
 
 /// The calendar `--settings` declares as one that synced once and then lost its link: its store
 /// begun at the reference plugin's schema, so the calendar reads it, and its last run and its
@@ -1755,9 +1721,6 @@ pub enum Connected {
     Nothing,
     /// A calendar whose link is not set, and its removal standing.
     Calendar,
-    /// Nothing standing, on the server whose scene connects Google accounts from Settings
-    /// through the fake Google (`suzatary-dev fake-google`), with a store of its own.
-    Google,
 }
 
 /// Which of the cast's todos the life chain holds.

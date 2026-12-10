@@ -1,5 +1,5 @@
-//! The Google consents the box holds open, each begun by a tapped card and bound to the actor who
-//! tapped it; in memory alone, so no verifier is ever written down.
+//! The consents the box holds open, each begun by a tapped card and bound to the actor who tapped
+//! it; in memory alone, so no verifier is ever written down.
 
 use std::collections::BTreeMap;
 use suzatary_base::capability::Datetime;
@@ -8,13 +8,10 @@ use suzatary_lines::secretary::{conversations, transcript};
 use chrono::NaiveDateTime;
 use prodrome_data::event::Actor;
 
-use suzatary_google::google::KeptGrant;
-use suzatary_google::google::{RedirectUri, Scope, Scopes};
-use suzatary_grant::{Client, Exchanged, State, Verifier};
+use suzatary_grant::State;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_mail::mail::oauth::OauthError;
 
 /// How long a consent stays open from the tap that began it, the moment the card's "open until"
 /// names, so a slow answer and Google's warning pages do not cut it short; the state is held in
@@ -26,27 +23,6 @@ pub fn lasts() -> chrono::Duration {
 }
 
 pub(crate) const LASTS_MINUTES: i64 = 30;
-
-/// One open consent. Its `Debug` redacts the link, which carries the state in the clear.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Begun {
-    pub card: ProposalId,
-    pub account: EmailAddress,
-    pub scopes: Scopes,
-    /// Only a callback from this actor is read.
-    pub by: Actor,
-    /// The verifier its challenge was made from.
-    pub verifier: Verifier,
-    pub client: Client,
-    pub redirect: RedirectUri,
-    pub link: String,
-    /// When it lapses, UTC.
-    pub until: NaiveDateTime,
-    /// What the callback does beside ending `card`.
-    pub then: Then,
-    /// Where the consent was last opened, which decides where its callback sends the owner.
-    pub via: Via,
-}
 
 /// The client a consent was opened from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -114,36 +90,6 @@ pub fn app_link(card: &ProposalId, outcome: Outcome) -> String {
     format!("suzatary://google/{}/{}", card.as_str(), outcome.word())
 }
 
-/// What a kept grant is for beside its sign-in card.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Then {
-    /// Nothing: the sign-in card's own tap began the consent.
-    Ended,
-    /// Perform `card` again under the fix tap's `consent`.
-    Retry {
-        card: ProposalId,
-        consent: suzatary_mail::mail::oauth::Consent,
-    },
-}
-
-impl std::fmt::Debug for Begun {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("Begun")
-            .field("card", &self.card)
-            .field("account", &self.account)
-            .field("scopes", &self.scopes)
-            .field("by", &self.by)
-            .field("verifier", &self.verifier)
-            .field("client", &self.client)
-            .field("redirect", &self.redirect)
-            .field("link", &"<redacted>")
-            .field("until", &self.until)
-            .field("then", &self.then)
-            .field("via", &self.via)
-            .finish()
-    }
-}
-
 /// What a consent that is open tells the table which holds it.
 pub trait Pending {
     fn card(&self) -> &ProposalId;
@@ -159,37 +105,6 @@ pub trait Pending {
     fn via(&self) -> Via;
     /// The provider's consent page, which carries the state in the clear.
     fn link(&self) -> &str;
-}
-
-impl Pending for Begun {
-    fn card(&self) -> &ProposalId {
-        &self.card
-    }
-
-    fn by(&self) -> &Actor {
-        &self.by
-    }
-
-    fn until(&self) -> NaiveDateTime {
-        self.until
-    }
-
-    fn names(&self, card: &ProposalId) -> bool {
-        self.card == *card
-            || matches!(&self.then, Then::Retry { card: lacked, .. } if lacked == card)
-    }
-
-    fn opened_from(&mut self, via: Via) {
-        self.via = via;
-    }
-
-    fn via(&self) -> Via {
-        self.via
-    }
-
-    fn link(&self) -> &str {
-        &self.link
-    }
 }
 
 /// What a callback's state found.
@@ -272,21 +187,8 @@ impl<B: Pending> Open<B> {
 
 /// In no capability record, so only a tap begins a consent and only the callback finishes one.
 pub trait Consents: Sync {
-    fn redirect(&self) -> Option<&RedirectUri>;
-
-    /// Running until it lapses, or why it could not begin.
-    fn begin(
-        &self,
-        card: &ProposalId,
-        account: &EmailAddress,
-        scopes: &Scopes,
-        by: &Actor,
-        now: Datetime,
-        then: Then,
-    ) -> Performed;
-
-    /// The same for the authorization-code grant named `grant`, found in the table that declares
-    /// it.
+    /// Running until it lapses, or why it could not begin: the authorization-code grant named
+    /// `grant`, found in the table that declares it.
     fn begin_grant(
         &self,
         card: &ProposalId,
@@ -304,75 +206,6 @@ pub struct Provider<'a> {
     /// The provider as a sentence starts with it.
     pub name: &'a str,
     pub again: &'a str,
-}
-
-/// The built-in Google path's words.
-pub const GOOGLE: Provider<'static> = Provider {
-    name: "Google",
-    again: "tap Sign in with Google to ask Google again",
-};
-
-/// How the card ends, and the grant to keep, which `keeps` decides.
-#[must_use]
-pub fn exchanged(
-    begun: &Begun,
-    read: Result<Exchanged, OauthError>,
-) -> (Performed, Option<KeptGrant>) {
-    let read = read.map(|exchanged| {
-        let parts = Scopes::held(exchanged.granted.iter().map(String::as_str))
-            .filter(|parts| keeps(&begun.scopes, parts));
-        (exchanged.refresh, parts)
-    });
-    match read {
-        Ok((refresh, Some(parts))) => {
-            let what = match begun.scopes.missing(&parts) {
-                None => format!(
-                    "signed {} in with Google: {}",
-                    begun.account,
-                    parts.sentence()
-                ),
-                Some(left) => format!(
-                    "signed {} in with Google: {}; not {}, which you left unticked on Google's \
-                     page, and which a card of its own asks for alone",
-                    begun.account,
-                    parts.sentence(),
-                    left.sentence()
-                ),
-            };
-            (
-                Performed::Done(Done::Acted { what }),
-                Some(KeptGrant { parts, refresh }),
-            )
-        }
-        Ok((_, None)) => (
-            Performed::Tried(Tried::NotSent {
-                reason: format!(
-                    "Google granted no access to {}'s {}, which you left unticked on its page, \
-                     so nothing was kept; {} and tick it",
-                    begun.account,
-                    if begun.scopes.contains(Scope::Mail) {
-                        "mail"
-                    } else {
-                        "calendars"
-                    },
-                    GOOGLE.again
-                ),
-            }),
-            None,
-        ),
-        Err(failed) => (
-            Performed::Tried(Tried::NotSent {
-                reason: format!("no grant came of the sign-in: {failed}; {}", GOOGLE.again),
-            }),
-            None,
-        ),
-    }
-}
-
-/// Kept when it holds the mail wherever the consent asked for it, and some part asked for.
-fn keeps(asked: &Scopes, parts: &Scopes) -> bool {
-    (!asked.contains(Scope::Mail) || parts.contains(Scope::Mail))
-        && asked.missing(parts).as_ref() != Some(asked)
 }
 
 /// How a callback that finished no consent ends the card it found.
@@ -452,7 +285,6 @@ pub fn end(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use suzatary_grant::{ClientId, ClientSecret};
     use suzatary_testkit::world::Fixed;
 
     fn at(minute: u32) -> NaiveDateTime {
@@ -465,25 +297,61 @@ mod tests {
         ProposalId::new(format!("p{n:032x}")).expect("a proposal id")
     }
 
-    fn begun(card_n: u8, by: &str) -> (State, Begun) {
+    /// An open consent as the table sees it, with nothing the provider's page holds beyond its link.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct Held {
+        card: ProposalId,
+        by: Actor,
+        until: NaiveDateTime,
+        via: Via,
+        link: String,
+    }
+
+    impl Pending for Held {
+        fn card(&self) -> &ProposalId {
+            &self.card
+        }
+
+        fn by(&self) -> &Actor {
+            &self.by
+        }
+
+        fn until(&self) -> NaiveDateTime {
+            self.until
+        }
+
+        fn names(&self, card: &ProposalId) -> bool {
+            self.card == *card
+        }
+
+        fn opened_from(&mut self, via: Via) {
+            self.via = via;
+        }
+
+        fn via(&self) -> Via {
+            self.via
+        }
+
+        fn link(&self) -> &str {
+            &self.link
+        }
+    }
+
+    const PROVIDER: Provider<'static> = Provider {
+        name: "The provider",
+        again: "tap the card to ask again",
+    };
+
+    fn begun(card_n: u8, by: &str) -> (State, Held) {
         let state = State::draw(&Fixed(card_n)).expect("a state");
         (
             state,
-            Begun {
+            Held {
                 card: card(card_n),
-                account: EmailAddress::new("ada@example.test").expect("an address"),
-                scopes: Scopes::all(),
                 by: Actor::new(by).expect("an actor"),
-                verifier: Verifier::draw(&Fixed(200)).expect("a verifier"),
-                client: Client {
-                    id: ClientId::parse("1-a.apps.googleusercontent.com").expect("an id"),
-                    secret: ClientSecret::parse("GOCSPX-x").expect("a secret"),
-                },
-                redirect: RedirectUri::of_app("https://box.example.test").expect("a callback"),
-                link: format!("https://accounts.google.com/o/oauth2/v2/auth?card={card_n}"),
                 until: at(10),
-                then: Then::Ended,
                 via: Via::Browser,
+                link: format!("https://provider.example.test/consent?card={card_n}"),
             },
         )
     }
@@ -531,20 +399,20 @@ mod tests {
         let forged = State::draw(&Fixed(99)).expect("a state");
         for error in [None, Some("access_denied")] {
             assert_eq!(
-                refused(&open.take(&forged, &ada, at(1)), error, GOOGLE),
+                refused(&open.take(&forged, &ada, at(1)), error, PROVIDER),
                 None
             );
         }
         let taken = open.take(&state, &ada, at(2));
         assert!(matches!(taken, Taken::Yours(_)));
         assert_eq!(
-            refused(&taken, None, GOOGLE),
+            refused(&taken, None, PROVIDER),
             None,
             "a code finishes its consent"
         );
         for error in [None, Some("access_denied")] {
             assert_eq!(
-                refused(&open.take(&state, &ada, at(3)), error, GOOGLE),
+                refused(&open.take(&state, &ada, at(3)), error, PROVIDER),
                 None
             );
         }
@@ -555,7 +423,7 @@ mod tests {
     fn a_consent_outlasts_a_slow_answer_and_a_slow_reader() {
         let tapped = at(0);
         let (state, begun) = begun(1, "ada");
-        let begun = Begun {
+        let begun = Held {
             until: tapped + lasts(),
             ..begun
         };
@@ -570,21 +438,6 @@ mod tests {
             open.take(&state, &ada, tapped + lasts()),
             Taken::Lapsed(_)
         ));
-    }
-
-    /// Nothing a consent's `Debug` prints holds its state or its verifier.
-    #[test]
-    fn a_consent_prints_neither_its_state_nor_its_verifier() {
-        let (state, begun) = begun(1, "ada");
-        let link = format!("{}&state={}", begun.link, state.as_str());
-        let begun = Begun { link, ..begun };
-        let mut open = Open::default();
-        open.open(state.clone(), begun.clone());
-        for printed in [format!("{begun:?}"), format!("{open:?}")] {
-            assert!(!printed.contains(state.as_str()), "{printed}");
-            assert!(!printed.contains(begun.verifier.expose()), "{printed}");
-            assert!(!printed.contains("GOCSPX-x"), "{printed}");
-        }
     }
 
     /// The app's word marks a consent only as a whole word of the agent, and the consent a card
@@ -622,42 +475,5 @@ mod tests {
         let ada = Actor::new("ada").expect("an actor");
         assert_eq!(open.take(&first, &ada, at(1)), Taken::Unknown);
         assert!(matches!(open.take(&second, &ada, at(1)), Taken::Yours(_)));
-    }
-
-    /// A grant lacking what its consent must have keeps nothing; one lacking a part says so.
-    #[test]
-    fn a_grant_is_kept_only_with_its_mail_and_says_what_was_left_out() {
-        let (_, begun) = begun(1, "ada");
-        let grant = |parts: &[Scope]| Exchanged {
-            refresh: suzatary_grant::RefreshToken::parse("1//r").expect("a token"),
-            granted: parts.iter().map(|part| part.as_str().to_owned()).collect(),
-            account: begun.account.clone(),
-        };
-        let (all, kept) = exchanged(&begun, Ok(grant(&Scope::ALL)));
-        assert!(kept.is_some());
-        assert!(
-            matches!(all, Performed::Done(Done::Acted { ref what }) if !what.contains("unticked"))
-        );
-        let (some, kept) = exchanged(&begun, Ok(grant(&[Scope::Mail])));
-        assert!(kept.is_some());
-        assert!(
-            matches!(some, Performed::Done(Done::Acted { ref what }) if what.contains("not its calendars")),
-            "{some:?}"
-        );
-        let (none, kept) = exchanged(&begun, Ok(grant(&[Scope::Calendar])));
-        assert!(kept.is_none());
-        assert!(matches!(none, Performed::Tried(Tried::NotSent { .. })));
-        let calendar = Begun {
-            scopes: Scopes::of([Scope::Calendar]).expect("a part"),
-            ..begun.clone()
-        };
-        let (_, kept) = exchanged(&calendar, Ok(grant(&[Scope::Calendar])));
-        assert_eq!(kept.map(|kept| kept.parts), Scopes::of([Scope::Calendar]));
-        let (unticked, kept) = exchanged(&calendar, Ok(grant(&[Scope::Mail])));
-        assert!(kept.is_none());
-        assert!(
-            matches!(unticked, Performed::Tried(Tried::NotSent { ref reason }) if reason.contains("calendars")),
-            "{unticked:?}"
-        );
     }
 }

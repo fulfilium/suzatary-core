@@ -1,11 +1,6 @@
-//! "Sign in with Google": one consent that connects a Google account's mail and calendars,
-//! over the host's authorization-code flow with PKCE (`suzatary_grant::AuthCode`).
-//!
-//! What is Google's is data: `grant.toml` declares the endpoints, the parts of an account one
-//! consent asks for and the scopes each part needs, as a bundle's manifest will. Google sends the
-//! owner's browser back to [`RedirectUri`], the app's own origin, which the tailnet serves and
-//! nothing else, and the client the owner pastes is refused unless Google lists exactly that URI
-//! for it ([`client_of_download`]).
+//! Google's sign-in as the calendars read it: the endpoints, the parts of an account a grant holds
+//! and the scopes each part needs, which `grant.toml` declares as a bundle's manifest will, and the
+//! grant and client names the box keeps them under.
 
 mod calendar;
 mod client;
@@ -13,7 +8,6 @@ mod endpoints;
 mod held;
 pub mod ical;
 mod kept;
-mod mailbox;
 mod scope;
 
 use std::sync::LazyLock;
@@ -22,12 +16,11 @@ use suzatary_grant::AuthCode;
 use suzatary_health::health::plugin::PluginName;
 
 pub use calendar::{events_url, insert_body, insert_url, list_url, read_calendars, read_events};
-pub use client::{CLIENT_ID, CLIENT_SECRET, ClientRefused, client_of_download};
+pub use client::{CLIENT_ID, CLIENT_SECRET};
 pub use endpoints::Endpoints;
 pub use held::{Held, grant_name};
 pub use kept::KeptGrant;
-pub use mailbox::{Unprofiled, profile_url, read_profile};
-pub use scope::{RedirectUri, Scope, Scopes};
+pub use scope::{Scope, Scopes};
 
 /// Google's flow: `grant.toml`, parsed once. Its parts are the parts of [`Scope`], which a test
 /// holds to it.
@@ -45,29 +38,3 @@ static FLOW: LazyLock<AuthCode> = LazyLock::new(|| {
 pub fn auth_code() -> &'static AuthCode {
     &FLOW
 }
-
-/// The path on the app's origin Google sends the owner back to.
-pub const CALLBACK: &str = "/api/oauth/google/callback";
-
-/// The path a sign-in card's button opens, followed by the card's proposal: the box holds the
-/// consent in memory alone, so no consent's state is ever stored.
-pub const CONSENT: &str = "/api/oauth/google/consent/";
-
-/// What the owner is told about making the one Google Cloud client this box signs in with.
-pub const CLIENT_STEPS: [&str; 6] = [
-    "Open the Google Cloud console with this card's button. If it asks, create a project, then \
-     press Get started: give the app a name and your address, choose External, and press Create.",
-    "Under Audience, press Publish app, so the app is In production. Gmail's access is \
-     restricted, so when you sign in Google shows one warning (\"Google hasn't verified this \
-     app\"): choose Advanced, then Go to the app. If the app stays in Testing, Google ends each \
-     sign-in after 7 days, and the box asks you to sign in again every week.",
-    "Under APIs & Services, Library, enable the Gmail API and the Google Calendar API.",
-    "Under Clients, press Create client and choose the type Web application.",
-    "Under Authorized redirect URIs, press Add URI, paste exactly the address this card shows, \
-     and press Create.",
-    "In the dialog that opens, press Download JSON, open the file, and paste all of it into \
-     this card's field.",
-];
-
-/// The Google Cloud console's credentials page, where the client is made.
-pub const CONSOLE: &str = "https://console.cloud.google.com/auth/overview";

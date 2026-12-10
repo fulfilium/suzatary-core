@@ -3263,11 +3263,10 @@ impl Server {
                 .unwrap_or(suzatary_cli::commands::coding::Firing::Undeclared),
             Arc::new(self.google.grants()),
         );
-        let consenting = serve::google::Consenting::new(
-            suzatary_io_mail::google::Google::new(self.google.endpoints.clone()),
-            Arc::clone(&self.google.store),
+        let entering = serve::oauth::Entering::new(
             Arc::clone(&self.settings.edits) as _,
-            (inert_effects(), &self.deploying.app_url),
+            inert_effects(),
+            &self.deploying.app_url,
         );
         let vault = Arc::new(FakeVault::default());
         let requests = recorded_requests(address.port());
@@ -3300,7 +3299,7 @@ impl Server {
             Some(checks) => state.with_checks(checks),
             None => state,
         }
-        .with_google(consenting);
+        .with_entering(entering);
         let state = match self.reveal {
             Some(reveal) => state.with_reveal(reveal),
             None => state,

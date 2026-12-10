@@ -14,8 +14,8 @@ use prodrome_data::event::Actor;
 use prodrome_data::instant::{instant_of, iso};
 use suzatary_base::capability::{Datetime, Entropy};
 use suzatary_base::refusal::Refusal;
-use suzatary_cards::secretary::google_sign_in::{
-    self, Open, Outcome, Pending, Provider, Taken, Via,
+use suzatary_cards::secretary::consent::{
+    self, Consents, Open, Outcome, Pending, Provider, Taken, Via,
 };
 use suzatary_connect::settings::Configuration;
 use suzatary_grant::{Callback, Code, State as Drawn, Verifier};
@@ -28,9 +28,12 @@ use suzatary_mail::mail::address::EmailAddress;
 use suzatary_plugin::{CodeSignIn, Effects};
 
 use super::call::Call;
-use super::google::{BACK, Card, ended};
 use super::guard::Reader;
+use super::params::{Asked, Params};
+use super::{Chained, State};
 use crate::gate::actor_of;
+
+pub(crate) const BACK: &str = "/#/inbox";
 
 /// What the owner is told when a callback ends a card and the provider is no one in particular.
 const PROVIDER: Provider<'static> = Provider {
@@ -183,7 +186,7 @@ impl Entering {
             Err(failed) => return not_sent(failed.to_string()),
         };
         let began = instant_of(now);
-        let until = began + google_sign_in::lasts();
+        let until = began + consent::lasts();
         let mut open = locked(&self.open);
         open.lapse(began);
         open.open(
@@ -266,12 +269,7 @@ pub(crate) fn opened_link<B: Pending>(
 /// See [`opened_link`].
 pub(crate) fn consent(call: &Call<Reader, Card, ()>) -> Result<Redirect, Refusal> {
     let by = actor_of(&call.state.deployment, &call.admitted)?;
-    opened_link(
-        &call.state.consenting.entering.open,
-        &call.params,
-        &by,
-        "sign-in",
-    )
+    opened_link(&call.state.entering.open, &call.params, &by, "sign-in")
 }
 
 /// `GET /api/oauth/callback`: trades the provider's code for the grant and ends the card.
@@ -282,7 +280,7 @@ pub(crate) fn consent(call: &Call<Reader, Card, ()>) -> Result<Redirect, Refusal
 pub(crate) fn callback(call: &Call<Reader, Callback, ()>) -> Result<Redirect, Refusal> {
     let state = &call.state;
     let by = actor_of(&state.deployment, &call.admitted)?;
-    let entering = &state.consenting.entering;
+    let entering = &state.entering;
     let now = state.first.caps.secretary.clock.now();
     let taken = locked(&entering.open).take(call.params.state(), &by, instant_of(now));
     let error = match &call.params {
@@ -294,13 +292,13 @@ pub(crate) fn callback(call: &Call<Reader, Callback, ()>) -> Result<Redirect, Re
             (entered.card.clone(), entering.exchanged(entered, code))
         }
         (_, Callback::Refused { .. } | Callback::Code { .. }) => {
-            google_sign_in::refused(&taken, error, PROVIDER)
+            consent::refused(&taken, error, PROVIDER)
                 .ok_or_else(|| Refusal::bad_request(NOT_OPEN))?
         }
     };
     ended(state, &card, now, performed.clone())?;
     let back = match taken.begun().map(Pending::via) {
-        Some(Via::App) => google_sign_in::app_link(&card, Outcome::of(&taken, &performed)),
+        Some(Via::App) => consent::app_link(&card, Outcome::of(&taken, &performed)),
         Some(Via::Browser) | None => BACK.to_owned(),
     };
     match taken {
@@ -308,5 +306,69 @@ pub(crate) fn callback(call: &Call<Reader, Callback, ()>) -> Result<Redirect, Re
             "this sign-in was begun by someone else, so nothing was kept",
         )),
         Taken::Unknown | Taken::Lapsed(_) | Taken::Yours(_) => Ok(Redirect::to(&back)),
+    }
+}
+
+impl Params for Callback {
+    fn parse(asked: &Asked, _: &Chained) -> Result<Self, Refusal> {
+        Callback::of_query(
+            asked.query("state"),
+            asked.query("code"),
+            asked.query("error"),
+        )
+        .map_err(Refusal::bad_request)
+    }
+}
+
+pub(crate) struct Card {
+    pub(crate) id: ProposalId,
+    pub(crate) via: Via,
+}
+
+impl Params for Card {
+    fn parse(asked: &Asked, _: &Chained) -> Result<Self, Refusal> {
+        let id = ProposalId::new(asked.segment("card")?)
+            .map_err(|refused| Refusal::bad_request(refused.to_string()))?;
+        Ok(Card {
+            id,
+            via: Via::of_agent(asked.agent()),
+        })
+    }
+}
+
+/// Ends `card` as the box and tells its conversation how it went.
+///
+/// # Errors
+/// The inbox's or the conversation's.
+pub(crate) fn ended(
+    state: &State,
+    card: &ProposalId,
+    now: Datetime,
+    performed: Performed,
+) -> Result<(), Refusal> {
+    let caps = state.first.caps;
+    if let Some(conversation) = consent::end(
+        caps.secretary.conversations,
+        caps.secretary.inbox,
+        card,
+        now,
+        performed,
+    )? {
+        state.heard(&conversation);
+    }
+    state.notice();
+    Ok(())
+}
+
+impl Consents for Entering {
+    fn begin_grant(
+        &self,
+        card: &ProposalId,
+        grant: &str,
+        account: &EmailAddress,
+        by: &Actor,
+        now: Datetime,
+    ) -> Performed {
+        self.begin(card, (grant, account), by, now)
     }
 }

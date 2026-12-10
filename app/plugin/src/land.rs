@@ -133,7 +133,7 @@ impl Mailbox {
     }
 
     /// An account of the roster, as its puller declares it to the lander: its inbox leaves, then
-    /// those it keeps. A Gmail account has none, since lieer tags its own mail.
+    /// those it keeps.
     #[must_use]
     pub fn of(mail_root: &Path, account: &MailAccount) -> Self {
         let inbox = account
@@ -433,7 +433,7 @@ mod tests {
         held.literal(&first);
         inbox
             .leaf(&held)
-            .write("1752513600.lieer", true, &first)
+            .write("1752513600.other", true, &first)
             .expect("written");
         let mailbox = mailbox(scratch.path());
         let batch = batch_of(

@@ -11,8 +11,7 @@ use common::{CheckRecorder, EditsRecorder, SecretRecorder, SettingsFixture};
 use serde_json::{Value, json};
 use suzatary_connect::settings::Configuration as _;
 use suzatary_google::calendar::effect::Calendar as _;
-use suzatary_google::google::{CONSENT, RedirectUri};
-use suzatary_grant::{Callback, Client, Code, Exchanged, State, Verifier};
+use suzatary_grant::Client;
 use suzatary_io_mail::google::{Google, Grant, Grants};
 use suzatary_mail::mail::account::{MailAccount, Sync};
 use suzatary_mail::mail::address::EmailAddress;
@@ -231,72 +230,6 @@ fn write(secrets: &SecretRecorder, name: &str, value: &str) {
         .expect("written");
 }
 
-/// Google's consent for Ada under a client, drawn as the box draws it, and the codes it gives.
-struct Flow {
-    google: Google,
-    client: Client,
-    redirect: RedirectUri,
-    verifier: Verifier,
-    state: State,
-    link: String,
-}
-
-impl Flow {
-    fn over(fake: &FakeGoogle, client_for: impl FnOnce(&RedirectUri) -> Client) -> Self {
-        let google = Google::new(suzatary_google::google::Endpoints::at(&fake.base));
-        let redirect = RedirectUri::of_app("https://example.test").expect("a callback");
-        let entropy = suzatary_io_local::texts::SystemEntropy;
-        let verifier = Verifier::draw(&entropy).expect("a verifier");
-        let state = State::draw(&entropy).expect("a state");
-        let client = client_for(&redirect);
-        let link = google
-            .endpoints()
-            .flow()
-            .authorize(
-                &client.id,
-                redirect.as_str(),
-                (&state, &verifier.challenge()),
-                suzatary_google::google::Scope::ALL.map(suzatary_google::google::Scope::as_str),
-                &ada(),
-            )
-            .expect("the flow's own parts");
-        Self {
-            google,
-            client,
-            redirect,
-            verifier,
-            state,
-            link,
-        }
-    }
-
-    /// A code Google gives for the consent, as its page redirects with one.
-    fn code(&self) -> Code {
-        let (_, location) = redirected(&self.link);
-        let query = location.split_once('?').map_or("", |(_, query)| query);
-        let field = |name: &str| {
-            (query.split('&'))
-                .find_map(|pair| pair.strip_prefix(&format!("{name}=")))
-                .map(|value| value.replace("%2F", "/"))
-        };
-        let Ok(Callback::Code { code, .. }) =
-            Callback::of_query(Some(self.state.as_str()), field("code").as_deref(), None)
-        else {
-            panic!("a code in {location}");
-        };
-        code
-    }
-
-    fn exchange(
-        &self,
-        code: &Code,
-        verifier: &Verifier,
-    ) -> Result<Exchanged, suzatary_mail::mail::oauth::OauthError> {
-        self.google
-            .exchange(&self.client, code, verifier, &self.redirect, &ada())
-    }
-}
-
 /// The client and Ada's grant kept, as the fake issued them.
 fn keep_grant(s: &Serving) {
     let (_, grant) = granted(&s.fake);
@@ -308,43 +241,22 @@ fn keep_grant(s: &Serving) {
     write(&s.secrets, GRANT, kept.print().expose());
 }
 
-/// The fake's client kept and its grant for Ada, by the fake's own exchange.
+/// The fake told of a refresh token, and the grant for Ada that holds it, under the fake's client.
 fn granted(fake: &FakeGoogle) -> (Google, Grant) {
-    let secrets = SecretRecorder::new();
-    keep_client(&secrets);
-    let flow = Flow::over(fake, |_| {
-        Grant::client(&secrets)
-            .expect("the store answers")
-            .expect("a client")
-    });
-    let exchanged = flow
-        .exchange(&flow.code(), &flow.verifier)
-        .expect("a grant");
+    const REFRESH: &str = "1//fake-refresh-1";
+    fake.issuing(REFRESH);
     let grant = Grant {
         account: ada(),
-        client: flow.client,
-        refresh: exchanged.refresh,
+        client: Client {
+            id: suzatary_grant::ClientId::parse(fake_google::CLIENT_ID).expect("an id"),
+            secret: suzatary_grant::ClientSecret::parse(fake_google::CLIENT_SECRET)
+                .expect("a secret"),
+        },
+        refresh: suzatary_grant::RefreshToken::parse(REFRESH).expect("a token"),
         parts: suzatary_google::google::Scopes::all(),
     };
-    (flow.google, grant)
-}
-
-/// The app's marker opens nothing: a consent that is not open is still refused, and a callback
-/// with no open consent is still a 400, not a redirect to the app.
-#[test]
-fn the_apps_marker_without_an_open_consent_changes_nothing() {
-    let s = serving("google-app-forged");
-    let missing = format!("{}{CONSENT}p0000000000000000000000000000000", s.base);
-    assert_eq!(redirected_as(&missing, "SuzataryPortal").0, 404);
-    let forged = format!(
-        "{}/api/oauth/google/callback?state=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk&code=4%2Ffake-code-1",
-        s.base
-    );
-    assert_eq!(
-        redirected_as(&forged, "SuzataryPortal"),
-        (400, String::new())
-    );
-    assert_eq!(s.fake.exchanges(), 0);
+    let google = Google::new(suzatary_google::google::Endpoints::at(&fake.base));
+    (google, grant)
 }
 
 /// A revoked grant, or one a client in Testing ended after 7 days, reads as the sign-in its fix
@@ -696,7 +608,7 @@ fn no_answer_of_propose_act_holds_words_from_outside_the_round() {
     );
 }
 
-/// The callback and consent routes of a table's grant read no code and open nothing for a state
+/// The callback and consent routes of a table's grant open nothing for a state
 /// the box never drew or a card that holds no consent.
 #[test]
 fn a_table_grants_callback_with_a_state_never_drawn_exchanges_nothing() {
@@ -714,5 +626,4 @@ fn a_table_grants_callback_with_a_state_never_drawn_exchanges_nothing() {
         404,
         "a card holding no consent opens none"
     );
-    assert_eq!(s.fake.exchanges(), 0);
 }

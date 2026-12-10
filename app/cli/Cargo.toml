@@ -21,7 +21,7 @@ name = "suzatary"
 path = "src/main.rs"
 
 # THE DEVELOPMENT BINARY: every verb of `suzatary`, plus
-# `fixture-chain`, `fixture-triage`, `fake-google` and `guide`. It needs the `fixture` feature, so a
+# `fixture-chain`, `fixture-triage` and `guide`. It needs the `fixture` feature, so a
 # build without it (`nix build .#suzatary`, the units' program) never compiles
 # it, and the deployed binary's argument tree has none of those verbs.
 [[bin]]

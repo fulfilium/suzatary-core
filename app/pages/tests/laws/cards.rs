@@ -20,7 +20,7 @@ pub(crate) fn proposal(index: usize) -> impl Strategy<Value = Value> {
             json!(null),
             json!({"kind": "page", "label": "Where to get it", "href": "https://example.test/token"}),
             json!({"kind": "fix", "label": "Set up Google", "then": {"kind": "place", "href": "#/settings"}}),
-            json!({"kind": "fix", "label": "Connect me@example.test", "then": {"kind": "leave", "href": "/api/oauth/google/consent/p1"}}),
+            json!({"kind": "fix", "label": "Connect me@example.test", "then": {"kind": "leave", "href": "/api/oauth/consent/p1"}}),
         ]),
     )
         .prop_map(move |(kind, state, by, problem, link)| {

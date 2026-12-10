@@ -1,5 +1,4 @@
-//! A fake Google on loopback that checks what Google checks (the redirect the consent named, the
-//! S256 challenge, a code used once); the cargo tests and `suzatary-dev fake-google` share it.
+//! A fake Google on loopback that refreshes a token it was told of and answers the Calendar API.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -13,28 +12,12 @@ pub const CLIENT_SECRET: &str = "GOCSPX-fake-client-secret";
 
 pub const ACCESS: &str = "ya29.fake-access";
 
-#[derive(Debug, Clone)]
-struct Issued {
-    challenge: String,
-    redirect: String,
-    scope: String,
-}
-
 #[derive(Debug, Default)]
 struct Held {
     account: String,
-    /// Whether the consent page signs in the account its `login_hint` names instead.
-    hinted: bool,
-    codes: BTreeMap<String, Issued>,
-    used: BTreeSet<String>,
     refresh: BTreeSet<String>,
-    unticked: BTreeSet<String>,
-    /// Every scope each account has granted the client, which a consent of that account with
-    /// `include_granted_scopes=true` adds to.
-    granted: BTreeMap<String, BTreeSet<String>>,
     /// How many events each calendar answers with, whatever `maxResults` asks.
     events: usize,
-    exchanges: usize,
     inserted: Vec<serde_json::Value>,
     /// The query string of each insert, in the same order.
     insert_queries: Vec<BTreeMap<String, String>>,
@@ -74,21 +57,13 @@ impl FakeGoogle {
             .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
-    #[allow(
-        dead_code,
-        reason = "the fixture binary's fake Google calls it; no cargo test does"
-    )]
-    pub fn following_hints(&self) {
-        self.held().hinted = true;
+    /// Refresh `token` into an access token from now on, as one Google issued.
+    pub fn issuing(&self, token: &str) {
+        self.held().refresh.insert(token.to_owned());
     }
 
     pub fn answering_events(&self, count: usize) {
         self.held().events = count;
-    }
-
-    #[must_use]
-    pub fn exchanges(&self) -> usize {
-        self.held().exchanges
     }
 
     #[must_use]
@@ -190,20 +165,6 @@ pub fn respond(mut stream: TcpStream, status: u16, headers: &[(&str, String)], b
     let _ = stream.write_all(body.as_bytes());
 }
 
-fn b64url(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
-    let mut out = String::new();
-    for chunk in bytes.chunks(3) {
-        let n = chunk.iter().enumerate().fold(0u32, |n, (at, byte)| {
-            n | (u32::from(*byte) << (16 - 8 * at))
-        });
-        for at in 0..=chunk.len() {
-            out.push(char::from(ALPHABET[((n >> (18 - 6 * at)) & 63) as usize]));
-        }
-    }
-    out
-}
-
 fn refused(stream: TcpStream, error: &str, description: &str) {
     respond(
         stream,
@@ -219,7 +180,6 @@ fn answer(stream: TcpStream, held: &Mutex<Held>) -> std::io::Result<()> {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     match (request.method.as_str(), request.path.as_str()) {
-        ("GET", "/o/oauth2/v2/auth") => consent(stream, &request, &mut held),
         ("POST", "/token") => token(stream, &request, &mut held),
         (_, path) if path.starts_with("/calendar/v3/") => calendar(stream, &request, &mut held),
         _ => respond(stream, 404, &[], "{}"),
@@ -227,58 +187,7 @@ fn answer(stream: TcpStream, held: &Mutex<Held>) -> std::io::Result<()> {
     Ok(())
 }
 
-fn consent(stream: TcpStream, request: &Request, held: &mut Held) {
-    let asked = |key: &str| request.query.get(key).cloned().unwrap_or_default();
-    if asked("response_type") != "code"
-        || asked("code_challenge_method") != "S256"
-        || asked("code_challenge").is_empty()
-        || asked("client_id") != CLIENT_ID
-    {
-        refused(
-            stream,
-            "invalid_request",
-            "a consent needs a code and an S256 challenge",
-        );
-        return;
-    }
-    if held.hinted && !asked("login_hint").is_empty() {
-        held.account = asked("login_hint");
-    }
-    // The person grants what was asked and not unticked; with include_granted_scopes, Google
-    // answers with that and everything the account granted the client before.
-    let ticked: BTreeSet<String> = asked("scope")
-        .split(' ')
-        .filter(|scope| !held.unticked.contains(*scope))
-        .map(str::to_owned)
-        .collect();
-    let scope: BTreeSet<String> = if asked("include_granted_scopes") == "true" {
-        let account = held.account.clone();
-        let granted = held.granted.entry(account).or_default();
-        granted.extend(ticked);
-        granted.clone()
-    } else {
-        ticked
-    };
-    let code = format!("4/fake-code-{}", held.codes.len() + 1);
-    held.codes.insert(
-        code.clone(),
-        Issued {
-            challenge: asked("code_challenge"),
-            redirect: asked("redirect_uri"),
-            scope: scope.into_iter().collect::<Vec<_>>().join(" "),
-        },
-    );
-    let location = format!(
-        "{}?state={}&code={}",
-        asked("redirect_uri"),
-        suzatary_base::form::percent_encode(&asked("state")),
-        suzatary_base::form::percent_encode(&code)
-    );
-    respond(stream, 302, &[("Location", location)], "{}");
-}
-
-/// The token endpoint: a code redeemed once, with the verifier its challenge was made from and
-/// the redirect its consent named; a refresh of a token it issued.
+/// The token endpoint: a refresh of a token it was told of.
 fn token(stream: TcpStream, request: &Request, held: &mut Held) {
     let fields = form(&String::from_utf8_lossy(&request.body));
     let field = |key: &str| fields.get(key).cloned().unwrap_or_default();
@@ -287,25 +196,6 @@ fn token(stream: TcpStream, request: &Request, held: &mut Held) {
         return;
     }
     match field("grant_type").as_str() {
-        "authorization_code" => {
-            held.exchanges += 1;
-            let code = field("code");
-            let Some(issued) = held.codes.get(&code).cloned() else {
-                refused(stream, "invalid_grant", "Malformed auth code.");
-                return;
-            };
-            if !held.used.insert(code) {
-                refused(stream, "invalid_grant", "Bad Request");
-            } else if field("redirect_uri") != issued.redirect {
-                refused(stream, "redirect_uri_mismatch", "Bad Request");
-            } else if suzatary_grant::Challenge::s256(&field("code_verifier")).as_str()
-                != issued.challenge
-            {
-                refused(stream, "invalid_grant", "Invalid code verifier.");
-            } else {
-                granted(stream, &issued, held);
-            }
-        }
         "refresh_token" if !held.refresh.contains(&field("refresh_token")) => {
             refused(
                 stream,
@@ -321,31 +211,6 @@ fn token(stream: TcpStream, request: &Request, held: &mut Held) {
         ),
         _ => refused(stream, "unsupported_grant_type", "Invalid grant_type"),
     }
-}
-
-fn granted(stream: TcpStream, issued: &Issued, held: &mut Held) {
-    let refresh = format!("1//fake-refresh-{}", held.refresh.len() + 1);
-    held.refresh.insert(refresh.clone());
-    let claims = serde_json::json!({"email": held.account, "email_verified": true});
-    let id_token = format!(
-        "{}.{}.fake-signature",
-        b64url(br#"{"alg":"RS256"}"#),
-        b64url(claims.to_string().as_bytes())
-    );
-    respond(
-        stream,
-        200,
-        &[],
-        &serde_json::json!({
-            "access_token": ACCESS,
-            "refresh_token": refresh,
-            "expires_in": 3599,
-            "scope": issued.scope,
-            "token_type": "Bearer",
-            "id_token": id_token,
-        })
-        .to_string(),
-    );
 }
 
 fn calendar(stream: TcpStream, request: &Request, held: &mut Held) {
