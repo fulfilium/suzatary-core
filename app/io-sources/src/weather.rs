@@ -1,12 +1,11 @@
-//! The weather feed: one GET, and the hour in the forecast city's zone (the feed's slots are
-//! local; the city and its zone are both `[persona]`'s).
+//! The weather feed: one GET for the forecast city (`[persona]`'s). Its answers are learned into
+//! the weather store, and the briefing reads them from there.
 
 use std::time::Duration;
 
-use suzatary_base::persona::Persona;
 use suzatary_services::weather::WeatherError;
 
-use suzatary_io_access::http::{Http, Req, Ureq};
+use suzatary_io_access::http::{Http, Req};
 
 /// The forecast's service: it is asked for one city by name, and told nothing else.
 pub const FEED: &str = "https://wttr.in";
@@ -38,13 +37,4 @@ pub fn fetch(
     }
     serde_json::from_slice(&resp.body)
         .map_err(|failed| WeatherError::Unreachable(format!("the feed was not JSON: {failed}")))
-}
-
-/// The one line the briefing prints.
-pub fn line(now: chrono::DateTime<chrono::Utc>, persona: &Persona) -> Result<String, WeatherError> {
-    use chrono::Timelike as _;
-    let hour = persona.zone.wall(now.naive_utc()).hour();
-    let payload = fetch(&Ureq::new(), &persona.city, Duration::from_secs(20))?;
-    let (hours, low, high) = suzatary_services::weather::parse(&payload)?;
-    Ok(suzatary_services::weather::line(&hours, hour, low, high))
 }
