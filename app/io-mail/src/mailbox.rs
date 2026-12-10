@@ -942,7 +942,7 @@ pub(crate) mod fixture {
                 .env("NOTMUCH_CONFIG", &config),
         )
         .expect("indexed");
-        let roster = Roster::new(vec![suzatary_testkit::world::mail::gmail(
+        let roster = Roster::new(vec![suzatary_testkit::world::mail::plugged(
             "ada@example.test",
             "ada",
         )])

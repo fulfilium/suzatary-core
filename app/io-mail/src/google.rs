@@ -156,21 +156,6 @@ impl Google {
         Ok(occurrences)
     }
 
-    /// How many messages the account's mailbox holds: proof the grant reads its mail before the
-    /// box hands lieer its tokens. Another account's mailbox fails.
-    pub fn mailbox(&self, grant: &Grant) -> Result<u64, ReadError> {
-        let token = self.token(grant)?;
-        self.read(
-            &token,
-            &suzatary_google::google::profile_url(&self.endpoints),
-        )
-        .and_then(|body| {
-            suzatary_google::google::read_profile(&body, &grant.account)
-                .map_err(|failed| failed.to_string())
-        })
-        .map_err(ReadError::Failed)
-    }
-
     /// Write `event` into `grant`'s account's own calendar under the id `effect`; an id the
     /// calendar holds already answers 409, which is [`Inserted::Held`].
     #[must_use]
@@ -371,63 +356,10 @@ impl Grants {
             Silent::NeedsLogin(needs) => Err(NotReady::NeedsLogin(needs)),
         }
     }
-
-    /// Hand lieer an access token minted now from `account`'s grant, in `maildir`, so the
-    /// `gmi sync` that follows reads the mail with it.
-    pub fn ready(&self, account: &EmailAddress, maildir: &std::path::Path) -> Result<(), NotReady> {
-        let token = self.token(account)?;
-        hand_to_lieer(maildir, &token, chrono::Utc::now().naive_utc()).map_err(NotReady::Failed)
-    }
-}
-
-/// lieer's credentials file in the account's maildir, in the authorized-user form lieer loads
-/// with `Credentials.from_authorized_user_file`.
-pub const LIEER_CREDENTIALS: &str = ".credentials.gmailieer.json";
-
-/// The fields `Credentials.from_authorized_user_info` requires to be present, which the box
-/// writes as null: lieer holds no grant, so nothing it keeps outlives the token.
-const ABSENT: [&str; 3] = ["refresh_token", "client_id", "client_secret"];
-
-/// Hand lieer `token`, minted at `minted` (UTC), in `maildir` (owner-only): the access token and
-/// its expiry, and no refresh token or client secret, so lieer's file holds nothing that
-/// outlives the token. Google's library takes such a token as valid until its expiry; a sync
-/// that outlives it fails, and the next one resumes with a fresh token.
-pub fn hand_to_lieer(
-    maildir: &std::path::Path,
-    token: &AccessToken,
-    minted: NaiveDateTime,
-) -> Result<(), String> {
-    // Google's tokens last an hour; a lifetime past u32's seconds is read as that much.
-    let expiry = minted
-        + chrono::Duration::seconds(i64::from(
-            u32::try_from(token.expires_in_seconds).unwrap_or(u32::MAX),
-        ));
-    let mut file = serde_json::Map::new();
-    file.insert("token".to_owned(), token.token.expose().into());
-    for absent in ABSENT {
-        file.insert(absent.to_owned(), serde_json::Value::Null);
-    }
-    file.insert(
-        "expiry".to_owned(),
-        expiry.format("%Y-%m-%dT%H:%M:%SZ").to_string().into(),
-    );
-    file.insert(
-        "scopes".to_owned(),
-        suzatary_google::google::Scope::Mail.urls().to_vec().into(),
-    );
-    std::fs::create_dir_all(maildir).map_err(|failed| failed.to_string())?;
-    suzatary_os::durable::replace(
-        &maildir.join(LIEER_CREDENTIALS),
-        serde_json::Value::Object(file).to_string().as_bytes(),
-        suzatary_os::durable::Mode::Private,
-    )
-    .map_err(|failed| format!("writing lieer's token: {failed}"))
 }
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
-
     use super::*;
     use suzatary_io_access::http::{HttpError, Resp, Scripted};
     use suzatary_testkit::world::mail::ada_address as ada;
@@ -503,44 +435,6 @@ mod tests {
             Err(ReadError::NeedsLogin(NeedsLogin::Google { .. }))
         ));
         assert_eq!(http.sent().len(), 1, "only the token endpoint was asked");
-    }
-
-    /// The fields Google's library requires are there, and null.
-    #[test]
-    fn lieer_is_handed_a_token_and_never_the_grant() {
-        let dir = suzatary_testkit::this_test().join("google-lieer");
-        let _ = std::fs::remove_dir_all(&dir);
-        let token = AccessToken {
-            token: Secret::new("ya29.a"),
-            expires_in_seconds: 3599,
-        };
-        let minted = chrono::NaiveDate::from_ymd_opt(2026, 10, 17)
-            .and_then(|day| day.and_hms_opt(9, 0, 0))
-            .expect("an instant");
-        assert_eq!(hand_to_lieer(&dir, &token, minted), Ok(()));
-        let text = std::fs::read_to_string(dir.join(LIEER_CREDENTIALS)).expect("the file");
-        for kept in ["1//refresh", "GOCSPX"] {
-            assert!(!text.contains(kept), "{text}");
-        }
-        let written: serde_json::Value = serde_json::from_str(&text).expect("JSON");
-        assert_eq!(written["token"], "ya29.a");
-        assert_eq!(written["expiry"], "2026-10-17T09:59:59Z");
-        for absent in ABSENT {
-            assert_eq!(
-                written.get(absent),
-                Some(&serde_json::Value::Null),
-                "{absent}"
-            );
-        }
-        assert_eq!(
-            written["scopes"][2],
-            "https://www.googleapis.com/auth/gmail.modify"
-        );
-        let mode = std::fs::metadata(dir.join(LIEER_CREDENTIALS))
-            .expect("the file")
-            .permissions()
-            .mode();
-        assert_eq!(mode & 0o777, 0o600);
     }
 
     #[test]

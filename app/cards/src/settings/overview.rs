@@ -705,17 +705,7 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
         .accounts
         .iter()
         .map(|account| {
-            let grants = observed
-                .grants
-                .get(account.email.as_str())
-                .copied()
-                .unwrap_or_default();
-            let detail = match MailCredential::of(account, grants) {
-                MailCredential::Lieer => "Gmail, through lieer's own grant.".to_owned(),
-                MailCredential::Google { granted: held } => format!(
-                    "Google: mail and calendars by one sign-in with Google, {}.",
-                    granted(held)
-                ),
+            let detail = match MailCredential::of(account) {
                 MailCredential::Bridge => "Proton, through the local Bridge.".to_owned(),
                 MailCredential::Plugin => {
                     "Read by its mail plugin, under the grants its table declares.".to_owned()
@@ -749,10 +739,6 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
             )
         })
         .fold(Overview::default(), Overview::join)
-}
-
-const fn granted(yes: bool) -> &'static str {
-    if yes { "signed in" } else { "not signed in" }
 }
 
 /// Lines per plugin credential; an unreadable store says so on each.
@@ -1042,7 +1028,7 @@ pub(crate) mod tests {
         let jobs = proptest::sample::subsequence(jobs(), 0..=2);
         let channels = proptest::sample::subsequence(connect::Channel::ALL.to_vec(), 0..=2);
         let accounts =
-            proptest::collection::btree_map("ada(\\+[a-c])?@example\\.test", 0u8..4, 0..4);
+            proptest::collection::btree_map("ada(\\+[a-c])?@example\\.test", 0u8..2, 0..4);
         let plugins = proptest::collection::btree_map(
             proptest::sample::select(vec!["ics", "due", "rota"]),
             (

@@ -3,7 +3,7 @@
 
 use crate::common;
 use common::fake_google::{self, FakeGoogle};
-use common::scene::{Live, Want, World, check, has, is, lacks, text};
+use common::scene::{Live, World, check, has, is, lacks, text};
 
 use std::sync::Arc;
 
@@ -28,10 +28,17 @@ const SECOND: std::net::IpAddr = std::net::IpAddr::V4(std::net::Ipv4Addr::new(12
 
 const GRANT: &str = "GOOGLE_GRANT_ADA_AT_EXAMPLE_TEST";
 
-const PORTAL: &str = "Mozilla/5.0 (Linux; wv) SuzataryPortal";
-
 fn ada() -> EmailAddress {
     EmailAddress::new(ADA).expect("an address")
+}
+
+/// A plugin account, whose Google grant the calendars read.
+fn plugged() -> Sync {
+    Sync::Plugin(suzatary_mail::mail::account::ByPlugin {
+        plugin: "gmail".to_owned(),
+        inbox_folders: suzatary_mail::mail::folders::Folders::inbox(),
+        kept_folders: Vec::new(),
+    })
 }
 
 fn account(sync: Sync) -> MailAccount {
@@ -48,7 +55,6 @@ struct Serving {
     fake: FakeGoogle,
     secrets: Arc<SecretRecorder>,
     edits: Arc<EditsRecorder>,
-    checks: Arc<CheckRecorder>,
 }
 
 impl std::ops::Deref for Serving {
@@ -59,7 +65,7 @@ impl std::ops::Deref for Serving {
 }
 
 fn serving(tag: &str) -> Serving {
-    serving_as(tag, Sync::Google, |world| world)
+    serving_as(tag, plugged(), |world| world)
 }
 
 fn scripted(tag: &str, sync: Sync, model: common::FakeModel) -> Serving {
@@ -128,7 +134,6 @@ fn serving_as(tag: &str, sync: Sync, vary: impl FnOnce(World) -> World) -> Servi
         fake,
         secrets,
         edits,
-        checks,
     }
 }
 
@@ -168,12 +173,6 @@ fn card(conversation: &Value, kind: &str, state: &str) -> Option<usize> {
         .and_then(|index| usize::try_from(index).ok())
 }
 
-fn state_of(link: &str) -> &str {
-    link.split(['?', '&'])
-        .find_map(|pair| pair.strip_prefix("state="))
-        .expect("a state")
-}
-
 fn unfollowing() -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
@@ -200,46 +199,6 @@ fn redirected_as(url: &str, agent: &str) -> (u16, String) {
         .unwrap_or_default()
         .to_owned();
     (answered.status().as_u16(), location)
-}
-
-fn second_writer_gets(base: &str, path: &str) -> (u16, String) {
-    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
-    let host = base.strip_prefix("http://").expect("an http base");
-    let runtime = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .expect("a runtime");
-    let answer = runtime.block_on(async {
-        let socket = tokio::net::TcpSocket::new_v4().expect("a socket");
-        socket
-            .bind(std::net::SocketAddr::new(SECOND, 0))
-            .expect("binds the second loopback address");
-        let mut stream = socket
-            .connect(host.parse().expect("a socket address"))
-            .await
-            .expect("connects");
-        stream
-            .write_all(
-                format!("GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n")
-                    .as_bytes(),
-            )
-            .await
-            .expect("sent");
-        let mut answer = String::new();
-        stream.read_to_string(&mut answer).await.expect("an answer");
-        answer
-    });
-    let status = answer
-        .split(' ')
-        .nth(1)
-        .and_then(|code| code.parse().ok())
-        .expect("a status line");
-    let location = answer
-        .lines()
-        .find_map(|line| line.strip_prefix("location: "))
-        .unwrap_or_default()
-        .to_owned();
-    (status, location)
 }
 
 impl Serving {
@@ -275,67 +234,6 @@ impl Serving {
         }
     }
 
-    /// The outcome of the setup card of `kind` in `state`, against `wants`.
-    fn outcome<const N: usize>(&self, kind: &str, state: &str, wants: [Want; N]) {
-        let read = self.read("the setup conversation", SETUP.as_str(), &[]);
-        let row =
-            card(&read, kind, state).unwrap_or_else(|| panic!("a {kind} card {state}: {read}"));
-        text(
-            kind,
-            read["proposals"][row]["outcome"]
-                .as_str()
-                .unwrap_or_default(),
-            wants,
-        );
-    }
-
-    /// The consent's path, from tapping the sign-in card `index`.
-    fn started_path(&self, index: usize) -> String {
-        let started = self.tapped(SETUP.as_str(), index, &json!({}), "started");
-        started["proposals"][index]["card"]["link"]["href"]
-            .as_str()
-            .expect("the card draws the consent as its button")
-            .to_owned()
-    }
-
-    /// The client kept, then the sign-in tapped: the consent's path.
-    fn opened_path(&self) -> String {
-        let client = self
-            .filed("google_client", "standing")
-            .expect("the box files the client's card while no client is kept");
-        let file = json!({ "value": fake_google::client_file(REDIRECT) });
-        self.tapped(SETUP.as_str(), client, &file, "acted");
-        let sign_in = self
-            .filed("google_sign_in", "standing")
-            .expect("with a client kept, the box files the account's sign-in");
-        self.started_path(sign_in)
-    }
-
-    /// The consent opened by a client sending `agent`: Google's link and the card's id.
-    fn consent_as(&self, agent: &str) -> (String, String) {
-        let path = self.opened_path();
-        assert!(path.starts_with(CONSENT), "{path}");
-        let (status, link) = redirected_as(&format!("{}{path}", self.base), agent);
-        assert_eq!(status, 303, "the box sends the browser on to Google");
-        let card = path.strip_prefix(CONSENT).expect("the consent's path");
-        (link, card.to_owned())
-    }
-
-    fn consent(&self) -> String {
-        self.consent_as("a browser").0
-    }
-
-    /// A sign-in card that ended without a grant, tapped again: Google's link.
-    fn reopened(&self) -> String {
-        let sign_in = self
-            .filed("google_sign_in", "failed")
-            .expect("the sign-in card ended without a grant");
-        let path = self.started_path(sign_in);
-        let (status, link) = redirected(&format!("{}{path}", self.base));
-        assert_eq!(status, 303, "the box sends the browser on to Google");
-        link
-    }
-
     /// Google's page, consented to: the callback on the box it sends the browser to.
     fn consented(&self, link: &str) -> String {
         let (status, location) = redirected(link);
@@ -344,23 +242,6 @@ impl Serving {
             .strip_prefix("https://example.test")
             .expect("Google sends the browser to the box's exact callback");
         format!("{}{callback}", self.base)
-    }
-
-    /// The consent at `link` declined, as Google's page sends the browser back.
-    fn refused(&self, link: &str) -> (u16, String) {
-        let state = state_of(link);
-        redirected(&format!(
-            "{}{CALLBACK}?state={state}&error=access_denied",
-            self.base
-        ))
-    }
-
-    /// What `GET /api/overview` says of [`ADA`]'s mail line now.
-    fn mail_line(&self) -> String {
-        (self.lines(Some("mail")).into_iter())
-            .find(|line| line["key"] == format!("account:{ADA}"))
-            .and_then(|line| line["detail"].as_str().map(str::to_owned))
-            .unwrap_or_else(|| panic!("no line for {ADA}"))
     }
 
     fn grants_over_the_fake(&self) -> Grants {
@@ -391,7 +272,7 @@ fn keep_client(secrets: &SecretRecorder) {
 
 fn write(secrets: &SecretRecorder, name: &str, value: &str) {
     use suzatary_connect::settings::Writes as _;
-    let settables = suzatary_connect::settings::Settables::google(&[account(Sync::Google)]);
+    let settables = suzatary_connect::settings::Settables::google(&[account(plugged())]);
     secrets
         .write_secret(
             &suzatary_connect::settings::Settable::mint(&settables, name).expect("declared"),
@@ -466,6 +347,17 @@ impl Flow {
     }
 }
 
+/// The client and Ada's grant kept, as the fake issued them.
+fn keep_grant(s: &Serving) {
+    let (_, grant) = granted(&s.fake);
+    keep_client(&s.secrets);
+    let kept = suzatary_google::google::KeptGrant {
+        parts: grant.parts,
+        refresh: grant.refresh,
+    };
+    write(&s.secrets, GRANT, kept.print().expose());
+}
+
 /// The fake's client kept and its grant for Ada, by the fake's own exchange.
 fn granted(fake: &FakeGoogle) -> (Google, Grant) {
     let secrets = SecretRecorder::new();
@@ -487,112 +379,6 @@ fn granted(fake: &FakeGoogle) -> (Google, Grant) {
     (flow.google, grant)
 }
 
-/// The client is kept only when it lists the exact callback, the consent is bound to an S256
-/// challenge, and a callback read twice is refused without asking Google.
-#[test]
-fn the_sign_in_keeps_the_grant_once_and_a_replayed_callback_is_refused() {
-    let s = serving("google-sign-in");
-    let link = s.consent();
-    assert!(link.starts_with(&s.fake.base), "{link}");
-    text(
-        "Google's link",
-        &link,
-        [
-            has("code_challenge_method=S256"),
-            has("redirect_uri=https%3A%2F%2Fexample.test%2Fapi%2Foauth%2Fgoogle%2Fcallback"),
-            has("access_type=offline"),
-            has("login_hint=ada%40example.test"),
-            has("include_granted_scopes=true"),
-            lacks("code_verifier"),
-        ],
-    );
-    assert_eq!(
-        s.secrets.calls()[..2],
-        [
-            (
-                suzatary_google::google::CLIENT_ID.to_owned(),
-                fake_google::CLIENT_ID.to_owned()
-            ),
-            (
-                suzatary_google::google::CLIENT_SECRET.to_owned(),
-                fake_google::CLIENT_SECRET.to_owned()
-            ),
-        ],
-        "the client's id and secret, and nothing else of the file"
-    );
-
-    let callback = s.consented(&link);
-    assert_eq!(
-        redirected(&callback),
-        (303, "/#/inbox".to_owned()),
-        "the callback sends the browser to the Inbox"
-    );
-    assert_eq!(
-        s.grants(),
-        ["mail,calendar 1//fake-refresh-1"],
-        "the grant, with the parts Google granted"
-    );
-    s.outcome(
-        "google_sign_in",
-        "acted",
-        [has(
-            "its mail (read and send) and its calendars (view and edit)",
-        )],
-    );
-
-    assert_eq!(redirected(&callback).0, 400, "a callback is read once");
-    assert_eq!(s.fake.exchanges(), 1, "the replay asked Google nothing");
-    assert_eq!(s.grants().len(), 1);
-
-    // The sync hands lieer a token minted from the grant, never the grant or the client.
-    let maildir = common::scratch("google-lieer");
-    s.grants_over_the_fake()
-        .ready(&ada(), &maildir)
-        .expect("lieer is handed a token");
-    let handed = std::fs::read_to_string(maildir.join(suzatary_io_mail::google::LIEER_CREDENTIALS))
-        .expect("lieer's file");
-    text(
-        "lieer's file",
-        &handed,
-        [
-            has(fake_google::ACCESS),
-            lacks("fake-refresh"),
-            lacks(fake_google::CLIENT_SECRET),
-        ],
-    );
-}
-
-/// A consent opened from the app ends on the link only the app handles, naming the card and how
-/// it ended and nothing else; a browser's ends on the web, whatever its callback sends.
-#[test]
-fn an_app_consent_ends_on_the_apps_link_and_a_browser_one_on_the_web() {
-    let declining = serving("google-app-return");
-    let (link, card) = declining.consent_as(PORTAL);
-    assert_eq!(
-        declining.refused(&link),
-        (303, format!("suzatary://google/{card}/refused"))
-    );
-
-    let done = serving("google-app-done");
-    let (link, card) = done.consent_as(PORTAL);
-    let (status, location) = redirected(&done.consented(&link));
-    assert_eq!(status, 303);
-    assert_eq!(location, format!("suzatary://google/{card}/done"));
-    text(
-        "the app's link",
-        &location,
-        ["code", "state", "fake", "example.test", ADA].map(lacks),
-    );
-
-    let browser = serving("google-app-browser");
-    let (link, _) = browser.consent_as("a browser");
-    let (_, location) = redirected_as(&browser.consented(&link), "SuzataryPortal");
-    assert_eq!(
-        location, "/#/inbox",
-        "the callback's own agent decides nothing"
-    );
-}
-
 /// The app's marker opens nothing: a consent that is not open is still refused, and a callback
 /// with no open consent is still a 400, not a redirect to the app.
 #[test]
@@ -609,162 +395,6 @@ fn the_apps_marker_without_an_open_consent_changes_nothing() {
         (400, String::new())
     );
     assert_eq!(s.fake.exchanges(), 0);
-}
-
-#[test]
-fn a_second_writer_can_neither_open_nor_finish_anothers_consent() {
-    let s = serving("google-second-writer");
-    let path = s.opened_path();
-    assert_eq!(
-        second_writer_gets(&s.base, &path),
-        (403, String::new()),
-        "the button is the tapper's alone"
-    );
-
-    let (_, link) = redirected(&format!("{}{path}", s.base));
-    let callback = s.consented(&link);
-    let callback_path = callback
-        .strip_prefix(s.base.as_str())
-        .expect("the box's callback");
-    assert_eq!(
-        second_writer_gets(&s.base, callback_path).0,
-        403,
-        "the callback is the tapper's alone"
-    );
-    assert_eq!(s.fake.exchanges(), 0, "no code was exchanged");
-    assert!(s.grants().is_empty(), "nothing was kept");
-    s.outcome(
-        "google_sign_in",
-        "failed",
-        [has("someone other than who tapped")],
-    );
-    assert_eq!(
-        redirected(&callback).0,
-        400,
-        "the consent is closed, for its owner too"
-    );
-    assert_eq!(s.fake.exchanges(), 0);
-}
-
-/// The grant is kept with the mail, and the calendars' own consent asks Google for nothing else
-/// and adds them to the grant the account holds.
-#[test]
-fn a_part_left_unticked_is_asked_for_alone() {
-    let s = serving("google-incremental");
-    s.fake.unticking(&[
-        "https://www.googleapis.com/auth/calendar.readonly",
-        "https://www.googleapis.com/auth/calendar.events.owned",
-    ]);
-    let link = s.consent();
-    assert!(link.contains("gmail.readonly"), "{link}");
-    assert_eq!(redirected(&s.consented(&link)).0, 303);
-    assert_eq!(s.grants(), ["mail 1//fake-refresh-1"]);
-
-    let again = s
-        .filed("google_sign_in", "standing")
-        .expect("a card for the calendars");
-    s.outcome("google_sign_in", "acted", [has("not its calendars")]);
-    s.read(
-        "the card asks for the calendars",
-        SETUP.as_str(),
-        &[(
-            &format!("/proposals/{again}/act/parts"),
-            is(json!(["its calendars (view and edit)"])),
-        )],
-    );
-
-    s.fake.unticking(&[]);
-    let path = s.started_path(again);
-    let (_, link) = redirected(&format!("{}{path}", s.base));
-    text(
-        "the calendars' consent",
-        &link,
-        [has("calendar.readonly"), lacks("gmail")],
-    );
-    assert_eq!(redirected(&s.consented(&link)).0, 303);
-    assert_eq!(
-        s.grants().get(1).map(String::as_str),
-        Some("mail,calendar 1//fake-refresh-2"),
-        "Google added the calendars to the grant the account holds"
-    );
-    common::poll_conversation(&s.base, SETUP.as_str(), |read| {
-        card(read, "google_sign_in", "standing").is_none()
-    });
-}
-
-#[test]
-fn a_callback_with_a_state_the_box_never_drew_exchanges_nothing() {
-    let s = serving("google-wrong-state");
-    let link = s.consent();
-    let callback = s.consented(&link);
-    let forged = callback.replace(
-        &callback[callback.find("state=").expect("a state") + 6..][..43],
-        "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk",
-    );
-    assert_ne!(forged, callback);
-    assert_eq!(redirected(&forged).0, 400);
-    let stateless = format!("{}/api/oauth/google/callback?code=4%2Ffake-code-1", s.base);
-    assert_eq!(redirected(&stateless).0, 400, "no state, no callback");
-    assert_eq!(
-        s.fake.exchanges(),
-        0,
-        "nothing reached Google's token endpoint"
-    );
-    assert!(s.grants().is_empty());
-
-    assert_eq!(
-        redirected(&callback).0,
-        303,
-        "the consent's own callback still finishes it"
-    );
-}
-
-#[test]
-fn a_client_without_the_exact_callback_is_kept_nowhere() {
-    let s = serving("google-wrong-client");
-    let client = s.filed("google_client", "standing").expect("the card");
-    let wrong = json!({ "value": fake_google::client_file("https://example.test/") });
-    let at = format!("/proposals/{client}");
-    s.tap(SETUP.as_str(), client, &wrong).expect(
-        200,
-        &[
-            (&format!("{at}/state"), is("failed")),
-            (&format!("{at}/outcome"), has(REDIRECT)),
-            (&format!("{at}/outcome"), lacks(fake_google::CLIENT_SECRET)),
-        ],
-    );
-    assert!(s.secrets.calls().is_empty());
-    assert_eq!(s.card("google_sign_in", "standing"), None);
-}
-
-#[test]
-fn a_declined_consent_ends_the_card_and_keeps_nothing() {
-    let s = serving("google-declined");
-    let link = s.consent();
-    assert_eq!(s.refused(&link).0, 303);
-    s.outcome("google_sign_in", "failed", [has("access_denied")]);
-    assert_eq!(s.fake.exchanges(), 0);
-}
-
-#[test]
-fn a_code_google_already_redeemed_keeps_nothing() {
-    let fake = FakeGoogle::start(0, ADA);
-    let flow = Flow::over(&fake, |redirect| {
-        suzatary_google::google::client_of_download(
-            &suzatary_base::capability::Secret::new(fake_google::client_file(REDIRECT)),
-            redirect,
-        )
-        .expect("the fake's client")
-    });
-    let code = flow.code();
-    assert!(flow.exchange(&code, &flow.verifier).is_ok());
-    let again = flow
-        .exchange(&code, &flow.verifier)
-        .expect_err("a code is redeemed once");
-    assert!(again.to_string().contains("invalid_grant"), "{again}");
-
-    let other = Verifier::draw(&suzatary_io_local::texts::SystemEntropy).expect("a verifier");
-    assert!(flow.exchange(&flow.code(), &other).is_err());
 }
 
 /// A revoked grant, or one a client in Testing ended after 7 days, reads as the sign-in its fix
@@ -890,25 +520,9 @@ fn an_event_is_written_only_by_its_tapped_card() {
         &json!({ "place": "Main St 4" }),
         &["Proposed. Tap it to add it.", "Understood."],
     );
-    let s = scripted("google-event", Sync::Google, model);
+    let s = scripted("google-event", plugged(), model);
+    keep_grant(&s);
     let id = event_proposed(&s.base);
-    // Tapped before the box keeps a Google client, the card writes nothing and offers the
-    // Google setup, and tapping it again is still allowed.
-    s.tap(&id, 0, &json!({})).expect(
-        200,
-        &[
-            ("/proposals/0/state", is("failed")),
-            (
-                "/proposals/0/outcome",
-                is("Nothing was done: the box keeps no Google client, through which every Google account \
-                    signs in. Tap Set up Google: its card asks for the client once. Then tap Try again."),
-            ),
-            ("/proposals/0/card/link", is(set_up_google())),
-            ("/proposals/0/card/answers/0/label", is("Try again")),
-        ],
-    );
-    let link = s.consent();
-    assert_eq!(redirected(&s.consented(&link)).0, 303);
     assert!(s.fake.inserted().is_empty(), "proposing writes nothing");
 
     let after = s.tapped(&id, 0, &json!({}), "acted");
@@ -942,7 +556,8 @@ fn an_event_with_attendees_is_tapped_into_an_invitation_with_a_meet_link() {
         }),
         &["Proposed. Tap it to send the invitations."],
     );
-    let s = scripted("google-invite", Sync::Google, model);
+    let s = scripted("google-invite", plugged(), model);
+    keep_grant(&s);
     let id = event_proposed(&s.base);
     s.read(
         "the card names each attendee once",
@@ -952,8 +567,6 @@ fn an_event_with_attendees_is_tapped_into_an_invitation_with_a_meet_link() {
             has("inviting bea@example.test, cy@example.test with a Google Meet link"),
         )],
     );
-    let link = s.consent();
-    assert_eq!(redirected(&s.consented(&link)).0, 303);
     assert!(s.fake.inserted().is_empty(), "nothing before the tap");
     s.tapped(&id, 0, &json!({}), "acted");
     let inserted = s.fake.inserted();
@@ -1019,11 +632,11 @@ fn an_insert_of_an_id_the_calendar_holds_answers_that_it_is_there() {
     assert_eq!(fake.inserted().len(), 2, "another proposal, another event");
 }
 
-/// An account whose mail lieer reads and one whose mail Proton's Bridge reads are each fixed
+/// An account whose mail a plugin reads and one whose mail Proton's Bridge reads are each fixed
 /// from the card's button.
 #[test]
 fn a_card_that_lacks_a_grant_is_fixed_from_its_button() {
-    fixed_from_its_button("google-fix", &Sync::Gmail);
+    fixed_from_its_button("google-fix", &plugged());
     fixed_from_its_button(
         "google-fix-proton",
         &Sync::Proton(suzatary_mail::mail::account::Proton {
@@ -1129,7 +742,7 @@ fn calendars_are_read(s: &Serving, sync: &Sync) {
         email: suzatary_mail::mail::account_email::AccountEmail::new("bo@example.test")
             .expect("a lower-case address"),
         subdir: "bo-at-example-test".to_owned(),
-        sync: Sync::Gmail,
+        sync: plugged(),
     };
     // The three fix-from-its-button scenes run as threads of one process, so a root named by the
     // process alone is one store that each removes while another appends to it.
@@ -1201,7 +814,7 @@ fn no_answer_of_propose_act_holds_words_from_outside_the_round() {
         said("Trying.", &refusals),
         r#"{"say": "Done."}"#.to_owned(),
     ]);
-    let s = scripted("google-clean-answers", Sync::Google, model);
+    let s = scripted("google-clean-answers", plugged(), model);
     let id = event_proposed(&s.base);
     s.dismiss(&id, 0, &format!("not {MARKER}"))
         .expect(200, &[("/proposals/0/state", is("dismissed"))]);
@@ -1231,144 +844,6 @@ fn no_answer_of_propose_act_holds_words_from_outside_the_round() {
         "the revision",
         answers[1],
         &[("/outcome/is", is("refused"))],
-    );
-}
-
-#[test]
-fn the_setup_opening_asks_for_the_client_only_while_none_is_kept() {
-    let s = serving("google-opening");
-    let opening = || {
-        let template = suzatary_connect::connect::TemplateId::Google;
-        let id = common::opening(
-            &s.base,
-            &suzatary_conversations::secretary::store::Entry::SetUp {
-                at: common::next_instant(),
-                title: suzatary_memory::secretary::words::Words::kept(template.template().called()),
-                template,
-            },
-        );
-        common::poll_conversation(&s.base, &id, |read| read["turns"][0]["text"].is_string())
-            ["turns"][0]["text"]
-            .as_str()
-            .expect("the box's first line")
-            .to_owned()
-    };
-    let client = "make the box's Google Cloud client";
-    text("before a client", &opening(), [has(client)]);
-    let _ = s.consent();
-    text(
-        "with a client",
-        &opening(),
-        [
-            lacks(client),
-            has("First, tap the account's Sign in with Google card"),
-        ],
-    );
-}
-
-/// Every sign-in that fails, abandoned, never called back, refused or holding a grant that cannot
-/// read the mail, leaves the instance as it was, and the Connect card's tap writes nothing.
-#[test]
-fn a_lieer_account_moves_onto_the_sign_in_only_once_its_grant_reads_its_mail() {
-    let s = serving_as("google-lieer", Sync::Gmail, |world| world);
-    assert_eq!(s.mail_line(), "Gmail, through lieer's own grant.");
-    let unchanged = |case: &str| {
-        assert_eq!(
-            s.declared(),
-            vec![account(Sync::Gmail)],
-            "{case}: the instance is as it was"
-        );
-        assert!(s.grants().is_empty(), "{case}: no grant is kept");
-        assert!(s.checks.checked().is_empty(), "{case}: nothing was read");
-    };
-    common::asked(
-        &s.fakes,
-        "connect",
-        suzatary_inbox::secretary::acts::Act::Connect {
-            connection: suzatary_connect::connect::Connection::parse("google", &[ADA.to_owned()])
-                .expect("a Google account"),
-        },
-    );
-    s.tapped("connect", 0, &json!({}), "acted");
-    unchanged("the Connect card's tap");
-
-    // Abandoned: the sign-in tapped, Google's page never opened.
-    let link = s.consent();
-    unchanged("a sign-in abandoned before Google's page");
-    // Google's page consented to, and its callback never reached the box.
-    let callback = s.consented(&link);
-    unchanged("a callback that never comes");
-    // Google sends the browser back refused.
-    assert_eq!(s.refused(&callback).0, 303);
-    unchanged("a sign-in Google refused");
-
-    s.fake.refusing_mail(true);
-    assert_eq!(redirected(&s.consented(&s.reopened())).0, 303);
-    unchanged("a grant that cannot read the mail");
-    s.outcome(
-        "google_sign_in",
-        "failed",
-        [has("lieer reads its mail as before")],
-    );
-
-    s.fake.refusing_mail(false);
-    assert_eq!(redirected(&s.consented(&s.reopened())).0, 303);
-    assert_eq!(
-        s.declared(),
-        vec![account(Sync::Google)],
-        "the account moved, its folder kept"
-    );
-    assert!(!s.grants().is_empty());
-    assert_eq!(
-        s.checks.checked().len(),
-        1,
-        "its calendars are read at once"
-    );
-    // Read with no wait after the callback answered: the callback rereads the instance file
-    // before it answers, as a tap does, so the page that lands next reads the account moved.
-    let said = s.mail_line();
-    assert!(said.starts_with("Google: "), "{said}");
-}
-
-/// A round that read mail proposes the move of a lieer account onto the sign-in with Google. The
-/// card names the address and says the round read outside text, and its tap leads to the same
-/// move as a card from the owner's own words.
-#[test]
-fn a_connect_card_from_a_round_that_read_mail_moves_the_lieer_account_by_its_tap() {
-    let model = common::FakeModel::saying_owned([
-        r#"{"say": "", "calls": [{"verb": "search", "args": {"query": "connect"}}]}"#.to_owned(),
-        json!({ "say": "Asking.", "calls": [propose_act(&json!({
-            "act": "connect", "template": "google", "params": [ADA],
-            "why": "the owner asked to read this account with Google",
-            "sources": format!("mail:{MARKED_MAIL}"),
-        }))] })
-        .to_string(),
-        r#"{"say": "Proposed."}"#.to_owned(),
-    ]);
-    let s = scripted("google-lieer-tainted", Sync::Gmail, model);
-    let id = common::opened(&s.base, "Connect");
-    let proposed = common::said(&s.base, &id, "connect my account with Google");
-    check(
-        "the card names the address and the round's reading",
-        &proposed,
-        &[
-            ("/proposals/0/act/kind", is("connect")),
-            ("/proposals/0/act", has(ADA)),
-            ("/proposals/0/why", has("read outside text")),
-        ],
-    );
-
-    s.tapped(&id, 0, &json!({}), "acted");
-    assert_eq!(
-        s.declared(),
-        vec![account(Sync::Gmail)],
-        "the tap writes nothing until the sign-in reads the mail"
-    );
-    assert_eq!(redirected(&s.consented(&s.consent())).0, 303);
-    assert_eq!(
-        s.declared(),
-        vec![account(Sync::Google)],
-        "the account moved, as it does for a card from the owner's own words"
     );
 }
 

@@ -63,14 +63,18 @@ pub fn folder(account: &MailAccount) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mail::account::Sync;
+    use crate::mail::account::{ByPlugin, Sync};
 
     fn kept_in(subdir: &str) -> MailAccount {
         MailAccount {
             email: crate::mail::account_email::AccountEmail::new("ada@example.test")
                 .expect("a lower-case address"),
             subdir: subdir.to_owned(),
-            sync: Sync::Gmail,
+            sync: Sync::Plugin(ByPlugin {
+                plugin: "table".to_owned(),
+                inbox_folders: crate::mail::folders::Folders::inbox(),
+                kept_folders: Vec::new(),
+            }),
         }
     }
 

@@ -1516,8 +1516,7 @@ impl suzatary_io_access::secrets::Resolves for SecretRecorder {
     }
 }
 
-/// Where a name stands in a recorder: set while it holds a value; a Google account holds its
-/// reading grant while its sign-in with Google is held.
+/// Where a name stands in a recorder: set while it holds a value.
 impl suzatary_connect::secrets::Secrets for SecretRecorder {
     fn secret_state(
         &self,
@@ -1532,23 +1531,9 @@ impl suzatary_connect::secrets::Secrets for SecretRecorder {
 
     fn mail_grants(
         &self,
-        account: &suzatary_mail::mail::account::MailAccount,
+        _account: &suzatary_mail::mail::account::MailAccount,
     ) -> suzatary_connect::secrets::MailGrants {
-        let held = suzatary_mail::mail::address::EmailAddress::new(account.email.as_str())
-            .ok()
-            .filter(|_| matches!(account.sync, suzatary_mail::mail::account::Sync::Google))
-            .is_some_and(|email| {
-                matches!(
-                    self.google_grant(&email),
-                    suzatary_google::google::Held::Signed(_)
-                )
-            });
-        suzatary_connect::secrets::MailGrants {
-            imap: held,
-            smtp: false,
-            calendar: false,
-            ..suzatary_connect::secrets::MailGrants::default()
-        }
+        suzatary_connect::secrets::MailGrants::default()
     }
 
     fn google_grant(
@@ -2919,7 +2904,6 @@ pub struct Server {
     models: Reaching,
     checks: Option<Arc<CheckRecorder>>,
     watching: Option<PathBuf>,
-    health_watching: Option<(PathBuf, Arc<std::sync::atomic::AtomicUsize>)>,
     google: Googled,
     reveal: Option<Arc<dyn suzatary_held::held_value::Reveal + Send + Sync>>,
     mounts: suzatary_cli::instance::Mounts,
@@ -3057,7 +3041,6 @@ impl Server {
             models: Reaching::default(),
             checks: None,
             watching: None,
-            health_watching: None,
             google: Googled::default(),
             reveal: None,
         }
@@ -3066,17 +3049,6 @@ impl Server {
     pub fn reveal(self, reveal: Arc<dyn suzatary_held::held_value::Reveal + Send + Sync>) -> Self {
         Self {
             reveal: Some(reveal),
-            ..self
-        }
-    }
-
-    pub fn health_watching(
-        self,
-        heartbeat: PathBuf,
-        rings: Arc<std::sync::atomic::AtomicUsize>,
-    ) -> Self {
-        Self {
-            health_watching: Some((heartbeat, rings)),
             ..self
         }
     }
@@ -3300,8 +3272,7 @@ impl Server {
         let vault = Arc::new(FakeVault::default());
         let requests = recorded_requests(address.port());
         let pairings = Arc::new(suzatary_signatures::signatures::InMemoryPairings::default());
-        let mut effects = (self.effects)(held.server());
-        health_served(&mut effects, self.health_watching.as_ref());
+        let effects = (self.effects)(held.server());
         let (chained, deploying, door) = dialled(&effects, self.deploying, self.this_box, address);
         let state = State::over(
             chained,
@@ -3339,9 +3310,6 @@ impl Server {
         if let Some(path) = self.watching {
             runtime().spawn(serve::instance_watched(state.clone(), path));
         }
-        if let Some((heartbeat, rings)) = self.health_watching {
-            health_watched(&state, &heartbeat, rings);
-        }
         runtime().spawn(serve::executing(state.clone()));
         served(listener, serve::app(state, &self.dist));
         let base = format!("http://{address}");
@@ -3359,30 +3327,6 @@ impl Server {
             pairings,
         }
     }
-}
-
-fn health_served(
-    effects: &mut suzatary_server::server::Server<'_>,
-    watching: Option<&(PathBuf, Arc<std::sync::atomic::AtomicUsize>)>,
-) {
-    if let Some((heartbeat, _)) = watching {
-        effects.secretary.health = Box::leak(Box::new(suzatary_io_local::source_health::beside(
-            heartbeat,
-        )));
-    }
-}
-
-fn health_watched(state: &State, heartbeat: &Path, rings: Arc<std::sync::atomic::AtomicUsize>) {
-    let moved = Arc::new(tokio::sync::Notify::new());
-    runtime().spawn(serve::notice_on_moved(state.clone(), Arc::clone(&moved)));
-    runtime().spawn(serve::health_watched(
-        state.clone(),
-        suzatary_io_local::source_health::file_beside(heartbeat),
-        move || {
-            rings.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-            moved.notify_one();
-        },
-    ));
 }
 
 fn publishing(

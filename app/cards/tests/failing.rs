@@ -35,10 +35,6 @@ fn account() -> Connection {
     Connection::parse("bridge", &["ada@example.test".to_owned()]).expect("an account")
 }
 
-fn google() -> Connection {
-    Connection::parse("google", &["bea@example.test".to_owned()]).expect("a Google account")
-}
-
 struct World {
     declared: Declared,
     settables: Settables,
@@ -52,7 +48,6 @@ impl World {
         let declared = Declared::shipping_the_calendar()
             .with(&work())
             .and_then(|declared| declared.with(&account()))
-            .and_then(|declared| declared.with(&google()))
             .expect("declared");
         Self {
             settables: Settables::derive(
@@ -77,11 +72,6 @@ impl World {
         self.health = self
             .health
             .join(&Healths::one(key, at, outcome, "it answered"));
-    }
-
-    fn google(&mut self, key: &SourceKey, at: Instant, outcome: Outcome) {
-        let one = Healths::one(key.clone(), at, outcome, "it failed");
-        self.health = self.health.join(&one);
     }
 
     fn owed(&self, now: Instant) -> Owed {
@@ -201,63 +191,6 @@ proptest::proptest! {
     }
 }
 
-/// A Google account's calendars failing alone for a week leave its mail in use, so no removal
-/// is offered; a sign-in its mail needs is owed its card whatever older outage its calendars
-/// have; and a sign-in card another rule already asks for, for one missing part, is that card.
-#[test]
-fn a_google_accounts_two_sources() {
-    let bea = suzatary_mail::mail::account_email::AccountEmail::new("bea@example.test")
-        .expect("an address");
-    let (mail, calendars) = (
-        SourceKey::Mail(bea.clone()),
-        SourceKey::GoogleCalendar(bea.clone()),
-    );
-    let outage = Outcome::Failed(Failure::Unclassified);
-    let count = |owed: &Owed, act: fn(&Act) -> bool| {
-        owed.iter()
-            .filter(|noticed| matches!(&noticed.proposal, Proposal::Act(held) if act(held)))
-            .count()
-    };
-    let disconnects = |owed: &Owed| count(owed, |act| matches!(act, Act::Disconnect { .. }));
-    let sign_ins = |owed: &Owed| count(owed, |act| matches!(act, Act::GoogleSignIn { .. }));
-    let week = at(24 * 8);
-
-    let mut world = World::new();
-    world.google(&calendars, at(0), outage);
-    world.google(&mail, week, Outcome::Succeeded);
-    assert_eq!(disconnects(&world.owed(week)), 0, "its mail syncs");
-    let mut failing = World::new();
-    failing.google(&mail, at(1), outage);
-    failing.google(&mail, week, outage);
-    assert_eq!(disconnects(&failing.owed(week)), 1, "its mail fails a week");
-
-    let mut lapsed = World::new();
-    lapsed.google(&calendars, at(0), outage);
-    lapsed.google(&mail, at(4), Outcome::Succeeded);
-    lapsed.google(&mail, at(5), Outcome::Failed(Failure::NeedsLogin));
-    assert_eq!(sign_ins(&lapsed.owed(at(6))), 1, "the mail's sign-in");
-
-    let mut partial = World::new();
-    partial.google(&calendars, at(1), Outcome::Failed(Failure::NeedsLogin));
-    assert_eq!(sign_ins(&partial.owed(at(2))), 1, "owed when nothing asks");
-    let asked = Owed::one(
-        Proposal::Act(Act::GoogleSignIn {
-            account: bea.address().clone(),
-            scopes: suzatary_google::google::Scopes::of([suzatary_google::google::Scope::Calendar])
-                .expect("one part"),
-        }),
-        "it lacks its calendars".to_owned(),
-    );
-    let joined = asked.clone().join(partial.owed(at(2)));
-    assert_eq!(sign_ins(&joined), 1, "one sign-in");
-    assert!(
-        joined
-            .iter()
-            .any(|noticed| asked.iter().any(|held| held.proposal == noticed.proposal)),
-        "that card"
-    );
-}
-
 /// The secrets rule and this one ask for a link stored nowhere once between them, however
 /// many times the box files and whatever class its failure moves to: one card waits, its
 /// words name no earlier card, and a filing over an unchanged state writes nothing.
@@ -312,22 +245,4 @@ fn outcome(result: Seen) -> Outcome {
         Seen::Unreached => Outcome::Failed(Failure::Unreachable),
         Seen::Outage => Outcome::Failed(Failure::Unclassified),
     }
-}
-
-/// A Gmail account on lieer's own sign-in has only a terminal step, so its sign-in fault is owed
-/// the move onto the box's Google sign-in; an account that moved is owed the Google sign-in.
-#[test]
-fn a_gmail_accounts_sign_in_fault_offers_the_move_to_google() {
-    let gmail = Connection::parse("lieer", &["cy@example.test".to_owned()]).expect("a Gmail");
-    let mut world = World::new();
-    world.declared = world.declared.with(&gmail).expect("declared");
-    let key = gmail.sources().into_iter().next().expect("its mail");
-    world.google(&key, at(1), Outcome::Failed(Failure::NeedsLogin));
-    let owed = world.owed(at(6));
-    let moved = gmail.moved_to_google().expect("a Google twin");
-    let offered: Vec<_> = owed.iter().map(|noticed| &noticed.proposal).collect();
-    assert_eq!(
-        offered,
-        [&Proposal::Act(Act::Connect { connection: moved })]
-    );
 }

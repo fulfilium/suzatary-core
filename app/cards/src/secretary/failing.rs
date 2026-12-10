@@ -70,12 +70,12 @@ impl Failing {
         let episode = prodrome_data::instant::datetime_of(self.since).ok()?;
         let since = utc(self.since);
         let connection = &self.connection;
-        let (act, instead): (Act, Option<&str>) = match self.remedy() {
+        let act = match self.remedy() {
             // An administrator's approval is no card's to give; the account's line says so.
             Remedy::Retry | Remedy::Administrator => return None,
             Remedy::Secret => {
                 let name = connection.secrets().into_iter().next()?;
-                let act = Act::Secret {
+                Act::Secret {
                     name: Settable::mint(settables, &name).ok()?.name().to_owned(),
                     // The same words whatever the class, so a class moving within one
                     // episode (an outage, then 401) asks for the one card.
@@ -83,29 +83,20 @@ impl Failing {
                         "{} has failed since {since}: store it again",
                         connection.called()
                     ),
-                };
-                (act, None)
+                }
             }
             Remedy::Auth => connection
                 .steps()
                 .into_iter()
-                .find_map(|step| self.signs_in(step, declared))
-                .map(|act| (act, None))
-                // Lieer's own sign-in is a terminal step, so a Gmail account is offered the move
-                // onto the box's own Google sign-in, which a card can finish.
-                .or_else(|| {
-                    let google = connection.moved_to_google()?;
-                    Some((Act::Connect { connection: google }, Some(MOVE)))
-                })?,
+                .find_map(|step| self.signs_in(step, declared))?,
         };
         Some(
             Owed::one(
                 Proposal::Act(act),
                 format!(
-                    "{} has failed since {since}: {}{}",
+                    "{} has failed since {since}: {}",
                     self.named(),
-                    said(self.class),
-                    instead.unwrap_or_default()
+                    said(self.class)
                 ),
             )
             .since(episode),
@@ -161,17 +152,13 @@ impl Failing {
             Table::Link(_) => Remedy::Secret,
             Table::Always
             | Table::Model
-            | Table::Account(_)
+            | Table::Proton
             | Table::Plugin(..)
             | Table::Folder
             | Table::Channel(_) => self.class.remedy(),
         }
     }
 }
-
-/// What a lieer account's card adds: the move is how its sign-in is renewed.
-const MOVE: &str = "; this card signs it in with Google instead, which reads the same mail and \
-                    its calendars too";
 
 /// An instant as a card says it: `2026-10-07 09:00 UTC`.
 fn utc(at: Instant) -> String {
@@ -306,7 +293,7 @@ fn quiet_calendar(
         Table::Link(_) => {}
         Table::Always
         | Table::Model
-        | Table::Account(_)
+        | Table::Proton
         | Table::Plugin(..)
         | Table::Folder
         | Table::Channel(_) => {

@@ -71,7 +71,7 @@ pub fn read_calendars(
         let google = grants
             .held(account.email.address())
             .unwrap_or(suzatary_google::google::Held::NotSignedIn);
-        if !Provider::reads_google(&account.sync, &google) {
+        if !Provider::reads_google(&google) {
             continue;
         }
         let provider = Provider::Google;

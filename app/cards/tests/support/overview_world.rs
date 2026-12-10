@@ -184,17 +184,15 @@ impl World {
     }
 }
 
-/// An account of address `email` and kind `kind`, out of four.
+/// An account of address `email` and kind `kind`: a plugin account for 1, else Proton.
 #[must_use]
 pub fn account(email: &str, kind: u8) -> MailAccount {
     let sync = match kind {
-        0 => Sync::Gmail,
         1 => Sync::Plugin(ByPlugin {
             plugin: format!("table-{}", email.replace(['@', '.', '+'], "-")),
             inbox_folders: suzatary_mail::mail::folders::Folders::inbox(),
             kept_folders: Vec::new(),
         }),
-        3 => Sync::Google,
         _ => Sync::Proton(Proton {
             channel: "proton-all".to_owned(),
             smtp_user: email.to_owned(),

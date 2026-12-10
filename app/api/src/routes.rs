@@ -2071,6 +2071,13 @@ mod tests {
                     kept_folders: Vec::new(),
                 },
             );
+            let proton =
+                suzatary_mail::mail::account::Sync::Proton(suzatary_mail::mail::account::Proton {
+                    channel: "proton".to_owned(),
+                    smtp_user: "ada@example.test".to_owned(),
+                    send_addresses: vec!["ada@example.test".to_owned()],
+                    inbox_folders: suzatary_mail::mail::folders::Folders::inbox(),
+                });
             let chain = ChainPolicy {
                 name: suzatary_base::chains::ChainName::new("life").expect("a slug"),
                 untrusted: Untrusted::of([
@@ -2101,10 +2108,7 @@ mod tests {
                     &plugins,
                 ),
                 accounts: suzatary_mail::mail::account::Roster::new(vec![
-                    account(
-                        "ada@example.test",
-                        suzatary_mail::mail::account::Sync::Gmail,
-                    ),
+                    account("ada@example.test", proton),
                     account("ada@university.example", plugged),
                 ])
                 .expect("a roster"),

@@ -12,7 +12,7 @@ use suzatary_base::capability::Login;
 use suzatary_base::chains::ChainName;
 use suzatary_base::persona::Persona;
 use suzatary_base::writer::Writer;
-use suzatary_connect::connect::{AccountKind, Connection, Params, Reach};
+use suzatary_connect::connect::{Connection, Params, Reach, TemplateId};
 use suzatary_health::health::Refused;
 use suzatary_mail::mail::account::{MailAccount, Roster};
 use suzatary_mail::mail::address::EmailAddress;
@@ -110,8 +110,6 @@ pub struct FirstAccount {
 /// The mail providers a first account may be with, each one sync strategy and its defaults.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
 pub enum Provider {
-    /// Gmail, through lieer.
-    Gmail,
     /// Proton Mail, through its Bridge.
     Proton,
 }
@@ -335,26 +333,22 @@ impl FirstAccount {
     /// The roster entry: the mail template of its provider applied to its address, so `init`
     /// writes the account a Connect card would.
     pub fn account(&self) -> Result<MailAccount, Refused> {
-        let (kind, params) = self.applied()?;
-        kind.account(&params)
+        suzatary_connect::connect::proton_account(&self.applied()?)
     }
 
     /// The connection a Connect card would make of it.
     pub fn connection(&self) -> Result<Connection, Refused> {
-        let (kind, params) = self.applied()?;
-        Connection::new(kind.template().template(), params)
+        Connection::new(TemplateId::Proton.template(), self.applied()?)
     }
 
-    fn applied(&self) -> Result<(AccountKind, Params), Refused> {
+    fn applied(&self) -> Result<Params, Refused> {
         let email = EmailAddress::new(&self.email).map_err(|refused| Refused::Param {
             param: "email",
             said: refused.message().to_owned(),
         })?;
-        let (kind, params) = match self.provider {
-            Provider::Gmail => (AccountKind::Gmail, Params::Address(email.clone())),
-            Provider::Proton => (AccountKind::Proton, Params::Address(email.clone())),
-        };
-        Ok((kind, params))
+        match self.provider {
+            Provider::Proton => Ok(Params::Address(email)),
+        }
     }
 
     /// The sign-in this account needs, given at a terminal by the person, never by the box: its
@@ -368,13 +362,7 @@ impl FirstAccount {
             .filter_map(|step| match step {
                 suzatary_connect::connect::Step::Terminal { run, why } => Some(Step {
                     command: run.spelled(reach),
-                    // Lieer waits for Google's redirect to the box's own localhost.
-                    why: if self.provider == Provider::Gmail {
-                        "lieer's sign-in, in a browser; on a box with no browser, open the \
-                         SSH tunnel in AGENT.md §4.5 first"
-                    } else {
-                        why
-                    },
+                    why,
                 }),
                 _ => None,
             })
@@ -420,7 +408,7 @@ pub(crate) fn of(file: &File) -> Option<Onboarding> {
     let mail = match file.mail.accounts.accounts() {
         [] => None,
         [account] => Some(
-            [Provider::Gmail, Provider::Proton]
+            [Provider::Proton]
                 .into_iter()
                 .map(|provider| FirstAccount {
                     provider,

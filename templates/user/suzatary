@@ -5,7 +5,7 @@
 # write (`--store dummy://`), and the app is fetched by the revision it names.
 #
 #   ./suzatary <verb> ...           the app: init, doctor, auth, serve, ...
-#   ./suzatary tool <command> ...   a command among the app's tools (claude, lieer's gmi,
+#   ./suzatary tool <command> ...   a command among the app's tools (claude,
 #                                   protonmail-bridge, secretspec, notmuch)
 #   ./suzatary secret <NAME>        set a secret the app declares, typed at secretspec's prompt
 #   ./suzatary shell                a shell holding the app's tools

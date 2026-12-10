@@ -53,7 +53,11 @@ heartbeat = ".local/state/triage-heartbeat"
 [[mail.accounts]]
 email = "ada@example.test"
 subdir = "ada-at-example-test"
-sync = "gmail"
+sync = "proton"
+channel = "proton"
+smtp_user = "ada@example.test"
+send_addresses = ["ada@example.test"]
+inbox_folders = ["Inbox"]
 "#;
 
 const LINK: &str = "https://cal.example.test/private-7f3a9c/basic.ics";
@@ -208,8 +212,8 @@ fn calendar() -> Connection {
     calendar_named("Work")
 }
 
-fn lieer() -> Connection {
-    Connection::parse("lieer", &["ada@example.test".to_owned()]).expect("an account")
+fn proton() -> Connection {
+    Connection::parse("bridge", &["ada@example.test".to_owned()]).expect("an account")
 }
 
 fn connect() -> Act {
@@ -499,7 +503,7 @@ fn connecting_twice_writes_once_and_removing_takes_out_what_it_wrote() {
 /// A calendar's removal has no wider yes, and a tap claiming one is refused before anything runs.
 #[test]
 fn only_a_mail_account_s_removal_may_delete_its_mail() {
-    let s = plain("mail").asking(disconnect(lieer()));
+    let s = plain("mail").asking(disconnect(proton()));
     s.read(
         "the card asks for always",
         CONNECT,
@@ -558,7 +562,7 @@ fn a_link_in_the_clear_is_refused_before_any_grant() {
 }
 
 #[test]
-fn a_google_calendar_s_link_asks_for_its_google_account() {
+fn a_google_calendar_s_link_is_never_stored() {
     let s = plain("google").asking(connect());
     let setup = SETUP.as_str();
     s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
@@ -571,28 +575,23 @@ fn a_google_calendar_s_link_asks_for_its_google_account() {
                 ("/proposals", Want::Len(1)),
             ],
         );
-    for (account, card) in [("ada", 1), ("bea", 2)] {
-        let at = format!("/proposals/{card}/act");
-        s.tap(setup, 0, &google(&format!("{account}%40example.test")))
-            .expect(
-                200,
-                &[
-                    ("/proposals/0/state", is("failed")),
-                    (&format!("{at}/kind"), is("connect")),
-                    (
-                        &format!("{at}/connection"),
-                        has(&format!("{account}@example.test")),
-                    ),
-                ],
-            );
-    }
+    // A connected account's calendar link is retired by a card of its own; one not connected is
+    // refused and asks for nothing.
+    s.tap(setup, 0, &google("ada%40example.test")).expect(
+        200,
+        &[
+            ("/proposals/0/state", is("failed")),
+            ("/proposals/1/act/kind", is("disconnect")),
+        ],
+    );
+    s.tap(setup, 0, &google("bea%40example.test")).expect(
+        200,
+        &[
+            ("/proposals/0/state", is("failed")),
+            ("/proposals", Want::Len(2)),
+        ],
+    );
     assert!(s.secrets.calls().is_empty(), "nothing was stored");
-
-    // The tap writes nothing: lieer reads the account until its sign-in with Google is kept and
-    // has read its mail (`google::a_lieer_account_moves_onto_the_sign_in_only_once_its_grant_reads_its_mail`).
-    let before = s.file();
-    s.tapped(setup, 1, &json!({}), "acted");
-    assert_eq!(s.file(), before, "the instance file is as it was");
 }
 
 #[test]
@@ -801,52 +800,4 @@ fn a_round_that_read_mail_files_a_marked_connect_card() {
     s.file_is([lacks("PLUGIN_ICS_WORK")]);
     s.tap(&id, 0, &json!({})).expect(200, &[]);
     s.file_is([has("credentials = [\"PLUGIN_ICS_WORK\"]")]);
-}
-
-/// A sync that moves an account to `needs_login` files its move card at once, one ring for it; a
-/// sync that writes the same standing again rings nothing.
-#[test]
-fn a_source_failing_files_its_card_without_waiting_for_the_hourly_pass() {
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use suzatary_health::health::{Failure, Healths, Outcome, SourceKey};
-
-    let heartbeat = suzatary_testkit::this_test().join("health-heartbeat");
-    let rings = Arc::new(AtomicUsize::new(0));
-    let (watched, counted) = (heartbeat.clone(), Arc::clone(&rings));
-    let s = scene("health", move |world| {
-        world.served(move |server| server.health_watching(watched, counted))
-    });
-    let moves = || s.standing(|_| true);
-    let syncs = suzatary_io_local::source_health::beside(&heartbeat);
-    let account = SourceKey::Mail(
-        suzatary_mail::mail::account_email::AccountEmail::new("ada@example.test")
-            .expect("an address"),
-    );
-    let failed = |minute| {
-        let at = chrono::NaiveDate::from_ymd_opt(2026, 9, 2)
-            .and_then(|day| day.and_hms_opt(11, minute, 0))
-            .expect("an instant");
-        Healths::one(
-            account.clone(),
-            at,
-            Outcome::Failed(Failure::NeedsLogin),
-            "IMAP: not connected",
-        )
-    };
-    let before = moves();
-    syncs.join(&failed(0)).expect("a result");
-    until(|| moves() > before);
-    assert_eq!(rings.load(Ordering::SeqCst), 1, "one ring for the change");
-    assert_eq!(moves(), before + 1, "its card is filed with no restart");
-    // The watcher looks every second; the same result and a later one of the same class are read
-    // and move nothing.
-    syncs.join(&failed(0)).expect("the same result");
-    syncs.join(&failed(5)).expect("a later result");
-    std::thread::park_timeout(std::time::Duration::from_millis(2500));
-    assert_eq!(
-        rings.load(Ordering::SeqCst),
-        1,
-        "the same standing rings nothing"
-    );
-    assert_eq!(moves(), before + 1, "and files nothing more");
 }

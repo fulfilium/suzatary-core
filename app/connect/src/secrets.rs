@@ -10,7 +10,7 @@ use suzatary_mail::mail::slot::Slot;
 /// slots, so a leaked IMAP token cannot send and neither mail token reaches a calendar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct MailGrants {
-    /// The IMAP slot, or for a Google account its sign-in with Google.
+    /// The IMAP slot.
     pub imap: bool,
     pub smtp: bool,
     /// The calendar slot, a Microsoft account's consent to read and edit its calendars.
@@ -46,13 +46,6 @@ impl MailGrants {
 #[serde(tag = "kind", rename_all = "snake_case")]
 #[ts(rename = "MailCredentialRow")]
 pub enum MailCredential {
-    /// Gmail through lieer, which keeps its own credential.
-    Lieer,
-    /// The box keeps the sign-in with Google in its secret store.
-    Google {
-        /// Whether the box holds it.
-        granted: bool,
-    },
     /// Proton through the local Bridge, which keeps its own credential.
     Bridge,
     /// A mail plugin, whose grants its `[[plugins]]` table declares.
@@ -61,12 +54,8 @@ pub enum MailCredential {
 
 impl MailCredential {
     #[must_use]
-    pub fn of(account: &MailAccount, grants: MailGrants) -> Self {
+    pub fn of(account: &MailAccount) -> Self {
         match &account.sync {
-            Sync::Gmail => MailCredential::Lieer,
-            Sync::Google => MailCredential::Google {
-                granted: grants.imap,
-            },
             Sync::Proton(_) => MailCredential::Bridge,
             Sync::Plugin(_) => MailCredential::Plugin,
         }

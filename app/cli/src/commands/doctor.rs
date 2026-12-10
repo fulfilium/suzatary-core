@@ -193,18 +193,10 @@ fn deployment(path: &Path) {
             );
             for account in read.mail.accounts.accounts() {
                 let how = match &account.sync {
-                    Sync::Gmail => "gmail (lieer)".to_owned(),
-                    Sync::Google => {
-                        "google (lieer, under the box's sign-in with Google)".to_owned()
-                    }
                     Sync::Proton(proton) => format!("proton ({})", proton.channel),
                     Sync::Plugin(plugged) => format!("plugin ({})", plugged.plugin),
                 };
-                let folders = if account.inbox_folders().is_empty() {
-                    "labels".to_owned()
-                } else {
-                    account.inbox_folders().join(", ")
-                };
+                let folders = account.inbox_folders().join(", ");
                 println!(
                     "    {:<28} {:<20} {how}  [{folders}]",
                     account.email, account.subdir

@@ -44,7 +44,7 @@ fn every_kind() -> Vec<Proposal> {
         r#"{"act":"act","kind":"sign_in_code","url":"https://claude.ai/oauth/authorize"}"#.to_owned(),
         r#"{"act":"act","kind":"unlock_store"}"#.to_owned(),
         r#"{"act":"act","kind":"connect","connection":{"template":"ics","params":["WORK"]}}"#.to_owned(),
-        r#"{"act":"act","kind":"disconnect","connection":{"template":"lieer","params":["ada@example.test"]}}"#.to_owned(),
+        r#"{"act":"act","kind":"disconnect","connection":{"template":"bridge","params":["ada@example.test"]}}"#.to_owned(),
         r#"{"act":"act","kind":"grant","plugin":"ics","origin":"https://cal.example.test"}"#.to_owned(),
         r#"{"act":"act","kind":"google_client","redirect":"https://box.example.test/api/oauth/google/callback"}"#.to_owned(),
         r#"{"act":"act","kind":"google_sign_in","account":"her@example.test","scopes":["mail"]}"#.to_owned(),

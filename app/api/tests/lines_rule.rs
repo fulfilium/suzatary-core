@@ -42,8 +42,8 @@ use suzatary_memory::secretary::words::Words;
 
 use crate::door::{Door, Posted, Seal, stored};
 use crate::kit::{
-    BY_KEY, MOVED, ON_A_DEVICE, ada, again, answer, at, claim, erased, fixed, gmail_setup, minute,
-    opened, person, pictured, question, question_at, stopped, titled, topic, unstamped,
+    BY_KEY, MOVED, ON_A_DEVICE, ada, again, answer, at, claim, erased, fixed, minute, opened,
+    person, pictured, proton_setup, question, question_at, stopped, titled, topic, unstamped,
 };
 use crate::verdict::{Said, Want, expect};
 
@@ -57,7 +57,7 @@ fn a_tab_s_lines_sealed_as_the_box_seals_them_are_taken_once() {
         &titled(2, "device0", "The zephyr filing"),
         Seal::of(open.conversation().as_str()).on(&[&open.name()]),
     );
-    let setup = door.opening(&gmail_setup(3));
+    let setup = door.opening(&proton_setup(3));
     let renamed = door.seal(&titled(4, "device0", "Secretary"), Seal::default());
     let posts = [&open, &rename, &setup, &renamed];
     let received =
@@ -270,7 +270,7 @@ fn the_rule_takes_a_title_only_as_the_box_reads_one() {
     let elsewhere = door.opening(&Entry::SetUp {
         at: at(28),
         title: Words::kept("Garden".to_owned()),
-        template: suzatary_connect::connect::TemplateId::Gmail,
+        template: suzatary_connect::connect::TemplateId::Proton,
     });
     cases.push((
         "a setup titled otherwise".to_owned(),
@@ -410,7 +410,7 @@ fn a_tab_s_line_carried_from_elsewhere_is_refused() {
     };
     for (step, posted) in [
         ("an opening", carried(&opened(20), None)),
-        ("a setup", carried(&gmail_setup(21), None)),
+        ("a setup", carried(&proton_setup(21), None)),
         (
             "a rename",
             carried(&titled(22, "device0", "Garden"), Some("default")),
@@ -1077,7 +1077,7 @@ fn written_beside(owed: u32, script: &[Wrote]) -> (Door, Vec<Posted>) {
                     Seal::default().on(&deps),
                 )
             }
-            Wrote::SetUp => door.opening(&gmail_setup(6)),
+            Wrote::SetUp => door.opening(&proton_setup(6)),
         };
         let name = line.name();
         match wrote {

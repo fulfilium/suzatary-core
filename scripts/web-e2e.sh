@@ -493,7 +493,7 @@ own_writer() { # file stem
     "E2E_WRITE_LOG=$work/$name.log"
     "E2E_TRIAGE_INSTANCE=$work/$name/instance.toml"
     "E2E_WRITE_STATE=$work/$name/state"
-    "E2E_WRITE_MAIL=$work/$name/Mail/her/cur"
+    "E2E_WRITE_MAIL=$work/$name/Mail/her/Inbox/cur"
     "SUZATARY_E2E_SENT=$sent"
   )
 }

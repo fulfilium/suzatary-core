@@ -89,7 +89,7 @@ impl Provider {
                 .find(|table| table.name().as_str() == by.plugin)
                 .and_then(Self::of_table)
                 .is_some_and(|provider| provider == Provider::Microsoft),
-            Sync::Google | Sync::Gmail | Sync::Proton(_) => false,
+            Sync::Proton(_) => false,
         }
     }
 
@@ -104,25 +104,23 @@ impl Provider {
         }
     }
 
-    /// Whether the box reads the account's Google calendars: a Google account's sign-in always
-    /// reads them (its failures its health), and any other account's Google grant reads them while
-    /// it holds the calendars. A Microsoft account's calendars are read by the plugin of its table.
+    /// Whether the box reads the account's Google calendars: its Google grant holds the calendars.
+    /// A Microsoft account's calendars are read by the plugin of its table.
     #[must_use]
-    pub fn reads_google(sync: &Sync, google: &Held) -> bool {
-        matches!(sync, Sync::Google)
-            || matches!(
-                google,
-                Held::Signed(parts) if parts.contains(crate::google::Scope::Calendar)
-            )
+    pub fn reads_google(google: &Held) -> bool {
+        matches!(
+            google,
+            Held::Signed(parts) if parts.contains(crate::google::Scope::Calendar)
+        )
     }
 
     /// Every provider whose calendar grant the box holds for an account, each written under its own
     /// names and none replacing another: `microsoft_calendar` says a Microsoft account's calendar
     /// consent is held.
     #[must_use]
-    pub fn held(sync: &Sync, google: &Held, microsoft_calendar: bool) -> Vec<Self> {
+    pub fn held(google: &Held, microsoft_calendar: bool) -> Vec<Self> {
         let mut held = Vec::new();
-        if Self::reads_google(sync, google) {
+        if Self::reads_google(google) {
             held.push(Provider::Google);
         }
         if microsoft_calendar {
@@ -136,31 +134,21 @@ impl Provider {
 mod tests {
     use super::*;
     use crate::google::{Held, Scope, Scopes};
-    use suzatary_mail::mail::account::ByPlugin;
 
     /// An address keeps calendars at every provider whose grant the box holds, none replacing
     /// another.
     #[test]
     fn every_provider_whose_grant_is_held_is_read() {
-        let ms = Sync::Plugin(ByPlugin {
-            plugin: "microsoft".to_owned(),
-            inbox_folders: suzatary_mail::mail::folders::Folders::inbox(),
-            kept_folders: Vec::new(),
-        });
         let google = Held::Signed(Scopes::of([Scope::Calendar]).expect("a part"));
         assert_eq!(
-            Provider::held(&ms, &google, true),
+            Provider::held(&google, true),
             [Provider::Google, Provider::Microsoft]
         );
         assert_eq!(
-            Provider::held(&ms, &Held::NotSignedIn, true),
+            Provider::held(&Held::NotSignedIn, true),
             [Provider::Microsoft]
         );
-        assert_eq!(Provider::held(&ms, &google, false), [Provider::Google]);
-        assert!(Provider::held(&ms, &Held::NotSignedIn, false).is_empty());
-        assert_eq!(
-            Provider::held(&Sync::Google, &Held::NotSignedIn, false),
-            [Provider::Google]
-        );
+        assert_eq!(Provider::held(&google, false), [Provider::Google]);
+        assert!(Provider::held(&Held::NotSignedIn, false).is_empty());
     }
 }

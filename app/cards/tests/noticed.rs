@@ -459,8 +459,8 @@ fn a_link_pasted_as_a_google_calendar_is_retired_once_the_account_reads_its_cale
     };
     let (work, home) = (calendar("Work"), calendar("Home"));
     let ada =
-        suzatary_connect::connect::Connection::parse("google", &["ada@example.test".to_owned()])
-            .expect("a Google account");
+        suzatary_connect::connect::Connection::parse("bridge", &["ada@example.test".to_owned()])
+            .expect("an account");
     let declared = [&work, &home, &ada]
         .into_iter()
         .try_fold(

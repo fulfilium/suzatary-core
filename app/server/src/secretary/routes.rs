@@ -645,7 +645,7 @@ impl<'p, 'c> Prepared<'p, 'c> {
                 connection,
                 mail: match (answer.choice()?, &connection.template().table) {
                     (Choice::Once, _) => KeptMail::Kept,
-                    (Choice::Always, Table::Account(_) | Table::Plugin(..)) => KeptMail::Deleted,
+                    (Choice::Always, Table::Proton | Table::Plugin(..)) => KeptMail::Deleted,
                     (
                         Choice::Always,
                         Table::Always
@@ -1136,7 +1136,6 @@ enum Then {
     /// The sign-in card a code card finished.
     End(ProposalId, Performed),
     Grant(PluginName, Origin),
-    Connect(Connection),
     Retire(Connection),
     Check(PluginName),
     /// What the box kept for a removed account, deleted outside the inbox's hold.
@@ -1167,9 +1166,6 @@ fn afterwards(
             &origin,
             &caps.secretary.configuration.release(),
         ),
-        Some(Then::Connect(connection)) => {
-            connections::connect(caps.secretary.files_into(), connection, card)
-        }
         Some(Then::Retire(link)) => connections::retire(caps.secretary.files_into(), link, card),
         Some(Then::Check(plugin)) => {
             effectors
@@ -1204,10 +1200,8 @@ enum Link {
         plugin: PluginName,
         origin: Origin,
     },
-    /// A Google account's own calendar: the account's connection is asked for instead.
-    Connect(Connection),
     /// A calendar of an account signed in with Google: the link's removal is asked for instead.
-    Retire(Connection),
+    Retire(Box<Connection>),
 }
 
 fn linked((edits, settables): (&dyn Edits, &Settables), name: &Settable, value: &Secret) -> Link {
@@ -1260,23 +1254,24 @@ fn google_calendar(declared: &connect::Declared, name: &str, calendar: Linked) -
     let Linked::Account(account) = calendar else {
         return Link::Refused(format!("{READ}; connect the Google account that holds it"));
     };
-    match Connection::parse("google", &[account.as_str().to_owned()]) {
-        Ok(connection) => match declared.connections().get(&connection.key()) {
-            Some(held) if !connection.moves(held) => declared
-                .connections()
-                .into_values()
-                .find(|link| {
-                    matches!(link.template().table, connect::Table::Link(_))
-                        && link.secrets().first().map(String::as_str) == Some(name)
-                })
-                .map_or_else(
-                    || Link::Refused(format!("{READ}, and {account} is connected already")),
-                    Link::Retire,
-                ),
-            Some(_) | None => Link::Connect(connection),
-        },
-        Err(failed) => Link::Refused(format!("{READ}; {account} cannot be connected: {failed}")),
+    let account_key = connect::Key {
+        group: connect::Group::Mail,
+        name: account.as_str().to_owned(),
+    };
+    if !declared.connections().contains_key(&account_key) {
+        return Link::Refused(format!("{READ}; connect the Google account that holds it"));
     }
+    declared
+        .connections()
+        .into_values()
+        .find(|link| {
+            matches!(link.template().table, connect::Table::Link(_))
+                && link.secrets().first().map(String::as_str) == Some(name)
+        })
+        .map_or_else(
+            || Link::Refused(format!("{READ}, and {account} is connected already")),
+            |link| Link::Retire(Box::new(link)),
+        )
 }
 
 fn secret(
@@ -1316,22 +1311,13 @@ fn secret(
             *then = Some(Then::Grant(plugin, origin));
             Performed::Tried(Tried::NotSent { reason })
         }
-        Link::Connect(connection) => {
-            let reason = format!(
-                "nothing was stored: the box reads a Google calendar through its Google account, \
-                 never by its link, so the card beside this one connects {}",
-                connection.called()
-            );
-            *then = Some(Then::Connect(connection));
-            Performed::Tried(Tried::NotSent { reason })
-        }
         Link::Retire(link) => {
             let reason = format!(
                 "nothing was stored: that calendar is a Google account's the box reads through \
                  its sign-in with Google, so the card beside this one removes {}",
                 link.called()
             );
-            *then = Some(Then::Retire(link));
+            *then = Some(Then::Retire(*link));
             Performed::Tried(Tried::NotSent { reason })
         }
     }
@@ -1339,22 +1325,6 @@ fn secret(
 
 /// Write a connection's table; a refusal wrote nothing, so tapping again is safe.
 fn connected(edits: &dyn Edits, connection: &Connection) -> Performed {
-    // A lieer account moves onto its sign-in with Google in the Google callback, never this tap.
-    let moves = edits.declared().is_ok_and(|declared| {
-        declared
-            .connections()
-            .get(&connection.key())
-            .is_some_and(|held| connection.moves(held))
-    });
-    if moves {
-        return Performed::Done(Done::Acted {
-            what: format!(
-                "nothing changed yet: lieer reads {}'s mail as before until its sign-in with \
-                 Google is kept and has read its mail, which the box asks for next",
-                connection.key().name
-            ),
-        });
-    }
     match edits.add_connection(connection) {
         Ok(()) => {
             let worded = connection.worded(&edits.release());
@@ -1787,7 +1757,7 @@ fn calendar_account(
         {
             Ok(())
         }
-        (Provider::Microsoft, Sync::Plugin(_) | Sync::Google | Sync::Gmail | Sync::Proton(_)) => {
+        (Provider::Microsoft, Sync::Plugin(_) | Sync::Proton(_)) => {
             Err(Tried::Lacks(Lacking::Grant {
                 account: account.clone(),
                 grant: suzatary_mail::mail::lacking::Grant::Microsoft(
@@ -1795,9 +1765,9 @@ fn calendar_account(
                 ),
             }))
         }
-        (Provider::Google, sync) => {
+        (Provider::Google, _) => {
             let held = secrets.google_grant(account);
-            if Provider::held(sync, &held, false).contains(&Provider::Google) {
+            if Provider::held(&held, false).contains(&Provider::Google) {
                 Ok(())
             } else if suzatary_topics::secretary::set_up::client_kept(secrets, settables).is_set() {
                 Err(Tried::Lacks(Lacking::Grant {
@@ -2886,7 +2856,7 @@ mod tests {
 
         let account = Proposal::Act(Act::Disconnect {
             connection: suzatary_connect::connect::Connection::parse(
-                "lieer",
+                "bridge",
                 &["ada@example.test".to_owned()],
             )
             .expect("an account"),

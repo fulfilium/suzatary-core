@@ -228,14 +228,14 @@
          },
          {
           "cards": [],
-          "detail": "Gmail, through lieer's own grant.",
+          "detail": "Proton, through the local Bridge.",
           "key": "account:her@example.invalid",
           "label": "her@example.invalid",
           "replaces": [],
           "standing": {
-           "command": "sh -c 'mkdir -p Mail/her-at-example-invalid && cd Mail/her-at-example-invalid && gmi init her@example.invalid'",
+           "command": "protonmail-bridge --cli",
            "kind": "by_hand",
-           "why": "lieer's sign-in, in a browser"
+           "why": "`login`, then `info` for the Bridge password"
           }
          }
         ]
@@ -312,16 +312,6 @@
        }
       ],
       "offers": [
-       {
-        "group": "mail",
-        "template": "google",
-        "title": "a Google account (its mail and calendars)"
-       },
-       {
-        "group": "mail",
-        "template": "lieer",
-        "title": "a Gmail account"
-       },
        {
         "group": "mail",
         "template": "bridge",
@@ -690,14 +680,14 @@
         },
         {
          "cards": [],
-         "detail": "Gmail, through lieer's own grant.",
+         "detail": "Proton, through the local Bridge.",
          "key": "account:her@example.invalid",
          "label": "her@example.invalid",
          "replaces": [],
          "standing": {
-          "command": "sh -c 'mkdir -p Mail/her-at-example-invalid && cd Mail/her-at-example-invalid && gmi init her@example.invalid'",
+          "command": "protonmail-bridge --cli",
           "kind": "by_hand",
-          "why": "lieer's sign-in, in a browser"
+          "why": "`login`, then `info` for the Bridge password"
          }
         }
        ]
@@ -773,16 +763,6 @@
       }
      ],
      "offers": [
-      {
-       "group": "mail",
-       "template": "google",
-       "title": "a Google account (its mail and calendars)"
-      },
-      {
-       "group": "mail",
-       "template": "lieer",
-       "title": "a Gmail account"
-      },
       {
        "group": "mail",
        "template": "bridge",

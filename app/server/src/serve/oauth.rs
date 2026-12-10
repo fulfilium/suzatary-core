@@ -138,7 +138,7 @@ impl Entering {
             Strategy::Plugin(by) => (declared.plugins.iter())
                 .find(|manifest| manifest.name().as_str() == by.plugin)
                 .is_some_and(|manifest| manifest.allowed().granted(grant).is_some()),
-            Strategy::Proton(_) | Strategy::Google | Strategy::Gmail => false,
+            Strategy::Proton(_) => false,
         };
         if !reads {
             return Err(format!("{email}'s table declares no grant {grant}"));

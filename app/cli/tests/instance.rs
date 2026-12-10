@@ -60,7 +60,11 @@ heartbeat = ".local/state/triage-heartbeat"
 [[mail.accounts]]
 email = "her@example.test"
 subdir = "her-gmail"
-sync = "gmail"
+sync = "proton"
+channel = "proton"
+smtp_user = "her@example.test"
+send_addresses = ["her@example.test"]
+inbox_folders = ["Inbox"]
 
 [[mail.accounts]]
 email = "work@example.test"
@@ -260,6 +264,10 @@ fn printed(instance: &Instance) -> String {
     out
 }
 
+/// The first account's `sync` and the field after it, which a replaced `sync` leaves for the parser
+/// to refuse by its own words.
+const HER_SYNC: &str = "sync = \"proton\"\nchannel = \"proton\"\nsmtp_user = \"her@example.test\"";
+
 /// Every startup refusal, and the few edits the parse lets through: a name, and the edit to
 /// the live-shaped file, `from` replaced by `to` (an empty `from` is the whole file).
 const REFUSALS: &[(&str, &str, &str)] = &[
@@ -332,12 +340,9 @@ const REFUSALS: &[(&str, &str, &str)] = &[
         "\"phone@example.test\" = \"assistant\"",
         "\"phone@example.test\" = \"No Body\"",
     ),
-    ("an unknown sync", "sync = \"gmail\"", "sync = \"pigeon\""),
-    (
-        "a gmail account with folders",
-        "sync = \"gmail\"",
-        "sync = \"gmail\"\ninbox_folders = [\"Inbox\"]",
-    ),
+    ("an unknown sync", HER_SYNC, "sync = \"pigeon\""),
+    ("the retired Gmail sync", HER_SYNC, "sync = \"gmail\""),
+    ("the retired Google sync", HER_SYNC, "sync = \"google\""),
     (
         "an unknown key under proton",
         "channel = \"work\"",

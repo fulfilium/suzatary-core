@@ -47,7 +47,7 @@ const DEMO: [&str; 14] = [
     "--email",
     CAST.owner.email,
     "--mail-provider",
-    "gmail",
+    "proton",
 ];
 
 /// How the guide's reader runs the app: the template's script, from their repository.

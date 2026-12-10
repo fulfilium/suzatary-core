@@ -35,8 +35,8 @@ fn each_setup_gets_exactly_one_opening_across_restarts() {
             lines,
             &Entry::SetUp {
                 at: at(0),
-                title: Words::kept("Connect Gmail".to_owned()),
-                template: TemplateId::Gmail,
+                title: Words::kept("Connect Proton".to_owned()),
+                template: TemplateId::Proton,
             },
         )
         .expect("begun");

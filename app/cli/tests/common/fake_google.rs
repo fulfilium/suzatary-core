@@ -38,8 +38,6 @@ struct Held {
     account: String,
     /// Whether the consent page signs in the account its `login_hint` names instead.
     hinted: bool,
-    /// Whether the Gmail API refuses the mailbox, as for an account with Gmail turned off.
-    mailless: bool,
     codes: BTreeMap<String, Issued>,
     used: BTreeSet<String>,
     refresh: BTreeSet<String>,
@@ -95,14 +93,6 @@ impl FakeGoogle {
     )]
     pub fn following_hints(&self) {
         self.held().hinted = true;
-    }
-
-    pub fn refusing_mail(&self, refusing: bool) {
-        self.held().mailless = refusing;
-    }
-
-    pub fn unticking(&self, scopes: &[&str]) {
-        self.held().unticked = scopes.iter().map(|&scope| scope.to_owned()).collect();
     }
 
     pub fn answering_events(&self, count: usize) {
@@ -245,7 +235,6 @@ fn answer(stream: TcpStream, held: &Mutex<Held>) -> std::io::Result<()> {
         ("GET", "/o/oauth2/v2/auth") => consent(stream, &request, &mut held),
         ("POST", "/token") => token(stream, &request, &mut held),
         (_, path) if path.starts_with("/calendar/v3/") => calendar(stream, &request, &mut held),
-        ("GET", "/gmail/v1/users/me/profile") => profile(stream, &request, &held),
         _ => respond(stream, 404, &[], "{}"),
     }
     Ok(())
@@ -370,23 +359,6 @@ fn granted(stream: TcpStream, issued: &Issued, held: &mut Held) {
         })
         .to_string(),
     );
-}
-
-/// The Gmail API's profile of the account signed in, for its access token alone.
-fn profile(stream: TcpStream, request: &Request, held: &Held) {
-    if request.authorization.as_deref() != Some(&format!("Bearer {ACCESS}")) {
-        respond(stream, 401, &[], r#"{"error": {"code": 401}}"#);
-    } else if held.mailless {
-        respond(
-            stream,
-            400,
-            &[],
-            r#"{"error": {"code": 400, "message": "Mail service not enabled"}}"#,
-        );
-    } else {
-        let profile = serde_json::json!({"emailAddress": held.account, "messagesTotal": 3});
-        respond(stream, 200, &[], &profile.to_string());
-    }
 }
 
 fn calendar(stream: TcpStream, request: &Request, held: &mut Held) {

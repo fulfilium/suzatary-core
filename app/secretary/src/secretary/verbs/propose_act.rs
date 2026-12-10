@@ -74,9 +74,8 @@ impl Verb for ProposeAct {
         `act=\"connect\"` asks the owner to add one thing to this deployment from the \
         box's catalog: `template=<name>` with `params=[...]`, one of \
         `ics` with `[\"<label>\"]` (a calendar by its secret iCal link, such as \
-        `[\"Work\"]`), `google` with `[\"<address>\"]` (a Google account's mail and \
-        calendars, by one sign-in with Google), `lieer` with `[\"<address>\"]` (a \
-        Gmail account), \
+        `[\"Work\"]`), `gmail` with `[\"<address>\"]` (a Gmail or Google \
+        account's mail, by one sign-in with Google), \
         `microsoft` with `[\"<address>\", \"consumers\"]` for Outlook or \
         `[\"<address>\", \"organizations\"]` for Microsoft 365, `bridge` with \
         `[\"<address>\"]` (Proton Mail), `drive-cli` with `[\"<folder>\"]` (a Drive \
@@ -298,7 +297,6 @@ fn default_provider(account: &EmailAddress, call: &Call<'_>) -> Result<Provider,
         .ok_or_else(|| Refusal::bad_request("account is no account the instance file declares"))?;
     let microsoft = Provider::is_microsoft(&held.sync, &declared.plugins);
     let providers = Provider::held(
-        &held.sync,
         &call.caps.secrets.google_grant(account),
         microsoft && call.caps.secrets.mail_grants(held).calendar,
     );

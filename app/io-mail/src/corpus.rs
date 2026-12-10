@@ -245,7 +245,7 @@ mod tests {
     }
 
     fn roster() -> Roster {
-        Roster::new(vec![suzatary_testkit::world::mail::gmail(
+        Roster::new(vec![suzatary_testkit::world::mail::plugged(
             "her@example.test",
             "her",
         )])
@@ -263,12 +263,6 @@ mod tests {
             "/nonexistent/notmuch",
             root.join("mbsyncrc"),
             root.join("imap"),
-            crate::google::Grants::new(
-                crate::google::Google::new(suzatary_google::google::Endpoints::google()),
-                std::sync::Arc::new(suzatary_io_access::secrets::Secretspec::new(
-                    root.join("secretspec.toml"),
-                )),
-            ),
             std::sync::Arc::new(crate::plugged::NoPlugin),
         );
         Operator::new(

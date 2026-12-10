@@ -44,8 +44,6 @@ fn connection() -> impl Strategy<Value = Connection> {
             Params::Label(suzatary_health::health::Label::parse(&label).expect("a label"))
         )
         .expect("its shape")),
-        email().prop_map(move |email| made(TemplateId::Gmail, Params::Address(email))),
-        email().prop_map(move |email| made(TemplateId::Google, Params::Address(email))),
         email().prop_map(move |email| made(TemplateId::Proton, Params::Address(email))),
         Just(made(TemplateId::Model, Params::Nothing)),
         Just(made(TemplateId::Ntfy, Params::Nothing)),
@@ -161,23 +159,13 @@ proptest! {
         }
     }
 
-    /// Only a template no table holds is refused on a new key; a held key is written over only by
-    /// a connection that moves it, keeping the account's folder.
+    /// A connection is written exactly when no table holds its key; a held key is a duplicate.
     #[test]
     fn a_new_connection_is_written_unless_no_table_holds_it(declared in declared(), connection in connection()) {
         let held = declared.connections().get(&connection.key()).cloned();
         match declared.with(&connection) {
-            Ok(written) => match held {
-                None => {}
-                Some(held) => {
-                    prop_assert!(connection.moves(&held));
-                    prop_assert_eq!(written.accounts.len(), declared.accounts.len());
-                    let subdirs = |tables: &Declared| tables.accounts.iter().map(|account| account.subdir.clone()).collect::<Vec<_>>();
-                    prop_assert_eq!(subdirs(&written), subdirs(&declared));
-                    prop_assert_eq!(written.connections().get(&connection.key()).cloned(), Some(connection.clone()));
-                }
-            },
-            Err(Refused::Duplicate(_)) => prop_assert!(held.is_some_and(|held| !connection.moves(&held))),
+            Ok(_) => prop_assert!(held.is_none()),
+            Err(Refused::Duplicate(_)) => prop_assert!(held.is_some()),
             Err(Refused::Unwritten { .. }) => prop_assert!(matches!(
                 connection.id(),
                 TemplateId::GitRemote | TemplateId::Model
@@ -355,15 +343,7 @@ fn the_calendar_is_offered_from_the_release_alone() {
     };
     assert_eq!(
         offered(&release()),
-        [
-            "google",
-            "lieer",
-            "bridge",
-            "ics",
-            "drive-cli",
-            "ntfy",
-            "fcm"
-        ]
+        ["bridge", "ics", "drive-cli", "ntfy", "fcm"]
     );
     assert!(!offered(Release::none()).contains(&"ics".to_owned()));
     assert!(CATALOG.iter().all(|template| template.id.as_str() != "ics"));

@@ -19,25 +19,14 @@ pub(crate) fn add(
     let before = declared(path, text, release)?;
     let expected = before.with(connection)?;
     let connection = &connection.clone().shipped(release)?;
-    let moved = before.connections().contains_key(&connection.key());
     let mut doc = parse(text)?;
     match (&connection.template().table, connection.params()) {
-        (Table::Account(kind), _) => {
-            let account = kind.account(connection.params())?;
+        (Table::Proton, _) => {
+            let account = suzatary_connect::connect::proton_account(connection.params())?;
             let spelled = toml::to_string(&account)
                 .map_err(|failed| EditError::Malformed(failed.to_string()))?;
             let table = parse(&spelled)?.as_table().clone();
-            let mail = table_mut(&mut doc, "mail")?;
-            if moved {
-                let sync = table
-                    .get("sync")
-                    .and_then(Item::as_value)
-                    .cloned()
-                    .ok_or_else(|| not_a("mail.accounts.sync", "string"))?;
-                resync(mail, &connection.key().name, &sync)?;
-            } else {
-                append(mail, "accounts", table)?;
-            }
+            append(table_mut(&mut doc, "mail")?, "accounts", table)?;
         }
         (Table::Plugin(fragment, account), Params::Plugin { email, choice }) => {
             let held = (fragment, account);
@@ -104,7 +93,7 @@ pub(crate) fn remove(
     let mut doc = parse(text)?;
     let key = connection.key();
     match &connection.template().table {
-        Table::Account(_) => {
+        Table::Proton => {
             let mail = table_mut(&mut doc, "mail")?;
             let left = take(mail, "accounts", |held| {
                 held.get("email").and_then(Item::as_str) == Some(key.name.as_str())
@@ -292,30 +281,6 @@ fn append(parent: &mut dyn TableLike, key: &str, table: toml_edit::Table) -> Res
 }
 
 /// Sets the `sync` of the account `email`, keeping its comments and other keys.
-fn resync(mail: &mut dyn TableLike, email: &str, sync: &Value) -> Result<(), EditError> {
-    let held = |account: &dyn TableLike| account.get("email").and_then(Item::as_str) == Some(email);
-    let set = |account: &mut dyn TableLike| {
-        if let Some(Item::Value(value)) = account.get_mut("sync") {
-            let decor = value.decor().clone();
-            *value = sync.clone();
-            *value.decor_mut() = decor;
-        }
-    };
-    match mail.get_mut("accounts") {
-        Some(Item::ArrayOfTables(list)) => list
-            .iter_mut()
-            .filter(|account| held(*account))
-            .for_each(|account| set(account)),
-        Some(Item::Value(Value::Array(list))) => list
-            .iter_mut()
-            .filter_map(Value::as_inline_table_mut)
-            .filter(|account| held(*account))
-            .for_each(|account| set(account)),
-        _ => return Err(not_a("mail.accounts", "list of tables")),
-    }
-    Ok(())
-}
-
 /// Removes every table `is` picks from the list `key`; answers how many are left.
 fn take(
     parent: &mut dyn TableLike,
@@ -429,7 +394,11 @@ heartbeat = ".local/state/triage-heartbeat"
 [[mail.accounts]]
 email = "her@example.test"
 subdir = "her-at-example-test"
-sync = "gmail"
+sync = "proton"
+channel = "proton"
+smtp_user = "her@example.test"
+send_addresses = ["her@example.test"]
+inbox_folders = ["Inbox"]
 "#;
 
     /// The calendar's plugin as a file may hold it: none, by hand with a link, or as its template.
@@ -497,8 +466,6 @@ sync = "gmail"
                 TemplateId::Bundle(PluginName::parse("ics").expect("a name")),
                 Params::Label(suzatary_health::health::Label::parse(&label).expect("a label"))
             )),
-            email().prop_map(move |email| made(TemplateId::Gmail, Params::Address(email))),
-            email().prop_map(move |email| made(TemplateId::Google, Params::Address(email))),
             email().prop_map(move |email| made(TemplateId::Proton, Params::Address(email))),
             Just(made(TemplateId::Ntfy, Params::Nothing)),
             Just(made(TemplateId::Fcm, Params::Nothing)),
@@ -535,14 +502,6 @@ sync = "gmail"
         fn an_add_and_its_remove_leave_the_file_as_it_was(text in edited(), connection in connection()) {
             let before = declared(&path(), &text, &release()).expect("the file reads");
             match add(&path(), &text, &connection, &release()) {
-                // A move changes one account's sync and nothing else.
-                Ok(moved) if before.connections().contains_key(&connection.key()) => {
-                    prop_assert_eq!(
-                        declared(&path(), &moved, &release()),
-                        before.with(&connection).map_err(EditError::from)
-                    );
-                    prop_assert_eq!(moved.len(), text.len() + "google".len() - "gmail".len());
-                }
                 Ok(added) => {
                     prop_assert!(one_insertion(&text, &added), "--- before\n{text}\n--- after\n{added}");
                     let with = before.with(&connection).expect("the algebra agrees");
@@ -729,21 +688,9 @@ steps = [
     }
 
     #[test]
-    fn a_lieer_account_moves_onto_google_in_place() {
-        let hers =
-            Connection::parse("google", &["her@example.test".to_owned()]).expect("an account");
-        let moved = add(&path(), BASE, &hers, &release()).expect("moved");
-        assert_eq!(moved, BASE.replace("sync = \"gmail\"", "sync = \"google\""));
-        assert_eq!(
-            add(&path(), &moved, &hers, &release()),
-            Err(EditError::Connection(Refused::Duplicate(hers.called())))
-        );
-    }
-
-    #[test]
     fn removing_an_account_takes_its_table_only() {
         let hers =
-            Connection::parse("lieer", &["her@example.test".to_owned()]).expect("an account");
+            Connection::parse("bridge", &["her@example.test".to_owned()]).expect("an account");
         let removed = remove(&path(), BASE, &hers, &release()).expect("removed");
         let kept = BASE
             .split("\n# The first account")

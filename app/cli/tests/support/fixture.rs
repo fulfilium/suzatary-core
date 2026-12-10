@@ -23,7 +23,7 @@ use suzatary_store::store::{append_to, linearised};
 use suzatary_base::capability::Login;
 use suzatary_base::chains::ChainName;
 use suzatary_digest::model_name::ModelName;
-use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
+use suzatary_mail::mail::account::{MailAccount, Proton, Roster, Sync};
 use suzatary_mail::mail::account_email::AccountEmail;
 
 use crate::instance::{Chain, File, Mail, Secretary, Serving, Web};
@@ -215,6 +215,9 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
 /// [`instance_file`]'s one account.
 const MAIL_SUBDIR: &str = "her";
 
+/// The leaf of that folder the fixture's account reads, which its mail is delivered into.
+const MAIL_LEAF: &str = "Inbox";
+
 /// The scheme the fixture serves: https with the pair in `tls`, copied into the instance's
 /// `tls_dir` where `serve` finds it, or plain http on loopback.
 fn served(root: &Path, tls: Option<&Path>) -> anyhow::Result<&'static str> {
@@ -252,9 +255,10 @@ fn mail_fixture(root: &Path, muted: bool) -> anyhow::Result<Option<PathBuf>> {
     }
 
     let mail_root = fixture_mail_root(root)?;
-    let cur = mail_root.join(MAIL_SUBDIR).join("cur");
+    let inbox = mail_root.join(MAIL_SUBDIR).join(MAIL_LEAF);
+    let cur = inbox.join("cur");
     for leaf in ["cur", "new", "tmp"] {
-        std::fs::create_dir_all(mail_root.join(MAIL_SUBDIR).join(leaf))
+        std::fs::create_dir_all(inbox.join(leaf))
             .with_context(|| format!("creating the fixture's own maildir under {leaf}"))?;
     }
     // The first matches the agent's todo, so one palette search finds a local and a mail row.
@@ -632,14 +636,24 @@ fn a_calendar(read: &crate::instance::Instance) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn mail_accounts() -> Roster {
-    Roster::new(vec![MailAccount {
+/// The cast's one account.
+fn mail_account() -> MailAccount {
+    MailAccount {
         email: AccountEmail::new(CAST.owner.email)
             .expect("the cast's address is a lower-case address"),
         subdir: MAIL_SUBDIR.to_owned(),
-        sync: Sync::Gmail,
-    }])
-    .expect("one account is a roster")
+        sync: Sync::Proton(Proton {
+            channel: "her".to_owned(),
+            smtp_user: CAST.owner.email.to_owned(),
+            send_addresses: vec![CAST.owner.email.to_owned()],
+            inbox_folders: suzatary_mail::mail::folders::Folders::new(vec![MAIL_LEAF.to_owned()])
+                .expect("a named folder"),
+        }),
+    }
+}
+
+fn mail_accounts() -> Roster {
+    Roster::new(vec![mail_account()]).expect("one account is a roster")
 }
 
 pub const CODING_CONVERSATION: &str = "codingsession";
@@ -2095,12 +2109,7 @@ mod tests {
             .expect("notmuch is on PATH in the shell these tests run in")
             .expect("a config when notmuch is present and nothing muted it");
         let mail_root = fixture_mail_root(&root).expect("the mail root");
-        let account = MailAccount {
-            email: AccountEmail::new(CAST.owner.email)
-                .expect("the cast's address is a lower-case address"),
-            subdir: MAIL_SUBDIR.to_owned(),
-            sync: Sync::Gmail,
-        };
+        let account = mail_account();
         let mailbox = suzatary_io_mail::mailbox::Notmuch::new(
             &mail_root,
             suzatary_io_local::state::Ledger::new(

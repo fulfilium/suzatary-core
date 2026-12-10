@@ -219,8 +219,8 @@ confirm. Everything below derives from this.
 - **Every outbound email: show the owner final recipients/subject/body, get
   explicit confirm of THAT text.** "Send it" never carries to a new draft. Same
   for rebuilds/sudo/service changes — capability (passwordless sudo) is not
-  permission. All 7 accounts send (MS XOAUTH2, Proton Bridge, Gmail via lieer's
-  grant); Bcc unsupported by design.
+  permission. All 7 accounts send (the plugin accounts by their tables' submissions, Proton
+  Bridge); Bcc unsupported by design.
 - **Sending is structurally human-only, as a TYPE**: the agent's
   verbs take an `Agent` record, whose fields hold no `Notify`, no `Whois` and
   nothing that sends, so a send verb would not compile

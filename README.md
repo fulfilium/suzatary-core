@@ -131,8 +131,8 @@ there is no login page and no public endpoint, by design.
 
 ### What is still rough
 
-- **Mail setup is by hand**, once per account and per provider: Gmail through
-  lieer, Microsoft through a device-code sign-in, Proton through its Bridge.
+- **Mail setup is by hand**, once per account and per provider: Gmail and Microsoft
+  through their plugins' sign-ins, Proton through its Bridge.
 - **The deployment assumes NixOS** and systemd user units; elsewhere you run
   the same flake outputs under your own scheduler.
 - **One person per deployment**, reached only over a tailnet. There is no

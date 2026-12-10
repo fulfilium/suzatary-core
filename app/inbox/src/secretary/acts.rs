@@ -302,16 +302,9 @@ impl Act {
 
 fn connecting(connection: &Connection) -> String {
     format!(
-        "connect {}: the box writes {} into the instance file, then asks for each step it \
-         needs{}",
+        "connect {}: the box writes {} into the instance file, then asks for each step it needs",
         connection.called(),
-        connection.writes(),
-        if *connection.id() == suzatary_connect::connect::TemplateId::Google {
-            "; an address lieer reads already keeps its entry, read by lieer, until its sign-in \
-             with Google is kept and has read its mail"
-        } else {
-            ""
-        }
+        connection.writes()
     )
 }
 
