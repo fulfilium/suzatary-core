@@ -5,6 +5,7 @@ pub mod deadline;
 pub mod fields;
 pub mod patch;
 pub mod price;
+pub mod stated;
 pub(crate) mod todo_patch;
 
 pub use cycle::Cycle;
@@ -12,4 +13,5 @@ pub use deadline::Deadline;
 pub use fields::TodoFields;
 pub use patch::Patch;
 pub use price::Price;
+pub use stated::Stated;
 pub use todo_patch::TodoPatch;

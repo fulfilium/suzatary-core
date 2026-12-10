@@ -16,6 +16,7 @@ use prodrome_term::term::{CurvePoint, KernelF};
 use schemars::JsonSchema;
 use serde::Serialize;
 use suzatary_base::zone::Zone;
+use suzatary_record::todo::Stated;
 
 /// What a page shows of a fulfillment: tenths of a percent, to the nearest, so a page's bytes, and
 /// the memo that keys a page by them, move only where the observed value does.
@@ -182,6 +183,9 @@ fn tended(z: Zone, node: &Explanation) -> String {
 /// node's only one and the sentence already says what it is.
 fn parts(node: &Explanation) -> Vec<(String, &Explanation)> {
     let one = |kid| vec![(String::new(), kid)];
+    if stated(node).is_some() {
+        return Vec::new();
+    }
     match &*node.node {
         KernelF::Flat { .. } | KernelF::Decay { .. } | KernelF::Curve { .. } | KernelF::Absent => {
             Vec::new()
@@ -301,13 +305,16 @@ fn weighted(v: &str, parts: usize, p: f64) -> String {
     )
 }
 
-/// One node in one plain sentence, its own fulfillment first.
-fn says(z: Zone, node: &Explanation) -> String {
-    let v = reads(node.value);
-    match &*node.node {
-        KernelF::Absent => format!("{v}: nothing prices it, so it has no number."),
-        KernelF::Flat { .. } => format!("{v}, flat: the same whatever the date."),
-        KernelF::Decay {
+/// What a node states as a priority or a deadline, in either of its forms.
+fn stated(node: &Explanation) -> Option<Stated> {
+    Stated::of(&node.node, |kid| Some(&*kid.node))
+}
+
+/// A priority or a deadline in one plain sentence.
+fn stated_says(z: Zone, v: &str, own: Stated) -> String {
+    match own {
+        Stated::Flat { .. } => format!("{v}, flat: the same whatever the date."),
+        Stated::Decay {
             start,
             end,
             end_date,
@@ -319,12 +326,51 @@ fn says(z: Zone, node: &Explanation) -> String {
                 .unwrap_or_default();
             format!(
                 "{v} now, falling from {} to {} by {}, over {}{from}.",
-                share(*start),
-                share(*end),
-                due(z, *end_date),
-                span(*lead_up)
+                share(start),
+                share(end),
+                due(z, end_date),
+                span(lead_up)
             )
         }
+    }
+}
+
+/// An `Offset` that states no priority or deadline: the part below, moved toward 0% or 100%.
+fn offset_says(v: &str, delta: f64) -> String {
+    let (way, to) = if delta < 0.0 {
+        ("lowered", "0%")
+    } else {
+        ("raised", "100%")
+    };
+    format!(
+        "{v}: the part below, {way} {} of the way to {to}.",
+        share(delta.abs())
+    )
+}
+
+/// One node in one plain sentence, its own fulfillment first.
+fn says(z: Zone, node: &Explanation) -> String {
+    let v = reads(node.value);
+    match &*node.node {
+        KernelF::Absent => format!("{v}: nothing prices it, so it has no number."),
+        KernelF::Flat { value } => stated_says(z, &v, Stated::Flat { value: *value }),
+        KernelF::Decay {
+            start,
+            end,
+            end_date,
+            lead_up,
+            start_date,
+        } => stated_says(
+            z,
+            &v,
+            Stated::Decay {
+                start: *start,
+                end: *end,
+                end_date: *end_date,
+                lead_up: *lead_up,
+                start_date: *start_date,
+            },
+        ),
         KernelF::Curve { points } => {
             format!("{v} now, along a drawn line: {}.", through(z, points))
         }
@@ -344,15 +390,7 @@ fn says(z: Zone, node: &Explanation) -> String {
         }
         KernelF::Mean { members, p } => weighted(&v, members.len(), *p),
         KernelF::Offset { delta, .. } => {
-            let (way, to) = if *delta < 0.0 {
-                ("lowered", "0%")
-            } else {
-                ("raised", "100%")
-            };
-            format!(
-                "{v}: the part below, {way} {} of the way to {to}.",
-                share(delta.abs())
-            )
+            stated(node).map_or_else(|| offset_says(&v, *delta), |own| stated_says(z, &v, own))
         }
         KernelF::Gate { .. } => {
             format!("{v}: the body counts only as far as its gate is met.")

@@ -192,6 +192,6 @@ missed now reads its missed reading, and a todo's own term holds only its own st
   in which a reference to a todo of the store stands under a mean; the plan trees in which a todo of
   the tree holds a reference under the gate of a `Gate`; and the todos at a leaf of a plan tree whose
   own term is none of the above.
-- **Next.** The writers of a new priority or deadline (`Price::term`) still write the old form, so a
-  later run of the verb takes the todos they add. Writing the new form there moves every reader that
-  matches `Flat` or `Decay`, and is a stage of its own.
+- **Next.** `Price::term` and the decision writer write the new form, and `Stated::of` reads a todo's own
+  term in either form; the verb's run on the stored todos is a stage of its own, and the stage after
+  it deletes the old-form arm of `Stated::of`.
