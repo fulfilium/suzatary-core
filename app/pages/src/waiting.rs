@@ -493,11 +493,6 @@ impl Readings {
             Reply::Asking
         }
     }
-
-    #[must_use]
-    pub(crate) fn answered(&self) -> bool {
-        matches!(self.reply(), Reply::Answered(_))
-    }
 }
 
 /// What the Inbox may draw: nothing while a reading is out, then every row at once.

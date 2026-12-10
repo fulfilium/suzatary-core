@@ -244,12 +244,11 @@ fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, N
         .copied()
         .filter(|w| matches!(w.standing(), Standing::Unreadable(_)))
         .collect();
-    let nothing = whole.then(|| chrome::empty("Nothing is waiting on you. Changes the triage agent and the secretary propose appear here."));
     // Keyed by card, so a card's body arriving above another moves that card and never draws
     // it again: a secret's field holds its words in the DOM alone.
     let listed: Vec<(String, Node<Msg>)> = if owed == 0 {
-        nothing
-            .map(|n| ("nothing".to_owned(), n))
+        whole
+            .then(|| ("nothing".to_owned(), chrome::empty("Nothing is waiting on you. Changes the triage agent and the secretary propose appear here.")))
             .into_iter()
             .collect()
     } else {
