@@ -1,6 +1,6 @@
 // What a page watches of the tab's own (`Local` in `app/pages/src/runtime.rs`), each read again when what it reads moves.
 
-import type { Local, LocalAnswers, Register, Route } from "../wire/generated/pages"
+import type { Local, LocalAnswers, Nameable, Register, Route } from "../wire/generated/pages"
 import device from "../app/device"
 import asked from "../app/asked"
 import app from "../app/app"
@@ -22,6 +22,7 @@ import scroll from "../prosopon/scroll"
 import rehearsal from "./rehearsal"
 import d from "../wire/decoder"
 import { drawnProposals } from "../wire/api"
+import http from "../wire/http"
 import lanes from "../prodrome/lanes"
 import text from "../wire/text"
 import share from "../todo/share"
@@ -128,6 +129,38 @@ export namespace local {
   type Cards = Extract<Local, { type: "Cards" }>
   const cards = asked.family((c: Cards) => JSON.stringify([c.conversation, c.indices]), (c: Cards) => drawnProposals(c.conversation, c.indices))
 
+  // What the box says a message or a card reads as: a mail's or thread's subject, a card's title; `null` where it no longer holds one.
+  const subject = d.obj({ row: d.obj({ subject: d.str }) })
+  const wordsOf = async (what: Nameable): Promise<string | null> => {
+    const get = async <A>(path: string, decoder: d.Decoder<A>): Promise<A | null> =>
+      http.get(path, decoder).catch((e: unknown) => {
+        if (e instanceof http.ApiError && e.status === 404) return null
+        throw e
+      })
+    switch (what.type) {
+      case "Mail":
+        return (await get(`/api/mail/message/${encodeURIComponent(what.hash)}`, subject))?.row.subject ?? null
+      case "Thread":
+        return (await get(`/api/mail/thread/${encodeURIComponent(what.id)}`, d.obj({ messages: d.arr(subject) })))?.messages[0]?.row.subject ?? null
+      case "Card":
+        return (await get(`/api/secretary/conversations/${encodeURIComponent(what.conversation)}/drawn?indices=${what.index}`, d.obj({ proposals: d.arr(d.obj({ card: d.obj({ title: d.str }) })) })))?.proposals[0]?.card.title ?? null
+    }
+  }
+
+  // What a page kept of a message's subject answers first; a message no page has read is asked of the box.
+  type Named = Extract<Local, { type: "Named" }>
+  const named = asked.family(
+    (n: Named) => n.key,
+    async (n: Named): Promise<string | null> => {
+      const kept = tab.cell(registers.page, n.key).get()
+      return typeof kept === "string" ? kept : wordsOf(n.what)
+    },
+  )
+  const worded = (n: Named): reading.Reading<text.Text<Answer<"Named">>> => {
+    const c = tab.cell(registers.page, n.key)
+    return printed(reading.againOn(named(n), c.hear))
+  }
+
   // The asks of the box, each as its latest asking stands in the asks store; read again when the replicas move.
   const asking = reading.againOn(asked.question(async (): Promise<text.Text<Answer<"Asks">>> => text.said(await storesync.asks())), storesync.watch)
 
@@ -220,6 +253,7 @@ export namespace local {
     Draft: l => printed(draftOf(l.id)),
     Uploads: () => printed(filesHeld),
     Ui: l => printed(page(l.key)),
+    Named: worded,
     Scroll: (_, box) => {
       const watched = scroll.of(box)
       return printed(reading.held(watched.now, watched.hear))

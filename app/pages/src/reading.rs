@@ -199,7 +199,7 @@ impl<V: View> Program for One<V> {
 mod tests {
     use super::*;
     use crate::briefing::{At, Briefing, TODAY};
-    use crate::runtime::{Keys, Local};
+    use crate::runtime::{Keys, Local, Nameable};
     use viewtree::Runtime;
     use viewtree::{Answer, Text};
 
@@ -232,7 +232,7 @@ mod tests {
         let named = "mail:0a1b2c3d".to_owned();
         let watching = rt.active().get(&Slot::Held(Hold::Subject(named.clone())));
         assert!(
-            matches!(watching, Some(runtime::Sub::Watch { local: Local::Ui { key } }) if key == "subject/mail:0a1b2c3d"),
+            matches!(watching, Some(runtime::Sub::Watch { local: Local::Named { key, what: Nameable::Mail { hash } } }) if key == "subject/mail:0a1b2c3d" && hash == "0a1b2c3d"),
             "{watching:?}"
         );
         assert!(rt.active().get(&Slot::Held(Hold::Titles)).is_none());
