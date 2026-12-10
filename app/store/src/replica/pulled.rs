@@ -7,8 +7,8 @@ use prodrome_data::event::Hash;
 
 use crate::wire::store::SinceRead;
 
-/// The most tips one pull names. A subset of a replica's tips is a correct set to name (the box
-/// answers more, never less), so a replica with more cuts to this, and a request stays under 5 KiB.
+/// The most tips one pull names: any subset is correct (the box sends more, never less), and 64
+/// names keep a request under 5 KiB.
 pub const MOST_TIPS: usize = 64;
 
 /// What a `since` starts with when it names tips: `tips:` and the names, joined by commas.

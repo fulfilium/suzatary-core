@@ -1,14 +1,12 @@
 //! One store's pull on a device, as a machine with no IO: the host reports each event and
-//! performs each effect, in the order given, one at a time. The machine reads and moves the
-//! replica it drives ([`Pulled`]) and keeps no clock; every wait is a length.
+//! performs each effect, one at a time. The machine moves the replica it drives ([`Pulled`]) and
+//! keeps no clock.
 //!
-//! What it holds to: the heads a pull reaches are those of a whole pull, whatever the division
-//! into pieces and whatever comes between them; a piece answered from a frontier the replica no
-//! longer stands at is passed over and asked again from where it stands; an answer whose objects
-//! do not read is held, said, and asked again only once the box's heads move or the store is
-//! reset; an answer that does not parse at all is a cut, asked again after a wait; a start-over
-//! in any phase discards what that phase would land; and the machine itself reads no frame of
-//! another tab and compacts nothing while a pull runs, owing both to the pull's end.
+//! The heads a pull reaches are those of a whole pull, whatever the pieces. A piece answered from
+//! a frontier the replica no longer stands at is passed over; an answer whose objects do not read
+//! is asked again only once the box's heads move or the store is reset; one that does not parse is
+//! a cut, asked again after a wait; a start-over discards what its phase would land; and no frame
+//! of another tab is read and nothing compacts while a pull runs.
 
 use std::collections::BTreeSet;
 
@@ -32,9 +30,8 @@ pub struct Shape {
     pub settles: Settles,
 }
 
-/// Whether the store's own work runs around its landings (the lines' purge of erased keys before
-/// each, and their clean-up and reads of what landed after a pull's last), each in the pull's turn
-/// and answered by [`Event::Settled`].
+/// Whether the store's own work runs around its landings, in the pull's turn, answered by
+/// [`Event::Settled`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Settles {
     Never,
@@ -55,8 +52,8 @@ pub enum Worked {
     Failed(String),
 }
 
-/// Which arming of a timer a [`Event::Due`] answers. A host cannot recall a timer that fired
-/// before it was cleared, so a `Due` of an arming since cleared or replaced moves nothing.
+/// Which arming of a timer a [`Event::Due`] answers; a `Due` of one since cleared or replaced
+/// moves nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Arming(pub u64);
 
@@ -255,7 +252,7 @@ pub enum Logged {
     Failed(String),
 }
 
-/// How a compaction ended: done, failed, or behind another tab's writes, which are read first.
+/// How a compaction ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Folded {
     Done,
@@ -284,8 +281,8 @@ pub enum Event<A> {
     Heard(BTreeSet<Hash>),
     /// Another tab appended to the log.
     Wake,
-    /// The answer to the [`Effect::Ask`] from `asked`, heard at `at`. An answer is a function of
-    /// its question, so one to any but the last ask moves nothing.
+    /// The answer to the [`Effect::Ask`] of `asked`, heard at `at`; one to any but the last ask
+    /// moves nothing.
     Answered {
         asked: Ask,
         piece: Piece<A>,
@@ -302,8 +299,8 @@ pub enum Event<A> {
     },
     /// How the store's own work of the last [`Effect::Settle`] ended.
     Settled(Worked),
-    /// A frame appended: one of a [`Effect::Keep`] or [`Effect::Piece`] where it was not simply kept, or one of this
-    /// tab's own writes, which the host keeps without the machine.
+    /// A frame appended where a [`Effect::Keep`] or [`Effect::Piece`] was not simply kept, or by
+    /// this tab's own write.
     Appended(Appended),
     /// The timer of this arming fired; the host may report one it cleared after it fired.
     Due(Timer, Arming),
@@ -323,7 +320,7 @@ pub enum Event<A> {
 pub enum Effect<S> {
     /// Read what other tabs kept and report [`Event::CaughtUp`].
     CatchUp,
-    /// Ask the box from `since` and report [`Event::Answered`] or [`Event::Failed`].
+    /// Ask the box and report [`Event::Answered`] or [`Event::Failed`].
     Ask(Ask),
     /// Append the move's frame to the log and say what it moved; report [`Event::Appended`]
     /// where the log did not keep it, or began again.
@@ -354,8 +351,7 @@ pub enum Effect<S> {
     Clear(Timer),
 }
 
-/// Which event says an effect failed on the host, for an effect the machine waits on one of: an
-/// effect a host could not perform, or could not even read, is answered so.
+/// The event that says an effect the machine waits on failed on the host.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
     CatchUp,
