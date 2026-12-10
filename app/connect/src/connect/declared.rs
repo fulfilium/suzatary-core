@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{AccountKind, Channel, Connection, Key, Params, Table, Template, TemplateId};
+use super::{Channel, Connection, Key, Params, Table, Template, TemplateId};
 use suzatary_base::drive_path::DrivePath;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_health::health::{Label, Refused};
@@ -63,8 +63,8 @@ impl Declared {
             )
         }));
         connections.extend(
-            (self.accounts.iter().filter_map(AccountKind::connection))
-                .map(|(kind, params)| made(kind.template().template(), params)),
+            (self.accounts.iter().filter_map(super::proton_connection))
+                .map(|params| made(TemplateId::Proton.template(), params)),
         );
         for manifest in &self.plugins {
             let bundle = TemplateId::Bundle(manifest.name().clone());
@@ -161,7 +161,7 @@ impl Declared {
             .filter(|account| account.email.as_str() == email)
             .find_map(|account| match &account.sync {
                 Sync::Plugin(by) => Some(by.plugin.as_str()),
-                Sync::Gmail | Sync::Google | Sync::Proton(_) => None,
+                Sync::Proton(_) => None,
             })
     }
 
@@ -176,9 +176,7 @@ impl Declared {
             .find(|name| self.manifest(name).is_none())
     }
 
-    /// A connection that [moves](Connection::moves) the one under its key changes only that
-    /// account's sync, so its folder and its mail stay where they are. A plugin's first table is
-    /// pinned to the bundle the release ships.
+    /// A plugin's first table is pinned to the bundle the release ships.
     ///
     /// # Errors
     /// [`Refused::Template`] for a bundle the release offers no setup of, [`Refused::Duplicate`]
@@ -191,14 +189,6 @@ impl Declared {
         let mut next = self.clone();
         match self.connections().get(&key) {
             None => {}
-            Some(held) if connection.moves(held) => {
-                for account in &mut next.accounts {
-                    if account.email.as_str() == key.name {
-                        account.sync = Sync::Google;
-                    }
-                }
-                return Ok(next);
-            }
             Some(_) => return Err(Refused::Duplicate(connection.called())),
         }
         match (&connection.template().table, connection.params()) {
@@ -221,8 +211,8 @@ impl Declared {
             (Table::Plugin(fragment, setup), Params::Address(email)) => {
                 next.add_plugin_account(connection, (fragment, setup), (email, None))?;
             }
-            (Table::Account(kind), params) => {
-                next.accounts.push(kind.account(params)?);
+            (Table::Proton, params) => {
+                next.accounts.push(super::proton_account(params)?);
                 Roster::new(next.accounts.clone())
                     .map_err(|refused| Refused::Roster(refused.to_string()))?;
             }
@@ -276,7 +266,7 @@ impl Declared {
                     }
                 }
             }
-            Table::Account(_) => next
+            Table::Proton => next
                 .accounts
                 .retain(|account| account.email.as_str() != key.name),
             Table::Plugin(..) => {
@@ -328,7 +318,7 @@ fn unwritten(connection: &Connection, table: &Table) -> Refused {
             Table::Always => "every deployment has exactly one data repository",
             Table::Model => "every deployment runs its model, and its sign-in is its own card",
             Table::Link(_)
-            | Table::Account(_)
+            | Table::Proton
             | Table::Plugin(..)
             | Table::Folder
             | Table::Channel(_) => "its parameters are not of the shape its table reads",

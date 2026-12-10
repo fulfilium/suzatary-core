@@ -100,7 +100,7 @@
         # The mail programs the verbs run, one list for the `.#triage` shell and for `.#suzatary`,
         # which links them at `libexec/suzatary/bin`: the triage pass puts that directory on its
         # model's PATH, so a deploy brings them and no unit's PATH needs them.
-        mailTools = with pkgs; [ notmuch isync lieer ];
+        mailTools = with pkgs; [ notmuch isync ];
         mailToolsBin = pkgs.buildEnv {
           name = "suzatary-mail-tools";
           paths = mailTools;

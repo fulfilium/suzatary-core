@@ -7,7 +7,6 @@
 use suzatary_base::capability::Datetime;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_connect::connect::TemplateId;
-use suzatary_connect::secrets::SecretState;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{Begun, Entry};
 use suzatary_inbox::secretary::stamp::Stamp;
@@ -59,22 +58,4 @@ pub fn owing(conversations: Conversations<'_>) -> Result<Vec<ConversationId>, St
         .filter(|(_, read)| read.as_ref().is_ok_and(|read| owed(read).is_some()))
         .map(|(id, _)| id)
         .collect())
-}
-
-/// Whether the box's Google client is stored, its id and its secret both.
-#[must_use]
-pub fn client_kept(
-    secrets: &dyn suzatary_connect::secrets::Secrets,
-    settables: &suzatary_connect::settings::Settables,
-) -> SecretState {
-    SecretState::all(
-        [
-            suzatary_google::google::CLIENT_ID,
-            suzatary_google::google::CLIENT_SECRET,
-        ]
-        .map(|name| {
-            suzatary_connect::settings::Settable::mint(settables, name)
-                .map_or(SecretState::Missing, |name| secrets.secret_state(&name))
-        }),
-    )
 }

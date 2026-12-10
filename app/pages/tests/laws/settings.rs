@@ -219,7 +219,7 @@ fn a_fix_answered_leaves_the_app_or_goes_to_a_place_as_its_link_says() {
         })))
         .1
     };
-    let consent = "/api/oauth/google/consent/p1".to_owned();
+    let consent = "/api/oauth/consent/p1".to_owned();
     let left = answered(card::After::Leave {
         href: consent.clone(),
     });

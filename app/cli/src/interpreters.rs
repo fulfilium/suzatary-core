@@ -12,7 +12,6 @@ use suzatary_digest::model_name::ModelName;
 use suzatary_health::health::Failure;
 use suzatary_health::health::Limited;
 use suzatary_held::for_model::ForModel;
-use suzatary_io_access::http::Ureq;
 use suzatary_io_local::attachments::AttachmentStore;
 use suzatary_io_local::blobs::Blobs;
 use suzatary_io_local::clock::SystemClock;
@@ -139,11 +138,6 @@ impl suzatary_connect::secrets::Secrets for Declared {
         use suzatary_mail::mail::account::Sync;
         use suzatary_mail::mail::slot::Slot;
         match account.sync {
-            // A Google account's reading grant is its sign-in with Google, in the secret store.
-            Sync::Google => MailGrants {
-                imap: matches!(self.google_grant(account.email.address()), Held::Signed(_)),
-                ..MailGrants::default()
-            },
             Sync::Plugin(ref by) => MailGrants {
                 imap: self.tables.holds(by, Slot::Imap),
                 smtp: self.tables.holds(by, Slot::Smtp),
@@ -162,7 +156,7 @@ impl suzatary_connect::secrets::Secrets for Declared {
                         }),
                 },
             },
-            Sync::Gmail | Sync::Proton(_) => MailGrants::default(),
+            Sync::Proton(_) => MailGrants::default(),
         }
     }
 
@@ -474,10 +468,10 @@ pub fn junk(instance: &Instance) -> Junk {
 }
 
 /// Every account's mail server, searched for mail older than the routine sync's window.
-pub type Older = Servers<Ureq, Notmuched>;
+pub type Older = Servers<Notmuched>;
 
-/// The mail servers an older search reaches: Gmail's API on lieer's grant or a Google account's
-/// own, and each account's mailbox plugin; leaves under the mail root, indexed as a sync does.
+/// The mail servers an older search reaches: each account's mailbox plugin; leaves under the mail
+/// root, indexed as a sync does.
 #[must_use]
 pub fn older(instance: &Instance) -> Older {
     Servers::new(
@@ -486,15 +480,11 @@ pub fn older(instance: &Instance) -> Older {
             instance.mail.root.clone(),
             instance.paths.imap_state.clone(),
         ),
-        Ureq::new(),
         Notmuched::new(
             crate::commands::mail::syncer(instance),
             crate::commands::mail::notmuch(instance),
         ),
-        (
-            std::sync::Arc::new(crate::commands::mail::google_grants(instance)),
-            std::sync::Arc::new(crate::commands::plugin::mailboxes::Deployed::of(instance)),
-        ),
+        std::sync::Arc::new(crate::commands::plugin::mailboxes::Deployed::of(instance)),
     )
 }
 

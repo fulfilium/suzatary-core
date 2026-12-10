@@ -29,8 +29,6 @@ enum Dev {
     FixtureLive(fixture_live::Args),
     /// Run the agent's writer once against a fixture deployment.
     FixtureTriage(fixture::TriageArgs),
-    /// Serve the fake Google the browser suite signs an account in with.
-    FakeGoogle(fixture::FakeGoogleArgs),
     /// Assemble the guide around the cast's deployment: its HTML and its PDF's source.
     Guide(guide::Args),
     #[command(flatten)]
@@ -53,7 +51,6 @@ fn main() {
             Dev::FixtureChain(args) => fixture::run(&args),
             Dev::FixtureLive(args) => fixture_live::run(&args),
             Dev::FixtureTriage(args) => fixture::triage(&args),
-            Dev::FakeGoogle(args) => fixture::fake_google(&args),
             Dev::Guide(args) => guide::run(&args),
             Dev::App(verb) => verb.run(&path),
         },

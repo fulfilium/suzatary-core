@@ -34,7 +34,7 @@ impl Proposer {
                 name: name.to_string(),
             },
             Proposer::Box => match proposal {
-                Proposal::Act(Act::Secret { .. } | Act::GoogleClient { .. }) => {
+                Proposal::Act(Act::Secret { .. }) => {
                     if asked.conversation == *SETUP {
                         crate::wire::inbox::Asker::Setup {}
                     } else {
@@ -59,6 +59,7 @@ impl Proposer {
                     | Act::Erase { .. }
                     | Act::Retract { .. }
                     | Act::Afresh { .. }
+                    | Act::GoogleClient { .. }
                     | Act::GoogleSignIn { .. }
                     | Act::AuthCode { .. }
                     | Act::CalendarEvent { .. }

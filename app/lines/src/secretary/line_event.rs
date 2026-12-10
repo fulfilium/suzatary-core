@@ -1877,8 +1877,8 @@ mod tests {
         use suzatary_conversations::secretary::store::{Begun, Kind};
         let entry = Entry::SetUp {
             at: at(),
-            title: Words::kept("Connect Gmail".to_owned()),
-            template: TemplateId::Gmail,
+            title: Words::kept("Connect Proton".to_owned()),
+            template: TemplateId::Proton,
         };
         let (line, keys) = LineEvent::begin(
             Actor::new("ada").expect("an actor"),
@@ -1894,9 +1894,12 @@ mod tests {
         assert_eq!(read, widened(entry.clone()));
         let start = read.start().expect("a set-up line begins a conversation");
         assert_eq!(start.kind, Kind::Topic);
-        assert_eq!(start.begun, Begun::SetUp(&TemplateId::Gmail));
-        assert_eq!(start.title.get().map(String::as_str), Some("Connect Gmail"));
-        let unknown = print.replace("template='lieer'", "template='fax-machine'");
+        assert_eq!(start.begun, Begun::SetUp(&TemplateId::Proton));
+        assert_eq!(
+            start.title.get().map(String::as_str),
+            Some("Connect Proton")
+        );
+        let unknown = print.replace("template='bridge'", "template='fax-machine'");
         assert_ne!(unknown, print, "the print names its template");
         assert!(parse_event::<LineEvent>(&LineVocabulary, &unknown).is_err());
     }

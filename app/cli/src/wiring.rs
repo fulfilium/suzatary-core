@@ -62,7 +62,6 @@ pub struct Ground {
     accounts: Roster,
     mbsyncrc: PathBuf,
     imap_state: PathBuf,
-    grants: suzatary_io_mail::google::Grants,
     mailboxes: Arc<crate::commands::plugin::mailboxes::Deployed>,
     heartbeat: PathBuf,
     last_sync: PathBuf,
@@ -83,7 +82,6 @@ impl Ground {
             accounts: instance.mail.accounts.clone(),
             mbsyncrc: instance.mail.mbsyncrc.clone(),
             imap_state: instance.paths.imap_state.clone(),
-            grants: crate::commands::mail::google_grants(instance),
             mailboxes: Arc::new(crate::commands::plugin::mailboxes::Deployed::of(instance)),
             heartbeat: instance.mail.heartbeat.clone(),
             last_sync: instance.paths.last_sync.clone(),
@@ -140,7 +138,6 @@ impl Ground {
             self.notmuch.clone(),
             self.mbsyncrc.clone(),
             self.imap_state.clone(),
-            self.grants.clone(),
             self.mailboxes.clone(),
         );
         match &self.notmuch_config {

@@ -60,8 +60,7 @@ take some effort: there is no shortcut for them today.
       published in the public Certificate Transparency logs, so the box's MagicDNS name
       (not its address, and nothing it serves) becomes public. Choose a box name that
       gives no hint of them.
-   4. Install Tailscale on the phone and sign in to the same tailnet. If any mail account
-      is Gmail, do the same on a laptop with a browser (§4.5 signs in through it).
+   4. Install Tailscale on the phone and sign in to the same tailnet.
 
    *Why:* the tailnet is the only door. The app listens on the box's tailnet address and
    opens only for the logins the person names. Tailscale says who each visitor is, so the
@@ -73,12 +72,7 @@ take some effort: there is no shortcut for them today.
 4. **A coding agent on the box.** This is you. Claude Code installs from
    <https://code.claude.com/docs>.
 5. **A Claude subscription.** The secretary and the mail triage answer with it (§3).
-6. **SSH into the box from that laptop**, if any mail account is Gmail: either
-   `services.openssh.enable = true;` or Tailscale SSH (`sudo tailscale up --ssh`). *Why:*
-   Gmail's sign-in finishes on the box's `localhost`, which the laptop reaches through an
-   SSH tunnel (§4.5).
-   - Check: `ssh ada-box.tailnet.ts.net true` from the laptop exits 0.
-7. **Somewhere private to keep the user repository**, if they want a copy off the box
+6. **Somewhere private to keep the user repository**, if they want a copy off the box
    (the default): any git remote they own, set to private. *Why:* one commit of it is the
    whole state, so a remote is the backup and the way back to any earlier state.
 
@@ -215,12 +209,6 @@ the ones the app accepts.
 
 One account at `init` (`--email` and `--mail-provider`); more are added to `[[mail.accounts]]` later. Each provider leaves a sign-in only the person can do:
 
-- `gmail`: Gmail, through lieer
-
-  ```console
-  $ ./suzatary tool sh -c 'mkdir -p Mail/her-at-example-invalid && cd Mail/her-at-example-invalid && gmi init her@example.invalid'   # lieer's sign-in, in a browser; on a box with no browser, open the SSH tunnel in AGENT.md §4.5 first
-  ```
-
 - `proton`: Proton Mail, through its Bridge
 
   ```console
@@ -303,7 +291,7 @@ For Ada:
 
 ```console
 $ ./suzatary init --name Ada --zone Europe/London --box ada-box.tailnet.ts.net \
-    --login her@example.invalid --email her@example.invalid --mail-provider gmail
+    --login her@example.invalid --email her@example.invalid --mail-provider proton
 ```
 
 - Check: it prints `wrote …/instance.toml` and then `next, at a terminal:`, followed by
@@ -317,21 +305,8 @@ value; you never see one. If they skip the model's step, nothing is lost: once t
 runs (§4.8), the box files a **Connect a model** card in the Inbox. Its tap starts the
 same Claude sign-in, shows its link, and takes the code in a secure field.
 
-**Gmail on a box with no browser.** `gmi init` opens a sign-in page and waits for
-Google to redirect to `localhost:8080` on the box. To finish it from a laptop:
-
-1. On the laptop, open a tunnel to the box:
-   ```console
-   $ ssh -L 8080:localhost:8080 ada-box.tailnet.ts.net
-   ```
-2. In that SSH session, `cd ~/secretary`, then run the `gmi init` step `init` printed.
-3. Open the URL it prints in the laptop's browser and sign in.
-
-Google's redirect reaches the box through the tunnel. If the URL's `redirect_uri` names
-a port other than 8080, use that port in the tunnel instead.
-
 - Check: `./suzatary doctor` lists the account under `mail` with its sync strategy (for
-  Ada, `her@example.invalid … gmail (lieer)`). Under `models`, each job with an order is
+  Ada, `her@example.invalid … proton (proton)`). Under `models`, each job with an order is
   followed by `→ <backend>/<model> right now` once its key resolves (`→ nothing usable
   right now` means it does not). With the subscription the orders are empty and every
   job reads `(none — claude-cli/…)`. If its token is not set yet, `doctor` says so and

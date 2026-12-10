@@ -118,21 +118,10 @@ impl Template {
         called(&self.title)
     }
 
-    /// The setup conversation's first line; a box that keeps its Google client is never told to
-    /// make one.
+    /// The setup conversation's first line.
     #[must_use]
-    pub fn opening(&self, client: crate::secrets::SecretState) -> String {
-        let owed = self.steps.iter().filter(|step| match step {
-            StepShape::GoogleClient => !client.is_set(),
-            StepShape::Secret { .. }
-            | StepShape::Consent(_)
-            | StepShape::Client { .. }
-            | StepShape::Grant
-            | StepShape::AuthCode
-            | StepShape::SignIn
-            | StepShape::Terminal { .. } => true,
-        });
-        let steps = owed.enumerate().map(|(at, step)| {
+    pub fn opening(&self) -> String {
+        let steps = self.steps.iter().enumerate().map(|(at, step)| {
             let when = if at == 0 { "First," } else { "Then" };
             format!("{when} {}.", step.sentence())
         });
@@ -163,8 +152,8 @@ pub enum Table {
     Model,
     /// A `url` credential its label names on the fragment's plugin.
     Link(Fragment),
-    /// A `[[mail.accounts]]` entry of this kind.
-    Account(AccountKind),
+    /// A Proton Mail `[[mail.accounts]]` entry, read by mbsync from the Bridge.
+    Proton,
     /// A bundle's table with the grants its account setup declares, and the `[[mail.accounts]]`
     /// entry that names it.
     Plugin(Fragment, Account),
@@ -237,76 +226,41 @@ impl Table {
         match self {
             Table::Always | Table::Model | Table::Channel(_) => Shape::Nothing,
             Table::Link(_) => Shape::Label,
-            Table::Account(AccountKind::Gmail | AccountKind::Google | AccountKind::Proton) => {
-                Shape::Address
-            }
             Table::Plugin(_, account) if account.choice.is_some() => Shape::Plugin,
-            Table::Plugin(..) => Shape::Address,
+            Table::Proton | Table::Plugin(..) => Shape::Address,
             Table::Folder => Shape::Folder,
         }
     }
 }
 
-/// One kind of mail account per sync strategy.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum AccountKind {
-    /// Through lieer and its own sign-in.
-    Gmail,
-    /// Signed in from the box's card.
-    Google,
-    Proton,
+/// The roster entry of the Proton Mail account at the address `params` holds, with its defaults.
+pub fn proton_account(params: &Params) -> Result<MailAccount, Refused> {
+    let Params::Address(email) = params else {
+        return Err(Refused::Params {
+            template: "a mail account".to_owned(),
+            wanted: Table::Proton.shape().wanted(),
+        });
+    };
+    let email = AccountEmail::folded(email);
+    Ok(MailAccount {
+        subdir: slug_of(email.as_str()),
+        sync: Sync::Proton(Proton {
+            channel: "proton".to_owned(),
+            smtp_user: email.as_str().to_owned(),
+            send_addresses: vec![email.as_str().to_owned()],
+            inbox_folders: Folders::inbox(),
+        }),
+        email,
+    })
 }
 
-impl AccountKind {
-    #[must_use]
-    pub const fn template(self) -> TemplateId {
-        match self {
-            AccountKind::Gmail => TemplateId::Gmail,
-            AccountKind::Google => TemplateId::Google,
-            AccountKind::Proton => TemplateId::Proton,
-        }
-    }
-
-    /// The roster entry for `params`, with this kind's defaults.
-    pub fn account(self, params: &Params) -> Result<MailAccount, Refused> {
-        let (email, sync) = match (self, params) {
-            (AccountKind::Gmail, Params::Address(email)) => (email, Sync::Gmail),
-            (AccountKind::Google, Params::Address(email)) => (email, Sync::Google),
-            (AccountKind::Proton, Params::Address(email)) => (
-                email,
-                Sync::Proton(Proton {
-                    channel: "proton".to_owned(),
-                    smtp_user: email.as_str().to_owned(),
-                    send_addresses: vec![email.as_str().to_owned()],
-                    inbox_folders: Folders::inbox(),
-                }),
-            ),
-            _ => {
-                return Err(Refused::Params {
-                    template: "a mail account".to_owned(),
-                    wanted: Table::Account(self).shape().wanted(),
-                });
-            }
-        };
-        let email = AccountEmail::folded(email);
-        Ok(MailAccount {
-            subdir: slug_of(email.as_str()),
-            email,
-            sync,
-        })
-    }
-
-    /// The built-in template's connection `account` is, or `None` for an account a plugin reads,
-    /// whose connection is its plugin's table.
-    #[must_use]
-    pub fn connection(account: &MailAccount) -> Option<(Self, Params)> {
-        let email = account.email.address().clone();
-        match &account.sync {
-            Sync::Gmail => Some((AccountKind::Gmail, Params::Address(email))),
-            Sync::Google => Some((AccountKind::Google, Params::Address(email))),
-            Sync::Proton(_) => Some((AccountKind::Proton, Params::Address(email))),
-            Sync::Plugin(_) => None,
-        }
+/// The parameters of the Proton connection `account` is, or `None` for an account a plugin reads,
+/// whose connection is its plugin's table.
+#[must_use]
+pub fn proton_connection(account: &MailAccount) -> Option<Params> {
+    match &account.sync {
+        Sync::Proton(_) => Some(Params::Address(account.email.address().clone())),
+        Sync::Plugin(_) => None,
     }
 }
 
@@ -404,8 +358,6 @@ impl Fragment {
 pub enum TemplateId {
     GitRemote,
     DriveCli,
-    Gmail,
-    Google,
     Proton,
     Model,
     Ntfy,
@@ -415,11 +367,9 @@ pub enum TemplateId {
 
 impl TemplateId {
     /// Every catalog template, in [`super::CATALOG`]'s order.
-    pub const CATALOG: [TemplateId; 8] = [
+    pub const CATALOG: [TemplateId; 6] = [
         TemplateId::GitRemote,
         TemplateId::DriveCli,
-        TemplateId::Google,
-        TemplateId::Gmail,
         TemplateId::Proton,
         TemplateId::Model,
         TemplateId::Ntfy,
@@ -432,8 +382,6 @@ impl TemplateId {
         match self {
             TemplateId::GitRemote => "git-remote",
             TemplateId::DriveCli => "drive-cli",
-            TemplateId::Gmail => "lieer",
-            TemplateId::Google => "google",
             TemplateId::Proton => "bridge",
             TemplateId::Model => "model",
             TemplateId::Ntfy => "ntfy",
@@ -496,8 +444,6 @@ pub fn channel_secrets(channel: crate::connect::Channel) -> Vec<&'static str> {
             | StepShape::Consent(_)
             | StepShape::Client { .. }
             | StepShape::Grant
-            | StepShape::GoogleClient
-            | StepShape::AuthCode
             | StepShape::SignIn
             | StepShape::Terminal { .. } => None,
         })
@@ -507,21 +453,6 @@ pub fn channel_secrets(channel: crate::connect::Channel) -> Vec<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// A Google account's opening asks for the client only while the box keeps none.
-    #[test]
-    fn the_opening_asks_for_the_client_only_while_none_is_kept() {
-        use crate::secrets::SecretState;
-        let google = TemplateId::Google.template();
-        let client = "make the box's Google Cloud client";
-        assert!(google.opening(SecretState::Missing).contains(client));
-        let kept = google.opening(SecretState::Set);
-        assert!(!kept.contains(client), "{kept}");
-        assert!(
-            kept.contains("First, tap the account's Sign in with Google card"),
-            "{kept}"
-        );
-    }
 
     /// A channel reads back from its name and its template writes it; an unknown name is refused.
     #[test]

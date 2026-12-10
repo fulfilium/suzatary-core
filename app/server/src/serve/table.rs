@@ -4,8 +4,7 @@ use axum::routing::get;
 
 use super::route::{Route, Scope};
 use super::{
-    card_keys, chain, devices, google, held, mail, oauth, secretary, settings, stores, stream,
-    the_box,
+    card_keys, chain, devices, held, mail, oauth, secretary, settings, stores, stream, the_box,
 };
 
 #[must_use]
@@ -39,16 +38,6 @@ pub fn table() -> Vec<Route> {
         Route::get("/api/held/reveal", Scope::Box, held::reveal),
         Route::get("/api/overview", Scope::Box, settings::overview),
         // A GET with no CSRF triple: the one-use state, taken only for the tapping actor, admits it.
-        Route::get(
-            suzatary_google::google::CALLBACK,
-            Scope::Box,
-            google::callback,
-        ),
-        Route::get(
-            "/api/oauth/google/consent/{card}",
-            Scope::Box,
-            google::consent,
-        ),
         Route::get(suzatary_grant::CALLBACK, Scope::Box, oauth::callback),
         Route::get("/api/oauth/consent/{card}", Scope::Box, oauth::consent),
         Route::get("/api/mail/inbox", Scope::Box, mail::inbox),

@@ -9,7 +9,7 @@ units and their dependencies. The database's contract is the Prodrome's `SPEC.md
 ## 1. The data flow
 
 ```
- mail servers ──IMAP/lieer/Bridge──▶ maildir + notmuch ◀── suzatary mail … (cli, io-mail)
+ mail servers ──IMAP/Bridge──▶ maildir + notmuch ◀── suzatary mail … (cli, io-mail)
                                           │
                            every 5 min: scripts/hourly-triage.sh
                                           │

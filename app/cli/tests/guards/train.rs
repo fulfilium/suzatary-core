@@ -99,7 +99,11 @@ heartbeat = "triage-heartbeat"
 [[mail.accounts]]
 email = "someone@example.com"
 subdir = "someone"
-sync = "gmail"
+sync = "proton"
+channel = "proton"
+smtp_user = "someone@example.com"
+send_addresses = ["someone@example.com"]
+inbox_folders = ["Inbox"]
 "#;
 
 const PLAN: &str = "base = 1\n\n[[release]]\ntodo = \"alpha\"\nmajor = 1\nminor = 1\n\n\

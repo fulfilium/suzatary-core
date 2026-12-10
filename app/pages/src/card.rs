@@ -586,8 +586,7 @@ fn yes(key: &Key, row: &ProposalRow, a: &CardAnswer, ui: &Ui) -> Wants {
             | ProposedAct::Erase { .. }
             | ProposedAct::Retract { .. }
             | ProposedAct::SignInCode { .. }
-            | ProposedAct::GoogleClient { .. }
-            | ProposedAct::GoogleSignIn { .. }
+            | ProposedAct::Retired { .. }
             | ProposedAct::AuthCode { .. }
             | ProposedAct::CalendarEvent { .. }
             | ProposedAct::Connect { .. }

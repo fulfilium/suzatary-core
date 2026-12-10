@@ -608,12 +608,9 @@ fn google_event(
     let grant = match google.live(account) {
         Ok(grant) => grant,
         Err(failed) => {
-            return Performed::Tried(
-                match failed.lacking(account, suzatary_mail::mail::lacking::Grant::GoogleCalendar) {
-                    Ok(lacking) => Tried::Lacks(lacking),
-                    Err(reason) => Tried::NotSent { reason },
-                },
-            );
+            return Performed::Tried(Tried::NotSent {
+                reason: failed.to_string(),
+            });
         }
     };
     ended(

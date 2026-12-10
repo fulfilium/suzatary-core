@@ -246,12 +246,12 @@ pub fn again<T>(second: u32, question: &Hash, how: Rewind) -> Entry<T> {
     }
 }
 
-/// A Gmail setup's opening: every one of them at one instant names one id.
-pub fn gmail_setup<T>(second: u32) -> Entry<T> {
+/// A Proton setup's opening: every one of them at one instant names one id.
+pub fn proton_setup<T>(second: u32) -> Entry<T> {
     use suzatary_connect::connect::TemplateId;
     Entry::SetUp {
         at: at(second),
-        title: Words::kept(TemplateId::Gmail.template().called()),
-        template: TemplateId::Gmail,
+        title: Words::kept(TemplateId::Proton.template().called()),
+        template: TemplateId::Proton,
     }
 }

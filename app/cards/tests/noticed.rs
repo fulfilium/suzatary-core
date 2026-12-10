@@ -255,7 +255,6 @@ fn noticed(
         heard: Some(&std::collections::BTreeSet::new()),
         pushed: &suzatary_connect::settings::remote::Pushed::Nowhere,
         now: prodrome_data::instant::instant_of(at(minute)),
-        redirect: None,
     };
     notice(
         &seen,
@@ -403,7 +402,6 @@ fn a_failing_link_whose_secret_is_lost_is_asked_for_once() {
             heard: Some(&std::collections::BTreeSet::new()),
             pushed: &suzatary_connect::settings::remote::Pushed::Nowhere,
             now: prodrome_data::instant::instant_of(at(minute)),
-            redirect: None,
         };
         notice(
             &seen,
@@ -459,8 +457,8 @@ fn a_link_pasted_as_a_google_calendar_is_retired_once_the_account_reads_its_cale
     };
     let (work, home) = (calendar("Work"), calendar("Home"));
     let ada =
-        suzatary_connect::connect::Connection::parse("google", &["ada@example.test".to_owned()])
-            .expect("a Google account");
+        suzatary_connect::connect::Connection::parse("bridge", &["ada@example.test".to_owned()])
+            .expect("an account");
     let declared = [&work, &home, &ada]
         .into_iter()
         .try_fold(
@@ -488,7 +486,6 @@ fn a_link_pasted_as_a_google_calendar_is_retired_once_the_account_reads_its_cale
             heard: Some(&std::collections::BTreeSet::new()),
             pushed: &suzatary_connect::settings::remote::Pushed::Nowhere,
             now: prodrome_data::instant::instant_of(at(minute)),
-            redirect: None,
         };
         notice(
             &seen,

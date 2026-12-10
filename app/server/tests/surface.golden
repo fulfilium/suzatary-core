@@ -21,8 +21,6 @@ GET /api/mail/watches read -
 GET /api/me read -
 GET /api/oauth/callback read -
 GET /api/oauth/consent/{card} read -
-GET /api/oauth/google/callback read -
-GET /api/oauth/google/consent/{card} read -
 POST /api/objects act -
 GET /api/overview read -
 GET /api/portal read -

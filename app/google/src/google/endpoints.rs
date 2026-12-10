@@ -37,7 +37,7 @@ impl Endpoints {
         }
     }
 
-    /// The sign-in flow, whose token endpoint lieer is told to refresh its grant at.
+    /// The sign-in flow, whose token endpoint a grant is refreshed at.
     #[must_use]
     pub fn flow(&self) -> &AuthCode {
         &self.flow
