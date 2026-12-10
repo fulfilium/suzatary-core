@@ -423,12 +423,15 @@ export namespace storeset {
     // answers. Handed over behind the answer.
     const tap = async (proposal: string, answer: Tap, at: string, actor: string): Promise<void> => {
       await readies.Inbox.get()
-      await inbox.whole()
-      const spelled = answer.type === "Value"
-        ? { type: "Value", note: answer.note, sealed: core.seal_value(proposal, answer.to, answer.value, crypto.getRandomValues(new Uint8Array(TAP_ENTROPY))) }
-        : answer
-      const event = core.tap_event(proposal, at, actor, JSON.stringify(spelled))
-      const signed = await inbox.engine.exclusive(() => writes.own("inbox", proposals, [event], frame => inbox.engine.kept(frame)))
+      // Inside the turn, so a landing that came while this waited has its literals fetched before the heads are read.
+      const signed = await inbox.engine.exclusive(async () => {
+        await inbox.whole()
+        const spelled = answer.type === "Value"
+          ? { type: "Value", note: answer.note, sealed: core.seal_value(proposal, answer.to, answer.value, crypto.getRandomValues(new Uint8Array(TAP_ENTROPY))) }
+          : answer
+        const event = core.tap_event(proposal, at, actor, JSON.stringify(spelled))
+        return writes.own("inbox", proposals, [event], frame => inbox.engine.kept(frame))
+      })
       if (signed.type === "Partly") say({ type: "Refused", why: `This tab's ${TAP} was kept unsigned (${signed.why}); the next sync signs it.` })
       void writes.handOver("inbox").catch(failed("inbox"))
     }
