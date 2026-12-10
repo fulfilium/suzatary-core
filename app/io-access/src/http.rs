@@ -13,6 +13,11 @@ use ureq::unversioned::transport::{DefaultConnector, NextTimeout};
 /// Bytes of body read unless a request says otherwise.
 const DEFAULT_LIMIT: u64 = 10 * 1024 * 1024;
 
+/// How long a name may take to resolve in [`Ureq::public_only`]. A resolver that never answers
+/// would otherwise spend the whole request time, and the request would read as unanswered
+/// instead of as an address that cannot be reached.
+const RESOLVE_WITHIN: Duration = Duration::from_secs(5);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Method {
     Get,
@@ -260,6 +265,7 @@ impl Ureq {
             .http_status_as_error(false)
             .max_redirects(0)
             .proxy(None)
+            .timeout_resolve(Some(RESOLVE_WITHIN))
             .build();
         Self {
             agent: ureq::Agent::with_parts(config, DefaultConnector::new(), PublicOnly::default()),
