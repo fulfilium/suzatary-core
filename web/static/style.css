@@ -3204,8 +3204,6 @@ h1[tabindex="-1"]:focus {
   position: absolute;
   top: 0;
   right: 0;
-  display: inline-flex;
-  align-items: center;
   min-height: var(--tap);
   opacity: 0;
   pointer-events: none;
