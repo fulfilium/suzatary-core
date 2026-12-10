@@ -4,18 +4,19 @@
 //! A table's grant takes a slot when its name ends in the slot's word: `PLUGIN_MICROSOFT_IMAP`
 //! takes `imap`, `PLUGIN_MICROSOFT_CALENDAR` takes `calendar`.
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use suzatary_base::capability::CalendarToken;
-use suzatary_grant::{AuthCode, Flow};
+use suzatary_grant::{Code, Flow, KeptGrant, State, Verifier};
 use suzatary_health::health::plugin::{CredentialName, PluginUrl, Refusal};
 use suzatary_io_access::secrets::state;
 use suzatary_mail::mail::account::ByPlugin;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::{NeedsLogin, OauthError, Silent};
 use suzatary_mail::mail::slot::Slot;
-use suzatary_plugin::{Credential, Effects, SignIn, credential};
-use suzatary_services::plugin::{Allowed, Grant, Manifest, Place, Sends};
+use suzatary_plugin::{CodeSignIn, Credential, Effects, Kept, SignIn, credential};
+use suzatary_services::plugin::{Allowed, Consent, Grant, Manifest, Place, Sends};
 
 /// How long one sign-in of a grant may take.
 pub(crate) const SIGN_IN_WITHIN: Duration = Duration::from_secs(30);
@@ -70,7 +71,7 @@ impl Tables {
     #[must_use]
     pub fn holds_account(&self, by: &ByPlugin) -> bool {
         self.of(&by.plugin)
-            .and_then(auth_code_grant)
+            .and_then(Allowed::auth_code_grant)
             .is_some_and(|(grant, _)| {
                 state(&self.effects.secrets.get(grant.name().as_str(), ASKING)).is_set()
             })
@@ -80,7 +81,7 @@ impl Tables {
     /// id and its secret; none when the table declares no such grant.
     #[must_use]
     pub fn client_of(&self, by: &ByPlugin) -> Option<[&CredentialName; 2]> {
-        let (_, flow) = self.of(&by.plugin).and_then(auth_code_grant)?;
+        let (_, flow) = self.of(&by.plugin).and_then(Allowed::auth_code_grant)?;
         let (id, secret) = flow.client();
         Some([id, secret])
     }
@@ -120,6 +121,77 @@ impl Tables {
                 ),
             })?;
         SignIn::begin(grant, &self.effects)
+    }
+
+    /// Begins the consent of the authorization-code grant named `grant`, found in whichever table
+    /// declares it, for `account`: the parts it asks are those every use of the grant needs, and a
+    /// grant that already holds them all asks nothing.
+    ///
+    /// # Errors
+    /// [`OauthError::Refused`] naming a grant no table declares as an authorization code, or a
+    /// client the store does not hold.
+    pub fn begin_code_sign_in(
+        &self,
+        grant: &str,
+        account: &EmailAddress,
+        redirect: &str,
+        (state, verifier): (&State, Verifier),
+    ) -> Result<CodeBegun, OauthError> {
+        let refused = |why: String| OauthError::Refused {
+            code: "grant".to_owned(),
+            description: why,
+        };
+        let (grant, flow) = (self.manifests.iter())
+            .find_map(|manifest| manifest.allowed().granted(grant))
+            .and_then(|found| match found.flow() {
+                Flow::AuthCode(flow) => Some((found, &**flow)),
+                Flow::Password | Flow::DeviceCode(_) | Flow::JwtBearer(_) => None,
+            })
+            .ok_or_else(|| {
+                refused(format!(
+                    "no table declares {grant} as an authorization code"
+                ))
+            })?;
+        let held: BTreeSet<String> = (self.effects.secrets.get(grant.name().as_str(), ASKING))
+            .ok()
+            .flatten()
+            .and_then(|stored| KeptGrant::parse(stored.expose(), flow.parts()))
+            .map(|kept| kept.parts.into_iter().collect())
+            .unwrap_or_default();
+        match Consent::of(&self.manifests, grant.name(), &held) {
+            Some(Consent::Ask { asked, .. }) => {
+                let asked = asked.into_iter().map(str::to_owned).collect();
+                let (sign_in, link) = CodeSignIn::begin(
+                    grant,
+                    asked,
+                    (account, redirect),
+                    (state, verifier),
+                    &self.effects,
+                )?;
+                Ok(CodeBegun::Ask {
+                    sign_in: Box::new(sign_in),
+                    link,
+                })
+            }
+            Some(Consent::Held) => Ok(CodeBegun::Held),
+            None => Err(refused(format!(
+                "{grant} is no authorization-code grant",
+                grant = grant.name()
+            ))),
+        }
+    }
+
+    /// Trades the callback's `code` for the grant of `sign_in` and keeps it under that grant's
+    /// name.
+    ///
+    /// # Errors
+    /// What [`CodeSignIn::finish`] refuses.
+    pub fn finish_code_sign_in(
+        &self,
+        sign_in: CodeSignIn,
+        code: &Code,
+    ) -> Result<Kept, OauthError> {
+        sign_in.finish(code, &self.effects)
     }
 
     fn through_grant(
@@ -169,13 +241,16 @@ impl Tables {
     }
 }
 
-/// The one grant of `table` that the owner gives in a browser, which no slot names.
-#[must_use]
-pub fn auth_code_grant(table: &Allowed) -> Option<(&Grant, &AuthCode)> {
-    table.grants().find_map(|grant| match grant.flow() {
-        Flow::AuthCode(flow) => Some((grant, &**flow)),
-        Flow::Password | Flow::DeviceCode(_) | Flow::JwtBearer(_) => None,
-    })
+/// What beginning the consent of an authorization-code grant came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CodeBegun {
+    /// The grant holds every part a use of it needs.
+    Held,
+    /// The owner is sent to `link`, and the callback finishes `sign_in`.
+    Ask {
+        sign_in: Box<CodeSignIn>,
+        link: String,
+    },
 }
 
 /// The grant of `table` that takes `slot`.
@@ -477,6 +552,265 @@ mod tests {
                 .contains("must start with PLUGIN_MICROSOFT2_"),
             "{refused}"
         );
+    }
+
+    const GMAIL: &str = r#"
+        [[plugins]]
+        name = "gmail"
+        from = "data:plugins/gmail"
+        component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        origins = ["https://api.example.test"]
+
+        [[plugins.grants]]
+        name = "PLUGIN_GMAIL_ACCOUNT"
+        purpose = ["read", "send"]
+        parts = ["mail", "calendar"]
+        origin = "https://api.example.test"
+        paths = ["/mail/v1/"]
+        [plugins.grants.flow]
+        kind = "auth-code"
+        authorize = "https://auth.example.test/authorize"
+        token = "https://auth.example.test/token"
+        client-id = "PLUGIN_GMAIL_CLIENT_ID"
+        client-secret = "PLUGIN_GMAIL_CLIENT_SECRET"
+        [[plugins.grants.flow.parts]]
+        name = "mail"
+        sentence = "its mail"
+        scopes = ["https://api.example.test/mail"]
+        [[plugins.grants.flow.parts]]
+        name = "calendar"
+        sentence = "its calendars"
+        scopes = ["https://api.example.test/calendar"]
+    "#;
+
+    /// The store of an account with a client: it answers the client's two names and what it holds
+    /// under the grant, and records what a sign-in keeps.
+    struct Signed {
+        held: Vec<(&'static str, &'static str)>,
+        kept: std::sync::Mutex<Vec<(String, String)>>,
+    }
+
+    impl Resolves for Signed {
+        fn get(&self, name: &str, _: &str) -> Result<Option<Secret>, SecretError> {
+            let client = [
+                ("PLUGIN_GMAIL_CLIENT_ID", "client-1"),
+                ("PLUGIN_GMAIL_CLIENT_SECRET", "client-secret-1"),
+            ];
+            Ok(client
+                .iter()
+                .chain(self.held.iter())
+                .find(|(held, _)| *held == name)
+                .map(|(_, value)| Secret::new(*value)))
+        }
+    }
+
+    impl Keeps for Signed {
+        fn keep(&self, rotated: Rotated) -> Result<(), SecretError> {
+            self.kept.lock().expect("the lock").push((
+                rotated.name().to_string(),
+                rotated.value().expose().to_owned(),
+            ));
+            Ok(())
+        }
+    }
+
+    fn id_token(email: &str) -> String {
+        use base64::Engine as _;
+        let part = |value: serde_json::Value| {
+            base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(value.to_string())
+        };
+        format!(
+            "{}.{}.signature",
+            part(serde_json::json!({"alg": "RS256"})),
+            part(serde_json::json!({"email": email, "email_verified": true}))
+        )
+    }
+
+    fn granted_to(email: &str, scope: &str) -> Resp {
+        let body = serde_json::json!({
+            "access_token": "ya29.access",
+            "refresh_token": "1//refresh",
+            "expires_in": 3599,
+            "scope": scope,
+            "id_token": id_token(email),
+        });
+        Resp::new(200, body.to_string())
+    }
+
+    fn gmail_tables(
+        held: Vec<(&'static str, &'static str)>,
+        answers: Vec<Resp>,
+    ) -> (Tables, Arc<Scripted>, Arc<Signed>) {
+        let http = Arc::new(Scripted::answering(answers.into_iter().map(Ok).collect()));
+        let store = Arc::new(Signed {
+            held,
+            kept: std::sync::Mutex::new(Vec::new()),
+        });
+        let effects = Effects {
+            http: Arc::clone(&http) as _,
+            secrets: Arc::clone(&store) as _,
+            wall: Wall::System,
+        };
+        (Tables::new(manifests_of(GMAIL), effects), http, store)
+    }
+
+    fn callback_code(text: &str) -> Code {
+        let state = State::draw(&suzatary_testkit::world::Fixed(1)).expect("a state");
+        match suzatary_grant::Callback::of_query(Some(state.as_str()), Some(text), None) {
+            Ok(suzatary_grant::Callback::Code { code, .. }) => code,
+            other => panic!("a callback with a code: {other:?}"),
+        }
+    }
+
+    const REDIRECT: &str = "https://box.example.test/api/oauth/callback";
+    const MAIL: &str = "https://api.example.test/mail";
+    const CALENDAR: &str = "https://api.example.test/calendar";
+
+    /// A security boundary: a consent carries the state and the verifier's challenge and never the
+    /// verifier; its code is traded with that verifier alone; and the refresh token is kept under
+    /// the grant's name and no other, only for the account the consent was asked for.
+    #[test]
+    fn a_code_sign_in_keeps_its_grant_under_its_own_name_for_the_account_asked() {
+        let ada = EmailAddress::new("ada@example.test").expect("an address");
+        let state = State::draw(&suzatary_testkit::world::Fixed(8)).expect("a state");
+        let verifier = Verifier::draw(&suzatary_testkit::world::Fixed(7)).expect("a verifier");
+        let both = format!("openid email {MAIL} {CALENDAR}");
+        let (tables, http, store) =
+            gmail_tables(Vec::new(), vec![granted_to("ada@example.test", &both)]);
+
+        let begun = tables
+            .begin_code_sign_in(
+                "PLUGIN_GMAIL_ACCOUNT",
+                &ada,
+                REDIRECT,
+                (&state, verifier.clone()),
+            )
+            .expect("the grant is declared");
+        let CodeBegun::Ask { sign_in, link } = begun else {
+            panic!("a grant that holds nothing asks for every part");
+        };
+        assert!(
+            link.contains(&format!("state={}", state.as_str())),
+            "{link}"
+        );
+        assert!(
+            link.contains(&format!("code_challenge={}", verifier.challenge().as_str())),
+            "{link}"
+        );
+        assert!(!link.contains(verifier.expose()), "{link}");
+        assert!(
+            http.sent().is_empty(),
+            "the consent asks the provider nothing"
+        );
+
+        let kept = tables
+            .finish_code_sign_in(*sign_in, &callback_code("4/code"))
+            .expect("the provider granted it");
+        assert_eq!(
+            (kept.parts, kept.left_out),
+            (
+                BTreeSet::from(["calendar".to_owned(), "mail".to_owned()]),
+                BTreeSet::new()
+            )
+        );
+        assert_eq!(
+            *store.kept.lock().expect("the lock"),
+            [(
+                "PLUGIN_GMAIL_ACCOUNT".to_owned(),
+                "calendar,mail 1//refresh".to_owned()
+            )]
+        );
+        let sent = http.sent();
+        let body = String::from_utf8(sent[0].body.clone()).expect("a form");
+        assert_eq!(sent[0].url, "https://auth.example.test/token");
+        assert!(
+            body.contains(&format!("code_verifier={}", verifier.expose())),
+            "{body}"
+        );
+        assert!(body.contains("code=4%2Fcode"), "{body}");
+
+        let grace_took_it = granted_to("grace@example.test", &both);
+        let (tables, _, store) = gmail_tables(Vec::new(), vec![grace_took_it]);
+        let Ok(CodeBegun::Ask { sign_in, .. }) =
+            tables.begin_code_sign_in("PLUGIN_GMAIL_ACCOUNT", &ada, REDIRECT, (&state, verifier))
+        else {
+            panic!("a consent");
+        };
+        let refused = tables.finish_code_sign_in(*sign_in, &callback_code("4/code"));
+        assert!(
+            matches!(refused, Err(OauthError::Refused { ref code, .. }) if code == "wrong_account"),
+            "{refused:?}"
+        );
+        assert!(
+            store.kept.lock().expect("the lock").is_empty(),
+            "another account's grant is kept nowhere"
+        );
+    }
+
+    /// A grant keeps only the parts it was asked for and the provider gave, and keeps nothing when
+    /// it gave none of them; a grant that holds every part asks again for none, and a name no table
+    /// declares as an authorization code asks the provider nothing.
+    #[test]
+    fn a_code_sign_in_asks_what_the_grant_lacks_and_keeps_what_was_given() {
+        let ada = EmailAddress::new("ada@example.test").expect("an address");
+        let state = State::draw(&suzatary_testkit::world::Fixed(8)).expect("a state");
+        let verifier = || Verifier::draw(&suzatary_testkit::world::Fixed(7)).expect("a verifier");
+
+        let (tables, _, store) = gmail_tables(
+            Vec::new(),
+            vec![granted_to(
+                "ada@example.test",
+                &format!("openid email {MAIL}"),
+            )],
+        );
+        let Ok(CodeBegun::Ask { sign_in, .. }) =
+            tables.begin_code_sign_in("PLUGIN_GMAIL_ACCOUNT", &ada, REDIRECT, (&state, verifier()))
+        else {
+            panic!("a consent");
+        };
+        let kept = tables
+            .finish_code_sign_in(*sign_in, &callback_code("4/code"))
+            .expect("a part was granted");
+        assert_eq!(kept.left_out, BTreeSet::from(["calendar".to_owned()]));
+        assert_eq!(
+            *store.kept.lock().expect("the lock"),
+            [(
+                "PLUGIN_GMAIL_ACCOUNT".to_owned(),
+                "mail 1//refresh".to_owned()
+            )]
+        );
+
+        let (tables, _, store) = gmail_tables(
+            Vec::new(),
+            vec![granted_to("ada@example.test", "openid email")],
+        );
+        let Ok(CodeBegun::Ask { sign_in, .. }) =
+            tables.begin_code_sign_in("PLUGIN_GMAIL_ACCOUNT", &ada, REDIRECT, (&state, verifier()))
+        else {
+            panic!("a consent");
+        };
+        assert!(
+            tables
+                .finish_code_sign_in(*sign_in, &callback_code("4/code"))
+                .is_err()
+        );
+        assert!(store.kept.lock().expect("the lock").is_empty());
+
+        let (tables, http, _) = gmail_tables(
+            vec![("PLUGIN_GMAIL_ACCOUNT", "calendar,mail 1//refresh")],
+            Vec::new(),
+        );
+        assert_eq!(
+            tables.begin_code_sign_in("PLUGIN_GMAIL_ACCOUNT", &ada, REDIRECT, (&state, verifier())),
+            Ok(CodeBegun::Held)
+        );
+        assert!(
+            tables
+                .begin_code_sign_in("PLUGIN_GMAIL_OTHER", &ada, REDIRECT, (&state, verifier()))
+                .is_err()
+        );
+        assert!(http.sent().is_empty());
     }
 
     /// An answer that needs an administrator's approval reads as that class, for a sign-in that

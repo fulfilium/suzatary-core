@@ -8,7 +8,7 @@ use suzatary_health::health::plugin::{
     CredentialName, HeaderName, ManifestError, Origin, PluginName, PluginUrl, Refusal, Server,
 };
 
-use suzatary_grant::Flow;
+use suzatary_grant::{AuthCode, Flow};
 
 use super::{Grant, Places, Prefixes, RawSubmission, Reach, Submitting};
 
@@ -283,6 +283,15 @@ impl Allowed {
 
     pub fn grants(&self) -> impl Iterator<Item = &Grant> {
         self.grants.values()
+    }
+
+    /// The one grant the owner gives in a browser, which no slot names.
+    #[must_use]
+    pub fn auth_code_grant(&self) -> Option<(&Grant, &AuthCode)> {
+        self.grants().find_map(|grant| match grant.flow() {
+            Flow::AuthCode(flow) => Some((grant, &**flow)),
+            Flow::Password | Flow::DeviceCode(_) | Flow::JwtBearer(_) => None,
+        })
     }
 
     /// The source its runs are recorded under.

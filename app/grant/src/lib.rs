@@ -14,6 +14,7 @@ mod flow;
 mod jwt_bearer;
 mod parts;
 mod pkce;
+mod redirect;
 mod tokens;
 
 pub use auth_code::{AuthCode, Exchanged};
@@ -24,4 +25,5 @@ pub use flow::{Flow, RawFlow};
 pub use jwt_bearer::{Claims, JwtBearer, ServiceKey};
 pub use parts::{Needs, PartDef, Parts, UnknownPart};
 pub use pkce::{Challenge, State, Verifier};
+pub use redirect::{CALLBACK, CONSENT, Redirect};
 pub use tokens::{AccessToken, KeptGrant, RefreshToken, Refreshed};

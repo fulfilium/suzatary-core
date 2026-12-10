@@ -147,6 +147,15 @@ fn value(
         .ok_or_else(|| Refusal::CredentialUnset(what.clone()))
 }
 
+/// The client `flow` signs in as, as the store holds it for the sign-in of `grant`.
+pub(crate) fn kept_client(
+    flow: &AuthCode,
+    grant: &CredentialName,
+    effects: &Effects,
+) -> Result<Client, Refusal> {
+    client(flow, &|what| value(what, grant, effects))
+}
+
 /// The client `flow` signs in as, from the two names it declares.
 fn client(
     flow: &AuthCode,
