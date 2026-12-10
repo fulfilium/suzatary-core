@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # The merge gate: every step a branch passes before it reaches master. Every step runs even
-# after a failure; the gate fails if any step failed.
+# after a failure; the gate fails if any step failed. The steps and which of them a run or a
+# change runs are the train's tool's (app/tooling/src/steps, `train gate-steps`), built from this
+# checkout; this script runs them.
 #
 # A lane's steps run in order, a half's lanes side by side. A `heavy` step waits until no other
 # heavy step runs. The `quiet` lane runs last, alone: the browser suite's waits are budgets
@@ -29,10 +31,10 @@
 #   scripts/merge-gate.sh --full ...    every step and every unit, no pass read
 #   scripts/merge-gate.sh --nightly ... --full, every zone and the live half's web suite whole
 #   scripts/merge-gate.sh --no-live --steps fmt,doc   those steps alone
-#   scripts/merge-gate.sh --list        every step: half, reads beside the tree, lane, reads (needs no shell)
+#   scripts/merge-gate.sh --list        every step: half, reads beside the tree, lane, reads (needs cargo alone)
 #   scripts/merge-gate.sh --affected <rev> --no-live --steps a,b
 #                                       each of those steps that reads a path HEAD changes from <rev>,
-#                                       or reads beside the tree, with the path (needs no shell)
+#                                       or reads beside the tree, with the path (needs cargo alone)
 #
 # --steps runs only the named steps (an unknown name is 64); name a step's writers beside it.
 #
@@ -122,8 +124,18 @@ if ((!planning)); then
   heavy_lock="$(git rev-parse --path-format=absolute --git-common-dir)/merge-gate-heavy.lock"
 fi
 
-# The `all` modules that find the owner's data tree through instance::ENV.
-live_modules=(accounts context_headroom live_blocks perf_fold_chain)
+# The target scripts/context.sh shares. SUZATARY_GATE_TOOL names a built tool: the guards' gate in a
+# throwaway checkout, which holds no app/.
+train="${SUZATARY_GATE_TOOL:-$(git rev-parse --path-format=absolute --git-common-dir)/train/tool-check/debug/train}"
+if [[ -z "${SUZATARY_GATE_TOOL:-}" ]]; then
+  cargo build --quiet --locked -p suzatary-tooling --manifest-path app/Cargo.toml --target-dir "${train%/debug/train}" ||
+    { echo "merge-gate.sh: the train's tool (app/tooling) did not build (above). Not starting." >&2; exit 75; }
+fi
+choice=(${half:+"$half"} ${only:+--steps "$only"})
+((!list)) || exec "$train" gate-steps list
+[[ -z "$affected" ]] || exec "$train" gate-steps affected "$affected" "${choice[@]}"
+declarations="$("$train" gate-steps declare "${choice[@]}")" || exit
+eval "$declarations"
 
 # shellcheck source=scripts/groups.sh
 . "$root/scripts/groups.sh"
@@ -132,8 +144,6 @@ logs="$(mktemp -d)"
 # The tree a key is read from: HEAD's, and for a step keyed by outputs, with their entries added.
 tree_file="$logs/tree"
 trap 'group_stop "${groups[@]}"; rm -rf "$logs"' EXIT
-selected() { [[ " ${halves[*]} " == *" $1 "* ]]; }
-chosen() { selected "${s_half[$1]}" && { [[ -z "$only" ]] || [[ ",$only," == *",${s_name[$1]},"* ]]; }; }
 
 kept_dir="$(git rev-parse --path-format=absolute --git-common-dir)/gate"
 [[ -z "${SUZATARY_GATE_RUN:-}" ]] || kept_dir+="/other-$(git hash-object "$SUZATARY_GATE_RUN")"
@@ -179,145 +189,17 @@ snapshot() {
   git ls-tree -r --full-tree HEAD >"$logs/tree" && { environment && ignored_inputs; } >"$logs/env"
 }
 
-# read_by <spec> [<file>]: the lines whose last tab-separated field is a path the spec reads. A
-# path in a spec covers what is under it; in `all-but:`, `!<path>` is read though a skipped path
-# holds it.
-read_by() {
-  local mode=all paths=""
-  case "$1" in
-    all-but:*) mode=skip paths="${1#all-but:}" ;;
-    only:*)
-      mode=only paths="${1#only:} flake.nix flake.lock"
-      [[ " ${1#only:} " == *" scripts/"* ]] || paths+=" scripts"
-      ;;
-  esac
-  awk -F'\t' -v mode="$mode" -v paths="$paths" '
-    BEGIN {
-      n = split(paths, p, " ")
-      for (k = 1; k <= n; k++) if (p[k] ~ /^!/) but[substr(p[k], 2)]; else set[p[k]]
-    }
-    function under(path, in_set,   d) {
-      if (path in in_set) return 1
-      d = path
-      while (sub(/\/[^\/]*$/, "", d)) if (d in in_set) return 1
-      return 0
-    }
-    mode == "all" || (mode == "skip" ? !under($NF, set) || under($NF, but) : under($NF, set))
-  ' "${@:2}"
-}
-
-# with_runs <name> <spec>: the spec of a step `runs` names, reading of scripts/ only the gate's own
-# and what the step runs; an `only:` spec naming no path of scripts/ reads all of it.
-with_runs() {
-  local s spec="$2" mark=""
-  [[ -n "${runs[$1]+named}" ]] || { echo "$spec"; return; }
-  case "$spec" in
-    all) spec="all-but:scripts" mark="!" ;;
-    all-but:*) spec+=" scripts" mark="!" ;;
-    only:*) ;;
-    *) echo "$spec"; return ;;
-  esac
-  for s in $gate_scripts ${runs[$1]}; do spec+=" ${mark}scripts/$s"; done
-  echo "$spec"
-}
-
 # kept_at <name> <unit> <spec>: where that pass is kept.
 kept_at() {
-  local name="$1" unit="$2" spec key
-  spec="$(with_runs "$name" "$3")"
+  local name="$1" unit="$2" key
   key="$({
-    read_by "$spec" "$tree_file" && cat "$logs/env" &&
-      { [[ "${s_half_of[$name]:-}" != live ]] || echo "data ${SUZATARY_GATE_DATA:-}"; }
+    "$train" gate-steps read-by "$name" "$3" <"$tree_file" && cat "$logs/env" &&
+      { [[ "${s_half_of[$name]}" != live ]] || echo "data ${SUZATARY_GATE_DATA:-}"; }
   } | sha256sum | cut -c1-40)" && printf '%s/%s/%s%s\n' "$kept_dir" "$name" "${unit:+${unit//\//%}/}" "$key"
 }
 
-reads_of() {
-  local p
-  case "$1" in
-    all | unkept | crates | files:web/test | files:web/e2e) echo "$1" ;;
-    only:?*) echo "$1" ;;
-    all-but:?*)
-      for p in ${1#all-but:}; do
-        p="${p%/}"
-        case "$p" in
-          "" | . | :* | scripts | scripts/* | flake.nix | flake.lock)
-            echo "merge-gate.sh: a step may not leave out $p" >&2
-            exit 64
-            ;;
-        esac
-      done
-      echo "$1"
-      ;;
-    *) echo "merge-gate.sh: reads is all, all-but:<paths>, only:<paths>, crates, files:<dir> or unkept, not $1" >&2; exit 64 ;;
-  esac
-}
-
-beside_of() {
-  local what
-  [[ "$1" != nothing ]] || { echo "$1"; return; }
-  for what in ${1//,/ }; do
-    case "$what" in
-      stores | history | runners) ;;
-      *) echo "merge-gate.sh: a step reads nothing, or stores, history and runners beside the tree, not $1" >&2; exit 64 ;;
-    esac
-  done
-  echo "$1"
-}
-
-declare -A s_half_of=()
-s_half=() s_lane=() s_name=() s_reads=() s_cmd=() s_group=()
-lane=""
-# step <half> <name> <reads> <beside> <command>...
-step() {
-  local half="$1" name="$2" reads beside
-  reads="$(reads_of "${3//,/ }")" || exit 64
-  beside="$(beside_of "$4")" || exit 64
-  shift 4
-  if ((list)); then
-    # `<reads>~<fallback>`, a format the tests parse.
-    local shown
-    shown="$(with_runs "$name" "$reads")"
-    [[ -z "${unit_fallback[$reads]:-}" ]] || shown+="~$(with_runs "$name" "${unit_fallback[$reads]}")"
-    printf '%-7s %-15s %-7s %-16s %-50s %s\n' "$half" "$beside" "$lane" "$name" "${shown// /,}" "$*"
-    return
-  fi
-  s_half_of[$name]="$half"
-  s_half+=("$half") s_lane+=("$lane") s_name+=("$name") s_reads+=("$reads") s_cmd+=("$(printf '%q ' "$@")")
-  s_group+=("$name")
-}
-
-together() {
-  local i
-  ((list)) && { echo "together $*"; return; }
-  for i in "${!s_name[@]}"; do
-    if [[ " $* " == *" ${s_name[i]} "* ]]; then s_group[i]="$1"; fi
-  done
-}
-
-# Heavy steps take the machine one at a time, in the order named, which within a lane is the
-# lane's own: two builds side by side ran the box (11 GB) out of memory.
-s_heavy=() heavy_order=() s_after=() s_turn=()
-heavy() {
-  local name i
-  ((list)) && { echo "heavy $*"; return; }
-  for name; do
-    for i in "${!s_name[@]}"; do
-      if [[ "${s_name[i]}" == "$name" ]]; then s_heavy[i]=1 heavy_order+=("$i"); fi
-    done
-  done
-}
-
-# keyed_by_outputs <step>...: steps kept by the content of web-inputs' outputs, planned as they start.
-late=()
-keyed_by_outputs() {
-  local name i
-  ((list)) && { echo "keyed_by_outputs $*"; return; }
-  for name; do
-    for i in "${!s_name[@]}"; do
-      if [[ "${s_name[i]}" == "$name" ]]; then late[i]=1; fi
-    done
-  done
-}
+# A heavy step waits for the one named before it (`s_after`), holding its own turn (`s_turn`).
+s_after=() s_turn=()
 
 # The passes step <i> made: a kept path, or an observed unit's key and its reads file (none for a
 # unit another part ran).
@@ -403,7 +285,7 @@ run_step() {
 run_lane() {
   local i
   for i in "${!s_name[@]}"; do
-    if [[ "${s_half[i]}" == "$1" && "${s_lane[i]}" == "$2" ]] && chosen "$i"; then run_step "$i"; fi
+    if [[ "${s_half[i]}" == "$1" && "${s_lane[i]}" == "$2" && -z "${s_skipped[i]}" ]]; then run_step "$i"; fi
   done
 }
 # A heavy step's turn: a lock on `<step>.turn`, taken before the lanes start, released with its row.
@@ -412,7 +294,7 @@ run_half() {
   s_after=() s_turn=()
   if [[ "$lanes" == weighted ]]; then
     for i in "${heavy_order[@]}"; do
-      if [[ "${s_half[i]}" == "$1" && -z "${hit[i]:-}" ]] && chosen "$i"; then
+      if [[ "${s_half[i]}" == "$1" && -z "${hit[i]:-}" && -z "${s_skipped[i]}" ]]; then
         s_after[i]="$turn" turn="${s_name[i]}"
         exec {fd}>"$logs/${s_name[i]}.turn" && flock "$fd" && s_turn[i]=$fd
       fi
@@ -454,51 +336,6 @@ if ((!planning)) && [[ -z "${SUZATARY_GATE_RUN:-}" ]]; then
   fi
 fi
 
-outputs_maker=web-inputs
-# The tree entry (a path no checkout holds) of each output of web-inputs, by the variable that
-# names its store path.
-declare -A output_at=([SUZATARY_WIRE_TS]=web/src/wire/generated [SUZATARY_PRODROME_WASM]=web/modules/prodrome
-  [SUZATARY_VIEWS_WASM]=web/modules/views [SUZATARY_TYPST_WASM]=web/modules/typst [SUZATARY_PRODROME_CONFORMANCE]=web/modules/vectors
-  [SUZATARY_FRAMEWORK_WEB]=web/src/prosopon)
-# What the steps never read; app/cli/tests/guards/merge_gate.rs holds the sources to it.
-# `cli_only`: files every Rust and web unit skips unless crate_reads declares one for it.
-cli_only=CHANGELOG.md,changelog.d,CLAUDE.md,app/release.toml
-rust_base=web/src,web/test,web/e2e,web/typst,android,docs,memory
-rust=all-but:$rust_base,$cli_only
-web_app_skips=app/cli/src,app/cli/tests,app/io-access/src,app/io-local/src,app/io-typeset/src,app/io-chains/src,app/io-model/src,app/io-mail/src,app/io-sources/src,app/os/src,app/plugin/src,app/plugin/tests,app/plugin-fence/src,app/plugin-fence/wit,app/plugin-fence/wit-old,app/plugin-fence/wit-previous,app/plugin-ics/src,app/plugin-ics/tests,app/server/src,app/tooling/src,app/tooling/tests,app/wit/plugin.wit,app/wit/v0.4/plugin.wit,app/wit/v0.5/plugin.wit,app/wit/v0.6/plugin.wit,app/wit/actor.wit
-web=all-but:android,docs,memory,$cli_only,$web_app_skips
-# build-web and nix-web read `web/`, the scripts `runs` names and the flake; the Rust of `app` reaches
-# them only as web-inputs' outputs, by content (`keyed_by_outputs`). `suzatary-web`'s fileset holds
-# nothing else, and merge_gate.rs checks it against this key.
-web_bundle=only:web
-
-# Paths a member's tests read beyond its cargo dependencies; merge_gate.rs checks them.
-crate_reads=(suzatary=app suzatary=CLAUDE.md suzatary-services=app/plugin-ics/plugin.toml suzatary-io-local=CLAUDE.md suzatary-io-typeset=app/api/tests/web suzatary-wasm=app/io-chains/tests/fixtures/written-0.11 suzatary-plugin=app/io-mail/tests/fixtures suzatary-tooling=app/release.toml suzatary-tooling=CHANGELOG.md)
-# What every unit skips unless it declares the path, and the step's reads when its graph cannot
-# be read.
-rust_skips="${rust#all-but:}" web_skips="${web#all-but:}"
-declare -A unit_base=(
-  [crates]="${rust_skips//,/ }"
-  [files:web/test]="android docs memory ${cli_only//,/ } app"
-  [files:web/e2e]="android docs memory ${cli_only//,/ } app"
-)
-declare -A unit_fallback=([crates]="all-but:${rust_base//,/ }" [files:web/test]="${web//,/ }" [files:web/e2e]=all)
-((!list)) || echo "cli_only $cli_only"
-# unit_scopes: where a test file's imports can lead. unit_shared: what units read with no import
-# naming it; `<test>=<path>` is read by that unit alone (the bundle law builds the page's and the
-# worker's bundles from web/src and reads their modules).
-declare -A unit_scopes=([web/test]="web/src web/test web/e2e" [web/e2e]="web/src web/test web/e2e")
-declare -A unit_shared=([web/test]="web/src/view/tokens.ts web/test/e2estores.test.ts=web/e2e web/test/bundle.test.ts=web/src web/test/framework.test.ts=web/src web/test/stored14.test.ts=web/test/v14 app/api/tests/web app/io-chains/tests/fixtures" [web/e2e]="web/src web/e2e/typstbench.ts web/e2e/painter.test.ts=web/e2e/painterlaws.ts web/e2e/toy.test.ts=web/e2e/toyapp.ts")
-# A scene file's pass is keyed by its imports and what its tabs fetched (web/e2e/harness.ts,
-# SUZATARY_E2E_READS): a page fetches a chunk, or the pages' module (`scene_later`), when it runs it.
-observed=files:web/e2e
-# A unit reads an output's entry when its files name the variable (gate-units.mjs --loads).
-loads_of() { local var; for var; do printf '%s=%s ' "${output_at[$var]}" "$var"; done; }
-declare -A unit_loads=([files:web/test]="$(loads_of SUZATARY_PRODROME_WASM SUZATARY_VIEWS_WASM SUZATARY_TYPST_WASM SUZATARY_PRODROME_CONFORMANCE)"
-  [files:web/e2e]="$(loads_of SUZATARY_PRODROME_CONFORMANCE)")
-# Every page loads the prodrome and typst modules as it starts; the views module, when it runs a page.
-scene_later=("${output_at[SUZATARY_VIEWS_WASM]}")
-
 # The manifest goes right after the subcommand, never after a `--`, which would hand it to
 # clippy-driver instead of cargo.
 # shellcheck disable=SC2329
@@ -518,25 +355,6 @@ clippy_all() {
     cargo_app clippy -q --workspace --test guards --test script-guards --test fence --test plugin "$@" -- -D warnings
 }
 
-# What a step runs of scripts/: a step `runs` names reads of scripts/ only the gate's own
-# (gate_scripts) and its entry, and one it does not name reads all of it, as the cargo steps do,
-# since the Rust sources name most scripts. A guard (gate_scripts.rs) holds each entry to what the
-# step's command reaches through the gate's functions and the scripts they name, and to the
-# scripts flake.nix and nix/ name when it builds a Nix output.
-gate_scripts="merge-gate.sh background.sh groups.sh nix-out.sh gate-units.mjs"
-nix_scripts="app-builds.sh build-web.sh followed.sh secret-rules.toml sign-apk.sh typst-packages.mjs wasm-ceiling.sh web-inputs.sh web-static.sh wire.sh"
-declare -A runs=(
-  [fence-plugin]="$nix_scripts" [web-inputs]="$nix_scripts" [build-web]="$nix_scripts"
-  [web-test]="web-test.sh gen-tokens.mjs $nix_scripts" [e2e]="web-e2e.sh durations.sh e2e-servers.sh e2e-part.sh app-build.sh $nix_scripts"
-  [nix-web]="$nix_scripts" [nix-module]="$nix_scripts" [release-free]="release-free.sh $nix_scripts"
-)
-
-lane=check
-step tree fmt           $rust nothing   cargo fmt --manifest-path app/Cargo.toml --all --check
-step tree clippy          $rust nothing   clippy_all
-step tree clippy-fixture  $rust nothing   clippy_all --features suzatary/fixture --features suzatary-tooling/seams
-step tree doc             $rust nothing   env RUSTDOCFLAGS="-D warnings" cargo doc --manifest-path app/Cargo.toml -q --workspace --no-deps --features suzatary/fixture
-lane=tests
 # Every test executable the tree half runs and the e2e fixture, in one step; `--workspace`
 # everywhere, since a `-p` resolves other features and rebuilds wasmtime and the wit crates.
 # The cli's tests that need `fixture`, in app-build.sh --fixture's feature set.
@@ -548,14 +366,12 @@ build_once() {
     cargo_app test -q --workspace --no-run "${fixture_tests[@]}" &&
     scripts/app-build.sh --fixture >/dev/null
 }
-step tree build           $rust nothing   build_once
 # The plugin host's fences against hostile components (app/plugin/tests/fence.rs); loopback only.
 # shellcheck disable=SC2329
 suzatary_fence() {
   { [[ -n "${SUZATARY_FENCE_PLUGINS:-}" ]] || SUZATARY_FENCE_PLUGINS="$(nix_out suzatary-plugin-fence)"; } &&
     export SUZATARY_FENCE_PLUGINS
 }
-step tree fence-plugin    $rust runners   suzatary_fence
 # units_test <step> <cargo test argument>...: the step's executables in the pool, whose last times
 # are kept beside the passes, so a train's gate hands them to the runs after it.
 # shellcheck disable=SC2329
@@ -577,22 +393,12 @@ rust_test() {
   cargo_app test -q --workspace --no-fail-fast --doc || code=$?
   return "$code"
 }
-step tree test            crates nothing  rust_test
 # shellcheck disable=SC2329
 rust_test_fixture() { units_test test-fixture "${fixture_tests[@]}"; }
-step tree test-fixture    crates nothing  rust_test_fixture
-# The script guards build their crate and the testkit: they skip other members but manifests.
-script_guards_reads="$rust,$(git ls-files -- app | awk -F/ 'NF > 2 && $2 != "script-guards" && $2 != "testkit" && $3 != "Cargo.toml" { print $1 "/" $2 "/" $3 }' | LC_ALL=C sort -u | paste -sd, -)"
-step tree script-guards   "$script_guards_reads" nothing cargo_app test -q --workspace --test script-guards
-step tree guards          all nothing     cargo_app test -q --workspace --test guards
-step tree plugin-fence    $rust nothing   cargo_app test -q --workspace --test fence
-step tree plugin-sync     $rust nothing   cargo_app test -q --workspace --test plugin
 # The reference plugin's bundle, held to the host's admission laws over its tapes by the tree's own
 # binary, as a plugin's author runs `.#plugin-check`.
 # shellcheck disable=SC2329
 plugin_check() { tree_app plugin check "$(nix_out suzatary-plugins)/ics"; }
-step tree plugin-check    $rust runners   plugin_check
-lane=web
 # Exported to the lane's later steps; Nix builds them, outside the cargo lock. The dependency
 # builds the store holds are rooted too: no output holds them.
 # shellcheck disable=SC1091,SC2329
@@ -606,18 +412,13 @@ web_inputs() {
 # shellcheck disable=SC2329
 web_outputs() {
   local o v outs=()
-  for o in "${web_outputs[@]}"; do outs+=("$(in_build "$SUZATARY_WASM" "${o#*=}")"); done
+  for o in ${web_builds[$SUZATARY_WASM]}; do outs+=("${o#*=}"); done
   nix_outs "${outs[@]}" || return
-  for o in "${web_outputs[@]}"; do
-    v="$(nix_out "$(in_build "$SUZATARY_WASM" "${o#*=}")")" || return
+  for o in ${web_builds[$SUZATARY_WASM]}; do
+    v="$(nix_out "${o#*=}")" || return
     export "${o%%=*}=$v"
   done
 }
-web_outputs=(SUZATARY_WIRE_TS=suzatary-web-ts SUZATARY_PRODROME_CONFORMANCE=suzatary-vector-json
-  SUZATARY_PRODROME_WASM=suzatary-wasm SUZATARY_VIEWS_WASM=suzatary-views-wasm SUZATARY_TYPST_WASM=suzatary-typst-wasm
-  SUZATARY_FRAMEWORK_WEB=suzatary-framework-web)
-# in_build <build> <output>: the output in that wasm build (flake.nix's wasmBuilds).
-in_build() { case "$1 $2" in "development suzatary-wasm" | "development suzatary-views-wasm") echo "$2-dev" ;; *) echo "$2" ;; esac; }
 # content_digest <dir>: a hash of the names and bytes of the files under <dir>, through links, so
 # a rebuild with the same files has the same one though its store path is another.
 content_digest() {
@@ -633,17 +434,9 @@ outputs_now() {
     printf '100644 blob %s\t%s\n' "$(content_digest "$dir")" "${output_at[$var]}" || return
   done
 }
-# What gate.yml's `build-<name>` jobs build once per tree (`--list`: `build <name> <output>...`).
-declare -A builds=([app]="suzatary suzatary-plugins")
-for o in "${web_outputs[@]#*=}"; do builds[web]+=" $o" builds[web-dev]+=" $(in_build development "$o")"; done
-((!list)) || for name in "${!builds[@]}"; do echo "build $name ${builds[$name]# }"; done
-step tree web-inputs      $web runners    web_inputs
 # One zone on a train (UTC+14, where a test reading the device's zone fails most hours), all nightly.
 # shellcheck disable=SC2329
 web_units() { if ((nightly)); then scripts/web-test.sh; else SUZATARY_WEB_ZONES=Pacific/Kiritimati scripts/web-test.sh; fi; }
-step tree web-test        files:web/test runners web_units
-step tree build-web       $web_bundle runners scripts/build-web.sh
-lane=quiet
 # The fixture is app-build.sh --fixture's, which web-e2e.sh builds and `build` built once.
 # shellcheck disable=SC2329
 e2e_scenes() {
@@ -653,16 +446,8 @@ e2e_scenes() {
   [[ ! -e "$logs/build-web.kept" ]] || scripts/build-web.sh >/dev/null || return
   SUZATARY_E2E_DURATIONS="$kept_dir/durations/e2e" scripts/web-e2e.sh "${scenes[@]}"
 }
-step tree e2e             files:web/e2e runners e2e_scenes
-# fence-plugin exports the components the plugin tests load.
-together fence-plugin plugin-fence plugin-sync
-lane=nix
 # HEAD's public tree, built as the roots run builds it, so a file it needs from the private history
-# is red here. It reads all but the export-ignore paths save the changelog and the attributes.
-private="$(sed -n 's#^/\(.*\) export-ignore$#\1#p' .gitattributes 2>/dev/null | sed 's#/\*\*$##' |
-  grep -vxF -e CHANGELOG.md -e .gitattributes | paste -sd, -)"
-public_reads="all-but:${private:+$private,}docs,memory,android"
-# Exports SUZATARY_DEPLOY_BIN by store path, never `gate-roots/public-bin`, a link every
+# is red here. Exports SUZATARY_DEPLOY_BIN by store path, never `gate-roots/public-bin`, a link every
 # checkout's gate moves. Unset until the build succeeds, so a reader after a failed one fails.
 # shellcheck disable=SC2329
 public_tree() {
@@ -675,27 +460,16 @@ public_tree() {
     SUZATARY_DEPLOY_TREE="$tree" &&
     export SUZATARY_DEPLOY_BIN SUZATARY_DEPLOY_TREE
 }
-step tree public-tree     "$public_reads" runners public_tree
 # shellcheck disable=SC2329
 nix_web() { nix_out suzatary-web >/dev/null; }
-step tree nix-web         $web_bundle runners nix_web
-# web-inputs writes web/src/wire/generated and the modules, which these read, and e2e serves the
-# bundle build-web writes to web/dist: none of it is in the tree.
-keyed_by_outputs web-test build-web e2e nix-web
 # shellcheck disable=SC2329
 nix_module() {
   nix build --no-link ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).suzatary-module"
   # The publication's two jobs build the train's tool from the flake, so a change that breaks it fails here.
   nix build --no-link .#suzatary-tooling
 }
-step tree nix-module      all runners     nix_module
-step tree release-free    $rust nothing   scripts/release-free.sh
-# Unkept: it reads the store and the daemon and writes under the cache.
 # shellcheck disable=SC2329
 deployed_shape() { scripts/deployed-shape.sh "${cached[@]}"; }
-step tree deployed-shape  unkept runners  deployed_shape
-lane=history
-# Unkept: what it reads beside the tree is a function of origin/master; without it, that part passes.
 # shellcheck disable=SC2329
 changelog_entry() {
   local base head=HEAD added
@@ -728,20 +502,7 @@ changelog_entry() {
   fi
   echo "changelog: $added rides the change"
 }
-step tree changelog       unkept history  changelog_entry
 
-# Kept by the code that reads the data and, under the train, by the stores' digest it hands
-# (SUZATARY_GATE_DATA); merge_gate.rs holds the list to the paths their sources name.
-live_reads=(CLAUDE.md app/Cargo.toml app/Cargo.lock app/wit app/address app/base app/record app/release
-  app/store app/skeleton app/signatures app/todo app/plan app/held app/memory app/mail app/health app/triage
-  app/services app/grant app/google app/connect app/inbox app/conversations app/lines app/topics app/digest app/stores app/cards app/secretary app/api app/server app/os app/io-access app/io-local app/io-typeset app/io-chains app/io-model app/io-mail app/io-sources app/plugin app/plugin-ics/Cargo.toml app/plugin-ics/plugin.toml
-  app/plugin-fence/Cargo.toml app/wasm/Cargo.toml app/cli/Cargo.toml app/cli/src
-  app/cli/tests/common app/cli/tests/this_box.rs app/cli/tests/all.rs
-  app/testkit app/script-guards/Cargo.toml app/pages/Cargo.toml app/tooling tokens.typ
-  web/static/tokens.css
-  web/static/style.css)
-for module in "${live_modules[@]}"; do live_reads+=("app/cli/tests/$module.rs"); done
-live_only="only:$(IFS=,; echo "${live_reads[*]}")"
 # The live half's instance file, exported to the command; a step with none skips, naming the path.
 # shellcheck disable=SC2329
 on_instance() (
@@ -749,21 +510,6 @@ on_instance() (
   [[ -f "$instance" ]] || { echo "skipped: no instance file at $instance"; exit 0; }
   SUZATARY_INSTANCE="$instance" "$@"
 )
-# Lanes of their own, not `heavy`: their test runs overlap, and cargo's lock lets one compile at a time.
-lane=live-pins
-# The tree's own binary, not the deployed one, holds each chain to its pin (`pins.toml`).
-step live live            $live_only stores on_instance tree_app verify --pins
-lane=live-all
-step live live-all        $live_only stores cargo_app test -q --workspace --test all -- "${live_modules[@]/%/::}"
-lane=live-guards
-# The guards that read beyond the public tree (merge_gate.rs holds the list); gate.yml judges the
-# rest. Unkept: the leak guard reads every tracked file.
-mapfile -t box_guards < <(grep -v '^#' app/cli/tests/guards/on-the-box.txt)
-step live live-guards     unkept stores  cargo_app test -q --workspace --test guards --test script-guards -- --exact "${box_guards[@]}"
-# The unit tests that read the live chain (`live_web_units`, which merge_gate.rs holds) and the
-# scenes over a copy of the data tree; the scenes read the server's code, hence the reads.
-live_web_units=(web/test/wasm.test.ts)
-live_scenes=(pages)
 # HEAD's public tree's fixture binary, which publication.yml pushes (no cache holds the private tree's).
 # shellcheck disable=SC2329
 public_fixture() {
@@ -787,18 +533,12 @@ web_live() (
   public_fixture || exit
   scripts/build-web.sh >/dev/null && SUZATARY_E2E_LIVE="$instance" scripts/web-e2e.sh "${live_scenes[@]}"
 )
-lane=live-web
-step live web-live        all-but:android,docs,memory,$cli_only stores,runners web_live
-lane=deploy
-# The deploy's build, so the deploy of this commit finds every output in the store. The two steps
-# after it run $SUZATARY_DEPLOY_BIN in a subshell, so a missing binary fails the step, not the lane.
-step live deploy-build    unkept runners  public_tree
-# Dry: it commits nothing and reaches no remote.
+# push-dry and public-check run $SUZATARY_DEPLOY_BIN in a subshell, so a missing binary fails the
+# step, not the lane. Dry: it commits nothing and reaches no remote.
 # shellcheck disable=SC2329
 push_dry() (
   "$(nix_out suzatary-tooling)/bin/train" data-push dry --with "${SUZATARY_DEPLOY_BIN:?deploy-build made no binary}"
 )
-step live push-dry        unkept stores  on_instance push_dry
 # As a publish checks it, the deployed app the matcher, so no leaking tree lands and none weakens it.
 # shellcheck disable=SC2329
 public_check() (
@@ -806,65 +546,7 @@ public_check() (
   SUZATARY_BIN="$bin" \
     scripts/public-tree.sh --check --strict "${SUZATARY_DEPLOY_TREE:?deploy-build made no tree}"
 )
-step live public-check    unkept stores  on_instance public_check
 
-# In the order they take the machine: the one with the most work behind it in its lane first.
-heavy build web-inputs public-tree clippy clippy-fixture doc web-live deploy-build
-
-((list)) && exit 0
-
-for name in ${only//,/ }; do
-  for i in "${!s_name[@]}"; do
-    if [[ "${s_name[i]}" == "$name" ]] && selected "${s_half[i]}"; then continue 2; fi
-  done
-  echo "merge-gate.sh: --steps names $name, which is no step of the ${halves[*]} half" >&2
-  exit 64
-done
-
-# What a step's units read together: each skips its kind's base but the paths a unit declares.
-# A step that is no unit step reads what it declares.
-as_one() {
-  local p d kept=()
-  case "$1" in
-    crates)
-      for p in ${unit_base[crates]}; do
-        for d in "${crate_reads[@]#*=}"; do [[ "$p" == "$d" || "$p" == "$d/"* ]] && continue 2; done
-        kept+=("$p")
-      done
-      echo "all-but:${kept[*]}"
-      ;;
-    files:*)
-      for p in ${unit_shared[${1#files:}]:-}; do
-        [[ "$p" == *=* ]] || for d in ${unit_base[$1]}; do [[ "$p" == "$d" || "$p" == "$d/"* ]] && kept+=("!$p"); done
-      done
-      echo "all-but:${unit_base[$1]} ${kept[*]}"
-      ;;
-    *) echo "$1" ;;
-  esac
-}
-
-# --affected: a chosen step's verdict can differ from <rev>'s only if it reads a path HEAD changes
-# from it, or reads beside the tree (`unkept`). A path git quotes matches no skip, so it is read.
-if [[ -n "$affected" ]]; then
-  changed="$(git -c core.quotePath=false diff --no-renames --name-only "$affected" HEAD)" || exit 75
-  for i in "${!s_name[@]}"; do
-    chosen "$i" || continue
-    if [[ "${s_reads[i]}" == unkept ]]; then
-      echo "${s_name[i]} reads beside the tree"
-    elif [[ -n "$changed" ]]; then
-      read_paths="$(read_by "$(with_runs "${s_name[i]}" "$(as_one "${s_reads[i]}")")" <<<"$changed")" || exit 75
-      # A change cannot tell whether the outputs moved, so a step keyed by them reads what builds them.
-      if [[ -z "$read_paths" && -n "${late[i]:-}" ]]; then
-        for j in "${!s_name[@]}"; do
-          [[ "${s_name[j]}" != "$outputs_maker" ]] ||
-            read_paths="$(read_by "$(with_runs "$outputs_maker" "${s_reads[j]}")" <<<"$changed")" || exit 75
-        done
-      fi
-      [[ -z "$read_paths" ]] || echo "${s_name[i]} reads ${read_paths%%$'\n'*}"
-    fi
-  done
-  exit 0
-fi
 
 # One `<unit>\t<the paths it skips>` line each, or a failure, saying why on stderr, when the graph
 # cannot be read. It reads the tree alone: the generated wire and the framework's runtime, which no checkout holds before
@@ -929,7 +611,7 @@ plan_step() {
       head -n 20 "$logs/${s_name[i]}.units" | sed 's/^/    /' >&2
     fi
   fi
-  ((${#specs[@]})) || specs=("" "${unit_fallback[${s_reads[i]}]:-${s_reads[i]}}")
+  ((${#specs[@]})) || specs=("" "${s_whole[i]}")
   kept[i]="" units[i]="" todo_kept[i]="" todo_units[i]=""
   for ((k = 0; k < ${#specs[@]}; k += 2)); do
     unit="${specs[k]}"
@@ -985,7 +667,7 @@ plan_late() {
 
 # Decided once: a `together` partner runs whole when another runs; a unit step, its moved units.
 kept=() hit=() units=() todo_kept=() todo_units=() unread=()
-eligible() { [[ "${s_reads[$1]}" != unkept ]] && chosen "$1"; }
+eligible() { [[ "${s_reads[$1]}" != unkept && -z "${s_skipped[$1]}" ]]; }
 if why="$(keeping)"; then
   head="$(git rev-parse HEAD)"
   snapshot || { echo "==> could not read HEAD's tree to name the steps' inputs: not starting" >&2; exit 75; }
@@ -1030,10 +712,8 @@ if [[ -n "$head" ]]; then
 fi
 echo >&2
 for i in "${!s_name[@]}"; do
-  if ! selected "${s_half[i]}"; then
-    printf '%-16s skipped (%s half)\n' "${s_name[i]}" "${s_half[i]}" >&2
-  elif ! chosen "$i"; then
-    printf '%-16s skipped (not named by --steps)\n' "${s_name[i]}" >&2
+  if [[ -n "${s_skipped[i]}" ]]; then
+    printf '%-16s skipped (%s)\n' "${s_name[i]}" "${s_skipped[i]}" >&2
   else
     cat "$logs/${s_name[i]}.row" >&2 2>/dev/null || printf '%-16s FAILED (no row)\n' "${s_name[i]}" >&2
     [[ -e "$logs/${s_name[i]}.row" && ! -e "$logs/${s_name[i]}.failed" ]] || failures+=("${s_name[i]}")

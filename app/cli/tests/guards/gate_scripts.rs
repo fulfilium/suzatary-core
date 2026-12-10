@@ -1,10 +1,11 @@
-//! What each step of the merge gate runs of `scripts/` (`runs` in `scripts/merge-gate.sh`): a step
-//! that reads only part of `scripts/` names every script its command can reach, so a change to
-//! another script leaves its pass kept and its lane skipped.
+//! What each step of the merge gate runs of `scripts/` (a step's `Scripts::Runs` in the train's
+//! table): a step that reads only part of `scripts/` names every script its command can reach, so
+//! a change to another script leaves its pass kept and its lane skipped.
 
-use super::gate_list::steps;
 use super::repo;
 use std::collections::{BTreeMap, BTreeSet};
+use suzatary_tooling::steps::Scripts;
+use suzatary_tooling::steps::table::{GATE_SCRIPTS, STEPS};
 
 fn read(rel: &str) -> String {
     std::fs::read_to_string(repo().join(rel)).unwrap_or_else(|e| panic!("{rel}: {e}"))
@@ -134,38 +135,39 @@ fn merge_gate_a_step_names_every_script_it_runs() {
     let gate = read("scripts/merge-gate.sh");
     let scripts = scripts();
     let functions = functions(&gate);
-    let own: BTreeSet<String> = gate
+    let sourced: Vec<&str> = gate
         .lines()
         .filter_map(|l| {
             l.trim()
                 .strip_prefix(". \"$root/scripts/")?
                 .strip_suffix('"')
         })
-        .map(str::to_owned)
-        .chain(["merge-gate.sh", "gate-units.mjs"].map(str::to_owned))
+        .chain(["merge-gate.sh", "gate-units.mjs"])
         .collect();
+    for s in sourced {
+        assert!(GATE_SCRIPTS.contains(&s), "every step reads the gate's {s}");
+    }
     let nix = nix_named(&scripts);
-    let steps = steps();
-    let parted: Vec<_> = steps.iter().filter(|s| !s.reads_all_scripts()).collect();
+    let parted: Vec<_> = STEPS
+        .iter()
+        .filter_map(|s| match s.scripts {
+            Scripts::Runs(groups) => Some((s, groups)),
+            Scripts::Every => None,
+        })
+        .collect();
     assert!(
         parted.len() >= 8,
         "the web, e2e and Nix steps read part of scripts/"
     );
     let mut lost = Vec::new();
-    for step in parted {
-        let declared: BTreeSet<&str> = step
-            .named_scripts()
-            .into_iter()
-            .filter_map(|p| p.strip_prefix("scripts/"))
+    for (step, groups) in parted {
+        let declared: BTreeSet<&str> = GATE_SCRIPTS
+            .iter()
+            .chain(groups.iter().copied().flatten())
+            .copied()
             .collect();
-        for s in &own {
-            assert!(
-                declared.contains(s.as_str()),
-                "{} reads the gate's {s}",
-                step.name
-            );
-        }
-        let (mut reached, gate, text) = reach(&step.command, &functions, &scripts);
+        let (mut reached, gate, text) =
+            reach(&step.command.words().join(" "), &functions, &scripts);
         if ["nix build", "nix eval", "nix_out", "nix_held"]
             .iter()
             .any(|n| text.contains(n))
@@ -186,6 +188,6 @@ fn merge_gate_a_step_names_every_script_it_runs() {
     }
     assert!(
         lost.is_empty(),
-        "name these in the step's entry of `runs` in scripts/merge-gate.sh: {lost:?}"
+        "name these in the step's `Scripts::Runs` in app/tooling/src/steps/table.rs: {lost:?}"
     );
 }

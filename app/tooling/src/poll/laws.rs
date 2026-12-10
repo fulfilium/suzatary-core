@@ -12,6 +12,7 @@ use crate::settings::{RULESET, Settings};
 use crate::{Outcome, Reading, Row};
 use proptest::prelude::*;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
 fn answer(name: &str) -> String {
@@ -101,23 +102,38 @@ fn fact_2_the_ruleset_is_the_experiments_with_live_not_required() {
 /// least is refused.
 #[test]
 fn the_timeout_exceeds_the_live_half_plus_one_poll() {
-    let list = "tree    nothing         fmt     fmt              all  cargo fmt\n\
-                live    stores          live-all live-all         unkept  cargo test\n\
-                live    runners         deploy  deploy-build     unkept  public_tree\n\
-                heavy build web-live deploy-build\n";
+    let live: Vec<&str> = crate::steps::table::STEPS
+        .iter()
+        .filter(|s| s.half == crate::Half::Live)
+        .map(|s| s.name)
+        .collect();
+    let (first, rest) = live.split_first().expect("the live half has steps");
+    let rows = |seconds: u64| -> String {
+        rest.iter().fold(String::new(), |mut out, name| {
+            let _ = writeln!(out, "{name:<16} ok  {seconds:>4}s");
+            out
+        })
+    };
     let logs = [
-        "==> live-all: ok   900s\nlive-all         ok    900s\ndeploy-build     ok  kept\n",
-        "live-all         FAILED (1)  1000s\ndeploy-build     ok    170s\n",
-    ]
-    .map(str::to_owned);
+        format!(
+            "==> {first}: ok   900s\n{first:<16} ok    900s\n{}",
+            rows(10)
+        ),
+        format!(
+            "{first:<16} FAILED (1)  1000s\n{first:<16} ok  kept\n{}",
+            rows(20)
+        ),
+    ];
     let poll = std::time::Duration::from_mins(1);
-    let least = Settings::least(list, &logs, poll).expect("timed");
-    assert_eq!(least, (1000 + 170 + 60) / 60 + 1);
+    let least = Settings::least(&logs, poll).expect("timed");
+    let rest = u64::try_from(rest.len()).expect("a few steps");
+    assert_eq!(least, (1000 + 20 * rest + 60) / 60 + 1);
     assert!(Settings::new(least - 1, least).is_err());
     assert!(Settings::new(least, least).is_ok());
+    let untimed = [format!("{first:<16} ok    900s\n")];
     assert!(
-        Settings::least(list, &logs[..1], poll).is_err(),
-        "deploy-build is untimed"
+        Settings::least(&untimed, poll).is_err(),
+        "the other live steps are untimed"
     );
 }
 

@@ -42,6 +42,7 @@ mod report;
 pub mod row;
 pub mod scratch;
 pub(crate) mod settings;
+pub mod steps;
 pub mod supervisor;
 pub mod table;
 pub mod unserved;
