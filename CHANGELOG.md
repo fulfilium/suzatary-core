@@ -8,6 +8,12 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.411] - 2026-12-10
+
+### Changed
+- `suzatary plugin compare` asks again after a failed call, as the next sync tick would: it waits 60 seconds, keeps the cursor and prints one line to stderr, and it ends with the last failure after 5 failed calls in a row. A larger account that a provider's rate limit stopped partway can now be compared.
+- The weather line the briefing and the secretary read now comes from a store of forecast answers, as the calendar's comes from its store. The box still fetches the forecast from wttr.in, every time `suzatary plugin sync` runs, and a day with no answer yet reads as "no forecast: the store holds no answer for that day".
+
 ## [2.1.410] - 2026-12-10
 
 ### Added
