@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.419] - 2026-12-10
+
+### Changed
+- A store with no record of its heads, as a fresh clone is, is read once on its first read, where it was read twice: one listing and one stat of each object less. On a store of 1,500 objects that is a third fewer file-system calls and about 4 ms of 21.
+
 ## [2.1.418] - 2026-12-10
 
 - Completes `typesettername`: The typesetter's name moves only when the typesetter does: a Prodrome pin that leaves typst-wasm unchanged re-keys no render
