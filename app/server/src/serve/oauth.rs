@@ -3,7 +3,8 @@
 //!
 //! The callback is a GET with no CSRF triple, and in its place stand the one-use state
 //! (RFC 6749 §10.12) and the gate's actor, which must be the actor who tapped. The grant is
-//! named by the card, the table is found from the grant, and the refresh token is kept under the grant's own name through [`Tables`].
+//! named by the card, the table is found from the grant, and the refresh token is kept under the
+//! grant's own name through [`Tables`].
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
