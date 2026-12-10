@@ -8,6 +8,21 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.424] - 2026-12-10
+
+- Completes `wordwrap`: A long unbroken word wraps inside its sheet, and ordinary words are never broken mid-word.
+
+### Added
+- `suzatary migrate-plan-value` prints three counts of what the Prodrome's plan value, form C, changes in an instance's plan trees, and with `--write` puts each todo's priority or deadline under its offset.
+
+### Changed
+- The Inbox's settled rows and a coding session's card say their time as a person does, without seconds.
+- The Prodrome is pinned at 8d18d0c. In a plan, a done todo reads 1 and a todo that is missed now stays in its objective at its missed reading.
+- An objective's plan tree is a weighted `Mean`. A parent whose subtodo weighs more than 1, such as the plan's root, is stored as a `Mean` with explicit weights.
+
+### Fixed
+- A long unbroken word, such as a hash or an address in a mail subject, now wraps inside its page title, source link and card instead of widening the page. Ordinary words are no longer broken in the middle.
+
 ## [2.1.423] - 2026-12-10
 
 - Completes `trainleakstops`: A train whose public tree fails the leak guard stops there: it does not run the live half for an hour first
