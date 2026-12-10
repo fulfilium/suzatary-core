@@ -23,7 +23,7 @@ use suzatary_store::replica::pull::{
     Appended, Arming, Bar, Effect, Ended, Epoch, Event, Failure, FirstWhole, Folded, Last, Logged,
     Pull, Said, Shape, Timer, Took, Work, Worked,
 };
-use suzatary_store::replica::pulled::{Piece, Pulled, Since};
+use suzatary_store::replica::pulled::{Ask, Piece, Pulled, Since, TIPS_PREFIX};
 use wasm_bindgen::prelude::*;
 
 use crate::line_rows::whole;
@@ -158,13 +158,21 @@ enum Barred {
     Pulled,
 }
 
-fn since(text: &str) -> Result<Since, JsError> {
+/// What the host asked, as `ask_text` printed it: `""`, a digest, or `tips:` and names by commas.
+fn ask(text: &str) -> Result<Ask, JsError> {
+    let hash = |name: &str| Hash::new(name.to_owned()).map_err(|e| refused(format!("asked: {e}")));
     if text.is_empty() {
-        return Ok(Since::Nothing);
+        return Ok(Ask::From(Since::Nothing));
     }
-    Hash::new(text.to_owned())
-        .map(Since::Named)
-        .map_err(|e| refused(format!("asked: {e}")))
+    match text.strip_prefix(TIPS_PREFIX) {
+        Some("") => Ok(Ask::Tips(BTreeSet::new())),
+        Some(names) => names
+            .split(',')
+            .map(hash)
+            .collect::<Result<_, _>>()
+            .map(Ask::Tips),
+        None => hash(text).map(|h| Ask::From(Since::Named(h))),
+    }
 }
 
 fn unknown(kind: &str, arg: &str) -> JsError {
@@ -202,16 +210,16 @@ fn event<A>(
         "Wake" => Event::Wake,
         "Answered" => match answer(text) {
             Ok(piece) => Event::Answered {
-                asked: since(arg)?,
+                asked: ask(arg)?,
                 piece,
                 at: whole(at, "at")?,
             },
             Err(why) => Event::Unread {
-                asked: since(arg)?,
+                asked: ask(arg)?,
                 why,
             },
         },
-        "Failed" => Event::Failed { asked: since(arg)? },
+        "Failed" => Event::Failed { asked: ask(arg)? },
         "Settled" => Event::Settled(match arg {
             "Done" => Worked::Done,
             "Failed" => Worked::Failed(text.to_owned()),
@@ -293,10 +301,17 @@ fn timer(t: Timer) -> &'static str {
     }
 }
 
-fn since_text(s: &Since) -> String {
-    match s {
-        Since::Nothing => String::new(),
-        Since::Named(h) => h.to_hex(),
+fn ask_text(a: &Ask) -> String {
+    match a {
+        Ask::From(Since::Nothing) => String::new(),
+        Ask::From(Since::Named(h)) => h.to_hex(),
+        Ask::Tips(tips) => format!(
+            "{TIPS_PREFIX}{}",
+            tips.iter()
+                .map(|h| h.to_hex())
+                .collect::<Vec<_>>()
+                .join(",")
+        ),
     }
 }
 
@@ -304,7 +319,7 @@ fn since_text(s: &Since) -> String {
 fn failing(f: Failure) -> Failing {
     let (kind, arg) = match f {
         Failure::CatchUp => ("CaughtUp", "Nothing".to_owned()),
-        Failure::Ask(asked) => ("Failed", since_text(&asked)),
+        Failure::Ask(asked) => ("Failed", ask_text(&asked)),
         Failure::Keep => ("Appended", "NotKept".to_owned()),
         Failure::ResetLog => ("ResetLogged", "Failed".to_owned()),
         Failure::Settle => ("Settled", "Failed".to_owned()),
@@ -334,7 +349,7 @@ fn print(
     let f = match effect {
         Effect::CatchUp => Printed::CatchUp,
         Effect::Ask(s) => Printed::Ask {
-            since: since_text(&s),
+            since: ask_text(&s),
         },
         Effect::Keep(m) => match frame(m) {
             Ok((delta, moved)) => Printed::Keep { delta, moved },

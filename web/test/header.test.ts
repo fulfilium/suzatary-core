@@ -51,9 +51,9 @@ const wasLine = (l: StreamLink): { className: string; meaning: string } =>
         ? { className: "live on", meaning: `live — heads ${l.heads.length === 0 ? "nothing" : [...l.heads.slice(0, 3).map(n => `${[...n].slice(0, 12).join("")}…`), ...(l.heads.length > 3 ? [`${l.heads.length - 3} more`] : [])].join(", ")}` }
         : { className: "live off", meaning: "no live updates" }
 
-const wasNav = (bar: Bar, waiting: number, open: boolean, picks: readonly { name: string; label: string; here: boolean }[]): NavView => {
+const wasNav = (bar: Bar, waiting: number, open: boolean, picks: readonly { name: string; here: boolean }[]): NavView => {
   const link = (t: Tab) => ({ label: t.label, href: t.href, active: t.active, count: t.route.type === "inbox" ? waiting : 0 })
-  return { tabs: bar.shown.map(link), more: { on: bar.more.some(t => t.active), open, picks: [...picks], places: bar.more.filter(t => t.part === "Places").map(link), app: bar.more.filter(t => t.part === "App").map(link), theme: "auto" } }
+  return { tabs: bar.shown.map(link), more: { on: bar.more.some(t => t.active), open, picks: picks.map(p => ({ ...p, label: p.name === "life" ? "My todos" : p.name })), places: bar.more.filter(t => t.part === "Places").map(link), app: bar.more.filter(t => t.part === "App").map(link), theme: "auto" } }
 }
 
 const LATE_MS = 5000
@@ -195,7 +195,7 @@ test("law: the bar and the More sheet are drawn from the desk's tabs as they wer
     }
     const bar: Bar = { shown: r.array(1 + r.int(5), tab), more: r.array(r.int(5), tab) }
     const [waiting, open] = [r.int(5), r.bool()]
-    const picks = r.array(r.int(3), () => ({ name: r.pick(["life", "suzatary"]), label: r.pick(["My todos", "suzatary"]), here: r.bool() }))
+    const picks = r.array(r.int(3), () => ({ name: r.pick(["life", "suzatary"]), here: r.bool() }))
     const header = ask<{ nav: NavView }>({ type: "Header", bar, standing: { waiting, picks, open, theme: "auto" }, link: { type: "Quiet" } })
     assert.deepEqual(header.nav, wasNav(bar, waiting, open, picks))
   })

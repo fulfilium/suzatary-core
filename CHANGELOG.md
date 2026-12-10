@@ -8,6 +8,15 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.425] - 2026-12-10
+
+### Changed
+- The merge gate's steps run from the train's tool (`train merge-gate`, `app/tooling/src/steps`): the lanes, the heavy steps' turns, the kept passes, the stop on a red leak guard and the report are typed code, and the unit planner (`scripts/gate-units.mjs`) is Rust. `scripts/merge-gate.sh` keeps the steps' commands and launches the tool; its flags, its report rows, its exit codes and the passes it keeps under `.git/gate` are as before. `scripts/groups.sh` and `scripts/gate-units.mjs` are deleted.
+- A chain reads as the owner's words in the list switcher, the list title and the sentences that name one; the owner's own list is "My todos" there.
+- A replica whose frontier token the box has let go is sent no object for it. The replica asks again once, naming its tips (`since=tips:<name>,<name>`, at most 64), and the box sends only the objects those tips do not rest on. Every store's pull takes this form through the one `since` parser.
+- An account whose mail table is a device-code table, such as a Microsoft one, can keep its Google calendar in a `googlecalendar` table: the mail table declares the Google authorization-code grant for the calendar part, the `googlecalendar` table names it, and `move-grants` moves the account's old Google grant and client to it.
+- A mail, a thread or a card named in an answer, a briefing or a panel reads as its subject or title even when the tab has not opened it: the box says the words, and a mail the box no longer holds keeps its reference text.
+
 ## [2.1.424] - 2026-12-10
 
 - Completes `wordwrap`: A long unbroken word wraps inside its sheet, and ordinary words are never broken mid-word.

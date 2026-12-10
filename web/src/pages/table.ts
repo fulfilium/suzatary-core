@@ -5,7 +5,6 @@ import type { Route } from "../wire/generated/pages"
 import program from "./program"
 import time from "../app/time"
 import app from "../app/app"
-import { listTitle } from "../app/chain"
 
 export namespace pages {
   type Routes = { readonly [K in Route["type"]]: Extract<Route, { readonly type: K }> }
@@ -38,10 +37,10 @@ export namespace pages {
 
   const list = (at: program.Around): Promise<Draw> => {
     const a = app.now()
-    return program.mount("TodosPage", { chain: a.chain, title: listTitle(a.chain, a.served) }, at)
+    return program.mount("TodosPage", { chain: a.chain, served: [...a.served] }, at)
   }
 
-  // The routes the list draws, its title among it (`listTitle`, read when the page is made).
+  // The routes the list draws, its title among it (read from `served` when the page is made).
   export const lists = (r: Route): boolean => r.type === "todos" || r.type === "add"
 
   export const load = <K extends Route["type"]>(s: Routes[K] & { readonly type: K }, at: program.Around): Draw | Promise<Draw> =>

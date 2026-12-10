@@ -266,6 +266,7 @@ fn answer_of(text: &str) -> Result<Piece<SkeletonPayload>, String> {
     };
     Ok(Piece {
         epoch: a.epoch,
+        since: a.since,
         rest: a.rest as u64,
         size: a.size as u64,
         weight: a.weight as u64,

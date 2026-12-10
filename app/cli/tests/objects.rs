@@ -501,7 +501,11 @@ fn the_skeleton_since_answers_only_what_the_caller_lacks() {
     let mut unknown = common::get(&format!("{base}/api/skeleton?since={stranger}"));
     let fallen = common::body_json(&mut unknown);
     assert_eq!(fallen["since"], "Unknown");
-    assert_eq!(fallen["nodes"].as_array().expect("nodes").len(), held + 2);
+    assert_eq!(
+        fallen["nodes"],
+        serde_json::json!([]),
+        "a frontier let go sends nothing"
+    );
 
     // A post naming its frontier: its receipt's frontier reaches what it posted, so the next
     // pull from it sends nothing.

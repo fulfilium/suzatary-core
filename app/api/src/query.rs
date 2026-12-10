@@ -4,6 +4,8 @@
 //! ties up the one process a phone is waiting on. An empty value is absent, not malformed,
 //! since a form sends `?t=` for a field nobody filled in.
 
+use std::collections::BTreeSet;
+
 use prodrome_term::fpl;
 
 use prodrome_data::event::Hash;
@@ -11,6 +13,7 @@ use prodrome_store::store::frontier;
 use suzatary_base::capability::Datetime;
 use suzatary_base::reference::Reference;
 use suzatary_base::refusal::{Refusal, shown};
+use suzatary_store::replica::pulled::{MOST_TIPS, TIPS_PREFIX};
 
 /// A phone screenful of mail and a bit.
 pub(crate) const MAIL_LIMIT: usize = 50;
@@ -74,16 +77,42 @@ pub fn fold_limit(raw: Option<&str>) -> Result<Option<usize>, Refusal> {
     }
 }
 
-/// A pull's `since`: absent or empty is a replica holding nothing; anything else is the frontier
-/// an earlier answer named, 64 hex digits, so a request names what a replica holds in the same
-/// few bytes however many tips it has.
+/// A pull's `since`, for every store's pull: absent or empty is a replica holding nothing;
+/// `tips:` and up to [`MOST_TIPS`] names joined by commas are the replica's own tips, which it
+/// sends after the box let its frontier go; anything else is the frontier an earlier answer named,
+/// 64 hex digits, so a request names what a replica holds in the same few bytes however many tips
+/// it has.
 pub fn since(raw: Option<&str>) -> Result<frontier::Since, Refusal> {
     match raw.unwrap_or_default() {
         "" => Ok(frontier::Since::Nothing),
-        text => frontier::Token::parse(text)
-            .map(frontier::Since::Frontier)
-            .map_err(|refused| Refusal::bad_request(format!("{refused}, got {}", shown(text)))),
+        text => match text.strip_prefix(TIPS_PREFIX) {
+            Some(names) => tips(names).map(frontier::Since::Tips),
+            None => frontier::Token::parse(text)
+                .map(frontier::Since::Frontier)
+                .map_err(|refused| Refusal::bad_request(format!("{refused}, got {}", shown(text)))),
+        },
     }
+}
+
+fn tips(names: &str) -> Result<BTreeSet<Hash>, Refusal> {
+    if names.is_empty() {
+        return Ok(BTreeSet::new());
+    }
+    let listed: Vec<&str> = names.split(',').collect();
+    if listed.len() > MOST_TIPS {
+        return Err(Refusal::bad_request(format!(
+            "since names at most {MOST_TIPS} tips, got {}",
+            listed.len()
+        )));
+    }
+    listed
+        .into_iter()
+        .map(|name| {
+            Hash::new(name).map_err(|_| {
+                Refusal::bad_request(format!("a tip is 64 hex digits, got {}", shown(name)))
+            })
+        })
+        .collect()
 }
 
 /// The most hashes one `hashes=` may name: 64 names of 64 hex digits fit a URL of about 4 KiB.

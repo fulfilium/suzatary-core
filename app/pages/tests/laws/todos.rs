@@ -164,7 +164,7 @@ proptest! {
         page_laws::<todos::Todos>(|| todos::Flags {
             context: Context { opens, ..context(writes) },
             chain: "life".to_owned(),
-            title: "Todos".to_owned(),
+            served: Vec::new(),
             now: 1_788_000_000_000,
         }, &msgs);
     }
@@ -184,7 +184,7 @@ proptest! {
         let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
             context: context(true),
             chain: "life".to_owned(),
-            title: "Todos".to_owned(),
+            served: Vec::new(),
             now: 1_788_000_000_000,
         });
         let (_, asked) = page.step(held(todos::Hold::Fold, json!({"entries": [entry], "at": "2026-08-29T10:00:00"})));
@@ -332,7 +332,7 @@ proptest! {
             let todos = if acts.is_empty() { json!({}) } else { json!({"a": "Sending"}) };
             held(todos::Hold::Unsent, json!({"todos": todos, "acts": acts, "refused": [], "blocked": 0, "stranded": 0, "losses": [], "waiting": 0}))
         };
-        let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags { context: context(true), chain: "life".to_owned(), title: "Todos".to_owned(), now: 1_788_000_000_000 });
+        let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags { context: context(true), chain: "life".to_owned(), served: Vec::new(), now: 1_788_000_000_000 });
         // The worker answers each tree asked: `a` under its category when asked for, priced as the
         // question's members price it, so a line a Done prices whole sits in a card folded by default.
         let node = |place: Value, v: f64, children: Vec<Value>| {
@@ -421,7 +421,7 @@ fn the_keys_are_a_source_that_moves_with_the_cursor() {
     let (mut page, first) = Runtime::<todos::Todos>::start(todos::Flags {
         context: context(true),
         chain: "life".to_owned(),
-        title: "Todos".to_owned(),
+        served: Vec::new(),
         now: 1_788_000_000_000,
     });
     let keys = Slot::Streamed(todos::Listen::Keys);
@@ -461,7 +461,7 @@ proptest! {
         let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
             context: context(true),
             chain: "life".to_owned(),
-            title: "Todos".to_owned(),
+            served: Vec::new(),
             now: 1_788_000_000_000,
         });
         let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held {
@@ -540,7 +540,7 @@ proptest! {
         let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
             context: context(true),
             chain: "life".to_owned(),
-            title: "Todos".to_owned(),
+            served: Vec::new(),
             now: 1_788_000_000_000,
         });
         page.step(todos::Msg::Host(Box::new(Input::Held {
@@ -586,7 +586,7 @@ proptest! {
         let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
             context: context(true),
             chain: "life".to_owned(),
-            title: "Todos".to_owned(),
+            served: Vec::new(),
             now: 1_788_000_000_000,
         });
         let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held {

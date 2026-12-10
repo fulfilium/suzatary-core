@@ -93,6 +93,7 @@ impl<E: Opened> Rows<E> for Object {
         let behind: Behind = serde_json::from_str(text).map_err(|e| e.to_string())?;
         Ok(Piece {
             epoch: objects.epoch,
+            since: objects.since,
             rest: behind.rest,
             size: behind.size,
             weight: behind.weight,
@@ -139,6 +140,7 @@ impl Rows<Event> for Skeletal<ChainHeader> {
         };
         Ok(Piece {
             epoch: a.epoch,
+            since: a.since,
             rest: a.rest as u64,
             size: a.size as u64,
             weight: a.weight as u64,
@@ -202,6 +204,7 @@ impl Rows<InboxEvent> for Skeletal<InboxHeader> {
         };
         Ok(Piece {
             epoch: a.epoch,
+            since: a.since,
             rest: a.rest as u64,
             size: a.size as u64,
             weight: a.weight as u64,

@@ -1194,7 +1194,7 @@ fn earlier(copies: &[String]) -> Option<String> {
             "topic-aliases" => "the topic aliases".to_owned(),
             other => other.strip_prefix("chain/").map_or_else(
                 || format!("the {other}"),
-                |chain| format!("the chain {chain}"),
+                |chain| format!("the chain {}", crate::listname::said(chain)),
             ),
         })
         .collect();

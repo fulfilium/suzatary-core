@@ -7,8 +7,9 @@
 //! - Complete: once a pull ends, the tab holds every object the box holds.
 //! - Quiet: a pull by a tab that holds all of it sends no object.
 //! - Fallback: a frontier the box lost, or one naming heads its store no longer holds (a later
-//!   epoch holding less), is answered once as unknown, from nothing, and every other piece of a
-//!   pull brings the tab something it lacked: no pull asks again for what it was sent.
+//!   epoch holding less), is answered once as unknown with nothing sent; the tab asks again naming
+//!   its tips, which the box reads as unknown too, and every other piece of a pull brings the tab
+//!   something it lacked: no pull asks again for what it was sent.
 //!
 //! The tab keeps what an answer names as the core's replica does (`replica::frontier`): each piece read against the frontier
 //! it was asked from, its era moved on by an answer that did not know that one, and the later of
@@ -87,6 +88,11 @@ impl Device {
             .keys()
             .copied()
             .collect()
+    }
+
+    /// The tips of what this device holds, its own unposted writes among them.
+    fn tips(&self) -> BTreeSet<Hash> {
+        self.store.held().expect("held").dag.tips()
     }
 
     /// One membership this device's reading plans: adding target `n` to a topic.
@@ -380,7 +386,7 @@ impl Tab {
         let mut unknown = 0;
         for _ in 0..pieces {
             let asked = self.standing.clone();
-            let piece = routes::store_objects_since(
+            let mut piece = routes::store_objects_since(
                 &the_box.store,
                 &asked.since(),
                 the_box.books(),
@@ -388,6 +394,20 @@ impl Tab {
                 Cut::Bytes(budget),
             )
             .expect("a piece");
+            if piece.objects.since == SinceRead::Unknown {
+                prop_assert!(
+                    piece.objects.objects.is_empty(),
+                    "a frontier let go sends nothing"
+                );
+                piece = routes::store_objects_since(
+                    &the_box.store,
+                    &Since::Tips(self.device.tips()),
+                    the_box.books(),
+                    now(),
+                    Cut::Bytes(budget),
+                )
+                .expect("a piece");
+            }
             self.device.take(&piece.objects.objects);
             let read = piece.objects.since;
             self.answered(the_box, &asked, read, &piece.objects.frontier)?;
@@ -459,7 +479,7 @@ proptest! {
 /// A frontier recorded before the store went back to holding less is answered as unknown, from
 /// nothing, and the frontier that answer names stands over it: the next pull is quiet.
 #[test]
-fn a_store_that_went_back_answers_a_frontier_past_it_once_from_nothing() {
+fn a_store_that_went_back_answers_a_frontier_past_it_once_as_unknown() {
     let mut the_box = TheBox::new();
     let mut others = Device::new("ada");
     for n in 0..4 {
@@ -487,6 +507,20 @@ fn a_store_that_went_back_answers_a_frontier_past_it_once_from_nothing() {
         SinceRead::Unknown,
         "its heads are past what the store holds"
     );
+    assert_eq!(
+        piece.objects.objects.len(),
+        0,
+        "a frontier let go sends nothing"
+    );
+    // The tab asks again naming its tips, and keeps that answer.
+    let piece = routes::store_objects_since(
+        &the_box.store,
+        &Since::Tips(tab.device.tips()),
+        the_box.books(),
+        now(),
+        Cut::Whole,
+    )
+    .expect("a piece");
     tab.answered(
         &the_box,
         &asked,
@@ -508,4 +542,53 @@ fn a_store_that_went_back_answers_a_frontier_past_it_once_from_nothing() {
     .expect("a piece");
     assert_eq!(quiet.objects.objects.len(), 0);
     assert_eq!(quiet.objects.since, SinceRead::Known);
+}
+
+/// A tab whose frontier the box let go asks again with its tips and is sent only the objects it
+/// lacks, not the whole store.
+#[test]
+fn a_frontier_the_box_let_go_is_asked_again_with_the_tips() {
+    let mut the_box = TheBox::new();
+    let mut others = Device::new("ada");
+    for n in 0..4 {
+        others.write(n);
+        the_box.post(&others, &Since::Nothing);
+    }
+    let mut tab = Tab {
+        device: Device::new("tab"),
+        standing: Standing::NOTHING,
+    };
+    assert!(tab.pull(&the_box, 1 << 20, 1).expect("pulled"));
+    for n in 4..7 {
+        others.write(n);
+        the_box.post(&others, &Since::Nothing);
+    }
+    the_box.frontiers = Frontiers::remembered(prodrome_store::store::frontier::KEPT);
+    let lacked = the_box.held().difference(&tab.device.held()).count();
+    assert!(0 < lacked && lacked < the_box.held().len());
+
+    let let_go = routes::store_objects_since(
+        &the_box.store,
+        &tab.standing.since(),
+        the_box.books(),
+        now(),
+        Cut::Whole,
+    )
+    .expect("a piece");
+    assert_eq!(let_go.objects.since, SinceRead::Unknown);
+    assert_eq!(
+        let_go.objects.objects.len(),
+        0,
+        "a frontier let go sends nothing"
+    );
+
+    let by_tips = routes::store_objects_since(
+        &the_box.store,
+        &Since::Tips(tab.device.tips()),
+        the_box.books(),
+        now(),
+        Cut::Whole,
+    )
+    .expect("a piece");
+    assert_eq!(by_tips.objects.objects.len(), lacked);
 }

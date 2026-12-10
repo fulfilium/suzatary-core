@@ -1,21 +1,20 @@
 //! One store's pull on a device, as a machine with no IO: the host reports each event and
-//! performs each effect, in the order given, one at a time. The machine reads and moves the
-//! replica it drives ([`Pulled`]) and keeps no clock; every wait is a length.
+//! performs each effect, one at a time. The machine moves the replica it drives ([`Pulled`]) and
+//! keeps no clock.
 //!
-//! What it holds to: the heads a pull reaches are those of a whole pull, whatever the division
-//! into pieces and whatever comes between them; a piece answered from a frontier the replica no
-//! longer stands at is passed over and asked again from where it stands; an answer whose objects
-//! do not read is held, said, and asked again only once the box's heads move or the store is
-//! reset; an answer that does not parse at all is a cut, asked again after a wait; a start-over
-//! in any phase discards what that phase would land; and the machine itself reads no frame of
-//! another tab and compacts nothing while a pull runs, owing both to the pull's end.
+//! The heads a pull reaches are those of a whole pull, whatever the pieces. A piece answered from
+//! a frontier the replica no longer stands at is passed over; an answer whose objects do not read
+//! is asked again only once the box's heads move or the store is reset; one that does not parse is
+//! a cut, asked again after a wait; a start-over discards what its phase would land; and no frame
+//! of another tab is read and nothing compacts while a pull runs.
 
 use std::collections::BTreeSet;
 
 use prodrome_data::event::Hash;
 
-use crate::replica::pulled::{Piece, Pulled, Since};
+use crate::replica::pulled::{Ask, MOST_TIPS, Piece, Pulled, Since};
 use crate::replica::pulling::Lands;
+use crate::wire::store::SinceRead;
 
 /// How long a store stays unmoved before its log is compacted: a burst of moves compacts once.
 pub const QUIET_MS: u64 = 30_000;
@@ -31,9 +30,8 @@ pub struct Shape {
     pub settles: Settles,
 }
 
-/// Whether the store's own work runs around its landings (the lines' purge of erased keys before
-/// each, and their clean-up and reads of what landed after a pull's last), each in the pull's turn
-/// and answered by [`Event::Settled`].
+/// Whether the store's own work runs around its landings, in the pull's turn, answered by
+/// [`Event::Settled`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Settles {
     Never,
@@ -54,8 +52,8 @@ pub enum Worked {
     Failed(String),
 }
 
-/// Which arming of a timer a [`Event::Due`] answers. A host cannot recall a timer that fired
-/// before it was cleared, so a `Due` of an arming since cleared or replaced moves nothing.
+/// Which arming of a timer a [`Event::Due`] answers; a `Due` of one since cleared or replaced
+/// moves nothing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Arming(pub u64);
 
@@ -108,6 +106,8 @@ enum Phase {
     CatchingUp(Then),
     Asking {
         asked: Stood,
+        /// What the box was sent: `asked.since`, or the replica's tips after the box let it go.
+        named: Ask,
         start: Start,
         then: Then,
     },
@@ -252,7 +252,7 @@ pub enum Logged {
     Failed(String),
 }
 
-/// How a compaction ended: done, failed, or behind another tab's writes, which are read first.
+/// How a compaction ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Folded {
     Done,
@@ -281,26 +281,26 @@ pub enum Event<A> {
     Heard(BTreeSet<Hash>),
     /// Another tab appended to the log.
     Wake,
-    /// The answer to the [`Effect::Ask`] from `asked`, heard at `at`. An answer is a function of
-    /// its question, so one to any but the last ask moves nothing.
+    /// The answer to the [`Effect::Ask`] of `asked`, heard at `at`; one to any but the last ask
+    /// moves nothing.
     Answered {
-        asked: Since,
+        asked: Ask,
         piece: Piece<A>,
         at: u64,
     },
     /// The [`Effect::Ask`] from `asked` got no answer.
     Failed {
-        asked: Since,
+        asked: Ask,
     },
     /// The [`Effect::Ask`] from `asked` got an answer the host could not read at all.
     Unread {
-        asked: Since,
+        asked: Ask,
         why: String,
     },
     /// How the store's own work of the last [`Effect::Settle`] ended.
     Settled(Worked),
-    /// A frame appended: one of a [`Effect::Keep`] or [`Effect::Piece`] where it was not simply kept, or one of this
-    /// tab's own writes, which the host keeps without the machine.
+    /// A frame appended where a [`Effect::Keep`] or [`Effect::Piece`] was not simply kept, or by
+    /// this tab's own write.
     Appended(Appended),
     /// The timer of this arming fired; the host may report one it cleared after it fired.
     Due(Timer, Arming),
@@ -320,8 +320,8 @@ pub enum Event<A> {
 pub enum Effect<S> {
     /// Read what other tabs kept and report [`Event::CaughtUp`].
     CatchUp,
-    /// Ask the box from `since` and report [`Event::Answered`] or [`Event::Failed`].
-    Ask(Since),
+    /// Ask the box and report [`Event::Answered`] or [`Event::Failed`].
+    Ask(Ask),
     /// Append the move's frame to the log and say what it moved; report [`Event::Appended`]
     /// where the log did not keep it, or began again.
     Keep(S),
@@ -351,12 +351,11 @@ pub enum Effect<S> {
     Clear(Timer),
 }
 
-/// Which event says an effect failed on the host, for an effect the machine waits on one of: an
-/// effect a host could not perform, or could not even read, is answered so.
+/// The event that says an effect the machine waits on failed on the host.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Failure {
     CatchUp,
-    Ask(Since),
+    Ask(Ask),
     Keep,
     ResetLog,
     Settle,
@@ -547,21 +546,26 @@ impl Pull {
                 piece,
                 at,
             } => match self.phase.clone() {
-                Phase::Asking { asked, start, then } if asked.since == by => {
-                    self.answered(replica, piece, at, (asked, start, then), &mut out);
+                Phase::Asking {
+                    asked,
+                    named,
+                    start,
+                    then,
+                } if named == by => {
+                    self.answered(replica, piece, at, (asked, named, start, then), &mut out);
                 }
                 _ => return Err(self.unexpected("Answered")),
             },
             Event::Failed { asked: by } => match self.phase {
                 Phase::Asking {
-                    ref asked, then, ..
-                } if asked.since == by => self.cut(then, &mut out),
+                    ref named, then, ..
+                } if *named == by => self.cut(then, &mut out),
                 _ => return Err(self.unexpected("Failed")),
             },
             Event::Unread { asked: by, why } => match self.phase {
                 Phase::Asking {
-                    ref asked, then, ..
-                } if asked.since == by => {
+                    ref named, then, ..
+                } if *named == by => {
                     out.push(Effect::Unread(why));
                     self.cut(then, &mut out);
                 }
@@ -832,8 +836,25 @@ impl Pull {
     }
 
     fn ask<S>(&mut self, asked: Stood, start: Start, then: Then, out: &mut Vec<Effect<S>>) {
-        out.push(Effect::Ask(asked.since.clone()));
-        self.phase = Phase::Asking { asked, start, then };
+        let named = Ask::From(asked.since.clone());
+        self.ask_named(asked, named, start, then, out);
+    }
+
+    fn ask_named<S>(
+        &mut self,
+        asked: Stood,
+        named: Ask,
+        start: Start,
+        then: Then,
+        out: &mut Vec<Effect<S>>,
+    ) {
+        out.push(Effect::Ask(named.clone()));
+        self.phase = Phase::Asking {
+            asked,
+            named,
+            start,
+            then,
+        };
     }
 
     fn answered<R: Pulled + ?Sized>(
@@ -841,12 +862,23 @@ impl Pull {
         replica: &mut R,
         piece: Piece<R::Answer>,
         at: u64,
-        (asked, start, then): (Stood, Start, Then),
+        (asked, named, start, then): (Stood, Ask, Start, Then),
         out: &mut Vec<Effect<R::Step>>,
     ) {
         // A reset or another tab's frames came between: the piece is passed over.
         if replica.since() != asked.since {
             return self.ask(Stood::of(replica), start, then, out);
+        }
+        // The box let the digest go and sent nothing: ask once with the tips. A pull by tips is
+        // never answered as unknown, so this asks no twice.
+        match (&named, piece.since) {
+            (Ask::From(Since::Named(_)), SinceRead::Unknown) => {
+                let tips = replica.heads().into_iter().take(MOST_TIPS).collect();
+                return self.ask_named(asked, Ask::Tips(tips), start, then, out);
+            }
+            (Ask::From(Since::Named(_)), SinceRead::Known)
+            | (Ask::From(Since::Nothing) | Ask::Tips(_), SinceRead::Known | SinceRead::Unknown) => {
+            }
         }
         if replica.overtaken(piece.epoch) {
             self.start_over(replica, out);

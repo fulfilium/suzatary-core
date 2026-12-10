@@ -787,7 +787,7 @@ where
             books.frontiers.answer(key, since, graph.dag())
         })
         .map_err(StoreError::from)?;
-        let read = since_read(lacking.reached());
+        let read = since_read(since, lacking.reached());
         let mut piece = Piece::none();
         // Weighed once per head set, so a pull of many pieces weighs each object once.
         let weights = parts::part("weights", || {
@@ -798,7 +798,13 @@ where
                     .collect::<std::collections::HashMap<_, _>>()
             })
         });
-        let order = parts::part("order", || sends.order(&graph, lacking.lacking()));
+        let order = match lacking.reached() {
+            // A frontier the box let go sends nothing: the replica asks again naming its tips.
+            Reached::Unknown => Vec::new(),
+            Reached::Everything | Reached::Known(_) => {
+                parts::part("order", || sends.order(&graph, lacking.lacking()))
+            }
+        };
         parts::part("emit", || {
             let mut full = false;
             for (name, envelope) in order.into_iter().map(|at| lacking.lacking()[at]) {
@@ -1085,11 +1091,14 @@ pub fn chain_skeleton(
     })
 }
 
-/// Whether the box knew the frontier a pull named.
-fn since_read(reached: Reached<'_>) -> SinceRead {
-    match reached {
-        Reached::Everything | Reached::Known(_) => SinceRead::Known,
-        Reached::Unknown => SinceRead::Unknown,
+/// Whether the box knew the frontier a pull named. A pull by tips follows an answer that did not,
+/// so it reads as unknown too, and the replica's era moves on as that answer's would.
+fn since_read(since: &Since, reached: Reached<'_>) -> SinceRead {
+    match (since, reached) {
+        (Since::Tips(_), _) | (_, Reached::Unknown) => SinceRead::Unknown,
+        (Since::Nothing | Since::Frontier(_), Reached::Everything | Reached::Known(_)) => {
+            SinceRead::Known
+        }
     }
 }
 
@@ -1655,7 +1664,7 @@ fn receipt<E: Schema>(
 ) -> Answered<ReceiptPayload> {
     let lacking =
         part("frontier", || frontiers.answer(key, since, dag)).map_err(StoreError::from)?;
-    let read = since_read(lacking.reached());
+    let read = since_read(since, lacking.reached());
     let posted = outcome
         .taken
         .iter()
