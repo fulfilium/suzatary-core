@@ -1,0 +1,2 @@
+### Changed
+- The data push is `train data-push`, typed code in `app/tooling`, and `scripts/safe-push.sh` is gone. `hourly-triage.sh` runs `scripts/app-bin.sh --train data-push commit <message>`, and the merge gate and `deployed-shape.sh` run `data-push dry --with <program>`; the one way to name another verifier is that flag, which only a dry run takes. What the push admits is a table of the pushed stores (`data_push::pushed::PUSHED`) in place of three spelled-out lists.

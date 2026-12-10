@@ -10,6 +10,7 @@ pub(crate) const USAGE: &str = "usage: train nightly
        train cache-unserved closure|list <in> <dir>
        train adopt-signatures
        train admit <pr> <commit>
+       train data-push [--repo <dir>] [--instance <file>] dry [--with <program>] | commit <message>
        train release
        train context [--repo <dir>] [files [<unit>] | external <name> <dir> | order <unit> [<cut>]]";
 
@@ -48,6 +49,8 @@ pub enum Command {
     },
     /// Device signatures adopted on this box.
     AdoptSignatures,
+    /// The data tree's commit and push, or a dry run of both.
+    DataPush(crate::data_push::Push),
     /// What a publication run sends to the binary cache.
     CacheUnserved {
         mode: Mode,
@@ -77,6 +80,9 @@ impl Command {
             ["context", "--repo", repo, ref rest @ ..] => Command::context(repo, rest),
             ["context", ref rest @ ..] => Command::context(".", rest),
             ["adopt-signatures"] => Ok(Command::AdoptSignatures),
+            ["data-push", ref rest @ ..] => {
+                crate::data_push::Push::parse(rest).map(Command::DataPush)
+            }
             ["core-settings", ref rest @ ..] => Command::core_settings(rest),
             ["cache-unserved", mode, input, dir] => Ok(Command::CacheUnserved {
                 mode: match mode {
