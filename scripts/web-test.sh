@@ -38,7 +38,7 @@ fi
 # A clone of the code alone has no instance, and wasm.test.ts skips its live-chain tests.
 instance="${SUZATARY_INSTANCE:-$root/instance.toml}"
 if [[ -f "$instance" ]]; then
-  data="$(dirname "$(realpath "$instance")")"
+  data="${SUZATARY_DATA_TREE:-$(dirname "$(realpath "$instance")")}"
   export SUZATARY_LIVE_EVENTS="$data/events"
 fi
 

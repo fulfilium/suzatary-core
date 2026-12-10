@@ -27,7 +27,7 @@
 # relative link to nothing.
 # A path with a control character is refused (2) before anything reads it. Terms match as whole
 # words (`[a-z0-9_]`) of NFKD-folded lowercase text with whitespace runs as one space.
-# <data> is the instance file's directory; without one the rules that need it skip, or fail
+# <data> is SUZATARY_DATA_TREE, else the instance file's directory; without one the rules that need it skip, or fail
 # under `--strict`. A hit prints only `file:line` (`:0` for a path, link or unadmitted file),
 # never what it guards.
 #
@@ -181,7 +181,7 @@ check() {
   [ -n "$bin" ] || bin="$("$REPO/scripts/app-bin.sh")/bin/suzatary"
   [ -x "$bin" ] || { echo "public-tree: no matcher at $bin" >&2; exit 2; }
   if [ -n "$instance" ] && [ -f "$instance" ]; then
-    data="$(dirname "$(realpath "$instance")")"
+    data="${SUZATARY_DATA_TREE:-$(dirname "$(realpath "$instance")")}"
     # `suzatary_cli::instance::Local::DIR`.
     local_dir="$data/local"
     [ -f "$local_dir/personal-terms.txt" ] || {
