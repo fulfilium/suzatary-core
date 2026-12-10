@@ -32,10 +32,6 @@ ts-rs.workspace = true
 chrono.workspace = true
 regex.workspace = true
 
-[build-dependencies]
-prodrome_memo.workspace = true
-serde_json.workspace = true
-
 [features]
 nothing = ["suzatary-base/nothing", "suzatary-record/nothing", "suzatary-store/nothing", "suzatary-signatures/nothing"]
 

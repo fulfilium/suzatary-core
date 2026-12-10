@@ -15,8 +15,9 @@ use crate::template::{Checked, Kept, Library, Output, Template, named};
 use suzatary_base::answer::Renderable;
 
 /// The typesetter every template compiles with: typst's version and a hash of the sources of the
-/// Prodrome's `prodrome-typst-wasm`, both read by `build.rs`.
-pub(crate) const LINKED: &str = env!("SUZATARY_TYPESETTER");
+/// Prodrome's `prodrome-typst-wasm`. `the_typesetter_is_the_typst_and_typst_wasm_cargo_links` fails
+/// when a pin changes either, and prints the string to write.
+pub(crate) const LINKED: &str = "typst 0.15.1, prodrome-typst-wasm sources 1070e5b7774d7fee3dce8a5615d1ea3ce3a0d40dcb649617aadd9f4d938dae1a";
 
 /// [`LINKED`]'s name, which every template's function and the closed world's answers carry.
 pub(crate) static TYPESETTER: LazyLock<Hash> = LazyLock::new(|| named(LINKED));
@@ -140,21 +141,66 @@ pub fn all() -> [&'static dyn Checked; 6] {
 
 #[cfg(test)]
 mod tests {
-    use super::LINKED;
+    use std::path::{Path, PathBuf};
+    use std::process::Command;
+
+    use super::{LINKED, memo};
+
+    fn sources(dir: &Path, files: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("a source directory reads") {
+            let path = entry.expect("a directory entry").path();
+            if path.is_dir() {
+                sources(&path, files);
+            } else {
+                files.push(path);
+            }
+        }
+    }
+
+    fn output(command: &mut Command) -> Vec<u8> {
+        command.output().expect("the command runs").stdout
+    }
 
     #[test]
-    fn the_typesetter_names_the_typst_cargo_lock_links() {
-        let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../Cargo.lock"))
-            .expect("app/Cargo.lock");
-        let version = lock
-            .split("[[package]]")
-            .find(|p| p.contains("\nname = \"typst\"\n"))
-            .and_then(|p| p.split("version = \"").nth(1))
-            .and_then(|s| s.split('"').next())
-            .expect("typst has a version in the lock");
-        assert!(
-            LINKED.starts_with(&format!("typst {version}, prodrome-typst-wasm sources ")),
-            "{LINKED}"
+    fn the_typesetter_is_the_typst_and_typst_wasm_cargo_links() {
+        let rustc = String::from_utf8(output(Command::new("rustc").arg("-vV"))).expect("text");
+        let host = rustc
+            .lines()
+            .find_map(|line| line.strip_prefix("host: "))
+            .expect("rustc names its host");
+        let metadata: serde_json::Value = serde_json::from_slice(&output(
+            Command::new(env!("CARGO"))
+                .args(["metadata", "--format-version", "1", "--locked", "--offline"])
+                .args(["--filter-platform", host]),
+        ))
+        .expect("cargo metadata prints JSON");
+        let package = |name: &str| {
+            metadata["packages"]
+                .as_array()
+                .and_then(|all| all.iter().find(|p| p["name"] == name))
+                .unwrap_or_else(|| panic!("the workspace links {name}"))
+        };
+        let manifest = package("prodrome-typst-wasm")["manifest_path"]
+            .as_str()
+            .expect("a manifest path");
+        let src = Path::new(manifest)
+            .parent()
+            .expect("a directory")
+            .join("src");
+        let mut files = Vec::new();
+        sources(&src, &mut files);
+        files.sort();
+        let mut namer = memo::Namer::new(b"prodrome-typst-wasm sources");
+        for file in &files {
+            let mut own = format!("{}\n", file.strip_prefix(&src).expect("in src").display());
+            own.push_str(&std::fs::read_to_string(file).expect("a source file reads"));
+            namer.child(&memo::name(own.as_bytes(), []));
+        }
+        let linked = format!(
+            "typst {}, prodrome-typst-wasm sources {}",
+            package("typst")["version"].as_str().expect("a version"),
+            namer.finish().to_hex()
         );
+        assert_eq!(LINKED, linked, "set rendering::LINKED to {linked:?}");
     }
 }
