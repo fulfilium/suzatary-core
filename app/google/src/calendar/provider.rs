@@ -61,13 +61,43 @@ impl Provider {
             .find(|provider| provider.word() == word)
     }
 
+    /// The directory name of the bundle that reads this provider's calendars.
+    #[must_use]
+    pub const fn calendar_bundle(self) -> &'static str {
+        match self {
+            Provider::Google => "googlecalendar",
+            Provider::Microsoft => "graphcalendar",
+        }
+    }
+
     /// The directory names of the plugin bundles that serve this provider.
     #[must_use]
-    pub const fn bundles(self) -> &'static [&'static str] {
-        match self {
-            Provider::Google => &["googlecalendar", "gmail"],
-            Provider::Microsoft => &["graphcalendar", "microsoftmail"],
-        }
+    pub const fn bundles(self) -> [&'static str; 2] {
+        [
+            self.calendar_bundle(),
+            match self {
+                Provider::Google => "gmail",
+                Provider::Microsoft => "microsoftmail",
+            },
+        ]
+    }
+
+    /// The table of this provider's calendar bundle that reads the calendars of `sync`'s account:
+    /// one that names a grant the account's own table declares, as the bundle's README spells it.
+    /// `None` for an account no plugin reads, or whose calendars no such table reads.
+    #[must_use]
+    pub fn calendar_table<'t>(self, sync: &Sync, tables: &'t [Manifest]) -> Option<&'t Manifest> {
+        let Sync::Plugin(by) = sync else {
+            return None;
+        };
+        let mail = tables
+            .iter()
+            .find(|table| table.name().as_str() == by.plugin)?;
+        tables.iter().find(|table| {
+            table.pin().from.bundle().as_str() == self.calendar_bundle()
+                && (table.allowed().grants())
+                    .any(|grant| mail.allowed().granted(grant.name().as_str()).is_some())
+        })
     }
 
     /// The provider whose calendars a plugin table keeps: the one whose `bundles` list the table's
