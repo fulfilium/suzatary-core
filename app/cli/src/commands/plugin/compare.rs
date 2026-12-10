@@ -23,7 +23,7 @@ const CALLS: usize = 1000;
 /// Print each declared leaf's counts, and fail when the two sets differ.
 ///
 /// A failed call is asked again after a minute with the same cursor, up to 5 in a row; only
-/// answered calls count against [`CALLS`].
+/// answered calls count against `CALLS`.
 ///
 /// # Errors
 /// No such account, an account not on `sync = "plugin"`, a run that failed or whose answer the
