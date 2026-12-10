@@ -70,6 +70,7 @@ impl Proposal {
             Proposal::Act(
                 crate::secretary::acts::Act::Consent { .. }
                     | crate::secretary::acts::Act::GoogleSignIn { .. }
+                    | crate::secretary::acts::Act::AuthCode { .. }
                     | crate::secretary::acts::Act::Grant { .. }
                     | crate::secretary::acts::Act::Secret { .. }
             )
@@ -102,7 +103,8 @@ impl Proposal {
                 | Act::Grant { .. }
                 // A client kept and lost is asked again, and a sign-in with Google lapses.
                 | Act::GoogleClient { .. }
-                | Act::GoogleSignIn { .. } => true,
+                | Act::GoogleSignIn { .. }
+                | Act::AuthCode { .. } => true,
                 // One key is one registration, however often it asks; one link is one sign-in.
                 Act::Patch { .. }
                 | Act::CodingSession { .. }

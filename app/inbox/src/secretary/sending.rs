@@ -30,6 +30,9 @@ impl Sending {
                     .map(Sending::granting)
                     .max()
                     .unwrap_or(Sending::SendsNothing),
+                // A table's grant may reach a provider's send API, and the act does not say, so
+                // its tap is a device's alone.
+                Act::AuthCode { .. } => Sending::Sends,
                 Act::Consent { .. }
                 | Act::Secret { .. }
                 | Act::Web { .. }

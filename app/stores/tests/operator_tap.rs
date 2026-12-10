@@ -48,6 +48,7 @@ fn every_kind() -> Vec<Proposal> {
         r#"{"act":"act","kind":"grant","plugin":"ics","origin":"https://cal.example.test"}"#.to_owned(),
         r#"{"act":"act","kind":"google_client","redirect":"https://box.example.test/api/oauth/google/callback"}"#.to_owned(),
         r#"{"act":"act","kind":"google_sign_in","account":"her@example.test","scopes":["mail"]}"#.to_owned(),
+        r#"{"act":"act","kind":"auth_code","grant":"PLUGIN_GMAIL_ACCOUNT","account":"her@example.test"}"#.to_owned(),
         r#"{"act":"act","kind":"erase","fact":3,"keys":[]}"#.to_owned(),
         r#"{"act":"act","kind":"afresh","conversation":"default","turn":0}"#.to_owned(),
         format!(r#"{{"act":"act","kind":"retract","node":"{SHA}"}}"#),
@@ -69,11 +70,15 @@ fn every_kind() -> Vec<Proposal> {
 /// complete because the match names every arm.
 fn sends(proposal: &Proposal) -> bool {
     match proposal {
+        // A table's grant may reach a provider's send API, and the card does not say.
         Proposal::Email(_)
         | Proposal::Forward(_)
-        | Proposal::Act(Act::Consent {
-            slot: Slot::Smtp, ..
-        }) => true,
+        | Proposal::Act(
+            Act::Consent {
+                slot: Slot::Smtp, ..
+            }
+            | Act::AuthCode { .. },
+        ) => true,
         // Gmail's grant to read is `gmail.modify`, which sends too.
         Proposal::Act(Act::GoogleSignIn { scopes, .. }) => scopes.contains(Scope::Mail),
         Proposal::Changes(_)
@@ -135,5 +140,5 @@ fn the_operators_tap_performs_every_card_but_the_ones_that_send() {
             "{proposal:?}"
         );
     }
-    assert_eq!(every.iter().filter(|p| sends(p)).count(), 4);
+    assert_eq!(every.iter().filter(|p| sends(p)).count(), 5);
 }

@@ -28,4 +28,17 @@ impl crate::secretary::google_sign_in::Consents for Nothing {
             reason: "nothing opens a sign-in with Google here".to_owned(),
         })
     }
+
+    fn begin_grant(
+        &self,
+        _: &suzatary_inbox::secretary::inbox::ProposalId,
+        _: &str,
+        _: &suzatary_mail::mail::address::EmailAddress,
+        _: &prodrome_data::event::Actor,
+        _: suzatary_base::capability::Datetime,
+    ) -> responded::Performed {
+        responded::Performed::Tried(responded::Tried::NotSent {
+            reason: "nothing opens a sign-in here".to_owned(),
+        })
+    }
 }

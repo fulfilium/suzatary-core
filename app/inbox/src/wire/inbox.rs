@@ -296,6 +296,14 @@ pub enum ProposedAct {
         consent: Option<String>,
         sentence: String,
     },
+    /// A sign-in to the authorization-code grant of an account's table.
+    #[serde(rename = "auth_code")]
+    AuthCode {
+        account: String,
+        /// While the sign-in runs, the box's path on to the provider's consent page.
+        consent: Option<String>,
+        sentence: String,
+    },
     #[serde(rename = "calendar_event")]
     CalendarEvent {
         account: String,

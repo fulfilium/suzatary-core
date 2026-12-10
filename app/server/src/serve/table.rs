@@ -4,7 +4,8 @@ use axum::routing::get;
 
 use super::route::{Route, Scope};
 use super::{
-    card_keys, chain, devices, google, held, mail, secretary, settings, stores, stream, the_box,
+    card_keys, chain, devices, google, held, mail, oauth, secretary, settings, stores, stream,
+    the_box,
 };
 
 #[must_use]
@@ -48,6 +49,8 @@ pub fn table() -> Vec<Route> {
             Scope::Box,
             google::consent,
         ),
+        Route::get(suzatary_grant::CALLBACK, Scope::Box, oauth::callback),
+        Route::get("/api/oauth/consent/{card}", Scope::Box, oauth::consent),
         Route::get("/api/mail/inbox", Scope::Box, mail::inbox),
         Route::get("/api/mail/search", Scope::Box, mail::search),
         Route::get("/api/mail/message/{id}", Scope::Box, mail::message),

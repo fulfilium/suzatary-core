@@ -629,6 +629,7 @@ impl ProposalRow {
             | ProposedAct::SignInCode { .. }
             | ProposedAct::GoogleClient { .. }
             | ProposedAct::GoogleSignIn { .. }
+            | ProposedAct::AuthCode { .. }
             | ProposedAct::CalendarEvent { .. }
             | ProposedAct::Remember { .. }
             | ProposedAct::Consolidate { .. }

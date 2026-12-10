@@ -45,6 +45,7 @@ suzatary-io-local.workspace = true
 suzatary-io-chains.workspace = true
 suzatary-io-model.workspace = true
 suzatary-io-mail.workspace = true
+suzatary-plugin.workspace = true
 suzatary-io-sources.workspace = true
 suzatary-os.workspace = true
 tracing.workspace = true

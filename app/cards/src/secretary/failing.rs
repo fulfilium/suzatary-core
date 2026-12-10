@@ -66,7 +66,7 @@ impl Failing {
     /// The one card this failure is owed: its class's remedy as a step of its own template; none
     /// for a remedy no tap gives, or one its connection has no step for.
     #[must_use]
-    pub fn fix(&self, settables: &Settables) -> Option<Owed> {
+    pub fn fix(&self, (settables, declared): (&Settables, &Declared)) -> Option<Owed> {
         let episode = prodrome_data::instant::datetime_of(self.since).ok()?;
         let since = utc(self.since);
         let connection = &self.connection;
@@ -89,7 +89,7 @@ impl Failing {
             Remedy::Auth => connection
                 .steps()
                 .into_iter()
-                .find_map(|step| self.signs_in(step))
+                .find_map(|step| self.signs_in(step, declared))
                 .map(|act| (act, None))
                 // Lieer's own sign-in is a terminal step, so a Gmail account is offered the move
                 // onto the box's own Google sign-in, which a card can finish.
@@ -114,7 +114,7 @@ impl Failing {
 
     /// The sign-in `step` gives the failing source; Google's one grant serves mail and calendars,
     /// and a plugin account's calendars have a consent of their own.
-    fn signs_in(&self, step: Step) -> Option<Act> {
+    fn signs_in(&self, step: Step, declared: &Declared) -> Option<Act> {
         let wanted = match self.source {
             SourceKey::GoogleCalendar(_) => Slot::Calendar,
             SourceKey::Mail(_)
@@ -132,10 +132,16 @@ impl Failing {
                 account,
                 scopes: suzatary_google::google::Scopes::all(),
             }),
+            Step::Grant { account } => {
+                let (grant, _) = super::connections::code_grant(declared, &account)?;
+                Some(Act::AuthCode {
+                    grant: grant.name().to_string(),
+                    account,
+                })
+            }
             Step::Consent { .. }
             | Step::Secret { .. }
             | Step::Client { .. }
-            | Step::Grant { .. }
             | Step::GoogleClient
             | Step::SignIn
             | Step::Terminal { .. } => None,
@@ -231,7 +237,7 @@ pub fn owed(observed: &Observed<'_>) -> Owed {
     let failing = failing(observed);
     let fixes = failing
         .iter()
-        .filter_map(|failing| failing.fix(settables))
+        .filter_map(|failing| failing.fix((settables, observed.declared)))
         .fold(Owed::default(), Owed::join);
     fixes.join(unused(observed, &failing))
 }

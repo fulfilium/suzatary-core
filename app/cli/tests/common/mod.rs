@@ -3295,7 +3295,7 @@ impl Server {
             suzatary_io_mail::google::Google::new(self.google.endpoints.clone()),
             Arc::clone(&self.google.store),
             Arc::clone(&self.settings.edits) as _,
-            &self.deploying.app_url,
+            (inert_effects(), &self.deploying.app_url),
         );
         let vault = Arc::new(FakeVault::default());
         let requests = recorded_requests(address.port());
@@ -4372,6 +4372,15 @@ impl suzatary_io_access::secrets::Resolves for NoSecrets {
     ) -> Result<Option<suzatary_base::capability::Secret>, suzatary_io_access::secrets::SecretError>
     {
         Ok(None)
+    }
+}
+
+/// What a table's sign-in reaches in a world that scripts no provider: nothing is kept.
+fn inert_effects() -> suzatary_plugin::Effects {
+    suzatary_plugin::Effects {
+        http: Arc::new(suzatary_io_access::http::Ureq::public_only()),
+        secrets: Arc::new(NoSecrets),
+        wall: suzatary_plugin::Wall::System,
     }
 }
 

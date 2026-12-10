@@ -239,6 +239,7 @@ pub(crate) fn owns(proposal: &Proposal) -> bool {
             | Act::Consent { .. }
             | Act::GoogleSignIn { .. }
             | Act::GoogleClient { .. }
+            | Act::AuthCode { .. }
             | Act::Grant { .. }
             | Act::Connect { .. }
             | Act::Disconnect { .. },

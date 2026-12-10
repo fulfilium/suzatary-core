@@ -684,6 +684,7 @@ fn begin_real(
         | Act::Retract { .. }
         | Act::GoogleClient { .. }
         | Act::GoogleSignIn { .. }
+        | Act::AuthCode { .. }
         | Act::CalendarEvent { .. }
         | Act::Erase { .. }
         | Act::Afresh { .. }
@@ -1145,6 +1146,7 @@ fn begin_recording(
         | Act::Retract { .. }
         | Act::GoogleClient { .. }
         | Act::GoogleSignIn { .. }
+        | Act::AuthCode { .. }
         | Act::CalendarEvent { .. }
         | Act::Erase { .. }
         | Act::Afresh { .. }

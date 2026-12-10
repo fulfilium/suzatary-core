@@ -90,7 +90,7 @@ pub enum Outcome {
 
 impl Outcome {
     #[must_use]
-    pub fn of(taken: &Taken, performed: &Performed) -> Self {
+    pub fn of<B>(taken: &Taken<B>, performed: &Performed) -> Self {
         match (taken, performed) {
             (Taken::Lapsed(_), _) => Outcome::NotOpen,
             (_, Performed::Done(_)) => Outcome::Done,
@@ -144,26 +144,81 @@ impl std::fmt::Debug for Begun {
     }
 }
 
+/// What a consent that is open tells the table which holds it.
+pub trait Pending {
+    fn card(&self) -> &ProposalId;
+    /// Only a callback from this actor is read.
+    fn by(&self) -> &Actor;
+    /// When it lapses, UTC.
+    fn until(&self) -> NaiveDateTime;
+    /// Whether `card` is its sign-in card or the card it performs again.
+    fn names(&self, card: &ProposalId) -> bool;
+    /// Records where the consent was last opened from.
+    fn opened_from(&mut self, via: Via);
+    /// Where the consent was last opened from.
+    fn via(&self) -> Via;
+    /// The provider's consent page, which carries the state in the clear.
+    fn link(&self) -> &str;
+}
+
+impl Pending for Begun {
+    fn card(&self) -> &ProposalId {
+        &self.card
+    }
+
+    fn by(&self) -> &Actor {
+        &self.by
+    }
+
+    fn until(&self) -> NaiveDateTime {
+        self.until
+    }
+
+    fn names(&self, card: &ProposalId) -> bool {
+        self.card == *card
+            || matches!(&self.then, Then::Retry { card: lacked, .. } if lacked == card)
+    }
+
+    fn opened_from(&mut self, via: Via) {
+        self.via = via;
+    }
+
+    fn via(&self) -> Via {
+        self.via
+    }
+
+    fn link(&self) -> &str {
+        &self.link
+    }
+}
+
 /// What a callback's state found.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Taken {
+pub enum Taken<B> {
     /// Never drawn here, already used, or closed by a restart.
     Unknown,
     /// A consent past its time.
-    Lapsed(Begun),
+    Lapsed(B),
     /// A consent another actor began.
-    NotYours(Begun),
+    NotYours(B),
     /// The consent the callback finishes.
-    Yours(Box<Begun>),
+    Yours(Box<B>),
 }
 
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Open(BTreeMap<State, Begun>);
+/// The consents of one kind that the box holds open, by their state.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Open<B>(BTreeMap<State, B>);
 
-impl Taken {
+impl<B> Default for Open<B> {
+    fn default() -> Self {
+        Self(BTreeMap::new())
+    }
+}
+
+impl<B> Taken<B> {
     /// The consent the callback found, whoever it belonged to.
     #[must_use]
-    pub fn begun(&self) -> Option<&Begun> {
+    pub fn begun(&self) -> Option<&B> {
         match self {
             Taken::Unknown => None,
             Taken::Lapsed(begun) | Taken::NotYours(begun) => Some(begun),
@@ -172,41 +227,32 @@ impl Taken {
     }
 }
 
-impl Begun {
-    /// Whether `card` is its sign-in card or the card it performs again.
-    #[must_use]
-    pub fn names(&self, card: &ProposalId) -> bool {
-        self.card == *card
-            || matches!(&self.then, Then::Retry { card: lacked, .. } if lacked == card)
-    }
-}
-
-impl Open {
+impl<B: Pending> Open<B> {
     /// Closes any consent the same card held, so the earlier link opens nothing.
-    pub fn open(&mut self, state: State, begun: Begun) {
-        self.0.retain(|_, held| held.card != begun.card);
+    pub fn open(&mut self, state: State, begun: B) {
+        self.0.retain(|_, held| held.card() != begun.card());
         self.0.insert(state, begun);
     }
 
     /// Marks the consent `card` began as opened from `via`, and returns it.
-    pub fn opened(&mut self, card: &ProposalId, via: Via) -> Option<&Begun> {
+    pub fn opened(&mut self, card: &ProposalId, via: Via) -> Option<&B> {
         let begun = self.0.values_mut().find(|begun| begun.names(card))?;
-        begun.via = via;
+        begun.opened_from(via);
         Some(begun)
     }
 
     /// The consent `card` began or is retried by, held past its lapse until read.
     #[must_use]
-    pub fn begun(&self, card: &ProposalId) -> Option<&Begun> {
+    pub fn begun(&self, card: &ProposalId) -> Option<&B> {
         self.0.values().find(|begun| begun.names(card))
     }
 
     /// The state is closed whatever it finds, so a replayed code finds nothing.
-    pub fn take(&mut self, state: &State, by: &Actor, now: NaiveDateTime) -> Taken {
+    pub fn take(&mut self, state: &State, by: &Actor, now: NaiveDateTime) -> Taken<B> {
         match self.0.remove(state) {
             None => Taken::Unknown,
-            Some(begun) if begun.by != *by => Taken::NotYours(begun),
-            Some(begun) if now >= begun.until => Taken::Lapsed(begun),
+            Some(begun) if begun.by() != by => Taken::NotYours(begun),
+            Some(begun) if now >= begun.until() => Taken::Lapsed(begun),
             Some(begun) => Taken::Yours(Box::new(begun)),
         }
     }
@@ -215,9 +261,12 @@ impl Open {
     pub fn lapse(&mut self, now: NaiveDateTime) -> Vec<ProposalId> {
         let (lapsed, open): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut self.0)
             .into_iter()
-            .partition(|(_, begun)| now >= begun.until);
+            .partition(|(_, begun)| now >= begun.until());
         self.0 = open;
-        lapsed.into_values().map(|begun| begun.card).collect()
+        lapsed
+            .into_values()
+            .map(|begun| begun.card().clone())
+            .collect()
     }
 }
 
@@ -235,9 +284,33 @@ pub trait Consents: Sync {
         now: Datetime,
         then: Then,
     ) -> Performed;
+
+    /// The same for the authorization-code grant named `grant`, found in the table that declares
+    /// it.
+    fn begin_grant(
+        &self,
+        card: &ProposalId,
+        grant: &str,
+        account: &EmailAddress,
+        by: &Actor,
+        now: Datetime,
+    ) -> Performed;
 }
 
-const AGAIN: &str = "tap Sign in with Google to ask Google again";
+/// How a callback that finished no consent names who sent it, and what the owner taps to try
+/// again.
+#[derive(Debug, Clone, Copy)]
+pub struct Provider<'a> {
+    /// The provider as a sentence starts with it.
+    pub name: &'a str,
+    pub again: &'a str,
+}
+
+/// The built-in Google path's words.
+pub const GOOGLE: Provider<'static> = Provider {
+    name: "Google",
+    again: "tap Sign in with Google to ask Google again",
+};
 
 /// How the card ends, and the grant to keep, which `keeps` decides.
 #[must_use]
@@ -275,20 +348,21 @@ pub fn exchanged(
             Performed::Tried(Tried::NotSent {
                 reason: format!(
                     "Google granted no access to {}'s {}, which you left unticked on its page, \
-                     so nothing was kept; {AGAIN} and tick it",
+                     so nothing was kept; {} and tick it",
                     begun.account,
                     if begun.scopes.contains(Scope::Mail) {
                         "mail"
                     } else {
                         "calendars"
-                    }
+                    },
+                    GOOGLE.again
                 ),
             }),
             None,
         ),
         Err(failed) => (
             Performed::Tried(Tried::NotSent {
-                reason: format!("no grant came of the sign-in: {failed}; {AGAIN}"),
+                reason: format!("no grant came of the sign-in: {failed}; {}", GOOGLE.again),
             }),
             None,
         ),
@@ -303,12 +377,17 @@ fn keeps(asked: &Scopes, parts: &Scopes) -> bool {
 
 /// How a callback that finished no consent ends the card it found.
 #[must_use]
-pub fn refused(taken: &Taken, error: Option<&str>) -> Option<(ProposalId, Performed)> {
-    let ended = |begun: &Begun, why: String| {
+pub fn refused<B: Pending>(
+    taken: &Taken<B>,
+    error: Option<&str>,
+    provider: Provider<'_>,
+) -> Option<(ProposalId, Performed)> {
+    let Provider { name, again } = provider;
+    let ended = |begun: &B, why: String| {
         Some((
-            begun.card.clone(),
+            begun.card().clone(),
             Performed::Tried(Tried::NotSent {
-                reason: format!("{why}; {AGAIN}"),
+                reason: format!("{why}; {again}"),
             }),
         ))
     };
@@ -316,17 +395,18 @@ pub fn refused(taken: &Taken, error: Option<&str>) -> Option<(ProposalId, Perfor
         (Taken::Unknown, _) | (Taken::Yours(_), None) => None,
         (Taken::Lapsed(begun), _) => ended(
             begun,
-            format!("Google sent you back after the sign-in's {LASTS_MINUTES} minutes had passed"),
+            format!("{name} sent you back after the sign-in's {LASTS_MINUTES} minutes had passed"),
         ),
         (Taken::NotYours(begun), _) => ended(
             begun,
-            "Google sent back a browser signed in to the tailnet as someone other than who \
-             tapped the card, so nothing was kept"
-                .to_owned(),
+            format!(
+                "{name} sent back a browser signed in to the tailnet as someone other than who \
+                 tapped the card, so nothing was kept"
+            ),
         ),
         (Taken::Yours(begun), Some(error)) => ended(
             begun,
-            format!("Google did not grant it ({error}), so nothing was kept"),
+            format!("{name} did not grant it ({error}), so nothing was kept"),
         ),
     }
 }
@@ -438,6 +518,36 @@ mod tests {
         assert!(open.begun(&card(3)).is_some());
         assert_eq!(open.lapse(at(11)), vec![card(3)]);
         assert_eq!(open.begun(&card(3)), None);
+    }
+
+    /// A callback naming a state the box never drew, or one already taken, ends no card and
+    /// reads no code, whether it carries a code or the provider's refusal.
+    #[test]
+    fn a_state_never_drawn_or_already_taken_ends_no_card() {
+        let ada = Actor::new("ada").expect("an actor");
+        let mut open = Open::default();
+        let (state, begun) = begun(1, "ada");
+        open.open(state.clone(), begun);
+        let forged = State::draw(&Fixed(99)).expect("a state");
+        for error in [None, Some("access_denied")] {
+            assert_eq!(
+                refused(&open.take(&forged, &ada, at(1)), error, GOOGLE),
+                None
+            );
+        }
+        let taken = open.take(&state, &ada, at(2));
+        assert!(matches!(taken, Taken::Yours(_)));
+        assert_eq!(
+            refused(&taken, None, GOOGLE),
+            None,
+            "a code finishes its consent"
+        );
+        for error in [None, Some("access_denied")] {
+            assert_eq!(
+                refused(&open.take(&state, &ada, at(3)), error, GOOGLE),
+                None
+            );
+        }
     }
 
     /// A consent counts from its tap and lapses at its bound, never before.

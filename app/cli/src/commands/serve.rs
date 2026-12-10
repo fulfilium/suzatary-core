@@ -165,12 +165,7 @@ pub async fn listen(
         Arc::new(frontiers::open(instance.paths.frontiers.clone())),
     )
     .with_sign_ins(serving.signing, serving.verify)
-    .with_google(google::Consenting::new(
-        Google::new(serving.google),
-        Arc::new(instance.secrets()),
-        Arc::new(InstanceEdits::of(instance)),
-        &instance.deployment.app_url,
-    ));
+    .with_google(consenting(instance, serving.google));
     serve::started_up(&first, &rest).await;
     // Its first round folds the conversations, which a start step would wait for.
     let state = compacting(state, instance, serving.compacting);
@@ -184,6 +179,22 @@ pub async fn listen(
         serde_json::json!({ "base": instance.deployment.app_url })
     );
     serve::serve_on(serving.bound, serve::app(state, &serving.dist)).await
+}
+
+/// The consents this server holds open: Google's, and those of every table's grant.
+fn consenting(
+    instance: &Instance,
+    google: suzatary_google::google::Endpoints,
+) -> google::Consenting {
+    google::Consenting::new(
+        Google::new(google),
+        Arc::new(instance.secrets()),
+        Arc::new(InstanceEdits::of(instance)),
+        (
+            crate::commands::plugin::effects(instance),
+            &instance.deployment.app_url,
+        ),
+    )
 }
 
 /// `state` with the compactor's task started over its first chain's stores when `compacting`

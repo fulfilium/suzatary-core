@@ -60,6 +60,7 @@ impl Proposer {
                     | Act::Retract { .. }
                     | Act::Afresh { .. }
                     | Act::GoogleSignIn { .. }
+                    | Act::AuthCode { .. }
                     | Act::CalendarEvent { .. }
                     | Act::Noise { .. }
                     | Act::Restore { .. },

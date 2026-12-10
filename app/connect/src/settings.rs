@@ -74,12 +74,25 @@ impl Settables {
                 .allowed()
                 .grants()
                 .map(suzatary_services::plugin::Grant::name);
-            manifest.credentials().chain(grants).map(|name| {
-                (
-                    name.as_str().to_owned(),
-                    Declaration::Plugin(manifest.name().clone()),
-                )
-            })
+            // The two secrets that make the client of an authorization-code grant.
+            let clients = manifest
+                .allowed()
+                .auth_code_grant()
+                .into_iter()
+                .flat_map(|(_, flow)| {
+                    let (id, secret) = flow.client();
+                    [id, secret]
+                });
+            manifest
+                .credentials()
+                .chain(grants)
+                .chain(clients)
+                .map(|name| {
+                    (
+                        name.as_str().to_owned(),
+                        Declaration::Plugin(manifest.name().clone()),
+                    )
+                })
         });
         std::iter::once(model)
             .chain(routine)

@@ -103,18 +103,19 @@ pub fn owed(
                 )
             });
             let client_first = unmet.contains(&Step::GoogleClient);
+            let code_client_first = unmet.iter().any(|step| matches!(step, Step::Client { .. }));
             unmet.into_iter().filter(move |step| match step {
                 Step::Consent { slot, .. } => *slot == Slot::Imap || reads,
                 Step::AuthCode { .. } => !client_first,
+                Step::Grant { .. } => !code_client_first,
                 Step::Secret { .. }
                 | Step::Client { .. }
-                | Step::Grant { .. }
                 | Step::GoogleClient
                 | Step::SignIn
                 | Step::Terminal { .. } => true,
             })
         })
-        .filter_map(|step| card(step, google, inbox));
+        .filter_map(|step| card(step, (declared, google), inbox));
     let tapped = inbox
         .objects()
         .filter(|object| object.asked.proposer == Proposer::Box && object.reading.performs())
@@ -157,6 +158,12 @@ fn unmet(
                 Held::NotSignedIn => true,
             })
         .then(asked),
+        Proposal::Act(Act::AuthCode { account, .. }) => declared
+            .accounts
+            .iter()
+            .find(|held| held.email.as_str() == account.as_str())
+            .is_some_and(|held| !secrets.mail_grants(held).account.held)
+            .then(asked),
         Proposal::Act(Act::Consent { slot, account }) => declared
             .accounts
             .iter()
@@ -293,7 +300,11 @@ fn retiring(link: Connection, pasted: ProposalRef) -> Owed {
 }
 
 /// The box's card for a connection's unmet `step`.
-fn card(step: Step, google: Google<'_>, inbox: &inbox::Fold) -> Option<Owed> {
+fn card(
+    step: Step,
+    (declared, google): (&Declared, Google<'_>),
+    inbox: &inbox::Fold,
+) -> Option<Owed> {
     match step {
         Step::Consent { slot, account } => Some(signing_in(
             inbox,
@@ -325,13 +336,42 @@ fn card(step: Step, google: Google<'_>, inbox: &inbox::Fold) -> Option<Owed> {
                  Google Cloud client of your own, which the box does not hold yet.",
             )
         }),
-        // A bundle's authorization-code cards are the next change's.
-        Step::Secret { .. }
-        | Step::Client { .. }
-        | Step::Grant { .. }
-        | Step::SignIn
-        | Step::Terminal { .. } => None,
+        Step::Grant { account } => {
+            let (grant, _) = code_grant(declared, &account)?;
+            Some(signing_in(
+                inbox,
+                Act::AuthCode {
+                    grant: grant.name().to_string(),
+                    account: account.clone(),
+                },
+                &account,
+                format!("{account} is connected and its sign-in to its provider is not kept yet"),
+            ))
+        }
+        // The client's two secrets are settable names, so the secret rule asks for each.
+        Step::Secret { .. } | Step::Client { .. } | Step::SignIn | Step::Terminal { .. } => None,
     }
+}
+
+/// The authorization-code grant the table of the account `email` declares.
+pub(super) fn code_grant<'a>(
+    declared: &'a Declared,
+    email: &EmailAddress,
+) -> Option<(
+    &'a suzatary_services::plugin::Grant,
+    &'a suzatary_grant::AuthCode,
+)> {
+    let held = declared
+        .accounts
+        .iter()
+        .find(|held| held.email.as_str() == email.as_str())?;
+    let Sync::Plugin(by) = &held.sync else {
+        return None;
+    };
+    (declared.plugins.iter())
+        .find(|manifest| manifest.name().as_str() == by.plugin)?
+        .allowed()
+        .auth_code_grant()
 }
 
 /// Each Google account whose grant lacks a part its connection reads: a sign-in card for it.

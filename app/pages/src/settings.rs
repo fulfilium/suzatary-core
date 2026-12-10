@@ -676,6 +676,7 @@ fn kind(row: &ProposalRow) -> Kind {
         | ProposedAct::Retract { .. }
         | ProposedAct::GoogleClient { .. }
         | ProposedAct::GoogleSignIn { .. }
+        | ProposedAct::AuthCode { .. }
         | ProposedAct::CalendarEvent { .. }
         | ProposedAct::Connect { .. }
         | ProposedAct::Disconnect { .. }
