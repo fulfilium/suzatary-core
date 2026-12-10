@@ -2,6 +2,8 @@
 //! under `tests/` that is neither a module here nor its own target does not run, and the cli's
 //! `suites.rs` fails then.
 
+#[path = "husk_trust.rs"]
+mod husk_trust;
 #[path = "inbox_readings.rs"]
 mod inbox_readings;
 #[path = "legacy_stores.rs"]
