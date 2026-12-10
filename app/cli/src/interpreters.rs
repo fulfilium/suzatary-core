@@ -38,7 +38,6 @@ use suzatary_digest::secretary::compact_ask::Sharing;
 use suzatary_io_access::secrets::Secretspec;
 use suzatary_io_local::whois::Tailscaled;
 use suzatary_services::drive::WritePort as _;
-use suzatary_services::weather::{Weather, WeatherError};
 
 use crate::instance::Instance;
 use suzatary_connect::secrets::{CodeGrant, MailGrants};
@@ -114,16 +113,6 @@ impl Model for Brain {
 impl Picker for Brain {
     fn pick(&self) -> Pick<'_> {
         Box::new(self)
-    }
-}
-
-/// The day's forecast for `[persona]`'s city.
-pub struct Forecast(pub suzatary_base::persona::Persona);
-
-impl Weather for Forecast {
-    fn today(&self) -> Result<String, WeatherError> {
-        // Wall-clock UTC, because `Clock::now()` is naive and cannot feed a zone conversion.
-        suzatary_io_sources::weather::line(chrono::Utc::now(), &self.0)
     }
 }
 

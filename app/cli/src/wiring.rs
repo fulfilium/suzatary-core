@@ -47,7 +47,7 @@ use suzatary_store::store::{Only, Reads, Signing};
 use suzatary_todo::decisions::{DecisionEvent, Decisions};
 
 use crate::instance::{ChainDir, Instance};
-use crate::interpreters::{Declared, DriveAccess, Forecast, Junk, WebAccess};
+use crate::interpreters::{Declared, DriveAccess, Junk, WebAccess};
 
 /// The files a [`Grounds`] reads and writes, and the accounts its sync pulls.
 pub struct Ground {
@@ -347,7 +347,7 @@ pub struct Opened {
     /// The topics, box-local and never pushed.
     pub(crate) topics: suzatary_io_chains::topics::Topics,
     pub(crate) briefings: BriefingFiles,
-    pub(crate) weather: Forecast,
+    pub(crate) weather: suzatary_io_chains::weather::Stored,
     pub(crate) calendar: Clocked,
     pub(crate) secrets: Declared,
     pub(crate) web: WebAccess,
@@ -382,7 +382,7 @@ impl Opened {
             decisions: Objects::open(instance.decisions()),
             topics: instance.secretary.topics.open(),
             briefings: BriefingFiles::new(instance.serving.briefings.clone()),
-            weather: Forecast(instance.persona.clone()),
+            weather: instance.weather(),
             calendar: Clocked::new(instance.calendar_stores(), instance.persona.zone),
             secrets: Declared {
                 secrets: instance.secrets(),
