@@ -8,6 +8,25 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.417] - 2026-12-10
+
+- Completes `foldedpeek`: A folded group's peek is one clean line, and the Flat grouping is a flat list.
+
+### Fixed
+- A folded group in the todos list now shows one clean line under its rule, whatever the length of its most urgent todo's title.
+- The Flat grouping of the todos list now draws the open todos as rows with no group head, where it drew one folded group.
+
+## [2.1.416] - 2026-12-10
+
+- Completes `replicaasides`: What a device set aside of its own copy of a store is either read again or not kept: a part of this build's form that did not read is tried again by a later build, and what no build will read is dropped with one true sentence. With it: the lines' log, which holds nothing a pull could not, is treated as the box's alone before its form next changes; the fact that a store was started over once is kept across page loads, so a store whose box copy is not closed is not pulled whole at every open; and a move aside compares what it read with what is stored.
+
+### Added
+- A `googlecalendar` table reads an account's Google calendars. The table names the grant that the account's `gmail` table declares, with its own `read` and `calendar`, and the account is not asked to sign in again. `suzatary plugin compare-calendars --account <address>` counts, for each calendar, the occurrences in the reading window as the old reader and the table read them, masks the calendar names, and exits non-zero when a count differs; it lands nothing and keeps no cursor.
+
+### Changed
+- `suzatary plugin sync` no longer reads the calendars of an account that a `googlecalendar` table reads, and removes the old reader's store of it. Its output has one line for each account naming the reader: `google <address>` for the old reader, `calendars <address>: read by its table <table>` for a table.
+- A part of a store's copy that did not read in this build's form is read again by the next load: what reads is folded in and kept, and a part of an earlier form, which no build reads, is dropped and said on the store's row. A part is moved aside only where its row still holds what was read. A store whose box copy is not closed under its parents is no longer pulled whole at every open, and the lines' log no longer keeps an earlier build's copy aside.
+
 ## [2.1.415] - 2026-12-10
 
 - Completes `icshealthflake`: The links.test scene that waits for the credential:ics/work health line to read "could not be reached" passes every time: find why it waits 70 to 100 s on some runs and fix the cause, without a longer timeout

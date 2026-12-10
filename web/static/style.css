@@ -4970,6 +4970,7 @@ h1[tabindex="-1"]:focus {
 }
 
 .peek .rowtitle {
+  padding: 0;
   font-size: inherit;
   -webkit-line-clamp: 1;
 }
