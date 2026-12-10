@@ -48,7 +48,7 @@ step. The steps are:
 - the Nix build of the frontend.
 
 `scripts/merge-gate.sh --list` prints every step, its lane and the files that it reads. The
-gate records each passing step with a hash of the files that the step reads. If those files
+steps are a table in the train's tool, `app/tooling/src/steps/table.rs`. The gate records each passing step with a hash of the files that the step reads. If those files
 have not changed, the next run in a clean checkout skips the step. In a checkout with
 uncommitted changes, the gate runs every step and records nothing. If you delete `.git/gate/`,
 the next run takes longer, but its results do not change.
