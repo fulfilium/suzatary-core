@@ -60,21 +60,9 @@ impl Train {
             .chain(TRAIN_READS)
             .chain(sets.split_whitespace())
             .collect();
-        let reads = |name: &str| {
-            ["SUZATARY_", "CARGO", "RUST", "PROPTEST_", "TYPST"]
-                .iter()
-                .any(|f| name.starts_with(f))
-                || [
-                    "NODE_OPTIONS",
-                    "LD_PRELOAD",
-                    "LD_LIBRARY_PATH",
-                    "LIBRARY_PATH",
-                ]
-                .contains(&name)
-        };
         let found: Vec<String> = std::env::vars_os()
             .filter_map(|(name, _)| name.into_string().ok())
-            .filter(|name| reads(name) && !allowed.contains(&name.as_str()))
+            .filter(|name| read_by_steps(name) && !allowed.contains(&name.as_str()))
             .collect();
         if !found.is_empty() {
             let found = found.join(" ");
@@ -129,6 +117,21 @@ impl Train {
         }
         Ok(status)
     }
+}
+
+/// Whether a gate's steps read the variable `name`, so a gate run with it set by its caller would
+/// test something beside the tree.
+pub(crate) fn read_by_steps(name: &str) -> bool {
+    ["SUZATARY_", "CARGO", "RUST", "PROPTEST_", "TYPST"]
+        .iter()
+        .any(|f| name.starts_with(f))
+        || [
+            "NODE_OPTIONS",
+            "LD_PRELOAD",
+            "LD_LIBRARY_PATH",
+            "LIBRARY_PATH",
+        ]
+        .contains(&name)
 }
 
 /// A file's text, or nothing where there is no such file; any other failure is the read's.
