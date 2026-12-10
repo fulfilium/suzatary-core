@@ -31,9 +31,9 @@ source "$scripts/public-identity.sh"
 export "${public_identity[@]}"
 git=(git -C "$clone")
 
-# The paths a push carries: the objects, the pinned lock and the two declarations the binary reads
-# beside a store (`releases.toml`, `objectives.toml`). `.gitignore` is `ignore()`'s.
-carried=(objects flake.lock releases.toml objectives.toml)
+# The paths a push carries: the objects, the pinned lock and the release plan the binary reads
+# beside a store (`releases.toml`). `.gitignore` is `ignore()`'s.
+carried=(objects flake.lock releases.toml)
 
 # One pusher at a time per clone: the land and the data push both come here.
 exec 9>"$("${git[@]}" rev-parse --path-format=absolute --git-dir)/suzatary-push.lock"
