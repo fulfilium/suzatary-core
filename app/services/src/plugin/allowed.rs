@@ -285,7 +285,7 @@ impl Allowed {
         self.grants.values()
     }
 
-    /// The one grant the owner gives in a browser, which no slot names.
+    /// The one grant a browser signs in, which no slot names.
     #[must_use]
     pub fn auth_code_grant(&self) -> Option<(&Grant, &AuthCode)> {
         self.grants().find_map(|grant| match grant.flow() {
