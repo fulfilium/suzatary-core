@@ -133,9 +133,12 @@ impl Failure {
             | Refusal::BadHeaderValue(_)
             | Refusal::GrantNotDeclared(_)
             | Refusal::GrantNotForReading(_)
+            | Refusal::GrantNotForSending(_)
             | Refusal::GrantNotReaching(_)
             | Refusal::GrantNoBearer(_)
             | Refusal::SignInFailed { .. }
+            | Refusal::TooManyRequests
+            | Refusal::BodyTooLarge
             | Refusal::TooManyFetches => Failure::Unclassified,
             Refusal::Unreachable | Refusal::TimedOut | Refusal::Lost => Failure::Unreachable,
         }

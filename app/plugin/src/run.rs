@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use crate::Keeps;
 use suzatary_health::health::plugin::{CredentialName, Refusal, Said};
-use suzatary_io_access::http::Http;
+use suzatary_io_access::http::{Http, HttpError};
 
 /// What one call reaches. A plugin holds none of these: the host answers its imports with them.
 ///
@@ -21,6 +21,15 @@ pub struct Effects {
     pub secrets: Arc<dyn Keeps + Send + Sync>,
     /// The wall clock the plugin reads.
     pub wall: Wall,
+}
+
+/// Why a request that the host admitted got no answer.
+pub(crate) fn unanswered(failed: &HttpError) -> Refusal {
+    match failed {
+        HttpError::NotSent(_) | HttpError::Private { .. } => Refusal::Unreachable,
+        HttpError::TimedOut(_) => Refusal::TimedOut,
+        HttpError::Lost(_) => Refusal::Lost,
+    }
 }
 
 /// The wall clock a call reads.

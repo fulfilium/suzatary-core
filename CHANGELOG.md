@@ -8,6 +8,26 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.413] - 2026-12-10
+
+### Added
+- **Plugin contract 0.7 and the `sink` world.** A sink exports `render(object)`, imports nothing and returns requests: POST or PUT, a URL, headers, a body and, when the request is signed, a grant. The host checks every request before it sends any: a URL under a declared prefix, declared headers, a body of at most 256 KiB, at most 64 requests, and a grant that is declared for `send` and reaches the URL. It signs in with each grant's flow first, and a sign-in that fails takes no claim and sends nothing. It then claims the object and sends each request once. A second performance of the same object sends nothing. The host links 0.4, 0.5, 0.6 and 0.7; `source` and `mailbox` are unchanged at 0.7. Nothing uses a sink yet: ntfy and FCM move in later changes.
+- A manifest may say `reaches = "others"`. Only a sink can: the host refuses it on a source or a mailbox, and `plugin check` prints it in the admission record.
+- `suzatary plugin check` holds a sink bundle to its tapes. A tape's `[sink]` table gives the object and either the requests the host must send (`[[sink.sends]]`) or the words of the refusal (`refuses`). The tape's answers stand in for the destination and for the grant's token endpoint.
+
+## [2.1.412] - 2026-12-10
+
+### Added
+- `suzatary migrate-objectives <objectives.toml> --chain <chain>` moves a store's `objectives.toml` into the store once, each objective at −4 and the root weighted by the file's order, strictest first. Without `--write` it prints each open todo's price under the new todos and writes nothing.
+
+### Changed
+- A store's objectives are todos of the store. An objective is a todo whose function is the mean of its members' functions, and the todo `plan` is the root, the geometric mean of the objectives weighted by strictness (a weight is a repeated reference). Every objective takes the mean of its members at −4, so an urgent todo keeps its place however many satisfied todos share its objective. `todos open`, `todo show` and `GET /api/<chain>/prices` read the plan tree from the store, so an objective has a history, a signature and an author, and replicates with the store.
+- `todo update <id> --members +a,-b` attaches and detaches a todo's members, and `todo update <id> --mean <p>` makes its function the mean of its members with exponent `p`. `release items` makes the same revision.
+- A todo that no objective names has no price and keeps its own reading. A release attached to an objective is read through to its items.
+
+### Removed
+- The reader of `objectives.toml`, and the roadmap push's carrying of that file.
+
 ## [2.1.411] - 2026-12-10
 
 ### Changed

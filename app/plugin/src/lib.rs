@@ -1,5 +1,5 @@
-//! The plugin host: it runs a component of `app/wit/plugin.wit`'s `source` or `mailbox` world with
-//! its grant, and lands the mail a `mailbox` returns only when the provenance law admits it.
+//! The plugin host: it runs a component of `app/wit/plugin.wit`'s `source`, `mailbox` or `sink` world
+//! with its grant, and lands the mail a `mailbox` returns only when the provenance law admits it.
 //!
 //! One [`Host`] holds one wasmtime `Engine` and one `Linker`. The linker holds `fetch`, which
 //! crosses `suzatary_services::plugin::Request::admit`, and the WASI clocks, random numbers and
@@ -29,13 +29,18 @@ mod hosted;
 pub mod imap;
 mod imap_host;
 pub mod land;
+mod ledger;
 mod mail_source;
+mod object;
 mod pin;
+mod prepared;
 mod provenance;
 mod pulled;
 mod rotated;
 mod run;
 mod sign_in;
+mod sink;
+mod sinking;
 mod step;
 pub mod submission;
 mod tape;
@@ -50,13 +55,17 @@ pub use contract::HOSTED;
 pub use credential::Credential;
 pub use host::{Host, HostError, LoadError, Source};
 pub use hosted::Hosted;
+pub use ledger::{Claim, Dir, Ledger, LedgerError};
 pub use mail_source::{Ask, MailSource};
+pub use object::Object;
 pub use pin::Pin;
+pub use prepared::{Performed, Prepared, Unperformed};
 pub use provenance::{Forged, Received};
 pub use pulled::{Admitted, Pulled};
 pub use rotated::{Keeps, Rotated};
 pub use run::{Effects, Fetch, Run, RunError, Synced, Wall};
 pub use sign_in::SignIn;
+pub use sink::Sink;
 pub use step::{Expect, Fixpoint, Opening, Step};
 pub use tape::{Tape, TapeError};
 pub use trial::{Answer, Broken, Held, Law, Opened, Trial, Unheld, hold};

@@ -223,7 +223,7 @@ struct Source {
 impl Source {
     /// The store at `dir` with the plan beside it, believing every writer, as `--store` reads.
     fn at(dir: &Path, now: Datetime) -> anyhow::Result<Source> {
-        let plan = project::beside::<Plan>(dir)?
+        let plan = project::beside(dir)?
             .ok_or_else(|| anyhow::anyhow!("{} holds no {}", dir.display(), project::PLAN))?;
         let untrusted = Untrusted::none();
         let sides = chain_at(dir.to_owned(), untrusted.clone())
@@ -460,8 +460,16 @@ fn items(
     let stores = Believed::of(&sides, now, &dir.policy.untrusted)
         .context("folding the plan store")?
         .stores();
-    let event = suzatary_todo::authoring::rescope(&parent, add, remove, &stores, now, actor)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let event = suzatary_todo::authoring::recompose(
+        &parent,
+        add,
+        remove,
+        &suzatary_record::todo::Patch::Keep,
+        &stores,
+        now,
+        actor,
+    )
+    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     writer
         .append(stored(event))
         .context("appending the revision")?;

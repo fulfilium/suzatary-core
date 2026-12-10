@@ -1,185 +1,280 @@
-//! A store's objectives: the tree a declaration builds puts each open todo under exactly one
-//! objective, the one that names it or else the declared default; and the one list orders a
-//! store that declares objectives by the kernel's price.
-
-use std::collections::BTreeMap;
-use std::fmt::Write as _;
+//! A store's objectives are todos of the store. The migration of an `objectives.toml` writes the
+//! tree it declares, to the last bit, and the fold reads the plan tree from the root's term.
 
 use prodrome_data::change::mk_change;
-use prodrome_data::event::{Hash, TodoId, seal_hash};
+use prodrome_data::event::{Hash, seal_hash};
 use prodrome_data::genesis::mk_genesis;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
+use prodrome_fpl::fpl::{Delta, instant_of};
+use prodrome_fpl::plan::Plan;
 use prodrome_term::fpl;
-use proptest::prelude::*;
+use prodrome_term::term::{Term, TermF};
 use suzatary_base::chains::ChainName;
-use suzatary_plan::listed::{Ranking, Store, Units, Urgency, listed};
-use suzatary_plan::objectives::Objectives;
+use suzatary_plan::listed::{Store, Units, Urgency, listed};
+use suzatary_plan::migration::migrated;
+use suzatary_plan::objectives::{self, Price, ROOT};
 use suzatary_plan::wait::Kept;
-use suzatary_record::record::{Envelope, MarkupSource, mk_authored, stored};
+use suzatary_record::decoration::records_of;
+use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored, stored};
+use suzatary_signatures::believed::Preview;
 use suzatary_signatures::chain_set::Read;
-
-const NAMES: [&str; 3] = ["safety", "ease", "speed"];
-
-/// A declaration of the three objectives of [`NAMES`] over the store begun by `genesis`, with
-/// `default` the default and each todo of `attached` under the objective of that index.
-fn declaration(genesis: &Hash, default: usize, attached: &BTreeMap<usize, usize>) -> String {
-    let mut text = format!(
-        "genesis = \"{}\"\ndefault = \"{}\"\n",
-        genesis.to_hex(),
-        NAMES[default]
-    );
-    for (index, name) in NAMES.iter().enumerate() {
-        let todos: Vec<String> = attached
-            .iter()
-            .filter(|(_, objective)| **objective == index)
-            .map(|(todo, _)| format!("\"t{todo}\""))
-            .collect();
-        let _ = write!(
-            text,
-            "\n[[objective]]\nname = \"{name}\"\nexponent = -{}\ntodos = [{}]\n",
-            index + 1,
-            todos.join(", ")
-        );
-    }
-    text
-}
-
-fn id(todo: usize) -> TodoId {
-    TodoId::new(format!("t{todo}")).expect("an id")
-}
-
-proptest! {
-    /// Each open todo stands under exactly one objective: the one that names it, else the
-    /// default. The objectives keep the declared order, and none stands with no todo.
-    #[test]
-    fn each_open_todo_is_under_its_objective_or_the_default(
-        default in 0..NAMES.len(),
-        attached in proptest::collection::btree_map(0usize..10, 0..NAMES.len(), 0..10),
-        open in proptest::collection::btree_set(0usize..10, 0..10),
-    ) {
-        let genesis = seal_hash(&first());
-        let objectives = Objectives::parse(&declaration(&genesis, default, &attached))
-            .expect("a declaration");
-        let ids: Vec<TodoId> = open.iter().copied().map(id).collect();
-        let members = objectives.members(&ids);
-        let mut seen: Vec<&TodoId> = Vec::new();
-        let mut last = None;
-        for (objective, todos) in &members {
-            let index = NAMES.iter().position(|name| *name == objective.name).expect("declared");
-            prop_assert!(last < Some(index), "out of order: {members:?}");
-            prop_assert!(!todos.is_empty());
-            last = Some(index);
-            for todo in todos {
-                let todo_index: usize = todo.as_str()[1..].parse().expect("t<n>");
-                prop_assert_eq!(index, attached.get(&todo_index).copied().unwrap_or(default));
-                seen.push(todo);
-            }
-        }
-        seen.sort();
-        prop_assert_eq!(seen, ids.iter().collect::<Vec<_>>());
-    }
-}
+use suzatary_todo::shown::open;
 
 fn at(day: u32) -> Datetime {
     Datetime::new(2026, 9, day, 12, 0, 0, 0).expect("a real instant")
 }
 
-fn first() -> Envelope {
-    Envelope::Genesis(mk_genesis("todos", &format!("{:032x}", 7)).expect("a genesis"))
+fn record(id: &str, spec: Term) -> TodoEvent {
+    mk_authored(
+        id,
+        at(1),
+        "ada",
+        "todo",
+        at(1),
+        MarkupSource::escaped(&format!("Do {id}")),
+        spec,
+        vec![],
+        "",
+        "",
+        MarkupSource::empty(),
+        None,
+        vec![],
+        vec![],
+        "",
+    )
+    .expect("a record")
 }
 
-/// A store of one todo for each `(id, fulfillment)`, each a constant.
-fn store(todos: &[(&str, f64)]) -> Vec<(Hash, Envelope)> {
-    let begun = first();
+fn mean(members: &[&str], p: f64) -> Term {
+    let refs = members
+        .iter()
+        .map(|member| {
+            Term::new(TermF::Ref {
+                store: None,
+                entity: (*member).to_owned(),
+            })
+        })
+        .collect();
+    fpl::mk_conj(refs, p).expect("a mean")
+}
+
+/// A store of one constant todo for each `(id, fulfillment)`, then `more`.
+fn store(todos: &[(&str, f64)], more: Vec<TodoEvent>) -> Vec<(Hash, Envelope)> {
+    let begun = Envelope::Genesis(mk_genesis("todos", &format!("{:032x}", 7)).expect("a genesis"));
     let home = seal_hash(&begun);
     let mut objects = vec![(home, begun)];
     for (id, value) in todos {
-        let record = mk_authored(
-            id,
-            at(1),
-            "ada",
-            "todo",
-            at(1),
-            MarkupSource::escaped(&format!("Do {id}")),
-            fpl::mk_flat(*value).expect("a flat"),
-            vec![],
-            "",
-            "",
-            MarkupSource::empty(),
-            None,
-            vec![],
-            vec![],
-            "",
-        )
-        .expect("a record");
-        let change = Envelope::Change(mk_change(home, vec![], stored(record)).expect("a change"));
+        let flat = record(id, fpl::mk_flat(*value).expect("a flat"));
+        let change = Envelope::Change(mk_change(home, vec![], stored(flat)).expect("a change"));
         objects.push((seal_hash(&change), change));
     }
-    objects
+    let mut preview = Preview::of(objects).expect("a history");
+    for event in more {
+        preview.ahead(event).expect("written ahead");
+    }
+    preview.objects().to_vec()
 }
 
-/// Six constant todos in two objectives. Each course reads the same at every instant of the
-/// plan's horizon, so the mean over the days is that reading, and with every todo done the
-/// tree reads 1. The price of `x` is the tree with every other todo done, so its objective
-/// reads `m = ((x^p + 2) / 3)^(1/p)`, the other reads 1, and the geometric root reads `√m`:
-///
-/// | todo | objective, p | own  | m       | price  |
-/// |------|--------------|------|---------|--------|
-/// | s1   | safety, −4   | 0.40 | 0.51990 | 0.7210 |
-/// | e1   | ease, −1     | 0.30 | 0.56250 | 0.7500 |
-/// | e2   | ease, −1     | 0.60 | 0.81818 | 0.9045 |
-/// | s2   | safety, −4   | 0.90 | 0.96054 | 0.9801 |
-/// | e3   | ease, −1     | 0.90 | 0.96429 | 0.9820 |
-/// | s3   | safety, −4   | 0.95 | 0.98187 | 0.9909 |
-///
-/// The strict objective puts s1 before e1, which its own reading would put after it, and s2
-/// before e3 at an equal own reading. No objective names e3, so it is under the default, ease.
-#[test]
-fn a_store_with_objectives_lists_its_todos_by_price() {
-    let todos = [
-        ("s1", 0.4),
-        ("s2", 0.9),
-        ("s3", 0.95),
-        ("e1", 0.3),
-        ("e2", 0.6),
-        ("e3", 0.9),
-    ];
-    let objects = store(&todos);
-    let genesis = objects[0].0;
-    let objectives = Objectives::parse(&format!(
-        "genesis = \"{}\"\ndefault = \"ease\"\n\n\
-         [[objective]]\nname = \"safety\"\nexponent = -4\ntodos = [\"s1\", \"s2\", \"s3\"]\n\n\
-         [[objective]]\nname = \"ease\"\nexponent = -1\ntodos = [\"e1\", \"e2\"]\n",
-        genesis.to_hex()
-    ))
-    .expect("a declaration");
-    let chain = ChainName::new("roadmap").expect("a slug");
+fn roadmap() -> ChainName {
+    ChainName::new("roadmap").expect("a slug")
+}
+
+fn rows(objects: Vec<(Hash, Envelope)>, day: u32) -> Vec<(String, Urgency)> {
+    let chain = roadmap();
     let read = Read::of_objects([(chain.clone(), Untrusted::none(), objects)]);
     let stores = [Store {
         chain: &chain,
         kept: Kept::Public,
         units: Units::Unknown,
-        ranking: Ranking::Objectives(&objectives),
     }];
-    let rows: Vec<(String, Urgency)> = listed(&read.set(at(3)), &stores)
+    listed(&read.set(at(day)), &stores)
         .rows
         .into_iter()
         .map(|row| (row.row.id, row.reading))
-        .collect();
-    let priced = |percent: &str, objective: &str| Urgency::Priced {
+        .collect()
+}
+
+fn priced(percent: &str, objective: &str) -> Urgency {
+    Urgency::Priced {
         percent: percent.to_owned(),
         objective: objective.to_owned(),
-    };
+    }
+}
+
+const TODOS: [(&str, f64); 6] = [
+    ("s1", 0.4),
+    ("s2", 0.9),
+    ("s3", 0.95),
+    ("e1", 0.3),
+    ("e2", 0.6),
+    ("e3", 0.9),
+];
+
+/// The prices of the open todos of a store, each as its bits and its objective.
+fn prices(objects: Vec<(Hash, Envelope)>) -> Vec<(String, u64, String)> {
+    let chain = roadmap();
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), objects)]);
+    let set = read.set(at(3));
+    let entries = set.entries(&chain).expect("it reads");
+    let held = set.held(&chain).expect("it is held");
+    let records = records_of(&held.sides.0);
+    let env = set.env(&chain).expect("it reads").expect("an env");
+    objectives::prices(&open(&entries, &records), &env, set.instant(), &Plan::new())
+        .into_iter()
+        .filter_map(|(todo, priced)| match priced.price {
+            Price::Open(price) => Some((
+                todo.as_str().to_owned(),
+                price.to_bits(),
+                priced.objective.as_str().to_owned(),
+            )),
+            Price::Missed(_) => None,
+        })
+        .collect()
+}
+
+/// The tree the file below declares, written by hand: each objective the mean of its todos at
+/// −4, and the root the geometric mean of the objectives weighted by the file's order.
+fn declared() -> Vec<TodoEvent> {
+    vec![
+        record("safety", mean(&["s1", "s2", "s3"], fpl::PRIORITY_POWER)),
+        record("ease", mean(&["e1", "e2", "e3"], fpl::PRIORITY_POWER)),
+        record(ROOT, objectives::root(&[("safety", 2), ("ease", 1)])),
+    ]
+}
+
+/// Six constant todos in two objectives. Each course reads the same at every instant of the
+/// plan's horizon, so the mean over the days is that reading, and with every todo done the
+/// tree reads 1. The price of `x` is the tree with every other todo done, so its objective
+/// reads `m = ((x^-4 + 2) / 3)^(-1/4)`, the other reads 1, and the root, safety weighing 2 and
+/// ease 1, reads `m^(2/3)` under safety and `m^(1/3)` under ease:
+///
+/// | todo | objective | own  | m       | price  |
+/// |------|-----------|------|---------|--------|
+/// | s1   | safety    | 0.40 | 0.51990 | 0.6466 |
+/// | e1   | ease      | 0.30 | 0.39322 | 0.7326 |
+/// | e2   | ease      | 0.60 | 0.74540 | 0.9067 |
+/// | s2   | safety    | 0.90 | 0.96054 | 0.9735 |
+/// | e3   | ease      | 0.90 | 0.96054 | 0.9867 |
+/// | s3   | safety    | 0.95 | 0.98187 | 0.9879 |
+///
+/// The file names e3 nowhere, so the migration puts it under the default, ease. The migrated
+/// store prices every todo to the last bit as the store holding the declared tree does.
+#[test]
+fn a_store_with_objectives_lists_its_todos_by_price() {
+    let before = store(&TODOS, Vec::new());
+    let genesis = before[0].0;
+    let file = format!(
+        "genesis = \"{}\"\ndefault = \"ease\"\n\n\
+         [[objective]]\nname = \"safety\"\nexponent = -4\ntodos = [\"s1\", \"s2\", \"s3\"]\n\n\
+         [[objective]]\nname = \"ease\"\nexponent = -1\ntodos = [\"e1\", \"e2\"]\n",
+        genesis.to_hex()
+    );
+    let chain = roadmap();
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), before.clone())]);
+    let set = read.set(at(3));
+    let entries = set.entries(&chain).expect("it reads");
+    let held = set.held(&chain).expect("it is held");
+    let moved = migrated(
+        &file,
+        &genesis,
+        &entries,
+        &records_of(&held.sides.0),
+        at(2),
+        "ada",
+    )
+    .expect("the file moves");
+    assert!(moved.empty.is_empty());
+    let after = store(&TODOS, moved.records);
+    assert_eq!(prices(after.clone()), prices(store(&TODOS, declared())));
+
+    let listed = rows(after, 3);
+    let (objectives, tasks): (Vec<_>, Vec<_>) = listed
+        .into_iter()
+        .partition(|(id, _)| [ROOT, "safety", "ease"].contains(&id.as_str()));
+    assert!(
+        objectives
+            .iter()
+            .all(|(_, reading)| *reading == Urgency::Own)
+    );
     assert_eq!(
-        rows,
+        tasks,
         [
-            ("s1".to_owned(), priced("72.10%", "safety")),
-            ("e1".to_owned(), priced("75.00%", "ease")),
-            ("e2".to_owned(), priced("90.45%", "ease")),
-            ("s2".to_owned(), priced("98.01%", "safety")),
-            ("e3".to_owned(), priced("98.20%", "ease")),
-            ("s3".to_owned(), priced("99.09%", "safety")),
+            ("s1".to_owned(), priced("64.66%", "safety")),
+            ("e1".to_owned(), priced("73.26%", "ease")),
+            ("e2".to_owned(), priced("90.67%", "ease")),
+            ("s2".to_owned(), priced("97.35%", "safety")),
+            ("e3".to_owned(), priced("98.67%", "ease")),
+            ("s3".to_owned(), priced("98.79%", "safety")),
         ]
     );
+}
+
+/// The fold reads the tree from the store: two objectives under the root, and a todo that no
+/// objective names keeps its own reading and prices nothing. Without e3 the ease objective reads
+/// `m = ((x^-4 + 1) / 2)^(-1/4)` for the other todo at `x`, so e1's price is `m^(1/3)` at 0.3.
+#[test]
+fn a_todo_no_objective_names_keeps_its_own_reading() {
+    let objects = store(
+        &TODOS,
+        vec![
+            record("safety", mean(&["s1", "s2", "s3"], fpl::PRIORITY_POWER)),
+            record("ease", mean(&["e1", "e2"], fpl::PRIORITY_POWER)),
+            record(ROOT, objectives::root(&[("safety", 2), ("ease", 1)])),
+        ],
+    );
+    let listed = rows(objects, 3);
+    let reading = |id: &str| {
+        listed
+            .iter()
+            .find(|(row, _)| row == id)
+            .map(|(_, reading)| reading.clone())
+            .expect("listed")
+    };
+    assert_eq!(reading("e3"), Urgency::Own);
+    assert_eq!(reading("s1"), priced("64.66%", "safety"));
+    assert_eq!(reading("e1"), priced("70.88%", "ease"));
+}
+
+/// A todo whose deadline has passed is work for no plan: it has no price, the plan reads as if it
+/// were not in its objective, and it stays in the list as the last row, with its reading at the
+/// deadline. Its decay ends on day 5 at 0.3.
+#[test]
+fn a_missed_todo_is_shown_and_not_priced() {
+    let late = fpl::mk_decay(0.9, 0.3, instant_of(at(5)), Delta::days(4), None).expect("a decay");
+    let objects = store(
+        &TODOS,
+        vec![
+            record("late", late),
+            record(
+                "safety",
+                mean(&["s1", "s2", "s3", "late"], fpl::PRIORITY_POWER),
+            ),
+            record("ease", mean(&["e1", "e2", "e3"], fpl::PRIORITY_POWER)),
+            record(ROOT, objectives::root(&[("safety", 2), ("ease", 1)])),
+        ],
+    );
+    let listed = rows(objects, 8);
+    let tasks: Vec<_> = listed
+        .iter()
+        .filter(|(id, _)| ![ROOT, "safety", "ease"].contains(&id.as_str()))
+        .collect();
+    let (last, priced_rows) = tasks.split_last().expect("rows");
+    assert_eq!(
+        **last,
+        (
+            "late".to_owned(),
+            Urgency::Missed {
+                at_deadline: Some("30.00%".to_owned()),
+                objective: "safety".to_owned(),
+            }
+        )
+    );
+    assert!(
+        priced_rows
+            .iter()
+            .all(|(_, reading)| matches!(reading, Urgency::Priced { .. }))
+    );
+    // The plan reads as it does with safety holding s1, s2 and s3 alone.
+    assert!(priced_rows.contains(&&("s1".to_owned(), priced("64.66%", "safety"))));
 }

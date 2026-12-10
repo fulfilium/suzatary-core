@@ -20,7 +20,7 @@ use prodrome_todo::event::{mk_completed, mk_created};
 use proptest::prelude::*;
 use suzatary_base::chains::ChainName;
 use suzatary_base::reference::{Reference, TodoRef};
-use suzatary_plan::listed::{ListRow, Ranking, Store, Units, Unresolved, Urgency, listed};
+use suzatary_plan::listed::{ListRow, Store, Units, Unresolved, Urgency, listed};
 use suzatary_plan::wait::{Audience, Kept, Missing};
 use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored, stored};
@@ -359,7 +359,6 @@ fn the_named_list(
             chain,
             kept,
             units: Units::Unknown,
-            ranking: Ranking::Own,
         })
         .collect();
     listed(&read.set(at(3)), &stores)
@@ -563,6 +562,7 @@ proptest! {
                     Urgency::Raised { percent, .. } | Urgency::Priced { percent, .. } => {
                         Some(percent.clone())
                     }
+                    Urgency::Missed { at_deadline, .. } => at_deadline.clone(),
                     Urgency::Own => match &row.row.priority {
                         Priority::Percent { percent } => Some(percent.clone()),
                         Priority::Absent
@@ -626,7 +626,7 @@ proptest! {
                 .iter()
                 .map(|row| {
                     let by = match &row.reading {
-                        Urgency::Own | Urgency::Priced { .. } => None,
+                        Urgency::Own | Urgency::Priced { .. } | Urgency::Missed { .. } => None,
                         Urgency::Raised { percent, by } => {
                             Some((percent.clone(), place(&by.chain), by.id.clone()))
                         }

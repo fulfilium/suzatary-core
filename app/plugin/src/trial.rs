@@ -7,20 +7,22 @@ use std::sync::Arc;
 
 use suzatary_services::plugin::admit;
 
+use crate::sinking::{Outcome, Sinking};
 use crate::step::{Expect, Fixpoint, Opening, Step};
-use crate::{Hosted, Pulled, Run, Synced, Tape};
+use crate::{Hosted, Pulled, Run, Sink, Synced, Tape, Unperformed};
 
 /// One law of a trial, in the order they are checked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Law {
-    /// The run answers, and every request it makes is answered.
+    /// The run answers, and every request it makes is answered; a sink's requests are performed
+    /// against the tape.
     Replays,
     /// Every item parses into the schema, prints back the same, and says the plugin wrote it; every
-    /// message is bytes the host received and names a leaf its account declares. A first run that
-    /// fails has none.
+    /// message is bytes the host received and names a leaf its account declares; every request of
+    /// a sink is one the manifest allows, and the tape's own. A first run that fails has none.
     Items,
     /// A second run from no cursor gives the same items, cursor and requests; a first run that
-    /// fails gives the same failure.
+    /// fails gives the same failure. A second render of a sink's object gives the same requests.
     Deterministic,
     /// A run from its own cursor answers and emits no item the runs before it did not, so learning
     /// it after them learns nothing. The tape says which runs those are: the first, or all it
@@ -300,6 +302,8 @@ fn over<T: Answer>(
 pub enum Opened {
     /// It answered this many items, or messages.
     Answered(usize),
+    /// A sink rendered this many requests.
+    Rendered(usize),
     /// It failed, as the tape says.
     Failed,
 }
@@ -317,7 +321,7 @@ impl Held {
     #[must_use]
     pub fn items(self) -> usize {
         match self.opened {
-            Opened::Answered(items) => items,
+            Opened::Answered(items) | Opened::Rendered(items) => items,
             Opened::Failed => 0,
         }
     }
@@ -327,7 +331,8 @@ impl Held {
     pub fn laws(self) -> impl Iterator<Item = Law> {
         Law::ALL.into_iter().filter(move |law| match law {
             Law::Replays | Law::Deterministic => true,
-            Law::Items | Law::Idempotent => self.opened != Opened::Failed,
+            Law::Items => self.opened != Opened::Failed,
+            Law::Idempotent => matches!(self.opened, Opened::Answered(_)),
             Law::Steps => self.steps > 0,
         })
     }
@@ -345,6 +350,12 @@ pub enum Unheld {
     /// A mailbox that the tape gives no `[mailbox]`.
     #[error("the bundle is a mailbox, and the tape declares none")]
     NoMailbox,
+    /// A source or a mailbox that the tape gives a sink's object.
+    #[error("the bundle is not a sink, and the tape declares a sink")]
+    NotASink,
+    /// A sink that the tape gives no `[sink]`.
+    #[error("the bundle is a sink, and the tape declares none")]
+    NoSink,
 }
 
 /// Hold `hosted`, in the world it exports, to every law over `tape`.
@@ -355,8 +366,8 @@ pub fn hold(hosted: &Hosted, tape: &Tape) -> Result<Held, Unheld> {
     let world = |step: Option<&Step>| {
         step.map_or_else(|| Arc::clone(tape.world()), |step| Arc::clone(&step.world))
     };
-    match (hosted, tape.world().mailbox()) {
-        (Hosted::Source(source), None) => {
+    match (hosted, tape.world().mailbox(), tape.sinking()) {
+        (Hosted::Source(source), None, None) => {
             let sync = |step: Option<&Step>, cursor: Option<&[u8]>| {
                 source.sync(&world(step).effects(), cursor)
             };
@@ -373,7 +384,7 @@ pub fn hold(hosted: &Hosted, tape: &Tape) -> Result<Held, Unheld> {
             };
             Ok(over(tape, sync, admits)?)
         }
-        (Hosted::Mailbox(mail), Some(account)) => {
+        (Hosted::Mailbox(mail), Some(account), None) => {
             let landing = account.landing();
             let pull = |step: Option<&Step>, cursor: Option<&[u8]>| {
                 let world = world(step);
@@ -396,9 +407,76 @@ pub fn hold(hosted: &Hosted, tape: &Tape) -> Result<Held, Unheld> {
             };
             Ok(over(tape, pull, admits)?)
         }
-        (Hosted::Source(_), Some(_)) => Err(Unheld::NotAMailbox),
-        (Hosted::Mailbox(_), None) => Err(Unheld::NoMailbox),
+        (Hosted::Sink(sink), _, Some(sinking)) => Ok(sunk(sink, tape, sinking)?),
+        (Hosted::Source(_), Some(_), _) => Err(Unheld::NotAMailbox),
+        (Hosted::Mailbox(_), None, _) => Err(Unheld::NoMailbox),
+        (Hosted::Sink(_), _, None) => Err(Unheld::NoSink),
+        (Hosted::Source(_) | Hosted::Mailbox(_), _, Some(_)) => Err(Unheld::NotASink),
     }
+}
+
+/// The laws over a sink's one object: it renders, every request is the manifest's and the tape's,
+/// each is performed against the tape's answers, and a second render gives the same requests.
+fn sunk(sink: &Sink, tape: &Tape, sinking: &Sinking) -> Result<Held, Broken> {
+    let broken = |law, why: String| Broken { law, why };
+    let effects = tape.world().effects();
+    let object = sinking.object();
+    let first = sink.render(&effects, object);
+    let again = sink.render(&effects, object);
+    let prepared = sink.admit(object, first.result.clone());
+    let opened = match (sinking.outcome(), prepared) {
+        (Outcome::Refuses(words), Err(refusal)) => {
+            if !refusal.to_string().contains(words) {
+                let why = format!("it refused with {refusal}, not {words:?}");
+                return Err(broken(Law::Replays, why));
+            }
+            Opened::Failed
+        }
+        (Outcome::Refuses(words), Ok(_)) => {
+            let why = format!("it admitted the object, and should refuse with {words:?}");
+            return Err(broken(Law::Replays, why));
+        }
+        (Outcome::Sends(_), Err(Unperformed::Render(failed))) => {
+            return Err(broken(Law::Replays, format!("the run failed: {failed}")));
+        }
+        (Outcome::Sends(_), Err(refused @ Unperformed::Refused { .. })) => {
+            return Err(broken(Law::Items, refused.to_string()));
+        }
+        (Outcome::Sends(expected), Ok(prepared)) => {
+            let sent = prepared.requests();
+            if sent.len() != expected.len() {
+                let why = format!(
+                    "it rendered {} requests, not {}",
+                    sent.len(),
+                    expected.len()
+                );
+                return Err(broken(Law::Items, why));
+            }
+            for (place, (request, wanted)) in sent.iter().zip(expected).enumerate() {
+                if let Some(why) = wanted.differs(request) {
+                    return Err(broken(Law::Items, format!("request {}: {why}", place + 1)));
+                }
+            }
+            let count = sent.len();
+            let answers = prepared
+                .send(&effects)
+                .unwrap_or_else(|refused| vec![Err(refused)]);
+            if let Some(refused) = answers.iter().find_map(|answer| answer.as_ref().err()) {
+                let why = format!(
+                    "a request was refused ({refused}); in a trial every request is answered from the tape"
+                );
+                return Err(broken(Law::Replays, why));
+            }
+            Opened::Rendered(count)
+        }
+    };
+    if (&again.result, &again.fetches) != (&first.result, &first.fetches) {
+        return Err(broken(
+            Law::Deterministic,
+            "a second render of the object gave other requests".to_owned(),
+        ));
+    }
+    Ok(Held { opened, steps: 0 })
 }
 
 #[cfg(test)]

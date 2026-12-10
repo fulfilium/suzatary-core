@@ -32,6 +32,9 @@ pub enum Refusal {
     /// A grant whose purpose leaves out reading.
     #[error("{0} is not granted to read")]
     GrantNotForReading(CredentialName),
+    /// A grant whose purpose leaves out sending.
+    #[error("{0} is not granted to send")]
+    GrantNotForSending(CredentialName),
     /// A grant that does not reach the requested URL.
     #[error("{0} does not reach this URL")]
     GrantNotReaching(CredentialName),
@@ -89,6 +92,12 @@ pub enum Refusal {
     /// Past the most fetches one call may make.
     #[error("past the {} fetches one call may make", super::MAX_FETCHES)]
     TooManyFetches,
+    /// A sink rendered more requests for one object than the host sends.
+    #[error("past the {} requests one object may render", super::MAX_REQUESTS)]
+    TooManyRequests,
+    /// A request whose body is past what the host sends.
+    #[error("a request body is past {} bytes", super::MAX_BODY)]
+    BodyTooLarge,
     /// The request never left.
     #[error("unreachable")]
     Unreachable,

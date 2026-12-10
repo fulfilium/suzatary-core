@@ -414,10 +414,9 @@ fn repricing(
     )))
 }
 
-/// A deferral, as a curve and never a flag: `Piecewise(Flat(1.0), [(to, term)])` with `term`
-/// unshifted, because a deadline does not move when work on it is postponed; deferring again
-/// replaces the outer deferral rather than nesting one. Refused for a day not after today, and
-/// past a `Decay`'s deadline, since postponing past the deadline is a reprice, not a deferral.
+/// A deferral: `Piecewise(Flat(1.0), [(to, term)])` with `term` unshifted, since a deadline does
+/// not move when work is postponed; deferring again replaces the deferral. Refused for a day not
+/// after today, and past the term's [`deadline`], which is a reprice.
 pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
     let today = now.today();
     if to <= today {
@@ -426,7 +425,7 @@ pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
         )));
     }
     let to_instant = now.zone.start(to);
-    if let Some(deadline) = decay_end_dates(term).into_iter().min()
+    if let Some(deadline) = deadline(term)
         && to_instant > deadline
     {
         return Err(Refusal::bad_request(format!(
@@ -443,7 +442,12 @@ pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
         .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// Every `Decay`'s `end_date` inside `term`: the deadlines a deferral must not cross.
+/// The earliest `Decay` end date inside `term`: the deadline it states.
+#[must_use]
+pub fn deadline(term: &Term) -> Option<fpl::Instant> {
+    decay_end_dates(term).into_iter().min()
+}
+
 fn decay_end_dates(term: &Term) -> Vec<fpl::Instant> {
     let mut out = if let TermF::Kernel(KernelF::Decay { end_date, .. }) = term.out() {
         vec![*end_date]
@@ -579,14 +583,14 @@ pub fn update_todo(
     .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// A spec as a parent reads it: `Conj[own, Ref(c1), …, Ref(cn)]` at p = −4, `own` FPL's
-/// `Absent` for a parent that is only its subtodos and left out of the conjunction then; any
-/// other shape is all `own`.
+/// A spec as a parent reads it: `Conj[own, Ref(c1), …, Ref(cn)]` at `p`, `own` FPL's `Absent`,
+/// left out, for a parent of subtodos alone; any other shape is all `own`, at p = −4.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Composed {
     pub own: Term,
     /// Its subtodos, in the order they were added.
     pub children: Vec<String>,
+    pub p: f64,
 }
 
 impl Composed {
@@ -596,6 +600,7 @@ impl Composed {
         let whole = Composed {
             own: spec.clone(),
             children: Vec::new(),
+            p: fpl::PRIORITY_POWER,
         };
         let TermF::Kernel(KernelF::Conj { terms, p }) = spec.out() else {
             return whole;
@@ -616,14 +621,11 @@ impl Composed {
             })
             .collect();
         match (own, children) {
-            ([] | [_], Some(children))
-                if !children.is_empty() && (p - fpl::PRIORITY_POWER).abs() < f64::EPSILON =>
-            {
-                Composed {
-                    own: own.first().cloned().unwrap_or_else(fpl::mk_absent),
-                    children,
-                }
-            }
+            ([] | [_], Some(children)) if !children.is_empty() => Composed {
+                own: own.first().cloned().unwrap_or_else(fpl::mk_absent),
+                children,
+                p: *p,
+            },
             _ => whole,
         }
     }
@@ -642,7 +644,7 @@ impl Composed {
         let own = (!is_absent(&self.own)).then_some(self.own);
         Term::new(TermF::Kernel(KernelF::Conj {
             terms: own.into_iter().chain(refs).collect(),
-            p: fpl::PRIORITY_POWER,
+            p: self.p,
         }))
     }
 }
@@ -706,21 +708,21 @@ pub(crate) fn add_subtodo(
     respecified(parent, spec, at, actor, &format!("subtodo {child}"))
 }
 
-/// `parent` with `add` attached as subtodos and `remove` detached, as one revision of its spec:
-/// how a release is rescoped. Detaching is a revision, never a rewrite: what an earlier spec named
-/// stays named in the history.
-pub fn rescope(
+/// `parent` with `add` attached and `remove` detached, and, given a `mean`, made only the mean
+/// of its subtodos at that exponent: one revision of its spec, so history keeps what it named.
+pub fn recompose(
     parent: &Authored,
     add: &[String],
     remove: &[String],
+    mean: &Patch<f64>,
     stores: &fpl::Stores,
     at: Datetime,
     actor: &str,
 ) -> Result<TodoEvent, Refusal> {
     let parent_id = parent.todo.as_str();
-    if add.is_empty() && remove.is_empty() {
+    if add.is_empty() && remove.is_empty() && mean.is_keep() {
         return Err(Refusal::bad_request(format!(
-            "rescoping {} names nothing to add or remove",
+            "recomposing {} names no member to add or remove and no mean",
             shown(parent_id)
         )));
     }
@@ -745,15 +747,26 @@ pub fn rescope(
         }
         composed.children.push(child.clone());
     }
-    let spec = composed.spec();
-    off_loop(stores, parent_id, &spec, at)
-        .map_err(|looped| format!("rescoping {} would put it {looped}", shown(parent_id)))
-        .map_err(Refusal::conflict)?;
-    let said: Vec<String> = add
+    let mut said: Vec<String> = add
         .iter()
         .map(|c| format!("+{c}"))
         .chain(remove.iter().map(|c| format!("-{c}")))
         .collect();
+    if let &Patch::Set(p) = mean {
+        if composed.children.is_empty() {
+            return Err(Refusal::conflict(format!(
+                "{} has no member to take a mean over",
+                shown(parent_id)
+            )));
+        }
+        composed.own = fpl::mk_absent();
+        composed.p = p;
+        said.push(format!("mean {p}"));
+    }
+    let spec = composed.spec();
+    off_loop(stores, parent_id, &spec, at)
+        .map_err(|looped| format!("recomposing {} would put it {looped}", shown(parent_id)))
+        .map_err(Refusal::conflict)?;
     respecified(
         parent,
         spec,

@@ -16,11 +16,13 @@ pub enum Contract {
     V0_5,
     /// `fetch` takes headers and may name a grant.
     V0_6,
+    /// The same `source` and `mailbox`, and `sink`.
+    V0_7,
 }
 
 impl Contract {
     /// Every version the host links, oldest first.
-    pub const HOSTED: [Self; 3] = [Self::V0_4, Self::V0_5, Self::V0_6];
+    pub const HOSTED: [Self; 4] = [Self::V0_4, Self::V0_5, Self::V0_6, Self::V0_7];
 
     #[must_use]
     pub const fn version(self) -> &'static str {
@@ -28,6 +30,7 @@ impl Contract {
             Self::V0_4 => "0.4.0",
             Self::V0_5 => "0.5.0",
             Self::V0_6 => "0.6.0",
+            Self::V0_7 => "0.7.0",
         }
     }
 
@@ -49,6 +52,7 @@ pub const HOSTED: &[&str] = &[
     Contract::V0_4.version(),
     Contract::V0_5.version(),
     Contract::V0_6.version(),
+    Contract::V0_7.version(),
 ];
 
 /// The package of every name in the contract, up to its version.
@@ -93,20 +97,33 @@ pub(crate) enum World {
     Source,
     /// Exports `pull`.
     Mailbox,
+    /// Exports `render`.
+    Sink,
 }
 
-/// The world `names` export, when they export exactly one of the two functions.
+impl World {
+    /// The world whose function the export `name` is.
+    fn exported(name: &str) -> Option<Self> {
+        [
+            ("suzatary:plugin/sync@", Self::Source),
+            ("suzatary:plugin/pull@", Self::Mailbox),
+            ("suzatary:plugin/render@", Self::Sink),
+        ]
+        .into_iter()
+        .find_map(|(prefix, world)| name.starts_with(prefix).then_some(world))
+    }
+}
+
+/// The world `names` export, when they export the function of exactly one.
 pub(crate) fn world<'n>(names: impl IntoIterator<Item = &'n str>) -> Option<World> {
-    let (mut sync, mut pull) = (false, false);
-    for name in names {
-        sync |= name.starts_with("suzatary:plugin/sync@");
-        pull |= name.starts_with("suzatary:plugin/pull@");
+    let mut found = None;
+    for world in names.into_iter().filter_map(World::exported) {
+        match found {
+            Some(first) if first != world => return None,
+            _ => found = Some(world),
+        }
     }
-    match (sync, pull) {
-        (true, false) => Some(World::Source),
-        (false, true) => Some(World::Mailbox),
-        _ => None,
-    }
+    found
 }
 
 /// The names of `component`'s imports and exports, read from its type before anything is linked.
@@ -140,7 +157,7 @@ mod tests {
             assert_eq!(read(&at(contract.version())), Built::At(contract));
         }
         assert_eq!(read(&at("0.3.0")), Built::Refused("0.3.0".to_owned()));
-        assert_eq!(read(&at("0.7.0")), Built::Refused("0.7.0".to_owned()));
+        assert_eq!(read(&at("0.8.0")), Built::Refused("0.8.0".to_owned()));
         assert_eq!(built(["wasi:filesystem/preopens@0.2.0"]), Built::Unnamed);
         let mixed = [
             "suzatary:plugin/fetch@0.4.0".to_owned(),
