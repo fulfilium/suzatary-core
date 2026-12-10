@@ -23,7 +23,7 @@ use suzatary_todo::shown::open;
 
 /// The roadmap's five objectives and their weights in the root, strictest first. Each takes the
 /// mean of its todos at `PRIORITY_POWER`.
-const OBJECTIVES: [(&str, usize); 5] = [
+const OBJECTIVES: [(&str, u32); 5] = [
     ("safety", 5),
     ("ease", 4),
     ("speed", 3),

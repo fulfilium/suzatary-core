@@ -4,13 +4,13 @@
 //! reference to an objective replaced by that objective's tree. The kernel's `plan` module
 //! values the tree and prices each leaf; this module builds only its inputs.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::TodoId;
 use prodrome_data::instant::Instant;
 use prodrome_fpl::fpl::{self, Env};
 use prodrome_fpl::plan::{self, Answer, Course, PLAN_EXPONENT, Plan, Todo, Todos};
-use prodrome_term::term::{Expanded, ExpandedF, KernelF, Term};
+use prodrome_term::term::{Expanded, ExpandedF, KernelF, Member, Term};
 use suzatary_record::group::Group;
 use suzatary_record::record::{Authored, Entry};
 use suzatary_todo::authoring::{Composed, deadline};
@@ -19,17 +19,16 @@ use suzatary_todo::authoring::{Composed, deadline};
 /// this id declares no objectives.
 pub const ROOT: &str = "plan";
 
-/// The root's term over `weighted` objectives: their geometric mean, each objective weighted by
-/// as many references to it as its weight, since a `Conj` has no weights. Strictness between
-/// objectives lives here; each objective takes the mean of its members at
-/// [`fpl::PRIORITY_POWER`], as a parent does.
+/// The root's term over `weighted` objectives: their geometric mean, each objective with its
+/// weight. Strictness between objectives lives here; each objective takes the mean of its
+/// members at [`fpl::PRIORITY_POWER`], as a parent does.
 #[must_use]
-pub fn root(weighted: &[(&str, usize)]) -> Term {
+pub fn root(weighted: &[(&str, u32)]) -> Term {
     Composed {
         own: fpl::mk_absent(),
         children: weighted
             .iter()
-            .flat_map(|&(objective, weight)| std::iter::repeat_n(objective.to_owned(), weight))
+            .map(|&(objective, weight)| (objective.to_owned(), weight))
             .collect(),
         p: 0.0,
     }
@@ -53,29 +52,15 @@ pub enum Price {
     Missed(Option<f64>),
 }
 
-/// A mean of references: the todos `term` takes the mean of, each repeated by its weight, and
-/// its exponent, where `term` is a group ([`Group`]) with no offset on any member.
+/// A mean of references: `term` as a [`Group`], where no member has an offset.
 #[must_use]
-pub fn mean(term: &Term) -> Option<(Vec<&str>, f64)> {
-    let group = Group::of(term)?;
-    group
-        .members
-        .iter()
-        .all(|member| member.offset.is_none())
-        .then(|| {
-            let members = group
-                .members
-                .iter()
-                .flat_map(|member| std::iter::repeat_n(member.id, member.weight))
-                .collect();
-            (members, group.exponent)
-        })
+pub fn mean(term: &Term) -> Option<Group<'_>> {
+    Group::of(term).filter(|group| group.members.iter().all(|member| member.offset.is_none()))
 }
 
 struct Objective<'a> {
     id: &'a TodoId,
-    members: Vec<&'a str>,
-    p: f64,
+    group: Group<'a>,
 }
 
 /// A store's plan as the kernel values it: the tree, each leaf's course, and for each leaf the
@@ -92,28 +77,7 @@ impl Planned {
     /// the tree reaches and whose fulfillment now is a number; an objective is no leaf.
     #[must_use]
     pub fn of(open: &[(&Entry, &Authored)], env: &Env, now: Instant) -> Option<Planned> {
-        let objectives: BTreeMap<&str, Objective<'_>> = open
-            .iter()
-            .filter_map(|(entry, record)| {
-                let (members, p) = mean(&record.payload.spec)?;
-                Some((
-                    entry.key.as_str(),
-                    Objective {
-                        id: &entry.key,
-                        members,
-                        p,
-                    },
-                ))
-            })
-            .collect();
-        let root = objectives.get(ROOT)?;
-        let mut labels = BTreeMap::new();
-        let tree = Tree {
-            objectives: &objectives,
-            path: Vec::new(),
-            labels: &mut labels,
-        }
-        .of(root);
+        let Grown { tree, labels, .. } = Grown::of(open)?;
         let mut todos = Todos::new();
         let mut leaves = BTreeMap::new();
         for (entry, record) in open {
@@ -143,6 +107,47 @@ impl Planned {
             now,
             exponent: PLAN_EXPONENT,
         }
+    }
+}
+
+/// The tree of a store that has a root, and what it reaches: the objectives it inlines, and for
+/// each todo at a leaf the objective that names it first.
+pub struct Grown<'a> {
+    pub tree: Expanded,
+    pub objectives: BTreeSet<&'a str>,
+    pub labels: BTreeMap<&'a str, &'a TodoId>,
+}
+
+impl<'a> Grown<'a> {
+    /// The tree of the store whose open todos are `open`; `None` where the store has no root.
+    #[must_use]
+    pub fn of(open: &[(&'a Entry, &'a Authored)]) -> Option<Grown<'a>> {
+        let objectives: BTreeMap<&str, Objective<'_>> = open
+            .iter()
+            .filter_map(|(entry, record)| {
+                let group = mean(&record.payload.spec)?;
+                Some((
+                    entry.key.as_str(),
+                    Objective {
+                        id: &entry.key,
+                        group,
+                    },
+                ))
+            })
+            .collect();
+        let root = objectives.get(ROOT)?;
+        let mut reached = Reached::default();
+        let tree = Tree {
+            objectives: &objectives,
+            path: Vec::new(),
+            reached: &mut reached,
+        }
+        .of(root);
+        Some(Grown {
+            tree,
+            objectives: reached.objectives,
+            labels: reached.labels,
+        })
     }
 }
 
@@ -184,28 +189,39 @@ pub fn prices(
 struct Tree<'w, 'a> {
     objectives: &'w BTreeMap<&'a str, Objective<'a>>,
     path: Vec<&'a str>,
-    labels: &'w mut BTreeMap<&'a str, &'a TodoId>,
+    reached: &'w mut Reached<'a>,
+}
+
+#[derive(Default)]
+struct Reached<'a> {
+    objectives: BTreeSet<&'a str>,
+    labels: BTreeMap<&'a str, &'a TodoId>,
 }
 
 impl<'a> Tree<'_, 'a> {
     fn of(&mut self, objective: &Objective<'a>) -> Expanded {
         self.path.push(objective.id.as_str());
+        self.reached.objectives.insert(objective.id.as_str());
         let objectives = self.objectives;
-        let terms = objective
+        let members = objective
+            .group
             .members
             .iter()
-            .map(|&member| match objectives.get(member) {
-                Some(inner) if !self.path.contains(&member) => self.of(inner),
-                Some(_) | None => {
-                    self.labels.entry(member).or_insert(objective.id);
-                    reference(member)
-                }
+            .map(|member| Member {
+                weight: member.weight,
+                term: match objectives.get(member.id) {
+                    Some(inner) if !self.path.contains(&member.id) => self.of(inner),
+                    Some(_) | None => {
+                        self.reached.labels.entry(member.id).or_insert(objective.id);
+                        reference(member.id)
+                    }
+                },
             })
             .collect();
         self.path.pop();
-        Expanded::new(ExpandedF::Kernel(KernelF::Conj {
-            terms,
-            p: objective.p,
+        Expanded::new(ExpandedF::Kernel(KernelF::Mean {
+            members,
+            p: objective.group.exponent,
         }))
     }
 }

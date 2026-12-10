@@ -16,10 +16,11 @@ use prodrome_dag::policy::Policy;
 use prodrome_data::event::Hash;
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
-use prodrome_term::term::{KernelF, Term, TermF};
+use prodrome_term::term::{KernelF, Member, Term, TermF};
 use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
 use prodrome_todo::payload::Payload as _;
 use regex::Regex;
+use suzatary_record::group::Group;
 use suzatary_record::record::{
     Authored, MarkupSource, Record, Source, SubTodo, TodoEvent, is_absent, mk_authored, mk_source,
 };
@@ -442,7 +443,7 @@ pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
         .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// The earliest `Decay` end date inside `term`: the deadline it states.
+/// The earliest `Decay` end date in `term`.
 #[must_use]
 pub fn deadline(term: &Term) -> Option<fpl::Instant> {
     decay_end_dates(term).into_iter().min()
@@ -584,17 +585,17 @@ pub fn update_todo(
 }
 
 /// A spec as a parent reads it: `Conj[own, Ref(c1), …, Ref(cn)]` at `p`, `own` FPL's `Absent`,
-/// left out, for a parent of subtodos alone; any other shape is all `own`, at p = −4.
+/// left out, for a parent of subtodos alone; any other shape is all `own`, at p = −4. A weight
+/// above 1 without an `own` is written as a `Mean`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Composed {
     pub own: Term,
-    /// Its subtodos, in the order they were added.
-    pub children: Vec<String>,
+    /// With weights, in the order added.
+    pub children: Vec<(String, u32)>,
     pub p: f64,
 }
 
 impl Composed {
-    /// Read a spec. `Composed::of(s).spec() == s` for every `s`.
     #[must_use]
     pub fn of(spec: &Term) -> Composed {
         let whole = Composed {
@@ -602,32 +603,59 @@ impl Composed {
             children: Vec::new(),
             p: fpl::PRIORITY_POWER,
         };
-        let TermF::Kernel(KernelF::Conj { terms, p }) = spec.out() else {
-            return whole;
-        };
+        match spec.out() {
+            TermF::Kernel(KernelF::Conj { terms, p }) => Self::conj(terms, *p).unwrap_or(whole),
+            TermF::Kernel(KernelF::Mean { .. }) => Self::mean(spec).unwrap_or(whole),
+            _ => whole,
+        }
+    }
+
+    fn conj(terms: &[Term], p: f64) -> Option<Composed> {
         let first_ref = terms
             .iter()
             .position(|t| matches!(t.out(), TermF::Ref { .. }))
             .unwrap_or(terms.len());
         let (own, refs) = terms.split_at(first_ref);
-        let children: Option<Vec<String>> = refs
-            .iter()
-            .map(|t| match t.out() {
-                TermF::Ref {
-                    store: None,
-                    entity,
-                } => Some(entity.clone()),
-                _ => None,
-            })
-            .collect();
-        match (own, children) {
-            ([] | [_], Some(children)) if !children.is_empty() => Composed {
+        let mut children: Vec<(String, u32)> = Vec::new();
+        for term in refs {
+            let TermF::Ref {
+                store: None,
+                entity,
+            } = term.out()
+            else {
+                return None;
+            };
+            match children.iter_mut().find(|(held, _)| held == entity) {
+                Some((_, weight)) => *weight += 1,
+                None => children.push((entity.clone(), 1)),
+            }
+        }
+        match own {
+            [] | [_] if !children.is_empty() => Some(Composed {
                 own: own.first().cloned().unwrap_or_else(fpl::mk_absent),
                 children,
-                p: *p,
-            },
-            _ => whole,
+                p,
+            }),
+            _ => None,
         }
+    }
+
+    /// A `Mean` of bare references with whole weights.
+    fn mean(spec: &Term) -> Option<Composed> {
+        let group = Group::of(spec)?;
+        let children = group
+            .members
+            .iter()
+            .map(|member| match member.offset {
+                None => Some((member.id.to_owned(), whole_weight(member.weight)?)),
+                Some(_) => None,
+            })
+            .collect::<Option<Vec<_>>>()?;
+        Some(Composed {
+            own: fpl::mk_absent(),
+            children,
+            p: group.exponent,
+        })
     }
 
     #[must_use]
@@ -635,18 +663,68 @@ impl Composed {
         if self.children.is_empty() {
             return self.own;
         }
-        let refs = self.children.into_iter().map(|entity| {
+        let reference = |entity: String| {
             Term::new(TermF::Ref {
                 store: None,
                 entity,
             })
-        });
+        };
         let own = (!is_absent(&self.own)).then_some(self.own);
-        Term::new(TermF::Kernel(KernelF::Conj {
-            terms: own.into_iter().chain(refs).collect(),
-            p: self.p,
-        }))
+        let weighted = self.children.iter().any(|(_, weight)| *weight > 1);
+        match own {
+            None if weighted => Term::new(TermF::Kernel(KernelF::Mean {
+                members: self
+                    .children
+                    .into_iter()
+                    .map(|(entity, weight)| Member {
+                        weight: f64::from(weight),
+                        term: reference(entity),
+                    })
+                    .collect(),
+                p: self.p,
+            })),
+            own => Term::new(TermF::Kernel(KernelF::Conj {
+                terms: own
+                    .into_iter()
+                    .chain(self.children.into_iter().flat_map(|(entity, weight)| {
+                        (0..weight).map(move |_| reference(entity.clone()))
+                    }))
+                    .collect(),
+                p: self.p,
+            })),
+        }
     }
+
+    fn holds(&self, todo: &str) -> bool {
+        self.children.iter().any(|(held, _)| held == todo)
+    }
+
+    /// One more reference to `todo`'s weight, or the todo at weight 1.
+    fn attach(&mut self, todo: &str) {
+        self.children.push((todo.to_owned(), 1));
+    }
+
+    /// One less of `todo`'s weight, and the todo gone at weight 1; whether it was held.
+    fn detach(&mut self, todo: &str) -> bool {
+        let Some(at) = self.children.iter().position(|(held, _)| held == todo) else {
+            return false;
+        };
+        match &mut self.children[at].1 {
+            weight if *weight > 1 => *weight -= 1,
+            _ => {
+                self.children.remove(at);
+            }
+        }
+        true
+    }
+}
+
+/// A weight that is a whole number of references, from 1 up.
+#[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+fn whole_weight(weight: f64) -> Option<u32> {
+    let whole =
+        weight.fract().total_cmp(&0.0).is_eq() && (1.0..=f64::from(u32::MAX)).contains(&weight);
+    whole.then_some(weight as u32)
 }
 
 /// A subtodo, authored as one act: the child, and the parent's revision whose spec gains
@@ -687,14 +765,14 @@ pub(crate) fn add_subtodo(
 ) -> Result<TodoEvent, Refusal> {
     let parent_id = parent.todo.as_str();
     let mut composed = Composed::of(&parent.payload.spec);
-    if composed.children.iter().any(|c| c == child) {
+    if composed.holds(child) {
         return Err(Refusal::conflict(format!(
             "{} is already a subtodo of {}",
             shown(child),
             shown(parent_id)
         )));
     }
-    composed.children.push(child.to_owned());
+    composed.attach(child);
     let spec = composed.spec();
     off_loop(stores, parent_id, &spec, at)
         .map_err(|looped| {
@@ -728,24 +806,23 @@ pub fn recompose(
     }
     let mut composed = Composed::of(&parent.payload.spec);
     for child in remove {
-        let Some(at) = composed.children.iter().position(|c| c == child) else {
+        if !composed.detach(child) {
             return Err(Refusal::conflict(format!(
                 "{} is not a subtodo of {}",
                 shown(child),
                 shown(parent_id)
             )));
-        };
-        composed.children.remove(at);
+        }
     }
     for child in add {
-        if composed.children.iter().any(|c| c == child) {
+        if composed.holds(child) {
             return Err(Refusal::conflict(format!(
                 "{} is already a subtodo of {}",
                 shown(child),
                 shown(parent_id)
             )));
         }
-        composed.children.push(child.clone());
+        composed.attach(child);
     }
     let mut said: Vec<String> = add
         .iter()
@@ -846,7 +923,7 @@ pub fn revise(
     respecified(before, before.payload.spec.clone(), at, actor, note)
 }
 
-fn respecified(
+pub fn respecified(
     before: &Authored,
     spec: Term,
     at: Datetime,
@@ -1900,6 +1977,12 @@ mod tests {
             conj(vec![own.clone(), own.clone(), reference("aaa")]),
             conj(vec![reference("aaa"), own.clone()]),
             fpl::mk_conj(vec![own.clone(), reference("aaa")], 0.0).expect("a conj"),
+            Composed {
+                own: fpl::mk_absent(),
+                children: vec![("aaa".to_owned(), 2), ("bbb".to_owned(), 1)],
+                p: 0.0,
+            }
+            .spec(),
         ] {
             assert_eq!(Composed::of(&spec).spec(), spec);
         }

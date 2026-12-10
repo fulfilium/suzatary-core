@@ -110,7 +110,7 @@ pub fn migrated(
         todos.sort();
         let spec = Composed {
             own: fpl::mk_absent(),
-            children: todos,
+            children: todos.into_iter().map(|todo| (todo, 1)).collect(),
             p: fpl::PRIORITY_POWER,
         }
         .spec();
@@ -122,7 +122,9 @@ pub fn migrated(
         migrated
             .records
             .push(record(&held, &objective.name, spec, &rationale, at, actor)?);
-        weighted.push((objective.name.as_str(), count - strictness));
+        let weight = u32::try_from(count - strictness)
+            .map_err(|_| "objectives.toml: more objectives than a weight counts".to_owned())?;
+        weighted.push((objective.name.as_str(), weight));
     }
     if weighted.is_empty() {
         return Err("objectives.toml: no objective holds a todo".to_owned());
