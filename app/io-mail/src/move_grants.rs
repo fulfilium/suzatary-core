@@ -299,6 +299,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
+    use suzatary_google::calendar::Provider;
     use suzatary_mail::mail::account::{ByPlugin, MailAccount};
     use suzatary_mail::mail::account_email::AccountEmail;
     use suzatary_mail::mail::folders::Folders;
@@ -403,13 +404,104 @@ mod tests {
         }
     }
 
+    /// A device-code table whose account's calendar is Google's: it declares the Google
+    /// authorization-code grant, for the calendar part alone, and a `googlecalendar` table names it
+    /// as it names a Gmail table's grant.
+    const OUTLOOK: &str = r#"
+        [[plugins]]
+        name = "outlook"
+        from = "data:plugins/microsoftmail"
+        component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        origins = ["https://graph.example.test", "https://calendar.example.test"]
+
+        [[plugins.grants]]
+        name = "PLUGIN_OUTLOOK_IMAP"
+        purpose = ["read"]
+        origin = "https://graph.example.test"
+        paths = ["/v1.0/me/"]
+        [plugins.grants.flow]
+        kind = "device-code"
+        token = "https://login.example.test/token"
+        device = "https://login.example.test/devicecode"
+        client-id = "client-1"
+        scope = "mail"
+
+        [[plugins.grants]]
+        name = "PLUGIN_OUTLOOK_GOOGLE"
+        purpose = ["read"]
+        parts = ["calendar"]
+        origin = "https://calendar.example.test"
+        paths = ["/calendar/v3/"]
+        [plugins.grants.flow]
+        kind = "auth-code"
+        authorize = "https://auth.example.test/authorize"
+        token = "https://auth.example.test/token"
+        client-id = "PLUGIN_OUTLOOK_CLIENT_ID"
+        client-secret = "PLUGIN_OUTLOOK_CLIENT_SECRET"
+        [[plugins.grants.flow.parts]]
+        name = "calendar"
+        sentence = "its calendars"
+        scopes = ["https://calendar.example.test/calendar"]
+
+        [[plugins]]
+        name = "outlookcalendar"
+        from = "data:plugins/googlecalendar"
+        component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+        schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+        origins = ["https://calendar.example.test"]
+
+        [[plugins.grants]]
+        name = "PLUGIN_OUTLOOK_GOOGLE"
+        purpose = ["read"]
+        parts = ["calendar"]
+        origin = "https://calendar.example.test"
+        paths = ["/calendar/v3/"]
+    "#;
+
+    /// What the old code kept: the box's one Google client, and one refresh grant for each Google
+    /// calendar, Grace's with mail and Alan's with calendars alone.
+    fn old_names() -> BTreeMap<String, String> {
+        [
+            ("GOOGLE_CLIENT_ID", "client-1"),
+            ("GOOGLE_CLIENT_SECRET", "client-secret-1"),
+            (
+                "GOOGLE_GRANT_GRACE_AT_EXAMPLE_TEST",
+                "mail,calendar 1//grace-refresh",
+            ),
+            (
+                "GOOGLE_GRANT_ALAN_AT_EXAMPLE_TEST",
+                "calendar 1//alan-refresh",
+            ),
+        ]
+        .map(|(name, value)| (name.to_owned(), value.to_owned()))
+        .into()
+    }
+
+    /// The names the move writes, each with the value it took from the old names.
+    fn new_names() -> [(&'static str, &'static str); 9] {
+        [
+            ("PLUGIN_GOOGLE_GRANT", "mail,calendar 1//grace-refresh"),
+            ("PLUGIN_GOOGLE_CLIENT_ID", "client-1"),
+            ("PLUGIN_GOOGLE_CLIENT_SECRET", "client-secret-1"),
+            ("PLUGIN_OUTLOOK_GOOGLE", "calendar 1//alan-refresh"),
+            ("PLUGIN_OUTLOOK_CLIENT_ID", "client-1"),
+            ("PLUGIN_OUTLOOK_CLIENT_SECRET", "client-secret-1"),
+            ("PLUGIN_MICROSOFT_IMAP", "0.imap-refresh"),
+            ("PLUGIN_MICROSOFT_SMTP", "0.smtp-refresh"),
+            ("PLUGIN_MICROSOFT_CALENDAR", "0.calendar-refresh"),
+        ]
+    }
+
     /// A migration of a stored format: a Microsoft account's three grants and a Google account's
-    /// refresh grant and client arrive under the table's names with the same values, the old
-    /// names and the token file are untouched, and a second run writes nothing.
+    /// refresh grant and client arrive under the table's names with the same values, so do the
+    /// Google grant and client of an account whose mail table is a device-code table, under the
+    /// grant that table declares and its `googlecalendar` table names. The old names and the
+    /// token file are untouched, and a second run writes nothing.
     #[test]
     fn the_grants_move_once_and_the_token_file_stays() {
         let declared = manifests(&format!(
-            "{}{GOOGLE}",
+            "{}{GOOGLE}{OUTLOOK}",
             table(&[
                 ("IMAP", r#"["read"]"#),
                 ("SMTP", r#"["send"]"#),
@@ -430,20 +522,14 @@ mod tests {
         );
         std::fs::write(&file, &text).expect("a token file");
 
-        let google = plugin_account("grace", "google");
-        let roster = Roster::new(vec![account, google]).expect("a roster");
+        let (google, outlook) = (
+            plugin_account("grace", "google"),
+            plugin_account("alan", "outlook"),
+        );
+        let calendar_sync = outlook.sync.clone();
+        let roster = Roster::new(vec![account, google, outlook]).expect("a roster");
         let tokens = TokenFiles::at(dir.path());
-        let old = BTreeMap::from([
-            ("GOOGLE_CLIENT_ID".to_owned(), "client-1".to_owned()),
-            (
-                "GOOGLE_CLIENT_SECRET".to_owned(),
-                "client-secret-1".to_owned(),
-            ),
-            (
-                "GOOGLE_GRANT_GRACE_AT_EXAMPLE_TEST".to_owned(),
-                "mail,calendar 1//grace-refresh".to_owned(),
-            ),
-        ]);
+        let old = old_names();
         let store = std::sync::Arc::new(Store(Mutex::new(old.clone())));
         let tables = Tables::new(
             declared,
@@ -464,30 +550,13 @@ mod tests {
 
         let first = run().lines();
         let kept = store.0.lock().expect("not poisoned").clone();
-        let moved = BTreeMap::from([
-            (
-                "PLUGIN_GOOGLE_GRANT".to_owned(),
-                "mail,calendar 1//grace-refresh".to_owned(),
-            ),
-            ("PLUGIN_GOOGLE_CLIENT_ID".to_owned(), "client-1".to_owned()),
-            (
-                "PLUGIN_GOOGLE_CLIENT_SECRET".to_owned(),
-                "client-secret-1".to_owned(),
-            ),
-        ]);
-        let microsoft = [
-            ("PLUGIN_MICROSOFT_IMAP", "0.imap-refresh"),
-            ("PLUGIN_MICROSOFT_SMTP", "0.smtp-refresh"),
-            ("PLUGIN_MICROSOFT_CALENDAR", "0.calendar-refresh"),
-        ]
-        .map(|(name, value)| (name.to_owned(), value.to_owned()));
-        let expected: BTreeMap<String, String> =
-            old.into_iter().chain(moved).chain(microsoft).collect();
+        let moved = new_names().map(|(name, value)| (name.to_owned(), value.to_owned()));
+        let expected: BTreeMap<String, String> = old.into_iter().chain(moved).collect();
         assert_eq!(kept, expected);
         assert!(
             first
                 .last()
-                .is_some_and(|line| line.contains("6 written, 0 already"))
+                .is_some_and(|line| line.contains("9 written, 0 already"))
         );
         assert!(
             first
@@ -495,13 +564,18 @@ mod tests {
                 .any(|line| line.contains("PLUGIN_MICROSOFT_CALENDAR of table microsoft")),
             "a calendar grant declared for read alone is named: {first:?}"
         );
+        let read_by = Provider::Google.calendar_table(&calendar_sync, tables.manifests());
+        assert_eq!(
+            read_by.map(|table| table.name().as_str()),
+            Some("outlookcalendar")
+        );
 
         let second = run().lines();
         assert_eq!(*store.0.lock().expect("not poisoned"), kept);
         assert!(
             second
                 .last()
-                .is_some_and(|line| line.contains("0 written, 6 already"))
+                .is_some_and(|line| line.contains("0 written, 9 already"))
         );
         assert_eq!(std::fs::read_to_string(&file).expect("the file"), text);
         let everything = format!("{first:?}{second:?}");
