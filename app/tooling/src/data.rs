@@ -1,30 +1,22 @@
 //! What a live half's row was judged at beside its tree: the owner's stores as they stood.
 
+use crate::data_tree::DataTree;
 use crate::oid::Oid;
 use crate::{Error, Half, git};
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-/// A digest of the heads of the stores beside the instance file (git's name for their objects'
-/// sorted paths): a hash alone. A store elsewhere (a roadmap clone, say) and the mail move none.
+/// A digest of the heads of the stores under the data root (git's name for their objects' sorted
+/// paths): a hash alone. A store elsewhere (a roadmap clone, say) and the mail move none.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Data(Oid);
 
 impl Data {
-    /// The stores now; with no instance file, the digest of no object.
-    pub fn now(instance: Option<&Path>) -> Result<Data, Error> {
+    /// The stores now; with no data tree, the digest of no object.
+    pub fn now(tree: Option<&DataTree>) -> Result<Data, Error> {
         let mut objects = Vec::new();
-        if let Some(file) = instance {
-            let dir = file
-                .canonicalize()
-                .map_err(|source| Error::Io {
-                    path: file.to_owned(),
-                    source,
-                })?
-                .parent()
-                .map(Path::to_owned)
-                .unwrap_or_default();
-            walk(&dir, &dir, &mut objects)?;
+        if let Some(tree) = tree {
+            walk(tree.root(), tree.root(), &mut objects)?;
         }
         objects.sort();
         let list: String = objects
@@ -32,17 +24,6 @@ impl Data {
             .flat_map(|path| [path.as_str(), "\n"])
             .collect();
         git::hash_text(&list).map(Data)
-    }
-
-    /// The stores of the instance a gate hands the live half: `SUZATARY_INSTANCE`, else the link;
-    /// a link to nothing is an error, never the digest of no store.
-    pub(crate) fn of_checkout(root: &Path) -> Result<Data, Error> {
-        let link = root.join("instance.toml");
-        let instance = std::env::var_os("SUZATARY_INSTANCE")
-            .filter(|named| !named.is_empty())
-            .map(PathBuf::from)
-            .or_else(|| link.symlink_metadata().is_ok().then_some(link));
-        Data::now(instance.as_deref())
     }
 
     pub(crate) fn parse(word: &str) -> Result<Data, Error> {
