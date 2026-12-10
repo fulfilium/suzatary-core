@@ -6,9 +6,9 @@
 /// error, and no filesystem and no sockets, so a component that imports either is refused at load.
 ///
 /// The version is the contract's. A change to any type below is a new version of the package,
-/// and the host loads only the versions it was built against. `v0.6/plugin.wit`,
+/// and the host loads only the versions it was built against. `v0.7/plugin.wit`, `v0.6/plugin.wit`,
 /// `v0.5/plugin.wit` and `v0.4/plugin.wit` are the previous versions, still linked.
-package suzatary:plugin@0.7.0;
+package suzatary:plugin@0.8.0;
 
 /// The one door to the network, held by the host.
 ///
@@ -144,7 +144,16 @@ interface sync {
     /// manifest declares, by name: its links, then its grants.
     ///
     /// Each call runs in a fresh instance, so the cursor is the only state that survives it.
-    sync: func(cursor: option<list<u8>>, credentials: list<string>) -> result<synced, string>;
+    ///
+    /// `table` is the name of the table the instance runs this component as, which is the actor
+    /// of every item the host admits. One component may run as several tables, so it takes the
+    /// namespace of what it names (`PLUGIN_<TABLE>_…` for a calendar) from `table`, never from
+    /// its bundle's name.
+    sync: func(
+        cursor: option<list<u8>>,
+        credentials: list<string>,
+        table: string,
+    ) -> result<synced, string>;
 }
 
 /// What a mailbox exports.

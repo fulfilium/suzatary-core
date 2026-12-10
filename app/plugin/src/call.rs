@@ -42,10 +42,10 @@ pub(crate) mod v0_6 {
     });
 }
 
-/// The current contract's `source` world.
+/// The `source` world of contract 0.7, still linked.
 pub(crate) mod v0_7 {
     wasmtime::component::bindgen!({
-        path: "../wit",
+        path: "../wit/v0.7",
         world: "source",
     });
 }
@@ -72,10 +72,10 @@ pub(crate) mod mailbox_v0_6 {
     });
 }
 
-/// The current contract's `mailbox` world, which shares `fetch` with its `source`.
+/// The `mailbox` world of contract 0.7, which shares `fetch` with its `source`.
 pub(crate) mod mailbox_v0_7 {
     wasmtime::component::bindgen!({
-        path: "../wit",
+        path: "../wit/v0.7",
         world: "mailbox",
         with: {
             "suzatary:plugin/fetch@0.7.0": crate::call::v0_7::suzatary::plugin::fetch,
@@ -83,8 +83,35 @@ pub(crate) mod mailbox_v0_7 {
     });
 }
 
-/// The `sink` world, which only contract 0.7 has.
+/// The `sink` world of contract 0.7, still linked.
 pub(crate) mod sink_v0_7 {
+    wasmtime::component::bindgen!({
+        path: "../wit/v0.7",
+        world: "sink",
+    });
+}
+
+/// The current contract's `source` world.
+pub(crate) mod v0_8 {
+    wasmtime::component::bindgen!({
+        path: "../wit",
+        world: "source",
+    });
+}
+
+/// The current contract's `mailbox` world, which shares `fetch` with its `source`.
+pub(crate) mod mailbox_v0_8 {
+    wasmtime::component::bindgen!({
+        path: "../wit",
+        world: "mailbox",
+        with: {
+            "suzatary:plugin/fetch@0.8.0": crate::call::v0_8::suzatary::plugin::fetch,
+        },
+    });
+}
+
+/// The current contract's `sink` world.
+pub(crate) mod sink_v0_8 {
     wasmtime::component::bindgen!({
         path: "../wit",
         world: "sink",
@@ -331,6 +358,7 @@ fetch_of_a_target!(v0_4);
 fetch_of_a_target!(v0_5);
 fetch_of_a_request!(v0_6);
 fetch_of_a_request!(v0_7);
+fetch_of_a_request!(v0_8);
 
 /// The imports a `source` of any contract version holds, and WASI.
 pub(crate) fn sources(linker: &mut Linker<Call>) -> wasmtime::Result<()> {
@@ -338,6 +366,7 @@ pub(crate) fn sources(linker: &mut Linker<Call>) -> wasmtime::Result<()> {
     v0_5::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
     v0_6::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
     v0_7::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
+    v0_8::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
     wasi(linker)
 }
 
@@ -346,6 +375,7 @@ pub(crate) fn mailboxes(linker: &mut Linker<Call>) -> wasmtime::Result<()> {
     v0_5::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
     v0_6::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
     v0_7::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
+    v0_8::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
     mailbox_v0_5::suzatary::plugin::imap::add_to_linker::<Call, HasSelf<Call>>(linker, |call| {
         call
     })?;
@@ -353,6 +383,9 @@ pub(crate) fn mailboxes(linker: &mut Linker<Call>) -> wasmtime::Result<()> {
         call
     })?;
     mailbox_v0_7::suzatary::plugin::imap::add_to_linker::<Call, HasSelf<Call>>(linker, |call| {
+        call
+    })?;
+    mailbox_v0_8::suzatary::plugin::imap::add_to_linker::<Call, HasSelf<Call>>(linker, |call| {
         call
     })?;
     wasi(linker)

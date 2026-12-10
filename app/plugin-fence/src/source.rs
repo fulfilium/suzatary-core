@@ -39,7 +39,11 @@ use bindings::suzatary::plugin::fetch::{self, Response, Target};
 struct Fence;
 
 impl Guest for Fence {
-    fn sync(cursor: Option<Vec<u8>>, credentials: Vec<String>) -> Result<Synced, String> {
+    fn sync(
+        cursor: Option<Vec<u8>>,
+        credentials: Vec<String>,
+        #[cfg(not(any(feature = "old", feature = "previous")))] table: String,
+    ) -> Result<Synced, String> {
         let cursor = String::from_utf8(cursor.unwrap_or_else(|| b"emit".to_vec()))
             .map_err(|_| "not text")?;
         let (mode, argument) = cursor.split_once(' ').unwrap_or((&cursor, ""));
@@ -111,6 +115,15 @@ impl Guest for Fence {
             // The names it was lent, one item each: what it may designate, never a value.
             "lent" => Ok(Synced {
                 items: credentials.into_iter().map(String::into_bytes).collect(),
+                cursor: b"done".to_vec(),
+            }),
+            // One item written as the table the host says this instance runs as.
+            #[cfg(not(any(feature = "old", feature = "previous")))]
+            "named" => Ok(Synced {
+                items: vec![
+                    format!("Said(line='a', at=datetime(2026, 10, 5, 10, 0, 0), actor='{table}')")
+                        .into_bytes(),
+                ],
                 cursor: b"done".to_vec(),
             }),
             #[cfg(feature = "escapee")]

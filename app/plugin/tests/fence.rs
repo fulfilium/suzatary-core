@@ -357,6 +357,28 @@ fn each_request_reaches_only_what_the_grant_allows() {
     }
 }
 
+/// A component names its items by the table it is told it runs as, so one bundle run as a second
+/// table, under another name, is admitted as that table.
+#[test]
+fn a_component_is_told_its_table_and_is_admitted_as_it() {
+    let server = Server::start();
+    let source = host()
+        .load(
+            manifest("fencetwo", &server.origin, &FENCE),
+            &read("SUZATARY_FENCE_PLUGINS", "fence.wasm"),
+            FENCE_SCHEMA,
+        )
+        .expect("the fence plugin is a source");
+    let secrets = Arc::new(Secrets {
+        values: BTreeMap::new(),
+        asked: Mutex::new(Vec::new()),
+    });
+    let run = source.sync(&effects(&secrets), Some(b"named"));
+    let items = run.result.expect("it answers").items;
+    assert_eq!(items.len(), 1);
+    assert!(admit(source.schema(), source.allowed().name(), &items[0]).is_ok());
+}
+
 /// The plugin is lent the names its manifest declares, and lending a name reads no value.
 #[test]
 fn a_plugin_is_lent_the_names_it_declares_and_no_value() {
@@ -878,7 +900,7 @@ fn each_contract_version_is_linked_and_each_world_has_only_its_own_imports() {
     for (name, version) in [
         ("old.wasm", "0.4.0"),
         ("previous.wasm", "0.5.0"),
-        ("fence.wasm", "0.7.0"),
+        ("fence.wasm", "0.8.0"),
     ] {
         let source = load(name).expect("a hosted version");
         assert_eq!(source.contract(), version);
@@ -1079,7 +1101,7 @@ fn a_sink_renders_requests_that_the_manifest_then_admits_or_refuses() {
             "",
         )
         .expect("a sink loads");
-    assert_eq!(hosted.contract(), "0.7.0");
+    assert_eq!(hosted.contract(), "0.8.0");
     let Hosted::Sink(sink) = hosted else {
         panic!("a sink exports render")
     };
