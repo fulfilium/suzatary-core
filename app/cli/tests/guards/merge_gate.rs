@@ -584,20 +584,11 @@ fn merge_gate_reads_one_prodrome_through_cargo_and_the_flake() {
     }
 }
 
-/// The gate roots its shell's PATH closure before it checks the disk or builds, and collects
-/// nothing itself, since `nix develop` roots nothing and a collection can take a tool mid-gate.
+/// The gate roots its shell's PATH closure, and collects nothing itself, since `nix develop`
+/// roots nothing and a collection can take a tool mid-gate.
 #[test]
 fn merge_gate_roots_the_shell_it_runs_in_before_it_collects() {
     let gate = std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads");
-    let line = |needle: &str| {
-        gate.lines()
-            .position(|l| l.trim_start().starts_with(needle))
-            .unwrap_or_else(|| panic!("the gate has no line starting {needle:?}"))
-    };
-    assert!(
-        line("if ! root_environment") < line("if [ \"$(free_gb)\" -lt 16 ]"),
-        "the environment is rooted before the disk is checked"
-    );
     assert!(
         !gate
             .lines()

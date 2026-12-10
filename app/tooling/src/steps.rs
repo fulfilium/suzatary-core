@@ -1,7 +1,9 @@
-//! The merge gate's step table (`table`) and what decides which steps a run or a change runs:
-//! `scripts/merge-gate.sh` reads both through `train gate-steps` (`verb`) and runs the steps.
+//! The merge gate: its step table (`table`), what decides which steps a run or a change runs, the
+//! passes it keeps (`kept`) and the run of its steps (`run`), reached by `train merge-gate`
+//! (`verb`), which `scripts/merge-gate.sh` runs.
 
 mod kept;
+mod run;
 pub mod spec;
 pub mod table;
 pub mod units;
@@ -189,16 +191,6 @@ impl Command {
 pub enum Shared {
     Every(&'static str),
     One(&'static str, &'static str),
-}
-
-impl Shared {
-    /// `gate-units.mjs`'s words: `<path>`, or `<test>=<path>`.
-    pub(crate) fn word(self) -> String {
-        match self {
-            Shared::Every(path) => path.to_owned(),
-            Shared::One(test, path) => format!("{test}={path}"),
-        }
-    }
 }
 
 /// An output of web-inputs: the variable that names its store path, its Nix output in the
@@ -425,7 +417,7 @@ pub(crate) enum Halves {
 }
 
 impl Halves {
-    fn holds(self, half: Half) -> bool {
+    pub(crate) fn holds(self, half: Half) -> bool {
         match self {
             Halves::Both => true,
             Halves::One(one) => one == half,
@@ -437,6 +429,11 @@ impl Halves {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Choice {
     Runs,
+    Skipped(Skip),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Skip {
     OtherHalf,
     /// `--steps` names other steps.
     Unnamed,
@@ -470,12 +467,16 @@ impl Selection {
 
     pub(crate) fn choice(&self, step: &Step) -> Choice {
         if !self.halves.holds(step.half) {
-            Choice::OtherHalf
+            Choice::Skipped(Skip::OtherHalf)
         } else if self.named.is_empty() || self.named.iter().any(|n| n == step.name) {
             Choice::Runs
         } else {
-            Choice::Unnamed
+            Choice::Skipped(Skip::Unnamed)
         }
+    }
+
+    pub(crate) fn halves(&self) -> Halves {
+        self.halves
     }
 }
 

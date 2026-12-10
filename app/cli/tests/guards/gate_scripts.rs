@@ -127,8 +127,8 @@ fn nix_named(scripts: &BTreeSet<String>) -> BTreeSet<String> {
 }
 
 /// A step that reads part of `scripts/` names each script its command reaches, and each script
-/// the flake names when it builds a Nix output; the gate's own, what it sources and the units'
-/// tool, every step reads. A step that runs cargo reads all of `scripts/`, which the Rust sources
+/// the flake names when it builds a Nix output; the gate's own and what it sources, every step
+/// reads. A step that runs cargo reads all of `scripts/`, which the Rust sources
 /// name nearly whole (the guards of `merge_gate.rs` hold them to their steps' reads).
 #[test]
 fn merge_gate_a_step_names_every_script_it_runs() {
@@ -142,7 +142,7 @@ fn merge_gate_a_step_names_every_script_it_runs() {
                 .strip_prefix(". \"$root/scripts/")?
                 .strip_suffix('"')
         })
-        .chain(["merge-gate.sh", "gate-units.mjs"])
+        .chain(["merge-gate.sh"])
         .collect();
     for s in sourced {
         assert!(GATE_SCRIPTS.contains(&s), "every step reads the gate's {s}");
