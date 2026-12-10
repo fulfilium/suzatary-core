@@ -23,11 +23,19 @@ struct Item {
 }
 
 /// A chain the sheet offers: `name` is the chain, `label` the owner's word for it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[ts(rename = "NavPick")]
 struct Pick {
     name: String,
     label: String,
+    here: bool,
+}
+
+/// A chain the box serves, and whether the tab is on it.
+#[derive(Debug, Clone, Deserialize, TS)]
+#[ts(rename = "NavServed")]
+struct Served {
+    name: String,
     here: bool,
 }
 
@@ -55,7 +63,7 @@ pub(crate) struct Nav {
 #[ts(rename = "NavStanding")]
 pub(crate) struct Standing {
     waiting: u32,
-    picks: Vec<Pick>,
+    picks: Vec<Served>,
     open: bool,
     theme: Theme,
 }
@@ -86,7 +94,15 @@ impl Nav {
             more: More {
                 on: bar.more.iter().any(|t| t.active),
                 open: standing.open,
-                picks: standing.picks,
+                picks: standing
+                    .picks
+                    .into_iter()
+                    .map(|s| Pick {
+                        label: crate::listname::said(&s.name),
+                        name: s.name,
+                        here: s.here,
+                    })
+                    .collect(),
                 places: part(Part::Places),
                 app: part(Part::App),
                 theme: standing.theme,

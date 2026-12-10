@@ -15,7 +15,7 @@ import d from "./wire/decoder";
 import stream from "./prosopon/stream";
 import bfcache from "./app/bfcache";
 import payload from "./wire/generated/payload";
-import { listTitle, remember, said } from "./app/chain";
+import { remember } from "./app/chain";
 import type stores from "./stores/stores";
 import once from "./algebra/once";
 import program from "./pages/program";
@@ -349,7 +349,7 @@ const chromeOf = (g: desk.Asks, a: app.App): chrome.Chrome => {
     bar: host.bar() ?? { shown: [], more: [] },
     standing: {
       waiting: a.waiting?.count ?? 0,
-      picks: a.served.length < 2 ? [] : a.served.map((name) => ({ name, label: said(name), here: name === a.chain })),
+      picks: a.served.length < 2 ? [] : a.served.map((name) => ({ name, here: name === a.chain })),
       open: a.more,
       theme: theme(),
     },
@@ -404,8 +404,8 @@ function draw(a: app.App): void {
     idle(() => void time.date(a.zone, time.now()));
   } else if (moved || app.address(was) !== app.address(a))
     go(a, moved, true, !moved && a.again);
-  // The served chains land after the first paint, and the list's title is drawn from them, wherever the list is drawn.
-  else if (listTitle(was.chain, was.served) !== listTitle(a.chain, a.served)) {
+  // The served chains land after the first paint, and the list is titled by them, wherever the list is drawn.
+  else if (was.served.join(" ") !== a.served.join(" ")) {
     if (host.drawn().some(pages.lists)) go(a, true, false, true);
     else host.forget(pages.lists);
   }
