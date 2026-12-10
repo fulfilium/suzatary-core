@@ -21,6 +21,10 @@
 //! - The host refuses a grant when the sign-in fails, and the tape says so with the token
 //!   endpoint's answer (a status 400 with `{"error":"invalid_grant"}`): in the tape's own answers
 //!   for a first run that fails, or in a step's for a grant that lapses between two runs.
+//! - A sink's tape has a `[sink]` table, no mailbox and no step: its `object` is what the sink
+//!   renders, each `[[sink.sends]]` (`method`, `url`, `headers`, `body`, `grant`) a request the
+//!   host must admit and perform against the tape's answers, in order, and `refuses = "words"`
+//!   says instead that the host sends nothing and its refusal says these words.
 //! - At the top, `fails = "words"` says the first run fails, which narrows the trial to the laws
 //!   that hold of a failure: the same failure twice, and no cursor to continue from. And
 //!   `fixpoint = "last"` says the first run stops part-way: the law that a run from its own
@@ -37,7 +41,10 @@ use serde::Deserialize;
 use suzatary_health::health::plugin::{ManifestError, PluginName, PluginUrl};
 use suzatary_services::plugin::{Allowed, Declared, RawGrant, RawReach, RawSubmission, Reaches};
 
-use crate::account::{AccountError, RawAccount, RawArrival, RawAsk, RawChanges, RawReplaced};
+use crate::account::{
+    Account, AccountError, RawAccount, RawArrival, RawAsk, RawChanges, RawReplaced,
+};
+use crate::sinking::{RawSink, Sinking};
 use crate::step::{Expect, Fixpoint, Opening, Step};
 use crate::world::World;
 
@@ -48,6 +55,7 @@ pub struct Tape {
     world: Arc<World>,
     opening: Opening,
     steps: Vec<Step>,
+    sinking: Option<Sinking>,
 }
 
 /// Why a tape was refused. It names a URL only by its place on the tape, since a credential's
@@ -87,6 +95,18 @@ pub enum TapeError {
     /// A step that changes a mailbox, on a tape that has none.
     #[error("the step changes a mailbox, and the tape has none")]
     NoMailbox,
+    /// A `[sink]` table that both sends requests and refuses.
+    #[error("its sink says it sends requests and that it refuses")]
+    SinkOutcome,
+    /// A sink's object or an expected body with a control character.
+    #[error("its sink's object or an expected body is not plain text")]
+    SinkBinary,
+    /// A sink table beside a mailbox or a step.
+    #[error("a sink tape has no mailbox and no steps")]
+    SinkWith,
+    /// An expected request with a URL or a header the host would not send.
+    #[error("sink request {0} has a URL or a header the host would not send")]
+    Sent(usize),
     /// What is wrong with one step's own tables.
     #[error("in step {0}: {1}")]
     InStep(usize, Box<TapeError>),
@@ -113,6 +133,7 @@ struct Raw {
     #[serde(default)]
     reaches: Reaches,
     mailbox: Option<RawAccount>,
+    sink: Option<RawSink>,
     fails: Option<String>,
     fixpoint: Option<RawFixpoint>,
     #[serde(default)]
@@ -176,6 +197,19 @@ fn answers(raw: Vec<RawAnswer>) -> Result<BTreeMap<String, (u16, String)>, TapeE
     Ok(answers)
 }
 
+/// The `[sink]` table of a tape, which holds no mailbox and no step: a sink performs one object.
+fn sinking(
+    sink: Option<RawSink>,
+    mailbox: Option<&Arc<Account>>,
+    steps: &[RawStep],
+) -> Result<Option<Sinking>, TapeError> {
+    match (sink, mailbox, steps) {
+        (None, _, _) => Ok(None),
+        (Some(sink), None, []) => sink.parse().map(Some),
+        (Some(_), Some(_), _) | (Some(_), None, [_, ..]) => Err(TapeError::SinkWith),
+    }
+}
+
 impl Tape {
     /// Parse a tape's text, for the bundle `plugin`: its grant is declared as that plugin's
     /// manifest would.
@@ -214,6 +248,7 @@ impl Tape {
             .map(|account| account.parse(today))
             .transpose()?
             .map(Arc::new);
+        let sinking = sinking(raw.sink, mailbox.as_ref(), &raw.steps)?;
         let opening = match (raw.fails, raw.fixpoint) {
             (None, None | Some(RawFixpoint::First)) => Opening::Answers(Fixpoint::First),
             (None, Some(RawFixpoint::Last)) => Opening::Answers(Fixpoint::Last),
@@ -276,6 +311,7 @@ impl Tape {
             world: base,
             opening,
             steps,
+            sinking,
         })
     }
 
@@ -301,6 +337,12 @@ impl Tape {
     #[must_use]
     pub fn steps(&self) -> &[Step] {
         &self.steps
+    }
+
+    /// What the tape asks of a sink, when it is a sink's tape.
+    #[must_use]
+    pub(crate) fn sinking(&self) -> Option<&Sinking> {
+        self.sinking.as_ref()
     }
 }
 

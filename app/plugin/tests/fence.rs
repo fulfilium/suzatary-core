@@ -31,10 +31,10 @@ use suzatary_plugin::imap::scripted::{Log, Mailbox as Held, Scripted};
 use suzatary_plugin::imap::{Endpoint, Opens, Reach, Reading, Session, SessionError, Trust};
 use suzatary_plugin::land::{Index, Mailbox, Refused, Role, land};
 use suzatary_plugin::{
-    Ask, Budget, Credential, Effects, Host, Hosted, Keeps, Law, LoadError, MailSource, Pulled,
-    Rotated, Run, RunError, Source, Tape, Unheld, Wall, hold,
+    Ask, Budget, Credential, Effects, Host, Hosted, Keeps, Law, LoadError, MailSource, Object,
+    Pulled, Rotated, Run, RunError, Source, Tape, Unheld, Unperformed, Wall, hold,
 };
-use suzatary_services::plugin::{Admitted, Allowed, Grant, Places, Reads, admit};
+use suzatary_services::plugin::{Admitted, Allowed, Grant, Places, Reaches, Reads, admit};
 
 /// An HTTP server on 127.0.0.1 that keeps the path and the header lines of every request it
 /// answers.
@@ -856,7 +856,7 @@ fn a_session_opens_only_under_a_declared_grant_that_admits_a_read() {
 }
 
 /// The host links every contract version: a source built at an earlier one loads and runs, a
-/// mailbox of 0.5 or 0.6 loads as one, a mailbox does not load as a source, and a source does not
+/// mailbox of 0.5 or 0.7 loads as one, a mailbox does not load as a source, and a source does not
 /// load as a mailbox.
 #[test]
 fn each_contract_version_is_linked_and_each_world_has_only_its_own_imports() {
@@ -878,7 +878,7 @@ fn each_contract_version_is_linked_and_each_world_has_only_its_own_imports() {
     for (name, version) in [
         ("old.wasm", "0.4.0"),
         ("previous.wasm", "0.5.0"),
-        ("fence.wasm", "0.6.0"),
+        ("fence.wasm", "0.7.0"),
     ] {
         let source = load(name).expect("a hosted version");
         assert_eq!(source.contract(), version);
@@ -918,11 +918,11 @@ fn reaching(origin: &str, flow: Flow) -> Allowed {
         .expect("a manifest of headers and a reach")
 }
 
-/// What `fetch` at contract 0.6 permits, through the host: a header the manifest declares reaches
+/// What `fetch` permits since contract 0.6, through the host: a header the manifest declares reaches
 /// the server and one it does not never does, a path outside the declared prefixes is never sent,
 /// and a grant the manifest does not declare, or whose flow gives no bearer, sends nothing.
 #[test]
-fn a_fetch_at_contract_0_6_sends_only_what_the_manifest_declares() {
+fn a_fetch_with_headers_and_grants_sends_only_what_the_manifest_declares() {
     let server = Server::start();
     let secrets = Arc::new(Secrets {
         values: BTreeMap::new(),
@@ -1056,4 +1056,88 @@ fn a_device_code_grant_sends_its_minted_bearer_to_its_origin_only() {
         heads[1].contains("authorization: bearer minted-bearer"),
         "{heads:?}"
     );
+}
+
+/// A `sink` is loaded as one and only at 0.7, renders from its object alone, and the host checks
+/// every request it renders against the manifest: a path outside the prefixes, or a grant that
+/// only reads, refuses the object. A source or a mailbox cannot say it reaches others.
+#[test]
+fn a_sink_renders_requests_that_the_manifest_then_admits_or_refuses() {
+    let server = Server::start();
+    let secrets = Arc::new(Secrets {
+        values: BTreeMap::new(),
+        asked: Mutex::new(Vec::new()),
+    });
+    let origin = &server.origin;
+    let allowed = reaching(origin, Flow::Password)
+        .with_header("Title")
+        .expect("a header");
+    let hosted = host()
+        .load_hosted(
+            allowed.clone(),
+            &read("SUZATARY_FENCE_PLUGINS", "sink.wasm"),
+            "",
+        )
+        .expect("a sink loads");
+    assert_eq!(hosted.contract(), "0.7.0");
+    let Hosted::Sink(sink) = hosted else {
+        panic!("a sink exports render")
+    };
+    let prepare =
+        |lines: &str| sink.prepare(&effects(&secrets), &Object::new(lines.as_bytes().to_vec()));
+    let held = prepare(&format!(
+        "post {origin}/items/a - hello\nput {origin}/api/b - there"
+    ));
+    assert!(held.is_ok(), "both requests are the manifest's: {held:?}");
+    let refused = prepare(&format!(
+        "post {origin}/items/a - hello\npost {origin}/elsewhere - x"
+    ));
+    assert!(
+        matches!(
+            &refused,
+            Err(Unperformed::Refused {
+                place: 2,
+                refusal: Refusal::PathNotAllowed(_)
+            })
+        ),
+        "{refused:?}"
+    );
+    let reading = prepare(&format!("post {origin}/api/c PLUGIN_FENCE_API x"));
+    assert!(
+        matches!(
+            &reading,
+            Err(Unperformed::Refused {
+                place: 1,
+                refusal: Refusal::GrantNotForSending(_)
+            })
+        ),
+        "{reading:?}"
+    );
+    let as_source = host().load(
+        allowed.clone(),
+        &read("SUZATARY_FENCE_PLUGINS", "sink.wasm"),
+        "",
+    );
+    assert!(matches!(as_source, Err(LoadError::NotASource(_))));
+    let others = allowed.reaching(Reaches::Others);
+    let sink_of_others = host().load_hosted(
+        others.clone(),
+        &read("SUZATARY_FENCE_PLUGINS", "sink.wasm"),
+        "",
+    );
+    assert!(sink_of_others.is_ok(), "a sink may reach others");
+    let source = host().load(
+        others.clone(),
+        &read("SUZATARY_FENCE_PLUGINS", "fence.wasm"),
+        FENCE_SCHEMA,
+    );
+    assert!(matches!(
+        source,
+        Err(LoadError::Reaches { world: "source" })
+    ));
+    let mailbox = host().load_mailbox(others, &read("SUZATARY_FENCE_PLUGINS", "mailbox.wasm"));
+    assert!(matches!(
+        mailbox,
+        Err(LoadError::Reaches { world: "mailbox" })
+    ));
 }

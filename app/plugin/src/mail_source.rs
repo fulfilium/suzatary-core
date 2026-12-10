@@ -9,7 +9,7 @@ use suzatary_mail::mail::imap::Key;
 use suzatary_services::plugin::Allowed;
 use wasmtime::Store;
 
-use crate::call::{Call, Landing, Mail, mailbox_v0_5, mailbox_v0_6};
+use crate::call::{Call, Landing, Mail, mailbox_v0_5, mailbox_v0_6, mailbox_v0_7};
 use crate::contract::Contract;
 use crate::host::{Fresh, in_time, lent, stopped};
 use crate::imap::Opens;
@@ -37,6 +37,7 @@ pub struct MailSource {
 pub(crate) enum Pre {
     V0_5(mailbox_v0_5::MailboxPre<Call>),
     V0_6(mailbox_v0_6::MailboxPre<Call>),
+    V0_7(mailbox_v0_7::MailboxPre<Call>),
 }
 
 impl MailSource {
@@ -60,6 +61,7 @@ impl MailSource {
         match self.pre {
             Pre::V0_5(_) => Contract::V0_5,
             Pre::V0_6(_) => Contract::V0_6,
+            Pre::V0_7(_) => Contract::V0_7,
         }
         .version()
     }
@@ -79,6 +81,7 @@ impl MailSource {
         let engine = match &self.pre {
             Pre::V0_5(pre) => pre.engine(),
             Pre::V0_6(pre) => pre.engine(),
+            Pre::V0_7(pre) => pre.engine(),
         };
         let mut call = Fresh::new(engine, &self.allowed, effects, self.budget, mail);
         let answered = self.call(&mut call.store, ask, cursor);
@@ -100,6 +103,7 @@ impl MailSource {
         match &self.pre {
             Pre::V0_5(pre) => at_v0_5::pull(pre, store, ask, cursor, &lent),
             Pre::V0_6(pre) => at_v0_6::pull(pre, store, ask, cursor, &lent),
+            Pre::V0_7(pre) => at_v0_7::pull(pre, store, ask, cursor, &lent),
         }
     }
 }
@@ -198,4 +202,10 @@ mod at_v0_6 {
     use super::*;
 
     wire!(mailbox_v0_6);
+}
+
+mod at_v0_7 {
+    use super::*;
+
+    wire!(mailbox_v0_7);
 }

@@ -371,15 +371,20 @@ ask = { older = [{ from = "ada" }] }
 items = 2
 "#;
 
-fn mailbox_bundle(scratch: &Path, name: &str, tape: &str) -> PathBuf {
+/// The bundle `kind` names (`mailbox` or `sink`) in `scratch`/`name`, over the fence's component of
+/// that kind, with `tape` as its one tape.
+fn bundle(kind: &str, scratch: &Path, name: &str, tape: &str) -> PathBuf {
     let dir = scratch.join(name);
     std::fs::create_dir_all(dir.join("tapes")).expect("a bundle directory");
-    std::fs::copy(components().join("mailbox.wasm"), dir.join("mailbox.wasm"))
-        .expect("a component");
-    std::fs::write(dir.join("mailbox.schema"), "a mailbox reads no schema\n").expect("a schema");
+    std::fs::copy(
+        components().join(format!("{kind}.wasm")),
+        dir.join(format!("{kind}.wasm")),
+    )
+    .expect("a component");
+    std::fs::write(dir.join(format!("{kind}.schema")), "it reads no schema\n").expect("a schema");
     std::fs::write(
         dir.join("plugin.toml"),
-        "name = \"mailbox\"\ncomponent = \"mailbox.wasm\"\nschema = \"mailbox.schema\"\n",
+        format!("name = \"{kind}\"\ncomponent = \"{kind}.wasm\"\nschema = \"{kind}.schema\"\n"),
     )
     .expect("a manifest");
     std::fs::write(dir.join("tapes/two.tape"), tape).expect("a tape");
@@ -392,7 +397,7 @@ fn mailbox_bundle(scratch: &Path, name: &str, tape: &str) -> PathBuf {
 fn a_mailbox_bundles_tape_is_held_to_the_laws_by_plugin_check() {
     let scratch = suzatary_testkit::scratch("mailbox-check");
     let check = |name: &str, tape: &str| {
-        let dir = mailbox_bundle(scratch.path(), name, tape);
+        let dir = bundle("mailbox", scratch.path(), name, tape);
         let files = plugin::bundled::Files::read(&dir).expect("the bundle");
         plugin::check::admitted(&dir, &files).map(|admitted| admitted.tapes)
     };
@@ -410,6 +415,103 @@ fn a_mailbox_bundles_tape_is_held_to_the_laws_by_plugin_check() {
         format!("{broken:#}").contains("the law `steps`: step 1: it answered 2, not 3"),
         "{broken:#}"
     );
+}
+
+/// A tape for the fence's sink: two requests of one object, the first signed by a grant that sends.
+const SINK_TAPE: &str = r#"
+at = "2026-11-30T09:00:00Z"
+origins = ["https://login.example.test"]
+headers = ["Title"]
+reaches = "others"
+credentials = { PLUGIN_SINK_PUSH = "refresh-token" }
+
+[[reach]]
+origin = "https://push.example.test"
+paths = ["/v1/"]
+
+[[grants]]
+name = "PLUGIN_SINK_PUSH"
+flow = { kind = "device-code", token = "https://login.example.test/token", device = "https://login.example.test/devicecode", client-id = "client", scope = "push" }
+purpose = ["send"]
+origin = "https://push.example.test"
+paths = ["/v1/"]
+
+[[answers]]
+url = "https://login.example.test/token"
+status = 200
+body = '{"access_token":"bearer"}'
+
+[[answers]]
+url = "https://push.example.test/v1/send"
+status = 200
+body = ""
+
+[[answers]]
+url = "https://push.example.test/v1/note"
+status = 200
+body = ""
+
+[sink]
+object = "post https://push.example.test/v1/send PLUGIN_SINK_PUSH two things wait\nput https://push.example.test/v1/note - one thing"
+
+[[sink.sends]]
+method = "post"
+url = "https://push.example.test/v1/send"
+headers = { Title = "Suzatary" }
+body = "two things wait"
+grant = "PLUGIN_SINK_PUSH"
+
+[[sink.sends]]
+method = "put"
+url = "https://push.example.test/v1/note"
+headers = { Title = "Suzatary" }
+body = "one thing"
+"#;
+
+/// `plugin check` hosts a sink over a tape: it renders the object, checks each request against
+/// the manifest, performs them against the tape's answers (the grant's token endpoint included),
+/// and names the refusal a tape expects.
+#[test]
+fn a_sink_bundles_tape_is_held_to_the_laws_by_plugin_check() {
+    let scratch = suzatary_testkit::scratch("sink-check");
+    let check = |name: &str, tape: &str| {
+        let dir = bundle("sink", scratch.path(), name, tape);
+        let files = plugin::bundled::Files::read(&dir).expect("the bundle");
+        plugin::check::admitted(&dir, &files).map(|admitted| admitted.tapes)
+    };
+    assert_eq!(
+        check("held", SINK_TAPE).expect("the tape holds"),
+        ["  tape tapes/two.tape: replays, items, deterministic (2 requests, reaches others)"]
+    );
+    let (opening, _) = SINK_TAPE.split_once("[sink]").expect("a sink table");
+    let refusal = format!(
+        "{opening}[sink]\nobject = \"post https://push.example.test/other - x\"\n\
+         refuses = \"reached only under declared paths\"\n"
+    );
+    assert_eq!(
+        check("refused", &refusal).expect("the refusal holds"),
+        ["  tape tapes/two.tape: replays, deterministic (0 items, reaches others)"]
+    );
+    for (from, to, said) in [
+        (
+            "body = \"one thing\"",
+            "body = \"another thing\"",
+            "the law `items`: request 2: its body is",
+        ),
+        (
+            "v1/send PLUGIN_SINK_PUSH two",
+            "v1/send - two",
+            "the law `items`: request 1: its grant is None",
+        ),
+        (
+            "https://login.example.test/token\"\nstatus",
+            "https://login.example.test/nowhere\"\nstatus",
+            "the law `replays`: a request was refused",
+        ),
+    ] {
+        let broken = check("broken", &SINK_TAPE.replace(from, to)).expect_err(to);
+        assert!(format!("{broken:#}").contains(said), "{broken:#}");
+    }
 }
 
 /// A tape for the fence's mailbox over a device-code grant whose token endpoint answers `token`
@@ -455,7 +557,7 @@ const LAPSED: &str = "status = 400\nbody = '{\"error\":\"invalid_grant\"}'";
 fn a_grant_the_host_refuses_is_a_run_that_fails_as_the_tape_says() {
     let scratch = suzatary_testkit::scratch("mailbox-lapsed");
     let check = |name: &str, tape: &str| {
-        let dir = mailbox_bundle(scratch.path(), name, tape);
+        let dir = bundle("mailbox", scratch.path(), name, tape);
         let files = plugin::bundled::Files::read(&dir).expect("the bundle");
         plugin::check::admitted(&dir, &files).map(|admitted| admitted.tapes)
     };
@@ -484,7 +586,7 @@ fn a_grant_the_host_refuses_is_a_run_that_fails_as_the_tape_says() {
 /// The messages `MAILBOX_TAPE`'s INBOX holds, answered over its scripted server by the fence's
 /// mailbox, then held beside the INBOX leaf of a maildir that holds `kept` of them.
 fn compared(scratch: &Path, name: &str, kept: &[&str]) -> suzatary_io_mail::compare::Comparison {
-    let dir = mailbox_bundle(scratch, name, MAILBOX_TAPE);
+    let dir = bundle("mailbox", scratch, name, MAILBOX_TAPE);
     let files = plugin::bundled::Files::read(&dir).expect("the bundle");
     let tape = suzatary_plugin::Tape::parse(&PluginName::known("mailbox"), MAILBOX_TAPE)
         .expect("the tape");

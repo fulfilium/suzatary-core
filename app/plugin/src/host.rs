@@ -7,17 +7,19 @@ use std::time::{Duration, Instant};
 
 use prodrome_declared::{Declaration, Refusal};
 use suzatary_health::health::plugin::Said;
-use suzatary_services::plugin::{Allowed, Reads};
+use suzatary_services::plugin::{Allowed, Reaches, Reads};
 use wasmtime::component::{Component, Linker, ResourceTable};
 use wasmtime::{Config, Engine, Store, Trap};
 use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::{HostWallClock, WasiCtxBuilder};
 
 use crate::budget::{Limits, TICK};
-use crate::call::{Call, Mail, mailbox_v0_5, mailbox_v0_6, v0_4, v0_5, v0_6};
+use crate::call::{
+    Call, Mail, mailbox_v0_5, mailbox_v0_6, mailbox_v0_7, sink_v0_7, v0_4, v0_5, v0_6, v0_7,
+};
 use crate::contract::{self, Built, Contract, World};
 use crate::mail_source::Pre as MailPre;
-use crate::{Budget, Effects, Hosted, MailSource, Run, RunError, Synced, Wall};
+use crate::{Budget, Effects, Hosted, MailSource, Run, RunError, Sink, Synced, Wall};
 
 /// The most bytes of standard error a call may write; past it the write traps the plugin.
 const MAX_STDERR: usize = 64 * 1024;
@@ -34,9 +36,11 @@ pub struct Host {
     engine: Engine,
     /// What a `source` imports, of every contract version.
     sources: Linker<Call>,
-    /// What a `mailbox` imports, of either version: a session of the host's own beside `fetch`, so
+    /// What a `mailbox` imports, of every version that has one: a session of the host's own beside `fetch`, so
     /// no `source` can import one.
     mailboxes: Linker<Call>,
+    /// What a `sink` imports: WASI and nothing of ours.
+    sinks: Linker<Call>,
     budget: Budget,
 }
 
@@ -63,6 +67,13 @@ pub enum LoadError {
     /// never runs.
     #[error("not a plugin this host runs: {0}")]
     NotASource(String),
+    /// Its manifest says it reaches others, and only a sink can: a source or a mailbox sends no
+    /// request that carries anything of the owner's.
+    #[error("its manifest says `reaches = \"others\"`, and a {world} reaches no one but its owner")]
+    Reaches {
+        /// The world the component exports.
+        world: &'static str,
+    },
     /// Its declared schema breaks a law of admission, which the refusal names.
     #[error("its schema is {0}")]
     Schema(#[from] Refusal),
@@ -81,6 +92,7 @@ enum Pre {
     V0_4(v0_4::SourcePre<Call>),
     V0_5(v0_5::SourcePre<Call>),
     V0_6(v0_6::SourcePre<Call>),
+    V0_7(v0_7::SourcePre<Call>),
 }
 
 impl Host {
@@ -108,10 +120,12 @@ impl Host {
         };
         let sources = link(crate::call::sources)?;
         let mailboxes = link(crate::call::mailboxes)?;
+        let sinks = link(crate::call::sinks)?;
         Ok(Self {
             engine,
             sources,
             mailboxes,
+            sinks,
             budget,
         })
     }
@@ -140,6 +154,7 @@ impl Host {
         allowed: Allowed,
         schema: &str,
     ) -> Result<Source, LoadError> {
+        reaches_only_its_owner(&allowed, "source")?;
         let prepared = self
             .sources
             .instantiate_pre(compiled)
@@ -148,6 +163,7 @@ impl Host {
             Contract::V0_4 => v0_4::SourcePre::new(prepared).map(Pre::V0_4),
             Contract::V0_5 => v0_5::SourcePre::new(prepared).map(Pre::V0_5),
             Contract::V0_6 => v0_6::SourcePre::new(prepared).map(Pre::V0_6),
+            Contract::V0_7 => v0_7::SourcePre::new(prepared).map(Pre::V0_7),
         }
         .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
         let schema = Declaration::admit(schema)?;
@@ -169,8 +185,9 @@ impl Host {
         self.prepare_mailbox(&compiled, contract, allowed)
     }
 
-    /// Compile `component` once and prepare it in the world it exports: a `sync` is a `source`
-    /// and a `pull` a `mailbox`. `schema` is admitted for a source and read by no mailbox.
+    /// Compile `component` once and prepare it in the world it exports: a `sync` is a `source`,
+    /// a `pull` a `mailbox` and a `render` a `sink`. `schema` is admitted for a source and read
+    /// by no mailbox or sink.
     pub fn load_hosted(
         &self,
         allowed: Allowed,
@@ -186,8 +203,11 @@ impl Host {
             Some(World::Mailbox) => self
                 .prepare_mailbox(&compiled, contract, allowed)
                 .map(Hosted::Mailbox),
+            Some(World::Sink) => self
+                .prepare_sink(&compiled, contract, allowed)
+                .map(Hosted::Sink),
             None => Err(LoadError::NotASource(
-                "it exports neither `sync` nor `pull`".to_owned(),
+                "it exports none of `sync`, `pull` and `render`".to_owned(),
             )),
         }
     }
@@ -198,6 +218,7 @@ impl Host {
         contract: Contract,
         allowed: Allowed,
     ) -> Result<MailSource, LoadError> {
+        reaches_only_its_owner(&allowed, "mailbox")?;
         let unprepared = |e: wasmtime::Error| LoadError::NotASource(format!("{e:#}"));
         let prepared = self
             .mailboxes
@@ -211,9 +232,28 @@ impl Host {
             }
             Contract::V0_5 => mailbox_v0_5::MailboxPre::new(prepared).map(MailPre::V0_5),
             Contract::V0_6 => mailbox_v0_6::MailboxPre::new(prepared).map(MailPre::V0_6),
+            Contract::V0_7 => mailbox_v0_7::MailboxPre::new(prepared).map(MailPre::V0_7),
         }
         .map_err(unprepared)?;
         Ok(MailSource::new(Arc::new(allowed), pre, self.budget))
+    }
+
+    fn prepare_sink(
+        &self,
+        compiled: &Component,
+        contract: Contract,
+        allowed: Allowed,
+    ) -> Result<Sink, LoadError> {
+        let unprepared = |e: wasmtime::Error| LoadError::NotASource(format!("{e:#}"));
+        let prepared = self.sinks.instantiate_pre(compiled).map_err(unprepared)?;
+        match contract {
+            Contract::V0_4 | Contract::V0_5 | Contract::V0_6 => Err(LoadError::NotASource(
+                format!("contract {contract} has no sink world"),
+            )),
+            Contract::V0_7 => sink_v0_7::SinkPre::new(prepared)
+                .map(|pre| Sink::new(allowed, pre, self.budget))
+                .map_err(unprepared),
+        }
     }
 
     fn compile(&self, component: &[u8]) -> Result<(Component, Contract), LoadError> {
@@ -230,6 +270,15 @@ impl Host {
                 "it names nothing of the plugin contract".to_owned(),
             )),
         }
+    }
+}
+
+/// A source and a mailbox reach no one but their owner, so a manifest that says otherwise is for
+/// a plugin of another world.
+fn reaches_only_its_owner(allowed: &Allowed, world: &'static str) -> Result<(), LoadError> {
+    match allowed.reaches() {
+        Reaches::Owner => Ok(()),
+        Reaches::Others => Err(LoadError::Reaches { world }),
     }
 }
 
@@ -283,6 +332,7 @@ impl Source {
             Pre::V0_4(_) => Contract::V0_4,
             Pre::V0_5(_) => Contract::V0_5,
             Pre::V0_6(_) => Contract::V0_6,
+            Pre::V0_7(_) => Contract::V0_7,
         }
         .version()
     }
@@ -307,6 +357,7 @@ impl Source {
             Pre::V0_4(pre) => pre.engine(),
             Pre::V0_5(pre) => pre.engine(),
             Pre::V0_6(pre) => pre.engine(),
+            Pre::V0_7(pre) => pre.engine(),
         }
     }
 
@@ -316,6 +367,7 @@ impl Source {
             Pre::V0_4(pre) => synced!(pre, store, cursor, lent),
             Pre::V0_5(pre) => synced!(pre, store, cursor, lent),
             Pre::V0_6(pre) => synced!(pre, store, cursor, lent),
+            Pre::V0_7(pre) => synced!(pre, store, cursor, lent),
         };
         in_time(store)?;
         answer.map_err(|said| RunError::Plugin(Said::clip(said)))
