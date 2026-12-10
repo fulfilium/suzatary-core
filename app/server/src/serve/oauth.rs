@@ -172,8 +172,7 @@ impl Entering {
                 return not_sent(format!("no state could be drawn: {failed}"));
             }
         };
-        let consent =
-            tables.begin_code_sign_in(grant, account, redirect.as_str(), (&state, verifier));
+        let consent = tables.begin_code_sign_in(grant, account, redirect, (&state, verifier));
         let (sign_in, link) = match consent {
             Ok(CodeBegun::Ask { sign_in, link }) => (*sign_in, link),
             Ok(CodeBegun::Held) => {
@@ -207,17 +206,8 @@ impl Entering {
     /// Trades `code` for the grant of `entered` and keeps it under the grant's name.
     fn exchanged(&self, entered: &Entered, code: &Code) -> Performed {
         let not_sent = |reason: String| Performed::Tried(Tried::NotSent { reason });
-        let tables = match self.configuration.declared() {
-            Ok(declared) => Tables::new(declared.plugins, self.effects.clone()),
-            Err(failed) => {
-                return not_sent(format!(
-                    "the provider granted it, and the instance file does not read, so nothing was \
-                     kept: {failed}"
-                ));
-            }
-        };
         let account = entered.sign_in.account().clone();
-        match tables.finish_code_sign_in(entered.sign_in.clone(), code) {
+        match entered.sign_in.clone().finish(code, &self.effects) {
             Ok(kept) => {
                 let parts = kept.parts.iter().cloned().collect::<Vec<_>>().join(", ");
                 let what = if kept.left_out.is_empty() {

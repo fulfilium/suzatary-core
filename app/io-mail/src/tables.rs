@@ -8,14 +8,14 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 
 use suzatary_base::capability::CalendarToken;
-use suzatary_grant::{Code, Flow, KeptGrant, State, Verifier};
+use suzatary_grant::{KeptGrant, Redirect, State, Verifier};
 use suzatary_health::health::plugin::{CredentialName, PluginUrl, Refusal};
 use suzatary_io_access::secrets::state;
 use suzatary_mail::mail::account::ByPlugin;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::{NeedsLogin, OauthError, Silent};
 use suzatary_mail::mail::slot::Slot;
-use suzatary_plugin::{CodeSignIn, Credential, Effects, Kept, SignIn, credential};
+use suzatary_plugin::{CodeSignIn, Credential, Effects, SignIn, credential};
 use suzatary_services::plugin::{Allowed, Consent, Grant, Manifest, Place, Sends};
 
 /// How long one sign-in of a grant may take.
@@ -134,35 +134,29 @@ impl Tables {
         &self,
         grant: &str,
         account: &EmailAddress,
-        redirect: &str,
+        redirect: &Redirect,
         (state, verifier): (&State, Verifier),
     ) -> Result<CodeBegun, OauthError> {
-        let refused = |why: String| OauthError::Refused {
+        let refused = |wanted: &str| OauthError::Refused {
             code: "grant".to_owned(),
-            description: why,
+            description: format!("no table declares {wanted} as an authorization code"),
         };
+        let wanted = grant;
         let (grant, flow) = (self.manifests.iter())
-            .find_map(|manifest| manifest.allowed().granted(grant))
-            .and_then(|found| match found.flow() {
-                Flow::AuthCode(flow) => Some((found, &**flow)),
-                Flow::Password | Flow::DeviceCode(_) | Flow::JwtBearer(_) => None,
-            })
-            .ok_or_else(|| {
-                refused(format!(
-                    "no table declares {grant} as an authorization code"
-                ))
-            })?;
+            .filter_map(|manifest| manifest.allowed().auth_code_grant())
+            .find(|(found, _)| found.name().as_str() == wanted)
+            .ok_or_else(|| refused(wanted))?;
         let held: BTreeSet<String> = (self.effects.secrets.get(grant.name().as_str(), ASKING))
             .ok()
             .flatten()
             .and_then(|stored| KeptGrant::parse(stored.expose(), flow.parts()))
             .map(|kept| kept.parts.into_iter().collect())
             .unwrap_or_default();
-        match Consent::of(&self.manifests, grant.name(), &held) {
-            Some(Consent::Ask { asked, .. }) => {
+        match Consent::of(&self.manifests, grant.name(), &held).ok_or_else(|| refused(wanted))? {
+            Consent::Ask { asked, .. } => {
                 let asked = asked.into_iter().map(str::to_owned).collect();
                 let (sign_in, link) = CodeSignIn::begin(
-                    grant,
+                    (grant.name(), flow),
                     asked,
                     (account, redirect),
                     (state, verifier),
@@ -173,25 +167,8 @@ impl Tables {
                     link,
                 })
             }
-            Some(Consent::Held) => Ok(CodeBegun::Held),
-            None => Err(refused(format!(
-                "{grant} is no authorization-code grant",
-                grant = grant.name()
-            ))),
+            Consent::Held => Ok(CodeBegun::Held),
         }
-    }
-
-    /// Trades the callback's `code` for the grant of `sign_in` and keeps it under that grant's
-    /// name.
-    ///
-    /// # Errors
-    /// What [`CodeSignIn::finish`] refuses.
-    pub fn finish_code_sign_in(
-        &self,
-        sign_in: CodeSignIn,
-        code: &Code,
-    ) -> Result<Kept, OauthError> {
-        sign_in.finish(code, &self.effects)
     }
 
     fn through_grant(
@@ -267,6 +244,7 @@ mod tests {
 
     use suzatary_base::capability::Secret;
     use suzatary_google::calendar::Provider;
+    use suzatary_grant::Code;
     use suzatary_io_access::http::{Resp, Scripted};
     use suzatary_io_access::secrets::{Resolves, SecretError};
     use suzatary_mail::mail::folders::Folders;
@@ -663,7 +641,11 @@ mod tests {
         }
     }
 
-    const REDIRECT: &str = "https://box.example.test/api/oauth/callback";
+    fn redirect() -> suzatary_grant::Redirect {
+        suzatary_grant::Redirect::of_app("https://box.example.test", suzatary_grant::CALLBACK)
+            .expect("a callback")
+    }
+
     const MAIL: &str = "https://api.example.test/mail";
     const CALENDAR: &str = "https://api.example.test/calendar";
 
@@ -683,7 +665,7 @@ mod tests {
             .begin_code_sign_in(
                 "PLUGIN_GMAIL_ACCOUNT",
                 &ada,
-                REDIRECT,
+                &redirect(),
                 (&state, verifier.clone()),
             )
             .expect("the grant is declared");
@@ -704,8 +686,8 @@ mod tests {
             "the consent asks the provider nothing"
         );
 
-        let kept = tables
-            .finish_code_sign_in(*sign_in, &callback_code("4/code"))
+        let kept = sign_in
+            .finish(&callback_code("4/code"), tables.effects())
             .expect("the provider granted it");
         assert_eq!(
             (kept.parts, kept.left_out),
@@ -732,12 +714,15 @@ mod tests {
 
         let grace_took_it = granted_to("grace@example.test", &both);
         let (tables, _, store) = gmail_tables(Vec::new(), vec![grace_took_it]);
-        let Ok(CodeBegun::Ask { sign_in, .. }) =
-            tables.begin_code_sign_in("PLUGIN_GMAIL_ACCOUNT", &ada, REDIRECT, (&state, verifier))
-        else {
+        let Ok(CodeBegun::Ask { sign_in, .. }) = tables.begin_code_sign_in(
+            "PLUGIN_GMAIL_ACCOUNT",
+            &ada,
+            &redirect(),
+            (&state, verifier),
+        ) else {
             panic!("a consent");
         };
-        let refused = tables.finish_code_sign_in(*sign_in, &callback_code("4/code"));
+        let refused = sign_in.finish(&callback_code("4/code"), tables.effects());
         assert!(
             matches!(refused, Err(OauthError::Refused { ref code, .. }) if code == "wrong_account"),
             "{refused:?}"
@@ -764,13 +749,16 @@ mod tests {
                 &format!("openid email {MAIL}"),
             )],
         );
-        let Ok(CodeBegun::Ask { sign_in, .. }) =
-            tables.begin_code_sign_in("PLUGIN_GMAIL_ACCOUNT", &ada, REDIRECT, (&state, verifier()))
-        else {
+        let Ok(CodeBegun::Ask { sign_in, .. }) = tables.begin_code_sign_in(
+            "PLUGIN_GMAIL_ACCOUNT",
+            &ada,
+            &redirect(),
+            (&state, verifier()),
+        ) else {
             panic!("a consent");
         };
-        let kept = tables
-            .finish_code_sign_in(*sign_in, &callback_code("4/code"))
+        let kept = sign_in
+            .finish(&callback_code("4/code"), tables.effects())
             .expect("a part was granted");
         assert_eq!(kept.left_out, BTreeSet::from(["calendar".to_owned()]));
         assert_eq!(
@@ -785,14 +773,17 @@ mod tests {
             Vec::new(),
             vec![granted_to("ada@example.test", "openid email")],
         );
-        let Ok(CodeBegun::Ask { sign_in, .. }) =
-            tables.begin_code_sign_in("PLUGIN_GMAIL_ACCOUNT", &ada, REDIRECT, (&state, verifier()))
-        else {
+        let Ok(CodeBegun::Ask { sign_in, .. }) = tables.begin_code_sign_in(
+            "PLUGIN_GMAIL_ACCOUNT",
+            &ada,
+            &redirect(),
+            (&state, verifier()),
+        ) else {
             panic!("a consent");
         };
         assert!(
-            tables
-                .finish_code_sign_in(*sign_in, &callback_code("4/code"))
+            sign_in
+                .finish(&callback_code("4/code"), tables.effects())
                 .is_err()
         );
         assert!(store.kept.lock().expect("the lock").is_empty());
@@ -802,12 +793,22 @@ mod tests {
             Vec::new(),
         );
         assert_eq!(
-            tables.begin_code_sign_in("PLUGIN_GMAIL_ACCOUNT", &ada, REDIRECT, (&state, verifier())),
+            tables.begin_code_sign_in(
+                "PLUGIN_GMAIL_ACCOUNT",
+                &ada,
+                &redirect(),
+                (&state, verifier())
+            ),
             Ok(CodeBegun::Held)
         );
         assert!(
             tables
-                .begin_code_sign_in("PLUGIN_GMAIL_OTHER", &ada, REDIRECT, (&state, verifier()))
+                .begin_code_sign_in(
+                    "PLUGIN_GMAIL_OTHER",
+                    &ada,
+                    &redirect(),
+                    (&state, verifier())
+                )
                 .is_err()
         );
         assert!(http.sent().is_empty());

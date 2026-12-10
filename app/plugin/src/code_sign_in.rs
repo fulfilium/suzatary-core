@@ -3,11 +3,10 @@
 
 use std::collections::BTreeSet;
 
-use suzatary_grant::{AuthCode, Client, Code, KeptGrant, State, Verifier};
+use suzatary_grant::{AuthCode, Client, Code, KeptGrant, Redirect, State, Verifier};
 use suzatary_health::health::plugin::CredentialName;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::OauthError;
-use suzatary_services::plugin::Grant;
 
 use crate::bearer::kept_client;
 use crate::sign_in::ask;
@@ -21,7 +20,7 @@ pub struct CodeSignIn {
     client: Client,
     asked: BTreeSet<String>,
     account: EmailAddress,
-    redirect: String,
+    redirect: Redirect,
     verifier: Verifier,
 }
 
@@ -33,17 +32,17 @@ pub struct Kept {
 }
 
 impl CodeSignIn {
-    /// The consent of `grant` for `asked` parts, bound to `state` and to the challenge of
+    /// The consent of the grant `name`, whose flow is `flow`, for `asked` parts, bound to `state` and to the challenge of
     /// `verifier`, with the link the owner's browser is sent to. The client is read from the two
     /// names the flow declares.
     ///
     /// # Errors
-    /// [`OauthError::Refused`] naming a grant whose flow is no authorization code, a client the
-    /// store does not hold or a part the flow does not declare.
+    /// [`OauthError::Refused`] naming a client the store does not hold or a part the flow does
+    /// not declare.
     pub fn begin(
-        grant: &Grant,
+        (name, flow): (&CredentialName, &AuthCode),
         asked: BTreeSet<String>,
-        (account, redirect): (&EmailAddress, &str),
+        (account, redirect): (&EmailAddress, &Redirect),
         (state, verifier): (&State, Verifier),
         effects: &Effects,
     ) -> Result<(Self, String), OauthError> {
@@ -51,30 +50,24 @@ impl CodeSignIn {
             code: "grant".to_owned(),
             description: why,
         };
-        let suzatary_grant::Flow::AuthCode(flow) = grant.flow() else {
-            return Err(refused(format!(
-                "{} does not sign in with an authorization code",
-                grant.name()
-            )));
-        };
         let client =
-            kept_client(flow, grant.name(), effects).map_err(|unset| refused(unset.to_string()))?;
+            kept_client(flow, name, effects).map_err(|unset| refused(unset.to_string()))?;
         let link = flow
             .authorize(
                 &client.id,
-                redirect,
+                redirect.as_str(),
                 (state, &verifier.challenge()),
                 asked.iter().map(String::as_str),
                 account,
             )
             .map_err(|unknown| refused(unknown.to_string()))?;
         let begun = Self {
-            grant: grant.name().clone(),
-            flow: (**flow).clone(),
+            grant: name.clone(),
+            flow: flow.clone(),
             client,
             asked,
             account: account.clone(),
-            redirect: redirect.to_owned(),
+            redirect: redirect.clone(),
             verifier,
         };
         Ok((begun, link))
@@ -86,7 +79,8 @@ impl CodeSignIn {
     }
 
     /// Trades `code` for the grant and keeps its refresh token and parts under the grant's name.
-    /// A refused or partial exchange writes nothing: the grant must hold some part asked for.
+    /// A refused exchange writes nothing; a partial one keeps the parts given, and a grant holding
+    /// none of the parts asked for is refused.
     ///
     /// # Errors
     /// The provider's refusal, a grant for another account, one holding no part asked for, and a
@@ -94,7 +88,7 @@ impl CodeSignIn {
     pub fn finish(self, code: &Code, effects: &Effects) -> Result<Kept, OauthError> {
         let post = self
             .flow
-            .exchange(&self.client, code, &self.verifier, &self.redirect);
+            .exchange(&self.client, code, &self.verifier, self.redirect.as_str());
         let exchanged = self
             .flow
             .read_exchange(&ask(effects, &post)?, &self.account)?;
