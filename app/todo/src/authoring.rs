@@ -426,7 +426,7 @@ pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
         )));
     }
     let to_instant = now.zone.start(to);
-    if let Some(deadline) = decay_end_dates(term).into_iter().min()
+    if let Some(deadline) = deadline(term)
         && to_instant > deadline
     {
         return Err(Refusal::bad_request(format!(
@@ -443,7 +443,12 @@ pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
         .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// Every `Decay`'s `end_date` inside `term`: the deadlines a deferral must not cross.
+/// The deadline a todo states: the earliest `end_date` of a `Decay` inside `term`.
+#[must_use]
+pub fn deadline(term: &Term) -> Option<fpl::Instant> {
+    decay_end_dates(term).into_iter().min()
+}
+
 fn decay_end_dates(term: &Term) -> Vec<fpl::Instant> {
     let mut out = if let TermF::Kernel(KernelF::Decay { end_date, .. }) = term.out() {
         vec![*end_date]
