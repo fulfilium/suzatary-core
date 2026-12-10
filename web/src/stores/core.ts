@@ -341,8 +341,8 @@ export interface Lines extends Written, Refusable, Pulls {
   /** `{free: [<print>], refused: [<name>]}`: every own record the device may let go, and the names of those let go as
    * refused, which it keeps as acted on; the told refusals `[<print>]` given. */
   releasable: (told: string) => string;
-  /** The box's sentence where `id` is a topic this device began and the box refused. */
-  refused_topic: (id: string) => string | undefined;
+  /** The box's sentence where the box refused a line of this device's in `id`; `pulled` once a pull ended whole. */
+  refused_topic: (id: string, pulled: boolean) => string | undefined;
   hold: (add: string, drop: string) => void;
   /** `hold` of literals already checked against their names, so none is hashed again: the conversations they moved. */
   hold_admitted: (add: string, drop: string) => string;

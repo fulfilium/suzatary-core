@@ -82,8 +82,8 @@ export namespace questions {
 
   export type Whole<A> = { readonly type: "Held"; readonly v: A } | NotHere
 
-  // `Absent` once a whole pull says the box holds no line of it either; `Unheard` until then; `Refused` where it is a
-  // topic this device began and the box refused, in the box's words.
+  // `Absent` once a whole pull says the box holds no line of it either; `Unheard` until then; `Refused` where the box refused
+  // a line of this device's in it, in the box's words.
   export type Unheld = Withheld
 
   export type One = Unheld | { readonly type: "Held"; readonly payload: ConversationPayload } | NotHere
@@ -333,12 +333,12 @@ export namespace questions {
     // Where the lines hold none of `id`, the device may not have pulled it yet (`seek.rs`).
     const conversation = async <A>(id: string, turn: Turn, read: () => Promise<A> | A): Promise<A | Unheld> => {
       await ready("All", turn)
-      const refused = (): string | undefined => held.refused_topic(id)
-      const seek = seekFirst(core, sync.holds(id), refused())
+      const refused = (pulled: boolean): string | undefined => held.refused_topic(id, pulled)
+      const seek = seekFirst(core, sync.holds(id), refused(false))
       if (seek.type !== "Pull") return seek.type === "Read" ? read() : seek.said
       const pulled = await stores.pull()
       await turn()
-      const after = seekPulled(core, sync.holds(id), refused(), pulled)
+      const after = seekPulled(core, sync.holds(id), refused(pulled), pulled)
       return after.type === "Say" ? after.said : read()
     }
 

@@ -12,7 +12,9 @@ use suzatary_api::routes;
 use suzatary_base::conversation_id::{ConversationId, DEFAULT};
 use suzatary_conversations::secretary::store::{Entry, Namer, Title};
 use suzatary_lines::secretary::conversations;
-use suzatary_lines::secretary::held_replica::{AskedAgain, HeldReplica, NotAnAnswer, Sealing};
+use suzatary_lines::secretary::held_replica::{
+    AskedAgain, HeldReplica, NotAnAnswer, Sealing, Seeking,
+};
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::lines_rule::SlotKeys;
 use suzatary_lines::secretary::own_line::OwnLine;
@@ -656,7 +658,7 @@ fn a_refused_topic_is_one_whose_opening_this_device_wrote() {
     };
     let _ = tab.answered(vec![never(&opening), never(&held_question)]);
     assert_eq!(
-        tab.refused_topics()
+        tab.refused_topics(Seeking::First)
             .keys()
             .map(ToString::to_string)
             .collect::<Vec<_>>(),
@@ -671,7 +673,7 @@ fn a_refused_topic_is_one_whose_opening_this_device_wrote() {
         .collect();
     let _ = tab.acted(&words);
     assert!(
-        tab.refused_topics().is_empty(),
+        tab.refused_topics(Seeking::First).is_empty(),
         "a refused topic whose words the person acted on whole is absent"
     );
 
@@ -1166,4 +1168,90 @@ fn two_tabs(
         }
     }
     Ok(sealed)
+}
+
+/// A question refused for good in a topic the box held and another device then erased has a page:
+/// the topic is a refused topic, its words come back, and acting on them lets the record go.
+#[test]
+fn a_refused_question_of_an_erased_topic_has_a_page() {
+    use suzatary_store::replica::writes::{Answer, Refusal};
+    let lines = opened_box();
+    let ada = suzatary_testkit::world::ada();
+    let mut other = pulled(&lines);
+    let (begun, _) = sealed(
+        &mut other,
+        Sealing::Open {
+            title: Some(Title::new("Permits").expect("a title")),
+        },
+        1,
+        &fixed(31),
+    );
+    let topic = ConversationId::new(
+        begun
+            .iter()
+            .find_map(|own| own.node.conversation())
+            .expect("its conversation"),
+    )
+    .expect("an id");
+    for own in &begun {
+        handed_over(&lines, &own.node, &ada);
+    }
+    let mut tab = pulled(&lines);
+    let (_, asked) = sealed(
+        &mut tab,
+        Sealing::Say {
+            conversation: topic.clone(),
+            question: question("Is the permit due?"),
+        },
+        2,
+        &fixed(35),
+    );
+    let (_, held) = sealed(
+        &mut tab,
+        Sealing::Say {
+            conversation: DEFAULT.clone(),
+            question: question("And the fee?"),
+        },
+        3,
+        &fixed(41),
+    );
+    let never = |name| {
+        (
+            name,
+            Answer::Refused {
+                kind: Refusal::Final,
+                reason: "say something".to_owned(),
+            },
+        )
+    };
+    let _ = tab.answered(vec![never(asked), never(held)]);
+    assert!(
+        tab.refused_topics(Seeking::Pulled).is_empty(),
+        "the rows hold the topic"
+    );
+
+    // Another device erases the topic: the box serves none of it, and the rows lose it.
+    let _ = tab.start_over();
+    assert!(
+        tab.refused_topics(Seeking::First).is_empty(),
+        "before a pull the box may still hold both, so the first look asks the box"
+    );
+    land(&mut tab, &opened_box(), 2);
+    assert!(
+        tab.refused_topics(Seeking::First).is_empty(),
+        "another device opened it, so the first look still asks the box"
+    );
+    assert!(
+        tab.refused_topics(Seeking::Pulled).contains_key(&topic),
+        "after a whole pull the topic gives its words back"
+    );
+    let words: std::collections::BTreeSet<_> = tab
+        .rulings(&topic)
+        .into_iter()
+        .map(|(own, _)| *own.name())
+        .collect();
+    assert_eq!(words, [asked].into(), "the refused question's words");
+    let _ = tab.acted(&words);
+    assert!(tab.refused_topics(Seeking::Pulled).is_empty());
+    assert!(tab.rulings(&topic).is_empty(), "the record goes");
 }
