@@ -14,10 +14,14 @@
 // a store the box alone writes it holds nothing the box cannot give again and goes without a word; of a store this
 // device writes it may hold a write not yet sent and is kept aside, one copy from before the last change of form. A part
 // that does not read in this build's form, or a row that is no part, is kept aside and named. Each part set aside has a
-// key of its own under `aside/<store>/`, and the floor is raised first, so no place is ever given again; the owner's
-// reset of the store removes what is aside.
+// key of its own under `aside/<store>/`, and the floor is raised first, so no place is ever given again. A part is moved
+// or deleted only where its row still holds what was read, so a row another tab replaced since is left where it is.
+// Each load reads the parts set aside as unread again (`reread`): one that now reads is folded in and deleted by the
+// compaction that keeps it, one of an earlier form, which no later build reads, is deleted, and the rest stays until
+// the owner's reset of the store removes what is aside.
 
 import idb from "../app/idb"
+import data from "../algebra/data"
 import lo from "../algebra/lo"
 import d from "../wire/decoder"
 
@@ -45,12 +49,21 @@ export namespace replicalog {
   type Snapshot = { readonly through: number; readonly bytes: Uint8Array }
   const Snapshot = d.obj<Snapshot>({ through: d.num, bytes: d.bytes })
 
+  // A row that is no frame, with the value read at its place.
+  export type Stray = { readonly at: number; readonly value: unknown }
+
+  // The snapshot row: none, a snapshot, or a row that is no snapshot, with the value read.
+  type SnapshotRow = { readonly type: "None" } | { readonly type: "Read"; readonly snapshot: Snapshot } | { readonly type: "Stray"; readonly value: unknown }
+
   // What this tab reads of the log: the whole of it, its snapshot if any and every frame after it, which the tab loads;
-  // or the frames another tab appended after this tab's place, in order. `strays`: the places of rows that are no frame;
-  // `strayed`: a snapshot row that is no snapshot.
+  // or the frames another tab appended after this tab's place, in order.
   export type Kept =
-    | { readonly from: "Start"; readonly snapshot: Snapshot | null; readonly strayed: boolean; readonly frames: readonly Frame[]; readonly strays: readonly number[] }
-    | { readonly from: "After"; readonly frames: readonly Frame[]; readonly strays: readonly number[] }
+    | { readonly from: "Start"; readonly snapshot: SnapshotRow; readonly frames: readonly Frame[]; readonly strays: readonly Stray[] }
+    | { readonly from: "After"; readonly frames: readonly Frame[]; readonly strays: readonly Stray[] }
+
+  // A row of the replica's store as it was read: where it is and what it held. A move or a deletion of a part is made
+  // only where the row still holds what was read.
+  export type Part = { readonly key: string; readonly value: unknown }
 
   // Whether some bytes, a snapshot or a frame, are of the form this build reads, of an earlier build's, or of none.
   export type Form = "This" | "Other" | "None"
@@ -70,6 +83,9 @@ export namespace replicalog {
   // what was set aside, for the store's row to name.
   export type Taken = { readonly taken: boolean; readonly unread: string | null }
   export type Aside = { readonly earlier: boolean; readonly unread: boolean }
+  // What a load read again of the parts earlier loads set aside as unread: those that read, folded into the core, and how
+  // many of an earlier form were dropped.
+  export type Reread = { readonly folded: readonly Part[]; readonly dropped: number }
   // The copy an earlier build's form left aside, as that build's core reads it: its snapshot, if any, and its frames, in
   // no order, each a join of the earlier form's.
   export type Earlier = { readonly snapshot: Uint8Array | undefined; readonly frames: readonly Uint8Array[] }
@@ -92,8 +108,15 @@ export namespace replicalog {
     // `bytes` appended after the last place given.
     readonly append: (bytes: Uint8Array) => Promise<lo.Settled<Appended>>
     // In one transaction: the frames after this tab's place handed to `take`, `print`'s snapshot kept, every frame up to
-    // it, each print `husked` names and each key of the store beside it that `swept`, reading that store, names deleted.
-    readonly compact: (take: (frames: readonly Frame[]) => void, print: () => Uint8Array, husked: () => readonly string[], swept?: (beside: IDBObjectStore) => Promise<readonly string[]>) => Promise<lo.Settled<Folded>>
+    // it, each print `husked` names and each key of the store beside it that `swept`, reading that store, names deleted,
+    // and each part of `folded`, which the snapshot now holds.
+    readonly compact: (
+      take: (frames: readonly Frame[]) => void,
+      print: () => Uint8Array,
+      husked: () => readonly string[],
+      swept?: (beside: IDBObjectStore) => Promise<readonly string[]>,
+      folded?: readonly Part[],
+    ) => Promise<lo.Settled<Folded>>
     // In one transaction, under a new identity: every frame this tab read or appended and the snapshot deleted, and
     // `print`'s snapshot kept in their place, with what the store holds aside. A frame another tab appended after this
     // tab's place stays, for this tab to read. Nothing a reset keeps lives only in memory between its steps.
@@ -101,7 +124,14 @@ export namespace replicalog {
     // `kept` read into `reader`, whole, or part by part where the whole does not read, each part that does not read
     // dropped or set aside by the store's `Holds`, in one transaction.
     readonly take: (kept: Kept, reader: Reader) => Promise<lo.Settled<Taken>>
+    // Each part set aside as unread, read again by `reader`: one of this build's form that reads is folded into the core
+    // and handed back, for the compaction that keeps it to delete; one of an earlier form, which no later build reads, is
+    // deleted; any other stays.
+    readonly reread: (reader: Reader) => Promise<lo.Settled<Reread>>
     readonly aside: () => Promise<lo.Settled<Aside>>
+    // Whether an earlier load found the box's copy of the store not closed under its parents, and that fact kept.
+    readonly heldOpen: () => Promise<lo.Settled<boolean>>
+    readonly holdOpen: () => Promise<lo.Settled<null>>
     // The earlier build's copy kept aside, none where there is none.
     readonly earlier: () => Promise<lo.Settled<Earlier | null>>
     // The earlier build's copy let go: the caller holds everything in it that the box has not taken.
@@ -156,6 +186,7 @@ export namespace replicalog {
     const LOG = `${store}/log/`
     const ASIDE = `aside/${store}/`
     const EARLIER = `${ASIDE}earlier/`
+    const OPEN = `open/${store}`
     const UNREAD = `${ASIDE}unread/`
     const under = (prefix: string): IDBKeyRange => IDBKeyRange.bound(prefix, `${prefix}￿`)
     const log = (after: number): IDBKeyRange => IDBKeyRange.bound(`${LOG}${placed(after)}`, `${LOG}￿`, true)
@@ -167,44 +198,64 @@ export namespace replicalog {
     let id: string | null = null
     const mine = new Set<number>()
 
-    const framesIn = async (s: IDBObjectStore, from: number): Promise<{ readonly frames: Frame[]; readonly strays: number[] }> => {
+    const framesIn = async (s: IDBObjectStore, from: number): Promise<{ readonly frames: Frame[]; readonly strays: Stray[] }> => {
       const [keys, values] = await Promise.all([idb.done(s.getAllKeys(log(from))), idb.done(s.getAll(log(from)))])
       const frames: Frame[] = []
-      const strays: number[] = []
+      const strays: Stray[] = []
       keys.forEach((k, i) => {
-        const v = values[i]
+        const v: unknown = values[i]
         if (v instanceof Uint8Array) frames.push({ at: atOf(k), bytes: v })
-        else strays.push(atOf(k))
+        else strays.push({ at: atOf(k), value: v })
       })
       return { frames, strays }
     }
     const frames = async (s: IDBObjectStore, from: number): Promise<Frame[]> => (await framesIn(s, from)).frames
     // A snapshot whose row is not one reads like none, and is said to be a stray: the frames after it are read whole.
-    const snapshotRow = async (s: IDBObjectStore): Promise<{ readonly snapshot: Snapshot | null; readonly strayed: boolean }> => {
+    const snapshotRow = async (s: IDBObjectStore): Promise<SnapshotRow> => {
       const raw: unknown = await idb.done(s.get(SNAPSHOT))
-      if (raw === undefined) return { snapshot: null, strayed: false }
+      if (raw === undefined) return { type: "None" }
       const read = Snapshot(raw)
-      return read.type === "Val" ? { snapshot: read.v, strayed: false } : { snapshot: null, strayed: true }
+      return read.type === "Val" ? { type: "Read", snapshot: read.v } : { type: "Stray", value: raw }
     }
-    const snapshotIn = async (s: IDBObjectStore): Promise<Snapshot | null> => (await snapshotRow(s)).snapshot
+    const snapshotIn = async (s: IDBObjectStore): Promise<Snapshot | null> => {
+      const row = await snapshotRow(s)
+      return row.type === "Read" ? row.snapshot : null
+    }
     const floorIn = async (s: IDBObjectStore): Promise<Floor> => {
       const raw: unknown = await idb.done(s.get(FLOOR))
       const read = FloorRow(raw)
       return read.type === "Val" ? read.v : { at: typeof raw === "number" ? raw : 0, id: null }
     }
-    type Parts = { snapshot: boolean; frames: number[] }
-    const any = (p: Parts): boolean => p.snapshot || p.frames.length > 0
-    const keysOf = (p: Parts): string[] => [...(p.snapshot ? [SNAPSHOT] : []), ...p.frames.map(at => `${LOG}${placed(at)}`)]
+    type Parts = { snapshot: Part | null; frames: Part[] }
+    const frameAt = (at: number, value: unknown): Part => ({ key: `${LOG}${placed(at)}`, value })
+    const any = (p: Parts): boolean => p.snapshot !== null || p.frames.length > 0
+    const partsOf = (p: Parts): Part[] => [...(p.snapshot === null ? [] : [p.snapshot]), ...p.frames]
     const described = (p: Parts): string | null =>
-      !any(p) ? null : [p.snapshot ? "its snapshot" : "", p.frames.length === 0 ? "" : `${p.frames.length} of its frames`].filter(w => w !== "").join(" and ")
-    // Each of `keys` moved under `prefix`, each to a key of its own.
-    const moveAside = async (s: IDBObjectStore, keys: readonly string[], prefix: string): Promise<void> => {
-      for (const key of keys) {
-        const value: unknown = await idb.done(s.get(key))
-        if (value === undefined) continue
-        await idb.done(s.put(value, `${prefix}${fresh()}`))
-        await idb.done(s.delete(key))
+      !any(p) ? null : [p.snapshot === null ? "" : "its snapshot", p.frames.length === 0 ? "" : `${p.frames.length} of its frames`].filter(w => w !== "").join(" and ")
+    // The parts of `parts` that `s` still holds as they were read.
+    const unchanged = async (s: IDBObjectStore, parts: readonly Part[]): Promise<Part[]> => {
+      const held: Part[] = []
+      for (const part of parts) if (data.same(await idb.done(s.get(part.key)), part.value)) held.push(part)
+      return held
+    }
+    // Each part still as read moved under `prefix`, each to a key of its own; one that changed since is left where it is.
+    const moveAside = async (s: IDBObjectStore, parts: readonly Part[], prefix: string): Promise<void> => {
+      for (const part of await unchanged(s, parts)) {
+        await idb.done(s.put(part.value, `${prefix}${fresh()}`))
+        await idb.done(s.delete(part.key))
       }
+    }
+    // Each part still as read deleted: how many.
+    const forget = async (s: IDBObjectStore, parts: readonly Part[]): Promise<number> => {
+      const held = await unchanged(s, parts)
+      await Promise.all(held.map(part => idb.done(s.delete(part.key))))
+      return held.length
+    }
+    // The bytes of a part set aside, of a frame or of a snapshot; none where it is neither.
+    const heldBytes = (value: unknown): { readonly type: "Frame" | "Snapshot"; readonly bytes: Uint8Array } | null => {
+      if (value instanceof Uint8Array) return { type: "Frame", bytes: value }
+      const read = Snapshot(value)
+      return read.type === "Val" ? { type: "Snapshot", bytes: read.v.bytes } : null
     }
     const settled = <A>(p: Promise<A>): Promise<lo.Settled<A>> => p.then(lo.val, (e: unknown) => lo.error(lo.reason(e)))
     // The last place given: of a frame, the snapshot, or the floor.
@@ -219,8 +270,9 @@ export namespace replicalog {
       floor.id === id && (snapshot === null || snapshot.through <= after) && (await top(s, snapshot, floor)) >= after
 
     const whole = async (s: IDBObjectStore, floor: Floor): Promise<Extract<Kept, { from: "Start" }>> => {
-      const { snapshot, strayed } = await snapshotRow(s)
-      const kept: Extract<Kept, { from: "Start" }> = { from: "Start", snapshot, strayed, ...(await framesIn(s, snapshot?.through ?? 0)) }
+      const row = await snapshotRow(s)
+      const snapshot = row.type === "Read" ? row.snapshot : null
+      const kept: Extract<Kept, { from: "Start" }> = { from: "Start", snapshot: row, ...(await framesIn(s, snapshot?.through ?? 0)) }
       after = await top(s, snapshot, floor)
       id = floor.id
       mine.clear()
@@ -244,7 +296,7 @@ export namespace replicalog {
             const floor = await floorIn(s)
             if (!(await goesOn(s, snapshot, floor))) return whole(s, floor)
             const later = await framesIn(s, after)
-            after = Math.max(after, later.frames.at(-1)?.at ?? after, later.strays.at(-1) ?? after)
+            after = Math.max(after, later.frames.at(-1)?.at ?? after, later.strays.at(-1)?.at ?? after)
             return { from: "After", frames: later.frames.filter(f => !mine.has(f.at)), strays: later.strays }
           }),
         ),
@@ -277,7 +329,7 @@ export namespace replicalog {
       heard: wake => {
         if (channel !== null) channel.onmessage = () => wake()
       },
-      compact: (take, print, husked, swept = () => Promise.resolve([])) =>
+      compact: (take, print, husked, swept = () => Promise.resolve([]), folded = []) =>
         alone(() =>
           settled(
             idb.withBeside(REPLICA, [prints, beside], "readwrite", async (s, [content, blocks]): Promise<Folded> => {
@@ -293,6 +345,7 @@ export namespace replicalog {
                 idb.done(s.delete(upTo(through))),
                 ...husked().map(name => idb.done(content.delete(name))),
                 ...gone.map(key => idb.done(blocks.delete(key))),
+                forget(s, folded),
               ])
               after = through
               mine.clear()
@@ -329,28 +382,32 @@ export namespace replicalog {
         ),
       take: async (kept, reader) => {
         // Each part that does not read, by what it is: an earlier build's, or no part of any build.
-        const earlier: Parts = { snapshot: false, frames: [] }
-        const unread: Parts = { snapshot: kept.from === "Start" && kept.strayed, frames: [...kept.strays] }
+        const earlier: Parts = { snapshot: null, frames: [] }
+        const unread: Parts = {
+          snapshot: kept.from === "Start" && kept.snapshot.type === "Stray" ? { key: SNAPSHOT, value: kept.snapshot.value } : null,
+          frames: kept.strays.map(x => frameAt(x.at, x.value)),
+        }
         const sort = (bytes: Uint8Array): Parts => (reader.form(bytes) === "Other" ? earlier : unread)
         const each = (frames: readonly Frame[]): void => {
           for (const f of frames) {
             try {
               reader.apply(f.bytes)
             } catch {
-              sort(f.bytes).frames.push(f.at)
+              sort(f.bytes).frames.push(frameAt(f.at, f.bytes))
             }
           }
         }
         if (kept.from === "After") each(kept.frames)
         else {
+          const snapshot = kept.snapshot.type === "Read" ? kept.snapshot.snapshot : null
           try {
-            reader.load(kept.snapshot?.bytes, framed(kept.frames.map(f => f.bytes)))
+            reader.load(snapshot?.bytes, framed(kept.frames.map(f => f.bytes)))
           } catch {
-            if (kept.snapshot !== null) {
+            if (snapshot !== null) {
               try {
-                reader.load(kept.snapshot.bytes, framed([]))
+                reader.load(snapshot.bytes, framed([]))
               } catch {
-                sort(kept.snapshot.bytes).snapshot = true
+                sort(snapshot.bytes).snapshot = { key: SNAPSHOT, value: snapshot }
               }
             }
             each(kept.frames)
@@ -366,20 +423,50 @@ export namespace replicalog {
             const last = await top(s, await snapshotIn(s), floor)
             await idb.done(s.put(floor.id === null ? last : { at: Math.max(floor.at, last), id: floor.id }, FLOOR))
             if (any(earlier)) {
-              if (holds === "BoxAlone") await Promise.all(keysOf(earlier).map(key => idb.done(s.delete(key))))
+              if (holds === "BoxAlone") await forget(s, partsOf(earlier))
               else {
                 // One copy from before the last change of form: an older one goes when this one is kept.
                 await idb.done(s.delete(under(EARLIER)))
-                await moveAside(s, keysOf(earlier), EARLIER)
+                await moveAside(s, partsOf(earlier), EARLIER)
               }
             }
-            await moveAside(s, keysOf(unread), UNREAD)
+            await moveAside(s, partsOf(unread), UNREAD)
             return null
           }),
         )
         if (moved.type === "Error") return lo.error(`${what ?? "an earlier build's copy"} could not be set aside (${moved.e})`)
         return lo.val({ taken, unread: what })
       },
+      reread: reader =>
+        settled(
+          (async (): Promise<Reread> => {
+            const parts = await idb.within(REPLICA, "readonly", async (s): Promise<Part[]> => {
+              const [keys, values] = await Promise.all([idb.done(s.getAllKeys(under(UNREAD))), idb.done(s.getAll(under(UNREAD)))])
+              return keys.map((k, i) => ({ key: String(k), value: values[i] }))
+            })
+            const folded: Part[] = []
+            const stale: Part[] = []
+            for (const part of parts) {
+              const held = heldBytes(part.value)
+              if (held === null) continue
+              const form = reader.form(held.bytes)
+              if (form === "Other") stale.push(part)
+              else if (form === "This") {
+                try {
+                  if (held.type === "Snapshot") reader.load(held.bytes, framed([]))
+                  else reader.apply(held.bytes)
+                  folded.push(part)
+                } catch {
+                  // A later build of this form may read it.
+                }
+              }
+            }
+            const dropped = stale.length === 0 ? 0 : await idb.within(REPLICA, "readwrite", s => forget(s, stale))
+            return { folded, dropped }
+          })(),
+        ),
+      heldOpen: () => settled(idb.within(REPLICA, "readonly", async s => (await idb.done(s.get(OPEN))) === true)),
+      holdOpen: () => settled(idb.within(REPLICA, "readwrite", s => idb.done(s.put(true, OPEN))).then(() => null)),
       aside: () =>
         settled(
           idb.within(REPLICA, "readonly", async s => ({
