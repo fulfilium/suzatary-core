@@ -236,9 +236,10 @@ fn a_todo_no_objective_names_keeps_its_own_reading() {
     assert_eq!(reading("e1"), priced("70.88%", "ease"));
 }
 
-/// A todo whose deadline has passed is work for no plan: it has no price, the plan reads as if it
-/// were not in its objective, and it stays in the list as the last row, with its reading at the
-/// deadline. Its decay ends on day 5 at 0.3.
+/// A todo whose deadline has passed is work for no plan: it has no price and stays in the list as
+/// the last row, with its reading at the deadline. The plan still reads it there, so it holds its
+/// objective down and the other todos of the objective gain little by being done. Its decay ends
+/// on day 5 at 0.3.
 #[test]
 fn a_missed_todo_is_shown_and_not_priced() {
     let late = fpl::mk_decay(0.9, 0.3, instant_of(at(5)), Delta::days(4), None).expect("a decay");
@@ -275,6 +276,5 @@ fn a_missed_todo_is_shown_and_not_priced() {
             .iter()
             .all(|(_, reading)| matches!(reading, Urgency::Priced { .. }))
     );
-    // The plan reads as it does with safety holding s1, s2 and s3 alone.
-    assert!(priced_rows.contains(&&("s1".to_owned(), priced("64.66%", "safety"))));
+    assert!(priced_rows.contains(&&("s1".to_owned(), priced("95.71%", "safety"))));
 }

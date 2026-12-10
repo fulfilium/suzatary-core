@@ -200,6 +200,18 @@ fn parts(node: &Explanation) -> Vec<(String, &Explanation)> {
                 })
                 .collect()
         }
+        KernelF::Mean { members, .. } => members
+            .iter()
+            .enumerate()
+            .map(|(i, member)| {
+                let weight = if member.weight.total_cmp(&1.0).is_eq() {
+                    String::new()
+                } else {
+                    format!(", weight {}", plain(member.weight))
+                };
+                (format!("Part {}{weight}: ", i + 1), &member.term)
+            })
+            .collect(),
         KernelF::Least { terms } => terms
             .iter()
             .enumerate()
@@ -280,6 +292,15 @@ fn least(v: &str, versions: usize) -> String {
     )
 }
 
+/// A `Mean`'s sentence: its parts taken together by weight.
+fn weighted(v: &str, parts: usize, p: f64) -> String {
+    format!(
+        "{v}: {} taken together by weight at strictness {}, the lowest pulling hardest.",
+        counted(f64::from(u32::try_from(parts).unwrap_or(u32::MAX)), "part"),
+        plain(p)
+    )
+}
+
 /// One node in one plain sentence, its own fulfillment first.
 fn says(z: Zone, node: &Explanation) -> String {
     let v = reads(node.value);
@@ -321,6 +342,7 @@ fn says(z: Zone, node: &Explanation) -> String {
                 plain(*p)
             )
         }
+        KernelF::Mean { members, p } => weighted(&v, members.len(), *p),
         KernelF::Offset { delta, .. } => {
             let (way, to) = if *delta < 0.0 {
                 ("lowered", "0%")
