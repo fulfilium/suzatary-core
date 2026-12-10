@@ -277,26 +277,18 @@ pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
             match shown_as(&id, args.chain.as_deref())? {
                 Named::Here(chain, id) => {
                     let (_, name) = store.todos(path, chain.as_deref())?;
-                    let super::store_at::Every {
-                        read,
-                        stores,
-                        declared,
-                    } = store.every(path)?;
-                    show(&read, &stores, &declared, &name, at, &id)
+                    let super::store_at::Every { read, stores } = store.every(path)?;
+                    show(&read, &stores, &name, at, &id)
                 }
                 Named::Global(global) => {
-                    let super::store_at::Every {
-                        read,
-                        stores,
-                        declared,
-                    } = store.every(path)?;
+                    let super::store_at::Every { read, stores } = store.every(path)?;
                     let held = super::todos::held(&read.set(at), &stores);
                     let todo =
                         suzatary_plan::wait::by_genesis(Audience::Deployment, &global, &held)
                             .map_err(|missing| {
                                 anyhow::anyhow!("{global}: {}", super::todos::why(&missing))
                             })?;
-                    show(&read, &stores, &declared, &todo.chain, at, todo.id.as_str())
+                    show(&read, &stores, &todo.chain, at, todo.id.as_str())
                 }
             }
         }
@@ -451,7 +443,7 @@ pub(crate) fn named(chain: &ChainDir, actor: Option<&str>) -> anyhow::Result<Str
 
 /// The store `actor` writes through, after the roster check, signed by that actor's key: an
 /// untrusted actor's write is the agent key's, never the box's.
-fn writer(
+pub(crate) fn writer(
     chain: &ChainDir,
     signers: &Signers,
     actor: &str,
@@ -586,7 +578,7 @@ fn update(
 
 /// Render against the chain as it would be, then append: a block that does not render is not
 /// written.
-fn appended(
+pub(crate) fn appended(
     store: &impl Prodrome<suzatary_record::record::ChainEvent>,
     untrusted: &Untrusted,
     preview: &mut Preview,
@@ -627,7 +619,6 @@ fn appended(
 fn show(
     read: &Read,
     stores: &[(ChainName, Kept)],
-    declared: &super::todos::Declared,
     name: &ChainName,
     at: prodrome_data::literal::Datetime,
     id: &str,
@@ -654,7 +645,7 @@ fn show(
         .genesis
         .or(home)
         .context("a store that holds a todo holds its prodrome")?;
-    let reading = super::todos::reading_of(&set, stores, declared, name, id);
+    let reading = super::todos::reading_of(&set, stores, name, id);
     let printed = Printed {
         name: GlobalTodo {
             genesis: GenesisPrefix::whole(&prodrome),

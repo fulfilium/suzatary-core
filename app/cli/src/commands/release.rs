@@ -223,7 +223,7 @@ struct Source {
 impl Source {
     /// The store at `dir` with the plan beside it, believing every writer, as `--store` reads.
     fn at(dir: &Path, now: Datetime) -> anyhow::Result<Source> {
-        let plan = project::beside::<Plan>(dir)?
+        let plan = project::beside(dir)?
             .ok_or_else(|| anyhow::anyhow!("{} holds no {}", dir.display(), project::PLAN))?;
         let untrusted = Untrusted::none();
         let sides = chain_at(dir.to_owned(), untrusted.clone())

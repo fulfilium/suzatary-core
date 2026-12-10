@@ -18,7 +18,7 @@ use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Authored, Entry};
 use suzatary_signatures::chain_set::{ChainSet, NotAMember, home};
 
-use crate::objectives::Objectives;
+use crate::objectives::{self, Priced};
 use crate::wait::{self, Held, Kept, Missing, Wait};
 use crate::waits::{self, Reading};
 use suzatary_todo::shown::{OpenRow, open, open_row, percent};
@@ -68,17 +68,6 @@ pub struct Store<'a> {
     pub chain: &'a ChainName,
     pub kept: Kept,
     pub units: Units<'a>,
-    pub ranking: Ranking<'a>,
-}
-
-/// What a store's tasks take as their own reading.
-#[derive(Debug, Clone, Copy)]
-pub enum Ranking<'a> {
-    /// Each task's fulfillment now.
-    Own,
-    /// Each task's price under the store's objectives; a task whose fulfillment now is no
-    /// number is in no objective and keeps its own.
-    Objectives(&'a Objectives),
 }
 
 /// A wait the list could not follow: a task's reference to a todo that moves nothing here.
@@ -170,33 +159,30 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
             id: open.entry.key.clone(),
         })
         .collect();
-    let prices: BTreeMap<usize, BTreeMap<TodoId, f64>> = read_stores
+    let prices: BTreeMap<usize, BTreeMap<TodoId, Priced>> = read_stores
         .iter()
-        .filter_map(|(place, store, .., env)| match (store.ranking, env) {
-            (Ranking::Objectives(objectives), Some(env)) => {
-                let open = open_tasks
-                    .iter()
-                    .filter(|open| open.place == *place)
-                    .map(|open| open.entry);
-                Some((*place, objectives.prices(open, env, now)))
-            }
-            (Ranking::Objectives(_), None) | (Ranking::Own, _) => None,
+        .filter_map(|(place, .., env)| {
+            let open: Vec<(&Entry, &Authored)> = open_tasks
+                .iter()
+                .filter(|open| open.place == *place)
+                .map(|open| (open.entry, open.record))
+                .collect();
+            Some((*place, objectives::prices(&open, env.as_ref()?, now)))
         })
         .collect();
     let bases: Vec<Basis<'_>> = open_tasks
         .iter()
         .map(|open| {
-            let by_price = match open.store.ranking {
-                Ranking::Objectives(objectives) => prices
-                    .get(&open.place)
-                    .and_then(|prices| prices.get(&open.entry.key))
-                    .map(|price| Basis::Priced {
-                        price: *price,
-                        objective: &objectives.of(&open.entry.key).name,
-                    }),
-                Ranking::Own => None,
-            };
-            by_price.unwrap_or_else(|| Basis::Own(open.entry.value().ok().flatten()))
+            prices
+                .get(&open.place)
+                .and_then(|prices| prices.get(&open.entry.key))
+                .map_or_else(
+                    || Basis::Own(open.entry.value().ok().flatten()),
+                    |priced| Basis::Priced {
+                        price: priced.price,
+                        objective: priced.objective.as_str(),
+                    },
+                )
         })
         .collect();
     let own: Vec<Option<f64>> = bases.iter().map(Basis::value).collect();

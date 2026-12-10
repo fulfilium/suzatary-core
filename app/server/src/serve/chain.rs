@@ -191,18 +191,13 @@ pub(crate) fn fold(call: &Call<Reader, Folding, ()>) -> Result<Json<wire::FoldPa
     .map(Json)
 }
 
-/// `GET …/prices`: each open todo's price under the chain's objectives, none where it declares
-/// none.
+/// `GET …/prices`: each open todo's price under the objectives its store holds.
 pub(crate) fn prices(
     call: &Call<Reader, Pricing, ()>,
 ) -> Result<Json<wire::PricesPayload>, Refusal> {
     let name = &call.chain.policy.name;
     let read = call.state.chains_read();
-    let set = read.set(call.params.at);
-    match call.state.objectives(name)? {
-        Some(objectives) => routes::prices(name, &objectives, &set).map(Json),
-        None => Ok(Json(routes::no_prices(&set))),
-    }
+    routes::prices(name, &read.set(call.params.at)).map(Json)
 }
 
 /// `GET …/todo/<id>`: one todo, its reading page included.

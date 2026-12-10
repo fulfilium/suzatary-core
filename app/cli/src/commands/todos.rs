@@ -2,7 +2,7 @@
 //! and the agent's dedup read; an unconfirmed triage-authored todo is marked where it stands,
 //! never moved or sunk.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::Path;
 
 use anyhow::bail;
@@ -10,8 +10,7 @@ use clap::Subcommand;
 use prodrome_data::literal::Datetime;
 use suzatary_base::chains::ChainName;
 use suzatary_base::reference::GlobalTodo;
-use suzatary_plan::listed::{ListRow, Package, Ranking, Store, Units, Unresolved, Urgency, listed};
-use suzatary_plan::objectives::Objectives;
+use suzatary_plan::listed::{ListRow, Package, Store, Units, Unresolved, Urgency, listed};
 use suzatary_plan::wait::{Held, Kept, Missing};
 use suzatary_signatures::chain_set::{ChainSet, home};
 use suzatary_signatures::chain_set::{NotAMember, Read};
@@ -19,7 +18,6 @@ use suzatary_todo::shown::Priority;
 
 use super::at::At;
 use super::store_at::StoreAt;
-use crate::instance::project::beside;
 use crate::instance::{Charted, Copied, Instance, Mounts, Since, Tree};
 
 #[derive(Debug, clap::Args)]
@@ -49,41 +47,7 @@ struct Listing {
     read: Read,
     stores: Vec<(ChainName, Kept)>,
     packages: Packages,
-    declared: Declared,
     follows: Vec<(ChainName, Copied)>,
-}
-
-/// The objectives declared beside each store the deployment mounts.
-#[derive(Debug, Default)]
-pub(crate) struct Declared {
-    objectives: BTreeMap<ChainName, Objectives>,
-    /// Each declaration that did not read, and why: its store is listed by its own readings.
-    unread: Vec<(ChainName, String)>,
-}
-
-impl Declared {
-    /// The `objectives.toml` beside each store of `mounts`.
-    pub(crate) fn of(mounts: &Mounts) -> Declared {
-        mounts
-            .0
-            .iter()
-            .fold(Declared::default(), |mut declared, (chain, store)| {
-                match beside::<Objectives>(store) {
-                    Ok(Some(objectives)) => {
-                        declared.objectives.insert(chain.clone(), objectives);
-                    }
-                    Ok(None) => {}
-                    Err(why) => declared.unread.push((chain.clone(), format!("{why:#}"))),
-                }
-                declared
-            })
-    }
-
-    fn ranking(&self, chain: &ChainName) -> Ranking<'_> {
-        self.objectives
-            .get(chain)
-            .map_or(Ranking::Own, Ranking::Objectives)
-    }
 }
 
 /// What a row's package is checked against, said once for the whole list.
@@ -116,7 +80,6 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
                 read,
                 stores: vec![(name, Kept::Followed)],
                 packages: packages(&mounts, None),
-                declared: Declared::of(&mounts),
                 follows: Vec::new(),
             })
         },
@@ -161,7 +124,6 @@ fn of_instance(instance: &Instance) -> Listing {
         read: super::plan_read(instance),
         stores: kept(instance),
         packages: packages(&instance.mounts(), Some(instance.code())),
-        declared: Declared::of(&instance.mounts()),
         follows: instance
             .follows
             .iter()
@@ -203,7 +165,6 @@ fn open_todos(read: &Listing, only: Option<&str>, at: Datetime, json: bool) -> a
                 } if project == chain => Units::Listed(units),
                 Packages::Checked { .. } | Packages::Unchecked { .. } => Units::Unknown,
             },
-            ranking: read.declared.ranking(chain),
         })
         .collect();
     let list = listed(&set, &stores);
@@ -248,12 +209,6 @@ fn open_todos(read: &Listing, only: Option<&str>, at: Datetime, json: bool) -> a
                 "follows": follows,
                 "unresolved": unresolved,
                 "packages": read.packages,
-                "objectives_unread": read
-                    .declared
-                    .unread
-                    .iter()
-                    .map(|(chain, why)| serde_json::json!({ "chain": chain, "why": why }))
-                    .collect::<Vec<_>>(),
             })
         );
     } else {
@@ -265,9 +220,6 @@ fn open_todos(read: &Listing, only: Option<&str>, at: Datetime, json: bool) -> a
         }
         if let Packages::Unchecked { why } = &read.packages {
             eprintln!("packages unchecked: {why}");
-        }
-        for (chain, why) in &read.declared.unread {
-            eprintln!("{chain}: objectives unread, so its own readings order it: {why}");
         }
         for row in rows {
             println!("{}", line(&row));
@@ -393,7 +345,6 @@ fn line(row: &ListRow) -> String {
 pub(crate) fn reading_of(
     set: &suzatary_signatures::chain_set::ChainSet<'_>,
     stores: &[(ChainName, Kept)],
-    declared: &Declared,
     chain: &ChainName,
     id: &str,
 ) -> Urgency {
@@ -403,7 +354,6 @@ pub(crate) fn reading_of(
             chain: name,
             kept: *kept,
             units: Units::Unknown,
-            ranking: declared.ranking(name),
         })
         .collect();
     listed(set, &stores)
