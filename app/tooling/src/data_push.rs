@@ -1,12 +1,9 @@
 //! `train data-push`: the only path by which what the box wrote reaches the data repository. It
-//! checks the data alone (the allowlist, the append-only walk, `suzatary verify`) and builds
-//! nothing: the code it runs already passed the merge gate. Then each public store's clone goes
-//! through `scripts/roadmap-push.sh`, behind door 2; a clone that push refuses stays unpushed, and
-//! the data push has gone either way.
+//! checks the data alone and builds nothing (the code it runs passed the merge gate), then each
+//! public store's clone goes through `scripts/roadmap-push.sh`, behind door 2.
 //!
-//! The callers are agent-driven and the agent reads attacker-controlled mail. If this path
-//! committed code, a rewritten `scripts/hourly-triage.sh` would be pushed and run as the trusted
-//! wrapper next time. Code reaches master only through the merge gate and the train.
+//! The agent that triggers it reads attacker-controlled mail, so the push stages only data: a
+//! committed `scripts/hourly-triage.sh` would run as the trusted wrapper next time.
 
 mod entry;
 mod judged;
@@ -154,7 +151,7 @@ impl<'a> Run<'a> {
             .tree
             .out(&["rev-parse", "--path-format=absolute", "--git-dir"])?;
         let lock = PathBuf::from(lock).join("suzatary-push.lock");
-        let held = File::options()
+        let _held = File::options()
             .create(true)
             .append(true)
             .open(&lock)
@@ -177,9 +174,7 @@ impl<'a> Run<'a> {
         self.lines_are_whole()?;
         self.husks_were_whole(&husked)?;
         self.report_outside()?;
-        let committed = self.commit(&stage);
-        drop(held);
-        committed
+        self.commit(&stage)
     }
 
     /// Each pushed path, and each extra, that names a file git could stage, as a glob pathspec. A
