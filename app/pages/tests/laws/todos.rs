@@ -523,3 +523,49 @@ fn marks(seen: &[viewtree::dom::Seen]) -> Vec<(String, Option<String>)> {
         })
         .collect()
 }
+
+proptest! {
+    /// Law: the Flat grouping draws every open todo as a row and no group head or peek.
+    #[test]
+    fn flat_draws_every_open_todo_as_a_row_and_no_group_head(
+        a in list_entry("a", &[]),
+        c in list_entry("c", &[]),
+    ) {
+        let open = |mut e: Value| {
+            e["state"] = json!("open");
+            e["states"] = json!(["open"]);
+            e["unconfirmed"] = json!(true);
+            e
+        };
+        let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
+            context: context(true),
+            chain: "life".to_owned(),
+            title: "Todos".to_owned(),
+            now: 1_788_000_000_000,
+        });
+        page.step(todos::Msg::Host(Box::new(Input::Held {
+            ask: todos::Hold::Fold,
+            reading: Reading::Val { v: Answer::Done { body: Text::printed(&json!({"entries": [open(a), open(c)], "at": "2026-08-29T10:00:00"})) } },
+            behind: None,
+        })));
+        let (_, asked) = page.step(todos::Msg::By(todos::Grouping::Flat));
+        let n = asked
+            .iter()
+            .find_map(|e| match e {
+                Effect::Other(AppEffect::Core { ask: todos::Ask::Tree { n }, .. }) => Some(*n),
+                _ => None,
+            })
+            .expect("the page asks for its tree");
+        let node = |place: Value, children: Vec<Value>| {
+            json!({"place": place, "term": {"kind": "ref", "todo": "a"}, "priced": {"type": "Value", "v": 0.4}, "children": children})
+        };
+        let todo = |t: &str| node(json!({"type": "Todo", "v": t}), Vec::new());
+        page.step(todos::Msg::Host(Box::new(Input::Answered {
+            ask: todos::Ask::Tree { n },
+            answer: Answer::Done { body: Text::printed(&node(json!({"type": "All"}), vec![todo("a"), todo("c")])) },
+        })));
+        let seen = viewtree::dom::fresh(&<todos::Todos as viewtree::program::Program>::view(page.model()));
+        prop_assert!(line_of(&seen, "Do a").is_some() && line_of(&seen, "Do c").is_some());
+        prop_assert!(!marks(&seen).iter().any(|(class, _)| class.split(' ').any(|w| w == "grouphead" || w == "peek")));
+    }
+}
