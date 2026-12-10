@@ -443,6 +443,12 @@ pub enum Local {
         conversation: String,
         indices: Vec<usize>,
     },
+    /// The words of a message or a card as this tab kept them under `key`, else as the box says them
+    /// (`Option<String>`): `null` while neither has them.
+    Named {
+        key: String,
+        what: Nameable,
+    },
     /// The open chain's rows as the tab's fold holds them (`Folded`), or `null` before one is read.
     Fold,
     /// What the box has not taken of this tab's open chain (`Unsent`).
@@ -470,6 +476,15 @@ pub enum Local {
     Route,
 }
 
+/// What the box can say the words of, by the parts of the reference that name it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+pub enum Nameable {
+    Mail { hash: String },
+    Thread { id: String },
+    Card { conversation: String, index: usize },
+}
+
 /// What each `Local` reading answers, by its case's name.
 #[derive(TS)]
 #[ts(rename_all = "PascalCase")]
@@ -484,6 +499,7 @@ pub struct LocalAnswers {
     window: crate::conversation::Windowed,
     cards: suzatary_api::wire::DrawnPayload,
     fold: Option<crate::held::Folded>,
+    named: Option<String>,
     unsent: crate::held::Unsents,
     refused: Vec<suzatary_topics::wire::topics::Waiting>,
     waiting: Option<suzatary_api::wire::WaitingPayload>,

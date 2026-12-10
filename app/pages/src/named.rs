@@ -8,7 +8,7 @@ use viewtree::{Node, view};
 
 use crate::held::Folded;
 use crate::places::linked;
-use crate::runtime::{AppEffect, Effect, Listens, Local, Register};
+use crate::runtime::{AppEffect, Effect, Listens, Local, Nameable, Register};
 use crate::todoparts::headline;
 use prosopon::{read, watch};
 use viewtree::Answer;
@@ -23,8 +23,9 @@ pub(crate) struct Titled {
 /// The todos the tab's fold holds, titled as the list titles them.
 pub(crate) type Titles = BTreeMap<String, Titled>;
 
-/// The subjects of the mail this tab has read, by the reference's text (`mail:<hash>`,
-/// `thread:<id>`). The mail pages keep them in the tab's own register as they read.
+/// The words of the messages and cards the tab has heard, by the reference's text (`mail:<hash>`,
+/// `thread:<id>`, `proposal:<conversation>/<n>`). The mail pages keep a subject in the tab's own
+/// register as they read; the box says the rest.
 pub(crate) type Subjects = BTreeMap<String, String>;
 
 /// What a page holds that can name a reference: the host's todos, the mail subjects the tab has
@@ -105,13 +106,12 @@ impl Known {
                         kept.titles.insert(todo.id.as_str().to_owned(), t.clone());
                     }
                 }
-                Reference::Mail { .. } | Reference::Thread { .. } => {
+                Reference::Mail { .. } | Reference::Thread { .. } | Reference::Proposal(_) => {
                     if let Some(s) = self.subjects.get(&r.to_string()) {
                         kept.subjects.insert(r.to_string(), s.clone());
                     }
                 }
                 Reference::Global(_)
-                | Reference::Proposal(_)
                 | Reference::Briefing { .. }
                 | Reference::Batch { .. }
                 | Reference::Target(_) => {}
@@ -153,7 +153,7 @@ impl Known {
         }
     }
 
-    /// The titles when `refs` holds a todo, and each mail or thread's subject.
+    /// The titles when `refs` holds a todo, and the words of each message and card.
     pub(crate) fn listening<H, A, S>(
         refs: &[Reference],
         titles: H,
@@ -163,18 +163,42 @@ impl Known {
             .iter()
             .any(|r| matches!(r, Reference::Todo(_)))
             .then(|| watch(titles, Local::Fold));
-        let mail = refs
-            .iter()
-            .filter(|r| matches!(r, Reference::Mail { .. } | Reference::Thread { .. }))
-            .map(|r| {
+        let words = refs.iter().filter_map(|r| {
+            Nameable::of(r).map(|what| {
                 watch(
                     subject(r.to_string()),
-                    Local::Ui {
+                    Local::Named {
                         key: subject_key(r),
+                        what,
                     },
                 )
-            });
-        todos.into_iter().chain(mail).collect()
+            })
+        });
+        todos.into_iter().chain(words).collect()
+    }
+}
+
+impl Nameable {
+    /// What the box is asked for the words of `r`; a kind with no words of its own asks nothing.
+    #[must_use]
+    pub(crate) fn of(r: &Reference) -> Option<Nameable> {
+        match r {
+            Reference::Mail { hash } => Some(Nameable::Mail {
+                hash: hash.as_str().to_owned(),
+            }),
+            Reference::Thread { id } => Some(Nameable::Thread {
+                id: id.as_str().to_owned(),
+            }),
+            Reference::Proposal(p) => Some(Nameable::Card {
+                conversation: p.conversation.as_str().to_owned(),
+                index: p.index,
+            }),
+            Reference::Todo(_)
+            | Reference::Global(_)
+            | Reference::Briefing { .. }
+            | Reference::Batch { .. }
+            | Reference::Target(_) => None,
+        }
     }
 }
 
@@ -208,12 +232,16 @@ impl<'a> Named<'a> {
                     },
                 )
             }),
-            Reference::Proposal(p) => held.cards.and_then(|(conversation, rows)| {
-                (conversation == p.conversation.as_str())
-                    .then(|| rows.iter().find(|row| row.index == p.index))
-                    .flatten()
-                    .map(|row| titled(row.card.title.as_str(), Standing::Open))
-            }),
+            Reference::Proposal(p) => held
+                .cards
+                .and_then(|(conversation, rows)| {
+                    (conversation == p.conversation.as_str())
+                        .then(|| rows.iter().find(|row| row.index == p.index))
+                        .flatten()
+                        .map(|row| row.card.title.as_str())
+                })
+                .or_else(|| held.subjects.get(&r.to_string()).map(String::as_str))
+                .map(|words| titled(words, Standing::Open)),
             Reference::Mail { .. } | Reference::Thread { .. } => held
                 .subjects
                 .get(&r.to_string())
@@ -344,5 +372,31 @@ mod tests {
         ));
         let drawn = format!("{:?}", link::<()>(&r, "reflink", known.names(None)));
         assert!(drawn.contains("/mail/0a1b2c3d"), "{drawn}");
+    }
+
+    /// A card of a conversation the page does not hold is asked of the box and reads as the title
+    /// the box says, on a page that holds no cards.
+    #[test]
+    fn a_card_of_another_conversation_reads_as_the_title_the_box_says() {
+        let r: Reference = "proposal:c/2".parse().expect("a reference");
+        let asked = Known::listening::<String, (), ()>(
+            std::slice::from_ref(&r),
+            "titles".to_owned(),
+            |of| of,
+        );
+        assert_eq!(asked.len(), 1);
+        let mut known = Known::default();
+        known.hear_subject(
+            "proposal:c/2",
+            Reading::Val {
+                v: Answer::Done {
+                    body: viewtree::Text::printed(&"Reply to Ada"),
+                },
+            },
+        );
+        assert!(matches!(
+            run(&r, known.names(None)),
+            crate::part::ProseRun::Reference { words, .. } if words == "Reply to Ada"
+        ));
     }
 }
