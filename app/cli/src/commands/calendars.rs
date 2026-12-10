@@ -21,12 +21,20 @@ pub fn sync_calendars(
 ) -> (Vec<String>, bool) {
     let grants =
         suzatary_io_mail::google::Grants::new(google, std::sync::Arc::new(instance.secrets()));
+    let tables = &instance.plugins.manifests;
+    // A store of an account a table reads is the old reader's leftover, and goes with the rest.
     let accounts: Vec<&str> = (instance.mail.accounts.accounts().iter())
+        .filter(|account| {
+            Provider::Google
+                .calendar_table(&account.sync, tables)
+                .is_none()
+        })
         .map(|account| account.subdir.as_str())
         .collect();
     let removed = remove_unowned(&instance.google_calendars(), &accounts);
     let (mut lines, healths, stored) = read_calendars(
         instance.mail.accounts.accounts(),
+        tables,
         &grants,
         |account| instance.google_calendar(account),
         suzatary_io_local::clock::SystemClock.now(),
@@ -46,11 +54,13 @@ pub fn sync_calendars(
     (lines, stored)
 }
 
-/// Empty each account's store held at another schema, before any fetch; then a line and a health
-/// for each account the box reads Google calendars for (`Provider::reads_google`), and whether
-/// every one was stored.
+/// A line for each account, naming its reader. An account a `googlecalendar` table of `tables`
+/// reads is left to that table, its store untouched. Of the others, empty each store held at
+/// another schema, before any fetch; then a health for each account the box reads Google
+/// calendars for (`Provider::reads_google`), and whether every one was stored.
 pub fn read_calendars(
     accounts: &[suzatary_mail::mail::account::MailAccount],
+    tables: &[suzatary_services::plugin::Manifest],
     grants: &suzatary_io_mail::google::Grants,
     store_of: impl Fn(&suzatary_mail::mail::account::MailAccount) -> std::path::PathBuf,
     now: suzatary_base::capability::Datetime,
@@ -60,6 +70,14 @@ pub fn read_calendars(
     let mut stored = true;
     let mut lines = Vec::new();
     for account in accounts {
+        if let Some(table) = Provider::Google.calendar_table(&account.sync, tables) {
+            lines.push(format!(
+                "calendars {}: read by its table {}",
+                account.email,
+                table.name()
+            ));
+            continue;
+        }
         if let Err(failed) = settle(&store_of(account)) {
             stored = false;
             lines.push(format!(
@@ -100,7 +118,7 @@ pub fn read_calendars(
 }
 
 /// What Google reads of `account`'s calendars, or the class and words of why it could not.
-fn occurrences(
+pub(crate) fn occurrences(
     grants: &suzatary_io_mail::google::Grants,
     account: &suzatary_mail::mail::account::MailAccount,
     at: chrono::NaiveDateTime,
