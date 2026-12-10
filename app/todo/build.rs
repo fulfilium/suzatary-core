@@ -9,8 +9,10 @@ use prodrome_memo as memo;
 
 fn main() {
     let cargo = std::env::var_os("CARGO").expect("cargo runs its build scripts");
+    let host = std::env::var("HOST").expect("cargo names the host");
     let output = Command::new(cargo)
         .args(["metadata", "--format-version", "1", "--locked", "--offline"])
+        .args(["--filter-platform", &host])
         .output()
         .expect("cargo metadata runs");
     let metadata: serde_json::Value =
