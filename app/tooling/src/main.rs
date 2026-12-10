@@ -41,6 +41,7 @@ fn run(command: Command) -> Result<u8, Error> {
         Command::Live { touch, polls } => Train::new(table()?)?.live(&matcher()?, touch, polls),
         Command::Admit { pr, commit } => Train::new(table()?)?.admit(pr, &commit),
         Command::AdoptSignatures => suzatary_tooling::adopt_signatures::run(),
+        Command::DataPush(push) => suzatary_tooling::data_push::run(&push),
         Command::CacheUnserved { mode, input, dir } => unserved::run(mode, &input, &dir),
         Command::CoreSettings { touch, queue, repo } => core_settings(touch, queue, repo),
         Command::Context { repo, act } => suzatary_tooling::context::run(&repo, &act)

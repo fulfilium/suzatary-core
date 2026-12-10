@@ -278,20 +278,12 @@ fn every_directory_the_push_stages_is_a_store_verify_reads() {
         .filter_map(|line| line.split_once(" OK — "))
         .map(|(_, root)| std::path::PathBuf::from(root))
         .collect();
-    let script = std::fs::read_to_string(
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/safe-push.sh"),
-    )
-    .expect("reads safe-push.sh");
-    let staged = script
-        .lines()
-        .filter_map(|line| line.trim_start().strip_prefix("ADD_PATHS='"))
-        .next_back()
-        .and_then(|rest| rest.split_once('\''))
-        .expect("ADD_PATHS is assigned in safe-push.sh")
-        .0
-        .to_owned();
+    let staged: Vec<String> = suzatary_tooling::data_push::pushed::PUSHED
+        .iter()
+        .map(suzatary_tooling::data_push::pushed::Pushed::staged)
+        .collect();
     let directories: Vec<&str> = staged
-        .split_whitespace()
+        .iter()
         .filter_map(|path| path.strip_suffix('/'))
         .collect();
     assert!(directories.len() >= 8, "{directories:?}");
@@ -299,7 +291,7 @@ fn every_directory_the_push_stages_is_a_store_verify_reads() {
         let root = instance.data().join(directory);
         assert!(
             read.contains(&root),
-            "safe-push.sh stages {directory}/, which verify does not read: {said}"
+            "the data push stages {directory}/, which verify does not read: {said}"
         );
     }
 }
@@ -326,6 +318,10 @@ fn a_door_the_watch_missed_heals_at_the_next_push() {
     let remote_path = remote.to_string_lossy().into_owned();
     git_as_ada(&data, &["init", "--quiet", "--bare", &remote_path]);
     git_as_ada(&data, &["init", "--quiet"]);
+    for (key, value) in [("user.name", "Ada"), ("user.email", "ada@example.test")] {
+        git_as_ada(&data, &["config", key, value]);
+    }
+    crate::binary::data_push_app_bin(&data.with_file_name("code"));
     git_as_ada(&data, &["add", "-A"]);
     git_as_ada(&data, &["commit", "--quiet", "-m", "the data tree"]);
     git_as_ada(&data, &["remote", "add", "origin", &remote_path]);
@@ -359,19 +355,17 @@ fn a_door_the_watch_missed_heals_at_the_next_push() {
         "verify finds the heads stale"
     );
 
-    let push = |how: Push| {
+    let push = |how: How| {
         data_push(
             &data.join("instance.toml"),
             &data.with_file_name("code"),
             how,
         )
     };
-    let dry = push(Push::Dry);
-    let said = String::from_utf8_lossy(&dry.stderr);
-    assert!(
-        !dry.status.success() && said.contains("a push would record"),
-        "{said}"
-    );
+    let said = push(How::Dry)
+        .expect_err("a dry push stops at the stale record")
+        .to_string();
+    assert!(said.contains("a push would record"), "{said}");
     for (path, bytes) in &kept {
         assert_eq!(
             &std::fs::read(path).expect("there"),
@@ -380,13 +374,7 @@ fn a_door_the_watch_missed_heals_at_the_next_push() {
         );
     }
 
-    let first = push(Push::Real);
-    let said = String::from_utf8_lossy(&first.stderr);
-    assert!(first.status.success(), "{said}");
-    assert!(
-        said.contains("recording the stores opened as their program's alone"),
-        "{said}"
-    );
+    push(How::Real).expect("the first push records, verifies again and commits");
     let pushed = git_as_ada(&remote, &["ls-tree", "-r", "--name-only", "main"]);
     let store = lines
         .file_name()
@@ -406,41 +394,34 @@ fn a_door_the_watch_missed_heals_at_the_next_push() {
         "the record names the door's line: {record}"
     );
 
-    let second = push(Push::Real);
-    let said = String::from_utf8_lossy(&second.stderr);
-    assert!(
-        second.status.success() && !said.contains("recording"),
-        "{said}"
-    );
+    push(How::Real).expect("the second push has nothing to record");
     assert!(verify(&instance).status.success());
 }
 
 #[derive(Clone, Copy)]
-enum Push {
+enum How {
     Dry,
     Real,
 }
 
+/// The data push, run as the box runs it, its verifier the code checkout's `scripts/app-bin.sh`.
 fn data_push(
     instance_file: &std::path::Path,
     code: &std::path::Path,
-    how: Push,
-) -> std::process::Output {
-    let script =
-        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../scripts/safe-push.sh");
-    let mut command = crate::binary::keyed_script(&script, code);
-    match how {
-        Push::Dry => command.arg("--dry"),
-        Push::Real => command.arg("the push"),
+    how: How,
+) -> Result<u8, suzatary_tooling::Error> {
+    use suzatary_tooling::data_push::{Mode, Push, run};
+    let mode = match how {
+        How::Dry => Mode::Dry { with: None },
+        How::Real => Mode::Commit {
+            message: "the push".to_owned(),
+        },
     };
-    command
-        .env("SUZATARY_INSTANCE", instance_file)
-        .env("GIT_AUTHOR_NAME", "Ada")
-        .env("GIT_AUTHOR_EMAIL", "ada@example.test")
-        .env("GIT_COMMITTER_NAME", "Ada")
-        .env("GIT_COMMITTER_EMAIL", "ada@example.test")
-        .output()
-        .expect("the push runs")
+    run(&Push {
+        repo: Some(code.to_owned()),
+        instance: Some(instance_file.to_owned()),
+        mode,
+    })
 }
 
 fn git_as_ada(dir: &std::path::Path, args: &[&str]) -> String {

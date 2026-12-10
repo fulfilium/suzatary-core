@@ -111,7 +111,6 @@ impl Pass {
              heartbeat) shift; printf '%s\\n' \"$*\" >> \"$CAPTURE/heartbeat\" ;;\n  \
              *) echo '{}' ;;\nesac\n",
         );
-        let _ = suzatary_testkit::fake_program(&root.join("scripts"), "safe-push.sh", "exit 0\n");
         // The package's server reads mail with the package's notmuch.
         let _ = suzatary_testkit::fake_program(
             &root.join("store/bin"),

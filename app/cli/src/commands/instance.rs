@@ -42,7 +42,7 @@ enum Action {
     /// refuse beside the term lists. Read from the file as written, as `get` reads it.
     Words,
     /// Print the store directory of each chain whose charter is public, one per line: the clones
-    /// `scripts/safe-push.sh` pushes through `scripts/roadmap-push.sh`.
+    /// `train data-push` pushes through `scripts/roadmap-push.sh`.
     Public,
 }
 

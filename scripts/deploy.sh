@@ -24,7 +24,7 @@
 # nothing. The previous app stays rooted under
 # `previous-` until success. The `deploy-` and `admit-` links are removed before the first fetch and after success.
 #
-# The lock is committed through the deploy's own index under safe-push's push lock, then checked
+# The lock is committed through the deploy's own index under the data push's lock, then checked
 # out, so suzatary-roots.path only ever sees a committed state. If the units do not move to the
 # new app, a `Revert "Deploy <rev>"` commit undoes it. Both commits are pushed last.
 #

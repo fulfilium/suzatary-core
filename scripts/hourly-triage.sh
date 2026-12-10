@@ -3,7 +3,7 @@
 #
 # Judgment is split from execution: the claude -p session holds the suzatary MCP verbs and
 # nothing else (the fence, scripts/triage-fence.sh), and never commits; this trusted script
-# hands the data to safe-push.sh, which verifies every store and the diff before committing.
+# hands the data to `train data-push` (app/tooling), which verifies every store and the diff before committing.
 set -euo pipefail
 # Logs and session output quote mail: keep every file this user's alone.
 umask 077
@@ -72,7 +72,7 @@ push_pass() {
   CURRENT_STAGE=verify
   log="$(mktemp)"
   set +e
-  "$REPO/scripts/safe-push.sh" "$1" > "$log" 2>&1
+  "$REPO/scripts/app-bin.sh" --train data-push commit "$1" > "$log" 2>&1
   status=$?
   set -e
   cat "$log"
@@ -303,7 +303,7 @@ if [ -n "$AGENT_FAILED" ]; then
 fi
 
 # The secretary reviews the cards this run filed: it withdraws duplicates and noise and performs
-# none. Before safe-push, so its withdrawals ride in the same commit as the cards. A failed
+# none. Before the data push, so its withdrawals ride in the same commit as the cards. A failed
 # review is deferred, never hidden.
 CURRENT_STAGE=review
 echo "hourly-triage: handing the cards to the secretary for review"
@@ -342,7 +342,7 @@ else
   echo "hourly-triage: sweep already ran today ($LAST_SWEEP), skipping"
 fi
 
-echo "hourly-triage: handing off to safe-push"
+echo "hourly-triage: handing off to the data push"
 push_pass "$(cat <<'EOF'
 hourly triage: automated pass
 

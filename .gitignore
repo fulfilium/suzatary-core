@@ -8,7 +8,7 @@ __pycache__/
 # Agent worktrees. These are meant to be transient: a subagent gets one, does its job,
 # its work is merged, and the worktree goes away. Ignoring them is a guard, not the
 # policy — a worktree that is live *during* a subagent run would otherwise trip
-# safe-push.sh's allowlist and silently block the unattended triage agent from pushing
+# the data push's allowlist and silently block the unattended triage agent from pushing
 # anything at all, and that race shouldn't depend on nobody having a subagent open.
 # Sweeping them when the subagent finishes is still the expectation:
 #   git worktree remove <path> && git worktree prune && git branch -D worktree-<id>

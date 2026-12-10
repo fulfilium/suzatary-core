@@ -796,8 +796,7 @@ step live deploy-build    unkept runners  public_tree
 # Dry: it commits nothing and reaches no remote.
 # shellcheck disable=SC2329
 push_dry() (
-  SUZATARY_BIN="${SUZATARY_DEPLOY_BIN:?deploy-build made no binary}" \
-      scripts/safe-push.sh --dry
+  "$(nix_out suzatary-tooling)/bin/train" data-push dry --with "${SUZATARY_DEPLOY_BIN:?deploy-build made no binary}"
 )
 step live push-dry        unkept stores  on_instance push_dry
 # As a publish checks it, the deployed app the matcher, so no leaking tree lands and none weakens it.

@@ -4,7 +4,7 @@
 #
 #   scripts/app-builds.sh [--cached] <app> <prefix>
 #
-# <app> is the tree's store path. Links: <prefix>src (rooted first), <prefix>bin, <prefix>dist,
+# <app> is the tree's store path. Links: <prefix>src (rooted first), <prefix>bin, <prefix>train (the train's tool, which the data push runs), <prefix>dist,
 # <prefix>plugins, and <prefix>shell (the operator's shell as a profile, current generation only).
 # --cached: the app, the web bundle and the plugins come from a binary cache (`--max-jobs 0`),
 # never a build here (publication.yml fills the cache), and one no cache holds exits 75, no
@@ -38,6 +38,7 @@ if [[ ! -e "$app/nix/app-input.nix" ]]; then
 fi
 system="$(nix eval --impure --raw --expr builtins.currentSystem)"
 nix build "$app#suzatary" -o "${at}bin" "${fetched[@]}" --print-out-paths || missed "$app#suzatary"
+nix build "$app#suzatary-tooling" -o "${at}train" "${fetched[@]}" --print-out-paths || missed "$app#suzatary-tooling"
 nix build "$app#suzatary-web" -o "${at}dist" "${fetched[@]}" --print-out-paths || missed "$app#suzatary-web"
 nix build "$app#suzatary-plugins" -o "${at}plugins" "${fetched[@]}" --print-out-paths || missed "$app#suzatary-plugins"
 ((${#fetched[@]})) && exit 0

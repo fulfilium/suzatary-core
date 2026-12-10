@@ -1,4 +1,4 @@
-//! Every program door 2's scripts call from the hourly pass (`scripts/safe-push.sh`) must be on
+//! Every program door 2's scripts call from the hourly pass (`train data-push`) must be on
 //! the unit's path, `nix/services.nix`'s `doorTwo`, which `nix/module-check.nix` holds to the
 //! triage unit's evaluated path.
 
