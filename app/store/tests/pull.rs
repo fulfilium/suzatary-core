@@ -35,7 +35,7 @@ use suzatary_store::replica::pull::{
     AGAIN_FIRST_MS, AGAIN_MOST_MS, Appended, Arming, Effect, Ended, Event, Failure, Folded, Logged,
     Pull, Said, Settles, Shape, Timer, Took, Worked,
 };
-use suzatary_store::replica::pulled::{Piece, Pulled, Since};
+use suzatary_store::replica::pulled::{Ask, Piece, Pulled, Since};
 use suzatary_store::replica::pulling::{Delta, Lands, Pulling};
 use suzatary_store::wire::store::SinceRead;
 
@@ -154,11 +154,12 @@ impl Box_ {
     }
 
     /// An answer that moves nothing: the frontier asked from named again, whatever is behind it.
-    fn stuck(&mut self, since: &Since) -> Piece<Answer> {
-        let mut piece = self.answer(since, 0);
-        let known = match since {
-            Since::Nothing => BTreeSet::new(),
-            Since::Named(d) => self.named.get(d).cloned().unwrap_or_default(),
+    fn stuck(&mut self, ask: &Ask) -> Piece<Answer> {
+        let mut piece = self.answer(ask, 0);
+        let known = match ask {
+            Ask::From(Since::Nothing) => BTreeSet::new(),
+            Ask::From(Since::Named(d)) => self.named.get(d).cloned().unwrap_or_default(),
+            Ask::Tips(tips) => self.closure(tips),
         };
         let digest = self.digest(&known);
         if let Answer::Said(said) = &mut piece.answer {
@@ -187,15 +188,34 @@ impl Box_ {
         }
     }
 
-    fn answer(&mut self, since: &Since, budget: usize) -> Piece<Answer> {
-        let (known, read) = match since {
-            Since::Nothing => (BTreeSet::new(), SinceRead::Known),
-            Since::Named(d) => match self.named.get(d) {
+    /// The nodes the tips it holds rest on, the tips included.
+    fn closure(&self, tips: &BTreeSet<Hash>) -> BTreeSet<usize> {
+        let mut closed = BTreeSet::new();
+        let mut open: Vec<usize> = (0..self.held)
+            .filter(|i| tips.contains(&name(*i)))
+            .collect();
+        while let Some(i) = open.pop() {
+            if closed.insert(i) {
+                open.extend(self.parents[i].iter().copied().filter(|p| *p < self.held));
+            }
+        }
+        closed
+    }
+
+    /// As the box answers: a digest it let go sends nothing, and tips are read as unknown too.
+    fn answer(&mut self, ask: &Ask, budget: usize) -> Piece<Answer> {
+        let (known, read) = match ask {
+            Ask::From(Since::Nothing) => (BTreeSet::new(), SinceRead::Known),
+            Ask::From(Since::Named(d)) => match self.named.get(d) {
                 Some(set) => (set.clone(), SinceRead::Known),
                 None => (BTreeSet::new(), SinceRead::Unknown),
             },
+            Ask::Tips(tips) => (self.closure(tips), SinceRead::Unknown),
         };
-        let missing: Vec<usize> = (0..self.held).filter(|i| !known.contains(i)).collect();
+        let withheld = matches!(ask, Ask::From(_)) && read == SinceRead::Unknown;
+        let missing: Vec<usize> = (0..self.held)
+            .filter(|i| !known.contains(i) && !withheld)
+            .collect();
         let taken: Vec<usize> = missing.iter().copied().take(budget.max(1)).collect();
         let mut have = known;
         have.extend(taken.iter().copied());
@@ -214,6 +234,7 @@ impl Box_ {
                 count,
             }),
             epoch: self.epoch,
+            since: read,
             rest,
             size: u64::try_from(missing.len()).expect("small"),
             weight: u64::try_from(taken.len()).expect("small"),
@@ -381,7 +402,7 @@ struct Tab {
     pull: Pull,
     device: Device,
     place: Place,
-    asking: Option<Since>,
+    asking: Option<Ask>,
     settling: bool,
     /// Each timer's arming, and the armings cleared or replaced that have not fired yet.
     armed: BTreeMap<TimerKey, Arming>,
@@ -390,7 +411,7 @@ struct Tab {
     wakes: usize,
     pending: usize,
     current: usize,
-    last: Option<(Since, Piece<Answer>)>,
+    last: Option<(Ask, Piece<Answer>)>,
     /// The nodes of the pieces kept since the last landing, each with its answer's epoch.
     unlanded: BTreeMap<Hash, u64>,
     answered_heads: BTreeSet<Hash>,
@@ -886,7 +907,7 @@ impl World {
         }
     }
 
-    fn deliver(&mut self, t: usize, asked: Since, piece: Piece<Answer>) {
+    fn deliver(&mut self, t: usize, asked: Ask, piece: Piece<Answer>) {
         let tab = &mut self.tabs[t];
         tab.asking = None;
         tab.last = Some((asked.clone(), piece.clone()));
@@ -1100,7 +1121,7 @@ fn whole_pull(boxed: &Box_, lands: Lands) -> BTreeSet<Hash> {
         rows: Rows::default(),
         lands,
     };
-    let piece = b.answer(&Since::Nothing, usize::MAX);
+    let piece = b.answer(&Ask::From(Since::Nothing), usize::MAX);
     let Answer::Said(said) = piece.answer else {
         unreachable!("the box garbles nothing it is not told to")
     };
@@ -1232,7 +1253,7 @@ proptest! {
             let tab = &w.tabs[0];
             let mut pull = tab.pull.clone();
             let mut device = tab.device.clone();
-            let since = device.since();
+            let since = Ask::From(device.since());
             let event = match p {
                 0 => Event::Restored(Took::Frames),
                 1 => Event::CaughtUp(Took::Frames),
