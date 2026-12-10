@@ -506,7 +506,8 @@ export namespace replicasync {
             phases.mark(`${name} restore taken`)
             if (read.type === "Error") told(read.e)
             else {
-              if (read.v.taken || (await rereadAside())) took = "Frames"
+              const again = await rereadAside()
+              if (read.v.taken || again) took = "Frames"
               if (read.v.unread !== null) {
                 asideTold(read.v.unread)
                 named = true

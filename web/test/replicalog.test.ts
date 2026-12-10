@@ -10,6 +10,7 @@ import { test } from "node:test"
 import assert from "node:assert/strict"
 
 import replicalog from "../src/prodrome/replicalog"
+import replicasync, { type Pulls } from "../src/prodrome/replicasync"
 import { DEVICE, REPLICA } from "../src/stores/objects"
 import idb from "../src/app/idb"
 import { fakeIndexedDB } from "./fakeidb"
@@ -227,4 +228,28 @@ test("a box-alone store has nothing to fold back: its unread parts are deleted, 
   if (again.type !== "Val") throw new Error(again.e)
   assert.deepEqual(build.applied, [], "nothing is read")
   assert.deepEqual(under(await rows(), "aside/lines/unread/"), [])
+})
+
+test("the first restore of a store folds a part set aside as unread that now reads, and its key is gone after that load's compaction", async () => {
+  fakeIndexedDB()
+  await put("aside/topics/unread/a", part(UNREAD, 2))
+  const applied: number[] = []
+  const held: Pulls = {
+    pull: () => "[]",
+    frame: () => new Uint8Array(),
+    wanted: () => false,
+    ever_whole: () => false,
+    heard: () => false,
+    apply: bytes => (applied.push(bytes[1] ?? 0), ""),
+    load: () => "",
+    snapshot: () => part(READS, 0),
+  }
+  const none = (): void => {}
+  const engine = replicasync.of(
+    { name: "topics", held, ask: () => Promise.resolve(""), form: bytes => (bytes[0] === EARLIER ? "Other" : "This"), holds: "OwnWrites", device: DEVICE, now: () => 0 },
+    { told: none, bars: none, moved: none, replaced: none, unread: none },
+  )
+  await engine.earlier()
+  assert.deepEqual(applied, [2], "the part is read at the first restore")
+  assert.deepEqual(under(await rows(), "aside/topics/unread/"), [], "and its key is gone")
 })
