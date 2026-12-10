@@ -71,7 +71,11 @@ pub(crate) fn data_push_app_bin(code: &std::path::Path) {
     std::fs::create_dir_all(code.join("scripts")).expect("a code repository");
     suzatary_testkit::write_program(
         &code.join("scripts").join("app-bin.sh"),
-        format!("#!/bin/sh\nexec env -i {vars}'{}' \"$@\"\n", path()).as_bytes(),
+        format!(
+            "#!/bin/sh\nexec env -i {vars}\"SUZATARY_INSTANCE=$SUZATARY_INSTANCE\" '{}' \"$@\"\n",
+            path()
+        )
+        .as_bytes(),
     );
 }
 

@@ -14,13 +14,19 @@ pub(super) enum Verifier {
 }
 
 impl Verifier {
-    /// `<program> <args>` as this run may start it.
-    pub(super) fn app(&self, repo: &Path, transport: Transport, args: &[&str]) -> Command {
+    /// `<program> <args>` as this run may start it, over the data tree `instance` names.
+    pub(super) fn app(
+        &self,
+        repo: &Path,
+        instance: &Path,
+        transport: Transport,
+        args: &[&str],
+    ) -> Command {
         let mut cmd = match self {
             Verifier::Deployed => Command::new(repo.join("scripts").join("app-bin.sh")),
             Verifier::Named(program) => Command::new(program),
         };
-        cmd.args(args);
+        cmd.args(args).env("SUZATARY_INSTANCE", instance);
         transport.apply(&mut cmd);
         cmd
     }

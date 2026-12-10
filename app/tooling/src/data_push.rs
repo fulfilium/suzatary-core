@@ -67,6 +67,7 @@ impl Push {
 /// The push over one data tree.
 struct Run<'a> {
     repo: PathBuf,
+    instance: PathBuf,
     tree: Tree,
     extras: Extras,
     mode: &'a Mode,
@@ -109,8 +110,10 @@ impl<'a> Run<'a> {
             )));
         }
         // The code checkout's `instance.toml` is a link to the data tree's.
-        let instance = canonical(&instance)?;
-        let data = instance.parent().map(PathBuf::from).unwrap_or_default();
+        let data = canonical(&instance)?
+            .parent()
+            .map(PathBuf::from)
+            .unwrap_or_default();
         let repo = canonical(&repo)?;
         let (verifier, transport) = match &push.mode {
             Mode::Dry { with } => (
@@ -120,6 +123,7 @@ impl<'a> Run<'a> {
             Mode::Commit { .. } => (Verifier::Deployed, Transport::Open),
         };
         Ok(Run {
+            instance,
             extras: if data == repo {
                 Extras::None
             } else {
@@ -138,7 +142,8 @@ impl<'a> Run<'a> {
     }
 
     fn command(&self, args: &[&str]) -> Command {
-        self.verifier.app(&self.repo, self.tree.transport(), args)
+        self.verifier
+            .app(&self.repo, &self.instance, self.tree.transport(), args)
     }
 
     /// The data repository's commit and push.
