@@ -3,7 +3,7 @@
 //! Events by this deployment's own actors are skipped, so a person's own taps never page them.
 
 mod effect;
-pub use effect::{Delivered, Notify, NotifyError, Printed, Push};
+pub use effect::{Delivered, Notify, NotifyError, Printed, Push, SCHEMA as PUSH_SCHEMA};
 
 use std::collections::BTreeSet;
 use std::num::NonZeroUsize;

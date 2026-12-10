@@ -1,0 +1,1 @@
+Schema(key='to', events=(Event(name='Pushed', fields=(Field(name='to', type=Text()), Field(name='at', type=Instant()), Field(name='actor', type=Text()), Field(name='title', type=Text()), Field(name='body', type=Text()), Field(name='click', type=Text()), Field(name='tag', type=Text()))),), registers=())

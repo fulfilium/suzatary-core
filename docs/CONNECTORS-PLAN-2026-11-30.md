@@ -886,11 +886,19 @@ templates. `Push` stays the core's printed closed sum.
     The laws are `replays` (the requests are performed against the tape's answers), `items` (every
     request is admitted and is the tape's) and `deterministic` (a second render gives the same).
 - **Left, in this order.**
-  1. **Piece b, the bundles** (plugins repository): `ntfy` and `fcm` sinks. Two questions are
-     open. ntfy's topic is a secret that is part of the URL, and a sink imports nothing, so the
-     topic must reach the sink as a prefix the manifest declares or as part of the object. FCM
-     sends one request for each registered device, so its object must carry the device or
-     the sink must render one request for each device the object names.
+  1. **Piece b, the bundles** (plugins repository): `ntfy` and `fcm` sinks. Both read the object
+     of `app/wit/schemas/push.schema`, decided in piece b0.
+     - **Done (b0, core): the object.** One object is one push to one address, in
+       `to`: ntfy's topic, or FCM's registration token. A push to three devices is three objects,
+       each with its own claim in the `Ledger` and its own result, and a sink renders exactly
+       one request for an object. The topic travels in the object, not in a manifest prefix: it
+       is a secret, a manifest is public, and a sink imports nothing. A ntfy bundle declares the
+       relay's origin as its prefix (`https://ntfy.sh/`), and renders that prefix plus the topic.
+       The event `Pushed` has `to` (its key), `at`, `actor` and `Printed`'s `title`, `body`,
+       `click` and `tag`; the relay is not a field, because each sink is one relay.
+       `Printed::object` prints it, and `prodrome_data::literal::parse_literal` over a closed
+       `Table` reads it in a guest.
+     - **Left, b:** the two bundles and their tapes.
   2. **Piece c, the core switch**: `Notify` performs a `Push` through the sink and the
      `Ledger` (`Dir`, under the box's state), the Connect card for a sink that says
      `reaches = "others"` says so, and `notify/{ntfy,fcm}.rs` and the `NTFY` and `FCM` templates

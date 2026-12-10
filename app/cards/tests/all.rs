@@ -10,6 +10,8 @@ mod fixes;
 mod lapsed;
 #[path = "noticed.rs"]
 mod noticed;
+#[path = "push_object.rs"]
+mod push_object;
 #[path = "settings_overview.rs"]
 mod settings_overview;
 #[path = "undo.rs"]
