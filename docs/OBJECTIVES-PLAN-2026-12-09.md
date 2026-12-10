@@ -19,21 +19,53 @@ is this repository's public roadmap.
 
 ## Decided here
 
-**The declaration is a file beside the store, `objectives.toml`, and it names the todos.** It
-has the shape of `releases.toml`: the genesis of the store it is about, the objectives in
-order, each with a name, an exponent and the ids of its todos, and a `default`. The CLI reads
-both files through one function, `instance::project::beside`, generic over a `Declaration`.
-An objective cannot be a `category`. In the roadmap, the category of a task is the code unit
-it lives in (`listed::Package`, checked against `context.toml`'s units), and a task in any
-unit can serve any objective, so one field cannot hold both axes. The deployment's
-`[categories]` is a section order for the owner's list, not an objective. A new field on the
-record would change a shipped kind's stored format. So the store's declaration names its
-todos, as a release's spec names its items.
+**An objective is a todo of the store, and its function is a mean of its members' functions.**
+(Stage 4. Stages 1 to 3 kept a file, `objectives.toml`, beside the store. The owner rejected it:
+a side file has no history, no author and no signature, does not replicate, and is a second
+source of truth.) The term language already says everything an objective needs. A todo's term
+`Conj([Ref a, Ref b, …], p)` is the power mean, with exponent `p`, of the functions of `a`, `b`,
+…. That is the shape a subtodo already gives its parent (`authoring::Composed`), so attaching a
+todo to an objective is the ordinary edge from parent to child: a `Ref` in the parent's term.
+Nothing new is stored, and the library needs no change.
 
-**A todo that no objective names is under the default objective.** The attachment is in the
-declaration, not in the todo, so authoring cannot refuse a todo. A new todo is listed and
-priced at once, and the maintainer moves it with a one-line edit. The parse refuses a
-declaration whose default is not one of its objectives, and a todo named by two objectives.
+- **An objective** is an open todo whose term is a `Conj` of `Ref`s to todos of its own store
+  and nothing else. Its exponent is the `Conj`'s `p`. It is added, renamed, repriced and closed
+  by the ordinary verbs, and its history is the store's.
+- **The root** is the open todo whose id is `plan` (`objectives::ROOT`), and it is an objective:
+  the geometric mean (`p = 0`) of the store's objectives. A store with no such todo declares no
+  objectives and lists as before. An id names the root because every other mark (a new kind, a
+  field, a new event) changes a shipped stored format, and `plan` is store-local data that a
+  person can read and revise.
+- **The tree** that the kernel values is the root's term with each `Ref` to an objective
+  replaced by that objective's tree. An objective can hold objectives, so the tree has any
+  depth. Every other `Ref` stays a leaf: a todo with work of its own. A `Ref` that comes back to
+  an objective on the path stays a leaf, which reads `∅`, so a loop that two replicas write
+  ends. A release is a mean of its items, so a release attached to an objective is read through
+  to its items, and its items are not counted twice.
+- **The label** of a priced todo is the objective whose term names it first, depth first from
+  the root. A todo can serve two objectives; it is counted in both.
+- **A todo that no objective names has no price.** It keeps its own reading, as a todo with no
+  number does today. The root names no default: a default would be a second attachment rule
+  beside the `Ref`, and a new todo is attached with one act (`--parent`).
+
+**The verbs.** `todo add <id> --parent <objective>` attaches a new todo (it exists).
+`todo update <objective> --members +a,-b` attaches and detaches existing todos, and
+`todo update <objective> --mean <p>` makes the todo's function the mean of its members with
+exponent `p`, with no term of its own. Both are `authoring::recompose`, which `release items`
+also calls. To declare an objective, add a todo and then give it members and a mean.
+
+**The migration.** `suzatary objectives migrate <objectives.toml> --chain <chain>` reads the
+file once and appends, for each objective and then the root, one record whose term is the mean
+of its todos, sorted by id. A todo that no objective names and that is open and not itself a
+mean of references goes to the file's default objective. The prices before and after are equal
+to the last digit on a store with no release (`app/plan/tests/objectives.rs`). Without
+`--write` the verb prints each todo's price after the migration and writes nothing, so the
+maintainer compares it with the deployed `todos open` first. No reader of the file remains after
+this stage, and `roadmap-push.sh` carries it no more.
+
+An objective cannot be a `category`. In the roadmap, the category of a task is the code unit it
+lives in (`listed::Package`), and a task in any unit can serve any objective, so one field
+cannot hold both axes.
 
 **The exponent of objectives (b) to (e) is −1, the harmonic mean.** For one todo at 0.2 among
 ten at 0.8 in one objective, with M the objective's reading, m the price of the 0.2 todo inside
@@ -76,7 +108,10 @@ tree. A blocker is raised to its waiter's price, as the waits raise it today.
    answer, `GET /api/<chain>/prices`, which the list page and the page of one todo hold beside
    their fold. The briefing reads `todos open --chain life`, which is `listed`, so it has read
    the price since stage 1. Done.
-4. When the kernel's stage 2 lands, a todo with a deadline becomes a `Missable` course, and a
+4. The objectives move into the store, as above. The file's reader, `Ranking`, the server's
+   `Declarations` and the push's carrying are deleted. The maintainer runs the migration once on
+   the roadmap.
+5. When the kernel's stage 2 lands, a todo with a deadline becomes a `Missable` course, and a
    plan (a day for each todo) can be valued, not only the empty plan.
 
 ## Limits
