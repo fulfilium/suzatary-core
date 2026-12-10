@@ -151,6 +151,9 @@ logs="$(mktemp -d)"
 # The tree a key is read from: HEAD's, and for a step keyed by outputs, with their entries added.
 tree_file="$logs/tree"
 trap 'group_stop "${groups[@]}"; rm -rf "$logs"' EXIT
+# A step in `s_stops` that fails signals this shell, which stops every lane still running.
+gate_pid=$$
+trap 'group_stop "${groups[@]}"' USR1
 
 kept_dir="$(git rev-parse --path-format=absolute --git-common-dir)/gate"
 [[ -z "${SUZATARY_GATE_RUN:-}" ]] || kept_dir+="/other-$(git hash-object "$SUZATARY_GATE_RUN")"
@@ -287,11 +290,17 @@ run_step() {
     echo "==> $name: $(cut -c18- "$logs/$name.row")" >&2
     cat "$logs/$name" >&2
   } 9>"$logs/.print"
+  # A red step in `s_stops` ends its half (a nightly runs every step): the gate stops the lanes.
+  if [[ -n "${s_stops[i]:-}" && -e "$logs/$name.failed" ]] && ((!nightly)); then
+    echo "$name" >"$logs/stopped"
+    kill -USR1 "$gate_pid"
+  fi
 }
 
 run_lane() {
   local i
   for i in "${!s_name[@]}"; do
+    [[ ! -e "$logs/stopped" ]] || return 0
     if [[ "${s_half[i]}" == "$1" && "${s_lane[i]}" == "$2" && -z "${s_skipped[i]}" ]]; then run_step "$i"; fi
   done
 }
@@ -309,6 +318,7 @@ run_half() {
   fi
   for l in $(for i in "${!s_name[@]}"; do [[ "${s_half[i]}" != "$1" ]] || echo "${s_lane[i]}"; done | awk '!seen[$0]++'); do
     [[ "$l" == quiet ]] && continue
+    [[ ! -e "$logs/stopped" ]] || break
     group_start run_lane "$1" "$l"
     [[ "$lanes" == weighted ]] || group_wait "$group"
   done
@@ -453,20 +463,27 @@ e2e_scenes() {
   [[ ! -e "$logs/build-web.kept" ]] || scripts/build-web.sh >/dev/null || return
   SUZATARY_E2E_DURATIONS="$kept_dir/durations/e2e" scripts/web-e2e.sh "${scenes[@]}"
 }
-# HEAD's public tree, built as the roots run builds it, so a file it needs from the private history
+# HEAD's public tree, projected once and exported as SUZATARY_DEPLOY_TREE, which the leak guard
+# reads before anything builds it. Unset until the projection succeeds, so a reader after a failed one fails.
+# shellcheck disable=SC2329
+public_project() {
+  unset SUZATARY_DEPLOY_BIN SUZATARY_DEPLOY_TREE
+  SUZATARY_DEPLOY_TREE="$(scripts/public-tree.sh --store HEAD)" && export SUZATARY_DEPLOY_TREE
+}
+# The projected tree (the one `public_project` exported), built as the roots run builds it, so a file it needs from the private history
 # is red here. Exports SUZATARY_DEPLOY_BIN by store path, never `gate-roots/public-bin`, a link every
 # checkout's gate moves. Unset until the build succeeds, so a reader after a failed one fails.
 # shellcheck disable=SC2329
-public_tree() {
-  local tree
-  unset SUZATARY_DEPLOY_BIN SUZATARY_DEPLOY_TREE
-  tree="$(scripts/public-tree.sh --store HEAD)" &&
-    scripts/app-builds.sh "${cached[@]}" "$tree" "$(git rev-parse --path-format=absolute --git-common-dir)/gate-roots/public-" &&
+public_build() {
+  local tree="$SUZATARY_DEPLOY_TREE"
+  unset SUZATARY_DEPLOY_BIN
+  scripts/app-builds.sh "${cached[@]}" "$tree" "$(git rev-parse --path-format=absolute --git-common-dir)/gate-roots/public-" &&
     SUZATARY_DEPLOY_BIN="$(nix build "$tree#suzatary" --no-link "${fetched[@]}" --print-out-paths ||
       missed "$tree#suzatary")/bin/suzatary" &&
-    SUZATARY_DEPLOY_TREE="$tree" &&
-    export SUZATARY_DEPLOY_BIN SUZATARY_DEPLOY_TREE
+    export SUZATARY_DEPLOY_BIN
 }
+# shellcheck disable=SC2329
+public_tree() { public_project && public_build; }
 # shellcheck disable=SC2329
 nix_web() { nix_out suzatary-web >/dev/null; }
 # shellcheck disable=SC2329
@@ -551,7 +568,7 @@ push_dry() (
 public_check() (
   bin="$(scripts/app-bin.sh --deployed)/bin/suzatary" || exit
   SUZATARY_BIN="$bin" \
-    scripts/public-tree.sh --check --strict "${SUZATARY_DEPLOY_TREE:?deploy-build made no tree}"
+    scripts/public-tree.sh --check --strict "${SUZATARY_DEPLOY_TREE:?public-project made no tree}"
 )
 
 
@@ -721,6 +738,8 @@ echo >&2
 for i in "${!s_name[@]}"; do
   if [[ -n "${s_skipped[i]}" ]]; then
     printf '%-16s skipped (%s)\n' "${s_name[i]}" "${s_skipped[i]}" >&2
+  elif [[ -e "$logs/stopped" && ! -e "$logs/${s_name[i]}.row" ]]; then
+    printf '%-16s stopped (by %s)\n' "${s_name[i]}" "$(cat "$logs/stopped")" >&2
   else
     cat "$logs/${s_name[i]}.row" >&2 2>/dev/null || printf '%-16s FAILED (no row)\n' "${s_name[i]}" >&2
     [[ -e "$logs/${s_name[i]}.row" && ! -e "$logs/${s_name[i]}.failed" ]] || failures+=("${s_name[i]}")
