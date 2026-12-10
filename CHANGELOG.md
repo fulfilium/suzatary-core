@@ -8,6 +8,22 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.423] - 2026-12-10
+
+- Completes `trainleakstops`: A train whose public tree fails the leak guard stops there: it does not run the live half for an hour first
+- Completes `tapsizes`: Every control a thumb uses is at least 44 px tall with space between neighbours, and no invisible control takes a tap.
+- Completes `inboxsteady`: The Inbox draws its cards and its Setup and Settled rows in one step, so nothing moves under a thumb.
+
+### Added
+- The web list's grouped view shows each group's rule in words under its line, as `todos open --grouped` prints it.
+
+### Changed
+- A train whose public tree fails the leak guard stops the live half there: the gate projects the tree (`public-project`) and runs the leak guard (`public-check`) before the heavy builds, the steps not yet started do not start, the running ones stop, and the report shows each as `stopped (by public-check)`. The nightly still runs every step.
+
+### Fixed
+- The Inbox draws its cards, its Setup row and its Settled section in one step, once every reading they come from has answered, so a row no longer moves down under a thumb when the cards arrive.
+- Every control a thumb uses is at least 44 px tall: a card's act, the grouping pills, the topic chips, the calendar's week links and the link to a card's conversation. A code block's Copy shows without hover on a touch screen, and takes no tap while it is hidden.
+
 ## [2.1.422] - 2026-12-10
 
 - Completes `gateinstance`: The gate refuses, before any live step, a SUZATARY_INSTANCE whose directory is not a data tree (no store directories, no git), naming what is missing, and train.sh gives a way to gate the live half against a changed instance file (a renamed key) that keeps the data tree.
