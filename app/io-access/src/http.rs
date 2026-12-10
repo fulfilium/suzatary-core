@@ -94,6 +94,14 @@ impl Req {
         }
     }
 
+    #[must_use]
+    pub fn put(url: impl Into<String>, body: impl Into<Vec<u8>>) -> Self {
+        Self {
+            method: Method::Put,
+            ..Self::post(url, body)
+        }
+    }
+
     /// A POST of `body` as JSON; panics on a body that does not serialise (none this crate
     /// builds).
     #[must_use]

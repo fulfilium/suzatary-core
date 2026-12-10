@@ -35,7 +35,7 @@ use std::time::Duration;
 use chrono::{Datelike as _, NaiveDate};
 use serde::Deserialize;
 use suzatary_health::health::plugin::{ManifestError, PluginName, PluginUrl};
-use suzatary_services::plugin::{Allowed, Declared, RawGrant, RawReach, RawSubmission};
+use suzatary_services::plugin::{Allowed, Declared, RawGrant, RawReach, RawSubmission, Reaches};
 
 use crate::account::{AccountError, RawAccount, RawArrival, RawAsk, RawChanges, RawReplaced};
 use crate::step::{Expect, Fixpoint, Opening, Step};
@@ -110,6 +110,8 @@ struct Raw {
     #[serde(default)]
     grants: Vec<RawGrant>,
     submission: Option<RawSubmission>,
+    #[serde(default)]
+    reaches: Reaches,
     mailbox: Option<RawAccount>,
     fails: Option<String>,
     fixpoint: Option<RawFixpoint>,
@@ -204,6 +206,7 @@ impl Tape {
             credentials: links,
             grants: raw.grants,
             submission: raw.submission,
+            reaches: raw.reaches,
         }
         .allowed(plugin.as_str())?;
         let mailbox = raw

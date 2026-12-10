@@ -21,6 +21,12 @@ pub use url::PluginUrl;
 /// The most fetches one call may make; past it each is refused unsent.
 pub const MAX_FETCHES: usize = 64;
 
+/// The most requests a sink may render for one object; past it the whole set is refused.
+pub const MAX_REQUESTS: usize = 64;
+
+/// The most bytes of the body of one request a sink renders.
+pub const MAX_BODY: usize = 256 * 1024;
+
 /// Why a `[[plugins]]` table was refused; it names the offending text, and a manifest holds no
 /// secret to leak.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]

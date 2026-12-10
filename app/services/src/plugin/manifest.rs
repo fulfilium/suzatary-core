@@ -7,7 +7,7 @@ use serde::{Deserialize, Deserializer};
 
 use super::RawSubmission;
 use super::declared::{Declared, RawGrant, RawReach, Shared, Unshared};
-use super::{Allowed, Digest, Whence};
+use super::{Allowed, Digest, Reaches, Whence};
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::{CredentialName, ManifestError, Origin, PluginName};
 
@@ -51,6 +51,8 @@ struct Raw {
     #[serde(default)]
     grants: Vec<RawGrant>,
     submission: Option<RawSubmission>,
+    #[serde(default)]
+    reaches: Reaches,
 }
 
 /// An instance's `[[plugins]]`, as `#[serde(deserialize_with)]` reads them: each name once, and
@@ -99,6 +101,7 @@ impl Raw {
             credentials: self.credentials,
             grants: self.grants,
             submission: self.submission,
+            reaches: self.reaches,
         }
         .unshared(&self.name)?;
         let pin = Pin {
