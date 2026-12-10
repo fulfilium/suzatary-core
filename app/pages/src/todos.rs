@@ -47,8 +47,8 @@ use viewtree::Answer;
 pub struct Flags {
     pub context: Context,
     pub chain: String,
-    /// The list's title, the tab's word for the chain: "Todos" on the first chain.
-    pub title: String,
+    /// The chains the box serves, first first; the list is titled by them.
+    pub served: Vec<String>,
     /// When it was opened, in epoch milliseconds.
     #[ts(type = "number")]
     pub now: i64,
@@ -770,8 +770,8 @@ impl Model {
     fn open(f: Flags) -> Model {
         Model {
             context: f.context,
-            chain: f.chain,
-            title: f.title,
+            chain: f.chain.clone(),
+            title: crate::listname::title(&f.chain, &f.served),
             now: f.now,
             fold: None,
             prices: Prices::default(),
@@ -1886,7 +1886,7 @@ fn worth_mark(w: &Worth) -> Node<Msg> {
         Worth::Value(v) => view! { Span "mark" {Title => percent(*v)} [pie(*v)] },
         Worth::Absent => view! { Span "mark" [chip("unpriced", "")] },
         Worth::NotYet(chain) => {
-            view! { Span "mark" {Title => format!("it refers into {chain}, which this device does not hold yet")} [chip("not yet priced", "")] }
+            view! { Span "mark" {Title => format!("it refers into {}, which this device does not hold yet", crate::listname::said(chain))} [chip("not yet priced", "")] }
         }
         Worth::OnLoop(text) => value_mark(Standing::OnLoop(text)),
         Worth::Unlinked(why) => value_mark(Standing::Unlinked(why)),
@@ -2330,7 +2330,7 @@ mod tests {
         Model::open(Flags {
             context: Context::writer(crate::runtime::Keys::Touch),
             chain: "life".to_owned(),
-            title: "Todos".to_owned(),
+            served: Vec::new(),
             now: 0,
         })
     }

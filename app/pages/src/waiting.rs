@@ -429,7 +429,10 @@ impl Readings {
     pub(crate) fn problem(&self, w: Waiting<'_>) -> String {
         match w.at() {
             Where::Unresolved(problem) => problem,
-            Where::Batch(chain, head) => format!("batch {head} on {chain} is not a card yet"),
+            Where::Batch(chain, head) => format!(
+                "batch {head} on {} is not a card yet",
+                crate::listname::said(&chain)
+            ),
             Where::Proposal(c, index) => match (self.cards.get(&c), self.refused.get(&c)) {
                 (Some(Reading::Error { e }), _) | (Some(Reading::Val { .. }), Some(e)) => e.clone(),
                 (Some(Reading::Val { .. } | Reading::Loading) | None, _) => {
@@ -468,7 +471,10 @@ impl Readings {
         }
         for (chain, f) in &self.decisions {
             if let Reading::Error { e } = f {
-                said.push(format!("The {chain} chain did not answer: {e}"));
+                said.push(format!(
+                    "The {} chain did not answer: {e}",
+                    crate::listname::said(chain)
+                ));
             }
         }
         said

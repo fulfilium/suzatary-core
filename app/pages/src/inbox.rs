@@ -344,7 +344,8 @@ fn row(m: &Model, shown: Row<'_>) -> Node<Msg> {
         para(
             "legend notyetpriced",
             format!(
-                "Not yet priced: this device holds nothing of {chain} yet, so it is listed last."
+                "Not yet priced: this device holds nothing of {} yet, so it is listed last.",
+                crate::listname::said(chain)
             ),
         )
     });
