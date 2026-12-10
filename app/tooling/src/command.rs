@@ -4,8 +4,9 @@ use crate::Error;
 use crate::live::{Polls, Touch};
 use crate::unserved::Mode;
 
-pub(crate) const USAGE: &str = "usage: train nightly
-       train live [--dry] [--watch]
+pub(crate) const USAGE: &str = "usage: train nightly [--instance <file>]
+       train live [--dry] [--watch] [--instance <file>]
+       train data-tree
        train core-settings [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>]
        train cache-unserved closure|list <in> <dir>
        train adopt-signatures
@@ -31,12 +32,18 @@ pub enum Command {
         repo: std::path::PathBuf,
         act: crate::context::Act,
     },
-    Nightly,
+    /// `instance`: the data tree's instance file, else `SUZATARY_INSTANCE`, else the checkout's link.
+    Nightly {
+        instance: Option<std::path::PathBuf>,
+    },
+    /// The data root the gate's live half reads, printed; a refusal where it is no data tree.
+    DataTree,
     /// The release of origin/master, cut in a clone of the public repository.
     Release,
     Live {
         touch: Touch,
         polls: Polls,
+        instance: Option<std::path::PathBuf>,
     },
     Admit {
         pr: u32,
@@ -70,7 +77,11 @@ impl Command {
     pub fn parse(args: &[String]) -> Result<Command, Error> {
         let words: Vec<&str> = args.iter().map(String::as_str).collect();
         match words[..] {
-            ["nightly"] => Ok(Command::Nightly),
+            ["nightly", ref rest @ ..] => match Command::instance_of(rest)? {
+                (instance, left) if left.is_empty() => Ok(Command::Nightly { instance }),
+                _ => Err(usage("unknown arguments")),
+            },
+            ["data-tree"] => Ok(Command::DataTree),
             ["release"] => Ok(Command::Release),
             ["live", ref rest @ ..] => Command::live(rest),
             ["admit", n, commit] => match n.parse() {
@@ -142,16 +153,37 @@ impl Command {
         Ok(Command::CoreSettings { touch, queue, repo })
     }
 
-    /// `--dry` and `--watch`, each at most once, in either order.
+    /// `--instance <file>` taken out of `words`, with the words left.
+    fn instance_of<'a>(
+        words: &[&'a str],
+    ) -> Result<(Option<std::path::PathBuf>, Vec<&'a str>), Error> {
+        match words.iter().position(|word| *word == "--instance") {
+            None => Ok((None, words.to_vec())),
+            Some(at) => match words.get(at + 1) {
+                Some(file) if !file.starts_with('-') => {
+                    let rest = [&words[..at], &words[at + 2..]].concat();
+                    Ok((Some(file.into()), rest))
+                }
+                _ => Err(usage("--instance names an instance file")),
+            },
+        }
+    }
+
+    /// `--dry` and `--watch`, each at most once, in either order, and `--instance <file>`.
     fn live(words: &[&str]) -> Result<Command, Error> {
-        let (touch, polls) = match words {
+        let (instance, words) = Command::instance_of(words)?;
+        let (touch, polls) = match words[..] {
             [] => (Touch::Post, Polls::Once),
             ["--dry"] => (Touch::Dry, Polls::Once),
             ["--watch"] => (Touch::Post, Polls::Watch),
             ["--dry", "--watch"] | ["--watch", "--dry"] => (Touch::Dry, Polls::Watch),
             _ => return Err(usage("unknown arguments")),
         };
-        Ok(Command::Live { touch, polls })
+        Ok(Command::Live {
+            touch,
+            polls,
+            instance,
+        })
     }
 
     fn context(repo: &str, words: &[&str]) -> Result<Command, Error> {

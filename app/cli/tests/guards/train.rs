@@ -759,6 +759,7 @@ fn a_night(name: &str) -> (Night, PathBuf, Vec<(&'static str, String)>) {
     let night = Night::new(name);
     let data = night.scratch.join("data");
     std::fs::create_dir_all(&data).expect("a data root");
+    run_git(&data, &["init", "-q"]);
     let env = release_env(&a_release_deployment(&data));
     (night, data, env)
 }

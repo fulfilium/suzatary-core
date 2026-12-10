@@ -12,7 +12,7 @@ impl Train {
     /// A nightly gate's start: inside `.#triage` with nothing beside it, the lock taken (after a
     /// running train's), origin fetched, and the data its live rows are judged at read once.
     fn begin(&mut self) -> Result<(), Error> {
-        self.environment("nightly")?;
+        Train::environment("nightly")?;
         self.lock = Some(match self.holder("nightly").take() {
             Err(Error::Busy(_)) => {
                 eprintln!("train: a train is running here: the nightly gate waits for it");
@@ -33,7 +33,7 @@ impl Train {
         if !git::act(&["fetch", "--quiet", "--tags", "origin", "master"])? {
             return Err(said("origin could not be fetched (above)."));
         }
-        let data = Data::of_checkout(&self.root)?;
+        let data = Data::now(self.data.as_ref())?;
         eprintln!(
             "train: the live half is judged at the stores' digest {}",
             data.short()
@@ -42,9 +42,8 @@ impl Train {
         Ok(())
     }
 
-    /// Refused outside `.#triage` or with an inherited variable a gate's steps read; the data
-    /// tree's instance made absolute for the gates.
-    pub(crate) fn environment(&mut self, verb: &str) -> Result<(), Error> {
+    /// Refused outside `.#triage` or with an inherited variable a gate's steps read.
+    pub(crate) fn environment(verb: &str) -> Result<(), Error> {
         let var = |name| std::env::var(name).unwrap_or_default();
         if var("IN_NIX_SHELL").is_empty() || var("SUZATARY_SHELL") != "triage" {
             return Err(said(format!(
@@ -84,10 +83,6 @@ impl Train {
                  does not set, so the gate would test something beside the tree: unset {found} \
                  and gate again."
             )));
-        }
-        let link = self.root.join("instance.toml");
-        if var("SUZATARY_INSTANCE").is_empty() && link.exists() {
-            self.instance = link.canonicalize().ok();
         }
         Ok(())
     }

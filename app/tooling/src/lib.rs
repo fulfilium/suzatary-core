@@ -12,6 +12,7 @@ pub mod context;
 pub mod core_settings;
 pub mod data;
 pub mod data_push;
+pub mod data_tree;
 pub(crate) mod deployed;
 pub(crate) mod entries;
 pub mod error;
