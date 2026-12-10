@@ -1,9 +1,8 @@
 //! Sign-ins of a table's authorization-code grant: consents opened by a tapped card and finished
 //! by the provider's callback.
 //!
-//! The rules are those of [`super::google`]: the callback is a GET with no CSRF triple, and in its
-//! place stand the one-use state (RFC 6749 §10.12) and the gate's actor, which must be the actor
-//! who tapped. The grant is named by the card, the table is found from the grant, and the refresh
+//! The callback is a GET with no CSRF triple, and in its place stand the one-use state
+//! (RFC 6749 §10.12) and the gate's actor, which must be the actor who tapped. The grant is named by the card, the table is found from the grant, and the refresh
 //! token is kept under the grant's own name through [`Tables`].
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
