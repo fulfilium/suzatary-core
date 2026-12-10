@@ -445,7 +445,8 @@ fn declares(member: &str, path: &str) -> bool {
 
 /// A cargo step that declares it never reads a path is kept across changes to it, so no Rust
 /// source it builds may name or climb to that path unless its member's unit declares it; the
-/// CLI's guards are exempt, since the `guards` step reads the whole tree.
+/// CLI's guards are exempt, since the `guards` step reads the whole tree, and so is the gate's
+/// table, whose paths are the declarations.
 #[test]
 fn merge_gate_no_rust_source_names_a_path_its_cargo_steps_skip() {
     let skips = |steps: &[Step]| -> BTreeSet<String> {
@@ -466,6 +467,7 @@ fn merge_gate_no_rust_source_names_a_path_its_cargo_steps_skip() {
     );
     let script_guards = repo().join("app/script-guards");
     let guards = repo().join("app/cli/tests/guards");
+    let table = repo().join("app/tooling/src/steps");
     let mut sources = Vec::new();
     for krate in std::fs::read_dir(repo().join("app"))
         .expect("app/")
@@ -481,6 +483,8 @@ fn merge_gate_no_rust_source_names_a_path_its_cargo_steps_skip() {
         f.extension().is_some_and(|e| e == "rs")
             && !f.starts_with(&guards)
             && !f.ends_with("cli/tests/guards.rs")
+            && !f.starts_with(&table)
+            && **f != table.with_extension("rs")
     }) {
         let source = std::fs::read_to_string(file).unwrap_or_default();
         let relative = file.strip_prefix(repo()).unwrap_or(file).to_string_lossy();
