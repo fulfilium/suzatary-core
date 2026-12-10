@@ -315,6 +315,16 @@ fn line(row: &ListRow) -> String {
             percent.clone(),
             format!("  (own {own}; objective {objective})"),
         ),
+        Urgency::Missed {
+            at_deadline,
+            objective,
+        } => (
+            "missed".to_owned(),
+            format!(
+                "  (own {own}; at its deadline {}; objective {objective})",
+                at_deadline.as_deref().unwrap_or("∅")
+            ),
+        ),
         Urgency::Raised { percent, by } => {
             (percent.clone(), format!("  (own {own}; {by} waits on it)"))
         }

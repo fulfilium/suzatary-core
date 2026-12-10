@@ -1746,7 +1746,8 @@ fn held_todos(
 }
 
 /// `GET …/prices`: each open todo of `name` priced under the objectives its store holds, as the
-/// one list prices it; none where the store holds no root.
+/// one list prices it; none where the store holds no root. A missed todo has no price here; the
+/// one list shows it.
 pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayload> {
     let held = set.held(name).map_err(not_a_member)?;
     let entries = set.entries(name).map_err(not_a_member)?;
@@ -1754,7 +1755,12 @@ pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayl
     let priced = match set.env(name).map_err(not_a_member)? {
         Some(env) => {
             let records = records_of(&held.sides.0);
-            objectives::prices(&open(&entries, &records), &env, now)
+            objectives::prices(
+                &open(&entries, &records),
+                &env,
+                now,
+                &prodrome_fpl::plan::Plan::new(),
+            )
         }
         None => BTreeMap::new(),
     };
@@ -1762,10 +1768,13 @@ pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayl
         at: fpl::iso(now),
         prices: priced
             .into_iter()
-            .map(|(todo, priced)| wire::Priced {
-                todo: todo.as_str().to_owned(),
-                price: priced.price,
-                objective: priced.objective.as_str().to_owned(),
+            .filter_map(|(todo, priced)| match priced.price {
+                objectives::Price::Open(price) => Some(wire::Priced {
+                    todo: todo.as_str().to_owned(),
+                    price,
+                    objective: priced.objective.as_str().to_owned(),
+                }),
+                objectives::Price::Missed(_) => None,
             })
             .collect(),
     })
