@@ -139,3 +139,26 @@ repeated references (above). They replace stage 1's plain geometric mean.
   are added. It orders the rows of one store; it is not an anchor of the scale.
 - The cost is two values of the tree for each todo, at seven instants each: quadratic in the
   open todos of the store. The roadmap holds about a hundred. The plain evaluation is the design.
+
+## Stage 6: how a store's todos are composed
+
+A todo whose term is a mean over references to its members is a group (`suzatary_todo::group`).
+The root is one. The rule, the calibration history and the grouped list are read from that term;
+nothing is typed by hand.
+
+- **The rule.** `todo show` (`rule`) and the todo's page print it in words. A group at the
+  exponent −4 is "all of" its members; any other exponent is shown as a number beside a word
+  ("members average" at 1, "the worst member decides" below −4). Each member whose weight is above
+  1, or that carries an offset, has a line: "matters little: cannot pull the group below 0.8".
+  "Any of", if ever needed, is the De Morgan dual 1 − all_of(1 − x); it is not built, nothing asks
+  for it.
+- **Calibration.** A weight, an offset or an exponent is an ordinary revision of the group's
+  term. The group's history shows each change as was and now, with its actor and time, and a
+  member's page lists the changes of the groups that hold it (`calibrated`). The list marks a
+  todo whose calibration changed within the last day, the simpler of that and "since the reader
+  last looked", which needs a place to keep what a reader saw.
+- **Two orders.** The flat list by price stays the default. `todos open --grouped` prints the
+  tree: each group with its rule on a line beneath it, its members below in price order. The web
+  list's "Flat" pill already nests by composition; a rule on its group lines needs the worker's
+  `Line` to carry it, which is in `app/wasm`, so it is left to a later stage.
+- **Offsets.** The reader prints an offset where a term has one. Nothing here writes one.
