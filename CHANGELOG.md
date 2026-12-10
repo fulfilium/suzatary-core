@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.413] - 2026-12-10
+
+### Added
+- **Plugin contract 0.7 and the `sink` world.** A sink exports `render(object)`, imports nothing and returns requests: POST or PUT, a URL, headers, a body and, when the request is signed, a grant. The host checks every request before it sends any: a URL under a declared prefix, declared headers, a body of at most 256 KiB, at most 64 requests, and a grant that is declared for `send` and reaches the URL. It signs in with each grant's flow first, and a sign-in that fails takes no claim and sends nothing. It then claims the object and sends each request once. A second performance of the same object sends nothing. The host links 0.4, 0.5, 0.6 and 0.7; `source` and `mailbox` are unchanged at 0.7. Nothing uses a sink yet: ntfy and FCM move in later changes.
+- A manifest may say `reaches = "others"`. Only a sink can: the host refuses it on a source or a mailbox, and `plugin check` prints it in the admission record.
+- `suzatary plugin check` holds a sink bundle to its tapes. A tape's `[sink]` table gives the object and either the requests the host must send (`[[sink.sends]]`) or the words of the refusal (`refuses`). The tape's answers stand in for the destination and for the grant's token endpoint.
+
 ## [2.1.412] - 2026-12-10
 
 ### Added
