@@ -17,7 +17,7 @@
 // key of its own under `aside/<store>/`, and the floor is raised first, so no place is ever given again. A part is moved
 // or deleted only where its row still holds what was read, so a row another tab replaced since is left where it is.
 // Each load reads the parts set aside as unread again (`reread`): one that now reads is folded in and deleted by the
-// compaction that keeps it, one of an earlier form, which no later build reads, is deleted, and the rest stays until
+// compaction that keeps it (a frame only: a snapshot's load may replace the core), one of an earlier form, which no later build reads, is deleted, and the rest stays until
 // the owner's reset of the store removes what is aside.
 
 import idb from "../app/idb"
@@ -124,9 +124,9 @@ export namespace replicalog {
     // `kept` read into `reader`, whole, or part by part where the whole does not read, each part that does not read
     // dropped or set aside by the store's `Holds`, in one transaction.
     readonly take: (kept: Kept, reader: Reader) => Promise<lo.Settled<Taken>>
-    // Each part set aside as unread, read again by `reader`: one of this build's form that reads is folded into the core
-    // and handed back, for the compaction that keeps it to delete; one of an earlier form, which no later build reads, is
-    // deleted; any other stays.
+    // Each part set aside as unread, read again by `reader`: a frame of this build's form that reads is folded into the
+    // core and handed back, for the compaction that keeps it to delete; a part of an earlier form, which no later build
+    // reads, is deleted; any other, a snapshot among them, stays. Of a box-alone store every part is deleted.
     readonly reread: (reader: Reader) => Promise<lo.Settled<Reread>>
     readonly aside: () => Promise<lo.Settled<Aside>>
     // Whether an earlier load found the box's copy of the store not closed under its parents, and that fact kept.
@@ -414,23 +414,24 @@ export namespace replicalog {
           }
         }
         const taken = kept.from === "Start" || kept.frames.length > 0
-        const what = described(unread)
-        if (!any(earlier) && what === null) return lo.val({ taken, unread: null })
+        // The box gives again what a box-alone store cannot read: nothing of it is set aside or named.
+        const what = holds === "BoxAlone" ? null : described(unread)
+        if (!any(earlier) && !any(unread)) return lo.val({ taken, unread: null })
         const moved = await settled(
           idb.within(REPLICA, "readwrite", async s => {
             // The floor raised first: a place a part set aside held is never given again.
             const floor = await floorIn(s)
             const last = await top(s, await snapshotIn(s), floor)
             await idb.done(s.put(floor.id === null ? last : { at: Math.max(floor.at, last), id: floor.id }, FLOOR))
-            if (any(earlier)) {
-              if (holds === "BoxAlone") await forget(s, partsOf(earlier))
-              else {
+            if (holds === "BoxAlone") await forget(s, [...partsOf(earlier), ...partsOf(unread)])
+            else {
+              if (any(earlier)) {
                 // One copy from before the last change of form: an older one goes when this one is kept.
                 await idb.done(s.delete(under(EARLIER)))
                 await moveAside(s, partsOf(earlier), EARLIER)
               }
+              await moveAside(s, partsOf(unread), UNREAD)
             }
-            await moveAside(s, partsOf(unread), UNREAD)
             return null
           }),
         )
@@ -444,6 +445,8 @@ export namespace replicalog {
               const [keys, values] = await Promise.all([idb.done(s.getAllKeys(under(UNREAD))), idb.done(s.getAll(under(UNREAD)))])
               return keys.map((k, i) => ({ key: String(k), value: values[i] }))
             })
+            // A box-alone store has nothing to fold back: the box gives it again.
+            if (holds === "BoxAlone") return { folded: [], dropped: await idb.within(REPLICA, "readwrite", s => forget(s, parts)).then(() => 0) }
             const folded: Part[] = []
             const stale: Part[] = []
             for (const part of parts) {
@@ -451,10 +454,10 @@ export namespace replicalog {
               if (held === null) continue
               const form = reader.form(held.bytes)
               if (form === "Other") stale.push(part)
-              else if (form === "This") {
+              // A snapshot part stays: `load` replaces the core in some stores, so only a frame, which joins, is folded.
+              else if (form === "This" && held.type === "Frame") {
                 try {
-                  if (held.type === "Snapshot") reader.load(held.bytes, framed([]))
-                  else reader.apply(held.bytes)
+                  reader.apply(held.bytes)
                   folded.push(part)
                 } catch {
                   // A later build of this form may read it.
