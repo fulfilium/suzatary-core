@@ -8,6 +8,24 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.422] - 2026-12-10
+
+- Completes `gateinstance`: The gate refuses, before any live step, a SUZATARY_INSTANCE whose directory is not a data tree (no store directories, no git), naming what is missing, and train.sh gives a way to gate the live half against a changed instance file (a renamed key) that keeps the data tree.
+- Completes `icshealthflake`: The links.test scene that waits for the credential:ics/work health line to read "could not be reached" passes every time: find why it waits 70 to 100 s on some runs and fix the cause, without a longer timeout
+
+### Added
+- `todo show` and the todo's page print a group's composition rule in words, derived from its term.
+- A change of a group's weight, offset or exponent shows in the group's history and in each member's, and `todos open` marks a todo recalibrated within the last day.
+- `todos open --grouped` prints the todos as the tree of their groups, each with its rule.
+
+### Changed
+- The gate refuses an instance file whose data root is no data tree (no git repository, or none of its declared stores) before any live step runs, and names what is missing.
+- `scripts/train.sh nightly|live --instance <file>` gates the live half against a changed instance file. The two live steps that read beside the instance file (the public tree check and the web unit tests) now read the data root the file declares.
+- A calendar link whose host does not resolve is no longer cut short after five seconds in the plugin's HTTP agent: that bound was added on a wrong guess and the check it was meant for never ran in the failing case.
+
+### Fixed
+- A tap made while the inbox's newest objects were still being fetched, such as the link a calendar's Allow sends on after the grant is performed, was refused with "this store waits for 2 objects not on this device yet" and never tried again. The tap now waits for those objects inside the store's own turn and then writes.
+
 ## [2.1.421] - 2026-12-10
 
 ### Added

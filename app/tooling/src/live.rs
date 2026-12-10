@@ -169,7 +169,7 @@ impl Train {
     /// or the lock held by a train, ends the pass, and the next pass asks again.
     fn pass(&mut self, github: &mut Gh, matcher: &Matcher, touch: Touch) -> Result<(), Error> {
         loop {
-            let data = Data::of_checkout(&self.root)?;
+            let data = Data::now(self.data.as_ref())?;
             let entries = Entries::read(&self.state.join(ADMITTED))?;
             let admitted = |commit: &Oid| entries.admits(commit);
             let judged = |head: &Head| self.table.head(&head.tree, &head.commit, &data);
@@ -211,7 +211,7 @@ impl Train {
     /// and the head must merge a pull request head the maintainer admitted, whatever the poll's
     /// answer said, or nothing runs.
     fn judge(&mut self, head: &Head, data: Data, entries: &Entries) -> Result<Ended, Error> {
-        self.environment("live")?;
+        Train::environment("live")?;
         let branch = format!(
             "+refs/heads/gh-readonly-queue/{BASE}/{}:{FETCHED}",
             head.branch

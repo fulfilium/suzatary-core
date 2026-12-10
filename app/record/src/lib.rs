@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 
 pub mod decoration;
+pub mod group;
 pub mod record;
 pub mod todo;
 pub mod wire {

@@ -10,7 +10,8 @@
 #
 # Two halves, each step in exactly one:
 #   tree     a function of the checked-out tree alone; runs with SUZATARY_INSTANCE naming nothing.
-#   live     the tests that read the owner's data tree, so on the box only.
+#   live     the tests that read the owner's data tree, so on the box only. SUZATARY_INSTANCE names
+#            its instance file, and the file's `data` key the data root (SUZATARY_DATA_TREE).
 #
 # Each step says what it reads beside the tree (`--list`'s second column): `nothing`, or any of
 # `stores` (the owner's stores), `history` (the commits since the merge base) and `runners` (Nix
@@ -136,6 +137,12 @@ choice=(${half:+"$half"} ${only:+--steps "$only"})
 [[ -z "$affected" ]] || exec "$train" gate-steps affected "$affected" "${choice[@]}"
 declarations="$("$train" gate-steps declare "${choice[@]}")" || exit
 eval "$declarations"
+# The live half's data tree, parsed once by the tool: its data root goes to the steps that read
+# beside the instance file. A directory that is no data tree stops the gate before any step.
+if ((!planning)) && [[ " ${halves[*]} " == *" live "* ]]; then
+  data_tree="$("$train" data-tree)" || exit 75
+  [[ -z "$data_tree" ]] || export SUZATARY_DATA_TREE="$data_tree"
+fi
 
 # shellcheck source=scripts/groups.sh
 . "$root/scripts/groups.sh"
@@ -176,7 +183,7 @@ keeping() {
 
 environment() {
   env | grep -E '^(PATH|SUZATARY_|CARGO|RUST|NODE|NIX_(CFLAGS|LDFLAGS)|CC|CXX|LD_|LIBRARY_PATH|PKG_CONFIG|FONTCONFIG|TYPST|TZ|LANG|LC_)[A-Z_]*=' \
-    | grep -vE '^SUZATARY_(INSTANCE|GATE_UNITS|GUARD_FULL|GUARD_PASSES|GATE_EVIDENCE|GATE_DATA)=' | LC_ALL=C sort
+    | grep -vE '^SUZATARY_(INSTANCE|DATA_TREE|GATE_UNITS|GUARD_FULL|GUARD_PASSES|GATE_EVIDENCE|GATE_DATA)=' | LC_ALL=C sort
 }
 
 # Proptest's saved counterexamples change the cases `test` runs.
@@ -245,7 +252,7 @@ run_step() {
     start=$SECONDS
   fi
   echo "==> $name (${s_lane[i]} lane)" >&2
-  if [[ "${s_half[i]}" == tree ]]; then local -x SUZATARY_INSTANCE="$logs/no-data-tree/instance.toml"; fi
+  if [[ "${s_half[i]}" == tree ]]; then local -x SUZATARY_INSTANCE="$logs/no-data-tree/instance.toml" SUZATARY_DATA_TREE=""; fi
   if [[ "${s_reads[i]}" == "$observed" ]]; then local -x SUZATARY_E2E_READS="$logs/reads-$name"; fi
   if [[ -n "${SUZATARY_GATE_EVIDENCE:-}" ]]; then
     local -x SUZATARY_E2E_SHOTS="$SUZATARY_GATE_EVIDENCE/$name-$evidence_head"

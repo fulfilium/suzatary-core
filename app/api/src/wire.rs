@@ -24,7 +24,7 @@ use suzatary_lines::wire::lines::{
 };
 use suzatary_signatures::wire::signatures::FailedChain;
 use suzatary_stores::stores;
-use suzatary_todo::wire::todo::{Entry, FieldChange, Link, Neighbour, TreeNode};
+use suzatary_todo::wire::todo::{Calibrated, Entry, FieldChange, Link, Neighbour, TreeNode};
 use suzatary_topics::wire::topics::{
     AttachmentRow, BlockRow, ConversationPayload, ConversationsPayload, InboxProposalsPayload,
     MemoryPayload, ProposalRow, SearchPayload, StreamPayload, TopicsPayload, UnplacedProposal,
@@ -110,6 +110,10 @@ pub struct TodoPayload {
     /// By that event's hash.
     #[ts(type = "Record<string, FieldChange[]>")]
     pub diffs: BTreeMap<String, Vec<FieldChange>>,
+    /// The group's rule in words, one line each; empty where the todo is no group.
+    pub rule: Vec<String>,
+    /// What the groups that hold it changed in calibration, oldest first.
+    pub calibrated: Vec<Calibrated>,
     pub links: TodoLinks,
     /// The routine "Build it" fires; `null` on a chain no `Completes:` closes.
     pub builder: Option<String>,

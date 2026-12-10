@@ -4,6 +4,7 @@
 use std::process::ExitCode;
 use suzatary_tooling::command::{Command, QueueAsked};
 use suzatary_tooling::core_settings::{self, Queue, Settle};
+use suzatary_tooling::data_tree::DataTree;
 use suzatary_tooling::gate::Gate;
 use suzatary_tooling::gate_run::Train;
 use suzatary_tooling::live::Touch;
@@ -36,9 +37,18 @@ fn main() -> ExitCode {
 /// Runs `command` in the working directory's repository; the status to exit with.
 fn run(command: Command) -> Result<u8, Error> {
     match command {
-        Command::Nightly => Train::new(table()?)?.nightly(),
+        Command::Nightly { instance } => {
+            Train::new(table()?)?.gating(instance.as_deref())?.nightly()
+        }
+        Command::DataTree => data_tree(),
         Command::Release => suzatary_tooling::release::run(),
-        Command::Live { touch, polls } => Train::new(table()?)?.live(&matcher()?, touch, polls),
+        Command::Live {
+            touch,
+            polls,
+            instance,
+        } => Train::new(table()?)?
+            .gating(instance.as_deref())?
+            .live(&matcher()?, touch, polls),
         Command::Admit { pr, commit } => Train::new(table()?)?.admit(pr, &commit),
         Command::AdoptSignatures => suzatary_tooling::adopt_signatures::run(),
         Command::DataPush(push) => suzatary_tooling::data_push::run(&push),
@@ -49,6 +59,14 @@ fn run(command: Command) -> Result<u8, Error> {
             .map(|()| 0)
             .map_err(|e| Error::Said(format!("{e:#}"))),
     }
+}
+
+/// The data root of the tree a gate here judges against, printed; nothing where there is none.
+fn data_tree() -> Result<u8, Error> {
+    if let Some(tree) = DataTree::asked(&git::top()?, None)? {
+        println!("{}", tree.root().display());
+    }
+    Ok(0)
 }
 
 /// Core's settings, the queue's ruleset asked before any write, so a timeout it refuses sets nothing.

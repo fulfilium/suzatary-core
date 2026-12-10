@@ -5,24 +5,28 @@
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 
+use prodrome_dag::dag::Dag;
 use prodrome_dag::policy::Policy;
 use prodrome_dag::{fold, registers};
 use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::policy::Standing;
 use prodrome_data::schema::Schema;
+use prodrome_fpl::fpl;
 use prodrome_fpl::plan::Plan;
 use serde::Serialize;
 use suzatary_base::chains::ChainName;
 use suzatary_base::escape::string_text;
 use suzatary_base::reference::{GenesisPrefix, GlobalTodo, Reference, TodoRef, mentions};
 use suzatary_record::decoration::records_of;
-use suzatary_record::record::{Authored, Entry};
+use suzatary_record::record::{Authored, ChainEvent, Entry, Envelope};
 use suzatary_signatures::chain_set::{ChainSet, NotAMember, home};
 
 use crate::objectives::{self, Price, Priced};
 use crate::wait::{self, Held, Kept, Missing, Wait};
 use crate::waits::{self, Reading};
+use suzatary_record::group::Group;
 use suzatary_todo::shown::{OpenRow, open, open_row, percent};
+use suzatary_todo::view::recalibrated;
 
 /// One open task of the one list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -36,6 +40,31 @@ pub struct ListRow {
     pub row: OpenRow,
     pub package: Package,
     pub reading: Urgency,
+    pub composition: Composition,
+    pub calibration: Calibration,
+}
+
+/// What a todo's term makes of it: a leaf, or a group of members.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "type")]
+pub enum Composition {
+    Leaf,
+    /// A mean over `members`, in the words of its rule's first line.
+    Group {
+        rule: String,
+        members: Vec<String>,
+    },
+}
+
+/// Whether a group's calibration, or a member's weight or offset in one, changed within the last day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "type")]
+pub enum Calibration {
+    Steady,
+    /// The latest change, an ISO 8601 instant.
+    Changed {
+        at: String,
+    },
 }
 
 /// A row's reading, as the list prints it.
@@ -104,36 +133,41 @@ pub enum Units<'a> {
 /// reads as no rows, and a wait into it moves nothing and is said in `unresolved`.
 #[must_use]
 pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
+    let now = set.instant();
     let mut failed = Vec::new();
     let mut read_stores = Vec::new();
     let mut holding = Held::default();
     for (place, store) in stores.iter().enumerate() {
         let read = set.held(store.chain).and_then(|chain| {
+            let entries = set.entries(store.chain)?;
+            let calibrated = recalibrated(&entries, &objects(chain.dag), now);
             Ok((
                 records_of(&chain.sides.0),
-                set.entries(store.chain)?,
+                entries,
                 registers::fold(&chain.sides.0),
                 chain.untrusted,
                 // A store of several geneses does not read, so `entries` refused it already.
                 home(chain.dag).unwrap_or(None),
                 set.env(store.chain)?,
+                calibrated,
             ))
         });
         match read {
-            Ok((records, entries, folded, untrusted, home, env)) => {
+            Ok((records, entries, folded, untrusted, home, env, calibrated)) => {
                 if let Some(home) = &home {
                     holding = holding.with(store.chain.clone(), *home, store.kept);
                 }
-                read_stores.push((place, store, records, entries, folded, untrusted, home, env));
+                read_stores.push((
+                    place, store, records, entries, folded, untrusted, home, env, calibrated,
+                ));
             }
             Err(why) => failed.push(why),
         }
     }
-    let now = set.instant();
     let open_tasks: Vec<OpenTask<'_>> = read_stores
         .iter()
         .flat_map(
-            |(place, store, records, entries, folded, untrusted, home, _)| {
+            |(place, store, records, entries, folded, untrusted, home, _, calibrated)| {
                 open(entries, records)
                     .into_iter()
                     .filter_map(move |(entry, record)| {
@@ -154,6 +188,11 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
                             entry,
                             record,
                             confirmed,
+                            calibration: calibrated
+                                .get(entry.key.as_str())
+                                .map_or(Calibration::Steady, |at| Calibration::Changed {
+                                    at: fpl::iso(*at),
+                                }),
                         })
                     })
             },
@@ -168,7 +207,7 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
         .collect();
     let prices: BTreeMap<usize, BTreeMap<TodoId, Priced>> = read_stores
         .iter()
-        .filter_map(|(place, .., env)| {
+        .filter_map(|(place, _, _, _, _, _, _, env, _)| {
             let open: Vec<(&Entry, &Authored)> = open_tasks
                 .iter()
                 .filter(|open| open.place == *place)
@@ -180,21 +219,7 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
             ))
         })
         .collect();
-    let bases: Vec<Basis<'_>> = open_tasks
-        .iter()
-        .map(|open| {
-            prices
-                .get(&open.place)
-                .and_then(|prices| prices.get(&open.entry.key))
-                .map_or_else(
-                    || Basis::Own(open.entry.value().ok().flatten()),
-                    |priced| Basis::Priced {
-                        price: priced.price,
-                        objective: priced.objective.as_str(),
-                    },
-                )
-        })
-        .collect();
+    let bases = bases(&open_tasks, &prices);
     let own: Vec<Option<f64>> = bases.iter().map(Basis::value).collect();
     let (edges, unresolved) = followed(&open_tasks, &refs, &holding);
     let readings = waits::readings(&own, &edges);
@@ -246,6 +271,7 @@ fn ordered(
                 prodrome,
                 entry,
                 record,
+                calibration,
                 ..
             } = open;
             let row = open_row(entry, record);
@@ -262,6 +288,8 @@ fn ordered(
                     package: package(store.units, &row.category),
                     row,
                     reading: urgency(reading, *basis, refs),
+                    composition: composition(record),
+                    calibration,
                 },
             )
         })
@@ -289,6 +317,7 @@ struct OpenTask<'a> {
     entry: &'a Entry,
     record: &'a Authored,
     confirmed: Vec<&'a Authored>,
+    calibration: Calibration,
 }
 
 /// The waits among `open`, as `(waiter, blocker)` indices, and every one that moves nothing.
@@ -327,6 +356,17 @@ fn followed(
 
 fn spelled<S: serde::Serializer>(name: &GlobalTodo, to: S) -> Result<S::Ok, S::Error> {
     to.collect_str(name)
+}
+
+fn composition(record: &Authored) -> Composition {
+    Group::of(&record.payload.spec).map_or(Composition::Leaf, |group| Composition::Group {
+        rule: group.line(),
+        members: group
+            .members
+            .iter()
+            .map(|member| member.id.to_owned())
+            .collect(),
+    })
 }
 
 fn package(units: Units<'_>, category: &str) -> Package {
@@ -379,4 +419,34 @@ impl<E: Schema, P: Policy<E>> Policy<E> for Believing<'_, P> {
             Standing::Claims
         }
     }
+}
+
+/// A store's objects by name.
+fn objects(dag: &Dag<ChainEvent>) -> BTreeMap<Hash, &Envelope> {
+    dag.objects()
+        .iter()
+        .map(|(name, envelope)| (*name, envelope))
+        .collect()
+}
+
+/// Each open task's basis: its price under its store's objectives, or its own fulfillment.
+fn bases<'a>(
+    open_tasks: &[OpenTask<'_>],
+    prices: &'a BTreeMap<usize, BTreeMap<TodoId, Priced>>,
+) -> Vec<Basis<'a>> {
+    open_tasks
+        .iter()
+        .map(|open| {
+            prices
+                .get(&open.place)
+                .and_then(|prices| prices.get(&open.entry.key))
+                .map_or_else(
+                    || Basis::Own(open.entry.value().ok().flatten()),
+                    |priced| Basis::Priced {
+                        price: priced.price,
+                        objective: priced.objective.as_str(),
+                    },
+                )
+        })
+        .collect()
 }

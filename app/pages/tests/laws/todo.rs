@@ -50,6 +50,8 @@ fn todo_payload() -> impl Strategy<Value = Value> {
                     "actor": "ada", "at": "2026-08-02T09:00:00", "note": "", "reverses": {"kind": "undo", "of": "a1"}},
             ],
             "diffs": {"a1": [{"field": "body", "before": "", "after": "'Renew'"}]},
+            "rule": ["all of: a, b"],
+            "calibrated": [{"group": "g", "object": "g1", "actor": "ada", "at": "2026-08-03T09:00:00", "changes": [{"field": "weight of renewcard", "before": "1", "after": "2"}]}],
             "links": {"out": [{"todo": "other", "state": "open", "value": 0.5, "unlinked": "", "unconfirmed": false}], "in": []},
             "builder": if builder { json!("build") } else { Value::Null },
         })

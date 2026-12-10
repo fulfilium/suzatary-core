@@ -10,7 +10,8 @@ use prodrome_data::event::TodoId;
 use prodrome_data::instant::Instant;
 use prodrome_fpl::fpl::{self, Env};
 use prodrome_fpl::plan::{self, Answer, Course, PLAN_EXPONENT, Plan, Todo, Todos};
-use prodrome_term::term::{Expanded, ExpandedF, KernelF, Term, TermF};
+use prodrome_term::term::{Expanded, ExpandedF, KernelF, Term};
+use suzatary_record::group::Group;
 use suzatary_record::record::{Authored, Entry};
 use suzatary_todo::authoring::{Composed, deadline};
 
@@ -52,24 +53,23 @@ pub enum Price {
     Missed(Option<f64>),
 }
 
-/// A mean of references: the todos `term` takes the mean of, and its exponent, where `term` is
-/// `Conj` of one or more `Ref`s into its own store and nothing else.
+/// A mean of references: the todos `term` takes the mean of, each repeated by its weight, and
+/// its exponent, where `term` is a group ([`Group`]) with no offset on any member.
 #[must_use]
 pub fn mean(term: &Term) -> Option<(Vec<&str>, f64)> {
-    let TermF::Kernel(KernelF::Conj { terms, p }) = term.out() else {
-        return None;
-    };
-    let members = terms
+    let group = Group::of(term)?;
+    group
+        .members
         .iter()
-        .map(|term| match term.out() {
-            TermF::Ref {
-                store: None,
-                entity,
-            } => Some(entity.as_str()),
-            _ => None,
+        .all(|member| member.offset.is_none())
+        .then(|| {
+            let members = group
+                .members
+                .iter()
+                .flat_map(|member| std::iter::repeat_n(member.id, member.weight))
+                .collect();
+            (members, group.exponent)
         })
-        .collect::<Option<Vec<&str>>>()?;
-    (!members.is_empty()).then_some((members, *p))
 }
 
 struct Objective<'a> {
