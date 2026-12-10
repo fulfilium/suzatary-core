@@ -216,7 +216,7 @@
           ./app/plugin-ics/plugin.toml
           # `suzatary-api`'s tests build on the kit, which reads `base` and `prodrome-data` alone.
           ./app/testkit/src
-        ] ++ members "/Cargo.toml" [ ] ++ library "/Cargo.toml" ++ library "/src" ++ supports);
+        ] ++ members "/Cargo.toml" [ ] ++ library "/Cargo.toml" ++ library "/src" ++ [ ./app/todo/build.rs ] ++ supports);
         modelSrc = lib.fileset.toSource { root = ./.; fileset = modelFiles; };
         # In cargo's own profiles and the generators' own feature sets, since against the release,
         # whole-workspace `cargoArtifacts` they compile every dependency again.
@@ -321,7 +321,7 @@
             ./app/Cargo.lock
             # The published reading schemas, which the calendar's reader compiles in.
             ./app/wit/schemas
-          ] ++ members "/Cargo.toml" [ ] ++ library "/Cargo.toml" ++ wasmLibrary "/src" ++ map (c: ./app + "/${c}") crates);
+          ] ++ members "/Cargo.toml" [ ] ++ library "/Cargo.toml" ++ wasmLibrary "/src" ++ [ ./app/todo/build.rs ] ++ map (c: ./app + "/${c}") crates);
         };
         wasmLayers = build: let
           inherit (wasmBuilds.${build}) profile suffix;

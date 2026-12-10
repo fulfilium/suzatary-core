@@ -14,11 +14,9 @@ use serde::Serialize;
 use crate::template::{Checked, Kept, Library, Output, Template, named};
 use suzatary_base::answer::Renderable;
 
-/// The typesetter every template compiles with: the Prodrome's `prodrome-typst-wasm` at the
-/// revision `app/Cargo.lock` links; `the_typesetter_is_the_one_cargo_lock_links` fails when the lock
-/// moves without this.
-pub(crate) const LINKED: &str =
-    "prodrome-typst-wasm 52e55909a9cee41e3d4f482af86a65abaa10a0b4, typst 0.15.1";
+/// The typesetter every template compiles with: typst's version and a hash of the sources of the
+/// Prodrome's `prodrome-typst-wasm`, both read by `build.rs`.
+pub(crate) const LINKED: &str = env!("SUZATARY_TYPESETTER");
 
 /// [`LINKED`]'s name, which every template's function and the closed world's answers carry.
 pub(crate) static TYPESETTER: LazyLock<Hash> = LazyLock::new(|| named(LINKED));
@@ -145,26 +143,18 @@ mod tests {
     use super::LINKED;
 
     #[test]
-    fn the_typesetter_is_the_one_cargo_lock_links() {
+    fn the_typesetter_names_the_typst_cargo_lock_links() {
         let lock = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../Cargo.lock"))
             .expect("app/Cargo.lock");
-        let field = |name: &str, field: &str| {
-            lock.split("[[package]]")
-                .find(|p| p.contains(&format!("\nname = \"{name}\"\n")))
-                .and_then(|p| p.split(&format!("{field} = \"")).nth(1))
-                .and_then(|s| s.split('"').next())
-                .unwrap_or_else(|| panic!("{name} has a {field} in the lock"))
-                .to_owned()
-        };
-        let source = field("prodrome-typst-wasm", "source");
-        let rev = source
-            .rsplit('#')
-            .next()
-            .expect("a git source names its commit");
-        let linked = format!(
-            "prodrome-typst-wasm {rev}, typst {}",
-            field("typst", "version")
+        let version = lock
+            .split("[[package]]")
+            .find(|p| p.contains("\nname = \"typst\"\n"))
+            .and_then(|p| p.split("version = \"").nth(1))
+            .and_then(|s| s.split('"').next())
+            .expect("typst has a version in the lock");
+        assert!(
+            LINKED.starts_with(&format!("typst {version}, prodrome-typst-wasm sources ")),
+            "{LINKED}"
         );
-        assert_eq!(LINKED, linked, "set rendering::LINKED to {linked:?}");
     }
 }
