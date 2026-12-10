@@ -142,7 +142,7 @@ repeated references (above). They replace stage 1's plain geometric mean.
 
 ## Stage 6: how a store's todos are composed
 
-A todo whose term is a mean over references to its members is a group (`suzatary_todo::group`).
+A todo whose term is a mean over references to its members is a group (`suzatary_record::group`).
 The root is one. The rule, the calibration history and the grouped list are read from that term;
 nothing is typed by hand.
 
