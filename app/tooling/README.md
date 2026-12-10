@@ -23,9 +23,11 @@ gate, the poller of core's merge queue, the lock, and the one door a status leav
 - `train adopt-signatures`: device signatures adopted on the fetcher, the writers stopped for it
   and started again however it ends.
 - `train context` prints the context budget (`context.toml`, `scripts/context.sh`).
-- `train gate-steps list | affected <rev> | declare | read-by <step> <spec>`: the merge gate's step
-  table (`steps::table`) and which steps a run or a change runs, as `scripts/merge-gate.sh` reads
-  them; the script builds the tool from its own checkout and runs the steps.
+- `train merge-gate` (the flags of `scripts/merge-gate.sh`, which builds the tool from its own
+  checkout and runs it): the merge gate's step table (`steps::table`), which steps a run or a
+  change runs, the units a unit step re-runs (`steps::units`), the passes it keeps
+  (`steps::kept`) and the run of the steps, lanes and heavy turns (`steps::run`). The steps'
+  commands stay shell functions in the script.
 - Every verb exits 64 on a usage error and 3 when a step it needs could not run. A line of the
   table that does not parse (`row::Line`) is an error that names its file and line.
 - The `seams` feature reads the guards' `SUZATARY_TRAIN_GATE`, `SUZATARY_TRAIN_PUBLIC`,

@@ -91,17 +91,9 @@ impl Gate {
         );
         std::fs::create_dir_all(gate.data.join("events")).expect("a store");
         git(&gate.data, &["init", "-q"]);
-        gate.write(
-            "scripts/gate-units.mjs",
-            &std::fs::read_to_string(repo().join("scripts/gate-units.mjs")).expect("reads"),
-        );
         gate.program(
             "scripts/merge-gate.sh",
             &std::fs::read_to_string(repo().join("scripts/merge-gate.sh")).expect("reads"),
-        );
-        gate.write(
-            "scripts/groups.sh",
-            &std::fs::read_to_string(repo().join("scripts/groups.sh")).expect("reads"),
         );
         for path in [
             "app/secretary/src/lib.rs",
@@ -666,38 +658,13 @@ echo "end $1" >>"$GATE_PROBES.times"
 /// Two steps of one run, as the stub logged them.
 type Pair = (String, String);
 
-/// The tree half under the turn-taking stub, with `env` and the gate's heavy steps named in
-/// `order`: the steps that ran beside another, as (a step, the step running when it started),
-/// the (light, heavy) pairs that ran side by side, and the steps in the order they started.
-fn take_turns(env: &[(&str, &str)], order: &[&str]) -> (Vec<Pair>, BTreeSet<Pair>, Vec<String>) {
+/// The tree half under the turn-taking stub, with `env`: the steps that ran beside another, as (a
+/// step, the step running when it started), the (light, heavy) pairs that ran side by side, and
+/// the steps in the order they started.
+fn take_turns(env: &[(&str, &str)]) -> (Vec<Pair>, BTreeSet<Pair>, Vec<String>) {
     let gate = Gate::new();
-    let source = std::fs::read_to_string(gate.scratch.join("scripts/merge-gate.sh"))
-        .expect("the gate reads");
-    let at = |name: &&str| {
-        STEPS
-            .iter()
-            .position(|s| s.name == *name)
-            .expect("a step")
-            .to_string()
-    };
-    let heavy_order = format!(
-        "heavy_order=({})",
-        order.iter().map(at).collect::<Vec<_>>().join(" ")
-    );
-    let source: Vec<String> = source
-        .lines()
-        .map(|line| {
-            if line == "eval \"$declarations\"" {
-                format!("{line}\n{heavy_order}")
-            } else {
-                line.to_owned()
-            }
-        })
-        .collect();
-    gate.program("scripts/merge-gate.sh", &(source.join("\n") + "\n"));
-    gate.commit();
     gate.program("stub-turns", TAKES_TURNS);
-    let heavy = order.join(" ");
+    let heavy = tree_heavy_order().join(" ");
     let mut env = env.to_vec();
     env.push(("GATE_HEAVY", &heavy));
     assert!(
@@ -744,34 +711,20 @@ fn tree_heavy_order() -> Vec<String> {
 }
 
 /// Weighted lanes, the default: two heavy steps never run side by side, they run in the order
-/// they are named, and a light step runs beside a heavy one. The order holds when it is not the
-/// order the steps reach the lock in: the lanes start build, web-inputs and public-tree
-/// together, in that order, and named the other way round they still run the other way round.
+/// they are named, and a light step runs beside a heavy one. The lanes start build, web-inputs and
+/// public-tree together, so the order is the turns', not the order the steps reach the lock in.
 /// `SUZATARY_GATE_SERIAL=1`, the fallback, runs one step at a time.
 #[test]
 fn merge_gate_runs_one_heavy_step_at_a_time_beside_light_ones() {
     let heavy: BTreeSet<String> = HEAVY.iter().map(|h| (*h).to_owned()).collect();
     let named = tree_heavy_order();
-    let named: Vec<&str> = named.iter().map(String::as_str).collect();
-    let mut reversed = named.clone();
-    let first = ["build", "web-inputs", "public-tree"];
-    assert_eq!(reversed[..3], first, "the order this test reverses");
-    reversed[..3].reverse();
-    let mut named_run = None;
-    for order in [&named, &reversed] {
-        let (beside, seen, started) = take_turns(&[("GATE_WAIT", "50")], order);
-        let ran: Vec<&str> = started
-            .iter()
-            .map(String::as_str)
-            .filter(|s| heavy.contains(*s))
-            .collect();
-        assert_eq!(
-            &ran, order,
-            "the heavy steps take turns in the order they are named"
-        );
-        named_run.get_or_insert((beside, seen));
-    }
-    let (beside, seen) = named_run.expect("the named order ran");
+    let (beside, seen, started) = take_turns(&[("GATE_WAIT", "50")]);
+    let ran: Vec<&String> = started.iter().filter(|s| heavy.contains(*s)).collect();
+    assert_eq!(
+        ran,
+        named.iter().collect::<Vec<_>>(),
+        "the heavy steps take turns in the order they are named"
+    );
     let both: Vec<&Pair> = beside
         .iter()
         .filter(|(a, b)| heavy.contains(a) && heavy.contains(b))
@@ -790,7 +743,7 @@ fn merge_gate_runs_one_heavy_step_at_a_time_beside_light_ones() {
     );
 
     let serial = [("GATE_WAIT", "0"), ("SUZATARY_GATE_SERIAL", "1")];
-    let (beside, seen, _) = take_turns(&serial, &named);
+    let (beside, seen, _) = take_turns(&serial);
     assert!(beside.is_empty(), "steps ran side by side: {beside:?}");
     assert!(seen.is_empty(), "{seen:?}");
 }

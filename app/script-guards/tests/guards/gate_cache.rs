@@ -81,7 +81,6 @@ fn checkout(scratch: &Scratch) -> std::path::PathBuf {
     for script in [
         "app-builds.sh",
         "merge-gate.sh",
-        "groups.sh",
         "nix-out.sh",
         "public-tree.sh",
     ] {
