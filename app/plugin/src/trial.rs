@@ -458,7 +458,9 @@ fn sunk(sink: &Sink, tape: &Tape, sinking: &Sinking) -> Result<Held, Broken> {
                 }
             }
             let count = sent.len();
-            let answers = prepared.send(&effects);
+            let answers = prepared
+                .send(&effects)
+                .unwrap_or_else(|refused| vec![Err(refused)]);
             if let Some(refused) = answers.iter().find_map(|answer| answer.as_ref().err()) {
                 let why = format!(
                     "a request was refused ({refused}); in a trial every request is answered from the tape"

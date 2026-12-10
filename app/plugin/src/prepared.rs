@@ -31,6 +31,9 @@ pub enum Unperformed {
 pub enum Performed {
     /// An earlier performance claimed the object.
     Already,
+    /// A grant could not sign in, so nothing was claimed or sent and the object may be performed
+    /// again.
+    Unsigned(Refusal),
     /// The status of each request, or why it got none.
     Sent(Vec<Result<u16, Refusal>>),
 }
@@ -88,41 +91,64 @@ impl Prepared {
         &self.requests
     }
 
-    /// Claim the object in `ledger`, then send each request. The claim comes first, so a
+    /// Sign in with each grant, claim the object in `ledger`, then send each request. A sign-in
+    /// that fails takes no claim. The claim comes before the first request leaves, so a
     /// performance that stops half way is not repeated.
     ///
     /// # Errors
     /// [`LedgerError`] when the claim cannot be recorded; nothing is sent then.
     pub fn perform(self, effects: &Effects, ledger: &dyn Ledger) -> Result<Performed, LedgerError> {
+        let deadline = Instant::now() + self.time;
+        let tokens = match self.sign(effects, deadline) {
+            Ok(tokens) => tokens,
+            Err(refused) => return Ok(Performed::Unsigned(refused)),
+        };
         match ledger.claim(&self.plugin, self.object)? {
             Claim::Already => Ok(Performed::Already),
-            Claim::First => Ok(Performed::Sent(self.send(effects))),
+            Claim::First => Ok(Performed::Sent(self.deliver(effects, deadline, &tokens))),
         }
     }
 
-    /// Send each request in order with no claim: a performance claims first, and a replay over a
-    /// tape's answers has nothing to claim.
-    pub(crate) fn send(&self, effects: &Effects) -> Vec<Result<u16, Refusal>> {
+    /// Sign in and send each request with no claim: a replay over a tape's answers has nothing to
+    /// claim.
+    pub(crate) fn send(&self, effects: &Effects) -> Result<Vec<Result<u16, Refusal>>, Refusal> {
         let deadline = Instant::now() + self.time;
-        let mut tokens = BTreeMap::new();
+        let tokens = self.sign(effects, deadline)?;
+        Ok(self.deliver(effects, deadline, &tokens))
+    }
+
+    /// The token of each request's grant, in the order of the requests; one sign-in for each grant.
+    fn sign(&self, effects: &Effects, deadline: Instant) -> Result<Vec<Option<Secret>>, Refusal> {
+        let mut minted = BTreeMap::new();
         self.requests
             .iter()
-            .map(|request| deliver(request, effects, deadline, &mut tokens))
+            .map(|request| {
+                (request.grant())
+                    .map(|grant| signed(grant, effects, deadline, &mut minted))
+                    .transpose()
+            })
+            .collect()
+    }
+
+    fn deliver(
+        &self,
+        effects: &Effects,
+        deadline: Instant,
+        tokens: &[Option<Secret>],
+    ) -> Vec<Result<u16, Refusal>> {
+        (self.requests.iter().zip(tokens))
+            .map(|(request, token)| deliver(request, token.as_ref(), effects, deadline))
             .collect()
     }
 }
 
-/// Send one request, signed when it names a grant.
+/// Send one request with the token of its grant, when it names one.
 fn deliver(
     request: &Sendable,
+    token: Option<&Secret>,
     effects: &Effects,
     deadline: Instant,
-    tokens: &mut BTreeMap<CredentialName, Secret>,
 ) -> Result<u16, Refusal> {
-    let token = request
-        .grant()
-        .map(|grant| signed(grant, effects, deadline, tokens))
-        .transpose()?;
     let url = request.url().to_string();
     let body = request.body().to_vec();
     let mut req = match request.verb() {
@@ -134,7 +160,7 @@ fn deliver(
     for (name, value) in request.headers().iter() {
         req = req.header(name, value);
     }
-    if let Some(token) = &token {
+    if let Some(token) = token {
         req = req.bearer(token);
     }
     effects
@@ -170,8 +196,11 @@ fn left(deadline: Instant) -> Result<Duration, Refusal> {
 mod tests {
     use std::collections::BTreeMap;
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
+    use suzatary_grant::Flow;
     use suzatary_io_access::http::{Http, Method, Resp, Scripted};
+    use suzatary_services::plugin::Places;
 
     use super::*;
     use crate::ledger::Memory;
@@ -187,15 +216,64 @@ mod tests {
         }
     }
 
+    /// A manifest whose one grant signs in with a device-code flow and sends under `/v1/`.
+    fn allowing_a_grant() -> Allowed {
+        let service = Places::parse(
+            "G",
+            None,
+            Some("https://push.example.test"),
+            &["/v1/".to_owned()],
+        )
+        .expect("places");
+        Allowed::new("push", &["https://push.example.test"])
+            .and_then(|allowed| {
+                allowed.with_grant(
+                    "PLUGIN_PUSH_SEND",
+                    Flow::DeviceCode(
+                        suzatary_grant::DeviceCode::declare(
+                            "G",
+                            (
+                                "https://login.example.test/devicecode",
+                                "https://login.example.test/token",
+                            ),
+                            "client-1",
+                            "scope",
+                        )
+                        .expect("a flow"),
+                    ),
+                    &["send".to_owned()],
+                    &[],
+                    service,
+                )
+            })
+            .expect("a manifest with a grant")
+    }
+
     /// A retry, a second caller or a restart performs an object again: its requests are sent
     /// once, and another object is another claim.
     #[test]
     fn an_object_performed_twice_sends_its_requests_once() {
         let allowed = Allowed::new("push", &["https://push.example.test"]).expect("a manifest");
-        let http = Arc::new(Scripted::always(Ok(Resp::new(200, ""))));
+        let down = Arc::new(AtomicBool::new(false));
+        let token_endpoint_down = Arc::clone(&down);
+        let http = Arc::new(Scripted::new(move |req| {
+            Ok(
+                match (
+                    req.url.ends_with("/token"),
+                    token_endpoint_down.load(SeqCst),
+                ) {
+                    (true, true) => Resp::new(400, r#"{"error":"invalid_grant"}"#),
+                    (true, false) => Resp::new(200, r#"{"access_token":"bearer"}"#),
+                    (false, _) => Resp::new(200, ""),
+                },
+            )
+        }));
         let world = World {
             at: Duration::ZERO,
-            credentials: Arc::default(),
+            credentials: Arc::new(BTreeMap::from([(
+                "PLUGIN_PUSH_SEND".to_owned(),
+                "refresh-token".to_owned(),
+            )])),
             answers: BTreeMap::new(),
             mailbox: None,
         };
@@ -226,5 +304,33 @@ mod tests {
             Performed::Sent(vec![Ok(200), Ok(200)])
         );
         assert_eq!(http.sent().len(), 4);
+
+        // A grant that cannot sign in takes no claim, so the object is sent once it can.
+        let signing = allowing_a_grant();
+        let signed = |object: &Object| {
+            let mut rendered = request(Verb::Post, "v1/a");
+            rendered.grant = Some("PLUGIN_PUSH_SEND".to_owned());
+            Prepared::of(&signing, object, vec![rendered], Duration::from_secs(5))
+                .expect("the request is allowed")
+                .perform(&effects, &ledger)
+                .expect("the ledger answers")
+        };
+        let note = Object::new(b"a note".to_vec());
+        let sent_to_push = || {
+            let sent = http.sent();
+            sent.iter()
+                .filter(|req| req.url.contains("push.example.test"))
+                .count()
+        };
+        down.store(true, SeqCst);
+        assert!(matches!(
+            signed(&note),
+            Performed::Unsigned(Refusal::SignInFailed { .. })
+        ));
+        assert_eq!(sent_to_push(), 4, "nothing was sent");
+        down.store(false, SeqCst);
+        assert_eq!(signed(&note), Performed::Sent(vec![Ok(200)]));
+        assert_eq!(signed(&note), Performed::Already);
+        assert_eq!(sent_to_push(), 5);
     }
 }

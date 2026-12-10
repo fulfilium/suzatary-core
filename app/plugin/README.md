@@ -26,8 +26,8 @@ renders for an object, once.
   An authorization-code sign-in asks for only the parts its plugin's use needs, and is refused
   (`GrantLacksParts`) when the kept grant does not hold one of them.
 - `Sink::prepare(effects, object)` renders an `Object` and admits every request or none.
-  `Prepared::perform(effects, ledger)` signs each request with its grant, claims the object in
-  the `Ledger` (`Dir`: one file for each claim) and sends the requests once.
+  `Prepared::perform(effects, ledger)` signs in with each grant (a failure takes no claim), claims
+  the object in the `Ledger` (`Dir`: one file for each claim) and sends the requests once.
 - `Run` and `Synced` describe a call's result; `RunError` gives the reason a call stopped.
 - A `Tape` is a `World` for its trial and one for each scripted `Step`: the network, the secret
   store, the wall clock and, for a mailbox, its folders, each step's world being the tape's with

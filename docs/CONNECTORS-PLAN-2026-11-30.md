@@ -875,9 +875,10 @@ templates. `Push` stays the core's printed closed sum.
     headers, a body of at most 256 KiB and a grant that is declared for `send` and reaches the URL.
     A sink may render at most 64 requests for an object. `Request::admit` for `fetch` shares the
     checks of a URL and of a named grant with it, over the use of the grant (`Reads`, `Sends`).
-  - `Prepared::perform` signs each request with its grant (`bearer::mint`, once per object), claims
-    the object in a `Ledger` and sends each request in order. The claim comes before the first
-    byte leaves, so a half-sent object is not sent again; the read-back finds it. The ledger keys
+  - `Prepared::perform` signs in with each grant (`bearer::mint`, once for each grant), claims the
+    object in a `Ledger` and sends each request in order. A sign-in that fails takes no claim
+    (`Performed::Unsigned`), so the caller may try again. The claim comes before the first request
+    leaves, so a half-sent object is not sent again; the read-back finds it. The ledger keys
     a claim by the plugin and the digest of the object (`Dir` keeps one file for each claim,
     a test keeps its own in memory). A refused set takes no claim.
   - `plugin check` holds a sink to a tape with a `[sink]` table: the object, and either
