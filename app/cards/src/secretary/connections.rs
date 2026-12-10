@@ -9,7 +9,7 @@ use suzatary_base::refusal::Refusal;
 use suzatary_connect::connect::{Checked, Connection, Declared, Group, Params, Seen, Step, Table};
 use suzatary_connect::secrets::{SecretState, Secrets};
 use suzatary_google::calendar::Provider;
-use suzatary_google::google::{Held, Scope, Scopes};
+use suzatary_google::google::{Held, Scope};
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::inbox;
@@ -24,35 +24,9 @@ use suzatary_mail::mail::slot::Slot;
 use suzatary_services::plugin::Release;
 use suzatary_store::store::Prodrome;
 
-/// What the rule reads of a deployment's Google accounts.
-#[derive(Debug, Clone, Copy)]
-pub struct Google<'a> {
-    /// Whether the box's Google Cloud client is stored, its id and its secret both.
-    pub client: SecretState,
-    /// The box's callback, if the app's URL allows one.
-    pub redirect: Option<&'a suzatary_google::google::RedirectUri>,
-}
-
 #[must_use]
-pub fn owed(
-    declared: &Declared,
-    secrets: &dyn Secrets,
-    google: Google<'_>,
-    inbox: &inbox::Fold,
-) -> Owed {
-    let secret = |name: &str| match name {
-        suzatary_google::google::CLIENT_ID | suzatary_google::google::CLIENT_SECRET => {
-            google.client
-        }
-        _ => SecretState::Set,
-    };
-    let signed_in = |email: &EmailAddress| {
-        declared
-            .accounts
-            .iter()
-            .find(|account| account.email.as_str() == email.as_str())
-            .is_some_and(|account| secrets.mail_grants(account).imap)
-    };
+pub fn owed(declared: &Declared, secrets: &dyn Secrets, inbox: &inbox::Fold) -> Owed {
+    let secret = |_: &str| SecretState::Set;
     let held = |slot: Slot, email: &EmailAddress| {
         declared
             .accounts
@@ -76,14 +50,13 @@ pub fn owed(
         .flat_map(|connection| {
             let unmet = connection.unmet(&Seen {
                 secret: &secret,
-                signed_in: &signed_in,
                 held: &held,
                 granted: &granted,
                 client: &client,
                 checked: Checked::Never,
                 reach: &suzatary_connect::connect::PLAIN,
             });
-            // One sign-in card at a time; a sign-in with Google needs the client first.
+            // One sign-in card at a time.
             let reads = !unmet.iter().any(|step| {
                 matches!(
                     step,
@@ -93,20 +66,17 @@ pub fn owed(
                     }
                 )
             });
-            let client_first = unmet.contains(&Step::GoogleClient);
             let code_client_first = unmet.iter().any(|step| matches!(step, Step::Client { .. }));
             unmet.into_iter().filter(move |step| match step {
                 Step::Consent { slot, .. } => *slot == Slot::Imap || reads,
-                Step::AuthCode { .. } => !client_first,
                 Step::Grant { .. } => !code_client_first,
                 Step::Secret { .. }
                 | Step::Client { .. }
-                | Step::GoogleClient
                 | Step::SignIn
                 | Step::Terminal { .. } => true,
             })
         })
-        .filter_map(|step| card(step, (declared, google), inbox));
+        .filter_map(|step| card(step, declared, inbox));
     let tapped = inbox
         .objects()
         .filter(|object| object.asked.proposer == Proposer::Box && object.reading.performs())
@@ -247,11 +217,7 @@ fn retiring(link: Connection, pasted: ProposalRef) -> Owed {
 }
 
 /// The box's card for a connection's unmet `step`.
-fn card(
-    step: Step,
-    (declared, google): (&Declared, Google<'_>),
-    inbox: &inbox::Fold,
-) -> Option<Owed> {
+fn card(step: Step, declared: &Declared, inbox: &inbox::Fold) -> Option<Owed> {
     match step {
         Step::Consent { slot, account } => Some(signing_in(
             inbox,
@@ -262,27 +228,6 @@ fn card(
             &account,
             slot.why_asked(&account),
         )),
-        Step::AuthCode { account } => Some(signing_in(
-            inbox,
-            Act::GoogleSignIn {
-                account: account.clone(),
-                scopes: Scopes::all(),
-            },
-            &account,
-            format!(
-                "{account} is connected and holds no sign-in with Google to read its mail \
-                 and calendars"
-            ),
-        )),
-        Step::GoogleClient => google.redirect.map(|redirect| {
-            Owed::one(
-                Proposal::Act(Act::GoogleClient {
-                    redirect: redirect.clone(),
-                }),
-                "A Google account is connected, and every Google account signs in through a \
-                 Google Cloud client of your own, which the box does not hold yet.",
-            )
-        }),
         Step::Grant { account } => {
             let (grant, _) = code_grant(declared, &account)?;
             Some(signing_in(

@@ -812,9 +812,6 @@ impl State {
             heard: heard.as_ref(),
             pushed: &part("pushed", || settings::pushed(self)),
             now,
-            redirect: suzatary_cards::secretary::google_sign_in::Consents::redirect(
-                self.consenting.as_ref(),
-            ),
         };
         match noticed::notice(
             &seen,

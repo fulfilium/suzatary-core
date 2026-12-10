@@ -282,11 +282,7 @@ pub(crate) fn callback(call: &Call<Reader, Callback, ()>) -> Result<Redirect, Re
             let caps = state.first.caps;
             let conversation = crate::secretary::routes::retry(
                 &caps.secretary,
-                (
-                    state.edits.as_ref(),
-                    &state.settables(),
-                    state.acting.as_ref(),
-                ),
+                (state.edits.as_ref(), state.acting.as_ref()),
                 (&lacked, &by, consent),
                 &performed,
             )?;

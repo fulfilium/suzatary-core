@@ -103,8 +103,8 @@ impl Failing {
         )
     }
 
-    /// The sign-in `step` gives the failing source; Google's one grant serves mail and calendars,
-    /// and a plugin account's calendars have a consent of their own.
+    /// The sign-in `step` gives the failing source; a plugin account.s calendars have a consent of
+    /// their own.
     fn signs_in(&self, step: Step, declared: &Declared) -> Option<Act> {
         let wanted = match self.source {
             SourceKey::GoogleCalendar(_) => Slot::Calendar,
@@ -117,12 +117,6 @@ impl Failing {
             Step::Consent { slot, account } if slot == wanted => {
                 Some(Act::Consent { slot, account })
             }
-            // A revoked grant, or one a client in Testing ended after 7 days, holds no part any
-            // more (Google forgets the whole grant), so the consent asks for all.
-            Step::AuthCode { account } => Some(Act::GoogleSignIn {
-                account,
-                scopes: suzatary_google::google::Scopes::all(),
-            }),
             Step::Grant { account } => {
                 let (grant, _) = super::connections::code_grant(declared, &account)?;
                 Some(Act::AuthCode {
@@ -133,7 +127,6 @@ impl Failing {
             Step::Consent { .. }
             | Step::Secret { .. }
             | Step::Client { .. }
-            | Step::GoogleClient
             | Step::SignIn
             | Step::Terminal { .. } => None,
         }

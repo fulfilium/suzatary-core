@@ -229,7 +229,6 @@ proptest! {
             };
             connection.standing(&Seen {
                 secret: &secret,
-                signed_in: &|_: &EmailAddress| signed_in,
                 held: &|_, _: &EmailAddress| signed_in,
                 granted: &|_: &EmailAddress| signed_in,
                 client: &|_: &EmailAddress| {
@@ -311,7 +310,7 @@ fn the_calendar_from_its_bundle_reads_as_the_catalog_s_did() {
         "Connect a calendar, by its secret iCal link"
     );
     assert_eq!(
-        work.template().opening(SecretState::Missing),
+        work.template().opening(),
         format!(
             "Connect a calendar, by its secret iCal link. First, paste your calendar's secret \
              link into the field of its card. {text}. To begin, reply with a name for it, such \

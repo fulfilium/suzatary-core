@@ -280,20 +280,8 @@ pub enum ProposedAct {
         url: String,
         sentence: String,
     },
-    /// The box's Google Cloud client: the password field takes its downloaded file.
-    #[serde(rename = "google_client")]
-    GoogleClient {
-        /// The client must list it as an authorized redirect URI.
-        redirect: String,
-        steps: Vec<String>,
-        sentence: String,
-    },
-    #[serde(rename = "google_sign_in")]
-    GoogleSignIn {
-        account: String,
-        parts: Vec<String>,
-        /// While the sign-in runs, the box's path on to Google's consent page.
-        consent: Option<String>,
+    /// A card of a kind the box no longer files, drawn as it was stored.
+    Retired {
         sentence: String,
     },
     /// A sign-in to the authorization-code grant of an account's table.

@@ -6,7 +6,6 @@
 use suzatary_base::capability::Datetime;
 use suzatary_base::reference::{ProposalRef, Reference};
 use suzatary_base::refusal::Refusal;
-use suzatary_connect::secrets::SecretState;
 use suzatary_connect::settings::Settable;
 use suzatary_health::health::Healths;
 use suzatary_inbox::secretary::inbox;
@@ -284,8 +283,6 @@ pub struct Seen<'a> {
     /// Where the data repository pushes: its token is asked for only on GitHub.
     pub pushed: &'a suzatary_connect::settings::remote::Pushed,
     pub now: suzatary_health::health::Instant,
-    /// The Google sign-in callback, if the app's URL has an origin Google can return to.
-    pub redirect: Option<&'a suzatary_google::google::RedirectUri>,
 }
 
 /// Everything the rules owe at `seen`, as one set so no rule withdraws another's cards.
@@ -316,26 +313,7 @@ pub fn due(seen: &Seen<'_>, inbox: &inbox::Fold) -> Owed {
             || Owed::default().holding(),
             |declared| {
                 parts::part("connections", || {
-                    super::connections::owed(
-                        declared,
-                        seen.secrets,
-                        super::connections::Google {
-                            client: SecretState::all(
-                                [
-                                    suzatary_google::google::CLIENT_ID,
-                                    suzatary_google::google::CLIENT_SECRET,
-                                ]
-                                .map(|name| {
-                                    Settable::mint(seen.settables, name)
-                                        .ok()
-                                        .and_then(|name| answers.get(&name).copied())
-                                        .map_or(SecretState::Missing, SecretState::from)
-                                }),
-                            ),
-                            redirect: seen.redirect,
-                        },
-                        inbox,
-                    )
+                    super::connections::owed(declared, seen.secrets, inbox)
                 })
             },
         ));
@@ -457,7 +435,6 @@ mod tests {
             heard: Some(&std::collections::BTreeSet::new()),
             pushed: &suzatary_connect::settings::remote::Pushed::Nowhere,
             now: prodrome_data::instant::instant_of(at(0)),
-            redirect: None,
         };
         let owed = due(&seen, &inbox::Fold::default());
         assert_eq!(owed.stale, Stale::Held);

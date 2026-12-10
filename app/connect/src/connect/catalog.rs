@@ -207,8 +207,6 @@ pub(crate) fn secret_words(name: &str, release: &Release) -> Option<Words> {
                 StepShape::Consent(_)
                 | StepShape::Client { .. }
                 | StepShape::Grant
-                | StepShape::GoogleClient
-                | StepShape::AuthCode
                 | StepShape::SignIn
                 | StepShape::Terminal { .. } => None,
             })

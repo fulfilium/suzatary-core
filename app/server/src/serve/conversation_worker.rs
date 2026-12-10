@@ -501,11 +501,8 @@ async fn round(id: &ConversationId, state: &Arc<State>) {
 /// A set-up conversation's opening note: the template's steps the box still owes, read now.
 async fn noted(id: &ConversationId, state: &Arc<State>) -> bool {
     let caps = state.first.caps;
-    let settables = state.settables();
     let asked = id.clone();
     let noted = tokio::task::spawn_blocking(move || {
-        let client =
-            suzatary_topics::secretary::set_up::client_kept(caps.secretary.secrets, &settables);
         let release = caps.secretary.configuration.release();
         suzatary_topics::secretary::set_up::open(
             caps.secretary.conversations,
@@ -514,7 +511,7 @@ async fn noted(id: &ConversationId, state: &Arc<State>) -> bool {
             |id| {
                 suzatary_connect::connect::template(&release, &id)
                     .unwrap_or_else(|_| id.template())
-                    .opening(client)
+                    .opening()
             },
         )
     })

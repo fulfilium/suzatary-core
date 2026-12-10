@@ -170,15 +170,7 @@ pub fn of(act: &ProposedAct) -> Card {
             sentence,
         } => noise(sender, message, sentence),
         ProposedAct::Restore { card, sentence } => restore(card, sentence),
-        ProposedAct::GoogleClient {
-            redirect, steps, ..
-        } => google_client(redirect, steps),
-        ProposedAct::GoogleSignIn {
-            account,
-            parts,
-            consent,
-            sentence,
-        } => google_sign_in(account, parts, consent.as_deref(), sentence),
+        ProposedAct::Retired { sentence } => retired(sentence),
         ProposedAct::AuthCode {
             account,
             consent,
@@ -219,78 +211,9 @@ fn auth_code(account: &str, consent: Option<&str>, sentence: &str) -> Card {
     }
 }
 
-fn google_client(redirect: &str, steps: &[String]) -> Card {
-    let numbered: Vec<String> = steps
-        .iter()
-        .enumerate()
-        .map(|(at, step)| {
-            format!(
-                "{}. {}",
-                at + 1,
-                step.replace(
-                    "the address this card shows",
-                    &format!("the address {redirect}")
-                )
-            )
-        })
-        .collect();
-    Card {
-        answers: vec![CardAnswer {
-            done: "kept the Google client".to_owned(),
-            asks: Asks::Value {
-                input: "The client's downloaded file (JSON)".to_owned(),
-            },
-            ..answer("store", "Keep it")
-        }],
-        link: Some(CardLink::Page {
-            label: "Open the Google Cloud console".to_owned(),
-            href: suzatary_google::google::CONSOLE.to_owned(),
-        }),
-        ..card(
-            "Make the box's Google client",
-            &format!(
-                "Every Google account signs in through one Google Cloud client of your own, made \
-                 once. It takes about five minutes:\n{}",
-                numbered.join("\n")
-            ),
-            vec![field("Authorized redirect URI", redirect)],
-            "store",
-        )
-    }
-}
-
-/// The tap opens a consent; the card's button opens its page while it is open.
-fn google_sign_in(account: &str, parts: &[String], consent: Option<&str>, sentence: &str) -> Card {
-    Card {
-        answers: vec![CardAnswer {
-            done: "the consent is open: press Continue to Google".to_owned(),
-            asks: Asks::Confirm {
-                question: format!(
-                    "Sign {account} in with Google? The box opens Google's consent page; choose {account} there and allow every part it lists."
-                ),
-                yes: "Yes, sign in".to_owned(),
-            },
-            ..answer("sign_in", "Sign in with Google")
-        }],
-        link: consent.map(|href| CardLink::Page {
-            label: "Continue to Google".to_owned(),
-            href: href.to_owned(),
-        }),
-        ..card(
-            "Sign in with Google",
-            sentence,
-            vec![
-                field("Account", account),
-                field("It grants", &parts.join(", ")),
-                field(
-                    "If Google warns",
-                    "\"Google hasn't verified this app\" is your own client: choose Advanced, \
-                     then Go to the app.",
-                ),
-            ],
-            "sign in",
-        )
-    }
+/// A card of a kind the box no longer files: it states what it was and takes no answer.
+fn retired(sentence: &str) -> Card {
+    card("A retired card", sentence, Vec::new(), "answer")
 }
 
 fn calendar_event(account: &str, event: &str, sentence: &str) -> Card {
@@ -449,9 +372,9 @@ fn grant(plugin: &str, called: &str, origin: &str, sentence: &str) -> Card {
     }
 }
 
-/// The card `id` at its reading: only a yes that is still safe.
+/// The card at its reading: only a yes that is still safe.
 #[must_use]
-pub fn at(card: Card, reading: &Reading, id: &crate::secretary::inbox::ProposalId) -> Card {
+pub fn at(card: Card, reading: &Reading) -> Card {
     match reading {
         Reading::Standing => card,
         Reading::One(answer) if answer.response.performs() => Card {
@@ -466,7 +389,7 @@ pub fn at(card: Card, reading: &Reading, id: &crate::secretary::inbox::ProposalI
                 .or_else(|| {
                     answer.response.lacking().map(|lacking| CardLink::Fix {
                         label: lacking.label(),
-                        then: crate::secretary::fix::then(lacking, id),
+                        then: crate::secretary::fix::then(),
                     })
                 })
                 .or(card.link),
@@ -1335,9 +1258,7 @@ mod tests {
                 },
             })
         };
-        let id =
-            || crate::secretary::inbox::ProposalId::new(format!("p{:032x}", 1)).expect("an id");
-        let again = at(email.clone(), &tried("auth: 535"), &id());
+        let again = at(email.clone(), &tried("auth: 535"));
         assert_eq!(again.answers.len(), 1);
         assert_eq!(again.answers[0].label, "Try again");
         assert_eq!(again.answers[0].verb, "send");
@@ -1346,9 +1267,9 @@ mod tests {
             again.uncertain,
             "It may have been sent. Check Sent; it is never sent again."
         );
-        assert_eq!(at(email.clone(), &Reading::Standing, &id()), email);
+        assert_eq!(at(email.clone(), &Reading::Standing), email);
         let unreadable = Reading::Unreadable(crate::secretary::inbox::Unchecked);
-        assert!(at(email.clone(), &unreadable, &id()).answers.is_empty());
+        assert!(at(email.clone(), &unreadable).answers.is_empty());
         for settled in [
             Responded::Done(Done::MayHaveGone {
                 reason: "the connection closed".to_owned(),
@@ -1363,16 +1284,13 @@ mod tests {
             Responded::Withdrawn(crate::secretary::responded::Withdrawal::Superseded),
         ] {
             assert!(
-                at(email.clone(), &one(settled.clone()), &id())
-                    .answers
-                    .is_empty(),
+                at(email.clone(), &one(settled.clone())).answers.is_empty(),
                 "{settled:?}"
             );
         }
         let ruled = at(
             of(&web("any page on gov.uk or its subdomains")),
             &tried("timed out"),
-            &id(),
         );
         assert_eq!(ruled.answers.len(), 1);
         assert!(!widens(&ruled.answers[0]));
@@ -1384,18 +1302,19 @@ mod tests {
                 tried: Tried::Lacks(suzatary_mail::mail::lacking::Lacking::Grant {
                     account: suzatary_mail::mail::address::EmailAddress::new("me@example.test")
                         .expect("an address"),
-                    grant: suzatary_mail::mail::lacking::Grant::GoogleCalendar,
+                    grant: suzatary_mail::mail::lacking::Grant::Microsoft(
+                        suzatary_mail::mail::slot::Slot::Smtp,
+                    ),
                 }),
             }),
-            &id(),
         );
         assert_eq!(lacked.answers[0].label, "Try again");
         assert_eq!(
             lacked.link,
             Some(CardLink::Fix {
                 label: "Connect me@example.test".to_owned(),
-                then: crate::wire::inbox::FixThen::Leave {
-                    href: format!("{}{}", suzatary_google::google::CONSENT, id().as_str()),
+                then: crate::wire::inbox::FixThen::Place {
+                    href: "#/settings".to_owned(),
                 },
             })
         );

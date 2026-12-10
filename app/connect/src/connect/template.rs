@@ -118,21 +118,10 @@ impl Template {
         called(&self.title)
     }
 
-    /// The setup conversation's first line; a box that keeps its Google client is never told to
-    /// make one.
+    /// The setup conversation's first line.
     #[must_use]
-    pub fn opening(&self, client: crate::secrets::SecretState) -> String {
-        let owed = self.steps.iter().filter(|step| match step {
-            StepShape::GoogleClient => !client.is_set(),
-            StepShape::Secret { .. }
-            | StepShape::Consent(_)
-            | StepShape::Client { .. }
-            | StepShape::Grant
-            | StepShape::AuthCode
-            | StepShape::SignIn
-            | StepShape::Terminal { .. } => true,
-        });
-        let steps = owed.enumerate().map(|(at, step)| {
+    pub fn opening(&self) -> String {
+        let steps = self.steps.iter().enumerate().map(|(at, step)| {
             let when = if at == 0 { "First," } else { "Then" };
             format!("{when} {}.", step.sentence())
         });
@@ -455,8 +444,6 @@ pub fn channel_secrets(channel: crate::connect::Channel) -> Vec<&'static str> {
             | StepShape::Consent(_)
             | StepShape::Client { .. }
             | StepShape::Grant
-            | StepShape::GoogleClient
-            | StepShape::AuthCode
             | StepShape::SignIn
             | StepShape::Terminal { .. } => None,
         })

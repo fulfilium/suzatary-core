@@ -93,14 +93,11 @@ pub enum Act {
         plugin: suzatary_health::health::plugin::PluginName,
         origin: suzatary_health::health::plugin::Origin,
     },
-    /// Keep the box's Google Cloud client: the tap's value is its downloaded file, which travels
-    /// only in the tap's body and is kept only when it lists `redirect`.
+    /// Retired: a card of this kind that a chain holds is read, printed and drawn as stored, and
+    /// nothing performs it. It kept the box's Google Cloud client.
     #[serde(rename = "google_client")]
-    GoogleClient {
-        /// The box's callback, as the client must list it.
-        redirect: suzatary_google::google::RedirectUri,
-    },
-    /// Sign a Google account in with Google, bound to the tapping owner.
+    GoogleClient { redirect: String },
+    /// Retired as [`Act::GoogleClient`] is. It signed a Google account in with Google.
     #[serde(rename = "google_sign_in")]
     GoogleSignIn {
         account: EmailAddress,
@@ -266,12 +263,11 @@ impl Act {
                 suzatary_connect::connect::plugin_called(plugin.as_str(), release)
             ),
             Act::GoogleClient { redirect } => format!(
-                "keep the box's Google Cloud client, a web application client listing {redirect} \
-                 as its redirect URI; every Google account signs in through it"
+                "a retired card that kept the box's Google Cloud client, a web application client \
+                 listing {redirect} as its redirect URI"
             ),
             Act::GoogleSignIn { account, scopes } => format!(
-                "sign {account} in with Google, granting {}: the box opens Google's consent page, \
-                 and Google sends you back here",
+                "a retired card that signed {account} in with Google, granting {}",
                 scopes.sentence()
             ),
             Act::AuthCode { account, .. } => format!(
@@ -760,15 +756,14 @@ mod tests {
         assert!(Act::from_value(&a_todo).is_err(), "a todo is no card");
     }
 
-    /// The Google acts read back as they were stored, as literals and as JSON, and a stored
+    /// The retired Google acts read back as they were stored, as literals and as JSON, and a stored
     /// event no constructor admits is refused.
     #[test]
     fn the_google_acts_round_trip() {
         let account = EmailAddress::new("ada@example.test").expect("an address");
         for act in [
             Act::GoogleClient {
-                redirect: suzatary_google::google::RedirectUri::of_app("https://box.example.test")
-                    .expect("a callback"),
+                redirect: "https://box.example.test/api/oauth/google/callback".to_owned(),
             },
             Act::GoogleSignIn {
                 account: account.clone(),

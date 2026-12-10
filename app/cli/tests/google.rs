@@ -3,24 +3,21 @@
 
 use crate::common;
 use common::fake_google::{self, FakeGoogle};
-use common::scene::{Live, World, check, has, is, lacks, text};
+use common::scene::{Live, World, check, has, is, lacks};
 
 use std::sync::Arc;
 
 use common::{CheckRecorder, EditsRecorder, SecretRecorder, SettingsFixture};
 use serde_json::{Value, json};
-use suzatary_base::conversation_id::SETUP;
 use suzatary_connect::settings::Configuration as _;
 use suzatary_google::calendar::effect::Calendar as _;
-use suzatary_google::google::{CALLBACK, CONSENT, RedirectUri};
+use suzatary_google::google::{CONSENT, RedirectUri};
 use suzatary_grant::{Callback, Client, Code, Exchanged, State, Verifier};
 use suzatary_io_mail::google::{Google, Grant, Grants};
 use suzatary_mail::mail::account::{MailAccount, Sync};
 use suzatary_mail::mail::address::EmailAddress;
 
 const ADA: &str = "ada@example.test";
-
-const REDIRECT: &str = "https://example.test/api/oauth/google/callback";
 
 /// Where a second writer's browser connects from: another loopback address, which the fake
 /// daemon names as another login.
@@ -164,15 +161,6 @@ fn marked_mail() -> suzatary_mail::mail::MailMessage {
     }
 }
 
-fn card(conversation: &Value, kind: &str, state: &str) -> Option<usize> {
-    conversation["proposals"]
-        .as_array()?
-        .iter()
-        .find(|row| row["act"]["kind"] == kind && row["state"] == state)
-        .and_then(|row| row["index"].as_u64())
-        .and_then(|index| usize::try_from(index).ok())
-}
-
 fn unfollowing() -> ureq::Agent {
     ureq::Agent::config_builder()
         .http_status_as_error(false)
@@ -202,46 +190,8 @@ fn redirected_as(url: &str, agent: &str) -> (u16, String) {
 }
 
 impl Serving {
-    /// The grants the secret store was handed, in order.
-    fn grants(&self) -> Vec<String> {
-        (self.secrets.calls().into_iter())
-            .filter_map(|(name, value)| (name == GRANT).then_some(value))
-            .collect()
-    }
-
     fn declared(&self) -> Vec<MailAccount> {
         self.edits.declared().expect("the recorder reads").accounts
-    }
-
-    fn card(&self, kind: &str, state: &str) -> Option<usize> {
-        card(
-            &common::reading(&self.base, SETUP.as_str(), &[]),
-            kind,
-            state,
-        )
-    }
-
-    /// The card of `kind` in `state`, waited for: the box files what a tap owes after the tap's
-    /// response, so a card a scene expects stands a moment after the tap that owes it.
-    fn filed(&self, kind: &str, state: &str) -> Option<usize> {
-        let waited = std::time::Instant::now();
-        loop {
-            let seen = self.card(kind, state);
-            if seen.is_some() || waited.elapsed() > std::time::Duration::from_secs(5) {
-                return seen;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
-    }
-
-    /// Google's page, consented to: the callback on the box it sends the browser to.
-    fn consented(&self, link: &str) -> String {
-        let (status, location) = redirected(link);
-        assert_eq!(status, 302, "the fake's consent page redirects");
-        let callback = location
-            .strip_prefix("https://example.test")
-            .expect("Google sends the browser to the box's exact callback");
-        format!("{}{callback}", self.base)
     }
 
     fn grants_over_the_fake(&self) -> Grants {
@@ -509,11 +459,6 @@ pub(crate) fn event_proposed(base: &str) -> String {
     id
 }
 
-fn set_up_google() -> Value {
-    json!({"kind": "fix", "label": "Set up Google",
-        "then": {"kind": "place", "href": "#/settings"}})
-}
-
 #[test]
 fn an_event_is_written_only_by_its_tapped_card() {
     let model = event_model(
@@ -632,105 +577,11 @@ fn an_insert_of_an_id_the_calendar_holds_answers_that_it_is_there() {
     assert_eq!(fake.inserted().len(), 2, "another proposal, another event");
 }
 
-/// An account whose mail a plugin reads and one whose mail Proton's Bridge reads are each fixed
-/// from the card's button.
 #[test]
-fn a_card_that_lacks_a_grant_is_fixed_from_its_button() {
-    fixed_from_its_button("google-fix", &plugged());
-    fixed_from_its_button(
-        "google-fix-proton",
-        &Sync::Proton(suzatary_mail::mail::account::Proton {
-            channel: "proton-all".to_owned(),
-            smtp_user: ADA.to_owned(),
-            send_addresses: vec![ADA.to_owned()],
-            inbox_folders: suzatary_mail::mail::folders::Folders::inbox(),
-        }),
-    );
-}
-
-fn fixed_from_its_button(tag: &str, sync: &Sync) {
-    let model = event_model(&json!({}), &["Proposed. Tap it to add it."]);
-    let s = scripted(tag, sync.clone(), model);
-    let (id, setup) = (event_proposed(&s.base), SETUP.as_str());
-    let tap_event =
-        |body: &Value| s.tap(&id, 0, body).expect(200, &[]).body["proposals"][0].clone();
-    let fix = json!({"fix": true});
-
-    let lacked = tap_event(&json!({}));
-    check(
-        "the card lacks the client",
-        &lacked,
-        &[
-            ("/state", is("failed")),
-            ("/card/link", is(set_up_google())),
-        ],
-    );
-    tap_event(&fix);
-    let client = s
-        .filed("google_client", "standing")
-        .expect("the fix files the client's card");
-    let file = json!({ "value": fake_google::client_file(REDIRECT) });
-    s.tapped(setup, client, &file, "acted");
-
-    let lacked = tap_event(&json!({}));
-    check(
-        "the card leads to the account's consent",
-        &lacked,
-        &[
-            ("/card/link/then/kind", is("leave")),
-            ("/card/link/label", is(format!("Connect {ADA}"))),
-        ],
-    );
-    let href = lacked["card"]["link"]["then"]["href"]
-        .as_str()
-        .expect("the fix's page");
-    assert!(href.starts_with(CONSENT), "{href}");
-    tap_event(&fix);
-    assert!(
-        s.filed("google_sign_in", "started").is_some(),
-        "the fix tapped the account's sign-in card"
-    );
-    let (status, link) = redirected(&format!("{}{href}", s.base));
-    assert_eq!(status, 303, "the card's own path opens the consent");
-    text(
-        "the calendars' consent",
-        &link,
-        [
-            has("login_hint=ada%40example.test"),
-            has("include_granted_scopes=true"),
-            has("calendar.events.owned"),
-            lacks("gmail"),
-        ],
-    );
-
-    let forged = format!(
-        "{}{CALLBACK}?state={}&code=4%2Fforged",
-        s.base,
-        "A".repeat(43)
-    );
-    assert_eq!(redirected(&forged).0, 400, "a state the box never drew");
-    assert!(s.fake.inserted().is_empty(), "and nothing written");
-
-    let (status, back) = redirected(&s.consented(&link));
-    assert_eq!(status, 303);
-    assert_eq!(back, format!("/#/secretary/{id}"), "back on the card");
-    assert_eq!(s.fake.inserted().len(), 1, "the event, once");
-    s.read(
-        "the card is acted",
-        &id,
-        &[("/proposals/0/state", is("acted"))],
-    );
-    assert_eq!(
-        s.grants(),
-        ["calendar 1//fake-refresh-1"],
-        "the calendars' grant, without the mail"
-    );
-    assert_eq!(
-        s.declared(),
-        vec![account(sync.clone())],
-        "a calendar fix leaves the account's sync as it was"
-    );
-    calendars_are_read(&s, sync);
+fn an_account_holding_a_calendar_grant_has_its_calendars_read() {
+    let s = serving("google-calendars-held");
+    keep_grant(&s);
+    calendars_are_read(&s, &plugged());
 }
 
 /// An account of `sync` holding a calendar grant has its calendars read through it, its store
@@ -744,8 +595,6 @@ fn calendars_are_read(s: &Serving, sync: &Sync) {
         subdir: "bo-at-example-test".to_owned(),
         sync: plugged(),
     };
-    // The three fix-from-its-button scenes run as threads of one process, so a root named by the
-    // process alone is one store that each removes while another appends to it.
     let scratch = suzatary_testkit::scratch("google");
     let root = scratch.path();
     let at = prodrome_data::literal::Datetime::new(2026, 10, 17, 9, 0, 0, 0).expect("an instant");

@@ -26,7 +26,6 @@ use suzatary_conversations::secretary::store::Kind;
 use suzatary_conversations::secretary::store::Lines;
 use suzatary_digest::secretary::memories::{Held, Memories};
 use suzatary_google::calendar::Provider;
-use suzatary_google::google::RedirectUri;
 use suzatary_google::google::ical::Linked;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_held::held_value::Reopened;
@@ -35,7 +34,6 @@ use suzatary_held::secretary::attached::{self, Checked};
 use suzatary_held::secretary::attachment_source::AttachmentSource;
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::changes::Changeset;
-use suzatary_inbox::secretary::fix::Fix;
 use suzatary_inbox::secretary::inbox::{ProposalId, Response};
 use suzatary_inbox::secretary::proposal::{Draft, Proposal};
 use suzatary_inbox::secretary::proposal::{Reasons, Style};
@@ -534,14 +532,6 @@ enum Prepared<'p, 'c> {
         node: &'p Hash,
     },
     Decide(&'p suzatary_todo::decisions::Draft),
-    GoogleClient {
-        redirect: &'p RedirectUri,
-        file: &'p Secret,
-    },
-    GoogleSignIn {
-        account: &'p EmailAddress,
-        scopes: &'p suzatary_google::google::Scopes,
-    },
     AuthCode {
         grant: &'p str,
         account: &'p EmailAddress,
@@ -699,13 +689,11 @@ impl<'p, 'c> Prepared<'p, 'c> {
                     turn: *turn,
                 }
             }
-            Act::GoogleClient { redirect } => Prepared::GoogleClient {
-                redirect,
-                file: answer.value(": the client's downloaded file, whole")?,
-            },
-            Act::GoogleSignIn { account, scopes } => {
-                answer.plain()?;
-                Prepared::GoogleSignIn { account, scopes }
+            Act::GoogleClient { .. } | Act::GoogleSignIn { .. } => {
+                return Err(Refusal::conflict(
+                    "this card is of a kind the box no longer performs: an account signs in from \
+                     its plugin table's card",
+                ));
             }
             Act::AuthCode { grant, account } => {
                 answer.plain()?;
@@ -924,24 +912,9 @@ fn performed(
             }
         }
         Prepared::Decide(draft) => decide::performed(caps.secretary.decides(), draft, tap.who()),
-        Prepared::GoogleClient { redirect, file } => {
-            google_client(effectors.secrets, cards.settables, redirect, file)?
-        }
-        Prepared::GoogleSignIn { account, scopes } => effectors.consents.begin(
-            &object.id,
-            account,
-            scopes,
-            tap.who(),
-            caps.secretary.clock.now(),
-            google_sign_in::Then::Ended,
-        ),
         Prepared::AuthCode { grant, account } => begin_grant(reach, &object.id, (grant, account)),
         Prepared::CalendarEvent { act, account } => calendar_event(
-            (
-                effectors.edits,
-                (caps.secretary.secrets, cards.settables),
-                effectors.performer,
-            ),
+            (effectors.edits, caps.secretary.secrets, effectors.performer),
             (id, index, &object.id, &object.asked.proposer),
             (act, account),
             Consent::given_by_tap(tap),
@@ -961,7 +934,7 @@ fn begin_grant(
 
 /// A calendar event's try, or the lack that stops it.
 fn calendar_event(
-    (edits, secrets, performer): (&dyn Edits, (&dyn Secrets, &Settables), &dyn Perform),
+    (edits, secrets, performer): (&dyn Edits, &dyn Secrets, &dyn Perform),
     (id, index, object, proposer): (&ConversationId, usize, &ProposalId, &Proposer),
     (act, account): (&Act, &EmailAddress),
     consent: Consent,
@@ -996,11 +969,7 @@ pub fn fix(
         .filter(|_| lacked.reading.performs())
         .and_then(|answer| answer.response.lacking())
         .ok_or_else(|| Refusal::conflict("this card lacks nothing a tap connects now"))?;
-    let held = match lacking {
-        Lacking::Grant { account, .. } => caps.secretary.secrets.google_grant(account),
-        Lacking::GoogleClient => suzatary_google::google::Held::NotSignedIn,
-    };
-    let fix = suzatary_inbox::secretary::fix::of(lacking, &held, effectors.consents.redirect())
+    let fix = suzatary_inbox::secretary::fix::of(lacking)
         .map_err(|unfixable| Refusal::conflict(unfixable.to_string()))?;
     let now = caps.secretary.clock.now();
     let filed = suzatary_cards::secretary::noticed::Owed::one(Proposal::Act(fix.act()), FIXING)
@@ -1014,38 +983,17 @@ pub fn fix(
         .ok_or_else(|| Refusal::internal("the fix's card was not filed"))?;
     let fold = inbox::fold(caps.secretary.inbox)?;
     let at = fold.one(fixing)?;
-    let begin = |account, scopes| {
-        let then = retried(&lacked, tap);
-        effectors
-            .consents
-            .begin(fixing, account, scopes, tap.who(), now, then)
-    };
-    let refused = match &fix {
-        Fix::GoogleClient { .. } => None,
-        // An open consent is opened again for this card.
-        Fix::GoogleSignIn { account, scopes } if at.reading.running() => {
-            match begin(account, scopes) {
-                Performed::Tried(tried) => tried.said(),
-                Performed::Done(_) | Performed::Unknown { .. } => None,
-            }
-        }
-        Fix::GoogleSignIn { .. } | Fix::Consent { .. } => {
-            let performed = match &fix {
-                Fix::GoogleSignIn { account, scopes } => begin(account, scopes),
-                Fix::Consent { .. } | Fix::GoogleClient { .. } => effectors.performer.begin(
-                    &at.asked.asked.conversation,
-                    at.asked.asked.index,
-                    fixing,
-                    &at.asked.proposer,
-                    &fix.act(),
-                    Consent::given_by_tap(tap),
-                ),
-            };
-            match inbox::submit(caps.secretary.inbox, fixing, tap.who(), now, performed)? {
-                Response::Ran(responded::Responded::Tried { tried, .. }) => tried.said(),
-                Response::Ran(_) | Response::Recorded(_) => None,
-            }
-        }
+    let performed = effectors.performer.begin(
+        &at.asked.asked.conversation,
+        at.asked.asked.index,
+        fixing,
+        &at.asked.proposer,
+        &fix.act(),
+        Consent::given_by_tap(tap),
+    );
+    let refused = match inbox::submit(caps.secretary.inbox, fixing, tap.who(), now, performed)? {
+        Response::Ran(responded::Responded::Tried { tried, .. }) => tried.said(),
+        Response::Ran(_) | Response::Recorded(_) => None,
     };
     if let Some(why) = refused {
         return Err(Refusal::conflict(why));
@@ -1058,27 +1006,10 @@ pub fn fix(
 
 const FIXING: &str = "You tapped Connect on a card that needs it.";
 
-/// Only a calendar event is performed again: a send waits for its own Send tap.
-fn retried(lacked: &inbox::Object, tap: &Tap) -> google_sign_in::Then {
-    use suzatary_cards::secretary::google_sign_in::Then;
-    match &lacked.asked.proposal {
-        Proposal::Act(Act::CalendarEvent { .. }) => Then::Retry {
-            card: lacked.id.clone(),
-            consent: Consent::given_by_tap(tap),
-        },
-        Proposal::Act(_)
-        | Proposal::Email(_)
-        | Proposal::Forward(_)
-        | Proposal::Changes(_)
-        | Proposal::Remember { .. }
-        | Proposal::Decide(_) => Then::Ended,
-    }
-}
-
 /// After its fix's sign-in: performs `card` again when `signed` kept the grant, else says why not.
 pub fn retry(
     caps: &secretary::Secretary<'_>,
-    (edits, settables, performer): (&dyn Edits, &Settables, &dyn Perform),
+    (edits, performer): (&dyn Edits, &dyn Perform),
     (card, by, consent): (&ProposalId, &Actor, Consent),
     signed: &Performed,
 ) -> Result<Option<ConversationId>, Refusal> {
@@ -1099,7 +1030,7 @@ pub fn retry(
                 ));
             };
             let again = calendar_event(
-                (edits, (caps.secrets, settables), performer),
+                (edits, caps.secrets, performer),
                 (&at.conversation, at.index, card, &asked.proposer),
                 (act, account),
                 consent,
@@ -1709,7 +1640,7 @@ fn forwarded(
 /// box, and a Microsoft calendar is the calendar of a Microsoft account alone.
 fn calendar_account(
     edits: &dyn Edits,
-    (secrets, settables): (&dyn Secrets, &Settables),
+    secrets: &dyn Secrets,
     (account, provider): (&EmailAddress, Provider),
 ) -> Result<(), Tried> {
     use suzatary_mail::mail::account::Sync;
@@ -1766,62 +1697,17 @@ fn calendar_account(
             }))
         }
         (Provider::Google, _) => {
-            let held = secrets.google_grant(account);
-            if Provider::held(&held, false).contains(&Provider::Google) {
+            if Provider::held(&secrets.google_grant(account), false).contains(&Provider::Google) {
                 Ok(())
-            } else if suzatary_topics::secretary::set_up::client_kept(secrets, settables).is_set() {
-                Err(Tried::Lacks(Lacking::Grant {
-                    account: account.clone(),
-                    grant: suzatary_mail::mail::lacking::Grant::GoogleCalendar,
-                }))
             } else {
-                Err(Tried::Lacks(Lacking::GoogleClient))
+                Err(Tried::Refused {
+                    reason: format!(
+                        "nothing was written: {account} holds no sign-in with Google for its calendar"
+                    ),
+                })
             }
         }
     }
-}
-
-/// Keep the pasted Google client only when it is a web client listing `redirect`; a refusal
-/// never quotes the secret.
-fn google_client(
-    writer: &dyn Writes,
-    settables: &Settables,
-    redirect: &RedirectUri,
-    pasted: &Secret,
-) -> Result<Performed, Refusal> {
-    let client = match suzatary_google::google::client_of_download(pasted, redirect) {
-        Ok(client) => client,
-        Err(refused) => {
-            return Ok(Performed::Tried(Tried::NotSent {
-                reason: format!("nothing was kept: {refused}"),
-            }));
-        }
-    };
-    let mint = |name: &str| {
-        Settable::mint(settables, name).map_err(|_| {
-            Refusal::conflict(
-                "no Google account is declared any more, so the box keeps no Google client",
-            )
-        })
-    };
-    let (id, secret) = (
-        mint(suzatary_google::google::CLIENT_ID)?,
-        mint(suzatary_google::google::CLIENT_SECRET)?,
-    );
-    let written = writer
-        .write_secret(&id, &Secret::new(client.id.as_str()))
-        .and_then(|()| writer.write_secret(&secret, &Secret::new(client.secret.expose())));
-    Ok(match written {
-        Ok(()) => Performed::Done(Done::Acted {
-            what: format!(
-                "kept the Google client {}; each Google account's sign-in card follows",
-                client.id.as_str()
-            ),
-        }),
-        Err(failed) => Performed::Tried(Tried::NotSent {
-            reason: format!("the secret store did not keep it: {failed}"),
-        }),
-    })
 }
 
 /// An erase card's words, erased as the owner's: the card's own conversation's, and no other's.

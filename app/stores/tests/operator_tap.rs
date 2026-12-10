@@ -3,7 +3,6 @@
 
 use suzatary_google::calendar::NewEvent;
 use suzatary_google::calendar::When;
-use suzatary_google::google::Scope;
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::sending::Sending;
@@ -79,8 +78,6 @@ fn sends(proposal: &Proposal) -> bool {
             }
             | Act::AuthCode { .. },
         ) => true,
-        // Gmail's grant to read is `gmail.modify`, which sends too.
-        Proposal::Act(Act::GoogleSignIn { scopes, .. }) => scopes.contains(Scope::Mail),
         Proposal::Changes(_)
         | Proposal::Remember { .. }
         | Proposal::Decide(_)
@@ -103,6 +100,8 @@ fn sends(proposal: &Proposal) -> bool {
             | Act::Grant { .. }
             | Act::Retract { .. }
             | Act::GoogleClient { .. }
+            // Retired: a tap performs nothing of it.
+            | Act::GoogleSignIn { .. }
             | Act::CalendarEvent { .. }
             | Act::Erase { .. }
             | Act::Afresh { .. }
@@ -140,5 +139,5 @@ fn the_operators_tap_performs_every_card_but_the_ones_that_send() {
             "{proposal:?}"
         );
     }
-    assert_eq!(every.iter().filter(|p| sends(p)).count(), 5);
+    assert_eq!(every.iter().filter(|p| sends(p)).count(), 4);
 }

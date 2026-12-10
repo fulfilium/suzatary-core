@@ -62,11 +62,7 @@ fn each_setup_gets_exactly_one_opening_across_restarts() {
                 for id in [&set_up, &topic] {
                     let reading = transcript::read(lines, id).expect("reads");
                     if let Some((Conversational::Opening, _)) = engines[n].due(id, &reading) {
-                        open(lines, id, at(2 + step), |t| {
-                            t.template()
-                                .opening(suzatary_connect::secrets::SecretState::Missing)
-                        })
-                        .expect("written");
+                        open(lines, id, at(2 + step), |t| t.template().opening()).expect("written");
                     }
                 }
                 ran = true;
@@ -74,11 +70,7 @@ fn each_setup_gets_exactly_one_opening_across_restarts() {
         }
         if !ran {
             for id in owing(lines).expect("reads") {
-                open(lines, &id, at(30), |t| {
-                    t.template()
-                        .opening(suzatary_connect::secrets::SecretState::Missing)
-                })
-                .expect("written");
+                open(lines, &id, at(30), |t| t.template().opening()).expect("written");
             }
         }
         let notes = |id: &ConversationId| {

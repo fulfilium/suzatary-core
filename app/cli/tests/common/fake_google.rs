@@ -13,19 +13,6 @@ pub const CLIENT_SECRET: &str = "GOCSPX-fake-client-secret";
 
 pub const ACCESS: &str = "ya29.fake-access";
 
-#[must_use]
-pub fn client_file(redirect: &str) -> String {
-    serde_json::json!({"web": {
-        "client_id": CLIENT_ID,
-        "project_id": "suzatary-fake",
-        "auth_uri": "https://accounts.google.com/o/oauth2/auth",
-        "token_uri": "https://oauth2.googleapis.com/token",
-        "client_secret": CLIENT_SECRET,
-        "redirect_uris": [redirect],
-    }})
-    .to_string()
-}
-
 #[derive(Debug, Clone)]
 struct Issued {
     challenge: String,

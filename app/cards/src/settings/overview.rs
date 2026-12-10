@@ -29,12 +29,10 @@ use suzatary_services::plugin::Release;
 /// What an open card asks.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Need {
-    /// A mail account's sign-in with Google; no draft stands in for it.
+    /// A mail account's authorization-code sign-in; no draft stands in for it.
     MailSignIn(String),
     /// A Microsoft account's consent for one slot, each a grant of its own.
     Consent(MailSlot, String),
-    /// The Google client, on the first Google account's line.
-    GoogleClient,
     /// A secret, by its stored name, which never leaves.
     Secret(String),
     /// The subscription model's sign-in.
@@ -68,10 +66,9 @@ impl Asking {
                     Proposal::Act(Act::Consent { slot, account }) => {
                         Need::Consent(*slot, account.to_string())
                     }
-                    Proposal::Act(
-                        Act::GoogleSignIn { account, .. } | Act::AuthCode { account, .. },
-                    ) => Need::MailSignIn(account.to_string()),
-                    Proposal::Act(Act::GoogleClient { .. }) => Need::GoogleClient,
+                    Proposal::Act(Act::AuthCode { account, .. }) => {
+                        Need::MailSignIn(account.to_string())
+                    }
                     Proposal::Act(Act::Secret { name, .. }) => Need::Secret(name.clone()),
                     Proposal::Act(Act::SignIn { .. }) => Need::SignIn,
                     Proposal::Act(Act::SignInCode { .. }) => Need::SignInCode,
@@ -82,6 +79,8 @@ impl Asking {
                     // No line draws these.
                     Proposal::Act(
                         Act::Connect { .. }
+                        | Act::GoogleClient { .. }
+                        | Act::GoogleSignIn { .. }
                         | Act::UnlockStore { .. }
                         | Act::Web { .. }
                         | Act::Patch { .. }
@@ -346,12 +345,6 @@ impl Connected<'_> {
                 .copied()
                 .unwrap_or(SecretState::Missing)
         };
-        let signed_in = |email: &EmailAddress| {
-            self.observed
-                .grants
-                .get(email.as_str())
-                .is_some_and(|grants| grants.imap)
-        };
         let held = |slot: MailSlot, email: &EmailAddress| {
             self.observed
                 .grants
@@ -367,7 +360,6 @@ impl Connected<'_> {
         };
         connection.standing(&connect::Seen {
             secret: &secret,
-            signed_in: &signed_in,
             held: &held,
             granted: &granted,
             client: &client,
@@ -577,7 +569,6 @@ impl Overview {
                 Need::Secret(name) => Some(name.as_str()),
                 Need::MailSignIn(_)
                 | Need::Consent(..)
-                | Need::GoogleClient
                 | Need::SignIn
                 | Need::SignInCode
                 | Need::Removal(_)
@@ -727,14 +718,13 @@ fn mail(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected<
                             .standing(Group::Mail, account.email.as_str(), checked)
                             .join(read),
                     ),
-                    // Any account's Google calendar signs in through the box's one client.
-                    [
-                        Need::GoogleClient,
-                        Need::MailSignIn(account.email.to_string()),
-                    ]
-                    .into_iter()
-                    .chain(MailSlot::ALL.map(|slot| Need::Consent(slot, account.email.to_string())))
-                    .chain([removal(Group::Mail, account.email.as_str())]),
+                    [Need::MailSignIn(account.email.to_string())]
+                        .into_iter()
+                        .chain(
+                            MailSlot::ALL
+                                .map(|slot| Need::Consent(slot, account.email.to_string())),
+                        )
+                        .chain([removal(Group::Mail, account.email.as_str())]),
                 ),
             )
         })

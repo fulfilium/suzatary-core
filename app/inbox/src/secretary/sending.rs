@@ -2,7 +2,6 @@
 
 use crate::secretary::acts::Act;
 use crate::secretary::proposal::Proposal;
-use suzatary_google::google::Scope;
 use suzatary_signatures::signatures::Seat;
 
 /// Whether a tap on a proposal puts mail on a wire, or gives the box the consent to.
@@ -25,11 +24,6 @@ impl Sending {
             }
             Proposal::Act(act) => match act {
                 Act::Consent { slot, .. } if slot.sends() => Sending::Sends,
-                Act::GoogleSignIn { scopes, .. } => scopes
-                    .iter()
-                    .map(Sending::granting)
-                    .max()
-                    .unwrap_or(Sending::SendsNothing),
                 // A table's grant may reach a provider's send API, and the act does not say, so
                 // its tap is a device's alone.
                 Act::AuthCode { .. } => Sending::Sends,
@@ -47,6 +41,7 @@ impl Sending {
                 | Act::Disconnect { .. }
                 | Act::Grant { .. }
                 | Act::GoogleClient { .. }
+                | Act::GoogleSignIn { .. }
                 // A new event names no attendee, so the calendar invites nobody by mail.
                 | Act::CalendarEvent { .. }
                 | Act::Erase { .. }
@@ -55,15 +50,6 @@ impl Sending {
                 | Act::Noise { .. }
 | Act::Restore { .. } => Sending::SendsNothing,
             },
-        }
-    }
-
-    /// What a grant of `scope` gives: Gmail's `gmail.modify` sends as well as reads.
-    #[must_use]
-    pub const fn granting(scope: Scope) -> Self {
-        match scope {
-            Scope::Mail => Sending::Sends,
-            Scope::Calendar => Sending::SendsNothing,
         }
     }
 }

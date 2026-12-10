@@ -993,21 +993,7 @@ fn act_on_wire(act: &Act, running: Option<&str>, draws: &dyn Draw) -> ProposedAc
             origin: origin.to_string(),
             sentence: act.sentence(draws.release()),
         },
-        Act::GoogleClient { redirect } => ProposedAct::GoogleClient {
-            redirect: redirect.to_string(),
-            steps: suzatary_google::google::CLIENT_STEPS
-                .iter()
-                .map(|&step| step.to_owned())
-                .collect(),
-            sentence: act.sentence(draws.release()),
-        },
-        Act::GoogleSignIn { account, scopes } => ProposedAct::GoogleSignIn {
-            account: account.to_string(),
-            parts: scopes
-                .iter()
-                .map(|part| part.sentence().to_owned())
-                .collect(),
-            consent: running.map(|card| format!("{}{card}", suzatary_google::google::CONSENT)),
+        Act::GoogleClient { .. } | Act::GoogleSignIn { .. } => ProposedAct::Retired {
             sentence: act.sentence(draws.release()),
         },
         Act::AuthCode { account, .. } => ProposedAct::AuthCode {
@@ -1235,7 +1221,7 @@ pub fn proposal(
             &standing.object.asked.proposal,
             &standing.object.asked.asked,
         ),
-        ..card::at(card::of(&act), reading, &standing.object.id)
+        ..card::at(card::of(&act), reading)
     };
     wire::ProposalRow {
         index,
