@@ -52,6 +52,28 @@ pub(crate) fn succeeds(cmd: &mut Command, stderr: Stdio) -> Result<bool, Error> 
         .map_err(|e| failed(cmd, e.to_string()))
 }
 
+/// The command's status and its stdout and stderr as one text, in the order it wrote them.
+pub(crate) fn said(cmd: &mut Command) -> Result<(ExitStatus, String), Error> {
+    use std::io::Read as _;
+    let spawned = (|| {
+        let (mut read, write) = std::io::pipe()?;
+        cmd.stdout(write.try_clone()?).stderr(write);
+        let mut child = cmd.spawn()?;
+        // The command holds the pipe's write ends until it is dropped: the read must see its end.
+        cmd.stdout(Stdio::null()).stderr(Stdio::null());
+        let mut text = Vec::new();
+        read.read_to_end(&mut text)?;
+        Ok::<_, std::io::Error>((child.wait()?, text))
+    })();
+    let (status, text) = spawned.map_err(|e| failed(cmd, e.to_string()))?;
+    Ok((
+        status,
+        String::from_utf8_lossy(&text)
+            .trim_end_matches('\n')
+            .to_owned(),
+    ))
+}
+
 /// The command's status, its output left where the tool's own goes.
 pub(crate) fn status(cmd: &mut Command) -> Result<ExitStatus, Error> {
     cmd.status().map_err(|e| failed(cmd, e.to_string()))
