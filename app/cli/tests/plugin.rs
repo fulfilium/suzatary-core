@@ -509,7 +509,8 @@ fn a_sink_bundles_tape_is_held_to_the_laws_by_plugin_check() {
             "the law `replays`: a request was refused",
         ),
     ] {
-        let broken = check("broken", &SINK_TAPE.replace(from, to)).expect_err(to);
+        let name = format!("broken-{said}").replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+        let broken = check(&name, &SINK_TAPE.replace(from, to)).expect_err(to);
         assert!(format!("{broken:#}").contains(said), "{broken:#}");
     }
 }
