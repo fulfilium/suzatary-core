@@ -106,6 +106,14 @@ pub enum Act {
         account: EmailAddress,
         scopes: suzatary_google::google::Scopes,
     },
+    /// Sign an account in to the authorization-code grant its table declares, bound to the
+    /// tapping owner. The grant is named as the table declares it, and the tap looks it up
+    /// there, so a card cannot outlive its table.
+    #[serde(rename = "auth_code")]
+    AuthCode {
+        grant: String,
+        account: EmailAddress,
+    },
     /// Write one event into the account's own calendar at `provider`, as the card shows it.
     #[serde(rename = "calendar_event")]
     CalendarEvent {
@@ -179,6 +187,7 @@ impl Act {
             Act::Grant { .. } => "grant",
             Act::GoogleClient { .. } => "google_client",
             Act::GoogleSignIn { .. } => "google_sign_in",
+            Act::AuthCode { .. } => "auth_code",
             Act::CalendarEvent { .. } => "calendar_event",
             Act::Erase { .. } => "erase",
             Act::Afresh { .. } => "afresh",
@@ -265,6 +274,10 @@ impl Act {
                  and Google sends you back here",
                 scopes.sentence()
             ),
+            Act::AuthCode { account, .. } => format!(
+                "sign {account} in to its provider: the box opens the provider's consent page, \
+                 and the provider sends you back here"
+            ),
             Act::CalendarEvent {
                 account,
                 provider,
@@ -343,6 +356,7 @@ pub const NOISE: Constructor = ("Noise", &["sender", "message"]);
 pub const RESTORE: Constructor = ("Restore", &["card"]);
 pub const GOOGLE_CLIENT: Constructor = ("GoogleClient", &["redirect"]);
 pub const GOOGLE_SIGN_IN: Constructor = ("GoogleSignIn", &["account", "scopes"]);
+pub const AUTH_CODE: Constructor = ("AuthCode", &["grant", "account"]);
 pub const CALENDAR_EVENT: Constructor = ("CalendarEvent", &["account", "title", "when", "place"]);
 /// A Google event that invites people. A shipped kind's fields are frozen, so an event with
 /// attendees is a kind of its own, and an event without keeps printing as `CalendarEvent`.
@@ -416,6 +430,9 @@ impl Literal for Act {
             Act::GoogleClient { redirect } => record(GOOGLE_CLIENT, vec![redirect.to_value()]),
             Act::GoogleSignIn { account, scopes } => {
                 record(GOOGLE_SIGN_IN, vec![account.to_value(), scopes.to_value()])
+            }
+            Act::AuthCode { grant, account } => {
+                record(AUTH_CODE, vec![Value::str(grant), account.to_value()])
             }
             Act::CalendarEvent {
                 account,
@@ -537,6 +554,7 @@ impl Literal for Act {
             }
             arm @ ("GoogleClient"
             | "GoogleSignIn"
+            | "AuthCode"
             | "CalendarEvent"
             | "CalendarInvite"
             | "MicrosoftCalendarEvent") => google(value, arm)?,
@@ -614,6 +632,13 @@ fn google(value: &Value, arm: &str) -> Result<Act, ProdromeError> {
             Act::GoogleSignIn {
                 account: fields.get("account")?,
                 scopes: fields.get("scopes")?,
+            }
+        }
+        "AuthCode" => {
+            let fields = Fields::of(value, AUTH_CODE)?;
+            Act::AuthCode {
+                grant: fields.get("grant")?,
+                account: fields.get("account")?,
             }
         }
         "CalendarEvent" | "CalendarInvite" | "MicrosoftCalendarEvent" => {
@@ -787,6 +812,26 @@ mod tests {
             ],
         );
         assert!(Act::from_value(&untitled).is_err());
+    }
+
+    /// A stored format: the act of a table's sign-in reads back as printed, as a literal and as
+    /// JSON, and its stored name is the one the box has printed since it was added.
+    #[test]
+    fn an_auth_code_act_round_trips_as_a_literal_and_as_json() {
+        let act = Act::AuthCode {
+            grant: "PLUGIN_GMAIL_ACCOUNT".to_owned(),
+            account: EmailAddress::new("ada@example.test").expect("an address"),
+        };
+        assert_eq!(Act::from_value(&act.to_value()).as_ref(), Ok(&act));
+        let printed = serde_json::to_string(&act).expect("serialises");
+        assert_eq!(
+            printed,
+            r#"{"kind":"auth_code","grant":"PLUGIN_GMAIL_ACCOUNT","account":"ada@example.test"}"#
+        );
+        assert_eq!(
+            serde_json::from_str::<Act>(&printed).expect("reads back"),
+            act
+        );
     }
 
     #[test]

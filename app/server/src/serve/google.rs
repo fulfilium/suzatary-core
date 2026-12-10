@@ -24,18 +24,21 @@ use suzatary_mail::mail::address::EmailAddress;
 
 use super::call::Call;
 use super::guard::Reader;
+use super::oauth::{Entering, locked, opened_link};
 use super::params::{Asked, Params};
 use super::{Chained, State};
 use crate::gate::actor_of;
 use prodrome_data::instant::instant_of;
 use suzatary_connect::settings::{Configuration, Edits};
 use suzatary_google::google;
+use suzatary_plugin::Effects;
 
-const BACK: &str = "/#/inbox";
+pub(crate) const BACK: &str = "/#/inbox";
 
 /// The consents this server holds open.
 pub struct Consenting {
-    open: Mutex<Open>,
+    open: Mutex<Open<Begun>>,
+    pub(crate) entering: Entering,
     google: Google,
     store: Arc<dyn Resolves + Send + Sync>,
     configuration: Arc<dyn Configuration>,
@@ -49,10 +52,11 @@ impl Consenting {
         google: Google,
         store: Arc<dyn Resolves + Send + Sync>,
         configuration: Arc<dyn Configuration>,
-        app_url: &str,
+        (effects, app_url): (Effects, &str),
     ) -> Self {
         Self {
             open: Mutex::default(),
+            entering: Entering::new(Arc::clone(&configuration), effects, app_url),
             google,
             store,
             configuration,
@@ -61,10 +65,8 @@ impl Consenting {
         }
     }
 
-    fn table(&self) -> std::sync::MutexGuard<'_, Open> {
-        self.open
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    fn table(&self) -> std::sync::MutexGuard<'_, Open<Begun>> {
+        locked(&self.open)
     }
 
     /// How `account` syncs its mail, or `None` for an account the instance does not declare.
@@ -84,6 +86,17 @@ impl Consenting {
 impl google_sign_in::Consents for Consenting {
     fn redirect(&self) -> Option<&RedirectUri> {
         self.redirect.as_ref()
+    }
+
+    fn begin_grant(
+        &self,
+        card: &ProposalId,
+        grant: &str,
+        account: &EmailAddress,
+        by: &prodrome_data::event::Actor,
+        now: Datetime,
+    ) -> Performed {
+        self.entering.begin(card, (grant, account), by, now)
     }
 
     fn begin(
@@ -178,8 +191,8 @@ impl Params for Callback {
 }
 
 pub(crate) struct Card {
-    id: ProposalId,
-    via: Via,
+    pub(crate) id: ProposalId,
+    pub(crate) via: Via,
 }
 
 impl Params for Card {
@@ -211,24 +224,12 @@ fn timed<T>(step: &str, work: impl FnOnce() -> T) -> T {
 /// when the card holds no consent open.
 pub(crate) fn consent(call: &Call<Reader, Card, ()>) -> Result<Redirect, Refusal> {
     let by = actor_of(&call.state.deployment, &call.admitted)?;
-    let mut table = call.state.consenting.table();
-    let Some(begun) = table.opened(&call.params.id, call.params.via) else {
-        return Err(Refusal::not_found(
-            "this card holds no sign-in with Google open: tap Sign in with Google to open one",
-        ));
-    };
-    if begun.by != by {
-        return Err(Refusal::forbidden(
-            "this sign-in with Google was opened by someone else",
-        ));
-    }
-    tracing::info!(
-        "google sign-in: consent opened: card {}, actor {}, from the {}",
-        begun.card.as_str(),
-        by.as_str(),
-        call.params.via.kind()
-    );
-    Ok(Redirect::to(&begun.link))
+    opened_link(
+        &call.state.consenting.open,
+        &call.params,
+        &by,
+        "sign-in with Google",
+    )
 }
 
 /// `GET /api/oauth/google/callback`: trades Google's code for the grant and ends the card.
@@ -259,15 +260,17 @@ pub(crate) fn callback(call: &Call<Reader, Callback, ()>) -> Result<Redirect, Re
             }),
         ),
         (_, Callback::Refused { error, .. }) => {
-            match google_sign_in::refused(&taken, Some(error)) {
+            match google_sign_in::refused(&taken, Some(error), google_sign_in::GOOGLE) {
                 Some(ended) => ended,
                 None => return Err(Refusal::bad_request(NOT_OPEN)),
             }
         }
-        (_, Callback::Code { .. }) => match google_sign_in::refused(&taken, None) {
-            Some(ended) => ended,
-            None => return Err(Refusal::bad_request(NOT_OPEN)),
-        },
+        (_, Callback::Code { .. }) => {
+            match google_sign_in::refused(&taken, None, google_sign_in::GOOGLE) {
+                Some(ended) => ended,
+                None => return Err(Refusal::bad_request(NOT_OPEN)),
+            }
+        }
     };
     let kept = if let (Taken::Yours(begun), Performed::Done(_)) = (&taken, &performed) {
         Some(suzatary_health::health::SourceKey::GoogleCalendar(
@@ -426,7 +429,7 @@ fn exchanged(
     }
 }
 
-fn ended(
+pub(crate) fn ended(
     state: &State,
     card: &ProposalId,
     now: Datetime,

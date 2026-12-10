@@ -87,7 +87,7 @@ impl SignIn {
     }
 }
 
-fn ask(effects: &Effects, post: &FormPost) -> Result<Answered, OauthError> {
+pub(crate) fn ask(effects: &Effects, post: &FormPost) -> Result<Answered, OauthError> {
     answer(effects, post, REQUEST_WITHIN).map_err(|refused| OauthError::Refused {
         code: "network".to_owned(),
         description: refused.to_string(),

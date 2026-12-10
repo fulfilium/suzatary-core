@@ -179,11 +179,43 @@ pub fn of(act: &ProposedAct) -> Card {
             consent,
             sentence,
         } => google_sign_in(account, parts, consent.as_deref(), sentence),
+        ProposedAct::AuthCode {
+            account,
+            consent,
+            sentence,
+        } => auth_code(account, consent.as_deref(), sentence),
         ProposedAct::CalendarEvent {
             account,
             event,
             sentence,
         } => calendar_event(account, event, sentence),
+    }
+}
+
+/// The tap opens a consent at the provider of the account's table; the card's button opens its
+/// page while it is open.
+fn auth_code(account: &str, consent: Option<&str>, sentence: &str) -> Card {
+    Card {
+        answers: vec![CardAnswer {
+            done: "the consent is open: press Continue".to_owned(),
+            asks: Asks::Confirm {
+                question: format!(
+                    "Sign {account} in? The box opens the provider's consent page; choose {account} there and allow every part it lists."
+                ),
+                yes: "Yes, sign in".to_owned(),
+            },
+            ..answer("sign_in", "Sign in")
+        }],
+        link: consent.map(|href| CardLink::Page {
+            label: "Continue to the provider".to_owned(),
+            href: href.to_owned(),
+        }),
+        ..card(
+            "Sign in",
+            sentence,
+            vec![field("Account", account)],
+            "sign in",
+        )
     }
 }
 

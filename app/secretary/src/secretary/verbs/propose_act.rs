@@ -146,6 +146,7 @@ impl Verb for ProposeAct {
             | Act::Grant { .. }
             | Act::GoogleClient { .. }
             | Act::GoogleSignIn { .. }
+            | Act::AuthCode { .. }
             | Act::Erase { .. }
             | Act::Afresh { .. }
             | Act::Noise { .. }

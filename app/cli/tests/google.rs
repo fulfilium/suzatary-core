@@ -1371,3 +1371,24 @@ fn a_connect_card_from_a_round_that_read_mail_moves_the_lieer_account_by_its_tap
         "the account moved, as it does for a card from the owner's own words"
     );
 }
+
+/// The callback and consent routes of a table's grant read no code and open nothing for a state
+/// the box never drew or a card that holds no consent.
+#[test]
+fn a_table_grants_callback_with_a_state_never_drawn_exchanges_nothing() {
+    let s = serving("oauth-wrong-state");
+    let forged = format!(
+        "{}/api/oauth/callback?state=dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk&code=4%2Ffake-code-1",
+        s.base
+    );
+    assert_eq!(redirected(&forged).0, 400);
+    let stateless = format!("{}/api/oauth/callback?code=4%2Ffake-code-1", s.base);
+    assert_eq!(redirected(&stateless).0, 400, "no state, no callback");
+    let unopened = format!("{}/api/oauth/consent/p{}", s.base, "0".repeat(32));
+    assert_eq!(
+        redirected(&unopened).0,
+        404,
+        "a card holding no consent opens none"
+    );
+    assert_eq!(s.fake.exchanges(), 0);
+}

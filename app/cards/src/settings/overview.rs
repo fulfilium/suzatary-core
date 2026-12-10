@@ -68,9 +68,9 @@ impl Asking {
                     Proposal::Act(Act::Consent { slot, account }) => {
                         Need::Consent(*slot, account.to_string())
                     }
-                    Proposal::Act(Act::GoogleSignIn { account, .. }) => {
-                        Need::MailSignIn(account.to_string())
-                    }
+                    Proposal::Act(
+                        Act::GoogleSignIn { account, .. } | Act::AuthCode { account, .. },
+                    ) => Need::MailSignIn(account.to_string()),
                     Proposal::Act(Act::GoogleClient { .. }) => Need::GoogleClient,
                     Proposal::Act(Act::Secret { name, .. }) => Need::Secret(name.clone()),
                     Proposal::Act(Act::SignIn { .. }) => Need::SignIn,

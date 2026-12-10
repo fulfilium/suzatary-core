@@ -40,6 +40,7 @@ impl Proposal {
                 | Act::Retract { .. }
                 | Act::Afresh { .. }
                 | Act::GoogleClient { .. }
+                | Act::AuthCode { .. }
                 | Act::CalendarEvent { .. }
                 | Act::Noise { .. }
                 | Act::Restore { .. },

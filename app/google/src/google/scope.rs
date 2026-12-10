@@ -157,45 +157,8 @@ impl RedirectUri {
     /// The callback on the origin of `app_url`, the URL the instance serves the app at: https,
     /// or plain http on a loopback host (RFC 8252 §7.3), which only a test serves.
     pub fn of_app(app_url: &str) -> Result<Self, String> {
-        let (scheme, rest) = app_url
-            .split_once("://")
-            .ok_or_else(|| format!("{app_url:?} is no URL"))?;
-        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-        let host = authority
-            .rsplit_once(':')
-            .map_or(authority, |(host, port)| {
-                if port.bytes().all(|byte| byte.is_ascii_digit()) {
-                    host
-                } else {
-                    authority
-                }
-            });
-        let named = !host.is_empty()
-            && !authority.contains('@')
-            && host
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'-');
-        let loopback = matches!(host, "127.0.0.1" | "localhost");
-        let callback = || {
-            Self(format!(
-                "{scheme}://{}{}",
-                authority.to_ascii_lowercase(),
-                super::CALLBACK
-            ))
-        };
-        match scheme {
-            _ if !named => Err(format!(
-                "{app_url:?} names no origin Google can send the owner back to"
-            )),
-            "https" => Ok(callback()),
-            "http" if loopback => Ok(callback()),
-            "http" => Err(format!(
-                "Google sends the owner back over https, and {app_url} is plain http"
-            )),
-            _ => Err(format!(
-                "{app_url:?} names no origin Google can send the owner back to"
-            )),
-        }
+        suzatary_grant::Redirect::of_app(app_url, super::CALLBACK)
+            .map(|redirect| Self(redirect.to_string()))
     }
 
     #[must_use]

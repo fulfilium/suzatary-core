@@ -918,9 +918,9 @@ fn remember_on_wire(
     }
 }
 
-/// `consent` is the box's path to the consent a running sign-in opened.
+/// `running` is the card of a running sign-in, whose consent the box serves a path to.
 #[expect(clippy::too_many_lines, reason = "one arm per kind of act")]
-fn act_on_wire(act: &Act, consent: Option<String>, draws: &dyn Draw) -> ProposedAct {
+fn act_on_wire(act: &Act, running: Option<&str>, draws: &dyn Draw) -> ProposedAct {
     let routine = draws.routine();
     match act {
         Act::Consent { slot, account } => ProposedAct::consent(
@@ -1014,7 +1014,12 @@ fn act_on_wire(act: &Act, consent: Option<String>, draws: &dyn Draw) -> Proposed
                 .iter()
                 .map(|part| part.sentence().to_owned())
                 .collect(),
-            consent,
+            consent: running.map(|card| format!("{}{card}", suzatary_google::google::CONSENT)),
+            sentence: act.sentence(draws.release()),
+        },
+        Act::AuthCode { account, .. } => ProposedAct::AuthCode {
+            account: account.to_string(),
+            consent: running.map(|card| format!("{}{card}", suzatary_grant::CONSENT)),
             sentence: act.sentence(draws.release()),
         },
         Act::CalendarEvent { account, event, .. } => ProposedAct::CalendarEvent {
@@ -1216,13 +1221,11 @@ pub fn proposal(
         }
         Proposal::Act(act) => act_on_wire(
             act,
-            standing.object.reading.running().then(|| {
-                format!(
-                    "{}{}",
-                    suzatary_google::google::CONSENT,
-                    standing.object.id.as_str()
-                )
-            }),
+            standing
+                .object
+                .reading
+                .running()
+                .then(|| standing.object.id.as_str()),
             draws,
         ),
         Proposal::Remember {

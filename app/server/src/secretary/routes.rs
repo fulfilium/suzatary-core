@@ -542,6 +542,10 @@ enum Prepared<'p, 'c> {
         account: &'p EmailAddress,
         scopes: &'p suzatary_google::google::Scopes,
     },
+    AuthCode {
+        grant: &'p str,
+        account: &'p EmailAddress,
+    },
     CalendarEvent {
         act: &'p Act,
         account: &'p EmailAddress,
@@ -702,6 +706,10 @@ impl<'p, 'c> Prepared<'p, 'c> {
             Act::GoogleSignIn { account, scopes } => {
                 answer.plain()?;
                 Prepared::GoogleSignIn { account, scopes }
+            }
+            Act::AuthCode { grant, account } => {
+                answer.plain()?;
+                Prepared::AuthCode { grant, account }
             }
             Act::CalendarEvent { account, .. } => {
                 answer.plain()?;
@@ -927,6 +935,7 @@ fn performed(
             caps.secretary.clock.now(),
             google_sign_in::Then::Ended,
         ),
+        Prepared::AuthCode { grant, account } => begin_grant(reach, &object.id, (grant, account)),
         Prepared::CalendarEvent { act, account } => calendar_event(
             (
                 effectors.edits,
@@ -938,6 +947,16 @@ fn performed(
             Consent::given_by_tap(tap),
         ),
     })
+}
+
+/// The consent of the grant `grant`, which the tap on `card` opens for `account`.
+fn begin_grant(
+    reach: &Performing<'_, '_>,
+    card: &inbox::ProposalId,
+    (grant, account): (&str, &EmailAddress),
+) -> Performed {
+    let now = reach.caps.secretary.clock.now();
+    (reach.effectors.consents).begin_grant(card, grant, account, reach.tap.who(), now)
 }
 
 /// A calendar event's try, or the lack that stops it.
@@ -1493,6 +1512,7 @@ pub fn ask_trust(caps: &Server<'_>, actor: &Actor, key: &PublicKey) -> Answered<
                 | Act::Afresh { .. }
                 | Act::GoogleClient { .. }
                 | Act::GoogleSignIn { .. }
+                | Act::AuthCode { .. }
                 | Act::CalendarEvent { .. }
                 | Act::Noise { .. }
                 | Act::Restore { .. },

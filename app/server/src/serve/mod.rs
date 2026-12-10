@@ -49,6 +49,7 @@ mod mail;
 pub mod models;
 pub mod noticing;
 mod noting;
+pub mod oauth;
 mod params;
 mod patches;
 pub(crate) mod reply;
@@ -222,6 +223,18 @@ pub struct Inner {
 }
 
 pub struct Unresolved;
+
+/// A store that holds nothing and takes nothing, for a server not yet given one.
+impl suzatary_plugin::Keeps for Unresolved {
+    fn keep(
+        &self,
+        rotated: suzatary_plugin::Rotated,
+    ) -> Result<(), suzatary_io_access::secrets::SecretError> {
+        Err(suzatary_io_access::secrets::SecretError::NoSpec {
+            name: rotated.name().to_string(),
+        })
+    }
+}
 
 impl suzatary_io_access::secrets::Resolves for Unresolved {
     fn get(
@@ -406,7 +419,14 @@ impl State {
             Google::new(Endpoints::google()),
             Arc::new(Unresolved),
             Arc::clone(&edits) as _,
-            &deployment.app_url,
+            (
+                suzatary_plugin::Effects {
+                    http: Arc::new(suzatary_io_access::http::Ureq::public_only()),
+                    secrets: Arc::new(Unresolved),
+                    wall: suzatary_plugin::Wall::System,
+                },
+                &deployment.app_url,
+            ),
         ));
         let mut chains = BTreeMap::new();
         chains.insert(first.policy.name.as_str().to_owned(), first.clone());
