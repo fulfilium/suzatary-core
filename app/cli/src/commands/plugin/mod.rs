@@ -6,6 +6,7 @@ mod admit;
 pub mod bundled;
 pub mod check;
 pub mod compare;
+pub mod compare_calendars;
 pub mod mailboxes;
 
 use std::path::{Path, PathBuf};
@@ -56,6 +57,10 @@ enum Command {
     /// how many messages the answer and the account's maildir share and hold alone, by canonical
     /// hash; exits non-zero when they differ. Lands and keeps nothing.
     Compare(CompareArgs),
+    /// Count, for each calendar of an account, the occurrences in the reading window as the old
+    /// reader and the account's `googlecalendar` table read them; exits non-zero when a count
+    /// differs. Lands and keeps nothing.
+    CompareCalendars(CompareArgs),
     /// Print, one a line, each bundle of the public plugins repository the instance names, as
     /// `<link> <flake output>`: what a deploy and the timer fetch from the binary cache.
     Fetches,
@@ -117,6 +122,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         Command::Sync(args) => sync_all(path, args),
         Command::Check(args) => check::check(&args.bundle),
         Command::Compare(args) => compare::compare(path, &args.account),
+        Command::CompareCalendars(args) => compare_calendars::compare(path, &args.account),
         Command::Fetches => admit::fetches(path),
         Command::Admit(args) => admit::admit(path, args),
     }
