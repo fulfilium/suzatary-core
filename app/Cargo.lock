@@ -4486,6 +4486,7 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "prodrome-data",
+ "prodrome-declared",
  "prodrome-json",
  "prodrome-term",
  "prodrome-todo",
