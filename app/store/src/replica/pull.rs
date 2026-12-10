@@ -575,7 +575,7 @@ impl Pull {
             Event::Appended(appended) => self.appended(appended, &mut out),
             Event::Due(timer, arming) => self.due(timer, arming, &mut out)?,
             Event::Hidden | Event::Compact => self.compact(&mut out),
-            Event::Compacted(folded) => self.compacted(folded, &mut out)?,
+            Event::Compacted(folded) => self.compacted(replica, folded, &mut out)?,
             Event::Reset => self.reset(replica, &mut out)?,
             Event::ResetLogged(logged) => self.reset_logged(logged, &mut out)?,
         }
@@ -654,14 +654,25 @@ impl Pull {
         Effect::Clear(timer)
     }
 
-    fn compacted<S>(&mut self, folded: Folded, out: &mut Vec<Effect<S>>) -> Result<(), Unexpected> {
+    /// A compaction that is done took the frames other tabs kept since the last catch-up, which
+    /// no `CaughtUp` reports: they are read as any other.
+    fn compacted<R: Pulled + ?Sized>(
+        &mut self,
+        replica: &mut R,
+        folded: Folded,
+        out: &mut Vec<Effect<R::Step>>,
+    ) -> Result<(), Unexpected> {
         let Compaction::Running { tries } = self.compaction else {
             return Err(self.unexpected("Compacted"));
         };
         self.compaction = Compaction::Idle;
-        if folded == Folded::Behind && tries < 2 {
-            self.compaction = Compaction::Running { tries: tries + 1 };
-            out.extend([Effect::CatchUp, Effect::Compact]);
+        match folded {
+            Folded::Done => self.read(replica, Took::Frames, out),
+            Folded::Behind if tries < 2 => {
+                self.compaction = Compaction::Running { tries: tries + 1 };
+                out.extend([Effect::CatchUp, Effect::Compact]);
+            }
+            Folded::Behind | Folded::Failed => {}
         }
         Ok(())
     }
