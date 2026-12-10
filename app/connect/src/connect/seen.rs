@@ -12,6 +12,10 @@ pub struct Seen<'a> {
     pub signed_in: &'a dyn Fn(&EmailAddress) -> bool,
     /// Whether the account holds a slot's device-code consent, each a grant of its own.
     pub held: &'a dyn Fn(Slot, &EmailAddress) -> bool,
+    /// Whether the account holds its authorization-code grant.
+    pub granted: &'a dyn Fn(&EmailAddress) -> bool,
+    /// Where the client of the account's authorization-code grant stands.
+    pub client: &'a dyn Fn(&EmailAddress) -> SecretState,
     pub checked: Checked,
     pub reach: &'a super::Reach,
 }

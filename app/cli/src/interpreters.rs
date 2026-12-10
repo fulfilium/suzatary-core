@@ -41,7 +41,7 @@ use suzatary_services::drive::WritePort as _;
 use suzatary_services::weather::{Weather, WeatherError};
 
 use crate::instance::Instance;
-use suzatary_connect::secrets::MailGrants;
+use suzatary_connect::secrets::{CodeGrant, MailGrants};
 use suzatary_connect::settings::Settable;
 use suzatary_digest::secretary::reserve::Reserve;
 use suzatary_google::google::Held;
@@ -153,13 +153,25 @@ impl suzatary_connect::secrets::Secrets for Declared {
             // A Google account's reading grant is its sign-in with Google, in the secret store.
             Sync::Google => MailGrants {
                 imap: matches!(self.google_grant(account.email.address()), Held::Signed(_)),
-                smtp: false,
-                calendar: false,
+                ..MailGrants::default()
             },
             Sync::Plugin(ref by) => MailGrants {
                 imap: self.tables.holds(by, Slot::Imap),
                 smtp: self.tables.holds(by, Slot::Smtp),
                 calendar: self.tables.holds(by, Slot::Calendar),
+                account: CodeGrant {
+                    held: self.tables.holds_account(by),
+                    client: self
+                        .tables
+                        .client_of(by)
+                        .map_or_else(Default::default, |names| {
+                            suzatary_connect::secrets::SecretState::all(names.map(|name| {
+                                suzatary_io_access::secrets::state(
+                                    &self.secrets.get(name.as_str(), self.asking),
+                                )
+                            }))
+                        }),
+                },
             },
             Sync::Gmail | Sync::Proton(_) => MailGrants::default(),
         }

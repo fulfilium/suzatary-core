@@ -15,6 +15,17 @@ pub struct MailGrants {
     pub smtp: bool,
     /// The calendar slot, a Microsoft account's consent to read and edit its calendars.
     pub calendar: bool,
+    /// The one grant an authorization code gives, which no slot names.
+    pub account: CodeGrant,
+}
+
+/// An authorization-code grant of an account, and the client it signs in as.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct CodeGrant {
+    /// Whether the grant holds a value.
+    pub held: bool,
+    /// Where the client stands, both of its secrets.
+    pub client: SecretState,
 }
 
 impl MailGrants {
@@ -67,9 +78,12 @@ impl MailCredential {
 /// A locked store is not an unset name: reading it as unset asks the owner to set a secret again.
 /// A store that cannot be run is not locked either: unlocking it mends nothing.
 /// The order `Missing < Failed < Locked < Set` makes [`SecretState::and`] the meet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, ts_rs::TS)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, serde::Serialize, ts_rs::TS,
+)]
 #[serde(rename_all = "lowercase")]
 pub enum SecretState {
+    #[default]
     Missing,
     /// The store could not be run, or answered with something that is not a value.
     Failed,

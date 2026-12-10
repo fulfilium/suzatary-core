@@ -235,6 +235,8 @@ pub(crate) fn secret_words(name: &str, release: &Release) -> Option<Words> {
                     help,
                 } => link.then(|| help.clone()),
                 StepShape::Consent(_)
+                | StepShape::Client { .. }
+                | StepShape::Grant
                 | StepShape::GoogleClient
                 | StepShape::AuthCode
                 | StepShape::SignIn

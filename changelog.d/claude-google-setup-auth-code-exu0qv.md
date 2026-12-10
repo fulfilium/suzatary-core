@@ -1,0 +1,2 @@
+### Changed
+- A bundle's account setup may sign in by an authorization code. Its `consent` step takes a grant whose flow is `auth-code`, and an `oauth-client` step names that grant and holds the words for the provider client the owner makes first. A setup may declare an address and no choice, as a Gmail account has no tenant. Settings writes such an account's `[[plugins]]` table and roster entry, reads it back by its address, and shows its client and sign-in as steps. The tapped sign-in and the client card follow in the next change; the Google path is unchanged.

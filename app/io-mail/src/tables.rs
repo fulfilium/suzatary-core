@@ -7,7 +7,8 @@
 use std::time::Duration;
 
 use suzatary_base::capability::CalendarToken;
-use suzatary_health::health::plugin::{PluginUrl, Refusal};
+use suzatary_grant::{AuthCode, Flow};
+use suzatary_health::health::plugin::{CredentialName, PluginUrl, Refusal};
 use suzatary_io_access::secrets::state;
 use suzatary_mail::mail::account::ByPlugin;
 use suzatary_mail::mail::address::EmailAddress;
@@ -63,6 +64,25 @@ impl Tables {
             .is_some_and(|grant| {
                 state(&self.effects.secrets.get(grant.name().as_str(), ASKING)).is_set()
             })
+    }
+
+    /// Whether `by`'s table declares an authorization-code grant, and it holds a value.
+    #[must_use]
+    pub fn holds_account(&self, by: &ByPlugin) -> bool {
+        self.of(&by.plugin)
+            .and_then(auth_code_grant)
+            .is_some_and(|(grant, _)| {
+                state(&self.effects.secrets.get(grant.name().as_str(), ASKING)).is_set()
+            })
+    }
+
+    /// The names of the two secrets that make the client of `by`'s authorization-code grant, its
+    /// id and its secret; none when the table declares no such grant.
+    #[must_use]
+    pub fn client_of(&self, by: &ByPlugin) -> Option<[&CredentialName; 2]> {
+        let (_, flow) = self.of(&by.plugin).and_then(auth_code_grant)?;
+        let (id, secret) = flow.client();
+        Some([id, secret])
     }
 
     /// The token that signs one event's write to the calendar of `by`'s account: the table's
@@ -147,6 +167,15 @@ impl Tables {
             Err(other) => Err(refused(other.to_string())),
         }
     }
+}
+
+/// The one grant of `table` that the owner gives in a browser, which no slot names.
+#[must_use]
+pub fn auth_code_grant(table: &Allowed) -> Option<(&Grant, &AuthCode)> {
+    table.grants().find_map(|grant| match grant.flow() {
+        Flow::AuthCode(flow) => Some((grant, &**flow)),
+        Flow::Password | Flow::DeviceCode(_) | Flow::JwtBearer(_) => None,
+    })
 }
 
 /// The grant of `table` that takes `slot`.

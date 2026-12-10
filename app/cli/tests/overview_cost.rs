@@ -102,6 +102,7 @@ impl suzatary_connect::secrets::Secrets for Decrypting {
             imap: self.decrypt(),
             smtp: false,
             calendar: false,
+            ..suzatary_connect::secrets::MailGrants::default()
         }
     }
 

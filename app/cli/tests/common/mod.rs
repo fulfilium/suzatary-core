@@ -1547,6 +1547,7 @@ impl suzatary_connect::secrets::Secrets for SecretRecorder {
             imap: held,
             smtp: false,
             calendar: false,
+            ..suzatary_connect::secrets::MailGrants::default()
         }
     }
 

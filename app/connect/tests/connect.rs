@@ -243,6 +243,10 @@ proptest! {
                 secret: &secret,
                 signed_in: &|_: &EmailAddress| signed_in,
                 held: &|_, _: &EmailAddress| signed_in,
+                granted: &|_: &EmailAddress| signed_in,
+                client: &|_: &EmailAddress| {
+                    if signed_in { SecretState::Set } else { SecretState::Missing }
+                },
                 checked: Checked::of(health),
                 reach: &PLAIN,
             })

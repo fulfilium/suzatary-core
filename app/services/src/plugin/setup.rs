@@ -14,7 +14,7 @@ use suzatary_health::health::plugin::{
 use suzatary_mail::mail::kept::Kept;
 use suzatary_mail::mail::slot::Slot;
 
-/// `[setup]`, parsed: one of the two shapes of [`Steps`].
+/// `[setup]`, parsed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Setup {
     group: Group,
@@ -28,50 +28,66 @@ pub struct Setup {
 pub enum Steps {
     /// One secret step per label.
     Link(Asked),
-    /// An account's address, a choice and a sign-in for each grant.
+    /// An address, at most one choice and a sign-in for each grant.
     Account(Account),
 }
 
 /// A plugin account's setup.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Account {
-    pub choice: Choice,
+    pub choice: Option<Choice>,
     pub consents: Vec<SignIn>,
     rest: BTreeMap<String, Spelling>,
     pub kept: BTreeMap<String, Vec<Kept>>,
 }
 
-/// What a step tells the owner, each text at most [`MAX_SETUP_TEXT`] bytes and shown as text.
+/// What a step tells the owner: each text at most [`MAX_SETUP_TEXT`] bytes, shown as text.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Asked {
     label: String,
     text: String,
 }
 
-/// A parameter chosen from a closed list, and the step that asks for it.
+/// A parameter chosen from a closed list.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {
     pub name: String,
     pub options: Vec<String>,
 }
 
-/// A sign-in to the grant that takes `slot`.
+/// A sign-in to one grant of the account's table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SignIn {
-    pub slot: Slot,
     pub grant: CredentialName,
+    pub how: How,
     declares: BTreeMap<String, Spelling>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum How {
+    DeviceCode(Slot),
+    AuthCode { client: Asked },
+}
+
+impl SignIn {
+    #[must_use]
+    pub const fn slot(&self) -> Option<Slot> {
+        match &self.how {
+            How::DeviceCode(slot) => Some(*slot),
+            How::AuthCode { .. } => None,
+        }
+    }
+}
+
 impl Account {
-    /// The `[[plugins]]` table named `plugin` for `option`, with the bundle's names in the
-    /// table's namespace; none when `option` is not in the choice's list.
+    /// The `[[plugins]]` table named `plugin` for `option`, in the table's namespace; none
+    /// unless `option` is in the choice's list (or both are absent).
     #[must_use]
     pub fn table(
         &self,
         plugin: &PluginName,
         (pin, origins): (&Pin, &[Origin]),
-        option: &str,
+        option: Option<&str>,
     ) -> Option<Table> {
         let (from, to) = (
             pin.from.bundle().credential_prefix(),
@@ -89,14 +105,20 @@ impl Account {
         &self,
         plugin: &PluginName,
         (pin, origins): (&Pin, &[Origin]),
-        option: &str,
+        option: Option<&str>,
     ) -> Option<Table> {
-        let option = self.choice.options.iter().find(|held| *held == option)?;
-        let blank = &self.choice.name;
+        let chosen = match (&self.choice, option) {
+            (Some(choice), Some(option)) => {
+                let option = choice.options.iter().find(|held| *held == option)?;
+                Some((choice.name.as_str(), option.as_str()))
+            }
+            (None, None) => None,
+            (Some(_), None) | (None, Some(_)) => return None,
+        };
         let fill = |spelling: &BTreeMap<String, Spelling>| -> Vec<(String, Value)> {
             spelling
                 .iter()
-                .map(|(key, value)| (key.clone(), value.filled(blank, option)))
+                .map(|(key, value)| (key.clone(), value.filled(chosen)))
                 .collect()
         };
         let text = |text: String| Value::String(text);
@@ -134,11 +156,22 @@ impl Account {
             component: Digest::of(b""),
             schema: Digest::of(b""),
         };
-        for option in &self.choice.options {
+        let options: Vec<Option<&str>> = match &self.choice {
+            Some(choice) => choice.options.iter().map(|o| Some(o.as_str())).collect(),
+            None => vec![None],
+        };
+        for option in options {
             let table = self.table(plugin, (&probe, origins), option);
             table.map_or(Ok(()), |table| Manifest::from_table(table).map(drop))?;
         }
         Ok(())
+    }
+
+    #[must_use]
+    pub fn kept_for(&self, option: Option<&str>) -> &[Kept] {
+        option
+            .and_then(|option| self.kept.get(option))
+            .map_or(&[], Vec::as_slice)
     }
 }
 
@@ -177,7 +210,8 @@ impl Asked {
     }
 }
 
-/// The step kinds of the plan's `[setup]`; `secret`, `choice` and `consent` are hosted.
+/// The step kinds of the plan's `[setup]`; `secret`, `choice`, `consent` and `oauth-client` are
+/// hosted. An authorization code is a `consent` whose flow says so, so `auth-code` is no step.
 const STEP_KINDS: [&str; 5] = ["secret", "consent", "oauth-client", "auth-code", "choice"];
 /// The parameter kinds of the plan's `[setup]`; `label`, `address` and `choice` are hosted.
 const PARAM_KINDS: [&str; 5] = ["label", "address", "addresses", "folders", "choice"];
@@ -189,6 +223,8 @@ const ADDRESS: &str = "address";
 const CHOICE: &str = "choice";
 /// The keys of `[setup]` that only an account has: the plugin's `servers` and its `[submission]`.
 const ACCOUNT_KEYS: [&str; 2] = ["servers", "submission"];
+/// The flow kind of a grant the owner gives in a browser.
+const AUTH_CODE: &str = "auth-code";
 /// The keys of a consent step that declare its grant beyond its name.
 const GRANT_KEYS: [&str; 6] = ["flow", "purpose", "parts", "server", "origin", "paths"];
 
@@ -234,13 +270,11 @@ impl Setup {
         self.group
     }
 
-    /// As a sentence ends with it: `a calendar, by its secret iCal link`.
     #[must_use]
     pub fn title(&self) -> &str {
         &self.title
     }
 
-    /// The origins the plugin's first table may reach.
     #[must_use]
     pub fn origins(&self) -> &[Origin] {
         &self.origins
@@ -325,13 +359,10 @@ struct Param {
     options: Vec<String>,
 }
 
-/// The parameters of the two shapes: `label`, or `address` and one choice.
+/// The parameters of the two shapes: `label`, or `address` and at most one choice.
 enum Params {
     Label,
-    Account {
-        choice: String,
-        options: Vec<String>,
-    },
+    Account(Option<(String, Vec<String>)>),
 }
 
 fn params(value: Value) -> Result<Params, ManifestError> {
@@ -340,6 +371,7 @@ fn params(value: Value) -> Result<Params, ManifestError> {
         listed.push(param(table)?);
     }
     match <[Param; 1]>::try_from(listed) {
+        Ok([one]) if one.kind == ADDRESS && one.name == ADDRESS => Ok(Params::Account(None)),
         Ok([one]) if one.kind != LABEL => Err(ManifestError::SetupUnhosted(format!(
             "parameter kind {}",
             one.kind
@@ -353,13 +385,11 @@ fn params(value: Value) -> Result<Params, ManifestError> {
             Ok([address, choice])
                 if address.kind == ADDRESS && address.name == ADDRESS && choice.kind == CHOICE =>
             {
-                Ok(Params::Account {
-                    choice: choice.name,
-                    options: choice.options,
-                })
+                Ok(Params::Account(Some((choice.name, choice.options))))
             }
             Ok(_) | Err(_) => Err(ManifestError::SetupUnhosted(
-                "parameter list other than a label, or an address and a choice".to_owned(),
+                "parameter list other than a label, an address, or an address and a choice"
+                    .to_owned(),
             )),
         },
     }
@@ -414,7 +444,9 @@ fn param(mut table: Table) -> Result<Param, ManifestError> {
 enum Step {
     Secret(Asked),
     Choice(String, Asked),
-    Consent(SignIn),
+    Consent(Consent),
+    /// The client of the authorization-code grant it names.
+    Client(CredentialName, Asked),
 }
 
 impl Step {
@@ -423,8 +455,22 @@ impl Step {
             Step::Secret(_) => "secret",
             Step::Choice(..) => "choice",
             Step::Consent(_) => "consent",
+            Step::Client(..) => "oauth-client",
         }
     }
+}
+
+/// A consent step as parsed, before the client steps say which of them hold their client.
+struct Consent {
+    grant: CredentialName,
+    flow: Flow,
+    declares: BTreeMap<String, Spelling>,
+}
+
+/// What a consent's flow asks of the step that holds it.
+enum Flow {
+    DeviceCode(Slot),
+    AuthCode,
 }
 
 /// The steps of the shape `params` names, refusing a step of any other kind by its name.
@@ -444,12 +490,15 @@ fn steps(
                 Step::Choice(name, asked(&mut step)?)
             }
             (Some(&"consent"), None) => Step::Consent(consent(plugin, &mut step)?),
+            (Some(&"oauth-client"), None) => {
+                Step::Client(client(plugin, &mut step)?, asked(&mut step)?)
+            }
             (Some(kind), None) => {
                 return Err(ManifestError::SetupUnhosted(format!("step kind {kind}")));
             }
             (None, _) => {
                 return Err(ManifestError::SetupMissing(
-                    "step kind (secret, choice or consent)",
+                    "step kind (secret, choice, consent or oauth-client)",
                 ));
             }
             (Some(_), Some(other)) => return Err(ManifestError::SetupKey((*other).to_owned())),
@@ -462,9 +511,7 @@ fn steps(
             (None, Some(_)) => Err(ManifestError::SetupKey("kept".to_owned())),
             (None, None) => link(parsed).map(Steps::Link),
         },
-        Params::Account { choice, options } => {
-            account(parsed, (choice, options), (account_rest, kept))
-        }
+        Params::Account(choice) => account(parsed, choice, (account_rest, kept)),
     }
 }
 
@@ -473,7 +520,7 @@ fn link(parsed: Vec<Step>) -> Result<Asked, ManifestError> {
     for step in parsed {
         match step {
             Step::Secret(asked) => secrets.push(asked),
-            other @ (Step::Choice(..) | Step::Consent(_)) => {
+            other @ (Step::Choice(..) | Step::Consent(_) | Step::Client(..)) => {
                 return Err(ManifestError::SetupUnhosted(format!(
                     "step kind {}",
                     other.kind()
@@ -493,41 +540,90 @@ fn link(parsed: Vec<Step>) -> Result<Asked, ManifestError> {
 
 fn account(
     parsed: Vec<Step>,
-    (name, options): (String, Vec<String>),
+    choice: Option<(String, Vec<String>)>,
     (rest, kept): (Vec<(&'static str, Value)>, Option<Value>),
 ) -> Result<Steps, ManifestError> {
-    let (mut choice, mut consents): (Option<Asked>, Vec<SignIn>) = (None, Vec::new());
+    let (mut asked_choice, mut consents, mut clients) = (None, Vec::new(), Vec::new());
     for step in parsed {
-        match step {
-            Step::Secret(_) => {
+        match (step, &choice) {
+            (Step::Secret(_), _) => {
                 return Err(ManifestError::SetupUnhosted("step kind secret".to_owned()));
             }
-            Step::Choice(named, _) if named != name => {
+            (Step::Choice(named, _), Some((name, _))) if named != *name => {
                 return Err(ManifestError::SetupKey(named));
             }
-            Step::Choice(_, asked) if choice.is_none() => choice = Some(asked),
-            Step::Choice(named, _) => return Err(ManifestError::SetupKey(named)),
-            Step::Consent(consent) if consents.iter().any(|held| held.slot == consent.slot) => {
-                return Err(ManifestError::SetupKey(consent.grant.to_string()));
+            (Step::Choice(_, asked), Some(_)) if asked_choice.is_none() => {
+                asked_choice = Some(asked);
             }
-            Step::Consent(consent) => consents.push(consent),
+            (Step::Choice(named, _), _) => return Err(ManifestError::SetupKey(named)),
+            (Step::Consent(consent), _) => consents.push(consent),
+            (Step::Client(grant, asked), _) => clients.push((grant, asked)),
         }
     }
-    choice.ok_or(ManifestError::SetupMissing("choice step"))?;
+    if choice.is_some() && asked_choice.is_none() {
+        return Err(ManifestError::SetupMissing("choice step"));
+    }
     if consents.is_empty() {
         return Err(ManifestError::SetupMissing("consent step"));
     }
+    let consents = signed_in(consents, clients)?;
     let rest = rest
         .into_iter()
         .map(|(key, value)| Spelling::parse(value).map(|value| (key.to_owned(), value)))
         .collect::<Result<_, _>>()?;
-    let kept = kept_folders(kept, &options)?;
+    let options = choice.as_ref().map_or(&[][..], |(_, options)| options);
+    let kept = kept_folders(kept, options)?;
     Ok(Steps::Account(Account {
-        choice: Choice { name, options },
+        choice: choice.map(|(name, options)| Choice { name, options }),
         kept,
         consents,
         rest,
     }))
+}
+
+/// Each consent as the sign-in its flow makes it: a slot is taken once, an authorization-code
+/// grant has the one client step that names it, and no client step names anything else.
+fn signed_in(
+    consents: Vec<Consent>,
+    mut clients: Vec<(CredentialName, Asked)>,
+) -> Result<Vec<SignIn>, ManifestError> {
+    let mut made: Vec<SignIn> = Vec::new();
+    for Consent {
+        grant,
+        flow,
+        declares,
+    } in consents
+    {
+        let how = match flow {
+            Flow::DeviceCode(slot) => How::DeviceCode(slot),
+            Flow::AuthCode => {
+                let at = (clients.iter())
+                    .position(|(named, _)| *named == grant)
+                    .ok_or(ManifestError::SetupMissing("oauth-client step"))?;
+                How::AuthCode {
+                    client: clients.remove(at).1,
+                }
+            }
+        };
+        let taken = made.iter().any(|held| match (&held.how, &how) {
+            (How::DeviceCode(held), How::DeviceCode(slot)) => held == slot,
+            (How::AuthCode { .. }, How::AuthCode { .. }) => true,
+            (How::DeviceCode(_), How::AuthCode { .. })
+            | (How::AuthCode { .. }, How::DeviceCode(_)) => false,
+        });
+        if taken {
+            return Err(ManifestError::SetupKey(grant.to_string()));
+        }
+        made.push(SignIn {
+            grant,
+            how,
+            declares,
+        });
+    }
+    match clients.into_iter().next() {
+        Some((grant, _)) => Err(ManifestError::SetupKey(grant.to_string())),
+        None => Ok(made),
+    }
 }
 
 /// `[setup.kept]`: for some of the choice's options, the folders an account of that option keeps.
@@ -581,25 +677,48 @@ fn asked(step: &mut Table) -> Result<Asked, ManifestError> {
     })
 }
 
-/// A consent step: the grant it names is in the plugin's namespace and ends in a slot's word.
-fn consent(plugin: &PluginName, step: &mut Table) -> Result<SignIn, ManifestError> {
+/// A consent step: the grant it names is in the plugin's namespace. A device-code grant ends in
+/// a slot's word; an authorization-code grant is the account's one.
+fn consent(plugin: &PluginName, step: &mut Table) -> Result<Consent, ManifestError> {
     let named = string(take(step, "consent", "grant name")?, "grant name")?;
     let grant = CredentialName::parse(plugin, &named)?;
-    let slot = Slot::ALL
-        .into_iter()
-        .find(|slot| grant.label().eq_ignore_ascii_case(slot.name()))
-        .ok_or(ManifestError::SetupKey(named))?;
-    let declares = GRANT_KEYS
+    let declares: BTreeMap<String, Spelling> = GRANT_KEYS
         .into_iter()
         .filter_map(|key| step.remove(key).map(|value| (key, value)))
         .map(|(key, value)| Spelling::parse(value).map(|value| (key.to_owned(), value)))
         .collect::<Result<_, _>>()?;
+    let flow = if kind_of(&declares) == Some(AUTH_CODE) {
+        Flow::AuthCode
+    } else {
+        let slot = Slot::ALL
+            .into_iter()
+            .find(|slot| grant.label().eq_ignore_ascii_case(slot.name()))
+            .ok_or(ManifestError::SetupKey(named))?;
+        Flow::DeviceCode(slot)
+    };
     asked(step)?;
-    Ok(SignIn {
-        slot,
+    Ok(Consent {
         grant,
+        flow,
         declares,
     })
+}
+
+/// The `kind` the grant's `flow` spells, when it spells one as plain text.
+fn kind_of(declares: &BTreeMap<String, Spelling>) -> Option<&str> {
+    match declares.get("flow") {
+        Some(Spelling::Map(flow)) => match flow.get("kind") {
+            Some(Spelling::Text(kind)) => Some(kind),
+            Some(Spelling::List(_) | Spelling::Map(_)) | None => None,
+        },
+        Some(Spelling::Text(_) | Spelling::List(_)) | None => None,
+    }
+}
+
+/// An `oauth-client` step: the authorization-code grant whose client the owner makes.
+fn client(plugin: &PluginName, step: &mut Table) -> Result<CredentialName, ManifestError> {
+    let named = string(take(step, "oauth-client", "grant name")?, "grant name")?;
+    CredentialName::parse(plugin, &named)
 }
 
 /// A secret step: its name is the link its label names, under the plugin's namespace, and its
@@ -750,11 +869,12 @@ mod tests {
         else {
             panic!("an account setup");
         };
+        let choice = choice.as_ref().expect("a choice");
         assert_eq!(choice.name, "authority");
         assert_eq!(choice.options, ["organizations", "consumers"]);
         let slots: Vec<(Slot, &str)> = consents
             .iter()
-            .map(|consent| (consent.slot, consent.grant.as_str()))
+            .map(|consent| (consent.slot().expect("a slot"), consent.grant.as_str()))
             .collect();
         assert_eq!(
             slots,
@@ -812,7 +932,7 @@ mod tests {
             component: Digest::of(b""),
             schema: Digest::of(b""),
         };
-        let table = account.table(&plugin, (&pin, setup.origins()), "consumers");
+        let table = account.table(&plugin, (&pin, setup.origins()), Some("consumers"));
         let table = table.expect("an option");
         let manifest = Manifest::from_table(table).expect("the table reads back");
         let grants: Vec<_> = manifest.allowed().grants().collect();
@@ -831,9 +951,9 @@ mod tests {
                 "https://login.example.test/consumers/token"
             );
         }
-        assert_eq!(account.table(&plugin, (&pin, &[]), "common"), None);
+        assert_eq!(account.table(&plugin, (&pin, &[]), Some("common")), None);
         let second = PluginName::known("microsoft2");
-        let table = account.table(&second, (&pin, setup.origins()), "consumers");
+        let table = account.table(&second, (&pin, setup.origins()), Some("consumers"));
         let manifest = Manifest::from_table(table.expect("an option")).expect("it reads back");
         assert_eq!(manifest.pin().from.bundle(), &plugin);
         let names: Vec<&str> = (manifest.allowed().grants())
@@ -874,6 +994,114 @@ mod tests {
         assert!(with("[kept]\nconsumers = [\" \"]\n").is_err());
     }
 
+    /// An account setup as a Gmail bundle spells it: an address and no choice, one grant that an
+    /// authorization code gives, and the client step that names it.
+    fn gmail(extra_steps: &str) -> String {
+        let flow = "flow = { kind = \"auth-code\", authorize = \"https://auth.example.test/authorize\", \
+                    token = \"https://auth.example.test/token\", client-id = \"PLUGIN_GMAIL_CLIENT_ID\", \
+                    client-secret = \"PLUGIN_GMAIL_CLIENT_SECRET\", \
+                    parts = [{ name = \"mail\", sentence = \"its mail\", scopes = [\"https://api.example.test/mail\"] }] }";
+        let words = "label = \"l\", text = \"t\"";
+        format!(
+            "group = \"mail\"\ntitle = \"a Gmail account\"\n\
+             origins = [\"https://api.example.test\"]\n\
+             params = [{{ name = \"address\", kind = \"address\" }}]\n\
+             steps = [{{ consent = \"PLUGIN_GMAIL_ACCOUNT\", {flow}, purpose = [\"read\", \"send\"], \
+             parts = [\"mail\"], origin = \"https://api.example.test\", paths = [\"/mail/v1/\"], {words} }}, \
+             {{ oauth-client = \"PLUGIN_GMAIL_ACCOUNT\", {words} }}{extra_steps}]\n"
+        )
+    }
+
+    /// A security boundary: an authorization-code sign-in writes under the one grant its table
+    /// declares, in the table's namespace, with the client's secrets named by the grant's flow;
+    /// the client step is the grant's own, and an account with no choice takes no option.
+    #[test]
+    fn an_authorization_code_account_signs_in_under_its_tables_grant() {
+        let plugin = PluginName::known("gmail");
+        let setup = parsed_for("gmail", &gmail("")).expect("a setup");
+        let Steps::Account(account) = setup.steps() else {
+            panic!("an account setup");
+        };
+        assert_eq!(account.choice, None);
+        let [grant] = &account.consents[..] else {
+            panic!("one sign-in");
+        };
+        assert_eq!(grant.grant.as_str(), "PLUGIN_GMAIL_ACCOUNT");
+        assert_eq!(grant.slot(), None);
+        let How::AuthCode { client } = &grant.how else {
+            panic!("an authorization code");
+        };
+        assert_eq!(client.label(), "l");
+        let pin = Pin {
+            from: Whence::Release(plugin.clone()),
+            component: Digest::of(b""),
+            schema: Digest::of(b""),
+        };
+        assert_eq!(
+            account.table(&plugin, (&pin, setup.origins()), Some("any")),
+            None
+        );
+        let second = PluginName::known("gmail2");
+        let table = account
+            .table(&second, (&pin, setup.origins()), None)
+            .expect("a table");
+        let manifest = Manifest::from_table(table).expect("the table reads back");
+        let grant = (manifest.allowed().granted("PLUGIN_GMAIL2_ACCOUNT")).expect("its own grant");
+        let suzatary_grant::Flow::AuthCode(flow) = grant.flow() else {
+            panic!("an authorization code");
+        };
+        let (id, secret) = flow.client();
+        assert_eq!(
+            (id.as_str(), secret.as_str()),
+            ("PLUGIN_GMAIL2_CLIENT_ID", "PLUGIN_GMAIL2_CLIENT_SECRET")
+        );
+    }
+
+    /// A security boundary: a client step belongs to exactly one authorization-code grant of the
+    /// same setup, and the setup holds one such grant, so a sign-in never keeps a token under a
+    /// name no step named.
+    #[test]
+    fn a_client_step_and_its_grant_name_each_other() {
+        let without = gmail("").replace(
+            ", { oauth-client = \"PLUGIN_GMAIL_ACCOUNT\", label = \"l\", text = \"t\" }",
+            "",
+        );
+        assert_eq!(
+            parsed_for("gmail", &without),
+            Err(ManifestError::SetupMissing("oauth-client step"))
+        );
+        let other = gmail("").replace(
+            "oauth-client = \"PLUGIN_GMAIL_ACCOUNT\"",
+            "oauth-client = \"PLUGIN_GMAIL_OTHER\"",
+        );
+        assert_eq!(
+            parsed_for("gmail", &other),
+            Err(ManifestError::SetupMissing("oauth-client step"))
+        );
+        let twice =
+            gmail(", { oauth-client = \"PLUGIN_GMAIL_ACCOUNT\", label = \"l\", text = \"t\" }");
+        assert_eq!(
+            parsed_for("gmail", &twice),
+            Err(ManifestError::SetupKey("PLUGIN_GMAIL_ACCOUNT".to_owned()))
+        );
+        let choice = gmail(", { choice = \"authority\", label = \"l\", text = \"t\" }");
+        assert_eq!(
+            parsed_for("gmail", &choice),
+            Err(ManifestError::SetupKey("authority".to_owned()))
+        );
+        let outside = gmail("").replace(
+            "oauth-client = \"PLUGIN_GMAIL_ACCOUNT\"",
+            "oauth-client = \"MODEL_TOKEN\"",
+        );
+        assert_eq!(
+            parsed_for("gmail", &outside),
+            Err(ManifestError::CredentialOutsideNamespace {
+                name: "MODEL_TOKEN".to_owned(),
+                prefix: "PLUGIN_GMAIL_".to_owned(),
+            })
+        );
+    }
+
     /// A choice's options are tokens a grant's URL may hold, none twice.
     #[test]
     fn a_choice_lists_distinct_url_tokens() {
@@ -900,12 +1128,12 @@ mod tests {
     /// a send secret, or any key a step does not hold is refused by its name.
     #[test]
     fn what_this_stage_does_not_host_is_refused_by_name() {
-        for kind in ["oauth-client", "auth-code"] {
-            assert_eq!(
-                parsed(&setup(&format!("{{ {kind} = \"x\" }}"), "")),
-                Err(ManifestError::SetupUnhosted(format!("step kind {kind}")))
-            );
-        }
+        assert_eq!(
+            parsed(&setup("{ auth-code = \"x\" }", "")),
+            Err(ManifestError::SetupUnhosted(
+                "step kind auth-code".to_owned()
+            ))
+        );
         assert_eq!(
             parsed(&setup(
                 &step("").replace("[\"read\"]", "[\"read\", \"send\"]"),

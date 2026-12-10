@@ -68,6 +68,16 @@ pub fn owed(
             .find(|account| account.email.as_str() == email.as_str())
             .is_some_and(|account| secrets.mail_grants(account).holds(slot))
     };
+    let grants = |email: &EmailAddress| {
+        declared
+            .accounts
+            .iter()
+            .find(|account| account.email.as_str() == email.as_str())
+            .map(|account| secrets.mail_grants(account))
+            .unwrap_or_default()
+    };
+    let granted = |email: &EmailAddress| grants(email).account.held;
+    let client = |email: &EmailAddress| grants(email).account.client;
     let signins = declared
         .connections()
         .into_values()
@@ -77,6 +87,8 @@ pub fn owed(
                 secret: &secret,
                 signed_in: &signed_in,
                 held: &held,
+                granted: &granted,
+                client: &client,
                 checked: Checked::Never,
                 reach: &suzatary_connect::connect::PLAIN,
             });
@@ -94,9 +106,12 @@ pub fn owed(
             unmet.into_iter().filter(move |step| match step {
                 Step::Consent { slot, .. } => *slot == Slot::Imap || reads,
                 Step::AuthCode { .. } => !client_first,
-                Step::Secret { .. } | Step::GoogleClient | Step::SignIn | Step::Terminal { .. } => {
-                    true
-                }
+                Step::Secret { .. }
+                | Step::Client { .. }
+                | Step::Grant { .. }
+                | Step::GoogleClient
+                | Step::SignIn
+                | Step::Terminal { .. } => true,
             })
         })
         .filter_map(|step| card(step, google, inbox));
@@ -310,7 +325,12 @@ fn card(step: Step, google: Google<'_>, inbox: &inbox::Fold) -> Option<Owed> {
                  Google Cloud client of your own, which the box does not hold yet.",
             )
         }),
-        Step::Secret { .. } | Step::SignIn | Step::Terminal { .. } => None,
+        // A bundle's authorization-code cards are the next change's.
+        Step::Secret { .. }
+        | Step::Client { .. }
+        | Step::Grant { .. }
+        | Step::SignIn
+        | Step::Terminal { .. } => None,
     }
 }
 

@@ -8,13 +8,9 @@ use suzatary_health::health::plugin::CredentialName;
 use super::Manifest;
 
 /// What a sign-in to an authorization-code grant asks its provider, given the parts the kept
-/// grant holds.
-///
-/// The consent asks for every part a use needs, the held ones too. A provider that merges a new
-/// grant with an earlier one (Google's `include_granted_scopes`) is no rule of RFC 6749, so a
-/// consent that asked only for the new parts could keep a grant that has lost the old ones. The
-/// provider's page shows the owner only what it has not granted before, and the box's card names
-/// `new`.
+/// grant holds. It asks every part a use needs, the held ones too: merging a new grant with an
+/// earlier one is no rule of RFC 6749, so asking only the new parts could keep a grant that lost
+/// the old ones. The card names `new`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Consent<'a> {
     /// The grant holds every part a use of it needs.

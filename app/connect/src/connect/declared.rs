@@ -7,7 +7,8 @@ use suzatary_base::drive_path::DrivePath;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_health::health::{Label, Refused};
 use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
-use suzatary_services::plugin::{Manifest, Release};
+use suzatary_mail::mail::address::EmailAddress;
+use suzatary_services::plugin::{Account, Manifest, Release};
 
 /// The parsed instance tables that connections are read from; the file's editor must agree with
 /// this value.
@@ -109,7 +110,7 @@ impl Declared {
         };
         // The option is read from the grants' flows alone, so a repin or an edit of another
         // field does not hide the account.
-        let choice = setup.choice.options.iter().find(|option| {
+        let matches = |option: Option<&str>| {
             fragment
                 .account_manifest(&self.release, setup, (&table, option))
                 .is_ok_and(|written| {
@@ -119,10 +120,19 @@ impl Declared {
                             .is_some_and(|kept| kept.flow() == grant.flow())
                     })
                 })
-        })?;
-        let params = Params::Plugin {
-            email: account.email.address().clone(),
-            choice: choice.clone(),
+        };
+        let email = account.email.address().clone();
+        let params = match &setup.choice {
+            Some(choice) => Params::Plugin {
+                email,
+                choice: choice
+                    .options
+                    .iter()
+                    .find(|option| matches(Some(option)))?
+                    .clone(),
+            },
+            None if matches(None) => Params::Address(email),
+            None => return None,
         };
         Some((template, params))
     }
@@ -206,24 +216,10 @@ impl Declared {
                 }
             }
             (Table::Plugin(fragment, setup), Params::Plugin { email, choice }) => {
-                let table = self
-                    .new_table(&fragment.plugin)
-                    .ok_or_else(|| Refused::Unwritten {
-                        template: connection.id().as_str().to_owned(),
-                        why: "no name is left for another table of that plugin",
-                    })?;
-                next.plugins.push(fragment.account_manifest(
-                    &self.release,
-                    setup,
-                    (&table, choice),
-                )?);
-                next.accounts.push(super::Fragment::account_entry(
-                    &table,
-                    email,
-                    setup.kept.get(choice).map_or(&[], Vec::as_slice),
-                ));
-                Roster::new(next.accounts.clone())
-                    .map_err(|refused| Refused::Roster(refused.to_string()))?;
+                next.add_plugin_account(connection, (fragment, setup), (email, Some(choice)))?;
+            }
+            (Table::Plugin(fragment, setup), Params::Address(email)) => {
+                next.add_plugin_account(connection, (fragment, setup), (email, None))?;
             }
             (Table::Account(kind), params) => {
                 next.accounts.push(kind.account(params)?);
@@ -235,6 +231,31 @@ impl Declared {
             (table, _) => return Err(unwritten(connection, table)),
         }
         Ok(next)
+    }
+
+    /// Adds the table of a plugin account and the roster entry that names it.
+    fn add_plugin_account(
+        &mut self,
+        connection: &Connection,
+        (fragment, setup): (&super::Fragment, &Account),
+        (email, choice): (&EmailAddress, Option<&str>),
+    ) -> Result<(), Refused> {
+        let table = self
+            .new_table(&fragment.plugin)
+            .ok_or_else(|| Refused::Unwritten {
+                template: connection.id().as_str().to_owned(),
+                why: "no name is left for another table of that plugin",
+            })?;
+        self.plugins
+            .push(fragment.account_manifest(&self.release, setup, (&table, choice))?);
+        self.accounts.push(super::Fragment::account_entry(
+            &table,
+            email,
+            setup.kept_for(choice),
+        ));
+        Roster::new(self.accounts.clone())
+            .map_err(|refused| Refused::Roster(refused.to_string()))?;
+        Ok(())
     }
 
     /// A plugin's manifest stays when its last link goes, because a template's table cannot be

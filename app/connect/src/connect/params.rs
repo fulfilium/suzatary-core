@@ -66,6 +66,17 @@ pub enum Params {
 }
 
 impl Params {
+    /// The address of a plugin account and the option it chose, none for a bundle that offers no
+    /// choice.
+    #[must_use]
+    pub fn plugin_account(&self) -> Option<(&EmailAddress, Option<&str>)> {
+        match self {
+            Params::Plugin { email, choice } => Some((email, Some(choice))),
+            Params::Address(email) => Some((email, None)),
+            Params::Nothing | Params::Label(_) | Params::Folder(_) => None,
+        }
+    }
+
     #[must_use]
     pub const fn shape(&self) -> Shape {
         match self {

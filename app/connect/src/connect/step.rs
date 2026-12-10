@@ -21,6 +21,11 @@ pub enum StepShape {
     Secret { name: SecretName, help: Words },
     /// The account's device-code consent for one slot, each a grant of its own.
     Consent(Slot),
+    /// The client of the account's authorization-code grant, which the owner makes at the
+    /// provider and pastes into its card; the bundle's words are on it.
+    Client { help: Words },
+    /// The account's authorization-code sign-in, over the one grant its table declares.
+    Grant,
     /// The box's one Google Cloud client, made by the owner and pasted into its card.
     GoogleClient,
     /// The account's sign-in with Google, by an authorization code.
@@ -41,6 +46,10 @@ pub enum Step {
     Secret { name: String, help: Words },
     /// A device-code consent of the account's, for the slot.
     Consent { slot: Slot, account: EmailAddress },
+    /// Make the client of the account's authorization-code grant and paste it into its card.
+    Client { account: EmailAddress, help: Words },
+    /// The account's sign-in by authorization code, to the grant its table declares.
+    Grant { account: EmailAddress },
     /// Make the Google Cloud client and paste its file into the card.
     GoogleClient,
     /// Google's one grant reads and sends the account's mail.
@@ -62,6 +71,15 @@ impl StepShape {
                 help.text
             ),
             StepShape::Consent(slot) => slot.step_shape().to_owned(),
+            StepShape::Client { help } => format!(
+                "make the account's client at its provider: {}. {}",
+                help.label, help.text
+            ),
+            StepShape::Grant => {
+                "tap the account's sign-in card: its provider asks you to let the box use the \
+                 account, then sends you back here"
+                    .to_owned()
+            }
             StepShape::GoogleClient => {
                 "make the box's Google Cloud client, once for every Google account: its card \
                  lists each step in the Google Cloud console and takes the file Google gives you"
@@ -111,6 +129,13 @@ impl StepShape {
                 slot,
                 account: email?.clone(),
             },
+            StepShape::Client { help } => Step::Client {
+                account: email?.clone(),
+                help,
+            },
+            StepShape::Grant => Step::Grant {
+                account: email?.clone(),
+            },
             StepShape::GoogleClient => Step::GoogleClient,
             StepShape::AuthCode => Step::AuthCode {
                 account: email?.clone(),
@@ -146,6 +171,10 @@ impl Step {
         match self {
             Step::Secret { name, help } => format!("set {} in its card's field", help.called(name)),
             Step::Consent { slot, account } => slot.step(account),
+            Step::Client { help, .. } => {
+                format!("make the account's client at its provider ({})", help.label)
+            }
+            Step::Grant { account } => format!("sign {account} in from its card"),
             Step::GoogleClient => {
                 "make the box's Google Cloud client and paste its file into its card".to_owned()
             }
@@ -165,6 +194,11 @@ impl Step {
             }
             (Step::Consent { slot, account }, _) if (seen.held)(*slot, account) => Standing::Kept,
             (Step::Consent { slot, .. }, _) => Standing::missing(slot.missing()),
+            (Step::Client { account, help }, _) => {
+                Standing::of_secret(help.label.to_string(), (seen.client)(account))
+            }
+            (Step::Grant { account }, _) if (seen.granted)(account) => Standing::Kept,
+            (Step::Grant { .. }, _) => Standing::missing("its sign-in"),
             (Step::GoogleClient, _) => [
                 suzatary_google::google::CLIENT_ID,
                 suzatary_google::google::CLIENT_SECRET,

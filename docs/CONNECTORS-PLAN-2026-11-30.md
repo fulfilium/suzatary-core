@@ -781,6 +781,29 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   one (`GrantLacksParts`, mended by a sign-in). `Consent::of` is what the generic `auth-code` act
   asks: the union of every use's parts, with those the kept grant lacks named as new. The two
   Google bundles then share one grant, and need not become one bundle.
+- Done (setup, piece e, the parse and Settings' table): a bundle's `[setup]` hosts the
+  authorization code as one `consent` step whose flow is a sum. `SignIn { grant, how }` has
+  `How::DeviceCode(Slot)` or `How::AuthCode { client }`, so there is no `auth-code` step kind: the
+  plan's `auth-code { grant }` is the consent step with `kind = "auth-code"`, and the host refuses
+  a step of that name. An `oauth-client = "<grant>"` step holds the words for the client and
+  belongs to the auth-code grant it names, so a setup with an auth-code grant and no client step,
+  a client step with no such grant, and a second auth-code grant are each refused by name. The
+  grant needs no slot word in its name. `params` may be an `address` alone (`Account.choice` is
+  `None`), which a Gmail account is: its connection is `Params::Address`, and its table is written
+  with no blank filled. `Template::of_setup` gives `StepShape::Client` and `StepShape::Grant`; a
+  step's standing reads the table's grant and the two client secrets its flow names
+  (`MailGrants.account`, from `Tables::holds_account` and `Tables::client_of`), so the client is read
+  by grant name and not by a Google constant. Settings writes and reads back the account, and
+  removing it takes its table.
+- Left for stage 6 (piece f, the sign-in and the cards): the tapped sign-in over a table's
+  auth-code grant (`Consent::of` for the parts, `Tables` writing the refresh token under the
+  grant), the card that takes the client's two secrets by grant name, and the generic consent and
+  callback routes in place of `/api/oauth/google/*` (a callback's state and PKCE verifier stay
+  per consent, dropped as read). `card()` returns no card for `Step::Client` and `Step::Grant`
+  until then. A table's client secrets are in the table's namespace, so a second Gmail account
+  asks for the client again; sharing one client across a bundle's tables needs the setup to
+  spell the client's names outside the table's rename, which is a question for piece f. Then the
+  deletions the list below names.
 - Done (move-grants): `suzatary mail move-grants` moves a Google account the way it moves a
   Microsoft one. A move is a stored value (`Was::Slot` of the token file, or `Was::Name` of the
   secret store) and the table grant that takes it. For a plugin account whose table declares an
