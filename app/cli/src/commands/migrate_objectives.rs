@@ -42,8 +42,8 @@ pub fn run(path: &std::path::Path, args: &Args) -> anyhow::Result<()> {
     let text = std::fs::read_to_string(&args.file)
         .with_context(|| format!("reading {}", args.file.display()))?;
     let now = SystemClock.now();
-    let _held = store.locked().context("taking the chain's write lock")?;
-    let objects = store.objects().context("reading the chain")?;
+    let _held = store.locked()?;
+    let objects = store.objects()?;
     let name = &chain.policy.name;
     let untrusted = &chain.policy.untrusted;
     let before = Read::of_objects([(name.clone(), untrusted.clone(), objects.clone())]);
@@ -60,11 +60,12 @@ pub fn run(path: &std::path::Path, args: &Args) -> anyhow::Result<()> {
         &records_of(&held.sides.0),
         now,
         &actor,
-    )?;
+    )
+    .map_err(anyhow::Error::msg)?;
     for objective in &moved.empty {
         eprintln!("{objective}: declares no todo, so it is not recorded");
     }
-    let mut after = Preview::of(objects.clone()).context("reading the chain")?;
+    let mut after = Preview::of(objects.clone())?;
     for record in &moved.records {
         after.ahead(record.clone())?;
     }
@@ -83,6 +84,6 @@ pub fn run(path: &std::path::Path, args: &Args) -> anyhow::Result<()> {
     if !args.write {
         return Ok(());
     }
-    let mut preview = Preview::of(objects).context("reading the chain")?;
+    let mut preview = Preview::of(objects)?;
     super::todo::appended(&store, untrusted, &mut preview, moved.records, now)
 }

@@ -653,15 +653,13 @@ fn recomposed(
 ) -> anyhow::Result<()> {
     let store = writer(chain, keys, actor)?;
     let now = SystemClock.now();
-    let _held = store.locked().context("taking the chain's write lock")?;
-    let mut preview =
-        Preview::of(store.objects().context("reading the chain")?).context("reading the chain")?;
+    let _held = store.locked()?;
+    let mut preview = Preview::of(store.objects()?)?;
     let Some(parent) = suzatary_todo::todos::current(&preview.sides().0, now, id) else {
         bail!("unknown todo id {id:?}: the chain holds no content for it");
     };
     let stores =
-        suzatary_signatures::believed::Believed::of(preview.sides(), now, &chain.policy.untrusted)
-            .context("folding the chain")?
+        suzatary_signatures::believed::Believed::of(preview.sides(), now, &chain.policy.untrusted)?
             .stores();
     let (mut add, mut remove) = (Vec::new(), Vec::new());
     for member in members {

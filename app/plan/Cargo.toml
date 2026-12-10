@@ -21,7 +21,6 @@ suzatary-record.workspace = true
 suzatary-signatures.workspace = true
 suzatary-todo.workspace = true
 serde.workspace = true
-thiserror.workspace = true
 toml.workspace = true
 
 [dev-dependencies]

@@ -40,23 +40,6 @@ pub struct Migrated {
     pub empty: Vec<String>,
 }
 
-/// Why a file does not move into its store.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unmigrated {
-    #[error("objectives.toml: {0}")]
-    Unread(String),
-    #[error("objectives.toml is about the store {declared}, and this store begins with {store}")]
-    OtherStore { declared: String, store: String },
-    #[error("objectives.toml: the default {0} is not a declared objective")]
-    NoDefault(String),
-    #[error("objectives.toml: {0} is already a todo of the store")]
-    Taken(String),
-    #[error("objectives.toml: no objective holds a todo")]
-    Empty,
-    #[error("objectives.toml: {0}")]
-    Refused(String),
-}
-
 /// The records that hold `text`'s objectives in the store begun by `genesis`, whose todos are
 /// `entries` with `records`, written at `at` by `actor`: one for each objective, the mean of its
 /// todos sorted by id with the file's exponent, then the root [`ROOT`], the geometric mean of the
@@ -74,21 +57,25 @@ pub fn migrated(
     records: &BTreeMap<Hash, &Authored>,
     at: Datetime,
     actor: &str,
-) -> Result<Migrated, Unmigrated> {
+) -> Result<Migrated, String> {
     let declared: Declared =
-        toml::from_str(text).map_err(|e| Unmigrated::Unread(e.message().to_owned()))?;
+        toml::from_str(text).map_err(|e| format!("objectives.toml: {}", e.message()))?;
     if declared.genesis != genesis.to_hex() {
-        return Err(Unmigrated::OtherStore {
-            declared: declared.genesis,
-            store: genesis.to_hex(),
-        });
+        return Err(format!(
+            "objectives.toml is about the store {}, and this store begins with {}",
+            declared.genesis,
+            genesis.to_hex()
+        ));
     }
     if !declared
         .objective
         .iter()
         .any(|o| o.name == declared.default)
     {
-        return Err(Unmigrated::NoDefault(declared.default));
+        return Err(format!(
+            "objectives.toml: the default {} is not a declared objective",
+            declared.default
+        ));
     }
     let held: BTreeSet<&str> = entries.iter().map(|entry| entry.key.as_str()).collect();
     let named: BTreeSet<&str> = declared
@@ -134,7 +121,7 @@ pub fn migrated(
         objectives.push(objective.name.clone());
     }
     if objectives.is_empty() {
-        return Err(Unmigrated::Empty);
+        return Err("objectives.toml: no objective holds a todo".to_owned());
     }
     let rationale = "Moved from objectives.toml: the geometric mean of the objectives.";
     migrated
@@ -152,9 +139,11 @@ fn record(
     rationale: &str,
     at: Datetime,
     actor: &str,
-) -> Result<TodoEvent, Unmigrated> {
+) -> Result<TodoEvent, String> {
     if held.contains(id) {
-        return Err(Unmigrated::Taken(id.to_owned()));
+        return Err(format!(
+            "objectives.toml: {id} is already a todo of the store"
+        ));
     }
     let spec = Composed {
         own: fpl::mk_absent(),
@@ -179,5 +168,5 @@ fn record(
         vec![],
         "",
     )
-    .map_err(|refused| Unmigrated::Refused(refused.to_string()))
+    .map_err(|refused| format!("objectives.toml: {refused}"))
 }
