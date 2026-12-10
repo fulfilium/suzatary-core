@@ -161,7 +161,7 @@ mod tests {
             assert_eq!(read(&at(contract.version())), Built::At(contract));
         }
         assert_eq!(read(&at("0.3.0")), Built::Refused("0.3.0".to_owned()));
-        assert_eq!(read(&at("0.8.0")), Built::Refused("0.8.0".to_owned()));
+        assert_eq!(read(&at("0.9.0")), Built::Refused("0.9.0".to_owned()));
         assert_eq!(built(["wasi:filesystem/preopens@0.2.0"]), Built::Unnamed);
         let mixed = [
             "suzatary:plugin/fetch@0.4.0".to_owned(),

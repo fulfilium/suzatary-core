@@ -134,13 +134,13 @@ macro_rules! wire {
 }
 
 mod at_v0_7 {
-    use super::*;
+    use super::{Call, Object, Rendered, RunError, Said, Verb, in_time, sink_v0_7, stopped};
 
     wire!(sink_v0_7);
 }
 
 mod at_v0_8 {
-    use super::*;
+    use super::{Call, Object, Rendered, RunError, Said, Verb, in_time, sink_v0_8, stopped};
 
     wire!(sink_v0_8);
 }

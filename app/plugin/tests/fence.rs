@@ -364,7 +364,7 @@ fn a_component_is_told_its_table_and_is_admitted_as_it() {
     let server = Server::start();
     let source = host()
         .load(
-            manifest("fencetwo", &server.origin, &FENCE),
+            manifest("fencetwo", &server.origin, &[]),
             &read("SUZATARY_FENCE_PLUGINS", "fence.wasm"),
             FENCE_SCHEMA,
         )
