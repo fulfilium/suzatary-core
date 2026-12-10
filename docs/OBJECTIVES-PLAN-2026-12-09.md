@@ -162,3 +162,36 @@ nothing is typed by hand.
   list's "Flat" pill already nests by composition; a rule on its group lines needs the worker's
   `Line` to carry it, which is in `app/wasm`, so it is left to a later stage.
 - **Offsets.** The reader prints an offset where a term has one. Nothing here writes one.
+
+## Stage 7: the plan value moves to form C
+
+The Prodrome at 8d18d0c values a plan in form C (its `docs/design-plan-value.md`, section 8,
+"Stage 2"): a group is a `Mean` whose members carry weights, a done todo reads 1 and a todo that is
+missed now reads its missed reading, and a todo's own term holds only its own state under an offset.
+
+- **Groups.** `Group` reads a `Mean` and a `Conj`; for a `Conj` each repeated reference adds 1 to the
+  weight, and for a `Mean` the weight is the member's. The plan tree is a `Mean` with those weights.
+  `Composed` writes a parent of subtodos alone as a `Mean` when a subtodo weighs more than 1, as the
+  root does, and reads back the `Conj` that stored the same weights by repetition; a `Conj` of
+  distinct subtodos stays a `Conj`. A stored `Conj` is rewritten as a `Mean` only when a verb revises
+  it.
+- **Prices change in two cases, by the library's rule.** A todo missed now stays in its objective at
+  its missed reading, so it holds the objective down, where it was left out before (the missed todo's
+  test shows 64.66% becoming 95.71% for its objective's other todo). A done todo that a tree names
+  reads 1.
+- **The translation.** `suzatary migrate-plan-value --write` revises each open todo whose own term is
+  a priority `Flat(p)` or a deadline `Decay(s, e, D, L)` to `Offset(p, Flat(0))` or
+  `Offset(e, Decay((s − e)/(1 − e), 0, D, L))`, the term of a todo with subtodos being its own part
+  of the `Conj`. Every other term is left: a cycle, a drawn curve, a deferral, a call or a
+  hand-written term. A todo that an agent wrote and the owner has not confirmed is left, since a
+  trusted revision would confirm it. A run again writes nothing for what it already moved. A deadline
+  reads 0.981 in place of 0.980 before its lead-up, so `verify --pins` names the pinned prices that
+  move, and the maintainer records them again.
+- **The counts.** Without `--write` the same verb writes nothing and prints, for every chain of the
+  instance or the one named, three counts and the number of revisions it would write: the plan trees
+  in which a reference to a todo of the store stands under a mean; the plan trees in which a todo of
+  the tree holds a reference under the gate of a `Gate`; and the todos at a leaf of a plan tree whose
+  own term is none of the above.
+- **Next.** The writers of a new priority or deadline (`Price::term`) still write the old form, so a
+  later run of the verb takes the todos they add. Writing the new form there moves every reader that
+  matches `Flat` or `Decay`, and is a stage of its own.

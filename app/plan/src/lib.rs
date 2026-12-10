@@ -9,5 +9,6 @@ pub mod grouped;
 pub mod listed;
 pub mod migration;
 pub mod objectives;
+pub mod plan_value;
 pub mod wait;
 pub mod waits;
