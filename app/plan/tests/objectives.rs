@@ -1,5 +1,5 @@
-//! A store's objectives are todos of the store. The migration of an `objectives.toml` keeps every
-//! price to the last bit, and the fold reads the plan tree from the root's term.
+//! A store's objectives are todos of the store. The migration of an `objectives.toml` writes the
+//! tree it declares, to the last bit, and the fold reads the plan tree from the root's term.
 
 use prodrome_data::change::mk_change;
 use prodrome_data::event::{Hash, seal_hash};
@@ -109,23 +109,54 @@ const TODOS: [(&str, f64); 6] = [
     ("e3", 0.9),
 ];
 
+/// The prices of the open todos of a store, each as its bits and its objective.
+fn prices(objects: Vec<(Hash, Envelope)>) -> Vec<(String, u64, String)> {
+    let chain = roadmap();
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), objects)]);
+    let set = read.set(at(3));
+    let entries = set.entries(&chain).expect("it reads");
+    let held = set.held(&chain).expect("it is held");
+    let records = records_of(&held.sides.0);
+    let env = set.env(&chain).expect("it reads").expect("an env");
+    objectives::prices(&open(&entries, &records), &env, set.instant())
+        .into_iter()
+        .map(|(todo, priced)| {
+            (
+                todo.as_str().to_owned(),
+                priced.price.to_bits(),
+                priced.objective.as_str().to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// The tree the file below declares, written by hand: each objective the mean of its todos at
+/// −4, and the root the geometric mean of the objectives weighted by the file's order.
+fn declared() -> Vec<TodoEvent> {
+    vec![
+        record("safety", mean(&["s1", "s2", "s3"], fpl::PRIORITY_POWER)),
+        record("ease", mean(&["e1", "e2", "e3"], fpl::PRIORITY_POWER)),
+        record(ROOT, objectives::root(&[("safety", 2), ("ease", 1)])),
+    ]
+}
+
 /// Six constant todos in two objectives. Each course reads the same at every instant of the
 /// plan's horizon, so the mean over the days is that reading, and with every todo done the
 /// tree reads 1. The price of `x` is the tree with every other todo done, so its objective
-/// reads `m = ((x^p + 2) / 3)^(1/p)`, the other reads 1, and the geometric root reads `√m`:
+/// reads `m = ((x^-4 + 2) / 3)^(-1/4)`, the other reads 1, and the root, safety weighing 2 and
+/// ease 1, reads `m^(2/3)` under safety and `m^(1/3)` under ease:
 ///
-/// | todo | objective, p | own  | m       | price  |
-/// |------|--------------|------|---------|--------|
-/// | s1   | safety, −4   | 0.40 | 0.51990 | 0.7210 |
-/// | e1   | ease, −1     | 0.30 | 0.56250 | 0.7500 |
-/// | e2   | ease, −1     | 0.60 | 0.81818 | 0.9045 |
-/// | s2   | safety, −4   | 0.90 | 0.96054 | 0.9801 |
-/// | e3   | ease, −1     | 0.90 | 0.96429 | 0.9820 |
-/// | s3   | safety, −4   | 0.95 | 0.98187 | 0.9909 |
+/// | todo | objective | own  | m       | price  |
+/// |------|-----------|------|---------|--------|
+/// | s1   | safety    | 0.40 | 0.51990 | 0.6466 |
+/// | e1   | ease      | 0.30 | 0.39322 | 0.7326 |
+/// | e2   | ease      | 0.60 | 0.74540 | 0.9067 |
+/// | s2   | safety    | 0.90 | 0.96054 | 0.9735 |
+/// | e3   | ease      | 0.90 | 0.96054 | 0.9867 |
+/// | s3   | safety    | 0.95 | 0.98187 | 0.9879 |
 ///
-/// The file names e3 nowhere, so the migration puts it under the default, ease. The bits are
-/// the prices that stage 3's reader of the file gave this store, so the migration keeps every
-/// price to the last digit: a stored format's migration.
+/// The file names e3 nowhere, so the migration puts it under the default, ease. The migrated
+/// store prices every todo to the last bit as the store holding the declared tree does.
 #[test]
 fn a_store_with_objectives_lists_its_todos_by_price() {
     let before = store(&TODOS, Vec::new());
@@ -152,34 +183,7 @@ fn a_store_with_objectives_lists_its_todos_by_price() {
     .expect("the file moves");
     assert!(moved.empty.is_empty());
     let after = store(&TODOS, moved.records);
-
-    let read = Read::of_objects([(chain.clone(), Untrusted::none(), after.clone())]);
-    let set = read.set(at(3));
-    let entries = set.entries(&chain).expect("it reads");
-    let held = set.held(&chain).expect("it is held");
-    let records = records_of(&held.sides.0);
-    let env = set.env(&chain).expect("it reads").expect("an env");
-    let prices: Vec<(String, u64, String)> =
-        objectives::prices(&open(&entries, &records), &env, set.instant())
-            .into_iter()
-            .map(|(todo, priced)| {
-                (
-                    todo.as_str().to_owned(),
-                    priced.price.to_bits(),
-                    priced.objective.as_str().to_owned(),
-                )
-            })
-            .collect();
-    let stage_three = [
-        ("e1", 0x3fe7_ffff_ffff_ffff_u64, "ease"),
-        ("e2", 0x3fec_f1f1_5ba0_1c3b, "ease"),
-        ("e3", 0x3fef_6c62_61db_0fc6, "ease"),
-        ("s1", 0x3fe7_12c2_ea2d_f141, "safety"),
-        ("s2", 0x3fef_5cc1_2983_6ab0, "safety"),
-        ("s3", 0x3fef_b56a_95b2_60d2, "safety"),
-    ]
-    .map(|(todo, bits, objective)| (todo.to_owned(), bits, objective.to_owned()));
-    assert_eq!(prices, stage_three);
+    assert_eq!(prices(after.clone()), prices(store(&TODOS, declared())));
 
     let listed = rows(after, 3);
     let (objectives, tasks): (Vec<_>, Vec<_>) = listed
@@ -193,27 +197,27 @@ fn a_store_with_objectives_lists_its_todos_by_price() {
     assert_eq!(
         tasks,
         [
-            ("s1".to_owned(), priced("72.10%", "safety")),
-            ("e1".to_owned(), priced("75.00%", "ease")),
-            ("e2".to_owned(), priced("90.45%", "ease")),
-            ("s2".to_owned(), priced("98.01%", "safety")),
-            ("e3".to_owned(), priced("98.20%", "ease")),
-            ("s3".to_owned(), priced("99.09%", "safety")),
+            ("s1".to_owned(), priced("64.66%", "safety")),
+            ("e1".to_owned(), priced("73.26%", "ease")),
+            ("e2".to_owned(), priced("90.67%", "ease")),
+            ("s2".to_owned(), priced("97.35%", "safety")),
+            ("e3".to_owned(), priced("98.67%", "ease")),
+            ("s3".to_owned(), priced("98.79%", "safety")),
         ]
     );
 }
 
 /// The fold reads the tree from the store: two objectives under the root, and a todo that no
 /// objective names keeps its own reading and prices nothing. Without e3 the ease objective reads
-/// `m = ((x^-1 + 1) / 2)^-1` for the other todo at `x`, so e1's price is `√(0.6/1.3)`.
+/// `m = ((x^-4 + 1) / 2)^(-1/4)` for the other todo at `x`, so e1's price is `m^(1/3)` at 0.3.
 #[test]
 fn a_todo_no_objective_names_keeps_its_own_reading() {
     let objects = store(
         &TODOS,
         vec![
-            record("safety", mean(&["s1", "s2", "s3"], -4.0)),
-            record("ease", mean(&["e1", "e2"], -1.0)),
-            record(ROOT, mean(&["safety", "ease"], 0.0)),
+            record("safety", mean(&["s1", "s2", "s3"], fpl::PRIORITY_POWER)),
+            record("ease", mean(&["e1", "e2"], fpl::PRIORITY_POWER)),
+            record(ROOT, objectives::root(&[("safety", 2), ("ease", 1)])),
         ],
     );
     let listed = rows(objects, 3);
@@ -225,6 +229,6 @@ fn a_todo_no_objective_names_keeps_its_own_reading() {
             .expect("listed")
     };
     assert_eq!(reading("e3"), Urgency::Own);
-    assert_eq!(reading("s1"), priced("72.10%", "safety"));
-    assert_eq!(reading("e1"), priced("67.94%", "ease"));
+    assert_eq!(reading("s1"), priced("64.66%", "safety"));
+    assert_eq!(reading("e1"), priced("70.88%", "ease"));
 }

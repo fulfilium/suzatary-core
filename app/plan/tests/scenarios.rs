@@ -21,13 +21,14 @@ use suzatary_signatures::believed::Preview;
 use suzatary_signatures::chain_set::Read;
 use suzatary_todo::shown::open;
 
-/// The roadmap's five objectives and their exponents, strictest first.
-const OBJECTIVES: [(&str, f64); 5] = [
-    ("safety", -4.0),
-    ("ease", -1.0),
-    ("speed", -1.0),
-    ("simple", -1.0),
-    ("adopt", -1.0),
+/// The roadmap's five objectives and their weights in the root, strictest first. Each takes the
+/// mean of its todos at `PRIORITY_POWER`.
+const OBJECTIVES: [(&str, usize); 5] = [
+    ("safety", 5),
+    ("ease", 4),
+    ("speed", 3),
+    ("simple", 2),
+    ("adopt", 1),
 ];
 
 fn at(day: u32) -> Datetime {
@@ -100,18 +101,18 @@ fn store(tasks: &[Task], done: &[&str], rooted: bool) -> Vec<(Hash, Envelope)> {
     }
     if rooted {
         let mut written = Vec::new();
-        for (name, p) in OBJECTIVES {
+        for (name, weight) in OBJECTIVES {
             let members: Vec<&str> = tasks
                 .iter()
                 .filter(|task| task.objective == name)
                 .map(|task| task.id.as_str())
                 .collect();
             if !members.is_empty() {
-                write(record(name, mean(&members, p)));
-                written.push(name);
+                write(record(name, mean(&members, fpl::PRIORITY_POWER)));
+                written.push((name, weight));
             }
         }
-        write(record(ROOT, mean(&written, 0.0)));
+        write(record(ROOT, objectives::root(&written)));
     }
     for id in done {
         write(mk_completed(id, at(2), "ada", "").expect("a completion"));
@@ -255,10 +256,10 @@ fn one_each(value: f64) -> Vec<Task> {
 fn scenario_1_equal_own_fulfillment_under_different_objectives() {
     let reading = read(store(&one_each(0.5), &[], true), 3);
     print("1. One todo at 0.5 under each objective", &reading);
-    // The plan asks that the safety todo rank first. It does not: an objective's exponent acts
-    // only among its own todos, and the root's mean is symmetric, so the five prices are equal
-    // and the list breaks the tie by id. The pull request reports this as a finding.
-    println!("\nfirst: {}", reading.rows[0].id);
+    // The plan asks that the safety todo rank first: the root's weights follow the strictness
+    // order, so the five todos rank in that order.
+    let order: Vec<&str> = reading.rows.iter().map(|row| row.id.as_str()).collect();
+    assert_eq!(order, ["safetyx", "easex", "speedx", "simplex", "adoptx"]);
 }
 
 #[test]

@@ -1,6 +1,6 @@
 //! A store's objectives, read from the store (`docs/OBJECTIVES-PLAN-2026-12-09.md`). An objective
 //! is an open todo whose term is a mean of references to todos of its own store and nothing
-//! else, and the root is the objective [`ROOT`]. The plan tree is the root's term with each
+//! else, and the root is the objective [`ROOT`] ([`root`]). The plan tree is the root's term with each
 //! reference to an objective replaced by that objective's tree. The kernel's `plan` module
 //! values the tree and prices each leaf; this module builds only its inputs.
 
@@ -12,10 +12,28 @@ use prodrome_fpl::fpl::{self, Env};
 use prodrome_fpl::plan::{self, Course, PLAN_EXPONENT, Plan, Todo, Todos};
 use prodrome_term::term::{Expanded, ExpandedF, KernelF, Term, TermF};
 use suzatary_record::record::{Authored, Entry};
+use suzatary_todo::authoring::Composed;
 
 /// The id of the todo whose function is the store's plan. A store with no open objective of
 /// this id declares no objectives.
 pub const ROOT: &str = "plan";
+
+/// The root's term over `weighted` objectives: their geometric mean, each objective weighted by
+/// as many references to it as its weight, since a `Conj` has no weights. Strictness between
+/// objectives lives here; each objective takes the mean of its members at
+/// [`fpl::PRIORITY_POWER`], as a parent does.
+#[must_use]
+pub fn root(weighted: &[(&str, usize)]) -> Term {
+    Composed {
+        own: fpl::mk_absent(),
+        children: weighted
+            .iter()
+            .flat_map(|&(objective, weight)| std::iter::repeat_n(objective.to_owned(), weight))
+            .collect(),
+        p: 0.0,
+    }
+    .spec()
+}
 
 /// An open todo's price under its store's objectives, and the objective whose term names it
 /// first, depth first from the root.

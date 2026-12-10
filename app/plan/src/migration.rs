@@ -6,12 +6,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::event::Hash;
 use prodrome_data::literal::Datetime;
 use prodrome_fpl::fpl;
+use prodrome_term::term::Term;
 use serde::Deserialize;
 use suzatary_record::record::{Authored, Entry, MarkupSource, TodoEvent, mk_authored};
 use suzatary_todo::authoring::Composed;
 use suzatary_todo::shown::open;
 
-use crate::objectives::{ROOT, mean};
+use crate::objectives::{ROOT, mean, root};
 
 /// The file as stages 1 to 3 wrote it.
 #[derive(Deserialize)]
@@ -27,6 +28,7 @@ struct Declared {
 #[serde(deny_unknown_fields)]
 struct DeclaredObjective {
     name: String,
+    /// Stage 1's exponent, which stage 4 replaces: every objective takes −4.
     exponent: f64,
     #[serde(default)]
     todos: Vec<String>,
@@ -42,10 +44,10 @@ pub struct Migrated {
 
 /// The records that hold `text`'s objectives in the store begun by `genesis`, whose todos are
 /// `entries` with `records`, written at `at` by `actor`: one for each objective, the mean of its
-/// todos sorted by id with the file's exponent, then the root [`ROOT`], the geometric mean of the
-/// objectives in the file's order. An open todo that no objective names and that is no mean of
-/// references goes to the default. Under these records each open todo has the price the file
-/// gave it, except a mean of references, which is read through to its members.
+/// todos sorted by id at [`fpl::PRIORITY_POWER`], then the root [`ROOT`], the geometric mean of
+/// the objectives weighted by the file's order, strictest first: of `n` objectives the first
+/// weighs `n` and the last 1 ([`root`]). An open todo that no objective names and that is no
+/// mean of references goes to the default.
 ///
 /// # Errors
 /// Not the file's shape, another store's file, a default that is not declared, an objective
@@ -94,8 +96,9 @@ pub fn migrated(
         records: Vec::new(),
         empty: Vec::new(),
     };
-    let mut objectives = Vec::new();
-    for objective in &declared.objective {
+    let mut weighted = Vec::new();
+    let count = declared.objective.len();
+    for (strictness, objective) in declared.objective.iter().enumerate() {
         let mut todos: Vec<String> = objective.todos.clone();
         if objective.name == declared.default {
             todos.extend(unnamed.iter().map(|todo| (*todo).to_owned()));
@@ -105,37 +108,38 @@ pub fn migrated(
             continue;
         }
         todos.sort();
+        let spec = Composed {
+            own: fpl::mk_absent(),
+            children: todos,
+            p: fpl::PRIORITY_POWER,
+        }
+        .spec();
         let rationale = format!(
-            "Moved from objectives.toml: the mean of its todos at exponent {}.",
-            objective.exponent
-        );
-        migrated.records.push(record(
-            &held,
-            &objective.name,
-            todos,
+            "Moved from objectives.toml, which gave the exponent {}: the mean of its todos at {}.",
             objective.exponent,
-            &rationale,
-            at,
-            actor,
-        )?);
-        objectives.push(objective.name.clone());
+            fpl::PRIORITY_POWER
+        );
+        migrated
+            .records
+            .push(record(&held, &objective.name, spec, &rationale, at, actor)?);
+        weighted.push((objective.name.as_str(), count - strictness));
     }
-    if objectives.is_empty() {
+    if weighted.is_empty() {
         return Err("objectives.toml: no objective holds a todo".to_owned());
     }
-    let rationale = "Moved from objectives.toml: the geometric mean of the objectives.";
+    let rationale = "Moved from objectives.toml: the geometric mean of the objectives, \
+                     weighted by the file's order, strictest first.";
     migrated
         .records
-        .push(record(&held, ROOT, objectives, 0.0, rationale, at, actor)?);
+        .push(record(&held, ROOT, root(&weighted), rationale, at, actor)?);
     Ok(migrated)
 }
 
-/// A new todo `id` whose function is the mean of `members` with exponent `p`.
+/// A new todo `id` whose function is `spec`.
 fn record(
     held: &BTreeSet<&str>,
     id: &str,
-    members: Vec<String>,
-    p: f64,
+    spec: Term,
     rationale: &str,
     at: Datetime,
     actor: &str,
@@ -145,12 +149,6 @@ fn record(
             "objectives.toml: {id} is already a todo of the store"
         ));
     }
-    let spec = Composed {
-        own: fpl::mk_absent(),
-        children: members,
-        p,
-    }
-    .spec();
     mk_authored(
         id,
         at,
