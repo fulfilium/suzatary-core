@@ -918,7 +918,6 @@ a.chipbtn,
 
 .cardact {
   flex: none;
-  min-height: 2.25rem;
 }
 
 /* PINNED: the four verbs ride just under the header (`--sticky-top`), and inside a
@@ -2846,6 +2845,14 @@ h1[tabindex="-1"]:focus {
   color: var(--ink-muted);
 }
 
+.calendarsteps a,
+.unplaced a {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
+  padding-inline: var(--s-2);
+}
+
 .calendarweek .calendarday h2 {
   font-size: var(--t-body);
   margin: var(--s-4) 0 var(--s-2);
@@ -3197,7 +3204,11 @@ h1[tabindex="-1"]:focus {
   position: absolute;
   top: 0;
   right: 0;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   opacity: 0;
+  pointer-events: none;
   padding: 0 var(--s-2);
   border: 0;
   border-radius: var(--r-pill);
@@ -3211,6 +3222,14 @@ h1[tabindex="-1"]:focus {
 .answerblockwrap:hover .copyblock,
 .copyblock:focus-visible {
   opacity: 1;
+  pointer-events: auto;
+}
+
+@media (hover: none) {
+  .copyblock {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 
 .copyanswer {
@@ -4851,7 +4870,7 @@ h1[tabindex="-1"]:focus {
 }
 
 .pill {
-  min-height: 2rem;
+  min-height: var(--tap);
   padding: 0 var(--s-2h);
   border: 2px solid var(--line);
   border-radius: var(--r-pill);
@@ -5544,7 +5563,7 @@ h1[tabindex="-1"]:focus {
   display: inline-flex;
   align-items: center;
   gap: 0.35em; /* em: beside a glyph */
-  min-height: 2.25rem;
+  min-height: var(--tap);
   padding: 0 var(--s-3);
   border: 1px solid var(--line);
   border-radius: var(--r-pill);
