@@ -131,10 +131,12 @@ fn publication_cache_runs_only_masters_code_over_the_tree() {
     assert!(at(build, check) < at(build, "      - name: Build what a deploy builds"));
     assert!(!text.contains("cache-nix-action/save@"), "never saved");
     // Every build is of the tree, with no flake configuration of its own and no lock written, and of
-    // an output this list names: what a deploy builds, the harness a plugin's author runs, what
-    // the gate's live half reads, and the development modules the gate's tests read.
+    // an output this list names: what a deploy builds, the train's tool a deploy fetches, the
+    // harness a plugin's author runs, what the gate's live half reads, and the development modules
+    // the gate's tests read.
     let allowed = [
         "suzatary",
+        "suzatary-tooling",
         "suzatary-web",
         "suzatary-plugins",
         "plugin-check",

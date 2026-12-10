@@ -120,7 +120,7 @@ jobs:
       - name: Build what a deploy builds and what the gate's live half reads
         run: |
           set -euo pipefail
-          outputs=(bin=suzatary dist=suzatary-web plugins=suzatary-plugins plugin-check=plugin-check
+          outputs=(bin=suzatary train=suzatary-tooling dist=suzatary-web plugins=suzatary-plugins plugin-check=plugin-check
             live-suzatary-fixture=suzatary-fixture live-suzatary-web-ts=suzatary-web-ts
             live-suzatary-vector-json=suzatary-vector-json live-suzatary-wasm=suzatary-wasm
             live-suzatary-views-wasm=suzatary-views-wasm live-suzatary-typst-wasm=suzatary-typst-wasm
