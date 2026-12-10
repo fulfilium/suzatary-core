@@ -63,10 +63,16 @@ public final class MainActivity extends Activity {
      */
     private static final String AGENT = "SuzataryPortal";
 
-    /** The box's route that sends the owner to Google (`suzatary_google::google::CONSENT`). */
-    private static final String CONSENT = "/api/oauth/google/consent/";
+    /**
+     * The box's routes that send the owner to a provider: Google's own (`suzatary_google::google::CONSENT`)
+     * and the one of every other authorization-code grant (`suzatary_grant::CONSENT`).
+     */
+    private static final String[] CONSENTS = {"/api/oauth/google/consent/", "/api/oauth/consent/"};
 
-    /** The authority of the link a consent ends with; it carries a card and a word, never a code or token. */
+    /**
+     * The authority of the link a consent ends with, whichever route began it; it carries a card and a
+     * word, never a code or token.
+     */
     private static final String GOOGLE = "google";
 
     private static final java.util.regex.Pattern CARD = java.util.regex.Pattern.compile("[A-Za-z0-9_-]{1,64}");
@@ -672,7 +678,7 @@ public final class MainActivity extends Activity {
 
     private final class Portal extends WebViewClient {
 
-        /** The last page asked of the box was its consent route, so the next one outside is Google's. */
+        /** The last page asked of the box was a consent route, so the next one outside is the provider's. */
         private boolean consenting;
 
         /** The app's origin stays in the WebView; every other link goes to the system. */
@@ -681,14 +687,17 @@ public final class MainActivity extends Activity {
             Uri url = request.getUrl();
             if (box.host.equals(url.getHost())) {
                 String path = url.getPath();
-                consenting = path != null && path.startsWith(CONSENT);
+                consenting = false;
+                for (String consent : CONSENTS) {
+                    consenting |= path != null && path.startsWith(consent);
+                }
                 return false;
             }
-            // Google's page refuses to run in a WebView: it opens as a Custom Tab, and the box's callback
-            // returns by the link above.
-            boolean google = consenting;
+            // A provider's page may refuse to run in a WebView: it opens as a Custom Tab, and the box's
+            // callback returns by the link above.
+            boolean provider = consenting;
             consenting = false;
-            if (google && Tab.open(MainActivity.this, url)) {
+            if (provider && Tab.open(MainActivity.this, url)) {
                 return true;
             }
             try {

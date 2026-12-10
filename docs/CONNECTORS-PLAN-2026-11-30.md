@@ -795,15 +795,40 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   (`MailGrants.account`, from `Tables::holds_account` and `Tables::client_of`), so the client is read
   by grant name and not by a Google constant. Settings writes and reads back the account, and
   removing it takes its table.
-- Left for stage 6 (piece f, the sign-in and the cards): the tapped sign-in over a table's
-  auth-code grant (`Consent::of` for the parts, `Tables` writing the refresh token under the
-  grant), the card that takes the client's two secrets by grant name, and the generic consent and
-  callback routes in place of `/api/oauth/google/*` (a callback's state and PKCE verifier stay
-  per consent, dropped as read). `card()` returns no card for `Step::Client` and `Step::Grant`
-  until then. A table's client secrets are in the table's namespace, so a second Gmail account
-  asks for the client again; sharing one client across a bundle's tables needs the setup to
-  spell the client's names outside the table's rename, which is a question for piece f. Then the
-  deletions the list below names.
+- Done (piece f, the tapped sign-in): one consent route and one callback route over any table's
+  authorization-code grant, `GET /api/oauth/consent/{card}` and `GET /api/oauth/callback`. The act
+  is `Act::AuthCode { grant, account }`, the grant named as the table declares it; the tap looks
+  the grant up in the account's table and refuses a name that table does not declare. A card's
+  `begin` goes `Entering::begin` → `Tables::begin_code_sign_in`, which asks `Consent::of` for the
+  parts, reads the client by the two names the flow declares, and draws the state and the PKCE
+  verifier per consent. They are held in memory in the same `Open` table the Google consents use
+  (now generic over what it holds) and dropped as the callback reads them: a state never drawn, or
+  already taken, ends no card and reads no code. The callback goes `Tables::finish_code_sign_in`,
+  which trades the code with that verifier and keeps `KeptGrant` under the grant's name only, only
+  for the account asked, and only the parts the provider granted of those asked. The two client
+  secrets are `Settables` names declared by the table, so the ordinary secret card asks for each;
+  `Step::Grant` files the sign-in card once the client is set, and a failing auth-code
+  grant files the same card (`failing.rs`). The act is classed as one that may send, so only a
+  device's tap performs it. The portal opens the new consent route in a Custom Tab as it does
+  Google's, and ends on the same `suzatary://google/<card>/<outcome>` link, so an APK that was not
+  updated still ends a consent in the browser.
+- Left for stage 6, in this order:
+  1. The scratch compare: a second Gmail table signed in by this route against the box's Google
+     sign-in of the same account, mail and calendars read the same, before anything is deleted.
+  2. The live switch: each Google account moves by `suzatary mail move-grants` and a sign-in by
+     the new card; the client the owner pastes must list `/api/oauth/callback`.
+  3. The deletions: `Step::AuthCode`, `StepShape::GoogleClient`, `StepShape::AuthCode`, `Act::GoogleClient`
+     and `Act::GoogleSignIn` (their stored kinds stay readable until no card holds one), the
+     `/api/oauth/google/*` routes, `serve/google.rs`, `Begun`, the Google words of `refused` and the
+     rest of the list below. After them `Consenting` is `Entering` and `Pending` has one
+     implementor.
+  4. The bundle's words for the client (`Step::Client`'s help) reach the two secret cards only for
+     a table named as its bundle; a second table asks with the generic words. A table's client
+     secrets are in the table's namespace, so a second Gmail account asks for the client again;
+     sharing one client across a bundle's tables needs the setup to spell the client's names
+     outside the table's rename.
+  5. `suzatary auth` has no verb for a table's auth-code grant: the sign-in is the tap, and
+     there is no CLI twin of the tap.
 - Done (move-grants): `suzatary mail move-grants` moves a Google account the way it moves a
   Microsoft one. A move is a stored value (`Was::Slot` of the token file, or `Was::Name` of the
   secret store) and the table grant that takes it. For a plugin account whose table declares an
