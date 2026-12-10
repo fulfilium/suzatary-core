@@ -4786,6 +4786,7 @@ dependencies = [
  "suzatary-memory",
  "suzatary-os",
  "suzatary-record",
+ "suzatary-services",
  "suzatary-signatures",
  "suzatary-store",
  "suzatary-stores",

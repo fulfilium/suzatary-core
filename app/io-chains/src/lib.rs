@@ -7,6 +7,7 @@
 pub mod calendar;
 pub mod conversations;
 pub mod devices;
+pub mod frontier;
 pub mod ignores;
 pub mod lines;
 pub mod objects;
@@ -16,3 +17,4 @@ pub mod reading;
 pub(crate) mod runs;
 pub mod topics;
 pub mod watches;
+pub mod weather;

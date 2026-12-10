@@ -172,6 +172,16 @@ fn sync_all(path: &Path, args: &SyncArgs) -> anyhow::Result<()> {
         println!("{line}");
     }
     let mut unstored: Vec<String> = Vec::new();
+    if args.names.is_empty() {
+        match super::weather::sync(&instance, SystemClock.now()) {
+            Ok(learnt) => println!(
+                "weather: wttr.in, {} written, {} known",
+                learnt.written, learnt.known
+            ),
+            // The public feed is often down; the briefing says when it holds no answer.
+            Err(failed) => println!("weather: not stored: {failed}"),
+        }
+    }
     if !calendars_stored {
         unstored.push("an account's calendars".to_owned());
     }

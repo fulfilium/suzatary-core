@@ -1,9 +1,8 @@
 //! One line of weather for the briefing, pure.
 //!
 //! A briefing asks whether an umbrella is needed today, a question about the hours still ahead,
-//! so [`verdict`] reads the forecast slots rather than the current observation `wttr.in`'s
-//! simple format returns. The hour is an argument, resolved in the owner's zone by the caller,
-//! because the feed's slots are city-local and the box runs on UTC. `suspect` holds two
+//! so [`verdict`] reads the forecast slots. The hour is an argument, resolved in the owner's zone
+//! by the caller, because the slots are city-local and the box runs on UTC. `suspect` holds two
 //! deliberately loose plausibility thresholds: it catches a broken feed, never a real cold front.
 
 mod effect;
@@ -17,21 +16,19 @@ pub struct Hour {
     /// 0..=23, local to the place being forecast.
     pub hour: u32,
     /// Degrees Celsius.
-    pub(crate) temp_c: i32,
+    pub temp_c: i32,
     /// Chance of rain, 0..=100.
-    pub(crate) rain_pct: u32,
+    pub rain_pct: u32,
     /// Millimetres.
-    pub(crate) precip_mm: f64,
+    pub precip_mm: f64,
     /// The feed's own words for the sky.
-    pub(crate) desc: String,
+    pub desc: String,
 }
 
 /// The day's verdict.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Verdict {
-    /// The day's low.
     pub(crate) low_c: i32,
-    /// The day's high.
     pub(crate) high_c: i32,
     /// Whether to carry one.
     pub umbrella: bool,
@@ -227,4 +224,7 @@ pub enum WeatherError {
     /// The feed could not be reached.
     #[error("the forecast could not be fetched: {0}")]
     Unreachable(String),
+    /// A store of answers could not be read.
+    #[error("the forecast store could not be read: {0}")]
+    Store(String),
 }
