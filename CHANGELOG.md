@@ -8,6 +8,22 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.415] - 2026-12-10
+
+- Completes `icshealthflake`: The links.test scene that waits for the credential:ics/work health line to read "could not be reached" passes every time: find why it waits 70 to 100 s on some runs and fix the cause, without a longer timeout
+
+### Added
+- `app/wit/schemas/push.schema` and `Printed::object`: the bytes the core prints for one push to one address, which the `ntfy` and `fcm` sinks will read. Nothing sends it yet.
+
+### Changed
+- The data push is `train data-push`, typed code in `app/tooling`, and `scripts/safe-push.sh` is gone. `hourly-triage.sh` runs `scripts/app-bin.sh --train data-push commit <message>`, and the merge gate and `deployed-shape.sh` run `data-push dry --with <program>`; the one way to name another verifier is that flag, which only a dry run takes. What the push admits is a table of the pushed stores (`data_push::pushed::PUSHED`) in place of three spelled-out lists.
+
+### Removed
+- The Gmail and Google mail paths. A Google account is read, sent and synced only as the account of a plugin table; an instance file that says `sync = "gmail"` or `sync = "google"` is refused at start by the parser. What stops: lieer no longer runs, so a tag edited by hand in notmuch no longer reaches Gmail as a label (the plugin pushes nothing back). A sign-in with Google and the Google client are no longer asked for by a card; a card of that kind that an earlier box filed is drawn as retired and refused at a tap. A calendar event for an account whose Google calendar grant is missing or has lapsed is refused by name, until the calendars move to tables of their own.
+
+### Fixed
+- A calendar link whose host does not resolve now reads "its address could not be reached" within five seconds, whatever the box's resolver does, instead of "did not answer in time" after the plugin's whole thirty seconds.
+
 ## [2.1.414] - 2026-12-10
 
 ### Changed
