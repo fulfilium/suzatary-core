@@ -1,6 +1,5 @@
-//! What this application adds to `prosopon`'s vocabulary: the context its host hands a page, the
-//! effects only its host performs (`AppEffect`), the readings its host keeps of its own (`Local`) and the
-//! keys its keyboard hands over. The aliases fix `prosopon`'s parameters to them.
+//! What this application adds to `prosopon`'s vocabulary: a page's context, its host's effects (`AppEffect`),
+//! its readings (`Local`) and keys.
 
 use prodrome_json::FromJson;
 use prosopon::{Never, Slot};
@@ -83,10 +82,8 @@ pub enum Screenshots {
     Blocked,
 }
 
-/// What a page asks the host to do once: `prosopon`'s effects and this application's own.
 pub type Effect<A> = prosopon::Effect<A, Body, AppEffect<A>>;
 
-/// What the host tells a page, with this application's context.
 pub type Input<H, A, S = Never, B = Text> = prosopon::Input<Context, H, A, S, B>;
 
 /// A page's flags: this application's context, and where the page was opened.
@@ -95,7 +92,6 @@ pub type Opened<A> = prosopon::Opened<Context, A>;
 /// An input as the host prints it, each ask a handle.
 pub type Wire = Input<Handle, Handle, Handle, Beside>;
 
-/// What a page listens to.
 pub type Sub = prosopon::Sub<Local, KeyKind>;
 
 /// The sources of a page at one model.

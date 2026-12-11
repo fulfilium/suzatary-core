@@ -1,5 +1,4 @@
-//! The composer. Its question (words, chips and files) is the tab's draft for the conversation
-//! (`Local::Draft`); the box empties when the draft leaves.
+//! The composer. Its question is the tab's draft for the conversation (`Local::Draft`); the box empties with it.
 
 use crate::part::Mark;
 use crate::question::Question;
@@ -35,12 +34,10 @@ const MAX_FILES: usize = suzatary_lines::secretary::lines_rule::MAX_ATTACHMENTS_
 pub(crate) struct OnDevice {
     #[ts(type = "string")]
     id: AttachmentId,
-    /// An address the browser draws the bytes from.
     preview: String,
     standing: Holding,
 }
 
-/// Where a file the device holds stands with the box.
 #[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Holding {
@@ -152,18 +149,9 @@ pub(crate) fn effects<A>(
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Out {
     Keep(Register, serde_json::Value),
-    /// The file's bytes kept on the device until the box has them.
-    Hold {
-        id: AttachmentId,
-        base64: String,
-    },
-    /// The device lets go of a file nothing will name.
+    Hold { id: AttachmentId, base64: String },
     LetGo(AttachmentId),
-    /// The file kept private in the owner's Drive, under `name`.
-    Put {
-        asking: Asking,
-        name: String,
-    },
+    Put { asking: Asking, name: String },
     Focus,
     Send(Sent),
     Stop,
@@ -180,7 +168,6 @@ pub(crate) struct Composer {
     /// Each file as a turn holds it, by its id ([`Sent::attachments`]), built on the device from its bytes.
     kept: BTreeMap<String, serde_json::Value>,
     mode: Mode,
-    /// The files the device holds for the box, as it last read them.
     device: Vec<OnDevice>,
     /// The withheld files the owner asked the box to keep private, until it answers.
     keeping: BTreeSet<String>,
@@ -233,7 +220,6 @@ impl Composer {
         }
     }
 
-    /// The tab's draft this composer's words are kept in.
     #[must_use]
     pub(crate) fn watching(&self) -> Local {
         Local::Draft {
@@ -241,7 +227,6 @@ impl Composer {
         }
     }
 
-    /// The device's files, as it last read them.
     pub(crate) fn on_device(&mut self, r: viewtree::kit::Reading<Answer>) {
         if let viewtree::kit::Reading::Val { v } = read::<Uploads>(r) {
             self.device = v.files;
@@ -316,7 +301,6 @@ impl Composer {
         }
     }
 
-    /// A stored question as the composer's own.
     fn adopt(&mut self, q: Question) {
         self.text = q.text;
         self.references = q.references;
@@ -396,7 +380,6 @@ impl Composer {
         })
     }
 
-    /// `question`, the turn of the line named `line`, in the box to be edited.
     pub(crate) fn edit(&mut self, question: &TurnRow, line: String) -> Vec<Out> {
         let suzatary_topics::wire::topics::Speaker::Person {
             references,
@@ -507,8 +490,7 @@ impl Composer {
         }
     }
 
-    /// A file picked: built into the attachment a turn holds, kept on the device, and shown at once. The device
-    /// puts its bytes before it hands over the line naming it, so nothing waits on the box.
+    /// The device puts a picked file's bytes before it hands over the line naming it.
     fn pick(&mut self, f: Picked) -> Vec<Out> {
         match attached(&f) {
             Err(why) => vec![Out::Toast(why)],
@@ -541,7 +523,6 @@ impl Composer {
         }
     }
 
-    /// The question given up: the files picked for it go with it, and the device lets go of their bytes.
     fn cancelled(&mut self) -> Vec<Out> {
         let picked: Vec<String> = self.kept.keys().cloned().collect();
         let mut out: Vec<Out> = picked.iter().flat_map(|id| self.released(id)).collect();
@@ -630,7 +611,6 @@ fn by_id<'a>(
         .collect()
 }
 
-/// A pick as the box would keep it, built from its bytes: its hash, its row and the attachment a turn holds.
 fn attached(f: &Picked) -> Result<(AttachmentId, AttachmentRow, serde_json::Value), String> {
     use base64::Engine as _;
     let bytes = base64::engine::general_purpose::STANDARD
@@ -647,7 +627,6 @@ fn attached(f: &Picked) -> Result<(AttachmentId, AttachmentRow, serde_json::Valu
     ))
 }
 
-/// A photo as itself, a PDF by its name, a private file by its name and where it is kept.
 #[must_use]
 pub(crate) fn attachment<M>(f: &AttachmentRow) -> Node<M> {
     previewed(f, None)
