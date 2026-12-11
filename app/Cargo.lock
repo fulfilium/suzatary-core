@@ -4533,6 +4533,8 @@ name = "suzatary-components"
 version = "0.0.0"
 dependencies = [
  "proptest",
+ "serde",
+ "ts-rs",
  "viewtree",
 ]
 
