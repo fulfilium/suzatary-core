@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.441] - 2026-12-11
+
+### Added
+- `suzatary secretary waiting` lists every open Inbox card and setup step with its title and the address that opens it, such as `#/inbox?open=<id>`.
+
 ## [2.1.440] - 2026-12-11
 
 ### Added
