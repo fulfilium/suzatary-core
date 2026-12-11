@@ -75,6 +75,19 @@ test("throughAll answers what through would for each, asks once a miss, and a fa
   assert.deepEqual(await store.get([missed!]), ["<p>missed</p>"], "the answer is kept")
 })
 
+test("throughAll asks the box once for a key two overlapping batches both lack, and asks again once the first has written it", async () => {
+  fakeIndexedDB()
+  const { store } = device(new Set(["live"]))
+  const key = answerKey("ee")
+  let asked = 0
+  const ask = () => ((asked += 1), new Promise<{ html: string; key: table.Key; copied: ReturnType<typeof slots> }>(ok => setTimeout(() => ok({ html: "<p>e</p>", key, copied: slots("live") }), 5)))
+  const [a, b] = await Promise.all([rendered.throughAll(store, [{ k: key, ask }]), rendered.throughAll(store, [{ k: key, ask }])])
+  assert.deepEqual([a, b], [[{ type: "Drawn", html: "<p>e</p>" }], [{ type: "Drawn", html: "<p>e</p>" }]])
+  assert.equal(asked, 1)
+  assert.deepEqual(await rendered.throughAll(store, [{ k: key, ask }]), [{ type: "Drawn", html: "<p>e</p>" }])
+  assert.equal(asked, 1, "the device holds it now")
+})
+
 test("through answers what a box of another build renders, and keeps it under neither name", async () => {
   fakeIndexedDB()
   const { store } = device(new Set(["live"]))
