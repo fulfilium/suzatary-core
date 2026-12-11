@@ -250,7 +250,8 @@ export namespace program {
         const tell = (): void => {
           send({ type: "Held", ask, reading: lo.map(r.now(), (body): Answer => ({ type: "Done", body: body.bytes })), behind: null })
         }
-        const unhear = host.heard(tell, f => r.hear(f))
+        // Where the box rested is told in the task of the toggle or the pagehide that moved it: a page left at once keeps it.
+        const unhear = source.local.type === "Rested" ? r.hear(tell) : host.heard(tell, f => r.hear(f))
         tell()
         return () => (unhear(), unwatch())
       }

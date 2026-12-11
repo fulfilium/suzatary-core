@@ -2,7 +2,7 @@
 //! kept for the route on this device.
 //!
 //! The device keeps one shelf, the places of the last `KEPT` routes, oldest first. A page holds a
-//! [`Restore`] for its route and asks it three things: what the shelf says (`shelf`), what the box
+//! `Restore` for its route and asks it three things: what the shelf says (`shelf`), what the box
 //! last rested at (`rested`), and that its content is drawn (`drawn`). The restore moves the box
 //! once, at the first draw that has the content, and records places from then on, never before: a
 //! box still at the top would write over what the shelf holds.
@@ -29,8 +29,8 @@ pub struct Rested {
     /// Pixels from the top of the box.
     pub(crate) y: u32,
     pub(crate) at: Place,
-    /// The `<details>` open in the box, each by its place in document order.
-    pub(crate) open: Vec<u32>,
+    /// The `<details>` open in the box, each by the card it stands in and its order there.
+    pub(crate) open: Vec<String>,
 }
 
 /// Where the box goes on the page's first draw with content.
@@ -57,7 +57,7 @@ pub(crate) enum Ends {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Restoring {
     lands: Lands,
-    open: Vec<u32>,
+    open: Vec<String>,
 }
 
 impl Restoring {

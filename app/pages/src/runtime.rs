@@ -159,7 +159,7 @@ pub enum AppEffect<A> {
     /// Let this page go, then give the page below it this key.
     Press { key: Keyed },
     /// Put the box where its page was kept, and open the disclosures it was kept with.
-    Restore { lands: Lands, open: Vec<u32> },
+    Restore { lands: Lands, open: Vec<String> },
 }
 
 impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
