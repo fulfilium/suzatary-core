@@ -3,6 +3,7 @@
 
 import ui from "./ui"
 import d from "../wire/decoder"
+import question from "../chat/question"
 import type { Theme } from "./theme"
 import type { DockPress } from "../wire/generated/pages"
 
@@ -14,8 +15,8 @@ export namespace registers {
   // By page (`app/pages/src/dock.rs`).
   export const presses = ui.kind<Record<string, DockPress>>({ name: "presses", tier: "Tab", initial: {} })
 
-  // By conversation: the owner's words, so they follow the owner.
-  export const draft = ui.kind<string>({ name: "draft", tier: "Owner", initial: "", value: d.str })
+  // By conversation: the owner's question as written so far (`chat/question.ts`), so it follows the owner.
+  export const draft = ui.kind<question.T>({ name: "draft", tier: "Owner", initial: question.empty, value: question.stored })
 
   // What a Rust page keeps across its draws (a card's step and words), by the page's key.
   export const page = ui.kind<unknown>({ name: "page", tier: "Tab", initial: null })

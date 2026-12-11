@@ -44,6 +44,7 @@ pub mod palette;
 pub mod part;
 pub mod pending;
 pub mod places;
+pub mod question;
 mod rank;
 pub mod reading;
 pub mod refused;

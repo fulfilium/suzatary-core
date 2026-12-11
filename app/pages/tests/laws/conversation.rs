@@ -77,8 +77,8 @@ fn conversation_msg() -> impl Strategy<Value = conversation::Msg> {
         held(
             Hold::Draft,
             prop::sample::select(vec![
-                json!({"text": "", "others": []}),
-                json!({"text": "draft", "others": ["elsewhere"]})
+                json!({"draft": {"text": "", "references": [], "files": [], "attachments": []}, "others": []}),
+                json!({"draft": {"text": "draft", "references": [], "files": [], "attachments": []}, "others": [{"text": "elsewhere", "references": [], "files": [], "attachments": []}]})
             ])
         )
         .prop_map(host),
