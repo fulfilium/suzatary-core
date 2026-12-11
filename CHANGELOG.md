@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.435] - 2026-12-11
+
+### Fixed
+- The bigstore rehearsal scene empties the browser cache before it loads, keeping the device's store, so its page compiles its own views module as a first visit does. It failed at random when an earlier scene's compiled module was handed to it.
+
 ## [2.1.434] - 2026-12-11
 
 ### Changed
