@@ -131,7 +131,7 @@ app.scene("a read-only login sees the lines and the cards, and no control", asyn
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".settingspage button").length`), 0, "no button");
 });
 
-app.scene("a calendar that lost its link draws its fix card, and storing it heals the line without returning it", async () => {
+app.scene("a calendar that lost its link draws its fix card, storing it heals the line without returning it, and the answered card names the link, never the value", async () => {
   await openSettings(WRITE_BASE);
   assert.ok(await app.page.evaluate<boolean>(`document.querySelector('${calendarLine}.settingsline-failing') !== null`), "it starts failing");
   assert.equal(
@@ -153,11 +153,9 @@ app.scene("a calendar that lost its link draws its fix card, and storing it heal
   notInTheClear(traffic, FIXTURE_VALUE)
   for (const exchange of traffic) assert.equal(exchange.responseBody.includes(FIXTURE_VALUE), false, `a response carried the value: ${exchange.url}`);
   assert.equal((await app.page.evaluate<string>(`document.body.textContent`)).includes(FIXTURE_VALUE), false, "the value never reached the page");
-});
 
-app.scene("the answered card names the link on its conversation page, never the value", async () => {
+  // The card is answered once, so its conversation page is read in the scene that answered it.
   await app.page.navigate(`${WRITE_BASE}/#/secretary/setup`);
-  // The conversation holds an earlier file's answered card too, so this waits for its own, as the replica brings it.
   await app.page.waitFor(
     `[...document.querySelectorAll(".proposal.proposal-acted .proposaloutcome")].some((node) => node.textContent.includes(${JSON.stringify(`stored ${LINK_LABEL}`)}))`,
     { timeout: 15000 },
@@ -192,7 +190,7 @@ app.scene("Settings offers each account the box can connect, and a tap begins it
   assert.ok(await app.page.evaluate<boolean>(`document.querySelector(".composebox") !== null`), "the reply it asks for is typed here");
 });
 
-// Last in the file: it revokes this browser's key, which every writing scene before it signs with.
+// It revokes this browser's key and ends by trusting the new one, so a scene that writes after it signs with a trusted key.
 app.scene("a key revoked at the terminal is answered with the wipe, and the device deletes what it holds", async () => {
   const key = await app.trust();
   const shown = `(document.querySelector(".settingskey")?.getAttribute("data-key") ?? "")`;
@@ -246,4 +244,5 @@ app.scene("a key revoked at the terminal is answered with the wipe, and the devi
     [null, null],
     "the storage went, mark and all",
   );
+  atTheTerminal(["device", "trust", await app.page.evaluate<string>(shown)]);
 });

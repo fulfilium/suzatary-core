@@ -93,8 +93,7 @@ app.scene("a reload with no backend draws the cached fold under a dated banner",
 });
 
 app.scene("holding the objects, the same reload folds them here instead", async () => {
-  // The scene above left the network refused; this one has to fetch the chain before it can hold it.
-  await app.page.resumeRequests();
+  await app.open(BASE);
   await app.page.evaluate(
     `new Promise((resolve) => { const request = indexedDB.deleteDatabase("suzatary"); request.onsuccess = () => resolve(true); request.onerror = () => resolve(false); request.onblocked = () => resolve(false); })`,
   );
@@ -127,8 +126,7 @@ app.scene("holding the objects, the same reload folds them here instead", async 
 });
 
 app.scene("a todo page this tab fetched keeps its page; one it never fetched is plain text", async () => {
-  await app.page.resumeRequests();
-  await app.page.reload();
+  await app.open(BASE);
   await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 1`, { timeout: 15000 });
   const [fetched, never] = await shownTodos(app.page);
   assert.ok(fetched !== undefined && never !== undefined, "two todos to open");

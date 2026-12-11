@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, WRITE_BASE, opened } from "./harness";
+import { DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, WRITE_BASE, converse, freshConversation, opened } from "./harness";
 import cast from "../test/cast";
 
 const { owner, counsel } = cast.world;
@@ -18,61 +18,9 @@ const app = await suite("secretary");
 
 const SUBJECT = "The deed documents";
 
-/** It lands on `#/secretary/default` first: the bare `#/secretary` forwards itself before `page.navigate` sees it. */
-async function freshConversation(base: string): Promise<string> {
-  await app.page.navigate(`${base}/#/secretary/default`);
-  await app.page.waitFor(`document.querySelector(".pagetitle") !== null`, { timeout: 15000 });
-  return app.page.evaluate<string>(
-    opened("Untitled"),
-  );
-}
-
-async function converse(base: string, said: string): Promise<void> {
-  const id = await freshConversation(base);
-  await app.page.navigate(`${base}/#/secretary/${id}`);
-  await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
-  await app.page.type(".composebox", said);
-  await app.page.click(".composesend");
-}
-
-app.scene("a proposal card shows the exact text that would be sent", async () => {
-  await converse(WRITE_BASE, "propose the harrow reply");
-  await app.page.waitFor(`document.querySelector(".proposal") !== null`, { timeout: 20000 });
-
-  // Read by label: a positional selector would go wrong the day a proposal carried a `Cc`.
-  const card = await app.page.evaluate<string>(
-    `JSON.stringify((() => {
-       const card = document.querySelector('.proposal');
-       const fields = {};
-       for (const field of card.querySelectorAll('.proposalfield')) {
-         fields[field.querySelector('.proposallabel').textContent] =
-           field.querySelector('.proposalvalue').textContent;
-       }
-       return {
-         account: fields['From'],
-         to: fields['To'],
-         subject: fields['Subject'],
-         body: card.querySelector('.proposalbody').textContent,
-         state: card.className,
-       };
-     })())`,
-  );
-  const shown = JSON.parse(card) as Record<string, string>;
-  assert.equal(shown["account"], owner.email);
-  assert.equal(shown["to"], counsel.email);
-  assert.equal(shown["subject"], "The deed documents");
-  assert.match(shown["body"] ?? "", /the last one is scanned/);
-  assert.match(shown["state"] ?? "", /proposal-standing/);
-  assert.equal(
-    await app.page.evaluate<number>(`document.querySelectorAll(".proposal .act-send").length`),
-    1,
-    "a standing proposal offers exactly one Send",
-  );
-});
-
 /** The Inbox is checked by this proposal's own row, never by a count, since the box and another round file cards meanwhile. */
 app.scene("dismissing a proposal drops it from the Inbox and shows the reason", async () => {
-  await converse(WRITE_BASE, "propose the reply to dismiss");
+  await converse(app.page, WRITE_BASE, "propose the reply to dismiss");
   await app.page.waitFor(`document.querySelector(".proposal .act-dismiss") !== null`, {
     timeout: 20000,
   });
@@ -124,7 +72,7 @@ app.scene("dismissing a proposal drops it from the Inbox and shows the reason", 
 });
 
 app.scene("a changeset card shows the diff, and Confirm applies it", async () => {
-  await converse(WRITE_BASE, "propose a test changeset");
+  await converse(app.page, WRITE_BASE, "propose a test changeset");
   await app.page.waitFor(`document.querySelector(".proposal") !== null`, { timeout: 20000 });
 
   assert.equal(
@@ -188,7 +136,7 @@ app.scene("a changeset card shows the diff, and Confirm applies it", async () =>
 
 /** `Acting::Recording` performs the act within the tap; the sign-in URL is a link because the box wrote it. */
 app.scene("a proposed act shows the account, and Run performs it in one round trip", async () => {
-  await converse(WRITE_BASE, "propose an act");
+  await converse(app.page, WRITE_BASE, "propose an act");
   await app.page.waitFor(`document.querySelector(".proposal") !== null`, { timeout: 20000 });
 
   assert.equal(
@@ -251,7 +199,7 @@ app.scene("a proposed act shows the account, and Run performs it in one round tr
 
 /** A model's prose may have read attacker-controlled mail, so a URL in it is never a link. */
 app.scene("a model turn's URL stays plain text, never a link", async () => {
-  await converse(WRITE_BASE, "give me a link");
+  await converse(app.page, WRITE_BASE, "give me a link");
   await app.page.waitFor(
     `[...document.querySelectorAll(".turn-model")].some((t) => t.textContent.includes("https://"))`,
     { timeout: 15000 },
@@ -266,8 +214,40 @@ app.scene("a model turn's URL stays plain text, never a link", async () => {
   assert.equal(linkedInAModelTurn, false, "a model turn's URL must not be an anchor");
 });
 
-app.scene("the tap is accepted for the writing login, and records what would go", async () => {
-  await converse(WRITE_BASE, "propose the harrow reply");
+// A proposal is shown sent once its message has gone, so the card is read before the tap in the one scene.
+app.scene("a proposal card shows the exact text that would be sent, and the tap is accepted for the writing login and records what would go", async () => {
+  await converse(app.page, WRITE_BASE, "propose the harrow reply");
+  await app.page.waitFor(`document.querySelector(".proposal") !== null`, { timeout: 20000 });
+
+  // Read by label: a positional selector would go wrong the day a proposal carried a `Cc`.
+  const card = await app.page.evaluate<string>(
+    `JSON.stringify((() => {
+       const card = document.querySelector('.proposal');
+       const fields = {};
+       for (const field of card.querySelectorAll('.proposalfield')) {
+         fields[field.querySelector('.proposallabel').textContent] =
+           field.querySelector('.proposalvalue').textContent;
+       }
+       return {
+         account: fields['From'],
+         to: fields['To'],
+         subject: fields['Subject'],
+         body: card.querySelector('.proposalbody').textContent,
+         state: card.className,
+       };
+     })())`,
+  );
+  const shown = JSON.parse(card) as Record<string, string>;
+  assert.equal(shown["account"], owner.email);
+  assert.equal(shown["to"], counsel.email);
+  assert.equal(shown["subject"], "The deed documents");
+  assert.match(shown["body"] ?? "", /the last one is scanned/);
+  assert.match(shown["state"] ?? "", /proposal-standing/);
+  assert.equal(
+    await app.page.evaluate<number>(`document.querySelectorAll(".proposal .act-send").length`),
+    1,
+    "a standing proposal offers exactly one Send",
+  );
   await app.page.waitFor(`document.querySelector(".proposal .act-send") !== null`, {
     timeout: 20000,
   });
@@ -299,7 +279,7 @@ app.scene("the tap is accepted for the writing login, and records what would go"
 
 app.scene("a tap whose receipt is lost is taken once, and the card follows what the box did", async () => {
   const lost = "The reply whose answer is lost";
-  await converse(WRITE_BASE, "propose the reply whose answer is lost");
+  await converse(app.page, WRITE_BASE, "propose the reply whose answer is lost");
   await app.page.waitFor(`document.querySelector(".proposal-standing .act-send") !== null`, { timeout: 20000 });
   const conversation = (await app.page.evaluate<string>("location.hash")).replace("#/secretary/", "").split("?")[0] ?? "";
   const card = `.proposal[data-conversation="${conversation}"][data-proposal="0"]`;
@@ -333,7 +313,7 @@ app.scene("the brand, a history's hash links and an answer's Copy, Reply and its
     const short = (await app.page.evaluate<number[]>(heights(selector))).filter((h) => h < 44);
     assert.deepEqual(short, [], `${selector}: every one is at least 44 px tall`);
   };
-  await converse(WRITE_BASE, "give me a rendered answer");
+  await converse(app.page, WRITE_BASE, "give me a rendered answer");
   // Copy is behind the answer's "…", so the menu is opened and its items measured with it.
   await tall(".turn-model .turnmorebutton");
   await tall(".turnreply");
@@ -349,7 +329,7 @@ app.scene("the brand, a history's hash links and an answer's Copy, Reply and its
   );
 });
 app.scene("streaming never scrolls a drifted-up box", async () => {
-  const id = await freshConversation(WRITE_BASE);
+  const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
   await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
   for (const n of [1, 2, 3, 4, 5]) {
@@ -387,7 +367,7 @@ const QUESTION_AT_TOP = `Math.abs([...document.querySelectorAll(".round")].findL
  * wheel, on every run: the order a busy machine makes, and the reader's scroll is still the reader's.
  */
 app.scene("content drawn above a held question keeps it held, and the reader's scroll up drifts for good", async () => {
-  const id = await freshConversation(WRITE_BASE);
+  const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
   await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
   for (const n of [1, 2, 3]) {
@@ -457,7 +437,7 @@ app.scene("content drawn above a held question keeps it held, and the reader's s
  */
 const heldThroughChanges = async (size: readonly [number, number]): Promise<void> => {
   await app.resize(size);
-  const id = await freshConversation(WRITE_BASE);
+  const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
   await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
   for (const n of [1, 2]) {
@@ -533,7 +513,7 @@ app.scene("a question held and its conversation left by the bar keeps no place a
   })()`);
   try {
     await app.page.reload();
-    const id = await freshConversation(WRITE_BASE);
+    const id = await freshConversation(app.page, WRITE_BASE);
     await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
     await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
     for (const n of [1, 2]) {
@@ -554,7 +534,7 @@ app.scene("a question held and its conversation left by the bar keeps no place a
 
 /** A quarter screen up is within a screen of the end without the room, so the next answer brings no pill. */
 app.scene("a reader's scroll up from a held question is read against what the box shows, not the room under it", async () => {
-  const id = await freshConversation(WRITE_BASE);
+  const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
   await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
   for (const n of [1, 2, 3]) {
@@ -581,7 +561,7 @@ app.scene("a reader's scroll up from a held question is read against what the bo
 });
 
 app.scene("a heading, a paragraph and a panel render as three blocks, with the source in a details", async () => {
-  await converse(WRITE_BASE, "give me a rendered answer");
+  await converse(app.page, WRITE_BASE, "give me a rendered answer");
   await app.page.waitFor(`document.querySelectorAll(".turnanswer .answerblock.rich").length === 3`, { timeout: 20000 });
 
   const blocks = await app.page.evaluate<{ kind: string; tag: string; text: string }[]>(
@@ -611,7 +591,7 @@ app.scene("a heading, a paragraph and a panel render as three blocks, with the s
 });
 
 app.scene("a second message lands without rebuilding the first round's answer", async () => {
-  const id = await freshConversation(WRITE_BASE);
+  const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
   await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
 
@@ -639,7 +619,7 @@ app.scene("a second message lands without rebuilding the first round's answer", 
 });
 
 app.scene("the next question typed before a send settles stays in the box, and both are sent", async () => {
-  const id = await freshConversation(WRITE_BASE);
+  const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
   await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
   const box = `document.querySelector(".composebox").value`;
@@ -701,7 +681,7 @@ app.scene("the secretary opens beside the todo list at a laptop's width and show
 app.scene("a writer sends from the conversation page at desktop and phone width, and the composer stays on screen", async () => {
   for (const size of [DESKTOP, PHONE]) {
     await app.resize(size);
-    const id = await freshConversation(WRITE_BASE);
+    const id = await freshConversation(app.page, WRITE_BASE);
     await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
     await app.page.waitFor(`document.querySelector("#view .composebox") !== null`, { timeout: 8000 });
     assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("#view .panelbody").length`), 0, "no second secretary beside its own page");
@@ -881,11 +861,19 @@ app.scene("a new request pops up in an open app and Open lands on its row", asyn
   await app.page.waitFor(`document.querySelector(".proposal.proposal-acted") !== null`, { timeout: 30000 });
 });
 
-/** The filter is the address, so Back moves it, and a topic added by tap is checked by the type before it is written. */
+/** How many tags of `topic` the box holds: one for each round tagged with it. */
+const tagged = (topic: string): string =>
+  `fetch("/api/stores/topics/objects").then((r) => r.json()).then((b) => b.objects.filter((o) => o.literal.includes("'${topic}'")).length)`;
+
+/**
+ * The filter is the address, so Back moves it, and a topic added by tap is checked by the type before it is written.
+ * The rounds holding garden are counted from the box, since the scenes below add rounds and tags of garden.
+ */
 app.scene("two topics chosen show the rounds holding both, and a topic added by tap lands on the round", async () => {
   await app.resize(PHONE);
   await app.trust();
   await topicRounds(app.page);
+  const gardens = await app.page.evaluate<number>(tagged("garden"));
   await app.page.navigate(`${WRITE_BASE}/#/secretary`);
   const chip = (topic: string): string => `.topicbar .topicchip[data-topic="${topic}"] .topiclink`;
   const shown = `[...document.querySelectorAll(".streamrounds .streamround")].map((r) => [...r.querySelectorAll(".roundtopic")].map((c) => c.textContent).join(" "))`;
@@ -893,7 +881,7 @@ app.scene("two topics chosen show the rounds holding both, and a topic added by 
 
   await app.page.click(chip("garden"));
   await app.page.waitFor(`location.hash === "#/secretary?topics=garden"`, { timeout: 8000 });
-  await app.page.waitFor(`${shown}.length === 2`, { timeout: 8000 });
+  await app.page.waitFor(`${shown}.length === ${gardens}`, { timeout: 8000 });
   await app.page.click(chip("invoices"));
   await app.page.waitFor(`location.hash === "#/secretary?topics=garden%2Cinvoices"`, { timeout: 8000 });
   await app.page.waitFor(`${shown}.length === 1`, { timeout: 8000 });
@@ -901,7 +889,7 @@ app.scene("two topics chosen show the rounds holding both, and a topic added by 
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".topicbar .topicchip.on").length`), 2);
 
   await app.page.evaluate(`history.back()`);
-  await app.page.waitFor(`location.hash === "#/secretary?topics=garden" && ${shown}.length === 2`, { timeout: 8000 });
+  await app.page.waitFor(`location.hash === "#/secretary?topics=garden" && ${shown}.length === ${gardens}`, { timeout: 8000 });
   await app.page.evaluate(`history.forward()`);
   await app.page.waitFor(`${shown}.length === 1`, { timeout: 8000 });
 
@@ -920,17 +908,15 @@ app.scene("two topics chosen show the rounds holding both, and a topic added by 
   );
 });
 
-/**
- * Only the rule's own refusal, in a receipt, is final: a topic whose post the box answers 403 stays on its round
- * unsent. It runs after the scene above and writes on the round holding trip alone.
- */
+/** Only the rule's own refusal, in a receipt, is final: a topic whose post the box answers 403 stays on its round unsent. It writes on the round holding trip alone. */
 app.scene("a topic post the box will not take is said in words, stays, and lands once the box takes posts", async () => {
   await app.resize(PHONE);
+  await app.trust();
+  await topicRounds(app.page);
   await app.page.navigate(`${WRITE_BASE}/#/secretary?topics=trip`);
   const alone = `[...document.querySelectorAll(".streamrounds .streamround")].find((r) => [...r.querySelectorAll(".roundtopic")].map((c) => c.textContent).join(" ") === "trip")`;
   await app.page.waitFor(`${alone} !== undefined`, { timeout: 15000 });
-  const gardens = `fetch("/api/stores/topics/objects").then((r) => r.json()).then((b) => b.objects.filter((o) => o.literal.includes("'garden'")).length)`;
-  const before = await app.page.evaluate<number>(gardens);
+  const before = await app.page.evaluate<number>(tagged("garden"));
   await app.page.refuseRequests(["/api/stores/topics/objects"], "this device is not trusted to write topics");
   await app.page.evaluate(`${alone}.querySelector(".roundtopicadd").click()`);
   await app.page.waitFor(`document.querySelector(".topicsheet .topicoffers") !== null`, { timeout: 8000 });
@@ -941,10 +927,9 @@ app.scene("a topic post the box will not take is said in words, stays, and lands
   await app.page.resumeRequests();
   // A load hands over what it holds unsent.
   await app.page.reload();
-  await app.page.waitFor(`${gardens}.then((n) => n === ${before} + 1)`, { timeout: 15000 });
+  await app.page.waitFor(`${tagged("garden")}.then((n) => n === ${before} + 1)`, { timeout: 15000 });
 });
 
-/** It runs after the scene above. */
 app.scene("search finds what was said and a hit opens its conversation", async () => {
   await app.resize(PHONE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary`);
@@ -973,8 +958,10 @@ app.scene("search finds what was said and a hit opens its conversation", async (
   );
 });
 
-/** The composer stands in view where the stream opens, on a phone and at a desk. It runs after the topic scenes: its round joins them. */
+/** The composer stands in view where the stream opens, on a phone and at a desk. Its round joins the topics'. */
 app.scene("a question typed at the stream's foot is answered in the stream, under the topic chosen", async () => {
+  await app.trust();
+  await topicRounds(app.page);
   const inView = `(() => { const r = document.querySelector(".secretarystream .composebox")?.getBoundingClientRect(); return r !== undefined && r.top >= 0 && r.bottom <= innerHeight })()`;
   for (const size of [DESKTOP, PHONE]) {
     await app.resize(size);
@@ -1014,7 +1001,7 @@ app.scene("at a desk the conversations stand beside the conversation, and on a p
 app.scene("a remembered fact shows as a receipt and on the memory page, and Forget erases it", async () => {
   const fact = `${owner.name} takes calls after ten in the morning`;
   await app.resize(PHONE);
-  await converse(WRITE_BASE, "remember that I take calls after ten");
+  await converse(app.page, WRITE_BASE, "remember that I take calls after ten");
   await app.page.waitFor(`document.querySelector(".receipt .receipttext")?.textContent === "${fact}"`, { timeout: 20000 });
   assert.equal(
     await app.page.evaluate<boolean>(`document.querySelector(".receipt").closest(".roundfold") === null`),
@@ -1067,7 +1054,7 @@ const said = (who: string, within = ".turns"): string =>
 
 app.scene("Stop ends the running answer, and its reply never lands", async () => {
   await app.resize(PHONE);
-  await converse(WRITE_BASE, "take your time");
+  await converse(app.page, WRITE_BASE, "take your time");
   await app.page.waitFor(shown(".stopanswer"), { timeout: 15000 });
   await app.page.click(".stopanswer");
   await app.page.waitFor(`${said("act")}.includes("stopped the answer")`, { timeout: 20000 });
@@ -1088,7 +1075,7 @@ app.scene("Stop ends the running answer, and its reply never lands", async () =>
 });
 
 app.scene("Regenerate answers again beside an earlier attempt, and ↑ edits the question", async () => {
-  await converse(WRITE_BASE, "ask me again");
+  await converse(app.page, WRITE_BASE, "ask me again");
   await app.page.waitFor(shown(".againbutton"), { timeout: 20000 });
   await app.page.clickText(".againbutton", "Regenerate");
   await app.page.waitFor(`document.querySelector(".earlierattempt") !== null`, { timeout: 20000 });
@@ -1164,7 +1151,7 @@ const bubbles = (said: string): string =>
 
 app.scene("a question sent in one tab is one bubble in both tabs, through its answer", async () => {
   const said = "give me a rendered answer";
-  const id = await freshConversation(WRITE_BASE);
+  const id = await freshConversation(app.page, WRITE_BASE);
   const other = await app.tab();
   try {
     await other.navigate(`${WRITE_BASE}/#/secretary/${id}`);
@@ -1186,7 +1173,7 @@ app.scene("a question sent in one tab is one bubble in both tabs, through its an
 /** The line is the device's once sealed, so another tab draws it from the device's row before any post reaches the box. */
 app.scene("a question sent in one tab is drawn in a second tab before the box holds it", async () => {
   const said = "drawn from the device";
-  const id = await freshConversation(WRITE_BASE);
+  const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate("about:blank");
   await app.page.attachWorkers();
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
@@ -1210,7 +1197,7 @@ app.scene("a question sent in one tab is drawn in a second tab before the box ho
 /** The line is the device's once Send empties the composer, and its hand-over outlives the page. */
 app.scene("a question whose page closed just after Send is answered and drawn once", async () => {
   const said = "give me a rendered answer";
-  const id = await freshConversation(WRITE_BASE);
+  const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
   await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
   const other = await app.tab();
@@ -1227,7 +1214,7 @@ app.scene("a question whose page closed just after Send is answered and drawn on
 /** No tab of the device is left to hear the row, so the line goes by the hand-over that outlives the page, or the next load's. */
 app.scene("a question whose page closed just after Send with no other tab open is asked once", async () => {
   const said = "give me a rendered answer";
-  const id = await freshConversation(WRITE_BASE);
+  const id = await freshConversation(app.page, WRITE_BASE);
   // This tab runs no app now, so the only one is the one that sends and closes.
   await app.page.navigate("about:blank");
   const other = await app.tab();

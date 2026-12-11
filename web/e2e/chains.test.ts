@@ -1,6 +1,6 @@
 /**
  * Switching chains shows the other chain's list, a todo added there lands at the box on that chain and not on `life`,
- * and IndexedDB keeps one replica row per chain. The second chain is empty, so a switcher that only changed a label
+ * and IndexedDB keeps one replica row per chain. The second chain has no open todo, so a switcher that only changed a label
  * would still show six todos. It drives `E2E_BASE_WRITE`, because a scene moves a tip and the read-only files share
  * the other server.
  */
@@ -18,14 +18,16 @@ const openOn = async (chain: string): Promise<string[]> =>
        .then((b) => b.entries.filter((e) => e.state === "open").map((e) => e.todo).sort())`,
   );
 
-app.scene("switching to suzatary shows an empty list", async () => {
+app.scene("switching to suzatary shows that chain's list and none of life's", async () => {
   await app.open(WRITE_BASE);
-  assert.ok((await shownTodos(app.page)).length >= 5, "the life chain opens with its own todos");
+  const life = await shownTodos(app.page);
+  assert.ok(life.length >= 5, "the life chain opens with its own todos");
 
   await switchChain(app.page, "suzatary");
   // A `Reset` puts the fold back to `Unloaded`, so the page never shows the other chain's todos meanwhile.
-  await app.page.waitFor(`document.querySelectorAll(".tree .row").length === 0`, { timeout: 10000 });
-  assert.deepEqual(await openOn("suzatary"), [], "and the box agrees the chain is empty");
+  await app.page.waitFor(`[...document.querySelectorAll(".tree .row")].every((r) => !${JSON.stringify(life)}.includes(r.dataset.todo))`, { timeout: 10000 });
+  const there = await openOn("suzatary");
+  assert.ok((await shownTodos(app.page)).every((todo) => there.includes(todo)), "and the page shows only what the box holds for the chain");
 
   // The other chain's cache and replica were never evicted, only not read.
   await switchChain(app.page, "life");

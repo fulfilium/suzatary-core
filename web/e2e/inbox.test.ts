@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { atTheTerminal, fold, INBOX_HELD, PROPOSED_BASE, SIGNED_POST, suite, WRITE_BASE, opened } from "./harness";
+import { atTheTerminal, fold, INBOX_HELD, PROPOSED_BASE, SIGNED_POST, suite, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -46,22 +46,8 @@ const badge = (): Promise<string> =>
     (found) => found ?? "",
   );
 
-/** A fresh dated conversation minted over the route, kept apart from `secretary.test.ts`'s own so this file's scenes
- * do not depend on that one's DOM. */
-async function freshConversation(base: string): Promise<string> {
-  await app.page.navigate(`${base}/#/secretary/default`);
-  await app.page.waitFor(`document.querySelector(".pagetitle") !== null`, { timeout: 15000 });
-  return app.page.evaluate<string>(
-    opened("Untitled"),
-  );
-}
-
 async function propose(base: string, said: string, index: number): Promise<string> {
-  const id = await freshConversation(base);
-  await app.page.navigate(`${base}/#/secretary/${id}`);
-  await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
-  await app.page.type(".composebox", said);
-  await app.page.click(".composesend");
+  const id = await converse(app.page, base, said);
   await app.page.waitFor(`document.querySelector('.proposal[data-proposal="${index}"]') !== null`, {
     timeout: 20000,
   });

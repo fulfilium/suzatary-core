@@ -85,6 +85,33 @@ export interface Suite {
   resize: (size: readonly [number, number]) => Promise<void>;
 }
 
+/**
+ * `$SUZATARY_E2E_SHUFFLE`, the seed `scripts/web-e2e.sh` already shuffles the files by: set, each file also runs its
+ * scenes in the order the seed gives that file, to find a scene that reads what an earlier one left.
+ */
+const SHUFFLE = process.env["SUZATARY_E2E_SHUFFLE"] ?? "";
+
+/** `items` in an order fixed by `seed` alone (a Fisher–Yates shuffle over mulberry32, seeded by the seed's FNV-1a hash). */
+export function shuffled<T>(items: readonly T[], seed: string): T[] {
+  let state = 2166136261;
+  for (const ch of seed) state = Math.imul(state ^ ch.charCodeAt(0), 16777619) >>> 0;
+  const next = (): number => {
+    state = (state + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(state ^ (state >>> 15), state | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+  const out = [...items];
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(next() * (i + 1));
+    [out[i], out[j]] = [out[j] as T, out[i] as T];
+  }
+  return out;
+}
+
+/** The tab's session storage emptied, so no press or draft of an earlier document is read; a blank page has none to empty. */
+export const NO_PRESSES = `try { sessionStorage.clear() } catch {}`;
+
 const slug = (name: string): string => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
 /**
@@ -231,6 +258,27 @@ export const opened = (title: string): string => `(async (title) => {
   return conversation;
 })(${JSON.stringify(title)})`;
 
+/**
+ * A conversation of this scene's own on `base`: opened from the page, the way a tab opens one, so a question a scene
+ * asks in it is the newest turn of that conversation alone and never of `default`. The page lands on `default` first,
+ * since the bare `#/secretary` forwards itself before `page.navigate` sees it and the core is loaded there.
+ */
+export async function freshConversation(page: Page, base: string, title = "Untitled"): Promise<string> {
+  await page.navigate(`${base}/#/secretary/default`);
+  await page.waitFor(`document.querySelector(".pagetitle") !== null`, { timeout: 15000 });
+  return page.evaluate<string>(opened(title));
+}
+
+/** `said` asked in a fresh conversation of `base`; the page is on it with the question sent, and its id answers. */
+export async function converse(page: Page, base: string, said: string, title = "Untitled"): Promise<string> {
+  const id = await freshConversation(page, base, title);
+  await page.navigate(`${base}/#/secretary/${id}`);
+  await page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+  await page.type(".composebox", said);
+  await page.click(".composesend");
+  return id;
+}
+
 /** The rounds the topic scenes and shots read, each given its topics by the scripted model's `add_topics`. */
 export const TOPIC_ROUNDS: readonly (readonly [string, readonly string[]])[] = [
   ["tag the garden invoices", ["garden", "invoices"]],
@@ -339,6 +387,8 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
   const page = browser.page;
   await page.viewport(size[0], size[1]);
   let journal: Promise<Journal> | null = null;
+  // Under a shuffle the scenes are held until the file has named them all, then registered in the seed's order.
+  const named: { readonly name: string; readonly register: () => void }[] = [];
   // Once per browser: its profile, and so its key, lives as long as the suite.
   let trusted: Promise<string> | null = reach === "Writes" ? trustThisDevice(page, WRITE_BASE) : null;
   await trusted;
@@ -346,6 +396,18 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
   await page.beforeEveryDocument(
     `addEventListener("securitypolicyviolation", (e) => { try { const k = "e2e.csp"; sessionStorage.setItem(k, JSON.stringify([...JSON.parse(sessionStorage.getItem(k) ?? "[]"), e.effectiveDirective + " " + e.blockedURI + " " + (e.sample ?? "")])) } catch {} })`,
   );
+  // A scene meets nothing an earlier scene set on the page: its document is dropped, its tab storage emptied, and the
+  // viewport, network, throttle and colour scheme are the suite's again.
+  const blank = async (): Promise<void> => {
+    await page.evaluate(NO_PRESSES);
+    await page.navigate("about:blank");
+    await page.viewport(size[0], size[1]);
+    await page.resumeRequests();
+    await page.network(null);
+    await page.cold(false);
+    await page.throttle(1);
+    await page.colorScheme(null);
+  };
   const violations = (): Promise<string[]> =>
     page.evaluate<string[]>(
       `(() => { try { const k = "e2e.csp"; const v = JSON.parse(sessionStorage.getItem(k) ?? "[]"); sessionStorage.removeItem(k); return v } catch { return [] } })()`,
@@ -360,8 +422,9 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
     },
     journal: () => (journal ??= page.journal()),
     scene(name: string, body: () => Promise<void>, probe?: string): void {
-      test(`${prefix}: ${name}`, async () => {
+      const register = (): void => void test(`${prefix}: ${name}`, async () => {
         try {
+          await blank();
           await body();
           const refused = await violations();
           assert.deepEqual(refused, [], "the page's policy refused something it loads or runs");
@@ -395,6 +458,16 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
           throw new Error(`${said}${refusals}\n  screenshot: ${path}`);
         }
       });
+      if (SHUFFLE === "") return register();
+      named.push({ name, register });
+      // The file's top level has run to its end before a timer fires.
+      if (named.length === 1) {
+        setTimeout(() => {
+          const order = shuffled(named, `${SHUFFLE}:${prefix}`);
+          console.log(`==> scene order of ${prefix}, seed ${SHUFFLE}: ${order.map((scene) => scene.name).join(" | ")}`);
+          for (const scene of order) scene.register();
+        }, 0);
+      }
     },
     async open(base: string, hash = "#/"): Promise<void> {
       await serving(base);
