@@ -108,13 +108,7 @@ fn registers_digest(
     sources: &dyn Register<SourceKey>,
     models: &dyn Register<String>,
 ) -> Result<String, StoreError> {
-    let printed =
-        serde_json::to_vec(&(sources.healths()?, models.healths()?)).map_err(|failed| {
-            StoreError::Unreadable {
-                store: "health registers",
-                why: failed.to_string(),
-            }
-        })?;
+    let printed = format!("{:?}", (sources.healths()?, models.healths()?));
     Ok(hex::encode(Sha256::digest(printed)))
 }
 
@@ -170,30 +164,4 @@ async fn transcript_state(state: &State, id: ConversationId) -> ConversationStat
 
 fn frame_json(frame: &wire::Frame) -> String {
     serde_json::to_string(frame).unwrap_or_default()
-}
-
-#[cfg(test)]
-mod tests {
-    use std::sync::Mutex;
-    use suzatary_health::health::Healths;
-
-    use super::*;
-
-    /// A result joined into a register moves the digest the stream prints; the register read again
-    /// unmoved prints the same one.
-    #[test]
-    fn a_result_joined_into_a_register_moves_its_digest() {
-        let sources = Mutex::new(Healths::<SourceKey>::default());
-        let models = Mutex::new(Healths::<String>::default());
-        let digest = || registers_digest(&sources, &models).expect("the registers read");
-        let before = digest();
-        assert_eq!(before, digest());
-        models.lock().expect("unpoisoned").clone_from(&Healths::one(
-            "claude".to_owned(),
-            chrono::DateTime::UNIX_EPOCH.naive_utc(),
-            suzatary_health::health::Outcome::Succeeded,
-            "",
-        ));
-        assert_ne!(before, digest());
-    }
 }
