@@ -56,14 +56,14 @@ one state.
 | part | where it lives (file: function) | copies | pages that use it |
 |---|---|---|---|
 | **Row of a list** | `todos.rs: Model::line`, `peek`; `mail.rs: row` with `mailrow.rs`; `chats.rs: row`, `found_rows`; `briefings.rs: row`; `memory.rs: row`, `fact`; `releases.rs: item`; `needsyou.rs: view`; `palette.rs: Row`; `todo.rs` `"linkrow"` | 10 | Todos, Mail, Conversations, Secretary search, Briefings, Memory, About, Needs you, palette, Todo |
-| **Section and its heading** (a group card that folds) | `todos.rs: Model::card`, `card`, `flat`, `Face` | 1 (being reworked by #264 and `docs/CATEGORIESGONE-PLAN-2026-12-11.md`) | Todos |
+| **Section and its heading** (a group card that folds) | `todos.rs: Model::card`, `card`, `flat`, `Face` | 1 (the root's sections since #264; `docs/CATEGORIESGONE-PLAN-2026-12-11.md` continues it) | Todos |
 | **Disclosure** (anything that folds) | button + `aria-expanded` over a `BTreeMap<String, bool>`: `todos.rs` `grouphead`, `rowfold`, `rowmain`; button over an enum: `todos.rs: Find`, `findbtn`; `todo.rs: Fold` with `Details @toggle`; `Details @toggle` over a `bool`: `inbox.rs` `setupgroup`, `settledtoday`, `card.rs` `proposaldetails` (`Ui.details`); `Details {Open => bool}` with no event: `answer.rs: more`; uncontrolled `Details`: `answer.rs: source`, `briefing.rs` `why`, `conversation.rs` `roundfold` ×2, `message.rs` `why`, `secretary.rs` `streamprompt`, `thread.rs: block`; TypeScript: `web/src/view/disclosure.ts` (left-out line); positional restore: `web/src/pages/rested.ts` | 18 sites, 8 forms | Todos, Todo, Inbox, Settings, Conversation, Secretary, Briefing, Message, Thread, shell |
-| **Choice** (one of N) and **toggle** (on or off) | `todos.rs: Model::finder` (states `segment`, category and kind `chipbtn`, group-by `pill`, three `chipbtn` toggles); `form.rs: chips` (category), `Pricing::view` (`segment`); `chats.rs` `chatfilter`; `mail.rs: accounts` (one of N as links, `aria-current`); `secretary.rs` `topiclink` (toggles, as links); `web/src/shell/nav.ts: themeRow`, `chainRow` | 12 sites, 6 CSS classes (`segment`, `chipbtn`, `pill`, `topiclink`, `themepick`, `chainpick`), 3 ARIA patterns | Todos (finder, add sheet), Todo (edit), Conversations, Mail, Secretary, shell |
+| **Choice** (one of N) and **toggle** (on or off) | `todos.rs: Model::finder` (states `segment`, category and kind `chipbtn`, group-by `pill`, three `chipbtn` toggles); `form.rs: chips` (category), `Pricing::view` (`segment`); `chats.rs` `chatfilter`; `mail.rs: accounts` (one of N as links, `aria-current`); `secretary.rs` `topiclink` (toggles, as links); `todo.rs` the group chips of the edit sheet (toggles, from the categoriesgone plan's stage 4a); `web/src/shell/nav.ts: themeRow`, `chainRow` | 13 sites, 6 CSS classes (`segment`, `chipbtn`, `pill`, `topiclink`, `themepick`, `chainpick`), 3 ARIA patterns | Todos (finder, add sheet), Todo (edit), Conversations, Mail, Secretary, shell |
 | **Sheet** (a layer over the page) | `todos.rs: Model::sheet_view` (`picker addsheet`, `scrim`, `up: bool`); `sheet.rs: frame` (palette and shortcuts, `overlayscrim`); `secretary.rs` `topicsheet`; `web/src/shell/nav.ts: paint` (`moresheet`) | 4 | Todos, every page (palette), Secretary, shell |
 | **Text field** | `form.rs: line`, `day`; `form.rs: Pricing::view` (a second date field, not `day`); `composer.rs: view` (`composebox`, a textarea); search: `todos.rs: finder`, `mail.rs: view`, `chats.rs: head`, `palette.rs`; `card.rs: reason`, `"secretvalue"`, `"noteline"`; `conversation.rs` `renamefield`; `secretary.rs` `topicfield`; `settings.rs` `paircode`; Typst field: `form.rs: Markup` drawn by `web/src/typst/editor.ts` | 14 | Todos, Todo, Mail, Conversations, Conversation, Secretary, Inbox, Settings, palette |
 | **Refusal under a form** | `form.rs: refusal`; the same words again as a toast | 1 + toast | Todos, Todo |
 | **The pie and the percent** (a value) | `chrome.rs: pie`, `percent`, `pct`; `todos.rs: worth_mark`, the opened row's `"mark"`; `todoparts.rs: value_mark`; `releases.rs: value`; `form.rs` `share`; `secretary.rs` the stream's progress; `todo.rs` header (`pct` as text); `web/src/view/pie.ts` (drawn by `parts.ts`), `web/src/shell/syncing.ts` | 9 | Todos, Todo, About, Secretary, Conversation, shell |
-| **Loading mark and placeholder** | `chrome.rs: placeholder`, `inline_wait`; `todo.rs` an inline copy of `placeholder` (line 1166); `web/src/view/placeholder.ts`, `loadmark.ts` | 4 | every page |
+| **Loading mark and placeholder** | `chrome.rs: placeholder`, `inline_wait`; `todo.rs` an inline copy of `placeholder` (line 1211); `web/src/view/placeholder.ts`, `loadmark.ts` | 4 | every page |
 | **Empty state** | `chrome.rs: empty`; `mail.rs` an inline `para("empty", …)` | 2 | Todos, Inbox, Briefings, Memory, Conversations, Secretary, Mail |
 | **Proposal card** | `card.rs` (`Cards`, `Ui`, `Ev`, `Out`, `view`), shared | 1 | Conversation, Inbox, Settings |
 | **Composer** | `composer.rs` (`Composer`, `Ev`, `Out`, `view`), shared | 1 | Secretary, Conversation |
@@ -96,8 +96,8 @@ Each defect cites a picture of §0 or a line of code. A defect with neither is n
   look, Waiting, Dated) is drawn as the same outline chip as an unchosen category. `more-sheet`
   adds two more looks for "pick one" (`chainpick`, `themepick`), and the Mail page's accounts are a
   fifth, links marked `aria-current` (`mail.rs:388`).
-- **C3. An exclusive choice says "toggle button, pressed".** Every copy sets `aria-pressed`
-  (`todos.rs:2051`, `2055`, `2064`, `2096`; `form.rs:47`, `324`; `chats.rs:405`; `nav.ts:21`, `60`).
+- **C3. An exclusive choice says "toggle button, pressed".** Every button copy sets `aria-pressed`
+  (`todos.rs:2078`, `2082`, `2091`, `2123`; `form.rs:47`, `324`; `chats.rs:405`; `nav.ts:21`, `60`).
   A screen reader announces six toggles where there is one choice of three; the radio pattern
   (`role="radiogroup"`, `aria-checked`) says what it is.
 - **C4. The chain picker's segments overlap.** `more-sheet`: the three `chainpick` cells (each
@@ -118,9 +118,9 @@ Each defect cites a picture of §0 or a line of code. A defect with neither is n
   `secretary.rs:915`, `thread.rs:102`), and `answer.rs:91`, which draws `open` but hears no toggle,
   keep no state in the model. A node the painter makes again (a new key) is shut again, and #234
   had to read openness back out of the DOM (`rested.ts`).
-- **D3. Eight forms of one state.** `todos.rs:682` `folds: BTreeMap<String, bool>`, `todos.rs:683`
-  `opened: String` (`""` for none), `todos.rs:684` `up: bool`, `todos.rs:567` `enum Find { Shut,
-  Open }`, `todo.rs:109` `enum Fold { Shut, Open }`, `inbox.rs:76–77` and `card.rs: Ui.details`
+- **D3. Eight forms of one state.** `todos.rs:692` `folds: BTreeMap<String, bool>`, `todos.rs:693`
+  `opened: String` (`""` for none), `todos.rs:694` `up: bool`, `todos.rs:577` `enum Find { Shut,
+  Open }`, `todo.rs:108` `enum Fold { Shut, Open }`, `inbox.rs:76–77` and `card.rs: Ui.details`
   (`bool`s), `answer.rs: more(open: bool)`, the DOM (D2) and `disclosure.ts`'s `Open` record. A
   `bool` or an empty string for a state is what `constructivemodel` forbids.
 - **D4. Five chevron speeds.** `style.css` rotates a fold's chevron in 0.15 s (`.setupgroup`, 3592),
@@ -140,7 +140,7 @@ Each defect cites a picture of §0 or a line of code. A defect with neither is n
   the bar (414). Nothing in `web/src` reads `visualViewport`, and the viewport meta
   (`web/static/index.html:7`) names no `interactive-widget`.
 - **S3. Four sheets, four closings.** Escape is handled by `secretary.rs:997` (`escape`), by
-  `sheet.rs` (the palette), by the Todos page's key subscription (`todos.rs:1082`), and the More
+  `sheet.rs` (the palette), by the Todos page's key subscription (`todos.rs:1096`), and the More
   sheet closes on a click on the body (`nav.ts`); three scrims (`scrim`, `overlayscrim`, none for
   More). Focus is handed back by hand in `nav.ts: paint` and by `sheetletsgofocus` in the palette.
 - **S4. The toast covers the sheet's next field and the list's last row.** `addsheet-refused-empty`:
@@ -162,10 +162,10 @@ Each defect cites a picture of §0 or a line of code. A defect with neither is n
 ### The pie and the percent (V)
 
 - **V1. A list row shows the pie with no number.** `list-default`: every row is a pie and a title.
-  `todos.rs:1886` puts the number in a `title` (hover only, so never on a phone). The decision
+  `todos.rs:1908` puts the number in a `title` (hover only, so never on a phone). The decision
   `fulfilmentgradient` says "a list row shows a small pie … with the number beside it in ink".
 - **V2. An opened row draws its value twice, in two formats.** `list-opened-in-place`: the row's pie,
-  then a second pie with "13%" (`todos.rs:1983`, added by #253). The todo's own page says "86.0%",
+  then a second pie with "13%" (`todos.rs:2005`, added by #253). The todo's own page says "86.0%",
   a tenth of a percent and no pie (`todo-default`; `pct` against `percent`, `chrome.rs:212–219`).
 - **V3. The stream's progress pie wears the urgency colour.** `secretary.rs:876` draws "n of m
   rounds shown" with `pie(share)`, which is `Part::Pie { share }` (`part.rs:17`) drawn by
@@ -173,7 +173,7 @@ Each defect cites a picture of §0 or a line of code. A defect with neither is n
   wears the neutral accent "so a pull at 10 % never looks urgent"; `Part::Pie` has no field to say it.
 - **V4. An unpriced row breaks the title column.** `list-many-bottom`: "UNPRICED Read the tenancy
   rules" starts its title 70 px to the right of every other title, since `worth_mark`
-  (`todos.rs:1887`) puts a chip where the pie stands.
+  (`todos.rs:1909`) puts a chip where the pie stands.
 - **V5. The loading mark is a second drawing of the pie.** `loadmark.ts` draws its own circles
   (`r = 10.25`, `4.75`) and `style.css:4546–4594` its own stroke; `pie.ts` draws the design
   system's geometry (`EDGE = 0.067`). `designsystem` forbids a second definition of a mark.
@@ -188,7 +188,7 @@ Each defect cites a picture of §0 or a line of code. A defect with neither is n
   slot; #244 made the cut an ellipsis rather than an overflow.
 - **E1. An empty conversation says nothing.** `secretary-default`: under the composer the page is
   blank; the stream has an empty sentence (`secretary.rs:803`), the conversation page has none.
-- **L1. Three placeholders.** `chrome.rs:117`, an inline copy at `todo.rs:1166`, and
+- **L1. Three placeholders.** `chrome.rs:117`, an inline copy at `todo.rs:1211`, and
   `placeholder.ts` in TypeScript.
 - **K1. The elapsed clock starts at the first draw, not at the round.** `parts.ts:27–29`:
   `from = known?.from ?? time.now()`. A conversation opened, or reloaded, during an answer counts
@@ -424,7 +424,7 @@ the tick's unforgeability is a convention of the one caller, `parts.ts`.
 
 | part | where it goes | why |
 |---|---|---|
-| `Choice`, `Toggle` | Prosopon `components` | names no application; 12 copies |
+| `Choice`, `Toggle` | Prosopon `components` | names no application; 13 copies |
 | `Disclosure` | Prosopon `components` | names no application; 18 sites, 8 forms |
 | `Sheet` | Prosopon `components` (its keyboard inset is a new host input, `Inset`, in Prosopon's `sources.ts`) | names no application; 4 copies |
 | `Field` | Prosopon `components` (its growth is the painter's, taken from `editor.ts:133`) | names no application; 14 copies |
@@ -463,8 +463,9 @@ session.*
   filter toggles and its group-by row (the row's options change in that plan's stage 4; the builder
   does not); `form.rs: Pricing::view`; `chats.rs` (filter); `mail.rs: accounts` and
   `secretary.rs`'s topic links (the link form: each keeps its address). The category chips
-  (`form.rs: chips`, the finder's category and kind chips) are left to that plan's stage 4, which
-  replaces them; it can take `Choice` then.
+  (`form.rs: chips`, the finder's category and kind chips) and the edit sheet's group chips
+  (`todo.rs:1640`) are left to that plan's stage 4, which replaces the first and owns the second;
+  it can take `Choice` and `Toggle` then.
 - Deletes those six builders and the CSS of `.segment`, `.pill` and `.topiclink`, for one
   `.choice` block (pick one: filled when chosen, radio pattern) and one `.toggle` block (switch on:
   outlined, a check when on, `aria-pressed`). `nav.ts`'s `themeRow` and `chainRow` take the
@@ -480,7 +481,7 @@ session.*
 - One function draws a value: `chrome::value(Worth | Standing, Kind)`, a pie in a fixed gutter
   and its number in ink, or a word in the same gutter (V1, V2, V4). `Part::Pie` gains `kind`
   (V3). The loading mark is the pie (V5, L1: one placeholder, `chrome::placeholder`; the TypeScript
-  one and `todo.rs:1166` deleted).
+  one and `todo.rs:1211` deleted).
 - `components::Settle` and its seven laws; its class in the views module; `parts.ts` and
   `syncing.ts` step it (§4).
 - Deletes `todos.rs: worth_mark` and `todoparts.rs: value_mark` as two functions, the opened row's
@@ -488,11 +489,11 @@ session.*
 - Tests: `Settle`'s laws (20,000 cases once); `app/pages/tests/laws/todos.rs`: a row draws its
   number; the static motion check in `web-static.sh`.
 
-**Stage 3 — `Disclosure`, and the section as its first user (core, after #264 and the
-categoriesgone stages that touch `todos.rs: card` have merged).**
+**Stage 3 — `Disclosure`, and the section as its first user (core, once the categoriesgone
+stages that touch `todos.rs: card` have merged; #264 has).**
 - `components::Disclosure` and the one `Fold`. The Todos section (its heading, its count, its
-  fold) is drawn through it without changing what #264 and the categoriesgone plan land: the same
-  keys, the same order, the same words.
+  fold) is drawn through it without changing what #264 landed and the categoriesgone plan lands:
+  the same keys, the same order, the same words.
 - Every `<details>` of §1 becomes a `Disclosure` over a page-owned `Fold`, keyed by meaning
   (`round 3 trace`, not `#0`). The page's kept place (`restore.rs`) keeps those keys; `rested.ts`
   keeps the scroll offset only.
@@ -510,7 +511,7 @@ categoriesgone stages that touch `todos.rs: card` have merged).**
 - Uses it for the add sheet, the topic sheet and the palette and shortcuts overlay. The More
   sheet keeps its TypeScript and takes the classes.
 - Deletes `todos.rs: up: bool` and its scrim, `overlayscrim`, the topic sheet's `escape`, and the
-  per-sheet Escape cases of `todos.rs:1082`.
+  per-sheet Escape cases of `todos.rs:1096`.
 - Fixes S1, S2, S3, S4. Turns WEB-SPEC §3's first law into a test (the refusal and the Add button
   stand above the tab bar), and deletes the sentence there.
 - Tests: the kit's sheet laws; one e2e scene at 390 × 470 for S1 and S2.
