@@ -124,6 +124,14 @@ impl Provider {
         })
     }
 
+    /// The provider whose calendars `table` reads: the one whose `calendar_bundle` the table runs.
+    /// `None` for a mail table, which keeps no calendar of its own.
+    #[must_use]
+    pub fn reading(table: &Manifest) -> Option<Self> {
+        Self::of_table(table)
+            .filter(|provider| table.pin().from.bundle().as_str() == provider.calendar_bundle())
+    }
+
     /// The provider whose calendars a plugin table keeps: the one whose `bundles` list the table's
     /// bundle directory name, whatever the table is named. A bundle in no list has no provider.
     #[must_use]

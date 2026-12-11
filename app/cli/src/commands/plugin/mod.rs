@@ -4,6 +4,7 @@
 
 mod admit;
 pub mod bundled;
+pub(crate) mod calendar_read_back;
 pub(crate) mod calendar_sink;
 pub mod check;
 pub mod compare;
@@ -200,9 +201,14 @@ fn sync_all(path: &Path, args: &SyncArgs) -> anyhow::Result<()> {
         let host = Host::new(Budget::default()).context("starting the plugin host")?;
         let effects = effects(&instance);
         for manifest in chosen {
+            let began = instant_of(SystemClock.now());
             let report = sync(&host, manifest, &roots, plugins, &effects, &health);
             println!("{}", report.line);
-            if report.learnt.is_none() {
+            if report.learnt.is_some() {
+                for line in calendar_read_back::read_back(&instance, manifest, began) {
+                    println!("{line}");
+                }
+            } else {
                 unstored.push(manifest.name().to_string());
             }
         }
