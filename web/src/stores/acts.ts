@@ -41,6 +41,7 @@ export namespace acts {
       case "Add":
         return writeAct(a)
       case "Update":
+      case "Membership":
         return void (await writeAct(a))
       case "Lifecycle":
         return appendAct(lifecycleEvent(await remote.core(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note))
