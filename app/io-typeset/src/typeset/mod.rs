@@ -13,9 +13,6 @@ pub use closed::Closed;
 use suzatary_base::capability::{Diagnostic, Rejected, Typeset};
 use suzatary_todo::template::{Job, Library};
 
-/// Where a job's value is read from, by the views that take one.
-const STATE: &str = "/state.json";
-
 /// Compiling a job: a template called with a value, or a lone text.
 pub trait Compiler: Sync + Send {
     fn compile(&self, job: &Job) -> Result<String, Rejected>;
@@ -41,8 +38,7 @@ pub fn compile(job: &Job) -> Result<String, Rejected> {
     compile_with(job, &[])
 }
 
-/// The job as HTML, set in typst's own faces, which are in the binary: a picture holds the same
-/// outlines on every machine.
+/// The job as HTML, set in typst's own faces, so a picture holds the same outlines on every machine.
 pub fn draw(job: &Job) -> Result<String, Rejected> {
     compile_with(job, &typst_assets::fonts().collect::<Vec<_>>())
 }
@@ -59,7 +55,7 @@ fn compile_with(job: &Job, faces: &[&[u8]]) -> Result<String, Rejected> {
         typesetter.set_file(key, text).map_err(Rejected::whole)?;
     }
     typesetter
-        .set_file(STATE, &job.state)
+        .set_file("/state.json", &job.state)
         .map_err(Rejected::whole)?;
     match typesetter.compile_html(&job.main) {
         Ok(compiled) => Ok(compiled.html),
