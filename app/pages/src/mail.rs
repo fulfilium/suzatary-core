@@ -1,14 +1,14 @@
 //! Mail by date or any notmuch query, and the owner's watches on mail. Triage's reading is a
 //! badge, never a filter, so what it dismissed stays visible. Every string from mail is text.
 
+use components::{Chosen, PlacedChoice};
 use prodrome_json::FromJson;
 use suzatary_api::wire::InboxPayload;
 use suzatary_mail::mail::MailRow;
 use suzatary_triage::wire::triage::{MailWatch, WatchOn, WatchesPayload};
 use ts_rs::TS;
 use viewtree::Attr::{
-    AriaCurrent, AriaLabel, Class, Data, Disabled, EnterKeyHint, Hidden, Href, Placeholder, Title,
-    Type, Value,
+    AriaLabel, Data, Disabled, EnterKeyHint, Hidden, Href, Placeholder, Title, Type, Value,
 };
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
@@ -378,18 +378,22 @@ fn row(m: &Model, r: &MailRow) -> Node<Msg> {
 
 // From the box's roster, so a filter can find what is not shown.
 fn accounts(m: &Model, accounts: &[String]) -> Node<Msg> {
-    let link = |value: &str, label: &str| {
-        let on = value == m.flags.account;
+    let option = |value: &str, label: &str| {
         let href = Place::Mail {
             query: &m.flags.query,
             account: value,
         }
         .href();
-        let class = if on { "chipbtn on" } else { "chipbtn" };
-        view! { A {Class => class, Href => href, AriaCurrent => on.then_some("true")} [label] }
+        (value.to_owned(), label.into(), href)
     };
-    let links: Vec<_> = accounts.iter().map(|a| link(a, a)).collect();
-    view! { Div "facets" [view! { Div "chiprow" [link("", "All"), links] }] }
+    let all = std::iter::once(option("", "All"));
+    let options = all.chain(accounts.iter().map(|a| option(a, a)));
+    let choice = PlacedChoice::new(
+        "Account",
+        Chosen::Required(m.flags.account.clone()),
+        options,
+    );
+    view! { Div "facets" [choice.view()] }
 }
 
 fn listing(m: &Model, first: &InboxPayload, watches: &[MailWatch]) -> Vec<Node<Msg>> {

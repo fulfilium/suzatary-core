@@ -27,14 +27,17 @@ interface Node {
 /** A worth's number, or null for `∅` and for a term that does not link: the page prints the same. */
 const numberOf = (worth: Worth): number | null => (typeof worth === "object" && "value" in worth ? worth.value : null);
 
-/** Until the tree drawn is `by`'s, priced by a reading: the pill flips first. */
+/** Until the tree drawn is `by`'s, priced by a reading: the choice flips first. */
 async function drawn(by: string): Promise<void> {
   await app.page.waitFor(`(() => { const t = document.querySelector(".tree"); return t?.getAttribute("data-by") === "${by}" && t.getAttribute("data-at") !== ""; })()`, { timeout: 30000 });
 }
 
+/** The finder's switch for the todos that need a look. */
+const attention = `[...document.querySelectorAll(".finder .toggle")].find((b) => b.textContent === "Needs a look")`;
+
 async function groupBy(by: string): Promise<void> {
   await openFinder(app.page);
-  await app.page.click(`.pill[data-by="${by}"]`);
+  await app.page.clickText(".groupby .choice > *", `${by.charAt(0).toUpperCase()}${by.slice(1)}`);
   await drawn(by);
 }
 
@@ -94,16 +97,16 @@ app.scene("on a phone the first line starts in the top third, under one control 
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".pagehead .titlerow .findbtn") !== null`), true);
   await openFinder(app.page);
   assert.equal(
-    await app.page.evaluate<boolean>(`[".search", ".attentionbtn", ".pill[data-by]"].every((q) => document.querySelector(".finder " + q) !== null)`),
+    await app.page.evaluate<boolean>(`[".search", ".toggle", ".groupby .choice"].every((q) => document.querySelector(".finder " + q) !== null)`),
     true,
   );
   // Shut over a narrowed list, it says what narrows it.
-  await app.page.clickText(".finder .segmented .segment", "Done");
+  await app.page.clickText(".finder .choice > *", "Done");
   await app.page.click(".findbtn");
   await app.page.waitFor(`document.querySelector(".finder").hidden === true`);
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".findsaid").textContent`), "Done");
   await openFinder(app.page);
-  await app.page.clickText(".finder .segmented .segment", "Open");
+  await app.page.clickText(".finder .choice > *", "Open");
   await app.page.waitFor(`document.querySelector(".findsaid").textContent === ""`);
 });
 
@@ -151,10 +154,10 @@ app.scene("an unconfirmed body is shown as source, not rendered", async () => {
 app.scene("the filter is remembered, and comes back parsed rather than trusted", async () => {
   await app.open(BASE);
   await openFinder(app.page);
-  await app.page.click(".attentionbtn");
+  await app.page.clickText(".finder .toggle", "Needs a look");
   await app.page.waitFor(`document.querySelectorAll(".tree .row").length === 1`);
   await app.page.reload();
-  await app.page.waitFor(`document.querySelector(".attentionbtn")?.getAttribute("aria-pressed") === "true"`);
+  await app.page.waitFor(`${attention}?.getAttribute("aria-pressed") === "true"`);
   await app.page.waitFor(`document.querySelectorAll(".tree .row").length === 1`);
   assert.deepEqual(await shownTodos(app.page), [todos.agents.id]);
 
@@ -163,7 +166,7 @@ app.scene("the filter is remembered, and comes back parsed rather than trusted",
   await app.page.reload();
   await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 1`);
   assert.equal(
-    await app.page.evaluate<string | null>(`document.querySelector(".attentionbtn").getAttribute("aria-pressed")`),
+    await app.page.evaluate<string | null>(`${attention}.getAttribute("aria-pressed")`),
     "false",
   );
 });

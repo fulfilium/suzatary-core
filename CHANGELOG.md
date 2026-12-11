@@ -8,6 +8,16 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.441] - 2026-12-11
+
+### Added
+- `suzatary secretary waiting` lists every open Inbox card and setup step with its title and the address that opens it, such as `#/inbox?open=<id>`.
+
+## [2.1.440] - 2026-12-11
+
+### Added
+- A todo's edit sheet shows a chip for each open group of the chain. A lit chip is a group that holds the todo, and a tap attaches or detaches it, as `todo update <group> --members` does. The todo's page names the groups that hold it under its title.
+
 ## [2.1.439] - 2026-12-11
 
 ### Changed

@@ -1288,6 +1288,8 @@ enum Action {
     },
     /// Every conversation this box holds, newest first.
     List,
+    /// Every open Inbox card and setup step, with its title and the address that opens it.
+    Waiting,
     /// One conversation, as a transcript.
     Show {
         /// Its id, as `list` prints it.
@@ -1475,6 +1477,7 @@ fn act(instance: &Instance, action: &Action) -> anyhow::Result<()> {
         }
         Action::Reviews { since } => reviews(instance, since.as_deref()),
         Action::List => list(instance),
+        Action::Waiting => waiting(instance, &mut std::io::stdout()),
         Action::Show { id } => show(instance, id),
         Action::Dismiss {
             conversation,
@@ -2420,6 +2423,27 @@ fn list(instance: &Instance) -> anyhow::Result<()> {
             stored.turns.len(),
             standing
         );
+    }
+    Ok(())
+}
+
+/// One line per open card: `setup` or `card`, its address, its title.
+fn waiting(instance: &Instance, out: &mut impl std::io::Write) -> anyhow::Result<()> {
+    let refused = |refusal: Refusal| anyhow::anyhow!("{}", refusal.message());
+    let read = super::chains_read(instance);
+    let fold = inbox::fold(&inbox(instance)).map_err(refused)?;
+    for card in suzatary_topics::secretary::readings::waiting(&fold, &read.set(SystemClock.now())) {
+        let kind = if suzatary_pages::card::is_setup(&card.by) {
+            "setup"
+        } else {
+            "card"
+        };
+        writeln!(
+            out,
+            "{kind}  {}  {}",
+            suzatary_pages::places::card_href(&card.id),
+            card.headline
+        )?;
     }
     Ok(())
 }

@@ -3,6 +3,7 @@
 use crate::part::Mark;
 use crate::part::Tag;
 use chrono::NaiveDate;
+use components::{Count, Label, PlacedToggle, Switch};
 use prodrome_json::FromJson;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::reference::{Reference, mentions};
@@ -15,8 +16,8 @@ use suzatary_topics::wire::topics::{
 };
 use ts_rs::TS;
 use viewtree::Attr::{
-    AriaLabel, AriaPressed, Autocapitalize, Autocomplete, Class, Data, Disabled, Href, Role,
-    Spellcheck, Title, Type, Value,
+    AriaLabel, Autocapitalize, Autocomplete, Class, Data, Disabled, Href, Role, Spellcheck, Title,
+    Type, Value,
 };
 use viewtree::kit::{Reading, para};
 use viewtree::node::lazy;
@@ -834,10 +835,18 @@ fn topic_bar(topics: &[TopicInUse], chosen: &[String], writes: bool) -> Node<Msg
         let on = chosen.contains(&t.topic);
         let disputed = !t.disputed.is_empty();
         view! { Span {Class => if on { "topicchip on" } else { "topicchip" }, Data("topic") => &t.topic} [
-            view! { A "topiclink" {Href => Place::Secretary(&toggled(chosen, &t.topic)).href(), AriaPressed => if on { "true" } else { "false" }, Role => "button"} [
-                t.topic.as_str(),
-                view! { Span "topiccount" {AriaLabel => chrome::counted(t.rounds, "round", "rounds")} [t.rounds.to_string()] },
-            ] },
+            PlacedToggle::new(
+                Label::counted(
+                    t.topic.as_str(),
+                    Count {
+                        shown: t.rounds.to_string(),
+                        said: chrome::counted(t.rounds, "round", "rounds"),
+                    },
+                ),
+                Switch::from(on),
+                Place::Secretary(&toggled(chosen, &t.topic)).href(),
+            )
+            .view(),
             disputed.then(|| view! { Span "topicdisputed" {Title => format!("Renamed apart, also called {}: rename it to settle", and(&t.disputed))} ["≠"] }),
             (writes && (on || disputed)).then(|| view! { Button "topicrename" {Type => "button", AriaLabel => format!("Rename {}", t.topic)} @click(Msg::Rename(t.topic.clone())) ["Rename"] }),
         ] }

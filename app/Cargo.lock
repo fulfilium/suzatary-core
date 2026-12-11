@@ -4381,6 +4381,7 @@ dependencies = [
  "suzatary-mail",
  "suzatary-memory",
  "suzatary-os",
+ "suzatary-pages",
  "suzatary-plan",
  "suzatary-plugin",
  "suzatary-record",
@@ -4525,6 +4526,14 @@ dependencies = [
  "thiserror",
  "toml 0.9.12+spec-1.1.0",
  "ts-rs",
+]
+
+[[package]]
+name = "suzatary-components"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "viewtree",
 ]
 
 [[package]]
@@ -5069,6 +5078,7 @@ dependencies = [
  "suzatary-api",
  "suzatary-base",
  "suzatary-cards",
+ "suzatary-components",
  "suzatary-connect",
  "suzatary-conversations",
  "suzatary-health",
