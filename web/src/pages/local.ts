@@ -19,6 +19,7 @@ import dressed from "../chat/dressed"
 import drafts from "../chat/drafts"
 import draftbox from "../chat/draftbox"
 import scroll from "../prosopon/scroll"
+import rested from "./rested"
 import rehearsal from "./rehearsal"
 import d from "../wire/decoder"
 import { drawnProposals } from "../wire/api"
@@ -236,7 +237,7 @@ export namespace local {
 
   type Of = { readonly [K in Kind]: Extract<Local, { readonly type: K }> }
   // Each answer as the text the page parses: the core worker's as it printed it, a value of this tab's printed here.
-  type Readers = { readonly [K in Kind]: (l: Of[K], box: Element) => reading.Reading<text.Text<Answer<K>>> }
+  type Readers = { readonly [K in Kind]: (l: Of[K], box: Element, root: Element) => reading.Reading<text.Text<Answer<K>>> }
   const printed = <V>(r: reading.Reading<V>): reading.Reading<text.Text<V>> => reading.map(r, text.printed)
 
   const readers: Readers = {
@@ -258,6 +259,7 @@ export namespace local {
       const watched = scroll.of(box)
       return printed(reading.held(watched.now, watched.hear))
     },
+    Rested: (_, box, root) => printed(rested.of(box, root)),
     Route: () => printed(route),
     Fold: () => printed(folded),
     Unsent: () => printed(unsentRead),
@@ -265,7 +267,7 @@ export namespace local {
     Kept: l => printed(onDevice(l.key)),
   }
 
-  export const of = <K extends Kind>(kind: K, l: Of[K], box: Element): reading.Reading<text.Text<Answer<K>>> => readers[kind](l, box)
+  export const of = <K extends Kind>(kind: K, l: Of[K], box: Element, root: Element): reading.Reading<text.Text<Answer<K>>> => readers[kind](l, box, root)
 
   const drafted = d.obj({ type: d.oneOf({ Typed: null, Settled: null }), text: d.str })
 

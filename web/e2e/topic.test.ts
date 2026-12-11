@@ -5,18 +5,14 @@
 
 import assert from "node:assert/strict";
 
-import { atTheTerminal, PHONE, suite, WRITE_BASE, opened } from "./harness";
+import { atTheTerminal, PHONE, suite, WRITE_BASE, freshConversation } from "./harness";
 
 const app = await suite("topic");
 
 app.scene("a rename is drawn at once while the lines are held back, and the box holds it once they go", async () => {
   await app.resize(PHONE);
   await app.page.attachWorkers();
-  await app.page.navigate(`${WRITE_BASE}/#/secretary/default`);
-  await app.page.waitFor(`document.querySelector(".pagetitle") !== null`, { timeout: 15000 });
-  const id = await app.page.evaluate<string>(
-    opened("The filing"),
-  );
+  const id = await freshConversation(app.page, WRITE_BASE, "The filing");
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
   await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent === "The filing"`, { timeout: 15000 });
 

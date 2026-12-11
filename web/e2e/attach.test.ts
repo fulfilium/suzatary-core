@@ -6,11 +6,11 @@
 
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { PHONE, suite, WRITE_BASE, opened } from "./harness";
+import { PHONE, suite, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { notice } = cast.world;
@@ -25,7 +25,8 @@ mkdirSync(SHOTS, { recursive: true });
 const MESSAGE = join(MAIL, `${notice.mail.msgid}:2,S`);
 
 const recorded = (subject: string): Record<string, unknown>[] =>
-  readFileSync(SENT, "utf8")
+  // The recorder file is made by the first message sent.
+  (existsSync(SENT) ? readFileSync(SENT, "utf8") : "")
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line) as Record<string, unknown>)
@@ -43,16 +44,8 @@ function part(mime: string, name: string): string {
   return atob(body.replace(/\s+/g, ""));
 }
 
-async function converse(said: string): Promise<void> {
-  await app.page.navigate(`${WRITE_BASE}/#/secretary/default`);
-  await app.page.waitFor(`document.querySelector(".pagetitle") !== null`, { timeout: 15000 });
-  const id = await app.page.evaluate<string>(
-    opened("Untitled"),
-  );
-  await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-  await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
-  await app.page.type(".composebox", said);
-  await app.page.click(".composesend");
+async function ask(said: string): Promise<void> {
+  await converse(app.page, WRITE_BASE, said);
   await app.page.waitFor(`document.querySelector(".proposal .proposalfile") !== null`, { timeout: 20000 });
 }
 
@@ -67,7 +60,7 @@ async function send(): Promise<string> {
 app.scene("the card lists the attachment, and the tap sends exactly its bytes", async () => {
   assert.notEqual(SENT, "", "the suite names a recorder file");
   await app.resize(PHONE);
-  await converse("reply with the approval notice attached");
+  await ask("reply with the approval notice attached");
 
   // Every file is on the card before the tap, with a way to open where it comes from.
   assert.equal(
@@ -106,7 +99,7 @@ app.scene("the card lists the attachment, and the tap sends exactly its bytes", 
 app.scene("a file changed after it was proposed is not sent, and neither is the message", async () => {
   assert.notEqual(MAIL, "", "the suite names the fixture's maildir");
   await app.resize(PHONE);
-  await converse("draft the notice for the archive");
+  await ask("draft the notice for the archive");
   const before = readFileSync(MESSAGE, "utf8");
   // The same message, its PDF swapped for other bytes after the card was drawn.
   const other = btoa(notice.file.content.replace("WAC0000000001", "WAC0000000002")).replace(/.{76}/g, "$&\r\n");

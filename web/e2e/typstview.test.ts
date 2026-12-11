@@ -218,12 +218,12 @@ app.scene("scroll and focus survive a redraw, an Open intent computes only its r
 });
 
 app.scene("Done is an intent: the shell parses it and completes the todo through the act path", async () => {
+  await add("Done by intent", "donebyintent");
   await typst();
-  await untilReplica(app.page);
-  await app.page.click(`.typstframe [data-intent="complete todo:life/${ID}"]`);
-  await app.page.waitFor(`document.querySelector('.typstframe [data-intent="open todo:life/${ID}"]') === null`, { timeout: 15000 });
+  await app.page.click(`.typstframe [data-intent="complete todo:life/donebyintent"]`);
+  await app.page.waitFor(`document.querySelector('.typstframe [data-intent="open todo:life/donebyintent"]') === null`, { timeout: 15000 });
   await app.page.waitFor(
-    `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${ID}" && e.state === "completed"))`,
+    `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "donebyintent" && e.state === "completed"))`,
     { timeout: 15000 },
   );
 });

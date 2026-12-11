@@ -36,6 +36,7 @@ import loaded from "./loaded"
 import type { KeyTarget } from "../shell/keyboard"
 import { clearKeyTarget, keysFree, pass, setKeyTarget } from "../shell/keyboard"
 import local from "./local"
+import rested from "./rested"
 import rehearsal from "./rehearsal"
 import text from "../wire/text"
 
@@ -225,6 +226,7 @@ export namespace program {
     Reset: e => void resetReplica(new Set(e.losses)),
     Screenshots: e => portal.ask(e.to),
     Release: (_e, at) => at.around.placed.release(),
+    Restore: (e, at) => rested.restore(at.around.box(), at.root, e),
     // The page below holds the keys again once this one is let go.
     Press: (e, at) => (at.around.placed.release(), void pass(e.key)),
   }
@@ -244,11 +246,12 @@ export namespace program {
       }
       case "Watch": {
         const unwatch = local.watching(source.local, lane)
-        const r = local.of(source.local.type, source.local, box())
+        const r = local.of(source.local.type, source.local, box(), at.root)
         const tell = (): void => {
           send({ type: "Held", ask, reading: lo.map(r.now(), (body): Answer => ({ type: "Done", body: body.bytes })), behind: null })
         }
-        const unhear = host.heard(tell, f => r.hear(f))
+        // Where the box rested is told in the task of the toggle or the pagehide that moved it: a page left at once keeps it.
+        const unhear = source.local.type === "Rested" ? r.hear(tell) : host.heard(tell, f => r.hear(f))
         tell()
         return () => (unhear(), unwatch())
       }
