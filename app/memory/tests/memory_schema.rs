@@ -449,3 +449,27 @@ fn the_stored_names_are_pinned() {
         ",
     );
 }
+
+/// Each event of the memory as stored, written out by hand: no change of code may move a byte,
+/// and each line reads back to the line that printed it.
+#[test]
+fn every_event_prints_as_stored() {
+    use prodrome_data::schema::headed::Body as _;
+    let golden = include_str!("memory_events.golden");
+    for line in golden.lines() {
+        let event = parse_event::<MemoryEvent>(&MemoryVocabulary::default(), line).unwrap_or_else(
+            |failed| {
+                panic!("{line}: {failed}");
+            },
+        );
+        assert_eq!(canonical(&event), line);
+    }
+    for (name, _) in Said::EVENTS {
+        assert!(
+            golden
+                .lines()
+                .any(|line| line.starts_with(&format!("{name}("))),
+            "{name} is pinned by no line"
+        );
+    }
+}
