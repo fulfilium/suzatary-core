@@ -4,6 +4,7 @@
 
 mod admit;
 pub mod bundled;
+pub(crate) mod calendar_sink;
 pub mod check;
 pub mod compare;
 pub mod compare_calendars;

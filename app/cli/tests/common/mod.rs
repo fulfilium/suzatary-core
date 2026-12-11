@@ -3481,10 +3481,18 @@ fn performer(
                     conversations,
                 }),
                 conversations,
-                graph: Arc::new(suzatary_io_mail::graph::Graph::new(
-                    suzatary_mail::mail::oauth::Endpoints::microsoft(),
-                )),
                 tables: Arc::new(microsoft_tables(oauth)),
+                // No table is declared, so a tapped event is not sent.
+                sinks: Arc::new(suzatary_cli::commands::plugin::mailboxes::Deployed::new(
+                    Vec::new(),
+                    suzatary_services::plugin::Roots {
+                        release: caps.root.clone(),
+                        fetched: caps.root.clone(),
+                        data: caps.root.clone(),
+                    },
+                    inert_effects(),
+                )),
+                inserts: suzatary_plugin::Dir::new(caps.root.join("sinks")),
                 // The same store `caps` reads, so an act's end lands where
                 // the test's own reads find it.
                 inbox: &caps.inbox,

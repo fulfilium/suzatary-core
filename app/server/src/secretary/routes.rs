@@ -25,7 +25,6 @@ use suzatary_connect::settings::{Edits, Settable, Settables, Writes};
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_conversations::secretary::store::Lines;
 use suzatary_digest::secretary::memories::{Held, Memories};
-use suzatary_google::calendar::Provider;
 use suzatary_google::google::ical::Linked;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_held::held_value::Reopened;
@@ -48,7 +47,6 @@ use suzatary_lines::secretary::spoken::Plain;
 use suzatary_lines::secretary::spoken::noted;
 use suzatary_lines::secretary::{conversations, transcript};
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_mail::mail::lacking::Lacking;
 use suzatary_mail::mail::oauth::Consent;
 use suzatary_memory::secretary::provenance::Wrote;
 use suzatary_memory::secretary::{erasure, locked_text, memory, salted_text};
@@ -536,10 +534,6 @@ enum Prepared<'p, 'c> {
         grant: &'p str,
         account: &'p EmailAddress,
     },
-    CalendarEvent {
-        act: &'p Act,
-        account: &'p EmailAddress,
-    },
 }
 
 struct Preparing<'r, 'c> {
@@ -695,11 +689,8 @@ impl<'p, 'c> Prepared<'p, 'c> {
                 answer.plain()?;
                 Prepared::AuthCode { grant, account }
             }
-            Act::CalendarEvent { account, .. } => {
-                answer.plain()?;
-                Prepared::CalendarEvent { act, account }
-            }
             Act::Consent { .. }
+            | Act::CalendarEvent { .. }
             | Act::Patch { .. }
             | Act::CodingSession { .. }
             | Act::SignIn { .. }
@@ -909,12 +900,6 @@ fn performed(
         }
         Prepared::Decide(draft) => decide::performed(caps.secretary.decides(), draft, tap.who()),
         Prepared::AuthCode { grant, account } => begin_grant(reach, &object.id, (grant, account)),
-        Prepared::CalendarEvent { act, account } => calendar_event(
-            (effectors.edits, caps.secretary.secrets, effectors.performer),
-            (id, index, &object.id, &object.asked.proposer),
-            (act, account),
-            Consent::given_by_tap(tap),
-        ),
     })
 }
 
@@ -926,24 +911,6 @@ fn begin_grant(
 ) -> Performed {
     let now = reach.caps.secretary.clock.now();
     (reach.effectors.consents).begin_grant(card, grant, account, reach.tap.who(), now)
-}
-
-/// A calendar event's try, or the lack that stops it.
-fn calendar_event(
-    (edits, secrets, performer): (&dyn Edits, &dyn Secrets, &dyn Perform),
-    (id, index, object, proposer): (&ConversationId, usize, &ProposalId, &Proposer),
-    (act, account): (&Act, &EmailAddress),
-    consent: Consent,
-) -> Performed {
-    let Act::CalendarEvent { provider, .. } = act else {
-        return Performed::Tried(Tried::Refused {
-            reason: "only a calendar event is written to a calendar".to_owned(),
-        });
-    };
-    match calendar_account(edits, secrets, (account, *provider)) {
-        Ok(()) => performer.begin(id, index, object, proposer, act, consent),
-        Err(tried) => Performed::Tried(tried),
-    }
 }
 
 /// `POST …/proposals/<n>/tap` with `fix`: performs, as this tap, the card that fixes its lack.
@@ -1005,7 +972,7 @@ const FIXING: &str = "You tapped Connect on a card that needs it.";
 /// After its fix's sign-in: performs `card` again when `signed` kept the grant, else says why not.
 pub fn retry(
     caps: &secretary::Secretary<'_>,
-    (edits, performer): (&dyn Edits, &dyn Perform),
+    performer: &dyn Perform,
     (card, by, consent): (&ProposalId, &Actor, Consent),
     signed: &Performed,
 ) -> Result<Option<ConversationId>, Refusal> {
@@ -1020,15 +987,17 @@ pub fn retry(
         Performed::Unknown { .. } => {}
         Performed::Done(_) if !(Tapped { now }).holds(object) => {}
         Performed::Done(_) => {
-            let Proposal::Act(act @ Act::CalendarEvent { account, .. }) = &asked.proposal else {
+            let Proposal::Act(act @ Act::CalendarEvent { .. }) = &asked.proposal else {
                 return Err(Refusal::conflict(
                     "only a calendar event is performed again",
                 ));
             };
-            let again = calendar_event(
-                (edits, caps.secrets, performer),
-                (&at.conversation, at.index, card, &asked.proposer),
-                (act, account),
+            let again = performer.begin(
+                &at.conversation,
+                at.index,
+                card,
+                &asked.proposer,
+                act,
                 consent,
             );
             inbox::submit(caps.inbox, card, by, now, again)?;
@@ -1627,81 +1596,6 @@ fn forwarded(
             .post
             .send(&object.effect(), &forward.draft(), body, parts),
         Err(changed) => not_sent(changed.to_string()),
-    }
-}
-
-/// Whether the box may write `account`'s calendar at `provider`; else the first step the box owes,
-/// or why no step gives it: an address the instance file does not declare is no account of this
-/// box, and a Microsoft calendar is the calendar of a Microsoft account alone.
-fn calendar_account(
-    edits: &dyn Edits,
-    secrets: &dyn Secrets,
-    (account, provider): (&EmailAddress, Provider),
-) -> Result<(), Tried> {
-    use suzatary_mail::mail::account::Sync;
-    let tables = edits.declared().map_err(|failed| Tried::NotSent {
-        reason: format!("nothing was written: the instance file does not read ({failed})"),
-    })?;
-    let Some(declared) = tables
-        .accounts
-        .iter()
-        .find(|held| held.email.is(account.as_str()))
-    else {
-        return Err(Tried::Refused {
-            reason: format!(
-                "nothing was written: {account} is no account the instance file declares"
-            ),
-        });
-    };
-    match (provider, &declared.sync) {
-        (Provider::Microsoft, sync) if !Provider::is_microsoft(sync, &tables.plugins) => {
-            Err(Tried::Refused {
-                reason: format!("nothing was written: {account} is no Microsoft account"),
-            })
-        }
-        (Provider::Microsoft, Sync::Plugin(by))
-            if !tables.plugins.iter().any(|table| {
-                table.name().as_str() == by.plugin
-                    && suzatary_io_mail::tables::slot_grant(
-                        table.allowed(),
-                        suzatary_mail::mail::slot::Slot::Calendar,
-                    )
-                    .is_some()
-            }) =>
-        {
-            Err(Tried::Refused {
-                reason: format!(
-                    "nothing was written: the plugin {} declares no calendar grant to sign in to",
-                    by.plugin
-                ),
-            })
-        }
-        (Provider::Microsoft, _)
-            if secrets
-                .mail_grants(declared)
-                .holds(suzatary_mail::mail::slot::Slot::Calendar) =>
-        {
-            Ok(())
-        }
-        (Provider::Microsoft, Sync::Plugin(_) | Sync::Proton(_)) => {
-            Err(Tried::Lacks(Lacking::Grant {
-                account: account.clone(),
-                grant: suzatary_mail::mail::lacking::Grant::Microsoft(
-                    suzatary_mail::mail::slot::Slot::Calendar,
-                ),
-            }))
-        }
-        (Provider::Google, _) => {
-            if Provider::held(&secrets.google_grant(account), false).contains(&Provider::Google) {
-                Ok(())
-            } else {
-                Err(Tried::Refused {
-                    reason: format!(
-                        "nothing was written: {account} holds no sign-in with Google for its calendar"
-                    ),
-                })
-            }
-        }
     }
 }
 

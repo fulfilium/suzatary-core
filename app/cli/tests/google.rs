@@ -367,41 +367,27 @@ pub(crate) fn event_proposed(base: &str) -> String {
     id
 }
 
+/// A tap on an event of an account with no insert table sends nothing and says which table to
+/// declare, so the owner can mend it and tap again.
 #[test]
-fn an_event_is_written_only_by_its_tapped_card() {
+fn an_event_without_an_insert_table_is_not_sent_and_names_the_bundle() {
     let model = event_model(
         &json!({ "place": "Main St 4" }),
         &["Proposed. Tap it to add it.", "Understood."],
     );
     let s = scripted("google-event", plugged(), model);
-    keep_grant(&s);
     let id = event_proposed(&s.base);
-    assert!(s.fake.inserted().is_empty(), "proposing writes nothing");
-
-    let after = s.tapped(&id, 0, &json!({}), "acted");
-    let inserted = s.fake.inserted();
-    let named = inserted[0]["id"].as_str().unwrap_or_default().to_owned();
-    assert_eq!(
-        inserted,
-        vec![json!({
-            "id": named,
-            "summary": "Dentist",
-            "location": "Main St 4",
-            "start": {"dateTime": "2026-10-20T14:00:00Z"},
-            "end": {"dateTime": "2026-10-20T14:45:00Z"},
-        })]
-    );
+    let after = s.tapped(&id, 0, &json!({}), "failed");
     check(
-        "the outcome names the event the insert carried",
+        "the outcome names the bundle that inserts",
         &after,
-        &[("/proposals/0/outcome", has(&format!("as event {named}")))],
+        &[("/proposals/0/outcome", has("googlecalendarinsert"))],
     );
 }
 
-/// An event with attendees shows them on its card, and only the tap writes it: with a Meet link
-/// requested, the invitations sent, and each attendee once.
+/// An event with attendees shows them on its card, each once.
 #[test]
-fn an_event_with_attendees_is_tapped_into_an_invitation_with_a_meet_link() {
+fn an_event_with_attendees_shows_each_attendee_once() {
     let model = event_model(
         &json!({
             "attendees": ["bea@example.test", "cy@example.test", "bea@example.test"],
@@ -410,7 +396,6 @@ fn an_event_with_attendees_is_tapped_into_an_invitation_with_a_meet_link() {
         &["Proposed. Tap it to send the invitations."],
     );
     let s = scripted("google-invite", plugged(), model);
-    keep_grant(&s);
     let id = event_proposed(&s.base);
     s.read(
         "the card names each attendee once",
@@ -420,69 +405,6 @@ fn an_event_with_attendees_is_tapped_into_an_invitation_with_a_meet_link() {
             has("inviting bea@example.test, cy@example.test with a Google Meet link"),
         )],
     );
-    assert!(s.fake.inserted().is_empty(), "nothing before the tap");
-    s.tapped(&id, 0, &json!({}), "acted");
-    let inserted = s.fake.inserted();
-    let meet = &inserted[0]["conferenceData"]["createRequest"];
-    assert_eq!(
-        (
-            inserted[0]["attendees"].clone(),
-            &meet["conferenceSolutionKey"]["type"]
-        ),
-        (
-            json!([{"email": "bea@example.test"}, {"email": "cy@example.test"}]),
-            &json!("hangoutsMeet")
-        ),
-    );
-    assert_eq!(meet["requestId"], inserted[0]["id"]);
-    let query = &s.fake.insert_queries()[0];
-    assert_eq!(query["conferenceDataVersion"], "1");
-    assert_eq!(query["sendUpdates"], "all");
-}
-
-/// The fix is performed by the same tap, and the account's mail stays where it was read, the
-/// grant holding the calendars alone. A forged callback writes nothing.
-/// The event's id is the box's, from its proposal: an insert of an id the calendar holds writes
-/// nothing and answers that the event is there.
-#[test]
-fn an_insert_of_an_id_the_calendar_holds_answers_that_it_is_there() {
-    let fake = FakeGoogle::start(0, ADA);
-    let (google, grant) = granted(&fake);
-    let start = chrono::NaiveDate::from_ymd_opt(2026, 10, 20)
-        .and_then(|day| day.and_hms_opt(14, 0, 0))
-        .expect("an instant");
-    let event = suzatary_google::calendar::NewEvent::new(
-        "Dentist",
-        suzatary_google::calendar::When::timed(start, start + chrono::Duration::minutes(45))
-            .expect("a span"),
-        "",
-    )
-    .expect("an event");
-    let effect_of = |id: &str| {
-        suzatary_inbox::secretary::inbox::ProposalId::new(id)
-            .expect("an id")
-            .effect()
-    };
-    let effect = effect_of("p0123456789abcdef0123456789abcdef");
-    let inserted = |effect| google.insert(&grant, &event, effect);
-    assert_eq!(
-        inserted(&effect),
-        suzatary_io_mail::calendar::Inserted::Done
-    );
-    assert_eq!(
-        inserted(&effect),
-        suzatary_io_mail::calendar::Inserted::Held
-    );
-    let written = fake.inserted();
-    assert_eq!(written.len(), 1, "the event, once");
-    assert_eq!(
-        written[0]["id"],
-        effect.as_str(),
-        "under the proposal's name"
-    );
-    let other = effect_of("p1123456789abcdef0123456789abcdef");
-    assert_eq!(inserted(&other), suzatary_io_mail::calendar::Inserted::Done);
-    assert_eq!(fake.inserted().len(), 2, "another proposal, another event");
 }
 
 #[test]
