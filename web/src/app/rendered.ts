@@ -68,6 +68,13 @@ export namespace rendered {
   // What the box said of a block: its HTML, a final refusal (a 4xx), or nothing decided (no answer, or a 5xx).
   export type Asked = { readonly type: "Drawn"; readonly html: string } | { readonly type: "Refused" } | { readonly type: "Unanswered" }
 
+  type Answered = { readonly asked: Asked; readonly join: Copy | null }
+
+  // The asks of the box on their way, by key, until the batch that made each has written its answers to the device. A
+  // second batch asking for a key meets the first's ask and makes none, so a block is asked of the box once however many
+  // readings of the page want it at once.
+  const flying = new Map<table.Key, Promise<Answered>>()
+
   // `through` for many at once, in one read and one write of the device.
   export const throughAll = async (
     store: Store,
@@ -76,23 +83,32 @@ export namespace rendered {
     const keyed = asks.flatMap(a => (a.k === null ? [] : [a.k]))
     const read = await store.get(keyed)
     const held = new Map(keyed.map((k, i) => [k, read[i] ?? null]))
-    type Answered = { readonly asked: Asked; readonly join: Copy | null }
     const answered: Answered[] = asks.map(a => {
       const was = a.k === null ? null : (held.get(a.k) ?? null)
       return { asked: was === null ? { type: "Unanswered" } : { type: "Drawn", html: was }, join: null }
     })
     const misses = asks.flatMap((_, i) => (answered[i]!.asked.type === "Unanswered" ? [i] : []))
-    const next = async (): Promise<void> => {
-      for (let i = misses.shift(); i !== undefined; i = misses.shift()) {
-        answered[i] = await asks[i]!.ask().then(
-          (r): Answered => ({ asked: { type: "Drawn", html: r.html }, join: [r.key, r.html, r.copied] }),
-          (e): Answered => ({ asked: { type: http.unanswered(e) ? "Unanswered" : "Refused" }, join: null }),
-        )
-      }
+    const mine: table.Key[] = []
+    const asking = (a: (typeof asks)[number]): Promise<Answered> => {
+      const flown = a.k === null ? undefined : flying.get(a.k)
+      if (flown !== undefined) return flown
+      const made = a.ask().then(
+        (r): Answered => ({ asked: { type: "Drawn", html: r.html }, join: [r.key, r.html, r.copied] }),
+        (e): Answered => ({ asked: { type: http.unanswered(e) ? "Unanswered" : "Refused" }, join: null }),
+      )
+      if (a.k !== null) (flying.set(a.k, made), mine.push(a.k))
+      return made
     }
-    await Promise.all(Array.from({ length: Math.min(http.atOnce(ASKING), misses.length) }, next))
-    const joins = answered.flatMap(a => (a.join === null ? [] : [a.join]))
-    if (joins.length > 0) await store.join(joins)
+    const next = async (): Promise<void> => {
+      for (let i = misses.shift(); i !== undefined; i = misses.shift()) answered[i] = await asking(asks[i]!)
+    }
+    try {
+      await Promise.all(Array.from({ length: Math.min(http.atOnce(ASKING), misses.length) }, next))
+      const joins = answered.flatMap(a => (a.join === null ? [] : [a.join]))
+      if (joins.length > 0) await store.join(joins)
+    } finally {
+      mine.forEach(k => flying.delete(k))
+    }
     return answered.map(a => a.asked)
   }
 
