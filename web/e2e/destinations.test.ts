@@ -214,10 +214,11 @@ app.scene("on a 360 px phone at 200 percent text the five bar words do not overl
     `[...document.querySelectorAll(".tabbar > .tab")].map((tab) => { const r = tab.querySelector(".tablabel").getBoundingClientRect(); return { label: tab.querySelector(".tablabel").textContent, left: r.left, right: r.right }; })`,
   );
   assert.deepEqual(boxes.map((b) => b.label), [...places.slice(0, 4), "More"]);
-  boxes.forEach((b, i) => {
-    assert.ok(b.left >= 0 && b.right <= 360, `${b.label} is inside the 360 px screen (${b.left} to ${b.right})`);
-    if (i > 0) assert.ok(boxes[i - 1].right <= b.left, `${boxes[i - 1].label} ends before ${b.label} begins`);
-  });
+  for (const b of boxes) assert.ok(b.left >= 0 && b.right <= 360, `${b.label} is inside the 360 px screen (${b.left} to ${b.right})`);
+  boxes.reduce<{ label: string; right: number } | null>((before, b) => {
+    if (before !== null) assert.ok(before.right <= b.left, `${before.label} ends before ${b.label} begins`);
+    return b;
+  }, null);
   await app.page.textSize(16);
   await app.resize(PHONE);
 });
