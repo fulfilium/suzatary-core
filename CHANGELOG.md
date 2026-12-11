@@ -8,6 +8,21 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.440] - 2026-12-11
+
+### Added
+- A todo's edit sheet shows a chip for each open group of the chain. A lit chip is a group that holds the todo, and a tap attaches or detaches it, as `todo update <group> --members` does. The todo's page names the groups that hold it under its title.
+
+## [2.1.439] - 2026-12-11
+
+### Changed
+- The Android app's version code is the release number, so a new APK installs over the one a phone already has.
+- `suzatary plugin check` admits a sink tape whose `[[grants]]` table has no flow. The check reads no instance, so the table names a grant of the instance the tape stands for: the tape's answers sign it in, and the laws still hold its requests to the grant's origin, paths and purpose. An instance still refuses a flowless grant that no other plugin declares.
+- The Android app no longer blocks screenshots, and the setting for it is gone: the Settings page shows no switch, and the window never sets the secure flag. The installed app keeps blocking them until a new APK is built and installed.
+
+### Fixed
+- The Todos page of a store that has a root group shows the root's groups as its sections, in the order of the root's edges, each headed by the group's title, rule and reading, with the root's reading as the page's headline. A todo that two groups name shows under both, and an open todo that no group reaches shows last under "Not attached". Before, the whole list sat inside one collapsed "uncategorised" section. A store with no root is drawn as before.
+
 ## [2.1.438] - 2026-12-11
 
 ### Changed

@@ -100,6 +100,8 @@ impl Band {
 pub enum Segment {
     Category(String),
     Band(Band),
+    /// Where a todo that the root of a sectioned store does not reach sits.
+    Unattached,
     /// A todo, whose subtodos are its children.
     Todo(TodoId),
 }
@@ -175,14 +177,56 @@ impl Monoid for Paths {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum By {
     /// The root's category.
     Category,
     /// The root's band.
     Urgency,
+    /// The root's sections: a route that starts at the root adds nothing, since the ancestry
+    /// puts the root first, and any other route starts in [`Segment::Unattached`].
+    Sections(Sections),
     /// The todos above it, through the references.
     Ancestry,
+}
+
+impl By {
+    fn sections(&self) -> Option<&Sections> {
+        match self {
+            By::Sections(sections) => Some(sections),
+            By::Category | By::Urgency | By::Ancestry => None,
+        }
+    }
+}
+
+/// The root of a store's groups, the one group that no group names, and the todos it names in
+/// the order of its edges.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sections {
+    root: TodoId,
+    order: Vec<TodoId>,
+}
+
+impl Sections {
+    #[must_use]
+    pub fn new(root: TodoId, order: Vec<TodoId>) -> Sections {
+        Sections { root, order }
+    }
+
+    fn rank(&self, place: &Place) -> usize {
+        match place {
+            Place::At(Segment::Todo(todo)) => self
+                .order
+                .iter()
+                .position(|named| named == todo)
+                .unwrap_or(self.order.len()),
+            Place::All
+            | Place::Root(_)
+            | Place::At(Segment::Category(_) | Segment::Band(_) | Segment::Unattached) => {
+                self.order.len()
+            }
+        }
+    }
 }
 
 /// A classifier: the free monoid on [`By`], its unit the flat list.
@@ -208,12 +252,15 @@ impl Classifier {
             routes
                 .into_iter()
                 .map(|route| {
-                    let root = &members[route.first().unwrap_or(todo)];
+                    let top = route.first().unwrap_or(todo);
+                    let root = &members[top];
                     self.0
                         .iter()
                         .map(|by| match by {
                             By::Category => Path::one(Segment::Category(root.category.clone())),
                             By::Urgency => Path::one(Segment::Band(root.band)),
+                            By::Sections(sections) if sections.root == *top => Path::empty(),
+                            By::Sections(_) => Path::one(Segment::Unattached),
                             By::Ancestry => {
                                 Path(route.iter().cloned().map(Segment::Todo).collect())
                             }
@@ -222,6 +269,18 @@ impl Classifier {
                 })
                 .collect(),
         )
+    }
+
+    /// The tree that places every member by this classifier. Under [`By::Sections`] the root is not a
+    /// row: its members stand at the top in the order of its edges, [`Segment::Unattached`] after
+    /// them, and the top is [`Place::Root`].
+    #[must_use]
+    pub fn grow(&self, members: &Members) -> Tree<Place> {
+        let tree = Trie::of(members, self).tree();
+        match self.0.iter().find_map(By::sections) {
+            Some(sections) => tree.sectioned(sections),
+            None => tree,
+        }
     }
 }
 
@@ -364,7 +423,26 @@ impl Trie {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Place {
     All,
+    /// The top of a sectioned tree, the root, whose reading is the headline of the list.
+    Root(TodoId),
     At(Segment),
+}
+
+impl Tree<Place> {
+    fn sectioned(self, sections: &Sections) -> Tree<Place> {
+        let (rooted, loose): (Vec<_>, Vec<_>) = self
+            .children
+            .into_iter()
+            .partition(|child| child.node == Place::At(Segment::Todo(sections.root.clone())));
+        let mut children: Vec<Tree<Place>> =
+            rooted.into_iter().flat_map(|root| root.children).collect();
+        children.sort_by_key(|child| sections.rank(&child.node));
+        children.extend(loose);
+        Tree {
+            node: Place::Root(sections.root.clone()),
+            children,
+        }
+    }
 }
 
 /// The term algebra: a todo is `Ref(todo)` — its subtodos are in its own
@@ -373,7 +451,7 @@ pub enum Place {
 #[must_use]
 pub fn term(place: &Place, children: &[&Term]) -> Term {
     match (place, children) {
-        (Place::At(Segment::Todo(todo)), _) => Term::new(TermF::Ref {
+        (Place::At(Segment::Todo(todo)) | Place::Root(todo), _) => Term::new(TermF::Ref {
             store: None,
             entity: todo.as_str().to_owned(),
         }),

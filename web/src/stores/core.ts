@@ -115,6 +115,8 @@ export interface Todos {
   /** A `Spelled` of a new todo (a `NewTodo`) or of a change (an `UpdateTodo`). */
   add: (add: string, setting: string, at: string, actor: string, untrusted: string) => string;
   update: (update: string, setting: string, at: string, actor: string, untrusted: string) => string;
+  /** A `Spelled` of a `Membership`: the revision of its group. */
+  regroup: (membership: string, setting: string, at: string, actor: string, untrusted: string) => string;
   append: (event: string, genesis: string | null) => string;
   key_added: (actor: string, key: string) => string;
   /** `trusted`, `untrusted` or `revoked` under `root`. */
@@ -533,17 +535,23 @@ export interface Setting {
   readonly zone: string
 }
 
-export const spelledOf = (
-  todos: Todos,
-  write: Extract<Act, { readonly type: "Add" | "Update" }>,
-  setting: Setting,
-  at: string,
-  actor: string,
-  untrusted: readonly string[],
-): Spelled => {
+/** The acts the core spells from the replica. */
+export type Spellable = Extract<Act, { readonly type: "Add" | "Update" | "Membership" }>
+
+const spell = (todos: Todos, write: Spellable, where: string, at: string, actor: string, trusting: string): string => {
+  switch (write.type) {
+    case "Add":
+      return todos.add(JSON.stringify(write.todo), where, at, actor, trusting)
+    case "Update":
+      return todos.update(JSON.stringify(write.update), where, at, actor, trusting)
+    case "Membership":
+      return todos.regroup(JSON.stringify(write.membership), where, at, actor, trusting)
+  }
+}
+
+export const spelledOf = (todos: Todos, write: Spellable, setting: Setting, at: string, actor: string, untrusted: readonly string[]): Spelled => {
   const [trusting, where] = [JSON.stringify(untrusted), JSON.stringify(setting)]
-  const spelled = write.type === "Add" ? todos.add(JSON.stringify(write.todo), where, at, actor, trusting) : todos.update(JSON.stringify(write.update), where, at, actor, trusting)
-  return checked("spell", spelled, payload.Spelled)
+  return checked("spell", spell(todos, write, where, at, actor, trusting), payload.Spelled)
 }
 
 /** The box's own `GET …/fold`, from these objects. */

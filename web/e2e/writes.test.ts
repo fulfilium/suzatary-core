@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { CHAIN_LITERALS, INBOX_HELD, WRITE_BASE, addTodo, doneFromList, everyTodo, fold, openInPlace, openTodo, row, suite, untilReplica, pickCategory } from "./harness";
+import { CHAIN_LITERALS, INBOX_HELD, WRITE_BASE, addTodo, atTheTerminal, doneFromList, everyTodo, fold, openInPlace, openTodo, row, suite, untilReplica, pickCategory } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -470,4 +470,28 @@ app.scene("Done with a line lands on the sealed event and the default conversati
     `${DEFAULT}.then((b) => b.turns.some((t) => t.who === "act" && t.text === "${owner.name} completed it: the meeting moved to October"))`,
     { timeout: 15000 },
   );
+});
+
+/** `app/wasm/src/spelled.rs` pins that the tab spells the box's event; this checks the chip reaches it and the page reads it back. */
+app.scene("A group's chip on the edit sheet attaches the todo to it, and the todo's page names the group after a reload", async () => {
+  await app.open(WRITE_BASE);
+  await untilReplica(app.page);
+  const group = await addTodo(app.page, "Errands", "home");
+  // No page makes a group yet, so the terminal does: the one function the tab's chip runs afterwards.
+  atTheTerminal(["todo", "update", group, "--members", `+${todos.flat.id}`, "--mean", "-4"]);
+  const holds = `fetch("/api/fold").then((r) => r.json()).then((b) => JSON.stringify(b.entries.find((e) => e.todo === "${group}")?.authored?.spec ?? null).includes("${todos.high.id}"))`;
+
+  await app.page.navigate(`${WRITE_BASE}/#/todo/${todos.high.id}`);
+  await app.page.reload();
+  await untilReplica(app.page);
+  await app.page.click(".editbox > summary");
+  const chip = `[...document.querySelectorAll(".editbox .chipbtn")].find((b) => b.textContent.trim() === ${JSON.stringify(group)})`;
+  await app.page.waitFor(`${chip}?.getAttribute("aria-pressed") === "false"`, { timeout: 15000 });
+  assert.equal(await app.page.evaluate<boolean>(holds), false);
+  await app.page.clickText(".editbox .chipbtn", group);
+  await app.page.waitFor(holds, { timeout: 15000 });
+
+  await app.page.reload();
+  await untilReplica(app.page);
+  await app.page.waitFor(`[...document.querySelectorAll(".todohead .chip")].some((c) => c.textContent.trim() === ${JSON.stringify(group)})`, { timeout: 15000 });
 });

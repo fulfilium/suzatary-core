@@ -5,7 +5,7 @@ use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::{parse_instant, parse_untrusted};
 use serde::Deserialize;
 use suzatary_api::authored::{self, Writing};
-use suzatary_api::wire::{NewTodo, UpdateTodo};
+use suzatary_api::wire::{Membership, NewTodo, UpdateTodo};
 use suzatary_base::capability::{Datetime, Rejected, Typeset};
 use suzatary_base::zone::Zone;
 use wasm_bindgen::prelude::*;
@@ -59,6 +59,21 @@ impl Todos {
         })
     }
 
+    /// A todo attached to a group or detached from it, spelled as a revision of the group.
+    pub fn regroup(
+        &self,
+        membership: &str,
+        setting: &str,
+        at: &str,
+        actor: &str,
+        untrusted: &str,
+    ) -> Result<String, JsError> {
+        let membership: Membership = parsed("the membership", membership)?;
+        self.writing(setting, at, untrusted, |sides, at, writing| {
+            authored::regroup(sides, &membership, at, actor, writing)
+        })
+    }
+
     fn writing(
         &self,
         setting: &str,
@@ -96,6 +111,7 @@ mod tests {
     use prodrome_data::event::canonical_envelope;
     use prodrome_data::policy::Untrusted;
     use proptest::prelude::*;
+    use suzatary_api::wire::Attachment;
     use suzatary_base::capability::Parses;
     use suzatary_record::record::{
         ChainEvent, MarkupSource, chain_vocabulary, mk_authored, stored,
@@ -136,6 +152,12 @@ mod tests {
             .expect("a record");
             store.append(stored(record)).expect("appended");
         }
+        let tab = tab_of(&store);
+        (store, tab)
+    }
+
+    /// The tab's replica of what the box's store holds.
+    fn tab_of(store: &InMemory<ChainEvent, Healthy>) -> Todos {
         let objects: Vec<serde_json::Value> = store
             .objects()
             .expect("read")
@@ -144,8 +166,7 @@ mod tests {
                 serde_json::json!({ "hash": name.to_hex(), "text": canonical_envelope(envelope) })
             })
             .collect();
-        let tab = Todos::new(&serde_json::Value::Array(objects).to_string()).expect("reads");
-        (store, tab)
+        Todos::new(&serde_json::Value::Array(objects).to_string()).expect("reads")
     }
 
     fn authoring_slug(body: &str) -> String {
@@ -225,6 +246,54 @@ mod tests {
                 serde_json::from_str::<serde_json::Value>(&tab_spelled.expect("the tab spells what the box does")).expect("JSON"),
                 serde_json::to_value(box_spelled).expect("printed")
             );
+        }
+
+        /// A run of attaches and detaches is spelled in the tab as the box spells it, each step
+        /// over the chain the one before it left. A step the box refuses is skipped.
+        #[test]
+        fn a_membership_spelled_in_the_tab_is_the_one_the_box_spells(
+            steps in prop::collection::vec(
+                (
+                    prop::sample::select(vec!["paytherent", "watertheferns", "freshid"]),
+                    prop::sample::select(vec!["paytherent", "paytherentagain", "watertheferns"]),
+                    prop::sample::select(vec![Attachment::Attach, Attachment::Detach]),
+                ),
+                1..6,
+            ),
+            zone in prop::sample::select(ZONES.to_vec()),
+        ) {
+            let (store, mut tab) = a_chain();
+            let setting = serde_json::json!({
+                "chain": "life", "categories": ["home", "work"], "zone": zone,
+            });
+            let untrusted = Untrusted::of([prodrome_data::event::Actor::new("triage").expect("an actor")]);
+            let at = datetime_of(parse_instant("at", AT).expect("an instant")).expect("a day");
+            for (group, member, how) in steps {
+                let membership = Membership { group: group.to_owned(), member: member.to_owned(), how };
+                let sides = store.sides().expect("the chain reads");
+                let box_spelled = authored::regroup(
+                    &sides,
+                    &membership,
+                    at,
+                    "ada",
+                    Writing {
+                        chain: "life",
+                        untrusted: &untrusted,
+                        categories: &["home", "work"],
+                        zone: Zone::named(zone).expect("a zone"),
+                    },
+                );
+                // A refusal is the box's own words; the tab cannot make a `JsError` off the wasm target.
+                let Ok(written) = box_spelled else { continue };
+                let membership_json = serde_json::to_string(&membership).expect("printed");
+                let tab_spelled = tab.regroup(&membership_json, &setting.to_string(), AT, "ada", r#"["triage"]"#);
+                prop_assert_eq!(
+                    serde_json::from_str::<serde_json::Value>(&tab_spelled.expect("the tab spells what the box does")).expect("JSON"),
+                    serde_json::to_value(written.spelled()).expect("printed")
+                );
+                store.append(stored(written.event)).expect("appended");
+                tab = tab_of(&store);
+            }
         }
     }
 }

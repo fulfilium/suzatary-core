@@ -22,6 +22,7 @@ pub mod digest;
 mod dock;
 mod editor;
 pub mod form;
+mod groups;
 mod header;
 pub mod held;
 pub mod inbox;
