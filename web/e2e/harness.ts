@@ -614,8 +614,8 @@ export async function switchChain(page: Page, name: string): Promise<void> {
     `[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`,
   );
   await page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
-  await page.clickText(".moresheet .chainpick", said);
-  await page.waitFor(`document.querySelector(".chainpick.active")?.textContent === ${JSON.stringify(said)}`);
+  await page.clickText(".moresheet .chainrow [role=radio]", said);
+  await page.waitFor(`document.querySelector(".chainrow [aria-checked=true]")?.textContent === ${JSON.stringify(said)}`);
   await page.evaluate(`document.body.click()`);
   await page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
 }

@@ -23,9 +23,9 @@ app.scene("Mail is a search away: the query goes to its own address, and the lis
   await app.page.waitFor(`document.querySelector(".mailpage .maillist") !== null`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<string>(`document.querySelector(".mailpage h1.pagetitle").textContent`), "Mail");
   assert.equal(
-    await app.page.evaluate<string | null>(`document.querySelector(".mailpage .chiprow .chipbtn.on")?.textContent ?? null`),
+    await app.page.evaluate<string | null>(`document.querySelector(".mailpage .choice [aria-current=true]")?.textContent ?? null`),
     "All",
-    "every account is the chip that is on",
+    "every account is the one that is lit",
   );
 
   await app.page.type(".mailpage input.search", "ferret");

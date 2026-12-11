@@ -4529,6 +4529,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "suzatary-components"
+version = "0.0.0"
+dependencies = [
+ "proptest",
+ "viewtree",
+]
+
+[[package]]
 name = "suzatary-connect"
 version = "0.0.0"
 dependencies = [
@@ -5070,6 +5078,7 @@ dependencies = [
  "suzatary-api",
  "suzatary-base",
  "suzatary-cards",
+ "suzatary-components",
  "suzatary-connect",
  "suzatary-conversations",
  "suzatary-health",
