@@ -305,7 +305,7 @@ fn weighted(v: &str, parts: usize, p: f64) -> String {
     )
 }
 
-/// What a node states as a priority or a deadline, in either of its forms.
+/// What a node states as a priority or a deadline.
 fn stated(node: &Explanation) -> Option<Stated> {
     Stated::of(&node.node, |kid| Some(&*kid.node))
 }
@@ -353,24 +353,10 @@ fn says(z: Zone, node: &Explanation) -> String {
     let v = reads(node.value);
     match &*node.node {
         KernelF::Absent => format!("{v}: nothing prices it, so it has no number."),
-        KernelF::Flat { value } => stated_says(z, &v, Stated::Flat { value: *value }),
-        KernelF::Decay {
-            start,
-            end,
-            end_date,
-            lead_up,
-            start_date,
-        } => stated_says(
-            z,
-            &v,
-            Stated::Decay {
-                start: *start,
-                end: *end,
-                end_date: *end_date,
-                lead_up: *lead_up,
-                start_date: *start_date,
-            },
-        ),
+        KernelF::Flat { .. } => format!("{v}: the same whatever the date."),
+        KernelF::Decay { end_date, .. } => {
+            format!("{v} now, falling toward {}.", due(z, *end_date))
+        }
         KernelF::Curve { points } => {
             format!("{v} now, along a drawn line: {}.", through(z, points))
         }
