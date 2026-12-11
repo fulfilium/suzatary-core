@@ -43,12 +43,11 @@ impl Settables {
     #[must_use]
     pub fn of_deployment(
         model: &str,
-        channels: impl IntoIterator<Item = connect::Channel>,
         coding: Option<&connect::Coding>,
         (plugins, accounts): (&[Manifest], &[suzatary_mail::mail::account::MailAccount]),
         repos: &Declared,
     ) -> Self {
-        Self::derive(model, channels, coding, plugins)
+        Self::derive(model, coding, plugins)
             .join(Self::github(repos))
             .join(Self::google(accounts))
     }
@@ -56,19 +55,19 @@ impl Settables {
     /// A manifest declares its credentials and its grants, only in its own `PLUGIN_<NAME>_`
     /// namespace.
     #[must_use]
-    pub fn derive(
-        model: &str,
-        channels: impl IntoIterator<Item = connect::Channel>,
-        coding: Option<&connect::Coding>,
-        plugins: &[Manifest],
-    ) -> Self {
+    pub fn derive(model: &str, coding: Option<&connect::Coding>, plugins: &[Manifest]) -> Self {
         let model = (model.to_owned(), Declaration::Model);
         let routine = coding.map(|_| (connect::ROUTINE_TOKEN.to_owned(), Declaration::Coding));
-        let notified = channels.into_iter().flat_map(|channel| {
-            crate::connect::channel_secrets(channel)
-                .into_iter()
-                .map(move |secret| (secret.to_owned(), Declaration::Channel(channel)))
-        });
+        // The one secret a sink with no grant keeps: ntfy's topic.
+        let topics = plugins
+            .iter()
+            .filter(|manifest| manifest.name().as_str() == suzatary_services::plugin::NTFY)
+            .map(|manifest| {
+                (
+                    suzatary_services::plugin::NTFY_TOPIC.to_owned(),
+                    Declaration::Plugin(manifest.name().clone()),
+                )
+            });
         let credentials = plugins.iter().flat_map(|manifest| {
             let grants = manifest
                 .allowed()
@@ -96,7 +95,7 @@ impl Settables {
         });
         std::iter::once(model)
             .chain(routine)
-            .chain(notified)
+            .chain(topics)
             .chain(credentials)
             .map(|(name, by)| Self::declared(&name, by))
             .fold(Self::default(), Self::join)
@@ -309,19 +308,18 @@ mod tests {
     use super::*;
 
     fn declared() -> Settables {
-        Settables::derive(MODEL_TOKEN, connect::Channel::ALL, None, &[])
+        Settables::derive(MODEL_TOKEN, None, &[])
     }
 
     #[test]
     fn a_name_mints_only_when_declared_and_the_forbidden_five_never_do() {
         let declared = declared();
-        for name in [MODEL_TOKEN, "FCM_SERVICE_ACCOUNT_B64", "NTFY_TOPIC"] {
-            assert_eq!(
-                Settable::mint(&declared, name).as_ref().map(Settable::name),
-                Ok(name),
-                "{name} should have minted"
-            );
-        }
+        assert_eq!(
+            Settable::mint(&declared, MODEL_TOKEN)
+                .as_ref()
+                .map(Settable::name),
+            Ok(MODEL_TOKEN),
+        );
         for name in [
             "GITHUB_PAT",
             "ANDROID_KEYSTORE_B64",
@@ -336,7 +334,7 @@ mod tests {
                 "{name} must never be settable"
             );
         }
-        let bare = Settables::derive(MODEL_TOKEN, std::iter::empty(), None, &[]);
+        let bare = Settables::derive(MODEL_TOKEN, None, &[]);
         assert_eq!(bare.names(), vec![MODEL_TOKEN]);
     }
 
@@ -367,9 +365,9 @@ mod tests {
             routine: "trig_01fake".parse().expect("a routine id"),
             repo: "bmabsout/Suzatary".parse().expect("a repository"),
         };
-        let with = Settables::derive(MODEL_TOKEN, std::iter::empty(), Some(&coding), &[]);
+        let with = Settables::derive(MODEL_TOKEN, Some(&coding), &[]);
         assert!(Settable::mint(&with, connect::ROUTINE_TOKEN).is_ok());
-        let without = Settables::derive(MODEL_TOKEN, std::iter::empty(), None, &[]);
+        let without = Settables::derive(MODEL_TOKEN, None, &[]);
         assert!(Settable::mint(&without, connect::ROUTINE_TOKEN).is_err());
     }
 
@@ -377,7 +375,7 @@ mod tests {
     #[test]
     fn a_plugin_s_declared_credentials_are_settable_by_name() {
         let manifest = suzatary_services::plugin::Manifest::of_nothing("ics", &["PLUGIN_ICS_WORK"]);
-        let declared = Settables::derive(MODEL_TOKEN, std::iter::empty(), None, &[manifest]);
+        let declared = Settables::derive(MODEL_TOKEN, None, &[manifest]);
         assert!(Settable::mint(&declared, "PLUGIN_ICS_WORK").is_ok());
         assert!(Settable::mint(&declared, "PLUGIN_ICS_HOME").is_err());
         assert_eq!(declared.names().len(), 2);
@@ -404,26 +402,10 @@ mod tests {
         )
         .expect("a table");
         let manifest = suzatary_services::plugin::Manifest::from_table(table).expect("a manifest");
-        let declared = Settables::derive(MODEL_TOKEN, std::iter::empty(), None, &[manifest]);
+        let declared = Settables::derive(MODEL_TOKEN, None, &[manifest]);
         for name in ["PLUGIN_MAIL_FEED", "PLUGIN_MAIL_SEND"] {
             assert!(Settable::mint(&declared, name).is_ok(), "{name}");
         }
-    }
-
-    #[test]
-    fn a_name_says_what_declares_it() {
-        let declared = Settables::derive(MODEL_TOKEN, [connect::Channel::Ntfy], None, &[]);
-        let by = |name: &str| {
-            declared
-                .declarations()
-                .find(|(settable, _)| settable.name() == name)
-                .map(|(_, by)| by.iter().cloned().collect::<Vec<_>>())
-        };
-        assert_eq!(by(MODEL_TOKEN), Some(vec![Declaration::Model]));
-        assert_eq!(
-            by("NTFY_TOPIC"),
-            Some(vec![Declaration::Channel(connect::Channel::Ntfy)])
-        );
     }
 
     fn generated() -> impl proptest::strategy::Strategy<Value = Settables> {
@@ -431,7 +413,6 @@ mod tests {
         let declaration = prop_oneof![
             Just(Declaration::Coding),
             "[a-c]".prop_map(Declaration::GoogleGrant),
-            proptest::sample::select(connect::Channel::ALL.to_vec()).prop_map(Declaration::Channel),
         ];
         proptest::collection::vec(("[A-C]", declaration), 0..6).prop_map(|pairs| {
             pairs
@@ -448,11 +429,9 @@ mod tests {
             a in generated(),
             b in generated(),
             keep in proptest::sample::subsequence(vec!["a", "b", "c"], 0..=3),
-            channels in proptest::sample::subsequence(connect::Channel::ALL.to_vec(), 0..=2),
         ) {
             let k = |by: &Declaration| match by {
                 Declaration::GoogleGrant(name) => keep.contains(&name.as_str()),
-                Declaration::Channel(channel) => channels.contains(channel),
                 Declaration::Model
                 | Declaration::Coding
                 | Declaration::DataPush
@@ -477,21 +456,6 @@ mod tests {
             );
             proptest::prop_assert_eq!(a.clone().join(a.clone()), a.clone());
             proptest::prop_assert_eq!(a.clone().join(Settables::default()), a);
-        }
-
-        /// Deriving is a homomorphism of the join.
-        #[test]
-        fn deriving_is_a_homomorphism(
-            left in proptest::collection::vec(
-                proptest::sample::select(connect::Channel::ALL.to_vec()), 0..3),
-            right in proptest::collection::vec(
-                proptest::sample::select(connect::Channel::ALL.to_vec()), 0..3),
-        ) {
-            proptest::prop_assert_eq!(
-                Settables::derive(MODEL_TOKEN, left.iter().chain(&right).copied(), None, &[]),
-                Settables::derive(MODEL_TOKEN, left.iter().copied(), None, &[])
-                    .join(Settables::derive(MODEL_TOKEN, right.iter().copied(), None, &[]))
-            );
         }
     }
 }

@@ -228,12 +228,7 @@ fn measure_the_overview_over_the_disk_stores_at_the_live_size() {
 }
 
 fn declared() -> Settables {
-    Settables::derive(
-        suzatary_io_model::model::TOKEN,
-        suzatary_connect::connect::Channel::ALL,
-        None,
-        &[calendar()],
-    )
+    Settables::derive(suzatary_io_model::model::TOKEN, None, &[calendar()])
 }
 
 fn calendar() -> suzatary_services::plugin::Manifest {

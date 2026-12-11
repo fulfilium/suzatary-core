@@ -5269,11 +5269,19 @@
           },
           {
             "group": "notifications",
+            "lines": []
+          },
+          {
+            "group": "coding",
+            "lines": []
+          },
+          {
+            "group": "plugins",
             "lines": [
               {
                 "cards": [],
                 "detail": "ntfy, in a sentence.",
-                "key": "channel:ntfy",
+                "key": "plugin:ntfy",
                 "label": "ntfy",
                 "replaces": [],
                 "standing": {
@@ -5283,22 +5291,13 @@
               {
                 "cards": [],
                 "detail": "fcm, in a sentence.",
-                "key": "channel:fcm",
+                "key": "plugin:fcm",
                 "label": "fcm",
                 "replaces": [],
                 "standing": {
                   "kind": "store_failed"
                 }
-              }
-            ]
-          },
-          {
-            "group": "coding",
-            "lines": []
-          },
-          {
-            "group": "plugins",
-            "lines": [
+              },
               {
                 "cards": [],
                 "detail": "due, in a sentence.",

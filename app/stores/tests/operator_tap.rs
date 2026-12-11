@@ -30,7 +30,7 @@ fn every_kind() -> Vec<Proposal> {
         r#"{"act":"act","kind":"auth","account":"her@example.test"}"#.to_owned(),
         r#"{"act":"act","kind":"auth_send","account":"her@example.test"}"#.to_owned(),
         r#"{"act":"act","kind":"auth_calendar","account":"her@example.test"}"#.to_owned(),
-        r#"{"act":"act","kind":"secret","name":"NTFY_TOPIC","why":"a channel"}"#.to_owned(),
+        r#"{"act":"act","kind":"secret","name":"PLUGIN_FCM_GOOGLE","why":"a channel"}"#.to_owned(),
         r#"{"act":"act","kind":"web","request":{"kind":"search","query":"train times"}}"#.to_owned(),
         format!(
             r#"{{"act":"act","kind":"patch","repo":"ada/notes","visibility":"private","base":"{}","patch":"--- a/R\n+++ b/R\n@@ -1 +1 @@\n-a\n+b\n","message":"Fix"}}"#,

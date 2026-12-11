@@ -1620,7 +1620,6 @@ impl DeclaredStore {
             dir.join("state"),
             suzatary_connect::settings::Settables::derive(
                 suzatary_io_model::model::TOKEN,
-                [],
                 None,
                 &[],
             ),
@@ -1815,11 +1814,9 @@ impl SettingsFixture {
             live: serve::Live {
                 settables: suzatary_connect::settings::Settables::derive(
                     suzatary_io_model::model::TOKEN,
-                    std::iter::empty(),
                     None,
                     &[],
                 ),
-                channels: None,
                 accounts: suzatary_mail::mail::account::Roster::new(Vec::new())
                     .expect("an empty roster"),
                 plugins: Vec::new(),

@@ -75,15 +75,11 @@ fn serving_as(tag: &str, sync: Sync, vary: impl FnOnce(World) -> World) -> Servi
         accounts: vec![account(sync)],
         ..suzatary_connect::connect::Declared::default()
     };
-    let settables = suzatary_connect::settings::Settables::derive(
-        suzatary_io_model::model::TOKEN,
-        [],
-        None,
-        &[],
-    )
-    .join(suzatary_connect::settings::Settables::google(
-        &declared.accounts,
-    ));
+    let settables =
+        suzatary_connect::settings::Settables::derive(suzatary_io_model::model::TOKEN, None, &[])
+            .join(suzatary_connect::settings::Settables::google(
+                &declared.accounts,
+            ));
     let empty = SettingsFixture::empty();
     let accounts = suzatary_mail::mail::account::Roster::new(declared.accounts.clone())
         .expect("one account is a roster");

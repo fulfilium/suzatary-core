@@ -143,12 +143,9 @@ impl Failing {
     fn remedy(&self) -> Remedy {
         match self.connection.template().table {
             Table::Link(_) => Remedy::Secret,
-            Table::Always
-            | Table::Model
-            | Table::Proton
-            | Table::Plugin(..)
-            | Table::Folder
-            | Table::Channel(_) => self.class.remedy(),
+            Table::Always | Table::Model | Table::Proton | Table::Plugin(..) | Table::Folder => {
+                self.class.remedy()
+            }
         }
     }
 }
@@ -284,12 +281,7 @@ fn quiet_calendar(
 ) -> Option<Owed> {
     match connection.template().table {
         Table::Link(_) => {}
-        Table::Always
-        | Table::Model
-        | Table::Proton
-        | Table::Plugin(..)
-        | Table::Folder
-        | Table::Channel(_) => {
+        Table::Always | Table::Model | Table::Proton | Table::Plugin(..) | Table::Folder => {
             return None;
         }
     }

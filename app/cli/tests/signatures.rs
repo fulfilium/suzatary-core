@@ -426,7 +426,7 @@ fn replaying_model() -> common::FakeModel {
         r#"{"say": "I will ask for the key.",
             "calls": [{"verb": "propose_act", "args": {
               "act": "secret",
-              "name": "NTFY_TOPIC",
+              "name": "PLUGIN_FCM_GOOGLE",
               "why": "Notifications have been failing for want of a topic.",
               "sources": "todo:life/permitfiling"
             }}]}"#,
@@ -440,13 +440,15 @@ fn replaying_model() -> common::FakeModel {
 fn ntfy() -> suzatary_connect::settings::Settables {
     suzatary_connect::settings::Settables::derive(
         suzatary_io_model::model::TOKEN,
-        [suzatary_connect::connect::Channel::Ntfy],
         None,
-        &[],
+        &[suzatary_services::plugin::Manifest::of_nothing(
+            "fcm",
+            &["PLUGIN_FCM_GOOGLE"],
+        )],
     )
 }
 
-/// A signing box over `model` whose settings take the NTFY topic into the recorder it returns.
+/// A signing box over `model` whose settings take a grant into the recorder it returns.
 fn replaying_with(tag: &str, model: common::FakeModel) -> (Live, Arc<common::SecretRecorder>) {
     let secrets = Arc::new(common::SecretRecorder::new());
     let writer = Arc::clone(&secrets);
@@ -687,7 +689,7 @@ fn private_model() -> common::FakeModel {
         r#"{"say": "I will ask for the key.",
                 "calls": [{"verb": "propose_act", "args": {
                   "act": "secret",
-                  "name": "NTFY_TOPIC",
+                  "name": "PLUGIN_FCM_GOOGLE",
                   "why": "Notifications have been failing for want of a topic.",
                   "sources": "todo:life/permitfiling"
                 }}]}"#,

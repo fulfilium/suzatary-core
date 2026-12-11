@@ -940,7 +940,7 @@ templates. `Push` stays the core's printed closed sum.
        `Printed::object` prints it, and `prodrome_data::literal::parse_literal` over a closed
        `Table` reads it in a guest.
      - **Left, b:** the two bundles and their tapes.
-  2. **Piece c, the core switch: core switch done; the templates and `[notify].channels` are left (roadmap task `pushchanneltemplates`).** `Notify` renders each `Push` for each address
+  2. **Piece c, the core switch: done.** `Notify` renders each `Push` for each address
      (the `ntfy` topic, and `<project>/<token>` for each registered phone, the project read from
      the service key the `fcm` table's jwt-bearer grant names, so one credential signs and addresses) through the sink named `ntfy` or `fcm` in
      `[[plugins]]`, and performs it with `Prepared::perform` over a `Dir` ledger in
@@ -949,9 +949,12 @@ templates. `Push` stays the core's printed closed sum.
      forgets the device; any other non-2xx is a failure the push reports by plugin name. A
      `[setup]` that says `reaches = "others"` makes the setup conversation's first line say so.
      `notify/{ntfy,fcm}.rs`, `ServiceAccount`, `credentials` and `io-access`'s `tokens` are
-     deleted. **Left:** the `NTFY` and `FCM` templates, `Table::Channel`
-     and `[notify].channels` stay, because the Settings overview draws a channel's line from
-     them; they go when the overview draws a push sink as a plugin's line.
+     deleted, and so are the `NTFY` and `FCM` templates, `Table::Channel`, `Channel` and
+     `[notify].channels`. A box pushes when `[[plugins]]` holds a table named `ntfy` or `fcm`; the
+     sink's secret is the fcm table's one jwt-bearer grant (the service key); the ntfy table has no grant,
+     and its topic is the secret `PLUGIN_NTFY_TOPIC`, read while the table is declared. The Settings overview draws the
+     sink as any plugin's line, in the plugins' group. `[notify] fcm_sender` stays; it is the
+     number the portal registers with, offered only while an `fcm` table is declared.
   3. **Piece d, the calendar's event inserts** (Google, Graph), each a sink whose provider
      answer is confirmed by the source reading the event back.
      - **Done (d0, core): the object and the read-back.** One object is one insert into the

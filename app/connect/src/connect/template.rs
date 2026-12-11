@@ -126,9 +126,7 @@ impl Template {
             Table::Link(fragment) | Table::Plugin(fragment, _) => {
                 fragment.reaches == Reaches::Others
             }
-            Table::Always | Table::Model | Table::Proton | Table::Folder | Table::Channel(_) => {
-                false
-            }
+            Table::Always | Table::Model | Table::Proton | Table::Folder => false,
         }
     }
 
@@ -178,72 +176,13 @@ pub enum Table {
     Plugin(Fragment, Account),
     /// A folder in `[secretary] drive_allow`.
     Folder,
-    Channel(Channel),
-}
-
-/// A channel that wakes the owner's phones.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Channel {
-    Fcm,
-    Ntfy,
-}
-
-impl Channel {
-    #[must_use]
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Channel::Ntfy => "ntfy",
-            Channel::Fcm => "fcm",
-        }
-    }
-
-    pub const ALL: [Channel; 2] = [Channel::Fcm, Channel::Ntfy];
-
-    #[must_use]
-    pub fn parse(name: &str) -> Option<Self> {
-        Self::ALL
-            .into_iter()
-            .find(|channel| channel.as_str() == name)
-    }
-
-    #[must_use]
-    pub const fn template(self) -> TemplateId {
-        match self {
-            Channel::Ntfy => TemplateId::Ntfy,
-            Channel::Fcm => TemplateId::Fcm,
-        }
-    }
-}
-
-impl std::fmt::Display for Channel {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(self.as_str())
-    }
-}
-
-impl serde::Serialize for Channel {
-    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
-        serializer.serialize_str(self.as_str())
-    }
-}
-
-impl<'de> serde::Deserialize<'de> for Channel {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        let name = String::deserialize(deserializer)?;
-        Self::parse(&name).ok_or_else(|| {
-            serde::de::Error::custom(format!(
-                "{name:?} is no notification channel; the channels are {}",
-                Self::ALL.map(Channel::as_str).join(", ")
-            ))
-        })
-    }
 }
 
 impl Table {
     #[must_use]
     pub const fn shape(&self) -> Shape {
         match self {
-            Table::Always | Table::Model | Table::Channel(_) => Shape::Nothing,
+            Table::Always | Table::Model => Shape::Nothing,
             Table::Link(_) => Shape::Label,
             Table::Plugin(_, account) if account.choice.is_some() => Shape::Plugin,
             Table::Proton | Table::Plugin(..) => Shape::Address,
@@ -382,20 +321,16 @@ pub enum TemplateId {
     DriveCli,
     Proton,
     Model,
-    Ntfy,
-    Fcm,
     Bundle(PluginName),
 }
 
 impl TemplateId {
     /// Every catalog template, in [`super::CATALOG`]'s order.
-    pub const CATALOG: [TemplateId; 6] = [
+    pub const CATALOG: [TemplateId; 4] = [
         TemplateId::GitRemote,
         TemplateId::DriveCli,
         TemplateId::Proton,
         TemplateId::Model,
-        TemplateId::Ntfy,
-        TemplateId::Fcm,
     ];
 
     /// The name a stored act spells.
@@ -406,8 +341,6 @@ impl TemplateId {
             TemplateId::DriveCli => "drive-cli",
             TemplateId::Proton => "bridge",
             TemplateId::Model => "model",
-            TemplateId::Ntfy => "ntfy",
-            TemplateId::Fcm => "fcm",
             TemplateId::Bundle(name) => name.as_str(),
         }
     }
@@ -444,51 +377,5 @@ impl Literal for TemplateId {
     fn from_value(value: &Value) -> Result<Self, ProdromeError> {
         Self::parse(&String::from_value(value)?)
             .map_err(|refused| ProdromeError::invalid(refused.to_string()))
-    }
-}
-
-#[must_use]
-pub fn channel_secrets(channel: crate::connect::Channel) -> Vec<&'static str> {
-    channel
-        .template()
-        .template()
-        .steps
-        .iter()
-        .filter_map(|step| match step {
-            StepShape::Secret {
-                name: SecretName::Fixed(secret),
-                ..
-            } => Some(*secret),
-            StepShape::Secret {
-                name: SecretName::Link,
-                ..
-            }
-            | StepShape::Consent(_)
-            | StepShape::Client { .. }
-            | StepShape::Grant
-            | StepShape::SignIn
-            | StepShape::Terminal { .. } => None,
-        })
-        .collect()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A channel reads back from its name and its template writes it; an unknown name is refused.
-    #[test]
-    fn a_channel_reads_back_from_its_name_and_its_template_writes_it() {
-        for channel in Channel::ALL {
-            assert_eq!(Channel::parse(channel.as_str()), Some(channel));
-            assert_eq!(channel.template().template().table, Table::Channel(channel));
-            let read: Channel =
-                serde_json::from_value(serde_json::json!(channel.as_str())).expect("a channel");
-            assert_eq!(read, channel);
-        }
-        assert_eq!(Channel::parse("carrier-pigeon"), None);
-        let refused = serde_json::from_value::<Channel>(serde_json::json!("carrier-pigeon"))
-            .expect_err("no channel");
-        assert!(refused.to_string().contains("fcm, ntfy"), "{refused}");
     }
 }

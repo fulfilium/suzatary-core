@@ -41,10 +41,9 @@ use anyhow::{Context, bail};
 use prodrome_data::event::Actor;
 use prodrome_data::sign::PublicKey;
 use suzatary_base::chains::Chains;
-use suzatary_connect::connect::{self, Channel, Reach};
+use suzatary_connect::connect::{self, Reach};
 use suzatary_connect::deployment::Deployment;
 use suzatary_connect::settings::Settables;
-use suzatary_conversations::nonempty::NonEmpty;
 use suzatary_stores::stores::Kind;
 
 /// The environment variable that names an instance file.
@@ -110,8 +109,6 @@ pub struct Instance {
     pub persona: Persona,
     /// The box-local tier: never pushed, carried by the vault.
     pub local: Local,
-    /// `[notify]`'s channels; `None` resolves no push secret.
-    pub notify: Option<NonEmpty<Channel>>,
     /// What the box answers the Android portal at pairing.
     pub portal: Portal,
     pub plugins: Plugins,
@@ -205,7 +202,6 @@ impl Instance {
             accounts: self.mail.accounts.accounts().to_vec(),
             plugins: self.plugins.manifests.clone(),
             drive: self.secretary.drive_allow.clone(),
-            channels: NonEmpty::listed(self.notify.as_ref()).to_vec(),
             release: suzatary_services::plugin::Release::default(),
         }
     }
@@ -549,14 +545,12 @@ impl Instance {
                 policies.names().join(", ")
             );
         }
-        let (notify, sender) = file.notify.map_or((None, None), |section| {
-            (NonEmpty::of(section.channels), section.fcm_sender)
-        });
-        let portal = Portal::of(notify.as_ref(), sender);
+        let sender = file.notify.and_then(|section| section.fcm_sender);
         let plugins = Plugins {
             manifests: file.plugins,
             cache: data.under(file.cache.as_deref().unwrap_or_else(|| Path::new("cache"))),
         };
+        let portal = Portal::of(&plugins.manifests, sender);
         let follows = Followed::of(path, &plugins.cache, file.follows, &chains)?;
         let secretary = file.secretary.rooted(&code, &data);
         let repos = match &coding {
@@ -577,7 +571,6 @@ impl Instance {
         Self::mail_plugins_declared(path, &mail, &plugins)?;
         let settables = Settables::of_deployment(
             suzatary_io_model::model::TOKEN,
-            NonEmpty::listed(notify.as_ref()).iter().copied(),
             coding.as_ref(),
             (&plugins.manifests, mail.accounts.accounts()),
             &repos,
@@ -616,7 +609,6 @@ impl Instance {
             deployment,
             persona,
             local,
-            notify,
             portal,
             plugins,
             roots: Roots { code, data },
@@ -800,15 +792,13 @@ inbox_folders = ["Inbox"]
             instance.deployment.upkeep, None,
             "no [upkeep], no chain to file on"
         );
-        assert_eq!(instance.notify, None);
         let _ = std::fs::remove_file(&path);
     }
 
     #[test]
-    fn the_committed_sample_parses_with_notify_absent() {
+    fn the_committed_sample_parses() {
         let sample = repo_root().join("instance.sample.toml");
         let instance = Instance::read(&sample, &env()).expect("the committed sample parses");
-        assert_eq!(instance.notify, None);
         assert_eq!(
             instance
                 .deployment
@@ -847,19 +837,6 @@ inbox_folders = ["Inbox"]
                 Err(suzatary_io_access::secrets::SecretError::Undeclared { .. })
             ),
             "{asked:?}"
-        );
-    }
-
-    /// Skipped on a checkout with no `instance.toml` of its own.
-    #[test]
-    fn this_boxs_own_file_parses_with_notify_present() {
-        let path = repo_root().join("instance.toml");
-        let Ok(instance) = Instance::read(&path, &env()) else {
-            return;
-        };
-        assert_eq!(
-            NonEmpty::listed(instance.notify.as_ref()),
-            [Channel::Fcm, Channel::Ntfy]
         );
     }
 
