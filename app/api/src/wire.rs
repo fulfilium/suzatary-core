@@ -260,6 +260,13 @@ pub struct StoreFrame {
     pub heads: Vec<String>,
 }
 
+/// One frame of `GET /api/overview/events`: what the overview reads of the box's own registers, as
+/// a digest. A page asks for the overview again when the digest differs from the last it heard.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+pub struct OverviewFrame {
+    pub digest: String,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct BriefingRow {
     /// ISO 8601.
@@ -922,6 +929,7 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<TipPayload>();
     visit.visit::<TipFrame>();
     visit.visit::<StoreFrame>();
+    visit.visit::<OverviewFrame>();
     visit.visit::<BriefingsPayload>();
     visit.visit::<BriefingPayload>();
     visit.visit::<CalendarPayload>();

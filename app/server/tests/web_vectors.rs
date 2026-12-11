@@ -2719,6 +2719,9 @@ fn the_answers_vector_holds_every_answer() {
             heads: Vec::new(),
         },
     ]);
+    samples.add([api::OverviewFrame {
+        digest: "a".repeat(64),
+    }]);
 
     samples.add([
         api::PricesPayload {

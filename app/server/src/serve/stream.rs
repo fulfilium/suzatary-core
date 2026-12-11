@@ -5,10 +5,12 @@ use std::collections::{BTreeMap, HashMap};
 use axum::extract::{RawPathParams, State as AxumState};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
+use sha2::{Digest as _, Sha256};
 use suzatary_api::wire;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::refusal::Refusal;
 use suzatary_conversations::secretary::store::ConversationState;
+use suzatary_health::health::{Register, SourceKey};
 use suzatary_store::store::StoreError;
 
 use super::State;
@@ -88,6 +90,26 @@ pub(crate) async fn store_events(AxumState(state): AxumState<State>) -> Response
         },
         |store, heads| wire::StoreFrame { store, heads },
     )
+}
+
+/// `GET /api/overview/events`: `polled` over the two health registers the overview reads, which a
+/// timer's sync moves while no page asks. The inbox's cards the overview also reads reach a page
+/// through its own readings.
+pub(crate) async fn overview_events(AxumState(state): AxumState<State>) -> Response {
+    let sources = state.first.caps.secretary.health;
+    let models = std::sync::Arc::clone(&state.answered);
+    polled(
+        move || vec![((), registers_digest(sources, &*models))],
+        |(), digest| wire::OverviewFrame { digest },
+    )
+}
+
+fn registers_digest(
+    sources: &dyn Register<SourceKey>,
+    models: &dyn Register<String>,
+) -> Result<String, StoreError> {
+    let printed = format!("{:?}", (sources.healths()?, models.healths()?));
+    Ok(hex::encode(Sha256::digest(printed)))
 }
 
 /// `GET /api/secretary/conversations/<id>/stream`: the state, any partial, then live frames; a
