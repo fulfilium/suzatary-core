@@ -174,14 +174,14 @@ const SLICE_OBJECTS = 70
 const COMPILED_ON_THE_PAGE = 0
 
 app.scene("a frame of the stream lays out one slice, and the rehearsal compiled the stream's functions before it draws", async () => {
-  // A first visit: an earlier scene's load left the views module's compiled code in the HTTP cache (Chromium keeps a
-  // module's code beside its response) and in the shell's cache, and a page handed that code has nothing to compile.
-  // The origin forgets both, and the heap's collection frees the module an earlier page still held, so this page
-  // compiles its own and what the stream finds compiled is what the rehearsal compiled.
-  await app.page.navigate("about:blank")
-  await app.page.forget(new URL(LINES_BASE).origin)
-  await app.page.collectGarbage()
   await trustThisDevice(app.page, LINES_BASE, LINES_INSTANCE)
+  // An earlier scene's load left the views module's compiled code beside its response in the HTTP cache, and a page
+  // handed that code has nothing to compile. The cache is emptied (the device's store is kept: this scene draws from
+  // it) and the heap's collection frees the module an earlier page still held, so this page compiles its own and what
+  // the stream finds compiled is what the rehearsal compiled.
+  await app.page.navigate("about:blank")
+  await app.page.dropCaches()
+  await app.page.collectGarbage()
   const unobserve = await app.page.beforeEveryDocument(OBSERVE)
   try {
     const stop = await app.page.trace(["devtools.timeline", "disabled-by-default-devtools.timeline", "v8.wasm", "blink.user_timing"])

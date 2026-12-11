@@ -1118,6 +1118,11 @@ export class Page {
    * opened it. */
   async forget(origin: string): Promise<void> {
     await this.command("Storage.clearDataForOrigin", { origin, storageTypes: "all" });
+    await this.dropCaches();
+  }
+
+  /** The browser's HTTP cache emptied, and the compiled code it keeps beside a response, with what the origin stores kept. */
+  async dropCaches(): Promise<void> {
     await this.command("Network.clearBrowserCache", {});
   }
 
