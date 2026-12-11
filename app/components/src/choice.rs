@@ -5,8 +5,9 @@ use viewtree::{Node, Tag, view};
 use crate::component::Component;
 use crate::label::Label;
 
-/// What is chosen. A `Required` choice always has its value among the options, so a pick of it
-/// changes nothing; an `Optional` one can be empty, and a pick of the chosen one empties it.
+/// What is chosen. A `Required` choice has its value among the options, so a pick of it changes
+/// nothing; a value that no option holds lights none. An `Optional` one can be empty, and a pick of
+/// the chosen one empties it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Chosen<T> {
     Required(T),
