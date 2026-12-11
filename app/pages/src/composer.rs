@@ -1,11 +1,14 @@
-//! The composer. Its words are the tab's draft for the conversation (`Local::Draft`); the box
-//! empties when the draft leaves.
+//! The composer. Its question (words, chips and files) is the tab's draft for the conversation
+//! (`Local::Draft`); the box empties when the draft leaves.
 
 use crate::part::Mark;
+use crate::question::Question;
 use prodrome_json::FromJson;
+use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
 use suzatary_api::wire::Uploaded;
+use suzatary_base::opaque::Opaque;
 use suzatary_base::reference::Reference;
 use suzatary_held::attachment::{Attachment, AttachmentId};
 use suzatary_topics::wire::topics::{AttachmentRow, TurnRow};
@@ -61,12 +64,19 @@ pub enum Mode {
     Editing { question: String },
 }
 
-/// `Local::Draft`: the box's words, and other words a conflict sets beside them.
+/// `Local::Draft`: the box's question, and the other questions a conflict sets beside it.
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "DraftRead")]
 pub struct Read {
-    pub(crate) text: String,
-    pub(crate) others: Vec<String>,
+    pub(crate) draft: Question,
+    pub(crate) others: Vec<Question>,
+}
+
+/// How a write of the draft rests: on what the box last saw, or on every side of a conflict.
+#[derive(Debug, Clone, Copy, Serialize)]
+enum How {
+    Typed,
+    Settled,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,7 +103,7 @@ pub enum Ev {
     KeepPrivate(String),
     Drop(String),
     KeepMine,
-    Take(String),
+    Take(Question),
     Cancel,
     Send,
     /// Stops the running round when nothing is being edited.
@@ -174,7 +184,7 @@ pub(crate) struct Composer {
     device: Vec<OnDevice>,
     /// The withheld files the owner asked the box to keep private, until it answers.
     keeping: BTreeSet<String>,
-    others: Vec<String>,
+    others: Vec<Question>,
     /// A question sent and not sealed yet: its words stay in the box until the tab has kept its
     /// line, so a page closed in between loses nothing ([`Composer::sealed`]).
     sealing: Option<String>,
@@ -274,15 +284,14 @@ impl Composer {
         if !self.takes_back() {
             return None;
         }
-        self.references.clone_from(&sent.references);
-        self.files.clone_from(&sent.files);
-        self.kept = sent
-            .attachments
-            .iter()
-            .filter_map(|a| Some((a.get("id")?.as_str()?.to_owned(), a.clone())))
-            .collect();
-        self.mode = sent.mode.clone();
-        Some(self.typed(sent.text.clone()))
+        Some(self.tracked(|c| {
+            c.references.clone_from(&sent.references);
+            c.files.clone_from(&sent.files);
+            c.kept = by_id(&sent.attachments);
+            c.mode = sent.mode.clone();
+            c.text.clone_from(&sent.text);
+            Vec::new()
+        }))
     }
 
     #[must_use]
@@ -290,25 +299,64 @@ impl Composer {
         matches!(self.mode, Mode::Editing { .. })
     }
 
-    fn typed(&mut self, text: String) -> Vec<Out> {
-        if text == self.text {
-            return Vec::new();
+    /// The question as a draft keeps it: a file is in it only where this composer holds the file as a turn does, and
+    /// a file kept private is not, since its attachment carries the file's text, which the register is no place for.
+    fn question(&self) -> Question {
+        let (files, attachments) = self
+            .files
+            .iter()
+            .filter(|f| f.private.is_empty())
+            .filter_map(|f| Some((f.clone(), Opaque(self.kept.get(&f.id)?.clone()))))
+            .unzip();
+        Question {
+            text: self.text.clone(),
+            references: self.references.clone(),
+            files,
+            attachments,
         }
-        self.text = text;
-        vec![self.keep("Typed")]
     }
 
-    fn keep(&self, how: &str) -> Out {
+    /// A stored question as the composer's own.
+    fn adopt(&mut self, q: Question) {
+        self.text = q.text;
+        self.references = q.references;
+        self.files = q.files;
+        self.kept = by_id(q.attachments.iter().map(|a| &a.0));
+    }
+
+    /// What `change` does, then one write of the question if it moved: every way the question changes is written.
+    fn tracked(&mut self, change: impl FnOnce(&mut Self) -> Vec<Out>) -> Vec<Out> {
+        let before = self.question();
+        let mut out = change(self);
+        if self.question() != before && !out.iter().any(|o| matches!(o, Out::Keep(..))) {
+            out.push(self.keep(How::Typed));
+        }
+        out
+    }
+
+    fn keep(&self, how: How) -> Out {
         Out::Keep(
             register(&self.draft),
-            serde_json::json!({ "type": how, "text": self.text }),
+            serde_json::json!({ "type": how, "draft": self.question() }),
         )
     }
 
     pub(crate) fn held(&mut self, r: viewtree::kit::Reading<Answer>) {
         match read::<Read>(r) {
             viewtree::kit::Reading::Val { v } => {
-                self.text = v.text;
+                if v.draft != self.question() {
+                    // The chips a page seeded stand beside the draft's when it is first read.
+                    let seeded = match self.drafted {
+                        Drafted::Unread => std::mem::take(&mut self.references),
+                        Drafted::Read => Vec::new(),
+                    };
+                    self.adopt(v.draft);
+                    for r in seeded {
+                        if !self.references.contains(&r) {
+                            self.references.push(r);
+                        }
+                    }
+                }
                 self.others = v.others;
                 self.drafted = Drafted::Read;
             }
@@ -319,10 +367,12 @@ impl Composer {
 
     /// Attaching the same reference twice is one chip.
     pub(crate) fn attach(&mut self, reference: String) -> Vec<Out> {
-        if !self.references.contains(&reference) {
-            self.references.push(reference);
-        }
-        vec![focus()]
+        self.tracked(|c| {
+            if !c.references.contains(&reference) {
+                c.references.push(reference);
+            }
+            vec![focus()]
+        })
     }
 
     /// A quote, not a reference, since a turn is no place.
@@ -340,10 +390,10 @@ impl Composer {
         } else {
             format!("{}\n\n", self.text)
         };
-        let text = format!("{lead}> {}\n\n", cut.replace('\n', "\n> "));
-        let mut out = self.typed(text);
-        out.push(focus());
-        out
+        self.tracked(|c| {
+            c.text = format!("{lead}> {}\n\n", cut.replace('\n', "\n> "));
+            vec![focus()]
+        })
     }
 
     /// `question`, the turn of the line named `line`, in the box to be edited.
@@ -356,29 +406,26 @@ impl Composer {
         else {
             return Vec::new();
         };
-        self.mode = Mode::Editing { question: line };
-        self.references = references.iter().map(ToString::to_string).collect();
-        self.files.clone_from(attachments);
-        let mut out = self.typed(question.text.clone());
-        out.push(focus());
-        out
+        self.tracked(|c| {
+            c.mode = Mode::Editing { question: line };
+            c.references = references.iter().map(ToString::to_string).collect();
+            c.files.clone_from(attachments);
+            c.text.clone_from(&question.text);
+            vec![focus()]
+        })
     }
 
     /// The question sent is the device's: the box empties, or, where the person typed past it
     /// meanwhile, keeps what they typed and lets the chips and files go with the question.
     pub(crate) fn sealed(&mut self) -> Vec<Out> {
-        match self.sealing.take() {
-            Some(sent) if self.text.trim() == sent => self.emptied(),
+        self.tracked(|c| match c.sealing.take() {
+            Some(sent) if c.text.trim() == sent => c.emptied(),
             Some(_) => {
-                self.references.clear();
-                self.files.clear();
-                self.kept.clear();
-                self.keeping.clear();
-                self.mode = Mode::Asking;
-                vec![self.keep("Settled")]
+                c.clear_question();
+                vec![c.keep(How::Settled)]
             }
             None => Vec::new(),
-        }
+        })
     }
 
     pub(crate) fn failed(&mut self, sent: Sent) -> Vec<Out> {
@@ -386,20 +433,26 @@ impl Composer {
         if !self.empty() || !self.references.is_empty() {
             return Vec::new();
         }
-        self.references = sent.references;
-        self.kept = sent
-            .attachments
-            .into_iter()
-            .filter_map(|a| Some((a.get("id")?.as_str()?.to_owned(), a)))
-            .collect();
-        self.files = sent.files;
-        self.mode = sent.mode;
-        self.typed(sent.text)
+        self.tracked(|c| {
+            c.references = sent.references;
+            c.kept = by_id(&sent.attachments);
+            c.files = sent.files;
+            c.mode = sent.mode;
+            c.text = sent.text;
+            Vec::new()
+        })
     }
 
     pub(crate) fn update(&mut self, ev: Ev) -> Vec<Out> {
+        self.tracked(|c| c.step(ev))
+    }
+
+    fn step(&mut self, ev: Ev) -> Vec<Out> {
         match ev {
-            Ev::Typed(text) => self.typed(text),
+            Ev::Typed(text) => {
+                self.text = text;
+                Vec::new()
+            }
             Ev::Picked(files) => {
                 // The box refuses a turn past `MAX_FILES`, so no more are taken here.
                 let room = MAX_FILES.saturating_sub(self.files.len());
@@ -439,12 +492,12 @@ impl Composer {
             }
             Ev::KeepMine => {
                 self.others.clear();
-                vec![self.keep("Settled")]
+                vec![self.keep(How::Settled)]
             }
-            Ev::Take(text) => {
+            Ev::Take(question) => {
                 self.others.clear();
-                self.text = text;
-                vec![self.keep("Settled")]
+                self.adopt(question);
+                vec![self.keep(How::Settled)]
             }
             Ev::Cancel => self.cancelled(),
             Ev::Send => self.send(),
@@ -498,12 +551,17 @@ impl Composer {
 
     /// The chips go with the question, not the box, and so do its files.
     fn emptied(&mut self) -> Vec<Out> {
+        self.clear_question();
+        self.text.clear();
+        Vec::new()
+    }
+
+    fn clear_question(&mut self) {
         self.references.clear();
         self.files.clear();
         self.kept.clear();
         self.keeping.clear();
         self.mode = Mode::Asking;
-        self.typed(String::new())
     }
 
     fn send(&mut self) -> Vec<Out> {
@@ -531,6 +589,10 @@ impl Composer {
 
     /// The box's answer to keeping `ask`'s file private: the file as the turn now holds it.
     pub(crate) fn answered(&mut self, ask: &Asking, a: Answer) -> Vec<Out> {
+        self.tracked(|c| c.answer(ask, a))
+    }
+
+    fn answer(&mut self, ask: &Asking, a: Answer) -> Vec<Out> {
         let id = ask.0.to_string();
         // A file dropped meanwhile is no longer asked for.
         if !self.keeping.remove(&id) {
@@ -556,6 +618,16 @@ impl Composer {
 
 const fn focus() -> Out {
     Out::Focus
+}
+
+/// Each attachment by the hash it names.
+fn by_id<'a>(
+    attachments: impl IntoIterator<Item = &'a serde_json::Value>,
+) -> BTreeMap<String, serde_json::Value> {
+    attachments
+        .into_iter()
+        .filter_map(|a| Some((a.get("id")?.as_str()?.to_owned(), a.clone())))
+        .collect()
 }
 
 /// A pick as the box would keep it, built from its bytes: its hash, its row and the attachment a turn holds.
@@ -677,7 +749,7 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys) -> Node<Ev> {
         view! { Div "composeelsewhere" [
             view! { P "legend" ["This draft was also typed elsewhere. Keep what is in the box, or take the other words:"] },
             view! { Button "composekeep" {Type => "button"} @click(Ev::KeepMine) ["Keep mine"] },
-            c.others.iter().map(|o| view! { Button "composeuse" {Type => "button"} @click(Ev::Take(o.clone())) [if o.is_empty() { "(nothing)" } else { o.as_str() }] }).collect::<Vec<_>>(),
+            c.others.iter().map(|o| view! { Button "composeuse" {Type => "button"} @click(Ev::Take(o.clone())) [if o.text.is_empty() { "(nothing)" } else { o.text.as_str() }] }).collect::<Vec<_>>(),
         ] }
     });
     let pressing = Pressing {

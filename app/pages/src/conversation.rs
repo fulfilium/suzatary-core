@@ -2071,7 +2071,7 @@ mod tests {
                 ask: Hold::Draft,
                 reading: Reading::Val {
                     v: Answer::Done {
-                        body: Text::printed(&json!({"text": "", "others": []})),
+                        body: Text::printed(&json!({"draft": {"text": "", "references": [], "files": [], "attachments": []}, "others": []})),
                     },
                 },
                 behind: None,
@@ -2248,7 +2248,7 @@ mod tests {
             ask: Hold::Draft,
             reading: Reading::Val {
                 v: Answer::Done {
-                    body: Text::printed(&json!({"text": "", "others": []})),
+                    body: Text::printed(&json!({"draft": {"text": "", "references": [], "files": [], "attachments": []}, "others": []})),
                 },
             },
             behind: None,

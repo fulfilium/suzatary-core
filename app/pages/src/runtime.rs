@@ -524,7 +524,8 @@ pub struct LocalAnswers {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Register {
-    /// `{"type": "Typed", "text"}`, or `{"type": "Settled", "text"}` over a conflict.
+    /// `{"type": "Typed", "draft"}`, or `{"type": "Settled", "draft"}` over a conflict, the draft a
+    /// [`crate::question::Question`].
     Draft {
         id: String,
     },

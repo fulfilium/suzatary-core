@@ -470,7 +470,9 @@ pub(crate) fn composer_ev() -> impl Strategy<Value = composer::Ev> {
         Just(composer::Ev::KeepPrivate(PICKED_ID.to_owned())),
         Just(composer::Ev::Drop(PICKED_ID.to_owned())),
         Just(composer::Ev::KeepMine),
-        Just(composer::Ev::Take("other".to_owned())),
+        Just(composer::Ev::Take(
+            suzatary_pages::question::Question::default()
+        )),
         Just(composer::Ev::Cancel),
         Just(composer::Ev::Send),
         Just(composer::Ev::Stop),
