@@ -44,9 +44,7 @@ pub struct ListRow {
     pub calibration: Calibration,
 }
 
-/// The todos of `rows`: every row that is no group, in the order of `rows`, which is their price
-/// order. A group's reading and a todo's price are two scales, so the flat list holds no group;
-/// [`crate::grouped::grouped`] shows each one as the heading of its members.
+/// The rows of `rows` that are no group, in their order.
 pub fn todos(rows: &[ListRow]) -> impl Iterator<Item = &ListRow> {
     rows.iter()
         .filter(|row| matches!(row.composition, Composition::Leaf))

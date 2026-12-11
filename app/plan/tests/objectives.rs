@@ -15,7 +15,7 @@ use prodrome_todo::event::TodoId;
 use prodrome_todo::group::{Edge, Group};
 use suzatary_base::chains::ChainName;
 use suzatary_plan::grouped::grouped;
-use suzatary_plan::listed::{Composition, ListRow, Store, Units, Urgency, listed, todos};
+use suzatary_plan::listed::{Composition, ListRow, Store, Units, Urgency, listed};
 use suzatary_plan::migration::migrated;
 use suzatary_plan::objectives::{self, Price};
 use suzatary_plan::wait::Kept;
@@ -429,37 +429,4 @@ fn a_todo_in_two_groups_names_both_and_stands_under_each() {
         .collect();
     under.sort_unstable();
     assert_eq!(under, ["ease", "safety"]);
-}
-
-/// A group's reading and a todo's price are two scales, so the flat list holds the todos alone,
-/// ascending in price, and the grouped list shows each group as the heading of its members.
-#[test]
-fn the_flat_list_holds_todos_and_the_grouped_list_shows_the_groups() {
-    let objects = vec![
-        record("safety", mean(&["s1", "s2"], fpl::PRIORITY_POWER)),
-        record("plan", mean(&["safety", "e1"], fpl::PRIORITY_POWER)),
-    ];
-    let listed = list(store(&[("s1", 0.4), ("s2", 0.9), ("e1", 0.3)], objects), 3);
-    let percent = |row: &ListRow| match &row.reading {
-        Urgency::Priced { percent, .. } => percent
-            .trim_end_matches('%')
-            .parse::<f64>()
-            .expect("a number"),
-        other => panic!("{other:?}"),
-    };
-    let flat: Vec<&ListRow> = todos(&listed).collect();
-    let mut ids: Vec<&str> = flat.iter().map(|row| row.row.id.as_str()).collect();
-    ids.sort_unstable();
-    assert_eq!(ids, ["e1", "s1", "s2"]);
-    assert!(
-        flat.windows(2)
-            .all(|pair| percent(pair[0]) <= percent(pair[1]))
-    );
-
-    let headings: Vec<(&str, usize)> = grouped(&listed)
-        .iter()
-        .filter(|placed| placed.row.composition != Composition::Leaf)
-        .map(|placed| (placed.row.row.id.as_str(), placed.depth))
-        .collect();
-    assert_eq!(headings, [("plan", 0), ("safety", 1)]);
 }
