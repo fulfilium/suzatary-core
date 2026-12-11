@@ -57,8 +57,9 @@
     let
       inherit (nixpkgs) lib;
 
-      # THE APP'S VERSION IS DERIVED FROM THE TREE: versionCode is the commit count, which only
-      # grows on master, and 0 for a dirty tree, so a hand-built APK never installs over CI's.
+      # THE APP'S VERSION IS DERIVED FROM THE TREE: versionCode is the release number packed as
+      # MAJOR * 100000000 + MINOR * 100000 + PATCH (2.1.436 is 200100436), which Android orders
+      # for a PATCH up to 99999.
       # No crate compiles the release file, so a train rebuilds no binary.
       appRelease = builtins.readFile ./app/release.toml;
       appVersion =
@@ -69,7 +70,11 @@
         in
         lib.removeSuffix "\"" (lib.removePrefix "version = \"" line);
       appVersionName = "${appVersion}+${self.shortRev or self.dirtyShortRev or "dirty"}";
-      appVersionCode = toString (self.revCount or 0);
+      appVersionCode =
+        let
+          part = i: lib.toInt (builtins.elemAt (lib.splitString "." appVersion) i);
+        in
+        toString (part 0 * 100000000 + part 1 * 100000 + part 2);
     in
     # The host's configuration takes this repo as a `path:` flake input for the NixOS module.
     {

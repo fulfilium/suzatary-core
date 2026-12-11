@@ -143,8 +143,8 @@ Stage 2 fixes it.
   generic APK's. The owner's profile names `com.bmabsout.suzatary`, so the
   owner's APK keeps its identity when its build moves to the user
   repository.
-- The version code must keep growing when the build moves. It becomes the
-  number of the release (MAJOR, MINOR, PATCH packed into one integer), which
+- **Done 2026-12-11.** The version code must keep growing when the build
+  moves. It becomes the number of the release (MAJOR, MINOR, PATCH packed into one integer), which
   both repositories read the same way, instead of this repository's commit
   count. The first such code must be greater than the last commit count the
   owner installed.
