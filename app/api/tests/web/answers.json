@@ -49,7 +49,7 @@
           "type": "Slots"
         },
         "html": "<h2>Plan</h2>",
-        "key": "4b3c71aed7b51c2fc2604c4d0a338abd7b9313556b5d9e66b98794e3875941cf 372be93ea221cfe10e9e9ba29284f60cf3cd75eb9d90ae53709336a2e12fd106"
+        "key": "d203b06e5a8acef64e6beec731a45446884ec001c894218bbf7d5313a41f6259 372be93ea221cfe10e9e9ba29284f60cf3cd75eb9d90ae53709336a2e12fd106"
       },
       "maps": []
     },
@@ -59,7 +59,7 @@
           "type": "NoSlot"
         },
         "html": "<h2>Plan</h2>",
-        "key": "4b3c71aed7b51c2fc2604c4d0a338abd7b9313556b5d9e66b98794e3875941cf 372be93ea221cfe10e9e9ba29284f60cf3cd75eb9d90ae53709336a2e12fd106"
+        "key": "d203b06e5a8acef64e6beec731a45446884ec001c894218bbf7d5313a41f6259 372be93ea221cfe10e9e9ba29284f60cf3cd75eb9d90ae53709336a2e12fd106"
       },
       "maps": []
     }
@@ -71,7 +71,10 @@
         "day": {
           "blocks": [
             {
-              "html": "<h2>Plan</h2>",
+              "drawing": {
+                "html": "<h2>Plan</h2>",
+                "is": "html"
+              },
               "kind": "heading",
               "plain": "Plan",
               "source": "= Plan"
@@ -784,7 +787,9 @@
             "attempt": "current",
             "blocks": [
               {
-                "html": null,
+                "drawing": {
+                  "is": "source"
+                },
                 "kind": "prose",
                 "plain": "I will draft that now.",
                 "source": "I will draft that now."
@@ -811,7 +816,9 @@
             "attempt": "current",
             "blocks": [
               {
-                "html": null,
+                "drawing": {
+                  "is": "source"
+                },
                 "kind": "prose",
                 "plain": "Nothing else today.",
                 "source": "Nothing else today."
@@ -5776,7 +5783,9 @@
               "attempt": "current",
               "blocks": [
                 {
-                  "html": null,
+                  "drawing": {
+                    "is": "source"
+                  },
                   "kind": "prose",
                   "plain": "I will draft that now.",
                   "source": "I will draft that now."
@@ -5816,7 +5825,9 @@
               "attempt": "current",
               "blocks": [
                 {
-                  "html": null,
+                  "drawing": {
+                    "is": "source"
+                  },
                   "kind": "prose",
                   "plain": "Nothing else today.",
                   "source": "Nothing else today."
@@ -5854,7 +5865,9 @@
               "attempt": "current",
               "blocks": [
                 {
-                  "html": null,
+                  "drawing": {
+                    "is": "source"
+                  },
                   "kind": "prose",
                   "plain": "The beans, in the second week.",
                   "source": "The beans, in the second week."
@@ -5936,7 +5949,9 @@
               "attempt": "current",
               "blocks": [
                 {
-                  "html": null,
+                  "drawing": {
+                    "is": "source"
+                  },
                   "kind": "prose",
                   "plain": "The peas, in the third week.",
                   "source": "The peas, in the third week."
@@ -6005,7 +6020,9 @@
               "attempt": "current",
               "blocks": [
                 {
-                  "html": null,
+                  "drawing": {
+                    "is": "source"
+                  },
                   "kind": "prose",
                   "plain": "I will draft that now.",
                   "source": "I will draft that now."
@@ -6046,7 +6063,9 @@
               "attempt": "current",
               "blocks": [
                 {
-                  "html": null,
+                  "drawing": {
+                    "is": "source"
+                  },
                   "kind": "prose",
                   "plain": "Nothing else today.",
                   "source": "Nothing else today."
@@ -6084,7 +6103,9 @@
               "attempt": "current",
               "blocks": [
                 {
-                  "html": null,
+                  "drawing": {
+                    "is": "source"
+                  },
                   "kind": "prose",
                   "plain": "The beans, in the second week.",
                   "source": "The beans, in the second week."
@@ -6166,7 +6187,9 @@
               "attempt": "current",
               "blocks": [
                 {
-                  "html": null,
+                  "drawing": {
+                    "is": "source"
+                  },
                   "kind": "prose",
                   "plain": "The peas, in the third week.",
                   "source": "The peas, in the third week."

@@ -4632,7 +4632,8 @@ pub fn reading(base: &str, id: &str, query: &[(&str, &str)]) -> serde_json::Valu
                 "{base}/api/secretary/conversations/{id}/blocks/{sha}"
             ));
             if status(&rendered) == 200 {
-                block["html"] = body_json(&mut rendered)["html"].clone();
+                block["drawing"] =
+                    serde_json::json!({"is": "html", "html": body_json(&mut rendered)["html"]});
             }
         }
     }
