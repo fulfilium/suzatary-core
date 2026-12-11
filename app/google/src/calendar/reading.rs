@@ -110,6 +110,11 @@ impl Calendar {
         self.occurrences.is_empty()
     }
 
+    /// The id of every occurrence held.
+    pub fn ids(&self) -> impl Iterator<Item = &OccurrenceId> {
+        self.occurrences.keys()
+    }
+
     /// An occurrence's candidates: one is its content, more a conflict, none unknown.
     #[must_use]
     pub fn candidates(&self, id: &OccurrenceId) -> &[Content] {

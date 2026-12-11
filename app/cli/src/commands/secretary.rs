@@ -3,6 +3,8 @@
 use crate::commands::ask::Conversation;
 use crate::commands::coding::Coder;
 use crate::commands::coding::Firing;
+use crate::commands::plugin::calendar_sink;
+use crate::commands::plugin::mailboxes::Deployed;
 use crate::interpreters::Brain;
 use crate::wiring::Opened;
 use crate::wiring::Stores;
@@ -23,9 +25,7 @@ use suzatary_io_chains::objects::Objects;
 use suzatary_io_local::blobs::Blobs;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_io_local::state::Ledger;
-use suzatary_io_mail::calendar::Inserted;
 use suzatary_io_mail::google::Grants;
-use suzatary_io_mail::graph::Graph;
 use suzatary_io_mail::signing::{Signing, microsoft_table};
 use suzatary_io_mail::tables::Tables;
 use suzatary_io_sources::drive::ReadOnly;
@@ -34,7 +34,8 @@ use suzatary_lines::secretary::spoken::Plain;
 use suzatary_lines::secretary::spoken::Spoken;
 use suzatary_lines::secretary::spoken::noted;
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_mail::mail::oauth::{Consent, NeedsLogin, OauthError, Silent};
+use suzatary_mail::mail::oauth::{Consent, OauthError};
+use suzatary_plugin::Dir;
 use suzatary_secretary::secretary;
 use suzatary_secretary::secretary::daily::Run;
 use suzatary_secretary::secretary::review::{Noticed, Pass};
@@ -104,8 +105,11 @@ pub enum Acting {
         /// Read at the tap, so an account added since startup signs in.
         roster: Arc<dyn Edits + Send + Sync>,
         conversations: ActingConversations,
-        graph: Arc<Graph>,
         tables: Arc<Tables>,
+        /// Loads the sink tables an insert is performed through.
+        sinks: Arc<Deployed>,
+        /// Claims each performed insert, once.
+        inserts: Dir,
         inbox: ActingInbox,
         /// For announcing only: the worker would claim Thinking.
         workers: Arc<Workers>,
@@ -260,10 +264,9 @@ impl Acting {
         Acting::Real {
             roster: Arc::new(crate::instance::InstanceEdits::of(instance)),
             conversations: stores.conversations,
-            graph: Arc::new(Graph::new(
-                suzatary_mail::mail::oauth::Endpoints::microsoft(),
-            )),
             tables: Arc::new(crate::commands::plugin::tables(instance)),
+            sinks: Arc::new(Deployed::of(instance)),
+            inserts: Dir::new(instance.paths.sinks.clone()),
             inbox: stores.inbox,
             publishing: Arc::new(Publishing {
                 mirrors: crate::interpreters::mirrors(instance),
@@ -356,40 +359,48 @@ impl Acting {
         Some(self.calendar_event(account, *provider, (event, effect)))
     }
 
-    /// The tapped event, written to the calendar at `provider`. A Microsoft calendar is never
-    /// written for want of a Google one, nor the reverse: what cannot be read is a refusal.
+    /// The tapped event, inserted into the calendar at `provider` through the account's sink
+    /// table. A Microsoft calendar is never written through a Google table, nor the reverse: with
+    /// no table of that provider's insert bundle for the account, nothing is sent.
     fn calendar_event(
         &self,
         account: &EmailAddress,
         provider: Provider,
         named @ (event, _): (&NewEvent, &EffectName),
     ) -> Performed {
-        match (self, provider) {
-            (Acting::NotYet, _) => Performed::Tried(Tried::NotSent {
-                reason: format!(
-                    "calendars are not written by this build: {}",
-                    event.sentence()
-                ),
-            }),
-            (
-                Acting::Real {
-                    roster,
-                    graph,
-                    tables,
-                    ..
-                },
-                Provider::Microsoft,
-            ) => match microsoft_account(roster.as_ref(), account) {
-                Ok((mail_account, by)) => microsoft_event(
-                    (graph.as_ref(), tables.as_ref()),
-                    (&mail_account, &by),
-                    named,
-                ),
-                Err(reason) => Performed::Tried(Tried::NotSent { reason }),
-            },
-            (Acting::Real { google, .. }, Provider::Google) => google_event(google, account, named),
+        let not_sent = |reason: String| Performed::Tried(Tried::NotSent { reason });
+        match self {
+            Acting::NotYet => not_sent(format!(
+                "calendars are not written by this build: {}",
+                event.sentence()
+            )),
+            Acting::Real {
+                roster,
+                sinks,
+                inserts,
+                ..
+            } => {
+                let declared = match roster.declared() {
+                    Ok(declared) => declared,
+                    Err(failed) => {
+                        return not_sent(format!("the instance file does not read: {failed}"));
+                    }
+                };
+                match (declared.accounts.iter()).find(|held| held.email.is(account.as_str())) {
+                    Some(held) => calendar_sink::tapped(
+                        (sinks.as_ref(), inserts),
+                        (held, provider),
+                        &declared.plugins,
+                        named,
+                    ),
+                    None => not_sent(format!("{account} is not on this box's roster")),
+                }
+            }
             #[cfg(feature = "fixture")]
-            (Acting::Recording { google, .. }, _) => google_event(google, account, named),
+            Acting::Recording { .. } => not_sent(format!(
+                "the fixture writes no calendar: {}",
+                event.sentence()
+            )),
         }
     }
 
@@ -546,106 +557,6 @@ impl suzatary_server::secretary::routes::Perform for Acting {
                 ..
             } => begin_recording(conversations, workers, (id, index), act),
         }
-    }
-}
-
-/// The roster's Microsoft account at `address` and the table of its plugin, or why there is none.
-fn microsoft_account(
-    roster: &dyn Edits,
-    address: &EmailAddress,
-) -> Result<(account::MailAccount, account::ByPlugin), String> {
-    let declared = roster
-        .declared()
-        .map_err(|failed| format!("the instance file does not read: {failed}"))?;
-    declared
-        .accounts
-        .into_iter()
-        .filter(|held| held.email.is(address.as_str()))
-        .find_map(|held| Some((microsoft_table(&held, &declared.plugins)?.clone(), held)))
-        .map(|(by, held)| (held, by))
-        .ok_or_else(|| format!("{address} is no Microsoft account on this box's roster"))
-}
-
-fn microsoft_event(
-    (graph, tables): (&Graph, &Tables),
-    (account, by): (&account::MailAccount, &account::ByPlugin),
-    (event, effect): (&NewEvent, &EffectName),
-) -> Performed {
-    let address = account.email.address();
-    let token = match tables.calendar_write(by, address, &graph.write_url()) {
-        Ok(Silent::Token(token)) => token,
-        Ok(Silent::NeedsLogin(needs @ NeedsLogin::AdminApproval { .. })) => {
-            return Performed::Tried(Tried::Refused {
-                reason: needs.to_string(),
-            });
-        }
-        Ok(Silent::NeedsLogin(NeedsLogin::NeverGranted { .. } | NeedsLogin::Google { .. })) => {
-            return Performed::Tried(Tried::Lacks(suzatary_mail::mail::lacking::Lacking::Grant {
-                account: address.clone(),
-                grant: suzatary_mail::mail::lacking::Grant::Microsoft(
-                    suzatary_mail::mail::slot::Slot::Calendar,
-                ),
-            }));
-        }
-        Err(failed) => {
-            return Performed::Tried(Tried::NotSent {
-                reason: failed.to_string(),
-            });
-        }
-    };
-    ended(
-        graph.insert(&token, event, effect),
-        address,
-        (event, effect),
-    )
-}
-
-fn google_event(
-    google: &Grants,
-    account: &EmailAddress,
-    (event, effect): (&NewEvent, &EffectName),
-) -> Performed {
-    let grant = match google.live(account) {
-        Ok(grant) => grant,
-        Err(failed) => {
-            return Performed::Tried(Tried::NotSent {
-                reason: failed.to_string(),
-            });
-        }
-    };
-    ended(
-        google.google().insert(&grant, event, effect),
-        account,
-        (event, effect),
-    )
-}
-
-/// How a tapped event's write ended.
-fn ended(
-    inserted: Inserted,
-    account: &EmailAddress,
-    (event, effect): (&NewEvent, &EffectName),
-) -> Performed {
-    match inserted {
-        Inserted::Done => Performed::Done(Done::Acted {
-            what: format!(
-                "added {} to {account}'s calendar as event {effect}",
-                event.sentence()
-            ),
-        }),
-        Inserted::Held => Performed::Done(Done::Acted {
-            what: format!(
-                "{account}'s calendar already holds {} as event {effect}; nothing was added again",
-                event.sentence()
-            ),
-        }),
-        Inserted::NotSent(reason) => Performed::Tried(Tried::NotSent { reason }),
-        Inserted::Unknown(reason) => Performed::Tried(Tried::NotSent {
-            reason: format!(
-                "the event may have been added: {reason}; a tap again names the same event, so \
-                 the calendar holds it once"
-            ),
-        }),
     }
 }
 

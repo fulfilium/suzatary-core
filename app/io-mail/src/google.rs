@@ -4,11 +4,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::calendar::{Inserted, ReadError};
+use crate::calendar::ReadError;
 use chrono::NaiveDateTime;
 use suzatary_base::capability::Secret;
-use suzatary_base::effect_name::EffectName;
-use suzatary_google::calendar::{CalendarName, NewEvent, Occurrence, Provider};
+use suzatary_google::calendar::{CalendarName, Occurrence, Provider};
 use suzatary_google::google::{Endpoints, KeptGrant};
 use suzatary_grant::{AccessToken, Client, ClientId, ClientSecret, RefreshToken, Refreshed};
 use suzatary_mail::mail::address::EmailAddress;
@@ -132,26 +131,6 @@ impl Google {
             occurrences.extend(read);
         }
         Ok(occurrences)
-    }
-
-    /// Write `event` into `grant`'s account's own calendar under the id `effect`; an id the
-    /// calendar holds already answers 409, which is [`Inserted::Held`].
-    #[must_use]
-    pub fn insert(&self, grant: &Grant, event: &NewEvent, effect: &EffectName) -> Inserted {
-        let token = match self.token(grant) {
-            Ok(token) => token,
-            Err(failed) => return Inserted::NotSent(failed.to_string()),
-        };
-        match self.http.send(crate::calendar::bounded(
-            Req::json(
-                suzatary_google::google::insert_url(&self.endpoints, event),
-                &suzatary_google::google::insert_body(event, effect),
-            ),
-            &token.token,
-        )) {
-            Ok(resp) if resp.status == 409 => Inserted::Held,
-            sent => Inserted::of(sent, "the Calendar API"),
-        }
     }
 
     fn token(&self, grant: &Grant) -> Result<AccessToken, ReadError> {
@@ -313,7 +292,7 @@ impl Grants {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use suzatary_io_access::http::{HttpError, Resp, Scripted};
+    use suzatary_io_access::http::{Resp, Scripted};
     use suzatary_testkit::world::mail::ada_address as ada;
 
     fn grant() -> Grant {
@@ -387,38 +366,5 @@ mod tests {
             Err(ReadError::NeedsLogin(NeedsLogin::Google { .. }))
         ));
         assert_eq!(http.sent().len(), 1, "only the token endpoint was asked");
-    }
-
-    #[test]
-    fn an_insert_says_whether_it_may_have_gone() {
-        let event = NewEvent::new(
-            "Dentist",
-            suzatary_google::calendar::When::parse("2026-10-20/2026-10-21").expect("a span"),
-            "",
-        )
-        .expect("an event");
-        let answering = |second: Result<Resp, HttpError>| {
-            Google::with_http(
-                Endpoints::google(),
-                Arc::new(Scripted::answering(vec![Ok(token()), second])),
-            )
-        };
-        let effect = EffectName::of_proposal("p0123456789abcdef0123456789abcdef");
-        assert_eq!(
-            answering(Ok(Resp::new(200, "{}"))).insert(&grant(), &event, &effect),
-            Inserted::Done
-        );
-        assert_eq!(
-            answering(Ok(Resp::new(409, "{}"))).insert(&grant(), &event, &effect),
-            Inserted::Held
-        );
-        assert!(matches!(
-            answering(Ok(Resp::new(403, "{}"))).insert(&grant(), &event, &effect),
-            Inserted::NotSent(_)
-        ));
-        assert!(matches!(
-            answering(Err(HttpError::Lost("reset".to_owned()))).insert(&grant(), &event, &effect),
-            Inserted::Unknown(_)
-        ));
     }
 }

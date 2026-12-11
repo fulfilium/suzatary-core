@@ -89,24 +89,6 @@ impl fmt::Debug for Secret {
     }
 }
 
-/// An access token that may write to a Microsoft account's calendar through Graph, a type apart
-/// from a mail bearer so no mail consent can touch a calendar.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct CalendarToken(Secret);
-
-impl CalendarToken {
-    /// Only a grant's sign-in calls this.
-    #[must_use]
-    pub fn from_refresh(secret: Secret) -> Self {
-        Self(secret)
-    }
-
-    #[must_use]
-    pub fn secret(&self) -> &Secret {
-        &self.0
-    }
-}
-
 /// A todo's prose, tagged by whether a trusted actor wrote it.
 /// Only [`Content::Confirmed`] yields an [`Escaped`], which `Render::html` requires.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -140,12 +122,11 @@ mod tests {
 
     #[test]
     fn a_secret_does_not_print_itself() {
-        let token = CalendarToken::from_refresh(Secret::new("hunter2"));
-        let shown = format!("{token:?}");
+        let shown = format!("{:?}", Secret::new("hunter2"));
         assert!(
             !shown.contains("hunter2"),
             "a token printed itself: {shown}"
         );
-        assert_eq!(shown, "CalendarToken(Secret(<redacted>))");
+        assert_eq!(shown, "Secret(<redacted>)");
     }
 }

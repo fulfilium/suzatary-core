@@ -82,11 +82,35 @@ impl Provider {
         ]
     }
 
-    /// The table of this provider's calendar bundle that reads the calendars of `sync`'s account:
-    /// one that names a grant the account's own table declares, as the bundle's README spells it.
-    /// `None` for an account no plugin reads, or whose calendars no such table reads.
+    /// The directory name of the bundle whose sink inserts an event into this provider's calendar.
+    #[must_use]
+    pub const fn insert_bundle(self) -> &'static str {
+        match self {
+            Provider::Google => "googlecalendarinsert",
+            Provider::Microsoft => "graphcalendarinsert",
+        }
+    }
+
+    /// The table of this provider's calendar bundle that reads the calendars of `sync`'s account.
+    /// See `table_of`.
     #[must_use]
     pub fn calendar_table<'t>(self, sync: &Sync, tables: &'t [Manifest]) -> Option<&'t Manifest> {
+        Self::table_of(self.calendar_bundle(), sync, tables)
+    }
+
+    /// The table of this provider's insert bundle that inserts into the calendar of `sync`'s
+    /// account. See `table_of`.
+    #[must_use]
+    pub fn insert_table<'t>(self, sync: &Sync, tables: &'t [Manifest]) -> Option<&'t Manifest> {
+        Self::table_of(self.insert_bundle(), sync, tables)
+    }
+
+    /// The table of `bundle` that serves the account of `sync`: one that names a grant the
+    /// account's own mail table declares, as the bundle's README spells it. The grant is the key,
+    /// so an account whose calendar is on Google and whose mail is on another provider is found
+    /// through the mail table's Google grant. `None` for an account no plugin reads, or that no
+    /// table of `bundle` serves.
+    fn table_of<'t>(bundle: &str, sync: &Sync, tables: &'t [Manifest]) -> Option<&'t Manifest> {
         let Sync::Plugin(by) = sync else {
             return None;
         };
@@ -94,10 +118,18 @@ impl Provider {
             .iter()
             .find(|table| table.name().as_str() == by.plugin)?;
         tables.iter().find(|table| {
-            table.pin().from.bundle().as_str() == self.calendar_bundle()
+            table.pin().from.bundle().as_str() == bundle
                 && (table.allowed().grants())
                     .any(|grant| mail.allowed().granted(grant.name().as_str()).is_some())
         })
+    }
+
+    /// The provider whose calendars `table` reads: the one whose `calendar_bundle` the table runs.
+    /// `None` for a mail table, which keeps no calendar of its own.
+    #[must_use]
+    pub fn reading(table: &Manifest) -> Option<Self> {
+        Self::of_table(table)
+            .filter(|provider| table.pin().from.bundle().as_str() == provider.calendar_bundle())
     }
 
     /// The provider whose calendars a plugin table keeps: the one whose `bundles` list the table's

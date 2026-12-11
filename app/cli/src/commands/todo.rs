@@ -494,21 +494,28 @@ fn confirm(
     Ok(())
 }
 
-struct Authoring {
-    id: String,
+pub(crate) struct Authoring {
+    pub(crate) id: String,
     /// Typst markup, admitted by the builder's door.
-    body: String,
-    rationale: String,
-    kind: String,
+    pub(crate) body: String,
+    pub(crate) rationale: String,
+    pub(crate) kind: String,
     /// "" for a kind that sets its own.
-    category: String,
-    price: todo::Price,
+    pub(crate) category: String,
+    pub(crate) price: todo::Price,
     /// Typst markup.
-    detail: String,
+    pub(crate) detail: String,
     /// Plain text.
-    waiting_on: String,
-    parent: Option<String>,
-    actor: String,
+    pub(crate) waiting_on: String,
+    pub(crate) parent: Option<String>,
+    pub(crate) actor: String,
+}
+
+/// How an add ended.
+pub(crate) enum Added {
+    Filed,
+    /// A todo of that id exists, with the refusal's words.
+    Taken(String),
 }
 
 /// The name `actor` (the chain's owner when absent) writes under on `chain`: on a public store its
@@ -568,6 +575,19 @@ fn add(
     keys: &Signers,
     new: &Authoring,
 ) -> anyhow::Result<()> {
+    match added(instance, chain, keys, new)? {
+        Added::Filed => Ok(()),
+        Added::Taken(words) => bail!("{words}"),
+    }
+}
+
+/// Add the todo `new` names under the chain's write lock.
+pub(crate) fn added(
+    instance: &Instance,
+    chain: &ChainDir,
+    keys: &Signers,
+    new: &Authoring,
+) -> anyhow::Result<Added> {
     let store = writer(chain, keys, &new.actor)?;
     let now = SystemClock.now();
 
@@ -594,15 +614,20 @@ fn add(
         id: Some(new.id.clone()),
         parent: new.parent.clone(),
     };
-    let written = authored::add(
+    let written = match authored::add(
         preview.sides(),
         &request,
         now,
         &new.actor,
         writing(instance, chain, &categories),
         &suzatary_io_typeset::typeset::Closed::this_binary(),
-    )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    ) {
+        Ok(written) => written,
+        Err(taken) if taken.status() == suzatary_base::refusal::Status::Conflict => {
+            return Ok(Added::Taken(taken.message().to_owned()));
+        }
+        Err(refusal) => bail!("{}", refusal.message()),
+    };
     appended(
         &store,
         &chain.policy.untrusted,
@@ -610,6 +635,7 @@ fn add(
         written.into_events(),
         now,
     )
+    .map(|()| Added::Filed)
 }
 
 fn update(

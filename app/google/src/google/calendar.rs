@@ -6,13 +6,12 @@
 //! are counted without their names, so a meeting with a long invitation is still a meeting.
 
 use chrono::{DateTime, NaiveDate, NaiveDateTime};
-use suzatary_base::effect_name::EffectName;
 
 use super::Endpoints;
 use crate::calendar::bounds::{items, json};
 use crate::calendar::{
-    CALENDARS, CalendarName, Calendars, EVENTS, Listed, NewEvent, Occurrence, Point, Said, Status,
-    Unread, When,
+    CALENDARS, CalendarName, Calendars, EVENTS, Listed, Occurrence, Point, Said, Status, Unread,
+    When,
 };
 
 #[must_use]
@@ -129,60 +128,10 @@ fn occurrence(item: &serde_json::Value, name: &CalendarName) -> Option<Occurrenc
     )
 }
 
-/// Where `event` is written. An event with attendees asks Google to make its Meet link and to
-/// send the invitations.
-#[must_use]
-pub fn insert_url(endpoints: &Endpoints, event: &NewEvent) -> String {
-    let url = format!("{}/calendars/primary/events", endpoints.calendar());
-    if event.attendees.is_empty() {
-        url
-    } else {
-        format!("{url}?conferenceDataVersion=1&sendUpdates=all")
-    }
-}
-
-/// `event` under the id `effect`, the box's own, so an insert of an id the calendar already
-/// holds answers that it exists.
-#[must_use]
-pub fn insert_body(event: &NewEvent, effect: &EffectName) -> serde_json::Value {
-    let (start, end) = match event.when {
-        When::Timed { start, end } => {
-            let at = |at: NaiveDateTime| serde_json::json!({"dateTime": at.format("%Y-%m-%dT%H:%M:%SZ").to_string()});
-            (at(start), at(end))
-        }
-        When::AllDay { start, end } => {
-            let day =
-                |day: NaiveDate| serde_json::json!({"date": day.format("%Y-%m-%d").to_string()});
-            (day(start), day(end))
-        }
-    };
-    let mut body = serde_json::json!({
-        "id": effect.as_str(),
-        "summary": event.title.as_str(),
-        "start": start,
-        "end": end,
-    });
-    if !event.place.is_empty() {
-        body["location"] = serde_json::Value::String(event.place.clone());
-    }
-    if !event.attendees.is_empty() {
-        body["attendees"] = event
-            .attendees
-            .iter()
-            .map(|attendee| serde_json::json!({"email": attendee.as_str()}))
-            .collect();
-        body["conferenceData"] = serde_json::json!({"createRequest": {
-            "requestId": effect.as_str(),
-            "conferenceSolutionKey": {"type": "hangoutsMeet"},
-        }});
-    }
-    body
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::calendar::{MAX_ANSWER, Provider};
+    use crate::calendar::{MAX_ANSWER, NewEvent, Provider};
     use chrono::Duration;
     use suzatary_testkit::world::mail::ada_address as ada;
 
@@ -295,7 +244,7 @@ mod tests {
     }
 
     #[test]
-    fn an_event_is_written_as_it_was_shown() {
+    fn an_event_is_worded_as_it_was_shown() {
         let start = NaiveDate::from_ymd_opt(2026, 10, 20)
             .and_then(|day| day.and_hms_opt(14, 0, 0))
             .expect("an instant");
@@ -305,21 +254,6 @@ mod tests {
             "Main St 4",
         )
         .expect("an event");
-        assert_eq!(
-            insert_url(&Endpoints::google(), &event),
-            "https://www.googleapis.com/calendar/v3/calendars/primary/events"
-        );
-        let effect = EffectName::of_proposal("p0123456789abcdef0123456789abcdef");
-        assert_eq!(
-            insert_body(&event, &effect),
-            serde_json::json!({
-                "id": effect.as_str(),
-                "summary": "Dentist",
-                "location": "Main St 4",
-                "start": {"dateTime": "2026-10-20T14:00:00Z"},
-                "end": {"dateTime": "2026-10-20T14:45:00Z"},
-            })
-        );
         assert_eq!(
             event.sentence(),
             "“Dentist”, 2026-10-20 14:00 to 14:45 UTC, at Main St 4"

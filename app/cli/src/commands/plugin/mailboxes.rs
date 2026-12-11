@@ -24,10 +24,20 @@ pub struct Deployed {
 impl Deployed {
     #[must_use]
     pub fn of(instance: &Instance) -> Self {
+        Self::new(
+            instance.plugins.manifests.clone(),
+            super::roots(instance, &super::Bundles::default()),
+            super::effects(instance),
+        )
+    }
+
+    /// The tables `manifests`, their bundles read in `roots`, each run reaching what `effects` do.
+    #[must_use]
+    pub fn new(manifests: Vec<Manifest>, roots: Roots, effects: Effects) -> Self {
         Self {
-            manifests: instance.plugins.manifests.clone(),
-            roots: super::roots(instance, &super::Bundles::default()),
-            effects: super::effects(instance),
+            manifests,
+            roots,
+            effects,
             host: OnceLock::new(),
         }
     }
