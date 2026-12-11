@@ -1995,7 +1995,7 @@ impl Model {
                 .filter(|v| matches!(v, Verb::Done | Verb::Tend | Verb::Reopen))
                 .map(|v| {
                     let busy = self.running.contains(&(id.to_owned(), Acting::Verb(v)));
-                    view! { Button {Type => "button", Class => format!("{} capsule", v.class()), Disabled => busy} @click(Msg::Act(id.to_owned(), v)) [v.label()] }
+                    view! { Button {Type => "button", Class => format!("{} capsule tap", v.class()), Disabled => busy} @click(Msg::Act(id.to_owned(), v)) [v.label()] }
                 })
                 .collect()
         } else {
@@ -2006,10 +2006,10 @@ impl Model {
             worth.number().map(|v| view! { Span "mark" [pie(v), percent(v)] }),
             waiting.map(|w| view! { P "waiting" [view! { Span "waitlabel" ["waiting on "] }, view! { Span "waitingtext" [crate::todoparts::preview(w)] }] }),
             view! { Div "rowacts" [
-                view! { A "capsule primary" {Href => To::Todo(id).href()} ["Open"] },
+                view! { A "capsule primary tap" {Href => To::Todo(id).href()} ["Open"] },
                 acts,
-                view! { A "capsule" {Href => To::Ask(&ask).href()} ["Ask"] },
-                (self.writes() && is_open(e)).then(|| view! { Button "capsule addsub" {Type => "button"} @click(Msg::Under(id.to_owned())) ["Add a subtodo"] }),
+                view! { A "capsule tap" {Href => To::Ask(&ask).href()} ["Ask"] },
+                (self.writes() && is_open(e)).then(|| view! { Button "capsule addsub tap" {Type => "button"} @click(Msg::Under(id.to_owned())) ["Add a subtodo"] }),
             ] },
         ] }
     }
@@ -2133,7 +2133,7 @@ impl Model {
         );
         view! { Div "finder" {Id => "finder", Hidden => self.find == Find::Shut} [
             view! { Div "filterbar" [
-                view! { Div "searchbox" [view! { Input "search" {Type => "search", Placeholder => "Search todos", AriaLabel => "search todos by id or body", EnterKeyHint => "search", Data("field") => "search", Val => self.filter.query.clone()} @input(|q| Msg::Narrow(Narrow::Query(q))) }] },
+                view! { Div "searchbox" [view! { Input "search tap" {Type => "search", Placeholder => "Search todos", AriaLabel => "search todos by id or body", EnterKeyHint => "search", Data("field") => "search", Val => self.filter.query.clone()} @input(|q| Msg::Narrow(Narrow::Query(q))) }] },
                 view! { Div "filterline" [
                     components::Choice::view(&(), &states).map(|Pick(s)| Msg::Narrow(Narrow::States(s))),
                     toggle("Needs a look", self.filter.attention, Msg::Narrow(Narrow::Attention)),

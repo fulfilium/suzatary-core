@@ -4912,7 +4912,6 @@ h1[tabindex="-1"]:focus {
 }
 
 .todospane .filterbar input.search {
-  min-height: 2.25rem;
   border-width: 1px;
   font-size: var(--t-body);
 }
@@ -5155,7 +5154,6 @@ h1[tabindex="-1"]:focus {
   display: inline-flex;
   align-items: center;
   gap: var(--s-1h);
-  min-height: 2.25rem;
   padding: 0 var(--s-4);
   border: 2px solid var(--line);
   border-radius: var(--r-pill);
