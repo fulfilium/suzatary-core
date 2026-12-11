@@ -8,6 +8,15 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.432] - 2026-12-11
+
+### Changed
+- The pages scene prints one line for each page, how long it took from the navigation to its draw, so a slow run names its page.
+- Fifteen stored types (an email draft, a forward, a changeset, an attachment and its source, a held value, a web request, a memory origin and others) now print and read through the library's `derive(Literal)`. No stored byte changes.
+
+### Fixed
+- The bottom bar's words no longer run past the window: a word its slot cannot hold is cut with an ellipsis, and More stays on the screen. At 200 percent text on a 360 px phone the bar holds Todos and More, and the other places are in the More sheet.
+
 ## [2.1.431] - 2026-12-11
 
 ### Changed
