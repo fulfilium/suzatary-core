@@ -74,6 +74,8 @@
   --tap: var(--m-tap);
   /* The phone's tab bar, above the home indicator: what a thing pinned to the foot rides above. */
   --tabbar: max(var(--tap), 3.5rem);
+  /* The five words take about 16em with the diamond; 5vw an em keeps them across a phone at any root size. */
+  --tab-word: 5vw;
   /* What a page or a sheet leaves free at a phone's foot: the tab bar, a step, the home indicator. */
   --foot-room: calc(var(--tabbar) + var(--s-4) + env(safe-area-inset-bottom));
   /* The secretary's toggle at the header's end, one width for both its words. */
@@ -407,7 +409,7 @@ header::before {
   background: none;
   color: var(--ink-muted);
   text-decoration: none;
-  font: 400 var(--t-body) / 1 var(--f-serif);
+  font: 400 min(var(--t-body), var(--tab-word)) / 1 var(--f-serif);
   white-space: nowrap;
 }
 
