@@ -48,6 +48,7 @@ mod rank;
 pub mod reading;
 pub mod refused;
 pub mod releases;
+pub mod restore;
 pub mod route;
 pub mod runtime;
 pub mod secretary;
