@@ -712,10 +712,12 @@ fn a_changeset_with_one_bad_act_stores_and_appends_nothing() {
         .expect(404, &[]);
 }
 
-/// A viewer, and the box's own shell, which resolves to no peer, may read the conversations and
-/// answer no proposal.
+/// A viewer may read the conversations and answer no proposal.
 #[test]
-fn a_viewer_and_the_boxs_own_shell_answer_no_proposal() {
+fn a_viewer_answers_no_proposal() {
+    if !common::has_ipv6_loopback("a_viewer_answers_no_proposal") {
+        return;
+    }
     let viewer = world("secretary-viewer", script())
         .served(common::Server::v6)
         .start();
@@ -725,20 +727,27 @@ fn a_viewer_and_the_boxs_own_shell_answer_no_proposal() {
             "/api/stores/lines/skeleton",
         )
         .expect(200, &[]);
+    tap_is_refused("a viewer", &viewer);
+}
+
+/// The box's own shell, which resolves to no peer, answers no proposal.
+#[test]
+fn the_boxs_own_shell_answers_no_proposal() {
     // Exempt, so the request arrives as the box's own shell rather than as a named peer.
     let shell = World::ada("secretary-loopback")
         .model(script())
         .this_box(common::loopback_is_this_box())
         .start();
+    tap_is_refused("this box's own shell", &shell);
+}
 
-    for (who, live) in [("a viewer", &viewer), ("this box's own shell", &shell)] {
-        live.post(
-            &format!("{who}: tap"),
-            "/api/stores/inbox/objects",
-            &json!({ "objects": [], "since": "", "keys": {} }),
-        )
-        .expect(403, &[]);
-    }
+fn tap_is_refused(who: &str, live: &Live) {
+    live.post(
+        &format!("{who}: tap"),
+        "/api/stores/inbox/objects",
+        &json!({ "objects": [], "since": "", "keys": {} }),
+    )
+    .expect(403, &[]);
 }
 
 #[test]

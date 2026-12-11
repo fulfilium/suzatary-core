@@ -96,6 +96,9 @@ fn a_post_from_loopback_is_refused() {
 
 #[test]
 fn a_viewer_who_is_not_an_actor_may_read_but_not_post() {
+    if !common::has_ipv6_loopback("a_viewer_who_is_not_an_actor_may_read_but_not_post") {
+        return;
+    }
     let whois = common::FakeWhois::new()
         .naming(common::v4(), ada())
         .naming(common::v6(), guest());
@@ -545,6 +548,9 @@ fn the_skeleton_since_answers_only_what_the_caller_lacks() {
 
 #[test]
 fn me_names_the_actor_or_says_this_login_cannot_seal() {
+    if !common::has_ipv6_loopback("me_names_the_actor_or_says_this_login_cannot_seal") {
+        return;
+    }
     let whois = common::FakeWhois::new()
         .naming(common::v4(), ada())
         .naming(common::v6(), guest());
