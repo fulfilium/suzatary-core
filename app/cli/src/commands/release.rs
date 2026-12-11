@@ -13,6 +13,7 @@ use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_term::term::Term;
 use prodrome_todo::event::TodoEvent;
+use prodrome_todo::group::Edge;
 use suzatary_base::capability::Clock;
 use suzatary_base::escape::markup_text;
 use suzatary_io_local::clock::SystemClock;
@@ -448,7 +449,7 @@ fn items(
     if !plan.releases().iter().any(|r| r.todo.as_str() == release) {
         bail!("{release:?} is not a release the plan declares");
     }
-    held(&source, add)?;
+    let add: Vec<Edge> = held(&source, add)?.into_iter().map(Edge::to).collect();
     let (dir, _) = mounted(instance)?;
     let (writer, actor) = writer(instance, dir, actor)?;
     let actor = actor.as_str();
@@ -460,9 +461,9 @@ fn items(
     let stores = Believed::of(&sides, now, &dir.policy.untrusted)
         .context("folding the plan store")?
         .stores();
-    let event = suzatary_todo::authoring::recompose(
+    let event = suzatary_todo::members::recompose(
         &parent,
-        add,
+        &add,
         remove,
         &suzatary_record::todo::Patch::Keep,
         &stores,

@@ -10,6 +10,7 @@ use clap::Subcommand;
 use prodrome_data::event::{Actor, TodoId};
 use prodrome_data::policy::Untrusted;
 use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_tended};
+use prodrome_todo::group::Edge;
 use suzatary_api::authored::{self, Writing};
 use suzatary_api::wire::{NewTodo, UpdateTodo};
 use suzatary_base::capability::Clock;
@@ -133,8 +134,10 @@ pub enum Act {
         /// Set the blocker back to nothing.
         #[arg(long, conflicts_with = "waiting_on")]
         clear_waiting_on: bool,
-        /// Todos to attach (`+id`) and detach (`-id`) as its members, comma-separated: an
-        /// objective's members. Exclusive with every field above.
+        /// Todos to attach (`+id`) and detach (`-id`) as its members, comma-separated: a
+        /// group's members. A todo another group holds may join this one too, and a member it
+        /// holds, named again, takes the new `--weight` and `--offset`. Exclusive with every
+        /// field above.
         #[arg(
             long,
             value_delimiter = ',',
@@ -143,6 +146,13 @@ pub enum Act {
             conflicts_with_all = PATCHING,
         )]
         members: Vec<Member>,
+        /// How much the members this adds count beside the others (above 0; 1 when absent).
+        #[arg(long, requires = "members")]
+        weight: Option<f64>,
+        /// The least the members this adds read to the group, from 0 to 1: with 0.3, a member at 0
+        /// reads 0.3 (0 when absent).
+        #[arg(long, requires = "members")]
+        offset: Option<f64>,
         /// Make its function the mean of its members with this exponent and nothing of its own:
         /// an objective. 0 is the geometric mean; −4 is strict. Exclusive with every field above.
         #[arg(long, allow_hyphen_values = true, value_parser = exponent, conflicts_with_all = PATCHING)]
@@ -184,13 +194,15 @@ const PATCHING: [&str; 10] = [
 /// One todo of `--members`.
 #[derive(Debug, Clone)]
 pub enum Member {
-    Attach(String),
+    Attach(TodoId),
     Detach(String),
 }
 
 fn member(text: &str) -> Result<Member, String> {
     match (text.strip_prefix('+'), text.strip_prefix('-')) {
-        (Some(id), None) => Ok(Member::Attach(id.to_owned())),
+        (Some(id), None) => TodoId::new(id)
+            .map(Member::Attach)
+            .map_err(|e| format!("{text:?}: {e}")),
         (None, Some(id)) => Ok(Member::Detach(id.to_owned())),
         (None, None) | (Some(_), Some(_)) => Err(format!(
             "{text:?}: write +<id> to attach or -<id> to detach"
@@ -391,12 +403,23 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
         Act::Update {
             id,
             members,
+            weight,
+            offset,
             mean,
             actor,
             ..
         } if mean.is_some() || !members.is_empty() => {
             let mean = mean.map_or(todo::Patch::Keep, todo::Patch::Set);
-            recomposed(chain, keys, &id, &who(actor)?, &members, &mean)
+            let (weight, offset) = (weight.unwrap_or(1.0), offset.unwrap_or(0.0));
+            recomposed(
+                chain,
+                keys,
+                &id,
+                &who(actor)?,
+                &members,
+                (weight, offset),
+                &mean,
+            )
         }
         Act::Update {
             id,
@@ -408,6 +431,8 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             waiting_on,
             clear_waiting_on,
             members: _,
+            weight: _,
+            offset: _,
             mean: _,
             actor,
         } => update(
@@ -642,13 +667,14 @@ fn update(
     )
 }
 
-/// One revision of `id`'s members and mean (`authoring::recompose`), under the write lock.
+/// One revision of `id`'s members and mean (`members::recompose`), under the write lock.
 fn recomposed(
     chain: &ChainDir,
     keys: &Signers,
     id: &str,
     actor: &str,
     members: &[Member],
+    (weight, offset): (f64, f64),
     mean: &todo::Patch<f64>,
 ) -> anyhow::Result<()> {
     let store = writer(chain, keys, actor)?;
@@ -664,12 +690,17 @@ fn recomposed(
     let (mut add, mut remove) = (Vec::new(), Vec::new());
     for member in members {
         match member {
-            Member::Attach(todo) => add.push(todo.clone()),
+            Member::Attach(member) => add.push(Edge {
+                member: member.clone(),
+                weight,
+                offset,
+            }),
             Member::Detach(todo) => remove.push(todo.clone()),
         }
     }
-    let event = authoring::recompose(&parent, &add, &remove, mean, &stores, now, actor)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let event =
+        suzatary_todo::members::recompose(&parent, &add, &remove, mean, &stores, now, actor)
+            .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     appended(
         &store,
         &chain.policy.untrusted,

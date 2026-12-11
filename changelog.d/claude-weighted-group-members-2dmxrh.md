@@ -1,0 +1,2 @@
+### Changed
+- `todo update <group> --members +id` takes `--weight` and `--offset` for the members it adds, as the Prodrome's `--all-of` does. A member the group holds, named again, takes the new weight and offset; naming it with the weight and offset it has is refused. A todo or group that another group holds may join a group too, and a group is written in the Prodrome's one form. `-id` removes the member whole.
