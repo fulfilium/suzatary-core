@@ -158,9 +158,11 @@ nothing is typed by hand.
   member's page lists the changes of the groups that hold it (`calibrated`). The list marks a
   todo whose calibration changed within the last day, the simpler of that and "since the reader
   last looked", which needs a place to keep what a reader saw.
-- **Two orders.** The flat list by price stays the default. `todos open --grouped` prints the
-  tree: each group with its rule on a line beneath it, its members below in price order. The web
-  list's "Flat" pill already nests by composition; a rule on its group lines needs the worker's
+- **Two orders.** The flat list by price stays the default, and it holds the todos alone: a
+  group's reading and a todo's price are two scales, so `suzatary_plan::listed::todos` drops each
+  group. `todos open --grouped` prints the tree: each group with its rule on a line beneath it,
+  its members below in price order. The web list's "Flat" pill already nests by composition; a
+  rule on its group lines needs the worker's
   `Line` to carry it, which is in `app/wasm`, so it is left to a later stage.
 - **Offsets.** The reader prints an offset where a term has one. Nothing here writes one.
 
