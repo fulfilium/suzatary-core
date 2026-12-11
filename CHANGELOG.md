@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.442] - 2026-12-11
+
+### Changed
+- Pick-one controls look alike and switches look alike. The Todos finder's states and grouping, the price picker, the Conversations filter, the Mail accounts and the More sheet's list and theme rows are one outlined bar with the chosen option filled. The finder's three filters and the Secretary's topics are one outlined chip with a check when on. A tap on the chosen option of a pick-one does nothing.
+- The opened row's buttons and the finder's search are as tall as every other thumb control.
+- A failed secretary scene writes the `/api/waiting` and conversation card reads it saw, with start, end, status and proposals held, beside its request trace.
+
+### Fixed
+- The More sheet's list picker no longer draws its cells' borders over each other.
+- The active tab's diamond stands over its word, so "Secretary" shows whole on a 390 px phone.
+
 ## [2.1.441] - 2026-12-11
 
 ### Added

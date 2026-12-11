@@ -22,7 +22,7 @@ cd "$root"
 
 # The Nix outputs scripts/web-test.sh resolves, and the cargo builds it and `cargo test -p` run:
 # each selects its own features, so the workspace build does not cover the last four.
-nix build --no-link .#suzatary-wasm .#suzatary-views-wasm .#suzatary-typst-wasm &
+nix build --no-link .#suzatary-wasm .#suzatary-views-wasm .#suzatary-typeset-wasm &
 wasm=$!
 (cd app && nix develop "$root#triage" -c bash -c '
   set -e

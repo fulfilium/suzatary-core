@@ -1,0 +1,25 @@
+[package]
+name = "suzatary-components"
+description = "Parts of a page that name no application: pick one of a few, and switch one thing on or off"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+autotests = false
+
+[lib]
+name = "components"
+path = "src/lib.rs"
+
+[dependencies]
+viewtree.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[[test]]
+name = "laws"
+path = "tests/laws.rs"
+
+[lints]
+workspace = true

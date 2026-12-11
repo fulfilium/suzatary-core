@@ -1,6 +1,7 @@
 //! The fields a todo's forms are made of; what is typed is read at the form's edge, once.
 
 use chrono::{Duration, NaiveDate};
+use components::{Choice, Chosen, Component, Pick};
 use suzatary_record::todo::{Cycle, Deadline, Price};
 use viewtree::Attr::{
     AriaLabel, AriaPressed, Class, Hidden, Max, Min, Placeholder, Role, Step, Type, Value,
@@ -319,10 +320,11 @@ impl Pricing {
     #[must_use]
     pub(crate) fn view(&self, today: NaiveDate) -> Node<PriceMsg> {
         let kind = self.kind();
-        let kinds = KINDS.map(|(k, label)| {
-            let on = k == kind;
-            view! { Button {Type => "button", Class => if on { "segment on" } else { "segment" }, AriaPressed => if on { "true" } else { "false" }} @click(PriceMsg::Kind(k)) [label] }
-        });
+        let kinds = Choice::new(
+            "how this todo is priced",
+            Chosen::Required(kind),
+            KINDS.map(|(k, label)| (k, label.into())),
+        );
         let range = |label: &str, v: f64, f: fn(String) -> PriceMsg| {
             view! { Input {Type => "range", Class => "draftrange", Min => "0", Max => "100", Step => "1", AriaLabel => label.to_owned(), Value => whole(v).to_string()} @input(f) }
         };
@@ -349,7 +351,7 @@ impl Pricing {
             ] },
         };
         view! { Div "pricefields" [
-            view! { Div "segmented" {Role => "group", AriaLabel => "how this todo is priced"} [kinds.to_vec()] },
+            Choice::view(&(), &kinds).map(|Pick(k)| PriceMsg::Kind(k)),
             rows,
         ] }
     }

@@ -89,12 +89,12 @@ scene("today's list fetches no Typst; the first Typst view keeps the module in t
   await app.page.navigate(`${SHELL}/#/typst`)
   await app.page.waitFor(`document.querySelector(".typstframe .tview") !== null`, { timeout: 30000 })
   await app.page.waitFor(inContent(TYPST_MODULE), { timeout: 20000 })
-  assert.deepEqual((await kept("suzatary-shell-e2e-1")).filter(p => p.includes("typst_bg")), [], "the build's cache holds no module")
+  assert.deepEqual((await kept("suzatary-shell-e2e-1")).filter(p => p.includes("typeset_bg")), [], "the build's cache holds no module")
   await app.page.navigate(`${SHELL}/#/`)
   await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`)
 })
 
-scene("a second visit takes the core and typst-wasm from the worker's caches, not the box", async () => {
+scene("a second visit takes the core and the typesetter from the worker's caches, not the box", async () => {
   await coldOn("e2e-1")
   await app.page.navigate(`${SHELL}/#/typst`)
   await app.page.waitFor(`document.querySelector(".typstframe .tview") !== null`, { timeout: 30000 })
@@ -311,7 +311,7 @@ scene("the line sits across the top at phone and desktop width", async () => {
 scene("a tab on an old build loads only that build's files, though the box moved and its worker was stopped before its first Typst view", async () => {
   await coldOn("e2e-5")
   await app.page.waitFor(`${controlledBy("e2e-5")} && document.querySelectorAll(".tree .row").length > 0`, { timeout: 20000 })
-  assert.ok(!(await kept("suzatary-shell-e2e-5")).includes("/b/e2e-5/typst.js"), "this build never drew a Typst view")
+  assert.ok(!(await kept("suzatary-shell-e2e-5")).includes("/b/e2e-5/typeset.js"), "this build never drew a Typst view")
   await app.page.evaluate(MARK)
   deploy("e2e-6")
   // A browser stops an idle worker; nothing it held in memory is left to say which build this tab runs.
@@ -319,7 +319,7 @@ scene("a tab on an old build loads only that build's files, though the box moved
   const seen = await app.page.answeredBy([...site.manifest.files, ...site.manifest.kept])
   await app.page.evaluate(`(location.hash = "#/typst", true)`)
   // The Typst view's module and kit are asked for; the old build's are gone from the box and were never kept.
-  await app.page.waitFor(`performance.getEntriesByType("resource").some((e) => e.name.endsWith(${JSON.stringify(TYPST_MODULE)}) || e.name.endsWith("typst.js"))`, { timeout: 20000 })
+  await app.page.waitFor(`performance.getEntriesByType("resource").some((e) => e.name.endsWith(${JSON.stringify(TYPST_MODULE)}) || e.name.endsWith("typeset.js"))`, { timeout: 20000 })
   await app.page.waitFor(`new Promise((ok) => setTimeout(() => ok(true), 1500))`)
   // `b/current` is the loader's ask of the box's build, as the page loaded: a name, no build's file.
   const asked = await app.page.evaluate<string[]>(`performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => p.startsWith("/b/") && p !== "/b/current")`)
@@ -351,7 +351,7 @@ scene("a new build that names the same Typst module draws a Typst view with no f
   await app.page.evaluate(`(location.hash = "#/typst", true)`)
   await app.page.waitFor(`document.querySelector(".typstframe .tview") !== null`, { timeout: 30000 })
   // Another typesetter's module, as an older build would have kept it.
-  const older = `typst_bg-${"0".repeat(64)}.wasm`
+  const older = `typeset_bg-${"0".repeat(64)}.wasm`
   await app.page.evaluate(`caches.open(${JSON.stringify(site.CONTENT)}).then((c) => c.put(${JSON.stringify(shell.contentKey(older))}, new Response("older", { headers: { "content-type": "application/wasm" } }))).then(() => true)`)
   deploy("e2e-9")
   try {

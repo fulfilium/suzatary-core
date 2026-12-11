@@ -11,7 +11,7 @@ import site from "../src/app/site"
 
 const SCOPE = "https://box.example.invalid/"
 const CHUNKS = ["chain-AAAA1111.js", "chunk-BBBB2222.js"]
-const MANIFEST = { "typst_bg.wasm": `typst_bg-${"a".repeat(64)}.wasm` }
+const MANIFEST = { "typeset_bg.wasm": `typeset_bg-${"a".repeat(64)}.wasm` }
 
 // The browser's CacheStorage, in memory: what a worker keeps between starts.
 const storage = () => {
@@ -200,8 +200,8 @@ test("a newer build's worker serves a tab still on an older build that build's c
 })
 
 test("the worker's sweep drops a content file its build does not name only once every open page and the active worker run its build", async () => {
-  const named = MANIFEST["typst_bg.wasm"]
-  const older = `typst_bg-${"b".repeat(64)}.wasm`
+  const named = MANIFEST["typeset_bg.wasm"]
+  const older = `typeset_bg-${"b".repeat(64)}.wasm`
   const cases: readonly [Others, readonly string[]][] = [
     [{ pages: ["b2"], active: "b2" }, [named]],
     [{ pages: [], active: null }, [named]],

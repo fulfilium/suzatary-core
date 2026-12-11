@@ -123,7 +123,7 @@ jobs:
           outputs=(bin=suzatary train=suzatary-tooling dist=suzatary-web plugins=suzatary-plugins plugin-check=plugin-check
             live-suzatary-fixture=suzatary-fixture live-suzatary-web-ts=suzatary-web-ts
             live-suzatary-vector-json=suzatary-vector-json live-suzatary-wasm=suzatary-wasm
-            live-suzatary-views-wasm=suzatary-views-wasm live-suzatary-typst-wasm=suzatary-typst-wasm
+            live-suzatary-views-wasm=suzatary-views-wasm live-suzatary-typeset-wasm=suzatary-typeset-wasm
             live-suzatary-wasm-dev=suzatary-wasm-dev live-suzatary-views-wasm-dev=suzatary-views-wasm-dev)
           built="$(nix build --option accept-flake-config false --no-update-lock-file --print-build-logs --no-link --json "${outputs[@]/#*=/./tree#}")"
           mapfile -t paths < <(jq -r '.[].outputs.out' <<<"$built")

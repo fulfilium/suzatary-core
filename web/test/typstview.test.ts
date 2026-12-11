@@ -1,4 +1,4 @@
-// The kit and the list view, compiled by the tab's own typst-wasm over generated states, node by node as the
+// The kit and the list view, compiled by the tab's own typesetter over generated states, node by node as the
 // tab's fold compiles them: a wave of nodes is each node compiled alone, every page passes the box's tripwire,
 // and prints every text it was handed as that text.
 
@@ -16,8 +16,7 @@ import viewtree from "../src/typst/tree"
 import fulfillment from "../src/todo/fulfillment"
 import { HOSTILE, entry, forAll } from "./gen"
 
-type Project = { set: (key: string, text: string) => string | undefined; compile: (main: string, state: string) => string }
-type Glue = { initSync: (m: { module: BufferSource }) => unknown; Project: { new (): Project; restricted: () => Project } }
+type Glue = typeof import("../src/typst/typeset.js") & { initSync: (m: { module: BufferSource }) => unknown }
 
 const built = (name: string): string => {
   const v = process.env[name]
@@ -27,22 +26,25 @@ const built = (name: string): string => {
 
 // The two glues are a build output with no types of their own here; each is named by the type the tab reads it at.
 const core = createRequire(import.meta.url)(`${built("SUZATARY_PRODROME_WASM")}/nodejs/prodrome.js`) as Core
-const glue = (await import(pathToFileURL(`${built("SUZATARY_TYPST_WASM")}/web/typst.js`).href)) as Glue
-glue.initSync({ module: readFileSync(`${built("SUZATARY_TYPST_WASM")}/web/typst_bg.wasm`) })
+const glue = (await import(pathToFileURL(`${built("SUZATARY_TYPESET_WASM")}/web/typeset.js`).href)) as Glue
+glue.initSync({ module: readFileSync(`${built("SUZATARY_TYPESET_WASM")}/web/typeset_bg.wasm`) })
 const named: memo.Namer = (own, kids) => core.memo_name(own, kids)
 
 // The packages the kit imports, keyed as the tab is handed them (scripts/typst-packages.mjs).
 const packages = JSON.parse(readFileSync(built("SUZATARY_TYPST_PACKAGES"), "utf8")) as Record<string, string>
 
-const world = new glue.Project()
-for (const [key, text] of Object.entries(packages)) world.set(key, text)
-for (const [key, file] of [["/kit.typ", "web/typst/kit.typ"], ["/list.typ", "web/typst/list.typ"]] as const) world.set(key, readFileSync(file, "utf8"))
+const typesetter = new glue.Typesetter()
+const world = compiler.world(typesetter, {
+  ...packages,
+  "/kit.typ": readFileSync("web/typst/kit.typ", "utf8"),
+  "/list.typ": readFileSync("web/typst/list.typ", "utf8"),
+})
 
 const body = (html: string): string => html.slice(html.indexOf("<body>") + "<body>".length, html.lastIndexOf("</body>"))
 
 // One compile of the view over a wave of nodes, as the fold's algebra compiles one.
 const wave = (owns: readonly string[]): string =>
-  compiler.fold(compiler.read(world.compile("/list.typ", `[${owns.join(",")}]`)), { html: body, failed: es => assert.fail(es.join("; ")) })
+  compiler.fold(world.compile("/list.typ", `[${owns.join(",")}]`), { html: body, failed: es => assert.fail(es.join("; ")) })
 
 // The page a state draws, as one string: every node compiled alone, its children placed before its element closes,
 // and a run drawn as its children.
@@ -124,8 +126,8 @@ test("confirmed markup that makes a script, a handler or a javascript: link is r
 test("law: the colour the kit gives a value is the one the tab's own pies are drawn in, the package's scale", () =>
   forAll(10, r => {
     const vs = r.array(1 + r.int(30), () => r.int(1_000_001) / 1_000_000)
-    world.set("/colours.typ", `#import "/kit.typ": colour\n#(${vs.join(", ")},).map(colour).join(";")`)
-    const printed = compiler.fold(compiler.read(world.compile("/colours.typ", "{}")), { html: body, failed: es => assert.fail(es.join("; ")) })
+    typesetter.set_file("/colours.typ", `#import "/kit.typ": colour\n#(${vs.join(", ")},).map(colour).join(";")`)
+    const printed = compiler.fold(world.compile("/colours.typ", "{}"), { html: body, failed: es => assert.fail(es.join("; ")) })
     const drawn = [...printed.matchAll(/oklch\(([\d.]+)% ([\d.]+) ([\d.]+)\)/g)].map(m => ({ l: Number(m[1]), c: Number(m[2]), h: Number(m[3]) }))
     assert.equal(drawn.length, vs.length, printed)
     for (const [i, v] of vs.entries()) {
@@ -138,15 +140,16 @@ test("law: the colour the kit gives a value is the one the tab's own pies are dr
 // The closed world every writer's markup is admitted in: typst's library with `html` and `plugin` removed. The
 // package's marks and callouts compile there too, so adopting it widened nothing that world holds; its pie, which
 // reaches for `html.frame` wherever a `target` exists, is refused there rather than granted.
-test("the packages compile in the restricted world, its page passes the box's tripwire, and its html stays out", () => {
-  const closed = glue.Project.restricted()
-  for (const [key, text] of Object.entries(packages)) assert.equal(closed.set(key, text), undefined, key)
+test("the packages compile in the closed world, its page passes the box's tripwire, and its html stays out", () => {
   const uses = "#sep[a][b][c]\n#capsule-rule()\n#note(title: [A note])[its body]\n#notice[a notice]\n#panel[a panel]\n#percent(0.42) #fulfillment-color(0.42)"
-  closed.set("/main.typ", `#import "@local/typst-design:0.1.0": *\n#show: callout-rules\n${uses}`)
-  const html = compiler.fold(compiler.read(closed.compile("/main.typ", "{}")), { html: h => h, failed: es => assert.fail(es.join("; ")) })
+  const closed = compiler.world(glue.Typesetter.closed(), {
+    ...packages,
+    "/main.typ": `#import "@local/typst-design:0.1.0": *\n#show: callout-rules\n${uses}`,
+    "/pie.typ": `#import "@local/typst-design:0.1.0": pie\n#pie(0.42)`,
+  })
+  const html = compiler.fold(closed.compile("/main.typ", "{}"), { html: h => h, failed: es => assert.fail(es.join("; ")) })
   assert.equal(core.suspicious(html), undefined)
-  closed.set("/pie.typ", `#import "@local/typst-design:0.1.0": pie\n#pie(0.42)`)
-  compiler.fold(compiler.read(closed.compile("/pie.typ", "{}")), {
+  compiler.fold(closed.compile("/pie.typ", "{}"), {
     html: h => assert.fail(h),
     failed: es => assert.ok(es.some(e => e.includes("does not contain `html`")), es.join("; ")),
   })

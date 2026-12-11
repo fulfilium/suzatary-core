@@ -18,7 +18,7 @@ the laws no test can check, and `docs/TS-STYLE.md` its layout rules.
 - `app/wasm`: the evaluator the tab runs (`prodrome_bg.wasm`), the same core as the box.
 - `app/pages` and the framework `viewtree`: the pages compiled to wasm (`views_bg.wasm`) and the patches
   `src/painter` applies.
-- `prodrome-typst-wasm` (`typst_bg.wasm`) and the design system `typst-design`.
+- `typeset` (`typeset_bg.wasm`) and the design system `typst-design`.
 
 ## Develop
 

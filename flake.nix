@@ -16,19 +16,9 @@
     prodrome.inputs.flake-utils.follows = "flake-utils";
     prodrome.inputs.crane.follows = "crane";
 
-    # THE TYPST MODULE, still at the commit before the Prodrome deleted `typst-wasm` (its commit
-    # a6cb5ff moved the Typst package to the Prosopon repository): `app/Cargo.toml` pins the crate
-    # `prodrome-typst-wasm` at this same commit. Move both together when that crate has a new home.
-    prodrome-typst.url = "github:fulfilium/prodrome/94201236e7a07b5b957db02400ef3fcb33caa644";
-    prodrome-typst.inputs.nixpkgs.follows = "nixpkgs";
-    prodrome-typst.inputs.flake-utils.follows = "flake-utils";
-    prodrome-typst.inputs.crane.follows = "crane";
-    # Its Typst package's look, the same design system as ours (below).
-    prodrome-typst.inputs.typst-design.follows = "typst-design";
-
     # THE PAGE FRAMEWORK, public under MIT OR Apache-2.0: its crates by `app/Cargo.toml`, its web sources and its generated
     # TypeScript by the outputs below. PINNED TO THE SAME COMMIT as the `rev`s in `app/Cargo.toml` and `app/Cargo.lock`.
-    prosopon.url = "github:fulfilium/prosopon/8db75019b2e0923f1dc16462d60389ce6a113eb7";
+    prosopon.url = "github:fulfilium/prosopon/3e3b99a9259891414ac7831efd3b52c933f99a48";
     prosopon.inputs.nixpkgs.follows = "nixpkgs";
     prosopon.inputs.flake-utils.follows = "flake-utils";
     prosopon.inputs.crane.follows = "crane";
@@ -61,7 +51,7 @@
     };
   };
 
-  outputs = { self, nixpkgs, flake-utils, prodrome, prodrome-typst, prosopon, crane, typst-design, disposable-email-domains, blocklist-project, rust-overlay }:
+  outputs = { self, nixpkgs, flake-utils, prodrome, prosopon, crane, typst-design, disposable-email-domains, blocklist-project, rust-overlay }:
     let
       inherit (nixpkgs) lib;
 
@@ -149,7 +139,7 @@
 
         # The model crates, the application's library (`merge_gate.rs`'s `LIBRARY_CRATES`): each
         # fileset below names the part of each it reads, so a new crate is one word here.
-        libraryCrates = [ "address" "base" "record" "release" "store" "skeleton"
+        libraryCrates = [ "address" "base" "record" "release" "store" "skeleton" "components"
           "signatures" "todo" "plan" "held" "memory" "mail" "health" "triage" "services" "grant" "google"
           "connect" "inbox" "conversations" "lines" "topics" "digest" "stores" "cards" "secretary" "api" ];
         library = part: map (crate: ./app + "/${crate}${part}") libraryCrates;
@@ -529,7 +519,8 @@
           '';
           meta.description = "Suzatary's release bundles, one directory each: ics/, the calendar";
         });
-        suzatary-typst-wasm = prodrome-typst.packages.${system}.prodrome-typst-wasm;
+        # THE TAB'S TYPESETTER: Prosopon's `typeset` module with HTML export and the editor (`typeset_bg.wasm`, its brotli file and `SIZES`).
+        suzatary-typeset-wasm = prosopon.packages.${system}.typeset-full-wasm;
 
         suzatary-wire-ts = modelCrate {
           pname = "suzatary-wire-ts";
@@ -614,7 +605,7 @@
           nativeBuildInputs = [ pkgs.esbuild pkgs.typescript pkgs.nodejs_24 pkgs.brotli ];
           SUZATARY_PRODROME_WASM = "${suzatary-wasm}";
           SUZATARY_VIEWS_WASM = "${suzatary-views-wasm}";
-          SUZATARY_TYPST_WASM = "${suzatary-typst-wasm}";
+          SUZATARY_TYPESET_WASM = "${suzatary-typeset-wasm}";
           SUZATARY_WIRE_TS = "${suzatary-web-ts}";
           SUZATARY_FRAMEWORK_WEB = "${suzatary-framework-web}";
           TYPST_PACKAGE_PATH = "${typstPackages}";
@@ -761,7 +752,7 @@
           plugin-check = pkgs.writeShellScriptBin "plugin-check" ''
             exec ${suzatary-bin}/bin/suzatary plugin check "$@"
           '' // { meta.mainProgram = "plugin-check"; };
-          inherit suzatary-typst-wasm;
+          inherit suzatary-typeset-wasm;
           inherit suzatary-fixture;
           inherit suzatary-junk-seed;
           # The guide, its HTML compiled in the app's closed world and its PDF by typst; no network.

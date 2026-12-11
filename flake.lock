@@ -10,8 +10,7 @@
         "prodrome": "prodrome",
         "prosopon": "prosopon",
         "rust-overlay": "rust-overlay",
-        "typst-design": "typst-design",
-        "prodrome-typst": "prodrome-typst"
+        "typst-design": "typst-design"
       }
     },
     "blocklist-project": {
@@ -122,36 +121,6 @@
         "type": "github"
       }
     },
-    "prodrome-typst": {
-      "inputs": {
-        "crane": [
-          "crane"
-        ],
-        "flake-utils": [
-          "flake-utils"
-        ],
-        "nixpkgs": [
-          "nixpkgs"
-        ],
-        "typst-design": [
-          "typst-design"
-        ]
-      },
-      "locked": {
-        "lastModified": 1796997058,
-        "narHash": "sha256-cLDiqCuNHuI/f/4Aq1S8cPLjxajtGJa8uIhfaEXg34Q=",
-        "owner": "fulfilium",
-        "repo": "prodrome",
-        "rev": "94201236e7a07b5b957db02400ef3fcb33caa644",
-        "type": "github"
-      },
-      "original": {
-        "owner": "fulfilium",
-        "repo": "prodrome",
-        "rev": "94201236e7a07b5b957db02400ef3fcb33caa644",
-        "type": "github"
-      }
-    },
     "prosopon": {
       "inputs": {
         "crane": [
@@ -165,17 +134,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1796811080,
-        "narHash": "sha256-FN0oUJ80KD/DJQmCbm0J4axDuZE+52S86g98WdkIrtw=",
+        "lastModified": 1797017171,
+        "narHash": "sha256-Z/GSYHN7wQ7LSGvoSoAfg0XZCl3DsMXCEOzRbyVBxD8=",
         "owner": "fulfilium",
         "repo": "prosopon",
-        "rev": "8db75019b2e0923f1dc16462d60389ce6a113eb7",
+        "rev": "3e3b99a9259891414ac7831efd3b52c933f99a48",
         "type": "github"
       },
       "original": {
         "owner": "fulfilium",
         "repo": "prosopon",
-        "rev": "8db75019b2e0923f1dc16462d60389ce6a113eb7",
+        "rev": "3e3b99a9259891414ac7831efd3b52c933f99a48",
         "type": "github"
       }
     },

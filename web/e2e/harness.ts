@@ -21,7 +21,7 @@ import site from "../src/app/site";
 
 // The Typst module's name in the build under test, which names it by its bytes (`site.manifest.content`).
 export const TYPST_MODULE: string = (() => {
-  const named = readdirSync("web/dist").find((f) => site.byContent(f)?.plain === "typst_bg.wasm");
+  const named = readdirSync("web/dist").find((f) => site.byContent(f)?.plain === "typeset_bg.wasm");
   if (named === undefined) throw new Error("web/dist holds no Typst module named by its bytes — run scripts/build-web.sh");
   return named;
 })();
@@ -447,7 +447,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
             const lines = kept === null ? ["(no journal)"] : [`in flight ${JSON.stringify(kept.inFlight())}`, ...kept.lines()];
             writeFileSync(
               path.replace(/\.png$/, ".trace.txt"),
-              [`probe ${JSON.stringify(asked, null, 2)}`, `fetches [start ms, took ms, path] ${JSON.stringify(fetched)}`, ...lines].join("\n"),
+              [`probe ${JSON.stringify(asked, null, 2)}`, `fetches [start ms, took ms, path] ${JSON.stringify(fetched)}`, `reads [start, end, how, status, proposals, path]`, ...(kept === null ? [] : kept.reads()), ...lines].join("\n"),
             );
           } catch {
             // A browser that has died cannot photograph itself; the original failure is the one to report.
@@ -614,8 +614,8 @@ export async function switchChain(page: Page, name: string): Promise<void> {
     `[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`,
   );
   await page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
-  await page.clickText(".moresheet .chainpick", said);
-  await page.waitFor(`document.querySelector(".chainpick.active")?.textContent === ${JSON.stringify(said)}`);
+  await page.clickText(".moresheet .chainrow [role=radio]", said);
+  await page.waitFor(`document.querySelector(".chainrow [aria-checked=true]")?.textContent === ${JSON.stringify(said)}`);
   await page.evaluate(`document.body.click()`);
   await page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
 }

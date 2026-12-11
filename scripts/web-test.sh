@@ -53,7 +53,7 @@ esbuild "${entries[@]}" \
   --target=es2022 \
   --define:__DEV__=false \
   --external:./prodrome.js \
-  --external:./typst.js \
+  --external:./typeset.js \
   --out-extension:.js=.mjs \
   --outdir="$out"
 

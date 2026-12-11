@@ -21,8 +21,8 @@ prodrome_data.workspace = true
 prodrome_memo.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-# Authored markup compiled in the closed world (`typeset`): the Prodrome's restricted project.
-prodrome-typst-wasm.workspace = true
+# Authored markup compiled in the closed world (`typeset`): Prosopon's typesetter.
+typeset.workspace = true
 # The faces a drawing is set in (`typeset::bundled_fonts`).
 typst-assets.workspace = true
 # The signal a closed-world compile is stopped by (`typeset`), safely.

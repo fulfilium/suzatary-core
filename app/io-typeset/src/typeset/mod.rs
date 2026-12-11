@@ -1,17 +1,15 @@
-//! Typst compiled in this process: the Prodrome's `Project`, the same Rust the tab runs as
+//! Typst compiled in this process: Prosopon's `typeset` crate, the same Rust the tab runs as
 //! WebAssembly, so the box and the tab admit a text by one rule.
 //!
 //! The closed library has `html` and `plugin` removed from its global scope and from `std`, so
 //! no spelling, field access or `eval` reaches either. Either world holds only the files a job
-//! sets: no package, no clock, no font but [`bundled_fonts`]. The compile has no time bound, so
+//! sets: no package, no clock, no font but the ones [`draw`] adds. The compile has no time bound, so
 //! the box runs it in a child it can kill ([`closed`]).
 
 pub mod closed;
 
 pub use closed::Closed;
 
-use prodrome_typst_wasm::Project;
-use serde::Deserialize;
 use suzatary_base::capability::{Diagnostic, Rejected, Typeset};
 use suzatary_todo::template::{Job, Library};
 
@@ -35,81 +33,52 @@ impl Typeset for InProcess {
     }
 }
 
+/// The job as HTML, in a world with no font.
 pub fn compile(job: &Job) -> Result<String, Rejected> {
-    let mut project = match job.library {
-        Library::Closed => Project::restricted(),
-        Library::Open => Project::new(),
-    };
-    for (key, text) in &job.files {
-        if let Some(refused) = project.set(key, text) {
-            return Err(Rejected::whole(refused));
-        }
-    }
-    read(job, &project.compile(&job.main, &job.state))
+    compile_with(job, &[])
 }
 
-/// Adds typst's faces, once.
-pub fn bundled_fonts() {
-    static ADDED: std::sync::Once = std::sync::Once::new();
-    ADDED.call_once(|| {
-        for face in typst_assets::fonts() {
-            prodrome_typst_wasm::add_font(face.to_vec());
-        }
+/// The job as HTML, set in typst's own faces, so a picture holds the same outlines on every machine.
+pub fn draw(job: &Job) -> Result<String, Rejected> {
+    compile_with(job, &typst_assets::fonts().collect::<Vec<_>>())
+}
+
+fn compile_with(job: &Job, faces: &[&[u8]]) -> Result<String, Rejected> {
+    let mut typesetter = ::typeset::Typesetter::new(match job.library {
+        Library::Closed => ::typeset::Library::Closed,
+        Library::Open => ::typeset::Library::Open,
     });
+    for face in faces {
+        typesetter.add_font(face.to_vec());
+    }
+    for (key, text) in &job.files {
+        typesetter.set_file(key, text).map_err(Rejected::whole)?;
+    }
+    typesetter
+        .set_file("/state.json", &job.state)
+        .map_err(Rejected::whole)?;
+    match typesetter.compile_html(&job.main) {
+        Ok(compiled) => Ok(compiled.html),
+        Err(said) => Err(Rejected {
+            diagnostics: said
+                .into_iter()
+                .filter(|d| d.severity == ::typeset::Severity::Error)
+                .map(|d| located(job, d))
+                .collect(),
+        }),
+    }
 }
 
-#[derive(Deserialize)]
-struct Answer {
-    html: Option<String>,
-    diagnostics: Vec<Said>,
-}
-
-#[derive(Deserialize)]
-struct Said {
-    severity: Severity,
-    message: String,
-    #[serde(default)]
-    hints: Vec<String>,
-    file: Option<String>,
-    from: Option<usize>,
-    to: Option<usize>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Severity {
-    Error,
-    Warning,
-}
-
-/// The answer read into a value: a warning is not a failure, and an error's UTF-16 span over
-/// the compiled file becomes the byte span the core counts in.
-fn read(job: &Job, printed: &str) -> Result<String, Rejected> {
-    let answer: Answer = serde_json::from_str(printed)
-        .map_err(|e| Rejected::whole(format!("the compile answered an unexpected shape: {e}")))?;
-    let diagnostics: Vec<Diagnostic> = answer
-        .diagnostics
-        .into_iter()
-        .filter(|d| match d.severity {
-            Severity::Error => true,
-            Severity::Warning => false,
-        })
-        .map(|d| Diagnostic {
-            span: match (d.file.as_deref(), d.from, d.to) {
-                (Some(file), Some(from), Some(to)) if file == job.main => {
-                    let text = job.main_text();
-                    Some(byte(text, from)..byte(text, to))
-                }
-                _ => None,
-            },
-            message: d.message,
-            hints: d.hints,
-        })
-        .collect();
-    match answer.html {
-        Some(html) if diagnostics.is_empty() => Ok(html),
-        _ if diagnostics.is_empty() => Err(Rejected::whole("typst produced no document")),
-        _ => Err(Rejected { diagnostics }),
+/// An error's UTF-16 range over the compiled file becomes the byte span the core counts in.
+fn located(job: &Job, said: ::typeset::Diagnostic) -> Diagnostic {
+    let text = job.main_text();
+    Diagnostic {
+        span: said
+            .place
+            .filter(|place| place.file == job.main)
+            .map(|place| byte(text, place.from)..byte(text, place.to)),
+        message: said.message,
+        hints: said.hints,
     }
 }
 
@@ -127,6 +96,8 @@ fn byte(text: &str, utf16: usize) -> usize {
 
 #[cfg(test)]
 mod tests {
+    use serde::Deserialize;
+
     use super::*;
 
     fn text(source: &str) -> Result<String, Rejected> {
@@ -160,10 +131,7 @@ mod tests {
             "#image(\"x.png\")",
         ] {
             let said = refused(reaching);
-            assert!(
-                said.contains("was not handed to this compilation"),
-                "{said}"
-            );
+            assert!(said.contains("not found"), "{said}");
         }
         assert!(refused("#datetime.today()").contains("unable to get the current date"));
     }
@@ -203,31 +171,5 @@ mod tests {
     fn a_text_the_html_export_drops_from_still_compiles() {
         let html = text("kept #circle(radius: 1cm)").expect("a warning is not a refusal");
         assert!(html.contains("kept") && !html.contains("circle"), "{html}");
-    }
-
-    #[test]
-    fn only_an_error_refuses_and_an_unknown_severity_is_not_guessed() {
-        let said = |severity: &str| {
-            format!(
-                r#"{{"html":"<p>x</p>","diagnostics":[{{"severity":"{severity}","message":"m","file":"/main.typ","from":0,"to":1}}]}}"#
-            )
-        };
-        assert_eq!(
-            read(&Job::text("x"), &said("warning")).expect("a warning"),
-            "<p>x</p>"
-        );
-        assert_eq!(
-            read(&Job::text("x"), &said("error"))
-                .expect_err("an error")
-                .diagnostics[0]
-                .span,
-            Some(0..1)
-        );
-        assert!(
-            read(&Job::text("x"), &said("fatal"))
-                .expect_err("not a severity")
-                .said("x")
-                .contains("unexpected shape")
-        );
     }
 }

@@ -2,12 +2,11 @@
 //! the list (or the stream) while words are typed.
 
 use chrono::NaiveDate;
+use components::{Choice, Chosen, Component, Pick};
 use suzatary_conversations::secretary::search::{Hit, Side};
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_topics::wire::topics::{ConversationRow, Counted, RowWords, SearchPayload};
-use viewtree::Attr::{
-    AriaCurrent, AriaLabel, AriaPressed, Class, Href, Placeholder, Role, Title, Type, Value,
-};
+use viewtree::Attr::{AriaCurrent, AriaLabel, Class, Href, Placeholder, Role, Title, Type, Value};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, view};
 
@@ -367,7 +366,7 @@ fn badges<M>(standing: usize, unplaced: usize) -> Option<Node<M>> {
     })
 }
 
-pub(crate) fn view<M: Clone>(
+pub(crate) fn view<M: Clone + 'static>(
     l: &List,
     current: Option<&str>,
     offsets: &[Offset],
@@ -400,17 +399,18 @@ pub(crate) fn view<M: Clone>(
     // Instants and ids are ASCII, so their bytes order them.
     rows.sort_by(|a, b| b.last_at.cmp(&a.last_at).then_with(|| a.id.cmp(&b.id)));
     let reviews = all.iter().filter(|r| r.kind == Kind::Review).count();
-    let toggle = |f: Filter, label: String| {
-        let on = f == l.filter;
-        view! { Button {Type => "button", Class => if on { "segment chatfilter on" } else { "segment chatfilter" }, AriaPressed => if on { "true" } else { "false" }} @click(ev(Ev::Filtered(f))) [label] }
-    };
+    let filters = Choice::new(
+        "Which conversations",
+        Chosen::Required(l.filter),
+        [
+            (Filter::Topics, "Topics".into()),
+            (Filter::Reviews, format!("Reviews · {reviews}").into()),
+        ],
+    );
     let older = rows.len().saturating_sub(l.shown);
     view! { Div "chatsections" [
         card(pinned.iter().map(|r| row(r, current, offsets, today)).collect()),
-        view! { Div "segmented chatfilters" {Role => "group", AriaLabel => "Which conversations"} [
-            toggle(Filter::Topics, "Topics".to_owned()),
-            toggle(Filter::Reviews, format!("Reviews · {reviews}")),
-        ] },
+        Choice::view(&(), &filters).map(move |Pick(f)| ev(Ev::Filtered(f))),
         if rows.is_empty() {
             chrome::empty(match l.filter {
                 Filter::Topics => "No topics yet.",

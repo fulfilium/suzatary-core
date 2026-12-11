@@ -79,7 +79,7 @@ const EXTERNAL: &[&str] = &[
     "--external:../prosopon/*",
     "--external:../src/prosopon/*",
     "--external:./prodrome.js",
-    "--external:./typst.js",
+    "--external:./typeset.js",
 ];
 
 fn parse<T: serde::de::DeserializeOwned>(path: &Path) -> Result<T, Error> {

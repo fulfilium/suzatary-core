@@ -171,7 +171,7 @@ app.scene("a recurring todo offers Did it instead of Done, and stays open once t
 
   await app.page.type(".draftbody", "Restock the printer paper");
   await pickCategory(app.page, "home");
-  await app.page.clickText(".addsheet .segmented .segment", "After a pass");
+  await app.page.clickText(".addsheet .choice > *", "After a pass");
   await app.page.waitFor(`document.querySelector(".addsheet .cyclefields")?.hidden === false`, { timeout: 2000 });
   await app.page.evaluate(`(() => {
     const days = document.querySelector(".addsheet .cyclefields .draftdays");
@@ -240,7 +240,7 @@ app.scene("editing a body changes the line and the chain follows", async () => {
   );
 });
 
-// The preview is the page the worker compiled in the restricted project, and the box refuses a failing text in the same words.
+// The preview is the page the worker compiled in the closed typesetter, and the box refuses a failing text in the same words.
 const typeInto = (selector: string, text: string): Promise<unknown> =>
   app.page.evaluate(`(() => {
     const node = document.querySelector(${JSON.stringify(selector)});

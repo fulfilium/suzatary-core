@@ -61,7 +61,7 @@ const LIVE_READS: &[&str] = &[
     "app/plugin-ics/plugin.toml", "app/plugin-fence/Cargo.toml", "app/wasm/Cargo.toml",
     "app/cli/Cargo.toml", "app/cli/src", "app/cli/tests/common", "app/cli/tests/this_box.rs",
     "app/cli/tests/all.rs", "app/testkit", "app/script-guards/Cargo.toml", "app/pages",
-    "app/tooling", "tokens.typ", "web/static/tokens.css", "web/static/style.css",
+    "app/tooling", "app/components", "tokens.typ", "web/static/tokens.css", "web/static/style.css",
 ];
 const LIVE: Paths = Paths::Only(&[Part::Listed(LIVE_READS), Part::LiveModules]);
 
@@ -147,22 +147,22 @@ const PRODROME_WASM: WebOutput = WebOutput::new("SUZATARY_PRODROME_WASM", "suzat
 const VIEWS_WASM: WebOutput = WebOutput::new("SUZATARY_VIEWS_WASM", "suzatary-views-wasm", "web/modules/views")
     .developed("suzatary-views-wasm-dev");
 #[rustfmt::skip]
-const TYPST_WASM: WebOutput = WebOutput::new("SUZATARY_TYPST_WASM", "suzatary-typst-wasm", "web/modules/typst");
+const TYPESET_WASM: WebOutput = WebOutput::new("SUZATARY_TYPESET_WASM", "suzatary-typeset-wasm", "web/modules/typeset");
 #[rustfmt::skip]
 const FRAMEWORK_WEB: WebOutput = WebOutput::new("SUZATARY_FRAMEWORK_WEB", "suzatary-framework-web", "web/src/prosopon");
 
 /// web-inputs' outputs. The two wasm modules have a build of their own in development.
 #[rustfmt::skip]
-pub(crate) const WEB_OUTPUTS: &[WebOutput] = &[WIRE_TS, CONFORMANCE, PRODROME_WASM, VIEWS_WASM, TYPST_WASM, FRAMEWORK_WEB];
+pub(crate) const WEB_OUTPUTS: &[WebOutput] = &[WIRE_TS, CONFORMANCE, PRODROME_WASM, VIEWS_WASM, TYPESET_WASM, FRAMEWORK_WEB];
 
 /// The outputs a unit may load: it reads an output's entry when its files name the variable.
 pub(crate) const fn loads(dir: TestDir) -> &'static [WebOutput] {
     match dir {
-        TestDir::Test => &[PRODROME_WASM, VIEWS_WASM, TYPST_WASM, CONFORMANCE],
+        TestDir::Test => &[PRODROME_WASM, VIEWS_WASM, TYPESET_WASM, CONFORMANCE],
         TestDir::E2e => &[CONFORMANCE],
     }
 }
-/// Every page loads the prodrome and typst modules as it starts; the views module, when it runs a
+/// Every page loads the prodrome and typeset modules as it starts; the views module, when it runs a
 /// page.
 pub(crate) const SCENE_LATER: &[WebOutput] = &[VIEWS_WASM];
 

@@ -9,7 +9,7 @@ declare const __CHUNKS__: readonly string[];
 declare const __PRELOAD__: readonly string[];
 
 // What this build names each file named by its bytes (`shell.Content`), handed to every bundle that asks for one.
-declare const __CONTENT__: { readonly "typst_bg.wasm": string };
+declare const __CONTENT__: { readonly "typeset_bg.wasm": string };
 
 // The wasm glue is copied beside the bundle after esbuild runs, so `core.ts` types what it imports of it itself.
 declare module "*/prodrome.js";

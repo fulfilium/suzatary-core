@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Every Typst package on a package path as one JSON object, from typst-wasm's key
+// Every Typst package on a package path as one JSON object, from the typesetter's key
 // (`@local/typst-design:0.1.0/lib.typ`) to the file's text, for compiles in the tab.
 //
 //   node scripts/typst-packages.mjs [<package path>]   default $TYPST_PACKAGE_PATH
