@@ -336,12 +336,12 @@ impl Program for Settings {
         );
         [
             hold(Hold::Overview, Question::Overview.path()),
-            stream(Stream::Overview, "/api/overview/events".to_owned()),
             watch(Hold::Device, Local::Device),
         ]
         .into_iter()
         .chain(m.rows.listening(Hold::Rows))
         .chain(cards)
+        .chain([stream(Stream::Overview, "/api/overview/events".to_owned())])
         .collect()
     }
 
