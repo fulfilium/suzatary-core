@@ -233,7 +233,7 @@ test("the decoded readings are the wire's shapes", () => {
       s.conversation("trains", {}, null).turns.flatMap(t => (t.who === "verb" && t.outcome.is === "remembered" ? [t.outcome.receipt.state] : [])),
       ["unread"],
     )
-    assert.ok(trains.turns.flatMap(t => (t.who === "model" ? t.blocks : [])).every(b => b.html === null), "the module renders nothing")
+    assert.ok(trains.turns.flatMap(t => (t.who === "model" ? t.blocks : [])).every(b => b.drawing.is === "source"), "the module renders nothing")
     const words = (memory: MemoryPayload | null) =>
       s.conversation("trains", {}, memory).proposals.flatMap(p => (p.act.kind === "remember" ? [p.act.words.state] : []))
     assert.deepEqual(words(box.memory), ["kept", "gone"], "a card's words as the memory keeps them")

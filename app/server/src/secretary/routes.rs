@@ -2526,18 +2526,25 @@ mod tests {
             wire::Speaker::Model { blocks } => blocks,
             other => panic!("a model's turn reads as {other:?}"),
         };
+        let html = |html: &str| wire::BlockDrawing::Html {
+            html: html.to_owned(),
+        };
         let rendered = blocks(&AlwaysRenders);
         assert_eq!(rendered.len(), 2);
-        assert_eq!(rendered[0].html.as_deref(), Some("<p>= Hello</p>"));
+        assert_eq!(rendered[0].drawing, html("<p>= Hello</p>"));
         assert_eq!(rendered[0].plain, "Hello");
         assert_eq!(rendered[0].kind, suzatary_base::answer::Kind::Heading);
         assert_eq!(
-            rendered[1].html.as_deref(),
-            Some("<p>#html.elem(\"b\")[x]</p>"),
+            rendered[1].drawing,
+            html("<p>#html.elem(\"b\")[x]</p>"),
             "the renderer, not a scan, answers for this block"
         );
         let refused = blocks(&NeverRenders);
-        assert!(refused.iter().all(|block| block.html.is_none()));
+        assert!(
+            refused
+                .iter()
+                .all(|block| block.drawing == wire::BlockDrawing::Source)
+        );
     }
 
     #[test]

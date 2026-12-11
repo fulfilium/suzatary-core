@@ -26,6 +26,9 @@ export namespace blocks {
       }),
   }
 
+  // Tells the worker the box refused these keys for good, so it draws them as source and no longer reports them missing.
+  export const refuse = (keys: readonly table.Key[]): Promise<void> => remote.ask({ type: "RefuseBlocks", keys }, "Page").then(() => undefined).catch(() => undefined)
+
   // The HTML this device holds for `key`, now or once a join keeps it. The painter places a block from it.
   export const held = (key: table.Key): Promise<string | null> => waiting.held(key)
 }

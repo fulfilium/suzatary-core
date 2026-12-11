@@ -777,13 +777,16 @@ pub fn blocks_of<A: Answers + ?Sized>(
     suzatary_base::answer::blocks(text)
         .into_iter()
         .map(|block| wire::BlockRow {
-            html: answers
+            drawing: answers
                 .block(
                     &suzatary_base::answer::Renderable::of(&block.source),
                     copied,
                 )
-                .ok()
-                .map(|html| html.as_str().to_owned()),
+                .map_or(wire::BlockDrawing::Source, |html| {
+                    wire::BlockDrawing::Html {
+                        html: html.as_str().to_owned(),
+                    }
+                }),
             source: block.source,
             plain: block.plain,
             kind: block.kind,

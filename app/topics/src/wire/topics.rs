@@ -96,8 +96,20 @@ pub struct BlockRow {
     pub source: String,
     pub plain: String,
     pub kind: suzatary_base::answer::Kind,
-    /// Computed on read; `null` when it names `html`, fails, or trips the wire.
-    pub html: Option<String>,
+    pub drawing: BlockDrawing,
+}
+
+/// How a block is drawn: typst's HTML through the tripwire, or its source as text.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, FromJson, TS)]
+#[serde(tag = "is", rename_all = "lowercase")]
+pub enum BlockDrawing {
+    /// Not drawn yet: it names `html`, fails, or trips the wire. Its source is shown.
+    Source,
+    Html {
+        html: String,
+    },
+    /// The box will not draw it, now or on any later ask: its source is shown, and says so.
+    Refused,
 }
 
 /// By hand: `Kind`'s source is one of the sources an answer's render is named by, so it derives no
@@ -107,7 +119,7 @@ impl std::hash::Hash for BlockRow {
         self.source.hash(h);
         self.plain.hash(h);
         std::mem::discriminant(&self.kind).hash(h);
-        self.html.hash(h);
+        self.drawing.hash(h);
     }
 }
 
