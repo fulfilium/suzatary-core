@@ -47,9 +47,12 @@ pub fn read(nodes: &[Node<AskEvent>]) -> Vec<Held> {
 }
 
 fn held(name: &Hash, stream: &[Stamp<AskEvent>]) -> Option<Held> {
-    let (event, ask) = stream.iter().find_map(|stamp| match stamp.event.said() {
-        Said::Asked(ask) => Some((&*stamp.event, ask)),
-        Said::Answered(_) | Said::Refused(_) => None,
+    let (event, ask) = stream.iter().find_map(|stamp| match &*stamp.event {
+        AskEvent::Entry(entry) => match entry.said() {
+            Said::Asked(ask) => Some((&*stamp.event, ask)),
+            Said::Answered(_) => None,
+        },
+        AskEvent::Refusal(_) => None,
     })?;
     let mut registers = One::<Whole<AskEvent>>::default();
     for stamp in stream {
@@ -58,9 +61,12 @@ fn held(name: &Hash, stream: &[Stamp<AskEvent>]) -> Option<Held> {
     let answers: Vec<&Answer> = registers
         .reading(Only)
         .into_iter()
-        .filter_map(|stamp| match stamp.event.said() {
-            Said::Answered(answer) => Some(answer),
-            Said::Asked(_) | Said::Refused(_) => None,
+        .filter_map(|stamp| match &*stamp.event {
+            AskEvent::Entry(entry) => match entry.said() {
+                Said::Answered(answer) => Some(answer),
+                Said::Asked(_) => None,
+            },
+            AskEvent::Refusal(_) => None,
         })
         .collect();
     let standing = match answers.split_first() {
@@ -153,11 +159,10 @@ pub fn refusals<'a>(
     let mut named: BTreeMap<&Hash, (&Hash, &suzatary_store::receipt::Refused<Kind>)> =
         BTreeMap::new();
     for (name, envelope) in objects {
-        if let Some(event) = envelope.event()
-            && let Said::Refused(refused) = event.said()
-            && refused.store == *store
+        if let Some(AskEvent::Refusal(refusal)) = envelope.event()
+            && refusal.body().store == *store
         {
-            named.insert(name, (event.key(), refused));
+            named.insert(name, (refusal.key(), refusal.body()));
         }
     }
     let mut said: BTreeMap<Hash, (Grounds, String)> = BTreeMap::new();
@@ -182,7 +187,10 @@ pub fn signers(dag: &Dag<AskEvent>, name: &Hash) -> Vec<prodrome_data::sign::Pub
         .filter(|(_, object)| {
             object
                 .event()
-                .is_some_and(|event| event.key() == name && matches!(event.said(), Said::Asked(_)))
+                .is_some_and(|event| {
+                    event.key() == name
+                        && matches!(event, AskEvent::Entry(entry) if matches!(entry.said(), Said::Asked(_)))
+                })
         })
         .map(|(carrier, _)| carrier)
         .collect();

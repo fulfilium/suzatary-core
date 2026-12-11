@@ -12,6 +12,8 @@ use suzatary_store::admission::{Admission, Inadmissible, Post};
 
 use super::{AskEvent, Said};
 
+const ANSWERS_ARE_THE_BOXS: &str = "a tab asks; the box alone answers and refuses";
+
 #[derive(Debug, Clone, Copy)]
 pub enum AskRule {}
 
@@ -26,12 +28,14 @@ impl Admission for AskRule {
     fn refuses(change: &Change<AskEvent>, _: &Post<'_, '_, Self>) -> Option<Inadmissible> {
         use prodrome_data::schema::Schema as _;
         let event = &change.event;
-        match event.said() {
-            Said::Asked(ask) => (*event.key() != AskEvent::name_of(ask, event.at(), event.actor()))
+        match event {
+            AskEvent::Entry(entry) => match entry.said() {
+                Said::Asked(ask) => (*event.key()
+                    != AskEvent::name_of(ask, event.at(), event.actor()))
                 .then(|| Inadmissible::finally("an ask is named by what it says")),
-            Said::Answered(_) | Said::Refused(_) => Some(Inadmissible::finally(
-                "a tab asks; the box alone answers and refuses",
-            )),
+                Said::Answered(_) => Some(Inadmissible::finally(ANSWERS_ARE_THE_BOXS)),
+            },
+            AskEvent::Refusal(_) => Some(Inadmissible::finally(ANSWERS_ARE_THE_BOXS)),
         }
     }
 
