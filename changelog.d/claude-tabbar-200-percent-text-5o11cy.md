@@ -1,2 +1,2 @@
 ### Fixed
-- At 200 percent text the bottom bar keeps its five words inside a 360 px phone: the words shrink with the window's width where they would not fit, and More stays on the screen. At 100 percent text nothing changes.
+- The bottom bar's words no longer run past the window: a word its slot cannot hold is cut with an ellipsis, and More stays on the screen. At 200 percent text on a 360 px phone the bar holds Todos and More, and the other places are in the More sheet.
