@@ -17,12 +17,24 @@ import { measure } from "../prosopon/measure"
 import text from "../wire/text"
 
 export namespace dressed {
-  // Each block the device lacks, from the box, kept on the device, so the next reading holds it; a block the box will
-  // not render stays its source, which the view draws.
-  const fetched = (missing: readonly AnsweredBlock[]): Promise<unknown> =>
-    missing.length === 0
-      ? Promise.resolve()
-      : rendered.throughAll(pageBlocks.store, missing.map(b => ({ k: b.key, ask: () => blockBySource(b.conversation, b.source) })))
+  // How long a block the box did not decide on (no answer, or a 5xx) waits before the page asks for it again.
+  const RETRY_AFTER_MS = 30_000
+  // When each such block, by key, may be asked for again.
+  const undecided = new Map<string, number>()
+  const due = (b: AnsweredBlock): boolean => (undecided.get(b.key) ?? 0) <= Date.now()
+
+  // Each block the device lacks, from the box, kept on the device, so the next reading holds it. A block the box
+  // refused is told to the worker, which draws its source and says it could not be drawn; the page does not ask again.
+  const fetched = async (missing: readonly AnsweredBlock[]): Promise<void> => {
+    if (missing.length === 0) return
+    const asked = await rendered.throughAll(
+      pageBlocks.store,
+      missing.map(b => ({ k: b.key, ask: () => blockBySource(b.conversation, b.source) })),
+    )
+    const refused = missing.flatMap((b, i) => (asked[i]?.type === "Refused" ? [b.key] : []))
+    missing.forEach((b, i) => (asked[i]?.type === "Unanswered" ? undecided.set(b.key, Date.now() + RETRY_AFTER_MS) : undecided.delete(b.key)))
+    if (refused.length > 0) await pageBlocks.refuse(refused)
+  }
 
   // Each proposal as the box drew it, kept until anything a row is drawn from moves: the box's chains, the tab's chains,
   // or the stores the tab pulls.
@@ -69,7 +81,7 @@ export namespace dressed {
     drawn: readonly questions.Drawn[] = [],
   ): Promise<R> => {
     const n = needs(read)
-    const missing = n.missing.filter(b => !tried.has(b.key))
+    const missing = n.missing.filter(b => !tried.has(b.key) && due(b))
     const drawing = n.drawing.filter(p => !tried.has(rowKey(p)))
     if (missing.length === 0 && drawing.length === 0) return read
     const [, more] = await Promise.all([fetched(missing), drawBy(drawing)])

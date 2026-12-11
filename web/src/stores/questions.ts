@@ -13,6 +13,7 @@ import type {
   SkeletonScope,
   SpecNode,
 } from "../wire/generated/wire"
+import type { BlockDrawing } from "../wire/generated/wire"
 import type { Act, Basis, Dressed, Offset, Placed, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
 import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Setting, Standing, Todos, Window, Withheld } from "./core"
 import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
@@ -166,6 +167,8 @@ export namespace questions {
     // The device's rendered blocks: the worker alone reads and writes them.
     Blocks: { q: { readonly keys: readonly string[] }; a: (string | null)[] }
     KeepBlocks: { q: { readonly copies: readonly rendered.Copy[] }; a: string[] }
+    // Blocks the box refused: a refusal is final for a key, so they are drawn as source and not asked again.
+    RefuseBlocks: { q: { readonly keys: readonly string[] }; a: null }
     BlocksUsage: { q: Record<never, never>; a: rendered.Usage }
     // Answered once the lines of the conversations the rounds are in are held.
     Stream: { q: { readonly chosen: readonly string[]; readonly pages: number }; a: Whole<Worded<Dressed<Streamed>>> }
@@ -348,6 +351,7 @@ export namespace questions {
       (a, b) => a.version === b.version && a.set === b.set && a.memory === b.memory,
     )
 
+    const refused = new Set<string>()
     // The reading set whole beside the HTML the device holds of its blocks and the proposals drawn; the blocks it lacks.
     const dressing = async <T>(read: text.Text<T>, bs: readonly AnsweredBlock[], drawn: readonly ProposalRow[]): Promise<Worded<Dressed<T>>> => {
       const got = bs.length === 0 ? [] : await blocks.get(bs.map(b => b.key))
@@ -357,8 +361,10 @@ export namespace questions {
         return h === null || h === undefined || b.copied.type === "NoSlot" ? [] : [[b.key, h, b.copied]]
       })
       if (drawnHeld.length > 0) await blocks.join(drawnHeld)
-      const html = Object.fromEntries(bs.flatMap((b, i) => { const h = got[i]; return h === null || h === undefined ? [] : [[b.source, h]] }))
-      const missing = bs.filter((_, i) => got[i] === null || got[i] === undefined)
+      const drawing = (b: AnsweredBlock, h: string | null | undefined): BlockDrawing[] =>
+        h !== null && h !== undefined ? [{ is: "html", html: h }] : refused.has(b.key) ? [{ is: "refused" }] : []
+      const html = Object.fromEntries(bs.flatMap((b, i) => drawing(b, got[i]).map(d => [b.source, d])))
+      const missing = bs.filter((b, i) => drawing(b, got[i]).length === 0)
       return { text: text.object<Dressed<T>>({ read, html: text.printed(html), drawn: text.printed(drawn) }), missing }
     }
 
@@ -524,6 +530,9 @@ export namespace questions {
           return blocks.get(q.keys)
         case "KeepBlocks":
           return blocks.join(q.copies)
+        case "RefuseBlocks":
+          q.keys.forEach(k => refused.add(k))
+          return null
         case "BlocksUsage":
           return blocks.usage()
         // The core's skeleton chooses the rounds; only the lines whose words they read are read.
