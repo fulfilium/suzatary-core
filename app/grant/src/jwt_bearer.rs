@@ -34,6 +34,8 @@ pub struct Claims {
 #[derive(Debug, Clone)]
 pub struct ServiceKey {
     pub client_email: String,
+    /// The project the key belongs to, which a provider names in the URLs of its API.
+    pub project_id: String,
     /// The RSA key, in PEM, that signs the assertion.
     pub private_key: Secret,
 }
@@ -41,6 +43,7 @@ pub struct ServiceKey {
 #[derive(serde::Deserialize)]
 struct RawKey {
     client_email: String,
+    project_id: String,
     private_key: String,
 }
 
@@ -112,6 +115,7 @@ impl ServiceKey {
         let raw: RawKey = serde_json::from_str(&json).ok()?;
         Some(Self {
             client_email: raw.client_email,
+            project_id: raw.project_id,
             private_key: Secret::new(raw.private_key),
         })
     }
@@ -155,12 +159,17 @@ mod tests {
     #[test]
     fn a_key_is_read_from_its_file_or_its_base64_and_nothing_else() {
         use base64::Engine as _;
-        let file = r#"{"client_email":"e","private_key":"k"}"#;
+        let file = r#"{"client_email":"e","project_id":"p","private_key":"k"}"#;
         let encoded = base64::engine::general_purpose::STANDARD.encode(file);
         for text in [file, &encoded, &format!("  {encoded}\n")] {
             assert!(ServiceKey::parse(text).is_some(), "{text}");
         }
-        for text in ["", "{}", "not base64!", r#"{"client_email":"e"}"#] {
+        for text in [
+            "",
+            "{}",
+            "not base64!",
+            r#"{"client_email":"e","private_key":"k"}"#,
+        ] {
             assert!(ServiceKey::parse(text).is_none(), "{text}");
         }
         assert!(!format!("{:?}", ServiceKey::parse(file).expect("a key")).contains("\"k\""));

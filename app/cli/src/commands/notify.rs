@@ -2,7 +2,9 @@
 //! or conversation it names, never a title or a message.
 
 use std::path::Path;
+use std::sync::Arc;
 
+use super::plugin::mailboxes::Deployed;
 use anyhow::bail;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_cards::notify::{Notify as _, Push};
@@ -10,7 +12,8 @@ use suzatary_connect::connect::Channel;
 use suzatary_conversations::nonempty::NonEmpty;
 use suzatary_io_access::secrets::Resolves;
 use suzatary_io_chains::devices::Devices;
-use suzatary_io_sources::notify::{Channels, Configured, Waiting};
+use suzatary_io_sources::notify::{Channels, Configured, Sinks, Waiting};
+use suzatary_plugin::Dir;
 use suzatary_signatures::devices::Device;
 use suzatary_store::store::Log;
 
@@ -79,25 +82,19 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
 
 /// Push `push` through the deployment's channels; returns how many devices it reached.
 pub fn deliver(instance: &Instance, push: &Push) -> anyhow::Result<usize> {
-    let Some(channels) = &instance.notify else {
+    if instance.notify.is_none() {
         bail!(
             "notify: {} names no [notify] channel, so a push reaches nobody",
             instance.path.display()
         );
-    };
+    }
     let devices = Devices::open(instance.paths.devices.clone());
     let known = suzatary_signatures::devices::everyone(&devices)
         .map_err(|error| anyhow::anyhow!("notify: reading the registered devices: {error}"))?
         .len();
-    let delivered = self::push(
-        Some(channels),
-        instance.secrets(),
-        "suzatary notify",
-        &instance.deployment.app_url,
-        devices,
-    )
-    .push(push)
-    .map_err(|error| anyhow::anyhow!("{error}"))?;
+    let delivered = self::push(instance, "suzatary notify", devices)
+        .push(push)
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
     if delivered.devices() == 0 {
         bail!(
             "notify: nothing delivered ({known} actor(s) with devices on file) — no device \
@@ -107,27 +104,51 @@ pub fn deliver(instance: &Instance, push: &Push) -> anyhow::Result<usize> {
     Ok(delivered.devices())
 }
 
-/// The push effect over `channels`: none named is [`Configured::Absent`], asking no secret
+/// The push effect of `instance`: no `[notify]` channel is [`Configured::Absent`], asking no secret
 /// store; a store that does not answer yet is asked again at each push.
 pub(crate) fn push<D: Log<String, Device> + Clone>(
+    instance: &Instance,
+    reason: &str,
+    devices: D,
+) -> Configured<D> {
+    configure(
+        instance.notify.as_ref(),
+        instance.secrets(),
+        reason,
+        (
+            Arc::new(Deployed::of(instance)),
+            Dir::new(instance.paths.sinks.clone()),
+        ),
+        (&instance.deployment.app_url, devices),
+    )
+}
+
+fn configure<D: Log<String, Device> + Clone>(
     channels: Option<&NonEmpty<Channel>>,
     secrets: impl Resolves + Send + Sync + 'static,
     reason: &str,
-    app: &str,
-    devices: D,
+    sinks: (Arc<dyn Sinks>, Dir),
+    (app, devices): (&str, D),
 ) -> Configured<D> {
     let Some(channels) = channels else {
         tracing::info!("no [notify] channel — push is Absent, nothing resolved");
         return Configured::Absent;
     };
     tracing::info!(?channels, "[notify] configured — resolving push secrets");
-    match Channels::configured(&secrets, reason, app, devices.clone()) {
+    match Channels::configured(
+        &secrets,
+        reason,
+        (Arc::clone(&sinks.0), sinks.1.clone()),
+        app,
+        devices.clone(),
+    ) {
         Ok(channels) => Configured::Push(Box::new(channels)),
         Err(unanswered) => {
             tracing::warn!("push waits for the secret store, asked again at a push: {unanswered}");
             Configured::Waiting(Box::new(Waiting::new(
                 Box::new(secrets),
                 reason,
+                sinks,
                 app,
                 devices,
             )))
@@ -155,6 +176,24 @@ mod tests {
         }
     }
 
+    struct NoSinks;
+    impl Sinks for NoSinks {
+        fn service_key(
+            &self,
+            _: &str,
+            _: &str,
+        ) -> Result<Option<suzatary_grant::ServiceKey>, suzatary_io_access::secrets::SecretError>
+        {
+            panic!("an Absent push must never read a key")
+        }
+        fn load(
+            &self,
+            plugin: &str,
+        ) -> Result<(suzatary_plugin::Sink, suzatary_plugin::Effects), String> {
+            panic!("an Absent push must never load {plugin}")
+        }
+    }
+
     #[derive(Clone)]
     struct NoDevices;
     impl Log<String, Device> for NoDevices {
@@ -177,7 +216,13 @@ mod tests {
 
     #[test]
     fn no_channel_resolves_nothing_and_is_absent() {
-        let result = push(None, PanicsIfAsked, "test", "https://app", NoDevices);
+        let result = configure(
+            None,
+            PanicsIfAsked,
+            "test",
+            (Arc::new(NoSinks), Dir::new(std::path::PathBuf::new())),
+            ("https://app", NoDevices),
+        );
         assert!(matches!(result, Configured::Absent));
     }
 }

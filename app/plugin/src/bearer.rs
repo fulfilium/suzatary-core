@@ -551,7 +551,7 @@ mod tests {
         assert_eq!(held(&code), "statements,payments 1//rotated");
 
         let (private, _) = keypair();
-        let key = serde_json::json!({"client_email": "bot@example.test", "private_key": private})
+        let key = serde_json::json!({"client_email": "bot@example.test", "project_id": "p", "private_key": private})
             .to_string();
         let service = effects(&rotating(), &[("PLUGIN_BANK_GRANT", key.as_str())]);
         mint(&grant(JWT_BEARER), &service, Duration::from_secs(5)).expect("a bearer");
@@ -645,6 +645,7 @@ mod tests {
         let (private, public) = keypair();
         let key = serde_json::json!({
             "client_email": "bot@project.example.test",
+            "project_id": "p",
             "private_key": private,
         })
         .to_string();

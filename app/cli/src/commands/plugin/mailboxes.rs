@@ -1,11 +1,15 @@
-//! The instance's mailbox plugins, as `suzatary sync` runs them: each table's bundle read at its
-//! pin and loaded by one host, started on the first account a plugin reads.
+//! The instance's hosted plugins, as the box runs them: each table's bundle read at its pin and
+//! loaded by one host, started on the first plugin loaded. `suzatary sync` loads the mailboxes
+//! and a push loads the sinks.
 
 use std::sync::OnceLock;
 
+use suzatary_grant::{Flow, ServiceKey};
+use suzatary_io_access::secrets::SecretError;
 use suzatary_io_mail::plugged::Mailboxes;
-use suzatary_plugin::{Budget, Effects, Host, MailSource};
-use suzatary_services::plugin::{Manifest, Roots};
+use suzatary_io_sources::notify::Sinks;
+use suzatary_plugin::{Budget, Effects, Host, Hosted, LoadError, MailSource, Sink};
+use suzatary_services::plugin::{Allowed, Manifest, Roots};
 
 use super::bundled;
 use crate::instance::Instance;
@@ -27,10 +31,13 @@ impl Deployed {
             host: OnceLock::new(),
         }
     }
-}
 
-impl Mailboxes for Deployed {
-    fn load(&self, table: &str) -> Result<(MailSource, Effects), String> {
+    /// The table `table`'s bundle, loaded by `load` on the one host, with what its run reaches.
+    fn hosted<T>(
+        &self,
+        table: &str,
+        load: impl FnOnce(&Host, Allowed, &bundled::Files) -> Result<T, LoadError>,
+    ) -> Result<(T, Effects), String> {
         let manifest = (self.manifests.iter())
             .find(|manifest| manifest.name().as_str() == table)
             .ok_or_else(|| format!("no [[plugins]] table is named {table:?}"))?;
@@ -39,9 +46,42 @@ impl Mailboxes for Deployed {
             .as_ref()
             .map_err(|failed| format!("the plugin host did not start: {failed}"))?;
         let files = bundled::Files::pinned(manifest, &self.roots)?;
-        let source = host
-            .load_mailbox(manifest.allowed().clone(), &files.component)
+        let loaded = load(host, manifest.allowed().clone(), &files)
             .map_err(|refused| format!("plugin {table} was not loaded: {refused}"))?;
-        Ok((source, self.effects.clone()))
+        Ok((loaded, self.effects.clone()))
+    }
+}
+
+impl Mailboxes for Deployed {
+    fn load(&self, table: &str) -> Result<(MailSource, Effects), String> {
+        self.hosted(table, |host, allowed, files| {
+            host.load_mailbox(allowed, &files.component)
+        })
+    }
+}
+
+impl Sinks for Deployed {
+    fn service_key(&self, plugin: &str, reason: &str) -> Result<Option<ServiceKey>, SecretError> {
+        let named = (self.manifests.iter())
+            .find(|manifest| manifest.name().as_str() == plugin)
+            .and_then(|manifest| {
+                (manifest.allowed().grants())
+                    .find(|grant| matches!(grant.flow(), Flow::JwtBearer(_)))
+            });
+        let Some(grant) = named else {
+            return Ok(None);
+        };
+        let secret = self.effects.secrets.get(grant.name().as_str(), reason)?;
+        Ok(secret.and_then(|secret| ServiceKey::parse(secret.expose())))
+    }
+
+    fn load(&self, plugin: &str) -> Result<(Sink, Effects), String> {
+        let (hosted, effects) = self.hosted(plugin, |host, allowed, files| {
+            host.load_hosted(allowed, &files.component, &files.schema)
+        })?;
+        match hosted {
+            Hosted::Sink(sink) => Ok((sink, effects)),
+            Hosted::Source(_) | Hosted::Mailbox(_) => Err(format!("plugin {plugin} is not a sink")),
+        }
     }
 }

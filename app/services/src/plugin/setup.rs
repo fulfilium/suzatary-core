@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use toml::{Table, Value};
 
 use super::spelling::Spelling;
-use super::{Digest, Manifest, Pin, Purpose, Whence};
+use super::{Digest, Manifest, Pin, Purpose, Reaches, Whence};
 use crate::group::Group;
 use suzatary_health::health::plugin::{
     CredentialName, MAX_SETUP_TEXT, ManifestError, Origin, PluginName,
@@ -20,6 +20,7 @@ pub struct Setup {
     group: Group,
     title: String,
     origins: Vec<Origin>,
+    reaches: Reaches,
     steps: Steps,
 }
 
@@ -241,6 +242,12 @@ impl Setup {
             "title",
         )?;
         let origins = origins(table.remove("origins"))?;
+        let reaches = match table.remove("reaches") {
+            None => Reaches::default(),
+            Some(value) => value
+                .try_into()
+                .map_err(|_| ManifestError::SetupMissing("reaches as owner or others"))?,
+        };
         let params = params(take(&mut table, "params", "params as a list of tables")?)?;
         let account_rest = ACCOUNT_KEYS
             .into_iter()
@@ -261,6 +268,7 @@ impl Setup {
             group,
             title,
             origins,
+            reaches,
             steps,
         })
     }
@@ -278,6 +286,12 @@ impl Setup {
     #[must_use]
     pub fn origins(&self) -> &[Origin] {
         &self.origins
+    }
+
+    /// Whom the plugin's requests can reach.
+    #[must_use]
+    pub const fn reaches(&self) -> Reaches {
+        self.reaches
     }
 
     #[must_use]

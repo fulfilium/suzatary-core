@@ -33,13 +33,7 @@ impl World {
                 "the settings page: checking whether a declared secret resolves",
             ),
             peers,
-            push: crate::commands::notify::push(
-                instance.notify.as_ref(),
-                instance.secrets(),
-                "the web app's watcher",
-                &instance.deployment.app_url,
-                devices.clone(),
-            ),
+            push: crate::commands::notify::push(instance, "the web app's watcher", devices.clone()),
             devices,
             brain,
             chains: instance
