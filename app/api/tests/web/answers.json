@@ -136,12 +136,12 @@
     {
       "value": {
         "heads": [
-          "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73",
-          "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c",
-          "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a",
-          "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311",
-          "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d",
-          "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c"
+          "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b",
+          "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c",
+          "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2",
+          "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc",
+          "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098",
+          "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d"
         ],
         "links": [
           {
@@ -201,23 +201,6 @@
           },
           {
             "actor": "ada",
-            "at": "2026-08-13T12:00:00",
-            "hash": "23b0484a9bef48f88e6871c170241041d0a7121a0fc19b62bff17b05447b4a40",
-            "holds": "event",
-            "kind": "Authored",
-            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('17a005185364b928a5ce7670b20fa0fb941b969b9834aa931d6e06d89d211f5e',), event=Authored(todo='renew-card', at=datetime(2026, 8, 13, 12, 0, 0), actor='ada', kind='todo', created=datetime(2026, 8, 13, 12, 0, 0), body='Renew the library card', spec=Flat(value=0.4), rationale=(), category='home', waiting_on='', detail='', source=None, subtodos=(), notes=(), note=''))",
-            "note": "",
-            "parents": [
-              "17a005185364b928a5ce7670b20fa0fb941b969b9834aa931d6e06d89d211f5e",
-              "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
-            ],
-            "reverses": {
-              "kind": "nothing"
-            },
-            "todo": "renew-card"
-          },
-          {
-            "actor": "ada",
             "at": "2026-08-03T12:00:00",
             "hash": "449b6ff3ba4337a3895b01b6dec72bcc4569f996d4e46a3e020f53f6c3e5df91",
             "holds": "event",
@@ -235,10 +218,10 @@
           {
             "actor": "triage",
             "at": "2026-08-15T12:00:00",
-            "hash": "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c",
+            "hash": "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c",
             "holds": "event",
             "kind": "Authored",
-            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('11d857345512e2e42a3574bca1c6204a668afdb535feaa9c463b66ce92b53322',), event=Authored(todo='email-harrow', at=datetime(2026, 8, 15, 12, 0, 0), actor='triage', kind='todo', created=datetime(2026, 8, 13, 12, 0, 0), body='Email *Harrow* about the deed', spec=Flat(value=0.66), rationale=(), category='other', waiting_on='', detail='', source=Source(sender='counsel@example.test', subject='Harrow asked for one more signature', date=datetime(2026, 8, 13, 12, 0, 0), hash='e2e0000message0000hash0000000000000000000000000000000000000000', thread_id='', message_id=''), subtodos=(), notes=(), note=''))",
+            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('11d857345512e2e42a3574bca1c6204a668afdb535feaa9c463b66ce92b53322',), event=Authored(todo='email-harrow', at=datetime(2026, 8, 15, 12, 0, 0), actor='triage', kind='todo', created=datetime(2026, 8, 13, 12, 0, 0), body='Email *Harrow* about the deed', spec=Offset(delta=0.66, term=Flat(value=0.0)), rationale=(), category='other', waiting_on='', detail='', source=Source(sender='counsel@example.test', subject='Harrow asked for one more signature', date=datetime(2026, 8, 13, 12, 0, 0), hash='e2e0000message0000hash0000000000000000000000000000000000000000', thread_id='', message_id=''), subtodos=(), notes=(), note=''))",
             "note": "",
             "parents": [
               "11d857345512e2e42a3574bca1c6204a668afdb535feaa9c463b66ce92b53322",
@@ -248,23 +231,6 @@
               "kind": "nothing"
             },
             "todo": "email-harrow"
-          },
-          {
-            "actor": "ada",
-            "at": "2026-08-13T12:00:00",
-            "hash": "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311",
-            "holds": "event",
-            "kind": "Authored",
-            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('449b6ff3ba4337a3895b01b6dec72bcc4569f996d4e46a3e020f53f6c3e5df91',), event=Authored(todo='book-flight', at=datetime(2026, 8, 13, 12, 0, 0), actor='ada', kind='todo', created=datetime(2026, 8, 13, 12, 0, 0), body='Book the flight to Oslo', spec=Flat(value=0.55), rationale=(), category='home', waiting_on='', detail='', source=None, subtodos=(), notes=(), note=''))",
-            "note": "",
-            "parents": [
-              "449b6ff3ba4337a3895b01b6dec72bcc4569f996d4e46a3e020f53f6c3e5df91",
-              "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
-            ],
-            "reverses": {
-              "kind": "nothing"
-            },
-            "todo": "book-flight"
           },
           {
             "actor": "ada",
@@ -285,36 +251,36 @@
           {
             "actor": "ada",
             "at": "2026-08-13T12:00:00",
-            "hash": "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a",
+            "hash": "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2",
             "holds": "event",
             "kind": "Authored",
-            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('933cee30e0663d4a0c1106eb18a0292a25d78aa94de2a2cac018b09f3d52d25c',), event=Authored(todo='pack-bags', at=datetime(2026, 8, 13, 12, 0, 0), actor='ada', kind='todo', created=datetime(2026, 8, 13, 12, 0, 0), body='Pack for the trip', spec=Flat(value=0.72), rationale=(), category='home', waiting_on='', detail='After #link(\"todo:book-flight\")[the flight] is booked.', source=None, subtodos=(SubTodo(body='[tickets]', done=True), SubTodo(body='[chargers]', done=False)), notes=(), note=''))",
+            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('449b6ff3ba4337a3895b01b6dec72bcc4569f996d4e46a3e020f53f6c3e5df91',), event=Authored(todo='book-flight', at=datetime(2026, 8, 13, 12, 0, 0), actor='ada', kind='todo', created=datetime(2026, 8, 13, 12, 0, 0), body='Book the flight to Oslo', spec=Offset(delta=0.55, term=Flat(value=0.0)), rationale=(), category='home', waiting_on='', detail='', source=None, subtodos=(), notes=(), note=''))",
             "note": "",
             "parents": [
-              "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4",
-              "933cee30e0663d4a0c1106eb18a0292a25d78aa94de2a2cac018b09f3d52d25c"
-            ],
-            "reverses": {
-              "kind": "nothing"
-            },
-            "todo": "pack-bags"
-          },
-          {
-            "actor": "ada",
-            "at": "2026-08-14T12:00:00",
-            "hash": "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d",
-            "holds": "event",
-            "kind": "Completed",
-            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('23b0484a9bef48f88e6871c170241041d0a7121a0fc19b62bff17b05447b4a40',), event=Completed(todo='renew-card', at=datetime(2026, 8, 14, 12, 0, 0), actor='ada', note=''))",
-            "note": "",
-            "parents": [
-              "23b0484a9bef48f88e6871c170241041d0a7121a0fc19b62bff17b05447b4a40",
+              "449b6ff3ba4337a3895b01b6dec72bcc4569f996d4e46a3e020f53f6c3e5df91",
               "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
             ],
             "reverses": {
               "kind": "nothing"
             },
-            "todo": "renew-card"
+            "todo": "book-flight"
+          },
+          {
+            "actor": "ada",
+            "at": "2026-08-13T12:00:00",
+            "hash": "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc",
+            "holds": "event",
+            "kind": "Authored",
+            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('00fa21ab9b80bb6439ba43548add59aa1b607ce2f800da2281def68d345d922e',), event=Authored(todo='file-permit', at=datetime(2026, 8, 13, 12, 0, 0), actor='ada', kind='todo', created=datetime(2026, 8, 13, 12, 0, 0), body='File the *permit* renewal', spec=Offset(delta=0.05, term=Decay(start=0.5789473684210525, end=0.0, end_date=datetime(2026, 9, 4, 12, 0, 0), lead_up=timedelta(days=14), start_date=datetime(2026, 8, 21, 12, 0, 0))), rationale=('Missing it is not recoverable.',), category='work', waiting_on='', detail='', source=None, subtodos=(), notes=(), note=''))",
+            "note": "",
+            "parents": [
+              "00fa21ab9b80bb6439ba43548add59aa1b607ce2f800da2281def68d345d922e",
+              "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
+            ],
+            "reverses": {
+              "kind": "nothing"
+            },
+            "todo": "file-permit"
           },
           {
             "actor": "ada",
@@ -335,10 +301,27 @@
           {
             "actor": "ada",
             "at": "2026-08-13T12:00:00",
-            "hash": "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73",
+            "hash": "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098",
             "holds": "event",
             "kind": "Authored",
-            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('ce2daa2a7faad981190d0045efe947ae954f4245cf42cd29b523ef96fd323c00',), event=Authored(todo='water-plants', at=datetime(2026, 8, 13, 12, 0, 0), actor='ada', kind='todo', created=datetime(2026, 8, 13, 12, 0, 0), body='Water the plants', spec=Flat(value=0.88), rationale=(), category='home', waiting_on='', detail='', source=None, subtodos=(), notes=(), note=''))",
+            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('933cee30e0663d4a0c1106eb18a0292a25d78aa94de2a2cac018b09f3d52d25c',), event=Authored(todo='pack-bags', at=datetime(2026, 8, 13, 12, 0, 0), actor='ada', kind='todo', created=datetime(2026, 8, 13, 12, 0, 0), body='Pack for the trip', spec=Offset(delta=0.72, term=Flat(value=0.0)), rationale=(), category='home', waiting_on='', detail='After #link(\"todo:book-flight\")[the flight] is booked.', source=None, subtodos=(SubTodo(body='[tickets]', done=True), SubTodo(body='[chargers]', done=False)), notes=(), note=''))",
+            "note": "",
+            "parents": [
+              "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4",
+              "933cee30e0663d4a0c1106eb18a0292a25d78aa94de2a2cac018b09f3d52d25c"
+            ],
+            "reverses": {
+              "kind": "nothing"
+            },
+            "todo": "pack-bags"
+          },
+          {
+            "actor": "ada",
+            "at": "2026-08-13T12:00:00",
+            "hash": "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d",
+            "holds": "event",
+            "kind": "Authored",
+            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('ce2daa2a7faad981190d0045efe947ae954f4245cf42cd29b523ef96fd323c00',), event=Authored(todo='water-plants', at=datetime(2026, 8, 13, 12, 0, 0), actor='ada', kind='todo', created=datetime(2026, 8, 13, 12, 0, 0), body='Water the plants', spec=Offset(delta=0.88, term=Flat(value=0.0)), rationale=(), category='home', waiting_on='', detail='', source=None, subtodos=(), notes=(), note=''))",
             "note": "",
             "parents": [
               "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4",
@@ -352,19 +335,36 @@
           {
             "actor": "ada",
             "at": "2026-08-13T12:00:00",
-            "hash": "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c",
+            "hash": "f2d505c6d431765933f424699712937b1f5bcea699e7cf25838e86a1e6832a95",
             "holds": "event",
             "kind": "Authored",
-            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('00fa21ab9b80bb6439ba43548add59aa1b607ce2f800da2281def68d345d922e',), event=Authored(todo='file-permit', at=datetime(2026, 8, 13, 12, 0, 0), actor='ada', kind='todo', created=datetime(2026, 8, 13, 12, 0, 0), body='File the *permit* renewal', spec=Decay(start=0.6, end=0.05, end_date=datetime(2026, 9, 4, 12, 0, 0), lead_up=timedelta(days=14), start_date=datetime(2026, 8, 21, 12, 0, 0)), rationale=('Missing it is not recoverable.',), category='work', waiting_on='', detail='', source=None, subtodos=(), notes=(), note=''))",
+            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('17a005185364b928a5ce7670b20fa0fb941b969b9834aa931d6e06d89d211f5e',), event=Authored(todo='renew-card', at=datetime(2026, 8, 13, 12, 0, 0), actor='ada', kind='todo', created=datetime(2026, 8, 13, 12, 0, 0), body='Renew the library card', spec=Offset(delta=0.4, term=Flat(value=0.0)), rationale=(), category='home', waiting_on='', detail='', source=None, subtodos=(), notes=(), note=''))",
             "note": "",
             "parents": [
-              "00fa21ab9b80bb6439ba43548add59aa1b607ce2f800da2281def68d345d922e",
+              "17a005185364b928a5ce7670b20fa0fb941b969b9834aa931d6e06d89d211f5e",
               "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
             ],
             "reverses": {
               "kind": "nothing"
             },
-            "todo": "file-permit"
+            "todo": "renew-card"
+          },
+          {
+            "actor": "ada",
+            "at": "2026-08-14T12:00:00",
+            "hash": "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b",
+            "holds": "event",
+            "kind": "Completed",
+            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('f2d505c6d431765933f424699712937b1f5bcea699e7cf25838e86a1e6832a95',), event=Completed(todo='renew-card', at=datetime(2026, 8, 14, 12, 0, 0), actor='ada', note=''))",
+            "note": "",
+            "parents": [
+              "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4",
+              "f2d505c6d431765933f424699712937b1f5bcea699e7cf25838e86a1e6832a95"
+            ],
+            "reverses": {
+              "kind": "nothing"
+            },
+            "todo": "renew-card"
           }
         ],
         "root": "836884e1723c7b17f8b87e76a0272f012de6cff08f134eb9dcdb2670695b1818",
@@ -382,7 +382,7 @@
         "epoch": 1788350800,
         "frontier": {
           "count": 14,
-          "digest": "3f5820c370044b27faf0623d6d4fa5bfb79b820aa882f347b93e6a4629ec834a"
+          "digest": "a21bee38de3708ecd618fd3b5e5cb1d19e7f890c611528b96e86f966bba241a3"
         },
         "geneses": [
           "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
@@ -390,12 +390,12 @@
         "heads": {
           "are": "these",
           "heads": [
-            "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73",
-            "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c",
-            "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a",
-            "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311",
-            "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d",
-            "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c"
+            "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b",
+            "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c",
+            "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2",
+            "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc",
+            "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098",
+            "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d"
           ]
         },
         "nodes": [
@@ -457,24 +457,6 @@
             "size": 191
           },
           {
-            "hash": "23b0484a9bef48f88e6871c170241041d0a7121a0fc19b62bff17b05447b4a40",
-            "header": {
-              "actor": "ada",
-              "at": "2026-08-13T12:00:00.000000",
-              "node": "todo",
-              "todo": "renew-card",
-              "wrote": {
-                "event": "authored",
-                "pricing": "priced"
-              }
-            },
-            "parents": [
-              "17a005185364b928a5ce7670b20fa0fb941b969b9834aa931d6e06d89d211f5e",
-              "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
-            ],
-            "size": 451
-          },
-          {
             "hash": "449b6ff3ba4337a3895b01b6dec72bcc4569f996d4e46a3e020f53f6c3e5df91",
             "header": {
               "actor": "ada",
@@ -491,7 +473,7 @@
             "size": 192
           },
           {
-            "hash": "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c",
+            "hash": "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c",
             "header": {
               "actor": "triage",
               "at": "2026-08-15T12:00:00.000000",
@@ -506,25 +488,7 @@
               "11d857345512e2e42a3574bca1c6204a668afdb535feaa9c463b66ce92b53322",
               "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
             ],
-            "size": 683
-          },
-          {
-            "hash": "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311",
-            "header": {
-              "actor": "ada",
-              "at": "2026-08-13T12:00:00.000000",
-              "node": "todo",
-              "todo": "book-flight",
-              "wrote": {
-                "event": "authored",
-                "pricing": "priced"
-              }
-            },
-            "parents": [
-              "449b6ff3ba4337a3895b01b6dec72bcc4569f996d4e46a3e020f53f6c3e5df91",
-              "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
-            ],
-            "size": 454
+            "size": 707
           },
           {
             "hash": "933cee30e0663d4a0c1106eb18a0292a25d78aa94de2a2cac018b09f3d52d25c",
@@ -543,39 +507,40 @@
             "size": 190
           },
           {
-            "hash": "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a",
+            "hash": "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2",
             "header": {
               "actor": "ada",
               "at": "2026-08-13T12:00:00.000000",
               "node": "todo",
-              "todo": "pack-bags",
+              "todo": "book-flight",
               "wrote": {
                 "event": "authored",
                 "pricing": "priced"
               }
             },
             "parents": [
-              "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4",
-              "933cee30e0663d4a0c1106eb18a0292a25d78aa94de2a2cac018b09f3d52d25c"
+              "449b6ff3ba4337a3895b01b6dec72bcc4569f996d4e46a3e020f53f6c3e5df91",
+              "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
             ],
-            "size": 576
+            "size": 478
           },
           {
-            "hash": "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d",
+            "hash": "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc",
             "header": {
               "actor": "ada",
-              "at": "2026-08-14T12:00:00.000000",
+              "at": "2026-08-13T12:00:00.000000",
               "node": "todo",
-              "todo": "renew-card",
+              "todo": "file-permit",
               "wrote": {
-                "event": "completed"
+                "event": "authored",
+                "pricing": "priced"
               }
             },
             "parents": [
-              "23b0484a9bef48f88e6871c170241041d0a7121a0fc19b62bff17b05447b4a40",
+              "00fa21ab9b80bb6439ba43548add59aa1b607ce2f800da2281def68d345d922e",
               "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
             ],
-            "size": 252
+            "size": 651
           },
           {
             "hash": "ce2daa2a7faad981190d0045efe947ae954f4245cf42cd29b523ef96fd323c00",
@@ -594,7 +559,25 @@
             "size": 193
           },
           {
-            "hash": "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73",
+            "hash": "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098",
+            "header": {
+              "actor": "ada",
+              "at": "2026-08-13T12:00:00.000000",
+              "node": "todo",
+              "todo": "pack-bags",
+              "wrote": {
+                "event": "authored",
+                "pricing": "priced"
+              }
+            },
+            "parents": [
+              "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4",
+              "933cee30e0663d4a0c1106eb18a0292a25d78aa94de2a2cac018b09f3d52d25c"
+            ],
+            "size": 600
+          },
+          {
+            "hash": "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d",
             "header": {
               "actor": "ada",
               "at": "2026-08-13T12:00:00.000000",
@@ -609,25 +592,42 @@
               "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4",
               "ce2daa2a7faad981190d0045efe947ae954f4245cf42cd29b523ef96fd323c00"
             ],
-            "size": 448
+            "size": 472
           },
           {
-            "hash": "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c",
+            "hash": "f2d505c6d431765933f424699712937b1f5bcea699e7cf25838e86a1e6832a95",
             "header": {
               "actor": "ada",
               "at": "2026-08-13T12:00:00.000000",
               "node": "todo",
-              "todo": "file-permit",
+              "todo": "renew-card",
               "wrote": {
                 "event": "authored",
                 "pricing": "priced"
               }
             },
             "parents": [
-              "00fa21ab9b80bb6439ba43548add59aa1b607ce2f800da2281def68d345d922e",
+              "17a005185364b928a5ce7670b20fa0fb941b969b9834aa931d6e06d89d211f5e",
               "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4"
             ],
-            "size": 612
+            "size": 475
+          },
+          {
+            "hash": "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b",
+            "header": {
+              "actor": "ada",
+              "at": "2026-08-14T12:00:00.000000",
+              "node": "todo",
+              "todo": "renew-card",
+              "wrote": {
+                "event": "completed"
+              }
+            },
+            "parents": [
+              "5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4",
+              "f2d505c6d431765933f424699712937b1f5bcea699e7cf25838e86a1e6832a95"
+            ],
+            "size": 252
           }
         ],
         "rest": 0,
@@ -3436,8 +3436,12 @@
               },
               "source": null,
               "spec": {
-                "kind": "flat",
-                "value": 0.55
+                "delta": 0.55,
+                "kind": "offset",
+                "term": {
+                  "kind": "flat",
+                  "value": 0.0
+                }
               },
               "subtodos": [],
               "text": "Book the flight to Oslo",
@@ -3454,7 +3458,7 @@
             ],
             "stream": [
               "449b6ff3ba4337a3895b01b6dec72bcc4569f996d4e46a3e020f53f6c3e5df91",
-              "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311"
+              "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2"
             ],
             "todo": "book-flight",
             "unconfirmed": false,
@@ -3496,8 +3500,12 @@
                 "thread_id": ""
               },
               "spec": {
-                "kind": "flat",
-                "value": 0.66
+                "delta": 0.66,
+                "kind": "offset",
+                "term": {
+                  "kind": "flat",
+                  "value": 0.0
+                }
               },
               "subtodos": [],
               "text": "Email Harrow about the deed",
@@ -3514,7 +3522,7 @@
             ],
             "stream": [
               "11d857345512e2e42a3574bca1c6204a668afdb535feaa9c463b66ce92b53322",
-              "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c"
+              "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c"
             ],
             "todo": "email-harrow",
             "unconfirmed": true,
@@ -3551,12 +3559,16 @@
               },
               "source": null,
               "spec": {
-                "end": 0.05,
-                "endDate": "2026-09-04T12:00:00",
-                "kind": "decay",
-                "leadUpHours": 336.0,
-                "start": 0.6,
-                "startDate": "2026-08-21T12:00:00"
+                "delta": 0.05,
+                "kind": "offset",
+                "term": {
+                  "end": 0.0,
+                  "endDate": "2026-09-04T12:00:00",
+                  "kind": "decay",
+                  "leadUpHours": 336.0,
+                  "start": 0.5789473684210525,
+                  "startDate": "2026-08-21T12:00:00"
+                }
               },
               "subtodos": [],
               "text": "File the permit renewal",
@@ -3573,12 +3585,12 @@
             ],
             "stream": [
               "00fa21ab9b80bb6439ba43548add59aa1b607ce2f800da2281def68d345d922e",
-              "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c"
+              "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc"
             ],
             "todo": "file-permit",
             "unconfirmed": false,
             "unlinked": "",
-            "value": 0.1285714285714286
+            "value": 0.12857142857142856
           },
           {
             "at": "",
@@ -3608,8 +3620,12 @@
               },
               "source": null,
               "spec": {
-                "kind": "flat",
-                "value": 0.72
+                "delta": 0.72,
+                "kind": "offset",
+                "term": {
+                  "kind": "flat",
+                  "value": 0.0
+                }
               },
               "subtodos": [
                 {
@@ -3635,7 +3651,7 @@
             ],
             "stream": [
               "933cee30e0663d4a0c1106eb18a0292a25d78aa94de2a2cac018b09f3d52d25c",
-              "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a"
+              "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098"
             ],
             "todo": "pack-bags",
             "unconfirmed": false,
@@ -3670,8 +3686,12 @@
               },
               "source": null,
               "spec": {
-                "kind": "flat",
-                "value": 0.4
+                "delta": 0.4,
+                "kind": "offset",
+                "term": {
+                  "kind": "flat",
+                  "value": 0.0
+                }
               },
               "subtodos": [],
               "text": "Renew the library card",
@@ -3688,8 +3708,8 @@
             ],
             "stream": [
               "17a005185364b928a5ce7670b20fa0fb941b969b9834aa931d6e06d89d211f5e",
-              "23b0484a9bef48f88e6871c170241041d0a7121a0fc19b62bff17b05447b4a40",
-              "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d"
+              "f2d505c6d431765933f424699712937b1f5bcea699e7cf25838e86a1e6832a95",
+              "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b"
             ],
             "todo": "renew-card",
             "unconfirmed": false,
@@ -3724,8 +3744,12 @@
               },
               "source": null,
               "spec": {
-                "kind": "flat",
-                "value": 0.88
+                "delta": 0.88,
+                "kind": "offset",
+                "term": {
+                  "kind": "flat",
+                  "value": 0.0
+                }
               },
               "subtodos": [],
               "text": "Water the plants",
@@ -3742,7 +3766,7 @@
             ],
             "stream": [
               "ce2daa2a7faad981190d0045efe947ae954f4245cf42cd29b523ef96fd323c00",
-              "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73"
+              "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d"
             ],
             "todo": "water-plants",
             "unconfirmed": false,
@@ -3752,12 +3776,12 @@
         ],
         "failed": [],
         "heads": [
-          "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73",
-          "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c",
-          "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a",
-          "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311",
-          "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d",
-          "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c"
+          "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b",
+          "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c",
+          "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2",
+          "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc",
+          "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098",
+          "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d"
         ],
         "next": {
           "at": "2026-09-02T14:10:54.545455",
@@ -3829,8 +3853,12 @@
               },
               "source": null,
               "spec": {
-                "kind": "flat",
-                "value": 0.55
+                "delta": 0.55,
+                "kind": "offset",
+                "term": {
+                  "kind": "flat",
+                  "value": 0.0
+                }
               },
               "subtodos": [],
               "text": "Book the flight to Oslo",
@@ -3840,12 +3868,12 @@
             "claimed": "",
             "conflicts": {
               "state": [
-                "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73",
-                "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c",
-                "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a",
-                "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311",
-                "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d",
-                "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c"
+                "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b",
+                "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c",
+                "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2",
+                "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc",
+                "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098",
+                "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d"
               ]
             },
             "loop": null,
@@ -3856,7 +3884,7 @@
             ],
             "stream": [
               "449b6ff3ba4337a3895b01b6dec72bcc4569f996d4e46a3e020f53f6c3e5df91",
-              "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311"
+              "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2"
             ],
             "todo": "book-flight",
             "unconfirmed": false,
@@ -3898,8 +3926,12 @@
                 "thread_id": ""
               },
               "spec": {
-                "kind": "flat",
-                "value": 0.66
+                "delta": 0.66,
+                "kind": "offset",
+                "term": {
+                  "kind": "flat",
+                  "value": 0.0
+                }
               },
               "subtodos": [],
               "text": "Email Harrow about the deed",
@@ -3916,7 +3948,7 @@
             ],
             "stream": [
               "11d857345512e2e42a3574bca1c6204a668afdb535feaa9c463b66ce92b53322",
-              "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c"
+              "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c"
             ],
             "todo": "email-harrow",
             "unconfirmed": true,
@@ -3953,12 +3985,16 @@
               },
               "source": null,
               "spec": {
-                "end": 0.05,
-                "endDate": "2026-09-04T12:00:00",
-                "kind": "decay",
-                "leadUpHours": 336.0,
-                "start": 0.6,
-                "startDate": "2026-08-21T12:00:00"
+                "delta": 0.05,
+                "kind": "offset",
+                "term": {
+                  "end": 0.0,
+                  "endDate": "2026-09-04T12:00:00",
+                  "kind": "decay",
+                  "leadUpHours": 336.0,
+                  "start": 0.5789473684210525,
+                  "startDate": "2026-08-21T12:00:00"
+                }
               },
               "subtodos": [],
               "text": "File the permit renewal",
@@ -3975,12 +4011,12 @@
             ],
             "stream": [
               "00fa21ab9b80bb6439ba43548add59aa1b607ce2f800da2281def68d345d922e",
-              "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c"
+              "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc"
             ],
             "todo": "file-permit",
             "unconfirmed": false,
             "unlinked": "",
-            "value": 0.1285714285714286
+            "value": 0.12857142857142856
           },
           {
             "at": "",
@@ -4010,8 +4046,12 @@
               },
               "source": null,
               "spec": {
-                "kind": "flat",
-                "value": 0.72
+                "delta": 0.72,
+                "kind": "offset",
+                "term": {
+                  "kind": "flat",
+                  "value": 0.0
+                }
               },
               "subtodos": [
                 {
@@ -4037,7 +4077,7 @@
             ],
             "stream": [
               "933cee30e0663d4a0c1106eb18a0292a25d78aa94de2a2cac018b09f3d52d25c",
-              "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a"
+              "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098"
             ],
             "todo": "pack-bags",
             "unconfirmed": false,
@@ -4072,8 +4112,12 @@
               },
               "source": null,
               "spec": {
-                "kind": "flat",
-                "value": 0.4
+                "delta": 0.4,
+                "kind": "offset",
+                "term": {
+                  "kind": "flat",
+                  "value": 0.0
+                }
               },
               "subtodos": [],
               "text": "Renew the library card",
@@ -4090,8 +4134,8 @@
             ],
             "stream": [
               "17a005185364b928a5ce7670b20fa0fb941b969b9834aa931d6e06d89d211f5e",
-              "23b0484a9bef48f88e6871c170241041d0a7121a0fc19b62bff17b05447b4a40",
-              "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d"
+              "f2d505c6d431765933f424699712937b1f5bcea699e7cf25838e86a1e6832a95",
+              "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b"
             ],
             "todo": "renew-card",
             "unconfirmed": false,
@@ -4126,8 +4170,12 @@
               },
               "source": null,
               "spec": {
-                "kind": "flat",
-                "value": 0.88
+                "delta": 0.88,
+                "kind": "offset",
+                "term": {
+                  "kind": "flat",
+                  "value": 0.0
+                }
               },
               "subtodos": [],
               "text": "Water the plants",
@@ -4144,7 +4192,7 @@
             ],
             "stream": [
               "ce2daa2a7faad981190d0045efe947ae954f4245cf42cd29b523ef96fd323c00",
-              "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73"
+              "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d"
             ],
             "todo": "water-plants",
             "unconfirmed": false,
@@ -4159,12 +4207,12 @@
           }
         ],
         "heads": [
-          "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73",
-          "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c",
-          "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a",
-          "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311",
-          "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d",
-          "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c"
+          "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b",
+          "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c",
+          "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2",
+          "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc",
+          "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098",
+          "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d"
         ],
         "next": {
           "at": "2026-09-02T14:10:54.545455",
@@ -5412,12 +5460,12 @@
     {
       "value": {
         "adopted": [
-          "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73",
-          "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c",
-          "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a",
-          "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311",
-          "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d",
-          "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c"
+          "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b",
+          "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c",
+          "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2",
+          "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc",
+          "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098",
+          "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d"
         ],
         "already": [],
         "frontier": {
@@ -5425,12 +5473,12 @@
           "digest": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
         },
         "heads": [
-          "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73",
-          "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c",
-          "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a",
-          "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311",
-          "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d",
-          "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c"
+          "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b",
+          "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c",
+          "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2",
+          "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc",
+          "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098",
+          "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d"
         ],
         "refused": [
           {
@@ -5439,7 +5487,7 @@
             "reason": "not an object"
           },
           {
-            "hash": "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73",
+            "hash": "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b",
             "kind": "trust",
             "reason": "its signatures do not prove it: unsigned"
           }
@@ -6276,12 +6324,12 @@
     {
       "value": {
         "heads": [
-          "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73",
-          "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c",
-          "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a",
-          "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311",
-          "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d",
-          "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c"
+          "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b",
+          "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c",
+          "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2",
+          "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc",
+          "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098",
+          "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d"
         ]
       },
       "maps": []
@@ -6291,12 +6339,12 @@
     {
       "value": {
         "heads": [
-          "5fbc855a3ee2607f0f8c4352fb436c27731d4a13bb6d3919110f6386db9f0e73",
-          "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c",
-          "6d7206c59206825db49152c912ffad406376011f0131d2fd6a9997727dbb264a",
-          "6e7be820713bb7fa870f3b5aa39a96653c8c6387c56fd6968a138dccf6515311",
-          "b182b6e87e34b4a1373009d84f601d8ed7d1c7057f02c20f54f6a5514c82f53d",
-          "fd954b57c01f37dae4785cb83b4af627582fbc33afe6e4448741aab8cd9af39c"
+          "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b",
+          "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c",
+          "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2",
+          "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc",
+          "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098",
+          "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d"
         ]
       },
       "maps": []
@@ -6309,7 +6357,7 @@
         "builder": null,
         "calibrated": [],
         "diffs": {
-          "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c": [
+          "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c": [
             {
               "after": "'todo'",
               "before": "",
@@ -6326,7 +6374,7 @@
               "field": "body"
             },
             {
-              "after": "Flat(value=0.66)",
+              "after": "Offset(delta=0.66, term=Flat(value=0.0))",
               "before": "",
               "field": "spec"
             },
@@ -6377,8 +6425,12 @@
               "thread_id": ""
             },
             "spec": {
-              "kind": "flat",
-              "value": 0.66
+              "delta": 0.66,
+              "kind": "offset",
+              "term": {
+                "kind": "flat",
+                "value": 0.0
+              }
             },
             "subtodos": [],
             "text": "Email Harrow about the deed",
@@ -6395,7 +6447,7 @@
           ],
           "stream": [
             "11d857345512e2e42a3574bca1c6204a668afdb535feaa9c463b66ce92b53322",
-            "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c"
+            "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c"
           ],
           "todo": "email-harrow",
           "unconfirmed": true,
@@ -6427,10 +6479,10 @@
           {
             "actor": "triage",
             "at": "2026-08-15T12:00:00",
-            "hash": "642518fd2e480cb8cb9cd81daab784b672c2ff57ed3f1c8450c05ac83d83b40c",
+            "hash": "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c",
             "holds": "event",
             "kind": "Authored",
-            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('11d857345512e2e42a3574bca1c6204a668afdb535feaa9c463b66ce92b53322',), event=Authored(todo='email-harrow', at=datetime(2026, 8, 15, 12, 0, 0), actor='triage', kind='todo', created=datetime(2026, 8, 13, 12, 0, 0), body='Email *Harrow* about the deed', spec=Flat(value=0.66), rationale=(), category='other', waiting_on='', detail='', source=Source(sender='counsel@example.test', subject='Harrow asked for one more signature', date=datetime(2026, 8, 13, 12, 0, 0), hash='e2e0000message0000hash0000000000000000000000000000000000000000', thread_id='', message_id=''), subtodos=(), notes=(), note=''))",
+            "literal": "Change(genesis='5e8fbe14abfd0cedc32a4d786b3f86c13ca1566c51d1ea45a34d316f8be35fc4', deps=('11d857345512e2e42a3574bca1c6204a668afdb535feaa9c463b66ce92b53322',), event=Authored(todo='email-harrow', at=datetime(2026, 8, 15, 12, 0, 0), actor='triage', kind='todo', created=datetime(2026, 8, 13, 12, 0, 0), body='Email *Harrow* about the deed', spec=Offset(delta=0.66, term=Flat(value=0.0)), rationale=(), category='other', waiting_on='', detail='', source=Source(sender='counsel@example.test', subject='Harrow asked for one more signature', date=datetime(2026, 8, 13, 12, 0, 0), hash='e2e0000message0000hash0000000000000000000000000000000000000000', thread_id='', message_id=''), subtodos=(), notes=(), note=''))",
             "note": "",
             "parents": [
               "11d857345512e2e42a3574bca1c6204a668afdb535feaa9c463b66ce92b53322",
@@ -6502,7 +6554,7 @@
                   "title": "File the permit renewal",
                   "todo": "file-permit",
                   "worth": {
-                    "value": 0.1285714285714286
+                    "value": 0.12857142857142856
                   }
                 }
               ],
@@ -6510,7 +6562,7 @@
               "label": "work",
               "term": "Ref(todo='file-permit')",
               "worth": {
-                "value": 0.1285714285714286
+                "value": 0.12857142857142856
               }
             },
             {
@@ -6584,7 +6636,7 @@
           "label": "",
           "term": "Conj(terms=(Conj(terms=(Ref(todo='book-flight'), Ref(todo='pack-bags'), Ref(todo='water-plants')), p=-4.0), Ref(todo='email-harrow'), Ref(todo='file-permit')), p=-4.0)",
           "worth": {
-            "value": 0.1690932170918832
+            "value": 0.16909321709188316
           }
         }
       },
@@ -6608,7 +6660,7 @@
                   "title": "File the permit renewal",
                   "todo": "file-permit",
                   "worth": {
-                    "value": 0.1285714285714286
+                    "value": 0.12857142857142856
                   }
                 }
               ],
@@ -6616,7 +6668,7 @@
               "label": "Problem",
               "term": "Ref(todo='file-permit')",
               "worth": {
-                "value": 0.1285714285714286
+                "value": 0.12857142857142856
               }
             },
             {
@@ -6690,7 +6742,7 @@
           "label": "",
           "term": "Conj(terms=(Ref(todo='file-permit'), Conj(terms=(Ref(todo='book-flight'), Ref(todo='email-harrow')), p=-4.0), Conj(terms=(Ref(todo='pack-bags'), Ref(todo='water-plants')), p=-4.0)), p=-4.0)",
           "worth": {
-            "value": 0.16909587953174335
+            "value": 0.1690958795317433
           }
         }
       },
@@ -6711,7 +6763,7 @@
               "title": "File the permit renewal",
               "todo": "file-permit",
               "worth": {
-                "value": 0.1285714285714286
+                "value": 0.12857142857142856
               }
             },
             {
@@ -6763,7 +6815,7 @@
           "label": "",
           "term": "Conj(terms=(Ref(todo='book-flight'), Ref(todo='email-harrow'), Ref(todo='file-permit'), Ref(todo='pack-bags'), Ref(todo='water-plants')), p=-4.0)",
           "worth": {
-            "value": 0.1920013296054453
+            "value": 0.19200132960544525
           }
         }
       },

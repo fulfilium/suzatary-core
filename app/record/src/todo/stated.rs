@@ -4,9 +4,8 @@ use prodrome_data::instant::Instant;
 use prodrome_term::fpl::Delta;
 use prodrome_term::term::{KernelF, Term, TermF};
 
-/// What a term says as a priority or a deadline. A term states it in the old form, the leaf
-/// itself, or in the plan value's form C, the leaf of the todo's own state under an offset
-/// (`prodrome_fpl::plan::translate`); both read the same.
+/// What a term says as a priority or a deadline: the plan value's form C, the leaf of the todo's
+/// own state under an offset (`prodrome_fpl::plan::translate`). A bare leaf states nothing.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Stated {
     /// A priority: a fulfillment that does not move.
@@ -35,20 +34,6 @@ impl Stated {
     /// one, so a term and an explanation of one are read by the same function.
     pub fn of<T>(kernel: &KernelF<T>, below: impl Fn(&T) -> Option<&KernelF<T>>) -> Option<Stated> {
         match kernel {
-            KernelF::Flat { value } => Some(Stated::Flat { value: *value }),
-            KernelF::Decay {
-                start,
-                end,
-                end_date,
-                lead_up,
-                start_date,
-            } => Some(Stated::Decay {
-                start: *start,
-                end: *end,
-                end_date: *end_date,
-                lead_up: *lead_up,
-                start_date: *start_date,
-            }),
             KernelF::Offset { delta, term } => match below(term)? {
                 KernelF::Flat { value } if value.total_cmp(&0.0).is_eq() => {
                     Some(Stated::Flat { value: *delta })
@@ -118,11 +103,10 @@ mod tests {
         }
     }
 
-    /// Stored todos hold the old form until the migration runs, and every new write holds form C:
-    /// both must read as the price that was written, or a translated todo would read as a custom
-    /// term.
+    /// A stored term reads as a priority or a deadline in form C only: a bare leaf, the form
+    /// before `migrate-plan-value`, states nothing.
     #[test]
-    fn a_priority_and_a_deadline_read_back_as_written_in_both_forms() {
+    fn a_priority_and_a_deadline_read_back_in_form_c_and_a_bare_leaf_reads_as_none() {
         let zone = Zone::UTC;
         let now = Moment {
             at: Datetime::new(2026, 9, 5, 12, 30, 0, 0).expect("a real instant"),
@@ -156,14 +140,12 @@ mod tests {
         ];
         for (price, old, stated) in cases {
             let written = price.term("todo", now, None).expect("a term");
-            assert_ne!(written, old, "{price:?} is written in form C");
-            for term in [&written, &old] {
-                assert_eq!(
-                    Stated::of_term(term).map(rounded),
-                    Some(stated),
-                    "{price:?} reads back"
-                );
-            }
+            assert_eq!(
+                Stated::of_term(&written).map(rounded),
+                Some(stated),
+                "{price:?} reads back"
+            );
+            assert_eq!(Stated::of_term(&old), None, "{price:?} as a bare leaf");
         }
     }
 }
