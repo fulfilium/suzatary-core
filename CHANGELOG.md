@@ -8,6 +8,15 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.431] - 2026-12-11
+
+### Changed
+- A question being written is kept whole on the device: after a reload the composer holds its words, the references it names and the files attached to it, and a sent question clears all three. A file is named by the hash of its bytes, which stay in the device's own upload store. A file kept private in the Drive is not kept in the draft, so it is attached again.
+- The tests that need a second IPv6 peer skip with a message on a machine with no IPv6 loopback, so a development container no longer reports four failures that hide a real one.
+
+### Fixed
+- A group whose members carry offsets is still a group to the plan: a root over calibrated members prices the store, and a member under an offset counts for less in its group.
+
 ## [2.1.430] - 2026-12-11
 
 ### Changed
