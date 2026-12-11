@@ -20,6 +20,7 @@ mod occurrence;
 pub mod page;
 mod point;
 mod provider;
+mod readback;
 mod reading;
 mod when;
 
@@ -34,6 +35,7 @@ pub use name::{CalendarName, OccurrenceId, account_folder};
 pub use occurrence::{Occurrence, Said};
 pub use point::Point;
 pub use provider::Provider;
+pub use readback::{Read, ReadBack, Sent};
 pub use reading::{Calendar, Day, Entry};
 pub use suzatary_address::{AttendeeName, MAX_NAME, NotAName};
 pub use when::When;
