@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
-import { notInTheClear, suite, trustThisDevice, opened } from "./harness";
+import { notInTheClear, suite, trustThisDevice, converse } from "./harness";
 
 const app = await suite("connections");
 
@@ -31,7 +31,8 @@ const linkCard = `[...document.querySelectorAll('.inboxpage .proposal.proposal-a
   .map(card => Number(card.getAttribute('data-proposal')))
   .concat([-1])[0]`;
 
-app.scene("a link from an origin the calendar may not reach is stored nowhere, and asks to allow the origin", async () => {
+// Both halves read the one calendar the box was started with, which the removal takes away, so they are one scene.
+app.scene("a link from an origin the calendar may not reach is stored nowhere and asks to allow the origin; removing the calendar then takes its link out of the instance file", async () => {
   await trustThisDevice(app.page, CONNECT, INSTANCE);
   await app.page.navigate(`${CONNECT}/#/inbox`);
   await app.page.waitFor(`${linkCard} >= 0`, { timeout: 20000 });
@@ -62,9 +63,7 @@ app.scene("a link from an origin the calendar may not reach is stored nowhere, a
   await app.page.click(`${grant} .act-allow.confirming`);
   await app.page.waitFor(`document.querySelector('${grant}') === null`, { timeout: 20000 });
   assert.match(instance(), /"https:\/\/cal\.example\.test"/, "the tap allowed the origin in the instance file");
-});
 
-app.scene("removing the calendar takes its link out of the instance file, and the box stops asking for it", async () => {
   await app.page.navigate(`${CONNECT}/#/inbox`);
   await app.page.reload();
   const removal = '.inboxpage .proposal.proposal-act-disconnect[data-conversation="connect"]';
@@ -86,15 +85,8 @@ app.scene("removing the calendar takes its link out of the instance file, and th
 
 // The secretary files a Connect card from the box's catalog, and once its tap writes the calendar the box asks for its link.
 app.scene("asked to add a calendar, the secretary files a Connect card whose tap adds it", async () => {
-  await app.page.navigate(`${CONNECT}/#/secretary/default`);
-  await app.page.waitFor(`document.querySelector(".pagetitle") !== null`, { timeout: 15000 });
-  const id = await app.page.evaluate<string>(
-    opened("Setup"),
-  );
-  await app.page.navigate(`${CONNECT}/#/secretary/${id}`);
-  await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
-  await app.page.type(".composebox", "connect my Family calendar");
-  await app.page.click(".composesend");
+  await trustThisDevice(app.page, CONNECT, INSTANCE);
+  const id = await converse(app.page, CONNECT, "connect my Family calendar", "Setup");
   const card = `.proposal.proposal-act-connect[data-conversation="${id}"]`;
   await app.page.waitFor(`document.querySelector('${card} .act-connect') !== null`, { timeout: 20000 });
   assert.equal(instance().includes("PLUGIN_ICS_FAMILY"), false, "nothing is written before the tap");

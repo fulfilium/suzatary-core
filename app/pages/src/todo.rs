@@ -30,6 +30,7 @@ use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Prices, Unsents};
 use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
+use crate::restore::{self, Ends, Restore};
 use crate::runtime::{
     self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret,
 };
@@ -66,9 +67,13 @@ pub enum Hold {
     Asks,
     /// What the box prices the chain's open todos at under its objectives.
     Prices,
+    /// The shelf of places this device keeps.
+    Shelf,
+    /// Where the box last rested.
+    Rested,
 }
 
-viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals, Asks, Prices);
+viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals, Asks, Prices, Shelf, Rested);
 
 /// A write the page asks for, one at a time of each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -185,6 +190,7 @@ pub struct Model {
     provenance: Fold,
     history: Fold,
     owed: Owed,
+    restore: Restore,
 }
 
 #[derive(Debug, Clone)]
@@ -232,6 +238,7 @@ type Fx = Effect<Ask>;
 impl Model {
     #[must_use]
     pub(crate) fn open(f: Flags) -> Model {
+        let restore = Restore::new(format!("todo/{}/{}", f.chain, f.id), Ends::Top);
         Model {
             today: day_ms(&f.context.offsets, f.now),
             context: f.context,
@@ -253,10 +260,12 @@ impl Model {
             provenance: Fold::Shut,
             history: Fold::Shut,
             owed: Owed::Nothing,
+            restore,
         }
     }
 
     fn listening(&self) -> Listening<Hold, Ask> {
+        let [places, resting] = Restore::watching();
         [
             hold(Hold::Page, self.path()),
             watch(Hold::Fold, Local::Fold),
@@ -264,6 +273,8 @@ impl Model {
             watch(Hold::Proposals, Local::Proposals),
             watch(Hold::Asks, Local::Asks),
             hold(Hold::Prices, Question::Prices { chain: &self.chain }.path()),
+            watch(Hold::Shelf, places),
+            watch(Hold::Rested, resting),
         ]
         .into_iter()
         .collect()
@@ -546,6 +557,32 @@ impl Model {
         self.context.categories.clone()
     }
 
+    /// An edit opened over content another writer has since changed starts afresh.
+    fn restart_edit(&mut self) {
+        let categories = self.categories();
+        let now = self.payload().and_then(|p| p.entry.authored.clone());
+        if let (Editing::Open(e), Some(now)) = (&mut self.edit, now)
+            && now != e.of
+        {
+            **e = Edit::of(now, &categories);
+        }
+    }
+
+    /// How many open cards of the Inbox serve this todo.
+    fn proposals(&self, reading: Reading<Answer>) -> usize {
+        let serves = self.reference();
+        match read::<InboxRead>(reading) {
+            Reading::Val { v } => v
+                .payload
+                .proposals
+                .iter()
+                .filter(|p| matches!(p.state, InboxState::Open {}))
+                .filter(|p| p.serves.as_ref().is_some_and(|s| s.to_string() == serves))
+                .count(),
+            Reading::Loading | Reading::Error { .. } => 0,
+        }
+    }
+
     fn heard(&mut self, input: Input<Hold, Ask>) -> Vec<Fx> {
         match input {
             Input::Context(c) => {
@@ -558,15 +595,12 @@ impl Model {
                 behind,
             } => {
                 self.page = Held::of(reading, behind);
-                // An edit opened over content another writer has since changed starts afresh.
-                let categories = self.categories();
-                let now = self.payload().and_then(|p| p.entry.authored.clone());
-                if let (Editing::Open(e), Some(now)) = (&mut self.edit, now)
-                    && now != e.of
-                {
-                    **e = Edit::of(now, &categories);
+                self.restart_edit();
+                let mut effects = self.rendered();
+                if self.payload().is_some() {
+                    effects.extend(restore::effects(self.restore.drawn()));
                 }
-                self.rendered()
+                effects
             }
             Input::Held {
                 ask: Hold::Fold,
@@ -628,21 +662,21 @@ impl Model {
                 }
             }
             Input::Held {
+                ask: Hold::Shelf,
+                reading,
+                ..
+            } => restore::effects(self.restore.shelf(reading)),
+            Input::Held {
+                ask: Hold::Rested,
+                reading,
+                ..
+            } => self.restore.rested(reading),
+            Input::Held {
                 ask: Hold::Proposals,
                 reading,
                 ..
             } => {
-                let serves = self.reference();
-                self.proposed = match read::<InboxRead>(reading) {
-                    Reading::Val { v } => v
-                        .payload
-                        .proposals
-                        .iter()
-                        .filter(|p| matches!(p.state, InboxState::Open {}))
-                        .filter(|p| p.serves.as_ref().is_some_and(|s| s.to_string() == serves))
-                        .count(),
-                    Reading::Loading | Reading::Error { .. } => 0,
-                };
+                self.proposed = self.proposals(reading);
                 Vec::new()
             }
             Input::Answered { ask, answer } => self.answered(ask, answer),

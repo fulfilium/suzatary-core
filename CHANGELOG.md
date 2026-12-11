@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.428] - 2026-12-11
+
+### Changed
+- The Prodrome is pinned at b84014d, which adds its plan with groups. Nothing that the app reads changes: its prices, its group rules and its list order stay as they were, and a test now keeps the app's prices equal to the Prodrome's for a store of `Mean` groups.
+
 ## [2.1.427] - 2026-12-11
 
 - Completes `scriptguardsrest`: The guards that read only scripts and settings move to the script guards' crate, and a gate unit reads a dependency through its sources and manifest alone, so shared test support can live in a library.

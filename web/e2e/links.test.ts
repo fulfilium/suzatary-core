@@ -34,7 +34,8 @@ async function openSettings(waitFor: string): Promise<void> {
 
 const text = (selector: string): Promise<string> => app.page.evaluate<string>(`document.querySelector('${selector}')?.textContent ?? ""`);
 
-app.scene("a link from a new origin is allowed on its own card, sent once, and checked at the tap", async () => {
+// The second half edits the instance file, which the box answers by filing its cards again, so it follows the first in one scene.
+app.scene("a link from a new origin is allowed on its own card, sent once, and checked at the tap; a calendar added to the instance file by hand is drawn with no restart", async () => {
   await trustThisDevice(app.page, LINKS, INSTANCE);
   await openSettings(`${linkCard} .proposalsecretfield input`);
 
@@ -63,9 +64,7 @@ app.scene("a link from a new origin is allowed on its own card, sent once, and c
   assert.match(health, /its address could not be reached/, health);
   assert.equal(/\blost\b/.test(health), false, health);
   await app.page.waitFor(`document.querySelector('${linkCard}.proposal-standing .proposalsecretfield input') !== null`, { timeout: 20000 });
-});
 
-app.scene("a calendar added to the instance file by hand is drawn with no restart", async () => {
   await openSettings(work);
   const home = line("credential:ics/home");
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${home}') === null`), true);

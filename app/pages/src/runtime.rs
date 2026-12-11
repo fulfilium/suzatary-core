@@ -9,6 +9,7 @@ use ts_rs::TS;
 use viewtree::asks::Handle;
 use viewtree::{Beside, Subs, Text};
 
+use crate::restore::Lands;
 use crate::zone::Offset;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
@@ -157,6 +158,8 @@ pub enum AppEffect<A> {
     Screenshots { to: Screenshots },
     /// Let this page go, then give the page below it this key.
     Press { key: Keyed },
+    /// Put the box where its page was kept, and open the disclosures it was kept with.
+    Restore { lands: Lands, open: Vec<String> },
 }
 
 impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
@@ -192,6 +195,7 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
             AppEffect::Reset { losses } => AppEffect::Reset { losses },
             AppEffect::Screenshots { to } => AppEffect::Screenshots { to },
             AppEffect::Press { key } => AppEffect::Press { key },
+            AppEffect::Restore { lands, open } => AppEffect::Restore { lands, open },
         }
     }
 }
@@ -473,6 +477,8 @@ pub enum Local {
         key: String,
     },
     Scroll,
+    /// Where the box last came to rest: its offset and the disclosures open in it (`Rested`).
+    Rested,
     Route,
 }
 
@@ -511,6 +517,7 @@ pub struct LocalAnswers {
     #[ts(type = "unknown")]
     ui: serde_json::Value,
     scroll: Scrolled,
+    rested: crate::restore::Rested,
     route: crate::needsyou::Route,
 }
 
@@ -545,7 +552,7 @@ pub(crate) enum Mover {
 }
 
 /// `Bottom` is within a screen of the end.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Place {
     Bottom,

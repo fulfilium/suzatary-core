@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { PHONE, suite, WRITE_BASE, opened } from "./harness";
+import { PHONE, suite, WRITE_BASE, freshConversation } from "./harness";
 
 const app = await suite("waiting");
 
@@ -32,13 +32,6 @@ const cutPlaceholders = `(async () => {
     })
     .map((i) => i.placeholder);
 })()`;
-
-async function freshConversation(): Promise<string> {
-  await app.open(WRITE_BASE);
-  return app.page.evaluate<string>(
-    opened("Waiting"),
-  );
-}
 
 /** Holds the Mail page's asks until its placeholder shows; the function it returns lets them through. */
 async function mailWaiting(): Promise<() => Promise<void>> {
@@ -82,7 +75,8 @@ app.scene("a page on its way shows its placeholder after 300 ms with no words, s
 
 app.scene("a conversation on its way shows turns above the composer, at the bottom, never an empty page", async () => {
   await app.resize(PHONE);
-  const id = await freshConversation();
+  await app.open(WRITE_BASE);
+  const id = await freshConversation(app.page, WRITE_BASE, "Waiting");
   // Whatever the conversation is read through, it asks the box first; held, the page stays on its way.
   const release = await app.page.holdRequests(["/api/"]);
   try {

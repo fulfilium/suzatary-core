@@ -24,20 +24,9 @@ const app = await suite("shell")
 // A failed scene keeps the browser's whole network and worker timeline in its trace.
 await app.journal()
 
-// The scenes share one browser and walk it through the builds e2e-1, e2e-2, ..., each starting where the last left it. A
-// scene that failed leaves the browser on a build the next ones do not expect, so they would each wait out the scene's
-// whole timeout: after a failure they fail at once and name the scene that did.
-let broken: string | null = null
-const scene = (name: string, body: () => Promise<void>): void =>
-  app.scene(name, async () => {
-    if (broken !== null) throw new Error(`not run: the scene "${broken}" failed first and left the browser on a build this one does not start from`)
-    try {
-      await body()
-    } catch (e) {
-      broken = name
-      throw e
-    }
-  })
+// The scenes share one browser, and each starts it afresh: `coldOn` is a device that never opened the box, running the
+// build the scene reads, so the order of the scenes changes nothing.
+const scene = app.scene
 
 const controlledBy = (id: string) => `navigator.serviceWorker.controller?.scriptURL.includes("build=${id}") === true`
 const cacheNames = () => app.page.evaluate<string[]>(`caches.keys()`)
@@ -49,9 +38,7 @@ const CHUNKS = readdirSync(DIST).filter(shell.chunk)
 const inContent = (file: string) => `caches.open(${JSON.stringify(site.CONTENT)}).then((c) => c.match(${JSON.stringify(shell.contentKey(file))})).then((r) => r !== undefined)`
 
 scene("a stamped build keeps its whole shell in the cache named by it, and never the API", async () => {
-  writeFileSync(BUILD, "e2e-1\n")
-  await app.open(SHELL)
-  await app.page.waitFor(controlledBy("e2e-1"), { timeout: 20000 })
+  await coldOn("e2e-1")
   assert.deepEqual((await cacheNames()).sort(), [site.HEARD, "suzatary-shell-e2e-1"])
   assert.deepEqual(await kept(site.HEARD), ["/b/current"], "the box's build, as last heard")
   const paths = await kept("suzatary-shell-e2e-1")
@@ -82,7 +69,7 @@ scene("a stamped build keeps its whole shell in the cache named by it, and never
 // Chromium's static routes (`site.manifest.network`) send the API to the network without waking the worker, so the page's calls
 // cannot reach an older worker as it gives way to a newer one; Resource Timing says where a request was routed.
 scene("the API goes to the box without the worker, and a shell file and the build the box serves through it", async () => {
-  await app.page.waitFor(controlledBy("e2e-1"), { timeout: 20000 })
+  await coldOn("e2e-1")
   const routed = (path: string) =>
     app.page.evaluate<{ matched: string; worker: number }>(
       `fetch(${JSON.stringify(path)}, { cache: "no-store" }).then((r) => r.text()).then(() => performance.getEntriesByType("resource").filter((e) => new URL(e.name).pathname === ${JSON.stringify(path)}).at(-1)).then((e) => ({ matched: e.workerMatchedSourceType, worker: e.workerStart }))`,
@@ -95,8 +82,7 @@ scene("the API goes to the box without the worker, and a shell file and the buil
 })
 
 scene("today's list fetches no Typst; the first Typst view keeps the module in the content cache, under no build's name", async () => {
-  await app.open(SHELL)
-  await app.page.waitFor(controlledBy("e2e-1"), { timeout: 20000 })
+  await coldOn("e2e-1")
   const fetchedTypst = () => app.page.evaluate<boolean>(`performance.getEntriesByType("resource").some((e) => e.name.endsWith(${JSON.stringify(`/${TYPST_MODULE}`)}))`)
   assert.equal(await fetchedTypst(), false, "today's list asked for the Typst module")
   assert.equal(await app.page.evaluate<boolean>(inContent(TYPST_MODULE)), false, "the install precached the Typst module")
@@ -109,7 +95,10 @@ scene("today's list fetches no Typst; the first Typst view keeps the module in t
 })
 
 scene("a second visit takes the core and typst-wasm from the worker's caches, not the box", async () => {
-  await app.page.waitFor(controlledBy("e2e-1"), { timeout: 20000 })
+  await coldOn("e2e-1")
+  await app.page.navigate(`${SHELL}/#/typst`)
+  await app.page.waitFor(`document.querySelector(".typstframe .tview") !== null`, { timeout: 30000 })
+  await app.page.waitFor(inContent(TYPST_MODULE), { timeout: 20000 })
   const seen = await app.page.answeredBy(["/prodrome_bg.wasm", `/${TYPST_MODULE}`])
   await app.page.navigate("about:blank")
   await app.page.navigate(`${SHELL}/#/typst`)
@@ -125,7 +114,7 @@ scene("a second visit takes the core and typst-wasm from the worker's caches, no
 // The box serves no file of a build it moved from, so every file an open tab of the old build loads after the deploy is
 // from that build's cache; a tab that lost one moves to the box's build at the page it asked for (`newbuild.lost`).
 scene("a tab of an old build loads its Rust pages' module from its build's cache after a deploy, and draws them", async () => {
-  await app.page.waitFor(controlledBy("e2e-1"), { timeout: 20000 })
+  await coldOn("e2e-1")
   await app.page.evaluate(`(window.e2eMark = true)`)
   writeFileSync(BUILD, "e2e-1b\n")
   try {
@@ -144,6 +133,7 @@ scene("a tab of an old build loads its Rust pages' module from its build's cache
 })
 
 scene("a page whose code will not load says so in words and offers to load it again, never the error", async () => {
+  await coldOn("e2e-1")
   // A page no worker serves, so its own requests are the ones failed: the Rust pages' module, and the worker that
   // would otherwise take the page over and fetch the module itself.
   await app.page.evaluate(`navigator.serviceWorker.getRegistrations().then((rs) => Promise.all(rs.map((r) => r.unregister())))`)
@@ -177,6 +167,13 @@ const lineSays = () => app.page.evaluate<string>(`${line}.hidden ? "" : ${line}.
 const shown = (state: "hidden" | "visible") =>
   `(Object.defineProperty(document, "visibilityState", { value: ${JSON.stringify(state)}, configurable: true }), document.dispatchEvent(new Event("visibilitychange")), true)`
 const deploy = (id: string): void => writeFileSync(BUILD, `${id}\n`)
+const coldOn = async (id: string): Promise<void> => {
+  await app.page.navigate("about:blank")
+  await app.page.forget(new URL(SHELL).origin)
+  deploy(id)
+  await app.open(SHELL)
+  await app.page.waitFor(controlledBy(id), { timeout: 20000 })
+}
 // Every stream a document opens, kept where a scene can cut it. Headless Chromium's offline mode leaves an open
 // stream open, so the cut is the browser's own: the socket closed and its error told, then the network back.
 const STREAMS = `(() => {
@@ -210,6 +207,7 @@ const ready = `!${line}.hidden && ${line}.textContent.includes("is ready")`
 const settle = `new Promise((ok) => setTimeout(() => ok(true), 1500))`
 
 scene("a running page hears a new build on a reconnect and as it comes back, and is offered it, never reloaded; Reload moves it and says so once", async () => {
+  await coldOn("e2e-1")
   await app.page.beforeEveryDocument(STREAMS)
   await app.page.reload()
   await app.page.waitFor(`${controlledBy("e2e-1")} && document.querySelectorAll(".tree .row").length > 0`, { timeout: 20000 })
@@ -244,6 +242,7 @@ scene("a running page hears a new build on a reconnect and as it comes back, and
 const apps = () => app.page.evaluate<string[]>(`performance.getEntriesByType("resource").map((e) => new URL(e.name).pathname).filter((p) => p.endsWith("/app.js"))`)
 
 scene("a start runs the build last heard with nothing asked of the box first, offers the box's newer one, and the next start runs it", async () => {
+  await coldOn("e2e-3")
   deploy("e2e-4")
   await app.page.evaluate(MARK)
   await app.page.reload()
@@ -272,6 +271,7 @@ const typeDraft = async (): Promise<void> => {
 }
 
 scene("Reload keeps the composer's draft", async () => {
+  await coldOn("e2e-4")
   await trustThisDevice(app.page, SHELL, INSTANCE)
   await app.page.navigate(`${SHELL}/#/secretary/default`)
   await app.page.waitFor(controlledBy("e2e-4"), { timeout: 20000 })
@@ -309,7 +309,7 @@ scene("the line sits across the top at phone and desktop width", async () => {
 })
 
 scene("a tab on an old build loads only that build's files, though the box moved and its worker was stopped before its first Typst view", async () => {
-  await app.page.navigate(`${SHELL}/#/`)
+  await coldOn("e2e-5")
   await app.page.waitFor(`${controlledBy("e2e-5")} && document.querySelectorAll(".tree .row").length > 0`, { timeout: 20000 })
   assert.ok(!(await kept("suzatary-shell-e2e-5")).includes("/b/e2e-5/typst.js"), "this build never drew a Typst view")
   await app.page.evaluate(MARK)
@@ -333,6 +333,9 @@ scene("a tab on an old build loads only that build's files, though the box moved
 // A fresh document, started until it runs `id` under its worker: the first start after a deploy runs the build heard
 // before it, and hears the new one behind its answer.
 const startOn = async (id: string): Promise<void> => {
+  await app.page.navigate("about:blank")
+  await app.page.forget(new URL(SHELL).origin)
+  deploy(id)
   for (let k = 0; k < 3; k++) {
     await app.page.navigate("about:blank")
     await app.page.navigate(`${SHELL}/#/`)
@@ -476,6 +479,7 @@ scene("a rejection nobody handled reaches the box's log as one line", async () =
 })
 
 scene("a core that will not load is told to the box", async () => {
+  await app.open(WRITE_BASE)
   await app.page.failRequests(["prodrome_bg.wasm"])
   try {
     await app.page.reload()

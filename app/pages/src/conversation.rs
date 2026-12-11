@@ -31,6 +31,7 @@ use crate::part::Who;
 use crate::pending::{Asks, Heard, Pending};
 use crate::places::Place;
 use crate::refused;
+use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{
     self, Act, AppEffect, Context, Kept, Listening, Local, Reach, Secret, Window,
 };
@@ -76,9 +77,13 @@ pub enum Hold {
     Draft,
     Uploads,
     Scroll,
+    /// The shelf of places this device keeps.
+    Shelf,
+    /// Where the box last rested.
+    Rested,
 }
 
-viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Uploads, Scroll);
+viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Uploads, Scroll, Shelf, Rested);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
@@ -272,6 +277,7 @@ pub struct Model {
     shown: Slices,
     /// Where the box goes once the window is drawn whole.
     placing: Option<Scroll>,
+    restore: Restore,
     pill: bool,
     composer: Composer,
     cards: Cards,
@@ -426,6 +432,10 @@ impl Program for Conversation {
             ),
         };
         let composer = Composer::of(&id, &refs);
+        let route = match &flags.at {
+            At::Page { id, .. } => format!("conversation/{id}"),
+            At::Panel { about } => format!("panel/{about}"),
+        };
         let mut m = Model {
             context: flags.context,
             at: flags.at,
@@ -444,6 +454,7 @@ impl Program for Conversation {
             held_at: None,
             shown: Slices::default(),
             placing: None,
+            restore: Restore::new(route, Ends::Newest),
             pill: false,
             composer,
             cards: Cards::default(),
@@ -473,6 +484,7 @@ impl Program for Conversation {
     }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
+        let [places, resting] = Restore::watching();
         // Each block of the answer streaming in is rendered by the box, and only while it streams.
         let blocks = match &m.landing {
             Landing::Streaming(blocks, _) => blocks.as_slice(),
@@ -522,6 +534,8 @@ impl Program for Conversation {
             ),
             watch(Hold::Asks, Local::Asks),
             watch(Hold::Scroll, Local::Scroll),
+            watch(Hold::Shelf, places),
+            watch(Hold::Rested, resting),
             watch(Hold::Draft, m.composer.watching()),
         ]
         .into_iter()
@@ -884,6 +898,19 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             scrolled(m, reading);
             Vec::new()
         }
+        Input::Held {
+            ask: Hold::Shelf,
+            reading,
+            ..
+        } => {
+            let restoring = m.restore.shelf(reading);
+            landed(m, restoring)
+        }
+        Input::Held {
+            ask: Hold::Rested,
+            reading,
+            ..
+        } => m.restore.rested(reading),
         Input::Heard { frame, .. } => heard(m, &frame),
         Input::Opened { .. } => connected(m, Connection::Reaching),
         Input::Lost { .. } => connected(m, Connection::Lost),
@@ -926,6 +953,14 @@ fn heard(m: &mut Model, frame: &str) -> Vec<Effect> {
         }
         Err(_) => Vec::new(),
     }
+}
+
+/// The box moved to a place kept for the route: the reader is above the end, so a new turn is a pill.
+fn landed(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
+    if restoring.as_ref().is_some_and(Restoring::moves) {
+        m.anchor = Anchor::Drifted;
+    }
+    restore::effects(restoring)
 }
 
 fn scrolled(m: &mut Model, reading: Reading<Answer>) {
@@ -1096,7 +1131,10 @@ fn drawn(m: &mut Model) -> Vec<Effect> {
         return Vec::new();
     }
     let to = m.placing.take();
-    let mut effects = moved(m, to);
+    let restoring = to.as_ref().and_then(|_| m.restore.drawn());
+    let places = restoring.as_ref().is_some_and(Restoring::moves);
+    let mut effects = if places { Vec::new() } else { moved(m, to) };
+    effects.extend(landed(m, restoring));
     effects.push(Effect::Mark {
         name: "transcript:placed".to_owned(),
     });

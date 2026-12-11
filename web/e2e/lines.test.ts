@@ -7,7 +7,7 @@
 import assert from "node:assert/strict"
 
 import type { Recorded } from "./harness"
-import { LANDED_ROW, PHONE, REPLICA_ROWS, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, opened } from "./harness"
+import { LANDED_ROW, PHONE, REPLICA_ROWS, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, converse, opened } from "./harness"
 
 const app = await suite("lines")
 
@@ -86,23 +86,10 @@ const keyBytes = (keys: Readonly<Record<string, string>>, names: readonly string
 const said = (who: string): string =>
   `[...document.querySelectorAll(".turns .turn-${who} .turntext")].map((t) => t.textContent).join("\\n")`
 
-async function converse(text: string): Promise<string> {
-  await app.page.navigate(`${WRITE_BASE}/#/secretary/default`)
-  await app.page.waitFor(`document.querySelector(".pagetitle") !== null`, { timeout: 15000 })
-  const id = await app.page.evaluate<string>(
-    opened("Untitled"),
-  )
-  await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`)
-  await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 })
-  await app.page.type(".composebox", text)
-  await app.page.click(".composesend")
-  return id
-}
-
 app.scene("a conversation is read from the lines, its keys held beside its objects", async () => {
   await app.resize(PHONE)
   await app.open(WRITE_BASE)
-  await converse("give me a rendered answer")
+  await converse(app.page, WRITE_BASE, "give me a rendered answer")
   await app.page.waitFor(`document.querySelector(".turn-model .answerblock") !== null`, { timeout: 20000 })
   const lines = await app.page.evaluate<BoxLines>(boxLines)
   assert.ok(Object.values(lines.keys).every((hex) => /^[0-9a-f]{64}$/.test(hex)), "each key its 32 bytes")
@@ -129,7 +116,7 @@ app.scene("Erase draws a turn by its shape and the device forgets the blocks its
   await app.resize(PHONE)
   await app.open(WRITE_BASE)
   // Words said nowhere else: a block is kept while any held key opens the words it renders.
-  await converse("give me an answer to erase")
+  await converse(app.page, WRITE_BASE, "give me an answer to erase")
   await app.page.waitFor(`document.querySelector(".turn-model .answerblock") !== null`, { timeout: 20000 })
   await app.page.waitFor(`${held("suzatary")}.then((all) => all.includes("then erased"))`, { timeout: 15000 })
   const keys = (await app.page.evaluate<BoxLines>(boxLines)).keys
@@ -156,7 +143,7 @@ app.scene("Erase draws a turn by its shape and the device forgets the blocks its
 app.scene("a warm load answers the stream from the core's snapshot and the frames after it, and reads no row; a snapshot of another form is passed over", async () => {
   await app.resize(PHONE)
   await app.open(WRITE_BASE)
-  await converse("give me a rendered answer")
+  await converse(app.page, WRITE_BASE, "give me a rendered answer")
   await app.page.waitFor(`document.querySelector(".turn-model .answerblock") !== null`, { timeout: 20000 })
   // Compacted once the lines are quiet (`linesync.QUIET_MS`).
   await app.page.waitFor(snapshotKept("lines"), { timeout: 60000 })
@@ -185,7 +172,7 @@ app.scene("a warm load answers the stream from the core's snapshot and the frame
 app.scene("a conversation the box opened after the device kept its snapshot draws on a warm load, across a build update too", async () => {
   await app.resize(PHONE)
   await app.open(WRITE_BASE)
-  await converse("give me a rendered answer")
+  await converse(app.page, WRITE_BASE, "give me a rendered answer")
   await app.page.waitFor(`document.querySelector(".turn-model .answerblock") !== null`, { timeout: 20000 })
   // A conversation the box opens once the device kept its snapshot of the lines (`linesync.QUIET_MS`), while no page
   // of this device reads them: the Inbox pulls the inbox alone.
@@ -216,7 +203,7 @@ app.scene("a conversation the box opened after the device kept its snapshot draw
 app.scene("a conversation another tab landed draws from the device, with the box's lines held", async () => {
   await app.resize(PHONE)
   await app.open(WRITE_BASE)
-  await converse("give me a rendered answer")
+  await converse(app.page, WRITE_BASE, "give me a rendered answer")
   await app.page.waitFor(`document.querySelector(".turn-model .answerblock") !== null`, { timeout: 20000 })
   const other = await app.tab()
   try {
@@ -245,7 +232,7 @@ app.scene("a conversation another tab landed draws from the device, with the box
 app.scene("forgetting a fact erases what it caused, and the tab's tap erases what it offers", async () => {
   await app.resize(PHONE)
   await app.open(WRITE_BASE)
-  await converse("remember that I take calls after ten")
+  await converse(app.page, WRITE_BASE, "remember that I take calls after ten")
   await app.page.waitFor(`document.querySelector(".receipt .act.forget") !== null`, { timeout: 20000 })
   await app.page.click(".receipt .act.forget")
   await app.page.waitFor(`document.querySelector(".receipt")?.dataset.state === "forgotten"`, { timeout: 20000 })
@@ -265,7 +252,7 @@ app.scene("forgetting a fact erases what it caused, and the tab's tap erases wha
 app.scene("a key a closed tab left on the device is forgotten with the blocks it fed, by the next tab that reads the row", async () => {
   await app.resize(PHONE)
   await app.open(WRITE_BASE)
-  await converse("give me a rendered answer")
+  await converse(app.page, WRITE_BASE, "give me a rendered answer")
   await app.page.waitFor(`${held("suzatary")}.then((all) => all.includes("compiled to HTML"))`, { timeout: 20000 })
   // What a tab that is then closed keeps: its frames, the answer's key among them, and the blocks it rendered.
   const keys = (await app.page.evaluate<BoxLines>(boxLines)).keys
@@ -333,8 +320,8 @@ app.scene("a conversation the device prefetched reads with no network, and one i
   // The core's worker prefetches and reads the lines, so it is attached as the page is.
   await app.page.attachWorkers()
   await app.open(WRITE_BASE)
-  const kept = await converse("the prefetched one")
-  const lacked = await converse("the one this device lacks")
+  const kept = await converse(app.page, WRITE_BASE, "the prefetched one")
+  const lacked = await converse(app.page, WRITE_BASE, "the one this device lacks")
   await app.page.waitFor(`document.querySelector(".turns .turn-person") !== null`, { timeout: 15000 })
   // No content on the device, and a new load that opens the second conversation alone: the first's lines come by
   // prefetch or not at all.

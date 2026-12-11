@@ -3,7 +3,7 @@
 //! declare theirs in `prosopon::verdict`, so this file declares only this application's.
 
 use prosopon::verdict::Case;
-use viewtree::Verdict::{Drops, Performs};
+use viewtree::Verdict::{Drops, Performs, Waits};
 use viewtree::{Owing, Verdicts};
 
 use crate::runtime::{AppEffect, Effect};
@@ -24,6 +24,7 @@ pub enum Kind {
     Core,
     Reset,
     Press,
+    Restore,
     Screenshots,
 }
 
@@ -46,7 +47,7 @@ const fn gone(hidden: viewtree::Verdict) -> Verdicts {
 }
 
 impl Kind {
-    const OWN: [Kind; 13] = [
+    const OWN: [Kind; 14] = [
         Kind::AgainWindow,
         Kind::NewKey,
         Kind::Keep,
@@ -59,6 +60,7 @@ impl Kind {
         Kind::Core,
         Kind::Reset,
         Kind::Press,
+        Kind::Restore,
         Kind::Screenshots,
     ];
 
@@ -82,6 +84,7 @@ impl Kind {
                 gone(Performs)
             }
             Kind::Press => gone(Drops),
+            Kind::Restore => gone(Waits),
         }
     }
 
@@ -111,6 +114,7 @@ impl Kind {
             Case::Application(AppEffect::Core { .. }) => Kind::Core,
             Case::Application(AppEffect::Reset { .. }) => Kind::Reset,
             Case::Application(AppEffect::Press { .. }) => Kind::Press,
+            Case::Application(AppEffect::Restore { .. }) => Kind::Restore,
             Case::Application(AppEffect::Screenshots { .. }) => Kind::Screenshots,
         }
     }
@@ -171,7 +175,10 @@ mod tests {
             named(hidden(Verdict::Drops)),
             ["Back", "Copy", "Go", "Leave", "Press", "Release", "Replace"]
         );
-        assert_eq!(named(hidden(Verdict::Waits)), ["Focus", "Scroll"]);
+        assert_eq!(
+            named(hidden(Verdict::Waits)),
+            ["Focus", "Restore", "Scroll"]
+        );
         assert_eq!(
             named(|x| x.leaving == Verdict::Performs),
             [

@@ -15,11 +15,12 @@ use crate::card::{self, Cards, Drawn, Placed};
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
 use crate::named::Known;
 use crate::places::Place;
+use crate::restore::{self, Ends, Restore};
 use crate::runtime::{self, Context, Listening};
 use crate::settings::Section;
 use crate::waiting::{CHAINS, Readings, Reply, Row, Waiting, Watched, unheld};
 use crate::zone;
-use prosopon::{Slot, read};
+use prosopon::{Slot, read, watch};
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "InboxFlags")]
@@ -36,9 +37,13 @@ pub enum Hold {
     Card(card::Key),
     Titles,
     Subject(String),
+    /// The shelf of places this device keeps.
+    Shelf,
+    /// Where the box last rested.
+    Rested,
 }
 
-viewtree::kinded!(Hold: Rows, Card, Titles, Subject);
+viewtree::kinded!(Hold: Rows, Card, Titles, Subject, Shelf, Rested);
 
 pub type Ask = card::Asking;
 pub(crate) type Effect = runtime::Effect<Ask>;
@@ -71,6 +76,7 @@ pub struct Model {
     setup: bool,
     settled: bool,
     opening: Opening,
+    restore: Restore,
 }
 
 #[derive(Debug, Clone)]
@@ -108,11 +114,13 @@ impl Program for Inbox {
             } else {
                 Opening::Pending(flags.open)
             },
+            restore: Restore::new("inbox".to_owned(), Ends::Top),
         };
         (model, Vec::new())
     }
 
     fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
+        let [places, resting] = Restore::watching();
         let rows = m.readings.rows();
         let sources = crate::named::once(rows.iter().flat_map(|r| match r {
             Row::Card(_, _, row) => row.sources.clone(),
@@ -129,6 +137,7 @@ impl Program for Inbox {
             .listening(Hold::Rows)
             .chain(cards)
             .chain(Known::listening(&sources, Hold::Titles, Hold::Subject))
+            .chain([watch(Hold::Shelf, places), watch(Hold::Rested, resting)])
             .collect()
     }
 
@@ -142,7 +151,9 @@ impl Program for Inbox {
                 Input::Held { ask, reading, .. } => match ask {
                     Hold::Rows(w) => {
                         m.readings.held(w, reading);
-                        seen(m)
+                        let mut effects = seen(m);
+                        effects.extend(placed(m));
+                        effects
                     }
                     Hold::Card(key) => {
                         if let Reading::Val { v } = read::<Opaque>(reading) {
@@ -158,6 +169,8 @@ impl Program for Inbox {
                         m.known.hear_subject(&of, reading);
                         Vec::new()
                     }
+                    Hold::Shelf => restore::effects(m.restore.shelf(reading)),
+                    Hold::Rested => m.restore.rested(reading),
                 },
                 Input::Answered { ask, answer } => {
                     let readings = &m.readings;
@@ -301,6 +314,18 @@ fn seen(m: &mut Model) -> Vec<Effect> {
         (Opening::Pending(_) | Opening::Scrolled(_) | Opening::None, _) => {}
     }
     effects
+}
+
+/// The first draw that lists the rows is where the box goes back to, unless the page was opened to a row.
+fn placed(m: &mut Model) -> Vec<Effect> {
+    match (&m.opening, m.readings.reply()) {
+        (Opening::None, Reply::Answered(_)) => restore::effects(m.restore.drawn()),
+        (Opening::Pending(_) | Opening::Scrolled(_), Reply::Answered(_)) => {
+            m.restore.abandon();
+            Vec::new()
+        }
+        (_, Reply::Asking) => Vec::new(),
+    }
 }
 
 fn field(r: Row<'_>) -> String {
