@@ -115,6 +115,8 @@ pub struct Paths {
     pub mail_hashes: PathBuf,
     /// The phones registered for push.
     pub devices: PathBuf,
+    /// The claims of the objects a sink has performed: one file for each, per instance so a scratch server claims nothing of the live box.
+    pub sinks: PathBuf,
     /// The answers a device's request was given, kept for its replay.
     pub answers: PathBuf,
     /// Each store's epoch, box-local so no rewrite of the data repository takes one back, and
@@ -163,6 +165,7 @@ impl Paths {
             imap_state: state.join("imap"),
             mail_hashes: state.join("mail-hashes").join(instance_key(data)),
             devices: state.join("devices"),
+            sinks: state.join("sinks").join(instance_key(data)),
             answers: state.join("answers"),
             epochs: state.join("epochs").join(instance_key(data)),
             frontiers: state.join("frontiers").join(instance_key(data)),
