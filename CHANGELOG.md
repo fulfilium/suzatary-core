@@ -8,6 +8,12 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.437] - 2026-12-11
+
+### Changed
+- The memory and asks schemas read and print their events by the library derive, with no change to a stored byte. The Prodrome pin moves to 9420123.
+- Push is a plugin's line: the Settings overview draws the `ntfy` and `fcm` sinks from their `[[plugins]]` tables, like any other plugin, and the `ntfy` and `fcm` connection templates, `[notify] channels`, `NTFY_TOPIC` and `FCM_SERVICE_ACCOUNT_B64` are gone. A box pushes when its instance declares a `[[plugins]]` table named `ntfy` or `fcm`; each sink's secret is the one grant its table declares.
+
 ## [2.1.436] - 2026-12-11
 
 ### Added
