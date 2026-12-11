@@ -1208,7 +1208,7 @@ impl Model {
     fn curve(&self) -> Node<Msg> {
         let say = |s: &str| para("legend", s);
         let inside = match &self.thirty {
-            Thirty::Sampling => placeholder(Shape::Lines),
+            Thirty::Sampling | Thirty::Drawn(Span::Unsampled) => placeholder(Shape::Lines),
             Thirty::Unheld => say(
                 "No curve yet: this browser does not hold this todo's events. It draws once they sync.",
             ),
@@ -1216,9 +1216,12 @@ impl Model {
                 "No curve: nothing recorded by now gives this todo a spec or a checklist, so it has no function to draw.",
             ),
             Thirty::Failed(e) => para("problem", format!("No curve: {e}")),
-            Thirty::Drawn(span) => {
-                crate::part::part(&self.id, &crate::part::Part::Curve { span: span.clone() })
-            }
+            Thirty::Drawn(Span::Sampled { drawn }) => crate::part::part(
+                &self.id,
+                &crate::part::Part::Curve {
+                    drawn: drawn.clone(),
+                },
+            ),
         };
         view! { Section "pricebox" [
             view! { H2 "priceheading" ["Fulfillment, 30 days"] },

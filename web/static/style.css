@@ -4452,7 +4452,7 @@ h1[tabindex="-1"]:focus {
   line-height: 1.5;
 }
 
-/* WHAT A PAGE SHOWS WHILE IT WAITS (`web/src/view/placeholder.ts`): the
+/* WHAT A PAGE SHOWS WHILE IT WAITS (`chrome::placeholder`): the
    loading mark over grey bars in the shape of the page's content, no words.
    It stays invisible for 300 ms, so a quicker answer shows nothing at all;
    with reduced motion it appears at the same moment, without the fade. */
@@ -4478,7 +4478,7 @@ h1[tabindex="-1"]:focus {
   margin: var(--s-4) 0;
 }
 
-.placeholder > .loadmark {
+.placeholder > .piewait {
   width: 1.75rem;
   height: 1.75rem;
 }
@@ -4490,7 +4490,7 @@ h1[tabindex="-1"]:focus {
   animation: none;
 }
 
-.phinline > .loadmark {
+.phinline > .piewait {
   width: 1.25rem;
   height: 1.25rem;
 }
@@ -4568,52 +4568,33 @@ h1[tabindex="-1"]:focus {
   animation: placeholder-in 160ms ease-out 300ms both;
 }
 
-/* THE LOADING MARK (`web/src/view/loadmark.ts`), design A: the pie in the
-   neutral accent, since a wait judges nothing, filling and then fading to
-   start again. Another design replaces this block and that file. */
-.loadmark {
-  display: block;
-  overflow: visible;
+/* THE LOADING MARK (`pie.waiting`): the pie in the neutral accent, since a wait judges nothing, filling and then
+   fading to start again. Another design replaces this block. It rests half full with reduced motion. */
+.piewait .piefill {
+  stroke-dasharray: 0.5 1;
+  animation: piewait-fill 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite;
 }
 
-.loadring {
-  fill: var(--accent);
-  fill-opacity: 0.22;
-  stroke: var(--accent);
-  stroke-width: 1.5;
-}
-
-.loadfill {
-  fill: none;
-  stroke-width: 9.5;
-  stroke: var(--accent);
-  stroke-dasharray: 15 60;
-  transform: rotate(-90deg);
-  transform-origin: 12px 12px;
-  animation: loadmark-fill 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite;
-}
-
-@keyframes loadmark-fill {
+@keyframes piewait-fill {
   0% {
-    stroke-dasharray: 0 60;
+    stroke-dasharray: 0 1;
     opacity: 1;
   }
   60% {
-    stroke-dasharray: 29.9 60;
+    stroke-dasharray: 1 1;
   }
   80% {
-    stroke-dasharray: 29.9 60;
+    stroke-dasharray: 1 1;
     opacity: 1;
   }
   100% {
-    stroke-dasharray: 29.9 60;
+    stroke-dasharray: 1 1;
     opacity: 0;
   }
 }
 
-/* Still, half full, with reduced motion: the mark without the movement. */
 @media (prefers-reduced-motion: reduce) {
-  .loadfill {
+  .piewait .piefill {
     animation: none;
   }
 }

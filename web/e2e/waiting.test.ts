@@ -56,13 +56,13 @@ app.scene("a page on its way shows its placeholder after 300 ms with no words, s
       "nothing shows for the first 300 ms",
     );
     assert.ok(!/load|reading|asking|fetching/i.test(await app.page.evaluate<string>(words)), "no sentence says it is loading");
-    assert.notEqual(await app.page.evaluate<string>(`getComputedStyle(document.querySelector(".mailpage .loadfill")).animationName`), "none", "the mark moves");
+    assert.notEqual(await app.page.evaluate<string>(`getComputedStyle(document.querySelector(".mailpage .piewait .piefill")).animationName`), "none", "the mark moves");
     for (const theme of ["light", "dark"] as const) {
       await app.page.readerMedia(theme, "reduce");
       await app.page.waitFor(`matchMedia("(prefers-color-scheme: ${theme})").matches && matchMedia("(prefers-reduced-motion: reduce)").matches`);
       const seen = await app.page.evaluate<{ fill: string; bar: string; ground: string }>(`(() => {
         const s = (q) => getComputedStyle(document.querySelector(q));
-        return { fill: s(".mailpage .loadfill").animationName, bar: s(".mailpage .phbar").backgroundColor, ground: getComputedStyle(document.body).backgroundColor };
+        return { fill: s(".mailpage .piewait .piefill").animationName, bar: s(".mailpage .phbar").backgroundColor, ground: getComputedStyle(document.body).backgroundColor };
       })()`);
       assert.equal(seen.fill, "none", `${theme}: with reduced motion the mark holds still`);
       assert.notEqual(seen.bar, seen.ground, `${theme}: the bars stand out from the ground`);

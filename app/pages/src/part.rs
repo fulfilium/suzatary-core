@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 use suzatary_base::answer::Kind;
-use suzatary_base::thirty::Span;
+use suzatary_base::thirty::Drawn;
 use suzatary_topics::wire::topics::Speaker;
 use ts_rs::TS;
 use viewtree::Node;
@@ -45,7 +45,7 @@ pub enum Part {
         text: String,
     },
     Curve {
-        span: Span,
+        drawn: Drawn,
     },
     TypstView {
         state: crate::typstlist::State,

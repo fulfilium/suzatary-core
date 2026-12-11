@@ -3,7 +3,6 @@
 import { el } from "../view/dom"
 import { checkIcon, chevronIcon, clipIcon, crossIcon, docIcon, lockIcon, plusIcon, searchIcon, sendIcon } from "../view/icons"
 import marks from "../view/marks"
-import loadmark from "../view/loadmark"
 import heldvalue from "../view/heldvalue"
 import { revealHeld } from "../wire/api"
 import type { Mark, Part, TypstState } from "../wire/generated/pages"
@@ -15,7 +14,6 @@ import { richOrText } from "../rich"
 import { referenceRun, urlRun } from "../chat/refs"
 import editor from "../typst/editor"
 import curve from "../todo/curve"
-import placeholder from "../view/placeholder"
 import typstpage from "../typst/page"
 import viewtree from "../typst/tree"
 
@@ -48,7 +46,7 @@ export namespace parts {
       case "rule":
         return marks.rule()
       case "loadmark":
-        return loadmark.view()
+        return pie.waiting()
       case "search":
         return searchIcon()
       case "diamond":
@@ -81,7 +79,8 @@ export namespace parts {
   // The first state with rows is the measure's detail, which the e2e scenes compile again; the app never reads it.
   const typstview = (s: TypstState): Node => {
     const mounted = performance.now()
-    const drawn = typstpage.island(list, "typstframe")
+    const loading = el("div", { class: "placeholder ph-rows", role: "status", "aria-label": "Loading" }, pie.waiting())
+    const drawn = typstpage.island(list, "typstframe", loading)
     const update = (s: TypstState): void => {
       drawn.update(s)
       if (s.rows.length > 0 && performance.getEntriesByName("typst:first-view").length === 0) performance.measure("typst:first-view", { start: mounted, end: performance.now(), detail: { state: s } })
@@ -142,7 +141,7 @@ export namespace parts {
       case "TypstView":
         return typstview(p.state)
       case "Curve":
-        return p.span.type === "Sampled" ? curve.line(p.span.drawn, app.now().zone) : placeholder.view(placeholder.LINES)
+        return curve.line(p.drawn, app.now().zone)
     }
   }
 

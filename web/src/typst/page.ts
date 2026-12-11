@@ -9,7 +9,6 @@ import reading from "../algebra/reading"
 import table from "../algebra/table"
 import lo from "../algebra/lo"
 import { el } from "../view/dom"
-import placeholder from "../view/placeholder"
 import { checked } from "../rich"
 import compiler from "./compiler"
 import draw from "./draw"
@@ -89,8 +88,7 @@ export namespace typstpage {
   export type Island<S> = { readonly node: HTMLElement; readonly update: (s: S) => void; readonly destroy: () => void }
 
   // Drawn once the tab's Typst is here, the latest value then; a node that fails to compile is said in its place.
-  export const island = <S, A>(v: View<S, A>, cls: string): Island<S> => {
-    const loading = placeholder.view(placeholder.ROWS)
+  export const island = <S, A>(v: View<S, A>, cls: string, loading: HTMLElement): Island<S> => {
     const host = el("div", { class: cls }, loading)
     let latest: { readonly s: S } | null = null
     let ready: { readonly tools: Tools; readonly fold: Fold<A> } | null = null
