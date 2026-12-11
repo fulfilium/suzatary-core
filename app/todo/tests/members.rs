@@ -108,8 +108,8 @@ fn a_todo_in_two_groups_is_priced_as_the_whole_tree_reads_it() {
     let chore = authored("chore", flat(0.8));
     let flight = authored("flight", flat(0.3));
     let plants = authored("plants", flat(0.6));
-    let trip_edges = [edge("chore", 1.0, 0.0), edge("flight", 2.0, 0.25)];
-    let home_edges = [edge("chore", 3.0, 0.0), edge("plants", 1.0, 0.5)];
+    let trip_edges = [edge("chore", 1.0, 0.0), edge("flight", 1.0, 0.25)];
+    let home_edges = [edge("chore", 1.0, 0.0), edge("plants", 1.0, 0.5)];
     let trip = grouped(&authored("trip", flat(0.5)), &trip_edges);
     let home = grouped(&authored("home", flat(0.5)), &home_edges);
     let root_edges = [edge("trip", 1.0, 0.0), edge("home", 1.0, 0.0)];
@@ -134,10 +134,10 @@ fn a_todo_in_two_groups_is_priced_as_the_whole_tree_reads_it() {
 }
 
 #[test]
-fn a_weight_and_offset_written_by_recompose_read_back_equal() {
+fn an_offset_written_by_recompose_reads_back_equal() {
     let group = grouped(
         &authored("trip", flat(0.5)),
-        &[edge("chore", 2.5, 0.3), edge("flight", 1.0, 0.0)],
+        &[edge("chore", 1.0, 0.3), edge("flight", 1.0, 0.0)],
     );
     let read = Read::of(&group.payload.spec).expect("a group");
     let held: Vec<_> = read
@@ -145,9 +145,9 @@ fn a_weight_and_offset_written_by_recompose_read_back_equal() {
         .iter()
         .map(|member| (member.id, member.weight, member.offset.unwrap_or(0.0)))
         .collect();
-    assert_eq!(held, [("chore", 2.5, 0.3), ("flight", 1.0, 0.0)]);
+    assert_eq!(held, [("chore", 1.0, 0.3), ("flight", 1.0, 0.0)]);
 
-    let changed = grouped(&group, &[edge("chore", 4.0, 0.1)]);
+    let changed = grouped(&group, &[edge("chore", 1.0, 0.1)]);
     let after = Read::of(&changed.payload.spec).expect("a group");
-    assert_eq!(read.changes(&after).len(), 2, "the weight and the offset");
+    assert_eq!(read.changes(&after).len(), 1, "the offset alone");
 }

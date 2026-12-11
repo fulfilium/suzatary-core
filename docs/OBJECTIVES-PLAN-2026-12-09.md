@@ -93,8 +93,9 @@ mean with whole weights (`objectives::root`), with no new stored shape and no ch
 library. In the tree of five objectives, a todo whose price inside its objective is m reads
 `m^(w/15)`: for m = 0.3628, 0.7132 under (a), 0.7631 under (b), 0.8165 under (c), 0.8736 under
 (d) and 0.9346 under (e). Equal todos under different objectives rank in the owner's order. The
-verbs change a weight with `--members +<objective> --weight <w>`, which changes a member already
-there, and `--members -<objective>` removes it.
+verbs change an objective's importance with `--members +<objective> --offset <d>`, which changes a
+member already there (a positive offset raises its floor, so it matters less), and
+`--members -<objective>` removes it.
 
 **The list prints the price as the row's percent, and the own fulfillment and the objective
 beside it**: `64.66%  roadmap  plan  …  (own 40.00%; objective safety)`. The price is what

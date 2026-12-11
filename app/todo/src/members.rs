@@ -46,7 +46,7 @@ fn edge(member: &str, weight: f64, offset: f64) -> Result<Edge, Refusal> {
 }
 
 /// `parent` with `add` attached or changed and `remove` detached, and, given a `mean`, made only
-/// the mean of its members. A member `add` names with the weight and offset it has is refused.
+/// the mean of its members. A member `add` names with the offset it has is refused.
 pub fn recompose(
     parent: &Authored,
     add: &[Edge],
@@ -83,12 +83,7 @@ pub fn recompose(
         .map_err(Refusal::conflict)?;
     let said = add
         .iter()
-        .map(|edge| {
-            format!(
-                "+{} weight {} offset {}",
-                edge.member, edge.weight, edge.offset
-            )
-        })
+        .map(|edge| format!("+{} offset {}", edge.member, edge.offset))
         .chain(remove.iter().map(|member| format!("-{member}")))
         .chain(mean.set().map(|p| format!("mean {p}")))
         .collect::<Vec<_>>();
@@ -102,7 +97,7 @@ pub fn recompose(
 }
 
 /// The group over `edges` at `exponent` once `remove` is gone and `add` is in, in the order the
-/// members were added. A group left with no member is no price at all, unless a mean was asked.
+/// members were added. A member already held keeps its weight and takes the new offset. A group left with no member is no price at all, unless a mean was asked.
 fn regroup(
     parent_id: &str,
     exponent: f64,
@@ -121,13 +116,22 @@ fn regroup(
         };
         edges.remove(at);
     }
-    for new in add {
+    let add: Vec<Edge> = add
+        .iter()
+        .map(|new| Edge {
+            weight: edges
+                .iter()
+                .find(|held| held.member == new.member)
+                .map_or(new.weight, |held| held.weight),
+            ..new.clone()
+        })
+        .collect();
+    for new in &add {
         if edges.contains(new) {
             return Err(Refusal::conflict(format!(
-                "{} is already a subtodo of {} at weight {} and offset {}",
+                "{} is already a subtodo of {} at offset {}",
                 shown(new.member.as_str()),
                 shown(parent_id),
-                new.weight,
                 new.offset
             )));
         }
@@ -142,8 +146,8 @@ fn regroup(
                 Patch::Keep => Ok(fpl::mk_absent()),
             };
         }
-        (true, false) => Group::new(exponent, add.to_vec()),
-        (false, _) => Group::new(exponent, edges).and_then(|held| held.with(add.to_vec())),
+        (true, false) => Group::new(exponent, add),
+        (false, _) => Group::new(exponent, edges).and_then(|held| held.with(add)),
     };
     group
         .map(|group| group.term().clone())
@@ -170,7 +174,7 @@ fn beside_price(
         let member = new.member.as_str();
         if *new != Edge::to(new.member.clone()) {
             return Err(Refusal::bad_request(format!(
-                "{} has a price of its own, so its members have no weight or offset: \
+                "{} has a price of its own, so its members have no offset: \
                  give --mean to make it a group",
                 shown(parent_id)
             )));

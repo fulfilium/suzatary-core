@@ -136,7 +136,7 @@ pub enum Act {
         clear_waiting_on: bool,
         /// Todos to attach (`+id`) and detach (`-id`) as its members, comma-separated: a
         /// group's members. A todo another group holds may join this one too, and a member it
-        /// holds, named again, takes the new `--weight` and `--offset`. Exclusive with every
+        /// holds, named again, takes the new `--offset`. Exclusive with every
         /// field above.
         #[arg(
             long,
@@ -146,9 +146,6 @@ pub enum Act {
             conflicts_with_all = PATCHING,
         )]
         members: Vec<Member>,
-        /// How much the members this adds count beside the others (above 0; 1 when absent).
-        #[arg(long, requires = "members")]
-        weight: Option<f64>,
         /// The least the members this adds read to the group, from 0 to 1: with 0.3, a member at 0
         /// reads 0.3 (0 when absent).
         #[arg(long, requires = "members")]
@@ -403,23 +400,14 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
         Act::Update {
             id,
             members,
-            weight,
             offset,
             mean,
             actor,
             ..
         } if mean.is_some() || !members.is_empty() => {
             let mean = mean.map_or(todo::Patch::Keep, todo::Patch::Set);
-            let (weight, offset) = (weight.unwrap_or(1.0), offset.unwrap_or(0.0));
-            recomposed(
-                chain,
-                keys,
-                &id,
-                &who(actor)?,
-                &members,
-                (weight, offset),
-                &mean,
-            )
+            let offset = offset.unwrap_or(0.0);
+            recomposed(chain, keys, &id, &who(actor)?, &members, offset, &mean)
         }
         Act::Update {
             id,
@@ -431,7 +419,6 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             waiting_on,
             clear_waiting_on,
             members: _,
-            weight: _,
             offset: _,
             mean: _,
             actor,
@@ -674,7 +661,7 @@ fn recomposed(
     id: &str,
     actor: &str,
     members: &[Member],
-    (weight, offset): (f64, f64),
+    offset: f64,
     mean: &todo::Patch<f64>,
 ) -> anyhow::Result<()> {
     let store = writer(chain, keys, actor)?;
@@ -692,7 +679,7 @@ fn recomposed(
         match member {
             Member::Attach(member) => add.push(Edge {
                 member: member.clone(),
-                weight,
+                weight: 1.0,
                 offset,
             }),
             Member::Detach(todo) => remove.push(todo.clone()),
