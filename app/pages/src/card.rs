@@ -305,7 +305,7 @@ pub(crate) fn asker_name(a: &Asker) -> String {
 }
 
 #[must_use]
-pub(crate) const fn is_setup(a: &Asker) -> bool {
+pub const fn is_setup(a: &Asker) -> bool {
     match a {
         Asker::Setup {} => true,
         Asker::Secretary {} | Asker::Triage {} | Asker::Plugin { .. } | Asker::Box {} => false,

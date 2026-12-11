@@ -4381,6 +4381,7 @@ dependencies = [
  "suzatary-mail",
  "suzatary-memory",
  "suzatary-os",
+ "suzatary-pages",
  "suzatary-plan",
  "suzatary-plugin",
  "suzatary-record",

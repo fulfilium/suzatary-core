@@ -48,6 +48,7 @@ suzatary-google.workspace = true
 suzatary-connect.workspace = true
 suzatary-conversations.workspace = true
 suzatary-lines.workspace = true
+suzatary-pages.workspace = true
 suzatary-topics.workspace = true
 suzatary-digest.workspace = true
 suzatary-cards.workspace = true
