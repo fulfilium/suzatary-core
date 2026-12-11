@@ -65,32 +65,35 @@ export namespace rendered {
   // over HTTP/2 a first screen's blocks in two or three rounds of the network's latency.
   const ASKING: http.AtOnce = { h1: 6, multiplexed: 32 }
 
-  // `through` for many at once, in one read and one write of the device. A failed ask is null.
+  // What the box said of a block: its HTML, a final refusal (a 4xx), or nothing decided (no answer, or a 5xx).
+  export type Asked = { readonly type: "Drawn"; readonly html: string } | { readonly type: "Refused" } | { readonly type: "Unanswered" }
+
+  // `through` for many at once, in one read and one write of the device.
   export const throughAll = async (
     store: Store,
     asks: readonly { readonly k: table.Key | null; readonly ask: () => Promise<BlockRender> }[],
-  ): Promise<(string | null)[]> => {
+  ): Promise<Asked[]> => {
     const keyed = asks.flatMap(a => (a.k === null ? [] : [a.k]))
     const read = await store.get(keyed)
     const held = new Map(keyed.map((k, i) => [k, read[i] ?? null]))
-    type Answered = { readonly html: string; readonly join: Copy | null } | null
+    type Answered = { readonly asked: Asked; readonly join: Copy | null }
     const answered: Answered[] = asks.map(a => {
       const was = a.k === null ? null : (held.get(a.k) ?? null)
-      return was === null ? null : { html: was, join: null }
+      return { asked: was === null ? { type: "Unanswered" } : { type: "Drawn", html: was }, join: null }
     })
-    const misses = asks.flatMap((_, i) => (answered[i] === null ? [i] : []))
+    const misses = asks.flatMap((_, i) => (answered[i]!.asked.type === "Unanswered" ? [i] : []))
     const next = async (): Promise<void> => {
       for (let i = misses.shift(); i !== undefined; i = misses.shift()) {
         answered[i] = await asks[i]!.ask().then(
-          (r): Answered => ({ html: r.html, join: [r.key, r.html, r.copied] }),
-          () => null,
+          (r): Answered => ({ asked: { type: "Drawn", html: r.html }, join: [r.key, r.html, r.copied] }),
+          (e): Answered => ({ asked: { type: http.unanswered(e) ? "Unanswered" : "Refused" }, join: null }),
         )
       }
     }
     await Promise.all(Array.from({ length: Math.min(http.atOnce(ASKING), misses.length) }, next))
-    const joins = answered.flatMap(a => (a === null || a.join === null ? [] : [a.join]))
+    const joins = answered.flatMap(a => (a.join === null ? [] : [a.join]))
     if (joins.length > 0) await store.join(joins)
-    return answered.map(a => a?.html ?? null)
+    return answered.map(a => a.asked)
   }
 
   // The database earlier builds kept blocks in: nothing opens it, and a wipe deletes it.

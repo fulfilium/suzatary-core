@@ -810,7 +810,7 @@ fn a_broken_answer_is_its_source_block_by_block() {
             .as_array()
             .expect("blocks")
             .iter()
-            .all(|block| block["html"].is_null()),
+            .all(|block| block["drawing"]["is"] == "source"),
         "typst refuses this text, so every block is its source: {answer:?}"
     );
 }

@@ -25,7 +25,7 @@ set -euo pipefail
 
 # $SUZATARY_E2E_SCENES, a pattern, runs only the scenes whose names match it.
 # $SUZATARY_E2E_PART=<k>/<n> runs only the k-th of n parts of the files (below); empty, every file.
-# $SUZATARY_E2E_SHUFFLE=<seed> runs the files in that seed's order, to find a file that needs another.
+# $SUZATARY_E2E_SHUFFLE=<seed> runs the files, and the scenes inside each file, in that seed's order, to find one that needs another.
 # $SUZATARY_E2E_TRACE_REQUESTS=1 logs every signed request.
 if [[ "${SUZATARY_E2E_TRACE_REQUESTS:-}" == "1" ]]; then
   export RUST_LOG="${RUST_LOG:-info},suzatary::requests=debug"
@@ -315,6 +315,10 @@ cat > "$script" <<'SCRIPT'
   {
     "when": "give me a rendered answer",
     "reply": "{\"say\": \"= A rendered answer\\n\\nThis turn is *typst*, compiled to HTML.\\n\\n#panel[docs/APP.md, typstanswers.]\"}"
+  },
+  {
+    "when": "give me an undrawable answer",
+    "reply": "{\"say\": \"= An undrawable answer\\n\\nThe box will refuse to draw this block.\\n\\nNor this one.\"}"
   },
   {
     "when": "propose an act",

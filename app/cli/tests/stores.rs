@@ -61,11 +61,11 @@ fn the_decorations_are_asked_by_content() {
         .expect("the answer has a block");
     let sha = suzatary_base::answer::sha(block["source"].as_str().expect("a source"));
     let conversation = format!("/api/secretary/conversations/{id}");
-    assert!(block["html"].is_string());
+    assert_eq!(block["drawing"]["is"], "html");
     live.get("block", &format!("{conversation}/blocks/{sha}"))
         .expect(
             200,
-            &[("/html", is(block["html"].clone()))], // the tab dresses the block with the box's rendering
+            &[("/html", is(block["drawing"]["html"].clone()))], // the tab dresses the block with the box's rendering
         );
     let drawn = |step: &str, asked: &str| live.get(step, &format!("{conversation}/drawn{asked}"));
     // An email draws nothing against a chain, so its row is the replica's, once per index asked.

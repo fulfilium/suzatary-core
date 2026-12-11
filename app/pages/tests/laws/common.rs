@@ -23,7 +23,7 @@ pub(crate) use suzatary_pages::{
 pub(crate) use suzatary_release::release::{Lot, Named, Place};
 pub(crate) use suzatary_todo::wire::todo::{EntryState, Fulfillment, Neighbour};
 pub(crate) use suzatary_topics::wire::topics::{
-    BlockRow, FactRow, FactSaid, MemoryPayload, SaidOn,
+    BlockDrawing, BlockRow, FactRow, FactSaid, MemoryPayload, SaidOn,
 };
 pub(crate) use viewtree::Runtime;
 pub(crate) use viewtree::kit::Reading;
@@ -404,7 +404,7 @@ pub(crate) fn turn_row(index: usize) -> impl Strategy<Value = Value> {
             let mut t = base.as_object().cloned().unwrap_or_default();
             let extra = match who {
                 "person" => json!({"who": "person", "references": [], "attachments": [{"id": "a1", "media_type": "image/jpeg", "name": "", "private": ""}], "queued": false}),
-                "model" => json!({"who": "model", "blocks": [{"source": "Hi\n\n", "plain": "Hi", "kind": "prose", "html": null}]}),
+                "model" => json!({"who": "model", "blocks": [{"source": "Hi\n\n", "plain": "Hi", "kind": "prose", "drawing": {"is": "source"}}]}),
                 "verb" => json!({"who": "verb", "verb": "search", "outcome": {"is": "remembered", "receipt": {"state": "standing", "fact": 3, "text": "calls after ten"}}}),
                 "act" => json!({"who": "act", "references": ["todo:life/renewcard"]}),
                 _ => json!({"who": "model", "blocks": [], "gone": {"why": "asked", "by": "ada"}}),

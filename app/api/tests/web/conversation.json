@@ -29,7 +29,9 @@
           "source": "I will draft that now.",
           "plain": "I will draft that now.",
           "kind": "prose",
-          "html": null
+          "drawing": {
+            "is": "source"
+          }
         }
       ]
     },
@@ -56,7 +58,9 @@
           "source": "Nothing else today.",
           "plain": "Nothing else today.",
           "kind": "prose",
-          "html": null
+          "drawing": {
+            "is": "source"
+          }
         }
       ]
     }

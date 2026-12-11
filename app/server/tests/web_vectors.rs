@@ -2427,7 +2427,9 @@ fn the_answers_vector_holds_every_answer() {
         source: "= Plan".to_owned(),
         plain: "Plan".to_owned(),
         kind: suzatary_base::answer::Kind::Heading,
-        html: Some("<h2>Plan</h2>".to_owned()),
+        drawing: wire::BlockDrawing::Html {
+            html: "<h2>Plan</h2>".to_owned(),
+        },
     };
     samples.add([api::BriefingsPayload {
         briefings: vec![api::BriefingRow {

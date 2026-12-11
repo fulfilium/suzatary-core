@@ -1,11 +1,16 @@
 use crate::common::*;
 
 fn briefing_payload() -> impl Strategy<Value = Value> {
-    let block = (words(), proptest::option::of(words())).prop_map(|(source, html)| BlockRow {
+    let drawing = prop_oneof![
+        Just(BlockDrawing::Source),
+        words().prop_map(|html| BlockDrawing::Html { html }),
+        Just(BlockDrawing::Refused),
+    ];
+    let block = (words(), drawing).prop_map(|(source, drawing)| BlockRow {
         plain: source.clone(),
         source,
         kind: BlockKind::Prose,
-        html,
+        drawing,
     });
     let day = prop_oneof![
         (words(), proptest::collection::vec(block, 0..3)).prop_map(|(text, blocks)| {

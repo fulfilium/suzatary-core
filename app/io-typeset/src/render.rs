@@ -343,6 +343,9 @@ mod tests {
             "{}",
             block("#panel[*Due* Friday]").as_str()
         );
+        for lone in ["a < b", "<label", "see <label and more"] {
+            assert!(answer(lone).is_ok(), "{lone}");
+        }
         assert!(
             answer("#nosuchthing()").is_err(),
             "a block that does not compile is text"
