@@ -37,7 +37,7 @@ const attention = `[...document.querySelectorAll(".finder .toggle")].find((b) =>
 
 async function groupBy(by: string): Promise<void> {
   await openFinder(app.page);
-  await app.page.clickText(".groupby .choice > *", `${by[0].toUpperCase()}${by.slice(1)}`);
+  await app.page.clickText(".groupby .choice > *", `${by.charAt(0).toUpperCase()}${by.slice(1)}`);
   await drawn(by);
 }
 
