@@ -244,14 +244,11 @@ impl Renderable {
     /// escaped, so the page shows them instead of a refusal.
     #[must_use]
     pub fn of(source: &str) -> Self {
-        let source = if !typst_syntax::parse(source)
-            .errors_and_warnings()
-            .0
-            .is_empty()
-        {
-            crate::escape::escape_markup(source).as_str().to_owned()
-        } else {
+        let (errors, _) = typst_syntax::parse(source).errors_and_warnings();
+        let source = if errors.is_empty() {
             source.to_owned()
+        } else {
+            crate::escape::escape_markup(source).as_str().to_owned()
         };
         Self { source }
     }
