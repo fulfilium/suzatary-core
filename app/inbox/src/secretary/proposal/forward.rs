@@ -1,19 +1,19 @@
 //! A stored message forwarded on a tap.
 
-use prodrome_data::literal::{ProdromeError, Value};
 use prodrome_json::FromJson;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::Draft;
-use prodrome_data::literal::codec::{Constructor, Fields, Literal, record};
+use prodrome_data::literal::codec::Literal;
 use suzatary_held::held_value::Original;
 use suzatary_held::message_part::Attachment;
 use suzatary_mail::mail::StoredMessage;
 
 /// The record holds none of the original's words, so a held value in it leaves the box only in
 /// the bytes the tap reads.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Literal)]
+#[literal(crate = prodrome_data)]
 pub struct Forward {
     /// The address it is sent as.
     pub account: String,
@@ -54,7 +54,8 @@ impl Style {
 prodrome_data::word_literal!(Style: Style::ALL => |style| style.as_str());
 
 /// The original of a forward, as its card shows it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Literal)]
+#[literal(crate = prodrome_data)]
 pub struct Forwarded {
     /// Its file, recorded when proposed.
     pub file: StoredMessage,
@@ -122,69 +123,6 @@ impl Forward {
         parts.push("\n".to_owned());
         parts.push(original.body.clone());
         parts.concat()
-    }
-}
-
-pub(crate) const FORWARD: Constructor = (
-    "Forward",
-    &["account", "to", "cc", "subject", "note", "message"],
-);
-pub(crate) const FORWARDED: Constructor =
-    ("Forwarded", &["file", "style", "from", "subject", "date"]);
-
-// By hand: its reads refuse as `Fields` does.
-impl Literal for Forward {
-    fn to_value(&self) -> Value {
-        record(
-            FORWARD,
-            vec![
-                self.account.to_value(),
-                self.to.to_value(),
-                self.cc.to_value(),
-                self.subject.to_value(),
-                self.note.to_value(),
-                self.message.to_value(),
-            ],
-        )
-    }
-
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        let fields = Fields::of(value, FORWARD)?;
-        Ok(Forward {
-            account: fields.get("account")?,
-            to: fields.get("to")?,
-            cc: fields.get("cc")?,
-            subject: fields.get("subject")?,
-            note: fields.get("note")?,
-            message: fields.get("message")?,
-        })
-    }
-}
-
-// By hand: its reads refuse as `Fields` does.
-impl Literal for Forwarded {
-    fn to_value(&self) -> Value {
-        record(
-            FORWARDED,
-            vec![
-                self.file.to_value(),
-                self.style.to_value(),
-                self.from.to_value(),
-                self.subject.to_value(),
-                self.date.to_value(),
-            ],
-        )
-    }
-
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        let fields = Fields::of(value, FORWARDED)?;
-        Ok(Forwarded {
-            file: fields.get("file")?,
-            style: fields.get("style")?,
-            from: fields.get("from")?,
-            subject: fields.get("subject")?,
-            date: fields.get("date")?,
-        })
     }
 }
 

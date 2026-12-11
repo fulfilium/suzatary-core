@@ -5,7 +5,7 @@ use prodrome_data::literal::codec::Literal as _;
 use prodrome_data::literal::{Table, parse_literal, print_literal};
 
 use crate::attachment::AttachmentId;
-use crate::secretary::attachment_source::{AttachmentSource, FROM_DRIVE, FROM_MAIL, FROM_UPLOAD};
+use crate::secretary::attachment_source::AttachmentSource;
 use suzatary_base::drive_path::DrivePath;
 
 /// A held file, by where the box reads it again.
@@ -53,7 +53,7 @@ impl HeldFile {
 
     pub fn parse(text: &str) -> Result<Self, NotHeld> {
         let refused = || NotHeld(suzatary_base::spelling::shorten(text, 64).to_owned());
-        let value = parse_literal(text, &Table(&[FROM_MAIL, FROM_DRIVE, FROM_UPLOAD]))
+        let value = parse_literal(text, &Table(&AttachmentSource::CONSTRUCTORS[..3]))
             .map_err(|_| refused())?;
         AttachmentSource::from_value(&value)
             .map_err(|_| refused())

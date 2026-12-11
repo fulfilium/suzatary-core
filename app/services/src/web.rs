@@ -309,7 +309,10 @@ pub enum WebKind {
     Fetch,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(
+    Debug, Clone, PartialEq, Eq, Serialize, Deserialize, prodrome_data::literal::codec::Literal,
+)]
+#[literal(crate = prodrome_data)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum WebRequest {
     Search { query: SearchQuery },
@@ -473,34 +476,6 @@ prodrome_data::text_literal!(
     WebUrl => ToString::to_string,
     AllowRule => ToString::to_string,
 );
-
-pub const SEARCH: prodrome_data::literal::codec::Constructor = ("Search", &["query"]);
-pub const FETCH: prodrome_data::literal::codec::Constructor = ("Fetch", &["url"]);
-
-impl prodrome_data::literal::codec::Literal for WebRequest {
-    fn to_value(&self) -> prodrome_data::literal::Value {
-        use prodrome_data::literal::codec::record;
-        match self {
-            WebRequest::Search { query } => record(SEARCH, vec![query.to_value()]),
-            WebRequest::Fetch { url } => record(FETCH, vec![url.to_value()]),
-        }
-    }
-
-    fn from_value(
-        value: &prodrome_data::literal::Value,
-    ) -> Result<Self, prodrome_data::literal::ProdromeError> {
-        use prodrome_data::literal::codec::{Fields, arm, no_arm};
-        Ok(match arm(value)? {
-            "Search" => WebRequest::Search {
-                query: Fields::of(value, SEARCH)?.get("query")?,
-            },
-            "Fetch" => WebRequest::Fetch {
-                url: Fields::of(value, FETCH)?.get("url")?,
-            },
-            other => return Err(no_arm("WebRequest", other)),
-        })
-    }
-}
 
 #[cfg(test)]
 mod tests {

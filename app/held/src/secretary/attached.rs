@@ -1,19 +1,19 @@
 //! One file on a proposed email, as the card showed it: the tap fetches again and [`checked`]
 //! passes only the recorded digest, so what leaves is what the card showed or nothing.
 
-use prodrome_data::literal::{ProdromeError, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::attachment::AttachmentId;
 use crate::message_part::Attachment;
 use crate::secretary::attachment_source::AttachmentSource;
-use prodrome_data::literal::codec::{Constructor, Fields, Literal, record};
+use prodrome_data::literal::codec::Literal;
 
 /// The most one message may carry in attachments, in bytes: under the 25 MB
 /// the common transports accept once base64 has grown it by a third.
 pub const MAX_TOTAL: u64 = 20 * 1024 * 1024;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Literal)]
+#[literal(crate = prodrome_data)]
 pub struct Attached {
     /// Where the bytes are read from, at proposal time and at the tap.
     pub source: AttachmentSource,
@@ -225,35 +225,6 @@ fn is_media(media: &str) -> bool {
         .is_some_and(|(kind, sub)| token(kind) && token(sub))
 }
 
-pub const ATTACHED: Constructor = ("Attached", &["source", "name", "media", "size", "sha256"]);
-
-// By hand: its reads refuse as `Fields` does.
-impl Literal for Attached {
-    fn to_value(&self) -> Value {
-        record(
-            ATTACHED,
-            vec![
-                self.source.to_value(),
-                self.name.to_value(),
-                self.media.to_value(),
-                self.size.to_value(),
-                self.sha256.to_value(),
-            ],
-        )
-    }
-
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        let fields = Fields::of(value, ATTACHED)?;
-        Ok(Attached {
-            source: fields.get("source")?,
-            name: fields.get("name")?,
-            media: fields.get("media")?,
-            size: fields.get("size")?,
-            sha256: fields.get("sha256")?,
-        })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -261,19 +232,14 @@ mod tests {
     /// Every constructor this crate stores, with its fields in print order.
     #[test]
     fn the_stored_names_are_pinned() {
-        use crate::secretary::attachment_source::{
-            FROM_DRIVE, FROM_KEPT, FROM_MAIL, FROM_REPO, FROM_UPLOAD,
-        };
+        use crate::held_value::Held;
         prodrome_data::literal::codec::assert_pinned(
             &[
-                ATTACHED,
-                FROM_MAIL,
-                FROM_DRIVE,
-                FROM_UPLOAD,
-                FROM_KEPT,
-                FROM_REPO,
-                crate::held_value::HELD,
-            ],
+                Attached::CONSTRUCTORS,
+                AttachmentSource::CONSTRUCTORS,
+                Held::CONSTRUCTORS,
+            ]
+            .concat(),
             "
             Attached(source, name, media, size, sha256)
             FromMail(message, name)
