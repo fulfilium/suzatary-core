@@ -1,0 +1,1 @@
+Schema(key='event', events=(Event(name='Inserted', fields=(Field(name='event', type=Text()), Field(name='at', type=Instant()), Field(name='actor', type=Text()), Field(name='title', type=Text()), Field(name='when', type=Text()), Field(name='place', type=Text()), Field(name='attendees', type=List(item=Text())))),), registers=())
