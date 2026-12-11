@@ -396,6 +396,7 @@ header::before {
 .tab {
   position: relative;
   flex: 1 1 0;
+  min-width: 0;
   min-height: var(--tabbar);
   display: flex;
   align-items: center;
@@ -409,6 +410,13 @@ header::before {
   text-decoration: none;
   font: 400 var(--t-body) / 1 var(--f-serif);
   white-space: nowrap;
+}
+
+/* A word a slot cannot hold is cut with an ellipsis, so the bar never runs past the window. */
+.tab > .tablabel {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .tab.active {
