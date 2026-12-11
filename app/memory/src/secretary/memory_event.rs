@@ -19,7 +19,7 @@ use prodrome_data::literal::codec::{Constructor, Fields, Literal as _};
 use prodrome_data::schema::headed::{Body, Constructors, Event};
 
 use crate::secretary::fact_life::Life;
-use crate::secretary::memory::{FactId, Kind, Origin, TAPPED, TURN};
+use crate::secretary::memory::{FactId, Kind, Origin};
 use crate::secretary::salted_text::TextName;
 
 pub type MemoryEvent = Event<Said>;
@@ -126,7 +126,7 @@ impl Body for Said {
     type Refusal = NotAMemoryEvent;
 
     const EVENTS: &'static [Constructor] = &[REMEMBERED, FORGOTTEN, CONSOLIDATED];
-    const NESTED: &'static [Constructor] = &[TURN, TAPPED];
+    const NESTED: &'static [Constructor] = Origin::CONSTRUCTORS;
 
     fn writes(&self) -> impl Iterator<Item = Only> {
         std::iter::once(Only)
@@ -231,7 +231,13 @@ mod tests {
 
     #[test]
     fn no_constructor_is_a_term_or_an_envelope() {
-        suzatary_base::own::assert_own(&[REMEMBERED, FORGOTTEN, CONSOLIDATED, TURN, TAPPED]);
+        suzatary_base::own::assert_own(
+            &[
+                &[REMEMBERED, FORGOTTEN, CONSOLIDATED][..],
+                Origin::CONSTRUCTORS,
+            ]
+            .concat(),
+        );
     }
 
     /// Every event reads back as itself at its widest counts.

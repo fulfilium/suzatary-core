@@ -7,9 +7,8 @@ mod draft;
 mod forward;
 mod reasons;
 
-pub use draft::{Draft, EMAIL};
+pub use draft::Draft;
 pub use forward::{EML, Forward, Forwarded, Style};
-pub(crate) use forward::{FORWARD, FORWARDED};
 pub use reasons::{NoReasons, Reasons};
 
 use serde::{Deserialize, Serialize};

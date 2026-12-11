@@ -108,7 +108,7 @@ impl Vocabulary for InboxVocabulary {
     fn signature(&self, name: &str) -> Option<prodrome_data::literal::Signature<'_>> {
         Table(SIGNATURES)
             .find(name)
-            .or_else(|| Table(crate::secretary::act_vocabulary::SIGNATURES).find(name))
+            .or_else(|| Table(crate::secretary::act_vocabulary::SIGNATURES.as_slice()).find(name))
             .or_else(|| prodrome_term::term::schema::signatures().signature(name))
     }
 }

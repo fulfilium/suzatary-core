@@ -414,7 +414,8 @@ fn lifecycle(
 }
 
 /// The acts in order, never empty, deserialisation included.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Literal)]
+#[literal(crate = prodrome_data, rename = "Changes", new = Changeset::stored)]
 #[serde(try_from = "RawChangeset", into = "RawChangeset")]
 pub struct Changeset {
     chain: String,
@@ -443,6 +444,10 @@ impl Changeset {
             chain: chain.into(),
             acts,
         })
+    }
+
+    fn stored(chain: String, acts: Vec<Act>) -> Result<Self, ProdromeError> {
+        Self::new(chain, acts).map_err(|failed| ProdromeError::invalid(failed.to_string()))
     }
 
     /// The one chain these acts are against, named when proposed.
@@ -573,7 +578,6 @@ pub fn acts_of(acts: Option<&Value>) -> Result<Vec<Act>, Refusal> {
         .collect()
 }
 
-pub const CHANGES: Constructor = ("Changes", &["chain", "acts"]);
 /// `Add(todo, ...)`: a new todo's fields, its price under `priority`.
 pub const ADD: Constructor = (
     "Add",
@@ -764,19 +768,6 @@ impl Literal for Act {
             }
             other => return Err(no_arm("Act", other)),
         })
-    }
-}
-
-// By hand: its reads refuse as `Fields` does.
-impl Literal for Changeset {
-    fn to_value(&self) -> LiteralValue {
-        record(CHANGES, vec![self.chain.to_value(), self.acts.to_value()])
-    }
-
-    fn from_value(value: &LiteralValue) -> Result<Self, ProdromeError> {
-        let fields = Fields::of(value, CHANGES)?;
-        Changeset::new(fields.get::<String>("chain")?, fields.get("acts")?)
-            .map_err(|failed| ProdromeError::invalid(failed.to_string()))
     }
 }
 

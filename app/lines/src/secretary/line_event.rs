@@ -1160,7 +1160,7 @@ impl Vocabulary for LineVocabulary {
             Table(&[
                 SCRUBBED,
                 LOCKED,
-                suzatary_conversations::secretary::store::COVERED,
+                <suzatary_conversations::secretary::store::Covered as prodrome_data::literal::codec::Record>::CONSTRUCTOR,
             ])
             .find(name)
         })

@@ -641,7 +641,16 @@ impl Values {
 
 /// One held number as a card names it: its kind and the hint its placeholder shows, never the
 /// value.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    serde::Serialize,
+    serde::Deserialize,
+    prodrome_data::literal::codec::Literal,
+)]
+#[literal(crate = prodrome_data)]
 pub struct Held {
     pub kind: Kind,
     /// Its last `HINT_DIGITS` digits, `""` for a value too short to show any.
@@ -658,28 +667,6 @@ impl Held {
             reach: Reach::Withheld,
         }
         .described()
-    }
-}
-
-pub const HELD: prodrome_data::literal::codec::Constructor = ("Held", &["kind", "hint"]);
-
-// By hand: its reads refuse as `Fields` does.
-impl prodrome_data::literal::codec::Literal for Held {
-    fn to_value(&self) -> prodrome_data::literal::Value {
-        prodrome_data::literal::codec::record(
-            HELD,
-            vec![self.kind.to_value(), self.hint.to_value()],
-        )
-    }
-
-    fn from_value(
-        value: &prodrome_data::literal::Value,
-    ) -> Result<Self, prodrome_data::literal::ProdromeError> {
-        let fields = prodrome_data::literal::codec::Fields::of(value, HELD)?;
-        Ok(Held {
-            kind: fields.get("kind")?,
-            hint: fields.get("hint")?,
-        })
     }
 }
 

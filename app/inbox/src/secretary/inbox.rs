@@ -246,8 +246,18 @@ impl Literal for Identity {
 
 /// A proposal's name: `p` and the first 32 hex digits of its `Identity`'s [`ContentId`].
 #[derive(
-    Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, serde::Serialize, serde::Deserialize,
+    Debug,
+    Clone,
+    PartialEq,
+    Eq,
+    PartialOrd,
+    Ord,
+    Hash,
+    serde::Serialize,
+    serde::Deserialize,
+    prodrome_data::literal::codec::Literal,
 )]
+#[literal(crate = prodrome_data)]
 #[serde(try_from = "String", into = "String")]
 pub struct ProposalId(TodoId);
 
@@ -287,17 +297,6 @@ impl ProposalId {
     #[must_use]
     pub fn effect(&self) -> suzatary_base::effect_name::EffectName {
         suzatary_base::effect_name::EffectName::of_proposal(self.as_str())
-    }
-}
-
-// By hand: its inner `TodoId` has no literal of its own.
-impl prodrome_data::literal::codec::Literal for ProposalId {
-    fn to_value(&self) -> Value {
-        Value::str(self.as_str())
-    }
-
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        Self::new(String::from_value(value)?)
     }
 }
 

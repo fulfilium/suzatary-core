@@ -1,19 +1,20 @@
 //! Where a proposed email's attachment comes from: only the owner's own things, by a name the box
 //! resolves itself, so nothing from the web and nothing a model wrote can be attached.
 
-use prodrome_data::literal::{ProdromeError, Value as LiteralValue};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::attachment::AttachmentId;
-use prodrome_data::literal::codec::{Constructor, Fields, Literal, arm, no_arm, record};
+use prodrome_data::literal::codec::Literal;
 use suzatary_base::drive_path::DrivePath;
 use suzatary_base::repo_ids::{RepoName, RepoPath, Rev};
 
 /// One source, by name.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize, Literal)]
+#[literal(crate = prodrome_data)]
 #[serde(tag = "from", rename_all = "lowercase")]
 pub enum AttachmentSource {
+    #[literal(rename = "FromMail")]
     Mail {
         /// The message's notmuch id, which names it whether or not triage has seen it.
         message: String,
@@ -21,19 +22,23 @@ pub enum AttachmentSource {
         name: String,
     },
     /// A file in the owner's Drive.
+    #[literal(rename = "FromDrive")]
     Drive { path: DrivePath },
     /// A photo or PDF the owner uploaded into a conversation.
+    #[literal(rename = "FromUpload")]
     Upload {
         /// Its name in the upload store.
         id: AttachmentId,
     },
     /// A file the owner let the secretary read in this conversation (Allow once), as the box
     /// kept it then.
+    #[literal(rename = "FromKept")]
     Kept {
         /// Its SHA-256, the id its turn names.
         id: AttachmentId,
     },
     /// A file in one of the owner's declared repositories, kept by its digest when proposed.
+    #[literal(rename = "FromRepo")]
     Repo {
         repo: RepoName,
         path: RepoPath,
@@ -141,60 +146,6 @@ fn named(text: &str, key: &str) -> Result<String, NotASource> {
         )))
     } else {
         Ok(text.to_owned())
-    }
-}
-
-pub const FROM_MAIL: Constructor = ("FromMail", &["message", "name"]);
-pub const FROM_DRIVE: Constructor = ("FromDrive", &["path"]);
-pub const FROM_UPLOAD: Constructor = ("FromUpload", &["id"]);
-pub const FROM_KEPT: Constructor = ("FromKept", &["id"]);
-pub const FROM_REPO: Constructor = ("FromRepo", &["repo", "path", "at"]);
-
-// By hand: its reads refuse as `Fields` does.
-impl Literal for AttachmentSource {
-    fn to_value(&self) -> LiteralValue {
-        match self {
-            AttachmentSource::Mail { message, name } => {
-                record(FROM_MAIL, vec![message.to_value(), name.to_value()])
-            }
-            AttachmentSource::Drive { path } => record(FROM_DRIVE, vec![path.to_value()]),
-            AttachmentSource::Upload { id } => record(FROM_UPLOAD, vec![id.to_value()]),
-            AttachmentSource::Kept { id } => record(FROM_KEPT, vec![id.to_value()]),
-            AttachmentSource::Repo { repo, path, at } => record(
-                FROM_REPO,
-                vec![repo.to_value(), path.to_value(), at.to_value()],
-            ),
-        }
-    }
-
-    fn from_value(value: &LiteralValue) -> Result<Self, ProdromeError> {
-        Ok(match arm(value)? {
-            "FromMail" => {
-                let fields = Fields::of(value, FROM_MAIL)?;
-                AttachmentSource::Mail {
-                    message: fields.get("message")?,
-                    name: fields.get("name")?,
-                }
-            }
-            "FromDrive" => AttachmentSource::Drive {
-                path: Fields::of(value, FROM_DRIVE)?.get("path")?,
-            },
-            "FromUpload" => AttachmentSource::Upload {
-                id: Fields::of(value, FROM_UPLOAD)?.get("id")?,
-            },
-            "FromKept" => AttachmentSource::Kept {
-                id: Fields::of(value, FROM_KEPT)?.get("id")?,
-            },
-            "FromRepo" => {
-                let fields = Fields::of(value, FROM_REPO)?;
-                AttachmentSource::Repo {
-                    repo: fields.get("repo")?,
-                    path: fields.get("path")?,
-                    at: fields.get("at")?,
-                }
-            }
-            other => return Err(no_arm("AttachmentSource", other)),
-        })
     }
 }
 

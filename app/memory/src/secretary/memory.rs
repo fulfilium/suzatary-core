@@ -10,9 +10,9 @@
 use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 
-use prodrome_data::literal::{ProdromeError, Value};
+use prodrome_data::literal::ProdromeError;
 
-use prodrome_data::literal::codec::{Constructor, Fields, Literal, record};
+use prodrome_data::literal::codec::Literal;
 use suzatary_base::capability::Datetime;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::refusal::{Refusal, shown};
@@ -241,7 +241,8 @@ impl std::fmt::Display for FactId {
 
 /// Who said a fact, read off the transcript (`secretary::taint::opener`), never a model's
 /// parameter.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, Literal)]
+#[literal(crate = prodrome_data)]
 #[serde(tag = "from", rename_all = "lowercase")]
 pub enum Origin {
     /// The round's opening turn, in the owner's own words.
@@ -255,40 +256,6 @@ pub enum Origin {
         conversation: ConversationId,
         proposal: usize,
     },
-}
-
-pub(crate) const TURN: Constructor = ("Turn", &["conversation", "turn"]);
-pub(crate) const TAPPED: Constructor = ("Tapped", &["conversation", "proposal"]);
-
-/// An origin is its arm's own constructor.
-impl Literal for Origin {
-    fn to_value(&self) -> Value {
-        match self {
-            Origin::Turn { conversation, turn } => {
-                record(TURN, vec![conversation.to_value(), turn.to_value()])
-            }
-            Origin::Tapped {
-                conversation,
-                proposal,
-            } => record(TAPPED, vec![conversation.to_value(), proposal.to_value()]),
-        }
-    }
-
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        let fields = Fields::among(value, "Origin", &[TURN, TAPPED])?;
-        let conversation = fields.get("conversation")?;
-        Ok(match fields.name() {
-            "Turn" => Origin::Turn {
-                conversation,
-                turn: fields.get("turn")?,
-            },
-            "Tapped" => Origin::Tapped {
-                conversation,
-                proposal: fields.get("proposal")?,
-            },
-            other => return Err(prodrome_data::literal::codec::no_arm("Origin", other)),
-        })
-    }
 }
 
 impl Origin {
