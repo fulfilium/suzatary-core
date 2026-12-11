@@ -1,18 +1,22 @@
 //! A todo written from the fields a person typed, spelled by the one function a tab's worker and
 //! the box's tests both run. Nothing here appends; the caller seals what it spelled.
 
+use prodrome_data::event::TodoId;
 use prodrome_data::event::canonical;
 use prodrome_data::policy::Untrusted;
+use prodrome_todo::group::Edge;
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::{Moment, Zone};
 use suzatary_record::record::{Sides, TodoEvent};
+use suzatary_record::todo::Patch;
 use suzatary_signatures::believed::Believed;
 use suzatary_todo::authoring::{self, Door};
+use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
 
 use crate::routes::todo_id;
-use crate::wire::{NewTodo, Spelled, UpdateTodo};
+use crate::wire::{Attachment, Membership, NewTodo, Spelled, UpdateTodo};
 
 /// What a write is judged against besides the chain's own events.
 #[derive(Clone, Copy)]
@@ -186,6 +190,49 @@ pub fn update(
     )?;
     Ok(Written {
         todo: id,
+        event,
+        revision: None,
+    })
+}
+
+/// One todo attached to a group or detached from it, through the function `todo update
+/// --members` runs. The group's id is the written todo.
+///
+/// # Errors
+/// The group is not on the chain, or the revision is refused, in the words a person reads.
+pub fn regroup(
+    sides: &Sides,
+    request: &Membership,
+    at: Datetime,
+    actor: &str,
+    writing: Writing<'_>,
+) -> Result<Written, Refusal> {
+    let Membership { group, member, how } = request;
+    let group = todo_id(group)?.to_owned();
+    let member = TodoId::new(todo_id(member)?).map_err(|e| Refusal::bad_request(e.to_string()))?;
+    let Some(parent) = suzatary_todo::todos::current(&sides.0, at, &group) else {
+        return Err(Refusal::not_found(format!(
+            "no todo with id {} on the chain",
+            shown(&group)
+        )));
+    };
+    let (add, remove) = match how {
+        Attachment::Attach => (vec![Edge::to(member)], Vec::new()),
+        Attachment::Detach => (Vec::new(), vec![member.as_str().to_owned()]),
+    };
+    let believed =
+        Believed::of(sides, at, writing.untrusted).map_err(|e| Refusal::internal(e.to_string()))?;
+    let event = members::recompose(
+        &parent,
+        &add,
+        &remove,
+        &Patch::Keep,
+        &believed.stores(),
+        at,
+        actor,
+    )?;
+    Ok(Written {
+        todo: group,
         event,
         revision: None,
     })
