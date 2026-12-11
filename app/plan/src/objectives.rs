@@ -1,8 +1,9 @@
 //! A store's objectives, read from the store (`docs/OBJECTIVES-PLAN-2026-12-09.md`). An objective
 //! is an open todo whose term is a mean of references to todos of its own store and nothing
-//! else, and the root is the objective [`ROOT`] ([`root`]). The plan tree is the root's term with each
-//! reference to an objective replaced by that objective's tree. The kernel's `plan` module
-//! values the tree and prices each leaf; this module builds only its inputs.
+//! else, and the root is the one objective that no objective names, as the Prodrome's
+//! `groups::Plan` finds it. The plan tree is the root's term with each reference to an objective
+//! replaced by that objective's tree. The kernel's `plan` module values the tree and prices each
+//! leaf; this module builds only its inputs.
 //! The Prodrome's `groups::Plan` reads `Mean` groups alone; this module also reads the `Conj`.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -14,11 +15,8 @@ use prodrome_fpl::plan::{self, Answer, Course, PLAN_EXPONENT, Plan, Todo, Todos}
 use prodrome_term::term::{Expanded, ExpandedF, KernelF, Member, Term};
 use suzatary_record::group::Group;
 use suzatary_record::record::{Authored, Entry};
-use suzatary_todo::authoring::{Composed, deadline};
-
-/// The id of the todo whose function is the store's plan. A store with no open objective of
-/// this id declares no objectives.
-pub const ROOT: &str = "plan";
+use suzatary_record::todo::Stated;
+use suzatary_todo::authoring::Composed;
 
 /// The root's term over `weighted` objectives: their geometric mean, each with its weight. Each
 /// objective takes the mean of its members at [`fpl::PRIORITY_POWER`], as a parent does.
@@ -35,16 +33,16 @@ pub fn root(weighted: &[(&str, u32)]) -> Term {
     .spec()
 }
 
-/// An open todo under its store's objectives: what it costs, and the objective whose term names
-/// it first, depth first from the root.
+/// An open todo under its store's objectives: what it costs, and every objective of the tree
+/// whose term names it, in id order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Priced {
     pub price: Price,
-    pub objective: TodoId,
+    pub groups: BTreeSet<TodoId>,
 }
 
-/// A leaf's price. A todo whose deadline has passed is missed: no plan can do it, so it has no
-/// price, and it keeps its reading at the deadline.
+/// A leaf's price. A one-shot todo whose deadline has passed is missed: no plan can do it, so it
+/// has no price, and it keeps its reading at the deadline.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum Price {
     /// Low is urgent.
@@ -64,11 +62,11 @@ struct Objective<'a> {
 }
 
 /// A store's plan as the kernel values it: the tree, each leaf's course, and for each leaf the
-/// objective that names it first and the answer of its course now.
+/// objectives that name it and the answer of its course now.
 pub struct Planned {
     pub tree: Expanded,
     pub todos: Todos,
-    pub leaves: BTreeMap<TodoId, (TodoId, Answer)>,
+    pub leaves: BTreeMap<TodoId, (BTreeSet<TodoId>, Answer)>,
 }
 
 impl Planned {
@@ -80,15 +78,15 @@ impl Planned {
         let Grown { tree, labels, .. } = Grown::of(open)?;
         let mut todos = Todos::new();
         let mut leaves = BTreeMap::new();
-        for (entry, record) in open {
-            let (Some(objective), Some(course)) =
-                (labels.get(entry.key.as_str()), course(entry, record, now))
+        for (entry, _) in open {
+            let (Some(groups), Some(course)) = (labels.get(entry.key.as_str()), course(entry, now))
             else {
                 continue;
             };
             let answer = course.answer(now, env);
             todos.insert(key(entry.key.as_str()), Todo::Live(course));
-            leaves.insert(entry.key.clone(), ((*objective).clone(), answer));
+            let groups = groups.iter().map(|group| (*group).clone()).collect();
+            leaves.insert(entry.key.clone(), (groups, answer));
         }
         Some(Planned {
             tree,
@@ -109,16 +107,17 @@ impl Planned {
     }
 }
 
-/// The tree of a store that has a root: the objectives it inlines, and the objective that names
-/// each leaf first.
+/// The tree of a store that has a root: the objectives it inlines, and the objectives that name
+/// each leaf.
 pub struct Grown<'a> {
     pub tree: Expanded,
     pub objectives: BTreeSet<&'a str>,
-    pub labels: BTreeMap<&'a str, &'a TodoId>,
+    pub labels: BTreeMap<&'a str, BTreeSet<&'a TodoId>>,
 }
 
 impl<'a> Grown<'a> {
-    /// The tree of the store whose open todos are `open`; `None` where the store has no root.
+    /// The tree of the store whose open todos are `open`; `None` where the store has no root: no
+    /// objective that no objective names, or several.
     #[must_use]
     pub fn of(open: &[(&'a Entry, &'a Authored)]) -> Option<Grown<'a>> {
         let objectives: BTreeMap<&str, Objective<'_>> = open
@@ -134,7 +133,7 @@ impl<'a> Grown<'a> {
                 ))
             })
             .collect();
-        let root = objectives.get(ROOT)?;
+        let root = root_of(&objectives)?;
         let mut reached = Reached::default();
         let tree = Tree {
             objectives: &objectives,
@@ -167,7 +166,7 @@ pub fn prices(
     planned
         .leaves
         .iter()
-        .map(|(leaf, (objective, answer))| {
+        .map(|(leaf, (groups, answer))| {
             let price = match answer {
                 Answer::Ongoing(_) => Price::Open(valued.price(plan, &key(leaf.as_str()))),
                 Answer::Missed(reading) => Price::Missed(*reading),
@@ -176,11 +175,28 @@ pub fn prices(
                 leaf.clone(),
                 Priced {
                     price,
-                    objective: objective.clone(),
+                    groups: groups.clone(),
                 },
             )
         })
         .collect()
+}
+
+/// The one objective that no objective names, the root. Two or more such objectives give no
+/// root, and a store with none prices nothing.
+fn root_of<'o, 'a>(objectives: &'o BTreeMap<&'a str, Objective<'a>>) -> Option<&'o Objective<'a>> {
+    let named: BTreeSet<&str> = objectives
+        .values()
+        .flat_map(|objective| objective.group.members.iter().map(|member| member.id))
+        .collect();
+    let mut unnamed = objectives
+        .iter()
+        .filter(|(id, _)| !named.contains(**id))
+        .map(|(_, objective)| objective);
+    match (unnamed.next(), unnamed.next()) {
+        (Some(root), None) => Some(root),
+        (None | Some(_), _) => None,
+    }
 }
 
 /// The walk that inlines objectives. `path` holds the objectives above the one being read, so a
@@ -194,7 +210,7 @@ struct Tree<'w, 'a> {
 #[derive(Default)]
 struct Reached<'a> {
     objectives: BTreeSet<&'a str>,
-    labels: BTreeMap<&'a str, &'a TodoId>,
+    labels: BTreeMap<&'a str, BTreeSet<&'a TodoId>>,
 }
 
 impl<'a> Tree<'_, 'a> {
@@ -211,7 +227,11 @@ impl<'a> Tree<'_, 'a> {
                 term: match objectives.get(member.id) {
                     Some(inner) if !self.path.contains(&member.id) => self.of(inner),
                     Some(_) | None => {
-                        self.reached.labels.entry(member.id).or_insert(objective.id);
+                        self.reached
+                            .labels
+                            .entry(member.id)
+                            .or_default()
+                            .insert(objective.id);
                         reference(member.id)
                     }
                 },
@@ -226,16 +246,17 @@ impl<'a> Tree<'_, 'a> {
 }
 
 /// The course of `entry` as the kernel's plan reads it: its function in force now, where its
-/// fulfillment now is a number, missable at the deadline its record states.
-fn course(entry: &Entry, record: &Authored, now: Instant) -> Option<Course> {
+/// fulfillment now is a number. A one-shot function, the deadline a record states, is missable at
+/// its end date; any other function, a recurring one included, is late and never missed.
+fn course(entry: &Entry, now: Instant) -> Option<Course> {
     entry.value().ok().flatten()?;
     match entry.linked().at(now) {
-        fpl::Standing::Term(closed) => Some(match deadline(&record.payload.spec) {
-            Some(deadline) => Course::Missable {
+        fpl::Standing::Term(closed) => Some(match Stated::of_term(&closed.term()) {
+            Some(Stated::Decay { end_date, .. }) => Course::Missable {
                 term: closed.clone(),
-                deadline,
+                deadline: end_date,
             },
-            None => Course::Open(closed.clone()),
+            Some(Stated::Flat { .. }) | None => Course::Open(closed.clone()),
         }),
         fpl::Standing::OnLoop | fpl::Standing::Unknown(_) => None,
     }

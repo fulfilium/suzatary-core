@@ -552,10 +552,10 @@ mod tests {
             .collect();
         let prices: Vec<Priced> = table
             .iter()
-            .map(|(todo, _, price, objective)| Priced {
+            .map(|(todo, _, price, group)| Priced {
                 todo: (*todo).to_owned(),
                 price: *price,
-                objective: (*objective).to_owned(),
+                groups: vec![(*group).to_owned()],
             })
             .collect();
         let unpriced = fold(&entries);

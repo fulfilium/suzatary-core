@@ -446,8 +446,7 @@ pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
 }
 
 /// The earliest `Decay` end date in `term`.
-#[must_use]
-pub fn deadline(term: &Term) -> Option<fpl::Instant> {
+fn deadline(term: &Term) -> Option<fpl::Instant> {
     decay_end_dates(term).into_iter().min()
 }
 

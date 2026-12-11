@@ -1783,7 +1783,11 @@ pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayl
                 objectives::Price::Open(price) => Some(wire::Priced {
                     todo: todo.as_str().to_owned(),
                     price,
-                    objective: priced.objective.as_str().to_owned(),
+                    groups: priced
+                        .groups
+                        .iter()
+                        .map(|group| group.as_str().to_owned())
+                        .collect(),
                 }),
                 objectives::Price::Missed(_) => None,
             })

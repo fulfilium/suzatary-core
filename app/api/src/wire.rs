@@ -147,13 +147,13 @@ pub struct PricesPayload {
     pub prices: Vec<Priced>,
 }
 
-/// A todo's price, and the objective it is under.
+/// A todo's price, and the objectives it is under, in id order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct Priced {
     pub todo: String,
     /// Low is urgent.
     pub price: f64,
-    pub objective: String,
+    pub groups: Vec<String>,
 }
 
 /// `GET /api/tip`: the box's heads alone, what a phone polls.

@@ -351,18 +351,19 @@ fn line(row: &ListRow) -> String {
     };
     let (price, raised) = match &row.reading {
         Urgency::Own => (own, String::new()),
-        Urgency::Priced { percent, objective } => (
+        Urgency::Priced { percent, groups } => (
             percent.clone(),
-            format!("  (own {own}; objective {objective})"),
+            format!("  (own {own}; groups {})", groups.join(", ")),
         ),
         Urgency::Missed {
             at_deadline,
-            objective,
+            groups,
         } => (
             "missed".to_owned(),
             format!(
-                "  (own {own}; at its deadline {}; objective {objective})",
-                at_deadline.as_deref().unwrap_or("∅")
+                "  (own {own}; at its deadline {}; groups {})",
+                at_deadline.as_deref().unwrap_or("∅"),
+                groups.join(", ")
             ),
         ),
         Urgency::Raised { percent, by } => {

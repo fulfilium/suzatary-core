@@ -5354,12 +5354,17 @@
         "at": "2026-12-09T12:00:00",
         "prices": [
           {
-            "objective": "safety",
+            "groups": [
+              "safety",
+              "urgent"
+            ],
             "price": 0.721,
             "todo": "portsuites"
           },
           {
-            "objective": "ease",
+            "groups": [
+              "ease"
+            ],
             "price": 0.75,
             "todo": "easyinstall"
           }

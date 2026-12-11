@@ -2718,12 +2718,12 @@ fn the_answers_vector_holds_every_answer() {
                 api::Priced {
                     todo: "portsuites".to_owned(),
                     price: 0.721,
-                    objective: "safety".to_owned(),
+                    groups: vec!["safety".to_owned(), "urgent".to_owned()],
                 },
                 api::Priced {
                     todo: "easyinstall".to_owned(),
                     price: 0.75,
-                    objective: "ease".to_owned(),
+                    groups: vec!["ease".to_owned()],
                 },
             ],
         },
