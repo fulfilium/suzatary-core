@@ -32,6 +32,16 @@ export class Onscreen {
   free(): void;
 }
 
+/** A share that settles to a new one (`components::Settle`, `viewtree::export_machine!`): JSON of a `SettleEvent` in, of a `Settle` out. */
+export class Settling {
+  constructor();
+  /** undefined when the event changes nothing. */
+  step(event: string): string | undefined;
+  /** JSON of the `Share` a `SettleQuestion` reads. */
+  ask(question: string): string;
+  free(): void;
+}
+
 /** `viewtree::stays` (`app/viewtree/src/paint.rs`): the places in `now` of the keys that stay put when `old` becomes `now`. */
 export function keyed_stays(old: string[], now: string[]): Uint32Array;
 

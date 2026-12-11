@@ -5,11 +5,12 @@ import { checkIcon, chevronIcon, clipIcon, crossIcon, docIcon, lockIcon, plusIco
 import marks from "../view/marks"
 import heldvalue from "../view/heldvalue"
 import { revealHeld } from "../wire/api"
-import type { Mark, Part, TypstState } from "../wire/generated/pages"
+import type { Mark, Part, PieKind, TypstState } from "../wire/generated/pages"
 import app from "../app/app"
 import time from "../app/time"
 import { percent } from "../view/format"
 import pie from "../view/pie"
+import settled from "../view/settled"
 import { richOrText } from "../rich"
 import { referenceRun, urlRun } from "../chat/refs"
 import editor from "../typst/editor"
@@ -94,9 +95,12 @@ export namespace parts {
   // Printed by the module from the generated `Part`, as the effects are (`run.ts`).
   const parsed = (props: string): Part => JSON.parse(props)
 
-  // Only the Typst view keeps what it drew.
+  const said = (p: { readonly share: number; readonly kind: PieKind }): string => (p.kind.type === "Judgement" ? `${percent(p.share)} fulfilled` : percent(p.share))
+
+  // The Typst view keeps what it drew, and a pie settles to its new share.
   export const refresh = (node: Node, _kind: string, _key: string, props: string): boolean => {
     const p = parsed(props)
+    if (p.type === "Pie") return settled.retarget(node, p.share, p.kind, said(p))
     const update = p.type === "TypstView" ? islands.get(node) : undefined
     if (update === undefined || p.type !== "TypstView") return false
     update(p.state)
@@ -108,8 +112,12 @@ export namespace parts {
     switch (p.type) {
       case "Mark":
         return mark(p.mark)
-      case "Pie":
-        return pie.view(p.share, p.kind, p.kind.type === "Judgement" ? `${percent(p.share)} fulfilled` : percent(p.share))
+      case "Pie": {
+        const el = pie.view(p.share, p.kind, said(p))
+        settled.watch(el, p.share, p.kind)
+        stops.set(el, () => settled.release(el))
+        return el
+      }
       case "Rich":
         return richOrText(p.html, p.text, p.kind === null ? { class: p.class } : { class: p.class, "data-kind": p.kind })
       // A stranger's or a model's words, in the runs the Rust read: text nodes, built links and held values' chips only.

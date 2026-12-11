@@ -42,6 +42,12 @@ export namespace pie {
     )
   }
 
+  // The same pie at another share, in place.
+  export const set = (el: SVGSVGElement, share: number): void => {
+    el.querySelector(".piefill")?.setAttribute("stroke-dasharray", `${share} 1`)
+    if (!el.classList.contains("pieneutral")) el.style.color = fulfillment.colour(share)
+  }
+
   // The loading mark is this pie, in the accent since a wait judges nothing: it fills and fades again and again, and
   // with reduced motion stands half full (`.piewait` in style.css).
   export const waiting = (): SVGSVGElement => {
