@@ -597,7 +597,7 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
 - Left for the stages that use it: `Scope` stays a closed enum in `app/google` beside its data,
   since the cards and the send path match its two arms; stage 6 deletes it with them.
   `NeedsLogin::Google` and `io-mail`'s `oauth::post` stay until stage 6. FCM's own assertion
-  (`io-sources/src/notify/fcm.rs`) is deleted in stage 7, when it becomes a sink over `JwtBearer`.
+  was deleted in stage 7, piece c, when it became a sink over `JwtBearer`.
   A `device-code` grant gives a bearer for a fetch from stage 5 (see below).
 
 **Stage 5. Microsoft.**
@@ -940,11 +940,19 @@ templates. `Push` stays the core's printed closed sum.
        `Printed::object` prints it, and `prodrome_data::literal::parse_literal` over a closed
        `Table` reads it in a guest.
      - **Left, b:** the two bundles and their tapes.
-  2. **Piece c, the core switch**: `Notify` performs a `Push` through the sink and the
-     `Ledger` (`Dir`, under the box's state), the Connect card for a sink that says
-     `reaches = "others"` says so, and `notify/{ntfy,fcm}.rs` and the `NTFY` and `FCM` templates
-     are deleted. Today a push has no claim of its own: the watcher's cursor keeps it from repeating.
-  3. **Piece d, the calendar's event inserts** (Google, Graph), each a sink whose provider
+  2. **Piece c, the core switch. Done (core).** `Notify` renders each `Push` for each address
+     (the `ntfy` topic, and `<project>/<token>` for each registered phone, the project read from
+     the service account the `fcm` grant signs with) through the sink named `ntfy` or `fcm` in
+     `[[plugins]]`, and performs it with `Prepared::perform` over a `Dir` ledger in
+     `<state>/sinks/<instance>`. The object holds the instant, so two equal pushes are two
+     claims, and a retried object is sent once. A `404` for a phone is the only status that
+     forgets the device; any other non-2xx is a failure the push reports by plugin name. A
+     `[setup]` that says `reaches = "others"` makes the setup conversation's first line say so.
+     `notify/{ntfy,fcm}.rs`, `ServiceAccount`, `credentials` and `io-access`'s `tokens` are
+     deleted. **Left over from this piece:** the `NTFY` and `FCM` templates, `Table::Channel`
+     and `[notify].channels` stay, because the Settings overview draws a channel's line from
+     them; they go when the overview draws a push sink as a plugin's line.
+  3. **Piece d, left: the calendar's event inserts** (Google, Graph), each a sink whose provider
      answer is confirmed by the source reading the event back.
 
 **Stage 8. The `lookup` world and weather.**
