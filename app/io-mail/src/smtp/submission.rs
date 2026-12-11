@@ -336,7 +336,7 @@ mod tests {
     const SECRET: &str = "hunter2-fake-secret";
     const TIMEOUT: Duration = Duration::from_secs(10);
     fn device() -> Flow {
-        Flow::DeviceCode(suzatary_grant::DeviceCode::known())
+        Flow::DeviceCode(suzatary_grant::DeviceCode::replayed())
     }
 
     fn flows() -> [Flow; 2] {

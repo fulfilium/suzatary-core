@@ -78,6 +78,26 @@ impl Grant {
         })
     }
 
+    /// The grant of another plugin's namespace that a check stands in for, because it holds no
+    /// instance: it signs in at the token endpoint a tape answers, and holds no parts, which only
+    /// the instance's own flow can check.
+    ///
+    /// # Errors
+    /// A name that is no plugin's credential, or an empty purpose.
+    pub(crate) fn replayed(
+        name: &str,
+        purpose: &[String],
+        places: Places,
+    ) -> Result<Self, ManifestError> {
+        Ok(Self {
+            name: CredentialName::parse_owned(name)?,
+            flow: Flow::DeviceCode(suzatary_grant::DeviceCode::replayed()),
+            purpose: Purpose::parse(name, purpose)?,
+            needs: Needs::default(),
+            places,
+        })
+    }
+
     /// The same account's grant, used by another plugin for its own purpose, parts and places.
     ///
     /// # Errors
@@ -202,7 +222,7 @@ mod tests {
     use super::*;
 
     fn device() -> Flow {
-        Flow::DeviceCode(suzatary_grant::DeviceCode::known())
+        Flow::DeviceCode(suzatary_grant::DeviceCode::replayed())
     }
 
     fn grant(purpose: &[&str]) -> Grant {

@@ -644,3 +644,33 @@ fn a_maildir_that_lacks_a_message_the_plugin_answers_is_not_equal() {
         "INBOX: 1 in both, 1 only in the plugin's answer, 0 only in the maildir\n"
     );
 }
+
+/// A sink's table may name, with no flow, the grant of the instance the tape stands for: the tape
+/// signs it in, and the laws still hold its requests to the grant's origin, paths and purpose.
+#[test]
+fn a_sink_tape_holds_a_flowless_grant_to_its_paths() {
+    let scratch = suzatary_testkit::scratch("sink-flowless");
+    let flowless = SINK_TAPE
+        .replace("PLUGIN_SINK_PUSH", "PLUGIN_ACCOUNT_PUSH")
+        .lines()
+        .filter(|line| !line.starts_with("flow = "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    let check = |name: &str, tape: &str| {
+        let dir = bundle("sink", scratch.path(), name, tape);
+        let files = plugin::bundled::Files::read(&dir).expect("the bundle");
+        plugin::check::admitted(&dir, &files).map(|admitted| admitted.tapes)
+    };
+    assert_eq!(
+        check("admitted", &flowless).expect("the tape holds"),
+        ["  tape tapes/two.tape: replays, items, deterministic (2 requests, reaches others)"]
+    );
+    let outside = flowless.replace("/v1/send", "/v2/send");
+    let refused = check("outside", &outside).expect_err("a path outside the grant's");
+    assert!(
+        format!("{refused:#}").contains(
+            "request 1 is refused: https://push.example.test is reached only under declared paths"
+        ),
+        "{refused:#}"
+    );
+}
