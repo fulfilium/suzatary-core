@@ -50,6 +50,9 @@ fn another_tailnet_login_is_refused() {
 /// A dead daemon is refused too, on `v6`, since an `Err` answer is never cached.
 #[test]
 fn a_dead_daemon_is_refused_too() {
+    if !common::has_ipv6_loopback("a_dead_daemon_is_refused_too") {
+        return;
+    }
     let fakes =
         Fakes::new("gate-dead").whois(common::FakeWhois::new().unreachable_at(common::v6()));
     let deployment = common::deployment([peer()], []);

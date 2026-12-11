@@ -61,6 +61,18 @@ pub fn v6() -> IpAddr {
     IpAddr::V6(Ipv6Addr::LOCALHOST)
 }
 
+/// Whether this machine has an IPv6 loopback, the only second peer address a test can dial from
+/// (a client cannot choose its IPv4 source). Where it has none, this says so in the test's output
+/// and the test returns.
+pub fn has_ipv6_loopback(test: &str) -> bool {
+    static HERE: OnceLock<bool> = OnceLock::new();
+    let here = *HERE.get_or_init(|| std::net::TcpListener::bind((Ipv6Addr::LOCALHOST, 0)).is_ok());
+    if !here {
+        eprintln!("{test}: skipped, this machine has no IPv6 loopback");
+    }
+    here
+}
+
 /// Both loopback addresses, for the fake daemon to name as this box's own node: a server built
 /// with them reads as the box does, by whois like every peer, and never writes.
 #[must_use]
