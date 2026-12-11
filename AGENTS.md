@@ -70,8 +70,7 @@ says what was decided, who decided it, when, and why. `CLAUDE.md` names a rule's
    in the same change, and change nothing else of it.
 
 The merge gate runs `cargo fmt --check`, Clippy at `pedantic` with `-D warnings`, the tests and
-the browser suite. Every crate is `#![forbid(unsafe_code)]`. A public Rust item with no doc
-comment causes a warning. Give each crate typed errors with `thiserror`, and use `anyhow` only
+the browser suite. Every crate is `#![forbid(unsafe_code)]`. Give each crate typed errors with `thiserror`, and use `anyhow` only
 in the binary. In `web/`, use no framework and no npm.
 
 ## Never do these things
@@ -332,8 +331,7 @@ What to test, and where:
   for each case.
 - Comments follow the same rule: write one only where the code cannot say it, such as an
   invariant, a hazard, an outside constraint or a reason that is not obvious. Do not restate
-  what the code does, tell its history or justify a choice. A public item needs no doc comment
-  when its name and type say what it is.
+  what the code does, tell its history or justify a choice.
 - When a change alters behaviour, change its test in the same commit. Regenerate a pin, a
   vector or a golden file (`app/cli/tests/pins/`, `app/api/tests/web/`) only when the change
   is meant to move it, and say in the commit what moved.
