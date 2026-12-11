@@ -1,7 +1,7 @@
 //! Home: the open chain's todos as one tree, grown and priced by the core in the tab's worker.
 //! The last tree drawn stays while the next is asked.
 
-use crate::part::Mark;
+use crate::part::{Mark, PieKind};
 use components::{Chosen, Component, Pick, Press, Switch, Toggle};
 use prodrome_json::FromJson;
 use std::collections::{BTreeMap, BTreeSet};
@@ -23,7 +23,7 @@ use viewtree::Attr::{
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, pie};
+use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, value};
 use crate::form::{self, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Own, Prices, Unsent, Unsents};
 use crate::needs::{Needs, Shifted, Why};
@@ -35,8 +35,8 @@ use crate::runtime::{
 };
 use crate::settings::Section;
 use crate::todoparts::{
-    Acting, Standing, Verb, applicable, begin, conflicts, finish, headline, is_open, kind,
-    mark as value_mark, said, title, worded,
+    Acting, Standing, Verb, applicable, begin, conflicts, finish, headline, is_open, kind, said,
+    title, worded,
 };
 use crate::zone::{day_ms, ms as ms_of};
 use prosopon::{Slot, answered, hold, keys, read, watch};
@@ -343,8 +343,19 @@ impl Worth {
         match Standing::of_entry(e) {
             Standing::Value(v) => Worth::Value(whole(v)),
             Standing::Absent => Worth::Absent,
+            Standing::NotYet(chain) => Worth::NotYet(chain.to_owned()),
             Standing::OnLoop(text) => Worth::OnLoop(text.to_owned()),
             Standing::Unlinked(why) => Worth::Unlinked(why.to_owned()),
+        }
+    }
+
+    pub(crate) fn standing(&self) -> Standing<'_> {
+        match self {
+            Worth::Value(v) => Standing::Value(*v),
+            Worth::Absent => Standing::Absent,
+            Worth::NotYet(chain) => Standing::NotYet(chain),
+            Worth::OnLoop(text) => Standing::OnLoop(text),
+            Worth::Unlinked(why) => Standing::Unlinked(why),
         }
     }
 
@@ -920,7 +931,7 @@ impl Model {
                     category: a.category.clone(),
                     worth: match Standing::of_entry(e) {
                         Standing::Value(v) => PlacedWorth::Value { v: Some(v) },
-                        Standing::Absent => PlacedWorth::Value { v: None },
+                        Standing::Absent | Standing::NotYet(_) => PlacedWorth::Value { v: None },
                         Standing::OnLoop(_) => PlacedWorth::OnLoop,
                         Standing::Unlinked(_) => PlacedWorth::Unlinked,
                     },
@@ -1903,19 +1914,6 @@ fn shifted_chip(shifted: &Shifted, e: &Entry, id: &str) -> Node<Msg> {
     }
 }
 
-/// A node's mark: its pie with its number on hover, or the words for one with no number.
-fn worth_mark(w: &Worth) -> Node<Msg> {
-    match w {
-        Worth::Value(v) => view! { Span "mark" {Title => percent(*v)} [pie(*v)] },
-        Worth::Absent => view! { Span "mark" [chip("unpriced", "")] },
-        Worth::NotYet(chain) => {
-            view! { Span "mark" {Title => format!("it refers into {}, which this device does not hold yet", crate::listname::said(chain))} [chip("not yet priced", "")] }
-        }
-        Worth::OnLoop(text) => value_mark(Standing::OnLoop(text)),
-        Worth::Unlinked(why) => value_mark(Standing::Unlinked(why)),
-    }
-}
-
 impl Model {
     fn said(u: Unsent, e: Option<&Entry>) -> &'static str {
         match (u, e.map(|e| e.state)) {
@@ -1960,7 +1958,7 @@ impl Model {
             view! { Span "rowgap" }
         };
         let main = view! { Button "rowmain" {Type => "button", Data("key") => l.key.clone(), Data("field") => l.key.clone(), AriaExpanded => if opened { "true" } else { "false" }} @click(Msg::Tap(id.to_owned(), l.key.clone())) [
-            worth_mark(&l.worth),
+            value(l.worth.standing(), PieKind::Judgement),
             title(e, id),
             l.shifted.as_ref().zip(e).map(|(r, e)| shifted_chip(r, e, id)),
             self.waits(id).then(|| chip("waiting", "")),
@@ -1975,14 +1973,14 @@ impl Model {
             out.push((format!("{}#rule", l.key), rule_lines(&l.rule, l.depth)));
         }
         if let Some(e) = e.filter(|_| opened) {
-            out.push((format!("{}#open", l.key), self.panel(e, l.depth, &l.worth)));
+            out.push((format!("{}#open", l.key), self.panel(e, l.depth)));
         }
         out
     }
 
     /// A line opened in place: its percent, what it waits on, then Open, its act, Ask and Add a
     /// subtodo.
-    fn panel(&self, e: &Entry, depth: usize, worth: &Worth) -> Node<Msg> {
+    fn panel(&self, e: &Entry, depth: usize) -> Node<Msg> {
         let id = e.todo.as_str();
         let waiting = e
             .authored
@@ -2003,7 +2001,6 @@ impl Model {
         };
         let ask = format!("todo:{}/{id}", self.chain);
         view! { Div "rowopen" {Data("depth") => depth.to_string(), Data("todo") => id.to_owned()} [
-            worth.number().map(|v| view! { Span "mark" [pie(v), percent(v)] }),
             waiting.map(|w| view! { P "waiting" [view! { Span "waitlabel" ["waiting on "] }, view! { Span "waitingtext" [crate::todoparts::preview(w)] }] }),
             view! { Div "rowacts" [
                 view! { A "capsule primary tap" {Href => To::Todo(id).href()} ["Open"] },
@@ -2025,7 +2022,7 @@ impl Model {
                 Some(id) => title(self.entry(id), id),
                 None => viewtree::node::text(label(&n.place)),
             }] },
-            worth_mark(&n.worth),
+            value(n.worth.standing(), PieKind::Judgement),
             view! { Span "groupcount" [format!("{count} open")] },
         ] };
         let rows: Vec<(String, Node<Msg>)> = if open {
@@ -2034,7 +2031,7 @@ impl Model {
             peek(c.tree)
                 .map(|p| {
                     let id = todo_of(&p.place).unwrap_or_default();
-                    (format!("{}#peek", c.key), view! { Div "peek" {Data("todo") => id.to_owned()} [worth_mark(&p.worth), title(self.entry(id), id)] })
+                    (format!("{}#peek", c.key), view! { Div "peek" {Data("todo") => id.to_owned()} [value(p.worth.standing(), PieKind::Judgement), title(self.entry(id), id)] })
                 })
                 .into_iter()
                 .collect()

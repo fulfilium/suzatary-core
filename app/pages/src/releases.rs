@@ -1,6 +1,6 @@
 //! The releases the project chain reads, as a part of About.
 
-use crate::todoparts::{Standing, mark};
+use crate::todoparts::Standing;
 use suzatary_api::wire::{ReleaseItem, ReleaseRow, ReleasesPayload};
 use suzatary_cards::wire::cards::HeldTodo;
 use suzatary_release::release::{Lot, Named, Place};
@@ -8,7 +8,8 @@ use viewtree::Attr::{Class, Data};
 use viewtree::kit::Reading;
 use viewtree::{Node, view};
 
-use crate::chrome::{chip, pie};
+use crate::chrome::{self, chip};
+use crate::part::PieKind;
 
 /// An open item a revision dropped is kept apart from what is owed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -85,10 +86,8 @@ fn standing(r: &ReleaseRow) -> &'static str {
 fn value<M>(held: Option<&HeldTodo>) -> Option<Node<M>> {
     let row = &held?.row;
     match Standing::of_neighbour(row) {
-        Standing::Value(v) => Some(pie(v)),
-        Standing::Absent => Some(chip("unpriced", "")),
-        on_loop @ Standing::OnLoop(_) => Some(mark(on_loop)),
         Standing::Unlinked(_) => None,
+        s => Some(chrome::value(s, PieKind::Judgement)),
     }
 }
 

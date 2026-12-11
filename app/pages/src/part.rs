@@ -14,9 +14,10 @@ pub enum Part {
     Mark {
         mark: Mark,
     },
-    /// A fraction in [0, 1] on the fulfillment scale.
+    /// A fraction in [0, 1].
     Pie {
         share: f64,
+        kind: PieKind,
     },
     /// Typst's HTML through the tripwire (`web/src/rich.ts`), or its source as text.
     Rich {
@@ -49,6 +50,15 @@ pub enum Part {
     TypstView {
         state: crate::typstlist::State,
     },
+}
+
+/// What a pie's share is: a judgement wears the fulfillment colours at its own value, and a progress
+/// wears the accent, so a pull at 10% never looks urgent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+pub(crate) enum PieKind {
+    Judgement,
+    Neutral,
 }
 
 /// A mark the host draws in SVG.

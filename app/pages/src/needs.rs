@@ -69,7 +69,13 @@ impl Needs {
                 |e| match (at_price.get(e.todo.as_str()), Standing::of_entry(e)) {
                     (Some(p), _) => Some(p.price),
                     (None, Standing::Value(v)) => Some(v),
-                    (None, Standing::Absent | Standing::OnLoop(_) | Standing::Unlinked(_)) => None,
+                    (
+                        None,
+                        Standing::Absent
+                        | Standing::NotYet(_)
+                        | Standing::OnLoop(_)
+                        | Standing::Unlinked(_),
+                    ) => None,
                 },
             )
             .collect();

@@ -9,6 +9,7 @@ import { revealHeld } from "../wire/api"
 import type { Mark, Part, TypstState } from "../wire/generated/pages"
 import app from "../app/app"
 import time from "../app/time"
+import { percent } from "../view/format"
 import pie from "../view/pie"
 import { richOrText } from "../rich"
 import { referenceRun, urlRun } from "../chat/refs"
@@ -109,7 +110,7 @@ export namespace parts {
       case "Mark":
         return mark(p.mark)
       case "Pie":
-        return pie.fulfilled(p.share)
+        return pie.view(p.share, p.kind, p.kind.type === "Judgement" ? `${percent(p.share)} fulfilled` : percent(p.share))
       case "Rich":
         return richOrText(p.html, p.text, p.kind === null ? { class: p.class } : { class: p.class, "data-kind": p.kind })
       // A stranger's or a model's words, in the runs the Rust read: text nodes, built links and held values' chips only.

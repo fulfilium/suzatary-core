@@ -115,12 +115,27 @@
   vertical-align: middle;
 }
 
-/* A node's mark on the list (web/src/todo/row.ts `markOf`): its pie and its number beside it, the sort key. */
+/* A value (`chrome::value`): its pie and its number in ink, or a word, in a gutter of one width so that every title
+   on a list starts at one column. A word that is longer than the gutter is cut and says itself in full on hover. */
 .mark {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: var(--s-1);
+  width: 4.5rem;
+}
+
+.mark > .chip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.markpct {
+  color: var(--ink);
+  font-size: var(--t-small);
+  font-variant-numeric: tabular-nums;
 }
 
 /* The todo page's thirty days (web/src/todo/curve.ts `line`): one thick line in its own value's colour,
@@ -5127,7 +5142,10 @@ h1[tabindex="-1"]:focus {
 }
 
 /* A node the tab cannot price: a group it cannot compose. A dashed circle the pie's size. */
-.mark.unlinked {
+.mark.unlinked::before {
+  content: "";
+  width: 0.875rem;
+  height: 0.875rem;
   border: 1.5px dashed var(--fulfillment-from);
   border-radius: var(--r-pill);
 }

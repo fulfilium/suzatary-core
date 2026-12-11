@@ -1,14 +1,15 @@
 //! What stands around every page: Back, title, legend, status and body.
 
-use viewtree::Attr::{AriaLabel, Class, Href, Role, Type};
+use viewtree::Attr::{AriaLabel, Class, Href, Role, Title, Type};
 use viewtree::kit::Reading;
 use viewtree::node::Child;
 use viewtree::{Node, view};
 
 use crate::named::Names;
-use crate::part::{Mark, Part, Tag, Who, part};
+use crate::part::{Mark, Part, PieKind, Tag, Who, part};
 use crate::places::Place;
 use crate::span::{Grammar, spans};
+use crate::todoparts::Standing;
 use crate::zone::{Offset, when_ms};
 use prosopon::Behind;
 
@@ -219,10 +220,31 @@ pub(crate) fn pct(share: f64) -> String {
     format!("{:.1}%", share * 100.0)
 }
 
-/// A fraction in [0, 1] on the fulfillment scale.
 #[must_use]
-pub(crate) fn pie<M>(share: f64) -> Node<M> {
-    part("pie", &Part::Pie { share })
+pub(crate) fn pie<M>(share: f64, kind: PieKind) -> Node<M> {
+    part("pie", &Part::Pie { share, kind })
+}
+
+/// The one mark of a value, in a gutter of one width so every title starts at one column: a pie
+/// and its whole percent in ink, or a word. A loop and a function that does not link carry the
+/// Prodrome's sentence on hover; one that does not link draws no word.
+#[must_use]
+pub(crate) fn value<M>(s: Standing<'_>, kind: PieKind) -> Node<M> {
+    match s {
+        Standing::Value(v) => {
+            view! { Span "mark" [pie(v, kind), view! { Span "markpct" [percent(v)] }] }
+        }
+        Standing::Absent => view! { Span "mark" [chip("unpriced", "")] },
+        Standing::NotYet(chain) => {
+            view! { Span "mark" {Title => format!("it refers into {}, which this device does not hold yet", crate::listname::said(chain))} [chip("not yet priced", "")] }
+        }
+        Standing::OnLoop(text) => {
+            view! { Span "mark onloop" {Title => text} [chip("on a loop", "")] }
+        }
+        Standing::Unlinked(why) => {
+            view! { Span "mark unlinked" {Role => "img", Title => why, AriaLabel => "no value"} }
+        }
+    }
 }
 
 #[must_use]

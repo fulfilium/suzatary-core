@@ -1,10 +1,10 @@
 //! What every page says of a todo: its acts, its title, its number and its chips.
 
 use suzatary_todo::wire::todo::{Authored, Block, Entry, EntryState, Fulfillment, Loop, Neighbour};
-use viewtree::Attr::{AriaLabel, Class, Role, Title};
+use viewtree::Attr::Class;
 use viewtree::{Node, view};
 
-use crate::chrome::{chip, pct, percent, pie};
+use crate::chrome::{chip, pct};
 use crate::runtime::{AppEffect, Effect, Kept, Lifecycle};
 use prosopon::answered;
 
@@ -167,6 +167,8 @@ pub(crate) fn conflicts(e: &Entry) -> Vec<(&str, &[String])> {
 pub(crate) enum Standing<'a> {
     Value(f64),
     Absent,
+    /// A todo of a chain this device does not hold yet: the chain's name.
+    NotYet(&'a str),
     /// On a loop: the Prodrome's sentence, which names the path and the revise that ends it.
     OnLoop(&'a str),
     /// Does not link: the Prodrome's sentence, which names each todo the set does not hold, each
@@ -208,24 +210,9 @@ pub(crate) fn worded(s: Standing<'_>) -> String {
     match s {
         Standing::Value(v) => pct(v),
         Standing::Absent => "unpriced".to_owned(),
+        Standing::NotYet(_) => "not yet priced".to_owned(),
         Standing::OnLoop(text) => text.to_owned(),
         Standing::Unlinked(why) => why.to_owned(),
-    }
-}
-
-/// A standing as its pie with its number on hover, or a chip for one with no number; the chip of
-/// a loop or of a function that does not link carries the Prodrome's sentence on hover.
-#[must_use]
-pub(crate) fn mark<M>(s: Standing<'_>) -> Node<M> {
-    match s {
-        Standing::Value(v) => view! { Span "mark" {Title => percent(v)} [pie(v)] },
-        Standing::OnLoop(text) => {
-            view! { Span "mark onloop" {Title => text} [chip("on a loop", "")] }
-        }
-        Standing::Unlinked(why) => {
-            view! { Span "mark unlinked" {Role => "img", Title => why, AriaLabel => "no value"} }
-        }
-        Standing::Absent => view! { Span "mark" [chip(&worded(s), "")] },
     }
 }
 

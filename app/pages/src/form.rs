@@ -9,6 +9,7 @@ use viewtree::Attr::{
 use viewtree::{Node, view};
 
 use crate::chrome::{pct, pie};
+use crate::part::PieKind;
 
 pub(crate) fn line<M: 'static>(
     class: &str,
@@ -328,7 +329,7 @@ impl Pricing {
         let range = |label: &str, v: f64, f: fn(String) -> PriceMsg| {
             view! { Input {Type => "range", Class => "draftrange", Min => "0", Max => "100", Step => "1", AriaLabel => label.to_owned(), Value => whole(v).to_string()} @input(f) }
         };
-        let share = |v: f64| view! { Span "draftpct" [pie(v), pct(v)] };
+        let share = |v: f64| view! { Span "draftpct" [pie(v, PieKind::Judgement), pct(v)] };
         let meta = |s: &str| view! { Span "meta" [s] };
         let days = |label: &str, max: &str, v: &str, f: fn(String) -> PriceMsg| {
             view! { Input {Type => "number", Class => "draftfield draftdays", Min => "1", Max => max.to_owned(), Step => "1", AriaLabel => label.to_owned(), Value => v.to_owned()} @input(f) }
