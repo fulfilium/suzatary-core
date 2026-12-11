@@ -1,12 +1,9 @@
-//! Building `Authored` records from typed fields, so no model ever operates an editor inside a
-//! file it is trusted not to wreck. Pure: it builds a record, and the caller appends it.
+//! Building `Authored` records from typed fields. Pure: it builds a record, and the caller
+//! appends it.
 //!
 //! A todo's body and detail are markup, admitted through [`MarkupSource::checked`] whoever writes
-//! them: the closed world it compiles in, not the writer, is what keeps a text to typst's own
-//! elements. A blocker stays a string, escaped as data.
-//!
-//! `build_todo`, `update_todo` and `confirm_todo` are one function each for every caller, which
-//! differ in the actor only, so a refusal has one spelling.
+//! them; a blocker stays a string, escaped as data. Callers differ in the actor only, so a
+//! refusal has one spelling.
 
 use std::collections::BTreeSet;
 use std::sync::LazyLock;
@@ -697,17 +694,17 @@ impl Composed {
         }
     }
 
-    fn holds(&self, todo: &str) -> bool {
+    pub(crate) fn holds(&self, todo: &str) -> bool {
         self.children.iter().any(|(held, _)| held == todo)
     }
 
     /// One more reference to `todo`'s weight, or the todo at weight 1.
-    fn attach(&mut self, todo: &str) {
+    pub(crate) fn attach(&mut self, todo: &str) {
         self.children.push((todo.to_owned(), 1));
     }
 
     /// One less of `todo`'s weight, and the todo gone at weight 1; whether it was held.
-    fn detach(&mut self, todo: &str) -> bool {
+    pub(crate) fn detach(&mut self, todo: &str) -> bool {
         let Some(at) = self.children.iter().position(|(held, _)| held == todo) else {
             return false;
         };
@@ -788,73 +785,6 @@ pub(crate) fn add_subtodo(
     respecified(parent, spec, at, actor, &format!("subtodo {child}"))
 }
 
-/// `parent` with `add` attached and `remove` detached, and, given a `mean`, made only the mean
-/// of its subtodos at that exponent: one revision of its spec, so history keeps what it named.
-pub fn recompose(
-    parent: &Authored,
-    add: &[String],
-    remove: &[String],
-    mean: &Patch<f64>,
-    stores: &fpl::Stores,
-    at: Datetime,
-    actor: &str,
-) -> Result<TodoEvent, Refusal> {
-    let parent_id = parent.todo.as_str();
-    if add.is_empty() && remove.is_empty() && mean.is_keep() {
-        return Err(Refusal::bad_request(format!(
-            "recomposing {} names no member to add or remove and no mean",
-            shown(parent_id)
-        )));
-    }
-    let mut composed = Composed::of(&parent.payload.spec);
-    for child in remove {
-        if !composed.detach(child) {
-            return Err(Refusal::conflict(format!(
-                "{} is not a subtodo of {}",
-                shown(child),
-                shown(parent_id)
-            )));
-        }
-    }
-    for child in add {
-        if composed.holds(child) {
-            return Err(Refusal::conflict(format!(
-                "{} is already a subtodo of {}",
-                shown(child),
-                shown(parent_id)
-            )));
-        }
-        composed.attach(child);
-    }
-    let mut said: Vec<String> = add
-        .iter()
-        .map(|c| format!("+{c}"))
-        .chain(remove.iter().map(|c| format!("-{c}")))
-        .collect();
-    if let &Patch::Set(p) = mean {
-        if composed.children.is_empty() {
-            return Err(Refusal::conflict(format!(
-                "{} has no member to take a mean over",
-                shown(parent_id)
-            )));
-        }
-        composed.own = fpl::mk_absent();
-        composed.p = p;
-        said.push(format!("mean {p}"));
-    }
-    let spec = composed.spec();
-    off_loop(stores, parent_id, &spec, at)
-        .map_err(|looped| format!("recomposing {} would put it {looped}", shown(parent_id)))
-        .map_err(Refusal::conflict)?;
-    respecified(
-        parent,
-        spec,
-        at,
-        actor,
-        &format!("items {}", said.join(" ")),
-    )
-}
-
 /// `stores` with `term` as `todo`'s function in the chain's member.
 fn with_function(stores: &fpl::Stores, todo: &str, term: Term) -> fpl::Stores {
     let mut member = stores.member(&Believed::HOME).cloned().unwrap_or_default();
@@ -864,7 +794,12 @@ fn with_function(stores: &fpl::Stores, todo: &str, term: Term) -> fpl::Stores {
 
 /// The loop `todo` would be on at `at` once revised to `spec` at `at`, in the Prodrome's words:
 /// the revise's own instant alone decides, since a loop in an earlier piece reads nothing then.
-fn off_loop(stores: &fpl::Stores, todo: &str, spec: &Term, at: Datetime) -> Result<(), String> {
+pub(crate) fn off_loop(
+    stores: &fpl::Stores,
+    todo: &str,
+    spec: &Term,
+    at: Datetime,
+) -> Result<(), String> {
     let at = fpl::instant_of(at);
     let revised = match stores
         .member(&Believed::HOME)

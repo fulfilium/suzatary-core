@@ -1,0 +1,2 @@
+### Changed
+- `todo update <group> --members +id` takes `--offset` for the members it adds: a positive offset raises the member's floor in the group, so it matters less. A member the group holds, named again, takes the new offset and keeps its weight; naming it with the offset it has is refused. A todo or group that another group holds may join a group too, and a group is written in the Prodrome's one form. `-id` removes the member whole.
