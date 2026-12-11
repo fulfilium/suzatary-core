@@ -120,10 +120,10 @@ from it.
 | `app/api/src/routes.rs` (`tree`), `query.rs` (`TreeBy`), `wire.rs` (`TreeBy::Category`) | `/api/<chain>/tree?by=category`, the default. | `by=groups`, the default. The e2e compares the page with this route. Stage 4. |
 | `app/wasm/src/grow.rs` (`Placed.category`, `"category"`, `Spot::Category`) | The tab's tree, by category. | `"groups"`, `Spot::Unattached`, the root read by `groups::Groups`. Stage 4. |
 | `app/pages/src/todos.rs` | `Grouping::Category` (the default), `Place::Category`, the label "uncategorised", the category facet and chips, `Narrow::Category`, the add sheet's required category, `Kept::Category`, the category that "add under" copies from the parent. | `Grouping::Groups` (the default), `Place::Unattached` labelled "not attached", the chips pick a section and the list draws that section alone, and the sheet's chips pick a group, which sets the sheet's `parent` (it exists: "add under" sets it). No group is a valid answer, so the sheet no longer refuses a todo for want of one. `Kept::Group` remembers the last group. Stage 4. |
-| `app/pages/src/todo.rs` (`Edit.category`, the chips "Pick a category") and `todoparts.rs` (the `cat` chip) | Shows the category under the title, and edits it. | The chips show the todo's groups (`groups_of`), and the edit sheet attaches and detaches the todo, with one new tab act over `members::recompose` (below). Stage 4. |
+| `app/pages/src/todo.rs` (`Edit.category`, the chips "Pick a category") and `todoparts.rs` (the `cat` chip) | Shows the category under the title, and edits it. | The chips show the todo's groups (`groups_of`), and the edit sheet attaches and detaches the todo, with one new tab act over `members::recompose` (stage 4a). The category chip goes in stage 4b. |
 | `app/pages/src/typstlist.rs`, `app/todo/src/shown.rs` (`OpenRow.category`), `app/todo/src/rendering/todos.typ` | The static open list prints `id · category · kind by author`. | It prints the todo's groups in the place of the category. Stage 4. |
 | `app/todo/src/wire/todo.rs` (`Authored.category`, `TreeNode::Todo.category`, `GroupBy::Category`) | What a page receives. | The fields go and `GroupBy::Unattached` replaces `Category`. The generated TypeScript moves with `scripts/wire.sh`. Stage 4. |
-| `app/plan/src/listed.rs` (`Package`, `Units`) and `app/cli/src/commands/todos.rs` (`Packages`) | `todos open` prints the category as a "package" column; for the store that holds the release plan, it checks the name against `context.toml`'s units. | The column goes. Every row prints its groups, which `Urgency::Priced` and `Urgency::Missed` print already for priced rows. See "The roadmap's package" below. Stage 4. |
+| `app/plan/src/listed.rs` (`Package`, `Units`), `app/cli/src/commands/todos.rs` (`Packages`) and `app/cli/src/commands/migrate_objectives.rs` (builds its `Store` with `Units::Unknown`) | `todos open` prints the category as a "package" column; for the store that holds the release plan, it checks the name against `context.toml`'s units. `migrate-objectives` calls `listed` and passes no units. | The column goes, and `migrate-objectives` builds its `Store` with no `units`. Every row prints its groups, which `Urgency::Priced` and `Urgency::Missed` print already for priced rows. See "The roadmap's package" below. Stage 4. |
 | The briefing | It reads `todos open --chain life`, so it reads the package column. | It reads the groups, from the same change. Stage 4. |
 | `app/cli/src/commands/todo.rs` (`add --category`, `--kind`) | The operator's writer. | `--category` goes in stage 4; `--parent` attaches. `scripts/deployed-shape.sh` drops its `--category project`. `--kind` loses the second kind in stage 6, with `KINDS`. |
 | `app/secretary/src/agent/surface.rs`, `secretary/surface.rs`, `verbs/propose_changes.rs`, `agent/reads.rs`, the snapshots `app/secretary/tests/mcp-surface.json` and `secretary-surface.json`, `calls.txt` | `todo_add` and `propose_changes` take `category`; `kind` offers the second kind; `context` lists the category vocabulary; `list_open_todos` prints each todo's category; "without `category` it takes the parent's". | `category` goes from every schema and `kind` from `todo_add`. `context` lists the store's groups (id and title, root first, then in the root's order) in the place of the vocabulary, inside the same `CATEGORIES_BUDGET`, renamed. `list_open_todos` prints `groups`. A model attaches a new todo with `parent`, which exists. Stage 5. |
@@ -200,8 +200,9 @@ grower and page files).** It fixes the live page. On the Todos page of a store t
 
 A store with no root is drawn as before, by category. Stage 1 reads the root with core's present
 reading, `suzatary_plan::objectives`, which also reads `Conj` groups. So it needs no pin move
-and no data step, and it keeps the category everywhere else. It also takes in `grouprowsflat`
-if that session has not opened a pull request. Proof, from that session's brief: a page
+and no data step, and it keeps the category everywhere else. It merges after `grouprowsflat`
+(#261): `todopagesections` merges master once #261 is in, and builds its section headings on
+#261's group heading. Proof, from that session's brief: a page
 rehearsal scene on a fixture store with a root, two groups, a subgroup, a shared todo and an
 unattached todo, and the live page probe after the deploy.
 
@@ -216,13 +217,33 @@ takes `57efbbd` (`groups_of`) and `932100d` (a derived stored form of an event b
 `suzatary verify --pins` on every pinned chain, the conformance vectors unchanged, and the
 gate's tree half. No reader changes.
 
-**The data step**, after stage 3 and before stage 4 (below).
+**The data step**, after stage 3 and before stage 4b (below).
 
-**Stage 4 (every reader the owner sees, and the owner's writers).** It starts from stage 1's
-page. It makes three changes. It replaces stage 1's root reading (`suzatary_plan::objectives`)
-with `groups::Groups`, in the box's tree and in the tab's grower. It removes the category from
-every reader. It removes the no-root path of the grouping, so a store with no root follows
-`Root::Several` or `Root::Missing` (above). Commits, in order:
+**Stage 4 (every reader the owner sees, and the owner's writers)** is two pull requests, in
+this order.
+
+**Stage 4a (the tab's membership act).** It goes first, and it removes nothing. The todo page's
+edit sheet gains group chips that attach the todo to a group and detach it. The chips call
+`members::recompose` through the tab's worker and seal one change on the group's register, as
+`todo update --members` does. The box's `POST /api/objects` rule already takes any change whose
+actor is the poster's. If the act's body is new to the box, `signatures::CLIENT_MIN` moves.
+The category chip stays until 4b, so for that interval the edit sheet shows both, and the list
+still reads only one classification (stage 1's sections). Files: `app/wasm/src/spelled.rs` (the
+act, beside `authored::add` and `update`), `app/todo/src/members.rs` (unchanged, called),
+`app/pages/src/todo.rs` and `todoparts.rs` (the chips), the worker's TypeScript that sends the
+act, and `app/api/src/wire.rs` if the act needs a wire type. Proof: a scene in
+`web/e2e/writes.test.ts` that attaches a todo to a group and finds it in that section after a
+reload, and the proptest in `app/wasm/src/spelled.rs`, which checks that the tab and the box
+write the same events, extended to the act.
+
+**Stage 4b (the readers).** It starts from stage 1's page and 4a's act. It makes three changes.
+It replaces stage 1's root reading (`suzatary_plan::objectives`) with `groups::Groups`, in the
+box's tree and in the tab's grower. It removes the category from every reader. It removes the
+no-root path of the grouping, so a store with no root follows `Root::Several` or
+`Root::Missing` (above). Files: the rows of the table above that end in stage 4 (tree, view,
+routes, grower, list page, todo page, static list, wire, `listed.rs` with `todos.rs` and
+`migrate_objectives.rs`, the briefing's `todos open`, `todo.rs`'s `--category`), the cast and
+the fixture, `web/e2e/harness.ts`. Commits, in order:
 
 1. `tree`: `Segment::Unattached`, `By::Attachment`, no `Member.category`, the root read by
    `Groups`. Proof: the proptests in `app/base/src/tree.rs` (the monoid laws; the segment
@@ -236,23 +257,19 @@ every reader. It removes the no-root path of the grouping, so a store with no ro
    with `app/api/tests/web/*.json` moved to the new wire.
 3. The tab's grower (`wasm::grow`, `"groups"`). Proof: `web/e2e/list.test.ts`, which compares
    the page's tree with `/api/<chain>/tree` for each `by`, at the page's instant.
-4. The tab's membership act: the edit sheet's group chips call `members::recompose` through the
-   tab's worker and seal one change on the group's register, as `todo update --members` does.
-   The box's `POST /api/objects` rule already takes any change whose actor is the poster's. If
-   the act's body is new to the box, `signatures::CLIENT_MIN` moves. Proof: a scene in
-   `web/e2e/writes.test.ts` that attaches a todo to a group and finds it in that section after
-   a reload.
-5. The list page: `Grouping::Groups`, the section chips, the sheet's group chips setting
+4. The list page: `Grouping::Groups`, the section chips, the sheet's group chips setting
    `parent`, `Kept::Group`. A phone that kept `"category"` as its grouping reads it as no
    stored value and takes the default, `Groups`. Proof: the laws in
    `app/pages/tests/laws/todos.rs` with no `Category` nodes, `app/pages/tests/rehearsal/todos.json`,
    and the e2e helper `pickCategory` in `web/e2e/harness.ts` replaced by one that picks a group.
-6. The todo page's chips and edit sheet, `todoparts.rs`, and the static open list
-   (`todos.typ`, `OpenRow`). Proof: `app/pages/tests/laws/todo.rs`, `web/e2e/typstview.test.ts`.
-7. `todos open`: the package column and `Packages`/`Units` go; every row prints its groups.
-   `todo add --category` goes. Proof: the pins `app/cli/tests/pins/{site,review,streamed,window}.pin`,
-   `app/cli/tests/todos.rs`, `app/cli/tests/review.rs`.
-8. The wire's TypeScript (`scripts/wire.sh`), and the screenshots (`web/e2e/shots.test.ts`).
+5. The todo page's category chip and its edit (4a's group chips stay), `todoparts.rs`, and the
+   static open list (`todos.typ`, `OpenRow`). Proof: `app/pages/tests/laws/todo.rs`,
+   `web/e2e/typstview.test.ts`.
+6. `todos open`: the package column and `Packages`/`Units` go; every row prints its groups.
+   `migrate-objectives` stops passing `Units::Unknown`. `todo add --category` goes. Proof: the
+   pins `app/cli/tests/pins/{site,review,streamed,window}.pin`, `app/cli/tests/todos.rs`,
+   `app/cli/tests/review.rs`, and `app/plan/tests/objectives.rs` for the migration.
+7. The wire's TypeScript (`scripts/wire.sh`), and the screenshots (`web/e2e/shots.test.ts`).
 
 **Stage 5 (the agents).** The MCP and secretary schemas, `context`, `list_open_todos`, the
 inbox's `Members` act, the prompts. Proof: the snapshots `mcp-surface.json` and
@@ -271,10 +288,10 @@ constructors' argument, the box's own todos' choice, the docs (`OPERATOR.md`, `S
 proptest, and `suzatary verify --pins` (the old records still read and reprint).
 
 `File` denies unknown fields and requires `categories`, so the deployment's `instance.toml`
-loses its `[categories]` table in the data repository at the deploy of stage 6, not before and
-not after. The server reads the file at startup, so it is not affected until the deploy
-restarts it. A timer run that starts between the data commit and the deploy fails once and
-names the table; the operator makes the two in one sitting. The decisions `instancefile` and
+loses its `[categories]` table in the same deploy as stage 6's code. The operator deploys with
+`scripts/deploy.sh <rev> --instance <file>`, where `<file>` is the instance with the table
+removed. The deploy commits that file over the served one with the code, so the config and the
+code land together and revert together. The decisions `instancefile` and
 `twochains` name "the categories" as a part of the deployment; stage 6's pull request proposes
 the restated words with a `Lesson:` line.
 
@@ -294,11 +311,13 @@ reviewed (see "A group as the carrier of context").
 - **The data step.** Nothing on the phone, unless a new group goes under the root. That group
   becomes a section, and it changes prices (see below). The owner reads both first on the
   scratch copy.
-- **Stage 4.** The pill says "Groups" in the place of "Category". A store with no root shows its
+- **Stage 4a.** A todo's page shows its groups under the title, and its edit sheet attaches and
+  detaches it; the todo moves between sections on the list. The category chip is still there
+  until 4b.
+- **Stage 4b.** The pill says "Groups" in the place of "Category". A store with no root shows its
   groups too, and the rest of it in "Not attached". The chips over the list pick a section. The
-  add sheet picks a group, or none, in the place of a required category. A todo's page shows its
-  groups under the title, and its edit sheet attaches and detaches it. "Urgency" and "Flat" are
-  as before.
+  add sheet picks a group, or none, in the place of a required category. The todo page's
+  category chip goes. "Urgency" and "Flat" are as before.
 - **Stage 5.** New cards from the secretary and the triage agent name a parent group in the
   place of a category, and a card can move a todo between groups. A todo the agent files with no
   group lands in "Not attached".
@@ -311,7 +330,7 @@ stage 4.
 
 ## The data step
 
-Stage 1 needs no data step. Stage 4 needs one for two reasons.
+Stage 1 needs no data step. Stage 4b needs one for two reasons.
 
 - **It reads only `Mean` groups.** Stage 1 reads `Conj` groups too, so a store whose root or
   groups are still stored as a `Conj` shows its sections in stage 1, and it would show none
@@ -322,7 +341,7 @@ Stage 1 needs no data step. Stage 4 needs one for two reasons.
   needs no group: its todos are "Not attached", which is what they are.
 
 The operator does it on a scratch copy of the data tree first, then on the store. It must run
-after stage 3 and before stage 4, while `todos open --json` still prints each row's category
+after stage 3 and before stage 4b, while `todos open --json` still prints each row's category
 (the stored one, or the one the second kind implies).
 
 1. List each open todo with its category: `todos open --chain life --json`. Keep the rows that
@@ -347,11 +366,12 @@ The CLI already gives every verb the step needs: `todo add`, `todo update --memb
 
 ## Relation to `grouprowsflat`
 
-`grouprowsflat` makes the flat list hold todos only and shows a group as a heading in the
-grouped view. Stage 1 takes it in if its session has not opened a pull request; otherwise the
-two are ordered in stage 1's log. Either way, the sub-headings inside a section are stage 1's.
-This plan adds only stage 4's change to the top level: no category and no no-root path. The flat
-view changes in stage 4 only by losing the category chips.
+`grouprowsflat` (#261) makes the flat list hold todos only and shows a group as a heading in
+the grouped view. The order is #261 first. Then `todopagesections` (stage 1) merges master and
+builds its section headings on #261's group heading, so the sub-headings inside a section are
+#261's heading, as stage 1 uses it. This plan adds only stage 4b's change to the top level: no
+category and no no-root path. The flat view changes in stage 4b only by losing the category
+chips.
 
 ## A group as the carrier of context
 
