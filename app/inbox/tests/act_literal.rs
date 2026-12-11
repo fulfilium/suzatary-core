@@ -124,7 +124,7 @@ fn every_act_reads_back_what_it_prints_through_the_inbox_walker() {
 fn no_constructor_of_an_act_is_an_events_or_a_terms() {
     let terms = prodrome_term::term::schema::signatures();
     let events = Table(suzatary_inbox::secretary::inbox_event::SIGNATURES);
-    for (name, _) in SIGNATURES {
+    for (name, _) in SIGNATURES.iter() {
         assert!(terms.signature(name).is_none(), "{name} is a term's");
         assert!(events.find(name).is_none(), "{name} is an inbox event's");
     }
@@ -165,4 +165,22 @@ fn every_slot_names_a_stored_constructor() {
             slot.constructor().0
         );
     }
+}
+
+/// The stored print of every act in `every_act`, one per line: no change of code may move a byte.
+#[test]
+fn every_act_prints_as_stored() {
+    let out = every_act().iter().fold(String::new(), |mut out, json| {
+        out.push_str(&print_literal(&read(json).to_value()));
+        out.push('\n');
+        out
+    });
+    if std::env::var_os("SUZATARY_UPDATE_PRINTED").is_some() {
+        std::fs::write(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/acts.golden"),
+            &out,
+        )
+        .expect("updates");
+    }
+    assert_eq!(out, include_str!("acts.golden"));
 }

@@ -27,7 +27,7 @@ mod title;
 
 pub use aside::Aside;
 pub use asking::Asking;
-pub use began::{COVERED, Covered, RunId};
+pub use began::{Covered, RunId};
 pub use decision::{Decision, Outcome, Settle};
 pub use entry::Entry;
 pub use kind::Kind;

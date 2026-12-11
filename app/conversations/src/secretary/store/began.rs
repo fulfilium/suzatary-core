@@ -2,14 +2,15 @@
 //! judgment of it.
 
 use prodrome_data::event::Hash;
-use prodrome_data::literal::codec::{Constructor, Fields, Literal, record};
-use prodrome_data::literal::{ProdromeError, Value};
+use prodrome_data::literal::ProdromeError;
+use prodrome_data::literal::codec::Literal;
 
 use crate::secretary::taint::Taint;
 
 /// One process's round, named by 32 hex digits drawn from the system's entropy. A run is gone
 /// once nothing holds its lock.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Literal)]
+#[literal(crate = prodrome_data, new = RunId::stored)]
 pub struct RunId(String);
 
 impl RunId {
@@ -38,6 +39,12 @@ impl RunId {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+
+    fn stored(text: String) -> Result<Self, ProdromeError> {
+        Self::parse(&text)
+            .ok_or(text)
+            .map_err(|text| ProdromeError::invalid(format!("{text:?} is no run: 32 hex digits")))
+    }
 }
 
 impl std::fmt::Display for RunId {
@@ -59,20 +66,9 @@ impl<'de> serde::Deserialize<'de> for RunId {
     }
 }
 
-impl Literal for RunId {
-    fn to_value(&self) -> Value {
-        self.0.to_value()
-    }
-
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        let text = String::from_value(value)?;
-        Self::parse(&text)
-            .ok_or_else(|| ProdromeError::invalid(format!("{text:?} is no run: 32 hex digits")))
-    }
-}
-
 /// A turn a claim covers, by its line's name, and the taint the box judged it to carry then.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Literal)]
+#[literal(crate = prodrome_data)]
 pub struct Covered {
     pub line: Hash,
     pub taint: Taint,
@@ -85,22 +81,5 @@ impl serde::Serialize for Covered {
         covered.serialize_field("line", &self.line.to_hex())?;
         covered.serialize_field("taint", self.taint.as_str())?;
         covered.end()
-    }
-}
-
-/// `Covered(line, taint)`.
-pub const COVERED: Constructor = ("Covered", &["line", "taint"]);
-
-impl Literal for Covered {
-    fn to_value(&self) -> Value {
-        record(COVERED, vec![self.line.to_value(), self.taint.to_value()])
-    }
-
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        let fields = Fields::among(value, "Covered", &[COVERED])?;
-        Ok(Self {
-            line: fields.get("line")?,
-            taint: fields.get("taint")?,
-        })
     }
 }

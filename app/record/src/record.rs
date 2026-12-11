@@ -276,7 +276,8 @@ pub struct Note {
 }
 
 /// A checklist item inside a todo: no id, no history of its own.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, Literal)]
+#[literal(crate = prodrome_data)]
 pub struct SubTodo {
     /// What it says.
     pub body: String,
@@ -526,7 +527,7 @@ mod stored_spec {
 /// `Authored.subtodos`: each item through [`mk_subtodo`], which refuses a blank body. An inbox
 /// act reads [`SubTodo`]'s own literal, which does not, so the two reads stay apart.
 mod authored_subtodos {
-    use super::{Literal, ProdromeError, SUBTODO, SubTodo, Value, codec, mk_subtodo};
+    use super::{Literal, ProdromeError, SubTodo, Value, codec, mk_subtodo};
 
     pub(super) fn to_value(items: &[SubTodo]) -> Value {
         Value::Tuple(items.iter().map(SubTodo::to_value).collect())
@@ -539,7 +540,7 @@ mod authored_subtodos {
         codec::tuple(value, context)?
             .iter()
             .map(|item| {
-                let fields = codec::Fields::of(item, SUBTODO)?;
+                let fields = codec::Fields::of(item, <SubTodo as codec::Record>::CONSTRUCTOR)?;
                 mk_subtodo(&fields.get::<String>("body")?, fields.get("done")?)
             })
             .collect()
@@ -580,7 +581,7 @@ impl Payload for Record {
     const VOCABULARY: &'static [Constructor] = &[
         <Source as codec::Record>::CONSTRUCTOR,
         <Note as codec::Record>::CONSTRUCTOR,
-        SUBTODO,
+        <SubTodo as codec::Record>::CONSTRUCTOR,
     ];
 
     /// The database prices a record with no spec by its head, so `Absent` is none here.
@@ -658,27 +659,6 @@ where
 
 /// One todo as the view reads it at a moment.
 pub type Entry = prodrome_reading::view::Entry<TodoEvent>;
-
-/// `SubTodo(body, done)`, a checklist line in a stored act.
-// By hand: an inbox act reads it through `Fields`, whose refusals the derive does not write.
-pub const SUBTODO: prodrome_data::literal::codec::Constructor = ("SubTodo", &["body", "done"]);
-
-impl prodrome_data::literal::codec::Literal for SubTodo {
-    fn to_value(&self) -> Value {
-        prodrome_data::literal::codec::record(
-            SUBTODO,
-            vec![self.body.to_value(), self.done.to_value()],
-        )
-    }
-
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        let fields = prodrome_data::literal::codec::Fields::of(value, SUBTODO)?;
-        Ok(SubTodo {
-            body: fields.get("body")?,
-            done: fields.get("done")?,
-        })
-    }
-}
 
 #[cfg(test)]
 mod tests {
@@ -765,7 +745,7 @@ mod tests {
         stored.extend(Record::VOCABULARY);
         stored.extend([
             <Source as codec::Record>::CONSTRUCTOR,
-            SUBTODO,
+            <SubTodo as codec::Record>::CONSTRUCTOR,
             price::FLAT_PRICE,
             price::DEADLINE_PRICE,
             price::RECUR_PRICE,

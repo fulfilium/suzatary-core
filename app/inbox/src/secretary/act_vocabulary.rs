@@ -1,74 +1,87 @@
 //! The vocabulary a proposal's act is stored in: every constructor an act prints, from the
 //! proposal down to its leaves' records, each declared beside the type it prints.
 
+use std::sync::LazyLock;
+
+use crate::secretary::proposal::{Draft, Forward, Forwarded};
 use crate::secretary::{acts, changes, proposal};
-use prodrome_data::literal::codec::Constructor;
-use suzatary_held::secretary::{attached, attachment_source};
+use changes::Changeset;
+use prodrome_data::literal::codec::{Constructor, Literal as _, Record};
+use suzatary_held::held_value::Held;
+use suzatary_held::secretary::attached::Attached;
+use suzatary_held::secretary::attachment_source::AttachmentSource;
 use suzatary_mail::mail::slot::Slot;
+use suzatary_mail::mail::{StoredMessage, StoredPart};
+use suzatary_record::record::{Source, SubTodo};
 use suzatary_record::todo::price;
+use suzatary_services::web::WebRequest;
 
 /// Every constructor of a stored act, with its fields in printed order. None is a term's or an
 /// inbox event's, so one walker reads an `Asked` whole.
-pub const SIGNATURES: &[Constructor] = &[
-    proposal::EMAIL,
-    proposal::FORWARD,
-    proposal::FORWARDED,
-    proposal::REMEMBER,
-    proposal::CONSOLIDATE,
-    suzatary_todo::decisions::DECIDE,
-    changes::CHANGES,
-    changes::ADD,
-    changes::ADD_FROM,
-    <suzatary_record::record::Source as prodrome_data::literal::codec::Record>::CONSTRUCTOR,
-    changes::UPDATE,
-    changes::COMPLETE,
-    changes::CANCEL,
-    changes::REOPEN,
-    changes::TEND,
-    changes::REPRICE,
-    price::FLAT_PRICE,
-    price::DEADLINE_PRICE,
-    price::RECUR_PRICE,
-    price::PERIODIC_PRICE,
-    suzatary_record::record::SUBTODO,
-    Slot::Imap.constructor(),
-    Slot::Smtp.constructor(),
-    Slot::Calendar.constructor(),
-    acts::SECRET,
-    acts::WEB,
-    acts::PATCH,
-    acts::DRIVE_READ,
-    acts::CODING_SESSION,
-    acts::DEVICE,
-    acts::SIGN_IN,
-    acts::SIGN_IN_CODE,
-    acts::UNLOCK_STORE,
-    acts::CONNECT,
-    acts::DISCONNECT,
-    acts::GRANT,
-    suzatary_connect::connect::CONNECTION,
-    acts::ERASE,
-    acts::AFRESH,
-    acts::RETRACT,
-    acts::NOISE,
-    acts::RESTORE,
-    acts::GOOGLE_CLIENT,
-    acts::GOOGLE_SIGN_IN,
-    acts::CALENDAR_EVENT,
-    acts::CALENDAR_INVITE,
-    acts::MICROSOFT_CALENDAR_EVENT,
-    suzatary_services::web::SEARCH,
-    suzatary_services::web::FETCH,
-    attached::ATTACHED,
-    attachment_source::FROM_MAIL,
-    attachment_source::FROM_DRIVE,
-    attachment_source::FROM_UPLOAD,
-    attachment_source::FROM_KEPT,
-    attachment_source::FROM_REPO,
-    suzatary_mail::mail::STORED_MESSAGE,
-    suzatary_mail::mail::STORED_PART,
-    suzatary_held::held_value::HELD,
-];
+pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
+    [
+        Draft::CONSTRUCTORS,
+        Forward::CONSTRUCTORS,
+        Forwarded::CONSTRUCTORS,
+        &[
+            proposal::REMEMBER,
+            proposal::CONSOLIDATE,
+            suzatary_todo::decisions::DECIDE,
+        ],
+        Changeset::CONSTRUCTORS,
+        &[
+            changes::ADD,
+            changes::ADD_FROM,
+            <Source as Record>::CONSTRUCTOR,
+            changes::UPDATE,
+            changes::COMPLETE,
+            changes::CANCEL,
+            changes::REOPEN,
+            changes::TEND,
+            changes::REPRICE,
+            price::FLAT_PRICE,
+            price::DEADLINE_PRICE,
+            price::RECUR_PRICE,
+            price::PERIODIC_PRICE,
+        ],
+        SubTodo::CONSTRUCTORS,
+        &[
+            Slot::Imap.constructor(),
+            Slot::Smtp.constructor(),
+            Slot::Calendar.constructor(),
+            acts::SECRET,
+            acts::WEB,
+            acts::PATCH,
+            acts::DRIVE_READ,
+            acts::CODING_SESSION,
+            acts::DEVICE,
+            acts::SIGN_IN,
+            acts::SIGN_IN_CODE,
+            acts::UNLOCK_STORE,
+            acts::CONNECT,
+            acts::DISCONNECT,
+            acts::GRANT,
+            suzatary_connect::connect::CONNECTION,
+            acts::ERASE,
+            acts::AFRESH,
+            acts::RETRACT,
+            acts::NOISE,
+            acts::RESTORE,
+            acts::GOOGLE_CLIENT,
+            acts::GOOGLE_SIGN_IN,
+            acts::CALENDAR_EVENT,
+            acts::CALENDAR_INVITE,
+            acts::MICROSOFT_CALENDAR_EVENT,
+        ],
+        WebRequest::CONSTRUCTORS,
+        Attached::CONSTRUCTORS,
+        AttachmentSource::CONSTRUCTORS,
+        StoredMessage::CONSTRUCTORS,
+        StoredPart::CONSTRUCTORS,
+        Held::CONSTRUCTORS,
+    ]
+    .concat()
+});
 
 #[cfg(test)]
 mod tests {
@@ -78,7 +91,7 @@ mod tests {
     #[test]
     fn the_stored_names_are_pinned() {
         let stored = [
-            super::SIGNATURES,
+            super::SIGNATURES.as_slice(),
             crate::secretary::inbox_event::SIGNATURES,
             &[crate::secretary::inbox::RECURRING],
         ]
