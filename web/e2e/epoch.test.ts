@@ -9,7 +9,7 @@ import assert from "node:assert/strict"
 import { createHash } from "node:crypto"
 
 import type { Landed } from "./harness"
-import { LANDED_ROW, PHONE, suite, trustThisDevice, withCore, opened } from "./harness"
+import { LANDED_ROW, PHONE, suite, trustThisDevice, withCore, converse } from "./harness"
 
 const app = await suite("epoch")
 
@@ -22,25 +22,13 @@ const EPOCH_BASE = required("E2E_BASE_EPOCH")
 const EPOCH_INSTANCE = required("E2E_EPOCH_INSTANCE")
 
 
-async function converse(text: string): Promise<string> {
-  await app.page.navigate(`${EPOCH_BASE}/#/secretary/default`)
-  await app.page.waitFor(`document.querySelector(".pagetitle") !== null`, { timeout: 15000 })
-  const id = await app.page.evaluate<string>(
-    opened("Untitled"),
-  )
-  await app.page.navigate(`${EPOCH_BASE}/#/secretary/${id}`)
-  await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 })
-  await app.page.type(".composebox", text)
-  await app.page.click(".composesend")
-  return id
-}
 
 app.scene("a device holding a line the box rewrote drops its copy at the later epoch and holds only the box's lines", async () => {
   await app.resize(PHONE)
   await trustThisDevice(app.page, EPOCH_BASE, EPOCH_INSTANCE)
   await app.open(EPOCH_BASE)
   // The owner's own turn is enough to hold a line and its key: the scene is about the epoch, not the model's answer.
-  const id = await converse("give me a rendered answer")
+  const id = await converse(app.page, EPOCH_BASE, "give me a rendered answer")
   await app.page.waitFor(`document.querySelector(".turn-person") !== null`, { timeout: 20000 })
   const box = await app.page.evaluate<{ epoch: number; nodes: { hash: string; header: { node: string; keys?: string[] } }[]; keys: Record<string, string>; rest: number }>(`fetch("/api/stores/lines/skeleton").then((r) => r.json())`)
   assert.equal(box.rest, 0, "the fixture's skeleton is one piece")
