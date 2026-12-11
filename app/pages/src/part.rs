@@ -18,6 +18,7 @@ pub enum Part {
     Pie {
         share: f64,
         kind: PieKind,
+        motion: PieMotion,
     },
     /// Typst's HTML through the tripwire (`web/src/rich.ts`), or its source as text.
     Rich {
@@ -59,6 +60,15 @@ pub enum Part {
 pub(crate) enum PieKind {
     Judgement,
     Neutral,
+}
+
+/// How a pie reaches a new share: a pie that the person drags, or that the page itself steps a frame at a time,
+/// follows at once; any other settles to it over `--motion-settle`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+pub(crate) enum PieMotion {
+    Settles,
+    Follows,
 }
 
 /// A mark the host draws in SVG.

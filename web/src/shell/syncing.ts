@@ -29,7 +29,7 @@ export namespace syncing {
           bar.append(made.node)
           return
         }
-        settled.retarget(r.pie, share(l), pie.neutral, `${percent(share(l))} synced`)
+        settled.retarget(r.pie, share(l), pie.neutral, { type: "Settles" }, `${percent(share(l))} synced`)
         r.said.textContent = l.said
       })
       rows.splice(lines.length).forEach(r => (settled.release(r.pie), r.node.remove()))

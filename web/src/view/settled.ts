@@ -2,7 +2,7 @@
 // asking a frame only while it moves. A pie drawn for the first time, or while the views module is not here, rests.
 
 import loaded from "../pages/loaded"
-import type { PieKind, Settle, SettleEvent, SettleQuestion } from "../wire/generated/pages"
+import type { PieKind, PieMotion, Settle, SettleEvent, SettleQuestion } from "../wire/generated/pages"
 import pie from "./pie"
 
 export namespace settled {
@@ -53,7 +53,7 @@ export namespace settled {
   }
 
   // Whether the node is a pie of this kind that the host watches; else the page draws it again.
-  export const retarget = (el: Node, share: number, kind: PieKind, said: string): boolean => {
+  export const retarget = (el: Node, share: number, kind: PieKind, motion: PieMotion, said: string): boolean => {
     const h = el instanceof SVGSVGElement ? held.get(el) : undefined
     if (!(el instanceof SVGSVGElement) || h === undefined || h.kind.type !== kind.type) return false
     if (h.share === share) return true
@@ -61,7 +61,7 @@ export namespace settled {
     const from = h.share
     h.share = share
     const glue = loaded.peek()
-    if (glue === null) return (pie.set(el, share), true)
+    if (glue === null || motion.type === "Follows") return (pie.set(el, share), true)
     const was = h.moving
     const machine = was?.machine ?? rested(glue, from)
     const next = send(machine, { type: "Set", to: share, at: Math.round(performance.now()), over: over() })

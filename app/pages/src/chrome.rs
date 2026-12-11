@@ -6,7 +6,7 @@ use viewtree::node::Child;
 use viewtree::{Node, view};
 
 use crate::named::Names;
-use crate::part::{Mark, Part, PieKind, Tag, Who, part};
+use crate::part::{Mark, Part, PieKind, PieMotion, Tag, Who, part};
 use crate::places::Place;
 use crate::span::{Grammar, spans};
 use crate::todoparts::Standing;
@@ -221,8 +221,15 @@ pub(crate) fn pct(share: f64) -> String {
 }
 
 #[must_use]
-pub(crate) fn pie<M>(share: f64, kind: PieKind) -> Node<M> {
-    part("pie", &Part::Pie { share, kind })
+pub(crate) fn pie<M>(share: f64, kind: PieKind, motion: PieMotion) -> Node<M> {
+    part(
+        "pie",
+        &Part::Pie {
+            share,
+            kind,
+            motion,
+        },
+    )
 }
 
 /// The one mark of a value, in a gutter of one width so every title starts at one column: a pie
@@ -232,7 +239,7 @@ pub(crate) fn pie<M>(share: f64, kind: PieKind) -> Node<M> {
 pub(crate) fn value<M>(s: Standing<'_>, kind: PieKind) -> Node<M> {
     match s {
         Standing::Value(v) => {
-            view! { Span "mark" [pie(v, kind), view! { Span "markpct" [percent(v)] }] }
+            view! { Span "mark" [pie(v, kind, PieMotion::Settles), view! { Span "markpct" [percent(v)] }] }
         }
         Standing::Absent => view! { Span "mark" [chip("unpriced", "")] },
         Standing::NotYet(chain) => {

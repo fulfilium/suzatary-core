@@ -1,7 +1,7 @@
 //! The secretary: every conversation's rounds as one stream, filtered by the address's topics.
 
 use crate::part::Tag;
-use crate::part::{Mark, PieKind};
+use crate::part::{Mark, PieKind, PieMotion};
 use chrono::NaiveDate;
 use components::{Count, Label, PlacedToggle, Switch};
 use prodrome_json::FromJson;
@@ -882,7 +882,7 @@ fn said(s: &Stream, chosen: &[String]) -> Option<Node<Msg>> {
         )
     };
     Some(view! { P "streamsaid legend" [
-        more.then(|| vec![view! { Span {Title => format!("{shown} of {} rounds shown", s.total)} [pie(share, PieKind::Neutral)] }, viewtree::node::text(" ")]),
+        more.then(|| vec![view! { Span {Title => format!("{shown} of {} rounds shown", s.total)} [pie(share, PieKind::Neutral, PieMotion::Follows)] }, viewtree::node::text(" ")]),
         words,
         more.then(|| vec![viewtree::node::text(" "), view! { Button "act act-earlier" {Type => "button"} @click(Msg::Earlier) ["Earlier"] }]),
         (!chosen.is_empty()).then(|| vec![viewtree::node::text(" "), link("streamall", Place::Secretary(&[]), "All rounds")]),
