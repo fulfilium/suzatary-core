@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.429] - 2026-12-11
+
+### Added
+- A conversation, the Inbox and a todo open where the owner left them: the scroll offset and the open disclosures are kept on this device for each of the last 32 routes and put back on the first draw that has the content.
+
+### Changed
+- Each browser test scene now starts from a blank page and a cleared network, and `SUZATARY_E2E_SHUFFLE` also shuffles the scenes inside each file.
+
 ## [2.1.428] - 2026-12-11
 
 ### Changed
