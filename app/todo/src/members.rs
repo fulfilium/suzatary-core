@@ -122,30 +122,30 @@ fn regroup(
         edges.remove(at);
     }
     for new in add {
-        match edges.iter_mut().find(|held| held.member == new.member) {
-            Some(held) if held == new => {
-                return Err(Refusal::conflict(format!(
-                    "{} is already a subtodo of {} at weight {} and offset {}",
-                    shown(new.member.as_str()),
-                    shown(parent_id),
-                    new.weight,
-                    new.offset
-                )));
-            }
-            Some(held) => *held = new.clone(),
-            None => edges.push(new.clone()),
+        if edges.contains(new) {
+            return Err(Refusal::conflict(format!(
+                "{} is already a subtodo of {} at weight {} and offset {}",
+                shown(new.member.as_str()),
+                shown(parent_id),
+                new.weight,
+                new.offset
+            )));
         }
     }
-    if edges.is_empty() {
-        return match mean {
-            Patch::Set(_) => Err(Refusal::conflict(format!(
-                "{} has no member to take a mean over",
-                shown(parent_id)
-            ))),
-            Patch::Keep => Ok(fpl::mk_absent()),
-        };
-    }
-    Group::new(exponent, edges)
+    let group = match (edges.is_empty(), add.is_empty()) {
+        (true, true) => {
+            return match mean {
+                Patch::Set(_) => Err(Refusal::conflict(format!(
+                    "{} has no member to take a mean over",
+                    shown(parent_id)
+                ))),
+                Patch::Keep => Ok(fpl::mk_absent()),
+            };
+        }
+        (true, false) => Group::new(exponent, add.to_vec()),
+        (false, _) => Group::new(exponent, edges).and_then(|held| held.with(add.to_vec())),
+    };
+    group
         .map(|group| group.term().clone())
         .map_err(|e| Refusal::bad_request(e.to_string()))
 }
