@@ -9,6 +9,7 @@ use suzatary_api::wire::{Priced, PricesPayload};
 use suzatary_todo::wire::todo::Entry;
 use ts_rs::TS;
 
+use crate::groups::Groups;
 use crate::needs::Needs;
 use crate::places::Question;
 use crate::runtime::Effect;
@@ -28,6 +29,10 @@ pub(crate) struct Folded {
     #[serde(skip)]
     #[ts(skip)]
     needs: OnceCell<Needs>,
+    /// Read from `entries` on first use.
+    #[serde(skip)]
+    #[ts(skip)]
+    groups: OnceCell<Groups>,
 }
 
 impl Folded {
@@ -46,6 +51,12 @@ impl Folded {
     pub(crate) fn needs(&self, chain: &str) -> &Needs {
         self.needs
             .get_or_init(|| Needs::of(chain, &self.entries, &self.prices))
+    }
+
+    /// The open groups of this fold, read once.
+    #[must_use]
+    pub(crate) fn groups(&self) -> &Groups {
+        self.groups.get_or_init(|| Groups::of(&self.entries))
     }
 
     /// The row of `todo`.

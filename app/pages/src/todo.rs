@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
 use prodrome_json::FromJson;
-use suzatary_api::wire::{TodoPayload, UpdateTodo};
+use suzatary_api::wire::{Attachment, Membership, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_base::reference::TodoRef;
 use suzatary_base::thirty::{Span, Thirty as Sampled};
@@ -19,7 +19,7 @@ use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
 use ts_rs::TS;
 use viewtree::Attr::{
-    AriaLabel, Checked, Class, Data, Disabled, For, Href, Id, Open, Role, Title, Type,
+    AriaLabel, AriaPressed, Checked, Class, Data, Disabled, For, Href, Id, Open, Role, Title, Type,
 };
 use viewtree::kit::{Reading, para};
 use viewtree::node::text;
@@ -27,6 +27,7 @@ use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, Width, chip, inline_wait, link, mark};
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
+use crate::groups::Chip;
 use crate::held::{Folded, Prices, Unsents};
 use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
@@ -65,11 +66,8 @@ pub enum Hold {
     Proposals,
     /// The asks of the box this tab made, where the build of this todo stands.
     Asks,
-    /// What the box prices the chain's open todos at under its objectives.
     Prices,
-    /// The shelf of places this device keeps.
     Shelf,
-    /// Where the box last rested.
     Rested,
 }
 
@@ -82,6 +80,7 @@ pub enum Write {
     Save,
     Defer,
     Tick { line: usize },
+    Regroup,
 }
 
 /// What the page asks once.
@@ -225,6 +224,7 @@ pub enum Msg {
     Edit(EditMsg),
     Defer(DeferMsg),
     Tick(usize),
+    Regroup(String, Attachment),
     Provenance(bool),
     History(bool),
     Reset,
@@ -372,6 +372,7 @@ impl Model {
             Msg::Edit(m) => self.edited(m),
             Msg::Defer(m) => self.deferred(m),
             Msg::Tick(line) => self.tick(line),
+            Msg::Regroup(group, how) => self.regroup(group, how),
             Msg::Provenance(open) => {
                 self.provenance = Fold::of(open);
                 Vec::new()
@@ -394,17 +395,35 @@ impl Model {
     }
 
     fn write(&mut self, w: Write, update: UpdateTodo) -> Vec<Fx> {
+        let act = Act::Update {
+            chain: self.chain.clone(),
+            update: Box::new(update),
+        };
+        self.keep(w, act)
+    }
+
+    fn keep(&mut self, w: Write, act: Act) -> Vec<Fx> {
         if !self.begin(w) {
             return Vec::new();
         }
         vec![Effect::Other(AppEffect::Act {
             ask: Ask::Written { write: w },
-            act: Act::Update {
-                chain: self.chain.clone(),
-                update: Box::new(update),
-            },
+            act,
             secret: Secret::None,
         })]
+    }
+
+    /// This todo joined to a group or taken out of it.
+    fn regroup(&mut self, group: String, how: Attachment) -> Vec<Fx> {
+        let act = Act::Membership {
+            chain: self.chain.clone(),
+            membership: Box::new(Membership {
+                group,
+                member: self.id.clone(),
+                how,
+            }),
+        };
+        self.keep(Write::Regroup, act)
     }
 
     fn run(&mut self, acting: Acting) -> Vec<Fx> {
@@ -551,6 +570,14 @@ impl Model {
                 .and_hms_opt(12, 0, 0)
                 .map_or(0, |t| t.and_utc().timestamp_millis())
         })
+    }
+
+    /// Every group of the fold but this todo, each with what a tap on it does.
+    fn group_chips(&self) -> Vec<Chip> {
+        match &self.fold {
+            Reading::Val { v: Some(f) } => f.groups().chips(&self.id),
+            Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => Vec::new(),
+        }
     }
 
     fn categories(&self) -> Vec<String> {
@@ -799,6 +826,9 @@ impl Model {
                 }]
             }
             Write::Tick { .. } => Vec::new(),
+            Write::Regroup => vec![Effect::Toast {
+                words: format!("regrouped {}", self.id),
+            }],
         }
     }
 
@@ -875,8 +905,22 @@ impl Model {
             body,
             view! { Code "todoid" [e.todo.as_str()] },
             chips(e),
+            self.held_by(),
             note.map(|n| para("legend", n)),
         ] }
+    }
+
+    /// The groups that name this todo, each a link to its page.
+    fn held_by(&self) -> Option<Node<Msg>> {
+        let Reading::Val { v: Some(f) } = &self.fold else {
+            return None;
+        };
+        let held: Vec<Node<Msg>> = f
+            .groups()
+            .holding(&self.id)
+            .map(|g| view! { A "chip cat" {Href => Place::Todo(g).href()} [g] })
+            .collect();
+        (!held.is_empty()).then(|| view! { Div "cardmeta" [held] })
     }
 
     /// Its price as the list shows it: the price of a todo that waits on it where one is more
@@ -972,6 +1016,7 @@ impl Model {
                 self.today,
                 e.unconfirmed,
                 self.running.contains(&Write::Save),
+                &self.group_chips(),
             ),
         };
         let open = matches!(self.edit, Editing::Open(_));
@@ -1553,7 +1598,13 @@ impl Edit {
         Ok(patch)
     }
 
-    fn view(&self, today: NaiveDate, unconfirmed: bool, saving: bool) -> Node<Msg> {
+    fn view(
+        &self,
+        today: NaiveDate,
+        unconfirmed: bool,
+        saving: bool,
+        groups: &[Chip],
+    ) -> Node<Msg> {
         let e = |m: EditMsg| Msg::Edit(m);
         view! { Div "pickerhead draftform" [
             unconfirmed.then(|| para("meta editprov", "Written by triage and not yet confirmed: saving an edit makes it yours, like confirming it.")),
@@ -1562,6 +1613,7 @@ impl Edit {
             para("meta", "Typst markup: *bold*, _emphasis_, - lists, #link(\"https://…\")[text]. The preview is what the list shows."),
             self.detail.view("detail", "draftfield", "detail, in Typst markup — empty clears it", 3, |t| Msg::Edit(EditMsg::Detail(t))),
             form::chips("Pick a category", &self.offered, &self.category, |c| e(EditMsg::Category(c))),
+            groups_row(groups),
             form::line("draftfield", "what it is blocked on — empty clears it", "", &self.waiting, |w| Msg::Edit(EditMsg::Waiting(w))),
             view! { Label "editrepricelabel" [
                 view! { Input {Type => "checkbox", Checked => self.reprice == Reprice::Moved} @click(e(EditMsg::Reprice)) },
@@ -1579,6 +1631,18 @@ impl Edit {
             form::refusal(self.said.as_deref()),
         ] }
     }
+}
+
+/// A chip for each group, lit where the todo is in it; a tap attaches it or detaches it.
+fn groups_row(groups: &[Chip]) -> Option<Node<Msg>> {
+    let chip = |c: &Chip| {
+        let on = c.tap == Attachment::Detach;
+        view! { Button {Type => "button", Class => if on { "chipbtn on" } else { "chipbtn" }, AriaPressed => if on { "true" } else { "false" }} @click(Msg::Regroup(c.group.clone(), c.tap)) [c.group.as_str()] }
+    };
+    (!groups.is_empty()).then(|| view! { Div "chipfield" [
+        para("chipprompt", "Groups"),
+        view! { Div "chiprow" {Role => "group", AriaLabel => "Groups"} [groups.iter().map(chip).collect::<Vec<_>>()] },
+    ] })
 }
 
 /// A `Recur` or `Periodic` term's cycle: its ramp's two points, their days apart and values.
