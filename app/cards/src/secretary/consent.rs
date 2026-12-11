@@ -258,7 +258,9 @@ pub fn end(
         Performed::Tried(Tried::NotSent { reason } | Tried::Refused { reason }) => {
             format!("Not signed in: {reason}.")
         }
-        Performed::Tried(Tried::Lacks(lacking)) => format!("Not signed in. {}", lacking.sentence()),
+        Performed::Tried(Tried::Lacks { lacking }) => {
+            format!("Not signed in. {}", lacking.sentence())
+        }
         Performed::Done(_)
         | Performed::Unknown { .. }
         | Performed::Tried(Tried::Running { .. } | Tried::Unfinished { .. }) => String::new(),

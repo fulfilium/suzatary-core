@@ -580,12 +580,14 @@ fn microsoft_event(
             });
         }
         Ok(Silent::NeedsLogin(NeedsLogin::NeverGranted { .. } | NeedsLogin::Google { .. })) => {
-            return Performed::Tried(Tried::Lacks(suzatary_mail::mail::lacking::Lacking::Grant {
-                account: address.clone(),
-                grant: suzatary_mail::mail::lacking::Grant::Microsoft(
-                    suzatary_mail::mail::slot::Slot::Calendar,
-                ),
-            }));
+            return Performed::Tried(Tried::Lacks {
+                lacking: suzatary_mail::mail::lacking::Lacking::Grant {
+                    account: address.clone(),
+                    grant: suzatary_mail::mail::lacking::Grant::Microsoft(
+                        suzatary_mail::mail::slot::Slot::Calendar,
+                    ),
+                },
+            });
         }
         Err(failed) => {
             return Performed::Tried(Tried::NotSent {

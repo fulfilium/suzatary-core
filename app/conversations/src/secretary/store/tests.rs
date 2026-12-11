@@ -658,7 +658,9 @@ fn every_response() -> Vec<Responded> {
         }),
         Responded::Tried {
             attempt: 1,
-            tried: Tried::Lacks(suzatary_mail::mail::lacking::Lacking::GoogleClient),
+            tried: Tried::Lacks {
+                lacking: suzatary_mail::mail::lacking::Lacking::GoogleClient,
+            },
         },
         Responded::Dismissed {
             reason: "wrong person".to_owned(),
@@ -719,7 +721,7 @@ fn arm(response: &Responded) -> usize {
         Responded::Withdrawn(Withdrawal::Superseded) => 8,
         Responded::Withdrawn(Withdrawal::NoLongerNeeded { .. }) => 9,
         Responded::Tried {
-            tried: Tried::Lacks(_),
+            tried: Tried::Lacks { .. },
             ..
         } => 10,
         Responded::Tried {

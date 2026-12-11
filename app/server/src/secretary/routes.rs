@@ -1683,14 +1683,14 @@ fn calendar_account(
         {
             Ok(())
         }
-        (Provider::Microsoft, Sync::Plugin(_) | Sync::Proton(_)) => {
-            Err(Tried::Lacks(Lacking::Grant {
+        (Provider::Microsoft, Sync::Plugin(_) | Sync::Proton(_)) => Err(Tried::Lacks {
+            lacking: Lacking::Grant {
                 account: account.clone(),
                 grant: suzatary_mail::mail::lacking::Grant::Microsoft(
                     suzatary_mail::mail::slot::Slot::Calendar,
                 ),
-            }))
-        }
+            },
+        }),
         (Provider::Google, _) => {
             if Provider::held(&secrets.google_grant(account), false).contains(&Provider::Google) {
                 Ok(())

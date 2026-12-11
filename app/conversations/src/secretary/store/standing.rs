@@ -44,7 +44,7 @@ pub fn refused(
         | Some(Responded::Tried {
             tried:
                 Tried::NotSent { .. }
-                | Tried::Lacks(_)
+                | Tried::Lacks { .. }
                 | Tried::Refused { .. }
                 | Tried::Unfinished { .. },
             ..

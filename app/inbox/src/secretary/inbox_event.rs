@@ -7,6 +7,9 @@
 use prodrome_data::event::Actor;
 use prodrome_data::fold::Product as _;
 use prodrome_data::instant::FplError;
+use prodrome_data::literal::codec::{
+    Constructor, Fields, Literal, Sum as _, headed, headed_constructors,
+};
 use prodrome_data::literal::{Datetime, ProdromeError, Table, Value, Vocabulary};
 use prodrome_data::schema::Schema;
 use prodrome_reading::schema::Price;
@@ -14,9 +17,8 @@ use prodrome_term::term::Term;
 
 use crate::secretary::inbox::{Asked, ProposalId};
 use crate::secretary::inbox_registers::{InboxRegister, InboxRegisters};
-use crate::secretary::responded::{Done, Responded, Tried, Withdrawal};
+use crate::secretary::responded::Responded;
 use crate::secretary::tap_answer::TapAnswer;
-use prodrome_data::literal::codec::{Constructor, Fields, Literal as _, headed};
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct InboxEvent {
@@ -27,7 +29,8 @@ pub struct InboxEvent {
     pub said: Said,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Literal)]
+#[literal(crate = prodrome_data)]
 pub enum Said {
     Asked(Box<Asked>),
     Responded(Responded),
@@ -35,70 +38,11 @@ pub enum Said {
     Tapped(TapAnswer),
 }
 
-/// The constructors and their declared fields, in print order.
-pub const SIGNATURES: &[Constructor] = &[
-    (
-        "Asked",
-        &[
-            "proposal", "at", "actor", "act", "why", "sources", "asked", "serves", "spec",
-        ],
-    ),
-    (
-        "Noticed",
-        &[
-            "proposal", "at", "actor", "act", "why", "sources", "asked", "serves", "spec",
-        ],
-    ),
-    (
-        "Triaged",
-        &[
-            "proposal", "at", "actor", "act", "why", "sources", "asked", "serves", "spec",
-        ],
-    ),
-    (
-        "Offered",
-        &[
-            "proposal", "at", "actor", "plugin", "act", "why", "sources", "asked", "serves", "spec",
-        ],
-    ),
-    ("NotSent", &["proposal", "at", "actor", "attempt", "reason"]),
-    ("Lacks", &["proposal", "at", "actor", "attempt", "lacking"]),
-    ("Refused", &["proposal", "at", "actor", "attempt", "reason"]),
-    (
-        "Unfinished",
-        &["proposal", "at", "actor", "attempt", "reason", "link"],
-    ),
-    (
-        "Started",
-        &["proposal", "at", "actor", "attempt", "began", "expires_at"],
-    ),
-    (
-        "Sent",
-        &["proposal", "at", "actor", "recipients", "message_id"],
-    ),
-    ("Applied", &["proposal", "at", "actor", "objects", "chain"]),
-    ("Acted", &["proposal", "at", "actor", "what"]),
-    ("MayHaveGone", &["proposal", "at", "actor", "reason"]),
-    ("Found", &["proposal", "at", "actor", "reference"]),
-    ("Checked", &["proposal", "at", "actor"]),
-    ("Dismissed", &["proposal", "at", "actor", "reason"]),
-    ("Superseded", &["proposal", "at", "actor"]),
-    ("NoLongerNeeded", &["proposal", "at", "actor", "why"]),
-    ("DoneElsewhere", &["proposal", "at", "actor", "what"]),
-    ("Tapped", &["proposal", "at", "actor", "note", "always"]),
-    ("TappedDismiss", &["proposal", "at", "actor", "reason"]),
-    ("TappedDrop", &["proposal", "at", "actor", "reason"]),
-    ("TappedChecked", &["proposal", "at", "actor"]),
-    (
-        "TappedValue",
-        &["proposal", "at", "actor", "note", "sealed"],
-    ),
-    (
-        "TappedEndorsed",
-        &["proposal", "at", "actor", "note", "key", "signature"],
-    ),
-    ("TappedFix", &["proposal", "at", "actor"]),
-];
+/// The constructors and their declared fields, in print order, each after the event's head.
+pub const SIGNATURES: &[Constructor] = headed_constructors!(
+    head: ["proposal", "at", "actor"],
+    sums: [Said::CONSTRUCTORS],
+);
 
 /// The inbox's whitelist: its constructors, an act's, then §7's terms for a spec.
 #[derive(Debug, Clone, Default)]
@@ -110,99 +54,6 @@ impl Vocabulary for InboxVocabulary {
             .find(name)
             .or_else(|| Table(crate::secretary::act_vocabulary::SIGNATURES.as_slice()).find(name))
             .or_else(|| prodrome_term::term::schema::signatures().signature(name))
-    }
-}
-
-impl InboxEvent {
-    fn body(&self) -> (Constructor, Vec<Value>) {
-        match &self.said {
-            Said::Asked(asked) => asked.body(),
-            Said::Responded(responded) => responded.body(),
-            Said::Tapped(answer) => answer.body(),
-        }
-    }
-
-    fn said_of(fields: Fields<'_>) -> Result<Said, ProdromeError> {
-        let attempt = || -> Result<u32, ProdromeError> {
-            Some(fields.get::<u32>("attempt")?)
-                .filter(|n| *n >= 1)
-                .ok_or_else(|| {
-                    ProdromeError::invalid(format!("{}.attempt must be 1 or more", fields.name()))
-                })
-        };
-        let done = |done| Ok(Said::Responded(Responded::Done(done)));
-        match fields.name() {
-            "Asked" | "Triaged" | "Offered" | "Noticed" => {
-                Ok(Said::Asked(Box::new(Asked::of_fields(fields)?)))
-            }
-            "NotSent" => Ok(Said::Responded(Responded::Tried {
-                attempt: attempt()?,
-                tried: Tried::NotSent {
-                    reason: fields.get("reason")?,
-                },
-            })),
-            "Refused" => Ok(Said::Responded(Responded::Tried {
-                attempt: attempt()?,
-                tried: Tried::Refused {
-                    reason: fields.get("reason")?,
-                },
-            })),
-            "Unfinished" => Ok(Said::Responded(Responded::Tried {
-                attempt: attempt()?,
-                tried: Tried::Unfinished {
-                    reason: fields.get("reason")?,
-                    link: fields.get("link")?,
-                },
-            })),
-            "Lacks" => Ok(Said::Responded(Responded::Tried {
-                attempt: attempt()?,
-                tried: Tried::Lacks(fields.get("lacking")?),
-            })),
-            "Started" => Ok(Said::Responded(Responded::Tried {
-                attempt: attempt()?,
-                tried: Tried::Running {
-                    began: fields.get("began")?,
-                    expires_at: fields.get("expires_at")?,
-                },
-            })),
-            "Sent" => done(Done::Sent {
-                recipients: fields.get("recipients")?,
-                message_id: fields.get("message_id")?,
-            }),
-            "Applied" => done(Done::Applied {
-                objects: fields.get("objects")?,
-                chain: fields.get("chain")?,
-            }),
-            "Acted" => done(Done::Acted {
-                what: fields.get("what")?,
-            }),
-            "MayHaveGone" => done(Done::MayHaveGone {
-                reason: fields.get("reason")?,
-            }),
-            "Found" => done(Done::Found {
-                reference: fields.get("reference")?,
-            }),
-            "Checked" => Ok(Said::Responded(Responded::Checked(()))),
-            "Dismissed" => Ok(Said::Responded(Responded::Dismissed {
-                reason: fields.get("reason")?,
-            })),
-            "Superseded" => Ok(Said::Responded(Responded::Withdrawn(
-                Withdrawal::Superseded,
-            ))),
-            "DoneElsewhere" => Ok(Said::Responded(Responded::Withdrawn(
-                Withdrawal::DoneElsewhere {
-                    what: fields.get("what")?,
-                },
-            ))),
-            "NoLongerNeeded" => Ok(Said::Responded(Responded::Withdrawn(
-                Withdrawal::NoLongerNeeded {
-                    why: fields.get("why")?,
-                },
-            ))),
-            "Tapped" | "TappedDismiss" | "TappedDrop" | "TappedChecked" | "TappedValue"
-            | "TappedEndorsed" | "TappedFix" => Ok(Said::Tapped(TapAnswer::of_fields(fields)?)),
-            other => Err(prodrome_data::literal::codec::no_arm("InboxEvent", other)),
-        }
     }
 }
 
@@ -223,7 +74,7 @@ impl Schema for InboxEvent {
     type Registers<'a> = InboxRegisters<'a>;
 
     fn to_value(&self) -> Value {
-        let (body, values) = self.body();
+        let (body, values) = self.said.arm();
         headed(
             vec![
                 ("proposal", self.proposal.to_value()),
@@ -241,7 +92,7 @@ impl Schema for InboxEvent {
             proposal: fields.get("proposal")?,
             at: fields.get("at")?,
             actor: fields.get("actor")?,
-            said: InboxEvent::said_of(fields)?,
+            said: Said::from_value(value)?,
         })
     }
 
@@ -283,6 +134,7 @@ impl Price for InboxEvent {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::secretary::responded::Tried;
 
     #[test]
     fn no_constructor_is_a_term_or_an_envelope() {
