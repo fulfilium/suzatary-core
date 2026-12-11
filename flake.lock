@@ -1,5 +1,19 @@
 {
   "nodes": {
+    "root": {
+      "inputs": {
+        "blocklist-project": "blocklist-project",
+        "crane": "crane",
+        "disposable-email-domains": "disposable-email-domains",
+        "flake-utils": "flake-utils",
+        "nixpkgs": "nixpkgs",
+        "prodrome": "prodrome",
+        "prosopon": "prosopon",
+        "rust-overlay": "rust-overlay",
+        "typst-design": "typst-design",
+        "prodrome-typst": "prodrome-typst"
+      }
+    },
     "blocklist-project": {
       "flake": false,
       "locked": {
@@ -91,6 +105,33 @@
         ],
         "nixpkgs": [
           "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797022013,
+        "narHash": "sha256-Fk0KiNsb9DWwl3IYYEKF2wrnoFEKVVu+wuYDy1EW85s=",
+        "owner": "fulfilium",
+        "repo": "prodrome",
+        "rev": "ed047794295045f5f71558fa55e23370e30a9757",
+        "type": "github"
+      },
+      "original": {
+        "owner": "fulfilium",
+        "repo": "prodrome",
+        "rev": "ed047794295045f5f71558fa55e23370e30a9757",
+        "type": "github"
+      }
+    },
+    "prodrome-typst": {
+      "inputs": {
+        "crane": [
+          "crane"
+        ],
+        "flake-utils": [
+          "flake-utils"
+        ],
+        "nixpkgs": [
+          "nixpkgs"
         ],
         "typst-design": [
           "typst-design"
@@ -136,19 +177,6 @@
         "repo": "prosopon",
         "rev": "8db75019b2e0923f1dc16462d60389ce6a113eb7",
         "type": "github"
-      }
-    },
-    "root": {
-      "inputs": {
-        "blocklist-project": "blocklist-project",
-        "crane": "crane",
-        "disposable-email-domains": "disposable-email-domains",
-        "flake-utils": "flake-utils",
-        "nixpkgs": "nixpkgs",
-        "prodrome": "prodrome",
-        "prosopon": "prosopon",
-        "rust-overlay": "rust-overlay",
-        "typst-design": "typst-design"
       }
     },
     "rust-overlay": {
