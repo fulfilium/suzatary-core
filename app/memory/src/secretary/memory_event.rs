@@ -12,11 +12,11 @@ use std::collections::BTreeSet;
 
 use prodrome_data::event::Actor;
 use prodrome_data::fold::{Climb, Discrete, RegisterType};
+use prodrome_data::literal::codec::{Constructor, Fields, Literal};
 use prodrome_data::literal::{Datetime, ProdromeError, Value};
 
 use prodrome_data::fold::sole::{One, Only, Sole};
-use prodrome_data::literal::codec::{Constructor, Fields, Literal as _};
-use prodrome_data::schema::headed::{Body, Constructors, Event};
+use prodrome_data::schema::headed::{Body, Constructors, Event, Stored};
 
 use crate::secretary::fact_life::Life;
 use crate::secretary::memory::{FactId, Kind, Origin};
@@ -24,12 +24,20 @@ use crate::secretary::salted_text::TextName;
 
 pub type MemoryEvent = Event<Said>;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Literal)]
+#[literal(crate = prodrome_data, key = "fact")]
 pub enum Said {
     Remembered {
         text: TextName,
         kind: Kind,
+        /// Stored as `said`.
+        #[literal(rename = "said")]
         origin: Origin,
+    },
+    /// It was forgotten; `version` is the memory's version this made.
+    Forgotten {
+        /// One more than every id and version before it.
+        version: u64,
     },
     /// It replaces the facts `from` with one fact of its own words, and its origins are theirs.
     Consolidated {
@@ -39,11 +47,6 @@ pub enum Said {
         kind: Kind,
         /// The round the owner opened that wrote its words.
         round: Origin,
-    },
-    /// It was forgotten; `version` is the memory's version this made.
-    Forgotten {
-        /// One more than every id and version before it.
-        version: u64,
     },
 }
 
@@ -105,15 +108,6 @@ pub fn consolidated(
     )
 }
 
-const REMEMBERED: Constructor = (
-    "Remembered",
-    &["fact", "at", "actor", "text", "kind", "said"],
-);
-const FORGOTTEN: Constructor = ("Forgotten", &["fact", "at", "actor", "version"]);
-const CONSOLIDATED: Constructor = (
-    "Consolidated",
-    &["fact", "at", "actor", "from", "text", "kind", "round"],
-);
 /// The memory's whitelist: its three events and an origin's two arms, because no event nests a
 /// term.
 pub type MemoryVocabulary = Constructors<Said>;
@@ -125,7 +119,7 @@ impl Body for Said {
     type Registers<'a> = One<'a, LifeRegister>;
     type Refusal = NotAMemoryEvent;
 
-    const EVENTS: &'static [Constructor] = &[REMEMBERED, FORGOTTEN, CONSOLIDATED];
+    const EVENTS: &'static [Constructor] = <Self as Stored>::HEADED;
     const NESTED: &'static [Constructor] = Origin::CONSTRUCTORS;
 
     fn writes(&self) -> impl Iterator<Item = Only> {
@@ -152,55 +146,11 @@ impl Body for Said {
     }
 
     fn fields(&self) -> (Constructor, Vec<Value>) {
-        match self {
-            Said::Remembered { text, kind, origin } => (
-                REMEMBERED,
-                vec![text.to_value(), kind.to_value(), origin.to_value()],
-            ),
-            Said::Forgotten { version } => (FORGOTTEN, vec![version.to_value()]),
-            Said::Consolidated {
-                from,
-                text,
-                kind,
-                round,
-            } => (
-                CONSOLIDATED,
-                vec![
-                    from.to_value(),
-                    text.to_value(),
-                    kind.to_value(),
-                    round.to_value(),
-                ],
-            ),
-        }
+        self.headed_arm()
     }
 
     fn parse(fields: &Fields<'_>) -> Result<MemoryEvent, ProdromeError> {
-        let (fact, at, actor) = (fields.get("fact")?, fields.get("at")?, fields.get("actor")?);
-        match fields.name() {
-            "Remembered" => remembered(
-                fact,
-                at,
-                actor,
-                fields.get("text")?,
-                fields.get("kind")?,
-                fields.get("said")?,
-            ),
-            "Forgotten" => forgotten(fact, at, actor, fields.get("version")?),
-            "Consolidated" => consolidated(
-                fact,
-                at,
-                actor,
-                fields.get("from")?,
-                fields.get("text")?,
-                fields.get("kind")?,
-                fields.get("round")?,
-            ),
-            other => {
-                return Err(prodrome_data::literal::codec::no_arm(Self::NAME, other));
-            }
-        }
-        .map_err(|failed| ProdromeError::invalid(failed.to_string()))
+        <Self as Stored>::parse_event(fields)
     }
 }
 
@@ -231,13 +181,7 @@ mod tests {
 
     #[test]
     fn no_constructor_is_a_term_or_an_envelope() {
-        suzatary_base::own::assert_own(
-            &[
-                &[REMEMBERED, FORGOTTEN, CONSOLIDATED][..],
-                Origin::CONSTRUCTORS,
-            ]
-            .concat(),
-        );
+        suzatary_base::own::assert_own(&[Said::HEADED, Origin::CONSTRUCTORS].concat());
     }
 
     /// Every event reads back as itself at its widest counts.
