@@ -16,8 +16,7 @@ import viewtree from "../src/typst/tree"
 import fulfillment from "../src/todo/fulfillment"
 import { HOSTILE, entry, forAll } from "./gen"
 
-type Typesetter = { set_file: (path: string, text: string) => void; compile_html: (main: string) => string }
-type Glue = { initSync: (m: { module: BufferSource }) => unknown; Typesetter: { new (): Typesetter; closed: () => Typesetter } }
+type Glue = typeof import("../src/typst/typeset.js") & { initSync: (m: { module: BufferSource }) => unknown }
 
 const built = (name: string): string => {
   const v = process.env[name]
