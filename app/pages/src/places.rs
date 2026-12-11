@@ -78,7 +78,10 @@ impl<'a> Place<'a> {
             }
             Place::Memory => "#/secretary/memory".to_owned(),
             Place::Conversations => "#/conversations".to_owned(),
-            Place::Inbox(open) => format!("#/inbox{}", search(&[("open", open)])),
+            Place::Inbox(open) => Route::Inbox {
+                open: (!open.is_empty()).then(|| open.to_owned()),
+            }
+            .href(),
             Place::Settings(at) => Route::Settings { at }.href(),
             Place::Todo(id) => format!("#/todo/{}", component(id)),
             Place::Todos => "#/".to_owned(),
@@ -104,6 +107,12 @@ impl<'a> Place<'a> {
             Place::Calendar(day) => format!("#/calendar/{}", component(day)),
         }
     }
+}
+
+/// The address that opens Inbox card or setup step `id` on a cold load.
+#[must_use]
+pub fn card_href(id: &str) -> String {
+    Place::Inbox(id).href()
 }
 
 #[derive(Debug, Clone, Copy)]

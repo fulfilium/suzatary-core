@@ -60,7 +60,7 @@ const LIVE_READS: &[&str] = &[
     "app/io-model", "app/io-mail", "app/io-sources", "app/plugin", "app/plugin-ics/Cargo.toml",
     "app/plugin-ics/plugin.toml", "app/plugin-fence/Cargo.toml", "app/wasm/Cargo.toml",
     "app/cli/Cargo.toml", "app/cli/src", "app/cli/tests/common", "app/cli/tests/this_box.rs",
-    "app/cli/tests/all.rs", "app/testkit", "app/script-guards/Cargo.toml", "app/pages/Cargo.toml",
+    "app/cli/tests/all.rs", "app/testkit", "app/script-guards/Cargo.toml", "app/pages",
     "app/tooling", "tokens.typ", "web/static/tokens.css", "web/static/style.css",
 ];
 const LIVE: Paths = Paths::Only(&[Part::Listed(LIVE_READS), Part::LiveModules]);
