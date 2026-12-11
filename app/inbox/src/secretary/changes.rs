@@ -97,6 +97,7 @@ struct Adding {
     detail: String,
     #[serde(default)]
     waiting_on: String,
+    parent: Option<String>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -163,6 +164,7 @@ impl Act {
                     category,
                     detail,
                     waiting_on,
+                    parent,
                 } = crate::verb::parse(fields)?;
                 Ok(Act::Add {
                     todo,
@@ -175,7 +177,10 @@ impl Act {
                         detail,
                         waiting_on,
                     },
-                    from: Provenance::default(),
+                    from: Provenance {
+                        parent,
+                        ..Provenance::default()
+                    },
                 })
             }
             "update" => {
@@ -812,6 +817,23 @@ mod tests {
         .expect("one act");
         assert_eq!(one.chain(), "life");
         assert_eq!(one.acts().len(), 1);
+    }
+
+    #[test]
+    fn a_proposed_add_names_its_parent() {
+        let listed = acts_of(
+            args(
+                r#"{"acts": [{"act": "add", "todo": "receipt", "body": "File the receipt",
+                             "rationale": "The audit group needs it.", "priority": "60%",
+                             "parent": "audit"}]}"#,
+            )
+            .get("acts"),
+        )
+        .expect("one act");
+        assert!(
+            matches!(&listed[0], Act::Add { from, .. } if from.parent.as_deref() == Some("audit")),
+            "{listed:?}"
+        );
     }
 
     #[test]
