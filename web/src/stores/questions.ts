@@ -14,7 +14,7 @@ import type {
   SpecNode,
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
-import type { Act, Basis, Dressed, Offset, Placed, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
+import type { Basis, Dressed, Offset, Placed, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
 import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Setting, Standing, Todos, Window, Withheld, Spellable } from "./core"
 import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
 import {
