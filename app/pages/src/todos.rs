@@ -2,6 +2,7 @@
 //! The last tree drawn stays while the next is asked.
 
 use crate::part::Mark;
+use components::{Chosen, Component, Pick, Press, Switch, Toggle};
 use prodrome_json::FromJson;
 use std::collections::{BTreeMap, BTreeSet};
 use suzatary_todo::wire::todo::EntryState;
@@ -17,7 +18,7 @@ use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use ts_rs::TS;
 use viewtree::Attr::{
     AriaControls, AriaCurrent, AriaExpanded, AriaLabel, AriaPressed, Class, Data, Disabled,
-    EnterKeyHint, Hidden, Href, Id, Placeholder, Role, Title, Type, Value as Val,
+    EnterKeyHint, Hidden, Href, Id, Placeholder, Title, Type, Value as Val,
 };
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
@@ -1994,7 +1995,7 @@ impl Model {
                 .filter(|v| matches!(v, Verb::Done | Verb::Tend | Verb::Reopen))
                 .map(|v| {
                     let busy = self.running.contains(&(id.to_owned(), Acting::Verb(v)));
-                    view! { Button {Type => "button", Class => format!("{} capsule", v.class()), Disabled => busy} @click(Msg::Act(id.to_owned(), v)) [v.label()] }
+                    view! { Button {Type => "button", Class => format!("{} capsule tap", v.class()), Disabled => busy} @click(Msg::Act(id.to_owned(), v)) [v.label()] }
                 })
                 .collect()
         } else {
@@ -2005,10 +2006,10 @@ impl Model {
             worth.number().map(|v| view! { Span "mark" [pie(v), percent(v)] }),
             waiting.map(|w| view! { P "waiting" [view! { Span "waitlabel" ["waiting on "] }, view! { Span "waitingtext" [crate::todoparts::preview(w)] }] }),
             view! { Div "rowacts" [
-                view! { A "capsule primary" {Href => To::Todo(id).href()} ["Open"] },
+                view! { A "capsule primary tap" {Href => To::Todo(id).href()} ["Open"] },
                 acts,
-                view! { A "capsule" {Href => To::Ask(&ask).href()} ["Ask"] },
-                (self.writes() && is_open(e)).then(|| view! { Button "capsule addsub" {Type => "button"} @click(Msg::Under(id.to_owned())) ["Add a subtodo"] }),
+                view! { A "capsule tap" {Href => To::Ask(&ask).href()} ["Ask"] },
+                (self.writes() && is_open(e)).then(|| view! { Button "capsule addsub tap" {Type => "button"} @click(Msg::Under(id.to_owned())) ["Add a subtodo"] }),
             ] },
         ] }
     }
@@ -2074,13 +2075,19 @@ impl Model {
     }
 
     fn finder(&self) -> Node<Msg> {
-        let toggle = |class: &str, label: &str, on: bool, m: Msg| {
-            view! { Button {Type => "button", Class => if on { format!("chipbtn {class} on") } else { format!("chipbtn {class}") }, AriaPressed => if on { "true" } else { "false" }} @click(m) [label] }
+        let toggle = |label: &str, on: bool, m: Msg| {
+            Toggle::view(&(), &Toggle::new(label, Switch::from(on))).map(move |Press| m.clone())
         };
-        let states = [(States::Open, "Open"), (States::Done, "Done"), (States::All, "All")].map(|(s, label)| {
-            let on = self.filter.states == s;
-            view! { Button {Type => "button", Class => if on { "segment on" } else { "segment" }, AriaPressed => if on { "true" } else { "false" }} @click(Msg::Narrow(Narrow::States(s))) [label] }
-        });
+        let states = components::Choice::new(
+            "state",
+            Chosen::Required(self.filter.states),
+            [
+                (States::Open, "Open"),
+                (States::Done, "Done"),
+                (States::All, "All"),
+            ]
+            .map(|(s, label)| (s, label.into())),
+        );
         let chips = |values: Vec<String>,
                      any: &str,
                      none: &str,
@@ -2119,24 +2126,26 @@ impl Model {
             },
             &[],
         );
-        let pills = GROUPINGS.map(|(g, label)| {
-            view! { Button "pill" {Type => "button", Data("by") => g.key(), AriaPressed => if self.by == g { "true" } else { "false" }} @click(Msg::By(g)) [label] }
-        });
+        let by = components::Choice::new(
+            "group by",
+            Chosen::Required(self.by),
+            GROUPINGS.map(|(g, label)| (g, label.into())),
+        );
         view! { Div "finder" {Id => "finder", Hidden => self.find == Find::Shut} [
             view! { Div "filterbar" [
-                view! { Div "searchbox" [view! { Input "search" {Type => "search", Placeholder => "Search todos", AriaLabel => "search todos by id or body", EnterKeyHint => "search", Data("field") => "search", Val => self.filter.query.clone()} @input(|q| Msg::Narrow(Narrow::Query(q))) }] },
+                view! { Div "searchbox" [view! { Input "search tap" {Type => "search", Placeholder => "Search todos", AriaLabel => "search todos by id or body", EnterKeyHint => "search", Data("field") => "search", Val => self.filter.query.clone()} @input(|q| Msg::Narrow(Narrow::Query(q))) }] },
                 view! { Div "filterline" [
-                    view! { Div "segmented" {Role => "group", AriaLabel => "state"} [states.to_vec()] },
-                    toggle("attentionbtn", "Needs a look", self.filter.attention, Msg::Narrow(Narrow::Attention)),
-                    toggle("waitingbtn", "Waiting", self.filter.waiting, Msg::Narrow(Narrow::Waiting)),
-                    toggle("datedbtn", "Dated", self.filter.dated, Msg::Narrow(Narrow::Dated)),
+                    components::Choice::view(&(), &states).map(|Pick(s)| Msg::Narrow(Narrow::States(s))),
+                    toggle("Needs a look", self.filter.attention, Msg::Narrow(Narrow::Attention)),
+                    toggle("Waiting", self.filter.waiting, Msg::Narrow(Narrow::Waiting)),
+                    toggle("Dated", self.filter.dated, Msg::Narrow(Narrow::Dated)),
                 ] },
                 view! { Div "facets" [
                     chips(categories, "All", "uncategorised", &self.filter.category, &|c| Msg::Narrow(Narrow::Category(c))),
                     (kinds.len() > 1).then(|| chips(kinds, "Any kind", "no kind", &self.filter.kind, &|c| Msg::Narrow(Narrow::Kind(c)))),
                 ] },
             ] },
-            view! { Div "groupby" {Role => "group", AriaLabel => "group by"} [view! { Span "groupbylabel" ["Group by"] }, pills.to_vec()] },
+            view! { Div "groupby" [view! { Span "groupbylabel" ["Group by"] }, components::Choice::view(&(), &by).map(|Pick(g)| Msg::By(g))] },
         ] }
     }
 

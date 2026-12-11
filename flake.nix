@@ -141,7 +141,7 @@
 
         # The model crates, the application's library (`merge_gate.rs`'s `LIBRARY_CRATES`): each
         # fileset below names the part of each it reads, so a new crate is one word here.
-        libraryCrates = [ "address" "base" "record" "release" "store" "skeleton"
+        libraryCrates = [ "address" "base" "record" "release" "store" "skeleton" "components"
           "signatures" "todo" "plan" "held" "memory" "mail" "health" "triage" "services" "grant" "google"
           "connect" "inbox" "conversations" "lines" "topics" "digest" "stores" "cards" "secretary" "api" ];
         library = part: map (crate: ./app + "/${crate}${part}") libraryCrates;
