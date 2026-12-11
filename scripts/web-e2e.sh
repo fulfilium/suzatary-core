@@ -317,6 +317,10 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"= A rendered answer\\n\\nThis turn is *typst*, compiled to HTML.\\n\\n#panel[docs/APP.md, typstanswers.]\"}"
   },
   {
+    "when": "give me an undrawable answer",
+    "reply": "{\"say\": \"= An undrawable answer\\n\\nThe box will refuse to draw this block.\\n\\nNor this one.\"}"
+  },
+  {
     "when": "propose an act",
     "reply": "{\"say\": \"I will ask him to authorise the Microsoft account.\", \"calls\": [{\"verb\": \"propose_act\", \"args\": {\"act\": \"auth\", \"account\": \"her@example.invalid\", \"why\": \"The Microsoft sync has been failing for want of a grant.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },

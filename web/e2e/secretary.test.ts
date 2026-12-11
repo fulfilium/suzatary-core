@@ -1262,3 +1262,22 @@ app.scene("the brief and the stream read a todo reference as its title, a done o
     assert.deepEqual(JSON.parse(await app.page.evaluate<string>(NAMED)), expected, `${at} names what it holds and keeps the text of what it does not`);
   }
 });
+
+app.scene("a block the box refuses is shown as its source, said once, and asked for once", async () => {
+  const id = await freshConversation(WRITE_BASE);
+  await askAtTheTerminal(id, "give me an undrawable answer");
+  await app.page.answerAsUnprocessable(["/blocks/"], "typst did not render the answer");
+  await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+  await app.page.waitFor(`document.querySelectorAll(".turnanswer .answerrefused").length === 3`, { timeout: 20000 });
+  // A redraw that found the block still missing would ask again within these seconds.
+  await new Promise((later) => setTimeout(later, 4000));
+  const asked = app.page.unprocessedUrls();
+  assert.equal(asked.length, 3, `one request for each of the three blocks: ${asked.join(" ")}`);
+  assert.equal(new Set(asked).size, 3, "no block asked for twice");
+  assert.match(
+    await app.page.evaluate<string>(`document.querySelector(".turnanswer .answerblock").textContent`),
+    /An undrawable answer/,
+    "the block is its source",
+  );
+  await app.page.resumeRequests();
+});
