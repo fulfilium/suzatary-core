@@ -114,7 +114,6 @@ city = "London"
 zone = "Europe/London"
 
 [notify]
-channels = ["fcm", "ntfy"]
 fcm_sender = "100000000000"
 
 [coding]
@@ -123,6 +122,13 @@ repo = "bmabsout/Suzatary"
 
 [upkeep]
 chain = "suzatary"
+
+[[plugins]]
+name = "fcm"
+from = "data:plugins/fcm"
+component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
+origins = ["https://fcm.example.test"]
 "#;
 
 /// Each fact the binary read, one `name = value` line each.
@@ -256,10 +262,6 @@ fn printed(instance: &Instance) -> String {
     line("mail.junk", format!("{:?}", instance.mail.junk));
     line("persona", format!("{:?}", instance.persona));
     line("local", path(instance.local.path()));
-    line(
-        "notify",
-        format!("{:?}", nonempty::NonEmpty::listed(instance.notify.as_ref())),
-    );
     line("portal", format!("{:?}", instance.portal));
     out
 }
@@ -429,14 +431,9 @@ const REFUSALS: &[(&str, &str, &str)] = &[
         "timezone_offset_hours = -4",
     ),
     (
-        "a channel no template connects",
-        "channels = [\"fcm\", \"ntfy\"]",
-        "channels = [\"fcm\", \"carrier-pigeon\"]",
-    ),
-    (
         "an unknown key in [notify]",
-        "channels = [\"fcm\", \"ntfy\"]",
-        "channels = []\ncolour = 1",
+        "[notify]",
+        "[notify]\ncolour = 1",
     ),
     (
         "a Firebase sender that is no number",

@@ -15,7 +15,7 @@ use prodrome_todo::event::TodoId;
 use prodrome_todo::group::{Edge, Group};
 use suzatary_base::chains::ChainName;
 use suzatary_plan::grouped::grouped;
-use suzatary_plan::listed::{ListRow, Store, Units, Urgency, listed};
+use suzatary_plan::listed::{Composition, ListRow, Store, Units, Urgency, listed};
 use suzatary_plan::migration::migrated;
 use suzatary_plan::objectives::{self, Price};
 use suzatary_plan::wait::Kept;
@@ -419,7 +419,7 @@ fn a_todo_in_two_groups_names_both_and_stands_under_each() {
     let mut under: Vec<&str> = grouped(&listed)
         .iter()
         .scan("", |group, placed| {
-            if placed.row.composition != suzatary_plan::listed::Composition::Leaf {
+            if placed.row.composition != Composition::Leaf {
                 *group = placed.row.row.id.as_str();
             }
             Some((*group, placed.row.row.id.as_str()))

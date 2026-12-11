@@ -138,13 +138,11 @@ mod tests {
     /// Every link is https, so a card never draws another scheme as a button.
     #[test]
     fn every_link_is_https() {
-        let names = ["NTFY_TOPIC", "FCM_SERVICE_ACCOUNT_B64"]
-            .into_iter()
-            .chain([
-                ROUTINE_TOKEN,
-                crate::settings::DATA_PUSH_TOKEN,
-                suzatary_services::repos::TOKEN,
-            ]);
+        let names = [
+            ROUTINE_TOKEN,
+            crate::settings::DATA_PUSH_TOKEN,
+            suzatary_services::repos::TOKEN,
+        ];
         let routine = routine();
         for name in names {
             let help = Help::of(name, Some(&routine), Release::none())

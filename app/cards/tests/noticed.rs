@@ -232,6 +232,10 @@ fn open(inbox_store: &InMemory<InboxEvent>) -> Vec<suzatary_inbox::secretary::ac
         .collect()
 }
 
+/// The two secrets the `fcm` table declares.
+const FIRST: &str = "PLUGIN_FCM_GOOGLE";
+const SECOND: &str = "PLUGIN_FCM_SPARE";
+
 fn noticed(
     store: &Store,
     conversations: &suzatary_stores::stores::conversations::InMemory,
@@ -240,9 +244,11 @@ fn noticed(
 ) -> Filed {
     let settables = suzatary_connect::settings::Settables::derive(
         suzatary_connect::settings::MODEL_TOKEN,
-        suzatary_connect::connect::Channel::ALL,
         None,
-        &[],
+        &[suzatary_services::plugin::Manifest::of_nothing(
+            "fcm",
+            &[FIRST, SECOND],
+        )],
     );
     let seen = Seen {
         settables: &settables,
@@ -280,12 +286,12 @@ fn a_locked_store_holds_every_card_and_asks_once_to_be_unlocked() {
     let waiting = open(&inbox_store);
     assert!(
         waiting.iter().any(|act| matches!(act,
-            suzatary_inbox::secretary::acts::Act::Secret { name, .. } if name == "NTFY_TOPIC")),
+            suzatary_inbox::secretary::acts::Act::Secret { name, .. } if name == FIRST)),
         "{waiting:?}"
     );
 
     let locked = Store {
-        locked: vec!["NTFY_TOPIC", suzatary_connect::settings::MODEL_TOKEN],
+        locked: vec![FIRST, suzatary_connect::settings::MODEL_TOKEN],
         failed: Vec::new(),
         ..Store::default()
     };
@@ -331,7 +337,7 @@ fn a_name_the_store_failed_on_costs_only_itself() {
     let inbox_store = InMemory::<InboxEvent>::default();
     let broken = Store {
         locked: Vec::new(),
-        failed: vec!["NTFY_TOPIC"],
+        failed: vec![FIRST],
         ..Store::default()
     };
     let filed = noticed(&broken, &conversations, &inbox_store, 0);
@@ -343,11 +349,8 @@ fn a_name_the_store_failed_on_costs_only_itself() {
             suzatary_inbox::secretary::acts::Act::Secret { name, .. } if name == wanted)
         })
     };
-    assert!(!asks("NTFY_TOPIC"), "{cards:?}");
-    assert!(
-        asks("FCM_SERVICE_ACCOUNT_B64"),
-        "a missing name is still asked for: {cards:?}"
-    );
+    assert!(!asks(FIRST), "{cards:?}");
+    assert!(asks(SECOND), "a missing name is still asked for: {cards:?}");
     assert!(
         !cards.iter().any(|act| matches!(
             act,
@@ -377,7 +380,6 @@ fn a_failing_link_whose_secret_is_lost_is_asked_for_once() {
         .expect("declared");
     let settables = suzatary_connect::settings::Settables::derive(
         suzatary_connect::settings::MODEL_TOKEN,
-        [],
         None,
         &declared.plugins,
     );
@@ -468,7 +470,6 @@ fn a_link_pasted_as_a_google_calendar_is_retired_once_the_account_reads_its_cale
         .expect("declared");
     let settables = suzatary_connect::settings::Settables::derive(
         suzatary_connect::settings::MODEL_TOKEN,
-        [],
         None,
         &declared.plugins,
     );
@@ -554,11 +555,7 @@ fn a_link_pasted_as_a_google_calendar_is_retired_once_the_account_reads_its_cale
 fn a_locked_store_is_asked_once_and_an_answering_one_once_per_name() {
     let conversations = suzatary_stores::stores::conversations::InMemory::default();
     let inbox_store = InMemory::<InboxEvent>::default();
-    let every = [
-        suzatary_connect::settings::MODEL_TOKEN,
-        "FCM_SERVICE_ACCOUNT_B64",
-        "NTFY_TOPIC",
-    ];
+    let every = [suzatary_connect::settings::MODEL_TOKEN, SECOND, FIRST];
     let locked = Store {
         locked: every.to_vec(),
         ..Store::default()

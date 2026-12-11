@@ -830,9 +830,7 @@ fn connect_on_wire(connection: &Connection, draws: &dyn Draw, sentence: String) 
             Table::Link(fragment) | Table::Plugin(fragment, _) => draws
                 .origins(fragment.plugin.as_str())
                 .unwrap_or_else(|| fragment.origins.iter().map(ToString::to_string).collect()),
-            Table::Always | Table::Model | Table::Proton | Table::Folder | Table::Channel(_) => {
-                Vec::new()
-            }
+            Table::Always | Table::Model | Table::Proton | Table::Folder => Vec::new(),
         },
         sentence,
     }

@@ -288,9 +288,11 @@ fn a_proposal_without_a_why_or_a_source_is_refused_to_the_model() {
 fn declared_secret() -> suzatary_connect::settings::Settables {
     suzatary_connect::settings::Settables::derive(
         suzatary_io_model::model::TOKEN,
-        [suzatary_connect::connect::Channel::Ntfy],
         None,
-        &[],
+        &[suzatary_services::plugin::Manifest::of_nothing(
+            "fcm",
+            &["PLUGIN_FCM_GOOGLE"],
+        )],
     )
 }
 
@@ -300,7 +302,7 @@ fn secret_call(name: &str, why: &str) -> String {
     call("I will ask.", "propose_act", &args)
 }
 
-/// A world whose one declared secret is `NTFY_TOPIC`, and the recorder that holds what is set.
+/// A world whose one declared secret is `PLUGIN_FCM_GOOGLE`, and the recorder that holds what is set.
 fn secret_world(tag: &str, model: FakeModel) -> (World, Arc<common::SecretRecorder>) {
     let recorder = Arc::new(common::SecretRecorder::new());
     let writer = Arc::clone(&recorder);
@@ -315,7 +317,7 @@ fn secret_world(tag: &str, model: FakeModel) -> (World, Arc<common::SecretRecord
 fn topic_model() -> FakeModel {
     model([
         secret_call(
-            "NTFY_TOPIC",
+            "PLUGIN_FCM_GOOGLE",
             "Notifications have been failing for want of a topic.",
         ),
         says("Proposed. Tap it and type the key."),
@@ -332,8 +334,11 @@ fn a_tap_with_a_value_stores_it_and_never_echoes_it() {
         &payload,
         &[
             ("/proposals/0/act/kind", is("secret")),
-            ("/proposals/0/act/label", is("your notifications topic")),
-            ("/proposals/0/act", lacks("NTFY_TOPIC")),
+            (
+                "/proposals/0/act/label",
+                is("a credential of the fcm plugin"),
+            ),
+            ("/proposals/0/act", lacks("PLUGIN_FCM_GOOGLE")),
         ],
     );
     let distinctive = "sk-do-not-leak-the-topic";
@@ -343,14 +348,14 @@ fn a_tap_with_a_value_stores_it_and_never_echoes_it() {
             ("/proposals/0/state", is("acted")),
             (
                 "/proposals/0/outcome",
-                is("stored your notifications topic"),
+                is("stored a credential of the fcm plugin"),
             ),
             ("", lacks(distinctive)),
         ],
     );
     assert_eq!(
         recorder.calls(),
-        vec![("NTFY_TOPIC".to_owned(), distinctive.to_owned())]
+        vec![("PLUGIN_FCM_GOOGLE".to_owned(), distinctive.to_owned())]
     );
     a_sealed_value_dies_with_its_card_key(&live, &id, distinctive);
 }

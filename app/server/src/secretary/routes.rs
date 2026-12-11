@@ -638,11 +638,7 @@ impl<'p, 'c> Prepared<'p, 'c> {
                     (Choice::Always, Table::Proton | Table::Plugin(..)) => KeptMail::Deleted,
                     (
                         Choice::Always,
-                        Table::Always
-                        | Table::Model
-                        | Table::Link(_)
-                        | Table::Folder
-                        | Table::Channel(_),
+                        Table::Always | Table::Model | Table::Link(_) | Table::Folder,
                     ) => return Err(Refusal::bad_request(ALWAYS_BELONGS)),
                 },
             },
@@ -1294,7 +1290,6 @@ fn disconnected(
         .map(|model| {
             Settables::derive(
                 model.name(),
-                before.channels.iter().copied(),
                 cards.deployment.coding.as_ref(),
                 &before.plugins,
             )
@@ -2594,13 +2589,15 @@ mod tests {
         })
     }
 
-    /// The names a deployment with an ntfy channel declares.
-    fn with_ntfy() -> suzatary_connect::settings::Settables {
+    /// The names a deployment whose `fcm` table declares one grant declares.
+    fn with_grant() -> suzatary_connect::settings::Settables {
         suzatary_connect::settings::Settables::derive(
             suzatary_connect::settings::MODEL_TOKEN,
-            [suzatary_connect::connect::Channel::Ntfy],
             None,
-            &[],
+            &[suzatary_services::plugin::Manifest::of_nothing(
+                "fcm",
+                &["PLUGIN_FCM_GOOGLE"],
+            )],
         )
     }
 
@@ -2640,7 +2637,7 @@ mod tests {
     fn an_answer_a_card_does_not_take_is_refused_before_anything_runs() {
         let email = Proposal::Email(Draft::default());
         assert!(matches!(
-            prepared(&email, &TapAnswer::Plain, &with_ntfy()),
+            prepared(&email, &TapAnswer::Plain, &with_grant()),
             Ok(Prepared::Email(_))
         ));
         for (answer, words) in [
@@ -2648,7 +2645,7 @@ mod tests {
             (TapAnswer::Always, ALWAYS_BELONGS),
             (endorsed(), ENDORSEMENT_BELONGS),
         ] {
-            let refusal = refused(prepared(&email, &answer, &with_ntfy()));
+            let refusal = refused(prepared(&email, &answer, &with_grant()));
             assert_eq!(refusal.status(), suzatary_base::refusal::Status::BadRequest);
             assert_eq!(refusal.message(), words);
         }
@@ -2659,18 +2656,17 @@ mod tests {
     #[test]
     fn a_secret_s_name_is_minted_at_the_tap_against_the_names_declared_then() {
         let card = Proposal::Act(Act::Secret {
-            name: "NTFY_TOPIC".to_owned(),
-            why: "the ntfy notification channel reads it".to_owned(),
+            name: "PLUGIN_FCM_GOOGLE".to_owned(),
+            why: "the fcm plugin declares it".to_owned(),
         });
         let answer = value();
-        match prepared(&card, &answer, &with_ntfy()) {
-            Ok(Prepared::Secret { name, .. }) => assert_eq!(name.name(), "NTFY_TOPIC"),
+        match prepared(&card, &answer, &with_grant()) {
+            Ok(Prepared::Secret { name, .. }) => assert_eq!(name.name(), "PLUGIN_FCM_GOOGLE"),
             Ok(_) => panic!("not a secret"),
             Err(refusal) => panic!("{refusal}"),
         }
         let undeclared = suzatary_connect::settings::Settables::derive(
             suzatary_connect::settings::MODEL_TOKEN,
-            std::iter::empty(),
             None,
             &[],
         );
@@ -2682,8 +2678,11 @@ mod tests {
                 .contains("no longer a secret this deployment declares"),
             "{refusal}"
         );
-        let refusal = refused(prepared(&card, &TapAnswer::Plain, &with_ntfy()));
-        assert_eq!(refusal.message(), "value is required to store NTFY_TOPIC");
+        let refusal = refused(prepared(&card, &TapAnswer::Plain, &with_grant()));
+        assert_eq!(
+            refusal.message(),
+            "value is required to store PLUGIN_FCM_GOOGLE"
+        );
     }
 
     #[test]
@@ -2695,7 +2694,7 @@ mod tests {
             .expect("a link"),
         });
         let answer = value();
-        match prepared(&card, &answer, &with_ntfy()) {
+        match prepared(&card, &answer, &with_grant()) {
             Ok(Prepared::Code { name, .. }) => {
                 assert_eq!(name.name(), suzatary_connect::settings::MODEL_TOKEN);
             }
@@ -2708,7 +2707,7 @@ mod tests {
             &suzatary_connect::settings::Settables::default(),
         ));
         assert_eq!(refusal.status(), suzatary_base::refusal::Status::Conflict);
-        let refusal = refused(prepared(&card, &TapAnswer::Plain, &with_ntfy()));
+        let refusal = refused(prepared(&card, &TapAnswer::Plain, &with_grant()));
         assert_eq!(
             refusal.message(),
             "value is required: the code the sign-in page shows"
@@ -2727,14 +2726,14 @@ mod tests {
             rule: Some("*.example.com".parse().expect("a rule")),
         });
         assert!(matches!(
-            prepared(&ruled, &TapAnswer::Always, &with_ntfy()),
+            prepared(&ruled, &TapAnswer::Always, &with_grant()),
             Ok(Prepared::Begin {
                 allowing: Allowing::Rule(_),
                 ..
             })
         ));
         assert!(matches!(
-            prepared(&ruled, &TapAnswer::Plain, &with_ntfy()),
+            prepared(&ruled, &TapAnswer::Plain, &with_grant()),
             Ok(Prepared::Begin {
                 allowing: Allowing::Once,
                 ..
@@ -2744,7 +2743,7 @@ mod tests {
             request,
             rule: None,
         });
-        let refusal = refused(prepared(&unruled, &TapAnswer::Always, &with_ntfy()));
+        let refusal = refused(prepared(&unruled, &TapAnswer::Always, &with_grant()));
         assert_eq!(refusal.message(), ALWAYS_BELONGS);
 
         let account = Proposal::Act(Act::Disconnect {
@@ -2755,14 +2754,14 @@ mod tests {
             .expect("an account"),
         });
         assert!(matches!(
-            prepared(&account, &TapAnswer::Always, &with_ntfy()),
+            prepared(&account, &TapAnswer::Always, &with_grant()),
             Ok(Prepared::Disconnect {
                 mail: KeptMail::Deleted,
                 ..
             })
         ));
         assert!(matches!(
-            prepared(&account, &TapAnswer::Plain, &with_ntfy()),
+            prepared(&account, &TapAnswer::Plain, &with_grant()),
             Ok(Prepared::Disconnect {
                 mail: KeptMail::Kept,
                 ..
@@ -2772,7 +2771,7 @@ mod tests {
             connection: suzatary_connect::connect::Connection::parse("ics", &["Work".to_owned()])
                 .expect("a calendar"),
         });
-        let refusal = refused(prepared(&calendar, &TapAnswer::Always, &with_ntfy()));
+        let refusal = refused(prepared(&calendar, &TapAnswer::Always, &with_grant()));
         assert_eq!(refusal.message(), ALWAYS_BELONGS);
     }
 
@@ -2784,13 +2783,13 @@ mod tests {
             actor: prodrome_data::event::Actor::new("ada").expect("an actor"),
             key: suzatary_connect::cast::keys::root(),
         }));
-        let refusal = refused(prepared(&card, &TapAnswer::Plain, &with_ntfy()));
+        let refusal = refused(prepared(&card, &TapAnswer::Plain, &with_grant()));
         assert_eq!(refusal.status(), suzatary_base::refusal::Status::Forbidden);
         let answer = endorsed();
-        let refusal = refused(prepared(&card, &answer, &with_ntfy()));
+        let refusal = refused(prepared(&card, &answer, &with_grant()));
         assert_eq!(refusal.status(), suzatary_base::refusal::Status::BadRequest);
         assert!(refusal.message().contains("declares no root"), "{refusal}");
-        let refusal = refused(prepared(&card, &value(), &with_ntfy()));
+        let refusal = refused(prepared(&card, &value(), &with_grant()));
         assert_eq!(refusal.message(), VALUE_BELONGS);
     }
 }

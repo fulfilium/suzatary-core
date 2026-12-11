@@ -78,7 +78,7 @@ pub(crate) fn grow(
                 .collect()
         })
         .collect();
-    let groups: Vec<(&str, Group)> = placed
+    let grouped: Vec<(&str, Group)> = placed
         .iter()
         .zip(&specs)
         .filter_map(|(p, specs)| match specs.as_slice() {
@@ -86,11 +86,11 @@ pub(crate) fn grow(
             _ => None,
         })
         .collect();
-    let rules: BTreeMap<String, Vec<String>> = groups
+    let rules: BTreeMap<String, Vec<String>> = grouped
         .iter()
         .map(|(todo, group)| ((*todo).to_owned(), group.rule()))
         .collect();
-    let sections = group::sections_of(groups.iter().map(|(todo, group)| (*todo, group)));
+    let sections = group::sections_of(grouped.iter().map(|(todo, group)| (*todo, group)));
     let mut parents: BTreeMap<String, BTreeSet<TodoId>> = BTreeMap::new();
     for (p, specs) in placed.iter().zip(specs) {
         let Ok(parent) = TodoId::new(p.todo.clone()) else {
@@ -121,15 +121,26 @@ pub(crate) fn grow(
             Some((TodoId::new(p.todo).ok()?, member))
         })
         .collect();
-    let classifier = match by {
-        "category" => Classifier::by(sections.map_or(By::Category, By::Sections)),
-        "urgency" => Classifier::by(By::Urgency),
-        "flat" => Classifier::empty(),
+    let (members, classifier) = match by {
+        "category" => (
+            members,
+            Classifier::by(sections.map_or(By::Category, By::Sections)),
+        ),
+        "urgency" => (members, Classifier::by(By::Urgency)),
+        "flat" => (tree::without(members, &groups(&rules)), Classifier::empty()),
         other => return Err(refused(format!("no grouping {other}"))),
-    }
-    .combine(Classifier::by(By::Ancestry));
+    };
+    let classifier = classifier.combine(Classifier::by(By::Ancestry));
     let grown = classifier.grow(&members).scan(&mut tree::term);
     Ok(line(grown, &rules, price))
+}
+
+/// The todos that have a rule: the groups, which a flat list leaves out.
+fn groups(rules: &BTreeMap<String, Vec<String>>) -> BTreeSet<TodoId> {
+    rules
+        .keys()
+        .filter_map(|todo| TodoId::new(todo.clone()).ok())
+        .collect()
 }
 
 fn line(

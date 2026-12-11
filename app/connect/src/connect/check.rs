@@ -8,7 +8,6 @@ pub enum Check {
     Listed,
     Answered,
     Pushed,
-    Delivered,
 }
 
 impl Check {
@@ -20,7 +19,6 @@ impl Check {
             Check::Listed => "its folder lists",
             Check::Answered => "a model answered",
             Check::Pushed => "it pushed",
-            Check::Delivered => "a notification was delivered",
         }
     }
 }

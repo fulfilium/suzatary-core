@@ -124,18 +124,16 @@ fn destinations() -> Vec<Destination> {
         },
         remote(),
         Destination {
-            to: format!(
-                "Notifications: the origins of the `{}` and `{}` sink plugins' manifests, which \
-                 are Firebase Cloud Messaging (to each registered phone) and ntfy (on your topic).",
-                suzatary_io_sources::notify::FCM,
-                suzatary_io_sources::notify::NTFY
-            ),
+            to:
+                "Notifications: the origins of the notification sink plugins' manifests, which are \
+                 Firebase Cloud Messaging (to each registered phone) and ntfy (on your topic)."
+                    .to_owned(),
             receives: "A heading, a line and a link into the app at your box's address, \
                        and nothing else; each push is one of: "
                 .to_owned()
                 + &pushes().join("; ")
                 + ".",
-            off: "Leave out `[notify]`, or name only the channels you want.".to_owned(),
+            off: "Declare no `[[plugins]]` table named `fcm` or `ntfy`.".to_owned(),
         },
         Destination {
             to: "Calendar hosts: each origin a calendar plugin's manifest allows.".to_owned(),

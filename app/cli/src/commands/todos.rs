@@ -12,7 +12,7 @@ use suzatary_base::chains::ChainName;
 use suzatary_base::reference::GlobalTodo;
 use suzatary_plan::grouped::grouped;
 use suzatary_plan::listed::{
-    Calibration, Composition, ListRow, Package, Store, Units, Unresolved, Urgency, listed,
+    Calibration, Composition, ListRow, Package, Store, Units, Unresolved, Urgency, listed, todos,
 };
 use suzatary_plan::wait::{Held, Kept, Missing};
 use suzatary_signatures::chain_set::{ChainSet, home};
@@ -38,13 +38,14 @@ pub struct Args {
 
 #[derive(Debug, Subcommand)]
 pub enum Action {
-    /// Every open todo, ascending in its reading under the waits — LOW MEANS URGENT.
+    /// Every open todo that is no group, ascending in its reading under the waits — LOW MEANS
+    /// URGENT.
     Open {
         /// Print the rows as JSON instead of as a list.
         #[arg(long, conflicts_with = "grouped")]
         json: bool,
-        /// Print the rows as the tree of their groups: each group with its rule, its members
-        /// beneath it in price order. The default is the flat list by price.
+        /// Print the rows as the tree of their groups: each group with its reading and its rule,
+        /// its members beneath it in price order. The default is the flat list of todos by price.
         #[arg(long)]
         grouped: bool,
     },
@@ -231,7 +232,7 @@ fn open_todos(
         println!(
             "{}",
             serde_json::json!({
-                "open": rows,
+                "open": todos(&rows).collect::<Vec<_>>(),
                 "failed": failed,
                 "follows": follows,
                 "unresolved": unresolved,
@@ -259,7 +260,7 @@ fn open_todos(
                 }
             }
             Shape::Flat | Shape::Json => {
-                for row in &rows {
+                for row in todos(&rows) {
                     println!("{}", line(row));
                 }
             }

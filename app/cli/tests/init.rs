@@ -407,32 +407,3 @@ fn the_signers_leave_the_instance_directory_byte_identical() {
     run(&["doctor"]);
     assert_eq!(tree(&dir), adopted);
 }
-
-/// LAW: with no `[notify]` channel, `suzatary notify` pushes nothing and says so rather than
-/// resolving a secret.
-#[test]
-fn notify_reads_the_channel_list_the_server_reads() {
-    let dir = temp_dir("notify-channels");
-    let instance_path = dir.join("instance.toml");
-    init::run_keyed(
-        &instance_path,
-        sample_args(),
-        &env_beside(&instance_path),
-        |_| Ok(cast_keys()),
-    )
-    .expect("a fresh init");
-    let read = Instance::read(&instance_path, &env_beside(&instance_path)).expect("reads");
-    assert!(read.notify.is_none(), "the sample names no channel");
-    let out = crate::binary::keyed()
-        .arg("--instance")
-        .arg(&instance_path)
-        .args(["notify", "no-brief"])
-        .output()
-        .expect("the binary runs");
-    assert!(!out.status.success());
-    assert!(
-        String::from_utf8_lossy(&out.stderr).contains("names no [notify] channel"),
-        "{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-}

@@ -27,6 +27,5 @@ pub use standing::Standing;
 pub use step::{SecretName, Step, StepShape};
 pub use suzatary_services::group::Group;
 pub use template::{
-    Channel, Fragment, Table, Template, TemplateId, called, channel_secrets, proton_account,
-    proton_connection,
+    Fragment, Table, Template, TemplateId, called, proton_account, proton_connection,
 };

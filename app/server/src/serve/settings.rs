@@ -36,7 +36,6 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
     let release = caps.secretary.configuration.release();
     let super::Live {
         settables,
-        channels,
         accounts,
         plugins,
     } = state.live();
@@ -80,7 +79,6 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
     let declared = Declared {
         deployment: &state.deployment,
         settables: &settables,
-        channels: suzatary_conversations::nonempty::NonEmpty::listed(channels.as_ref()),
         accounts: accounts.accounts(),
         jobs: &jobs,
         plugins: &plugins,

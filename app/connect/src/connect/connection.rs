@@ -82,14 +82,6 @@ impl Connection {
         Ok(Self { template, params })
     }
 
-    #[must_use]
-    pub fn of_channel(channel: super::Channel) -> Self {
-        Self {
-            template: channel.template().template(),
-            params: Params::Nothing,
-        }
-    }
-
     /// A connection from the template's name and its parameters' texts, read where no release
     /// is in hand: a bundle's template is [unshipped](Template::unshipped) until
     /// [`Connection::shipped`].
@@ -149,7 +141,6 @@ impl Connection {
         let name = match (&template.table, &self.params) {
             (Table::Always, _) => "data".to_owned(),
             (Table::Model, _) => MODEL_KEY.to_owned(),
-            (Table::Channel(channel), _) => channel.as_str().to_owned(),
             (_, Params::Label(label)) => label.as_str().to_owned(),
             (_, Params::Address(email) | Params::Plugin { email, .. }) => email.as_str().to_owned(),
             (_, Params::Folder(folder)) => folder.to_string(),
@@ -188,14 +179,7 @@ impl Connection {
                 Table::Link(_),
                 Params::Nothing | Params::Address(_) | Params::Plugin { .. } | Params::Folder(_),
             )
-            | (
-                Table::Plugin(..)
-                | Table::Proton
-                | Table::Always
-                | Table::Model
-                | Table::Channel(_),
-                _,
-            ) => Vec::new(),
+            | (Table::Plugin(..) | Table::Proton | Table::Always | Table::Model, _) => Vec::new(),
         }
     }
 
@@ -212,12 +196,7 @@ impl Connection {
             (_, Params::Folder(folder)) => format!("the Drive folder {folder}"),
             (Table::Always, _) => "the data repository".to_owned(),
             (
-                Table::Model
-                | Table::Channel(_)
-                | Table::Link(_)
-                | Table::Proton
-                | Table::Plugin(..)
-                | Table::Folder,
+                Table::Model | Table::Link(_) | Table::Proton | Table::Plugin(..) | Table::Folder,
                 _,
             ) => template.title.clone().into_owned(),
         }
@@ -238,9 +217,6 @@ impl Connection {
                 self.key().name
             ),
             (Table::Folder, _) => format!("{} in [secretary] drive_allow", self.key().name),
-            (Table::Channel(channel), _) => {
-                format!("the {} channel in [notify]", channel.as_str())
-            }
             (Table::Always, _) => "nothing: every deployment has one".to_owned(),
             (Table::Model, _) => "nothing: every deployment runs its model".to_owned(),
         }
@@ -251,9 +227,7 @@ impl Connection {
         let template = self.template();
         let plugin = match &template.table {
             Table::Link(fragment) | Table::Plugin(fragment, _) => Some(&fragment.plugin),
-            Table::Always | Table::Model | Table::Proton | Table::Folder | Table::Channel(_) => {
-                None
-            }
+            Table::Always | Table::Model | Table::Proton | Table::Folder => None,
         };
         template
             .steps

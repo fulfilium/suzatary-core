@@ -3,8 +3,8 @@
 
 use std::borrow::Cow;
 
-use super::{Channel, Check, Group, Run, SecretName, StepShape, Table, Template, TemplateId};
-use crate::settings::{Page, Words};
+use super::{Check, Group, Run, SecretName, StepShape, Table, Template, TemplateId};
+use crate::settings::Words;
 use suzatary_health::health::Refused;
 use suzatary_services::plugin::Release;
 
@@ -68,46 +68,9 @@ const MODEL: Template = Template {
     check: Check::Answered,
 };
 
-const NTFY: Template = Template {
-    id: TemplateId::Ntfy,
-    group: Group::Notifications,
-    title: Cow::Borrowed("notifications through ntfy"),
-    table: Table::Channel(Channel::Ntfy),
-    steps: Cow::Borrowed(&[StepShape::Secret {
-        name: SecretName::Fixed("NTFY_TOPIC"),
-        help: Words {
-            label: Cow::Borrowed("your notifications topic"),
-            text: Cow::Borrowed(
-                "Choose a topic name only you know, and subscribe to it in the ntfy app.",
-            ),
-            page: Page::At("https://docs.ntfy.sh/subscribe/phone/"),
-        },
-    }]),
-    check: Check::Delivered,
-};
-
-const FCM: Template = Template {
-    id: TemplateId::Fcm,
-    group: Group::Notifications,
-    title: Cow::Borrowed("notifications through Firebase"),
-    table: Table::Channel(Channel::Fcm),
-    steps: Cow::Borrowed(&[StepShape::Secret {
-        name: SecretName::Fixed("FCM_SERVICE_ACCOUNT_B64"),
-        help: Words {
-            label: Cow::Borrowed("the Firebase service account"),
-            text: Cow::Borrowed(
-                "In the Firebase console, project settings, Service accounts: generate a \
-                       private key, and paste the file base64-encoded.",
-            ),
-            page: Page::At("https://console.firebase.google.com/"),
-        },
-    }]),
-    check: Check::Delivered,
-};
-
 /// Every catalog template, in [`TemplateId::CATALOG`]'s order, which Settings offers within a
 /// group.
-pub const CATALOG: [Template; 6] = [GIT_REMOTE, DRIVE_CLI, PROTON, MODEL, NTFY, FCM];
+pub const CATALOG: [Template; 4] = [GIT_REMOTE, DRIVE_CLI, PROTON, MODEL];
 
 /// The template `id` names: the catalog's, or the one a bundle `release` ships declares.
 ///
@@ -118,12 +81,9 @@ pub fn template(release: &Release, id: &TemplateId) -> Result<Template, Refused>
         TemplateId::Bundle(name) => bundles(release)
             .find(|template| template.id == *id)
             .ok_or_else(|| Refused::Template(name.to_string())),
-        TemplateId::GitRemote
-        | TemplateId::DriveCli
-        | TemplateId::Proton
-        | TemplateId::Model
-        | TemplateId::Ntfy
-        | TemplateId::Fcm => Ok(of(id)),
+        TemplateId::GitRemote | TemplateId::DriveCli | TemplateId::Proton | TemplateId::Model => {
+            Ok(of(id))
+        }
     }
 }
 
@@ -141,14 +101,13 @@ fn bundles(release: &Release) -> impl Iterator<Item = Template> + '_ {
 }
 
 /// The templates a person may add, by group: every catalog template whose table the box writes,
-/// except a channel `held` already names, then every one `release` ships.
+/// then every one `release` ships.
 #[must_use]
-pub fn offered(release: &Release, held: &[Channel]) -> Vec<Template> {
+pub fn offered(release: &Release) -> Vec<Template> {
     let catalog = CATALOG
         .iter()
         .filter(|template| match template.table {
             Table::Link(_) | Table::Proton | Table::Plugin(..) | Table::Folder => true,
-            Table::Channel(channel) => !held.contains(&channel),
             Table::Always | Table::Model => false,
         })
         .cloned();
@@ -170,8 +129,6 @@ pub(super) fn of(id: &TemplateId) -> Template {
         TemplateId::DriveCli => DRIVE_CLI,
         TemplateId::Proton => PROTON,
         TemplateId::Model => MODEL,
-        TemplateId::Ntfy => NTFY,
-        TemplateId::Fcm => FCM,
         TemplateId::Bundle(name) => Template::unshipped(name),
     }
 }
@@ -192,8 +149,7 @@ pub(crate) fn secret_words(name: &str, release: &Release) -> Option<Words> {
                 | Table::Model
                 | Table::Proton
                 | Table::Plugin(..)
-                | Table::Folder
-                | Table::Channel(_) => false,
+                | Table::Folder => false,
             };
             template.steps.iter().find_map(|step| match step {
                 StepShape::Secret {

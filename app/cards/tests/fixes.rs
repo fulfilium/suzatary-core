@@ -19,15 +19,12 @@ fn at(minute: u32) -> Datetime {
     Datetime::new(2026, 10, 7, 9, minute, 0, 0).expect("an instant")
 }
 
-use suzatary_connect::connect::Channel;
+const NAMES: [&str; 2] = ["PLUGIN_FCM_GOOGLE", "PLUGIN_FCM_SPARE"];
 
-fn declared(channels: &[Channel]) -> Settables {
-    Settables::derive(
-        suzatary_connect::settings::MODEL_TOKEN,
-        channels.iter().copied(),
-        None,
-        &[],
-    )
+/// The settables of a deployment whose `fcm` table declares `names`.
+fn declared(names: &[&str]) -> Settables {
+    let table = suzatary_services::plugin::Manifest::of_nothing("fcm", names);
+    Settables::derive(suzatary_connect::settings::MODEL_TOKEN, None, &[table])
 }
 
 struct World {
@@ -108,7 +105,7 @@ impl World {
 
 #[derive(Debug, Clone)]
 enum Step {
-    Declare(Vec<Channel>),
+    Declare(Vec<&'static str>),
     StoreElsewhere(&'static str),
     Lose(&'static str),
     Tap(&'static str),
@@ -116,14 +113,12 @@ enum Step {
     File,
 }
 
-const NAMES: [&str; 2] = ["NTFY_TOPIC", "FCM_SERVICE_ACCOUNT_B64"];
-
 fn steps() -> impl proptest::strategy::Strategy<Value = Vec<Step>> {
     use proptest::prelude::*;
     let name = proptest::sample::select(NAMES.to_vec());
     proptest::collection::vec(
         prop_oneof![
-            proptest::sample::subsequence(Channel::ALL.to_vec(), 0..=2).prop_map(Step::Declare),
+            proptest::sample::subsequence(NAMES.to_vec(), 0..=2).prop_map(Step::Declare),
             name.clone().prop_map(Step::StoreElsewhere),
             name.clone().prop_map(Step::Lose),
             name.clone().prop_map(Step::Tap),
@@ -146,7 +141,7 @@ proptest::proptest! {
         for step in script {
             minute += 1;
             match step {
-                Step::Declare(channels) => settables = declared(&channels),
+                Step::Declare(names) => settables = declared(&names),
                 Step::StoreElsewhere(name) => { held.stored.insert(name.to_owned()); }
                 Step::Lose(name) => { held.stored.remove(name); }
                 Step::Tap(name) => if held.card_for(name).is_some() { held.tap(name, minute) },
@@ -185,10 +180,10 @@ proptest::proptest! {
 /// secret replaced once can be replaced again.
 #[test]
 fn a_replace_card_stands_until_it_is_answered() {
-    let settables = declared(&[Channel::Ntfy]);
+    let settables = declared(&[NAMES[0]]);
     let mut world = World::new();
-    world.stored.insert("NTFY_TOPIC".to_owned());
-    let name = Settable::mint(&settables, "NTFY_TOPIC").expect("declared");
+    world.stored.insert(NAMES[0].to_owned());
+    let name = Settable::mint(&settables, NAMES[0]).expect("declared");
     let replace_at = |world: &World, minute| {
         replace(&name, at(minute))
             .holding()
@@ -215,17 +210,17 @@ fn a_replace_card_stands_until_it_is_answered() {
     };
     assert!(world.open().is_empty());
     replace_at(&world, 1);
-    assert_eq!(world.open(), ["NTFY_TOPIC"]);
+    assert_eq!(world.open(), [NAMES[0]]);
     replace_at(&world, 2);
     filing(&world, 3);
     assert_eq!(
         world.open(),
-        ["NTFY_TOPIC"],
+        [NAMES[0]],
         "one card, kept by the box's filing"
     );
-    world.tap("NTFY_TOPIC", 4);
+    world.tap(NAMES[0], 4);
     filing(&world, 5);
     assert!(world.open().is_empty());
     replace_at(&world, 6);
-    assert_eq!(world.open(), ["NTFY_TOPIC"], "replaced again, asked again");
+    assert_eq!(world.open(), [NAMES[0]], "replaced again, asked again");
 }

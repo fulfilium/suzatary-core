@@ -622,7 +622,6 @@ pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
 fn live_of(instance: &Instance) -> Live {
     Live {
         settables: instance.settables.clone(),
-        channels: instance.notify.clone(),
         accounts: instance.mail.accounts.clone(),
         plugins: instance.plugins.manifests.clone(),
     }

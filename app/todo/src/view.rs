@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Duration;
 use prodrome_dag::registers::Genesis;
-use prodrome_data::event::{Hash, parents_of};
+use prodrome_data::event::{Hash, TodoId, parents_of};
 use prodrome_data::literal::{Value, print_literal};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
@@ -762,9 +762,7 @@ fn listed<'a>(
 pub fn sections(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Option<Sections> {
     let groups: Vec<(&str, Group)> = listed(entries, by_hash)
         .into_iter()
-        .filter_map(|(entry, record)| {
-            Some((entry.key.as_str(), Group::of(record.payload.spec()?)?))
-        })
+        .filter_map(|(entry, _)| Some((entry.key.as_str(), group_of(entry, by_hash)?)))
         .collect();
     group::sections_of(groups.iter().map(|(id, group)| (*id, group)))
 }
@@ -795,6 +793,20 @@ pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Member
             };
             (entry.key.clone(), member)
         })
+        .collect()
+}
+
+fn group_of<'a>(entry: &Entry, by_hash: &'a BTreeMap<Hash, &'a Envelope>) -> Option<Group<'a>> {
+    Group::of(content_of(entry, by_hash)?.payload.spec()?)
+}
+
+/// The todos of `entries` whose one spec is a group: the ones a flat list leaves out.
+#[must_use]
+pub fn groups(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BTreeSet<TodoId> {
+    entries
+        .iter()
+        .filter(|entry| group_of(entry, by_hash).is_some())
+        .map(|entry| entry.key.clone())
         .collect()
 }
 

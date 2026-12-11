@@ -1,7 +1,7 @@
 //! What the Android portal reads from the box it is pointed at, before it opens the app.
 
-use suzatary_connect::connect::Channel;
-use suzatary_conversations::nonempty::NonEmpty;
+use suzatary_io_sources::notify::FCM;
+use suzatary_services::plugin::Manifest;
 
 use suzatary_api::wire::{PortalPayload, PortalPush};
 
@@ -15,11 +15,12 @@ pub enum Portal {
 }
 
 impl Portal {
-    /// The answer for a box that pushes through `channels` and declares `sender`: a sender
-    /// the box does not push as is no answer, since a phone registered with it is never woken.
+    /// The answer for a box whose `plugins` hold the sink `fcm` and that declares `sender`: a
+    /// sender the box does not push as is no answer, since a phone registered with it is never
+    /// woken.
     #[must_use]
-    pub fn of(channels: Option<&NonEmpty<Channel>>, sender: Option<Sender>) -> Self {
-        let pushes = NonEmpty::listed(channels).contains(&Channel::Fcm);
+    pub fn of(plugins: &[Manifest], sender: Option<Sender>) -> Self {
+        let pushes = plugins.iter().any(|plugin| plugin.name().as_str() == FCM);
         match sender {
             Some(sender) if pushes => Self::Fcm(sender),
             Some(_) | None => Self::Quiet,
@@ -81,38 +82,38 @@ impl From<Sender> for String {
 mod tests {
     use super::{Portal, Sender};
     use suzatary_api::wire::PortalPayload;
-    use suzatary_connect::connect::Channel;
-    use suzatary_conversations::nonempty::NonEmpty;
+    use suzatary_services::plugin::Manifest;
 
     /// A phone keeps an installed APK for months, so the portal's JSON moves with `Pairing.java`.
     #[test]
     fn the_portal_answer_is_the_json_the_android_portal_reads() {
         let sender = || Sender::try_from("100000000000".to_owned()).expect("a number");
-        let fcm = NonEmpty::of(vec![Channel::Ntfy, Channel::Fcm]);
-        let ntfy = NonEmpty::of(vec![Channel::Ntfy]);
-        for (channels, sender, json) in [
+        let sink = |name| Manifest::of_nothing(name, &[]);
+        let fcm = [sink("ntfy"), sink("fcm")];
+        let ntfy = [sink("ntfy")];
+        for (plugins, sender, json) in [
             (
-                fcm.as_ref(),
+                &fcm[..],
                 Some(sender()),
                 serde_json::json!({"push": {"kind": "fcm", "sender": "100000000000"}}),
             ),
             (
-                fcm.as_ref(),
+                &fcm[..],
                 None,
                 serde_json::json!({"push": {"kind": "none"}}),
             ),
             (
-                ntfy.as_ref(),
+                &ntfy[..],
                 Some(sender()),
                 serde_json::json!({"push": {"kind": "none"}}),
             ),
             (
-                None,
+                &[][..],
                 Some(sender()),
                 serde_json::json!({"push": {"kind": "none"}}),
             ),
         ] {
-            let answer = PortalPayload::from(&Portal::of(channels, sender));
+            let answer = PortalPayload::from(&Portal::of(plugins, sender));
             assert_eq!(serde_json::to_value(&answer).expect("prints"), json);
         }
         for refused in ["", "12a", "+1000", &"1".repeat(21)] {

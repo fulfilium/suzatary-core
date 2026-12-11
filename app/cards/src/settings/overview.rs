@@ -118,7 +118,6 @@ enum Slot {
     Plugin(PluginName),
     Drive,
     Job(String),
-    Channel(connect::Channel),
     Routine,
     Build,
     /// A stored secret no other line reads, by its handle.
@@ -135,7 +134,6 @@ impl Slot {
             Self::Plugin(plugin) => format!("plugin:{plugin}"),
             Self::Drive => "drive".to_owned(),
             Self::Job(label) => format!("job:{label}"),
-            Self::Channel(name) => format!("channel:{name}"),
             Self::Routine => "routine".to_owned(),
             Self::Build => "build".to_owned(),
             Self::Secret(handle) => format!("secret:{handle}"),
@@ -169,8 +167,6 @@ pub struct Declared<'a> {
     /// The chains and `[coding]`.
     pub deployment: &'a Deployment,
     pub settables: &'a Settables,
-    /// `[notify].channels`.
-    pub channels: &'a [connect::Channel],
     pub accounts: &'a [MailAccount],
     /// Each model job, in page order.
     pub jobs: &'a [ModelJob],
@@ -525,7 +521,6 @@ pub fn overview(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
         accounts: declared.accounts.to_vec(),
         plugins: declared.plugins.to_vec(),
         drive: declared.drive.to_vec(),
-        channels: declared.channels.to_vec(),
         release: declared.release.clone(),
     }
     .connections();
@@ -540,7 +535,6 @@ pub fn overview(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
         plugins(declared, observed),
         drive(declared, observed, &connected),
         models(declared, observed),
-        notifications(declared, &connected),
         coding(declared, observed),
         this_box(declared),
     ]
@@ -882,27 +876,6 @@ fn models(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
         })
         .fold(Overview::default(), Overview::join)
 }
-
-fn notifications(declared: &Declared<'_>, connected: &Connected<'_>) -> Overview {
-    declared
-        .channels
-        .iter()
-        .map(|&channel| {
-            let standing = connected.of(&Connection::of_channel(channel), Checked::Never);
-            Overview::line(
-                Group::Notifications,
-                Slot::Channel(channel),
-                needing(
-                    line(channel.as_str(), None, standing),
-                    suzatary_connect::connect::channel_secrets(channel)
-                        .into_iter()
-                        .map(secret),
-                ),
-            )
-        })
-        .fold(Overview::default(), Overview::join)
-}
-
 fn coding(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
     declared
         .deployment
@@ -1016,7 +989,6 @@ pub(crate) mod tests {
 
     fn world() -> impl Strategy<Value = World> {
         let jobs = proptest::sample::subsequence(jobs(), 0..=2);
-        let channels = proptest::sample::subsequence(connect::Channel::ALL.to_vec(), 0..=2);
         let accounts =
             proptest::collection::btree_map("ada(\\+[a-c])?@example\\.test", 0u8..2, 0..4);
         let plugins = proptest::collection::btree_map(
@@ -1030,7 +1002,6 @@ pub(crate) mod tests {
         );
         (
             jobs,
-            channels,
             accounts,
             plugins,
             any::<bool>(),
@@ -1040,14 +1011,13 @@ pub(crate) mod tests {
             proptest::collection::vec((0u8..4, 0usize..8, 1u8..10), 0..6),
         )
             .prop_map(
-                |(jobs, channels, accounts, plugins, coding, drive, states, flags, cards)| {
+                |(jobs, accounts, plugins, coding, drive, states, flags, cards)| {
                     let manifests: Vec<Manifest> = plugins
                         .iter()
                         .map(|(name, (links, _, _))| manifest(name, links))
                         .collect();
                     let mut world = World {
                         jobs,
-                        channels,
                         accounts: accounts
                             .iter()
                             .map(|(email, kind)| account(email, *kind))
@@ -1239,7 +1209,6 @@ pub(crate) mod tests {
             let turn = |n: usize| usize::try_from(seed % 7).unwrap_or(0) % n.max(1);
             let by = turn(shuffled.jobs.len());
             shuffled.jobs.rotate_left(by);
-            shuffled.channels.reverse();
             let by = turn(shuffled.accounts.len());
             shuffled.accounts.rotate_left(by);
             shuffled.plugins.reverse();
@@ -1254,7 +1223,6 @@ pub(crate) mod tests {
             let half = |keep: &dyn Fn(usize) -> bool| {
                 let mut half = world.clone();
                 half.accounts = world.accounts.iter().enumerate().filter(|(i, _)| keep(*i)).map(|(_, a)| a.clone()).collect();
-                half.channels = world.channels.iter().enumerate().filter(|(i, _)| keep(*i)).map(|(_, c)| *c).collect();
                 half.plugins = world.plugins.iter().enumerate().filter(|(i, _)| keep(*i)).map(|(_, p)| p.clone()).collect();
                 half
             };
@@ -1270,7 +1238,6 @@ pub(crate) mod tests {
             let (page, _) = world.wire();
             let calendars = world.plugins.iter().filter(|m| world.seen.get(m.name()) == Some(&Store::Calendar)).count();
             prop_assert_eq!(lines(&page, Group::Mail), world.accounts.len());
-            prop_assert_eq!(lines(&page, Group::Notifications), world.channels.len());
             prop_assert_eq!(lines(&page, Group::Models), world.jobs.len());
             prop_assert_eq!(lines(&page, Group::Coding) > 0, world.coding);
             prop_assert_eq!(lines(&page, Group::Drive) > 0, !world.drive.is_empty());
