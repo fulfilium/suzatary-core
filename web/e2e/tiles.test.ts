@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, PHONE, SETTLED, WRITE_BASE, addTodo, askAtTheTerminal, openInPlace, openTodo, reveal, row, suite } from "./harness";
+import { BASE, NO_PRESSES, PHONE, SETTLED, WRITE_BASE, addTodo, askAtTheTerminal, openInPlace, openTodo, reveal, row, suite } from "./harness";
 import cast from "../test/cast";
 import { launch } from "./cdp";
 import tokens from "../src/view/tokens";
@@ -117,7 +117,7 @@ const pressDoor = async (page = app.page): Promise<void> => page.click(await pag
 let loads = 0;
 const fresh = async (hash: string, size: readonly [number, number]): Promise<void> => {
   await app.resize(size);
-  await app.page.evaluate(`sessionStorage.clear()`);
+  await app.page.evaluate(NO_PRESSES);
   loads += 1;
   await app.page.navigate(`${WRITE_BASE}/?scene=${loads}${hash}`);
 };
@@ -959,14 +959,19 @@ const ask = async (page: typeof app.page, text: string): Promise<void> => {
   await page.waitFor(`[...document.querySelectorAll("#view > .tile .panelbody .turn-person .turntext")].some((t) => t.textContent.includes(${JSON.stringify(text)}))`, { timeout: 20000 });
 };
 
+// A question asked about a todo and the secretary hidden again: the conversation talks about it, and this tab's press has closed it.
+const talkAbout = async (todo: string, said: string): Promise<void> => {
+  await app.open(WRITE_BASE, `#/todo/${todo}`);
+  await app.page.waitFor(`${todoDrawn} && ${offered}`, { timeout: 20000 });
+  await panelOpen(true);
+  await ask(app.page, said);
+  await panelOpen(false);
+};
+
 // The talk is a reading: a tab with no press on a todo the conversation talks about draws the secretary beside it by that alone.
 app.scene("the secretary stands beside a todo by its talk alone, and stays the same element as the talk moves", async () => {
   await app.resize([1440, 900]);
-  await app.open(WRITE_BASE, `#/todo/${todos.checklist.id}`);
-  await app.page.waitFor(`${todoDrawn} && ${offered}`, { timeout: 20000 });
-  await panelOpen(true);
-  await ask(app.page, "is the checklist done");
-  await panelOpen(false);
+  await talkAbout(todos.checklist.id, "is the checklist done");
   // Another tab holds no press and has read the conversation whole, so the talk alone shows the secretary beside the todo.
   const other = await app.tab();
   try {
@@ -990,6 +995,7 @@ app.scene("the secretary stands beside a todo by its talk alone, and stays the s
 // A link followed in the secretary is followed from the page before it, so the todo opens between the list and the secretary.
 app.scene("a todo opened from the secretary beside the list stands between them", async () => {
   await app.resize([1440, 900]);
+  await talkAbout(todos.checklist.id, "is the checklist done");
   await app.open(WRITE_BASE, "#/");
   await app.page.waitFor(`${listed} && ${offered}`, { timeout: 20000 });
   await panelOpen(true);
@@ -1226,6 +1232,8 @@ app.scene("on a phone the secretary's Hide is reachable after the conversation s
 // A hide pressed while a link in the secretary opens another page waits for that move and acts on the page it draws:
 // the link's entry stays, so Back returns to the secretary.
 app.scene("on a phone a hide pressed with a link followed in the secretary keeps the link's entry", async () => {
+  await app.resize([1440, 900]);
+  await talkAbout(todos.checklist.id, "is the checklist done");
   await fresh("#/", [412, 900]);
   await app.page.waitFor(listed, { timeout: 20000 });
   await app.page.evaluate(`location.hash = "#/todo/${todos.flat.id}"`);
@@ -1306,10 +1314,12 @@ app.scene("the secretary beside a todo says nothing is about it only once a pull
   await app.resize(PHONE);
 });
 
-// Last in the file: the refused question stays in the secretary's conversation, which earlier scenes read.
+// The refused question stays in the secretary's conversation, so it is asked about a todo of this scene's own.
 app.scene("at 1440 px a notice stands at the foot of the todo's tile beside the secretary, and clear of the secretary's composer", async () => {
+  await app.open(WRITE_BASE);
+  const id = await addTodo(app.page, "Notice me by the chat", "home");
   await app.resize([1440, 800]);
-  await app.open(WRITE_BASE, `#/todo/${todos.flat.id}`);
+  await app.page.navigate(`${WRITE_BASE}/#/todo/${id}`);
   await panelOpen(true);
   await app.page.waitFor(`${todoDrawn} && document.querySelectorAll("#view > .tile").length >= 2`, { timeout: 20000 });
   await app.page.waitFor(`document.querySelector(".tile .todoview .act-done") !== null`, { timeout: 20000 });
