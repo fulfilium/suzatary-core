@@ -7,16 +7,15 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use suzatary_base::capability::CalendarToken;
 use suzatary_grant::{KeptGrant, Redirect, State, Verifier};
-use suzatary_health::health::plugin::{CredentialName, PluginUrl, Refusal};
+use suzatary_health::health::plugin::CredentialName;
 use suzatary_io_access::secrets::state;
 use suzatary_mail::mail::account::ByPlugin;
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_mail::mail::oauth::{NeedsLogin, OauthError, Silent};
+use suzatary_mail::mail::oauth::OauthError;
 use suzatary_mail::mail::slot::Slot;
-use suzatary_plugin::{CodeSignIn, Credential, Effects, SignIn, credential};
-use suzatary_services::plugin::{Allowed, Consent, Grant, Manifest, Place, Sends};
+use suzatary_plugin::{CodeSignIn, Effects, SignIn};
+use suzatary_services::plugin::{Allowed, Consent, Grant, Manifest};
 
 /// How long one sign-in of a grant may take.
 pub(crate) const SIGN_IN_WITHIN: Duration = Duration::from_secs(30);
@@ -84,22 +83,6 @@ impl Tables {
         let (_, flow) = self.of(&by.plugin).and_then(Allowed::auth_code_grant)?;
         let (id, secret) = flow.client();
         Some([id, secret])
-    }
-
-    /// The token that signs one event's write to the calendar of `by`'s account: the table's
-    /// grant for the calendar slot, sent only to `url`, which that grant must reach. The write asks
-    /// the grant for a send, so a grant declared for reading alone never writes an event.
-    ///
-    /// # Errors
-    /// [`OauthError::Refused`] naming why the grant gave none: no such grant, a url it does not
-    /// reach, or a sign-in the provider or the store refused.
-    pub fn calendar_write(
-        &self,
-        by: &ByPlugin,
-        account: &EmailAddress,
-        url: &str,
-    ) -> Result<Silent<CalendarToken>, OauthError> {
-        self.through_grant(by, (account, url))
     }
 
     /// Asks for the device code that signs `by` in to the grant its table declares for `slot`.
@@ -170,52 +153,6 @@ impl Tables {
             Consent::Held => Ok(CodeBegun::Held),
         }
     }
-
-    fn through_grant(
-        &self,
-        by: &ByPlugin,
-        (account, url): (&EmailAddress, &str),
-    ) -> Result<Silent<CalendarToken>, OauthError> {
-        let refused = |why: String| OauthError::Refused {
-            code: "calendar grant".to_owned(),
-            description: why,
-        };
-        let grant = self
-            .of(&by.plugin)
-            .and_then(|table| slot_grant(table, Slot::Calendar))
-            .ok_or_else(|| {
-                refused(format!(
-                    "the plugin {} declares no calendar grant",
-                    by.plugin
-                ))
-            })?;
-        let place = PluginUrl::parse(url).ok_or_else(|| refused(format!("{url} is not a url")))?;
-        let at = Place::Url(&place);
-        let signed = grant
-            .admit::<Sends>(at)
-            .map(|admitted| credential(&admitted, &self.effects, SIGN_IN_WITHIN))
-            .map_err(|unadmitted| refused(unadmitted.to_string()))?;
-        match signed {
-            Ok(Credential::Bearer(token)) => Ok(Silent::Token(CalendarToken::from_refresh(token))),
-            Ok(Credential::Password(_)) => Err(refused(format!(
-                "{} signs in with a password",
-                grant.name()
-            ))),
-            Err(Refusal::CredentialUnset(_)) => Ok(Silent::NeedsLogin(NeedsLogin::NeverGranted {
-                email: account.to_string(),
-                slot: Slot::Calendar.name(),
-            })),
-            Err(Refusal::NeedsAdministrator {
-                code, description, ..
-            }) => Ok(Silent::NeedsLogin(NeedsLogin::AdminApproval {
-                email: account.to_string(),
-                slot: Slot::Calendar.name(),
-                code: code.to_string(),
-                description: description.to_string(),
-            })),
-            Err(other) => Err(refused(other.to_string())),
-        }
-    }
 }
 
 /// What beginning the consent of an authorization-code grant came to.
@@ -245,7 +182,7 @@ mod tests {
     use suzatary_base::capability::Secret;
     use suzatary_google::calendar::Provider;
     use suzatary_grant::Code;
-    use suzatary_io_access::http::{Resp, Scripted};
+    use suzatary_io_access::http::{HttpError, Resp, Scripted};
     use suzatary_io_access::secrets::{Resolves, SecretError};
     use suzatary_mail::mail::folders::Folders;
     use suzatary_plugin::{Keeps, Rotated, Wall};
@@ -284,64 +221,22 @@ mod tests {
         }
     }
 
-    /// A security boundary: a calendar's bearer is signed in only for a url its grant reaches and
-    /// only when the grant is declared for sending, and an account that never signed in is told
-    /// so, with nothing sent to the token endpoint.
+    /// A table holds a slot's grant only when it declares one.
     #[test]
-    fn a_calendar_bearer_goes_only_where_its_grant_reaches() {
+    fn a_table_holds_the_slots_it_declares_a_grant_for() {
         let by = microsoft_table();
-        let account = EmailAddress::new("ada@example.test").expect("an address");
-        let tables = |table: &str, held: Vec<(&'static str, &'static str)>| {
-            let token = Resp::new(200, r#"{"access_token": "EwB.minted", "expires_in": 3600}"#);
-            let http = Arc::new(Scripted::always(Ok(token)));
-            let effects = Effects {
-                http: Arc::clone(&http) as _,
-                secrets: Arc::new(Held(held)),
-                wall: Wall::System,
-            };
-            (Tables::new(manifests_of(table), effects), http)
+        let effects = |held: Vec<(&'static str, &'static str)>| Effects {
+            http: Arc::new(Scripted::always(Err(HttpError::NotSent(
+                "offline".to_owned(),
+            )))),
+            secrets: Arc::new(Held(held)),
+            wall: Wall::System,
         };
-        let events = "https://graph.example.test/v1.0/me/calendar/events";
-        let refresh = vec![("PLUGIN_MICROSOFT_CALENDAR", "0.AAA-refresh")];
-
-        let (signed_in, http) = tables(MICROSOFT, refresh.clone());
-        let token = signed_in.calendar_write(&by, &account, events);
-        assert!(matches!(token, Ok(Silent::Token(_))), "{token:?}");
-        assert_eq!(http.sent().len(), 1);
-        for elsewhere in [
-            "https://elsewhere.example.test/v1.0/me/calendar/events",
-            "https://graph.example.test/v1.0/other",
-        ] {
-            let refused = signed_in.calendar_write(&by, &account, elsewhere);
-            assert!(
-                matches!(refused, Err(OauthError::Refused { .. })),
-                "{elsewhere}: {refused:?}"
-            );
-        }
-        assert_eq!(
-            http.sent().len(),
-            1,
-            "no sign-in was asked for a url the grant does not reach"
+        let signed_in = Tables::new(
+            manifests_of(MICROSOFT),
+            effects(vec![("PLUGIN_MICROSOFT_CALENDAR", "0.AAA-refresh")]),
         );
-
-        let reading = MICROSOFT.replace(r#"purpose = ["send"]"#, r#"purpose = ["read"]"#);
-        let (read_only, http) = tables(&reading, refresh);
-        let written = read_only.calendar_write(&by, &account, events);
-        assert!(
-            matches!(written, Err(OauthError::Refused { .. })),
-            "a grant declared for reading alone writes no event: {written:?}"
-        );
-        assert!(
-            http.sent().is_empty(),
-            "and nothing was sent to the token endpoint"
-        );
-
-        let (never, http) = tables(MICROSOFT, Vec::new());
-        assert!(matches!(
-            never.calendar_write(&by, &account, events),
-            Ok(Silent::NeedsLogin(NeedsLogin::NeverGranted { .. }))
-        ));
-        assert!(http.sent().is_empty());
+        let never = Tables::new(manifests_of(MICROSOFT), effects(Vec::new()));
         assert!(!never.holds(&by, Slot::Calendar));
         assert!(signed_in.holds(&by, Slot::Calendar));
         assert!(!signed_in.holds(&by, Slot::Imap));
@@ -828,29 +723,6 @@ mod tests {
         assert!(
             matches!(begun, Err(OauthError::AdminApproval { .. })),
             "{begun:?}"
-        );
-
-        let (tables, _, _) = tables_over(vec![Resp::new(400, refusal)]);
-        let account = EmailAddress::new("ada@example.test").expect("an address");
-        let held = Arc::new(Held(vec![("PLUGIN_MICROSOFT_CALENDAR", "0.AAA-refresh")]));
-        let tables = Tables::new(
-            manifests(),
-            Effects {
-                secrets: held,
-                ..tables.effects().clone()
-            },
-        );
-        let read = tables.calendar_write(
-            &microsoft_table(),
-            &account,
-            "https://graph.example.test/v1.0/me/calendars",
-        );
-        assert!(
-            matches!(
-                read,
-                Ok(Silent::NeedsLogin(NeedsLogin::AdminApproval { .. }))
-            ),
-            "{read:?}"
         );
     }
 

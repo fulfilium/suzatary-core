@@ -1,11 +1,11 @@
-//! What every provider's calendar transport shares: how a read fails, how a write ends, and how
-//! what was read is learned into the one calendar store.
+//! What every provider's calendar transport shares: how a read fails, and how what was read is
+//! learned into the one calendar store.
 
 use std::time::Duration;
 
 use suzatary_base::capability::Secret;
 use suzatary_google::calendar::{MAX_ANSWER, Occurrence, Provider};
-use suzatary_io_access::http::{Http, HttpError, Req, Resp};
+use suzatary_io_access::http::{Http, Req};
 use suzatary_mail::mail::oauth::NeedsLogin;
 
 const TIMEOUT: Duration = Duration::from_secs(30);
@@ -44,35 +44,6 @@ pub enum ReadError {
     /// The token endpoint or the API refused, or could not be reached.
     #[error("{0}")]
     Failed(String),
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Inserted {
-    Done,
-    /// The calendar already held an event under the insert's id, so nothing was written again.
-    Held,
-    /// Nothing was written: the request never left, or the provider refused it.
-    NotSent(String),
-    /// The request left and no answer came: it may have been written.
-    Unknown(String),
-}
-
-impl Inserted {
-    /// How an insert ended, `api` naming the service in the words of a refusal.
-    #[must_use]
-    pub fn of(sent: Result<Resp, HttpError>, api: &str) -> Self {
-        match sent {
-            Ok(resp) if resp.ok() => Inserted::Done,
-            Ok(resp) if resp.status < 500 => {
-                Inserted::NotSent(format!("{api} refused it ({})", resp.status))
-            }
-            Ok(resp) => Inserted::Unknown(format!("{api} answered {}", resp.status)),
-            Err(HttpError::TimedOut(why) | HttpError::Lost(why)) => Inserted::Unknown(why),
-            Err(failed @ (HttpError::NotSent(_) | HttpError::Private { .. })) => {
-                Inserted::NotSent(failed.to_string())
-            }
-        }
-    }
 }
 
 /// Learn `occurrences` into the calendar store at `root`, written as `provider`'s at `at`: only
