@@ -15,7 +15,7 @@ use prodrome_todo::event::mk_completed;
 use prodrome_term::term::Term;
 use suzatary_record::record::Entry;
 
-use suzatary_base::tree::{By, Classifier, Members, Monoid, Place, Segment, Tree};
+use suzatary_base::tree::{By, Classifier, Members, Monoid, Place, Sections, Segment, Tree};
 use suzatary_record::record::{TodoEvent, mk_authored};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::view::{self, Row};
@@ -66,6 +66,7 @@ fn todo_at(id: &str, category: &str, spec: Term, moment: Datetime) -> TodoEvent 
 struct Folded {
     entries: Vec<Entry>,
     members: Members,
+    sections: Option<Sections>,
     now: Datetime,
     functions: BTreeMap<TodoId, Term>,
     env: fpl::Env,
@@ -80,7 +81,9 @@ fn folded_at(events: &[TodoEvent], now: Datetime) -> Folded {
     let (nodes, bodies) = preview.sides();
     let none = Untrusted::none();
     let entries = prodrome_reading::view::entries(nodes, bodies, now, &none).expect("a fold");
-    let members = view::members(&entries, &view::by_hash(preview.objects()));
+    let by_hash = view::by_hash(preview.objects());
+    let members = view::members(&entries, &by_hash);
+    let sections = view::sections(&entries, &by_hash);
     let believed = Believed::of(preview.sides(), now, &none).expect("functions");
     Folded {
         functions: believed.functions,
@@ -88,6 +91,7 @@ fn folded_at(events: &[TodoEvent], now: Datetime) -> Folded {
         now,
         entries,
         members,
+        sections,
     }
 }
 
@@ -106,7 +110,7 @@ impl Folded {
 fn by(generators: &[By]) -> Classifier {
     generators
         .iter()
-        .map(|g| Classifier::by(*g))
+        .map(|g| Classifier::by(g.clone()))
         .fold(Classifier::empty(), Classifier::combine)
 }
 
@@ -152,11 +156,14 @@ fn grouping_twice_by_a_key_is_grouping_once() {
     let house = household();
     for key in [By::Category, By::Urgency] {
         assert_eq!(
-            house.tree(&by(&[key, key, By::Ancestry])),
-            house.tree(&by(&[key, By::Ancestry])),
+            house.tree(&by(&[key.clone(), key.clone(), By::Ancestry])),
+            house.tree(&by(&[key.clone(), By::Ancestry])),
             "{key:?}"
         );
-        assert_eq!(house.tree(&by(&[key, key])), house.tree(&by(&[key])));
+        assert_eq!(
+            house.tree(&by(&[key.clone(), key.clone()])),
+            house.tree(&by(&[key]))
+        );
     }
 }
 
@@ -258,7 +265,7 @@ fn a_todo_on_a_loop_carries_its_path_and_a_group_reads_it_as_absent() {
             Place::At(Segment::Todo(_)) => {
                 assert!(matches!(row.worth, Standing::OnLoop(_)), "{row:?}");
             }
-            Place::All | Place::At(_) => {
+            Place::All | Place::Root(_) | Place::At(_) => {
                 assert_eq!(row.worth, Standing::Value(None), "{row:?}");
             }
         }
@@ -321,4 +328,56 @@ fn a_shift_of_the_longest_span_prices_beside_both_ends_of_the_axis() {
             );
         }
     }
+}
+
+fn id(name: &str) -> TodoId {
+    TodoId::new(name).expect("an id")
+}
+
+fn group(members: &[&str]) -> Term {
+    fpl::mk_conj(
+        members.iter().map(|m| reference(m)).collect(),
+        PRIORITY_POWER,
+    )
+    .expect("a group")
+}
+
+/// The root's members are the top, in the order of its edges; a todo that two groups name stands
+/// under both; a todo that no group reaches stands last, under `Unattached`; the root is no row.
+#[test]
+fn the_sections_are_the_roots_groups_and_what_no_group_reaches_comes_last() {
+    let store = folded(&[
+        todo("plan", "", group(&["zeta", "alpha"])),
+        todo("zeta", "", group(&["both", "inner"])),
+        todo("inner", "", group(&["deep"])),
+        todo("alpha", "", group(&["both"])),
+        todo("both", "", flat(0.5)),
+        todo("deep", "", flat(0.6)),
+        todo("loose", "", flat(0.1)),
+    ]);
+    let sections = store.sections.clone().expect("a root");
+    let tree = store.tree(&Classifier::by(By::Sections(sections)).combine(by(&[By::Ancestry])));
+    assert_eq!(tree.node.place, Place::Root(id("plan")));
+    let top: Vec<&Place> = tree.children.iter().map(|c| &c.node.place).collect();
+    assert_eq!(
+        top,
+        [
+            &Place::At(Segment::Todo(id("zeta"))),
+            &Place::At(Segment::Todo(id("alpha"))),
+            &Place::At(Segment::Unattached),
+        ]
+    );
+    let under = |section: &Tree<Row>| -> Vec<String> {
+        section
+            .nodes()
+            .iter()
+            .filter_map(|row| match &row.place {
+                Place::At(Segment::Todo(todo)) => Some(todo.as_str().to_owned()),
+                Place::All | Place::Root(_) | Place::At(_) => None,
+            })
+            .collect()
+    };
+    assert_eq!(under(&tree.children[0]), ["zeta", "both", "inner", "deep"]);
+    assert_eq!(under(&tree.children[1]), ["alpha", "both"]);
+    assert_eq!(under(&tree.children[2]), ["loose"]);
 }

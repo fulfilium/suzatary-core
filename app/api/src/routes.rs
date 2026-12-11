@@ -267,7 +267,9 @@ pub fn tree(
         .map_err(|e| Refusal::internal(e.to_string()))?
         .env;
     let classifier = match by {
-        wire::TreeBy::Category => Classifier::by(By::Category),
+        wire::TreeBy::Category => {
+            Classifier::by(view::sections(&rows, &by_hash).map_or(By::Category, By::Sections))
+        }
         wire::TreeBy::Urgency => Classifier::by(By::Urgency),
         wire::TreeBy::Flat => Classifier::empty(),
     }
