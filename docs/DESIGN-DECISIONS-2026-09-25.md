@@ -96,7 +96,7 @@ Settled by the owner 2026-09-25: no now-dot, no diamond, no motion. Settled 2026
 
 The owner reviewed the options on real data and chose this; it supersedes §D
 (the 72-hour ring and the discrete thirty-day bar) and §A's three state
-colours. His reasons:
+colours. The owner's reasons:
 
 - **The colour is continuous.** A value is a point on one gradient, never one
   of three hard state colours: three buckets hid the difference between 0.51

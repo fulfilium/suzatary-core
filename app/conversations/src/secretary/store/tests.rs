@@ -743,7 +743,7 @@ fn every_response_is_every_arm() {
 
 /// A proposal waits exactly until the inbox records a settled response, except a send that
 /// may have gone, which waits for the owner's check; while it waits there is something to
-/// press, its own flow, or his check.
+/// press, its own flow, or the owner's check.
 #[test]
 fn a_proposal_waits_exactly_until_its_completion_is_recorded() {
     let standing = inbox_of(&[]);

@@ -1325,7 +1325,7 @@ fn a_photo_is_kept_served_as_an_image_and_named_by_a_turn() {
     let _ = common::say_with(base, &conversation, "", vec![], vec![photo]);
 }
 
-/// A PDF naming an SSN is held for the owner, then kept in his Drive on his say: the first
+/// A PDF naming an SSN is held for the owner, then kept in the owner's Drive on the owner's say: the first
 /// upload keeps nothing and says why; the second, marked private, goes to the vault and leaves
 /// only a note on the box, which a turn names and the file route will not serve.
 #[test]

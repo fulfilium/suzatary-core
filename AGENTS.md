@@ -456,6 +456,8 @@ is not English must understand each sentence on the first read.
 7. Use the active voice and the simple present tense.
 8. Use one word for one thing: the term that the code uses, everywhere.
 9. Write for a stranger, not as notes to yourself.
+10. Name the person who runs a deployment "the owner". Use no pronoun for the owner: write the
+    noun again, or rewrite the sentence so that it needs none.
 
 Examples (compressed, then plain):
 

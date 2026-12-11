@@ -222,7 +222,7 @@ fn two_answers_apart_are_a_conflict_of_two() {
     assert!(fold.one(&id).is_err());
 }
 
-/// Withdrawn on one replica and dismissed on another settles as the owner's no, with his
+/// Withdrawn on one replica and dismissed on another settles as the owner's no, with the owner's
 /// words, whichever write names the lesser object: a withdrawal is below a no.
 #[test]
 fn a_withdrawal_and_a_no_apart_settle_as_the_no() {

@@ -60,7 +60,7 @@ pub const OPERATOR_MAY_NOT_SEND: &str = "this card sends mail, and sending stays
 
 impl Sending {
     /// Whether a tap from `seat` may perform a card that sends this: the operator's tap performs no
-    /// card that sends, because sending stays the owner's tap on his own device.
+    /// card that sends, because sending stays the owner's tap on the owner's own device.
     #[must_use]
     pub fn performed_from(self, seat: Seat) -> bool {
         match (seat, self) {

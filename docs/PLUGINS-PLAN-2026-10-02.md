@@ -225,7 +225,7 @@ Each is one pull request, gated in full.
      already asked for is not drawn again for a plugin.
    - The card says "proposed by the <name> plugin" (`Card.by`, and the
      Inbox row's), and the owner's tap performs it through the existing
-     route and performers, the response his.
+     route and performers, and the response is the owner's.
    - The reference actor is the calendar's, `due.wasm` (`app/plugin-ics`
      with `--features due`): a `Due: <thing>` entry, today or later and
      never cancelled, proposes a todo for the thing due that day.

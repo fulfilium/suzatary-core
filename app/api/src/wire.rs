@@ -601,7 +601,7 @@ pub enum Uploaded {
         #[ts(type = "unknown")]
         attachment: suzatary_held::attachment::Attachment,
     },
-    /// Names an identity number: the owner's Drive or nowhere, on his say.
+    /// Names an identity number: the owner's Drive or nowhere, on the owner's say.
     Sensitive { why: String, folder: String },
 }
 

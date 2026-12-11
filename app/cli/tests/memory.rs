@@ -1,5 +1,5 @@
 //! The secretary's memory over a real server: the owner's clean round remembers, a round that read
-//! mail stores a card his tap writes, and a round the box opened remembers nothing.
+//! mail stores a card the owner's tap writes, and a round the box opened remembers nothing.
 
 use crate::common;
 use common::ada;
@@ -262,7 +262,7 @@ fn a_forgotten_facts_words_are_left_nowhere() {
     let mut memory = common::get(&format!("{base}/api/secretary/memory"));
     assert!(!common::body_json(&mut memory).to_string().contains(words));
 
-    // The turns around the call are offered, never erased unasked; a tap erases them as his.
+    // The turns around the call are offered, never erased unasked; a tap erases them as the owner's.
     let offered = drawn["proposals"]
         .as_array()
         .expect("proposals")

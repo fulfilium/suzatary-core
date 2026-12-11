@@ -506,7 +506,7 @@ public final class MainActivity extends Activity {
         retry.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
-                load(over("https", current)); // the page he was after, not home
+                load(over("https", current)); // the page the owner was after, not home
             }
         });
 

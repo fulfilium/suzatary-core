@@ -1,5 +1,5 @@
 //! A recorded decision over a real server: the secretary proposes one, nothing is recorded
-//! until the owner's tap, and the tap records it as his, which `decisions` then reads.
+//! until the owner's tap, and the tap records it as the owner's, which `decisions` then reads.
 
 use crate::common;
 use common::ada;

@@ -80,7 +80,7 @@ pub enum Standing {
     /// Asked under an older asking, or over a child's summary since replaced: owed again.
     Stale,
     /// Written over a summary the owner retracted, however deep, so its words may restate the
-    /// line he said was wrong: owed again, and shown to no reader until it is.
+    /// line the owner said was wrong: owed again, and shown to no reader until it is.
     OverRetracted,
 }
 
@@ -658,7 +658,7 @@ impl Digest {
     /// summary whose words read, unless it is stale and its node is asked beside its own kind
     /// alone (the owner's words, or those and the secretary's clean answers), or it is written
     /// over a retracted summary. The first may have been asked beside more than its own kind,
-    /// and the second from the line he said was wrong. No reader, the compactor included, is
+    /// and the second from the line the owner said was wrong. No reader, the compactor included, is
     /// shown either.
     #[must_use]
     pub fn summary(&self, node: &Hash) -> Option<&Line> {

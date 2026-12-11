@@ -520,7 +520,7 @@ fn remember(words: &RememberWords, about: memory::Kind, sentence: &str) -> Card 
     }
 }
 
-/// Each fact it replaces beside the one it writes, so the owner reads both before he taps.
+/// Each fact it replaces beside the one it writes, so the owner reads both before the owner taps.
 fn consolidate(
     words: &RememberWords,
     about: memory::Kind,

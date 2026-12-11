@@ -14,7 +14,7 @@ pub struct Powers {
 pub enum Effect {
     /// Reads, or runs something that writes neither a chain nor a proposal.
     Reads,
-    /// Stores something the owner taps, binding nothing until he does.
+    /// Stores something the owner taps, binding nothing until the owner does.
     Proposes,
     /// Binds at once in a round holding the owner's words alone, and files a card elsewhere.
     Binds(Binding),
@@ -134,7 +134,7 @@ verb_names! {
     TriageCards = "triage_cards": Reads;
     TriageWithdraw = "triage_withdraw": Settles;
     // Write the box-local topic store, no chain and no proposal; a topic they may create was
-    // written in a round with no words but the owner's, so their answers carry none but his.
+    // written in a round with no words but the owner's, so their answers carry none but the owner's.
     AddTopics = "add_topics": Reads, Clean;
     ReviseTopics = "revise_topics": Reads, Clean;
 }

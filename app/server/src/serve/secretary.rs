@@ -254,7 +254,7 @@ pub(crate) fn put(call: &Call<Writer, Put, Bytes>) -> Result<Json<Uploaded>, Ref
             file: wire::AttachmentRow::from(&file),
             attachment: file,
         })),
-        // Held back; the owner may keep it in his Drive.
+        // Held back; the owner may keep it in the owner's Drive.
         Err(UploadError::Withheld(why @ (Withheld::HeldNumber | Withheld::Form))) => {
             Ok(Json(Uploaded::Sensitive {
                 why: why.to_string(),

@@ -9,7 +9,7 @@ use suzatary_base::refusal::Refusal;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_todo::decisions::Draft;
 
-/// Propose a decision to record, which the owner's tap records as his.
+/// Propose a decision to record, which the owner's tap records as the owner's.
 pub struct ProposeDecision;
 
 #[derive(Deserialize, JsonSchema)]

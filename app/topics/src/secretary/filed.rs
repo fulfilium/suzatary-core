@@ -150,7 +150,7 @@ pub fn triage_conversation() -> ConversationId {
 }
 
 /// The triage agent's one door into the Inbox: it files a changeset or a box act as the agent's
-/// card and does nothing else, so a verb holding it can ask the owner and never answer for him.
+/// card and does nothing else, so a verb holding it can ask the owner and never answer for the owner.
 #[derive(Clone, Copy)]
 pub struct TriageCards<'a> {
     conversations: conversations::Conversations<'a>,
@@ -367,7 +367,7 @@ fn triage_cards(fold: &inbox::Fold) -> impl Iterator<Item = (&inbox::Object, &Ch
 }
 
 /// The triage card about the same chain and todo as `changeset` that nobody has answered: a card
-/// the owner tapped, even one whose tap failed, is his, and a new write files a card of its own.
+/// the owner tapped, even one whose tap failed, is the owner's, and a new write files a card of its own.
 fn open_card<'f>(
     fold: &'f inbox::Fold,
     changeset: &Changeset,

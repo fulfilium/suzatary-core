@@ -230,7 +230,7 @@ pub fn opener(stored: &Stored) -> Option<Origin> {
                 TurnShape::Person { .. } | TurnShape::Act { .. }
             )
         })
-        // The box's own notes are nobody's words, so they neither open his round nor spoil it.
+        // The box's own notes are nobody's words, so they neither open the owner's round nor spoil it.
         .filter(|(_, said)| said.by != Some(Stamp::Box))
         .collect();
     let all_his = !opening.is_empty()
@@ -409,7 +409,7 @@ mod tests {
     }
 
     /// The box's own notes carry nobody's words: a clean round the owner opens after them still
-    /// writes the memory, and none of them opens a round as his.
+    /// writes the memory, and none of them opens a round as the owner's.
     #[test]
     fn the_boxs_own_notes_leave_his_round_clean() {
         let noted = |text: &str| Entry::Said {

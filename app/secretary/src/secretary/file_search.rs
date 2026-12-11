@@ -22,7 +22,7 @@ pub struct FileHit {
     pub name: Option<String>,
     /// `application/pdf` or an image type.
     pub media: String,
-    /// Where it is kept in the owner's Drive, for a file he kept private.
+    /// Where it is kept in the owner's Drive, for a file the owner kept private.
     pub private: Option<String>,
     pub conversation: ConversationId,
     pub title: String,

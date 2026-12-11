@@ -823,7 +823,7 @@ fn assignments(script: &str, key: &str) -> Vec<String> {
 
 /// Every store the data push admits is classified by what its pushed objects say: `WORDLESS` (no
 /// object holds a person's or a model's words, each with the law test that says so), `BY_DESIGN`
-/// (words the owner means to keep in history: the chains, his decisions, his notes, the
+/// (words the owner means to keep in history: the chains, the decisions, the notes, the
 /// deployment and its own plugin bundles) or `PENDING` (words still pushed in the clear, owed the same locking by decision
 /// `wordsowed`); a store admitted and in no table, or in a table and not admitted, fails, and no
 /// store of keys or texts, which hold the words themselves, is ever admitted.

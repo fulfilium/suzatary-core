@@ -1767,7 +1767,7 @@ proptest! {
 
     /// Law 9's second half: the view every call is told never prints a tainted word, though the
     /// compactor summarised tainted spans and the secretary restated them, and it shows lines in
-    /// the owner's words alone: every part is his turn, a summary of clean lines, or a part by its
+    /// the owner's words alone: every part is the owner's turn, a summary of clean lines, or a part by its
     /// kinds.
     #[test]
     fn the_told_view_prints_no_word_from_outside(
@@ -2211,7 +2211,7 @@ fn the_record_leaves_out_what_the_window_sends() {
 }
 
 /// An act on a todo whose id mail could have chosen (a triage-authored todo) prints the owner's
-/// note and never the id: the record every session is told carries his words alone, and the id
+/// note and never the id: the record every session is told carries the owner's words alone, and the id
 /// stays a reference, so a clean line cannot carry it into a memory.
 #[test]
 fn an_acts_note_keeps_a_todo_id_out_of_the_record() {

@@ -48,7 +48,7 @@ const WORDS: [&str; 5] = [
 ];
 /// The box-local keys of the cards that take a value: a key the vault kept would outlive the card.
 const CARD_KEYS: &str = "secretary-card-keys";
-/// Which the owner trashed himself: no vault run may delete it.
+/// Which the owner trashed: no vault run may delete it.
 const THEIRS: &str = "an-owners-file.pdf";
 
 struct Vault {

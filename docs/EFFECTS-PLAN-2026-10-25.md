@@ -179,7 +179,7 @@ call the performer makes inside that rule.
 ### 9.5 Closing the loop: an output is confirmed by an input
 
 Today the owner closes the loop by hand: a send that may have gone is marked
-"check Sent" until he taps acknowledge, which appends `Checked`. A sink's
+"check Sent" until the owner taps acknowledge, which appends `Checked`. A sink's
 "sent" is the sink's claim, not an observation. Every `Receipt` names the
 input that will show the effect:
 
