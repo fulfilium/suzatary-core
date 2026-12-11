@@ -8,6 +8,12 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.426] - 2026-12-10
+
+### Fixed
+- A question the box refused for good in a topic that another device then erased now shows its words on the topic's page, where it can be taken back or let go.
+- A pull no longer asks the box the same digest for ever after a compaction took another tab's frames from a log that had lost its early ones.
+
 ## [2.1.425] - 2026-12-10
 
 ### Changed
