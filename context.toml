@@ -380,7 +380,7 @@ scripts = []
 name = "io-typeset"
 path = "app/io-typeset"
 shape = "crate"
-depends = ["base", "io-access", "memory", "os", "prodrome-data", "prodrome-memo", "prodrome-typst-wasm", "todo", "topics"]
+depends = ["base", "io-access", "memory", "os", "prodrome-data", "prodrome-memo", "todo", "topics", "typeset"]
 scripts = []
 
 [[unit]]
@@ -480,7 +480,7 @@ path = "web"
 shape = "web"
 # The modules the page and the service worker load; their exports are the web unit's interface.
 entries = ["web/src/boot.ts", "web/src/main.ts", "web/src/sw.ts", "web/src/typst/worker.ts", "web/src/stores/worker.ts"]
-depends = ["api", "pages", "prodrome-typst-wasm", "typst-design", "viewtree", "wasm"]
+depends = ["api", "pages", "typeset", "typst-design", "viewtree", "wasm"]
 scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh", "scripts/web-static.sh", "scripts/web-test.sh", "scripts/web-e2e.sh", "scripts/e2e-servers.sh", "scripts/wire.sh", "scripts/gen-tokens.mjs", "scripts/typst-packages.mjs"]
 
 [unit.witnesses]
@@ -490,7 +490,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 "wire/generated/viewtree" = "viewtree"
 "views_bg.wasm" = "pages"
 "prodrome_bg.wasm" = "wasm"
-"typst_bg.wasm" = "prodrome-typst-wasm"
+"typeset_bg.wasm" = "typeset"
 "typst-design" = "typst-design"
 
 # The libraries this repository uses from outside it, each at the one revision `pinned_in` holds,
@@ -612,12 +612,6 @@ path = "wasm/exports"
 shape = "crate"
 use = 10197
 
-[[library.external]]
-name = "prodrome-typst-wasm"
-path = "typst-wasm"
-shape = "crate"
-use = 3954
-
 [[library]]
 source = "https://github.com/bmabsout/typst-design"
 rev = "79d9dbafcd6457f269c3cd8b6f88c0ac27e35851"
@@ -631,7 +625,7 @@ use = 9991
 
 [[library]]
 source = "https://github.com/fulfilium/prosopon"
-rev = "8db75019b2e0923f1dc16462d60389ce6a113eb7"
+rev = "3e3b99a9259891414ac7831efd3b52c933f99a48"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
@@ -651,3 +645,9 @@ name = "prosopon"
 path = "crates/prosopon"
 shape = "crate"
 use = 4656
+
+[[library.external]]
+name = "typeset"
+path = "crates/typeset"
+shape = "crate"
+use = 0

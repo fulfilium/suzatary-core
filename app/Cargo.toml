@@ -45,9 +45,9 @@ prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium
 prodrome-wasm-exports = { git = "https://github.com/fulfilium/prodrome", rev = "94201236e7a07b5b957db02400ef3fcb33caa644" }
 # THE PAGE FRAMEWORK, Prosopon (github.com/fulfilium/prosopon), by revision like the Prodrome: the same sha as
 # `flake.nix`'s `inputs.prosopon.url` and `app/Cargo.lock`. Its `prodrome_json` is the revision above.
-viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "8db75019b2e0923f1dc16462d60389ce6a113eb7" }
-tiles = { git = "https://github.com/fulfilium/prosopon", rev = "8db75019b2e0923f1dc16462d60389ce6a113eb7" }
-prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "8db75019b2e0923f1dc16462d60389ce6a113eb7" }
+viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "3e3b99a9259891414ac7831efd3b52c933f99a48" }
+tiles = { git = "https://github.com/fulfilium/prosopon", rev = "3e3b99a9259891414ac7831efd3b52c933f99a48" }
+prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "3e3b99a9259891414ac7831efd3b52c933f99a48" }
 suzatary-address = { path = "address" }
 suzatary-base = { path = "base" }
 suzatary-record = { path = "record" }
@@ -166,9 +166,8 @@ ts-rs = "11"
 
 # TYPST'S OWN PARSER, pinned to `.#triage`'s `typst`: one reading of the language.
 typst-syntax = "=0.15.1"
-# THE CLOSED WORLD authored markup compiles in: the Prodrome's typst-wasm without `html` and
-# `plugin`, the crate the tab fetches, at `prodrome_core`'s revision.
-prodrome-typst-wasm = { git = "https://github.com/fulfilium/prodrome", rev = "94201236e7a07b5b957db02400ef3fcb33caa644", default-features = false }
+# THE TYPESETTER, Prosopon's `typeset` crate: authored markup compiles in its closed library, a view in its open one.
+typeset = { git = "https://github.com/fulfilium/prosopon", rev = "3e3b99a9259891414ac7831efd3b52c933f99a48", features = ["html"] }
 # THE FACES A DRAWING IS SET IN (`prodrome draw`): typst's own, at the typst this lock links, in
 # the binary, so no font the machine holds reaches a picture.
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
