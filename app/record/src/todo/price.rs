@@ -43,10 +43,10 @@ impl Price {
     pub fn term(&self, todo: &str, now: Moment, replaced: Option<&Term>) -> Result<Term, Refusal> {
         let anchor = fpl::instant_of(now.at);
         match self {
-            Price::Flat { percent } => fpl::mk_flat(ratio(*percent, "priority")?)
-                .map(plan_value)
-                .map_err(refused),
-            Price::Deadline(due) => due.term(now.zone).map(plan_value),
+            Price::Flat { percent } => {
+                plan_value(&fpl::mk_flat(ratio(*percent, "priority")?).map_err(refused)?)
+            }
+            Price::Deadline(due) => plan_value(&due.term(now.zone)?),
             Price::Recur(cycle) => {
                 let body = cycle.ramp(anchor)?;
                 let pending = match replaced {
@@ -69,12 +69,21 @@ impl Price {
     }
 }
 
-/// `term` as the plan value writes it, the leaf of the todo's own state under an offset. A decay
-/// that rises or ends at 1 has no such leaf and stays as it is; [`Stated`] reads both.
-fn plan_value(term: Term) -> Term {
-    Closed::of(&term)
+/// `term` as the plan value writes it, the leaf of the todo's own state under an offset.
+///
+/// # Errors
+/// A deadline that rises or ends at 100%: it has no such leaf, and a bare decay would read as no
+/// deadline.
+pub fn plan_value(term: &Term) -> Result<Term, Refusal> {
+    Closed::of(term)
         .and_then(|closed| translate(&closed))
-        .map_or(term, |moved| moved.term())
+        .map(|moved| moved.term())
+        .ok_or_else(|| {
+            Refusal::bad_request(
+                "a deadline must fall: its start priority above its end priority, and its \
+                 end priority below 100%",
+            )
+        })
 }
 
 fn refused(failed: impl std::fmt::Display) -> Refusal {

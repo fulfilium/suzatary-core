@@ -15,7 +15,9 @@ use serde::Serialize;
 use prodrome_data::event::{Actor, Hash, canonical_envelope, seal_hash};
 use prodrome_data::policy::Untrusted;
 use prodrome_term::fpl::{self, mk_decay, mk_flat};
+use prodrome_term::term::Term;
 use prodrome_todo::event::{mk_completed, mk_created};
+use suzatary_record::todo::plan_value;
 
 use prodrome_store::store::frontier;
 use suzatary_api::routes;
@@ -145,6 +147,11 @@ fn scratch(test: &str) -> PathBuf {
     suzatary_testkit::this_test().join(test)
 }
 
+/// A priority or a deadline as every writer stores it, in the plan value's form C.
+fn form_c(term: Result<Term, impl std::fmt::Debug>) -> Term {
+    plan_value(&term.expect("valid")).expect("form C")
+}
+
 /// Ported from `app/cli/tests/common::six_todo_chain` with [`CAST`]'s prose.
 fn six_todo_chain(root: &Path) -> EventStore {
     let events = record::open(root.join("events"), Untrusted::of([actor("triage")]));
@@ -173,23 +180,23 @@ fn six_todo_chain(root: &Path) -> EventStore {
             id if id == todos.urgent.id => (
                 made,
                 owner,
-                mk_decay(
+                form_c(mk_decay(
                     0.6,
                     0.05,
                     fpl::instant_of(shift(now, 2)),
                     Duration::days(14),
                     Some(fpl::instant_of(shift(now, -12))),
-                ),
+                )),
                 None,
             ),
-            id if id == todos.flat.id => (made, owner, mk_flat(0.55), None),
-            id if id == todos.checklist.id => (made, owner, mk_flat(0.72), None),
-            id if id == todos.resolved.id => (made, owner, mk_flat(0.4), None),
-            id if id == todos.high.id => (made, owner, mk_flat(0.88), None),
+            id if id == todos.flat.id => (made, owner, form_c(mk_flat(0.55)), None),
+            id if id == todos.checklist.id => (made, owner, form_c(mk_flat(0.72)), None),
+            id if id == todos.resolved.id => (made, owner, form_c(mk_flat(0.4)), None),
+            id if id == todos.high.id => (made, owner, form_c(mk_flat(0.88)), None),
             _ => (
                 shift(made, 2),
                 "triage",
-                mk_flat(0.66),
+                form_c(mk_flat(0.66)),
                 Some(mk_source(
                     CAST.mail[0].from.email,
                     CAST.mail[0].subject,
@@ -213,7 +220,7 @@ fn six_todo_chain(root: &Path) -> EventStore {
                 "todo",
                 made,
                 record::MarkupSource::from_chain(todo.body),
-                spec.expect("valid"),
+                spec,
                 todo.rationale.iter().map(|&line| line.to_owned()).collect(),
                 todo.category,
                 "",
