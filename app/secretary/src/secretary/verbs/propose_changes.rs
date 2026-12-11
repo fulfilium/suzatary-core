@@ -47,7 +47,7 @@ impl Verb for ProposeChanges {
         and a price (`priority` as '45%', the `deadline_*` fields, or a cycle \
         — `recur_every_days` or `periodic_every_days` with \
         `cycle_from_priority` and `cycle_to_priority`, exactly as on todo_add), \
-        plus `kind`, `category`, `detail`, `waiting_on`; an `update` takes only \
+        plus `kind`, `category`, `detail`, `waiting_on`, `parent` (as on todo_add); an `update` takes only \
         what changes; `complete`, `cancel` and `tend` (a pass at a recurring \
         todo, which stays open) take an optional `note`; a `reprice` takes one \
         price in any of those spellings and `rationale` — making a chore \

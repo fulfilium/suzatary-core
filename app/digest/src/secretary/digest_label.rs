@@ -148,7 +148,7 @@ impl Label {
         self.taint == Taint::Clean
     }
 
-    /// The owner's own words: clean, and nothing but his turns, acts and erasures, never the
+    /// The owner's own words: clean, and nothing but the owner's turns, acts and erasures, never the
     /// box's notes.
     #[must_use]
     pub fn is_owners(&self) -> bool {

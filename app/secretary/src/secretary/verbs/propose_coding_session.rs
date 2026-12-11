@@ -84,7 +84,7 @@ impl Verb for ProposeCodingSession {
 }
 
 /// The refusal of a coding session in a round that read more than the owner's words. The box
-/// files the card that asks his request again in a fresh conversation, as its own proposal, so
+/// files the card that asks the owner's request again in a fresh conversation, as its own proposal, so
 /// the model chooses neither the words that cross nor the card's reasons.
 fn afresh(call: &Call<'_>, stored: &Stored) -> Refusal {
     let Some(request) = Request::in_round(stored) else {

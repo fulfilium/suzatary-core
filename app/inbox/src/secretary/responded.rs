@@ -171,7 +171,7 @@ pub enum Responded<C = ()> {
     /// The owner checked a send that may have gone.
     Checked(C),
     Dismissed {
-        /// His words, verbatim.
+        /// The owner's words, verbatim.
         reason: String,
     },
     Withdrawn(Withdrawal),

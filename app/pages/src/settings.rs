@@ -24,7 +24,7 @@ use crate::places::{Place, Question};
 use crate::runtime::{self, AppEffect, Body, Context, Gate, Listening, Local, Screenshots};
 use crate::waiting::{Readings, Row, Watched};
 use crate::zone::when;
-use prosopon::{Held, Slot, hold, read, watch};
+use prosopon::{Held, Slot, hold, read, stream, watch};
 use viewtree::Answer;
 
 /// Where on the page it opens: a link to `Device` brings the device controls into view.
@@ -65,6 +65,13 @@ pub enum Hold {
 }
 
 viewtree::kinded!(Hold: Overview, Device, Rows, Card);
+
+#[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
+pub enum Stream {
+    Overview,
+}
+
+viewtree::kinded!(Stream: Overview);
 
 #[derive(Debug, Clone, FromJson, TS)]
 pub struct Device {
@@ -187,7 +194,7 @@ pub enum Ask {
 
 viewtree::kinded!(Ask: Run, Card);
 pub(crate) type Effect = runtime::Effect<Ask>;
-pub(crate) type Input = runtime::Input<Hold, Ask>;
+pub(crate) type Input = runtime::Input<Hold, Ask, Stream>;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Pairing {
@@ -270,6 +277,13 @@ pub struct Model {
     /// Each grant whose yes was taken, with its link: the link is sent again once the rows say
     /// the grant is performed, since a taken yes is a tap the box may not have performed yet.
     following: BTreeMap<card::Key, card::Key>,
+    registers: Registers,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Registers {
+    Unheard,
+    Digest(String),
 }
 
 #[derive(Debug, Clone)]
@@ -290,7 +304,7 @@ impl Program for Settings {
     type Msg = Msg;
     type Effect = Effect;
     type Flags = Flags;
-    type Slot = Slot<Hold, Ask>;
+    type Slot = Slot<Hold, Ask, Stream>;
     type Sub = runtime::Sub;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
@@ -306,11 +320,12 @@ impl Program for Settings {
             running: BTreeSet::new(),
             beside: BTreeMap::new(),
             following: BTreeMap::new(),
+            registers: Registers::Unheard,
         };
         (model, Vec::new())
     }
 
-    fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
+    fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
         let rows = m.rows.rows();
         let cards = card::listening(
             rows.iter().filter_map(|r| match r {
@@ -326,6 +341,7 @@ impl Program for Settings {
         .into_iter()
         .chain(m.rows.listening(Hold::Rows))
         .chain(cards)
+        .chain([stream(Stream::Overview, "/api/overview/events".to_owned())])
         .collect()
     }
 
@@ -374,9 +390,8 @@ impl Program for Settings {
                         }
                     }
                 }
-                Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
-                    match ask {}
-                }
+                Input::Heard { frame, .. } => moved(m, &frame),
+                Input::Opened { .. } | Input::Lost { .. } => Vec::new(),
                 Input::Answered {
                     ask: Ask::Run(act),
                     answer,
@@ -467,6 +482,20 @@ fn arrived(m: &mut Model) -> Vec<Effect> {
             }]
         }
         (Section::Top, _) | (Section::Device, false) => Vec::new(),
+    }
+}
+
+/// The first word names the registers the opening read; a later one that differs reads again.
+fn moved(m: &mut Model, frame: &str) -> Vec<Effect> {
+    let Ok(wire::OverviewFrame { digest }) = prodrome_json::from_str(frame) else {
+        return Vec::new();
+    };
+    let now = Registers::Digest(digest);
+    let was = std::mem::replace(&mut m.registers, now.clone());
+    if matches!(was, Registers::Digest(_)) && was != now {
+        vec![again()]
+    } else {
+        Vec::new()
     }
 }
 

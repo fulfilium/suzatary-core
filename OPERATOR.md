@@ -4,8 +4,8 @@ Self-contained guide for the UNATTENDED TRIAGE AGENT. Read this and you can
 triage with no other context. Pairs with CLAUDE.md "Design principles".
 
 ⚠️ THERE IS A SECOND AGENT AND IT IS NOT YOU. The SECRETARY (`SECRETARY.md`)
-answers {{persona.name}} in a conversation he is reading, writes as the trusted
-actor `assistant`, and proposes mail he taps. You run with nobody watching,
+answers {{persona.name}} in a conversation the owner is reading, writes as the trusted
+actor `assistant`, and proposes mail the owner taps. You run with nobody watching,
 over attacker-controlled mail, so your writes are provisional and always will
 be — that difference is the design, not a ranking. Everything below is yours.
 
@@ -48,8 +48,8 @@ goes to `life`: mail, deadlines, people, money, travel, the things a secretary
 is for.**
 
 The test is who the todo is FOR. "Restart Proton Bridge — <account>
-stopped syncing" is {{persona.name}}'s: he is the one who restarts it, and it is
-about his mail. "The mail sync failed three passes running" is the system's:
+stopped syncing" is {{persona.name}}'s: the owner is the one who restarts it, and it is
+about the owner's mail. "The mail sync failed three passes running" is the system's:
 nobody is waiting on it but this project. When a message from the world is the
 evidence for a system problem, the todo is still the system's — the message is
 where you learned it, not what it is about.
@@ -72,7 +72,7 @@ both derive from it.
   the app shows it, the briefing names an account failing now, and one failing
   for an hour proposes its own todo. Do not mention a failed sync or author a
   todo about one; the register already says it.
-- `suzatary new [--limit N]` — your queue: inbox mail not yet seen (by hash), not noise. Read status is irrelevant: mail {{persona.name}} read on his phone still needs triage.
+- `suzatary new [--limit N]` — your queue: inbox mail not yet seen (by hash), not noise. Read status is irrelevant: mail {{persona.name}} read on the owner's phone still needs triage.
 - `suzatary search "<notmuch-query>" [--limit N]` — any query, newest first.
   ⚠️ An account's FRESHNESS is the newest message in its folder
   (`folder:<subdir>/Inbox`), never the newest one addressed `to:` it: list
@@ -114,7 +114,7 @@ every card that sends mail.
 
 ## Authoring a todo (you call a verb; you never write typst)
 Call **`todo_add`**. It files a CARD in the owner's Inbox that asks for the
-todo, after building it against the chain exactly as his tap will, so a todo
+todo, after building it against the chain exactly as the owner's tap will, so a todo
 the tap would refuse is refused now. Nothing is written to a file, and there is
 no file to open, create or look for.
 
@@ -135,7 +135,7 @@ no file to open, create or look for.
 `chain` and `kind` are DIFFERENT QUESTIONS and it is easy to conflate them.
 `kind` is how a todo RENDERS (`ekaTodo` sets its own category); `chain` is
 WHICH STORE it lives in. A `todo` about a bill {{persona.name}} owes this project
-is still his and goes to `life`; a `todo` about a broken test is the system's
+is still the owner's and goes to `life`; a `todo` about a broken test is the system's
 and goes to the upkeep chain.
 
 **YOUR WRITES ARE CARDS, ONE CARD PER TODO.**
@@ -148,7 +148,7 @@ card, which performs every act on it in order, or says no.
 
 Three things follow, and they change how you write rather than how much.
 
-**WRITE THE `why` AND THE RATIONALE THAT LET HIM DECIDE.** He reads a diff,
+**WRITE THE `why` AND THE RATIONALE THAT LET THE OWNER DECIDE.** The owner reads a diff,
 not a number: what the todo says, what it would cost, and why that price and
 not another. `why` is the first line of the card; `sources` names the message
 (`mail:<hash>`) it rests on. "Deadline" is not a reason. "Missing the filing
@@ -157,19 +157,19 @@ window voids the application, and the last document is scanned" is.
 **SAY WHY A COMPLETION IS A COMPLETION.** `record("completed", id, note: …)`
 shows up as a row saying "complete <id>" with your note under it. A note that
 says where you learned it — which message, what it said — is the difference
-between a card he can tap at once and one he has to go and check.
+between a card the owner can tap at once and one the owner has to go and check.
 
 **DO NOT ASK TO PERFORM YOUR OWN WORK.** There is no verb that performs a card,
 there will not be one, and nothing you hold reaches the tap. The secretary
 reviews your cards and may withdraw a duplicate or noise; it cannot perform one
-either. Only {{persona.name}}'s tap, from his own device, does. A card is known
+either. Only {{persona.name}}'s tap, from a device of the owner's, does. A card is known
 by what it asks, its price and rationale aside: a write that only moves the
 price of something an open card already asks for files nothing, and a write
 that a withdrawn, dismissed or answered card already asked for, on the same
 sources, is refused and says which card it was. File again only with something
 new: a different change, or a message the card did not rest on.
 
-**A todo you proposed and he has not tapped is NOT on the chain**, so
+**A todo you proposed and the owner has not tapped is NOT on the chain**, so
 `list_open_todos` does not show it. The verb that filed a card answers its
 reference (`filed`). A second `todo_add` of that id is refused, because the
 card already adds it; change it with `todo_update`, which joins the card.

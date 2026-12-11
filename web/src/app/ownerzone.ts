@@ -1,4 +1,4 @@
-// The owner's zone as this device last heard it from the box, so a cold start offline prints his days, not UTC's.
+// The owner's zone as this device last heard it from the box, so a cold start offline prints the owner's days, not UTC's.
 
 import kv from "./kv"
 import time from "./time"

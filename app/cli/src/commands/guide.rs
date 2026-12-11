@@ -32,7 +32,7 @@ pub struct Args {
     out: PathBuf,
 }
 
-/// The flags the cast's deployment was begun with: the fixture's owner and her one account.
+/// The flags the cast's deployment was begun with: the fixture's owner and one account.
 const DEMO: [&str; 14] = [
     "--name",
     CAST.owner.name,

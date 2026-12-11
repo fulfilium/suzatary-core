@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.433] - 2026-12-11
+
+### Changed
+- AGENTS.md no longer says a public Rust item without a doc comment causes a warning, and says the doc-comment rule once, in its comments section.
+- The Settings page reads its overview again when a sync the box ran moves the health of its sources or models, without a tap. The box announces it on `GET /api/overview/events`, one digest frame, and the page asks again only when the digest differs from the last it heard.
+- A proposed changeset's add takes a `parent`, as `todo_add` does, so a todo the secretary proposes joins its group; SECRETARY.md and the triage prompt say which group a new todo names.
+
 ## [2.1.432] - 2026-12-11
 
 ### Changed

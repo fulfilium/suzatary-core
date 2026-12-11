@@ -185,6 +185,11 @@ THEN:
      is the only record of the reasoning anyone will ever have.
      Remember priority is a FULFILLMENT — LOW is urgent, HIGH is satisfied or
      someday — and that a deadline bounds WHEN, not the stakes.
+     When `list_open_todos` shows groups (a row reads "own …; groups a, b"), name as `parent`
+     the group whose fulfillment doing this todo moves directly; a todo that records work that
+     exists (an evidence file) goes to the group that needs the record. A todo that moves two
+     groups names the first as `parent`; the second is for a later `todo_update` of that group.
+     Read the groups from the list; a todo in no group ranks above every todo the tree prices.
    BE CONSERVATIVE: prefer skip over inventing a todo when genuinely unsure.
    If a message relates to an existing todo from `list_open_todos` (same
    thread/topic), link to that todo's id via `mark` instead of duplicating.

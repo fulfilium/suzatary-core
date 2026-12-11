@@ -44,7 +44,7 @@ pub enum LineWords {
     },
     /// Why the owner let a coding session go.
     Dropped {
-        /// His words.
+        /// The owner's words.
         reason: String,
     },
 }

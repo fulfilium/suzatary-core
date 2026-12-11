@@ -3,7 +3,7 @@
 //! Each try is a [`Phase::Trying`] numbered by its attempt, so a retry is a step up even between a
 //! running flow and "not sent"; every try is below every settled phase, and a send that may have
 //! gone is below its check. A withdrawal by the box or the secretary is below the owner's no, so
-//! the two closings written apart settle as his no, with his words. The settled phases are
+//! the two closings written apart settle as the owner's no, with the owner's words. The settled phases are
 //! otherwise pairwise incomparable, so two devices that settled one proposal two ways read as a
 //! conflict and never as a winner. A check stands only on the send it checks: that is its
 //! [`Phase::floor`], which the order cannot say and the append asks.

@@ -42,7 +42,7 @@ pub enum Turn {
     /// What the owner did rather than said, such as dismissing a proposal. Not a `Person` turn,
     /// since a person's would leave a page waiting on a model nobody started.
     Act {
-        /// What he did, in the box's words, never the model's.
+        /// What the owner did, in the box's words, never the model's.
         text: String,
         #[serde(default)]
         references: Vec<Reference>,

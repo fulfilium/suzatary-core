@@ -7,7 +7,7 @@ export namespace time {
   const HOUR_MS = 60 * MINUTE_MS
   const DAY_MS = 24 * HOUR_MS
 
-  // A named zone, `America/New_York`, as `/api/me` hands it over: the owner's, which moves when he does.
+  // A named zone, `America/New_York`, as `/api/me` hands it over: the owner's, which moves when the owner does.
   export type Zone = { readonly name: string }
 
   export const UTC: Zone = { name: "UTC" }

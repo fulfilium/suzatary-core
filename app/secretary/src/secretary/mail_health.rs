@@ -34,7 +34,7 @@ pub fn todo_of(account: &str, since: Instant) -> String {
     format!("mailsync{}", &hex::encode(digest)[..12])
 }
 
-/// An instant as the owner reads it, his zone named: `2026-10-01 05:00 America/New_York`.
+/// An instant as the owner reads it, the owner's zone named: `2026-10-01 05:00 America/New_York`.
 fn on_the_owners_clock(zone: Zone, at: Instant) -> String {
     format!(
         "{} {}",

@@ -253,7 +253,7 @@ fn a_file_elsewhere_becomes_a_document_request_card() {
 }
 
 /// Inside the private folder nothing is listed: any name answers with the same card, there or
-/// not, so no answer tells the model which private files exist, and his tap is the only read.
+/// not, so no answer tells the model which private files exist, and the owner's tap is the only read.
 #[test]
 fn a_private_file_is_asked_for_without_a_listing_whatever_its_name() {
     let drive = FakeDrive::new("drive-private-read");

@@ -25,7 +25,7 @@ pub fn decide(events: &[TodoEvent], own: &BTreeSet<String>, _now: Datetime) -> O
             continue;
         }
         match event {
-            // A decision is something waiting for him; `needs_you` says so.
+            // A decision is something waiting for the owner; `needs_you` says so.
             TodoEvent::Authored(record) if is_decision(record) => {}
             TodoEvent::Authored(_) => authored += 1,
             TodoEvent::Completed(_)
@@ -40,7 +40,7 @@ pub fn decide(events: &[TodoEvent], own: &BTreeSet<String>, _now: Datetime) -> O
     (authored > 0 || changes > 0).then_some(Push::Agent { authored, changes })
 }
 
-/// The push for anything newly waiting on him, or `None`.
+/// The push for anything newly waiting on the owner, or `None`.
 ///
 /// A proposal counts when these inbox events ask it and a decision when these
 /// chain events create it, so an edit to one already waiting does not ring again.
