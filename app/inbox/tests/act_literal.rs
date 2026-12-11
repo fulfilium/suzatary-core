@@ -184,3 +184,25 @@ fn every_act_prints_as_stored() {
     }
     assert_eq!(out, include_str!("acts.golden"));
 }
+
+/// Each event of the inbox as stored, written out by hand: no change of code may move a byte,
+/// and each line reads back to the line that printed it.
+#[test]
+fn every_inbox_event_prints_as_stored() {
+    use prodrome_data::event::{canonical, parse_event};
+    let golden = include_str!("inbox_events.golden");
+    for line in golden.lines() {
+        let event = parse_event::<InboxEvent>(&InboxVocabulary, line).unwrap_or_else(|failed| {
+            panic!("{line}: {failed}");
+        });
+        assert_eq!(canonical(&event), line);
+    }
+    for (name, _) in suzatary_inbox::secretary::inbox_event::SIGNATURES {
+        assert!(
+            golden
+                .lines()
+                .any(|line| line.starts_with(&format!("{name}("))),
+            "{name} is pinned by no line"
+        );
+    }
+}
