@@ -8,6 +8,21 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.430] - 2026-12-11
+
+### Changed
+- The closed-tab lines scene waits for its own answer, so the lines scenes pass in any order.
+- `todo update <group> --members +id` takes `--offset` for the members it adds: a positive offset raises the member's floor in the group, so it matters less. A member the group holds, named again, takes the new offset and keeps its weight; naming it with the offset it has is refused. A todo or group that another group holds may join a group too, and a group is written in the Prodrome's one form. `-id` removes the member whole.
+- The plan root is the one group that no group names, as the Prodrome reads it; a todo with the id `plan` is no longer special, and a store with no such group or with two prices nothing.
+- Only a one-shot deadline makes a todo missed. A recurring or periodic todo past its deadline is late and keeps its price.
+- A priced todo names every group it belongs to: the list's text line, `todo show`, `todos open --json` and the prices route say `groups`, in id order, where they said the first `objective`.
+- A priority or a deadline now reads only in the plan value's form C. A bare `Flat` or `Decay` term reads as no stated priority or deadline, so a deployment must run `migrate-plan-value --write` on its stores first. A deadline that rises, or ends at 100%, has no form C and is now refused where it is written.
+- The secretary end-to-end file now records the page's journal, so a red scene writes its requests and frames beside the picture.
+
+### Fixed
+- A model's block that typst's parser rejects (for example a stray `<label`) is drawn as its escaped words instead of being refused.
+- A block the box refuses with a 4xx is shown as its source with the line "This block could not be drawn." and the page asks for it once. A block the box did not decide on (no answer, or a 5xx) is asked for again after at most 30 seconds.
+
 ## [2.1.429] - 2026-12-11
 
 ### Added
