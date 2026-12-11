@@ -42,11 +42,15 @@ export namespace d {
     u =>
       u === null ? lo.val(null) : a(u)
 
+  // The decoders of fields that may be absent: every other field's absence is a break.
+  const absentOk = new WeakSet<Decoder<unknown>>()
+
   // A field the writer leaves out when it has nothing to say, read as `null` like one it prints as `null`.
-  export const optional =
-    <A>(a: Decoder<A>): Decoder<A | null> =>
-    u =>
-      u === undefined ? lo.val(null) : nullable(a)(u)
+  export const optional = <A>(a: Decoder<A>): Decoder<A | null> => {
+    const read: Decoder<A | null> = u => nullable(a)(u)
+    absentOk.add(read)
+    return read
+  }
 
   export const arr =
     <A>(a: Decoder<A>): Decoder<A[]> =>
@@ -77,8 +81,9 @@ export namespace d {
   const fields = (spec: Readonly<Record<string, Decoder<unknown>>>, u: Record<string, unknown>): lo.Settled<Record<string, unknown>> => {
     const out: Record<string, unknown> = {}
     for (const [k, a] of Object.entries(spec)) {
+      if (!(k in u) && !absentOk.has(a)) return lo.error(`missing field "${k}"`)
       const r = a(u[k])
-      if (r.type === "Error") return lo.error(k in u ? under(`.${k}`, r.e) : `missing field "${k}"`)
+      if (r.type === "Error") return lo.error(under(`.${k}`, r.e))
       out[k] = r.v
     }
     return lo.val(out)
