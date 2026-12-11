@@ -1016,7 +1016,7 @@ fn a_failed_module_build_fails_the_web_inputs() {
             ),
         )
         .env_remove("SUZATARY_PRODROME_WASM")
-        .env_remove("SUZATARY_TYPST_WASM")
+        .env_remove("SUZATARY_TYPESET_WASM")
         .env_remove("SUZATARY_WEB_INPUTS")
         .output()
         .expect("bash runs");

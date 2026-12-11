@@ -17,7 +17,7 @@ const store = (): worker.Store & { held: Map<string, Response> } => {
 }
 const named = async (bytes: Uint8Array<ArrayBuffer>): Promise<shell.ContentNamed> => {
   const hex = [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map(b => b.toString(16).padStart(2, "0")).join("")
-  const n = site.byContent(`typst_bg-${hex}.wasm`)
+  const n = site.byContent(`typeset_bg-${hex}.wasm`)
   if (n === null) throw new Error("a SHA-256 in hex is a content name")
   return n
 }

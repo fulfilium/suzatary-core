@@ -28,8 +28,8 @@ export const manifest: shell.Manifest = {
     ...FACES.map(f => `fonts/${f}`),
   ],
   // Kept on first use rather than at install: most visits never draw a Typst view.
-  kept: ["typst.js", "typstwork.js", ...[...TYPST, PACKAGES].map(f => `typst/${f}`), ...SERIF.map(f => `fonts/${f}`)],
-  content: { "typst_bg.wasm": "application/wasm" },
+  kept: ["typeset.js", "typstwork.js", ...[...TYPST, PACKAGES].map(f => `typst/${f}`), ...SERIF.map(f => `fonts/${f}`)],
+  content: { "typeset_bg.wasm": "application/wasm" },
   network: ["api/*"],
 }
 

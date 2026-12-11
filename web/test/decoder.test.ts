@@ -51,6 +51,13 @@ test("law: a missing field is a refusal naming it", () =>
     assert.deepEqual(Row(Object.fromEntries(Object.entries(x).filter(([j]) => j !== k))), lo.error(`missing field "${k}"`))
   }))
 
+test("only a field declared optional may be absent, whatever its decoder accepts", () => {
+  const Pair = d.obj<{ any: unknown; place: number | null }>({ any: d.unknown, place: d.optional(d.num) })
+  assert.deepEqual(Pair({ any: 1 }), lo.val({ any: 1, place: null }))
+  assert.deepEqual(Pair({ any: 1, place: null }), lo.val({ any: 1, place: null }))
+  assert.deepEqual(Pair({ place: 2 }), lo.error('missing field "any"'))
+})
+
 test("a refusal names the path to the field that is wrong", () => {
   const x = { kind: "box", w: 1, rows: [{ name: "a", n: 1, ok: true, tags: ["t", 3], note: null, by: {} }] }
   assert.deepEqual(Shape(x), lo.error(".rows[0].tags[1]: expected a string, got number"))

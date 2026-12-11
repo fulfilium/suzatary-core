@@ -1,8 +1,8 @@
 /**
- * The open list compiled in the tab by typst-wasm from a typed state, beside today's list: no sideways overflow at 390
+ * The open list compiled in the tab by the typesetter from a typed state, beside today's list: no sideways overflow at 390
  * and 1280 px, a crafted title renders as its literal text, a long title takes three lines and is whole in the open
  * todo, the owner's markup renders while the agent's reads as its source, scroll and focus survive a redraw that
- * computes only what moved, Done completes through the act path, and the core and typst-wasm compile while they stream.
+ * computes only what moved, Done completes through the act path, and the core and the typesetter compile while they stream.
  */
 
 import assert from "node:assert/strict";
@@ -263,8 +263,8 @@ app.scene("a one-row change computes and places exactly that row's spine, and ke
   await app.page.evaluate(`(window.__bench.done(), true)`);
 });
 
-app.scene("the core, typst-wasm and the pages compile while they stream, as application/wasm, never from bytes read whole", async () => {
-  // The core is compiled once, in its worker, which hands the module to the page; typst-wasm and the pages compile in the page.
+app.scene("the core, the typesetter and the pages compile while they stream, as application/wasm, never from bytes read whole", async () => {
+  // The core is compiled once, in its worker, which hands the module to the page; the typesetter and the pages compile in the page.
   const hook = `(() => {
     const w = WebAssembly, streaming = w.instantiateStreaming, compiling = w.compileStreaming, whole = w.instantiate;
     self.__wasm = { streamed: [], whole: 0 };

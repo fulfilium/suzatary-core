@@ -14,7 +14,7 @@ import place from "../src/typst/place";
 import type { TypstState } from "../src/wire/generated/pages";
 import viewtree from "../src/typst/tree";
 
-type Glue = typeof import("../src/typst/typst.js");
+type Glue = typeof import("../src/typst/typeset.js");
 type Views = typeof import("../src/pages/views.js");
 
 export type Redraw = {
@@ -34,7 +34,7 @@ export type Drawer = { readonly draw: (s: TypstState) => Redraw; readonly host: 
 export const drawer = (glue: Glue, core: Core, views: Views, files: compiler.Files, main: string): Drawer => {
   const named = memo.tabulatedNamer((own, kids) => core.memo_name(own, kids), table.of(table.lru(8192)));
   let compiled = 0;
-  const fx: draw.Effects = { world: compiler.world(new glue.Project(), files), main, door: (h) => checked(h, core.suspicious), owned: table.of(table.lru(2048)), compiled: (n) => (compiled += n) };
+  const fx: draw.Effects = { world: compiler.world(new glue.Typesetter(), files), main, door: (h) => checked(h, core.suspicious), owned: table.of(table.lru(2048)), compiled: (n) => (compiled += n) };
   const algebra = draw.algebra(named(JSON.stringify(files), []), fx, viewtree.part);
   const cache = table.of<draw.Drawn>(table.lru(4096));
   const host = document.createElement("div");

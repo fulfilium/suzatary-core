@@ -407,8 +407,8 @@ fn stored_markup_is_minted_only_where_it_is_read() {
 }
 
 /// This application builds no typst world or library of its own, since a second world would be
-/// a second containment to keep in step with the tab's; `Library::Open`, the Prodrome's
-/// unrestricted project, is built in the same file, and only the templates (the pages', a public
+/// a second containment to keep in step with the tab's; `Library::Open`, the unrestricted
+/// library, is built in the same file, and only the templates (the pages', a public
 /// store's picture) name it.
 #[test]
 fn the_closed_world_is_the_one_world_and_library_built_here() {
@@ -424,20 +424,17 @@ fn the_closed_world_is_the_one_world_and_library_built_here() {
             "{needle}"
         );
     }
-    for needle in [
-        ["Project::", "restricted("].concat(),
-        ["Project::", "new("].concat(),
-    ] {
-        assert_eq!(
-            production_callers(&needle),
-            vec!["io-typeset/src/typeset/mod.rs"],
-            "{needle}"
-        );
-    }
+    let needle = ["Typesetter::", "new("].concat();
+    assert_eq!(
+        production_callers(&needle),
+        vec!["io-typeset/src/typeset/mod.rs"],
+        "{needle}"
+    );
     assert_eq!(
         production_callers(&["Library::", "Open,"].concat()),
         vec![
             "cli/src/commands/prodrome/picture.rs",
+            "io-typeset/src/typeset/mod.rs",
             "todo/src/rendering.rs"
         ]
     );

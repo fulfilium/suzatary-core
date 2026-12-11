@@ -14,10 +14,10 @@ use serde::Serialize;
 use crate::template::{Checked, Kept, Library, Output, Template, named};
 use suzatary_base::answer::Renderable;
 
-/// The typesetter every template compiles with: typst's version and a hash of the sources of the
-/// Prodrome's `prodrome-typst-wasm`. `the_typesetter_is_the_typst_and_typst_wasm_cargo_links` fails
+/// The typesetter every template compiles with: typst's version and a hash of the sources of
+/// Prosopon's `typeset`. `the_typesetter_is_the_typst_and_typeset_cargo_links` fails
 /// when a pin changes either, and prints the string to write.
-pub(crate) const LINKED: &str = "typst 0.15.1, prodrome-typst-wasm sources 1070e5b7774d7fee3dce8a5615d1ea3ce3a0d40dcb649617aadd9f4d938dae1a";
+pub(crate) const LINKED: &str = "typst 0.15.1, typeset sources d771e732c866f785dda480320992851ce439f400bf8574c799a34b9ba86820f7";
 
 /// [`LINKED`]'s name, which every template's function and the closed world's answers carry.
 pub(crate) static TYPESETTER: LazyLock<Hash> = LazyLock::new(|| named(LINKED));
@@ -162,7 +162,7 @@ mod tests {
     }
 
     #[test]
-    fn the_typesetter_is_the_typst_and_typst_wasm_cargo_links() {
+    fn the_typesetter_is_the_typst_and_typeset_cargo_links() {
         let rustc = String::from_utf8(output(Command::new("rustc").arg("-vV"))).expect("text");
         let host = rustc
             .lines()
@@ -180,7 +180,7 @@ mod tests {
                 .and_then(|all| all.iter().find(|p| p["name"] == name))
                 .unwrap_or_else(|| panic!("the workspace links {name}"))
         };
-        let manifest = package("prodrome-typst-wasm")["manifest_path"]
+        let manifest = package("typeset")["manifest_path"]
             .as_str()
             .expect("a manifest path");
         let src = Path::new(manifest)
@@ -190,14 +190,14 @@ mod tests {
         let mut files = Vec::new();
         sources(&src, &mut files);
         files.sort();
-        let mut namer = memo::Namer::new(b"prodrome-typst-wasm sources");
+        let mut namer = memo::Namer::new(b"typeset sources");
         for file in &files {
             let mut own = format!("{}\n", file.strip_prefix(&src).expect("in src").display());
             own.push_str(&std::fs::read_to_string(file).expect("a source file reads"));
             namer.child(&memo::name(own.as_bytes(), []));
         }
         let linked = format!(
-            "typst {}, prodrome-typst-wasm sources {}",
+            "typst {}, typeset sources {}",
             package("typst")["version"].as_str().expect("a version"),
             namer.finish().to_hex()
         );

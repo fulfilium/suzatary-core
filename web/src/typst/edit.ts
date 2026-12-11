@@ -13,6 +13,16 @@ export namespace edit {
   // The key the text is compiled under, in the worker and on the box alike.
   export const MAIN = "/main.typ"
 
+  // What a call of the module that fails says, as the reason: the module throws the text of its refusal.
+  export const refusal = (call: () => void): string | undefined => {
+    try {
+      call()
+      return undefined
+    } catch (e) {
+      return String(e)
+    }
+  }
+
   export const failed = (message: string): EditChecked => ({ type: "Failed", diagnostics: [{ message, hints: [], from: null, to: null }] })
 
   type Said = { severity: "error" | "warning"; message: string; hints: string[]; file: string | null; from: number | null; to: number | null }
@@ -20,9 +30,9 @@ export namespace edit {
     severity: d.oneOf({ error: null, warning: null }),
     message: d.str,
     hints: d.arr(d.str),
-    file: d.nullable(d.str),
-    from: d.nullable(d.num),
-    to: d.nullable(d.num),
+    file: d.optional(d.str),
+    from: d.optional(d.num),
+    to: d.optional(d.num),
   })
   const compiled = d.json(d.obj<{ html: string | null; diagnostics: Said[] }>({ html: d.nullable(d.str), diagnostics: d.arr(said) }))
 
@@ -46,7 +56,7 @@ export namespace edit {
   // A warning is not a failure; a diagnostic about another file than the text marks nothing in it.
   export const checked = (text: string): EditChecked => {
     const r = compiled(text)
-    if (r.type === "Error") return failed(`typst-wasm answered an unexpected shape: ${r.e}`)
+    if (r.type === "Error") return failed(`the typesetter answered an unexpected shape: ${r.e}`)
     const located = (x: Said): EditDiagnostic => (x.file === MAIN ? { message: x.message, hints: x.hints, from: x.from, to: x.to } : { message: x.message, hints: x.hints, from: null, to: null })
     const errors = r.v.diagnostics.filter(x => x.severity === "error").map(located)
     const warnings = r.v.diagnostics.filter(x => x.severity === "warning" && x.message !== EXPERIMENTAL).map(x => plain(located(x)))

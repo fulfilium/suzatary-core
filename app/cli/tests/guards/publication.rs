@@ -145,7 +145,7 @@ fn publication_cache_runs_only_masters_code_over_the_tree() {
         "suzatary-vector-json",
         "suzatary-wasm",
         "suzatary-views-wasm",
-        "suzatary-typst-wasm",
+        "suzatary-typeset-wasm",
         "suzatary-wasm-dev",
         "suzatary-views-wasm-dev",
     ];

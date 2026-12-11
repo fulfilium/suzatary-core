@@ -38,7 +38,7 @@ fourth:
    from a string.
 2. **`web/src/rich.ts`**: the one `innerHTML`, for Typst's HTML alone. It
    takes HTML the box compiled, or a view or a preview the tab compiled with
-   typst-wasm in the restricted project (no `html`, no `plugin`), and only
+   Prosopon's typesetter in its closed library (no `html`, no `plugin`), and only
    after the box's tripwire (`suzatary_base::tripwire`) refused any script,
    handler or executable URL. The page never sends text to be rendered: it
    asks for an answer block by its sha, a reading page by todo id and a

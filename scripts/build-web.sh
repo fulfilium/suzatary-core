@@ -21,8 +21,8 @@ if [[ "${1:-}" == "--dev" ]]; then dev=true; fi
 
 # The files named by their bytes (`site.manifest.content` in `web/src/app/site.ts`): `<name>-<sha256>.<ext>` is the same name in every build that
 # ships the same bytes, so a device keeps one copy across builds.
-typst_module="typst_bg-$(sha256sum "$SUZATARY_TYPST_WASM/web/typst_bg.wasm" | cut -c1-64).wasm"
-content="{\"typst_bg.wasm\":\"$typst_module\"}"
+typeset_module="typeset_bg-$(sha256sum "$SUZATARY_TYPESET_WASM/web/typeset_bg.wasm" | cut -c1-64).wasm"
+content="{\"typeset_bg.wasm\":\"$typeset_module\"}"
 
 echo "==> esbuild web/src/main.ts -> web/dist/app.js and its chunks (__DEV__=$dev)"
 rm -rf web/dist
@@ -42,7 +42,7 @@ esbuild app=web/src/main.ts \
   --define:__DEV__="$dev" \
   --define:__CONTENT__="$content" \
   --external:./prodrome.js \
-  --external:./typst.js \
+  --external:./typeset.js \
   --external:./views.js \
   --chunk-names='[name]-[hash]' \
   --metafile="$meta/app.json" \
@@ -84,7 +84,7 @@ esbuild web/src/typst/worker.ts \
   --format=esm \
   --target=es2022 \
   --define:__CONTENT__="$content" \
-  --external:./typst.js \
+  --external:./typeset.js \
   --outfile=web/dist/typstwork.js
 
 esbuild web/src/stores/worker.ts \
@@ -138,11 +138,11 @@ cp "$SUZATARY_VIEWS_WASM/web/views.js" "$SUZATARY_VIEWS_WASM/web/views_bg.wasm" 
 chmod u+w web/dist/views.js web/dist/views_bg.wasm
 sed 's/^/    /' "$SUZATARY_VIEWS_WASM/SIZES"
 
-echo "==> typst-wasm from $SUZATARY_TYPST_WASM, the module as $typst_module"
-cp "$SUZATARY_TYPST_WASM/web/typst.js" web/dist/
-cp "$SUZATARY_TYPST_WASM/web/typst_bg.wasm" "web/dist/$typst_module"
-chmod u+w web/dist/typst.js "web/dist/$typst_module"
-sed 's/^/    /' "$SUZATARY_TYPST_WASM/SIZES"
+echo "==> typeset from $SUZATARY_TYPESET_WASM, the module as $typeset_module"
+cp "$SUZATARY_TYPESET_WASM/web/typeset.js" web/dist/
+cp "$SUZATARY_TYPESET_WASM/web/typeset_bg.wasm" "web/dist/$typeset_module"
+chmod u+w web/dist/typeset.js "web/dist/$typeset_module"
+sed 's/^/    /' "$SUZATARY_TYPESET_WASM/SIZES"
 
 # The typst kit and views are data the tab compiles, with every package on TYPST_PACKAGE_PATH,
 # so the tab and the box compile against one package.
@@ -150,19 +150,19 @@ mkdir -p web/dist/typst
 cp web/typst/*.typ web/dist/typst/
 node scripts/typst-packages.mjs > web/dist/typst/packages.json
 
-# `suzatary serve` never compresses on the fly; it serves these `.br` files. typst-wasm brings
+# `suzatary serve` never compresses on the fly; it serves these `.br` files. The typeset module brings
 # its own. A file under 1 KiB, or one brotli does not shrink, keeps no `.br`.
 echo "==> brotli -q 11 beside every compressible file"
-cp "$SUZATARY_TYPST_WASM/web/typst_bg.wasm.br" "web/dist/$typst_module.br"
-chmod u+w "web/dist/$typst_module.br"
+cp "$SUZATARY_TYPESET_WASM/web/typeset_bg.wasm.br" "web/dist/$typeset_module.br"
+chmod u+w "web/dist/$typeset_module.br"
 # The box serves the .br under the name, so it must decode to the bytes the name promises: else every device is
 # answered 502 for that module.
-decoded="$(brotli -d -c "web/dist/$typst_module.br" | sha256sum | cut -c1-64)"
-if [[ "typst_bg-$decoded.wasm" != "$typst_module" ]]; then
-  echo "build-web.sh: $typst_module.br decodes to bytes of SHA-256 $decoded, not the ones its name promises" >&2
+decoded="$(brotli -d -c "web/dist/$typeset_module.br" | sha256sum | cut -c1-64)"
+if [[ "typeset_bg-$decoded.wasm" != "$typeset_module" ]]; then
+  echo "build-web.sh: $typeset_module.br decodes to bytes of SHA-256 $decoded, not the ones its name promises" >&2
   exit 1
 fi
-find web/dist -type f -size +1k ! -name "$typst_module" \
+find web/dist -type f -size +1k ! -name "$typeset_module" \
   \( -name '*.js' -o -name '*.map' -o -name '*.wasm' -o -name '*.css' -o -name '*.html' \
   -o -name '*.typ' -o -name '*.json' -o -name '*.svg' -o -name '*.webmanifest' \) -print0 |
   xargs -0 -P "$(nproc)" -n 1 brotli -q 11 -k -f
