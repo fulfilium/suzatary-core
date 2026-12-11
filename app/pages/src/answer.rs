@@ -5,13 +5,21 @@ use std::collections::BTreeMap;
 
 use prodrome_json::{At, Claimed, FromJson, Refused, Unknown, View};
 use suzatary_base::reference::mentions;
-use suzatary_topics::wire::topics::{BlockRow, ProposalRow, Speaker, TurnRow};
+use suzatary_topics::wire::topics::{BlockDrawing, BlockRow, ProposalRow, Speaker, TurnRow};
 use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Class, Open, Title, Type};
 use viewtree::{Node, view};
 
 use crate::chrome::rich_block;
 use crate::named::Names;
+
+/// The HTML a block is drawn as, if it has any.
+fn html_of(drawing: &BlockDrawing) -> Option<&str> {
+    match drawing {
+        BlockDrawing::Html { html } => Some(html),
+        BlockDrawing::Source | BlockDrawing::Refused => None,
+    }
+}
 
 /// Copies words or Typst, never markup.
 pub(crate) fn copy<M: Clone>(label: &str, class: &'static str, m: M) -> Node<M> {
@@ -27,7 +35,8 @@ pub(crate) fn blocks<M: Clone>(
     let found = mentions(text);
     view! { Div "turnanswer" [
         blocks.iter().map(|b| view! { Div "answerblockwrap" [
-            rich_block(b.html.as_deref(), &b.source, b.kind),
+            rich_block(html_of(&b.drawing), &b.source, b.kind),
+            (b.drawing == BlockDrawing::Refused).then(|| view! { P "answerrefused" ["This block could not be drawn."] }),
             copy("Copy", "copyblock", copied(b.plain.clone())),
         ] }).collect::<Vec<_>>(),
         (!found.is_empty()).then(|| view! { Div "turnrefs" [found.iter().map(|r| crate::named::link(r, "reflink turnref", names)).collect::<Vec<_>>()] }),
@@ -41,7 +50,7 @@ pub(crate) fn words(t: &TurnRow) -> usize {
     match &t.who {
         Speaker::Model { blocks } if !blocks.is_empty() => blocks
             .iter()
-            .map(|b| b.html.as_ref().map_or(b.source.len(), String::len))
+            .map(|b| html_of(&b.drawing).map_or(b.source.len(), str::len))
             .sum(),
         Speaker::Model { .. }
         | Speaker::Person { .. }
@@ -91,7 +100,7 @@ pub(crate) fn more<M>(items: Vec<Node<M>>, open: bool) -> Option<Node<M>> {
 #[derive(Debug, Clone, TS)]
 pub(crate) struct Dressed<T> {
     pub(crate) read: T,
-    pub(crate) html: BTreeMap<String, String>,
+    pub(crate) html: BTreeMap<String, BlockDrawing>,
     pub(crate) drawn: Vec<ProposalRow>,
 }
 
@@ -132,7 +141,7 @@ impl<T: Dressable> Dressed<T> {
                 Speaker::Model { blocks } => {
                     for b in blocks {
                         if let Some(h) = html.get(&b.source) {
-                            b.html = Some(h.clone());
+                            b.drawing = h.clone();
                         }
                     }
                 }
