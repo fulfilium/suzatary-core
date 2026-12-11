@@ -41,7 +41,7 @@ pub enum Proposal {
         kind: memory::Kind,
         replaces: memory::Replaces,
     },
-    /// A decision to record, whole, as the owner's own once he taps it.
+    /// A decision to record, whole, as the owner's own once the owner taps it.
     Decide(suzatary_todo::decisions::Draft),
 }
 

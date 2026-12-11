@@ -2,7 +2,7 @@
 //! under the inbox's `Decision`, and its response recorded as an object of the inbox.
 //!
 //! The one rule of the box whose effect is outward (a send, a sign-in, a write the box makes on
-//! his say), so its witness is a [`Tap`], which only the gate mints: an engine holds no such
+//! the owner's say), so its witness is a [`Tap`], which only the gate mints: an engine holds no such
 //! rule, and the box can only PROPOSE what this rule performs.
 
 use prodrome_data::literal::Datetime;

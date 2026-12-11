@@ -244,7 +244,7 @@ fn references(list: &str, field: &str) -> Result<Vec<Reference>, Refusal> {
         .collect()
 }
 
-/// A fact written as a card the owner taps, in a round that has read something not his own:
+/// A fact written as a card the owner taps, in a round that has read something the owner did not write:
 /// its words kept under the memory's hold and named by the card.
 fn memory_card(
     caps: &crate::secretary::Secretary<'_>,

@@ -24,7 +24,7 @@ pub struct Request {
 }
 
 impl Request {
-    /// The owner's request in the round that `stored` answers: its last turn of his own clean
+    /// The owner's request in the round that `stored` answers: its last turn of the owner's own clean
     /// words. `None` when the round holds none, as in a round the box opened, or one whose words
     /// carry a file or point at an unconfirmed todo.
     #[must_use]
@@ -146,7 +146,7 @@ mod tests {
     }
 
     /// Only a person's turn under the owner's stamp with no file is a request, so nothing that a
-    /// round read can be carried as his.
+    /// round read can be carried as the owner's.
     #[test]
     fn only_the_owners_clean_words_are_a_request() {
         let calling = Turn::Model {

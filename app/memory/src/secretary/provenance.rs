@@ -17,7 +17,7 @@ pub struct Provenance {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Wrote {
-    /// Remembered where it was said: the owner's turn, or the card he tapped.
+    /// Remembered where it was said: the owner's turn, or the card the owner tapped.
     Said(Origin),
     Merged {
         from: BTreeSet<FactId>,

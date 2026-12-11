@@ -5,7 +5,7 @@ use prodrome_data::event::Actor;
 
 use super::Seat;
 
-/// A witness that the owner himself asked, from a device he trusts, not a permission for any
+/// A witness that the owner asked in person, from a device the owner trusts, not a permission for any
 /// particular act.
 ///
 /// It is deliberately not `Clone`, `Copy` or `Default`, so it cannot outlive its perform, and

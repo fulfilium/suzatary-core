@@ -571,7 +571,7 @@ impl<'p, 'c> Prepared<'p, 'c> {
                 Prepared::Changes(std::borrow::Cow::Borrowed(changeset))
             }
             Proposal::Act(act) => Self::of_act(act, answer, reach)?,
-            // His tap is who said it, since the round that asked had read something not his own.
+            // The owner's tap is who said it, since the round that asked had read something the owner did not write.
             Proposal::Remember {
                 text,
                 kind,

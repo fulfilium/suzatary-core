@@ -90,7 +90,7 @@ use suzatary_release::release::{Plan, Released};
 use tower_http::compression::{CompressionLayer, CompressionLevel};
 use tower_http::services::ServeDir;
 use tower_http::set_header::SetResponseHeaderLayer;
-/// The owner's uploads; only his confirm reaches the vault.
+/// The owner's uploads; only the owner's confirm reaches the vault.
 pub struct Uploads {
     pub store: AttachmentStore,
     pub vault: Arc<dyn Vault>,

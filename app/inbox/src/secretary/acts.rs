@@ -54,7 +54,7 @@ pub enum Act {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         size: Option<u64>,
     },
-    /// Start a cloud coding session with this task; it spends the owner's usage, so only he acts.
+    /// Start a cloud coding session with this task; it spends the owner's usage, so only the owner acts.
     #[serde(rename = "coding_session")]
     CodingSession {
         /// What the session is asked to do, as the fire sends it.
@@ -134,7 +134,7 @@ pub enum Act {
         #[serde(with = "node_text")]
         node: prodrome_data::event::Hash,
     },
-    /// Ask the owner's request again in a fresh topic, copying turn `turn` only while it is his
+    /// Ask the owner's request again in a fresh topic, copying turn `turn` only while it is the owner's
     /// own clean words (`suzatary_cards::secretary::afresh::Request::at_tap`).
     Afresh {
         conversation: ConversationId,

@@ -144,7 +144,7 @@ pub fn advance(
     Ok(moved)
 }
 
-/// The owner let a session go, with his reason, as `by` (the gate's actor).
+/// The owner let a session go, with the reason given, as `by` (the gate's actor).
 ///
 /// # Errors
 /// An empty reason, no session for that proposal, one already ended, or the store's failures.

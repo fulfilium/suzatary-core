@@ -1,7 +1,7 @@
 //! A recorded decision the secretary proposes and the owner's tap records.
 //!
 //! The tap writes as the owner (the gate's actor), so a decision the secretary drafted from a
-//! round that read mail stands only once he has read the card. A refusal at tap time (the id
+//! round that read mail stands only once the owner has read the card. A refusal at tap time (the id
 //! decided meanwhile, a link gone, the markup refused) is an outcome, like a failed send.
 
 use prodrome_data::event::Actor;

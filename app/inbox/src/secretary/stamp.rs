@@ -15,13 +15,13 @@ use suzatary_signatures::signatures::Seat;
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(from = "String", into = "String")]
 pub enum Stamp {
-    /// An actor the gate admitted: the owner on one of his devices or at the box's terminal.
+    /// An actor the gate admitted: the owner on a device or at the box's terminal.
     Actor(Speaker),
     /// The box, writing a sentence it composed from its own state.
     Box,
     /// An actor the gate admitted, on a line that points at a todo no trusted actor confirmed:
     /// its id, which the model is shown beside the line, may have been chosen by mail the agent
-    /// read, so the line is his and is not clean.
+    /// read, so the line is the owner's and is not clean.
     Unconfirmed(Speaker),
     /// The box, asking the question of one of its own rounds: its words may carry what it did not
     /// compose, so it is not clean, and it is nobody's own.
@@ -147,7 +147,7 @@ impl Stamp {
 /// unless a reference names a todo whose words are still an untrusted writer's, or one the set
 /// cannot show to be otherwise (a todo named by genesis), which makes it [`Stamp::Unconfirmed`].
 /// What decides is who wrote the todo's words, its id among them; an untrusted claim about a todo
-/// he wrote leaves the line his.
+/// the owner wrote leaves the line the owner's.
 #[must_use]
 pub fn pointing(speaker: Speaker, references: &[Reference], set: &ChainSet<'_>) -> Stamp {
     let mut todos: BTreeMap<_, BTreeSet<&str>> = BTreeMap::new();

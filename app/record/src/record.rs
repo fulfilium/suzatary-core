@@ -549,7 +549,7 @@ mod authored_subtodos {
 
 impl Record {
     /// Whether this record is a decision: something waiting on the owner, which belongs to the
-    /// Inbox and never to a list of his todos.
+    /// Inbox and never to a list of the owner's todos.
     #[must_use]
     pub fn is_decision(&self) -> bool {
         self.kind.as_str() == "decision"

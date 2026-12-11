@@ -273,7 +273,7 @@ fn a_note_on_an_unconfirmed_agent_todo_makes_remember_a_card() {
     assert_eq!(taint, Taint::Clean);
 
     // What decides is who wrote the todo's words: the agent marking the owner's own todo done is
-    // a provisional claim, and leaves its content, id and all, his.
+    // a provisional claim, and leaves its content, id and all, the owner's.
     let (_, stamp, taint) = remember_after_a_note_on("acts-note-claimed", owners, &|fakes| {
         suzatary_store::store::Prodrome::append(
             &fakes.chain,
@@ -289,7 +289,7 @@ fn a_note_on_an_unconfirmed_agent_todo_makes_remember_a_card() {
 }
 
 /// The owner's turn that points at a todo is read by what it points at, as the claim judged it
-/// from the chains: unconfirmed for the agent's todo, his own for one he wrote.
+/// from the chains: unconfirmed for the agent's todo, the owner's own for one the owner wrote.
 #[test]
 fn a_turn_pointing_at_an_unconfirmed_agent_todo_is_stamped_so() {
     let (base, fakes) = writing(

@@ -4638,7 +4638,7 @@ h1[tabindex="-1"]:focus {
 }
 
 /* --- WHAT THE SECRETARY SETTLED TODAY --------------------------------------
-   Collapsed, and below the queue: he asked to SEE the edits, not to answer
+   Collapsed, and below the queue: the owner asked to SEE the edits, not to answer
    them. Those batches are gone from both stores by now, so each row is the
    review line and nothing else. */
 .settledtoday {
@@ -5349,10 +5349,10 @@ h1[tabindex="-1"]:focus {
   background: var(--ground);
 }
 
-/* THE ONE "NEEDS YOU" POPUP (`needsyou.ts`): anything newly waiting on him,
+/* THE ONE "NEEDS YOU" POPUP (`needsyou.ts`): anything newly waiting on the owner,
    whatever kind of request it is. IN THE FLOW under the header, never an
    overlay: it pushes the page down rather than covering the button a page
-   is about, and it stays until he opens it or says later. */
+   is about, and it stays until the owner opens it or says later. */
 .needsyouhost {
   display: flex;
   flex-direction: column;
