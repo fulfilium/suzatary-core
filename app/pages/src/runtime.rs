@@ -601,6 +601,12 @@ pub(crate) enum Act {
     Replace {
         handle: String,
     },
+    /// A todo attached to a group or detached from it, spelled by the tab's core from the replica
+    /// and sealed onto it.
+    Membership {
+        chain: String,
+        membership: Box<suzatary_api::wire::Membership>,
+    },
     /// A todo's lifecycle event, spelled by the tab's core and sealed onto the chain's replica.
     Lifecycle {
         chain: String,
