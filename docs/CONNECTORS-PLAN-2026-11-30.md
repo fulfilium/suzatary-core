@@ -940,16 +940,16 @@ templates. `Push` stays the core's printed closed sum.
        `Printed::object` prints it, and `prodrome_data::literal::parse_literal` over a closed
        `Table` reads it in a guest.
      - **Left, b:** the two bundles and their tapes.
-  2. **Piece c, the core switch. Done (core).** `Notify` renders each `Push` for each address
+  2. **Piece c, the core switch: core switch done; the templates and `[notify].channels` are left (roadmap task `pushchanneltemplates`).** `Notify` renders each `Push` for each address
      (the `ntfy` topic, and `<project>/<token>` for each registered phone, the project read from
-     the service account the `fcm` grant signs with) through the sink named `ntfy` or `fcm` in
+     the service key the `fcm` table's jwt-bearer grant names, so one credential signs and addresses) through the sink named `ntfy` or `fcm` in
      `[[plugins]]`, and performs it with `Prepared::perform` over a `Dir` ledger in
      `<state>/sinks/<instance>`. The object holds the instant, so two equal pushes are two
-     claims, and a retried object is sent once. A `404` for a phone is the only status that
+     claims; each object is claimed before it is sent, and a claimed object is not sent again. A `404` for a phone is the only status that
      forgets the device; any other non-2xx is a failure the push reports by plugin name. A
      `[setup]` that says `reaches = "others"` makes the setup conversation's first line say so.
      `notify/{ntfy,fcm}.rs`, `ServiceAccount`, `credentials` and `io-access`'s `tokens` are
-     deleted. **Left over from this piece:** the `NTFY` and `FCM` templates, `Table::Channel`
+     deleted. **Left:** the `NTFY` and `FCM` templates, `Table::Channel`
      and `[notify].channels` stay, because the Settings overview draws a channel's line from
      them; they go when the overview draws a push sink as a plugin's line.
   3. **Piece d, left: the calendar's event inserts** (Google, Graph), each a sink whose provider

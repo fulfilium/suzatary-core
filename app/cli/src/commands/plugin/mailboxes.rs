@@ -4,6 +4,8 @@
 
 use std::sync::OnceLock;
 
+use suzatary_grant::{Flow, ServiceKey};
+use suzatary_io_access::secrets::SecretError;
 use suzatary_io_mail::plugged::Mailboxes;
 use suzatary_io_sources::notify::Sinks;
 use suzatary_plugin::{Budget, Effects, Host, Hosted, LoadError, MailSource, Sink};
@@ -59,6 +61,20 @@ impl Mailboxes for Deployed {
 }
 
 impl Sinks for Deployed {
+    fn service_key(&self, plugin: &str, reason: &str) -> Result<Option<ServiceKey>, SecretError> {
+        let named = (self.manifests.iter())
+            .find(|manifest| manifest.name().as_str() == plugin)
+            .and_then(|manifest| {
+                (manifest.allowed().grants())
+                    .find(|grant| matches!(grant.flow(), Flow::JwtBearer(_)))
+            });
+        let Some(grant) = named else {
+            return Ok(None);
+        };
+        let secret = self.effects.secrets.get(grant.name().as_str(), reason)?;
+        Ok(secret.and_then(|secret| ServiceKey::parse(secret.expose())))
+    }
+
     fn load(&self, plugin: &str) -> Result<(Sink, Effects), String> {
         let (hosted, effects) = self.hosted(plugin, |host, allowed, files| {
             host.load_hosted(allowed, &files.component, &files.schema)

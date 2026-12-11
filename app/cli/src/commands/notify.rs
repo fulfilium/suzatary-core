@@ -178,6 +178,14 @@ mod tests {
 
     struct NoSinks;
     impl Sinks for NoSinks {
+        fn service_key(
+            &self,
+            _: &str,
+            _: &str,
+        ) -> Result<Option<suzatary_grant::ServiceKey>, suzatary_io_access::secrets::SecretError>
+        {
+            panic!("an Absent push must never read a key")
+        }
         fn load(
             &self,
             plugin: &str,

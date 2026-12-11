@@ -27,9 +27,6 @@ pub const FCM: &str = "fcm";
 /// The secret that holds the ntfy topic, which is the whole of ntfy's access control.
 const NTFY_TOPIC: &str = "NTFY_TOPIC";
 
-/// The secret that holds the service account the `fcm` sink's grant signs with.
-const FCM_SERVICE_ACCOUNT: &str = "FCM_SERVICE_ACCOUNT_B64";
-
 /// The sinks of a deployment, by the name of the `[[plugins]]` table that declares each.
 pub trait Sinks: Send + Sync {
     /// The table `plugin`'s component, loaded as a sink, with what its run reaches.
@@ -37,6 +34,14 @@ pub trait Sinks: Send + Sync {
     /// # Errors
     /// No such table, a bundle that does not match its pin, or a component that is no sink.
     fn load(&self, plugin: &str) -> Result<(Sink, Effects), String>;
+
+    /// The service account key that `plugin`'s jwt-bearer grant signs with, read from the one
+    /// credential the grant names; `None` when the plugin has no table, no such grant, or no
+    /// value. The sink's address is composed from it, so one secret signs and addresses.
+    ///
+    /// # Errors
+    /// The secret store gave no answer.
+    fn service_key(&self, plugin: &str, reason: &str) -> Result<Option<ServiceKey>, SecretError>;
 }
 
 /// Where one push goes, and so which sink reaches it.
@@ -118,10 +123,7 @@ impl<D: Log<String, Device>> Channels<D> {
         app: &str,
         devices: D,
     ) -> Result<Self, SecretError> {
-        let project = secrets
-            .get(FCM_SERVICE_ACCOUNT, reason)?
-            .and_then(|secret| ServiceKey::parse(secret.expose()))
-            .map(|key| key.project_id);
+        let project = sinks.service_key(FCM, reason)?.map(|key| key.project_id);
         let topic = (secrets.get(NTFY_TOPIC, reason)?).map(|topic| topic.expose().to_owned());
         Ok(Self::new(sinks, ledger, app, (project, topic), devices))
     }
@@ -315,6 +317,9 @@ mod tests {
     struct NoSinks;
 
     impl Sinks for NoSinks {
+        fn service_key(&self, _: &str, _: &str) -> Result<Option<ServiceKey>, SecretError> {
+            Ok(None)
+        }
         fn load(&self, plugin: &str) -> Result<(Sink, Effects), String> {
             panic!("no address, so {plugin} is not loaded")
         }
