@@ -253,10 +253,12 @@ app.scene("a key a closed tab left on the device is forgotten with the blocks it
   await app.resize(PHONE)
   await app.open(WRITE_BASE)
   await converse(app.page, WRITE_BASE, "give me a rendered answer")
+  // This scene's own answer: a block an earlier scene's answer of the same words left on the device says nothing of it.
+  await app.page.waitFor(`document.querySelector(".turn-model .answerblock") !== null`, { timeout: 20000 })
   await app.page.waitFor(`${held("suzatary")}.then((all) => all.includes("compiled to HTML"))`, { timeout: 20000 })
   // What a tab that is then closed keeps: its frames, the answer's key among them, and the blocks it rendered.
   const keys = (await app.page.evaluate<BoxLines>(boxLines)).keys
-  await app.page.waitFor(`${replicaHolds(keyBytes(keys, Object.keys(keys)))}.then((s) => s.holds.length > 0)`, { timeout: 15000 })
+  await app.page.waitFor(`${replicaHolds(keyBytes(keys, Object.keys(keys)))}.then((s) => s.holds.length === ${Object.keys(keys).length})`, { timeout: 15000 })
   const frames = await app.page.evaluate<[string, string][]>(`${REPLICA_ROWS}.then((rows) => rows.filter(([k]) => k.startsWith("lines/log/")))`)
   const blocks = await app.page.evaluate<[string, unknown][]>(`${rowsOf("suzatary", "blocks")}.then((rows) => rows.filter(([, v]) => v.html.includes("compiled to HTML")))`)
   await app.page.click(".turn-model .turnmorebutton")
