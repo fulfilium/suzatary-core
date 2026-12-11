@@ -1,8 +1,12 @@
 //! A group: a todo whose term is a mean over references to its members. The rule in words and
 //! the changes of calibration between two terms are read from the term, never written by hand.
 
+use std::collections::BTreeSet;
+
+use prodrome_data::event::TodoId;
 use prodrome_fpl::fpl;
 use prodrome_term::term::{KernelF, Term, TermF};
+use suzatary_base::tree::Sections;
 
 /// A member of a group: the todo, its weight, and the offset the term puts on it. A `Mean` states
 /// the weight; a `Conj` has none, so each reference it repeats adds 1.
@@ -190,6 +194,41 @@ impl Change<'_> {
             Change::Weight { member, .. } | Change::Offset { member, .. } => *member == todo,
         }
     }
+}
+
+/// The one group that no group names, the root of a store's groups. Two or more such groups give no
+/// root, and neither do none.
+#[must_use]
+pub fn root_of<'g, 'a: 'g>(
+    groups: impl Iterator<Item = (&'a str, &'g Group<'a>)> + Clone,
+) -> Option<&'a str> {
+    let named: BTreeSet<&str> = groups
+        .clone()
+        .flat_map(|(_, group)| group.members.iter().map(|member| member.id))
+        .collect();
+    let mut unnamed = groups.map(|(id, _)| id).filter(|id| !named.contains(id));
+    match (unnamed.next(), unnamed.next()) {
+        (Some(root), None) => Some(root),
+        (None | Some(_), _) => None,
+    }
+}
+
+/// The root of `groups` and the todos it names, in the order of its edges, each once; `None` where
+/// the groups have no root.
+#[must_use]
+pub fn sections_of<'g, 'a: 'g>(
+    mut groups: impl Iterator<Item = (&'a str, &'g Group<'a>)> + Clone,
+) -> Option<Sections> {
+    let root = root_of(groups.clone())?;
+    let (_, group) = groups.find(|(id, _)| *id == root)?;
+    let mut order: Vec<TodoId> = Vec::new();
+    for member in &group.members {
+        let todo = TodoId::new(member.id).ok()?;
+        if !order.contains(&todo) {
+            order.push(todo);
+        }
+    }
+    Some(Sections::new(TodoId::new(root).ok()?, order))
 }
 
 fn offset(delta: Option<f64>) -> String {

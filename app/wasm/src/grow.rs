@@ -9,9 +9,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use suzatary_base::term_json;
 use suzatary_base::tree::{
-    self, Band, By, Classifier, Member, Members, Monoid, Place, Segment, Tree, Trie,
+    self, Band, By, Classifier, Member, Members, Monoid, Place, Segment, Tree,
 };
-use suzatary_record::group::Group;
+use suzatary_record::group::{self, Group};
 use wasm_bindgen::prelude::*;
 
 use crate::readings::Priced;
@@ -55,6 +55,8 @@ enum Spot {
     Category(String),
     Band(&'static str),
     Todo(String),
+    Root(String),
+    Unattached,
 }
 
 /// The tree of `members` (JSON, [`Placed`]) grouped by `by` (`category`, `urgency` or `flat`)
@@ -67,22 +69,33 @@ pub(crate) fn grow(
 ) -> Result<Line, JsError> {
     let placed: Vec<Placed> = parsed("members", members)?;
     let ids: BTreeSet<&str> = placed.iter().map(|p| p.todo.as_str()).collect();
+    let specs: Vec<Vec<Term>> = placed
+        .iter()
+        .map(|p| {
+            p.specs
+                .iter()
+                .filter_map(|s| term_json::from_json(s).ok())
+                .collect()
+        })
+        .collect();
+    let grouped: Vec<(&str, Group)> = placed
+        .iter()
+        .zip(&specs)
+        .filter_map(|(p, specs)| match specs.as_slice() {
+            [spec] => Some((p.todo.as_str(), Group::of(spec)?)),
+            _ => None,
+        })
+        .collect();
+    let rules: BTreeMap<String, Vec<String>> = grouped
+        .iter()
+        .map(|(todo, group)| ((*todo).to_owned(), group.rule()))
+        .collect();
+    let sections = group::sections_of(grouped.iter().map(|(todo, group)| (*todo, group)));
     let mut parents: BTreeMap<String, BTreeSet<TodoId>> = BTreeMap::new();
-    let mut rules: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for p in &placed {
+    for (p, specs) in placed.iter().zip(specs) {
         let Ok(parent) = TodoId::new(p.todo.clone()) else {
             continue;
         };
-        let specs: Vec<Term> = p
-            .specs
-            .iter()
-            .filter_map(|s| term_json::from_json(s).ok())
-            .collect();
-        if let [spec] = specs.as_slice()
-            && let Some(group) = Group::of(spec)
-        {
-            rules.insert(p.todo.clone(), group.rule());
-        }
         for spec in specs {
             for child in tree::refs(&spec).into_iter().filter(|c| ids.contains(c)) {
                 parents
@@ -109,13 +122,16 @@ pub(crate) fn grow(
         })
         .collect();
     let (members, classifier) = match by {
-        "category" => (members, Classifier::by(By::Category)),
+        "category" => (
+            members,
+            Classifier::by(sections.map_or(By::Category, By::Sections)),
+        ),
         "urgency" => (members, Classifier::by(By::Urgency)),
         "flat" => (tree::without(members, &groups(&rules)), Classifier::empty()),
         other => return Err(refused(format!("no grouping {other}"))),
     };
     let classifier = classifier.combine(Classifier::by(By::Ancestry));
-    let grown = Trie::of(&members, &classifier).tree().scan(&mut tree::term);
+    let grown = classifier.grow(&members).scan(&mut tree::term);
     Ok(line(grown, &rules, price))
 }
 
@@ -135,13 +151,17 @@ fn line(
     let (place, term) = t.node;
     let place = match place {
         Place::All => Spot::All,
+        Place::Root(id) => Spot::Root(id.as_str().to_owned()),
+        Place::At(Segment::Unattached) => Spot::Unattached,
         Place::At(Segment::Category(c)) => Spot::Category(c),
         Place::At(Segment::Band(b)) => Spot::Band(b.label()),
         Place::At(Segment::Todo(id)) => Spot::Todo(id.as_str().to_owned()),
     };
     let rule = match &place {
         Spot::Todo(id) => rules.get(id).cloned().unwrap_or_default(),
-        Spot::All | Spot::Category(_) | Spot::Band(_) => Vec::new(),
+        Spot::All | Spot::Root(_) | Spot::Unattached | Spot::Category(_) | Spot::Band(_) => {
+            Vec::new()
+        }
     };
     Line {
         place,

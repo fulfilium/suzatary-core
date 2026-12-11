@@ -13,7 +13,7 @@ use prodrome_data::instant::Instant;
 use prodrome_fpl::fpl::{self, Env};
 use prodrome_fpl::plan::{self, Answer, Course, PLAN_EXPONENT, Plan, Todo, Todos};
 use prodrome_term::term::{Expanded, ExpandedF, KernelF, Member, Term};
-use suzatary_record::group::Group;
+use suzatary_record::group::{self, Group};
 use suzatary_record::record::{Authored, Entry};
 use suzatary_record::todo::Stated;
 use suzatary_todo::authoring::Composed;
@@ -127,7 +127,11 @@ impl<'a> Grown<'a> {
                 ))
             })
             .collect();
-        let root = root_of(&objectives)?;
+        let root = objectives.get(group::root_of(
+            objectives
+                .iter()
+                .map(|(id, objective)| (*id, &objective.group)),
+        )?)?;
         let mut reached = Reached::default();
         let tree = Tree {
             objectives: &objectives,
@@ -174,23 +178,6 @@ pub fn prices(
             )
         })
         .collect()
-}
-
-/// The one objective that no objective names, the root. Two or more such objectives give no
-/// root, and a store with none prices nothing.
-fn root_of<'o, 'a>(objectives: &'o BTreeMap<&'a str, Objective<'a>>) -> Option<&'o Objective<'a>> {
-    let named: BTreeSet<&str> = objectives
-        .values()
-        .flat_map(|objective| objective.group.members.iter().map(|member| member.id))
-        .collect();
-    let mut unnamed = objectives
-        .iter()
-        .filter(|(id, _)| !named.contains(**id))
-        .map(|(_, objective)| objective);
-    match (unnamed.next(), unnamed.next()) {
-        (Some(root), None) => Some(root),
-        (None | Some(_), _) => None,
-    }
 }
 
 /// The walk that inlines objectives. `path` holds the objectives above the one being read, so a

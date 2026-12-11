@@ -23,8 +23,8 @@ use crate::wire::todo as wire;
 use suzatary_base::capability::Datetime;
 use suzatary_base::escape::{Escaped, escape_markup};
 use suzatary_base::opaque::Opaque;
-use suzatary_base::tree::{self, Classifier, Member, Members, Place, Segment, Tree, Trie};
-use suzatary_record::group::{Change, Group};
+use suzatary_base::tree::{self, Classifier, Member, Members, Place, Sections, Segment, Tree};
+use suzatary_record::group::{self, Change, Group};
 use suzatary_signatures::believed::one_outcome;
 
 /// Whether a row's content is still its untrusted writer's: authored by an actor the policy does
@@ -735,7 +735,6 @@ pub fn explain(entry: &Entry, now: Datetime, env: &Env) -> Option<fpl::Explanati
     }
 }
 
-/// One node of the list's tree: where it sits, its term, and the core's value of it.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
     pub place: Place,
@@ -745,15 +744,33 @@ pub struct Row {
     pub worth: Standing,
 }
 
-/// The todos the list shows (open, with content, not a decision) as the classifiers read them.
-#[must_use]
-pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Members {
-    let listed: Vec<(&Entry, &Authored)> = entries
+/// The open todos with content that are no decision, with that content.
+fn listed<'a>(
+    entries: &'a [Entry],
+    by_hash: &'a BTreeMap<Hash, &'a Envelope>,
+) -> Vec<(&'a Entry, &'a Authored)> {
+    entries
         .iter()
         .filter(|entry| one_outcome(entry.outcome()).is_none())
         .filter_map(|entry| Some((entry, content_of(entry, by_hash)?)))
         .filter(|(_, record)| !record.payload.is_decision())
+        .collect()
+}
+
+/// The root of the listed groups and its members in edge order.
+#[must_use]
+pub fn sections(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Option<Sections> {
+    let groups: Vec<(&str, Group)> = listed(entries, by_hash)
+        .into_iter()
+        .filter_map(|(entry, _)| Some((entry.key.as_str(), group_of(entry, by_hash)?)))
         .collect();
+    group::sections_of(groups.iter().map(|(id, group)| (*id, group)))
+}
+
+/// The todos the list shows (open, with content, not a decision) as the classifiers read them.
+#[must_use]
+pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Members {
+    let listed = listed(entries, by_hash);
     let mut parents = tree::parents(
         listed
             .iter()
@@ -779,16 +796,16 @@ pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Member
         .collect()
 }
 
+fn group_of<'a>(entry: &Entry, by_hash: &'a BTreeMap<Hash, &'a Envelope>) -> Option<Group<'a>> {
+    Group::of(content_of(entry, by_hash)?.payload.spec()?)
+}
+
 /// The todos of `entries` whose one spec is a group: the ones a flat list leaves out.
 #[must_use]
 pub fn groups(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BTreeSet<TodoId> {
     entries
         .iter()
-        .filter(|entry| {
-            content_of(entry, by_hash)
-                .and_then(|record| record.payload.spec())
-                .is_some_and(|spec| Group::of(spec).is_some())
-        })
+        .filter(|entry| group_of(entry, by_hash).is_some())
         .map(|entry| entry.key.clone())
         .collect()
 }
@@ -802,7 +819,7 @@ pub(crate) fn band(standing: &Standing) -> tree::Band {
     }
 }
 
-/// The list as one tree of terms, each priced by the core, so nothing here averages.
+/// The list as one tree of terms, each priced by the core.
 #[must_use]
 pub fn tree(
     entries: &[Entry],
@@ -827,13 +844,16 @@ pub fn tree(
         .map(|entry| (entry.key.as_str(), entry.price.standing()))
         .collect();
     let now = fpl::instant_of(now);
-    Trie::of(members, classifier)
-        .tree()
+    classifier
+        .grow(members)
         .scan(&mut tree::term)
         .map(&mut |(place, term)| Row {
             worth: match &place {
-                Place::At(Segment::Todo(todo)) => standings[todo.as_str()].clone(),
-                Place::All | Place::At(Segment::Category(_) | Segment::Band(_)) => {
+                Place::At(Segment::Todo(todo)) | Place::Root(todo) => {
+                    standings[todo.as_str()].clone()
+                }
+                Place::All
+                | Place::At(Segment::Category(_) | Segment::Band(_) | Segment::Unattached) => {
                     match fpl::link_term(&term, &HOME, &stores).at(now) {
                         fpl::Standing::Term(closed) => {
                             Standing::Value(fpl::fulfillment(closed, now, env))
@@ -847,7 +867,9 @@ pub fn tree(
             term,
         })
         .cata(&mut |row, mut children: Vec<Tree<Row>>| {
-            children.sort_by(|a, b| urgency(&a.node.worth, &b.node.worth));
+            if !matches!(row.place, Place::Root(_)) {
+                children.sort_by(|a, b| urgency(&a.node.worth, &b.node.worth));
+            }
             Tree {
                 node: row,
                 children,
@@ -855,7 +877,6 @@ pub fn tree(
         })
 }
 
-/// The tree on the wire: each node's place, its worth and its term's print, named from `home`.
 #[must_use]
 pub fn tree_node(tree: Tree<Row>, members: &Members, home: &Genesis) -> wire::TreeNode {
     use wire::{GroupBy, TreeNode};
@@ -872,6 +893,20 @@ pub fn tree_node(tree: Tree<Row>, members: &Members, home: &Genesis) -> wire::Tr
             Place::At(Segment::Category(label)) => TreeNode::Group {
                 by: GroupBy::Category,
                 label,
+                worth,
+                term,
+                children,
+            },
+            Place::Root(root) => TreeNode::Group {
+                by: GroupBy::Root,
+                label: root.as_str().to_owned(),
+                worth,
+                term,
+                children,
+            },
+            Place::At(Segment::Unattached) => TreeNode::Group {
+                by: GroupBy::Unattached,
+                label: "unattached".to_owned(),
                 worth,
                 term,
                 children,

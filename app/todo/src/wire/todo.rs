@@ -353,8 +353,10 @@ pub struct Calibrated {
 #[serde(rename_all = "lowercase")]
 pub enum GroupBy {
     All,
+    Root,
     Category,
     Urgency,
+    Unattached,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -374,7 +376,7 @@ pub enum Worth {
 pub enum TreeNode {
     Group {
         by: GroupBy,
-        /// `""` for the root.
+        /// `""` for `All`, the root's id for `Root`.
         label: String,
         worth: Worth,
         term: String,

@@ -399,6 +399,10 @@ struct Line {
 #[serde(tag = "type", content = "v")]
 enum Place {
     All,
+    /// The root of a store's groups: no row, but the headline of the list.
+    Root(String),
+    /// The todos that no group of the root reaches.
+    Unattached,
     Category(String),
     Band(Band),
     Todo(String),
@@ -437,6 +441,8 @@ impl Band {
 fn key(p: &Place) -> String {
     match p {
         Place::All => "all".to_owned(),
+        Place::Root(_) => "root".to_owned(),
+        Place::Unattached => "unattached".to_owned(),
         Place::Category(c) => format!("c:{c}"),
         Place::Band(b) => format!("b:{}", b.label()),
         Place::Todo(t) => format!("t:{t}"),
@@ -446,6 +452,8 @@ fn key(p: &Place) -> String {
 fn label(p: &Place) -> String {
     match p {
         Place::All => "Everything".to_owned(),
+        Place::Root(_) => "Overall".to_owned(),
+        Place::Unattached => "Not attached".to_owned(),
         Place::Category(c) if c.is_empty() => "uncategorised".to_owned(),
         Place::Category(c) => c.clone(),
         Place::Band(b) => b.label().to_owned(),
@@ -464,7 +472,9 @@ fn rule_lines(lines: &[String], depth: usize) -> Node<Msg> {
 fn todo_of(p: &Place) -> Option<&str> {
     match p {
         Place::Todo(t) => Some(t.as_str()),
-        Place::All | Place::Category(_) | Place::Band(_) => None,
+        Place::All | Place::Root(_) | Place::Unattached | Place::Category(_) | Place::Band(_) => {
+            None
+        }
     }
 }
 
@@ -965,7 +975,10 @@ impl Model {
             .into_iter()
             .map(|c| self.lines(c, needs))
             .collect();
-        children.sort_by(|a, b| a.node.worth.by_urgency(&b.node.worth));
+        // The sections stand in the order of the root's edges, which the owner sets.
+        if !matches!(g.place, Place::Root(_)) {
+            children.sort_by(|a, b| a.node.worth.by_urgency(&b.node.worth));
+        }
         Tree {
             node: Line {
                 place: g.place,
@@ -1827,6 +1840,15 @@ fn todos_in(t: &Tree<Line>) -> BTreeSet<&str> {
     t.nodes().iter().filter_map(|n| todo_of(&n.place)).collect()
 }
 
+/// The todos below `t` that are no group: a section's own count leaves out the groups it nests.
+fn leaves_in(t: &Tree<Line>) -> BTreeSet<&str> {
+    t.nodes()
+        .iter()
+        .filter(|n| n.rule.is_empty())
+        .filter_map(|n| todo_of(&n.place))
+        .collect()
+}
+
 /// Preorder, below a card, of every line whose ancestors are all open.
 fn visible(
     folds: &BTreeMap<String, bool>,
@@ -1858,7 +1880,7 @@ fn visible(
 fn peek(t: &Tree<Line>) -> Option<&Line> {
     t.nodes()
         .into_iter()
-        .filter(|n| todo_of(&n.place).is_some())
+        .filter(|n| todo_of(&n.place).is_some() && n.rule.is_empty())
         .fold(None, |best: Option<&Line>, n| match best {
             Some(b) if b.worth.urgency() <= n.worth.urgency() => Some(b),
             Some(_) | None => Some(n),
@@ -1993,11 +2015,15 @@ impl Model {
 
     fn card(&self, c: &Card<'_>) -> Node<Msg> {
         let n = &c.tree.node;
-        let count = todos_in(c.tree).len();
+        let count = leaves_in(c.tree).len();
         let open = c.face != Face::Folded;
+        let id = todo_of(&n.place);
         let head = view! { Button "grouphead" {Type => "button", Data("key") => c.key.clone(), Data("field") => c.key.clone(), AriaExpanded => if open { "true" } else { "false" }} @click(Msg::Fold(c.key.clone(), !open)) [
             mark(Mark::Chevron),
-            view! { Span "grouplabel" [label(&n.place)] },
+            view! { Span "grouplabel" [match id {
+                Some(id) => title(self.entry(id), id),
+                None => viewtree::node::text(label(&n.place)),
+            }] },
             worth_mark(&n.worth),
             view! { Span "groupcount" [format!("{count} open")] },
         ] };
@@ -2025,6 +2051,7 @@ impl Model {
             Face::Folded | Face::Unfolded => {
                 view! { Section {Class => if open { "group open" } else { "group" }, Data("group") => c.key.clone(), Data("worth") => worth} [
                     view! { Div "grouptop" [head] },
+                    (!n.rule.is_empty()).then(|| rule_lines(&n.rule, 0)),
                     mark(Mark::Rule),
                     view! { Div "grouprows" => rows },
                 ] }
@@ -2126,6 +2153,17 @@ impl Model {
             ),
             Drawn::Unpriced => None,
         };
+        let overall = match &self.grown {
+            Drawn::Tree(t, ..) if matches!(t.node.place, Place::Root(_)) => {
+                t.node.worth.number().map(|v| {
+                    vec![
+                        viewtree::node::text(format!("{} overall", percent(v))),
+                        mark(Mark::Diamond),
+                    ]
+                })
+            }
+            Drawn::Tree(..) | Drawn::Unpriced => None,
+        };
         let needs = attention.map(|n| {
             let m = self.waiting;
             vec![
@@ -2146,7 +2184,7 @@ impl Model {
                     view! { Span "findsaid" [said.clone()] },
                 ] },
             ] },
-            view! { P "needs" [needs] },
+            view! { P "needs" [overall, needs] },
             self.finder(),
         ]
     }
