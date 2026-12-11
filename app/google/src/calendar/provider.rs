@@ -92,14 +92,14 @@ impl Provider {
     }
 
     /// The table of this provider's calendar bundle that reads the calendars of `sync`'s account.
-    /// See [`Provider::table_of`].
+    /// See `table_of`.
     #[must_use]
     pub fn calendar_table<'t>(self, sync: &Sync, tables: &'t [Manifest]) -> Option<&'t Manifest> {
         Self::table_of(self.calendar_bundle(), sync, tables)
     }
 
     /// The table of this provider's insert bundle that inserts into the calendar of `sync`'s
-    /// account. See [`Provider::table_of`].
+    /// account. See `table_of`.
     #[must_use]
     pub fn insert_table<'t>(self, sync: &Sync, tables: &'t [Manifest]) -> Option<&'t Manifest> {
         Self::table_of(self.insert_bundle(), sync, tables)
