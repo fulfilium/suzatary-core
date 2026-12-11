@@ -22,7 +22,7 @@ const inputsOf = (entry: string, split: boolean): string[] => {
     "--define:__DEV__=false",
     "--define:__CONTENT__={}",
     "--external:./prodrome.js",
-    "--external:./typst.js",
+    "--external:./typeset.js",
     "--external:./views.js",
     `--metafile=${join(out, "meta.json")}`,
     "--log-level=error",

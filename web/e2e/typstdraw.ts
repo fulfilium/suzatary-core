@@ -14,15 +14,15 @@ export const entries = (name: string): string => `performance.getEntriesByName($
 // refuses; its modules are named as the dev build's.
 const BENCH = execFileSync(
   "esbuild",
-  ["web/e2e/typstbench.ts", "--bundle", "--format=iife", "--global-name=typstbench", "--target=es2022", "--define:__DEV__=false", "--external:./typst.js", "--external:./prodrome.js", "--log-level=error"],
+  ["web/e2e/typstbench.ts", "--bundle", "--format=iife", "--global-name=typstbench", "--target=es2022", "--define:__DEV__=false", "--external:./typeset.js", "--external:./prodrome.js", "--log-level=error"],
   { encoding: "utf8" },
-).replaceAll(`"./typst.js"`, `"./b/dev/typst.js"`).replaceAll(`"./prodrome.js"`, `"./b/dev/prodrome.js"`);
+).replaceAll(`"./typeset.js"`, `"./b/dev/typeset.js"`).replaceAll(`"./prodrome.js"`, `"./b/dev/prodrome.js"`);
 
 // Installs the bench and a drawer over the kit the page serves, at `window.__bench` (a fresh one each call).
 export const bench = `(async () => {
   window.typstbench ??= (() => { ${BENCH}; return typstbench; })();
   if (window.__glue === undefined) {
-    const g = await import(new URL("./b/dev/typst.js", location.href).href);
+    const g = await import(new URL("./b/dev/typeset.js", location.href).href);
     await g.default({ module_or_path: new URL("./b/dev/${TYPST_MODULE}", location.href).href });
     const c = await import(new URL("./b/dev/prodrome.js", location.href).href);
     await c.default({ module_or_path: new URL("./b/dev/prodrome_bg.wasm", location.href).href });

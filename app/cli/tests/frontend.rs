@@ -102,8 +102,8 @@ fn a_precompressed_file_is_served_as_its_br_and_nothing_is_compressed_per_reques
     std::fs::write(dist.join("index.html"), "<!doctype html>").expect("writes index.html");
     let wasm: Vec<u8> = b"\0asm\x01\0\0\0".repeat(512);
     let br: &[u8] = b"brotli bytes, never decoded by the server";
-    std::fs::write(dist.join("typst_bg.wasm"), &wasm).expect("writes the module");
-    std::fs::write(dist.join("typst_bg.wasm.br"), br).expect("writes its br");
+    std::fs::write(dist.join("typeset_bg.wasm"), &wasm).expect("writes the module");
+    std::fs::write(dist.join("typeset_bg.wasm.br"), br).expect("writes its br");
     let script = "console.log('the bundle');\n".repeat(200);
     std::fs::write(dist.join("app.js"), &script).expect("writes a file with no br");
     let base = with_dist(&dist);
@@ -138,7 +138,7 @@ fn a_precompressed_file_is_served_as_its_br_and_nothing_is_compressed_per_reques
     };
 
     let ((kind, encoding, vary, compressed_tag), body) = fetch(
-        &format!("/b/{}/typst_bg.wasm", built()),
+        &format!("/b/{}/typeset_bg.wasm", built()),
         "gzip, deflate, br, zstd",
     );
     assert_eq!(body, br);
@@ -148,7 +148,7 @@ fn a_precompressed_file_is_served_as_its_br_and_nothing_is_compressed_per_reques
 
     for accept in ["gzip, deflate", "identity"] {
         let ((kind, encoding, vary, tag), body) =
-            fetch(&format!("/b/{}/typst_bg.wasm", built()), accept);
+            fetch(&format!("/b/{}/typeset_bg.wasm", built()), accept);
         assert_eq!(body, wasm, "{accept}");
         assert_eq!(encoding, None, "{accept}");
         assert_eq!(kind.as_deref(), Some("application/wasm"), "{accept}");

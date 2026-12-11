@@ -21,7 +21,7 @@ import site from "../src/app/site";
 
 // The Typst module's name in the build under test, which names it by its bytes (`site.manifest.content`).
 export const TYPST_MODULE: string = (() => {
-  const named = readdirSync("web/dist").find((f) => site.byContent(f)?.plain === "typst_bg.wasm");
+  const named = readdirSync("web/dist").find((f) => site.byContent(f)?.plain === "typeset_bg.wasm");
   if (named === undefined) throw new Error("web/dist holds no Typst module named by its bytes — run scripts/build-web.sh");
   return named;
 })();

@@ -42,6 +42,12 @@ export namespace d {
     u =>
       u === null ? lo.val(null) : a(u)
 
+  // A field the writer leaves out when it has nothing to say, read as `null` like one it prints as `null`.
+  export const optional =
+    <A>(a: Decoder<A>): Decoder<A | null> =>
+    u =>
+      u === undefined ? lo.val(null) : nullable(a)(u)
+
   export const arr =
     <A>(a: Decoder<A>): Decoder<A[]> =>
     u => {
@@ -71,9 +77,8 @@ export namespace d {
   const fields = (spec: Readonly<Record<string, Decoder<unknown>>>, u: Record<string, unknown>): lo.Settled<Record<string, unknown>> => {
     const out: Record<string, unknown> = {}
     for (const [k, a] of Object.entries(spec)) {
-      if (!(k in u)) return lo.error(`missing field "${k}"`)
       const r = a(u[k])
-      if (r.type === "Error") return lo.error(under(`.${k}`, r.e))
+      if (r.type === "Error") return lo.error(k in u ? under(`.${k}`, r.e) : `missing field "${k}"`)
       out[k] = r.v
     }
     return lo.val(out)

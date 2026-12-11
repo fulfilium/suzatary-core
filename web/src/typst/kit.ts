@@ -14,7 +14,7 @@ export namespace kit {
   const text = (file: string): Promise<string> =>
     fetch(new URL(`./typst/${file}`, import.meta.url).href).then(r => (r.ok ? r.text() : Promise.reject(new Error(`${file}: HTTP ${r.status}`))))
 
-  // Every package file, already keyed the way typst-wasm finds it (`@local/typst-design:0.1.0/lib.typ`).
+  // Every package file, already keyed the way the typesetter finds it (`@local/typst-design:0.1.0/lib.typ`).
   const packages = d.json(d.rec(d.str))
 
   const library = (): Promise<compiler.Files> =>

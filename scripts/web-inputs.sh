@@ -28,7 +28,7 @@ framework_sources() {
 bash "$root/scripts/web-static.sh" &&
   web_module SUZATARY_PRODROME_WASM suzatary-wasm &&
   web_module SUZATARY_VIEWS_WASM suzatary-views-wasm &&
-  web_module SUZATARY_TYPST_WASM suzatary-typst-wasm &&
+  web_module SUZATARY_TYPESET_WASM suzatary-typeset-wasm &&
   web_module SUZATARY_FRAMEWORK_WEB suzatary-framework-web &&
   bash "$root/scripts/wire.sh" &&
   framework_sources &&

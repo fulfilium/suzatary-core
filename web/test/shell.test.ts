@@ -18,14 +18,14 @@ const FILES = site.files(CHUNKS)
 const build = (r: Rng) => r.string(SLUG, 1 + r.int(12))
 const HEX = "0123456789abcdef"
 const digest = (r: Rng) => r.string(HEX, 64)
-const contentNamed = (r: Rng) => `typst_bg-${digest(r)}.wasm`
+const contentNamed = (r: Rng) => `typeset_bg-${digest(r)}.wasm`
 const path = (r: Rng) =>
   r.pick([
     () => r.pick(site.manifest.pages),
     () => shell.under(build(r), r.pick(FILES)),
     () => shell.under(build(r), `${r.string(SLUG, 1 + r.int(8)).replace(/^[^a-z]/, "x")}-${r.string("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567", 8)}.js`),
     () => shell.under(build(r), r.pick(site.manifest.kept)),
-    () => shell.under(build(r), r.pick([contentNamed(r), `typst_bg-${r.string(HEX, 63)}.wasm`, `views_bg-${digest(r)}.wasm`, `typst_bg-${digest(r).toUpperCase()}.wasm`])),
+    () => shell.under(build(r), r.pick([contentNamed(r), `typeset_bg-${r.string(HEX, 63)}.wasm`, `views_bg-${digest(r)}.wasm`, `typeset_bg-${digest(r).toUpperCase()}.wasm`])),
     () => r.pick(FILES),
     () => shell.CURRENT,
     () => `api/${r.string(SLUG, 1 + r.int(10))}`,
@@ -45,11 +45,11 @@ test("law: a build's file is routed under the build its name says, a file named 
     const [, b = "", file = ""] = m ?? []
     assert.equal(get.type === "Root", site.manifest.pages.includes(p === "" ? "index.html" : p), url)
     assert.equal(get.type === "Current", p === shell.CURRENT, url)
-    const content = /^typst_bg-[0-9a-f]{64}\.wasm$/.test(file)
+    const content = /^typeset_bg-[0-9a-f]{64}\.wasm$/.test(file)
     const built = m !== null && p !== shell.CURRENT && (site.manifest.files.includes(file) || shell.chunk(file) || site.manifest.kept.includes(file))
     assert.deepEqual(get.type === "Kept" ? get.kept.type : get.type, m !== null && content ? "Content" : built ? "Built" : get.type, url)
     if (get.type === "Kept" && get.kept.type === "Built") assert.deepEqual([get.kept.build, get.kept.file], [b, file], "the build its name says")
-    if (get.type === "Kept" && get.kept.type === "Content") assert.deepEqual(get.kept.named, { file, plain: "typst_bg.wasm", digest: file.slice(9, 73), type: "application/wasm" }, "the bytes its name says")
+    if (get.type === "Kept" && get.kept.type === "Content") assert.deepEqual(get.kept.named, { file, plain: "typeset_bg.wasm", digest: file.slice(11, 75), type: "application/wasm" }, "the bytes its name says")
     assert.deepEqual(site.route(url, SCOPE, "POST"), { type: "Pass" })
   }))
 
@@ -142,12 +142,12 @@ test("law: every cache name is read as the one cache it names, and a name this a
 test("law: the content cache loses only what the build's manifest does not name, and only once every page and worker runs the build", () =>
   forAll(300, r => {
     const id = build(r)
-    const manifest = { "typst_bg.wasm": contentNamed(r) }
-    const kept = r.array(r.int(5), () => (r.bool(0.3) ? manifest["typst_bg.wasm"] : contentNamed(r)))
+    const manifest = { "typeset_bg.wasm": contentNamed(r) }
+    const kept = r.array(r.int(5), () => (r.bool(0.3) ? manifest["typeset_bg.wasm"] : contentNamed(r)))
     const builds = r.array(r.int(4), () => (r.bool(0.15) ? null : r.bool(0.7) ? id : build(r)))
     const gone = site.stale(kept, manifest, id, builds)
     if (builds.some(b => b !== id)) return assert.deepEqual(gone, [], "a page or worker of another build, or one that has not said, keeps every file")
-    assert.deepEqual(gone, kept.filter(f => f !== manifest["typst_bg.wasm"]), "every file the build does not name goes, and the one it names stays")
+    assert.deepEqual(gone, kept.filter(f => f !== manifest["typeset_bg.wasm"]), "every file the build does not name goes, and the one it names stays")
   }))
 
 test("law: what the browser sends to the box without waking the worker is what the worker passes anyway", () =>

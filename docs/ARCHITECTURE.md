@@ -54,9 +54,9 @@ units and their dependencies. The database's contract is the Prodrome's `SPEC.md
 
 Arrows point down: a unit depends only on the units below it in its list of dependencies.
 
-**The Prodrome** (external, `prodrome-core`, `prodrome-wasm-exports`, `prodrome-typst-wasm`).
+**The Prodrome** (external, `prodrome-core`, `prodrome-wasm-exports`).
 The temporal FPL database: literals, objects and the DAG, the trust rule, folds and registers,
-the evaluator, the closed-world Typst compiler. It knows nothing of Suzatary. It is pinned by
+the evaluator. It knows nothing of Suzatary. It is pinned by
 revision, the same sha in `app/Cargo.toml` and `flake.nix`. Read its `README.md` and `SPEC.md`.
 
 **The model crates** (`app/base` … `app/api`, each `suzatary-<name>`). The application's
@@ -111,7 +111,7 @@ It depends on the model crates, viewtree and tiles; `desk.rs` holds the app's ti
 the shell (`src/app/`, `src/shell/`), the replicas' sync (`src/prodrome/`), the painter of the
 pages' patches (`src/painter/`), the DOM door (`src/view/dom.ts`) and the one door for Typst's
 HTML (`src/rich.ts`). Its wire types and decoders are generated from `app/api/src/wire.rs`
-(`src/wire/generated/`). It depends on core, wasm, pages, viewtree, `prodrome-typst-wasm` and
+(`src/wire/generated/`). It depends on core, wasm, pages, viewtree, Prosopon's `typeset` and
 the design system `typst-design`. Start at its `README.md`, `src/main.ts` and `src/app/app.ts`;
 `docs/WEB-SPEC.md` holds its doors and the laws no test checks.
 

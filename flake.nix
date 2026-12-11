@@ -521,7 +521,8 @@
           '';
           meta.description = "Suzatary's release bundles, one directory each: ics/, the calendar";
         });
-        suzatary-typst-wasm = prodrome.packages.${system}.prodrome-typst-wasm;
+        # THE TAB'S TYPESETTER: Prosopon's `typeset` module with HTML export and the editor (`typeset_bg.wasm`, its brotli file and `SIZES`).
+        suzatary-typeset-wasm = prosopon.packages.${system}.typeset-full-wasm;
 
         suzatary-wire-ts = modelCrate {
           pname = "suzatary-wire-ts";
@@ -606,7 +607,7 @@
           nativeBuildInputs = [ pkgs.esbuild pkgs.typescript pkgs.nodejs_24 pkgs.brotli ];
           SUZATARY_PRODROME_WASM = "${suzatary-wasm}";
           SUZATARY_VIEWS_WASM = "${suzatary-views-wasm}";
-          SUZATARY_TYPST_WASM = "${suzatary-typst-wasm}";
+          SUZATARY_TYPESET_WASM = "${suzatary-typeset-wasm}";
           SUZATARY_WIRE_TS = "${suzatary-web-ts}";
           SUZATARY_FRAMEWORK_WEB = "${suzatary-framework-web}";
           TYPST_PACKAGE_PATH = "${typstPackages}";
@@ -753,7 +754,7 @@
           plugin-check = pkgs.writeShellScriptBin "plugin-check" ''
             exec ${suzatary-bin}/bin/suzatary plugin check "$@"
           '' // { meta.mainProgram = "plugin-check"; };
-          inherit suzatary-typst-wasm;
+          inherit suzatary-typeset-wasm;
           inherit suzatary-fixture;
           inherit suzatary-junk-seed;
           # The guide, its HTML compiled in the app's closed world and its PDF by typst; no network.

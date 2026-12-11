@@ -240,7 +240,7 @@ app.scene("editing a body changes the line and the chain follows", async () => {
   );
 });
 
-// The preview is the page the worker compiled in the restricted project, and the box refuses a failing text in the same words.
+// The preview is the page the worker compiled in the closed typesetter, and the box refuses a failing text in the same words.
 const typeInto = (selector: string, text: string): Promise<unknown> =>
   app.page.evaluate(`(() => {
     const node = document.querySelector(${JSON.stringify(selector)});

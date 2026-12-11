@@ -3,7 +3,7 @@ name: Gate store
 # THE STORE THE GATE'S JOBS START FROM (.github/workflows/gate.yml). A run on a branch reads only
 # the Actions caches saved on that branch or on master, and every train gates on a new branch, so
 # this job saves one on master on each publication: the builds no binary cache serves (the crane
-# dependency builds and the Prodrome's typst module) and the flake's inputs, keyed by what they
+# dependency builds and Prosopon's typeset module) and the flake's inputs, keyed by what they
 # are built from and by this file, which names them. The operator's shell is left out:
 # cache.nixos.org serves all of it but three small paths.
 #
@@ -72,7 +72,7 @@ jobs:
           set -euo pipefail
           roots="$RUNNER_TEMP/roots"
           mkdir -p "$roots"
-          for out in suzatary-deps suzatary-wasm-deps suzatary-wasm-libs suzatary-views-wasm-libs suzatary-wasm-dev-deps suzatary-wasm-dev-libs suzatary-views-wasm-dev-libs suzatary-model-deps suzatary-typst-wasm; do
+          for out in suzatary-deps suzatary-wasm-deps suzatary-wasm-libs suzatary-views-wasm-libs suzatary-wasm-dev-deps suzatary-wasm-dev-libs suzatary-views-wasm-dev-libs suzatary-model-deps suzatary-typeset-wasm; do
             nix build --print-build-logs --out-link "$roots/$out" ".#$out"
           done
           # The flake's inputs, which the guards' evaluation of every output would fetch.
