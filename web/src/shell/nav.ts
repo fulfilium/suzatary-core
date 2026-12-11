@@ -6,26 +6,39 @@ import type { NavItem, NavPick, NavView } from "../wire/generated/pages";
 import { THEMES, type Theme, labelFor, setTheme } from "../app/theme";
 
 export namespace nav {
-  /** Light, dark, or the machine's answer: three buttons, because a switch cannot say "keep following it". */
-  function themeRow(here: Theme): HTMLElement {
+  /** One `.choice` of buttons, the radio pattern, as the pages' `Choice` draws it. */
+  function choice(said: string, options: readonly { label: string; here: boolean; pick: () => void }[]): HTMLElement {
     return el(
       "div",
-      { class: "themerow", role: "group", "aria-label": "Theme" },
-      el("span", { class: "themelabel" }, "Theme"),
-      ...THEMES.map((value) =>
+      { class: "choice", role: "radiogroup", "aria-label": said },
+      ...options.map((o) =>
         el(
           "button",
           {
             type: "button",
-            class: value === here ? "themepick active" : "themepick",
-            "aria-pressed": value === here ? "true" : "false",
+            class: "tap",
+            role: "radio",
+            "aria-checked": o.here ? "true" : "false",
             onclick: (event: Event) => {
               event.stopPropagation();
-              setTheme(value);
+              o.pick();
             },
           },
-          labelFor(value),
+          o.label,
         ),
+      ),
+    );
+  }
+
+  /** Light, dark, or the machine's answer: three buttons, because a switch cannot say "keep following it". */
+  function themeRow(here: Theme): HTMLElement {
+    return el(
+      "div",
+      { class: "themerow" },
+      el("span", { class: "themelabel" }, "Theme"),
+      choice(
+        "Theme",
+        THEMES.map((value) => ({ label: labelFor(value), here: value === here, pick: () => setTheme(value) })),
       ),
     );
   }
@@ -50,21 +63,10 @@ export namespace nav {
       ? null
       : el(
           "div",
-          { class: "chainrow", role: "group", "aria-label": "Which list" },
-          ...picks.map((p) =>
-            el(
-              "button",
-              {
-                type: "button",
-                class: p.here ? "chainpick active" : "chainpick",
-                "aria-pressed": p.here ? "true" : "false",
-                onclick: (event: Event) => {
-                  event.stopPropagation();
-                  dispatch({ type: "Pinned", chain: p.name });
-                },
-              },
-              p.label,
-            ),
+          { class: "chainrow" },
+          choice(
+            "Which list",
+            picks.map((p) => ({ label: p.label, here: p.here, pick: () => dispatch({ type: "Pinned", chain: p.name }) })),
           ),
         );
 
@@ -111,9 +113,9 @@ export namespace nav {
       el("span", { class: "tablabel" }, "More"),
     );
     // A theme picked from the sheet redraws it; the keyboard stays on the pick it made.
-    const picking = document.activeElement?.classList.contains("themepick") === true;
+    const picking = (document.activeElement?.closest(".themerow") ?? null) !== null;
     bar.replaceChildren(...now.tabs.map((l) => tabLink(l, "tab")), toggle, more);
-    if (picking) more.querySelector<HTMLElement>(".themepick.active")?.focus();
+    if (picking) more.querySelector<HTMLElement>('.themerow [aria-checked="true"]')?.focus();
   }
 }
 export default nav

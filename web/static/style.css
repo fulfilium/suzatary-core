@@ -671,7 +671,6 @@ a {
 }
 
 /* Navigation is never underlined: rows, crumbs and anything shaped as a button. */
-a.chipbtn,
 .needsyouopen,
 .turnphoto {
   text-decoration: none;
@@ -1068,34 +1067,99 @@ input.search {
   padding: 0 var(--s-3);
 }
 
-/* THE THUMB: everything a tap lands on carries it (app/components/src/laws.rs, law 3). */
+/* THE THUMB: everything a tap lands on carries it (components/laws.rs, law 3). */
 .tap {
   min-height: var(--tap);
 }
 
-.segmented {
+/* PICK ONE of a few (app/components, \`Choice\`): one look wherever it stands. The lit option is filled. A row
+   too long for its line scrolls inside its border. */
+.choice {
   display: flex;
+  min-width: 0;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
   border: 2px solid var(--line);
   border-radius: var(--r-pill);
-  overflow: hidden;
   background: var(--sheet);
 }
 
-.segment {
-  flex: 1 1 0;
-  min-height: var(--tap);
+.choice::-webkit-scrollbar {
+  display: none;
+}
+
+.choice > * {
+  flex: 1 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35em; /* em: beside a glyph */
+  padding: 0 var(--s-3);
   border: 0;
   border-radius: 0;
   background: transparent;
   color: var(--primary);
-  font-weight: 400;
-  font-size: var(--t-body);
+  font: 400 var(--t-body) / 1 var(--f-sans);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-.segment.on {
+.choice > * + * {
+  border-left: 1px solid var(--rule);
+}
+
+/* The ring is drawn inside the cell, where the border's clip cannot cut it. */
+.choice > :focus-visible {
+  outline-offset: -4px;
+}
+
+.choice > [aria-selected="true"],
+.choice > [aria-checked="true"],
+.choice > [aria-current="true"] {
   background: var(--primary);
   color: var(--on-primary);
   font-weight: 600;
+}
+
+.choice .count {
+  font-size: var(--t-tiny);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.75;
+}
+
+/* SWITCH ONE THING on or off (\`Toggle\`): outlined, and a check when on. */
+.toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em; /* em: beside a glyph */
+  padding: 0 var(--s-3h);
+  border: 2px solid var(--line);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--primary);
+  font: 400 var(--t-small) / 1 var(--f-sans);
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.toggle[aria-pressed="true"] {
+  border-color: var(--primary);
+  background: var(--tint);
+  font-weight: 600;
+}
+
+.toggle[aria-pressed="true"]::before {
+  content: "\2713";
+}
+
+.toggle .count {
+  font-size: var(--t-tiny);
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-muted);
 }
 
 .facets {
@@ -2168,18 +2232,6 @@ body:has(#view.tiled) {
    own line breaks survive, and the page's own face, because a message is read,
    not diffed. */
 
-/* The account filter's chips are LINKS here, not buttons — the filter lives in
-   the hash, so each one is a place you can go and a link someone can send. The
-   button's own chrome (border, background, cursor) has to be said out loud for
-   an anchor wearing the same class. */
-a.chipbtn {
-  display: inline-flex;
-  align-items: center;
-  border: 2px solid var(--line);
-  background: var(--sheet);
-  text-decoration: none;
-}
-
 .mailpage .pagetitle svg {
   vertical-align: -0.15em;
   margin-right: var(--s-1h);
@@ -2431,30 +2483,9 @@ a.chipbtn {
    row at the top of this sheet rather than a sixth tab or a control pinned over
    one page. Absent entirely on a deployment serving one chain. */
 .chainrow {
-  display: flex;
+  padding: var(--s-2) var(--s-3);
   border-bottom: 1px solid var(--rule);
   background: var(--ground);
-}
-
-.chainpick {
-  flex: 1;
-  min-height: var(--tap);
-  padding: 0 var(--s-3);
-  border: 0;
-  background: none;
-  color: var(--ink-muted);
-  font: inherit;
-  font-size: var(--t-body);
-  cursor: pointer;
-}
-
-.chainpick + .chainpick {
-  border-left: 1px solid var(--rule);
-}
-
-.chainpick.active {
-  color: var(--primary);
-  font-weight: 600;
 }
 
 .morelink {
@@ -2510,31 +2541,15 @@ a.chipbtn {
    the default and a two-state toggle cannot say "keep following it". */
 .themerow {
   display: flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding: var(--s-2) var(--s-3) var(--s-2) 0;
   border-top: 1px solid var(--rule);
   background: var(--ground);
 }
 
-.themepick {
+.themerow .choice {
   flex: 1;
-  min-height: var(--tap);
-  padding: 0 var(--s-3);
-  border: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--ink-muted);
-  font: inherit;
-  font-size: var(--t-small);
-  cursor: pointer;
-}
-
-.themepick + .themepick {
-  border-left: 1px solid var(--rule);
-}
-
-.themepick.active {
-  color: var(--primary);
-  background: var(--tint);
-  font-weight: 600;
 }
 
 @container tile (min-width: 62rem) {
@@ -2545,8 +2560,10 @@ a.chipbtn {
   /* Seven addresses do not fit on one line at any width worth targeting, and a
      mouse has no thumb to flick a scroller with — so on a wide screen the
      account filter wraps and every account is visible at once. */
-  .mailpage .chiprow {
+  .mailpage .choice {
     flex-wrap: wrap;
+    overflow-x: visible;
+    border-radius: var(--r-card);
   }
 }
 
@@ -4383,24 +4400,8 @@ h1[tabindex="-1"]:focus {
   gap: var(--s-2);
 }
 
-.filterline .segmented {
+.filterline .choice {
   flex: 1 1 auto;
-  min-width: 0;
-}
-
-/* "Needs a look" — the one facet that is not about what a todo is ABOUT but
-   about whether the record is settled. It borrows the chip shape and takes the
-   warning colour when it is on, because what it selects for is exactly what the
-   `unconfirmed` and `conflict` chips are marked in. */
-.attentionbtn {
-  flex: none;
-  min-height: var(--tap);
-}
-
-.attentionbtn.on {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 .filterbar .facets {
@@ -4869,14 +4870,14 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--s-2);
 }
 
-/* Under the title the controls wrap rather than run off the card: the state segments take a line, the chips the rest. */
+/* Under the title the controls wrap rather than run off the card: the states take a line, the chips the rest. */
 .finder .filterline,
 .finder .chiprow {
   flex-wrap: wrap;
   overflow-x: visible;
 }
 
-.finder .filterline .segmented {
+.finder .filterline .choice {
   flex: 1 1 100%;
 }
 
@@ -4900,25 +4901,6 @@ h1[tabindex="-1"]:focus {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: var(--ink-muted);
-}
-
-.pill {
-  min-height: var(--tap);
-  padding: 0 var(--s-2h);
-  border: 2px solid var(--line);
-  border-radius: var(--r-pill);
-  background: transparent;
-  color: var(--primary);
-  font: 700 var(--t-small) / 1 var(--f-sans);
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.pill[aria-pressed="true"] {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
 }
 
 /* Inside the finder the filter is no box of its own. */
@@ -5590,36 +5572,6 @@ h1[tabindex="-1"]:focus {
   gap: var(--s-1);
 }
 
-.topiclink {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.35em; /* em: beside a glyph */
-  min-height: var(--tap);
-  padding: 0 var(--s-3);
-  border: 1px solid var(--line);
-  border-radius: var(--r-pill);
-  font: 400 var(--t-small) / 1 var(--f-sans);
-  color: var(--ink);
-  text-decoration: none;
-}
-
-.topicchip.on .topiclink {
-  border-color: var(--primary);
-  background: var(--primary);
-  color: var(--on-primary);
-  font-weight: 600;
-}
-
-.topiccount {
-  font-size: var(--t-tiny);
-  font-variant-numeric: tabular-nums;
-  color: var(--ink-muted);
-}
-
-.topicchip.on .topiccount {
-  color: inherit;
-}
-
 .topicdisputed {
   font: 600 var(--t-small) / 1 var(--f-sans);
   color: var(--problem);
@@ -5828,14 +5780,6 @@ h1[tabindex="-1"]:focus {
   border-radius: var(--r-card);
   background: var(--sheet);
   overflow: hidden;
-}
-
-.chatfilters .segment {
-  min-height: 2.5rem;
-  font-family: var(--f-sans);
-  font-size: var(--t-small);
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
 }
 
 /* A row is navigation: never underlined. */
