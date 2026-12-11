@@ -9,7 +9,7 @@ use suzatary_io_access::secrets::SecretError;
 use suzatary_io_mail::plugged::Mailboxes;
 use suzatary_io_sources::notify::Sinks;
 use suzatary_plugin::{Budget, Effects, Host, Hosted, LoadError, MailSource, Sink};
-use suzatary_services::plugin::{Allowed, Manifest, Roots};
+use suzatary_services::plugin::{Allowed, Manifest, NTFY, NTFY_TOPIC, Roots};
 
 use super::bundled;
 use crate::instance::Instance;
@@ -68,6 +68,15 @@ impl Sinks for Deployed {
         match named {
             Some(grant) => self.effects.secrets.get(grant.name().as_str(), reason),
             None => Ok(None),
+        }
+    }
+
+    fn topic(&self, reason: &str) -> Result<Option<Secret>, SecretError> {
+        let declared = (self.manifests.iter()).any(|manifest| manifest.name().as_str() == NTFY);
+        if declared {
+            self.effects.secrets.get(NTFY_TOPIC, reason)
+        } else {
+            Ok(None)
         }
     }
 

@@ -951,8 +951,8 @@ templates. `Push` stays the core's printed closed sum.
      `notify/{ntfy,fcm}.rs`, `ServiceAccount`, `credentials` and `io-access`'s `tokens` are
      deleted, and so are the `NTFY` and `FCM` templates, `Table::Channel`, `Channel` and
      `[notify].channels`. A box pushes when `[[plugins]]` holds a table named `ntfy` or `fcm`; the
-     sink's secret is the one grant its table declares (the fcm table's jwt-bearer grant holds the
-     service key, the ntfy table's grant holds the topic), and the Settings overview draws the
+     sink's secret is the fcm table's one jwt-bearer grant (the service key); the ntfy table has no grant,
+     and its topic is the secret `PLUGIN_NTFY_TOPIC`, read while the table is declared. The Settings overview draws the
      sink as any plugin's line, in the plugins' group. `[notify] fcm_sender` stays; it is the
      number the portal registers with, offered only while an `fcm` table is declared.
   3. **Piece d, the calendar's event inserts** (Google, Graph), each a sink whose provider

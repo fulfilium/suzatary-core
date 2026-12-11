@@ -20,7 +20,7 @@ use suzatary_signatures::devices::Device;
 use suzatary_store::store::Log;
 
 /// The name of the `[[plugins]]` table whose sink wakes a phone through ntfy.
-pub const NTFY: &str = "ntfy";
+pub use suzatary_services::plugin::NTFY;
 
 /// The name of the `[[plugins]]` table whose sink wakes a phone through Firebase.
 pub const FCM: &str = "fcm";
@@ -35,12 +35,18 @@ pub trait Sinks: Send + Sync {
 
     /// The value of the one credential `plugin`'s table declares a grant for; `None` when the
     /// plugin has no table, no grant, or no value. For `fcm` it is the service account key that
-    /// signs and addresses; for `ntfy` it is the topic, which is the whole of ntfy's access
-    /// control.
+    /// signs and addresses.
     ///
     /// # Errors
     /// The secret store gave no answer.
     fn grant(&self, plugin: &str, reason: &str) -> Result<Option<Secret>, SecretError>;
+
+    /// The ntfy topic, which is the whole of ntfy's access control: the secret `NTFY_TOPIC`, read
+    /// only while a `[[plugins]]` table named `ntfy` is declared; `None` otherwise or with no value.
+    ///
+    /// # Errors
+    /// The secret store gave no answer.
+    fn topic(&self, reason: &str) -> Result<Option<Secret>, SecretError>;
 }
 
 /// Where one push goes, and so which sink reaches it.
@@ -124,7 +130,7 @@ impl<D: Log<String, Device>> Channels<D> {
         let project = (sinks.grant(FCM, reason)?)
             .and_then(|key| ServiceKey::parse(key.expose()))
             .map(|key| key.project_id);
-        let topic = (sinks.grant(NTFY, reason)?).map(|topic| topic.expose().to_owned());
+        let topic = (sinks.topic(reason)?).map(|topic| topic.expose().to_owned());
         Ok(Self::new(sinks, ledger, app, (project, topic), devices))
     }
 
@@ -315,6 +321,9 @@ mod tests {
                     name: plugin.to_owned(),
                 })
             }
+        }
+        fn topic(&self, _: &str) -> Result<Option<Secret>, SecretError> {
+            Ok(None)
         }
         fn load(&self, plugin: &str) -> Result<(Sink, Effects), String> {
             panic!("no address, so {plugin} is not loaded")

@@ -58,6 +58,16 @@ impl Settables {
     pub fn derive(model: &str, coding: Option<&connect::Coding>, plugins: &[Manifest]) -> Self {
         let model = (model.to_owned(), Declaration::Model);
         let routine = coding.map(|_| (connect::ROUTINE_TOKEN.to_owned(), Declaration::Coding));
+        // The one secret a sink with no grant keeps: ntfy's topic.
+        let topics = plugins
+            .iter()
+            .filter(|manifest| manifest.name().as_str() == suzatary_services::plugin::NTFY)
+            .map(|manifest| {
+                (
+                    suzatary_services::plugin::NTFY_TOPIC.to_owned(),
+                    Declaration::Plugin(manifest.name().clone()),
+                )
+            });
         let credentials = plugins.iter().flat_map(|manifest| {
             let grants = manifest
                 .allowed()
@@ -85,6 +95,7 @@ impl Settables {
         });
         std::iter::once(model)
             .chain(routine)
+            .chain(topics)
             .chain(credentials)
             .map(|(name, by)| Self::declared(&name, by))
             .fold(Self::default(), Self::join)
