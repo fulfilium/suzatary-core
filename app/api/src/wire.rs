@@ -396,14 +396,13 @@ fn through_serde<T: serde::de::DeserializeOwned>(
     })
 }
 
-/// Whether a todo joins a group or leaves it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 pub enum Attachment {
     Attach,
     Detach,
 }
 
-/// One todo attached to a group or detached from it, as `todo update <group> --members` does.
+/// As `todo update <group> --members` writes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct Membership {

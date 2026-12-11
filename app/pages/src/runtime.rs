@@ -601,8 +601,7 @@ pub(crate) enum Act {
     Replace {
         handle: String,
     },
-    /// A todo attached to a group or detached from it, spelled by the tab's core from the replica
-    /// and sealed onto it.
+    /// A todo attached to a group or detached from it, spelled and sealed likewise.
     Membership {
         chain: String,
         membership: Box<suzatary_api::wire::Membership>,
@@ -620,13 +619,12 @@ pub(crate) enum Act {
         chain: String,
         todo: Box<suzatary_api::wire::NewTodo>,
     },
-    /// A change to a todo, spelled by the tab's core from the replica and sealed onto it.
+    /// A change to a todo, spelled and sealed likewise.
     Update {
         chain: String,
         update: Box<suzatary_api::wire::UpdateTodo>,
     },
-    /// A todo's last event confirmed, undone or redone: spelled by the tab's core from what the
-    /// chain's replica holds of it, and sealed onto that replica.
+    /// A todo's last event confirmed, undone or redone, spelled and sealed likewise.
     Revise {
         chain: String,
         todo: String,
