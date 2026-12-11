@@ -66,11 +66,8 @@ pub enum Hold {
     Proposals,
     /// The asks of the box this tab made, where the build of this todo stands.
     Asks,
-    /// What the box prices the chain's open todos at under its objectives.
     Prices,
-    /// The shelf of places this device keeps.
     Shelf,
-    /// Where the box last rested.
     Rested,
 }
 

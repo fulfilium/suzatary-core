@@ -1,4 +1,4 @@
-//! The groups of a chain's fold: each open todo whose term is a group, with the todos it names.
+//! The open groups of a chain's fold.
 
 use std::collections::BTreeMap;
 
@@ -7,7 +7,6 @@ use suzatary_base::term_json;
 use suzatary_record::group::Group;
 use suzatary_todo::wire::todo::{Entry, EntryState};
 
-/// A group a todo may join or leave, and the act a tap on it does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Chip {
     pub(crate) group: String,
@@ -18,8 +17,7 @@ pub(crate) struct Chip {
 pub(crate) struct Groups(BTreeMap<String, Vec<String>>);
 
 impl Groups {
-    /// The open todos of `entries` that are groups. A term that does not read back is no group.
-    #[must_use]
+    /// A term that does not read back is no group.
     pub(crate) fn of(entries: &[Entry]) -> Groups {
         Groups(
             entries
@@ -36,8 +34,7 @@ impl Groups {
         )
     }
 
-    /// Every other group, in id order, each with the act that moves `todo` across it.
-    #[must_use]
+    /// Every group but `todo`, in id order.
     pub(crate) fn chips(&self, todo: &str) -> Vec<Chip> {
         self.0
             .iter()
@@ -53,7 +50,6 @@ impl Groups {
             .collect()
     }
 
-    /// The groups that name `todo`, in id order.
     pub(crate) fn holding<'a>(&'a self, todo: &'a str) -> impl Iterator<Item = &'a str> {
         self.0
             .iter()
