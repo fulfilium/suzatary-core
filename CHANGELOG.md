@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.438] - 2026-12-11
+
+### Changed
+- The flat list of open todos holds todos only. `suzatary todos open` (and `--json`) and the web list's Flat grouping no longer list a group, whose reading and a todo's price are two scales in one column. `todos open --grouped` shows each group as a heading with its reading and its rule, and a group keeps its own page.
+
 ## [2.1.437] - 2026-12-11
 
 ### Changed
