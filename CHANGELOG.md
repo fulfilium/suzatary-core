@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.443] - 2026-12-11
+
+### Changed
+- The box and the tab compile Typst with Prosopon's `typeset` crate. The Prodrome's `prodrome-typst-wasm` is no longer a dependency, so the Prodrome pin can move. The tab loads `typeset_bg.wasm` and `typeset.js` in place of `typst_bg.wasm` and `typst.js`, and every rendered answer is kept under a new name once. A compile that reads a file outside the text now says `file not found` where it said `was not handed to this compilation`.
+
 ## [2.1.442] - 2026-12-11
 
 ### Changed
