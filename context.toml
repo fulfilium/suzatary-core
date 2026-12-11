@@ -443,7 +443,7 @@ scripts = ["scripts/web-inputs.sh"]
 name = "pages"
 path = "app/pages"
 shape = "crate"
-depends = ["api", "base", "cards", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-data", "prodrome-json", "prosopon", "record", "release", "tiles", "todo", "topics", "triage", "viewtree"]
+depends = ["api", "base", "cards", "components", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-data", "prodrome-json", "prosopon", "record", "release", "tiles", "todo", "topics", "triage", "viewtree"]
 scripts = ["scripts/wire.sh", "scripts/web-inputs.sh"]
 
 [[unit]]

@@ -15,6 +15,7 @@ crate-type = ["cdylib", "rlib"]
 
 [dependencies]
 suzatary-base.workspace = true
+suzatary-components.workspace = true
 suzatary-record.workspace = true
 suzatary-release.workspace = true
 suzatary-todo.workspace = true

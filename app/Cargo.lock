@@ -5077,6 +5077,7 @@ dependencies = [
  "suzatary-api",
  "suzatary-base",
  "suzatary-cards",
+ "suzatary-components",
  "suzatary-connect",
  "suzatary-conversations",
  "suzatary-health",
