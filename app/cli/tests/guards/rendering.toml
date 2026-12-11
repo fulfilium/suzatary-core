@@ -2,7 +2,7 @@
 # path as that file names it. A change to one renames every kept render: say so in the pull
 # request, then set its digest here. The guard rendering.rs beside this file reads it.
 sources = [
-  { file = "../../base/src/answer.rs", sha256 = "c90bd7bc61cb6157d81689b6c9a10201d9cd82286041bb20adccf112491a26bf" },
+  { file = "../../base/src/answer.rs", sha256 = "429709ce0b3f9f94cdfdacd2c782963ad1e9a8c6df34d9afd5d38a8c66e5e94a" },
   # `app/base` allows `narrowing.rs` its broken doc link to `rendering`, a crate above it, so
   # the file stays byte-identical. The allow goes when this key next changes for its own reason.
   { file = "../../base/src/narrowing.rs", sha256 = "1b99ffa5ec4339ebf355375cba493b6ace81105febc60dbbbdbc14f8cf5825d7" },

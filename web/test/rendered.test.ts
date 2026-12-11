@@ -4,6 +4,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
+import http from "../src/wire/http"
 import rendered from "../src/app/rendered"
 import { answerKey, device, swept } from "./blockdevice"
 import { fakeIndexedDB } from "./fakeidb"
@@ -56,10 +57,10 @@ test("through answers what the device holds, or asks once and keeps the answer",
   assert.equal(asked, 1)
 })
 
-test("throughAll answers what through would for each, asks once a miss, and a failed ask is null", async () => {
+test("throughAll answers what through would for each, asks once a miss, and a failed ask is unanswered unless the box refused it", async () => {
   fakeIndexedDB()
   const { store } = device(new Set(["live"]))
-  const [held, missed, failed] = ["aa", "bb", "cc"].map(answerKey)
+  const [held, missed, failed, refused] = ["aa", "bb", "cc", "dd"].map(answerKey)
   await store.join([[held!, "<p>held</p>", slots("live")]])
   let asked = 0
   const ask = (k: table.Key, html: string) => () => ((asked += 1), Promise.resolve({ html, key: k, copied: slots("live") }))
@@ -67,8 +68,9 @@ test("throughAll answers what through would for each, asks once a miss, and a fa
     { k: held!, ask: ask(held!, "<p>not asked</p>") },
     { k: missed!, ask: ask(missed!, "<p>missed</p>") },
     { k: failed!, ask: () => Promise.reject(new Error("refused")) },
+    { k: refused!, ask: () => Promise.reject(new http.ApiError("no", 422)) },
   ])
-  assert.deepEqual(first, ["<p>held</p>", "<p>missed</p>", null])
+  assert.deepEqual(first, [{ type: "Drawn", html: "<p>held</p>" }, { type: "Drawn", html: "<p>missed</p>" }, { type: "Unanswered" }, { type: "Refused" }])
   assert.equal(asked, 1)
   assert.deepEqual(await store.get([missed!]), ["<p>missed</p>"], "the answer is kept")
 })
