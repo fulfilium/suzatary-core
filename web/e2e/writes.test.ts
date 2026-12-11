@@ -171,7 +171,7 @@ app.scene("a recurring todo offers Did it instead of Done, and stays open once t
 
   await app.page.type(".draftbody", "Restock the printer paper");
   await pickCategory(app.page, "home");
-  await app.page.clickText(".addsheet .segmented .segment", "After a pass");
+  await app.page.clickText(".addsheet .choice > *", "After a pass");
   await app.page.waitFor(`document.querySelector(".addsheet .cyclefields")?.hidden === false`, { timeout: 2000 });
   await app.page.evaluate(`(() => {
     const days = document.querySelector(".addsheet .cyclefields .draftdays");

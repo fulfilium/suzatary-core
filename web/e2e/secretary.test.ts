@@ -878,7 +878,7 @@ app.scene("two topics chosen show the rounds holding both, and a topic added by 
   await topicRounds(app.page);
   const gardens = await app.page.evaluate<number>(tagged("garden"));
   await app.page.navigate(`${WRITE_BASE}/#/secretary`);
-  const chip = (topic: string): string => `.topicbar .topicchip[data-topic="${topic}"] .topiclink`;
+  const chip = (topic: string): string => `.topicbar .topicchip[data-topic="${topic}"] .toggle`;
   const shown = `[...document.querySelectorAll(".streamrounds .streamround")].map((r) => [...r.querySelectorAll(".roundtopic")].map((c) => c.textContent).join(" "))`;
   await app.page.waitFor(`document.querySelector('${chip("invoices")}') !== null`, { timeout: 15000 });
 
