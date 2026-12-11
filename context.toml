@@ -202,6 +202,13 @@ depends = ["prodrome-data", "store"]
 scripts = []
 
 [[unit]]
+name = "components"
+path = "app/components"
+shape = "crate"
+depends = ["viewtree"]
+scripts = []
+
+[[unit]]
 name = "signatures"
 path = "app/signatures"
 shape = "crate"
