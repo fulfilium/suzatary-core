@@ -952,8 +952,42 @@ templates. `Push` stays the core's printed closed sum.
      deleted. **Left:** the `NTFY` and `FCM` templates, `Table::Channel`
      and `[notify].channels` stay, because the Settings overview draws a channel's line from
      them; they go when the overview draws a push sink as a plugin's line.
-  3. **Piece d, left: the calendar's event inserts** (Google, Graph), each a sink whose provider
+  3. **Piece d, the calendar's event inserts** (Google, Graph), each a sink whose provider
      answer is confirmed by the source reading the event back.
+     - **Done (d0, core): the object and the read-back.** One object is one insert into the
+       default calendar of one account, `app/wit/schemas/event.schema`: the event `Inserted` has
+       `event` (its key), `at`, `actor`, `title`, `when` (as the calendar store spells a span),
+       `place` and `attendees`. `event` is the tap's `EffectName`, which the sink gives the
+       provider as Google's event `id` or Graph's `transactionId`, so a second insert of one tap
+       writes no second event. `NewEvent::object` prints it. The object holds no address: the
+       sink's table names, with no flow, the grant that the account's own table declares, as the
+       `googlecalendar` reader's table does, so the token signs as that account and the URL
+       (`calendars/primary`, `me/calendar`) reaches that account's calendar alone. Each account
+       has its own sink table, and the ledger keys a claim by the table. A sink that invites
+       attendees declares `reaches = "others"`.
+       `calendar::Sent::read_back` judges one read of the account's calendar store: `Found` when
+       an occurrence's `UID` is `event`, or `event@` and a domain (Google's `iCalUID` of an event
+       inserted under the id `event`); `Waiting` when the read began less than ten minutes after
+       the request left; `Unlisted` when the event lies outside the span the read lists; and
+       `Missing` otherwise. The `graphcalendar` source must name an event that has a
+       `transactionId` by it, or a Graph insert never reads back.
+     - **Left, d1 (plugins repository):** the `googlecalendar` and `graphcalendar` sink bundles
+       and their tapes; the `graphcalendar` source reads `transactionId` as the `UID` when present.
+     - **Left, d2 (core, roadmap task `sinkcalendarswitch`): the switch and the deletion.** It
+       waits for d1 and for stage 6's live switch, since a Google sink signs in with the
+       account's table grant and today's Google insert signs in with the box's own grant. The
+       tap finds the account's sink table as `Provider::calendar_table` finds its reader (one
+       function over the bundle name, which both become), prints the object with the instant of
+       the tap, and performs it with `Prepared::perform` over the `Dir` ledger in
+       `<state>/sinks/<instance>`. A 2xx is "sent, to be read back", a Google `409` is held,
+       `Performed::Already` is "sent before, to be read back", and `Unsigned` or another status
+       is not sent. After each sync of the account's calendar the box reads back each calendar
+       card performed in the read's span, and a `Missing` insert files a todo on the upkeep
+       chain that names the card. A tap again prints a new object with the same `event`, so the
+       provider still holds the event once. Deleted then: `io-mail/src/graph.rs`,
+       `Google::insert`, `insert_url` and `insert_body` in `app/google/src/google/calendar.rs`,
+       `Inserted`, `Tables::calendar_write` and the `CalendarToken` it mints, and the
+       `graph` field of `Acting::Real`.
 
 **Stage 8. The `lookup` world and weather.**
 
