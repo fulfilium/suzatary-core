@@ -15,6 +15,9 @@ import cast from "../test/cast";
 const { owner, counsel } = cast.world;
 
 const app = await suite("secretary");
+// The scene "search finds what was said…" has gone red with its Send held in the tab for the whole wait while the box
+// idled; a red scene here is read by its trace: every request, every frame the streams delivered, and what was open.
+await app.journal();
 
 const SUBJECT = "The deed documents";
 
