@@ -1866,7 +1866,7 @@ fn peek(t: &Tree<Line>) -> Option<&Line> {
 }
 
 /// The note on a line shown at a price it does not own: the todo that waits on it, or the
-/// objective it is priced under, and its own fulfillment.
+/// objectives it is priced under, and its own fulfillment.
 fn shifted_chip(shifted: &Shifted, e: &Entry, id: &str) -> Node<Msg> {
     let own = worded(Standing::of_entry(e));
     let at = percent(whole(shifted.value));
@@ -1874,8 +1874,8 @@ fn shifted_chip(shifted: &Shifted, e: &Entry, id: &str) -> Node<Msg> {
         Why::Raised { by } => {
             view! { Span "chip raised" {Title => format!("{id} is shown at {at}. Its own price is {own}.")} [format!("raised by {by}")] }
         }
-        Why::Priced { objective } => {
-            view! { Span "chip raised" {Title => format!("{id} is shown at {at}. Its own fulfillment is {own}.")} [format!("objective {objective}")] }
+        Why::Priced { groups } => {
+            view! { Span "chip raised" {Title => format!("{id} is shown at {at}. Its own fulfillment is {own}.")} [format!("groups {}", groups.join(", "))] }
         }
     }
 }

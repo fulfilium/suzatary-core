@@ -12,9 +12,8 @@ use suzatary_record::record::{Authored, Entry, MarkupSource, TodoEvent, mk_autho
 use suzatary_todo::authoring::Composed;
 use suzatary_todo::shown::open;
 
-use crate::objectives::{ROOT, mean, root};
+use crate::objectives::{mean, root};
 
-/// The file as stages 1 to 3 wrote it.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Declared {
@@ -28,7 +27,6 @@ struct Declared {
 #[serde(deny_unknown_fields)]
 struct DeclaredObjective {
     name: String,
-    /// Stage 1's exponent, which stage 4 replaces: every objective takes −4.
     exponent: f64,
     #[serde(default)]
     todos: Vec<String>,
@@ -44,7 +42,7 @@ pub struct Migrated {
 
 /// The records that hold `text`'s objectives in the store begun by `genesis`, whose todos are
 /// `entries` with `records`, written at `at` by `actor`: one for each objective, the mean of its
-/// todos sorted by id at [`fpl::PRIORITY_POWER`], then the root [`ROOT`], the geometric mean of
+/// todos sorted by id at [`fpl::PRIORITY_POWER`], then the root, a todo named `plan`, the geometric mean of
 /// the objectives weighted by the file's order, strictest first: of `n` objectives the first
 /// weighs `n` and the last 1 ([`root`]). An open todo that no objective names and that is no
 /// mean of references goes to the default.
@@ -131,9 +129,14 @@ pub fn migrated(
     }
     let rationale = "Moved from objectives.toml: the geometric mean of the objectives, \
                      weighted by the file's order, strictest first.";
-    migrated
-        .records
-        .push(record(&held, ROOT, root(&weighted), rationale, at, actor)?);
+    migrated.records.push(record(
+        &held,
+        "plan",
+        root(&weighted),
+        rationale,
+        at,
+        actor,
+    )?);
     Ok(migrated)
 }
 

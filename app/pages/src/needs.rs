@@ -28,8 +28,8 @@ pub(crate) enum Why {
         /// The todo whose own price it takes.
         by: String,
     },
-    /// Its price under its store's objectives.
-    Priced { objective: String },
+    /// Its price under its store's objectives, and every one it is under.
+    Priced { groups: Vec<String> },
 }
 
 impl Shifted {
@@ -109,7 +109,7 @@ impl Needs {
                     (Reading::Own, Some(p)) => Shifted {
                         value: p.price,
                         why: Why::Priced {
-                            objective: p.objective.clone(),
+                            groups: p.groups.clone(),
                         },
                     },
                     (Reading::Own, None) => return None,

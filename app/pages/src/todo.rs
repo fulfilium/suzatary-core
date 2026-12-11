@@ -902,10 +902,10 @@ impl Model {
             ] },
             Some(Shifted {
                 value,
-                why: Why::Priced { objective },
+                why: Why::Priced { groups },
             }) => view! { Div "todofulfil" [
                 view! { Span "todopct" [worded(Standing::Value(*value))] },
-                view! { Span "todoraised" [format!("objective {objective} · own {own}")] },
+                view! { Span "todoraised" [format!("groups {} · own {own}", groups.join(", "))] },
                 waiting,
             ] },
         }

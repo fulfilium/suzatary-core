@@ -419,7 +419,7 @@ fn repricing(
 
 /// A deferral: `Piecewise(Flat(1.0), [(to, term)])` with `term` unshifted, since a deadline does
 /// not move when work is postponed; deferring again replaces the deferral. Refused for a day not
-/// after today, and past the term's [`deadline`], which is a reprice.
+/// after today, and past the term's earliest `Decay` end date, which is a reprice.
 pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
     let today = now.today();
     if to <= today {
@@ -446,8 +446,7 @@ pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
 }
 
 /// The earliest `Decay` end date in `term`.
-#[must_use]
-pub fn deadline(term: &Term) -> Option<fpl::Instant> {
+fn deadline(term: &Term) -> Option<fpl::Instant> {
     decay_end_dates(term).into_iter().min()
 }
 

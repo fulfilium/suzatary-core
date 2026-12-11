@@ -14,9 +14,10 @@ use prodrome_term::term::{Term, TermF};
 use prodrome_todo::event::TodoId;
 use prodrome_todo::group::{Edge, Group};
 use suzatary_base::chains::ChainName;
-use suzatary_plan::listed::{Store, Units, Urgency, listed};
+use suzatary_plan::grouped::grouped;
+use suzatary_plan::listed::{ListRow, Store, Units, Urgency, listed};
 use suzatary_plan::migration::migrated;
-use suzatary_plan::objectives::{self, Price, ROOT};
+use suzatary_plan::objectives::{self, Price};
 use suzatary_plan::wait::Kept;
 use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored, stored};
@@ -84,7 +85,7 @@ fn roadmap() -> ChainName {
     ChainName::new("roadmap").expect("a slug")
 }
 
-fn rows(objects: Vec<(Hash, Envelope)>, day: u32) -> Vec<(String, Urgency)> {
+fn list(objects: Vec<(Hash, Envelope)>, day: u32) -> Vec<ListRow> {
     let chain = roadmap();
     let read = Read::of_objects([(chain.clone(), Untrusted::none(), objects)]);
     let stores = [Store {
@@ -92,17 +93,20 @@ fn rows(objects: Vec<(Hash, Envelope)>, day: u32) -> Vec<(String, Urgency)> {
         kept: Kept::Public,
         units: Units::Unknown,
     }];
-    listed(&read.set(at(day)), &stores)
-        .rows
+    listed(&read.set(at(day)), &stores).rows
+}
+
+fn rows(objects: Vec<(Hash, Envelope)>, day: u32) -> Vec<(String, Urgency)> {
+    list(objects, day)
         .into_iter()
         .map(|row| (row.row.id, row.reading))
         .collect()
 }
 
-fn priced(percent: &str, objective: &str) -> Urgency {
+fn priced(percent: &str, group: &str) -> Urgency {
     Urgency::Priced {
         percent: percent.to_owned(),
-        objective: objective.to_owned(),
+        groups: vec![group.to_owned()],
     }
 }
 
@@ -130,7 +134,12 @@ fn prices(objects: Vec<(Hash, Envelope)>) -> Vec<(String, u64, String)> {
             Price::Open(price) => Some((
                 todo.as_str().to_owned(),
                 price.to_bits(),
-                priced.objective.as_str().to_owned(),
+                priced
+                    .groups
+                    .iter()
+                    .map(TodoId::as_str)
+                    .collect::<Vec<_>>()
+                    .join(","),
             )),
             Price::Missed(_) => None,
         })
@@ -143,7 +152,7 @@ fn declared() -> Vec<TodoEvent> {
     vec![
         record("safety", mean(&["s1", "s2", "s3"], fpl::PRIORITY_POWER)),
         record("ease", mean(&["e1", "e2", "e3"], fpl::PRIORITY_POWER)),
-        record(ROOT, objectives::root(&[("safety", 2), ("ease", 1)])),
+        record("plan", objectives::root(&[("safety", 2), ("ease", 1)])),
     ]
 }
 
@@ -195,7 +204,7 @@ fn a_store_with_objectives_lists_its_todos_by_price() {
     let listed = rows(after, 3);
     let (objectives, tasks): (Vec<_>, Vec<_>) = listed
         .into_iter()
-        .partition(|(id, _)| [ROOT, "safety", "ease"].contains(&id.as_str()));
+        .partition(|(id, _)| ["plan", "safety", "ease"].contains(&id.as_str()));
     assert!(
         objectives
             .iter()
@@ -224,7 +233,7 @@ fn a_todo_no_objective_names_keeps_its_own_reading() {
         vec![
             record("safety", mean(&["s1", "s2", "s3"], fpl::PRIORITY_POWER)),
             record("ease", mean(&["e1", "e2"], fpl::PRIORITY_POWER)),
-            record(ROOT, objectives::root(&[("safety", 2), ("ease", 1)])),
+            record("plan", objectives::root(&[("safety", 2), ("ease", 1)])),
         ],
     );
     let listed = rows(objects, 3);
@@ -259,13 +268,13 @@ fn a_missed_todo_is_shown_and_not_priced() {
                 mean(&["s1", "s2", "s3", "late"], fpl::PRIORITY_POWER),
             ),
             record("ease", mean(&["e1", "e2", "e3"], fpl::PRIORITY_POWER)),
-            record(ROOT, objectives::root(&[("safety", 2), ("ease", 1)])),
+            record("plan", objectives::root(&[("safety", 2), ("ease", 1)])),
         ],
     );
     let listed = rows(objects, 8);
     let tasks: Vec<_> = listed
         .iter()
-        .filter(|(id, _)| ![ROOT, "safety", "ease"].contains(&id.as_str()))
+        .filter(|(id, _)| !["plan", "safety", "ease"].contains(&id.as_str()))
         .collect();
     let (last, priced_rows) = tasks.split_last().expect("rows");
     assert_eq!(
@@ -274,7 +283,7 @@ fn a_missed_todo_is_shown_and_not_priced() {
             "late".to_owned(),
             Urgency::Missed {
                 at_deadline: Some("30.00%".to_owned()),
-                objective: "safety".to_owned(),
+                groups: vec!["safety".to_owned()],
             }
         )
     );
@@ -317,7 +326,7 @@ fn the_prodromes_plan_prices_a_store_of_means_as_objectives_do() {
                     &[("e1", 1.0), ("e2", 1.0), ("e3", 1.0)],
                 ),
             ),
-            record(ROOT, group(0.0, &[("safety", 2.0), ("ease", 1.0)])),
+            record("plan", group(0.0, &[("safety", 2.0), ("ease", 1.0)])),
         ],
     );
     let chain = roadmap();
@@ -334,4 +343,85 @@ fn the_prodromes_plan_prices_a_store_of_means_as_objectives_do() {
             .expect("a price");
         assert_eq!(theirs.to_bits(), bits, "the price of {todo}");
     }
+}
+
+/// The three groups of a store, whose root is named `root`: safety and ease under it.
+fn groups(root: &str) -> Vec<TodoEvent> {
+    vec![
+        record("safety", mean(&["s1", "s2", "s3"], fpl::PRIORITY_POWER)),
+        record("ease", mean(&["e1", "e2", "e3"], fpl::PRIORITY_POWER)),
+        record(root, objectives::root(&[("safety", 2), ("ease", 1)])),
+    ]
+}
+
+/// The root is the one group that no group names, whatever its id. Two such groups give no root,
+/// so the store prices nothing and each todo keeps its own reading.
+#[test]
+fn the_root_is_the_one_group_no_group_names() {
+    let priced = |objects| {
+        rows(objects, 3)
+            .into_iter()
+            .filter(|(_, reading)| matches!(reading, Urgency::Priced { .. }))
+            .count()
+    };
+    assert_eq!(priced(store(&TODOS, groups("everything"))), TODOS.len());
+    let mut two_roots = groups("everything");
+    two_roots.pop();
+    assert_eq!(priced(store(&TODOS, two_roots)), 0);
+}
+
+/// A todo that recurs is late past its deadline and never missed, so it keeps its price. Its
+/// term holds a deadline that ended on day 5.
+#[test]
+fn a_recurring_todo_past_its_deadline_keeps_its_price() {
+    let deadline =
+        fpl::mk_decay(0.9, 0.3, instant_of(at(5)), Delta::days(4), None).expect("a decay");
+    let weekly = fpl::mk_periodic(Delta::days(7), instant_of(at(1)), deadline).expect("a cycle");
+    let objects = store(
+        &TODOS,
+        vec![
+            record("chore", weekly),
+            record(
+                "safety",
+                mean(&["s1", "s2", "s3", "chore"], fpl::PRIORITY_POWER),
+            ),
+            record("ease", mean(&["e1", "e2", "e3"], fpl::PRIORITY_POWER)),
+            record("plan", objectives::root(&[("safety", 2), ("ease", 1)])),
+        ],
+    );
+    let chore = rows(objects, 8)
+        .into_iter()
+        .find(|(id, _)| id == "chore")
+        .map(|(_, reading)| reading);
+    assert!(matches!(chore, Some(Urgency::Priced { .. })), "{chore:?}");
+}
+
+/// A todo that two groups name is priced under both, in id order, and the grouped list shows it
+/// under each.
+#[test]
+fn a_todo_in_two_groups_names_both_and_stands_under_each() {
+    let mut objects = groups("plan");
+    objects[1] = record("ease", mean(&["e1", "e2", "e3", "s1"], fpl::PRIORITY_POWER));
+    let listed = list(store(&TODOS, objects), 3);
+    let both = listed
+        .iter()
+        .find(|row| row.row.id == "s1")
+        .expect("listed");
+    assert!(matches!(
+        &both.reading,
+        Urgency::Priced { groups, .. } if groups == &["ease", "safety"]
+    ));
+    let mut under: Vec<&str> = grouped(&listed)
+        .iter()
+        .scan("", |group, placed| {
+            if placed.row.composition != suzatary_plan::listed::Composition::Leaf {
+                *group = placed.row.row.id.as_str();
+            }
+            Some((*group, placed.row.row.id.as_str()))
+        })
+        .filter(|(_, id)| *id == "s1")
+        .map(|(group, _)| group)
+        .collect();
+    under.sort_unstable();
+    assert_eq!(under, ["ease", "safety"]);
 }

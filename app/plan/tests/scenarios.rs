@@ -3,7 +3,7 @@
 //! each case asserts what the plan says must hold and prints the rest as a table
 //! (`cargo test -p suzatary-plan --test all scenarios -- --nocapture`).
 
-use prodrome_data::event::{Hash, seal_hash};
+use prodrome_data::event::{Hash, TodoId, seal_hash};
 use prodrome_data::genesis::mk_genesis;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
@@ -13,7 +13,7 @@ use prodrome_term::term::{Term, TermF};
 use prodrome_todo::event::mk_completed;
 use suzatary_base::chains::ChainName;
 use suzatary_plan::listed::{Store, Units, Urgency, listed};
-use suzatary_plan::objectives::{self, Planned, Price, ROOT, key};
+use suzatary_plan::objectives::{self, Planned, Price, key};
 use suzatary_plan::wait::Kept;
 use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored};
@@ -113,7 +113,7 @@ fn store(tasks: &[Task], done: &[&str], rooted: bool) -> Vec<(Hash, Envelope)> {
                 written.push((name, weight));
             }
         }
-        write(record(ROOT, objectives::root(&written)));
+        write(record("plan", objectives::root(&written)));
     }
     for id in done {
         write(mk_completed(id, at(2), "ada", "").expect("a completion"));
@@ -189,7 +189,13 @@ fn read(objects: Vec<(Hash, Envelope)>, day: u32) -> Reading {
             let found = prices.get(&entry.key);
             Row {
                 id: row.row.id.clone(),
-                objective: found.map_or(String::new(), |p| p.objective.as_str().to_owned()),
+                objective: found.map_or(String::new(), |p| {
+                    p.groups
+                        .iter()
+                        .map(TodoId::as_str)
+                        .collect::<Vec<_>>()
+                        .join(",")
+                }),
                 own,
                 price: found.and_then(|p| match p.price {
                     Price::Open(price) => Some(price),

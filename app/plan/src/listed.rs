@@ -73,13 +73,17 @@ pub enum Calibration {
 pub enum Urgency {
     /// Its own fulfillment orders it.
     Own,
-    /// Its price under its store's objectives orders it, the objective it is under named.
-    Priced { percent: String, objective: String },
-    /// Its deadline has passed, so no plan can do it and no price orders it. It stands below the
-    /// numbered rows, with its reading at the deadline (`None` where that reads `∅`).
+    /// Its price under its store's objectives orders it, every objective it is under named, in
+    /// id order.
+    Priced {
+        percent: String,
+        groups: Vec<String>,
+    },
+    /// Its one-shot deadline has passed, so no plan can do it and no price orders it. It stands
+    /// below the numbered rows, with its reading at the deadline (`None` where that reads `∅`).
     Missed {
         at_deadline: Option<String>,
-        objective: String,
+        groups: Vec<String>,
     },
     /// A task that waits on it is more urgent, and its price orders this row.
     Raised { percent: String, by: TodoRef },
@@ -234,7 +238,10 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
 #[derive(Debug, Clone, Copy)]
 enum Basis<'a> {
     Own(Option<f64>),
-    Priced { price: Price, objective: &'a str },
+    Priced {
+        price: Price,
+        groups: &'a BTreeSet<TodoId>,
+    },
 }
 
 impl Basis<'_> {
@@ -384,27 +391,34 @@ fn urgency(reading: Reading, basis: Basis<'_>, refs: &[TodoRef]) -> Urgency {
             Reading::Own,
             Basis::Priced {
                 price: Price::Open(price),
-                objective,
+                groups,
             },
         ) => Urgency::Priced {
             percent: percent(price),
-            objective: objective.to_owned(),
+            groups: names(groups),
         },
         (
             Reading::Own,
             Basis::Priced {
                 price: Price::Missed(reading),
-                objective,
+                groups,
             },
         ) => Urgency::Missed {
             at_deadline: reading.map(percent),
-            objective: objective.to_owned(),
+            groups: names(groups),
         },
         (Reading::Raised { value, by }, _) => Urgency::Raised {
             percent: percent(value),
             by: refs[by].clone(),
         },
     }
+}
+
+fn names(groups: &BTreeSet<TodoId>) -> Vec<String> {
+    groups
+        .iter()
+        .map(|group| group.as_str().to_owned())
+        .collect()
 }
 
 /// A store's policy with every write it does not confirm a claim, content records included:
@@ -444,7 +458,7 @@ fn bases<'a>(
                     || Basis::Own(open.entry.value().ok().flatten()),
                     |priced| Basis::Priced {
                         price: priced.price,
-                        objective: priced.objective.as_str(),
+                        groups: &priced.groups,
                     },
                 )
         })
