@@ -71,9 +71,6 @@ pub(crate) fn add(
             "drive_allow",
             &connection.key().name,
         )?,
-        (Table::Channel(channel), _) => {
-            push(table_mut(&mut doc, "notify")?, "channels", channel.as_str())?;
-        }
         // The algebra refused these before any text was touched.
         (Table::Always | Table::Model | Table::Plugin(..), _) => {}
     }
@@ -128,11 +125,6 @@ pub(crate) fn remove(
             held.parse::<suzatary_base::drive_path::DrivePath>()
                 .is_ok_and(|folder| folder.to_string() == key.name)
         })?,
-        Table::Channel(channel) => {
-            pull_top(&mut doc, "notify", "channels", |held| {
-                held == channel.as_str()
-            })?;
-        }
         Table::Always | Table::Model => {}
     }
     written(path, &doc, &expected)
@@ -411,7 +403,7 @@ inbox_folders = ["Inbox"]
     /// Tables a file may hold beside the required ones, each spelled as a person might.
     const MORE: [&str; 4] = [
         "\n[secretary]\nmodel = \"claude-opus-5-5\" # pinned\ndrive_allow = [\n    \"/Documents\",\n]\n",
-        "\n[notify]\nchannels = [\"fcm\"]\n",
+        "\n[notify]\nfcm_sender = \"100000000000\"\n",
         "\n[[plugins]]\nname = \"dueday\"\nfrom = \"data:plugins/dueday\"\ncomponent = \"sha256:0000000000000000000000000000000000000000000000000000000000000000\"\nschema = \"sha256:1111111111111111111111111111111111111111111111111111111111111111\"\norigins = [\"https://dueday.example.test\"]\n",
         "\n[persona]\ncity = \"Springfield\" # the owner's\n",
     ];
@@ -467,8 +459,6 @@ inbox_folders = ["Inbox"]
                 Params::Label(suzatary_health::health::Label::parse(&label).expect("a label"))
             )),
             email().prop_map(move |email| made(TemplateId::Proton, Params::Address(email))),
-            Just(made(TemplateId::Ntfy, Params::Nothing)),
-            Just(made(TemplateId::Fcm, Params::Nothing)),
         ]
     }
 

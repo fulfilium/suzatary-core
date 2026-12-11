@@ -15,7 +15,7 @@ deployment.act_as.her@example.test = ada
 deployment.act_as.phone@example.test = assistant
 deployment.categories = {"home": 0, "work": 1}
 deployment.app_url = https://box.example.test
-instance.settables = ["CLAUDE_CODE_OAUTH_TOKEN", "FCM_SERVICE_ACCOUNT_B64", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_GRANT_HER_AT_EXAMPLE_TEST", "GOOGLE_GRANT_PRIVATE_AT_EXAMPLE_TEST", "GOOGLE_GRANT_WORK_AT_EXAMPLE_TEST", "NTFY_TOPIC", "SUZATARY_DATA_PUSH_TOKEN", "SUZATARY_REPOS_TOKEN", "SUZATARY_ROUTINE_TOKEN"]
+instance.settables = ["CLAUDE_CODE_OAUTH_TOKEN", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_GRANT_HER_AT_EXAMPLE_TEST", "GOOGLE_GRANT_PRIVATE_AT_EXAMPLE_TEST", "GOOGLE_GRANT_WORK_AT_EXAMPLE_TEST", "SUZATARY_DATA_PUSH_TOKEN", "SUZATARY_REPOS_TOKEN", "SUZATARY_ROUTINE_TOKEN"]
 deployment.coding = Some(Coding { routine: RoutineId("trig_01fake"), repo: RepoName { owner: Owner("bmabsout"), name: "Suzatary" } })
 deployment.upkeep = Some(ChainName("suzatary"))
 serving.host = 100.64.0.1
@@ -47,7 +47,6 @@ mail.account.private@example.test = MailAccount { email: "private@example.test",
 mail.junk = ChurnList { domains: {Domain("offers.example.net"): Ours}, keep: KeepList({Domain("deals.offers.example.net")}), seed: None }
 persona = Persona { name: "Ada", city: "London", zone: Zone(Europe/London), prose: Prose { news_filter: [], email_voice: [], anchors: [] } }
 local = /srv/data/local
-notify = [Fcm, Ntfy]
 portal = Fcm(Sender("100000000000"))
 
 # refused
@@ -307,42 +306,34 @@ parsing the instance file <file>: TOML parse error at line 103, column 1
 unknown field `timezone_offset_hours`, expected one of `name`, `city`, `zone`
 
 
-## a channel no template connects
-parsing the instance file <file>: TOML parse error at line 106, column 12
-    |
-106 | channels = ["fcm", "carrier-pigeon"]
-    |            ^^^^^^^^^^^^^^^^^^^^^^^^^
-"carrier-pigeon" is no notification channel; the channels are fcm, ntfy
-
-
 ## an unknown key in [notify]
-parsing the instance file <file>: TOML parse error at line 107, column 1
+parsing the instance file <file>: TOML parse error at line 106, column 1
     |
-107 | colour = 1
+106 | colour = 1
     | ^^^^^^
-unknown field `colour`, expected `channels` or `fcm_sender`
+unknown field `colour`, expected `fcm_sender`
 
 
 ## a Firebase sender that is no number
-parsing the instance file <file>: TOML parse error at line 107, column 14
+parsing the instance file <file>: TOML parse error at line 106, column 14
     |
-107 | fcm_sender = "sender-1"
+106 | fcm_sender = "sender-1"
     |              ^^^^^^^^^^
 'sender-1' is no Firebase sender: a sender is the project's number, 1 to 20 digits
 
 
 ## a model provider, a table the binary does not read
-parsing the instance file <file>: TOML parse error at line 109, column 3
+parsing the instance file <file>: TOML parse error at line 108, column 3
     |
-109 | [[providers]]
+108 | [[providers]]
     |   ^^^^^^^^^
 unknown field `providers`, expected one of `repo`, `data`, `chains`, `follows`, `web`, `categories`, `mail`, `secretary`, `agent`, `persona`, `notify`, `coding`, `upkeep`, `github`, `cache`, `plugins`, `signatures`
 
 
 ## a model order, a table the binary does not read
-parsing the instance file <file>: TOML parse error at line 109, column 2
+parsing the instance file <file>: TOML parse error at line 108, column 2
     |
-109 | [models]
+108 | [models]
     |  ^^^^^^
 unknown field `models`, expected one of `repo`, `data`, `chains`, `follows`, `web`, `categories`, `mail`, `secretary`, `agent`, `persona`, `notify`, `coding`, `upkeep`, `github`, `cache`, `plugins`, `signatures`
 
@@ -356,25 +347,25 @@ a reserve is a share between 0 and 1, got 1.5
 
 
 ## a coding routine that is not one
-parsing the instance file <file>: TOML parse error at line 110, column 11
+parsing the instance file <file>: TOML parse error at line 109, column 11
     |
-110 | routine = "trig 01"
+109 | routine = "trig 01"
     |           ^^^^^^^^^
 a routine id is letters, digits, '_' and '-', got "trig 01"
 
 
 ## a coding chain, which no reading has
-parsing the instance file <file>: TOML parse error at line 112, column 1
+parsing the instance file <file>: TOML parse error at line 111, column 1
     |
-112 | chain = "suzatary"
+111 | chain = "suzatary"
     | ^^^^^
 unknown field `chain`, expected `routine` or `repo`
 
 
 ## a coding repo that is not one
-parsing the instance file <file>: TOML parse error at line 111, column 8
+parsing the instance file <file>: TOML parse error at line 110, column 8
     |
-111 | repo = "nope"
+110 | repo = "nope"
     |        ^^^^^^
 a repository is owner/name, letters, digits, '-', '_' and '.', got "nope"
 
@@ -398,9 +389,9 @@ accepted
 <file>: [github] accounts lists someorg, which no declared repository is in
 
 ## an empty account list
-parsing the instance file <file>: TOML parse error at line 114, column 12
+parsing the instance file <file>: TOML parse error at line 113, column 12
     |
-114 | accounts = []
+113 | accounts = []
     |            ^^
 [github] accounts names at least one account; without [github], the repositories are in one account
 

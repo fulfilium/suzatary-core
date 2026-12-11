@@ -1196,21 +1196,26 @@ mod tests {
 
     #[test]
     fn a_secret_asks_for_its_value_with_no_second_press() {
-        let card = of(&secret_act("NTFY_TOPIC", None, None, Release::none()));
+        let card = of(&secret_act(
+            "SUZATARY_REPOS_TOKEN",
+            None,
+            None,
+            Release::none(),
+        ));
         let store = &card.answers[0];
         assert_eq!(
             (store.verb.as_str(), &store.asks),
             (
                 "store",
                 &Asks::Value {
-                    input: "Your notifications topic".to_owned()
+                    input: "The repositories' token".to_owned()
                 }
             ),
             "a value is asked for with no confirm step"
         );
-        assert_eq!(card.title, "Store your notifications topic");
+        assert_eq!(card.title, "Store the repositories' token");
         assert!(
-            !format!("{card:?}").contains("NTFY_TOPIC"),
+            !format!("{card:?}").contains("SUZATARY_REPOS_TOKEN"),
             "the stored name is nowhere on the card"
         );
         assert_eq!(
@@ -1222,7 +1227,7 @@ mod tests {
         assert!(
             matches!(
                 &card.link,
-                Some(CardLink::Page { href, .. }) if href == "https://docs.ntfy.sh/subscribe/phone/"
+                Some(CardLink::Page { href, .. }) if href == "https://github.com/settings/personal-access-tokens/new"
             ),
             "the page that issues it is the card's link: {:?}",
             card.link

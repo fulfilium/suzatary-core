@@ -46,8 +46,6 @@ fn connection() -> impl Strategy<Value = Connection> {
         .expect("its shape")),
         email().prop_map(move |email| made(TemplateId::Proton, Params::Address(email))),
         Just(made(TemplateId::Model, Params::Nothing)),
-        Just(made(TemplateId::Ntfy, Params::Nothing)),
-        Just(made(TemplateId::Fcm, Params::Nothing)),
     ]
 }
 
@@ -103,7 +101,6 @@ fn reversed(declared: &Declared) -> Declared {
         accounts: flip(&declared.accounts),
         plugins: flip(&declared.plugins),
         drive: flip(&declared.drive),
-        channels: flip(&declared.channels),
         release: declared.release.clone(),
     }
 }
@@ -183,8 +180,7 @@ proptest! {
     /// Every secret a connection's steps ask for is a name its deployment declares.
     #[test]
     fn every_secret_a_step_asks_for_is_settable(declared in declared()) {
-        let settables = Settables::derive("MODEL_TOKEN", declared.channels.iter().copied(),
-            None,
+        let settables = Settables::derive("MODEL_TOKEN", None,
             &declared.plugins,
         );
         for connection in declared.connections().values() {
@@ -335,15 +331,12 @@ fn the_calendar_from_its_bundle_reads_as_the_catalog_s_did() {
 #[test]
 fn the_calendar_is_offered_from_the_release_alone() {
     let offered = |release: &Release| -> Vec<String> {
-        suzatary_connect::connect::offered(release, &[])
+        suzatary_connect::connect::offered(release)
             .iter()
             .map(|template| template.id.as_str().to_owned())
             .collect()
     };
-    assert_eq!(
-        offered(&release()),
-        ["bridge", "ics", "drive-cli", "ntfy", "fcm"]
-    );
+    assert_eq!(offered(&release()), ["bridge", "ics", "drive-cli"]);
     assert!(!offered(Release::none()).contains(&"ics".to_owned()));
     assert!(CATALOG.iter().all(|template| template.id.as_str() != "ics"));
     assert_eq!(

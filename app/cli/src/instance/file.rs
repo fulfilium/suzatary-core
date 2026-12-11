@@ -47,7 +47,7 @@ pub(crate) struct File {
     pub(crate) agent: Triage,
     #[serde(default)]
     pub(crate) persona: Persona,
-    /// The intent to notify, declared, not inferred from which secret resolves; absent is never.
+    /// What the box tells the Android portal about its push.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) notify: Option<Notify>,
     /// Absent, a tap on a coding session is refused.
@@ -470,12 +470,10 @@ impl Topics {
     }
 }
 
-/// `[notify]`: a non-empty `channels` means push secrets are resolved at startup.
+/// `[notify]`: what the box tells the Android portal about its push.
 #[derive(Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Notify {
-    #[serde(default)]
-    pub(crate) channels: Vec<suzatary_connect::connect::Channel>,
     /// The Firebase project's number the box hands the Android portal at pairing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) fcm_sender: Option<suzatary_server::portal::Sender>,

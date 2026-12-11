@@ -642,7 +642,6 @@ fn pushing(tag: &str, origin: Option<&'static str>) -> Scene {
             server.effects(|effects| effects).settings_names(
                 suzatary_connect::settings::Settables::of_deployment(
                     suzatary_io_model::model::TOKEN,
-                    std::iter::empty(),
                     None,
                     (&[], &[]),
                     &suzatary_services::repos::Declared::default(),
@@ -686,21 +685,6 @@ fn a_repository_pushing_nowhere_is_asked_for_no_push_token() {
         s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
         assert_eq!(push_token_card(&s), None, "{tag}");
     }
-}
-
-#[test]
-fn a_connected_channel_is_on_the_overview_with_no_restart() {
-    let s = plain("channel").asking(Act::Connect {
-        connection: Connection::parse("ntfy", &[]).expect("a channel"),
-    });
-    let names_ntfy = || {
-        (s.lines(Some("notifications")).iter())
-            .any(|line| line["key"].as_str().is_some_and(|key| key.contains("ntfy")))
-    };
-    assert!(!names_ntfy());
-    s.tap(CONNECT, 0, &json!({})).expect(200, &[]);
-    s.file_is([has("\"ntfy\"")]);
-    assert!(names_ntfy(), "{:?}", s.lines(Some("notifications")));
 }
 
 const PROPOSE_WORK: &str = r#"{"say": "I will ask.",

@@ -123,9 +123,11 @@ mod tests {
     fn declared() -> Settables {
         Settables::derive(
             suzatary_connect::settings::MODEL_TOKEN,
-            [suzatary_connect::connect::Channel::Ntfy],
             None,
-            &[],
+            &[suzatary_services::plugin::Manifest::of_nothing(
+                "fcm",
+                &["PLUGIN_FCM_GOOGLE"],
+            )],
         )
     }
 
@@ -135,7 +137,7 @@ mod tests {
     fn a_locked_store_is_asked_once_and_a_failed_name_is_named_apart() {
         let caps = FakeSecrets::new(
             &[],
-            &[suzatary_connect::settings::MODEL_TOKEN, "NTFY_TOPIC"],
+            &[suzatary_connect::settings::MODEL_TOKEN, "PLUGIN_FCM_GOOGLE"],
         );
         assert_eq!(
             caps.missing(),
@@ -144,11 +146,11 @@ mod tests {
         assert_eq!(caps.asked.load(Ordering::SeqCst), 1);
 
         let mut caps = FakeSecrets::new(&[], &[]);
-        caps.failed.insert("NTFY_TOPIC");
+        caps.failed.insert("PLUGIN_FCM_GOOGLE");
         assert_eq!(
             caps.missing(),
             "declared but unset: MODEL_TOKEN; \
-             the secret store could not read: NTFY_TOPIC"
+             the secret store could not read: PLUGIN_FCM_GOOGLE"
         );
     }
 }

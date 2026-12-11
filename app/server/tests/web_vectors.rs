@@ -2569,11 +2569,9 @@ fn the_answers_vector_holds_every_answer() {
                 Standing::Answered { at: stamp(at) },
                 &[],
             )],
-            Group::Notifications => vec![
-                line("channel:ntfy", "ntfy", Standing::Locked, &[]),
-                line("channel:fcm", "fcm", Standing::StoreFailed, &[]),
-            ],
             Group::Plugins => vec![
+                line("plugin:ntfy", "ntfy", Standing::Locked, &[]),
+                line("plugin:fcm", "fcm", Standing::StoreFailed, &[]),
                 line("plugin:due", "due", Standing::Unobserved, &[]),
                 line(
                     "plugin:rota",
@@ -2584,7 +2582,7 @@ fn the_answers_vector_holds_every_answer() {
                     &[],
                 ),
             ],
-            Group::Drive | Group::Coding | Group::Box => Vec::new(),
+            Group::Notifications | Group::Drive | Group::Coding | Group::Box => Vec::new(),
         };
         samples.add([cards_wire::Overview {
             groups: Group::ALL

@@ -65,7 +65,7 @@ fn every_act() -> Vec<String> {
             adds.join(",")
         ),
         r#"{"act":"act","kind":"auth","account":"her@example.test"}"#.to_owned(),
-        r#"{"act":"act","kind":"secret","name":"NTFY_TOPIC","why":"the secretary needs a channel"}"#.to_owned(),
+        r#"{"act":"act","kind":"secret","name":"PLUGIN_FCM_GOOGLE","why":"the secretary needs a channel"}"#.to_owned(),
         r#"{"act":"act","kind":"web","request":{"kind":"search","query":"train times"}}"#.to_owned(),
         r#"{"act":"act","kind":"web","request":{"kind":"fetch","url":"https://docs.rs/serde"},"rule":"docs.rs"}"#.to_owned(),
         format!(

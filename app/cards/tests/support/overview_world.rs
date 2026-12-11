@@ -22,7 +22,6 @@ use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
 #[derive(Debug, Clone)]
 pub struct World {
     pub jobs: Vec<ModelJob>,
-    pub channels: Vec<suzatary_connect::connect::Channel>,
     pub accounts: Vec<MailAccount>,
     pub plugins: Vec<Manifest>,
     pub coding: bool,
@@ -43,7 +42,6 @@ impl World {
     pub fn empty() -> Self {
         Self {
             jobs: Vec::new(),
-            channels: Vec::new(),
             accounts: Vec::new(),
             plugins: Vec::new(),
             coding: false,
@@ -93,7 +91,6 @@ impl World {
     pub fn settables(&self) -> suzatary_connect::settings::Settables {
         suzatary_connect::settings::Settables::derive(
             suzatary_connect::settings::MODEL_TOKEN,
-            self.channels.iter().copied(),
             self.coding().as_ref(),
             &self.plugins,
         )
@@ -139,7 +136,6 @@ impl World {
         let declared = Declared {
             deployment: &deployment,
             settables: &settables,
-            channels: &self.channels,
             accounts: &self.accounts,
             jobs: &self.jobs,
             plugins: &self.plugins,

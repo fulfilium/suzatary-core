@@ -420,9 +420,11 @@ mod tests {
     fn an_unreadable_health_register_holds_and_asks_the_rest() {
         let settables = suzatary_connect::settings::Settables::derive(
             suzatary_connect::settings::MODEL_TOKEN,
-            [suzatary_connect::connect::Channel::Ntfy],
             None,
-            &[],
+            &[suzatary_services::plugin::Manifest::of_nothing(
+                "fcm",
+                &["PLUGIN_FCM_GOOGLE"],
+            )],
         );
         let seen = Seen {
             settables: &settables,
@@ -439,6 +441,6 @@ mod tests {
         let owed = due(&seen, &inbox::Fold::default());
         assert_eq!(owed.stale, Stale::Held);
         assert!(owed.iter().any(|noticed| matches!(&noticed.proposal,
-            Proposal::Act(suzatary_inbox::secretary::acts::Act::Secret { name, .. }) if name == "NTFY_TOPIC")));
+            Proposal::Act(suzatary_inbox::secretary::acts::Act::Secret { name, .. }) if name == "PLUGIN_FCM_GOOGLE")));
     }
 }

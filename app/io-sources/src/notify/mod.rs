@@ -9,10 +9,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
 use suzatary_base::capability::Clock as _;
+use suzatary_base::capability::Secret;
 use suzatary_cards::notify::{Delivered, Notify, NotifyError, Printed, Push};
 use suzatary_grant::ServiceKey;
 use suzatary_health::health::plugin::Refusal;
-use suzatary_io_access::secrets::{Resolves, SecretError};
+use suzatary_io_access::secrets::SecretError;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_plugin::{Dir, Effects, Object, Performed, Sink};
 use suzatary_signatures::devices::Device;
@@ -24,9 +25,6 @@ pub const NTFY: &str = "ntfy";
 /// The name of the `[[plugins]]` table whose sink wakes a phone through Firebase.
 pub const FCM: &str = "fcm";
 
-/// The secret that holds the ntfy topic, which is the whole of ntfy's access control.
-const NTFY_TOPIC: &str = "NTFY_TOPIC";
-
 /// The sinks of a deployment, by the name of the `[[plugins]]` table that declares each.
 pub trait Sinks: Send + Sync {
     /// The table `plugin`'s component, loaded as a sink, with what its run reaches.
@@ -35,13 +33,14 @@ pub trait Sinks: Send + Sync {
     /// No such table, a bundle that does not match its pin, or a component that is no sink.
     fn load(&self, plugin: &str) -> Result<(Sink, Effects), String>;
 
-    /// The service account key that `plugin`'s jwt-bearer grant signs with, read from the one
-    /// credential the grant names; `None` when the plugin has no table, no such grant, or no
-    /// value. The sink's address is composed from it, so one secret signs and addresses.
+    /// The value of the one credential `plugin`'s table declares a grant for; `None` when the
+    /// plugin has no table, no grant, or no value. For `fcm` it is the service account key that
+    /// signs and addresses; for `ntfy` it is the topic, which is the whole of ntfy's access
+    /// control.
     ///
     /// # Errors
     /// The secret store gave no answer.
-    fn service_key(&self, plugin: &str, reason: &str) -> Result<Option<ServiceKey>, SecretError>;
+    fn grant(&self, plugin: &str, reason: &str) -> Result<Option<Secret>, SecretError>;
 }
 
 /// Where one push goes, and so which sink reaches it.
@@ -115,16 +114,17 @@ impl<D: Log<String, Device>> Channels<D> {
         }
     }
 
-    /// The channels whose secrets resolve through `secrets`.
+    /// The channels whose grants the sinks' tables declare and the secret store holds.
     pub fn configured(
-        secrets: &dyn Resolves,
         reason: &str,
         (sinks, ledger): (Arc<dyn Sinks>, Dir),
         app: &str,
         devices: D,
     ) -> Result<Self, SecretError> {
-        let project = sinks.service_key(FCM, reason)?.map(|key| key.project_id);
-        let topic = (secrets.get(NTFY_TOPIC, reason)?).map(|topic| topic.expose().to_owned());
+        let project = (sinks.grant(FCM, reason)?)
+            .and_then(|key| ServiceKey::parse(key.expose()))
+            .map(|key| key.project_id);
+        let topic = (sinks.grant(NTFY, reason)?).map(|topic| topic.expose().to_owned());
         Ok(Self::new(sinks, ledger, app, (project, topic), devices))
     }
 
@@ -211,14 +211,12 @@ impl<D: Log<String, Device>> Notify for Channels<D> {
     }
 }
 
-/// Whether this deployment notifies at all.
+/// How this deployment reaches its sinks.
 pub enum Configured<D: Log<String, Device>> {
-    /// At least one channel is named.
+    /// The store answered for the grants of the `ntfy` and `fcm` tables, if it declares them.
     Push(Box<Channels<D>>),
-    /// Channels are named and the store gave no answer for their secrets.
+    /// The store gave no answer for them yet.
     Waiting(Box<Waiting<D>>),
-    /// None is: a push reaches nobody.
-    Absent,
 }
 
 impl<D: Log<String, Device> + Clone + Send + Sync> Notify for Configured<D> {
@@ -226,15 +224,13 @@ impl<D: Log<String, Device> + Clone + Send + Sync> Notify for Configured<D> {
         match self {
             Configured::Push(channels) => channels.push(message),
             Configured::Waiting(waiting) => waiting.channels()?.push(message),
-            Configured::Absent => Ok(Delivered::to_devices(0)),
         }
     }
 }
 
-/// Channels whose secrets the store has not yet answered for: every push asks it again and keeps
+/// Channels whose grants the store has not yet answered for: every push asks it again and keeps
 /// the first answer.
 pub struct Waiting<D: Log<String, Device>> {
-    secrets: Box<dyn Resolves + Send + Sync>,
     reason: String,
     sinks: (Arc<dyn Sinks>, Dir),
     app: String,
@@ -244,15 +240,8 @@ pub struct Waiting<D: Log<String, Device>> {
 
 impl<D: Log<String, Device> + Clone> Waiting<D> {
     #[must_use]
-    pub fn new(
-        secrets: Box<dyn Resolves + Send + Sync>,
-        reason: &str,
-        sinks: (Arc<dyn Sinks>, Dir),
-        app: &str,
-        devices: D,
-    ) -> Self {
+    pub fn new(reason: &str, sinks: (Arc<dyn Sinks>, Dir), app: &str, devices: D) -> Self {
         Self {
-            secrets,
             reason: reason.to_owned(),
             sinks,
             app: app.to_owned(),
@@ -267,7 +256,6 @@ impl<D: Log<String, Device> + Clone> Waiting<D> {
         }
         let (sinks, ledger) = &self.sinks;
         let channels = Channels::configured(
-            self.secrets.as_ref(),
             &self.reason,
             (Arc::clone(sinks), ledger.clone()),
             &self.app,
@@ -314,11 +302,19 @@ mod tests {
 
     const APP: &str = "https://box.example.ts.net";
 
-    struct NoSinks;
+    /// Sinks whose tables declare grants the locked store holds.
+    struct LockedSinks(&'static Unlockable);
 
-    impl Sinks for NoSinks {
-        fn service_key(&self, _: &str, _: &str) -> Result<Option<ServiceKey>, SecretError> {
-            Ok(None)
+    impl Sinks for LockedSinks {
+        fn grant(&self, plugin: &str, _: &str) -> Result<Option<Secret>, SecretError> {
+            self.0.asked.fetch_add(1, SeqCst);
+            if self.0.open.load(SeqCst) {
+                Ok(None)
+            } else {
+                Err(SecretError::Timeout {
+                    name: plugin.to_owned(),
+                })
+            }
         }
         fn load(&self, plugin: &str) -> Result<(Sink, Effects), String> {
             panic!("no address, so {plugin} is not loaded")
@@ -353,23 +349,6 @@ mod tests {
         asked: AtomicUsize,
     }
 
-    impl Resolves for &Unlockable {
-        fn get(
-            &self,
-            name: &str,
-            _: &str,
-        ) -> Result<Option<suzatary_base::capability::Secret>, SecretError> {
-            self.asked.fetch_add(1, SeqCst);
-            if self.open.load(SeqCst) {
-                Ok(None)
-            } else {
-                Err(SecretError::Timeout {
-                    name: name.to_owned(),
-                })
-            }
-        }
-    }
-
     /// A store locked when the box started is asked again at each push, and the first push
     /// after it is unlocked is delivered; the answer is then kept.
     #[test]
@@ -377,9 +356,8 @@ mod tests {
         let store: &'static Unlockable = Box::leak(Box::default());
         let ledger = Dir::new(std::path::PathBuf::new());
         let waiting = Waiting::new(
-            Box::new(store),
             "test",
-            (Arc::new(NoSinks), ledger),
+            (Arc::new(LockedSinks(store)), ledger),
             APP,
             PanicsIfAsked,
         );

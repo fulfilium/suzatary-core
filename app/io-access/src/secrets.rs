@@ -1421,12 +1421,11 @@ SUZATARY_BOX_KEY = { description = "the box's key", required = false }
 PROTON_BRIDGE_PASSWORD = { description = "the bridge", required = true }
 "#;
 
-    /// What a deployment with a calendar of `credentials` and an ntfy channel derives.
+    /// What a deployment with a calendar of `credentials` derives.
     fn derived(credentials: &[&str]) -> Settables {
         let manifest = suzatary_services::plugin::Manifest::of_nothing("ics", credentials);
         Settables::of_deployment(
             "CLAUDE_CODE_OAUTH_TOKEN",
-            [suzatary_connect::connect::Channel::Ntfy],
             None,
             (&[manifest], &[]),
             &suzatary_services::repos::Declared::default(),
@@ -1482,7 +1481,6 @@ PROTON_BRIDGE_PASSWORD = { description = "the bridge", required = true }
             "PLUGIN_ICS_WORK",
             "PLUGIN_ICS_HOME",
             "CLAUDE_CODE_OAUTH_TOKEN",
-            "NTFY_TOPIC",
         ] {
             assert!(names(&written).contains(name), "{name}: {written}");
         }

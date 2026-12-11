@@ -1903,7 +1903,7 @@ pub fn overview(
         declared.release,
         asking,
         suzatary_base::conversation_id::SETUP.as_str().to_owned(),
-        connect::offered(declared.release, declared.channels)
+        connect::offered(declared.release)
             .into_iter()
             .map(|template| Offer {
                 template: template.id.as_str().to_owned(),
@@ -2058,7 +2058,6 @@ mod tests {
     struct Instance {
         deployment: Deployment,
         settables: suzatary_connect::settings::Settables,
-        channels: Vec<suzatary_connect::connect::Channel>,
         accounts: suzatary_mail::mail::account::Roster,
         jobs: Vec<suzatary_cards::settings::overview::ModelJob>,
         plugins: Vec<suzatary_services::plugin::Manifest>,
@@ -2067,7 +2066,6 @@ mod tests {
 
     impl Instance {
         fn new() -> Self {
-            let channels = suzatary_connect::connect::Channel::ALL.to_vec();
             let plugins = vec![suzatary_cards::settings::overview::calendar()];
             let account = |email: &str, sync| suzatary_mail::mail::account::MailAccount {
                 email: suzatary_mail::mail::account_email::AccountEmail::new(email)
@@ -2114,7 +2112,6 @@ mod tests {
                 },
                 settables: suzatary_connect::settings::Settables::derive(
                     suzatary_connect::settings::MODEL_TOKEN,
-                    channels.iter().copied(),
                     None,
                     &plugins,
                 ),
@@ -2131,7 +2128,6 @@ mod tests {
                         credential: suzatary_connect::settings::MODEL_TOKEN.to_owned(),
                     },
                 }],
-                channels,
                 plugins,
                 build: suzatary_cards::settings::overview::Build {
                     version: "dev".to_owned(),
@@ -2145,7 +2141,6 @@ mod tests {
             let declared = suzatary_cards::settings::overview::Declared {
                 deployment: &self.deployment,
                 settables: &self.settables,
-                channels: &self.channels,
                 accounts: self.accounts.accounts(),
                 jobs: &self.jobs,
                 plugins: &self.plugins,

@@ -3,9 +3,7 @@
 
 use std::sync::{Arc, RwLock};
 
-use suzatary_connect::connect::Channel;
 use suzatary_connect::settings::Settables;
-use suzatary_conversations::nonempty::NonEmpty;
 use suzatary_mail::mail::account::Roster;
 use suzatary_services::plugin::Manifest;
 
@@ -14,8 +12,6 @@ use suzatary_services::plugin::Manifest;
 #[derive(Debug, Clone)]
 pub struct Live {
     pub settables: Settables,
-    /// `[notify] channels`, `None` for no push.
-    pub channels: Option<NonEmpty<Channel>>,
     pub accounts: Roster,
     /// `[[plugins]]`, each name once.
     pub plugins: Vec<Manifest>,

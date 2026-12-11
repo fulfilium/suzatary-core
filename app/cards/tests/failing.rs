@@ -52,7 +52,6 @@ impl World {
         Self {
             settables: Settables::derive(
                 suzatary_connect::settings::MODEL_TOKEN,
-                [],
                 None,
                 &declared.plugins,
             ),

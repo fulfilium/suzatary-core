@@ -642,12 +642,10 @@ impl State {
         let next = live::Live {
             settables: Settables::of_deployment(
                 suzatary_io_model::model::TOKEN,
-                declared.channels.iter().copied(),
                 self.deployment.coding.as_ref(),
                 (&declared.plugins, &declared.accounts),
                 &self.repos,
             ),
-            channels: suzatary_conversations::nonempty::NonEmpty::of(declared.channels),
             accounts,
             plugins: declared.plugins,
         };
@@ -731,7 +729,6 @@ impl State {
         let heard = part("lock", || locks::held(&self.noticing));
         let live::Live {
             settables,
-            channels: _,
             accounts: _,
             plugins: _,
         } = self.live();
@@ -891,8 +888,7 @@ impl State {
 }
 
 fn logged(from: &live::Live, to: &live::Live, who: &str) {
-    if (&from.channels, &from.accounts, &from.plugins) != (&to.channels, &to.accounts, &to.plugins)
-    {
+    if (&from.accounts, &from.plugins) != (&to.accounts, &to.plugins) {
         tracing::info!(who, "settings: the connections' tables changed");
     }
 }
