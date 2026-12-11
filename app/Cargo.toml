@@ -70,6 +70,7 @@ suzatary-inbox = { path = "inbox" }
 suzatary-conversations = { path = "conversations" }
 suzatary-lines = { path = "lines" }
 suzatary-topics = { path = "topics" }
+suzatary-pages = { path = "pages" }
 suzatary-digest = { path = "digest" }
 suzatary-stores = { path = "stores" }
 suzatary-cards = { path = "cards" }
