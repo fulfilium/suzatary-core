@@ -1251,7 +1251,7 @@ app.scene("the brief and the stream read a todo reference as its title, a done o
 });
 
 app.scene("a block the box refuses is shown as its source, said once, and asked for once", async () => {
-  const id = await freshConversation(WRITE_BASE);
+  const id = await freshConversation(app.page, WRITE_BASE);
   await askAtTheTerminal(id, "give me an undrawable answer");
   await app.page.answerAsUnprocessable(["/blocks/"], "typst did not render the answer");
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
@@ -1266,5 +1266,4 @@ app.scene("a block the box refuses is shown as its source, said once, and asked 
     /An undrawable answer/,
     "the block is its source",
   );
-  await app.page.resumeRequests();
 });
