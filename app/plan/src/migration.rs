@@ -8,11 +8,12 @@ use prodrome_data::literal::Datetime;
 use prodrome_fpl::fpl;
 use prodrome_term::term::Term;
 use serde::Deserialize;
+use suzatary_record::group::Group;
 use suzatary_record::record::{Authored, Entry, MarkupSource, TodoEvent, mk_authored};
 use suzatary_todo::authoring::Composed;
 use suzatary_todo::shown::open;
 
-use crate::objectives::{mean, root};
+use crate::objectives::root;
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -86,7 +87,7 @@ pub fn migrated(
     let unnamed: Vec<&str> = open(entries, records)
         .into_iter()
         .filter(|(entry, record)| {
-            !named.contains(entry.key.as_str()) && mean(&record.payload.spec).is_none()
+            !named.contains(entry.key.as_str()) && Group::of(&record.payload.spec).is_none()
         })
         .map(|(entry, _)| entry.key.as_str())
         .collect();

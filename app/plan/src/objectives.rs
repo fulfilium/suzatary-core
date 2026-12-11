@@ -50,12 +50,6 @@ pub enum Price {
     Missed(Option<f64>),
 }
 
-/// A mean of references: `term` as a [`Group`], where no member has an offset.
-#[must_use]
-pub fn mean(term: &Term) -> Option<Group<'_>> {
-    Group::of(term).filter(|group| group.members.iter().all(|member| member.offset.is_none()))
-}
-
 struct Objective<'a> {
     id: &'a TodoId,
     group: Group<'a>,
@@ -123,7 +117,7 @@ impl<'a> Grown<'a> {
         let objectives: BTreeMap<&str, Objective<'_>> = open
             .iter()
             .filter_map(|(entry, record)| {
-                let group = mean(&record.payload.spec)?;
+                let group = Group::of(&record.payload.spec)?;
                 Some((
                     entry.key.as_str(),
                     Objective {
@@ -222,9 +216,8 @@ impl<'a> Tree<'_, 'a> {
             .group
             .members
             .iter()
-            .map(|member| Member {
-                weight: member.weight,
-                term: match objectives.get(member.id) {
+            .map(|member| {
+                let below = match objectives.get(member.id) {
                     Some(inner) if !self.path.contains(&member.id) => self.of(inner),
                     Some(_) | None => {
                         self.reached
@@ -234,7 +227,14 @@ impl<'a> Tree<'_, 'a> {
                             .insert(objective.id);
                         reference(member.id)
                     }
-                },
+                };
+                Member {
+                    weight: member.weight,
+                    term: match member.offset {
+                        Some(delta) => offset(delta, below),
+                        None => below,
+                    },
+                }
             })
             .collect();
         self.path.pop();
@@ -272,4 +272,9 @@ fn reference(todo: &str) -> Expanded {
         store: None,
         entity: todo.to_owned(),
     })
+}
+
+/// `below` under the kernel's `Offset`, as the Prodrome's `Group::term_with` puts it around an edge.
+fn offset(delta: f64, below: Expanded) -> Expanded {
+    Expanded::new(ExpandedF::Kernel(KernelF::Offset { delta, term: below }))
 }
