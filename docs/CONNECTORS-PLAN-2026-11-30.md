@@ -860,7 +860,7 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
      the new card; the client the owner pastes must list `/api/oauth/callback`.
   3. The deletions: piece g did the mail. What is left is the calendars' half, after the live
      switch: `app/google`'s reader and `Provider`, `io-mail/src/google.rs`'s calendar half, the old
-     names and `FixThen::Leave`. The Google event insert waits for stage 7's Google sink.
+     names and `FixThen::Leave`. The Google event insert went with stage 7, piece d2.
   4. The bundle's words for the client (`Step::Client`'s help) reach the two secret cards only for
      a table named as its bundle; a second table asks with the generic words. A table's client
      secrets are in the table's namespace, so a second Gmail account asks for the client again;
@@ -974,23 +974,22 @@ templates. `Push` stays the core's printed closed sum.
        the request left; `Unlisted` when the event lies outside the span the read lists; and
        `Missing` otherwise. The `graphcalendar` source must name an event that has a
        `transactionId` by it, or a Graph insert never reads back.
-     - **Left, d1 (plugins repository):** the `googlecalendar` and `graphcalendar` sink bundles
-       and their tapes; the `graphcalendar` source reads `transactionId` as the `UID` when present.
-     - **Left, d2 (core, roadmap task `sinkcalendarswitch`): the switch and the deletion.** It
-       waits for d1 and for stage 6's live switch, since a Google sink signs in with the
-       account's table grant and today's Google insert signs in with the box's own grant. The
-       tap finds the account's sink table as `Provider::calendar_table` finds its reader (one
-       function over the bundle name, which both become), prints the object with the instant of
-       the tap, and performs it with `Prepared::perform` over the `Dir` ledger in
+     - **Done (d1, plugins repository):** the `googlecalendarinsert` and `graphcalendarinsert` sink
+       bundles and their tapes; the `graphcalendar` source reads `transactionId` as the `UID`.
+     - **Done (d2, core, roadmap task `sinkcalendarswitch`): the switch and the deletion.** The tap
+       finds the account's sink table as `Provider::calendar_table` finds its reader, both through
+       `Provider::table_of` over the bundle name (the table of that bundle that names a grant the
+       account's mail table declares, so an account whose calendar is on Google and whose mail is
+       elsewhere is found through its mail table's Google grant). It prints the object with the
+       instant of the tap and performs it with `Prepared::perform` over the `Dir` ledger in
        `<state>/sinks/<instance>`. A 2xx is "sent, to be read back", a Google `409` is held,
-       `Performed::Already` is "sent before, to be read back", and `Unsigned` or another status
-       is not sent. After each sync of the account's calendar the box reads back each calendar
-       card performed in the read's span, and a `Missing` insert files a todo on the upkeep
-       chain that names the card. A tap again prints a new object with the same `event`, so the
-       provider still holds the event once. Deleted then: `io-mail/src/graph.rs`,
-       `Google::insert`, `insert_url` and `insert_body` in `app/google/src/google/calendar.rs`,
-       `Inserted`, `Tables::calendar_write` and the `CalendarToken` it mints, and the
-       `graph` field of `Acting::Real`.
+       `Performed::Already` is "sent before, to be read back", and `Unsigned` or another status is
+       not sent. `suzatary plugin sync` reads back, after a stored sync of an account's calendar
+       table, each calendar card the owner tapped in the span the read lists, and a `Missing`
+       insert files one todo on the upkeep chain, under an id of the card. A tap again prints a
+       new object with the same `event`, so the provider still holds the event once. Deleted:
+       `io-mail/src/graph.rs`, `Google::insert`, `insert_url` and `insert_body`, `Inserted`,
+       `Tables::calendar_write` with `CalendarToken`, and the `graph` field of `Acting::Real`.
 
 **Stage 8. The `lookup` world and weather.**
 
