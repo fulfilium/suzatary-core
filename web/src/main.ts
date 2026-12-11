@@ -5,7 +5,6 @@ import time from "./app/time";
 import chrome from "./shell/chrome";
 import beacon from "./app/beacon";
 import pushtoken from "./app/pushtoken";
-import portal from "./app/portal";
 import wipe from "./app/wipe";
 import lease from "./app/lease";
 import kv from "./app/kv";
@@ -441,7 +440,6 @@ http.signWith(async () => {
   const held = await signer.held();
   return held.type === "Held" ? { key: held.key.public, sign: (name: string) => signer.sign(held.key, name) } : null;
 });
-portal.install();
 // Kept once the replica holds the ask, which the box performs and answers whenever it is reached.
 pushtoken.install(token => storesync.ask({ type: "Register", platform: "android", token }, time.moment()));
 installKeyboard(address.here, views, sheet.sheets);

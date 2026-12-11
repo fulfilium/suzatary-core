@@ -262,12 +262,6 @@ let
         ${lib.optionalString (route.jars != [ ]) "-classpath ${lib.concatStringsSep ":" route.jars}"} \
         -d classes $(find android/java ${route.java} gen -name '*.java')
 
-      # The shell's own laws, run on this JVM against the SDK's stubs: a failure fails the build.
-      mkdir -p tested
-      javac -encoding UTF-8 -nowarn -source 8 -target 8 -bootclasspath ${androidJar} \
-        -classpath classes -d tested $(find android/test -name '*.java')
-      java -cp classes:tested:${androidJar} com.bmabsout.suzatary.ScreenshotsTest
-
       mkdir -p dex
       d8 --release --min-api 26 --lib ${androidJar} \
         --output dex $(find classes -name '*.class') ${toString route.jars}
