@@ -27,7 +27,7 @@ pub use attendees::{Attendees, MAX_ATTENDEES};
 pub use bounds::{CALENDARS, EVENTS, MAX_ANSWER, Unread, window};
 pub(crate) use content::NotAnOccurrence;
 pub use content::{Content, MAX_TEXT, Status};
-pub use event::{EventTitle, NewEvent};
+pub use event::{EventTitle, NewEvent, SINK_SCHEMA};
 pub use kept::{Kept, learn_kept};
 pub use listing::{Calendars, Listed};
 pub use name::{CalendarName, OccurrenceId, account_folder};
