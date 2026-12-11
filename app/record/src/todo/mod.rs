@@ -12,6 +12,6 @@ pub use cycle::Cycle;
 pub use deadline::Deadline;
 pub use fields::TodoFields;
 pub use patch::Patch;
-pub use price::Price;
+pub use price::{Price, plan_value};
 pub use stated::Stated;
 pub use todo_patch::TodoPatch;

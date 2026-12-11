@@ -16,6 +16,7 @@ use prodrome_data::event::{Actor, Hash, canonical_envelope, seal_hash};
 use prodrome_data::policy::Untrusted;
 use prodrome_term::fpl::{self, mk_decay, mk_flat};
 use prodrome_todo::event::{mk_completed, mk_created};
+use suzatary_record::todo::plan_value;
 
 use prodrome_store::store::frontier;
 use suzatary_api::routes;
@@ -173,23 +174,47 @@ fn six_todo_chain(root: &Path) -> EventStore {
             id if id == todos.urgent.id => (
                 made,
                 owner,
-                mk_decay(
-                    0.6,
-                    0.05,
-                    fpl::instant_of(shift(now, 2)),
-                    Duration::days(14),
-                    Some(fpl::instant_of(shift(now, -12))),
-                ),
+                plan_value(
+                    &mk_decay(
+                        0.6,
+                        0.05,
+                        fpl::instant_of(shift(now, 2)),
+                        Duration::days(14),
+                        Some(fpl::instant_of(shift(now, -12))),
+                    )
+                    .expect("valid"),
+                )
+                .expect("form C"),
                 None,
             ),
-            id if id == todos.flat.id => (made, owner, mk_flat(0.55), None),
-            id if id == todos.checklist.id => (made, owner, mk_flat(0.72), None),
-            id if id == todos.resolved.id => (made, owner, mk_flat(0.4), None),
-            id if id == todos.high.id => (made, owner, mk_flat(0.88), None),
+            id if id == todos.flat.id => (
+                made,
+                owner,
+                plan_value(&mk_flat(0.55).expect("valid")).expect("form C"),
+                None,
+            ),
+            id if id == todos.checklist.id => (
+                made,
+                owner,
+                plan_value(&mk_flat(0.72).expect("valid")).expect("form C"),
+                None,
+            ),
+            id if id == todos.resolved.id => (
+                made,
+                owner,
+                plan_value(&mk_flat(0.4).expect("valid")).expect("form C"),
+                None,
+            ),
+            id if id == todos.high.id => (
+                made,
+                owner,
+                plan_value(&mk_flat(0.88).expect("valid")).expect("form C"),
+                None,
+            ),
             _ => (
                 shift(made, 2),
                 "triage",
-                mk_flat(0.66),
+                plan_value(&mk_flat(0.66).expect("valid")).expect("form C"),
                 Some(mk_source(
                     CAST.mail[0].from.email,
                     CAST.mail[0].subject,
@@ -213,7 +238,7 @@ fn six_todo_chain(root: &Path) -> EventStore {
                 "todo",
                 made,
                 record::MarkupSource::from_chain(todo.body),
-                spec.expect("valid"),
+                spec,
                 todo.rationale.iter().map(|&line| line.to_owned()).collect(),
                 todo.category,
                 "",

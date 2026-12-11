@@ -17,6 +17,7 @@ use suzatary_plan::objectives::{self, Price, ROOT};
 use suzatary_plan::wait::Kept;
 use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored, stored};
+use suzatary_record::todo::plan_value;
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::chain_set::Read;
 use suzatary_todo::shown::open;
@@ -242,7 +243,10 @@ fn a_todo_no_objective_names_keeps_its_own_reading() {
 /// on day 5 at 0.3.
 #[test]
 fn a_missed_todo_is_shown_and_not_priced() {
-    let late = fpl::mk_decay(0.9, 0.3, instant_of(at(5)), Delta::days(4), None).expect("a decay");
+    let late = plan_value(
+        &fpl::mk_decay(0.9, 0.3, instant_of(at(5)), Delta::days(4), None).expect("a decay"),
+    )
+    .expect("form C");
     let objects = store(
         &TODOS,
         vec![

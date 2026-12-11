@@ -17,6 +17,7 @@ use suzatary_plan::objectives::{self, Planned, Price, ROOT, key};
 use suzatary_plan::wait::Kept;
 use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored};
+use suzatary_record::todo::plan_value;
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::chain_set::Read;
 use suzatary_todo::shown::open;
@@ -387,8 +388,11 @@ fn scenario_6_doing_the_top_todo() {
 
 #[test]
 fn scenario_7_a_falling_todo_as_its_fall_comes_nearer() {
-    let falling = fpl::mk_decay(0.9, 0.2, fpl::instant_of(at(11)), Delta::days(8), None)
-        .expect("a decay due on day 11");
+    let falling = plan_value(
+        &fpl::mk_decay(0.9, 0.2, fpl::instant_of(at(11)), Delta::days(8), None)
+            .expect("a decay due on day 11"),
+    )
+    .expect("form C");
     let tasks = [
         task("steady", flat(0.5), "ease"),
         task("cliff", falling, "ease"),

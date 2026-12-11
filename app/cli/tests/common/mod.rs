@@ -39,6 +39,7 @@ use suzatary_mail::mail::{AttachmentMeta, MailMessage, MailRow};
 use suzatary_record::record::{
     EventStore, SubTodo, chain_vocabulary, mk_authored, mk_source, mk_subtodo,
 };
+use suzatary_record::todo::plan_value;
 use suzatary_server::serve::card_keys::CardKeys;
 use suzatary_server::serve::{self, Chained, State};
 use suzatary_services::repository::{Repository, RepositoryError};
@@ -389,14 +390,17 @@ pub fn six_todo_chain(root: &Path) -> EventStore {
                 todo,
                 made,
                 owner,
-                mk_decay(
-                    0.6,
-                    0.05,
-                    fpl::instant_of(shift(now, 2)),
-                    Duration::days(14),
-                    Some(fpl::instant_of(shift(now, -12))),
+                plan_value(
+                    &mk_decay(
+                        0.6,
+                        0.05,
+                        fpl::instant_of(shift(now, 2)),
+                        Duration::days(14),
+                        Some(fpl::instant_of(shift(now, -12))),
+                    )
+                    .expect("valid"),
                 )
-                .expect("valid"),
+                .expect("form C"),
                 None,
             ))),
             id if id == todos.flat.id => {
@@ -404,7 +408,7 @@ pub fn six_todo_chain(root: &Path) -> EventStore {
                     todo,
                     made,
                     owner,
-                    mk_flat(0.55).expect("valid"),
+                    plan_value(&mk_flat(0.55).expect("valid")).expect("form C"),
                     None,
                 )));
             }
@@ -413,7 +417,7 @@ pub fn six_todo_chain(root: &Path) -> EventStore {
                     todo,
                     made,
                     owner,
-                    mk_flat(0.72).expect("valid"),
+                    plan_value(&mk_flat(0.72).expect("valid")).expect("form C"),
                     None,
                 )));
             }
@@ -422,7 +426,7 @@ pub fn six_todo_chain(root: &Path) -> EventStore {
                     todo,
                     made,
                     owner,
-                    mk_flat(0.4).expect("valid"),
+                    plan_value(&mk_flat(0.4).expect("valid")).expect("form C"),
                     None,
                 )));
                 append(suzatary_record::record::stored(
@@ -434,7 +438,7 @@ pub fn six_todo_chain(root: &Path) -> EventStore {
                     todo,
                     made,
                     owner,
-                    mk_flat(0.88).expect("valid"),
+                    plan_value(&mk_flat(0.88).expect("valid")).expect("form C"),
                     None,
                 )));
             }
@@ -442,7 +446,7 @@ pub fn six_todo_chain(root: &Path) -> EventStore {
                 todo,
                 shift(made, 2),
                 "triage",
-                mk_flat(0.66).expect("valid"),
+                plan_value(&mk_flat(0.66).expect("valid")).expect("form C"),
                 Some(mk_source(
                     CAST.mail[0].from.email,
                     CAST.mail[0].subject,
