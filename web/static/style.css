@@ -424,9 +424,13 @@ header::before {
   font-weight: 600;
 }
 
-/* The flex gap is 0.3em, so the diamond's own 0.4em on the word's side. */
+/* The diamond stands over the word, outside its slot, so the word keeps the whole slot. */
 .tab > .diamond {
-  margin: 0 0.1em 0 0; /* em: beside a glyph */
+  position: absolute;
+  top: var(--s-1);
+  left: 50%;
+  margin: 0;
+  translate: -50% 0;
 }
 
 /* What waits on the owner, beside the Inbox's word. Absent at zero; the link's
