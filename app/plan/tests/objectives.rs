@@ -8,8 +8,11 @@ use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::{Delta, instant_of};
 use prodrome_fpl::plan::Plan;
+use prodrome_reading::groups;
 use prodrome_term::fpl;
 use prodrome_term::term::{Term, TermF};
+use prodrome_todo::event::TodoId;
+use prodrome_todo::group::{Edge, Group};
 use suzatary_base::chains::ChainName;
 use suzatary_plan::listed::{Store, Units, Urgency, listed};
 use suzatary_plan::migration::migrated;
@@ -277,4 +280,54 @@ fn a_missed_todo_is_shown_and_not_priced() {
             .all(|(_, reading)| matches!(reading, Urgency::Priced { .. }))
     );
     assert!(priced_rows.contains(&&("s1".to_owned(), priced("95.71%", "safety"))));
+}
+
+/// The Prodrome's `groups::Plan` prices a store of `Mean` groups as `objectives::prices` does, to
+/// the last bit. It reads no `Conj`, so this crate keeps its own reading; this keeps them in step.
+#[test]
+fn the_prodromes_plan_prices_a_store_of_means_as_objectives_do() {
+    let group = |exponent: f64, members: &[(&str, f64)]| {
+        let edges = members
+            .iter()
+            .map(|&(member, weight)| Edge {
+                weight,
+                ..Edge::to(TodoId::new(member).expect("an id"))
+            })
+            .collect();
+        Group::new(exponent, edges).expect("a group").term().clone()
+    };
+    let objects = store(
+        &TODOS,
+        vec![
+            record(
+                "safety",
+                group(
+                    fpl::PRIORITY_POWER,
+                    &[("s1", 1.0), ("s2", 1.0), ("s3", 1.0)],
+                ),
+            ),
+            record(
+                "ease",
+                group(
+                    fpl::PRIORITY_POWER,
+                    &[("e1", 1.0), ("e2", 1.0), ("e3", 1.0)],
+                ),
+            ),
+            record(ROOT, group(0.0, &[("safety", 2.0), ("ease", 1.0)])),
+        ],
+    );
+    let chain = roadmap();
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), objects.clone())]);
+    let set = read.set(at(3));
+    let entries = set.entries(&chain).expect("it reads");
+    let env = set.env(&chain).expect("it reads").expect("an env");
+    let plan = groups::Plan::read(&entries, &env, set.instant()).expect("a plan");
+    let ours = prices(objects);
+    assert_eq!(ours.len(), TODOS.len());
+    for (todo, bits, _) in ours {
+        let theirs = plan
+            .price(&TodoId::new(&todo).expect("an id"))
+            .expect("a price");
+        assert_eq!(theirs.to_bits(), bits, "the price of {todo}");
+    }
 }
