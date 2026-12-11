@@ -47,7 +47,7 @@ export namespace d {
 
   // A field the writer leaves out when it has nothing to say, read as `null` like one it prints as `null`.
   export const optional = <A>(a: Decoder<A>): Decoder<A | null> => {
-    const read: Decoder<A | null> = u => nullable(a)(u)
+    const read: Decoder<A | null> = u => (u === undefined ? lo.val(null) : nullable(a)(u))
     absentOk.add(read)
     return read
   }
