@@ -41,6 +41,22 @@ impl CredentialName {
         }
     }
 
+    /// Parse one in the namespace of the plugin its own name says: `PLUGIN_GMAIL_ACCOUNT` is
+    /// `gmail`'s.
+    pub fn parse_owned(text: &str) -> Result<Self, ManifestError> {
+        let owner = text
+            .strip_prefix("PLUGIN_")
+            .and_then(|rest| rest.split('_').next())
+            .and_then(|segment| PluginName::parse(&segment.to_ascii_lowercase()).ok());
+        match owner {
+            Some(owner) => Self::parse(&owner, text),
+            None => Err(ManifestError::CredentialOutsideNamespace {
+                name: text.to_owned(),
+                prefix: "PLUGIN_".to_owned(),
+            }),
+        }
+    }
+
     /// The credential a link labelled `label` is stored under, in `plugin`'s namespace: a
     /// label's suffix is upper-case letters, digits and `_`, at most 32 of them, so the name
     /// has this type's shape whatever the label.

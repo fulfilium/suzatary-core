@@ -147,6 +147,20 @@ impl Allowed {
         self.holding(declared.share(purpose, parts, places)?)
     }
 
+    /// This plugin with a use of the grant `name`, which a check holds no instance to declare:
+    /// [`Grant::replayed`].
+    ///
+    /// # Errors
+    /// What [`Grant::replayed`] and [`Self::with_grant`] refuse, but the namespace.
+    pub(crate) fn with_replayed(
+        &self,
+        name: &str,
+        purpose: &[String],
+        places: Places,
+    ) -> Result<Self, ManifestError> {
+        self.holding(Grant::replayed(name, purpose, places)?)
+    }
+
     fn holding(&self, grant: Grant) -> Result<Self, ManifestError> {
         let name = grant.name().as_str();
         let declared = match grant.places() {

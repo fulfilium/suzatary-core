@@ -1,7 +1,7 @@
 //! A plugin as an instance declares it: what it is allowed, and the bundle it runs, pinned by
 //! digest.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Deserializer};
 
@@ -160,7 +160,7 @@ impl Manifest {
             .map_err(|failed| ManifestError::SetupTable(failed.message().to_owned()))?;
         let (unshared, pin) = raw.unshared()?;
         Ok(Self {
-            allowed: unshared.sharing(&Shared::default())?,
+            allowed: unshared.sharing(&Shared::Instance(BTreeMap::new()))?,
             pin,
         })
     }
