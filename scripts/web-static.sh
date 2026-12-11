@@ -113,7 +113,7 @@ fi
 echo "==> scale ceiling: $scale_count <= $scale_ceiling"
 
 # Every transition and animation in web/static/style.css takes its time from a `--motion-*` token,
-# and each token is 0s with reduced motion (docs/COMPONENTS-PLAN-2026-12-11.md §4). `none` names no time.
+# and each token is 0s with reduced motion. `none` names no time.
 literal_motion=$(grep -nE '^[[:space:]]*(transition|animation)(-duration)?[[:space:]]*:' web/static/style.css | grep -vE ':[[:space:]]*none[[:space:]]*;|var\(--motion-' || true)
 if [[ -n "$literal_motion" ]]; then
   echo "web-static.sh: web/static/style.css times a motion with no --motion-* token:" >&2
