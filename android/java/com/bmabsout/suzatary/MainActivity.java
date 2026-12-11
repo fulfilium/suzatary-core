@@ -2,8 +2,7 @@
  * A PORTAL, NOT A SECOND CLIENT: web/ at the box's tailnet address, with no
  * fold, fulfillment, verifier or HTML of its own. Identity is the tailnet's
  * (a Route, android/route/); the app holds no credential. Native only for
- * deep links, the share target, the widget, push, the window's screenshot flag
- * (Screenshots) and forgetting what it holds when the page wipes. A link or a
+ * deep links, the share target, the widget, push and forgetting what it holds when the page wipes. A link or a
  * share reaches the web app as an address, parsed by none of this class. Until
  * a box has answered Pairing (Box), nothing loads. The failure screen is
  * Android widgets.
@@ -136,9 +135,6 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(final Bundle saved) {
         super.onCreate(saved);
-        // The stored setting is read before any page exists, so a phone set to secure never shows one unprotected.
-        Screenshots.apply(this, getWindow());
-
         web = new WebView(this);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
@@ -181,8 +177,7 @@ public final class MainActivity extends Activity {
 
     /**
      * THE PAGE IS TOLD WHAT THIS APP HOLDS, whole each time: the push token, which the page reports
-     * signed since this app holds no device key, and the screenshot setting, whose value the page shows
-     * and never keeps. postWebMessage delivers only to a main frame at the box's origin.
+     * signed since this app holds no device key. postWebMessage delivers only to a main frame at the box's origin.
      */
     private void tell() {
         if (box == null) {
@@ -190,7 +185,7 @@ public final class MainActivity extends Activity {
         }
         String token = Push.token(this);
         try {
-            JSONObject held = new JSONObject().put("screenshots", Screenshots.allowed(this));
+            JSONObject held = new JSONObject();
             if (token != null) {
                 held.put("pushToken", token);
             }
@@ -568,25 +563,13 @@ public final class MainActivity extends Activity {
     }
 
     /**
-     * WHAT A PAGE MAY ASK OF THIS APP: to allow or block screenshots, and to forget what it holds. A
+     * WHAT A PAGE MAY ASK OF THIS APP: to forget what it holds. A
      * JavaScript interface reaches every page this WebView holds, and it holds only the box's, since
      * each other address goes to the system (Portal) and the box's policy allows no foreign frame. Each
-     * call is checked again against the page now shown. A page that did get here could turn screenshots
-     * on or off, or empty this app's own stores, and do nothing else.
+     * call is checked again against the page now shown. A page that did get here could empty this app's
+     * own stores, and do nothing else.
      */
     private final class Bridge {
-        @JavascriptInterface
-        public void allowScreenshots(final boolean allowed) {
-            fromTheBox(new Runnable() {
-                @Override
-                public void run() {
-                    Screenshots.keep(MainActivity.this, allowed);
-                    Screenshots.apply(MainActivity.this, getWindow());
-                    tell();
-                }
-            });
-        }
-
         @JavascriptInterface
         public void forget() {
             fromTheBox(new Runnable() {

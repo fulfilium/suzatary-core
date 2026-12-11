@@ -55,18 +55,24 @@ pub(crate) struct Unshared {
     submission: Option<RawSubmission>,
 }
 
-/// Every grant the plugins of an instance declare, by name: what a table without a flow names.
-#[derive(Debug, Default)]
-pub(crate) struct Shared(BTreeMap<String, Grant>);
+/// What a table without a flow names: the grants the plugins of an instance declare, by name, or,
+/// for a check that reads no instance, the grants it stands in for.
+#[derive(Debug)]
+pub(crate) enum Shared {
+    Instance(BTreeMap<String, Grant>),
+    /// Each name is a grant of the instance the tape stands for, signed in by the tape's answers.
+    Replayed,
+}
 
 impl Declared {
     /// The plugin `name` alone, with everything declared, through the checks the instance file's
-    /// tables go through: a table without a flow names a grant of no plugin here.
+    /// tables go through, but that a table without a flow names a grant of the instance the
+    /// tape stands for: the tape's answers sign it in, and its origin, paths and purpose hold.
     ///
     /// # Errors
     /// The first [`ManifestError`] a table is refused with.
     pub fn allowed(self, name: &str) -> Result<Allowed, ManifestError> {
-        self.unshared(name)?.sharing(&Shared::default())
+        self.unshared(name)?.sharing(&Shared::Replayed)
     }
 
     /// The plugin `name` with every table applied but those naming another plugin's grant.
@@ -126,16 +132,20 @@ impl Unshared {
     /// [`ManifestError::DuplicateCredential`] for one this plugin declares itself; the
     /// [`ManifestError`] a use or the submission is refused with.
     pub(crate) fn sharing(self, shared: &Shared) -> Result<Allowed, ManifestError> {
-        let allowed = self
-            .named
-            .into_iter()
-            .try_fold(self.allowed, |allowed, grant| {
-                let declared = shared
-                    .0
-                    .get(&grant.name)
-                    .ok_or_else(|| ManifestError::NoSuchGrant(grant.name.clone()))?;
-                allowed.with_shared(declared, &grant.purpose, &grant.parts, grant.places()?)
-            })?;
+        let allowed =
+            self.named
+                .into_iter()
+                .try_fold(self.allowed, |allowed, grant| match shared {
+                    Shared::Instance(declared) => {
+                        let declared = declared
+                            .get(&grant.name)
+                            .ok_or_else(|| ManifestError::NoSuchGrant(grant.name.clone()))?;
+                        allowed.with_shared(declared, &grant.purpose, &grant.parts, grant.places()?)
+                    }
+                    Shared::Replayed => {
+                        allowed.with_replayed(&grant.name, &grant.purpose, grant.places()?)
+                    }
+                })?;
         match self.submission {
             Some(raw) => allowed.with_submission(raw),
             None => Ok(allowed),
@@ -147,7 +157,7 @@ impl Shared {
     /// The grants `plugins` declare. Each name is in one plugin's namespace, so plugins of
     /// distinct names declare distinct grants.
     pub(crate) fn of<'a>(plugins: impl IntoIterator<Item = &'a Unshared>) -> Self {
-        Self(
+        Self::Instance(
             plugins
                 .into_iter()
                 .flat_map(|plugin| plugin.allowed.grants())

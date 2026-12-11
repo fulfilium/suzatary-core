@@ -6,7 +6,10 @@
 //! UTF-8 with no control character but a tab and a line end. A request that is not on the tape is
 //! never sent. The grant is declared as an instance's `[[plugins]]` table declares it, by the same
 //! code ([`Declared`]); a grant's value, like a link's, is in `credentials` under its name, and its
-//! token endpoint is answered by an ordinary `[[answers]]` entry.
+//! token endpoint is answered by an ordinary `[[answers]]` entry. A `[[grants]]` table with no
+//! flow names a grant of the instance the tape stands for: its value is in `credentials`, the
+//! token endpoint `https://login.example.test/token` is answered by the tape, and the table's
+//! origin, paths and purpose hold its requests as for any grant.
 //!
 //! The tape's own tables are a [`World`]. The trial runs its first run three times in that world;
 //! then each `[[steps]]` entry is a run in the world the steps up to it have made, so a run is a

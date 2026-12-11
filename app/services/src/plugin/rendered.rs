@@ -72,7 +72,7 @@ mod tests {
             )
             .expect("places")
         };
-        let device = Flow::DeviceCode(suzatary_grant::DeviceCode::known());
+        let device = Flow::DeviceCode(suzatary_grant::DeviceCode::replayed());
         Allowed::new("push", &[])
             .and_then(|allowed| {
                 allowed.with_reach("https://push.example.test", Some(&paths(&["/v1/", "/x/"])))

@@ -108,15 +108,23 @@ pub(crate) fn grow(
             Some((TodoId::new(p.todo).ok()?, member))
         })
         .collect();
-    let classifier = match by {
-        "category" => Classifier::by(By::Category),
-        "urgency" => Classifier::by(By::Urgency),
-        "flat" => Classifier::empty(),
+    let (members, classifier) = match by {
+        "category" => (members, Classifier::by(By::Category)),
+        "urgency" => (members, Classifier::by(By::Urgency)),
+        "flat" => (tree::without(members, &groups(&rules)), Classifier::empty()),
         other => return Err(refused(format!("no grouping {other}"))),
-    }
-    .combine(Classifier::by(By::Ancestry));
+    };
+    let classifier = classifier.combine(Classifier::by(By::Ancestry));
     let grown = Trie::of(&members, &classifier).tree().scan(&mut tree::term);
     Ok(line(grown, &rules, price))
+}
+
+/// The todos that have a rule: the groups, which a flat list leaves out.
+fn groups(rules: &BTreeMap<String, Vec<String>>) -> BTreeSet<TodoId> {
+    rules
+        .keys()
+        .filter_map(|todo| TodoId::new(todo.clone()).ok())
+        .collect()
 }
 
 fn line(

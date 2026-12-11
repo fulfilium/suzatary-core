@@ -43,10 +43,10 @@ impl DeviceCode {
         })
     }
 
-    /// A flow at `https://login.example.test/token`, for the tests of what holds one.
-    #[cfg(any(test, feature = "nothing"))]
+    /// The flow a check stands in for a grant of the instance it does not hold: a token endpoint
+    /// at `https://login.example.test/token`, which a tape answers.
     #[must_use]
-    pub fn known() -> Self {
+    pub fn replayed() -> Self {
         Self::declare(
             "G",
             (

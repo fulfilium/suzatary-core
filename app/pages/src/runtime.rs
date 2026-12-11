@@ -74,14 +74,6 @@ pub enum Untrusted {
     NotTheKey,
 }
 
-/// The shell's setting for capture of its window.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson, TS)]
-#[serde(rename_all = "snake_case")]
-pub enum Screenshots {
-    Allowed,
-    Blocked,
-}
-
 pub type Effect<A> = prosopon::Effect<A, Body, AppEffect<A>>;
 
 pub type Input<H, A, S = Never, B = Text> = prosopon::Input<Context, H, A, S, B>;
@@ -150,8 +142,6 @@ pub enum AppEffect<A> {
     Core { ask: A, question: Core },
     /// Write the open chain's replica over from the box, dropping exactly the unsent objects named.
     Reset { losses: Vec<String> },
-    /// Ask the Android shell to allow or block capture of its window.
-    Screenshots { to: Screenshots },
     /// Let this page go, then give the page below it this key.
     Press { key: Keyed },
     /// Put the box where its page was kept, and open the disclosures it was kept with.
@@ -189,7 +179,6 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
                 question,
             },
             AppEffect::Reset { losses } => AppEffect::Reset { losses },
-            AppEffect::Screenshots { to } => AppEffect::Screenshots { to },
             AppEffect::Press { key } => AppEffect::Press { key },
             AppEffect::Restore { lands, open } => AppEffect::Restore { lands, open },
         }

@@ -5,7 +5,6 @@ import device from "../app/device"
 import asked from "../app/asked"
 import app from "../app/app"
 import tab from "../app/tab"
-import portal from "../app/portal"
 import registers from "../app/registers"
 import time from "../app/time"
 import { boxFolds, ensureFold, signingHere, unsent, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
@@ -53,11 +52,8 @@ export namespace local {
   // The copies kept from before the last change of form, said where the device's copies are listed.
   const earlier = reading.againOn(asked.question(() => storesync.earlier().catch((): readonly string[] => [])), storesync.watch)
 
-  // What the shell last said of itself: the shell holds the setting, and the page reads it from there.
-  const shell = reading.held(portal.now, portal.hear)
-
-  const here = reading.map(reading.both(reading.both(reading.both(kept, signing), earlier), shell), ([[[k, s], e], p]) =>
-    k === null ? null : { ...k, signing: s, earlier: e, portal: p },
+  const here = reading.map(reading.both(reading.both(kept, signing), earlier), ([[k, s], e]) =>
+    k === null ? null : { ...k, signing: s, earlier: e },
   )
 
   // The worker says what it was priced without as the inbox's reader.

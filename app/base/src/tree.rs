@@ -274,6 +274,17 @@ pub struct Member {
 
 pub type Members = BTreeMap<TodoId, Member>;
 
+/// `members` with the todos of `dropped` taken out, and out of every member's parents, so a
+/// member under a dropped one stands where its other parents put it.
+#[must_use]
+pub fn without(mut members: Members, dropped: &BTreeSet<TodoId>) -> Members {
+    members.retain(|todo, _| !dropped.contains(todo));
+    for member in members.values_mut() {
+        member.parents.retain(|parent| !dropped.contains(parent));
+    }
+    members
+}
+
 #[must_use]
 pub fn parents<'a>(
     specs: impl IntoIterator<Item = (&'a TodoId, Option<&'a Term>)>,

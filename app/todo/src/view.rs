@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use chrono::Duration;
 use prodrome_dag::registers::Genesis;
-use prodrome_data::event::{Hash, parents_of};
+use prodrome_data::event::{Hash, TodoId, parents_of};
 use prodrome_data::literal::{Value, print_literal};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
@@ -776,6 +776,20 @@ pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Member
             };
             (entry.key.clone(), member)
         })
+        .collect()
+}
+
+/// The todos of `entries` whose one spec is a group: the ones a flat list leaves out.
+#[must_use]
+pub fn groups(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BTreeSet<TodoId> {
+    entries
+        .iter()
+        .filter(|entry| {
+            content_of(entry, by_hash)
+                .and_then(|record| record.payload.spec())
+                .is_some_and(|spec| Group::of(spec).is_some())
+        })
+        .map(|entry| entry.key.clone())
         .collect()
 }
 

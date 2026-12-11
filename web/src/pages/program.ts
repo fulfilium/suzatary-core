@@ -10,7 +10,6 @@ import http from "../wire/http"
 import asked from "../app/asked"
 import app from "../app/app"
 import time from "../app/time"
-import portal from "../app/portal"
 import clock from "../algebra/clock"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
@@ -224,7 +223,6 @@ export namespace program {
     ...effects.performs<Held>(ports),
     Core: (e, at) => void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)),
     Reset: e => void resetReplica(new Set(e.losses)),
-    Screenshots: e => portal.ask(e.to),
     Release: (_e, at) => at.around.placed.release(),
     Restore: (e, at) => rested.restore(at.around.box(), at.root, e),
     // The page below holds the keys again once this one is let go.

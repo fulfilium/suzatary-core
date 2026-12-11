@@ -44,6 +44,12 @@ pub struct ListRow {
     pub calibration: Calibration,
 }
 
+/// The rows of `rows` that are no group, in their order.
+pub fn todos(rows: &[ListRow]) -> impl Iterator<Item = &ListRow> {
+    rows.iter()
+        .filter(|row| matches!(row.composition, Composition::Leaf))
+}
+
 /// What a todo's term makes of it: a leaf, or a group of members.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type")]
