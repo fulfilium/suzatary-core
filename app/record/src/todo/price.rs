@@ -1,8 +1,9 @@
 //! What a todo is worth, as every writer authors it and a proposed act stores it.
 
 use prodrome_data::literal::{ProdromeError, Value};
+use prodrome_fpl::plan::translate;
 use prodrome_term::fpl;
-use prodrome_term::term::{KernelF, Term, TermF};
+use prodrome_term::term::{Closed, KernelF, Term, TermF};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -42,8 +43,10 @@ impl Price {
     pub fn term(&self, todo: &str, now: Moment, replaced: Option<&Term>) -> Result<Term, Refusal> {
         let anchor = fpl::instant_of(now.at);
         match self {
-            Price::Flat { percent } => fpl::mk_flat(ratio(*percent, "priority")?).map_err(refused),
-            Price::Deadline(due) => due.term(now.zone),
+            Price::Flat { percent } => fpl::mk_flat(ratio(*percent, "priority")?)
+                .map(plan_value)
+                .map_err(refused),
+            Price::Deadline(due) => due.term(now.zone).map(plan_value),
             Price::Recur(cycle) => {
                 let body = cycle.ramp(anchor)?;
                 let pending = match replaced {
@@ -64,6 +67,14 @@ impl Price {
             }
         }
     }
+}
+
+/// `term` as the plan value writes it, the leaf of the todo's own state under an offset. A decay
+/// that rises or ends at 1 has no such leaf and stays as it is; [`Stated`] reads both.
+fn plan_value(term: Term) -> Term {
+    Closed::of(&term)
+        .and_then(|closed| translate(&closed))
+        .map_or(term, |moved| moved.term())
 }
 
 fn refused(failed: impl std::fmt::Display) -> Refusal {

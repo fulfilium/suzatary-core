@@ -3,6 +3,7 @@
 //! else, and the root is the objective [`ROOT`] ([`root`]). The plan tree is the root's term with each
 //! reference to an objective replaced by that objective's tree. The kernel's `plan` module
 //! values the tree and prices each leaf; this module builds only its inputs.
+//! The Prodrome's `groups::Plan` reads `Mean` groups alone; this module also reads the `Conj`.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -19,9 +20,8 @@ use suzatary_todo::authoring::{Composed, deadline};
 /// this id declares no objectives.
 pub const ROOT: &str = "plan";
 
-/// The root's term over `weighted` objectives: their geometric mean, each objective with its
-/// weight. Strictness between objectives lives here; each objective takes the mean of its
-/// members at [`fpl::PRIORITY_POWER`], as a parent does.
+/// The root's term over `weighted` objectives: their geometric mean, each with its weight. Each
+/// objective takes the mean of its members at [`fpl::PRIORITY_POWER`], as a parent does.
 #[must_use]
 pub fn root(weighted: &[(&str, u32)]) -> Term {
     Composed {
@@ -97,7 +97,6 @@ impl Planned {
         })
     }
 
-    /// The kernel's valuation of this plan against `env` at `now`.
     #[must_use]
     pub fn valued<'a>(&'a self, env: &'a Env, now: Instant) -> plan::Objective<'a> {
         plan::Objective {
@@ -110,8 +109,8 @@ impl Planned {
     }
 }
 
-/// The tree of a store that has a root, and what it reaches: the objectives it inlines, and for
-/// each todo at a leaf the objective that names it first.
+/// The tree of a store that has a root: the objectives it inlines, and the objective that names
+/// each leaf first.
 pub struct Grown<'a> {
     pub tree: Expanded,
     pub objectives: BTreeSet<&'a str>,
@@ -242,7 +241,6 @@ fn course(entry: &Entry, record: &Authored, now: Instant) -> Option<Course> {
     }
 }
 
-/// The kernel's name of `todo` of the store the plan is about.
 #[must_use]
 pub fn key(todo: &str) -> plan::Key {
     (None, todo.to_owned())

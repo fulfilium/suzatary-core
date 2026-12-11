@@ -12,6 +12,7 @@ pub(crate) const USAGE: &str = "usage: train nightly [--instance <file>]
        train adopt-signatures
        train admit <pr> <commit>
        train data-push [--repo <dir>] [--instance <file>] dry [--with <program>] | commit <message>
+       train deploy <rev> [--instance <file>] [--flake <file>] [--ref <branch>]
        train release
        train merge-gate [--full|--nightly] [--no-live|--only-live] [--steps <a,b>] | --list | --affected <rev> [...]
        train context [--repo <dir>] [files [<unit>] | external <name> <dir> | order <unit> [<cut>]]";
@@ -27,7 +28,6 @@ pub enum QueueAsked {
 /// One verb of the tool, its arguments parsed.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub enum Command {
-    /// The context budget of the repository at `repo`.
     Context {
         repo: std::path::PathBuf,
         act: crate::context::Act,
@@ -38,7 +38,6 @@ pub enum Command {
     },
     /// The data root the gate's live half reads, printed; a refusal where it is no data tree.
     DataTree,
-    /// The release of origin/master, cut in a clone of the public repository.
     Release,
     Live {
         touch: Touch,
@@ -49,19 +48,15 @@ pub enum Command {
         pr: u32,
         commit: crate::oid::Oid,
     },
-    /// Core's repository settings, the merge queue's among them.
     CoreSettings {
         touch: Touch,
         queue: QueueAsked,
         repo: Option<String>,
     },
-    /// Device signatures adopted on this box.
     AdoptSignatures,
-    /// The data tree's commit and push, or a dry run of both.
     DataPush(crate::data_push::Push),
-    /// The merge gate, as `scripts/merge-gate.sh` runs it.
+    Deploy(crate::deploy::Asked),
     MergeGate(crate::steps::Asked),
-    /// What a publication run sends to the binary cache.
     CacheUnserved {
         mode: Mode,
         input: std::path::PathBuf,
@@ -98,6 +93,7 @@ impl Command {
                 crate::data_push::Push::parse(rest).map(Command::DataPush)
             }
             ["core-settings", ref rest @ ..] => Command::core_settings(rest),
+            ["deploy", ref rest @ ..] => crate::deploy::Asked::parse(rest).map(Command::Deploy),
             ["merge-gate", ref rest @ ..] => {
                 crate::steps::Asked::parse(rest).map(Command::MergeGate)
             }

@@ -1,7 +1,4 @@
-//! The merge train's typed program. `scripts/train.sh` calls it for each verb it has handed over:
-//! the nightly gate, the poller of core's merge queue (`train live`), every status it posts through
-//! the door (`outbound`), and the operator's and the publication's verbs (`core_settings`,
-//! `unserved`, `adopt_signatures`, `release`).
+//! The merge train's typed program, the binary `train`: the verbs README.md lists.
 #![forbid(unsafe_code)]
 
 pub mod admitted;
@@ -13,6 +10,7 @@ pub mod core_settings;
 pub mod data;
 pub mod data_push;
 pub mod data_tree;
+pub mod deploy;
 pub(crate) mod deployed;
 pub(crate) mod entries;
 pub mod error;

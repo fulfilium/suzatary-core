@@ -8,6 +8,25 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.428] - 2026-12-11
+
+### Changed
+- The Prodrome is pinned at b84014d, which adds its plan with groups. Nothing that the app reads changes: its prices, its group rules and its list order stay as they were, and a test now keeps the app's prices equal to the Prodrome's for a store of `Mean` groups.
+
+## [2.1.427] - 2026-12-11
+
+- Completes `scriptguardsrest`: The guards that read only scripts and settings move to the script guards' crate, and a gate unit reads a dependency through its sources and manifest alone, so shared test support can live in a library.
+
+### Changed
+- The deploy runs from the train's tool (`train deploy`, `app/tooling/src/deploy`): its steps, its refusals, its waits and what a stop leaves (`deploy::ending::Reached`: nothing moved, a revert, or the deploy kept) are typed code. `scripts/deploy.sh` builds the tool from its checkout with Nix and runs it; its arguments, its environment, its messages, its exit codes and the files under the deploy's roots are as before.
+- A new priority or deadline is written in the plan value's form C, the leaf of the todo's own state under an offset (`Offset(p, Flat(0))`, `Offset(e, Decay(…, 0, …))`), and every reader of a priority or a deadline reads the old form and the new one the same. A deadline written now reads 0.98 + 0.02·e in place of 0.98 before its lead-up.
+
+## [2.1.426] - 2026-12-10
+
+### Fixed
+- A question the box refused for good in a topic that another device then erased now shows its words on the topic's page, where it can be taken back or let go.
+- A pull no longer asks the box the same digest for ever after a compaction took another tab's frames from a log that had lost its early ones.
+
 ## [2.1.425] - 2026-12-10
 
 ### Changed

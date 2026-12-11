@@ -30,8 +30,8 @@ use suzatary_base::escape::escape_string;
 use suzatary_base::reference::Reference;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::Moment;
-use suzatary_record::todo::price::ratio;
 use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
+use suzatary_record::todo::{Price, Stated};
 use suzatary_signatures::believed::Believed;
 
 use crate::waits::Waits;
@@ -321,8 +321,10 @@ pub fn build_decision(
     // the block leaves it byte-identical and `decision_reference` reads it off the markup.
     let whole = format!("{}\n\n{}", new.performs, new.detail);
     let detail = MarkupSource::escaped(&whole);
-    let spec = fpl::mk_flat(ratio(new.priority.unwrap_or(55), "priority")?)
-        .map_err(|e| Refusal::bad_request(e.to_string()))?;
+    let spec = Price::Flat {
+        percent: new.priority.unwrap_or(55),
+    }
+    .term(&id, now, None)?;
     let source = if new.source.is_empty() {
         None
     } else {
@@ -450,15 +452,16 @@ pub fn deadline(term: &Term) -> Option<fpl::Instant> {
 }
 
 fn decay_end_dates(term: &Term) -> Vec<fpl::Instant> {
-    let mut out = if let TermF::Kernel(KernelF::Decay { end_date, .. }) = term.out() {
-        vec![*end_date]
-    } else {
-        Vec::new()
-    };
-    for child in term.out().children() {
-        out.extend(decay_end_dates(child));
+    match Stated::of_term(term) {
+        Some(Stated::Decay { end_date, .. }) => vec![end_date],
+        Some(Stated::Flat { .. }) => Vec::new(),
+        None => term
+            .out()
+            .children()
+            .into_iter()
+            .flat_map(decay_end_dates)
+            .collect(),
     }
-    out
 }
 
 /// The deferred term, if `term` is exactly one deferral's shape (`Flat(1.0)` head, one piece),
@@ -1469,13 +1472,13 @@ mod tests {
             start_date: None,
         });
         let record = authored_of(built_at(&due, now, "ada").expect("a record"));
-        let TermF::Kernel(KernelF::Decay { end_date, .. }) =
-            record.payload.spec().expect("a spec").out()
+        let Some(Stated::Decay { end_date, .. }) =
+            Stated::of_term(record.payload.spec().expect("a spec"))
         else {
             panic!("a deadline is a decay")
         };
         assert_eq!(
-            Some(*end_date),
+            Some(end_date),
             NaiveDate::from_ymd_opt(2026, 10, 10).and_then(|d| d.and_hms_opt(4, 0, 0)),
             "Friday the 9th ends at midnight EDT"
         );

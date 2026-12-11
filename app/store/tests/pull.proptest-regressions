@@ -32,3 +32,5 @@ cc 492a73d1a3d36ee489abf8c13a0a15c20254c874631173f8ef5742ef5c48486e # shrinks to
 cc 746e2eefc50ed7ff2aab6fbdabba4024ce2e2d0d0bc3e64cc4c61a92ad726083 # shrinks to shape = Shape { lands: Whole, settles: Never }, parents = [[], [], [], [], [], [], [], []], start = 1, script = [(0, Deliver(1)), (0, Deliver(1)), (1, Hear), (0, Grow(1)), (1, Garble)]
 cc 42c6129dc75d66cfef2a92190aee7f97217ec1ece45f8dc8c93964a1a5a1b2fd # shrinks to shape = Shape { lands: Whole, settles: Never }, parents = [[], [], [], [], []], start = 5, script = [(0, Deliver(1)), (0, Lose(0)), (0, Deliver(1)), (0, Hear), (0, Grow(1)), (1, Reset), (1, Reset), (0, Deliver(2)), (0, Garble)]
 cc ad554b2a7d5a714183e3356d1984f8e414d0fa8019d6b6d6b210ec3726df6050 # shrinks to shape = Shape { lands: ByPiece, settles: Around }, parents = [[]], start = 1, script = [(0, Throw(Settle))]
+cc aba7a166878bb0f5d048f2fd5c6d3cdc413792b9b800cf73d2d7969862498cb3
+cc 4d2a5226c61e3f88230c6e354829a052e90c3ac518e15ef672a7d034d6954649

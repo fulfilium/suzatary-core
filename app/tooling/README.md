@@ -28,6 +28,9 @@ gate, the poller of core's merge queue, the lock, and the one door a status leav
   change runs, the units a unit step re-runs (`steps::units`), the passes it keeps
   (`steps::kept`) and the run of the steps, lanes and heavy turns (`steps::run`). The steps'
   commands stay shell functions in the script.
+- `train deploy <rev> [--instance <file>] [--flake <file>] [--ref <branch>]` (`scripts/deploy.sh`,
+  which builds the tool with Nix): the one commit that moves the user repository's lock. Where a
+  stop leaves it is `deploy::ending::Reached`.
 - Every verb exits 64 on a usage error and 3 when a step it needs could not run. A line of the
   table that does not parse (`row::Line`) is an error that names its file and line.
 - The `seams` feature reads the guards' `SUZATARY_TRAIN_GATE`, `SUZATARY_TRAIN_PUBLIC`,
@@ -38,9 +41,9 @@ gate, the poller of core's merge queue, the lock, and the one door a status leav
 ## Depends on
 
 No member of the workspace (law 9); `thiserror`, `rustix` (a process group signalled and reaped)
-and `signal-hook` (signals as messages). It runs `git`, `gh`, `scripts/public-tree.sh`,
-`scripts/app-bin.sh --deployed`, the deployed `suzatary leaks`, the merge gate and
-the `gh` and `curl` it asks, and the deployed `suzatary`, as subprocesses.
+and `signal-hook` (signals as messages). It runs `git`, `gh`, `nix`, `systemctl`, `curl`, the
+scripts it drives (`scripts/public-tree.sh`, the merge gate, the deploy's), and the deployed or the
+new `suzatary`, as subprocesses.
 
 ## How a gate run works
 
