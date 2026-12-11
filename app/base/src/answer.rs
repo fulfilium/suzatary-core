@@ -240,12 +240,20 @@ pub struct Renderable {
 }
 
 impl Renderable {
-    /// The model's block, as it wrote it.
+    /// The model's block, as it wrote it. A block that typst's parser rejects is its words
+    /// escaped, so the page shows them instead of a refusal.
     #[must_use]
     pub fn of(source: &str) -> Self {
-        Self {
-            source: source.to_owned(),
-        }
+        let source = if !typst_syntax::parse(source)
+            .errors_and_warnings()
+            .0
+            .is_empty()
+        {
+            crate::escape::escape_markup(source).as_str().to_owned()
+        } else {
+            source.to_owned()
+        };
+        Self { source }
     }
 
     /// The Typst.
