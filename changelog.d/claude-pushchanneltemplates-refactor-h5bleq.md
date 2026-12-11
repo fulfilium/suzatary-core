@@ -1,0 +1,2 @@
+### Changed
+- Push is a plugin's line: the Settings overview draws the `ntfy` and `fcm` sinks from their `[[plugins]]` tables, like any other plugin, and the `ntfy` and `fcm` connection templates, `[notify] channels`, `NTFY_TOPIC` and `FCM_SERVICE_ACCOUNT_B64` are gone. A box pushes when its instance declares a `[[plugins]]` table named `ntfy` or `fcm`; each sink's secret is the one grant its table declares.

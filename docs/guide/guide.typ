@@ -219,15 +219,9 @@ todo, which chain a kind of mail belongs to.
 
 == Notifications
 
-Optional, and off until `instance.toml` says otherwise. Add
-
-```toml
-[notify]
-channels = ["ntfy"]
-```
-
-set `NTFY_TOPIC` to a random topic, and subscribe the ntfy app on your phone
-to it. Every message is opaque: a title, a count and a link into the app.
+Optional, and off until `instance.toml` declares a `[[plugins]]` table named `ntfy` or `fcm`.
+For ntfy, set the secret of the table's one grant to a random topic, and subscribe the ntfy app
+on your phone to it. Every message is opaque: a title, a count and a link into the app.
 
 == What stays on the box
 
