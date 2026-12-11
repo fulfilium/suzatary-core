@@ -296,14 +296,16 @@ fn a_missed_todo_is_shown_and_not_priced() {
 }
 
 /// The Prodrome's `groups::Plan` prices a store of `Mean` groups as `objectives::prices` does, to
-/// the last bit. It reads no `Conj`, so this crate keeps its own reading; this keeps them in step.
+/// the last bit, with offsets on a leaf and on a group. It reads no `Conj`, so this crate keeps its
+/// own reading; this keeps them in step.
 #[test]
 fn the_prodromes_plan_prices_a_store_of_means_as_objectives_do() {
-    let group = |exponent: f64, members: &[(&str, f64)]| {
+    let group = |exponent: f64, members: &[(&str, f64, f64)]| {
         let edges = members
             .iter()
-            .map(|&(member, weight)| Edge {
+            .map(|&(member, weight, offset)| Edge {
                 weight,
+                offset,
                 ..Edge::to(TodoId::new(member).expect("an id"))
             })
             .collect();
@@ -316,17 +318,20 @@ fn the_prodromes_plan_prices_a_store_of_means_as_objectives_do() {
                 "safety",
                 group(
                     fpl::PRIORITY_POWER,
-                    &[("s1", 1.0), ("s2", 1.0), ("s3", 1.0)],
+                    &[("s1", 1.0, 0.0), ("s2", 1.0, 0.3), ("s3", 1.0, 0.0)],
                 ),
             ),
             record(
                 "ease",
                 group(
                     fpl::PRIORITY_POWER,
-                    &[("e1", 1.0), ("e2", 1.0), ("e3", 1.0)],
+                    &[("e1", 1.0, 0.0), ("e2", 1.0, 0.0), ("e3", 1.0, 0.0)],
                 ),
             ),
-            record("plan", group(0.0, &[("safety", 2.0), ("ease", 1.0)])),
+            record(
+                "plan",
+                group(0.0, &[("safety", 2.0, 0.0), ("ease", 1.0, 0.5)]),
+            ),
         ],
     );
     let chain = roadmap();

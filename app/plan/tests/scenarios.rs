@@ -16,6 +16,7 @@ use suzatary_plan::listed::{Store, Units, Urgency, listed};
 use suzatary_plan::objectives::{self, Planned, Price, key};
 use suzatary_plan::wait::Kept;
 use suzatary_record::decoration::records_of;
+use suzatary_record::group::Group;
 use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored};
 use suzatary_record::todo::plan_value;
 use suzatary_signatures::believed::Preview;
@@ -167,7 +168,7 @@ fn read(objects: Vec<(Hash, Envelope)>, day: u32) -> Reading {
         let record = open
             .iter()
             .find(|(entry, _)| entry.key.as_str() == row.row.id);
-        record.is_some_and(|(_, record)| objectives::mean(&record.payload.spec).is_none())
+        record.is_some_and(|(_, record)| Group::of(&record.payload.spec).is_none())
     });
     let rows = tasks
         .enumerate()

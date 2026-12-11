@@ -18,6 +18,7 @@ import reading from "../algebra/reading"
 import dressed from "../chat/dressed"
 import drafts from "../chat/drafts"
 import draftbox from "../chat/draftbox"
+import question from "../chat/question"
 import scroll from "../prosopon/scroll"
 import rested from "./rested"
 import rehearsal from "./rehearsal"
@@ -179,7 +180,8 @@ export namespace local {
     const b = boxOf(id)
     const now = (): Answer<"Draft"> => {
       const g = b.draft.read()
-      return { text: b.box.text, others: g.type === "Conflict" ? g.vs.filter(v => v !== b.box.text) : [] }
+      const mine = question.kept(b.box.draft)
+      return { draft: b.box.draft, others: g.type === "Conflict" ? g.vs.filter(v => !question.same(v, mine)) : [] }
     }
     return reading.held(now, heard => b.draft.hear(() => ((b.box = draftbox.heard(b.draft, b.box)), heard())))
   }
@@ -269,7 +271,7 @@ export namespace local {
 
   export const of = <K extends Kind>(kind: K, l: Of[K], box: Element, root: Element): reading.Reading<text.Text<Answer<K>>> => readers[kind](l, box, root)
 
-  const drafted = d.obj({ type: d.oneOf({ Typed: null, Settled: null }), text: d.str })
+  const drafted = d.obj({ type: d.oneOf({ Typed: null, Settled: null }), draft: question.decode })
 
   export const keep = (r: Register, value: unknown): void => {
     switch (r.type) {
@@ -277,7 +279,7 @@ export namespace local {
         const b = boxOf(r.id)
         const v = drafted(value)
         if (v.type === "Error") throw new Error(`a draft a page kept does not read: ${v.e}`)
-        b.box = v.v.type === "Typed" ? draftbox.typed(b.draft, b.box, v.v.text) : draftbox.settled(b.draft, v.v.text)
+        b.box = v.v.type === "Typed" ? draftbox.typed(b.draft, b.box, v.v.draft) : draftbox.settled(b.draft, v.v.draft)
         return
       }
       case "Ui":
