@@ -175,8 +175,12 @@ const COMPILED_ON_THE_PAGE = 0
 
 app.scene("a frame of the stream lays out one slice, and the rehearsal compiled the stream's functions before it draws", async () => {
   await trustThisDevice(app.page, LINES_BASE, LINES_INSTANCE)
-  // The earlier scenes' pages are gone, and with them the views module they compiled and ran: this page compiles its
-  // own, as a first visit does, so what the stream finds compiled is what the rehearsal compiled.
+  // An earlier scene's load left the views module's compiled code beside its response in the HTTP cache, and a page
+  // handed that code has nothing to compile. The cache is emptied (the device's store is kept: this scene draws from
+  // it) and the heap's collection frees the module an earlier page still held, so this page compiles its own and what
+  // the stream finds compiled is what the rehearsal compiled.
+  await app.page.navigate("about:blank")
+  await app.page.dropCaches()
   await app.page.collectGarbage()
   const unobserve = await app.page.beforeEveryDocument(OBSERVE)
   try {
