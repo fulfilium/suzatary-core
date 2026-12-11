@@ -1,5 +1,6 @@
-//! The deploy (`scripts/deploy.sh`), run as the real script against a throwaway user
-//! repository, its origin, and an app origin with real revisions, with stub `systemctl`,
+//! The deploy (`scripts/deploy.sh`, which runs `train deploy`, the tool built from this checkout),
+//! run against a throwaway user repository, its origin, and an app origin with real revisions,
+//! with stub `systemctl`,
 //! `curl`, `nix`, `nix-store` and `sleep` whose answers are a small machine on disk (a build
 //! links `<tree>-<output>`, never touching a real store or its roots): the roots unit's last
 //! run (when it started, whether it is still running, how it ended), what a `start` of it and
@@ -72,11 +73,11 @@ finish() {
   [ -f "$s/drift" ] && ln -sfn "$app-drifted-bin" "$s/roots/lock-bin"
   ln -sfn "$app" "$s/roots/app"
 }
-# The deploy itself: the outermost ancestor running deploy.sh, past any subshell.
+# The deploy itself: the outermost ancestor running `train deploy`.
 term_deploy() {
   pid=$PPID
   while parent="$(sed 's/.*) //' "/proc/$pid/stat" | cut -d' ' -f2)" \
-    && tr '\0' ' ' <"/proc/$parent/cmdline" 2>/dev/null | grep -q deploy.sh; do
+    && tr '\0' ' ' <"/proc/$parent/cmdline" 2>/dev/null | grep -q "train deploy"; do
     pid=$parent
   done
   echo "deploy sent TERM" >>"$s/log"
@@ -360,7 +361,7 @@ if [ -f "$DEPLOY_STATE/term-at-verify" ]; then
   rm "$DEPLOY_STATE/term-at-verify"
   pid=$PPID
   while parent="$(sed 's/.*) //' "/proc/$pid/stat" | cut -d' ' -f2)" \
-    && tr '\0' ' ' <"/proc/$parent/cmdline" 2>/dev/null | grep -q deploy.sh; do
+    && tr '\0' ' ' <"/proc/$parent/cmdline" 2>/dev/null | grep -q "train deploy"; do
     pid=$parent
   done
   kill -TERM "$pid"
@@ -546,6 +547,7 @@ impl Box_ {
             .env("XDG_RUNTIME_DIR", self.scratch.join("run"))
             .env("XDG_CACHE_HOME", self.scratch.join("cache"))
             .env("DEPLOY_GIT", real_git())
+            .env("SUZATARY_DEPLOY_TOOL", super::gate_runs::train_tool())
             .env("SUZATARY_DEPLOY_INTERVAL", "1")
             .env("SUZATARY_DEPLOY_CACHE_POLL", "1")
             .env_remove("SUZATARY_APP_URL")

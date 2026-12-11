@@ -1,0 +1,2 @@
+### Changed
+- The deploy runs from the train's tool (`train deploy`, `app/tooling/src/deploy`): its steps, its refusals, its waits and what a stop leaves (`deploy::ending::Reached`: nothing moved, a revert, or the deploy kept) are typed code. `scripts/deploy.sh` builds the tool from its checkout with Nix and runs it; its arguments, its environment, its messages, its exit codes and the files under the deploy's roots are as before.

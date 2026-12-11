@@ -53,6 +53,7 @@ fn run(command: Command) -> Result<u8, Error> {
         Command::AdoptSignatures => suzatary_tooling::adopt_signatures::run(),
         Command::DataPush(push) => suzatary_tooling::data_push::run(&push),
         Command::MergeGate(asked) => suzatary_tooling::steps::run(&asked),
+        Command::Deploy(asked) => suzatary_tooling::deploy::run(&asked),
         Command::CacheUnserved { mode, input, dir } => unserved::run(mode, &input, &dir),
         Command::CoreSettings { touch, queue, repo } => core_settings(touch, queue, repo),
         Command::Context { repo, act } => suzatary_tooling::context::run(&repo, &act)
