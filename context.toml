@@ -408,7 +408,7 @@ scripts = []
 name = "io-sources"
 path = "app/io-sources"
 shape = "crate"
-depends = ["base", "cards", "google", "held", "inbox", "io-access", "io-local", "io-mail", "memory", "os", "secretary", "services", "signatures", "store"]
+depends = ["base", "cards", "google", "grant", "health", "held", "inbox", "io-access", "io-local", "io-mail", "memory", "os", "plugin", "secretary", "services", "signatures", "store"]
 scripts = []
 
 [[unit]]

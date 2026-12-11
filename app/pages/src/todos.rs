@@ -1952,13 +1952,14 @@ impl Model {
             out.push((format!("{}#rule", l.key), rule_lines(&l.rule, l.depth)));
         }
         if let Some(e) = e.filter(|_| opened) {
-            out.push((format!("{}#open", l.key), self.panel(e, l.depth)));
+            out.push((format!("{}#open", l.key), self.panel(e, l.depth, &l.worth)));
         }
         out
     }
 
-    /// A line opened in place: what it waits on, then Open, its act, Ask and Add a subtodo.
-    fn panel(&self, e: &Entry, depth: usize) -> Node<Msg> {
+    /// A line opened in place: its percent, what it waits on, then Open, its act, Ask and Add a
+    /// subtodo.
+    fn panel(&self, e: &Entry, depth: usize, worth: &Worth) -> Node<Msg> {
         let id = e.todo.as_str();
         let waiting = e
             .authored
@@ -1979,6 +1980,7 @@ impl Model {
         };
         let ask = format!("todo:{}/{id}", self.chain);
         view! { Div "rowopen" {Data("depth") => depth.to_string(), Data("todo") => id.to_owned()} [
+            worth.number().map(|v| view! { Span "mark" [pie(v), percent(v)] }),
             waiting.map(|w| view! { P "waiting" [view! { Span "waitlabel" ["waiting on "] }, view! { Span "waitingtext" [crate::todoparts::preview(w)] }] }),
             view! { Div "rowacts" [
                 view! { A "capsule primary" {Href => To::Todo(id).href()} ["Open"] },

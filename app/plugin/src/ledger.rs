@@ -34,7 +34,7 @@ pub trait Ledger {
 
 /// A ledger in a directory: one file for each claim, made by the one call that creates it, so two
 /// processes that claim one object cannot both win.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct Dir(PathBuf);
 
 impl Dir {
@@ -84,5 +84,25 @@ mod memory {
                 Claim::Already
             })
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Two processes that claim one object share the directory: the first wins, the second finds
+    /// the file the first made, and another plugin's claim of the same object is its own.
+    #[test]
+    fn a_claim_in_a_directory_is_first_once_across_ledgers() {
+        let dir = suzatary_testkit::scratch("ledger");
+        let claims = dir.path().join("sinks");
+        let (first, second) = (Dir::new(claims.clone()), Dir::new(claims));
+        let ntfy = PluginName::parse("ntfy").expect("a name");
+        let object = Digest::of(b"a push");
+        assert_eq!(first.claim(&ntfy, object), Ok(Claim::First));
+        assert_eq!(second.claim(&ntfy, object), Ok(Claim::Already));
+        let fcm = PluginName::parse("fcm").expect("a name");
+        assert_eq!(second.claim(&fcm, object), Ok(Claim::First));
     }
 }

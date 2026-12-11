@@ -13,7 +13,7 @@ use suzatary_mail::mail::account_email::AccountEmail;
 use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::folders::Folders;
 use suzatary_mail::mail::kept::Kept;
-use suzatary_services::plugin::{Account, How, Manifest, Release, Setup, Steps};
+use suzatary_services::plugin::{Account, How, Manifest, Reaches, Release, Setup, Steps};
 
 /// How one kind of connection is made; every value that grants access is here or parsed by its
 /// constructor. The catalog's are constants, a bundle's are its setup's.
@@ -35,6 +35,7 @@ impl Template {
         let fragment = Fragment {
             plugin: plugin.clone(),
             origins: setup.origins().to_vec(),
+            reaches: setup.reaches(),
         };
         let (table, steps) = match setup.steps() {
             Steps::Link(asked) => (
@@ -94,6 +95,7 @@ impl Template {
             table: Table::Link(Fragment {
                 plugin: plugin.clone(),
                 origins: Vec::new(),
+                reaches: Reaches::Owner,
             }),
             steps: Cow::Owned(vec![StepShape::Secret {
                 name: SecretName::Link,
@@ -118,6 +120,18 @@ impl Template {
         called(&self.title)
     }
 
+    /// Whether the plugin this template sets up can send to people besides the owner.
+    fn reaches_others(&self) -> bool {
+        match &self.table {
+            Table::Link(fragment) | Table::Plugin(fragment, _) => {
+                fragment.reaches == Reaches::Others
+            }
+            Table::Always | Table::Model | Table::Proton | Table::Folder | Table::Channel(_) => {
+                false
+            }
+        }
+    }
+
     /// The setup conversation's first line.
     #[must_use]
     pub fn opening(&self) -> String {
@@ -126,6 +140,7 @@ impl Template {
             format!("{when} {}.", step.sentence())
         });
         std::iter::once(format!("Connect {}.", self.title))
+            .chain(self.reaches_others().then(|| REACHES_OTHERS.to_owned()))
             .chain(steps)
             .chain([
                 format!("To begin, {}.", self.shape().asked()),
@@ -135,6 +150,10 @@ impl Template {
             .join(" ")
     }
 }
+
+/// What the setup conversation says first about a plugin that reaches others.
+const REACHES_OTHERS: &str =
+    "It sends to people besides you, so what it sends leaves your control once it is sent.";
 
 /// The title of a conversation that connects the template titled `title`.
 #[must_use]
@@ -273,6 +292,9 @@ pub struct Fragment {
     pub plugin: PluginName,
     /// The origins it may reach before any grant.
     pub origins: Vec<Origin>,
+    /// Whom the plugin's requests can reach: a sink that says others sends to people besides the
+    /// owner.
+    pub reaches: Reaches,
 }
 
 impl Fragment {

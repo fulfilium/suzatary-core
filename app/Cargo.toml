@@ -114,7 +114,7 @@ toml_edit = "0.22"
 anyhow = "1"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
-# ONE BLOCKING HTTP CLIENT, for FCM and ntfy: `Notify::push` is sync; no second runtime.
+# ONE BLOCKING HTTP CLIENT, for plugin requests and the secretary's reads: `Notify::push` is sync; no second runtime.
 # `webpki-roots`, not the platform's store.
 ureq = { version = "3", default-features = false, features = ["rustls", "json"] }
 # THE PLUGIN RUNTIME: the component model under cranelift, no other default.

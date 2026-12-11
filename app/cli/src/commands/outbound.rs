@@ -125,8 +125,8 @@ fn destinations() -> Vec<Destination> {
         remote(),
         Destination {
             to: format!(
-                "Notifications: Firebase Cloud Messaging (`{}`) to each registered phone, \
-                 and ntfy (`{}`) on your topic.",
+                "Notifications: the origins of the `{}` and `{}` sink plugins' manifests, which \
+                 are Firebase Cloud Messaging (to each registered phone) and ntfy (on your topic).",
                 suzatary_io_sources::notify::FCM,
                 suzatary_io_sources::notify::NTFY
             ),

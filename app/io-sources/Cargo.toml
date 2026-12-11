@@ -23,17 +23,18 @@ suzatary-held.workspace = true
 suzatary-memory.workspace = true
 suzatary-services.workspace = true
 suzatary-google.workspace = true
+suzatary-grant.workspace = true
+suzatary-health.workspace = true
+suzatary-plugin.workspace = true
 suzatary-cards.workspace = true
 suzatary-inbox.workspace = true
 suzatary-secretary.workspace = true
 chrono.workspace = true
 thiserror.workspace = true
-# The JSON this crate parses: the FCM message.
+# The JSON this crate parses.
 serde.workspace = true
 serde_json.workspace = true
-jsonwebtoken.workspace = true
 base64.workspace = true
-hex.workspace = true
 
 [lints]
 workspace = true
