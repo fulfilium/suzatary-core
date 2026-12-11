@@ -23,6 +23,7 @@ GET /api/oauth/callback read -
 GET /api/oauth/consent/{card} read -
 POST /api/objects act -
 GET /api/overview read -
+GET /api/overview/events read -
 GET /api/portal read -
 GET /api/presence actor -
 GET /api/prices read -

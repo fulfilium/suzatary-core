@@ -5,10 +5,12 @@ use std::collections::{BTreeMap, HashMap};
 use axum::extract::{RawPathParams, State as AxumState};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
+use sha2::{Digest as _, Sha256};
 use suzatary_api::wire;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::refusal::Refusal;
 use suzatary_conversations::secretary::store::ConversationState;
+use suzatary_health::health::{Register, SourceKey};
 use suzatary_store::store::StoreError;
 
 use super::State;
@@ -90,6 +92,32 @@ pub(crate) async fn store_events(AxumState(state): AxumState<State>) -> Response
     )
 }
 
+/// `GET /api/overview/events`: `polled` over the two health registers the overview reads, which a
+/// timer's sync moves while no page asks. The inbox's cards the overview also reads reach a page
+/// through its own readings.
+pub(crate) async fn overview_events(AxumState(state): AxumState<State>) -> Response {
+    let sources = state.first.caps.secretary.health;
+    let models = std::sync::Arc::clone(&state.answered);
+    polled(
+        move || vec![((), registers_digest(sources, &*models))],
+        |(), digest| wire::OverviewFrame { digest },
+    )
+}
+
+fn registers_digest(
+    sources: &dyn Register<SourceKey>,
+    models: &dyn Register<String>,
+) -> Result<String, StoreError> {
+    let printed =
+        serde_json::to_vec(&(sources.healths()?, models.healths()?)).map_err(|failed| {
+            StoreError::Unreadable {
+                store: "health registers",
+                why: failed.to_string(),
+            }
+        })?;
+    Ok(hex::encode(Sha256::digest(printed)))
+}
+
 /// `GET /api/secretary/conversations/<id>/stream`: the state, any partial, then live frames; a
 /// lagging subscriber is told `turn`.
 pub(crate) async fn conversation(
@@ -142,4 +170,30 @@ async fn transcript_state(state: &State, id: ConversationId) -> ConversationStat
 
 fn frame_json(frame: &wire::Frame) -> String {
     serde_json::to_string(frame).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+    use suzatary_health::health::Healths;
+
+    use super::*;
+
+    /// A result joined into a register moves the digest the stream prints; the register read again
+    /// unmoved prints the same one.
+    #[test]
+    fn a_result_joined_into_a_register_moves_its_digest() {
+        let sources = Mutex::new(Healths::<SourceKey>::default());
+        let models = Mutex::new(Healths::<String>::default());
+        let digest = || registers_digest(&sources, &models).expect("the registers read");
+        let before = digest();
+        assert_eq!(before, digest());
+        models.lock().expect("unpoisoned").clone_from(&Healths::one(
+            "claude".to_owned(),
+            chrono::DateTime::UNIX_EPOCH.naive_utc(),
+            suzatary_health::health::Outcome::Succeeded,
+            "",
+        ));
+        assert_ne!(before, digest());
+    }
 }

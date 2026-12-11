@@ -68,7 +68,9 @@ fn settings_act() -> impl Strategy<Value = settings::Act> {
 }
 
 fn settings_msg() -> impl Strategy<Value = settings::Msg> {
-    let host = |i: Input<settings::Hold, settings::Ask>| settings::Msg::Host(Box::new(i));
+    let host = |i: Input<settings::Hold, settings::Ask, settings::Stream>| {
+        settings::Msg::Host(Box::new(i))
+    };
     prop_oneof![
         held(settings::Hold::Overview, overview()).prop_map(host),
         held(settings::Hold::Device, device()).prop_map(host),
@@ -456,4 +458,28 @@ proptest! {
             }
         }
     }
+}
+
+/// A sync a timer ran on the box moves its registers while the page is open: the box's stream
+/// then names a new digest, and the overview is asked again once for each.
+#[test]
+fn a_moved_register_digest_asks_the_overview_again() {
+    let heard = |digest: &str| {
+        settings::Msg::Host(Box::new(Input::Heard {
+            ask: settings::Stream::Overview,
+            frame: json!({ "digest": digest }).to_string(),
+        }))
+    };
+    let again = |effects: &[Effect<settings::Ask>]| {
+        effects
+            .iter()
+            .any(|e| matches!(e, Effect::Again { path } if path == "/api/overview"))
+    };
+    let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
+        context: context(true),
+        at: settings::Section::Top,
+    });
+    assert!(!again(&rt.step(heard("a")).1), "the opening word");
+    assert!(!again(&rt.step(heard("a")).1), "the same digest");
+    assert!(again(&rt.step(heard("b")).1), "a moved digest");
 }
