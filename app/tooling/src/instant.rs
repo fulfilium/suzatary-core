@@ -58,6 +58,26 @@ impl Instant {
             days_from_civil(year, month, day) * DAY + hour * 3600 + minute * 60 + second,
         ))
     }
+
+    /// Microseconds since the epoch of `systemctl --timestamp=us+utc`'s form,
+    /// `Tue 2026-11-19 10:03:00.123456 UTC`.
+    pub(crate) fn parse_systemd(text: &str) -> Result<u64, Error> {
+        let malformed = || {
+            Error::Malformed(format!(
+                "\"{text}\" is not a time like Tue 2026-11-19 10:03:00.123456 UTC"
+            ))
+        };
+        let [_, date, time, "UTC"] = text.split(' ').collect::<Vec<_>>()[..] else {
+            return Err(malformed());
+        };
+        let (second, fraction) = time.split_once('.').ok_or_else(malformed)?;
+        let micros = match fraction.parse::<u64>() {
+            Ok(micros) if fraction.len() == 6 => micros,
+            Ok(_) | Err(_) => return Err(malformed()),
+        };
+        let Instant(seconds) = Instant::parse(&format!("{date}T{second}Z"))?;
+        Ok(seconds * 1_000_000 + micros)
+    }
 }
 
 impl fmt::Display for Instant {
