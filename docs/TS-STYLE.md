@@ -1,6 +1,6 @@
 # TypeScript style — web/
 
-The owner's own, from his scanman codebase (2026-09-25). Every new or rewritten
+The owner's own, from the owner's scanman codebase (2026-09-25). Every new or rewritten
 module in `web/src/` follows it; a brief for any agent touching `web/` points
 here. The web's laws (its tests) and the doors of `docs/WEB-SPEC.md` still
 hold, and so do the style rules in `AGENTS.md`, which apply to both languages.

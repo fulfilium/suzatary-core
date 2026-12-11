@@ -1,7 +1,7 @@
 # The web app in the bmabsout hand — 2026-09-25
 
 The owner approved the canvas, a private claude.ai artifact ("build this").
-The design system is his `bmabsout`, another. Everything here is
+The design system is the owner's `bmabsout`, another. Everything here is
 settled; the tree behind the Todos list is `app/base/src/tree.rs`.
 TypeScript follows docs/TS-STYLE.md.
 

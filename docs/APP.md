@@ -9,7 +9,7 @@ should exist, what should go, and what must not move. The queue is the
 
 ## 0. One sentence
 
-The app is where the owner sees what is owed, decides what his secretary has
+The app is where the owner sees what is owed, decides what the secretary has
 proposed, and asks — on a phone, backed by a chain that proves every number.
 
 Three clauses, three centres of gravity: the LIST, the INBOX, the
@@ -19,21 +19,21 @@ evidence that they are telling the truth.
 ## 1. The person and the loop
 
 One person, mostly on a phone, often between other things. Three writers feed
-what he sees — himself, a trusted secretary, and an untrusted triage agent
-whose work is reviewed before it lands — and the design goal is that he never
+what the owner sees — the owner's own writes, a trusted secretary, and an untrusted triage agent
+whose work is reviewed before it lands — and the design goal is that the owner never
 has to know which one wrote a thing beyond the `(unconfirmed)` marker.
 
 **The day, as it actually runs.** A push at 07:03 is the morning brief: a
 secretary conversation that opens with the weather, says what moved, summarises
-what it settled for him overnight, lists what is waiting on his tap, and offers
-two or three moves as proposals he can confirm from the phone. Through the day,
-pushes arrive as todos land. He opens a todo from a push,
+what it settled for the owner overnight, lists what is waiting on the owner's tap, and offers
+two or three moves as proposals the owner can confirm from the phone. Through the day,
+pushes arrive as todos land. The owner opens a todo from a push,
 reads it, does the thing, completes it. When the Inbox badge shows a number,
-something is waiting on him and only him: a batch the secretary held because it
-touched a legal matter or his money, an email the secretary wants to send, a
+something is waiting on the owner and nobody else: a batch the secretary held because it
+touched a legal matter or the owner's money, an email the secretary wants to send, a
 changeset it was not sure of.
 
-**What the loop is not.** It is not a mail client — he has three. It is not a
+**What the loop is not.** It is not a mail client — the owner has three. It is not a
 place to browse; the list is sorted and the top of it is the answer. It is not a
 project tracker with columns and drag; the order is a fold and nothing reorders
 it but a repricing. And it is not somewhere a chat replaces the todo: a
@@ -49,7 +49,7 @@ be right rather than to be visited. RETIRE means its reason has gone.
 |---|---|---|---|
 | **Todos** | DAILY | The list, ascending in fulfillment: what is owed, most urgent first. The home screen. | A dashboard. One list, one order, filters that get out of the way. |
 | **Todo** (detail) | DAILY | One todo: what it says, what to do, why that number, what it rests on, what happened to it. Every act the chain allows. | A page about the evaluator. The arithmetic is below the fold, under a disclosure, in prose first. |
-| **Inbox** | DAILY | Everything waiting on his tap and nothing else: held batches, proposed emails, proposed changesets. Badge = count. Empty most days now that the secretary reviews. | A feed. If it is not waiting on HIM it does not belong here. |
+| **Inbox** | DAILY | Everything waiting on the owner's tap and nothing else: held batches, proposed emails, proposed changesets. Badge = count. Empty most days now that the secretary reviews. | A feed. If it is not waiting on the OWNER it does not belong here. |
 | **Secretary** | DAILY | Conversations, the morning brief at the top of them, and Ask one tap away from anywhere. Proposals are made here and answered here or in the Inbox — same tap. | A chat that replaces todos. Every conversation should be trying to end in a proposal or a todo. |
 | **Which list** | WEEKLY | The chain picker in More: every chain the box serves, each the same Todos list over its own store, the upkeep chain among them. | A destination per chain. A chain is a setting of the list, not a page. |
 | **Mail** | REFERENCE | The corpus the agent read, reachable FROM a todo's source and a secretary's reference. Read-only by design. | A mail client. Search and threads stay; composing never arrives, because sending is a tap on a proposal. |
@@ -78,7 +78,7 @@ document before it is judged against a page.
 minutes and files what it would change as cards in the Inbox, one per todo,
 each with its reason and the mail it rests on. The secretary reviews them
 against a written rule and withdraws duplicates and noise; everything else
-waits for his tap, and nothing reaches a chain until he taps it.
+waits for the owner's tap, and nothing reaches a chain until the owner taps it.
 
 **The person writes three ways and they are one path.** The phone seals an act
 locally and syncs it (`POST /api/objects`); a share from another app arrives as
@@ -88,11 +88,11 @@ rules cannot fork — what differs between the callers is the actor and only the
 actor. An act the box refuses stays local and is NAMED; it is never retried and
 never silently dropped.
 
-**The secretary proposes and he taps.** A conversation is where the secretary
-reads, writes directly only in a round that holds no words but his, and PROPOSES
+**The secretary proposes and the owner taps.** A conversation is where the secretary
+reads, writes directly only in a round that holds no words but the owner's, and PROPOSES
 everywhere else and for anything it is unsure of — an email, or a changeset of chain acts. A proposal is stored
 whole and shown whole, in the conversation and in the Inbox. The tap carries an
-index and never a body, needs the gate's witness that it was him on his own
+index and never a body, needs the gate's witness that it was the owner on the owner's own
 device, and is the ONE path from this app to an outward act. The answer no is
 a dismissal with a reason the secretary reads next round.
 
@@ -142,7 +142,7 @@ conversation that happens to arrive at 07:03.
   it reflows, selects and copies like text. A block naming the `html` module
   or `eval` is drawn as text, as is one that does not compile; a streaming
   block is asked for by its sha, never by its text. A day's briefing is the
-  same blocks. A PROPOSAL stays text, verbatim: what he confirms is exactly
+  same blocks. A PROPOSAL stays text, verbatim: what the owner confirms is exactly
   what is sent, and a rendering of it would be a second reading of that rule.
   References are drawn from the tokeniser over the turn's text and are live
   links into the chain. The first version drew a whole turn as an SVG image
@@ -321,7 +321,7 @@ Written down so the rejection is a fact and not a memory.
 - **The Briefings destination.** Retired with the mechanism on 2026-09-11. The
   files and `/api/briefings*` keep serving what is on disk; the sheet entry
   goes, and the old days are an archive link under Secretary.
-- **A compose box.** Sending is a tap on a proposal the secretary wrote and he
+- **A compose box.** Sending is a tap on a proposal the secretary wrote and the owner
   read whole. A compose box would be a second path to the transport, which is
   the one path this repository keeps at one.
 - **Snooze as state.** Refused in item 4 above. The curve is the state.
