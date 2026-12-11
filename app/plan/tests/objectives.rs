@@ -283,8 +283,7 @@ fn a_missed_todo_is_shown_and_not_priced() {
 }
 
 /// The Prodrome's `groups::Plan` prices a store of `Mean` groups as `objectives::prices` does, to
-/// the last bit. This crate keeps its own reading because the Prodrome's reads a `Mean` and no
-/// `Conj`, which every stored objective still is; this test keeps the two in step until it can go.
+/// the last bit. It reads no `Conj`, so this crate keeps its own reading; this keeps them in step.
 #[test]
 fn the_prodromes_plan_prices_a_store_of_means_as_objectives_do() {
     let group = |exponent: f64, members: &[(&str, f64)]| {
