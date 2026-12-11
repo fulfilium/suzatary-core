@@ -221,6 +221,18 @@ fn bare(h: &str) -> bool {
 }
 
 proptest! {
+    /// A card or setup step is one place, and its address opens that card on a cold load: the
+    /// route it parses to names the same id, whichever of an object name's characters it holds.
+    #[test]
+    fn a_cards_address_parses_back_to_its_id(id in "[A-Za-z0-9_:/+.=-]{1,24}") {
+        prop_assert_eq!(
+            Route::parse(&suzatary_pages::places::card_href(&id)),
+            Route::Inbox { open: Some(id) }
+        );
+    }
+}
+
+proptest! {
     /// `print` is a section of `parse`: a route parsed from any hash prints as a hash that parses
     /// back to it, so every link the app writes reads as the page it names.
     #[test]
