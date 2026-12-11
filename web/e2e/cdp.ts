@@ -1043,6 +1043,27 @@ export class Page {
     const refused: string[] = [];
     const add = (line: string): void => void lines.push(`${String(Date.now() - t0).padStart(6)} ${line}`);
     const urls = new Map<string, string>();
+    // The reads that say what the Inbox and a conversation hold, one row each once it ends: start and end in the lines'
+    // milliseconds, how it ended, and the proposals its answer held (`?` for a 304, which has no body).
+    const proposalReads = /\/api\/waiting|\/drawn\?/;
+    const began = new Map<string, number>();
+    const statuses = new Map<string, number>();
+    const reads: string[] = [];
+    const closeRead = (id: string, how: string): void => {
+      const start = began.get(id);
+      const url = urls.get(id) ?? "?";
+      if (start === undefined || !proposalReads.test(url)) return;
+      const row = (held: string): void => void reads.push(`${String(start).padStart(6)} ${String(Date.now() - t0).padStart(6)} ${how} ${statuses.get(id) ?? "?"} proposals=${held} ${url}`);
+      if (how !== "done" || statuses.get(id) !== 200) return row("?");
+      this.command("Network.getResponseBody", { requestId: id }).then(
+        (b) => {
+          const body: unknown = JSON.parse(String(b["body"]));
+          const held = typeof body === "object" && body !== null ? ((body as { proposals?: unknown[]; count?: number }).proposals?.length ?? (body as { count?: number }).count) : undefined;
+          row(String(held ?? "?"));
+        },
+        () => row("?"),
+      );
+    };
     // What was sent and has neither finished nor failed: a stream stays here for its whole life.
     const open = new Map<string, string>();
     const ended = (id: string): string => {
@@ -1053,15 +1074,20 @@ export class Page {
       const r = p["request"] as { url?: string; method?: string } | undefined;
       const url = (r?.url ?? "").replace(/^https?:\/\/[^/]+/, "");
       urls.set(String(p["requestId"]), url);
+      began.set(String(p["requestId"]), Date.now() - t0);
       open.set(String(p["requestId"]), `${r?.method ?? "?"} ${url}`);
       add(`> ${r?.method ?? "?"} ${url}`);
     });
     this.connection.on("Network.responseReceived", (p) => {
       const r = p["response"] as { status?: number; fromServiceWorker?: boolean; serviceWorkerResponseSource?: string; fromDiskCache?: boolean } | undefined;
       const by = r?.fromServiceWorker === true ? ` by the worker (${r.serviceWorkerResponseSource ?? "?"})` : r?.fromDiskCache === true ? " from the disk cache" : "";
+      statuses.set(String(p["requestId"]), r?.status ?? 0);
       add(`< ${r?.status ?? "?"} ${urls.get(String(p["requestId"])) ?? "?"}${by}`);
     });
-    this.connection.on("Network.loadingFinished", (p) => add(`. done ${ended(String(p["requestId"]))}`));
+    this.connection.on("Network.loadingFinished", (p) => {
+      closeRead(String(p["requestId"]), "done");
+      add(`. done ${ended(String(p["requestId"]))}`);
+    });
     this.connection.on("Network.loadingFailed", (p) => {
       const said = [
         String(p["errorText"] ?? "failed"),
@@ -1070,6 +1096,7 @@ export class Page {
         p["corsErrorStatus"] === undefined ? "" : `cors: ${JSON.stringify(p["corsErrorStatus"])}`,
         `as ${String(p["type"] ?? "?")}`,
       ].filter((part) => part !== "");
+      closeRead(String(p["requestId"]), p["canceled"] === true ? "canceled" : "failed");
       const line = `! ${said.join(", ")} ${ended(String(p["requestId"]))}`;
       add(line);
       if (p["canceled"] !== true) refused.push(line);
@@ -1105,7 +1132,7 @@ export class Page {
     });
     await this.command("Network.enable", {});
     await this.command("ServiceWorker.enable", {});
-    return { mark: (step) => add(`# ${step}`), lines: () => [...lines], refusals: () => [...refused], inFlight: () => [...open.values()].sort() };
+    return { mark: (step) => add(`# ${step}`), lines: () => [...lines], refusals: () => [...refused], reads: () => [...reads], inFlight: () => [...open.values()].sort() };
   }
 
   /** Every service worker stopped, as a browser stops an idle one: whatever it held in memory is gone. */
@@ -1346,6 +1373,8 @@ export interface Journal {
   readonly lines: () => string[];
   /** The lines that say a load failed, as the browser said it: what `lines` holds of a failure, and no more. */
   readonly refusals: () => string[];
+  /** Each read of `/api/waiting` and of a conversation's cards that has ended: start, end, how, status, proposals held. */
+  readonly reads: () => string[];
   /** The requests sent and not yet finished or failed, a stream among them for as long as it is open. A request a
    * reload cut off stays listed, since CDP reports no end for it. */
   readonly inFlight: () => string[];

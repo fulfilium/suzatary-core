@@ -447,7 +447,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
             const lines = kept === null ? ["(no journal)"] : [`in flight ${JSON.stringify(kept.inFlight())}`, ...kept.lines()];
             writeFileSync(
               path.replace(/\.png$/, ".trace.txt"),
-              [`probe ${JSON.stringify(asked, null, 2)}`, `fetches [start ms, took ms, path] ${JSON.stringify(fetched)}`, ...lines].join("\n"),
+              [`probe ${JSON.stringify(asked, null, 2)}`, `fetches [start ms, took ms, path] ${JSON.stringify(fetched)}`, `reads [start, end, how, status, proposals, path]`, ...(kept === null ? [] : kept.reads()), ...lines].join("\n"),
             );
           } catch {
             // A browser that has died cannot photograph itself; the original failure is the one to report.
