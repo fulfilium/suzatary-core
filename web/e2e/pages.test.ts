@@ -49,15 +49,21 @@ const STATES: readonly State[] = LIVE
 /** The Todos page has read once it shows a todo or says it holds none. */
 const READ = `document.querySelector(".tree [data-todo]") !== null || document.querySelector("#view .empty") !== null`;
 
-/** What the page at `hash` shows that says it failed: a problem drawn in the view, or an exception it threw. */
+/**
+ * What the page at `hash` shows that says it failed: a problem drawn in the view, or an exception it threw. One line
+ * says how long the page took from the navigation to its draw, so a slow run names its page.
+ */
 async function failures(base: string, hash: string, thrown: () => string[], drawn = TITLED): Promise<string[]> {
   const before = thrown().length;
+  const started = Date.now();
   await app.page.navigate(`${base}/${hash}`);
   try {
     await app.page.waitFor(drawn, { timeout: 60000 });
   } catch {
+    console.log(`pages: ${hash} never drew in ${Date.now() - started} ms`);
     return [`${hash}: never drew`];
   }
+  console.log(`pages: ${hash} drew in ${Date.now() - started} ms`);
   const problems = await app.page.evaluate<string[]>(
     `[...document.querySelectorAll("#view .problem")].filter((p) => !p.hidden && p.textContent.trim() !== "").map((p) => p.textContent.trim())`,
   );
