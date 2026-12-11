@@ -8,6 +8,19 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.434] - 2026-12-11
+
+### Changed
+- Code comments and documents name the owner as "the owner" and use no pronoun for the owner. AGENTS.md's Written English section states the rule.
+- A push to a phone or an ntfy topic is performed through the `fcm` and `ntfy` sink plugins. The host claims each object before it sends it, and does not send a claimed object again. The instance needs a `[[plugins]]` table for each sink it uses, and the Firebase key moves from `FCM_SERVICE_ACCOUNT_B64` to the credential the `fcm` table's grant names.
+- An opened row in the todo list shows its percent as text beside its pie, so a phone can read it without a hover.
+
+### Removed
+- The host's own ntfy and Firebase code.
+
+### Fixed
+- Two readings of the Secretary page that lack the same block now ask the box for it once, and the pages scene prints how many block requests each page made.
+
 ## [2.1.433] - 2026-12-11
 
 ### Changed
