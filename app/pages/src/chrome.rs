@@ -234,7 +234,7 @@ pub(crate) fn pie<M>(share: f64, kind: PieKind, motion: PieMotion) -> Node<M> {
 
 /// The one mark of a value, in a gutter of one width so every title starts at one column: a pie
 /// and its whole percent in ink, or a word. A loop and a function that does not link carry the
-/// Prodrome's sentence on hover; one that does not link draws no word.
+/// Prodrome's sentence on hover, and the second draws a dashed circle in place of a word.
 #[must_use]
 pub(crate) fn value<M>(s: Standing<'_>, kind: PieKind) -> Node<M> {
     match s {
