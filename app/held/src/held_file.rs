@@ -53,8 +53,8 @@ impl HeldFile {
 
     pub fn parse(text: &str) -> Result<Self, NotHeld> {
         let refused = || NotHeld(suzatary_base::spelling::shorten(text, 64).to_owned());
-        let value = parse_literal(text, &Table(&AttachmentSource::CONSTRUCTORS[..3]))
-            .map_err(|_| refused())?;
+        let value =
+            parse_literal(text, &Table(AttachmentSource::CONSTRUCTORS)).map_err(|_| refused())?;
         AttachmentSource::from_value(&value)
             .map_err(|_| refused())
             .and_then(|source| Self::try_from(source).map_err(|_| refused()))

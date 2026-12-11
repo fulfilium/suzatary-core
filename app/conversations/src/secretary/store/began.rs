@@ -28,14 +28,11 @@ impl RunId {
     /// The run `text` names: 32 lowercase hex digits, nothing else.
     #[must_use]
     pub fn parse(text: &str) -> Option<Self> {
-        Self::is_run(text).then(|| Self(text.to_owned()))
-    }
-
-    fn is_run(text: &str) -> bool {
-        text.len() == 32
+        (text.len() == 32
             && text
                 .bytes()
-                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
+                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f')))
+        .then(|| Self(text.to_owned()))
     }
 
     #[must_use]
@@ -44,13 +41,9 @@ impl RunId {
     }
 
     fn stored(text: String) -> Result<Self, ProdromeError> {
-        if Self::is_run(&text) {
-            Ok(Self(text))
-        } else {
-            Err(ProdromeError::invalid(format!(
-                "{text:?} is no run: 32 hex digits"
-            )))
-        }
+        Self::parse(&text)
+            .ok_or(text)
+            .map_err(|text| ProdromeError::invalid(format!("{text:?} is no run: 32 hex digits")))
     }
 }
 
