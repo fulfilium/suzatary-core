@@ -25,7 +25,6 @@ pub enum Kind {
     Reset,
     Press,
     Restore,
-    Screenshots,
 }
 
 /// A page let go still performs the effect.
@@ -47,7 +46,7 @@ const fn gone(hidden: viewtree::Verdict) -> Verdicts {
 }
 
 impl Kind {
-    const OWN: [Kind; 14] = [
+    const OWN: [Kind; 13] = [
         Kind::AgainWindow,
         Kind::NewKey,
         Kind::Keep,
@@ -61,7 +60,6 @@ impl Kind {
         Kind::Reset,
         Kind::Press,
         Kind::Restore,
-        Kind::Screenshots,
     ];
 
     /// Every effect: the framework's, then this application's.
@@ -79,7 +77,7 @@ impl Kind {
         match self {
             Kind::Framework(k) => k.verdicts(),
             Kind::NewKey | Kind::Act | Kind::Endorse | Kind::Put => kept(Performs, Owing::Answer),
-            Kind::Screenshots | Kind::Hold | Kind::LetGo => kept(Performs, Owing::Nothing),
+            Kind::Hold | Kind::LetGo => kept(Performs, Owing::Nothing),
             Kind::AgainWindow | Kind::Keep | Kind::Sync | Kind::Core | Kind::Reset => {
                 gone(Performs)
             }
@@ -115,7 +113,6 @@ impl Kind {
             Case::Application(AppEffect::Reset { .. }) => Kind::Reset,
             Case::Application(AppEffect::Press { .. }) => Kind::Press,
             Case::Application(AppEffect::Restore { .. }) => Kind::Restore,
-            Case::Application(AppEffect::Screenshots { .. }) => Kind::Screenshots,
         }
     }
 }
@@ -182,16 +179,7 @@ mod tests {
         assert_eq!(
             named(|x| x.leaving == Verdict::Performs),
             [
-                "Act",
-                "Endorse",
-                "Hold",
-                "LetGo",
-                "NewKey",
-                "Offer",
-                "Post",
-                "Put",
-                "Screenshots",
-                "Toast"
+                "Act", "Endorse", "Hold", "LetGo", "NewKey", "Offer", "Post", "Put", "Toast"
             ]
         );
         assert_eq!(

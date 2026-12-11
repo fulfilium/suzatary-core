@@ -2,7 +2,7 @@
 //! nowhere else; and the code from the box only to a key nobody trusts yet. A copy kept from before
 //! the last change of form is said there once, quietly, asking nothing of the owner.
 
-use suzatary_pages::runtime::{AppEffect, Context, Gate, Input, Reach};
+use suzatary_pages::runtime::{Context, Gate, Input, Reach};
 use suzatary_pages::settings::{Flags, Hold, Model, Msg, Section, Settings};
 use viewtree::kit::Reading;
 use viewtree::{Answer, Text};
@@ -13,7 +13,7 @@ fn model(signing: &serde_json::Value) -> Model {
 }
 
 fn model_with(signing: &serde_json::Value, earlier: &[&str]) -> Model {
-    on(signing, earlier, &serde_json::json!({ "type": "Browser" }))
+    on(signing, earlier)
 }
 
 fn held(ask: Hold, body: &serde_json::Value) -> Msg {
@@ -28,7 +28,7 @@ fn held(ask: Hold, body: &serde_json::Value) -> Msg {
     }))
 }
 
-fn device_held(signing: &serde_json::Value, earlier: &[&str], portal: &serde_json::Value) -> Msg {
+fn device_held(signing: &serde_json::Value, earlier: &[&str]) -> Msg {
     held(
         Hold::Device,
         &serde_json::json!({
@@ -36,13 +36,12 @@ fn device_held(signing: &serde_json::Value, earlier: &[&str], portal: &serde_jso
             "usage": { "bytes": 0.0, "count": 0 },
             "budget": 1.0,
             "signing": signing,
-            "portal": portal,
             "earlier": earlier
         }),
     )
 }
 
-fn on(signing: &serde_json::Value, earlier: &[&str], portal: &serde_json::Value) -> Model {
+fn on(signing: &serde_json::Value, earlier: &[&str]) -> Model {
     let (mut model, _) = Settings::init(Flags {
         at: Section::Top,
         context: Context {
@@ -57,7 +56,7 @@ fn on(signing: &serde_json::Value, earlier: &[&str], portal: &serde_json::Value)
     });
     let overview = serde_json::json!({ "groups": [], "ask": "default", "offers": [] });
     Settings::update(&mut model, held(Hold::Overview, &overview));
-    Settings::update(&mut model, device_held(signing, earlier, portal));
+    Settings::update(&mut model, device_held(signing, earlier));
     model
 }
 
@@ -156,35 +155,6 @@ fn an_untrusted_key_is_offered_the_code_from_the_box_and_a_trusted_or_revoked_on
     assert_eq!(offered(&keyed("revoked"), "act-pair"), Vec::<String>::new());
 }
 
-#[test]
-fn the_screenshot_switch_is_drawn_by_the_shell_and_asks_the_shell_for_the_other_setting() {
-    use suzatary_pages::runtime::{Effect, Screenshots};
-    let keyless = serde_json::json!({ "type": "Reads" });
-    let shell = |screenshots: &str| {
-        on(
-            &keyless,
-            &[],
-            &serde_json::json!({ "type": "Shell", "screenshots": screenshots }),
-        )
-    };
-    let browser = model(&keyless);
-    assert!(classed(&browser, "settingscapture").is_empty());
-    for (held, then) in [
-        ("allowed", Screenshots::Blocked),
-        ("blocked", Screenshots::Allowed),
-    ] {
-        let mut m = shell(held);
-        let said = classed(&m, "settingscapture");
-        assert_eq!(said.len(), 1);
-        assert!(said[0].starts_with("Allow screenshots of this app on this device"));
-        assert!(said[0].contains("recent apps shows this page"));
-        assert_eq!(
-            Settings::update(&mut m, Msg::Screenshots(then)),
-            vec![Effect::Other(AppEffect::Screenshots { to: then })]
-        );
-    }
-}
-
 /// An ask to trust this device is drawn from the act at once and stands until the chain's reading
 /// says the key is trusted, whatever the box answered; an answer that never came offers the same
 /// ask again, and a refusal puts the typed code back.
@@ -223,10 +193,7 @@ fn an_ask_to_trust_is_drawn_from_the_act_and_ends_on_the_chain() {
         ),
     );
     assert_eq!(classed(&m, "settingsasked"), ["Trusting this device…"]);
-    Settings::update(
-        &mut m,
-        device_held(&trusted, &[], &serde_json::json!({ "type": "Browser" })),
-    );
+    Settings::update(&mut m, device_held(&trusted, &[]));
     assert!(classed(&m, "settingsasked").is_empty());
     assert!(classed(&m, "act-pair").is_empty());
 
@@ -236,10 +203,7 @@ fn an_ask_to_trust_is_drawn_from_the_act_and_ends_on_the_chain() {
     assert_eq!(classed(&m, "act-askagain"), ["Ask again"]);
     let again = Settings::update(&mut m, Msg::Run(pair.clone()));
     assert!(matches!(&again[..], [Effect::Post { ask: Ask::Run(a), .. }] if *a == pair));
-    Settings::update(
-        &mut m,
-        device_held(&trusted, &[], &serde_json::json!({ "type": "Browser" })),
-    );
+    Settings::update(&mut m, device_held(&trusted, &[]));
     assert!(classed(&m, "act-askagain").is_empty());
 
     let mut m = model(&untrusted);
