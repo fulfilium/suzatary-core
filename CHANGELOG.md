@@ -8,6 +8,20 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.436] - 2026-12-11
+
+### Added
+- `app/wit/schemas/event.schema` and `NewEvent::object`: the bytes the core prints for one calendar event insert, which the Google and Graph calendar sinks will read. Its key `event` is the tap's effect name, which the provider keeps as the event's id. Nothing sends it yet.
+- `calendar::Sent::read_back`: what one read of the account's calendar store says of a sent insert (found, waiting, outside the read's span, or missing). A missing insert is a value the switch reports, because the sink's claim stops a second send.
+
+### Changed
+- The stored print of every event of the memory, asks and inbox stores is pinned by a golden file, before those schemas move to the library derive.
+
+## [2.1.435] - 2026-12-11
+
+### Fixed
+- The bigstore rehearsal scene empties the browser cache before it loads, keeping the device's store, so its page compiles its own views module as a first visit does. It failed at random when an earlier scene's compiled module was handed to it.
+
 ## [2.1.434] - 2026-12-11
 
 ### Changed

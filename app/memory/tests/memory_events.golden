@@ -1,0 +1,4 @@
+Remembered(fact=5, at=datetime(2026, 10, 11, 9, 0, 0), actor='ada', text='0000000000000000000000000000000000000000000000000000000000000001', kind='owner', said=Turn(conversation='default', turn=2))
+Remembered(fact=5, at=datetime(2026, 10, 11, 9, 0, 0), actor='ada', text='0000000000000000000000000000000000000000000000000000000000000001', kind='person', said=Tapped(conversation='default', proposal=3))
+Forgotten(fact=5, at=datetime(2026, 10, 11, 9, 0, 0), actor='ada', version=6)
+Consolidated(fact=9, at=datetime(2026, 10, 11, 9, 0, 0), actor='ada', from=(2, 5), text='0000000000000000000000000000000000000000000000000000000000000002', kind='standing', round=Tapped(conversation='default', proposal=4))

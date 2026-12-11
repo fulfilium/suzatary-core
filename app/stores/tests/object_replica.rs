@@ -612,3 +612,17 @@ proptest! {
         prop_assert_eq!(told, gone.iter().map(|n| *(*n)).collect::<BTreeSet<Hash>>(), "every write taken back is said, F and what rests on it");
     }
 }
+
+/// Each event of the asks store as stored, written out by hand: no change of code may move a byte,
+/// and each line reads back to the line that printed it.
+#[test]
+fn every_ask_event_prints_as_stored() {
+    use prodrome_data::event::{canonical, parse_event};
+    use suzatary_stores::asks::{AskEvent, AskVocabulary};
+    for line in include_str!("ask_events.golden").lines() {
+        let event = parse_event::<AskEvent>(&AskVocabulary, line).unwrap_or_else(|failed| {
+            panic!("{line}: {failed}");
+        });
+        assert_eq!(canonical(&event), line);
+    }
+}
