@@ -3,6 +3,10 @@
 //! else, and the root is the objective [`ROOT`] ([`root`]). The plan tree is the root's term with each
 //! reference to an objective replaced by that objective's tree. The kernel's `plan` module
 //! values the tree and prices each leaf; this module builds only its inputs.
+//!
+//! The Prodrome's `groups::Plan` does the same for a store of `Mean` groups. This module stays
+//! because it also reads the `Conj` that every stored objective still is, finds the root by its
+//! id, and keeps a missed todo in its objective with its reading at the deadline.
 
 use std::collections::{BTreeMap, BTreeSet};
 
