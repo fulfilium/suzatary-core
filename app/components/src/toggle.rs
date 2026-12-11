@@ -34,7 +34,6 @@ impl Switch {
     }
 }
 
-/// The one thing a toggle's button says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Press;
 

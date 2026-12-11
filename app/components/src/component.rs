@@ -7,13 +7,11 @@ pub trait Component {
     where
         Self: 'a;
     type State;
-    /// What the part's nodes say.
     type Ev: Clone;
     /// What the part tells its page: a decision, never an effect.
     type Out;
 
     fn step(state: &mut Self::State, lent: Self::Lent<'_>, ev: Self::Ev) -> Vec<Self::Out>;
 
-    /// Reads no clock: a part's view is a function of its state and what it is lent.
     fn view(state: &Self::State, lent: Self::Lent<'_>) -> Node<Self::Ev>;
 }

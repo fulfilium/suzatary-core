@@ -32,7 +32,6 @@ impl<T: PartialEq> Chosen<T> {
     }
 }
 
-/// The option a person pressed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pick<T>(pub T);
 
@@ -52,7 +51,6 @@ pub struct Choice<T> {
 }
 
 impl<T> Choice<T> {
-    /// `said` names the group to a screen reader.
     #[must_use]
     pub fn new(
         said: impl Into<String>,

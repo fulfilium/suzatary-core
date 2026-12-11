@@ -6,7 +6,6 @@ use components::{
 };
 use proptest::prelude::*;
 
-/// Distinct words, so that no two options are one value.
 fn words() -> impl Strategy<Value = Vec<String>> {
     proptest::collection::btree_set("[a-z]{1,6}", 1..6).prop_map(|s| s.into_iter().collect())
 }

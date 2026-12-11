@@ -6,7 +6,6 @@ use viewtree::{Attr, Node, Painter};
 use crate::choice::Choice;
 use crate::component::Component;
 
-/// Every element of `node`, in document order.
 fn elements<M>(node: &Node<M>, into: &mut Vec<ElementInfo>) {
     match node {
         Node::Element(e) => {
