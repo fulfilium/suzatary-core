@@ -481,10 +481,10 @@ app.scene("A group's chip on the edit sheet attaches the todo to it, and the tod
   await app.page.reload();
   await untilReplica(app.page);
   await app.page.click(".editbox > summary");
-  const chip = `[...document.querySelectorAll(".editbox .chipbtn")].find((b) => b.textContent.trim() === ${JSON.stringify(group)})`;
-  await app.page.waitFor(`${chip}?.getAttribute("aria-pressed") === "false"`, { timeout: 15000 });
+  const chip = `[...document.querySelectorAll(".editbox [role=\"switch\"]")].find((b) => b.textContent.trim() === ${JSON.stringify(group)})`;
+  await app.page.waitFor(`${chip}?.getAttribute("aria-checked") === "false"`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<boolean>(holds), false);
-  await app.page.clickText(".editbox .chipbtn", group);
+  await app.page.clickText(".editbox [role=switch]", group);
   await app.page.waitFor(holds, { timeout: 15000 });
 
   await app.page.reload();

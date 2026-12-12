@@ -5,6 +5,7 @@ use crate::part::{Mark, PieKind};
 use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
+use components::{Component, Press, Role as ToggleRole, Switch, Toggle};
 use prodrome_json::FromJson;
 use suzatary_api::wire::{Attachment, Membership, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
@@ -19,7 +20,7 @@ use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
 use ts_rs::TS;
 use viewtree::Attr::{
-    AriaLabel, AriaPressed, Checked, Class, Data, Disabled, For, Href, Id, Open, Role, Title, Type,
+    AriaLabel, Checked, Class, Data, Disabled, For, Href, Id, Open, Role, Title, Type,
 };
 use viewtree::kit::{Reading, para};
 use viewtree::node::text;
@@ -1615,8 +1616,10 @@ impl Edit {
 /// A chip for each group, lit where the todo is in it; a tap attaches it or detaches it.
 fn groups_row(groups: &[Chip]) -> Option<Node<Msg>> {
     let chip = |c: &Chip| {
-        let on = c.tap == Attachment::Detach;
-        view! { Button {Type => "button", Class => if on { "chipbtn on" } else { "chipbtn" }, AriaPressed => if on { "true" } else { "false" }} @click(Msg::Regroup(c.group.clone(), c.tap)) [c.group.as_str()] }
+        let (group, tap) = (c.group.clone(), c.tap);
+        let on = Switch::from(tap == Attachment::Detach);
+        Toggle::view(&(), &Toggle::new(ToggleRole::Switch, c.group.as_str(), on))
+            .map(move |Press| Msg::Regroup(group.clone(), tap))
     };
     (!groups.is_empty()).then(|| view! { Div "chipfield" [
         para("chipprompt", "Groups"),
