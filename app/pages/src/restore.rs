@@ -1,9 +1,9 @@
 //! A page opens where the owner left it: the offset of its box and the folds open in it, kept for
-//! the route on this device. The box says where it rested; the page says which of its folds are open.
+//! the route on this device.
 //!
 //! The device keeps one shelf, the places of the last `KEPT` routes, oldest first. A page holds a
-//! `Restore` for its route and asks it three things: what the shelf says (`shelf`), what the box
-//! last rested at (`rested`), and that its content is drawn (`drawn`). The restore moves the box
+//! `Restore` for its route and tells it what the shelf says (`shelf`), where the box last rested
+//! (`rested`), which folds are open (`opened`) and that its content is drawn (`drawn`). The restore moves the box
 //! once, at the first draw that has the content, and records places from then on, never before: a
 //! box still at the top would write over what the shelf holds.
 
@@ -23,7 +23,6 @@ const SHELF: &str = "places";
 /// How many routes the shelf holds; a new one drops the oldest.
 const KEPT: usize = 32;
 
-/// Where a box came to rest (`Local::Rested`), after it stopped moving.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct Resting {
     /// Pixels from the top of the box.

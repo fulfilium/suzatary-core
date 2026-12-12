@@ -60,9 +60,8 @@ pub struct Model {
     headers: Folds<Headers, 1>,
 }
 
-/// The one fold of the page: the mail's headers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub struct Headers;
+pub(crate) struct Headers;
 
 #[derive(Debug, Clone)]
 pub enum Msg {
@@ -70,7 +69,6 @@ pub enum Msg {
     Back,
     Retry,
     Done(String),
-    /// The headers open or shut.
     Headers(Fold),
 }
 

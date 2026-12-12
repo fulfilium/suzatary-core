@@ -101,8 +101,6 @@ fn todo_msg() -> impl Strategy<Value = todo::Msg> {
             .prop_map(|d| Msg::Defer(DeferMsg::Day(d.to_owned()))),
         Just(Msg::Defer(DeferMsg::Send)),
         (0usize..3).prop_map(Msg::Tick),
-        Just(Msg::Flip(todo::Part::Provenance)),
-        Just(Msg::Flip(todo::Part::History)),
         Just(Msg::Retry),
         Just(Msg::Build),
     ]

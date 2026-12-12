@@ -83,7 +83,7 @@ pub struct Model<V: View> {
 /// What a fold of a view page is about: the saved briefing's source, the answer's "…" menu and its
 /// source as text, or a message of a thread by its id.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Folded {
+pub(crate) enum Folded {
     Source,
     More,
     AsText,
@@ -91,11 +91,11 @@ pub enum Folded {
 }
 
 /// The folds the reader set, for a page's draw.
-pub struct Set(BTreeMap<Folded, Fold>);
+pub(crate) struct Set(BTreeMap<Folded, Fold>);
 
 impl Set {
     /// `fold` as set, or as `unset` where the reader has not set it.
-    pub fn of(&self, fold: &Folded, unset: Fold) -> Fold {
+    pub(crate) fn of(&self, fold: &Folded, unset: Fold) -> Fold {
         self.0.get(fold).copied().unwrap_or(unset)
     }
 }
@@ -106,7 +106,6 @@ pub enum Msg {
     Back,
     Retry,
     Copy(String),
-    /// A fold opens or shuts: to `Fold`.
     Fold(Folded, Fold),
 }
 

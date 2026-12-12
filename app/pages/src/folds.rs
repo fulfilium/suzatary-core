@@ -1,9 +1,3 @@
-//! The folds a page keeps: one `Keyed<K, Fold>` of the folds a reader has set, each named by what it is about.
-//!
-//! A fold nobody has set has no part, and the page says what it reads as. A set fold has a part,
-//! which `follow` drops when its key no longer names anything on the page. A key that finds the
-//! capacity `N` full has no part, so it reads as unset and a press on it does nothing.
-
 use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
@@ -12,6 +6,10 @@ use clocked::{Keyed, Readout, Reset, Runner};
 use components::gesture::Events;
 use components::{Fold, Press};
 
+/// The folds a page keeps: one `Keyed<K, Fold>` of the folds a reader has set, each named by what it
+/// is about. A fold nobody has set has no part, and the page says what it reads as. A set fold has a
+/// part, which `follow` drops when its key no longer names anything on the page. A key that finds
+/// the capacity `N` full has no part, so it reads as unset and a press on it does nothing.
 pub(crate) struct Folds<K: Ord + Clone, const N: usize> {
     runner: Runner<Events>,
     parts: Keyed<K, Fold, (), N>,

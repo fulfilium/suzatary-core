@@ -86,11 +86,9 @@ pub struct Model {
 pub enum Msg {
     Host(Box<Input>),
     Card(card::Key, card::Ev),
-    /// A group opens or shuts.
     Flip(Group),
 }
 
-/// A group of the list that folds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Group {
     Setup,

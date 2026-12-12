@@ -253,7 +253,6 @@ pub enum Msg {
     Close,
     Searched(String),
     Composer(composer::Ev),
-    /// A round's prompt opens or shuts, by the round's target.
     Fold(String, Fold),
 }
 

@@ -110,10 +110,8 @@ enum Owed {
 const EDIT: &str = "edit";
 const DEFER: &str = "defer";
 
-/// A part of the page that folds, and is not an edit or a deferral, which are open as their own
-/// states are.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Part {
+pub(crate) enum Part {
     Detail,
     Provenance,
     History,
@@ -375,7 +373,7 @@ impl Model {
         let parts = Part::ALL
             .into_iter()
             .filter(|p| self.fold(*p) == Fold::Open)
-            .map(|p| p.name());
+            .map(Part::name);
         let edit = matches!(self.edit, Editing::Open(_)).then_some(EDIT);
         let defer = matches!(self.defer, Deferring::Open { .. }).then_some(DEFER);
         parts.chain(edit).chain(defer).map(str::to_owned).collect()

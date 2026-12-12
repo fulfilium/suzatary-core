@@ -296,7 +296,7 @@ pub struct Model {
 /// What a fold of the conversation is about: a round's earlier attempt or its trace, by the round's
 /// key, or a turn's source or "…" menu, by the turn's index.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub enum Folded {
+pub(crate) enum Folded {
     Earlier(String),
     Trace(String),
     Source(usize),
@@ -356,7 +356,6 @@ pub enum Msg {
     Dismissed(String),
     /// Hide pressed beside a page.
     Hide,
-    /// A fold opens or shuts.
     Flip(Folded),
 }
 
