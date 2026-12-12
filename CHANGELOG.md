@@ -8,6 +8,12 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.449] - 2026-12-12
+
+### Changed
+- On a todo's page, the checklist ticks and the "change the priority" tick are the kit's checkbox, and the group chips of the edit box are its switch. A screen reader now reads them as a checkbox and a switch.
+- The conversation lines' constructors are built by the library's `headed_constructors!` from one list of shape fields, the head and the trailing `words` written once each, and the JSON parts of a line go through the library's `json_field`. No stored byte moves.
+
 ## [2.1.448] - 2026-12-12
 
 ### Fixed
