@@ -1,5 +1,5 @@
 /**
- * The list is the open todos as one tree of lines, grouped by category, ascending in value at every level because low
+ * The list is the open todos as one tree of lines, grouped by section, ascending in value at every level because low
  * means urgent; a trusted body is typst's HTML and an unconfirmed one its source, and what the viewer folds or filters
  * is kept across a reload. Order and values are checked against `/api/tree` fetched by the page, because the claim is
  * that the core in the tab builds the same tree the box does.
@@ -54,7 +54,7 @@ const todosIn = (n: Node): string[] => [...(n.todo === undefined ? [] : [n.todo]
 
 app.scene("the page's groups are the box's tree: the same groups, order and values, in all three groupings", async () => {
   await app.open(BASE);
-  for (const by of ["category", "urgency", "flat"]) {
+  for (const by of ["groups", "urgency", "flat"]) {
     await groupBy(by);
     const root = await served(by);
     const cards = by === "flat" ? [{ ...root, label: "all" }] : root.children;
@@ -80,7 +80,7 @@ app.scene("the page's groups are the box's tree: the same groups, order and valu
       `${by}: the lines, in the box's order`,
     );
   }
-  await groupBy("category");
+  await groupBy("groups");
 });
 
 app.scene("on a phone the first line starts in the top third, under one control that searches, filters and groups", async () => {
@@ -113,15 +113,15 @@ app.scene("on a phone the first line starts in the top third, under one control 
 app.scene("a fold is the viewer's and stays on this device", async () => {
   await app.open(BASE);
   // The grouping is kept on the device, so a scene before this one may have left another.
-  await groupBy("category");
-  await app.page.click(`.tree section.group[data-group="c:home"] .grouphead`);
+  await groupBy("groups");
+  await app.page.click(`.tree section.group[data-group="unattached"] .grouphead`);
   await app.page.waitFor(`document.querySelector('${row(todos.flat.id)}') === null`);
-  const peek = await app.page.evaluate<string>(`document.querySelector('section.group[data-group="c:home"] .peek').textContent`);
+  const peek = await app.page.evaluate<string>(`document.querySelector('section.group[data-group="unattached"] .peek').textContent`);
   assert.match(peek, new RegExp(todos.flat.body), "a folded group keeps its most urgent todo in sight");
   await app.page.reload();
   await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${row(todos.flat.id)}') === null`), true, "the fold came back");
-  await app.page.click(`.tree section.group[data-group="c:home"] .grouphead`);
+  await app.page.click(`.tree section.group[data-group="unattached"] .grouphead`);
   await app.page.waitFor(`document.querySelector('${row(todos.flat.id)}') !== null`);
 });
 

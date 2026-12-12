@@ -20,11 +20,11 @@ fn list_prices() -> impl Strategy<Value = Input<todos::Hold, todos::Ask, todos::
             };
             let todo = |t: &str, i: usize| node(json!({"type": "Todo", "v": t}), &p[i], Vec::new());
             let home = node(
-                json!({"type": "Category", "v": "home"}),
+                json!({"type": "Unattached"}),
                 &p[1],
                 vec![todo("a", 2), node(json!({"type": "Todo", "v": "b"}), &p[3], vec![todo("a", 4)])],
             );
-            let work = node(json!({"type": "Category", "v": "work"}), &p[5], vec![todo("c", 0)]);
+            let work = node(json!({"type": "Unattached"}), &p[5], vec![todo("c", 0)]);
             Input::Answered {
                 ask: todos::Ask::Tree { n },
                 answer: Answer::Done {
@@ -64,10 +64,10 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         Just((Kept::Filter, json!("{not json"))),
         Just((Kept::By, json!("urgency"))),
         Just((Kept::By, json!("flat"))),
-        Just((Kept::Folds, json!({"c:home": false, "t:b": true}))),
+        Just((Kept::Folds, json!({"unattached": false, "t:b": true}))),
         Just((Kept::Opened, json!("a"))),
         Just((Kept::Sheet, json!(true))),
-        Just((Kept::Category, json!("work"))),
+        Just((Kept::Group, json!("work"))),
     ];
     let read = prop_oneof![
         Just(json!({"held": ["life"], "read": {"type": "Unheld"}})),
@@ -126,26 +126,26 @@ fn list_person() -> impl Strategy<Value = todos::Msg> {
     use todos::{Choice, Grouping, Msg, Narrow, SheetMsg, States};
     prop_oneof![
         (
-            prop::sample::select(vec!["c:home", "t:b", "all"]),
+            prop::sample::select(vec!["unattached", "t:b", "all"]),
             any::<bool>()
         )
             .prop_map(|(k, o)| Msg::Fold(k.to_owned(), o)),
         prop::sample::select(vec!["a", "b"])
-            .prop_map(|t| Msg::Tap(t.to_owned(), format!("c:home/t:{t}"))),
+            .prop_map(|t| Msg::Tap(t.to_owned(), format!("unattached/t:{t}"))),
         Just(Msg::Find),
-        prop::sample::select(vec![Grouping::Category, Grouping::Urgency, Grouping::Flat])
+        prop::sample::select(vec![Grouping::Groups, Grouping::Urgency, Grouping::Flat])
             .prop_map(Msg::By),
         words().prop_map(|q| Msg::Narrow(Narrow::Query(q))),
         prop::sample::select(vec![States::Open, States::Done, States::All])
             .prop_map(|s| Msg::Narrow(Narrow::States(s))),
         Just(Msg::Narrow(Narrow::Attention)),
-        Just(Msg::Narrow(Narrow::Category(Choice::Is("work".to_owned())))),
-        Just(Msg::Narrow(Narrow::Category(Choice::Any))),
+        Just(Msg::Narrow(Narrow::Section(Choice::Is("work".to_owned())))),
+        Just(Msg::Narrow(Narrow::Section(Choice::Any))),
         Just(Msg::Act("a".to_owned(), Verb::Done)),
         Just(Msg::Under("b".to_owned())),
         Just(Msg::Sheet(SheetMsg::Handle)),
         words().prop_map(|w| Msg::Sheet(SheetMsg::Body(w))),
-        Just(Msg::Sheet(SheetMsg::Category("home".to_owned()))),
+        Just(Msg::Sheet(SheetMsg::Group("work".to_owned()))),
         Just(Msg::Sheet(SheetMsg::Add)),
         Just(Msg::Retry),
     ]
@@ -199,7 +199,7 @@ proptest! {
             json!({"place": place, "term": {"kind": "ref", "todo": "c"}, "rule": [], "priced": {"type": "Value", "v": 0.4}, "children": children})
         };
         let tree = node(json!({"type": "All"}), vec![node(
-            json!({"type": "Category", "v": "work"}),
+            json!({"type": "Unattached"}),
             vec![node(json!({"type": "Todo", "v": "c"}), Vec::new())],
         )]);
         page.step(todos::Msg::Host(Box::new(Input::Answered {
@@ -333,14 +333,14 @@ proptest! {
             held(todos::Hold::Unsent, json!({"todos": todos, "acts": acts, "refused": [], "blocked": 0, "stranded": 0, "losses": [], "waiting": 0}))
         };
         let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags { context: context(true), chain: "life".to_owned(), served: Vec::new(), now: 1_788_000_000_000 });
-        // The worker answers each tree asked: `a` under its category when asked for, priced as the
+        // The worker answers each tree asked: `a` under a section when asked for, priced as the
         // question's members price it, so a line a Done prices whole sits in a card folded by default.
         let node = |place: Value, v: f64, children: Vec<Value>| {
             json!({"place": place, "term": {"kind": "ref", "todo": "a"}, "rule": [], "priced": {"type": "Value", "v": v}, "children": children})
         };
         let grown = |a: Option<f64>| {
             let lines = a.map_or_else(Vec::new, |v| {
-                vec![node(json!({"type": "Category", "v": "home"}), v, vec![node(json!({"type": "Todo", "v": "a"}), v, Vec::new())])]
+                vec![node(json!({"type": "Unattached"}), v, vec![node(json!({"type": "Todo", "v": "a"}), v, Vec::new())])]
             });
             Text::printed(&node(json!({"type": "All"}), a.unwrap_or(1.0), lines))
         };
@@ -478,7 +478,7 @@ fn drawn_row(mut entry: Value, priced: &Value) -> Vec<viewtree::dom::Seen> {
     let tree = node(
         json!({"type": "All"}),
         vec![node(
-            json!({"type": "Category", "v": "work"}),
+            json!({"type": "Unattached"}),
             vec![node(json!({"type": "Todo", "v": "c"}), Vec::new())],
         )],
     );
@@ -636,7 +636,7 @@ proptest! {
             json!({"place": place, "term": {"kind": "ref", "todo": "c"}, "rule": rule, "priced": {"type": "Value", "v": 0.4}, "children": children})
         };
         let tree = node(json!({"type": "All"}), &[], vec![node(
-            json!({"type": "Category", "v": "work"}),
+            json!({"type": "Unattached"}),
             &[],
             vec![node(json!({"type": "Todo", "v": "c"}), &rule, Vec::new())],
         )]);
@@ -646,7 +646,8 @@ proptest! {
         })));
         let seen = viewtree::dom::fresh(&<todos::Todos as viewtree::program::Program>::view(page.model()));
         let shown = text_of(&seen);
-        for line in &rule {
+        // The first line lists every member by id; the heading stands over them.
+        for line in rule.iter().skip(1) {
             prop_assert!(shown.contains(line.as_str()), "{} in {}", line, shown);
         }
     }

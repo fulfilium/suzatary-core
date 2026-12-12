@@ -38,15 +38,15 @@ app.scene("j and k move the cursor down and up the list, group heads and lines a
   await app.open(BASE);
   await app.page.press("j");
   // From nowhere, the first group's head.
-  await arrives("j from nowhere", "c:work");
+  await arrives("j from nowhere", "unattached");
   await app.page.press("j");
-  await arrives("j down to the first line", `c:work/t:${todos.urgent.id}`);
+  await arrives("j down to the first line", `unattached/t:${todos.urgent.id}`);
   await app.page.press("k");
-  await arrives("k back to the head", "c:work");
+  await arrives("k back to the head", "unattached");
   await app.page.press("k");
   // A wrap would land a task after the press, so the page is let go still before the cursor is read.
   await app.page.evaluate(SETTLED);
-  assert.equal(await cursor(), "c:work", `k at the top stays at the top rather than wrapping; the focus stood on ${await seen()}`);
+  assert.equal(await cursor(), "unattached", `k at the top stays at the top rather than wrapping; the focus stood on ${await seen()}`);
 });
 
 // `a` opens the secretary from Todos, and only a writer's page draws a compose box to land in, so its case is
@@ -152,7 +152,7 @@ app.scene("Escape lets the palette go and the list below holds its keys again", 
   await app.page.press("Escape");
   await app.page.waitFor(`document.querySelectorAll(".overlay").length === 0`);
   await app.page.press("j");
-  await arrives("j after the sheet", "c:work");
+  await arrives("j after the sheet", "unattached");
 });
 
 // The fixture's own notmuch database holds two synthetic messages, the first about the same deed as the agent's todo,
