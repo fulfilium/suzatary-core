@@ -22,7 +22,7 @@ fn todo_entry() -> impl Strategy<Value = Value> {
                     "rich": {"body": html("Renew"), "detail": html("Soon"), "rationale": Value::Null, "waiting_on": Value::Null,
                         "keys": {"body": key("body"), "detail": key("detail"), "rationale": Value::Null, "waiting_on": Value::Null}},
                     "block": {"kind": "todo", "name": "todo"}, "created": "2026-08-01", "body": "*Renew* the card", "text": "Renew the card",
-                    "detail": "Soon", "category": "home", "waiting_on": if waiting { "the bank" } else { "" }, "rationale": ["it expires"],
+                    "detail": "Soon", "waiting_on": if waiting { "the bank" } else { "" }, "rationale": ["it expires"],
                     "spec": {"kind": "recur", "todo": "renewcard", "term": {"kind": "curve", "points": [
                         {"at": "2026-09-01T00:00:00", "value": 0.7}, {"at": "2026-09-15T00:00:00", "value": 0.3}]}},
                     "actor": "ada", "at": "2026-08-01T09:00:00", "source": Value::Null,

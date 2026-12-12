@@ -179,8 +179,6 @@ pub enum NoteSite {
     Todo,
     /// About `created:`.
     Created,
-    /// About `category:`.
-    Category,
     /// About `waitingOn:`.
     WaitingOn,
     /// About `source:`.
@@ -199,12 +197,11 @@ impl AsRef<str> for NoteSite {
 
 impl NoteSite {
     /// Every site, in declared order.
-    pub const ALL: [NoteSite; 9] = [
+    pub const ALL: [NoteSite; 8] = [
         NoteSite::Block,
         NoteSite::Tail,
         NoteSite::Todo,
         NoteSite::Created,
-        NoteSite::Category,
         NoteSite::WaitingOn,
         NoteSite::Source,
         NoteSite::Detail,
@@ -219,7 +216,6 @@ impl NoteSite {
             NoteSite::Tail => "tail",
             NoteSite::Todo => "todo",
             NoteSite::Created => "created",
-            NoteSite::Category => "category",
             NoteSite::WaitingOn => "waiting_on",
             NoteSite::Source => "source",
             NoteSite::Detail => "detail",

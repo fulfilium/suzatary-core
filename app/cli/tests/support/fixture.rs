@@ -720,7 +720,6 @@ pub fn triage_run(instance: &Path) -> anyhow::Result<()> {
             "todo_id": proposed.id,
             "body": proposed.body,
             "rationale": proposed.rationale.concat(),
-            "category": proposed.category,
             "priority": "75%",
             "why": "A message asks for this.",
             "sources": "briefing:2025-09-01",
@@ -744,7 +743,6 @@ pub fn held_run(instance: &Path, todo: &str) -> anyhow::Result<()> {
             "todo_id": todo,
             "body": "A triage card, read from its summary",
             "rationale": "testing a triage card's summary",
-            "category": CAST.proposed.category,
             "priority": "40%",
             "why": "testing a triage card",
             "sources": "briefing:2025-09-01",
@@ -941,7 +939,7 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
     Ok(linearised(&store)?.pop().map(|(name, _)| name))
 }
 
-/// One group for each category the cast names, so the list draws sections. No group is the root: a
+/// One group for each group the cast names, so the list draws sections. No group is the root: a
 /// store with one root prices its todos under its objectives, which the cast leaves out.
 fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
     write: &impl Fn(suzatary_record::record::TodoEvent) -> Result<Hash, E>,
@@ -958,7 +956,7 @@ fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
         .filter(|todo| todo.id != todos.resolved.id)
     {
         members
-            .entry(todo.category)
+            .entry(todo.group)
             .or_default()
             .push(TodoId::new(todo.id)?);
     }
@@ -968,9 +966,9 @@ fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
         return Ok(());
     }
     let edges = |ids: Vec<TodoId>| ids.into_iter().map(Edge::to).collect::<Vec<_>>();
-    for (category, ids) in members {
-        let body = format!("{}{}", category[..1].to_uppercase(), &category[1..]);
-        let id = TodoId::new(category)?;
+    for (name, ids) in members {
+        let body = format!("{}{}", name[..1].to_uppercase(), &name[1..]);
+        let id = TodoId::new(name)?;
         write_group(
             &write,
             id.as_str(),

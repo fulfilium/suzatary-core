@@ -99,12 +99,11 @@ fn written_order(site: NoteSite) -> usize {
         NoteSite::Block => 0,
         NoteSite::Todo => 1,
         NoteSite::Created => 2,
-        NoteSite::Category => 3,
-        NoteSite::WaitingOn => 4,
-        NoteSite::Source => 5,
-        NoteSite::Detail => 6,
-        NoteSite::Subtodos => 7,
-        NoteSite::Tail => 8,
+        NoteSite::WaitingOn => 3,
+        NoteSite::Source => 4,
+        NoteSite::Detail => 5,
+        NoteSite::Subtodos => 6,
+        NoteSite::Tail => 7,
     }
 }
 
@@ -131,9 +130,6 @@ prop_compose! {
         body in markup(),
         price in proptest::option::of(0.0f64..1.0),
         rationale in proptest::option::of(lines()),
-        category in proptest::option::of(proptest::sample::select(vec![
-            "work", "study", "project", "home", "other",
-        ])),
         waiting_on in proptest::option::of(quoted()),
         detail in proptest::option::of(markup()),
         source in source(),
@@ -141,13 +137,10 @@ prop_compose! {
         notes in notes(),
         outcome in outcome(),
     ) -> Shown {
-        // A category on `ekaTodo` is its kind's.
-        let category = if kind == "ekaTodo" { None } else { category };
         // `raise_block` refuses a note on a field the row does not carry.
         let notes: Vec<Note> = notes
             .into_iter()
             .filter(|note| match note.on {
-                NoteSite::Category => category.is_some(),
                 NoteSite::Source => source.is_some(),
                 NoteSite::Detail => detail.as_ref().is_some_and(|d| !d.as_str().is_empty()),
                 NoteSite::Subtodos => !subtodos.is_empty(),
@@ -163,7 +156,6 @@ prop_compose! {
             price,
             // `raise_block` refuses a rationale with no priority, so none is drawn.
             rationale: if price.is_some() { rationale.unwrap_or_default() } else { Vec::new() },
-            category: category.map(|name| Name::new("Authored.category", name).expect("a name")),
             waiting_on: waiting_on.unwrap_or_else(|| StringSource::new("")),
             detail: detail.unwrap_or_else(MarkupSource::empty),
             source,

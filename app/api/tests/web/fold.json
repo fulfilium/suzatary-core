@@ -1,12 +1,12 @@
 {
   "at": "2026-09-02T12:00:00",
   "heads": [
-    "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b",
-    "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c",
-    "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2",
-    "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc",
-    "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098",
-    "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d"
+    "0d3a40f88655833108122e16125d6a611192ac70567aed7fe09d6f186ef924af",
+    "81e02b4bbcbd0e6f65a7e066bd4cf889c12631a7b9edb9ca0dda6e7566186060",
+    "aa675f235d2134f802a9423d2a10bc199737ac1de06db5ff8c8bd23238b6df67",
+    "b40c480cdadad3837193c584bcae31edd649657d20adf5f87ed022480ef6f694",
+    "e92083e527d967d83d6c90eb220314a682a27da8225a1869e852d8ae71b177d0",
+    "f25bb3e80c922f4f00401d1c6ab9b8adb88dc8af53410d3096b7b853ec84aa2a"
   ],
   "entries": [
     {
@@ -44,7 +44,6 @@
         "body": "Book the flight to Oslo",
         "text": "Book the flight to Oslo",
         "detail": "",
-        "category": "home",
         "waiting_on": "",
         "rationale": [],
         "spec": {
@@ -63,7 +62,7 @@
       "candidates": [],
       "stream": [
         "449b6ff3ba4337a3895b01b6dec72bcc4569f996d4e46a3e020f53f6c3e5df91",
-        "9e59faf1c282d7a55a9836838cb0e434cadabca8b20c9f2ff96076a65ccc23e2"
+        "f25bb3e80c922f4f00401d1c6ab9b8adb88dc8af53410d3096b7b853ec84aa2a"
       ]
     },
     {
@@ -101,7 +100,6 @@
         "body": "Email *Harrow* about the deed",
         "text": "Email Harrow about the deed",
         "detail": "",
-        "category": "other",
         "waiting_on": "",
         "rationale": [],
         "spec": {
@@ -127,7 +125,7 @@
       "candidates": [],
       "stream": [
         "11d857345512e2e42a3574bca1c6204a668afdb535feaa9c463b66ce92b53322",
-        "66070b51618109804d6fcf8b8b729814b929e5c2b93f3a2f8875a54e45d64e7c"
+        "aa675f235d2134f802a9423d2a10bc199737ac1de06db5ff8c8bd23238b6df67"
       ]
     },
     {
@@ -165,7 +163,6 @@
         "body": "File the *permit* renewal",
         "text": "File the permit renewal",
         "detail": "",
-        "category": "work",
         "waiting_on": "",
         "rationale": [
           "Missing it is not recoverable."
@@ -190,7 +187,7 @@
       "candidates": [],
       "stream": [
         "00fa21ab9b80bb6439ba43548add59aa1b607ce2f800da2281def68d345d922e",
-        "bc9f3d9d908e6616e9931af31aaa9f3bd6f839d85c51d4f789fd7e57cd79dbdc"
+        "b40c480cdadad3837193c584bcae31edd649657d20adf5f87ed022480ef6f694"
       ]
     },
     {
@@ -228,7 +225,6 @@
         "body": "Pack for the trip",
         "text": "Pack for the trip",
         "detail": "After #link(\"todo:book-flight\")[the flight] is booked.",
-        "category": "home",
         "waiting_on": "",
         "rationale": [],
         "spec": {
@@ -256,7 +252,7 @@
       "candidates": [],
       "stream": [
         "933cee30e0663d4a0c1106eb18a0292a25d78aa94de2a2cac018b09f3d52d25c",
-        "dc06a04ce7e635f8a07485600ac39e68b0cba406150d54109559976f0bd59098"
+        "e92083e527d967d83d6c90eb220314a682a27da8225a1869e852d8ae71b177d0"
       ]
     },
     {
@@ -294,7 +290,6 @@
         "body": "Renew the library card",
         "text": "Renew the library card",
         "detail": "",
-        "category": "home",
         "waiting_on": "",
         "rationale": [],
         "spec": {
@@ -313,8 +308,8 @@
       "candidates": [],
       "stream": [
         "17a005185364b928a5ce7670b20fa0fb941b969b9834aa931d6e06d89d211f5e",
-        "f2d505c6d431765933f424699712937b1f5bcea699e7cf25838e86a1e6832a95",
-        "2d514ea9adf6497626aea4682e5e13b3597fa46890c50fcad43fb7020f84c70b"
+        "58e43109277add86c1beb9c31fe96e0b954c5d1cc23e98a852b0420ba0b1dcb6",
+        "0d3a40f88655833108122e16125d6a611192ac70567aed7fe09d6f186ef924af"
       ]
     },
     {
@@ -352,7 +347,6 @@
         "body": "Water the plants",
         "text": "Water the plants",
         "detail": "",
-        "category": "home",
         "waiting_on": "",
         "rationale": [],
         "spec": {
@@ -371,7 +365,7 @@
       "candidates": [],
       "stream": [
         "ce2daa2a7faad981190d0045efe947ae954f4245cf42cd29b523ef96fd323c00",
-        "ea71fb362469a2b1c9d4ef5b80f9fddf47fa91393e29aec4d04bdc71f18eda0d"
+        "81e02b4bbcbd0e6f65a7e066bd4cf889c12631a7b9edb9ca0dda6e7566186060"
       ]
     }
   ],

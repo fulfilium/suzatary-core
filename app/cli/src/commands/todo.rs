@@ -83,7 +83,7 @@ pub enum Act {
         /// Why this priority, in one sentence.
         #[arg(long, value_parser = non_blank)]
         rationale: String,
-        /// `todo`, or `ekaTodo`.
+        /// `todo`.
         #[arg(long, default_value = "todo")]
         kind: String,
         /// What it is worth — exactly one spelling.

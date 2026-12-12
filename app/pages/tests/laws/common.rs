@@ -311,11 +311,10 @@ pub(crate) fn list_entry(
 ) -> impl Strategy<Value = Value> {
     (
         standing(),
-        prop::sample::select(vec!["home", "work", ""]),
         any::<bool>(),
         prop::sample::select(vec!["open", "completed"]),
     )
-        .prop_map(move |((value, on_loop, unlinked), category, unconfirmed, state)| {
+        .prop_map(move |((value, on_loop, unlinked), unconfirmed, state)| {
             let spec = if refs.is_empty() {
                 json!({"kind": "flat", "value": 0.5})
             } else {
@@ -328,7 +327,7 @@ pub(crate) fn list_entry(
                     "rich": {"body": "<p>B</p>", "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null,
                         "keys": {"body": format!("k-{id}"), "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null}},
                     "block": {"kind": "todo", "name": "todo"}, "created": "2026-08-01", "body": format!("Do {id}"), "text": format!("Do {id}"),
-                    "detail": "", "category": category, "waiting_on": "", "rationale": [], "spec": spec,
+                    "detail": "", "waiting_on": "", "rationale": [], "spec": spec,
                     "actor": "ada", "at": "2026-08-01T09:00:00", "source": Value::Null, "subtodos": [],
                 },
                 "candidates": [], "stream": [],

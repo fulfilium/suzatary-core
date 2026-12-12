@@ -364,7 +364,7 @@ mod tests {
                         "authored": {"rich": {"body": "<p>B</p>", "detail": null, "rationale": null, "waiting_on": null,
                             "keys": {"body": "k", "detail": null, "rationale": null, "waiting_on": null}},
                             "block": {"kind": "todo", "name": "todo"}, "created": "2026-08-01", "body": format!("Do {id}"),
-                            "text": format!("Do {id}"), "detail": "", "category": "home", "waiting_on": "", "rationale": [],
+                            "text": format!("Do {id}"), "detail": "", "waiting_on": "", "rationale": [],
                             "spec": {"kind": "flat", "value": 0.5}, "actor": "ada", "at": "2026-08-01T09:00:00",
                             "source": null, "subtodos": []}})
                 };

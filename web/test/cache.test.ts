@@ -20,7 +20,6 @@ function authored(over: Partial<Authored> = {}): Authored {
     body,
     text: body,
     detail: "several paragraphs of detail",
-    category: "study",
     waiting_on: "",
     rationale: ["because"],
     spec: null,

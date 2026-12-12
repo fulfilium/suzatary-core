@@ -38,8 +38,6 @@ pub struct Shown {
     /// The `//` run above `priority:`: the recorded reason the number is what
     /// it is, and the only place that reasoning exists.
     pub rationale: Vec<String>,
-    /// `category:`, absent on `ekaTodo` (which hardcodes its own).
-    pub category: Option<Name>,
     /// `waitingOn:` — string source, or empty for `none`.
     pub waiting_on: StringSource,
     /// `detail:` — markup source, empty when there is none.
@@ -152,13 +150,6 @@ pub fn raise_block(row: &Shown) -> Result<(Call, Vec<String>), DecorationError> 
             take(&mut notes, NoteSite::Created),
         ),
     ];
-    if let Some(category) = &row.category {
-        args.push(Arg::explained(
-            "category",
-            Value::Ident(format!("category.{}", category.as_str())),
-            take(&mut notes, NoteSite::Category),
-        ));
-    }
     match row.price {
         Some(price) => args.push(Arg::explained(
             "priority",

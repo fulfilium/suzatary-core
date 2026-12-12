@@ -656,7 +656,7 @@ mod tests {
                 "rich": {"body": null, "detail": null, "rationale": null, "waiting_on": null,
                     "keys": {"body": null, "detail": null, "rationale": null, "waiting_on": null}},
                 "block": {"kind": "todo", "name": "todo"}, "created": "2026-08-30", "body": "b", "text": "b",
-                "detail": "", "category": "", "waiting_on": "", "rationale": [],
+                "detail": "", "waiting_on": "", "rationale": [],
                 "spec": {"kind": "decay", "start": 0.6, "end": 0.05, "endDate": end, "leadUpHours": 72},
                 "actor": "ada", "at": "2026-09-01T09:15:00", "source": null, "subtodos": [],
             })).ok();

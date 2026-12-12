@@ -22,28 +22,7 @@ pub use verified::render_verified;
 /// The constructors a new block may call; a stored block of another name still reads and
 /// draws. `decision` (something the owner is asked to settle) is a kind like the others, under
 /// the same law, rather than a second vocabulary beside this one.
-pub const KINDS: &[&str] = &["todo", "ekaTodo", "decision"];
-
-/// The kinds that file under the category their name begins with (`<category>Todo`), so a
-/// record of one never carries a category of its own. A stored constructor names its
-/// category; the code derives it from that name rather than spelling it twice.
-pub const CATEGORY_KINDS: &[&str] = &["ekaTodo"];
-
-/// Whether `kind` takes a `category:` argument: every kind but a [`CATEGORY_KINDS`] one.
-#[must_use]
-pub fn takes_category(kind: &str) -> bool {
-    !CATEGORY_KINDS.contains(&kind)
-}
-
-/// The category a row of `kind` with no category of its own files under.
-#[must_use]
-pub fn kind_category(kind: &str) -> &str {
-    if CATEGORY_KINDS.contains(&kind) {
-        kind.strip_suffix("Todo").unwrap_or("other")
-    } else {
-        "other"
-    }
-}
+pub const KINDS: &[&str] = &["todo", "decision"];
 
 /// A row, a block, a value or a note outside the block grammar, in words; on an agent's fields
 /// it is returned as text and never raised past the MCP edge.
@@ -80,7 +59,6 @@ pub fn shown_of(record: &Authored, price: Option<f64>, outcome: Option<Outcome>)
         body: record.payload.body.clone(),
         price,
         rationale: record.payload.rationale.clone(),
-        category: record.payload.category.clone(),
         waiting_on: record.payload.waiting_on.clone(),
         detail: record.payload.detail.clone(),
         source: record.payload.source.clone(),
