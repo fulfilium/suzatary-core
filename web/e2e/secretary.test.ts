@@ -82,9 +82,9 @@ app.scene("a changeset card shows the diff, and Confirm applies it", async () =>
     await app.page.evaluate<string>(`document.querySelector(".proposal .diffline").textContent`),
     "add e2echangesettest · complete e2echangesettest",
   );
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".proposal .proposaldetails").open`), false);
-  await app.page.click(".proposal .proposaldetails > summary");
-  await app.page.waitFor(`document.querySelector(".proposal .proposaldetails").open === true`, { timeout: 4000 });
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".proposal .proposaldetails .fold").getAttribute("aria-expanded") === "true"`), false);
+  await app.page.click(".proposal .proposaldetails .fold");
+  await app.page.waitFor(`document.querySelector(".proposal .proposaldetails .fold").getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
 
   const rows = await app.page.evaluate<string>(
     `JSON.stringify([...document.querySelectorAll(".proposal .proposedobject")].map((row) => row.className))`,
@@ -321,8 +321,8 @@ app.scene("the brand, a history's hash links and an answer's Copy, Reply and its
   await tall(".turn-model .turnmorebutton");
   await tall(".turnreply");
   await app.page.click(".turn-model .turnmorebutton");
-  await app.page.waitFor(`document.querySelector(".turn-model .turnmore[open] .copyanswer") !== null`, { timeout: 15000 });
-  await tall(".turn-model .turnmore[open] .copyanswer");
+  await app.page.waitFor(`document.querySelector(".turn-model .turnmore .copyanswer") !== null`, { timeout: 15000 });
+  await tall(".turn-model .turnmore .copyanswer");
   await tall("header .brand");
   // The brand reaches its height in padding the header gives back, so the phone's header is no taller for it.
   assert.equal(
@@ -583,14 +583,12 @@ app.scene("a heading, a paragraph and a panel render as three blocks, with the s
     "*typst* is typst's <strong>, not asterisks",
   );
 
-  const details = await app.page.evaluate<{ open: boolean; text: string }>(
-    `(() => {
-       const details = document.querySelector(".turnsource");
-       return { open: details.open, text: details.querySelector(".turntext").textContent ?? "" };
-     })()`,
-  );
-  assert.equal(details.open, false, "closed by default — the blocks are the reading, the text is for copy");
-  assert.match(details.text, /#panel/);
+  const fold = `document.querySelector(".turnsource .fold")`;
+  assert.equal(await app.page.evaluate<string>(`${fold}.getAttribute("aria-expanded")`), "false", "closed by default — the blocks are the reading, the text is for copy");
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".turnsource .turntext") === null`), true, "a shut fold draws no body");
+  await app.page.click(".turnsource .fold");
+  await app.page.waitFor(`document.querySelector(".turnsource .turntext") !== null`, { timeout: 4000 });
+  assert.match(await app.page.evaluate<string>(`document.querySelector(".turnsource .turntext").textContent ?? ""`), /#panel/);
 });
 
 app.scene("a second message lands without rebuilding the first round's answer", async () => {
@@ -1124,7 +1122,7 @@ app.scene("a round the box asked reads as its title and answer, its prompt a tap
   const boxRounds = `[...document.querySelectorAll(".streamround")].filter((r) => r.querySelector(".streamtitle") !== null)`;
   await app.page.waitFor(`${boxRounds}.length === 3`, { timeout: 15000 });
   // Read off the DOM: a round off the screen is not laid out (`content-visibility: auto`) and has no `innerText` yet.
-  const shown = `((r) => { const c = r.cloneNode(true); c.querySelectorAll("details:not([open]) > :not(summary)").forEach((n) => n.remove()); return c.textContent; })`;
+  const shown = `((r) => r.textContent)`;
   const drawn = await app.page.evaluate<{ title: string; lines: number; asked: boolean; text: string }[]>(`${boxRounds}.map((r) => {
     const head = r.querySelector(".streamtitle");
     return {
@@ -1145,8 +1143,8 @@ app.scene("a round the box asked reads as its title and answer, its prompt a tap
 
   const sweep = `${boxRounds}.find((r) => r.querySelector(".streamtitle a").textContent === "Sweep of later mail")`;
   await app.page.evaluate(`${sweep}.scrollIntoView()`);
-  await app.page.click(`.streamround:has(.streamtitle a[href*="-sweep"]) .streamprompt summary`);
-  await app.page.waitFor(`${sweep}.querySelector(".streamprompt").open && ${shown}(${sweep}).includes("candidate mail:3f2a")`, { timeout: 8000 });
+  await app.page.click(`.streamround:has(.streamtitle a[href*="-sweep"]) .streamprompt .fold`);
+  await app.page.waitFor(`${sweep}.querySelector(".streamprompt .fold").getAttribute("aria-expanded") === "true" && ${shown}(${sweep}).includes("candidate mail:3f2a")`, { timeout: 8000 });
 });
 
 const bubbles = (said: string): string =>

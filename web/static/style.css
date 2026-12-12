@@ -1300,35 +1300,12 @@ input.search {
   margin: var(--s-4) 0;
 }
 
-.why > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
+.why .fold {
   min-height: var(--tap);
   padding: 0 var(--s-3h);
-  cursor: pointer;
-  font-weight: 600;
-  font-size: var(--t-body);
-  list-style: none;
 }
 
-.why > summary::-webkit-details-marker {
-  display: none;
-}
-
-.why > summary svg {
-  width: 1rem;
-  height: 1rem;
-  margin-left: auto;
-  color: var(--ink-muted);
-  transition: transform var(--motion-fold) ease;
-}
-
-.why[open] > summary svg {
-  transform: rotate(90deg);
-}
-
-.why > *:not(summary) {
+.why .fold-body {
   padding: 0 var(--s-3h) var(--s-3);
 }
 
@@ -2346,14 +2323,8 @@ body:has(#view.tiled) {
   white-space: nowrap;
 }
 
-.threadmsg > summary {
-  display: flex;
-  align-items: center;
+.threadmsg .fold {
   gap: var(--s-2);
-}
-
-.threadwho {
-  font-weight: 600;
 }
 
 /* --- the More sheet ------------------------------------------------------- */
@@ -3234,11 +3205,13 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--s-3);
 }
 
-.turnsource summary {
+.turnsource .fold,
+.streamprompt .fold {
+  width: auto;
   margin-top: var(--s-2);
-  font-size: var(--t-tiny);
+  padding: 0;
+  font: 400 var(--t-tiny) / 1 var(--f-sans);
   color: var(--ink-muted);
-  cursor: pointer;
 }
 
 .turnsource .turntext {
@@ -3265,17 +3238,19 @@ h1[tabindex="-1"]:focus {
   padding: var(--s-1) var(--s-2);
 }
 
-.roundfoldsummary {
-  font-size: var(--t-small);
+.roundfold .fold {
+  min-height: 0;
+  padding: 0;
+  font: 400 var(--t-small) / 1.4 var(--f-sans);
   color: var(--ink-muted);
-  cursor: pointer;
 }
 
 /* A REFUSAL IS VISIBLE IN THE FOLD ITSELF, never only inside the opened
    body — a reader should not have to expand a trace to learn that a verb
    was declined. */
-.roundfoldrefused {
-  margin-left: 0.5em; /* em: beside a glyph */
+.roundfold .count {
+  margin-left: auto;
+  font-size: inherit;
   font-weight: 600;
   color: var(--primary);
 }
@@ -3502,29 +3477,13 @@ h1[tabindex="-1"]:focus {
   margin: var(--s-2) 0;
 }
 
-.proposaldetails > summary,
-.setupgroup > summary {
-  cursor: pointer;
+.proposaldetails .fold,
+.setupgroup .fold,
+.settledtoday .fold {
   min-height: var(--tap);
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: var(--t-small);
+  padding: 0;
+  font: 400 var(--t-small) / 1 var(--f-sans);
   color: var(--ink-muted);
-  list-style: none;
-}
-
-/* The marker a flex summary drops, turned when the fold is open. */
-.proposaldetails > summary::before,
-.setupgroup > summary::before {
-  content: "›";
-  display: inline-block;
-  transition: transform var(--motion-fold);
-}
-
-.proposaldetails[open] > summary::before,
-.setupgroup[open] > summary::before {
-  transform: rotate(90deg);
 }
 
 .proposalsecretfield {
@@ -3765,20 +3724,17 @@ h1[tabindex="-1"]:focus {
   align-items: center;
   min-height: var(--tap);
   padding: 0 var(--s-2h);
+  border: 0;
   border-radius: var(--r-sm);
+  background: none;
   color: var(--ink-muted);
   font-size: var(--t-small);
   letter-spacing: 0.1em;
-  list-style: none;
   cursor: pointer;
 }
 
-.turnmorebutton::-webkit-details-marker {
-  display: none;
-}
-
 .turnmorebutton:hover,
-.turnmore[open] > .turnmorebutton {
+.turnmorebutton[aria-expanded="true"] {
   color: var(--primary);
   background: var(--tint);
 }
@@ -4131,36 +4087,13 @@ h1[tabindex="-1"]:focus {
   line-height: 1.45;
 }
 
-.provline > summary,
-.history > summary {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
+.provline .fold,
+.history .fold {
   min-height: var(--tap);
-  cursor: pointer;
-  list-style: none;
+  padding: 0;
 }
 
-.provline > summary::-webkit-details-marker,
-.history > summary::-webkit-details-marker {
-  display: none;
-}
-
-.provline > summary svg,
-.history > summary svg {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  color: var(--primary-soft);
-  transition: transform var(--motion-fold) ease;
-}
-
-.provline[open] > summary svg,
-.history[open] > summary svg {
-  transform: rotate(90deg);
-}
-
-.provline > p {
+.provline .fold-body > p {
   margin: 0 0 var(--s-2);
 }
 
@@ -4169,10 +4102,6 @@ h1[tabindex="-1"]:focus {
   border-left: 3px solid var(--primary);
   border-radius: 0 var(--r-sm) var(--r-sm) 0;
   background: var(--tint);
-}
-
-.history > summary h2 {
-  margin: 0;
 }
 
 /* THE THIRTY DAYS, in one block under the reading part. The heading is
@@ -4207,12 +4136,11 @@ h1[tabindex="-1"]:focus {
   background: none;
 }
 
-.pricebox .why > summary {
-  min-height: var(--tap);
+.pricebox .why .fold {
   padding: 0;
 }
 
-.pricebox .why > *:not(summary) {
+.pricebox .why .fold-body {
   padding: 0 0 var(--s-2);
 }
 
@@ -4542,11 +4470,6 @@ h1[tabindex="-1"]:focus {
   background: var(--sheet);
   padding: var(--s-2) var(--s-3);
   color: var(--ink-muted);
-}
-
-.settledtoday > summary {
-  cursor: pointer;
-  font-size: var(--t-small);
 }
 
 .settledbatch {
@@ -5540,13 +5463,6 @@ h1[tabindex="-1"]:focus {
 .streamtitle .streamwhen {
   font: 400 var(--t-tiny) / 1.4 var(--f-sans);
   color: var(--ink-muted);
-}
-
-.streamprompt summary {
-  margin-top: var(--s-2);
-  font-size: var(--t-tiny);
-  color: var(--ink-muted);
-  cursor: pointer;
 }
 
 .streamprompt .turntext {
