@@ -98,12 +98,11 @@ impl Band {
 /// One step of a path: a group a key names, or the todo its subtodos sit under.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Segment {
-    Category(String),
     Band(Band),
-    /// Where a todo that the root of a sectioned store does not reach sits.
-    Unattached,
     /// A todo, whose subtodos are its children.
     Todo(TodoId),
+    /// Where a todo that no section reaches sits; it orders after every section.
+    Unattached,
 }
 
 /// A word over segments with no segment twice in a row: the free monoid on
@@ -179,13 +178,11 @@ impl Monoid for Paths {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum By {
-    /// The root's category.
-    Category,
     /// The root's band.
     Urgency,
-    /// The root's sections: a route that starts at the root adds nothing, since the ancestry
-    /// puts the root first, and any other route starts in [`Segment::Unattached`].
-    Sections(Sections),
+    /// The store's sections: a route that starts at a section's top adds nothing, since the ancestry
+    /// puts it first, and any other route starts in [`Segment::Unattached`].
+    Attachment(Sections),
     /// The todos above it, through the references.
     Ancestry,
 }
@@ -193,38 +190,32 @@ pub enum By {
 impl By {
     fn sections(&self) -> Option<&Sections> {
         match self {
-            By::Sections(sections) => Some(sections),
-            By::Category | By::Urgency | By::Ancestry => None,
+            By::Attachment(sections) => Some(sections),
+            By::Urgency | By::Ancestry => None,
         }
     }
 }
 
-/// The root of a store's groups, the one group that no group names, and the todos it names in
-/// the order of its edges.
+/// What the store's groups make of its list: where its sections stand, as the Prodrome's
+/// `groups::Root` reads them.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Sections {
-    root: TodoId,
-    order: Vec<TodoId>,
+pub enum Sections {
+    /// The one group that no group names. It is no row: the todos it names are the sections, in
+    /// the order of its edges, each once.
+    One { root: TodoId, order: Vec<TodoId> },
+    /// Two or more groups that no group names, in id order. Each is a section.
+    Several(Vec<TodoId>),
+    /// No group, or every group is named by one. Every todo is not attached.
+    Missing,
 }
 
 impl Sections {
-    #[must_use]
-    pub fn new(root: TodoId, order: Vec<TodoId>) -> Sections {
-        Sections { root, order }
-    }
-
-    fn rank(&self, place: &Place) -> usize {
-        match place {
-            Place::At(Segment::Todo(todo)) => self
-                .order
-                .iter()
-                .position(|named| named == todo)
-                .unwrap_or(self.order.len()),
-            Place::All
-            | Place::Root(_)
-            | Place::At(Segment::Category(_) | Segment::Band(_) | Segment::Unattached) => {
-                self.order.len()
-            }
+    /// Whether a route that starts at `top` is already inside a section.
+    fn holds(&self, top: &TodoId) -> bool {
+        match self {
+            Sections::One { root, .. } => root == top,
+            Sections::Several(roots) => roots.contains(top),
+            Sections::Missing => false,
         }
     }
 }
@@ -257,10 +248,9 @@ impl Classifier {
                     self.0
                         .iter()
                         .map(|by| match by {
-                            By::Category => Path::one(Segment::Category(root.category.clone())),
                             By::Urgency => Path::one(Segment::Band(root.band)),
-                            By::Sections(sections) if sections.root == *top => Path::empty(),
-                            By::Sections(_) => Path::one(Segment::Unattached),
+                            By::Attachment(sections) if sections.holds(top) => Path::empty(),
+                            By::Attachment(_) => Path::one(Segment::Unattached),
                             By::Ancestry => {
                                 Path(route.iter().cloned().map(Segment::Todo).collect())
                             }
@@ -271,14 +261,18 @@ impl Classifier {
         )
     }
 
-    /// The tree that places every member by this classifier. Under [`By::Sections`] the root is not a
+    /// The tree that places every member by this classifier. Under [`By::Attachment`] the root is not a
     /// row: its members stand at the top in the order of its edges, [`Segment::Unattached`] after
     /// them, and the top is [`Place::Root`].
     #[must_use]
     pub fn grow(&self, members: &Members) -> Tree<Place> {
         let tree = Trie::of(members, self).tree();
         match self.0.iter().find_map(By::sections) {
-            Some(sections) => tree.sectioned(sections),
+            Some(Sections::One { root, order }) => tree.sectioned(root, order),
+            Some(Sections::Several(_) | Sections::Missing) => Tree {
+                node: Place::Sections,
+                children: tree.children,
+            },
             None => tree,
         }
     }
@@ -323,8 +317,6 @@ fn routes(members: &Members, todo: &TodoId, walk: &mut Vec<TodoId>) -> Vec<Vec<T
 pub struct Member {
     /// The action line, as plain text.
     pub title: String,
-    /// Its category, or its kind's.
-    pub category: String,
     /// The band of its own standing.
     pub band: Band,
     /// The members whose spec holds a `Ref` to it.
@@ -423,23 +415,35 @@ impl Trie {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Place {
     All,
+    /// The top of a sectioned list with no one root: each section stands at the top, in order,
+    /// and the list has no headline.
+    Sections,
     /// The top of a sectioned tree, the root, whose reading is the headline of the list.
     Root(TodoId),
     At(Segment),
 }
 
 impl Tree<Place> {
-    fn sectioned(self, sections: &Sections) -> Tree<Place> {
+    fn sectioned(self, root: &TodoId, order: &[TodoId]) -> Tree<Place> {
         let (rooted, loose): (Vec<_>, Vec<_>) = self
             .children
             .into_iter()
-            .partition(|child| child.node == Place::At(Segment::Todo(sections.root.clone())));
+            .partition(|child| child.node == Place::At(Segment::Todo(root.clone())));
         let mut children: Vec<Tree<Place>> =
             rooted.into_iter().flat_map(|root| root.children).collect();
-        children.sort_by_key(|child| sections.rank(&child.node));
+        children.sort_by_key(|child| {
+            match &child.node {
+                Place::At(Segment::Todo(todo)) => order.iter().position(|named| named == todo),
+                Place::All
+                | Place::Sections
+                | Place::Root(_)
+                | Place::At(Segment::Band(_) | Segment::Unattached) => None,
+            }
+            .unwrap_or(order.len())
+        });
         children.extend(loose);
         Tree {
-            node: Place::Root(sections.root.clone()),
+            node: Place::Root(root.clone()),
             children,
         }
     }
@@ -474,7 +478,7 @@ mod tests {
 
     fn segment() -> impl Strategy<Value = Segment> {
         prop_oneof![
-            "[ab]".prop_map(Segment::Category),
+            Just(Segment::Unattached),
             prop_oneof![Just(Band::Problem), Just(Band::Fine)].prop_map(Segment::Band),
             "[xy]".prop_map(|s| Segment::Todo(id(&format!("{s}{s}{s}")))),
         ]
@@ -519,21 +523,20 @@ mod tests {
         }
     }
 
-    fn member(category: &str, worth: f64, parents: &[&str]) -> Member {
+    fn member(worth: f64, parents: &[&str]) -> Member {
         Member {
             title: String::new(),
-            category: category.to_owned(),
             band: Band::of(Some(worth)),
             parents: parents.iter().map(|p| id(p)).collect(),
         }
     }
 
-    /// `parent` (home, Fine) has `child` (work, Problem); `loner` is work.
+    /// `parent` (Fine) has `child` (Problem); `loner` stands alone.
     fn family() -> Members {
         BTreeMap::from([
-            (id("parent"), member("home", 0.8, &[])),
-            (id("child"), member("work", 0.2, &["parent"])),
-            (id("loner"), member("work", 0.6, &[])),
+            (id("parent"), member(0.8, &[])),
+            (id("child"), member(0.2, &["parent"])),
+            (id("loner"), member(0.6, &[])),
         ])
     }
 
@@ -550,7 +553,7 @@ mod tests {
         let members = family();
         let (u, c, a) = (
             Classifier::by(By::Urgency),
-            Classifier::by(By::Category),
+            Classifier::by(By::Attachment(Sections::Several(vec![id("parent")]))),
             Classifier::by(By::Ancestry),
         );
         for todo in ["parent", "child", "loner"] {
@@ -576,8 +579,8 @@ mod tests {
     #[test]
     fn a_cycle_is_placed_not_unrolled() {
         let members = BTreeMap::from([
-            (id("aaa"), member("home", 0.5, &["bbb"])),
-            (id("bbb"), member("home", 0.5, &["aaa"])),
+            (id("aaa"), member(0.5, &["bbb"])),
+            (id("bbb"), member(0.5, &["aaa"])),
         ]);
         let tree = Trie::of(&members, &Classifier::by(By::Ancestry)).tree();
         assert_eq!(tree.children.len(), 2);

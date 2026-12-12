@@ -20,7 +20,7 @@ use prodrome_todo::event::{mk_completed, mk_created};
 use proptest::prelude::*;
 use suzatary_base::chains::ChainName;
 use suzatary_base::reference::{Reference, TodoRef};
-use suzatary_plan::listed::{ListRow, Store, Units, Unresolved, Urgency, listed};
+use suzatary_plan::listed::{ListRow, Store, Unresolved, Urgency, listed};
 use suzatary_plan::wait::{Audience, Kept, Missing};
 use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored, stored};
@@ -355,11 +355,7 @@ fn the_named_list(
     let stores: Vec<Store<'_>> = names
         .iter()
         .zip(audiences)
-        .map(|(chain, kept)| Store {
-            chain,
-            kept,
-            units: Units::Unknown,
-        })
+        .map(|(chain, kept)| Store { chain, kept })
         .collect();
     listed(&read.set(at(3)), &stores)
 }

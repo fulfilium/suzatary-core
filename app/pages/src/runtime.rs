@@ -191,7 +191,7 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
 pub(crate) enum Core {
     /// A chain's reading at an instant (`Read`).
     Reading { chain: String, at: String },
-    /// The list's tree of `members`, grouped `by` (`category`, `urgency` or `flat`).
+    /// The list's tree of `members`, grouped `by` (`groups`, `urgency` or `flat`).
     Tree {
         basis: Basis,
         members: Vec<Placed>,
@@ -312,7 +312,6 @@ pub(crate) struct Sealed {
 pub(crate) struct Placed {
     pub(crate) todo: String,
     pub(crate) title: String,
-    pub(crate) category: String,
     pub(crate) worth: PlacedWorth,
     /// Its candidate specs, as the wire prints a term.
     #[ts(type = "Array<unknown>")]

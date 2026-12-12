@@ -20,6 +20,7 @@ use suzatary_record::record::{Authored, Entry, Envelope, Node, TodoEvent, todo_e
 
 use crate::render::Render;
 use crate::wire::todo as wire;
+use prodrome_reading::groups::Groups;
 use suzatary_base::capability::Datetime;
 use suzatary_base::escape::{Escaped, escape_markup};
 use suzatary_base::opaque::Opaque;
@@ -757,14 +758,13 @@ fn listed<'a>(
         .collect()
 }
 
-/// The root of the listed groups and its members in edge order.
+/// The sections of the listed groups.
 #[must_use]
-pub fn sections(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Option<Sections> {
-    let groups: Vec<(&str, Group)> = listed(entries, by_hash)
+pub fn sections(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Sections {
+    let terms = listed(entries, by_hash)
         .into_iter()
-        .filter_map(|(entry, _)| Some((entry.key.as_str(), group_of(entry, by_hash)?)))
-        .collect();
-    group::sections_of(groups.iter().map(|(id, group)| (*id, group)))
+        .filter_map(|(entry, record)| Some((entry.key.clone(), record.payload.spec()?)));
+    group::sections_of(&Groups::of(terms))
 }
 
 /// The todos the list shows (open, with content, not a decision) as the classifiers read them.
@@ -781,13 +781,6 @@ pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Member
         .map(|(entry, record)| {
             let member = Member {
                 title: suzatary_base::escape::markup_text(record.payload.body.as_str()),
-                category: record.payload.category.as_ref().map_or_else(
-                    || {
-                        suzatary_record::decoration::kind_category(record.payload.kind.as_str())
-                            .to_owned()
-                    },
-                    |name| name.as_str().to_owned(),
-                ),
                 band: band(entry.price.standing()),
                 parents: parents.remove(&entry.key).unwrap_or_default(),
             };
@@ -853,7 +846,8 @@ pub fn tree(
                     standings[todo.as_str()].clone()
                 }
                 Place::All
-                | Place::At(Segment::Category(_) | Segment::Band(_) | Segment::Unattached) => {
+                | Place::Sections
+                | Place::At(Segment::Band(_) | Segment::Unattached) => {
                     match fpl::link_term(&term, &HOME, &stores).at(now) {
                         fpl::Standing::Term(closed) => {
                             Standing::Value(fpl::fulfillment(closed, now, env))
@@ -867,7 +861,7 @@ pub fn tree(
             term,
         })
         .cata(&mut |row, mut children: Vec<Tree<Row>>| {
-            if !matches!(row.place, Place::Root(_)) {
+            if !matches!(row.place, Place::Root(_) | Place::Sections) {
                 children.sort_by(|a, b| urgency(&a.node.worth, &b.node.worth));
             }
             Tree {
@@ -883,16 +877,9 @@ pub fn tree_node(tree: Tree<Row>, members: &Members, home: &Genesis) -> wire::Tr
     tree.cata(&mut |row: Row, children| {
         let (worth, term) = (worth(&row.worth, home), fpl::print_term(&row.term));
         match row.place {
-            Place::All => TreeNode::Group {
+            Place::All | Place::Sections => TreeNode::Group {
                 by: GroupBy::All,
                 label: String::new(),
-                worth,
-                term,
-                children,
-            },
-            Place::At(Segment::Category(label)) => TreeNode::Group {
-                by: GroupBy::Category,
-                label,
                 worth,
                 term,
                 children,
@@ -923,7 +910,6 @@ pub fn tree_node(tree: Tree<Row>, members: &Members, home: &Genesis) -> wire::Tr
                 TreeNode::Todo {
                     todo: todo.as_str().to_owned(),
                     title: member.title.clone(),
-                    category: member.category.clone(),
                     worth,
                     term,
                     children,

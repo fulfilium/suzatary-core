@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, pickCategory, PROPOSED_BASE, releaseModel, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, opened } from "./harness";
+import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, opened } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
 
@@ -74,19 +74,16 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".rowopen") === null`);
     },
   },
-  // The add sheet refusing a todo with no category: the chips say so where they are.
+  // The add sheet refusing a todo with no words: the field says so where it is.
   {
     name: "add-sheet-refused",
     hash: "#/",
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      await page.evaluate(`localStorage.removeItem("suzatary.ui.kept/todos.category")`);
       await page.click(".addsheet .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
       await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
-      if ((await page.evaluate<string>(`document.querySelector(".addsheet .draftbody").value`)) === "") await page.type(".draftbody", "Renew the library card");
-      await page.evaluate(`[...document.querySelectorAll(".addsheet .chipbtn[aria-pressed=true]")].forEach((b) => b.click())`);
       await page.click(".addbtn");
       await page.waitFor(`[...document.querySelectorAll(".addsheet .formrefusal")].some((p) => !p.hidden)`);
     },
@@ -152,7 +149,6 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
       await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
       await page.type(".draftbody", `Sending demo ${word}`);
-      await pickCategory(page, "home");
       await page.click(".addbtn");
       await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
       releaseSending = await page.holdRequests(["/objects"]);
@@ -188,7 +184,6 @@ const SHOTS: readonly Shot[] = [
         await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
         await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
         await page.type(".draftbody", "Deferral graph demo");
-        await pickCategory(page, "home");
         await page.click(".addbtn");
         await page.waitFor(`document.querySelector('.tree .row[data-todo="${id}"]') !== null`, { timeout: 8000 });
         // The row is the replica's, drawn before the push, and the todo page asks the box: without the toast it can open on a 404.

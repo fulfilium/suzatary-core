@@ -67,7 +67,7 @@ const state = (rows: TypstRow[], open: TypstOpened = { type: "None" }): TypstSta
 const line = (t: string): string => t.replace(/\s+/g, " ").trim()
 const generated = (es: ReturnType<typeof entry>[], opens: boolean): TypstState => {
   const title = (e: ReturnType<typeof entry>): string => line(e.authored?.body ?? "") || e.todo
-  const rows = es.map((e): TypstRow => ({ ref: `todo:life/${e.todo}`, title: prose(title(e)), category: e.authored?.category ?? "", value: typeof e.value === "number" ? e.value : null, unconfirmed: e.unconfirmed, complete: e.state === "open" }))
+  const rows = es.map((e): TypstRow => ({ ref: `todo:life/${e.todo}`, title: prose(title(e)), groups: [], value: typeof e.value === "number" ? e.value : null, unconfirmed: e.unconfirmed, complete: e.state === "open" }))
   const [first] = rows
   const why = (es[0]?.authored?.rationale ?? []).map(line).filter(l => l !== "").map(prose)
   return state(rows, opens && first !== undefined ? { type: "Todo", row: first, created: "", detail: prose(line(es[0]?.authored?.detail ?? "")), why } : { type: "None" })
@@ -89,7 +89,7 @@ test("every generated state compiles, and the box's tripwire passes the page", (
 
 test("a hostile title is printed as its text, never read as markup or HTML", () => {
   const title = HOSTILE.join(" ")
-  const row: TypstRow = { ref: "todo:life/hostile", title: prose(title), category: "home", value: 0.3, unconfirmed: false, complete: true }
+  const row: TypstRow = { ref: "todo:life/hostile", title: prose(title), groups: [], value: 0.3, unconfirmed: false, complete: true }
   const html = compile(state([row], { type: "Todo", row, created: "", detail: prose(title), why: [prose(title)] }))
   assert.equal(core.suspicious(html), undefined)
   assert.ok(html.includes(`<span class="ttitle">${escaped(title)}</span>`), html)
@@ -98,7 +98,7 @@ test("a hostile title is printed as its text, never read as markup or HTML", () 
 
 const markup = (source: string): TypstText => ({ type: "Markup", source })
 const opened = (title: TypstText, detail: TypstText = prose("")): TypstState => {
-  const row: TypstRow = { ref: "todo:life/marked", title, category: "home", value: 0.4, unconfirmed: false, complete: true }
+  const row: TypstRow = { ref: "todo:life/marked", title, groups: [], value: 0.4, unconfirmed: false, complete: true }
   return state([row], { type: "Todo", row, created: "", detail, why: [] })
 }
 

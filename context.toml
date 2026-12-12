@@ -219,7 +219,7 @@ scripts = []
 name = "plan"
 path = "app/plan"
 shape = "crate"
-depends = ["base", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-term", "record", "signatures", "todo"]
+depends = ["base", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-reading", "prodrome-term", "prodrome-todo", "record", "signatures", "todo"]
 scripts = []
 
 [[unit]]
