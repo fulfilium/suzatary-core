@@ -4,7 +4,9 @@
 //! Acts are stored and events are not, because an `Authored` built at proposal time would undo
 //! whatever moved on the chain since; a direct write and a tap build each act the same way.
 
+use prodrome_data::event::TodoId;
 use prodrome_data::literal::{ProdromeError, Value as LiteralValue};
+use prodrome_todo::group::Edge;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -19,6 +21,7 @@ use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, Door, NewTodo};
+use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
 
 /// One chain act; no `Undo`, since the last event may be the owner's.
@@ -65,6 +68,13 @@ pub enum Act {
         todo: String,
         priority: Price,
         rationale: String,
+    },
+    /// Attach todos to a group and detach others from it, the group's price kept.
+    Members {
+        #[serde(rename = "todo")]
+        group: String,
+        add: Vec<String>,
+        remove: Vec<String>,
     },
 }
 
@@ -120,6 +130,14 @@ struct Repricing {
     rationale: String,
 }
 
+#[derive(Deserialize, JsonSchema)]
+struct Regrouping {
+    #[serde(default)]
+    add: Vec<String>,
+    #[serde(default)]
+    remove: Vec<String>,
+}
+
 impl Act {
     #[must_use]
     pub fn todo(&self) -> &str {
@@ -130,7 +148,8 @@ impl Act {
             | Act::Cancel { todo, .. }
             | Act::Reopen { todo, .. }
             | Act::Tend { todo, .. }
-            | Act::Reprice { todo, .. } => todo,
+            | Act::Reprice { todo, .. }
+            | Act::Members { group: todo, .. } => todo,
         }
     }
 
@@ -145,6 +164,7 @@ impl Act {
             Act::Reopen { .. } => "reopen",
             Act::Tend { .. } => "tend",
             Act::Reprice { .. } => "reprice",
+            Act::Members { .. } => "members",
         }
     }
 
@@ -233,9 +253,17 @@ impl Act {
                     rationale: crate::verb::parse::<Repricing>(fields)?.rationale,
                 })
             }
+            "members" => {
+                let Regrouping { add, remove } = crate::verb::parse(fields)?;
+                Ok(Act::Members {
+                    group: todo,
+                    add,
+                    remove,
+                })
+            }
             other => Err(Refusal::bad_request(format!(
                 "no act named {} — an act is one of add, update, complete, cancel, reopen, tend, \
-                 reprice",
+                 reprice, members",
                 quoted(other)
             ))),
         }
@@ -267,9 +295,14 @@ impl Act {
                         quoted(todo)
                     )));
                 }
+                // A stored card may name a category; none is read, so it builds as one with ""
+                // (the stored act keeps the field because old cards hold it).
                 let new = NewTodo {
                     todo: todo.clone(),
-                    fields: fields.clone(),
+                    fields: TodoFields {
+                        category: String::new(),
+                        ..fields.clone()
+                    },
                     source: from.source.clone(),
                     subtodos: Vec::new(),
                 };
@@ -325,6 +358,9 @@ impl Act {
                 };
                 revised(&existing(nodes, at, todo)?, &patch, chain, sides, building)
             }
+            Act::Members { group, add, remove } => {
+                regrouped(group, add, remove, sides, building).map(|event| vec![event])
+            }
             Act::Complete { todo, note } => lifecycle(nodes, todo, note, |t, n| {
                 prodrome_todo::event::mk_completed(t, at, by.actor(), n)
             }),
@@ -339,6 +375,39 @@ impl Act {
             }),
         }
     }
+}
+
+/// Each of `ids` as a member with the default weight and no offset.
+fn attaching(ids: &[String]) -> Result<Vec<Edge>, Refusal> {
+    ids.iter()
+        .map(|id| {
+            TodoId::new(id)
+                .map(Edge::to)
+                .map_err(|failed| Refusal::bad_request(failed.to_string()))
+        })
+        .collect()
+}
+
+/// `group` with `add` attached and `remove` detached, its own price kept.
+fn regrouped(
+    group: &str,
+    add: &[String],
+    remove: &[String],
+    sides: &Sides,
+    building: &Building<'_>,
+) -> Result<TodoEvent, Refusal> {
+    let at = building.now.at;
+    let believed = Believed::of(sides, at, building.untrusted)
+        .map_err(|failed| Refusal::internal(failed.to_string()))?;
+    members::recompose(
+        &existing(&sides.0, at, group)?,
+        &attaching(add)?,
+        remove,
+        &Patch::Keep,
+        &believed.stores(),
+        at,
+        building.by.actor(),
+    )
 }
 
 /// `before` with `patch` applied, judged against the waits of `sides`.
@@ -433,7 +502,8 @@ struct RawChangeset {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "a changeset names at least one act — add, update, complete, cancel, reopen, tend or reprice"
+    "a changeset names at least one act — add, update, complete, cancel, reopen, tend, reprice or \
+     members"
 )]
 pub struct NoActs;
 
@@ -558,7 +628,7 @@ pub fn acts_of(acts: Option<&Value>) -> Result<Vec<Act>, Refusal> {
     let Some(Value::Array(listed)) = acts else {
         return Err(Refusal::bad_request(format!(
             "{name} must be an array of acts, each one an object with an `act` of add, update, \
-             complete, cancel, tend or reprice"
+             complete, cancel, tend, reprice or members"
         )));
     };
     listed
@@ -634,6 +704,8 @@ pub const CANCEL: Constructor = ("Cancel", &["todo", "note"]);
 pub const REOPEN: Constructor = ("Reopen", &["todo", "note"]);
 pub const TEND: Constructor = ("Tend", &["todo", "note"]);
 pub const REPRICE: Constructor = ("Reprice", &["todo", "priority", "rationale"]);
+/// `Members(group, add, remove)`: the todos to attach to a group and to detach from it.
+pub const MEMBERS: Constructor = ("Members", &["group", "add", "remove"]);
 
 // By hand: its reads refuse as `Fields` does.
 impl Literal for Act {
@@ -691,6 +763,10 @@ impl Literal for Act {
             } => record(
                 REPRICE,
                 vec![todo.to_value(), priority.to_value(), rationale.to_value()],
+            ),
+            Act::Members { group, add, remove } => record(
+                MEMBERS,
+                vec![group.to_value(), add.to_value(), remove.to_value()],
             ),
         }
     }
@@ -766,6 +842,14 @@ impl Literal for Act {
                     todo: fields.get("todo")?,
                     priority: fields.get("priority")?,
                     rationale: fields.get("rationale")?,
+                }
+            }
+            "Members" => {
+                let fields = Fields::of(value, MEMBERS)?;
+                Act::Members {
+                    group: fields.get("group")?,
+                    add: fields.get("add")?,
+                    remove: fields.get("remove")?,
                 }
             }
             other => return Err(no_arm("Act", other)),
@@ -933,5 +1017,42 @@ mod tests {
             "{}",
             prodrome_term::fpl::print_term(spec)
         );
+    }
+
+    /// Old cards hold a category and the vocabulary is pinned, so a stored `Add` reads it; no
+    /// deployment names one now, and the todo it makes is the todo a card with none makes.
+    #[test]
+    fn a_stored_add_with_a_category_performs_as_one_with_none() {
+        let add = |category: &str| Act::Add {
+            todo: "permitfiling".to_owned(),
+            fields: TodoFields {
+                body: "File the permit renewal".to_owned(),
+                rationale: "A real consequence within weeks.".to_owned(),
+                kind: "todo".to_owned(),
+                category: category.to_owned(),
+                price: Price::Flat { percent: 40 },
+                detail: String::new(),
+                waiting_on: String::new(),
+            },
+            from: Provenance::default(),
+        };
+        let now = suzatary_base::zone::Moment {
+            at: Datetime::new(2026, 9, 26, 12, 0, 0, 0).expect("an instant"),
+            zone: suzatary_base::zone::Zone::UTC,
+        };
+        let untrusted = prodrome_data::policy::Untrusted::none();
+        let building = Building {
+            now,
+            by: Writer::Assistant,
+            categories: &[],
+            untrusted: &untrusted,
+            typeset: &Parses,
+        };
+        let built = |category: &str| {
+            add(category)
+                .events("life", Preview::chain(&[]).sides(), &building)
+                .expect("an add builds")
+        };
+        assert_eq!(built("home"), built(""));
     }
 }

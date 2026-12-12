@@ -42,7 +42,7 @@ impl Verb for ProposeChanges {
         repricing across rows. When in doubt, propose. SECRETARY.md has the \
         rule.\n\n\
         `acts` is an ARRAY of objects, each with an `act` of add, update, \
-        complete, cancel, tend or reprice and a `todo` naming the id — `todo` \
+        complete, cancel, tend, reprice or members and a `todo` naming the id — `todo` \
         on EVERY act, not `todo_id`. An `add` takes `body` and `rationale` \
         and a price (`priority` as '45%', the `deadline_*` fields, or a cycle \
         — `recur_every_days` or `periodic_every_days` with \
@@ -51,7 +51,9 @@ impl Verb for ProposeChanges {
         what changes; `complete`, `cancel` and `tend` (a pass at a recurring \
         todo, which stays open) take an optional `note`; a `reprice` takes one \
         price in any of those spellings and `rationale` — making a chore \
-        recurring is a reprice. The acts happen IN ORDER, so a \
+        recurring is a reprice; a `members` names a GROUP as its `todo` and the todos to attach to \
+        it (`add`) and detach from it (`remove`), both optional lists of ids — it is how a todo \
+        moves between groups. The acts happen IN ORDER, so a \
         changeset may add a todo and then complete it.\n\n\
         Every act is built against the chain the moment you propose it, so an \
         id already taken or a todo that is not there is refused NOW. `why` and \
