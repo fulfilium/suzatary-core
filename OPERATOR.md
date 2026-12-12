@@ -122,9 +122,8 @@ no file to open, create or look for.
       todo_id="<short-unique-id>",   # you choose; pass it to `mark --todo-id`
       body="The action, written plainly.",
       rationale="why this priority",
-      kind="todo",                   # one of the kinds `context` lists
-      category="home",               # one of instance.toml's [categories]
       priority="35%",
+      parent="<group-id>",           # a group `context` lists; leave out for no group
       chain="life",                  # life (default) | the upkeep chain — see above
       why="A message asks for it.",  # REQUIRED: what the card is for
       sources="mail:<hash>",         # REQUIRED: what it rests on
@@ -132,10 +131,8 @@ no file to open, create or look for.
       source_sender=..., source_subject=..., source_date=..., source_hash=...,
     )
 
-`chain` and `kind` are DIFFERENT QUESTIONS and it is easy to conflate them.
-`kind` is how a todo RENDERS (`ekaTodo` sets its own category); `chain` is
-WHICH STORE it lives in. A `todo` about a bill {{persona.name}} owes this project
-is still the owner's and goes to `life`; a `todo` about a broken test is the system's
+`chain` is WHICH STORE a todo lives in. A todo about a bill {{persona.name}} owes this
+project is still the owner's and goes to `life`; a todo about a broken test is the system's
 and goes to the upkeep chain.
 
 **YOUR WRITES ARE CARDS, ONE CARD PER TODO.**
@@ -188,10 +185,9 @@ refused with its line and column if it fails, so backslash a literal `\$ \@ \#
 - `rationale` — REQUIRED, and the one thing no mechanism can recover: why this
   fulfillment and not another. It is recorded as data on the priority, not as a
   floating comment, so a later run can read it back.
-- `kind` — one of the kinds `context` lists: `todo` (full control), and a kind
-  named `<category>Todo`, which files under that category and takes none of its
-  own.
-- `category` — drives which section it lands in; pick the right context.
+- `parent` — the group the todo belongs to: `context` lists the groups (id and title, the
+  root first), and the owner's list draws one section for each. A todo with no `parent` is in
+  no group, and the owner sees it under "Not attached".
 - `priority` — a FULFILLMENT, 0–100%: LOW = unfulfilled = urgent (red, top);
   HIGH = satisfied = someday (blue). See the deadline rule below.
 - `waiting_on` — "person/thing" if blocked; grayed and sunk to the bottom.

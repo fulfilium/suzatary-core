@@ -61,7 +61,8 @@ fn every_act() -> Vec<String> {
               {{"act":"complete","todo":"lease","note":"signed"}},
               {{"act":"cancel","todo":"gym","note":""}},
               {{"act":"tend","todo":"plants","note":"watered"}},
-              {{"act":"reprice","todo":"lease","priority":{{"how":"flat","percent":20}},"rationale":"it is tomorrow"}}]}}"#,
+              {{"act":"reprice","todo":"lease","priority":{{"how":"flat","percent":20}},"rationale":"it is tomorrow"}},
+              {{"act":"members","todo":"errands","add":["lease","plants"],"remove":["gym"]}}]}}"#,
             adds.join(",")
         ),
         r#"{"act":"act","kind":"auth","account":"her@example.test"}"#.to_owned(),

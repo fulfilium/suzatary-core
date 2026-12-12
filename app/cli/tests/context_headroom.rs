@@ -76,6 +76,13 @@ fn stand_in() -> (Persona, Deployment) {
     (persona, deployment)
 }
 
+/// The groups of a store that has a dozen, as `context` lists them.
+fn groups() -> Vec<String> {
+    (0..12)
+        .map(|n| format!("group{n:02}: Taxes and filings"))
+        .collect()
+}
+
 fn ada() -> Actor {
     Actor::new("ada").expect("an actor")
 }
@@ -195,8 +202,8 @@ fn the_agents_context_leaves_a_fifth_of_its_cap_for_the_manual_and_holds_a_full_
         },
     );
     let handbook = suzatary_io_local::manuals::Handbook::new(&repo, persona);
-    let wire =
-        serde_json::to_string_pretty(&manual(&handbook, &deployment)).expect("it serialises");
+    let wire = serde_json::to_string_pretty(&manual(&handbook, &deployment, &groups()))
+        .expect("it serialises");
     let budget = CONTEXT_CAP - CONTEXT_HEADROOM;
     assert!(
         wire.len() <= budget,
@@ -211,6 +218,7 @@ fn the_agents_context_leaves_a_fifth_of_its_cap_for_the_manual_and_holds_a_full_
     let answer = context(
         &handbook,
         &deployment,
+        &groups(),
         Ok(&full_memory()),
         Ok(&OwnersRecord::of(record)),
         memory_bytes,

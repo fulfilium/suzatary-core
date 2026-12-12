@@ -109,9 +109,11 @@ impl Act {
                 priority: _,
                 rationale: _,
             } => Request::Reprice { todo },
-            Act::Complete { .. } | Act::Cancel { .. } | Act::Reopen { .. } | Act::Tend { .. } => {
-                Request::Unpriced(self)
-            }
+            Act::Complete { .. }
+            | Act::Cancel { .. }
+            | Act::Reopen { .. }
+            | Act::Tend { .. }
+            | Act::Members { .. } => Request::Unpriced(self),
         }
     }
 }

@@ -489,7 +489,7 @@ fn label(p: &Place) -> String {
     }
 }
 
-/// A group.s rule under its line: a line for each member the rule calls out. The first line of
+/// A group's rule under its line: a line for each member the rule calls out. The first line of
 /// `Group::rule` lists every member by id, and the heading already stands over them.
 fn rule_lines(lines: &[String], depth: usize) -> Node<Msg> {
     view! { Div "rowrule" {Data("depth") => depth.to_string()} [

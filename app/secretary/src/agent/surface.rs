@@ -36,7 +36,7 @@ impl Surface for TriageSurface {
 impl Holds for TriageSurface {
     const WRITES_AS: Writer = super::WRITES_AS;
     const SAYS: Says = Says {
-        list_open_todos: "Every currently-open todo, as {id, kind, category, priority, body, \
+        list_open_todos: "Every currently-open todo, as {id, kind, groups, priority, body, \
         waiting_on, authored_by}. Use this to avoid creating a duplicate — if a \
         message belongs to a topic already tracked here, link it to that todo's \
         id via `mark ... --todo-id <id>` instead of authoring a new one. \
@@ -95,8 +95,6 @@ impl Holds for TriageSurface {
         `rationale`: REQUIRED — WHY this priority, in one sentence. It is \
         recorded as the comment above the number and is the only place the \
         reasoning exists.\n\
-        `kind`: 'todo' (needs `category`) or 'ekaTodo' (which sets its own \
-        category — do not pass one).\n\
         `priority`: a whole percentage like '65%'. It is a FULFILLMENT: LOW means \
         urgent, HIGH means satisfied or someday. Give exactly one of `priority`, \
         `deadline_end_date`, `recur_every_days` or `periodic_every_days`.\n\
@@ -117,7 +115,8 @@ impl Holds for TriageSurface {
         `date`: which day the todo is created on, YYYY-MM-DD, default the day it is made.\n\
         `parent`: the id of the todo this is a SUBTODO of. The parent's price \
         gains a reference to this one in the same write, so its value composes \
-        this one's; without `category` this takes the parent's.\n\
+        this one's. A todo with no `parent` is in no group: the owner sees it under \
+        \"Not attached\". `context` lists the groups.\n\
         `chain`: WHICH LIST it goes in, and this is a decision, not a detail. \
         Leave it out for the owner's own todos — mail, deadlines, people, money, \
         travel. Pass the `upkeep_chain` `context` names for this system's own \
