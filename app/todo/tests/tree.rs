@@ -11,6 +11,7 @@ use prodrome_fpl::fpl;
 use prodrome_reading::view::Standing;
 use prodrome_term::fpl::PRIORITY_POWER;
 use prodrome_todo::event::mk_completed;
+use prodrome_todo::group::{Edge, Group};
 
 use prodrome_term::term::Term;
 use suzatary_record::record::Entry;
@@ -38,11 +39,11 @@ fn with(own: f64, children: &[&str]) -> Term {
     fpl::mk_conj(terms, PRIORITY_POWER).expect("a conj")
 }
 
-fn todo(id: &str, category: &str, spec: Term) -> TodoEvent {
-    todo_at(id, category, spec, at(1))
+fn todo(id: &str, spec: Term) -> TodoEvent {
+    todo_at(id, spec, at(1))
 }
 
-fn todo_at(id: &str, category: &str, spec: Term, moment: Datetime) -> TodoEvent {
+fn todo_at(id: &str, spec: Term, moment: Datetime) -> TodoEvent {
     mk_authored(
         id,
         moment,
@@ -52,7 +53,7 @@ fn todo_at(id: &str, category: &str, spec: Term, moment: Datetime) -> TodoEvent 
         suzatary_record::record::MarkupSource::escaped(&format!("Do {id}")),
         spec,
         vec!["why".to_owned()],
-        category,
+        "",
         "",
         suzatary_record::record::MarkupSource::empty(),
         None,
@@ -66,7 +67,7 @@ fn todo_at(id: &str, category: &str, spec: Term, moment: Datetime) -> TodoEvent 
 struct Folded {
     entries: Vec<Entry>,
     members: Members,
-    sections: Option<Sections>,
+    sections: Sections,
     now: Datetime,
     functions: BTreeMap<TodoId, Term>,
     env: fpl::Env,
@@ -121,40 +122,43 @@ fn todo_node<'a>(tree: &'a Tree<Row>, id: &str) -> &'a Row {
         .expect("the todo is placed")
 }
 
-/// Three categories, a parent with two subtodos (one completed), a
-/// grandchild.
+/// A root over two groups, `work` and `home`; a parent with two subtodos (one completed) and a
+/// grandchild; `taxes` in no group.
 fn household() -> Folded {
     folded(&[
-        todo("permit", "work", with(0.4, &["forms", "photos"])),
-        todo("forms", "work", with(0.6, &["scan"])),
-        todo("photos", "work", flat(0.3)),
-        todo("scan", "home", flat(0.5)),
-        todo("plants", "home", flat(0.9)),
-        todo("taxes", "money", flat(0.55)),
+        todo("plan", group(&["work", "home"])),
+        todo("work", group(&["permit"])),
+        todo("home", group(&["plants"])),
+        todo("permit", with(0.4, &["forms", "photos"])),
+        todo("forms", with(0.6, &["scan"])),
+        todo("photos", flat(0.3)),
+        todo("scan", flat(0.5)),
+        todo("plants", flat(0.9)),
+        todo("taxes", flat(0.55)),
         mk_completed("photos", at(2), "ada", "").expect("a completion"),
     ])
 }
 
 #[test]
 fn a_group_of_one_is_its_todo() {
-    let one = folded(&[todo("alone", "home", flat(0.42))]);
-    let tree = one.tree(&by(&[By::Category, By::Ancestry]));
-    let [home] = tree.children.as_slice() else {
-        panic!("one group")
+    let one = folded(&[todo("alone", flat(0.42))]);
+    let tree = one.tree(&by(&[By::Attachment(one.sections.clone()), By::Ancestry]));
+    let [section] = tree.children.as_slice() else {
+        panic!("one section")
     };
-    let [alone] = home.children.as_slice() else {
+    let [alone] = section.children.as_slice() else {
         panic!("one todo")
     };
     assert_eq!(tree.node.term, alone.node.term);
-    assert_eq!(home.node.term, alone.node.term);
-    assert_eq!(home.node.worth, Standing::Value(Some(0.42)));
+    assert_eq!(section.node.term, alone.node.term);
+    assert_eq!(section.node.worth, Standing::Value(Some(0.42)));
     assert_eq!(tree.node.worth, Standing::Value(Some(0.42)));
 }
 
 #[test]
 fn grouping_twice_by_a_key_is_grouping_once() {
     let house = household();
-    for key in [By::Category, By::Urgency] {
+    for key in [By::Attachment(house.sections.clone()), By::Urgency] {
         assert_eq!(
             house.tree(&by(&[key.clone(), key.clone(), By::Ancestry])),
             house.tree(&by(&[key.clone(), By::Ancestry])),
@@ -180,7 +184,7 @@ fn a_nodes_value_is_the_fulfillment_of_its_linked_term() {
     );
     let now = fpl::instant_of(at(20));
     for classifier in [
-        by(&[By::Category, By::Ancestry]),
+        by(&[By::Attachment(house.sections.clone()), By::Ancestry]),
         by(&[By::Urgency, By::Ancestry]),
         by(&[By::Ancestry]),
         by(&[]),
@@ -195,7 +199,8 @@ fn a_nodes_value_is_the_fulfillment_of_its_linked_term() {
             assert_eq!(row.worth, Standing::Value(value), "{:?}", row.place);
         }
         for entry in &house.entries {
-            if house.members.contains_key(&entry.key) {
+            let is_root = matches!(&tree.node.place, Place::Root(root) if *root == entry.key);
+            if house.members.contains_key(&entry.key) && !is_root {
                 assert_eq!(
                     &todo_node(&tree, entry.key.as_str()).worth,
                     entry.price.standing()
@@ -206,15 +211,16 @@ fn a_nodes_value_is_the_fulfillment_of_its_linked_term() {
 }
 
 #[test]
-fn a_subtodo_sits_under_its_parent_and_a_group_holds_the_root() {
+fn a_subtodo_sits_under_its_parent_and_the_root_holds_the_sections() {
     let house = household();
-    let tree = house.tree(&by(&[By::Category, By::Ancestry]));
-    let groups: Vec<&Place> = tree.children.iter().map(|c| &c.node.place).collect();
-    assert_eq!(groups.len(), 3, "work, home, money: {groups:?}");
+    let tree = house.tree(&by(&[By::Attachment(house.sections.clone()), By::Ancestry]));
+    assert_eq!(tree.node.place, Place::Root(id("plan")));
+    let sections: Vec<&Place> = tree.children.iter().map(|c| &c.node.place).collect();
+    assert_eq!(sections.len(), 3, "work, home, not attached: {sections:?}");
     let work = tree
         .children
         .iter()
-        .find(|c| c.node.place == Place::At(Segment::Category("work".into())))
+        .find(|c| c.node.place == Place::At(Segment::Todo(id("work"))))
         .expect("work");
     let [permit] = work.children.as_slice() else {
         panic!("permit alone at work's top: {:?}", work.children)
@@ -223,15 +229,10 @@ fn a_subtodo_sits_under_its_parent_and_a_group_holds_the_root() {
         panic!("photos is done, so forms alone under permit")
     };
     assert_eq!(forms.children.len(), 1, "scan under forms, not under home");
-    assert_eq!(
-        work.node.term,
-        reference("permit"),
-        "a group of one root is that root"
-    );
     let home = tree
         .children
         .iter()
-        .find(|c| c.node.place == Place::At(Segment::Category("home".into())))
+        .find(|c| c.node.place == Place::At(Segment::Todo(id("home"))))
         .expect("home");
     assert_eq!(home.children.len(), 1, "plants only; scan sits under forms");
 }
@@ -239,16 +240,16 @@ fn a_subtodo_sits_under_its_parent_and_a_group_holds_the_root() {
 #[test]
 fn an_unknown_reference_carries_the_nodes_it_meets() {
     let house = folded(&[
-        todo("parent", "home", with(0.5, &["ghost"])),
-        todo("fine", "home", flat(0.9)),
+        todo("parent", with(0.5, &["ghost"])),
+        todo("fine", flat(0.9)),
     ]);
-    let tree = house.tree(&by(&[By::Category, By::Ancestry]));
+    let tree = house.tree(&by(&[By::Attachment(house.sections.clone()), By::Ancestry]));
     let unknown = Standing::Unknown(fpl::Unknown::node(fpl::Node::new(
         fpl::Prodrome::Legacy,
         "ghost",
     )));
     assert_eq!(todo_node(&tree, "parent").worth, unknown);
-    assert_eq!(tree.children[0].node.worth, unknown, "the group");
+    assert_eq!(tree.children[0].node.worth, unknown, "the section");
     assert_eq!(tree.node.worth, unknown, "the root");
     assert_eq!(todo_node(&tree, "fine").worth, Standing::Value(Some(0.9)));
 }
@@ -256,8 +257,8 @@ fn an_unknown_reference_carries_the_nodes_it_meets() {
 #[test]
 fn a_todo_on_a_loop_carries_its_path_and_a_group_reads_it_as_absent() {
     let house = folded(&[
-        todo("hen", "home", with(0.5, &["egg"])),
-        todo("egg", "home", with(0.5, &["hen"])),
+        todo("hen", with(0.5, &["egg"])),
+        todo("egg", with(0.5, &["hen"])),
     ]);
     let tree = house.tree(&by(&[By::Ancestry]));
     for row in tree.nodes() {
@@ -265,7 +266,7 @@ fn a_todo_on_a_loop_carries_its_path_and_a_group_reads_it_as_absent() {
             Place::At(Segment::Todo(_)) => {
                 assert!(matches!(row.worth, Standing::OnLoop(_)), "{row:?}");
             }
-            Place::All | Place::Root(_) | Place::At(_) => {
+            Place::All | Place::Sections | Place::Root(_) | Place::At(_) => {
                 assert_eq!(row.worth, Standing::Value(None), "{row:?}");
             }
         }
@@ -292,14 +293,12 @@ fn children_ascend_in_value_at_every_level() {
         tree.children.iter().for_each(ascends);
     }
     let house = household();
-    for generators in [
-        &[][..],
-        &[By::Ancestry],
-        &[By::Category, By::Ancestry],
-        &[By::Urgency, By::Ancestry],
-    ] {
+    for generators in [&[][..], &[By::Ancestry], &[By::Urgency, By::Ancestry]] {
         ascends(&house.tree(&by(generators)));
     }
+    // The sections stand in the order of the root's edges, so only what is below them ascends.
+    let sectioned = house.tree(&by(&[By::Attachment(house.sections.clone()), By::Ancestry]));
+    sectioned.children.iter().for_each(ascends);
 }
 
 /// A shift of the grammar's longest span, either way, and a window of it, read at an instant beside
@@ -319,7 +318,7 @@ fn a_shift_of_the_longest_span_prices_beside_both_ends_of_the_axis() {
     ];
     for term in terms {
         for end in &ends {
-            let house = folded_at(&[todo_at("far", "home", term.clone(), *end)], *end);
+            let house = folded_at(&[todo_at("far", term.clone(), *end)], *end);
             let tree = house.tree(&by(&[By::Ancestry]));
             assert_eq!(
                 todo_node(&tree, "far").worth,
@@ -335,11 +334,11 @@ fn id(name: &str) -> TodoId {
 }
 
 fn group(members: &[&str]) -> Term {
-    fpl::mk_conj(
-        members.iter().map(|m| reference(m)).collect(),
-        PRIORITY_POWER,
-    )
-    .expect("a group")
+    let edges = members.iter().map(|m| Edge::to(id(m))).collect();
+    Group::new(PRIORITY_POWER, edges)
+        .expect("a group")
+        .term()
+        .clone()
 }
 
 /// The root's members are the top, in the order of its edges; a todo that two groups name stands
@@ -347,16 +346,16 @@ fn group(members: &[&str]) -> Term {
 #[test]
 fn the_sections_are_the_roots_groups_and_what_no_group_reaches_comes_last() {
     let store = folded(&[
-        todo("plan", "", group(&["zeta", "alpha"])),
-        todo("zeta", "", group(&["both", "inner"])),
-        todo("inner", "", group(&["deep"])),
-        todo("alpha", "", group(&["both"])),
-        todo("both", "", flat(0.5)),
-        todo("deep", "", flat(0.6)),
-        todo("loose", "", flat(0.1)),
+        todo("plan", group(&["zeta", "alpha"])),
+        todo("zeta", group(&["both", "inner"])),
+        todo("inner", group(&["deep"])),
+        todo("alpha", group(&["both"])),
+        todo("both", flat(0.5)),
+        todo("deep", flat(0.6)),
+        todo("loose", flat(0.1)),
     ]);
-    let sections = store.sections.clone().expect("a root");
-    let tree = store.tree(&Classifier::by(By::Sections(sections)).combine(by(&[By::Ancestry])));
+    let tree = store
+        .tree(&Classifier::by(By::Attachment(store.sections.clone())).combine(by(&[By::Ancestry])));
     assert_eq!(tree.node.place, Place::Root(id("plan")));
     let top: Vec<&Place> = tree.children.iter().map(|c| &c.node.place).collect();
     assert_eq!(
@@ -373,11 +372,41 @@ fn the_sections_are_the_roots_groups_and_what_no_group_reaches_comes_last() {
             .iter()
             .filter_map(|row| match &row.place {
                 Place::At(Segment::Todo(todo)) => Some(todo.as_str().to_owned()),
-                Place::All | Place::Root(_) | Place::At(_) => None,
+                Place::All | Place::Sections | Place::Root(_) | Place::At(_) => None,
             })
             .collect()
     };
     assert_eq!(under(&tree.children[0]), ["zeta", "both", "inner", "deep"]);
     assert_eq!(under(&tree.children[1]), ["alpha", "both"]);
     assert_eq!(under(&tree.children[2]), ["loose"]);
+}
+
+/// A store with no root and two groups has two sections, and its other todos are not attached.
+#[test]
+fn a_store_with_two_groups_and_no_root_has_two_sections_and_the_rest_is_not_attached() {
+    let store = folded(&[
+        todo("work", group(&["permit"])),
+        todo("home", group(&["plants"])),
+        todo("permit", flat(0.4)),
+        todo("plants", flat(0.9)),
+        todo("taxes", flat(0.55)),
+    ]);
+    assert_eq!(
+        store.sections,
+        Sections::Several(vec![id("home"), id("work")])
+    );
+    let tree = store.tree(&by(&[By::Attachment(store.sections.clone()), By::Ancestry]));
+    let top: Vec<&Place> = tree.children.iter().map(|c| &c.node.place).collect();
+    assert_eq!(
+        top,
+        [
+            &Place::At(Segment::Todo(id("home"))),
+            &Place::At(Segment::Todo(id("work"))),
+            &Place::At(Segment::Unattached),
+        ]
+    );
+    assert_eq!(
+        tree.children[2].children[0].node.place,
+        Place::At(Segment::Todo(id("taxes")))
+    );
 }
