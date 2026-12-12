@@ -11,6 +11,7 @@
 
 import type heads from "./heads"
 import phases from "./phases"
+import { measure } from "../prosopon/measure"
 import replicalog from "./replicalog"
 import once from "../algebra/once"
 import idb from "../app/idb"
@@ -298,7 +299,9 @@ export namespace replicasync {
     const step = async (e: Failing, text: string, at: number): Promise<void> => {
       let printed: readonly { readonly f: unknown; readonly failed: Failing | null }[]
       try {
+        const verifying = performance.now()
         const read = Printed(held.pull(e.kind, e.arg, text, at))
+        if (e.kind === "Answered") measure(`${name}:verify`, verifying)
         if (read.type === "Error") throw new Error(`its effects did not read (${read.e})`)
         printed = read.v
       } catch (x: unknown) {
@@ -377,8 +380,9 @@ export namespace replicasync {
 
     const ask = (since: string): void => {
       phases.mark(`${name} asked`)
+      const asking = performance.now()
       spec.ask(since).then(
-        text => later({ type: "Answered", arg: since }, text, spec.now()),
+        text => (measure(`${name}:pull`, asking), later({ type: "Answered", arg: since }, text, spec.now())),
         () => later({ type: "Failed", arg: since }),
       )
     }
@@ -491,6 +495,7 @@ export namespace replicasync {
 
     // One read of the device's log per page: the core loaded from it, before anything reads the store.
     const restored = once.of(async (): Promise<void> => {
+      const restoring = performance.now()
       await exclusive(async (): Promise<void> => {
         phases.mark(`${name} restore`)
         let took: Took = "Nothing"
@@ -529,6 +534,7 @@ export namespace replicasync {
       })
       await own.restored()
       phases.mark(`${name} restored`)
+      measure(`${name}:restore`, restoring)
       // Another tab's append is read in this tab's turn.
       log.heard(() => later({ type: "Wake" }))
     })
