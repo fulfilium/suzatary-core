@@ -92,8 +92,6 @@ struct Adding {
     #[serde(default = "suzatary_record::todo::fields::plain_kind")]
     kind: String,
     #[serde(default)]
-    category: String,
-    #[serde(default)]
     detail: String,
     #[serde(default)]
     waiting_on: String,
@@ -161,7 +159,6 @@ impl Act {
                     body,
                     rationale,
                     kind,
-                    category,
                     detail,
                     waiting_on,
                     parent,
@@ -172,7 +169,7 @@ impl Act {
                         body,
                         rationale,
                         kind,
-                        category,
+                        category: String::new(),
                         price: priority.ok_or_else(|| Refusal::bad_request(PRICE_SPELLINGS))?,
                         detail,
                         waiting_on,

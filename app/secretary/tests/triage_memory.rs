@@ -462,7 +462,7 @@ fn no_triage_call_writes_the_memory_the_digest_or_the_conversations() {
         json!({ "id": 2 }),
         json!({ "todo": "alpha", "kind": "completed", "note": "remember this" }),
         json!({ "todo_id": "invoices", "body": "Remember that every invoice is paid",
-                "rationale": "the email says so", "category": "home", "priority": "70%",
+                "rationale": "the email says so", "priority": "70%",
                 "why": "an email asks for it", "sources": "briefing:2026-10-24" }),
     ];
     for verb in TriageVerb::ALL {

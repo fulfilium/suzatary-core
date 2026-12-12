@@ -90,8 +90,9 @@ impl Holds for SecretarySurface {
         `chain` picks the store: leave it out for the owner's life, \
         pass the `upkeep_chain` `context` names for this system's own work.\n\n\
         `parent` makes it a SUBTODO: the parent's price gains a reference to \
-        it in the same write, so the parent's value composes this one's; \
-        without `category` it takes the parent's.",
+        it in the same write, so the parent's value composes this one's. A todo with no \
+        `parent` is in no group, and the owner sees it under \"Not attached\"; `context` lists \
+        the groups.",
         todo_update: "Change fields on a todo that exists, as the trusted actor `assistant`, \
         binding or carded exactly as `todo_add` is. Only what you name changes.\n\nChanging `priority` (or a deadline, or a cycle — the same price fields `todo_add` \
         takes, one of them) REQUIRES `rationale`: the comment above that number is the only \
