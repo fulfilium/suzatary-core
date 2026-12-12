@@ -675,6 +675,11 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 
 [[package]]
+name = "clocked"
+version = "0.0.0"
+source = "git+https://github.com/fulfilium/prosopon?rev=8037b73d137b3a306408fb9c180c475f5f43f981#8037b73d137b3a306408fb9c180c475f5f43f981"
+
+[[package]]
 name = "cobs"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -735,6 +740,17 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 2.0.119",
+]
+
+[[package]]
+name = "components"
+version = "0.0.0"
+source = "git+https://github.com/fulfilium/prosopon?rev=8037b73d137b3a306408fb9c180c475f5f43f981#8037b73d137b3a306408fb9c180c475f5f43f981"
+dependencies = [
+ "clocked",
+ "serde",
+ "ts-rs",
+ "viewtree",
 ]
 
 [[package]]
@@ -1294,7 +1310,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -3411,7 +3427,7 @@ dependencies = [
 [[package]]
 name = "prosopon"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=3e3b99a9259891414ac7831efd3b52c933f99a48#3e3b99a9259891414ac7831efd3b52c933f99a48"
+source = "git+https://github.com/fulfilium/prosopon?rev=8037b73d137b3a306408fb9c180c475f5f43f981#8037b73d137b3a306408fb9c180c475f5f43f981"
 dependencies = [
  "prodrome-json",
  "serde",
@@ -3833,7 +3849,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -4517,16 +4533,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "suzatary-components"
-version = "0.0.0"
-dependencies = [
- "proptest",
- "serde",
- "ts-rs",
- "viewtree",
-]
-
-[[package]]
 name = "suzatary-connect"
 version = "0.0.0"
 dependencies = [
@@ -5056,6 +5062,7 @@ version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
+ "components",
  "prodrome-data",
  "prodrome-fpl",
  "prodrome-json",
@@ -5068,7 +5075,6 @@ dependencies = [
  "suzatary-api",
  "suzatary-base",
  "suzatary-cards",
- "suzatary-components",
  "suzatary-connect",
  "suzatary-conversations",
  "suzatary-health",
@@ -5691,7 +5697,7 @@ dependencies = [
  "getrandom 0.4.3",
  "once_cell",
  "rustix",
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]
@@ -5741,7 +5747,7 @@ dependencies = [
 [[package]]
 name = "tiles"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=3e3b99a9259891414ac7831efd3b52c933f99a48#3e3b99a9259891414ac7831efd3b52c933f99a48"
+source = "git+https://github.com/fulfilium/prosopon?rev=8037b73d137b3a306408fb9c180c475f5f43f981#8037b73d137b3a306408fb9c180c475f5f43f981"
 dependencies = [
  "serde",
  "serde_json",
@@ -6107,7 +6113,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 [[package]]
 name = "typeset"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=3e3b99a9259891414ac7831efd3b52c933f99a48#3e3b99a9259891414ac7831efd3b52c933f99a48"
+source = "git+https://github.com/fulfilium/prosopon?rev=8037b73d137b3a306408fb9c180c475f5f43f981#8037b73d137b3a306408fb9c180c475f5f43f981"
 dependencies = [
  "serde",
  "serde_json",
@@ -6722,8 +6728,9 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "viewtree"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=3e3b99a9259891414ac7831efd3b52c933f99a48#3e3b99a9259891414ac7831efd3b52c933f99a48"
+source = "git+https://github.com/fulfilium/prosopon?rev=8037b73d137b3a306408fb9c180c475f5f43f981#8037b73d137b3a306408fb9c180c475f5f43f981"
 dependencies = [
+ "clocked",
  "prodrome-json",
  "serde",
  "serde_json",
@@ -7195,7 +7202,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.61.2",
+ "windows-sys 0.52.0",
 ]
 
 [[package]]

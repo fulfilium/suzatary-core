@@ -75,6 +75,7 @@ const EXTERNAL: &[&str] = &[
     "--external:*/generated/payload",
     "--external:*/generated/pages",
     "--external:*/generated/viewtree",
+    "--external:*/generated/components",
     "--external:./prosopon/*",
     "--external:../prosopon/*",
     "--external:../src/prosopon/*",

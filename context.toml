@@ -202,13 +202,6 @@ depends = ["prodrome-data", "store"]
 scripts = []
 
 [[unit]]
-name = "components"
-path = "app/components"
-shape = "crate"
-depends = ["viewtree"]
-scripts = []
-
-[[unit]]
 name = "signatures"
 path = "app/signatures"
 shape = "crate"
@@ -487,7 +480,7 @@ path = "web"
 shape = "web"
 # The modules the page and the service worker load; their exports are the web unit's interface.
 entries = ["web/src/boot.ts", "web/src/main.ts", "web/src/sw.ts", "web/src/typst/worker.ts", "web/src/stores/worker.ts"]
-depends = ["api", "pages", "typeset", "typst-design", "viewtree", "wasm"]
+depends = ["api", "components", "pages", "typeset", "typst-design", "viewtree", "wasm"]
 scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh", "scripts/web-static.sh", "scripts/web-test.sh", "scripts/web-e2e.sh", "scripts/e2e-servers.sh", "scripts/wire.sh", "scripts/gen-tokens.mjs", "scripts/typst-packages.mjs"]
 
 [unit.witnesses]
@@ -495,6 +488,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 "wire/generated/payload" = "api"
 "wire/generated/pages" = "pages"
 "wire/generated/viewtree" = "viewtree"
+"wire/generated/components" = "components"
 "views_bg.wasm" = "pages"
 "prodrome_bg.wasm" = "wasm"
 "typeset_bg.wasm" = "typeset"
@@ -632,7 +626,7 @@ use = 9991
 
 [[library]]
 source = "https://github.com/fulfilium/prosopon"
-rev = "3e3b99a9259891414ac7831efd3b52c933f99a48"
+rev = "8037b73d137b3a306408fb9c180c475f5f43f981"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
@@ -652,6 +646,12 @@ name = "prosopon"
 path = "crates/prosopon"
 shape = "crate"
 use = 4656
+
+[[library.external]]
+name = "components"
+path = "crates/components"
+shape = "crate"
+use = 3591
 
 [[library.external]]
 name = "typeset"
