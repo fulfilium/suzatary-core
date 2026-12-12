@@ -6,7 +6,7 @@ use viewtree::{Node, view};
 use crate::chrome::{Masthead, empty, link};
 use crate::named::Names;
 use crate::places::{Place, Question};
-use crate::reading::{Msg, View};
+use crate::reading::{Msg, Set, View};
 use crate::zone::Offset;
 use prosopon::{Nothing, answered};
 use viewtree::Answer;
@@ -45,7 +45,13 @@ impl View for Briefings {
         Some("The secretary's morning brief, every day at 07:03, newest first.".to_owned())
     }
 
-    fn body(_: &Nothing, _: &[Offset], _: Names<'_>, p: &BriefingsPayload) -> Vec<Node<Msg>> {
+    fn body(
+        _: &Nothing,
+        _: &[Offset],
+        _: Names<'_>,
+        p: &BriefingsPayload,
+        _: &Set,
+    ) -> Vec<Node<Msg>> {
         let mut briefs: Vec<Node<Msg>> = p
             .briefs
             .iter()

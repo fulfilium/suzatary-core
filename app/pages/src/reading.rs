@@ -1,7 +1,12 @@
 //! A page that is a view of one held question and has no acts of its own; `One` is the program
 //! of any `View`.
 
+use std::collections::BTreeMap;
 use std::marker::PhantomData;
+
+use components::Fold;
+
+use crate::folds::Folds;
 
 use prodrome_json::FromMembers;
 use suzatary_base::reference::Reference;
@@ -35,7 +40,13 @@ pub trait View {
     fn legend(_: &Self::At, _: &[Offset], _: Option<&Self::Of>) -> Option<String> {
         None
     }
-    fn body(f: &Self::At, offsets: &[Offset], names: Names<'_>, v: &Self::Of) -> Vec<Node<Msg>>;
+    fn body(
+        f: &Self::At,
+        offsets: &[Offset],
+        names: Names<'_>,
+        v: &Self::Of,
+        folds: &Set,
+    ) -> Vec<Node<Msg>>;
     /// What `body` names in words.
     #[must_use]
     fn mentions(_: &Self::Of) -> Vec<Reference> {
@@ -66,6 +77,27 @@ pub struct Model<V: View> {
     reading: Reading<V::Of>,
     behind: Option<Behind>,
     known: Known,
+    folds: Folds<Folded, 64>,
+}
+
+/// What a fold of a view page is about: the saved briefing's source, the answer's "…" menu and its
+/// source as text, or a message of a thread by its id.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Folded {
+    Source,
+    More,
+    AsText,
+    Message(String),
+}
+
+/// The folds the reader set, for a page's draw.
+pub struct Set(BTreeMap<Folded, Fold>);
+
+impl Set {
+    /// `fold` as set, or as `unset` where the reader has not set it.
+    pub fn of(&self, fold: &Folded, unset: Fold) -> Fold {
+        self.0.get(fold).copied().unwrap_or(unset)
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -74,6 +106,8 @@ pub enum Msg {
     Back,
     Retry,
     Copy(String),
+    /// A fold opens or shuts: to `Fold`.
+    Fold(Folded, Fold),
 }
 
 #[derive(Debug)]
@@ -94,6 +128,7 @@ impl<V: View> Program for One<V> {
             reading: Reading::Loading,
             behind: None,
             known: Known::default(),
+            folds: Folds::new(),
         };
         (m, Vec::new())
     }
@@ -164,6 +199,7 @@ impl<V: View> Program for One<V> {
                 }];
             }
             Msg::Copy(text) => return vec![Effect::Copy { text }],
+            Msg::Fold(fold, to) => m.folds.set(fold, to),
         }
         Vec::new()
     }
@@ -189,7 +225,7 @@ impl<V: View> Program for One<V> {
         chrome::page(
             c,
             status,
-            held.map(|v| V::body(f, offsets, m.known.names(None), v))
+            held.map(|v| V::body(f, offsets, m.known.names(None), v, &Set(m.folds.set_ones())))
                 .unwrap_or_default(),
         )
     }

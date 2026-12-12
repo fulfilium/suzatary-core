@@ -4,16 +4,16 @@ use prodrome_json::FromJson;
 use suzatary_api::wire::{MailPage, ThreadPayload};
 use suzatary_base::reference::{Reference, ThreadId};
 use ts_rs::TS;
-use viewtree::Attr::{Class, Href, Open};
+use viewtree::Attr::Href;
 use viewtree::kit::para;
 use viewtree::{Node, view};
 
-use crate::chrome::mark;
 use crate::mailrow::{account, arrived, body, decided, remembered, sender, subject, todo};
 use crate::named::Names;
 use crate::places::{Place, Question};
-use crate::reading::{Msg, View};
+use crate::reading::{Folded, Msg, Set, View};
 use crate::zone::Offset;
+use components::{Disclosure, Fold};
 use prosopon::answered;
 use viewtree::Answer;
 
@@ -66,12 +66,25 @@ impl View for Thread {
         }))
     }
 
-    fn body(_: &At, offsets: &[Offset], _: Names<'_>, v: &ThreadPayload) -> Vec<Node<Msg>> {
+    fn body(
+        _: &At,
+        offsets: &[Offset],
+        _: Names<'_>,
+        v: &ThreadPayload,
+        folds: &Set,
+    ) -> Vec<Node<Msg>> {
         let n = v.messages.len();
         v.messages
             .iter()
             .enumerate()
-            .map(|(i, p)| block(offsets, p, i + 1 == n))
+            .map(|(i, p)| {
+                let unset = if i + 1 == n { Fold::Open } else { Fold::Shut };
+                block(
+                    offsets,
+                    p,
+                    folds.of(&Folded::Message(p.message.row.id.clone()), unset),
+                )
+            })
             .collect()
     }
 
@@ -93,25 +106,23 @@ impl View for Thread {
     }
 }
 
-fn block(offsets: &[Offset], p: &MailPage, open: bool) -> Node<Msg> {
+fn block(offsets: &[Offset], p: &MailPage, open: Fold) -> Node<Msg> {
     let row = &p.message.row;
     let cut = p
         .message
         .truncated
         .then(|| para("legend", "Cut at 200 KB."));
-    view! { Details {Class => "why threadmsg", Open => open} [
-        view! { Summary [
-            view! { Span "threadwho" [sender(row)] },
-            view! { Span "meta" [arrived(offsets, row)] },
-            mark(crate::part::Mark::Chevron),
-        ] },
-        view! { Div "mailchips" [
-            account(row),
-            decided(row),
-            todo(row),
-            view! { A "hashlink" {Href => Place::Message(&row.id).href()} ["open"] },
-        ] },
-        body(&p.message.body),
-        cut,
+    let who = format!("{} · {}", sender(row), arrived(offsets, row));
+    view! { Div "why threadmsg" [
+        Disclosure::new(who, open, format!("thread-{}", row.id)).drawn(Msg::Fold(Folded::Message(row.id.clone()), open.flip()), || vec![view! { Div "threadbody" [
+            view! { Div "mailchips" [
+                account(row),
+                decided(row),
+                todo(row),
+                view! { A "hashlink" {Href => Place::Message(&row.id).href()} ["open"] },
+            ] },
+            body(&p.message.body),
+            cut,
+        ] }]),
     ] }
 }
