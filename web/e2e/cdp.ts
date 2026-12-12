@@ -1044,8 +1044,9 @@ export class Page {
     const add = (line: string): void => void lines.push(`${String(Date.now() - t0).padStart(6)} ${line}`);
     const urls = new Map<string, string>();
     // The reads that say what the Inbox and a conversation hold, one row each once it ends: start and end in the lines'
-    // milliseconds, how it ended, and the proposals its answer held (`?` for a 304, which has no body).
-    const proposalReads = /\/api\/waiting|\/drawn\?/;
+    // milliseconds, how it ended, and what its answer held (`?` for a 304, which has no body): proposals, or the nodes and
+    // objects of a pull of the lines, which the core's worker makes.
+    const proposalReads = /\/api\/waiting|\/drawn\?|\/api\/stores\/lines\//;
     const began = new Map<string, number>();
     const statuses = new Map<string, number>();
     const reads: string[] = [];
@@ -1053,12 +1054,15 @@ export class Page {
       const start = began.get(id);
       const url = urls.get(id) ?? "?";
       if (start === undefined || !proposalReads.test(url)) return;
-      const row = (held: string): void => void reads.push(`${String(start).padStart(6)} ${String(Date.now() - t0).padStart(6)} ${how} ${statuses.get(id) ?? "?"} proposals=${held} ${url}`);
+      // A frontier token or a list of hashes says nothing a reader can use but its length.
+      const shown = url.replace(/since=[0-9a-f]+/, "since=<frontier>").replace(/hashes=[0-9a-f,]+/, (h) => `hashes=${h.split(",").length}`);
+      const row = (held: string): void => void reads.push(`${String(start).padStart(6)} ${String(Date.now() - t0).padStart(6)} ${how} ${statuses.get(id) ?? "?"} held=${held} ${shown}`);
       if (how !== "done" || statuses.get(id) !== 200) return row("?");
       this.command("Network.getResponseBody", { requestId: id }).then(
         (b) => {
           const body: unknown = JSON.parse(String(b["body"]));
-          const held = typeof body === "object" && body !== null ? ((body as { proposals?: unknown[]; count?: number }).proposals?.length ?? (body as { count?: number }).count) : undefined;
+          const counted = body as { proposals?: unknown[]; count?: number; nodes?: unknown[]; objects?: unknown[]; rows?: unknown[] };
+          const held = typeof body === "object" && body !== null ? (counted.proposals ?? counted.nodes ?? counted.objects ?? counted.rows)?.length ?? counted.count : undefined;
           row(String(held ?? "?"));
         },
         () => row("?"),
@@ -1130,6 +1134,7 @@ export class Page {
       add(line);
       refused.push(line);
     });
+    await this.workersToo();
     await this.command("Network.enable", {});
     await this.command("ServiceWorker.enable", {});
     return { mark: (step) => add(`# ${step}`), lines: () => [...lines], refusals: () => [...refused], reads: () => [...reads], inFlight: () => [...open.values()].sort() };
@@ -1373,7 +1378,7 @@ export interface Journal {
   readonly lines: () => string[];
   /** The lines that say a load failed, as the browser said it: what `lines` holds of a failure, and no more. */
   readonly refusals: () => string[];
-  /** Each read of `/api/waiting` and of a conversation's cards that has ended: start, end, how, status, proposals held. */
+  /** Each read of `/api/waiting`, of a conversation's cards and of the lines' pulls (the worker's too) that has ended: start, end, how, status, what it held. */
   readonly reads: () => string[];
   /** The requests sent and not yet finished or failed, a stream among them for as long as it is open. A request a
    * reload cut off stays listed, since CDP reports no end for it. */
