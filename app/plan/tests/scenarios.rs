@@ -12,7 +12,7 @@ use prodrome_fpl::plan::{HORIZON, Plan};
 use prodrome_term::term::{Term, TermF};
 use prodrome_todo::event::mk_completed;
 use suzatary_base::chains::ChainName;
-use suzatary_plan::listed::{Store, Units, Urgency, listed};
+use suzatary_plan::listed::{Store, Urgency, listed};
 use suzatary_plan::objectives::{self, Planned, Price, key};
 use suzatary_plan::wait::Kept;
 use suzatary_record::decoration::records_of;
@@ -161,7 +161,6 @@ fn read(objects: Vec<(Hash, Envelope)>, day: u32) -> Reading {
     let stores = [Store {
         chain: &chain,
         kept: Kept::Public,
-        units: Units::Unknown,
     }];
     let listed = listed(&set, &stores).rows;
     let tasks = listed.iter().filter(|row| {
@@ -478,7 +477,6 @@ fn scenario_10_a_store_with_no_root() {
     let stores = [Store {
         chain: &chain,
         kept: Kept::Public,
-        units: Units::Unknown,
     }];
     let rows = listed(&read.set(at(3)), &stores).rows;
     assert!(rows.iter().all(|row| row.reading == Urgency::Own));

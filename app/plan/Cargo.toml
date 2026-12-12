@@ -15,6 +15,7 @@ path = "src/lib.rs"
 prodrome_dag.workspace = true
 prodrome_data.workspace = true
 prodrome_fpl.workspace = true
+prodrome_reading.workspace = true
 prodrome_term.workspace = true
 suzatary-base.workspace = true
 suzatary-record.workspace = true
@@ -24,7 +25,6 @@ serde.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
-prodrome_reading.workspace = true
 prodrome_todo.workspace = true
 proptest.workspace = true
 

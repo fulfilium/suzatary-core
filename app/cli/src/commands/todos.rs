@@ -2,7 +2,6 @@
 //! and the agent's dedup read; an unconfirmed triage-authored todo is marked where it stands,
 //! never moved or sunk.
 
-use std::collections::BTreeSet;
 use std::path::Path;
 
 use anyhow::bail;
@@ -12,7 +11,7 @@ use suzatary_base::chains::ChainName;
 use suzatary_base::reference::GlobalTodo;
 use suzatary_plan::grouped::grouped;
 use suzatary_plan::listed::{
-    Calibration, Composition, ListRow, Package, Store, Units, Unresolved, Urgency, listed, todos,
+    Calibration, Composition, ListRow, Store, Unresolved, Urgency, listed, todos,
 };
 use suzatary_plan::wait::{Held, Kept, Missing};
 use suzatary_signatures::chain_set::{ChainSet, home};
@@ -21,7 +20,7 @@ use suzatary_todo::shown::Priority;
 
 use super::at::At;
 use super::store_at::StoreAt;
-use crate::instance::{Charted, Copied, Instance, Mounts, Since, Tree};
+use crate::instance::{Charted, Copied, Instance, Since, Tree};
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -54,23 +53,7 @@ pub enum Action {
 struct Listing {
     read: Read,
     stores: Vec<(ChainName, Kept)>,
-    packages: Packages,
     follows: Vec<(ChainName, Copied)>,
-}
-
-/// What a row's package is checked against, said once for the whole list.
-#[derive(Debug, Clone, serde::Serialize)]
-#[serde(tag = "type")]
-enum Packages {
-    /// The store that holds the release plan, against the units of the code root's
-    /// `context.toml`.
-    Checked {
-        chain: ChainName,
-        #[serde(skip)]
-        units: BTreeSet<String>,
-    },
-    /// Every row's package is as written, for this reason.
-    Unchecked { why: String },
 }
 
 /// A declared store that is absent is reported and the list succeeds; one that is there and does
@@ -83,11 +66,9 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
                 bail!("--chain {name} names a chain of an instance file; --store reads none");
             }
             let (read, name) = super::store_at::by_path(dir)?;
-            let mounts = Mounts(vec![(name.clone(), dir.to_owned())]);
             Ok(Listing {
                 read,
                 stores: vec![(name, Kept::Followed)],
-                packages: packages(&mounts, None),
                 follows: Vec::new(),
             })
         },
@@ -146,30 +127,11 @@ fn of_instance(instance: &Instance) -> Listing {
     Listing {
         read: super::plan_read(instance),
         stores: kept(instance),
-        packages: packages(&instance.mounts(), Some(instance.code())),
         follows: instance
             .follows
             .iter()
             .map(|followed| (followed.name.clone(), followed.copy()))
             .collect(),
-    }
-}
-
-/// The units of `code`'s `context.toml` for the mount that holds the release plan, or why the
-/// packages go unchecked, which fails no reading.
-fn packages(mounts: &Mounts, code: Option<&Path>) -> Packages {
-    let unchecked = |why: String| Packages::Unchecked { why };
-    match mounts.project() {
-        Err(why) => unchecked(format!("the release plan does not read: {why:#}")),
-        Ok(None) => unchecked("no chain holds a release plan".to_owned()),
-        Ok(Some(project)) => match code.map(suzatary_tooling::context::read_plan) {
-            Some(Ok(plan)) => Packages::Checked {
-                chain: project.chain,
-                units: plan.units.into_iter().map(|unit| unit.name).collect(),
-            },
-            Some(Err(why)) => unchecked(format!("the code root's units do not read: {why:#}")),
-            None => unchecked("a store read by its path has no code root".to_owned()),
-        },
     }
 }
 
@@ -183,17 +145,7 @@ fn open_todos(
     let stores: Vec<Store<'_>> = read
         .stores
         .iter()
-        .map(|(chain, kept)| Store {
-            chain,
-            kept: *kept,
-            units: match &read.packages {
-                Packages::Checked {
-                    chain: project,
-                    units,
-                } if project == chain => Units::Listed(units),
-                Packages::Checked { .. } | Packages::Unchecked { .. } => Units::Unknown,
-            },
-        })
+        .map(|(chain, kept)| Store { chain, kept: *kept })
         .collect();
     let list = listed(&set, &stores);
     let failed = list.failed;
@@ -236,7 +188,6 @@ fn open_todos(
                 "failed": failed,
                 "follows": follows,
                 "unresolved": unresolved,
-                "packages": read.packages,
             })
         );
     } else {
@@ -245,9 +196,6 @@ fn open_todos(
         }
         for wait in &unresolved {
             eprintln!("{}", lost(wait));
-        }
-        if let Packages::Unchecked { why } = &read.packages {
-            eprintln!("packages unchecked: {why}");
         }
         match shape {
             Shape::Grouped => {
@@ -375,10 +323,7 @@ fn line(row: &ListRow) -> String {
         Calibration::Steady => String::new(),
         Calibration::Changed { at } => format!("  (recalibrated {at})"),
     };
-    let package = match &row.package {
-        Package::Unit(name) | Package::Unchecked(name) => name.clone(),
-        Package::Unlisted(name) => format!("{name}?"),
-    };
+    let groups = row.row.groups.join(",");
     let mark = if row.row.unconfirmed {
         " (unconfirmed)"
     } else {
@@ -389,7 +334,7 @@ fn line(row: &ListRow) -> String {
         id: row.name.id.clone(),
     };
     format!(
-        "{price:>7}  {:<10} {package:<10} {:<40}{mark} {}{raised}{recalibrated}",
+        "{price:>7}  {:<10} {groups:<10} {:<40}{mark} {}{raised}{recalibrated}",
         row.chain.as_str(),
         name.to_string(),
         row.row.body
@@ -409,7 +354,6 @@ pub(crate) fn reading_of(
         .map(|(name, kept)| Store {
             chain: name,
             kept: *kept,
-            units: Units::Unknown,
         })
         .collect();
     listed(set, &stores)

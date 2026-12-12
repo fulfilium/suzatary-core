@@ -4,12 +4,13 @@
 use std::collections::BTreeMap;
 
 use prodrome_data::event::Hash;
+use prodrome_reading::groups::Groups;
 use prodrome_reading::view::Standing;
+use prodrome_todo::payload::Payload;
 use schemars::JsonSchema;
 use serde::Serialize;
 use suzatary_base::escape::{markup_text, string_text};
 use suzatary_base::refusal::Refusal;
-use suzatary_record::decoration::kind_category;
 use suzatary_record::record::{Authored, Entry, Envelope, TodoEvent, todo_event};
 use suzatary_signatures::believed::one_outcome;
 
@@ -21,7 +22,8 @@ pub struct OpenRow {
     pub id: String,
     pub priority: Priority,
     pub kind: String,
-    pub category: String,
+    /// The groups that name it as a member, in id order; none where no group does.
+    pub groups: Vec<String>,
     /// The action line as plain text.
     pub body: String,
     /// What it waits on, as plain text, where it waits.
@@ -85,24 +87,34 @@ pub fn open<'a>(
     open
 }
 
+/// The groups among `open` todos, read from the terms their records hold.
+#[must_use]
+pub fn groups_of(open: &[(&Entry, &Authored)]) -> Groups {
+    Groups::of(
+        open.iter()
+            .filter_map(|(entry, record)| Some((entry.key.clone(), record.payload.spec()?))),
+    )
+}
+
 #[must_use]
 pub fn open_rows(entries: &[Entry], records: &BTreeMap<Hash, &Authored>) -> Vec<OpenRow> {
-    open(entries, records)
-        .into_iter()
-        .map(|(entry, record)| open_row(entry, record))
+    let open = open(entries, records);
+    let groups = groups_of(&open);
+    open.into_iter()
+        .map(|(entry, record)| open_row(entry, record, &groups))
         .collect()
 }
 
 #[must_use]
-pub fn open_row(entry: &Entry, record: &Authored) -> OpenRow {
+pub fn open_row(entry: &Entry, record: &Authored, groups: &Groups) -> OpenRow {
     OpenRow {
         id: entry.key.as_str().to_owned(),
         priority: price(entry),
         kind: record.payload.kind.as_str().to_owned(),
-        category: record.payload.category.as_ref().map_or_else(
-            || kind_category(record.payload.kind.as_str()).to_owned(),
-            |category| category.as_str().to_owned(),
-        ),
+        groups: groups
+            .groups_of(&entry.key)
+            .map(|group| group.as_str().to_owned())
+            .collect(),
         body: markup_text(record.payload.body.as_str()),
         waiting_on: Some(string_text(record.payload.waiting_on.as_str()))
             .filter(|text| !text.is_empty()),

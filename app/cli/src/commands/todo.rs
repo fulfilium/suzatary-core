@@ -83,12 +83,9 @@ pub enum Act {
         /// Why this priority, in one sentence.
         #[arg(long, value_parser = non_blank)]
         rationale: String,
-        /// `todo`, which takes a category, or `ekaTodo`, which sets its own.
+        /// `todo`, or `ekaTodo`.
         #[arg(long, default_value = "todo")]
         kind: String,
-        /// One of this deployment's categories.
-        #[arg(long, default_value = "")]
-        category: String,
         /// What it is worth — exactly one spelling.
         #[command(flatten)]
         price: PriceFlags,
@@ -371,7 +368,6 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             body,
             rationale,
             kind,
-            category,
             price,
             detail,
             waiting_on,
@@ -386,7 +382,7 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
                 body,
                 rationale,
                 kind,
-                category,
+                category: String::new(),
                 price: price.price()?.context(
                     "a todo needs a price: give --priority, --deadline, --recur-days \
                      or --periodic-days",

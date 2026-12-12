@@ -15,7 +15,7 @@ use prodrome_todo::event::TodoId;
 use prodrome_todo::group::{Edge, Group};
 use suzatary_base::chains::ChainName;
 use suzatary_plan::grouped::grouped;
-use suzatary_plan::listed::{Composition, ListRow, Store, Units, Urgency, listed};
+use suzatary_plan::listed::{Composition, ListRow, Store, Urgency, listed};
 use suzatary_plan::migration::migrated;
 use suzatary_plan::objectives::{self, Price};
 use suzatary_plan::wait::Kept;
@@ -91,7 +91,6 @@ fn list(objects: Vec<(Hash, Envelope)>, day: u32) -> Vec<ListRow> {
     let stores = [Store {
         chain: &chain,
         kept: Kept::Public,
-        units: Units::Unknown,
     }];
     listed(&read.set(at(day)), &stores).rows
 }
