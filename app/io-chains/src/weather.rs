@@ -9,9 +9,8 @@ use chrono::Timelike as _;
 use prodrome_store::store::Replica as _;
 use suzatary_base::persona::Persona;
 use suzatary_services::weather::{Weather, WeatherError};
-use suzatary_store::store::Reads as _;
+use suzatary_store::store::{Reads as _, frontier};
 
-use crate::frontier::frontier;
 use crate::plugin_store::PluginStore;
 pub use answer::{Answer, key};
 pub use forecasts::Forecasts;
@@ -72,18 +71,24 @@ mod tests {
     use prodrome_data::event::Actor;
     use prodrome_data::literal::Datetime;
     use prodrome_declared::Declaration;
-    use serde_json::json;
-    use suzatary_services::weather::parse;
+    use suzatary_services::weather::Hour;
     use suzatary_store::store::learn;
 
     use super::*;
 
-    /// wttr.in's shape, with one slot at noon that has `rain` percent chance of rain.
-    fn payload(rain: &str) -> serde_json::Value {
-        json!({"weather": [{"mintempC": "10", "maxtempC": "18", "hourly": [{
-            "time": "1200", "tempC": "15", "chanceofrain": rain, "precipMM": "0.0",
-            "weatherDesc": [{"value": "Cloudy"}]
-        }]}]})
+    /// An answer with one slot at noon that has `rain` percent chance of rain.
+    fn answer(rain: u32) -> Answer {
+        Answer {
+            low_c: 10,
+            high_c: 18,
+            hours: vec![Hour {
+                hour: 12,
+                temp_c: 15,
+                rain_pct: rain,
+                precip_mm: 0.0,
+                desc: "Cloudy".to_owned(),
+            }],
+        }
     }
 
     fn day(day: u32) -> NaiveDate {
@@ -96,17 +101,12 @@ mod tests {
         let root = dir.path().join("store");
         let schema = Declaration::admit(SCHEMA).expect("lawful");
         let begun = PluginStore::at(&root).begin(&schema).expect("begins");
-        let actor = Actor::new("wttr").expect("an actor");
-        for (minute, rain) in [(0, "10"), (15, "10"), (30, "80")] {
+        let actor = Actor::new("weather").expect("an actor");
+        for (minute, rain) in [(0, 10), (15, 10), (30, 80)] {
             let at = Datetime::new(2026, 12, 1, 9, minute, 0, 0).expect("an instant");
-            let (hours, low_c, high_c) = parse(&payload(rain)).expect("reads");
-            let event = Answer {
-                low_c,
-                high_c,
-                hours,
-            }
-            .event(&schema, &key("Ada", day(1)), at, &actor)
-            .expect("an event");
+            let event = answer(rain)
+                .event(&schema, &key("Ada", day(1)), at, &actor)
+                .expect("an event");
             learn(begun.store(), vec![event]).expect("learns");
         }
         drop(begun);

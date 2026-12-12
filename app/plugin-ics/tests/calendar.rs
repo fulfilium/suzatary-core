@@ -8,6 +8,7 @@ use proptest::prelude::*;
 use suzatary_google::calendar::{self, Calendar, Occurrence};
 use suzatary_plugin_ics::item::{self, Item, SCHEMA, Status, When};
 use suzatary_plugin_ics::sync::{self, Fetched, Learned};
+use suzatary_store::store::frontier;
 
 const GOOGLE: &str = include_str!("feeds/google.ics");
 const MICROSOFT: &str = include_str!("feeds/microsoft.ics");
@@ -41,9 +42,9 @@ fn hosted(events: &[Vec<u8>]) -> Result<Calendar, String> {
     if kept.unread > 0 {
         return Err(format!("{} items the calendar cannot read", kept.unread));
     }
-    Ok(Calendar::of(
+    Ok(Calendar::of(&frontier(
         &store.nodes().map_err(|refused| refused.to_string())?,
-    ))
+    )))
 }
 
 fn at(text: &str) -> NaiveDateTime {
@@ -666,7 +667,7 @@ fn the_host_learns_each_item_as_the_calendar_keeps_it() {
             assert!(!canonical(event).contains(&address), "{}", canonical(event));
         }
     }
-    let read = Calendar::of(&nodes);
+    let read = Calendar::of(&frontier(&nodes));
     let day = NaiveDate::from_ymd_opt(2026, 10, 6).expect("a literal day");
     let entries = &read.days(day, 1, &|utc: NaiveDateTime| utc)[0].entries;
     let counts: Vec<(usize, u32)> = entries

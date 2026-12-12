@@ -1,7 +1,7 @@
 //! A store's content fetch on a device, as a machine with no IO: which names are read from the
 //! device, which go to the box in which answer and when, and when each name a fetch waits on is
 //! settled. The host performs each effect and reports how it ended; it keeps a promise per name
-//! and settles it as [`Effect::Settle`] says. Its laws are `tests/fetch.rs`.
+//! and settles it as [`Effect::Settle`] says.
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};

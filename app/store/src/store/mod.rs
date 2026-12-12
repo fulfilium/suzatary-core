@@ -1,11 +1,12 @@
 //! A store in one of three shapes: [`Prodrome`] (objects, appended), [`Log`] (lines, pushed) and
-//! [`Doc`] (one value, got and set). `suzatary-io-local` interprets them over files.
+//! [`Doc`] (one value, got and set).
 
 #[cfg(any(test, feature = "nothing"))]
 #[path = "../../tests/support/counted.rs"]
 mod counted;
 mod doc;
 mod error;
+mod frontier;
 mod graph;
 mod hold;
 #[cfg(any(test, feature = "nothing"))]
@@ -29,6 +30,7 @@ mod version;
 pub use counted::Counted;
 pub use doc::{Doc, Gets, Lists};
 pub use error::{Rule, Shut, StoreError};
+pub use frontier::frontier;
 pub use graph::Graph;
 pub use hold::{Hold, InMemoryHold, Once};
 #[cfg(any(test, feature = "nothing"))]
