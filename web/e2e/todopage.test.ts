@@ -15,16 +15,13 @@ const app = await suite("todopage");
 
 async function openPage(): Promise<void> {
   await app.page.navigate(`${BASE}/#/todo/${todos.urgent.id}`);
-  await app.page.waitFor(
-    `document.querySelector(".todoview .whytree") !== null && document.querySelector(".todoview .history .timeline .diff") !== null`,
-    { timeout: 20000 },
-  );
+  await app.page.waitFor(`document.querySelector(".todoview .whytree") !== null && document.querySelector(".todoview .history .fold") !== null`, { timeout: 20000 });
 }
 
 async function openHistory(): Promise<void> {
   await openPage();
-  if (!(await app.page.evaluate<boolean>(`document.querySelector(".todoview .history").open`))) await app.page.click(".todoview .history > summary");
-  await app.page.waitFor(`document.querySelector(".todoview .history").open === true`);
+  if ((await app.page.evaluate<string>(`document.querySelector(".todoview .history .fold").getAttribute("aria-expanded")`)) === "false") await app.page.click(".todoview .history .fold");
+  await app.page.waitFor(`document.querySelector(".todoview .history .timeline .diff") !== null`, { timeout: 20000 });
 }
 
 app.scene("at 390px the todo page is no wider than the screen", async () => {

@@ -258,6 +258,14 @@ export const opened = (title: string): string => `(async (title) => {
   return conversation;
 })(${JSON.stringify(title)})`;
 
+/** A fold drawn open: it is pressed until it says it is open, since a shut fold draws none of its body. */
+export async function unfolded(page: Page, fold: string, timeout = 20000): Promise<void> {
+  await page.waitFor(
+    `(() => { const f = document.querySelector(${JSON.stringify(fold)}); if (f === null) return false; if (f.getAttribute("aria-expanded") === "true") return true; f.click(); return false; })()`,
+    { timeout },
+  );
+}
+
 /**
  * A conversation of this scene's own on `base`: opened from the page, the way a tab opens one, so a question a scene
  * asks in it is the newest turn of that conversation alone and never of `default`. The page lands on `default` first,

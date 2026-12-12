@@ -388,7 +388,7 @@ impl Model {
     /// The box goes back where it was, and what was open opens.
     fn restored(&mut self, restoring: Option<Restoring>) -> Vec<Fx> {
         let Some(restoring) = restoring else {
-            return Vec::new();
+            return self.shelved();
         };
         let was = |name: &str| restoring.open().iter().any(|n| n == name);
         for part in Part::ALL {

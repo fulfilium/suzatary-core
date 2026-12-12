@@ -216,14 +216,11 @@ app.scene("a frame of the stream lays out one slice, and the rehearsal compiled 
   }
 })
 
-// Chromium keeps a closed fold's content laid out behind a lock and lays it all out at once when the lock is lifted
-// (it does under memory pressure), so under a closed <details> no element but its summary may have a box.
+// A closed fold draws no body at all, so a conversation of dozens of folds holds none of their content in layout.
 const FOLDS = `(() => {
-  const closed = [...document.querySelectorAll("details:not([open])")]
-  const boxed = closed.flatMap((d) =>
-    [...d.querySelectorAll(":scope > :not(summary), :scope > :not(summary) *")]
-      .filter((e) => e.getClientRects().length > 0)
-      .map((e) => e.tagName.toLowerCase() + (e.className === "" ? "" : "." + String(e.className).split(" ")[0])))
+  const closed = [...document.querySelectorAll(".fold[aria-expanded=\"false\"]")]
+  const boxed = closed.flatMap((f) =>
+    [...f.parentElement.querySelectorAll(":scope > .fold-body")].map((e) => e.className))
   return { closed: closed.length, boxed }
 })()`
 

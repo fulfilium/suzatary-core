@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { PHONE, suite, WRITE_BASE, converse } from "./harness";
+import { PHONE, suite, unfolded, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { notice } = cast.world;
@@ -46,6 +46,7 @@ function part(mime: string, name: string): string {
 
 async function ask(said: string): Promise<void> {
   await converse(app.page, WRITE_BASE, said);
+  await unfolded(app.page, ".proposal .proposaldetails .fold");
   await app.page.waitFor(`document.querySelector(".proposal .proposalfile") !== null`, { timeout: 20000 });
 }
 

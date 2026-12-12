@@ -363,7 +363,7 @@ fn folded(m: &mut Model) -> Vec<Effect> {
 /// The box goes back where it was, and the folds open that were open.
 fn restored(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
     let Some(restoring) = restoring else {
-        return Vec::new();
+        return folded(m);
     };
     m.folds.open_named(restoring.open());
     m.cards.open_named(restoring.open());

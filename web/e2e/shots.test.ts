@@ -191,9 +191,9 @@ const SHOTS: readonly Shot[] = [
       }
       await page.evaluate(`location.hash = "#/todo/${id}"`);
       await page.waitFor(`window.location.hash === "#/todo/${id}"`);
-      await page.waitFor(`document.querySelector(".deferbox summary") !== null`, { timeout: 4000 });
-      await page.click(".deferbox summary");
-      await page.waitFor(`document.querySelector(".deferbox")?.open === true`, { timeout: 2000 });
+      await page.waitFor(`document.querySelector(".deferbox .fold") !== null`, { timeout: 4000 });
+      await page.click(".deferbox .fold");
+      await page.waitFor(`document.querySelector(".deferbox .fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
       // A defer to an already-deferred date replaces the outer deferral (`authoring::defer`'s law), so a rerun is harmless.
       const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       await page.evaluate(`(() => {
@@ -377,7 +377,7 @@ const SHOTS: readonly Shot[] = [
       const answer = ".round > .turn-model";
       await page.waitFor(`document.querySelector("${answer} .turnmorebutton") !== null && document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
       await page.click(`${answer} .turnmorebutton`);
-      await page.waitFor(`document.querySelector("${answer} .turnmore").open`);
+      await page.waitFor(`document.querySelector("${answer} .turnmorebutton").getAttribute("aria-expanded") === "true"`);
     },
   },
   // The topic bar with two topics chosen, over the one round that carries both.

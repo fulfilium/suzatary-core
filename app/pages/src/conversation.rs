@@ -1017,7 +1017,9 @@ fn landed(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
         m.folds.open_named(restoring.open());
         m.cards.open_named(restoring.open());
     }
-    restore::effects(restoring)
+    let mut effects = restore::effects(restoring);
+    effects.extend(folded(m));
+    effects
 }
 
 /// The shelf follows what is open: the folds, and the details of the cards.

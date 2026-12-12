@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 
-import { notInTheClear, suite, trustThisDevice, converse } from "./harness";
+import { notInTheClear, suite, trustThisDevice, converse, unfolded } from "./harness";
 
 const app = await suite("connections");
 
@@ -25,6 +25,10 @@ const LINK = `${ORIGIN}/private-e2e-9b1c/basic.ics`;
 const instance = (): string => readFileSync(INSTANCE, "utf8");
 const stored = (): string => (existsSync(STORE) ? readFileSync(STORE, "utf8") : "");
 
+/** The box's own cards stand in one Setup group, whose cards are drawn once it is open. */
+const SETUP = ".inboxpage .setupgroup .fold";
+const openSetup = (): Promise<void> => unfolded(app.page, SETUP);
+
 /** The box's open card asking for the calendar's link, by its index, or -1 while there is none. */
 const linkCard = `[...document.querySelectorAll('.inboxpage .proposal.proposal-act-secret[data-conversation="setup"]')]
   .filter(card => (card.textContent ?? '').includes("${WORDS}"))
@@ -35,13 +39,10 @@ const linkCard = `[...document.querySelectorAll('.inboxpage .proposal.proposal-a
 app.scene("a link from an origin the calendar may not reach is stored nowhere and asks to allow the origin; removing the calendar then takes its link out of the instance file", async () => {
   await trustThisDevice(app.page, CONNECT, INSTANCE);
   await app.page.navigate(`${CONNECT}/#/inbox`);
+  await openSetup();
   await app.page.waitFor(`${linkCard} >= 0`, { timeout: 20000 });
   const index = await app.page.evaluate<number>(linkCard);
   const card = `.inboxpage .proposal[data-conversation="setup"][data-proposal="${index}"]`;
-  // The box's own cards are one Setup row in the Inbox, opened in place.
-  await app.page.click(".inboxpage .setupgroup .fold");
-  await app.page.waitFor(`document.querySelector(".inboxpage .setupgroup .fold").getAttribute("aria-expanded") === "true"`);
-
   const stopCapture = await app.page.captureNetwork(["/api/"]);
   await app.page.type(`${card} .proposalsecretfield input`, LINK);
   await app.page.click(`${card} .act-store`);
@@ -100,5 +101,6 @@ app.scene("asked to add a calendar, the secretary files a Connect card whose tap
   await app.page.reload();
   const asked = `[...document.querySelectorAll('.inboxpage .proposal.proposal-act-secret[data-conversation="setup"]')]
     .some(card => (card.textContent ?? '').includes("your Family calendar's secret link"))`;
+  await openSetup();
   await app.page.waitFor(asked, { timeout: 20000 });
 });
