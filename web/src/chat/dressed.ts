@@ -15,6 +15,7 @@ import type { Offset } from "../wire/generated/pages"
 import type lanes from "../prodrome/lanes"
 import { measure } from "../prosopon/measure"
 import text from "../wire/text"
+import address from "../shell/address"
 
 export namespace dressed {
   // How long a block the box did not decide on (no answer, or a 5xx) waits before the page asks for it again.
@@ -89,8 +90,17 @@ export namespace dressed {
     return dressedBy(await ask(all), ask, needs, drawBy, new Set([...tried, ...missing.map(b => b.key), ...drawing.map(rowKey)]), all)
   }
 
-  // null where the box did not answer: a receipt then reads unread.
-  export const asked = (): Promise<MemoryPayload | null> => getMemory().catch(() => null)
+  // The memory as the box holds it, asked once for a page and once for each move of the box: the replicas move many times
+  // as a page loads and each move reads the page's proposals again, but not what the box said of the memory. A forget,
+  // a remember or a tap is the box's act and moves one of its stores, which is heard here.
+  let memory: Promise<MemoryPayload | null> | null = null
+  const forget = (): void => void (memory = null)
+  box.hearMoves(forget)
+  storesync.watchBox(forget)
+  address.read.subscribe(forget)
+
+  // null where the box did not answer: a receipt then reads unread, and the next ask is made afresh.
+  export const asked = (): Promise<MemoryPayload | null> => (memory ??= getMemory().catch(() => (forget(), null)))
 
   // Nothing waits on the network before the pricing, so `held` is what was priced.
   export const inbox = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<text.Text<storesync.Proposals>> => storesync.proposals(at, memory, lane)

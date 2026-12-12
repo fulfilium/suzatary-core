@@ -4628,7 +4628,6 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "hex",
- "prodrome-dag",
  "prodrome-data",
  "prodrome-declared",
  "proptest",

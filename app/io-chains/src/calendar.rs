@@ -4,7 +4,7 @@ use chrono::NaiveDate;
 use prodrome_store::store::Replica as _;
 use suzatary_base::zone::Zone;
 use suzatary_google::calendar::{Calendar as Reading, Day, Occurrence};
-use suzatary_store::store::StoreError;
+use suzatary_store::store::{StoreError, frontier};
 
 use crate::plugin_store::PluginStore;
 use suzatary_store::store::Reads as _;
@@ -36,7 +36,7 @@ impl suzatary_google::calendar::effect::Calendar for Clocked {
                 continue;
             };
             if Occurrence::reads(store.inner().schema()) {
-                read.join(Reading::of(&store.nodes()?));
+                read.join(Reading::of(&frontier(&store.nodes()?)));
             }
         }
         Ok(read.days(first, count, &|utc| self.zone.wall(utc)))
@@ -57,5 +57,8 @@ pub fn held(
     if !Occurrence::reads(store.inner().schema()) {
         return Ok(Vec::new());
     }
-    Ok(Reading::of(&store.nodes()?).ids().cloned().collect())
+    Ok(Reading::of(&frontier(&store.nodes()?))
+        .ids()
+        .cloned()
+        .collect())
 }

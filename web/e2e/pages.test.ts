@@ -49,22 +49,58 @@ const STATES: readonly State[] = LIVE
 /** The Todos page has read once it shows a todo or says it holds none. */
 const READ = `document.querySelector(".tree [data-todo]") !== null || document.querySelector("#view .empty") !== null`;
 
+/** How long a page's blocks may take to arrive, from the navigation. */
+const BLOCKS_MS = 120000;
+
+/** The box's block requests the journal holds so far, asked and answered. */
+interface Blocks {
+  readonly asked: () => number;
+  readonly answered: () => number;
+}
+
+/** The blocks the page shows as their source, which the box has neither drawn nor refused. */
+const UNDRAWN = `document.querySelectorAll(".answerblockwrap:not(:has(.answerrefused)) .answerblock.assource").length`;
+
+/**
+ * Milliseconds from `started` to the moment the page shows every block drawn or refused, every block request it made
+ * is answered and none has been made for 0.3 s, or null if that did not come within `BLOCKS_MS`: a page draws before its
+ * blocks come, so the draw's time says nothing of them.
+ */
+async function blocksArrived(blocks: Blocks, askedBefore: number, answeredBefore: number, started: number): Promise<number | null> {
+  const SETTLED_MS = 300;
+  let quietSince = Date.now();
+  let seen = blocks.asked();
+  for (;;) {
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const asked = blocks.asked();
+    if (asked !== seen || blocks.answered() - answeredBefore < asked - askedBefore || (await app.page.evaluate<number>(UNDRAWN)) > 0) {
+      seen = asked;
+      quietSince = Date.now();
+    } else if (Date.now() - quietSince >= SETTLED_MS) return quietSince - started;
+    if (Date.now() - started > BLOCKS_MS) return null;
+  }
+}
+
 /**
  * What the page at `hash` shows that says it failed: a problem drawn in the view, or an exception it threw. One line
  * says how long the page took from the navigation to its draw, so a slow run names its page.
  */
-async function failures(base: string, hash: string, thrown: () => string[], blocks: () => number, drawn = TITLED): Promise<string[]> {
+async function failures(base: string, hash: string, thrown: () => string[], blocks: Blocks, drawn = TITLED): Promise<string[]> {
   const before = thrown().length;
-  const askedBefore = blocks();
+  const askedBefore = blocks.asked();
+  const answeredBefore = blocks.answered();
   const started = Date.now();
   await app.page.navigate(`${base}/${hash}`);
   try {
     await app.page.waitFor(drawn, { timeout: 60000 });
   } catch {
-    console.log(`pages: ${hash} never drew in ${Date.now() - started} ms, ${blocks() - askedBefore} block requests`);
+    console.log(`pages: ${hash} never drew in ${Date.now() - started} ms, ${blocks.asked() - askedBefore} block requests`);
     return [`${hash}: never drew`];
   }
-  console.log(`pages: ${hash} drew in ${Date.now() - started} ms, ${blocks() - askedBefore} block requests`);
+  console.log(`pages: ${hash} drew in ${Date.now() - started} ms, ${blocks.asked() - askedBefore} block requests`);
+  const arrived = await blocksArrived(blocks, askedBefore, answeredBefore, started);
+  console.log(`pages: ${hash} last block arrived after ${arrived ?? "more than " + BLOCKS_MS} ms, ${blocks.answered() - answeredBefore} of ${blocks.asked() - askedBefore} block requests answered`);
+  if (arrived === null) return [`${hash}: its blocks did not all arrive`];
   const problems = await app.page.evaluate<string[]>(
     `[...document.querySelectorAll("#view .problem")].filter((p) => !p.hidden && p.textContent.trim() !== "").map((p) => p.textContent.trim())`,
   );
@@ -75,7 +111,10 @@ for (const state of STATES) {
   app.scene(`every page draws at phone width with no problem and no exception over ${state.name}`, async () => {
     const journal = await app.journal();
     const thrown = (): string[] => journal.lines().filter((line) => / exception /.test(line));
-    const blocks = (): number => journal.lines().filter((line) => /> GET \/api\/secretary\/conversations\/[^/]+\/blocks\//.test(line)).length;
+    const blocks: Blocks = {
+      asked: () => journal.lines().filter((line) => /> GET \/api\/secretary\/conversations\/[^/]+\/blocks\//.test(line)).length,
+      answered: () => journal.lines().filter((line) => /(\. done|! net::ERR_ABORTED, canceled, as Fetch) \/api\/secretary\/conversations\/[^/]+\/blocks\//.test(line)).length,
+    };
     const failed: string[] = [];
     for (const hash of PAGES) failed.push(...(await failures(state.base, hash, thrown, blocks)));
     await app.page.navigate(`${state.base}/#/`);

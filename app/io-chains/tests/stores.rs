@@ -827,8 +827,9 @@ fn reading_a_copy_of_every_store_writes_nothing() {
     }
     let file = AttachmentId::of(b"%PDF-1.7 a kept file");
     assert!(database.kept.get(&file).expect("reads").is_some());
-    let calendar =
-        suzatary_google::calendar::Calendar::of(&database.plugins[&ics()].nodes().expect("reads"));
+    let calendar = suzatary_google::calendar::Calendar::of(&suzatary_store::store::frontier(
+        &database.plugins[&ics()].nodes().expect("reads"),
+    ));
     assert_eq!(calendar.len(), 1);
 
     let after = tree(root);

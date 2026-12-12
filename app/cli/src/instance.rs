@@ -155,22 +155,10 @@ impl Instance {
         self.plugins.stores().into_iter().chain(google).collect()
     }
 
-    /// The store the weather is learned into: box-local like a plugin's, but no plugin's, so a
-    /// sync that removes the stores of undeclared plugins leaves it.
-    #[must_use]
-    pub fn weather_store(&self) -> PathBuf {
-        self.plugins.cache.join("weather").join("store")
-    }
-
-    /// The weather, read from every store that holds it: this box's and each declared plugin's.
+    /// The weather, read from every declared plugin's store that holds it.
     #[must_use]
     pub fn weather(&self) -> suzatary_io_chains::weather::Stored {
-        let stores = self
-            .plugins
-            .stores()
-            .into_iter()
-            .chain([self.weather_store()]);
-        suzatary_io_chains::weather::Stored::new(stores.collect(), self.persona.clone())
+        suzatary_io_chains::weather::Stored::new(self.plugins.stores(), self.persona.clone())
     }
 
     /// The conversations; an erasure empties the answers' cache and the sessions.
@@ -345,7 +333,6 @@ impl Instance {
                     let name = format!("{} google {}", kind.name(), account.subdir);
                     (name, self.google_calendar(account))
                 }))
-                .chain([(format!("{} weather", kind.name()), self.weather_store())])
                 .collect(),
             Kind::Triage => once(self.mail.state.clone()),
             Kind::Local => once(self.local.path().to_path_buf()),

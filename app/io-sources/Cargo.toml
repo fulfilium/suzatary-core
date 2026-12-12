@@ -1,6 +1,6 @@
 [package]
 name = "suzatary-io-sources"
-description = "Suzatary's interpreters of Drive, the GitHub mirrors, the web, the weather and push"
+description = "Suzatary's interpreters of Drive, the GitHub mirrors, the web and push"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

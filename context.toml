@@ -275,7 +275,7 @@ scripts = []
 name = "google"
 path = "app/google"
 shape = "crate"
-depends = ["address", "base", "grant", "health", "mail", "prodrome-dag", "prodrome-data", "prodrome-declared", "services", "store", "todo"]
+depends = ["address", "base", "grant", "health", "mail", "prodrome-data", "prodrome-declared", "services", "store", "todo"]
 scripts = []
 
 [[unit]]

@@ -3,11 +3,7 @@
 use std::collections::BTreeMap;
 
 use chrono::{NaiveDate, NaiveDateTime};
-use prodrome_dag::registers::{Node, fold};
-use prodrome_data::fold::Product;
-use prodrome_data::policy::Everything;
-use prodrome_data::stamp::Stamp;
-use prodrome_declared::{Declared, Registers};
+use prodrome_declared::Declared;
 
 use super::{Content, Occurrence, OccurrenceId, When};
 
@@ -54,27 +50,17 @@ impl Calendar {
     /// Every writer believed, since the store has one writer and no trust to apply; a write that
     /// does not read as an occurrence is counted, never shown.
     #[must_use]
-    pub fn of(nodes: &[Node<Declared>]) -> Self {
+    pub fn of(events: &[Declared]) -> Self {
         let mut read = Self::default();
-        for (_, stream) in fold(nodes).entities() {
-            let registers: Registers<'_> = prodrome_dag::fold::read(stream, None, &Everything);
-            let mut writes: Vec<&Stamp<Declared>> = registers
-                .registers()
-                .into_iter()
-                .flat_map(|slot| registers.reading(slot))
-                .collect();
-            writes.sort_by_key(|a| a.name);
-            writes.dedup_by(|a, b| a.name == b.name);
-            for stamp in writes {
-                match Occurrence::of(&stamp.event) {
-                    Ok(Occurrence { id, content }) => {
-                        let candidates = read.occurrences.entry(id).or_default();
-                        if !candidates.contains(&content) {
-                            candidates.push(content);
-                        }
+        for event in events {
+            match Occurrence::of(event) {
+                Ok(Occurrence { id, content }) => {
+                    let candidates = read.occurrences.entry(id).or_default();
+                    if !candidates.contains(&content) {
+                        candidates.push(content);
                     }
-                    Err(_) => read.unread += 1,
                 }
+                Err(_) => read.unread += 1,
             }
         }
         read
