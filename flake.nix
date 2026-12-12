@@ -18,7 +18,7 @@
 
     # THE PAGE FRAMEWORK, public under MIT OR Apache-2.0: its crates by `app/Cargo.toml`, its web sources and its generated
     # TypeScript by the outputs below. PINNED TO THE SAME COMMIT as the `rev`s in `app/Cargo.toml` and `app/Cargo.lock`.
-    prosopon.url = "github:fulfilium/prosopon/3e3b99a9259891414ac7831efd3b52c933f99a48";
+    prosopon.url = "github:fulfilium/prosopon/8037b73d137b3a306408fb9c180c475f5f43f981";
     prosopon.inputs.nixpkgs.follows = "nixpkgs";
     prosopon.inputs.flake-utils.follows = "flake-utils";
     prosopon.inputs.crane.follows = "crane";
@@ -139,7 +139,7 @@
 
         # The model crates, the application's library (`merge_gate.rs`'s `LIBRARY_CRATES`): each
         # fileset below names the part of each it reads, so a new crate is one word here.
-        libraryCrates = [ "address" "base" "record" "release" "store" "skeleton" "components"
+        libraryCrates = [ "address" "base" "record" "release" "store" "skeleton"
           "signatures" "todo" "plan" "held" "memory" "mail" "health" "triage" "services" "grant" "google"
           "connect" "inbox" "conversations" "lines" "topics" "digest" "stores" "cards" "secretary" "api" ];
         library = part: map (crate: ./app + "/${crate}${part}") libraryCrates;
@@ -567,8 +567,8 @@
           '';
           meta.description = "The TypeScript of the pages' boundary, generated from suzatary-pages";
         };
-        # THE FRAMEWORK'S TYPESCRIPT, from its input: the two contract files (`viewtree.ts`, `prosopon.ts`) that `pages.ts`
-        # imports, and the page runtime (`web/src/prosopon`) `scripts/web-inputs.sh` puts in the checkout.
+        # THE FRAMEWORK'S TYPESCRIPT, from its input: the three contract files (`viewtree.ts`, `prosopon.ts`, `components.ts`) that `pages.ts`
+        # and the web import, and the page runtime (`web/src/prosopon`) `scripts/web-inputs.sh` puts in the checkout.
         suzatary-framework-ts = prosopon.packages.${system}.prosopon-ts;
         suzatary-framework-web = pkgs.runCommand "suzatary-framework-web" { } ''
           mkdir -p $out

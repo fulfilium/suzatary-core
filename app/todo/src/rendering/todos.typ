@@ -7,7 +7,9 @@
 #import "/priority.typ": price
 
 #let about(r) = (
-  row.id(r), row.category(r), row.kind(r) + " by " + row.authored_by(r),
+  row.id(r),
+  ..if row.groups(r).len() > 0 { (row.groups(r).join(", "),) },
+  row.kind(r) + " by " + row.authored_by(r),
   ..if row.waiting_on(r) != none { ("waiting on " + row.waiting_on(r),) },
 ).join(" · ")
 

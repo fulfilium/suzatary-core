@@ -451,6 +451,88 @@ The stage's pull request carries the figures and the chosen rule, and a `Lesson:
 maintainer can record the rule as a decision. The scratch scene stays out of the tree, as the pictures
 of §0 did.
 
+### Result of stage 4, 2026-12-12: emulated, provisional until a phone run
+
+No phone was reachable, so this is the "emulated" run that the stage describes. It confirms nothing
+until a phone repeats it. The numbers below are the whole of what was measured; the test above is
+unchanged.
+
+**Setup.** Desktop `HeadlessChrome/158.0.0.0` (Linux x86_64, no GPU), 4 cores of an Intel Xeon at 2.3 GHz
+shared with the container, the main thread slowed 4× by `Page.throttle(4)` (`Emulation.setCPUThrottlingRate`)
+of `web/e2e/cdp.ts`, the harness that `stepbench` uses. The display runs at 60 Hz: 120 idle frames have a
+median interval of 16.7 ms, so a dropped frame is one over 25 ms. The module is the one the app builds
+(`suzatary-typeset-wasm`, 19.98 MB raw, 5.96 MB brotli), served from loopback with `Content-Encoding: br`
+and no cache. `stepbench` itself needs the built `suzatary serve` fixture, which this scene does not use.
+The scratch scene is a page, a small server and a driver in a directory outside the tree, plus a scratch Rust
+crate that runs Prosopon's `scene` (`Behaviour`, `time`) and `components` (`Settle`, `Share`) as WebAssembly.
+Its commands are in the pull request. Prosopon's `Item` has no arc, so (c)'s arc is that crate's own: the
+`Behaviour` of the share is sampled at the frame's time, and the arc is a path string that the page sets as an
+SVG `d` attribute. Typst for (a) and (b) is a pie drawn with `html.frame`; for (c) it is the number only.
+
+**First compile**, one Todos-sized row (title, two lines of detail, mark, percent, two buttons), five runs each,
+at 4×. From the call to the second animation frame after the DOM write:
+
+| start | runs (ms) | median | of which |
+|---|---|---|---|
+| module already instantiated | 361, 368, 532, 558, 645 | 532 | compile 316–565, first paint 46–82 |
+| cold start (fresh browser: fetch, instantiate, compile) | 643, 670, 727, 879, 1165 | 727 | fetch and instantiate 399–736, compile 173–376, first paint 17–52 |
+
+**Recompile of one changed number** in that row, 30 times after 5 warm-up compiles: compile p50 6.3 ms, p95
+8.9 ms, slowest 9.2 ms; compile plus writing the HTML p50 7.1 ms, p95 10.4 ms, slowest 10.7 ms. The machines
+note's native figure is 0.5 to 0.7 ms.
+
+**The sweep**, 300 ms, 60 Hz, 30 sweeps a variant in each phase, run in alternation with the starting variant
+rotating each round. Frame time is requestAnimationFrame to the next; *work* is the main-thread time of the
+frame's own callback, which the second reading below needs.
+
+| variant | phase | frames | frame p50 | frame p95 | frame slowest | dropped | work p95 | work slowest |
+|---|---|---|---|---|---|---|---|---|
+| (a) one layer, moved | before load | 553 | 16.7 | 16.7 | 16.8 | 0 | 1.1 | 6.7 |
+| (b) typeset each frame | before load | 527 | 16.7 | 16.7 | 333.3 | 1 | 12.0 | 319.6 |
+| (c) arc from a `Behaviour` | before load | 543 | 16.7 | 16.7 | 33.3 | 1 | 3.3 | 26.7 |
+| (a) | after 2 min of load | 549 | 16.7 | 16.8 | 16.8 | 0 | 2.4 | 5.3 |
+| (b) | after 2 min of load | 548 | 16.7 | 16.8 | 16.8 | 0 | 8.6 | 11.1 |
+| (c) | after 2 min of load | 548 | 16.7 | 16.8 | 16.8 | 0 | 2.1 | 6.0 |
+
+The load was 336 further sweeps, about two minutes. A phone's thermal state cannot be emulated, so this
+column says only that the engine had warmed. The slowest frames before load are the first Typst compile of
+that tab (the sweep that began with (b) paid it).
+
+**A first sweep**, each variant in a fresh tab, three times, so that the tab's first compile falls inside it:
+every one of the nine has a frame of 183 to 433 ms (slowest per run, (a) 333, 433, 350; (b) 367, 267, 267;
+(c) 350, 183, 217) and drops 1 or 2 frames. (a) and (c) need Typst for one layer or one number, and they pay
+the same compile.
+A second full run, which recorded frame times only, gave the same for (a) and (c), and for (b) before load 50
+dropped frames of 491 (one in 9.8) where this run has 1 of 527; after load it had 5 of 540. (b) before load is
+not stable between runs, which says it sits near its limit.
+
+**Applying the test.** Read literally, no variant holds: a frame time taken from requestAnimationFrame to the
+next cannot be under the display's interval, so every p95 is 16.7 ms or more against a limit of 11.7 ms. The test
+cannot tell the variants apart as it is written, and the writer of §4 most likely meant the work in a frame, so
+the table also shows that reading (work p95 at most 11.7 ms, fewer than one frame in 18 dropped). It is this
+stage's reading and the maintainer may overrule it. By it, (a) and (c) hold in both phases and in both runs. (b)
+fails before load (work p95 12.0 ms, and 50 drops in the other run) and holds after load (8.6 ms, which is half a
+frame and leaves nothing for the page).
+
+**The rule.** The first row of the decision table: (a) and (c) hold, (b) fails. The expected rule stands, and
+stays provisional. The third row says "(c) fails or is no faster than (a)"; (c) is not clearly faster than a
+bare transform (work p95 3.3 and 2.1 ms against 1.1 and 2.4), and cannot be, so this stage reads that
+clause as a comparison of (c) with (b) and does not apply it. If the maintainer reads it the other way, the
+arc stays an SVG parameter, as #275 does.
+
+**One finding the table has no row for.** The first Typst compile in a tab holds the main thread for 0.3 to 0.6
+s at 4×, and every variant paid it, (a) and (c) as well as (b). Typst for a motion must be on the page before
+the motion starts. A browser has no worker for it today, so a scene's typesetter clock is the main thread's; the
+rule is then that the motion starts after its layer is shown, and the first stage that adds motion tests that.
+
+**What this run cannot say.** The throttle slows the main thread and nothing else: no GPU, raster or
+compositor thread, so (a)'s cost in particular is a lower bound. The phone's wasm tier-up, memory and display
+(60 or 120 Hz) are its own, so the phone run reports its own interval and thresholds.
+
+Lesson: the first Typst compile in a tab blocks the main thread for 0.3 to 0.6 s at 4×, so a motion starts only
+after its Typst is shown; after that, a layer's transform and a scene-drawn arc cost 1 to 3 ms a frame and a
+pie typeset every frame costs 6 to 12 ms (emulated, provisional until a phone run).
+
 **The scene gains `Affine` and opacity, with laws, when the first stage needs them.** That stage is
 the sheet (stage 8), whose offset and scrim opacity are the first motion that moves a whole layer.
 The item sum gains a transform and an opacity as one wrapper, and the laws are:
@@ -744,6 +826,9 @@ Starts after #275 merges, so that `Settle` moves once.
   phone that the browser's remote debugging reaches. If none is attached, the stage reports an
   emulated run, labels it so, and the rule stays provisional.
 - Output: the figures and the chosen rule in the pull request, and a `Lesson:` line.
+- **Status, 2026-12-12: an emulated run is done (§4, "Result of stage 4"); a phone run is still owed.** It uses
+  Chrome on Android with wireless debugging, and the scratch scene's commands, which the stage's pull request
+  gives, rerun it. Until then the rule is provisional.
 - Decides what stage 8 adds to the scene (`Affine`, opacity, an arc), and whether stages 7, 8 and 9
   move by CSS or by the scene.
 

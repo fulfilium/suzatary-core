@@ -82,8 +82,8 @@ pub enum Kept {
     Opened,
     /// Whether the add sheet is up, in this tab, per chain.
     Sheet,
-    /// The category the last todo was added in, on this device.
-    Category,
+    /// The group the last todo was added to, on this device.
+    Group,
     /// What is typed in the add sheet and not added, in this tab, per chain.
     Draft,
 }
@@ -94,7 +94,7 @@ const KEPT: [Kept; 7] = [
     Kept::Folds,
     Kept::Opened,
     Kept::Sheet,
-    Kept::Category,
+    Kept::Group,
     Kept::Draft,
 ];
 
@@ -131,7 +131,7 @@ viewtree::kinded!(Listen: Keys);
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, FromJson)]
 #[serde(rename_all = "lowercase")]
 pub enum Grouping {
-    Category,
+    Groups,
     Urgency,
     Flat,
 }
@@ -139,7 +139,7 @@ pub enum Grouping {
 impl Grouping {
     fn key(self) -> &'static str {
         match self {
-            Grouping::Category => "category",
+            Grouping::Groups => "groups",
             Grouping::Urgency => "urgency",
             Grouping::Flat => "flat",
         }
@@ -147,7 +147,7 @@ impl Grouping {
 }
 
 const GROUPINGS: [(Grouping, &str); 3] = [
-    (Grouping::Category, "Category"),
+    (Grouping::Groups, "Groups"),
     (Grouping::Urgency, "Urgency"),
     (Grouping::Flat, "Flat"),
 ];
@@ -162,7 +162,7 @@ pub enum States {
     All,
 }
 
-/// Any value, or one exact value, since `""` is itself a category.
+/// Any value, or one exact value, since `""` is itself a value: no kind, or no group.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub enum Choice {
     #[default]
@@ -170,7 +170,23 @@ pub enum Choice {
     Is(String),
 }
 
+impl Place {
+    /// The group a top-level section stands for, `""` for the one that holds the rest.
+    fn section(&self) -> Option<&str> {
+        match self {
+            Place::Todo(group) => Some(group),
+            Place::Unattached => Some(""),
+            Place::All | Place::Sections | Place::Root(_) | Place::Band(_) => None,
+        }
+    }
+}
+
 impl Choice {
+    /// Whether a top-level section is the one chosen.
+    fn shows(&self, place: &Place) -> bool {
+        place.section().is_some_and(|section| self.takes(section))
+    }
+
     fn takes(&self, v: &str) -> bool {
         match self {
             Choice::Any => true,
@@ -183,7 +199,8 @@ impl Choice {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Filter {
     states: States,
-    category: Choice,
+    /// The one section the list draws, by its group; `""` is "not attached".
+    section: Choice,
     kind: Choice,
     query: String,
     attention: bool,
@@ -204,7 +221,7 @@ impl Filter {
                 .get("state")
                 .and_then(|s| opaque::typed(s).ok())
                 .unwrap_or_default(),
-            category: choice("category"),
+            section: choice("section"),
             kind: choice("kind"),
             query: v
                 .get("query")
@@ -222,7 +239,7 @@ impl Filter {
             Choice::Any => Value::Null,
             Choice::Is(v) => json!(v),
         };
-        json!({"state": self.states, "category": choice(&self.category), "kind": choice(&self.kind),
+        json!({"state": self.states, "section": choice(&self.section), "kind": choice(&self.kind),
             "query": self.query, "attention": self.attention, "waiting": self.waiting, "dated": self.dated})
     }
 
@@ -239,7 +256,7 @@ impl Filter {
                 States::Done => Some("Done".to_owned()),
                 States::All => Some("Open and done".to_owned()),
             },
-            named(&self.category, "uncategorised"),
+            named(&self.section, "not attached"),
             named(&self.kind, "no kind"),
             self.attention.then(|| "needs a look".to_owned()),
             self.waiting.then(|| "waiting".to_owned()),
@@ -266,7 +283,6 @@ impl Filter {
             && (!self.dated
                 || a.and_then(|a| a.spec.as_deref())
                     .is_some_and(|s| dated(s, now)))
-            && self.category.takes(a.map_or("", |a| a.category.as_str()))
             && self.kind.takes(a.map_or("", kind))
             && (needle.is_empty()
                 || format!("{}\n{}", e.todo, a.map_or("", |a| a.body.as_str()))
@@ -411,11 +427,12 @@ struct Line {
 #[serde(tag = "type", content = "v")]
 enum Place {
     All,
+    /// The top of a list in sections that has no one root.
+    Sections,
     /// The root of a store's groups: no row, but the headline of the list.
     Root(String),
     /// The todos that no group of the root reaches.
     Unattached,
-    Category(String),
     Band(Band),
     Todo(String),
 }
@@ -453,9 +470,9 @@ impl Band {
 fn key(p: &Place) -> String {
     match p {
         Place::All => "all".to_owned(),
+        Place::Sections => "sections".to_owned(),
         Place::Root(_) => "root".to_owned(),
         Place::Unattached => "unattached".to_owned(),
-        Place::Category(c) => format!("c:{c}"),
         Place::Band(b) => format!("b:{}", b.label()),
         Place::Todo(t) => format!("t:{t}"),
     }
@@ -463,30 +480,26 @@ fn key(p: &Place) -> String {
 
 fn label(p: &Place) -> String {
     match p {
-        Place::All => "Everything".to_owned(),
+        Place::All | Place::Sections => "Everything".to_owned(),
         Place::Root(_) => "Overall".to_owned(),
         Place::Unattached => "Not attached".to_owned(),
-        Place::Category(c) if c.is_empty() => "uncategorised".to_owned(),
-        Place::Category(c) => c.clone(),
         Place::Band(b) => b.label().to_owned(),
         Place::Todo(t) => t.clone(),
     }
 }
 
-/// A group's rule under its line, the first line of `Group::rule` and then a line for each member
-/// the rule calls out.
+/// A group.s rule under its line: a line for each member the rule calls out. The first line of
+/// `Group::rule` lists every member by id, and the heading already stands over them.
 fn rule_lines(lines: &[String], depth: usize) -> Node<Msg> {
     view! { Div "rowrule" {Data("depth") => depth.to_string()} [
-        lines.iter().map(|l| view! { P [l.as_str()] }).collect::<Vec<_>>(),
+        lines.iter().skip(1).map(|l| view! { P [l.as_str()] }).collect::<Vec<_>>(),
     ] }
 }
 
 fn todo_of(p: &Place) -> Option<&str> {
     match p {
         Place::Todo(t) => Some(t.as_str()),
-        Place::All | Place::Root(_) | Place::Unattached | Place::Category(_) | Place::Band(_) => {
-            None
-        }
+        Place::All | Place::Sections | Place::Root(_) | Place::Unattached | Place::Band(_) => None,
     }
 }
 
@@ -628,7 +641,6 @@ struct Parent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum About {
     Body,
-    Category,
     Price,
     Whole,
 }
@@ -636,7 +648,6 @@ enum About {
 #[derive(Debug, Clone)]
 struct Sheet {
     body: Markup,
-    category: String,
     price: Pricing,
     rationale: String,
     parent: Option<Parent>,
@@ -654,7 +665,6 @@ impl Sheet {
     fn blank() -> Sheet {
         Sheet {
             body: Markup::of(String::new()),
-            category: String::new(),
             price: Pricing::default(),
             rationale: String::new(),
             parent: None,
@@ -665,8 +675,6 @@ impl Sheet {
     fn read(&self) -> Result<Price, (About, String)> {
         if self.body.text.trim().is_empty() {
             Err((About::Body, "Say what the todo is.".to_owned()))
-        } else if self.category.is_empty() {
-            Err((About::Category, "Pick a category.".to_owned()))
         } else {
             self.price.read().map_err(|e| (About::Price, e))
         }
@@ -726,7 +734,8 @@ pub enum SheetMsg {
     Handle,
     Down,
     Body(String),
-    Category(String),
+    /// The group the todo joins; `""` clears it.
+    Group(String),
     Price(PriceMsg),
     Rationale(String),
     Unparent,
@@ -755,7 +764,7 @@ pub enum Narrow {
     Attention,
     Waiting,
     Dated,
-    Category(Choice),
+    Section(Choice),
     Kind(Choice),
 }
 
@@ -777,7 +786,7 @@ impl Narrow {
                 dated: !f.dated,
                 ..f
             },
-            Narrow::Category(category) => Filter { category, ..f },
+            Narrow::Section(section) => Filter { section, ..f },
             Narrow::Kind(kind) => Filter { kind, ..f },
         }
     }
@@ -803,7 +812,7 @@ impl Model {
             route: Route::default(),
             shared: String::new(),
             filter: Filter::default(),
-            by: Grouping::Category,
+            by: Grouping::Groups,
             folds: BTreeMap::new(),
             opened: String::new(),
             up: false,
@@ -849,7 +858,7 @@ impl Model {
             Kept::Folds => (format!("todos.folds/{}", self.chain), true),
             Kept::Opened => (format!("todos.opened/{}", self.chain), false),
             Kept::Sheet => (format!("todos.sheet/{}", self.chain), false),
-            Kept::Category => ("todos.category".to_owned(), true),
+            Kept::Group => ("todos.group".to_owned(), true),
             Kept::Draft => (format!("todos.draft/{}", self.chain), false),
         }
     }
@@ -928,7 +937,6 @@ impl Model {
                 Some(Placed {
                     todo: e.todo.clone(),
                     title: headline(e),
-                    category: a.category.clone(),
                     worth: match Standing::of_entry(e) {
                         Standing::Value(v) => PlacedWorth::Value { v: Some(v) },
                         Standing::Absent | Standing::NotYet(_) => PlacedWorth::Value { v: None },
@@ -988,7 +996,7 @@ impl Model {
             .map(|c| self.lines(c, needs))
             .collect();
         // The sections stand in the order of the root's edges, which the owner sets.
-        if !matches!(g.place, Place::Root(_)) {
+        if !matches!(g.place, Place::Root(_) | Place::Sections) {
             children.sort_by(|a, b| a.node.worth.by_urgency(&b.node.worth));
         }
         Tree {
@@ -1078,9 +1086,13 @@ impl Model {
         match self.by {
             Grouping::Flat if root.children.is_empty() => Vec::new(),
             Grouping::Flat => vec![flat(&folds, root)],
-            Grouping::Category | Grouping::Urgency => {
-                root.children.iter().map(|t| card(&folds, t)).collect()
-            }
+            Grouping::Groups => root
+                .children
+                .iter()
+                .filter(|t| self.filter.section.shows(&t.node.place))
+                .map(|t| card(&folds, t))
+                .collect(),
+            Grouping::Urgency => root.children.iter().map(|t| card(&folds, t)).collect(),
         }
     }
 
@@ -1167,17 +1179,7 @@ impl Model {
             Msg::Act(todo, verb) => self.act(&todo, Acting::Verb(verb)),
             Msg::Under(todo) => {
                 let title = self.entry(&todo).map_or_else(|| todo.clone(), headline);
-                let category = self
-                    .entry(&todo)
-                    .and_then(|e| e.authored.as_ref())
-                    .map(|a| a.category.clone())
-                    .unwrap_or_default();
                 self.sheet.open_on(String::new());
-                self.sheet.category = if self.context.categories.contains(&category) {
-                    category
-                } else {
-                    String::new()
-                };
                 self.sheet.parent = Some(Parent { todo, title });
                 self.raise()
             }
@@ -1186,11 +1188,11 @@ impl Model {
         }
     }
 
-    /// The sheet up, its category the list's narrowing or the last one used.
+    /// The sheet up, its group the section the list is narrowed to or the last one used.
     fn raise(&mut self) -> Vec<Fx> {
         self.up = true;
-        if self.sheet.category.is_empty() {
-            self.sheet.category = self.preselect();
+        if self.sheet.parent.is_none() {
+            self.sheet.parent = self.preselect();
         }
         vec![
             self.keep(Kept::Sheet, json!(true)),
@@ -1200,16 +1202,25 @@ impl Model {
         ]
     }
 
-    /// The category a new todo starts in, never one the deployment no longer has.
-    fn preselect(&self) -> String {
-        let narrowed = match &self.filter.category {
-            Choice::Is(c) => c.clone(),
+    /// The group a new todo starts in, never one that is no longer a group.
+    fn preselect(&self) -> Option<Parent> {
+        let narrowed = match &self.filter.section {
+            Choice::Is(group) => group.clone(),
             Choice::Any => String::new(),
         };
         [narrowed, self.last.clone()]
             .into_iter()
-            .find(|c| !c.is_empty() && self.context.categories.contains(c))
-            .unwrap_or_default()
+            .find(|group| self.holds_group(group))
+            .map(|todo| self.parent_of(todo))
+    }
+
+    fn holds_group(&self, todo: &str) -> bool {
+        self.fold.as_ref().is_some_and(|f| f.groups().holds(todo))
+    }
+
+    fn parent_of(&self, todo: String) -> Parent {
+        let title = self.entry(&todo).map_or_else(|| todo.clone(), headline);
+        Parent { todo, title }
     }
 
     fn lower(&mut self) -> Vec<Fx> {
@@ -1221,13 +1232,13 @@ impl Model {
     fn sheeted(&mut self, m: SheetMsg) -> Vec<Fx> {
         let typed = matches!(
             m,
-            SheetMsg::Body(_) | SheetMsg::Category(_) | SheetMsg::Rationale(_)
+            SheetMsg::Body(_) | SheetMsg::Group(_) | SheetMsg::Rationale(_)
         );
         let mut out = self.sheet_step(m);
         if typed {
             out.push(self.keep(
                 Kept::Draft,
-                json!({"body": self.sheet.body.text, "category": self.sheet.category, "rationale": self.sheet.rationale}),
+                json!({"body": self.sheet.body.text, "group": self.sheet.parent.as_ref().map(|p| p.todo.as_str()), "rationale": self.sheet.rationale}),
             ));
         }
         out
@@ -1242,8 +1253,8 @@ impl Model {
                 self.sheet.body.text = t;
                 Vec::new()
             }
-            SheetMsg::Category(c) => {
-                self.sheet.category = c;
+            SheetMsg::Group(g) => {
+                self.sheet.parent = (!g.is_empty()).then(|| self.parent_of(g));
                 Vec::new()
             }
             SheetMsg::Price(p) => {
@@ -1279,7 +1290,7 @@ impl Model {
                         body: body.to_owned(),
                         rationale: s.rationale.trim().to_owned(),
                         kind: "todo".to_owned(),
-                        category: s.category.clone(),
+                        category: String::new(),
                         price,
                         detail: String::new(),
                         waiting_on: String::new(),
@@ -1346,7 +1357,7 @@ impl Model {
         }
         match k {
             Kept::Filter => self.filter = Filter::of(v),
-            Kept::By => self.by = opaque::typed(v).unwrap_or(Grouping::Category),
+            Kept::By => self.by = opaque::typed(v).unwrap_or(Grouping::Groups),
             Kept::Folds => {
                 self.folds = opaque::typed::<BTreeMap<String, Opaque>>(v)
                     .unwrap_or_default()
@@ -1356,7 +1367,7 @@ impl Model {
             }
             Kept::Opened => v.as_str().unwrap_or_default().clone_into(&mut self.opened),
             Kept::Sheet => self.up = v.as_bool().unwrap_or_default(),
-            Kept::Category => v.as_str().unwrap_or_default().clone_into(&mut self.last),
+            Kept::Group => v.as_str().unwrap_or_default().clone_into(&mut self.last),
             // A sheet drawn again opens on what was typed into it before, once.
             Kept::Draft => {
                 let word = |k: &str| {
@@ -1367,7 +1378,9 @@ impl Model {
                 };
                 if self.sheet.body.text.is_empty() && !word("body").is_empty() {
                     self.sheet.body.reset(word("body"));
-                    self.sheet.category = word("category");
+                    self.sheet.parent = Some(word("group"))
+                        .filter(|g| !g.is_empty())
+                        .map(|g| self.parent_of(g));
                     self.sheet.rationale = word("rationale");
                 }
             }
@@ -1530,11 +1543,18 @@ impl Model {
             Some(p) => format!("added {todo} under {}", p.todo),
             None => format!("added {todo}"),
         };
-        let category = self.sheet.category.clone();
+        let group = self
+            .sheet
+            .parent
+            .as_ref()
+            .map(|p| p.todo.clone())
+            .filter(|g| self.holds_group(g));
         self.sheet.open_on(String::new());
-        self.last.clone_from(&category);
+        if let Some(group) = &group {
+            self.last.clone_from(group);
+        }
         let mut out = vec![
-            self.keep(Kept::Category, json!(category)),
+            self.keep(Kept::Group, json!(group.unwrap_or_default())),
             self.keep(Kept::Draft, Value::Null),
             Effect::Toast { words: said },
         ];
@@ -1969,7 +1989,7 @@ impl Model {
         ] };
         let row = view! { Div {Class => class, Data("depth") => l.depth.to_string(), Data("todo") => id.to_owned(), Data("key") => l.key.clone(), Data("worth") => l.worth.number().map_or_else(|| "null".to_owned(), |v| v.to_string()), AriaCurrent => selected.then_some("true")} [fold, main] };
         let mut out = vec![(l.key.clone(), row)];
-        if !l.rule.is_empty() {
+        if l.rule.len() > 1 {
             out.push((format!("{}#rule", l.key), rule_lines(&l.rule, l.depth)));
         }
         if let Some(e) = e.filter(|_| opened) {
@@ -2049,7 +2069,7 @@ impl Model {
             Face::Folded | Face::Unfolded => {
                 view! { Section {Class => if open { "group open" } else { "group" }, Data("group") => c.key.clone(), Data("worth") => worth} [
                     view! { Div "grouptop" [head] },
-                    (!n.rule.is_empty()).then(|| rule_lines(&n.rule, 0)),
+                    (n.rule.len() > 1).then(|| rule_lines(&n.rule, 0)),
                     mark(Mark::Rule),
                     view! { Div "grouprows" => rows },
                 ] }
@@ -2057,7 +2077,7 @@ impl Model {
         }
     }
 
-    /// Every category present, in the deployment's order first, then the rest alphabetically.
+    /// Every value present, in `order` first, then the rest alphabetically.
     fn facet(&self, of: impl Fn(&Entry) -> String, order: &[String]) -> Vec<String> {
         let mut present: Vec<String> = self
             .entries()
@@ -2069,6 +2089,32 @@ impl Model {
         let rank = |v: &String| order.iter().position(|o| o == v).unwrap_or(order.len());
         present.sort_by(|a, b| rank(a).cmp(&rank(b)).then(a.cmp(b)));
         present
+    }
+
+    /// The sections of the drawn list, one chip each, and one for all of them.
+    fn section_chips(&self) -> Option<Node<Msg>> {
+        let Drawn::Tree(root, _, q) = &self.grown else {
+            return None;
+        };
+        if q.by != Grouping::Groups {
+            return None;
+        }
+        let chip = |c: Choice, label: String| {
+            let on = self.filter.section == c;
+            view! { Button {Type => "button", Class => if on { "chipbtn on" } else { "chipbtn" }, AriaPressed => if on { "true" } else { "false" }} @click(Msg::Narrow(Narrow::Section(c))) [label] }
+        };
+        let mut row = vec![chip(Choice::Any, "All".to_owned())];
+        row.extend(root.children.iter().filter_map(|t| {
+            let group = t.node.place.section()?;
+            Some(chip(
+                Choice::Is(group.to_owned()),
+                match &t.node.place {
+                    Place::Todo(todo) => self.entry(todo).map_or_else(|| todo.clone(), headline),
+                    place => label(place),
+                },
+            ))
+        }));
+        Some(view! { Div "chiprow" [row] })
     }
 
     fn finder(&self) -> Node<Msg> {
@@ -2105,15 +2151,6 @@ impl Model {
             }));
             view! { Div "chiprow" [row] }
         };
-        let categories = self.facet(
-            |e| {
-                e.authored
-                    .as_ref()
-                    .map(|a| a.category.clone())
-                    .unwrap_or_default()
-            },
-            &self.context.categories,
-        );
         let kinds = self.facet(
             |e| {
                 e.authored
@@ -2138,7 +2175,7 @@ impl Model {
                     toggle("Dated", self.filter.dated, Msg::Narrow(Narrow::Dated)),
                 ] },
                 view! { Div "facets" [
-                    chips(categories, "All", "uncategorised", &self.filter.category, &|c| Msg::Narrow(Narrow::Category(c))),
+                    self.section_chips(),
                     (kinds.len() > 1).then(|| chips(kinds, "Any kind", "no kind", &self.filter.kind, &|c| Msg::Narrow(Narrow::Kind(c)))),
                 ] },
             ] },
@@ -2197,6 +2234,16 @@ impl Model {
 
     fn sheet_view(&self) -> Vec<Node<Msg>> {
         let s = &self.sheet;
+        let groups: Vec<String> = self
+            .fold
+            .as_ref()
+            .map(|f| f.groups().ids().map(str::to_owned).collect())
+            .unwrap_or_default();
+        let chosen = s
+            .parent
+            .as_ref()
+            .filter(|p| groups.contains(&p.todo))
+            .map_or_else(String::new, |p| p.todo.clone());
         let by = |a: About| {
             s.said
                 .as_ref()
@@ -2213,8 +2260,7 @@ impl Model {
             s.body.view("sheetbody", "draftfield draftbody", "the todo's action line, in Typst markup", 2, |t| Msg::Sheet(SheetMsg::Body(t))),
             form::refusal(by(About::Body)),
             para("meta", "Typst markup: *bold*, _emphasis_, #link(\"https://…\")[text]. The preview is what the list shows."),
-            form::chips("Pick a category", &self.context.categories, &s.category, |c| Msg::Sheet(SheetMsg::Category(c))),
-            form::refusal(by(About::Category)),
+            form::chips("Add it to a group", &groups, &chosen, |g| Msg::Sheet(SheetMsg::Group(g))),
             s.price.view(day_ms(&self.context.offsets, self.now)).map(|p| Msg::Sheet(SheetMsg::Price(p))),
             form::refusal(by(About::Price)),
             form::line("draftfield", "why this priority", "why this number (optional)", &s.rationale, |r| Msg::Sheet(SheetMsg::Rationale(r))),
@@ -2342,7 +2388,7 @@ mod tests {
     fn the_kept_filter_is_parsed_rather_than_trusted() {
         let filter = Filter {
             states: States::All,
-            category: Choice::Is("work".to_owned()),
+            section: Choice::Is("work".to_owned()),
             kind: Choice::Any,
             query: "deed".to_owned(),
             attention: true,

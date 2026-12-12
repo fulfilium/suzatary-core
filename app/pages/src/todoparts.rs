@@ -228,14 +228,12 @@ pub(crate) fn state_chip<M>(e: &Entry) -> Node<M> {
     }
 }
 
-/// The chips under a todo's title: its state, category, kind, provenance, conflicts and checklist.
+/// The chips under a todo's title: its state, kind, provenance, conflicts and checklist.
 #[must_use]
 pub(crate) fn chips<M>(e: &Entry) -> Node<M> {
     let a = e.authored.as_ref();
-    let category = a.map(|a| a.category.as_str()).filter(|c| !c.is_empty());
     view! { Div "cardmeta" [
         state_chip(e),
-        category.map(|c| chip(c, "cat")),
         a.map(|a| chip(kind(a), "kind")),
         e.unconfirmed.then(|| chip("unconfirmed", "prov")),
         (!conflicts(e).is_empty()).then(|| chip("conflict", "prov")),

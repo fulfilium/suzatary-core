@@ -2,7 +2,8 @@
 // asking a frame only while it moves. A pie drawn for the first time, or while the views module is not here, rests.
 
 import loaded from "../pages/loaded"
-import type { PieKind, PieMotion, Settle, SettleEvent, SettleQuestion } from "../wire/generated/pages"
+import type { Settle, SettleEvent, SettleQuestion } from "../wire/generated/components"
+import type { PieKind, PieMotion } from "../wire/generated/pages"
 import pie from "./pie"
 
 export namespace settled {

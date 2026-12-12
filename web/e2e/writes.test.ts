@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { CHAIN_LITERALS, INBOX_HELD, WRITE_BASE, addTodo, atTheTerminal, doneFromList, everyTodo, fold, openInPlace, openTodo, row, suite, untilReplica, pickCategory } from "./harness";
+import { CHAIN_LITERALS, INBOX_HELD, WRITE_BASE, addTodo, atTheTerminal, doneFromList, everyTodo, fold, openInPlace, openTodo, row, suite, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -104,8 +104,6 @@ app.scene("the add sheet puts a todo on the chain", async () => {
   await app.page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
 
   await app.page.type(".draftbody", "Renew the lease");
-  // A category is required (`draft.ts`), and the chips say what they are.
-  await pickCategory(app.page, "home");
   await app.page.click(".addbtn");
 
   const id = "renewthelease";
@@ -142,7 +140,6 @@ app.scene("a page whose write the box refuses as older is never reloaded under t
   await app.page.click(".addsheet .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await app.page.type(".draftbody", "Water the fern");
-  await pickCategory(app.page, "home");
   await app.page.click(".addbtn");
 
   const refused = (): boolean => journal.lines().some((l) => /< 426 \/api\/\S*objects$/.test(l));
@@ -170,7 +167,6 @@ app.scene("a recurring todo offers Did it instead of Done, and stays open once t
   await app.page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
 
   await app.page.type(".draftbody", "Restock the printer paper");
-  await pickCategory(app.page, "home");
   await app.page.clickText(".addsheet .choice > *", "After a pass");
   await app.page.waitFor(`document.querySelector(".addsheet .cyclefields")?.hidden === false`, { timeout: 2000 });
   await app.page.evaluate(`(() => {
@@ -211,7 +207,7 @@ app.scene("a recurring todo offers Did it instead of Done, and stays open once t
 
 app.scene("editing a body changes the line and the chain follows", async () => {
   await app.open(WRITE_BASE);
-  const id = await addTodo(app.page, "Edit me please", "home");
+  const id = await addTodo(app.page, "Edit me please");
   await openTodo(app.page, id);
   await app.page.waitFor(`document.querySelector(".editbox summary") !== null`, { timeout: 4000 });
   await app.page.click(".editbox summary");
@@ -251,7 +247,7 @@ const typeInto = (selector: string, text: string): Promise<unknown> =>
 
 app.scene("the editor highlights markup, previews it live, refuses what does not compile, and the list draws it", async () => {
   await app.open(WRITE_BASE);
-  const id = await addTodo(app.page, "Renew the passport", "home");
+  const id = await addTodo(app.page, "Renew the passport");
   await openTodo(app.page, id);
   await app.page.waitFor(`document.querySelector(".editbox summary") !== null`, { timeout: 4000 });
   await app.page.click(".editbox summary");
@@ -327,7 +323,7 @@ app.scene("ticking a subtodo moves the chip", async () => {
 
 app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled until the day", async () => {
   await app.open(WRITE_BASE);
-  const id = await addTodo(app.page, "Defer me until later", "home");
+  const id = await addTodo(app.page, "Defer me until later");
   const before = await everyTodo(app.page);
   const indexBefore = before.indexOf(id);
   assert.ok(indexBefore >= 0);
@@ -366,7 +362,7 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
 
 app.scene("a deferral to a date not after today is refused in the box's own words", async () => {
   await app.open(WRITE_BASE);
-  const id = await addTodo(app.page, "Do not defer me into the past", "home");
+  const id = await addTodo(app.page, "Do not defer me into the past");
   await openTodo(app.page, id);
   await app.page.waitFor(`document.querySelector(".deferbox summary") !== null`, { timeout: 4000 });
   await app.page.click(".deferbox summary");
@@ -449,7 +445,7 @@ app.scene("the toast's Undo button reopens what was just completed, and U redoes
 app.scene("Done with a line lands on the sealed event and the default conversation", async () => {
   await app.open(WRITE_BASE);
   await untilReplica(app.page);
-  const id = await addTodo(app.page, "Call the insurer", "work");
+  const id = await addTodo(app.page, "Call the insurer");
   await app.page.navigate(`${WRITE_BASE}/#/todo/${id}`);
   await app.page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
   await app.page.type(".actrow .noteline", "the meeting moved to October");
@@ -476,7 +472,7 @@ app.scene("Done with a line lands on the sealed event and the default conversati
 app.scene("A group's chip on the edit sheet attaches the todo to it, and the todo's page names the group after a reload", async () => {
   await app.open(WRITE_BASE);
   await untilReplica(app.page);
-  const group = await addTodo(app.page, "Errands", "home");
+  const group = await addTodo(app.page, "Errands");
   // No page makes a group yet, so the terminal does: the one function the tab's chip runs afterwards.
   atTheTerminal(["todo", "update", group, "--members", `+${todos.flat.id}`, "--mean", "-4"]);
   const holds = `fetch("/api/fold").then((r) => r.json()).then((b) => JSON.stringify(b.entries.find((e) => e.todo === "${group}")?.authored?.spec ?? null).includes("${todos.high.id}"))`;

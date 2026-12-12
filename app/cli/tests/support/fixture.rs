@@ -11,9 +11,10 @@ use suzatary_services::plugin::{Pin, Release, Whence};
 
 use anyhow::Context as _;
 use chrono::{Duration, Timelike};
-use prodrome_data::event::{Actor, Hash};
-use prodrome_term::fpl::{self, mk_decay, mk_flat};
+use prodrome_data::event::{Actor, Hash, TodoId};
+use prodrome_term::fpl::{self, PRIORITY_POWER, mk_decay, mk_flat};
 use prodrome_todo::event::{mk_completed, mk_created};
+use prodrome_todo::group::{Edge, Group};
 use suzatary_base::capability::Clock;
 use suzatary_connect::cast::{self, CAST};
 use suzatary_io_local::clock::SystemClock;
@@ -937,7 +938,83 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
             }
         }
     }
+    write_cast_groups(&write, stock, born_at, made_at)?;
     Ok(linearised(&store)?.pop().map(|(name, _)| name))
+}
+
+/// One group for each category the cast names, so the list draws sections. No group is the root: a
+/// store with one root prices its todos under its objectives, which the cast leaves out.
+fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
+    write: &impl Fn(suzatary_record::record::TodoEvent) -> Result<Hash, E>,
+    stock: Stock,
+    born_at: prodrome_data::literal::Datetime,
+    made_at: prodrome_data::literal::Datetime,
+) -> anyhow::Result<()> {
+    let todos = &CAST.todos;
+    let owner = CAST.owner.actor;
+    let mut members: BTreeMap<&str, Vec<TodoId>> = BTreeMap::new();
+    for todo in stock
+        .kept(todos)
+        .into_iter()
+        .filter(|todo| todo.id != todos.resolved.id)
+    {
+        members
+            .entry(todo.category)
+            .or_default()
+            .push(TodoId::new(todo.id)?);
+    }
+    // One group alone would be the root, which heads the list with its reading and prices the todos
+    // under it; the cast draws sections, which take two groups.
+    if members.len() < 2 {
+        return Ok(());
+    }
+    let edges = |ids: Vec<TodoId>| ids.into_iter().map(Edge::to).collect::<Vec<_>>();
+    for (category, ids) in members {
+        let body = format!("{}{}", category[..1].to_uppercase(), &category[1..]);
+        let id = TodoId::new(category)?;
+        write_group(
+            &write,
+            id.as_str(),
+            &body,
+            born_at,
+            made_at,
+            owner,
+            edges(ids),
+        )?;
+    }
+    Ok(())
+}
+
+/// A group todo: a mean over its members at the strictness every group takes.
+fn write_group<E: std::error::Error + Send + std::marker::Sync + 'static>(
+    write: &impl Fn(suzatary_record::record::TodoEvent) -> Result<Hash, E>,
+    id: &str,
+    body: &str,
+    born_at: prodrome_data::literal::Datetime,
+    made_at: prodrome_data::literal::Datetime,
+    owner: &str,
+    edges: Vec<Edge>,
+) -> anyhow::Result<()> {
+    write(mk_created(id, born_at, owner, "", "")?)?;
+    let spec = Group::new(PRIORITY_POWER, edges)?.term().clone();
+    write(mk_authored(
+        id,
+        made_at,
+        owner,
+        "todo",
+        made_at,
+        suzatary_record::record::MarkupSource::from_chain(body),
+        spec,
+        vec!["a group of the cast's".to_owned()],
+        "",
+        "",
+        suzatary_record::record::MarkupSource::empty(),
+        None,
+        Vec::new(),
+        Vec::new(),
+        "",
+    )?)?;
+    Ok(())
 }
 
 /// The agent's untrusted todo, served as typst source rather than HTML; its body holds

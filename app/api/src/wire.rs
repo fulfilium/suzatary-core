@@ -123,7 +123,8 @@ pub struct TodoPayload {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "lowercase")]
 pub enum TreeBy {
-    Category,
+    /// The store's sections, the root's members, and the todos no section reaches.
+    Groups,
     /// Problem, Watch and Fine, by the root's value.
     Urgency,
     Flat,

@@ -267,15 +267,13 @@ pub fn tree(
             view::members(&rows, &by_hash),
             &view::groups(&rows, &by_hash),
         ),
-        wire::TreeBy::Category | wire::TreeBy::Urgency => view::members(&rows, &by_hash),
+        wire::TreeBy::Groups | wire::TreeBy::Urgency => view::members(&rows, &by_hash),
     };
     let env = Believed::of(sides, at, untrusted)
         .map_err(|e| Refusal::internal(e.to_string()))?
         .env;
     let classifier = match by {
-        wire::TreeBy::Category => {
-            Classifier::by(view::sections(&rows, &by_hash).map_or(By::Category, By::Sections))
-        }
+        wire::TreeBy::Groups => Classifier::by(By::Attachment(view::sections(&rows, &by_hash))),
         wire::TreeBy::Urgency => Classifier::by(By::Urgency),
         wire::TreeBy::Flat => Classifier::empty(),
     }

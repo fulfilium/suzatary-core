@@ -40,7 +40,7 @@
 
 // What an open todo shows, in place inside its row, so nothing above the tapped row moves.
 #let opened(o) = (
-  el("p", attrs: (class: "tpanehead"), mark(o.row.value), el("span", attrs: (class: "tpct"), percent(o.row.value)), el("span", attrs: (class: "tcat"), o.row.category)),
+  el("p", attrs: (class: "tpanehead"), mark(o.row.value), el("span", attrs: (class: "tpct"), percent(o.row.value)), el("span", attrs: (class: "tcat"), o.row.groups.join(", "))),
   el("h2", attrs: (class: "tpanetitle"), shown(o.row.title)),
   if not blank(o.detail) { el("div", attrs: (class: "tdetail"), shown(o.detail)) },
   ..o.why.map(w => el("p", attrs: (class: "twhy"), shown(w))),

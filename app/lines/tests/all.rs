@@ -15,3 +15,5 @@ mod printed;
 mod sequence;
 #[path = "snapshot.rs"]
 mod snapshot;
+#[path = "stored.rs"]
+mod stored;

@@ -354,7 +354,6 @@ pub struct Calibrated {
 pub enum GroupBy {
     All,
     Root,
-    Category,
     Urgency,
     Unattached,
 }
@@ -387,7 +386,6 @@ pub enum TreeNode {
         todo: String,
         /// Plain text.
         title: String,
-        category: String,
         worth: Worth,
         term: String,
         children: Vec<TreeNode>,

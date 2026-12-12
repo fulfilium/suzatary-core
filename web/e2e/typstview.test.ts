@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, row, suite, untilReplica, pickCategory } from "./harness";
+import { BASE, DESKTOP, PHONE, TYPST_MODULE, WRITE_BASE, row, suite, untilReplica } from "./harness";
 import type { Computed, Redraw } from "./typstdraw";
 import { bench, entries, fixtureState, redraw, retitled, sized } from "./typstdraw";
 
@@ -47,7 +47,6 @@ async function add(title: string, id: string): Promise<void> {
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await app.page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
   await app.page.type(".draftbody", typed(title));
-  await pickCategory(app.page, "home");
   await app.page.click(".addbtn");
   await app.page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
 }

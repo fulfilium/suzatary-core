@@ -158,15 +158,15 @@ impl Hashes {
     }
 }
 
-/// `/api/tree`'s `by`: category when absent or empty, the list's default.
+/// `/api/tree`'s `by`: groups when absent or empty, the list's default.
 pub fn tree_by(raw: Option<&str>) -> Result<crate::wire::TreeBy, Refusal> {
     use crate::wire::TreeBy;
     match raw.unwrap_or_default() {
-        "" | "category" => Ok(TreeBy::Category),
+        "" | "groups" => Ok(TreeBy::Groups),
         "urgency" => Ok(TreeBy::Urgency),
         "flat" => Ok(TreeBy::Flat),
         other => Err(Refusal::bad_request(format!(
-            "by must be category, urgency or flat, got {}",
+            "by must be groups, urgency or flat, got {}",
             shown(other)
         ))),
     }

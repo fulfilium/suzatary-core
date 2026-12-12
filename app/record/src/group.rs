@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 
 use prodrome_data::event::TodoId;
 use prodrome_fpl::fpl;
+use prodrome_reading::groups::{Groups, Root};
 use prodrome_term::term::{KernelF, Term, TermF};
 use suzatary_base::tree::Sections;
 
@@ -213,22 +214,26 @@ pub fn root_of<'g, 'a: 'g>(
     }
 }
 
-/// The root of `groups` and the todos it names, in the order of its edges, each once; `None` where
-/// the groups have no root.
+/// The sections of a list whose groups are `groups`: the todos the root names, in the order of its
+/// edges and each once, or each root where there are several.
 #[must_use]
-pub fn sections_of<'g, 'a: 'g>(
-    mut groups: impl Iterator<Item = (&'a str, &'g Group<'a>)> + Clone,
-) -> Option<Sections> {
-    let root = root_of(groups.clone())?;
-    let (_, group) = groups.find(|(id, _)| *id == root)?;
-    let mut order: Vec<TodoId> = Vec::new();
-    for member in &group.members {
-        let todo = TodoId::new(member.id).ok()?;
-        if !order.contains(&todo) {
-            order.push(todo);
+pub fn sections_of(groups: &Groups) -> Sections {
+    match groups.root() {
+        Root::Missing => Sections::Missing,
+        Root::Several(roots) => Sections::Several(roots.clone()),
+        Root::One(root) => {
+            let mut order: Vec<TodoId> = Vec::new();
+            for edge in groups.group(root).map_or(&[][..], |group| group.edges()) {
+                if !order.contains(&edge.member) {
+                    order.push(edge.member.clone());
+                }
+            }
+            Sections::One {
+                root: root.clone(),
+                order,
+            }
         }
     }
-    Some(Sections::new(TodoId::new(root).ok()?, order))
 }
 
 fn offset(delta: Option<f64>) -> String {

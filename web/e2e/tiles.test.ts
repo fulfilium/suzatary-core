@@ -319,8 +319,8 @@ app.scene("on a phone the add sheet's handle is docked over the bar, and its scr
 
 app.scene("a write in flight when its tile goes still lands, and says so", async () => {
   await app.open(WRITE_BASE);
-  const id = await addTodo(app.page, "Defer me while away", "home");
-  const other = await addTodo(app.page, "Read me meanwhile", "home");
+  const id = await addTodo(app.page, "Defer me while away");
+  const other = await addTodo(app.page, "Read me meanwhile");
   await app.resize([1440, 900]);
   await app.page.navigate(`${WRITE_BASE}/#/todo/${id}`);
   await app.page.waitFor(`${beside} && document.querySelector(".deferbox summary") !== null`, { timeout: 20000 });
@@ -357,7 +357,7 @@ async function rowsAboveHold(id: string, tap: () => Promise<void>): Promise<void
 app.scene("the notice of a write made from a scrolled list stands in view above the tab bar, with its Undo, and moves no row", async () => {
   await app.resize(PHONE);
   await app.open(WRITE_BASE);
-  const id = await addTodo(app.page, "Notice me from below", "home");
+  const id = await addTodo(app.page, "Notice me from below");
   // Short enough that the list scrolls the document whatever the writer's chain holds by now.
   await app.resize([PHONE[0], 360]);
   await openInPlace(app.page, id);
@@ -379,7 +379,7 @@ app.scene("the notice of a write made from a scrolled list stands in view above 
 app.scene("at 1440 px the notice of a write made in a tile stands at the foot of that tile, within its span", async () => {
   await app.resize([1440, 500]);
   await app.open(WRITE_BASE);
-  const id = await addTodo(app.page, "Notice me in my tile", "home");
+  const id = await addTodo(app.page, "Notice me in my tile");
   await app.page.navigate(`${WRITE_BASE}/#/todo/${id}`);
   await app.page.waitFor(`document.querySelector(".tile .todoview .act-done") !== null`, { timeout: 20000 });
   await app.page.click(".tile .todoview .act-done");
@@ -754,7 +754,7 @@ app.scene("on a phone, a write made while the list is behind its todo lands, and
   await app.resize([412, 900]);
   await app.open(WRITE_BASE, "#/");
   await app.page.waitFor(listed, { timeout: 20000 });
-  const id = await addTodo(app.page, "Water the kept fern", "home");
+  const id = await addTodo(app.page, "Water the kept fern");
   await app.page.evaluate(`window.__list = document.querySelector(".todospane").closest(".tile")`);
   await openTodo(app.page, id);
   await app.page.waitFor(`document.querySelector(".tile .todoview .act-done") !== null && !window.__list.isConnected && ${running} === ${2}`, { timeout: 20000 });
@@ -1317,7 +1317,7 @@ app.scene("the secretary beside a todo says nothing is about it only once a pull
 // The refused question stays in the secretary's conversation, so it is asked about a todo of this scene's own.
 app.scene("at 1440 px a notice stands at the foot of the todo's tile beside the secretary, and clear of the secretary's composer", async () => {
   await app.open(WRITE_BASE);
-  const id = await addTodo(app.page, "Notice me by the chat", "home");
+  const id = await addTodo(app.page, "Notice me by the chat");
   await app.resize([1440, 800]);
   await app.page.navigate(`${WRITE_BASE}/#/todo/${id}`);
   await panelOpen(true);

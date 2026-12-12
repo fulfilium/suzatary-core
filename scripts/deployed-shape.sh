@@ -134,7 +134,7 @@ echo "==> a public chain's write, judged by the package's own gitleaks" >&2
   mkdir -p "$1/local" && printf "zzperson\n" >"$1/local/personal-terms.txt" &&
   printf "zzcontext\n" >"$1/local/context-terms.txt"' sh "$scratch/data"
 public=("${units[@]}" "SUZATARY_INSTANCE=$scratch/data/instance.toml" "$suzatary" todo add
-  --chain suzatary --category project --priority 70)
+  --chain suzatary --priority 70)
 "${public[@]}" zzclean --body "Water the garden" --rationale "A plain reason" >/dev/null ||
   { echo "deployed-shape: door 1 refused a clean write to a public chain" >&2; exit 1; }
 token="gh""p_$(seed | cut -c1-36)"

@@ -111,7 +111,7 @@ test("law: an answer by message is the in-thread core's answer, as the box's cha
       }
       // The list's tree of a few todos priced through the reading kept: each todo's node is its own row's price.
       const members = rg.array(1 + rg.int(4), () => rg.pick([...todos, "nosuchtodo"])).filter((t, i, all) => all.indexOf(t) === i)
-      const placed = members.map(todo => ({ todo, title: todo, category: "", worth: { type: "Value" as const, v: null }, specs: [] }))
+      const placed = members.map(todo => ({ todo, title: todo, worth: { type: "Value" as const, v: null }, specs: [] }))
       const linkSet = linkerOf(set, f.functions, f.at)
       const price = linked(core, linker(t => linkSet.link(t)), f.env, f.at)
       const direct = (todo: string): Priced => {
@@ -167,7 +167,7 @@ test("a remount reads the reading kept, by its name; a chain that moved is a new
 test("the box's rows price a group through the core, a todo as its row", () =>
   channel(core, async r => {
     const functions = { a: { kind: "flat", value: 0.5 }, b: { kind: "absent" } }
-    const member = (todo: string) => ({ todo, title: todo, category: "", worth: { type: "Value" as const, v: null }, specs: [] })
+    const member = (todo: string) => ({ todo, title: todo, worth: { type: "Value" as const, v: null }, specs: [] })
     const tree = treeOf(await r.ask({ type: "Tree", basis: { type: "Rows", at: instant(0), functions }, members: [member("a"), member("c")], by: "flat" }, "Page"))
     const nodes = new Map(todoNodes(tree))
     assert.deepEqual(nodes.get("a"), { type: "Value", v: 0.5 })

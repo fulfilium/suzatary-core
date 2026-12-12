@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { PHONE, WRITE_BASE, chainKept, shownTodos, suite, switchChain, untilReplica, pickCategory } from "./harness";
+import { PHONE, WRITE_BASE, chainKept, shownTodos, suite, switchChain, untilReplica } from "./harness";
 
 const app = await suite("chains");
 
@@ -61,7 +61,6 @@ app.scene("a todo added on suzatary lands there and not in life", async () => {
   await app.page.click(".addsheet .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await app.page.type(".draftbody", "Fix the flaky guards test");
-  await pickCategory(app.page, "other");
   await app.page.click(".addbtn");
 
   const id = "fixtheflakyguardstest";

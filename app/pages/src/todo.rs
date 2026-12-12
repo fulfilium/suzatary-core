@@ -128,12 +128,10 @@ enum Reprice {
 #[derive(Debug, Clone)]
 struct Edit {
     of: Authored,
-    offered: Vec<String>,
     opening: (String, String),
     was_prose: bool,
     body: Markup,
     detail: Markup,
-    category: String,
     waiting: String,
     reprice: Reprice,
     price: Pricing,
@@ -198,7 +196,6 @@ pub enum EditMsg {
     Toggle(bool),
     Body(String),
     Detail(String),
-    Category(String),
     Waiting(String),
     Reprice,
     Price(PriceMsg),
@@ -480,11 +477,10 @@ impl Model {
     }
 
     fn edited(&mut self, m: EditMsg) -> Vec<Fx> {
-        let categories = self.categories();
         match (m, &mut self.edit) {
             (EditMsg::Toggle(true), Editing::Shut) => {
                 if let Some(a) = self.entry().and_then(|e| e.authored.clone()) {
-                    self.edit = Editing::Open(Box::new(Edit::of(a, &categories)));
+                    self.edit = Editing::Open(Box::new(Edit::of(a)));
                 }
                 Vec::new()
             }
@@ -581,18 +577,13 @@ impl Model {
         }
     }
 
-    fn categories(&self) -> Vec<String> {
-        self.context.categories.clone()
-    }
-
     /// An edit opened over content another writer has since changed starts afresh.
     fn restart_edit(&mut self) {
-        let categories = self.categories();
         let now = self.payload().and_then(|p| p.entry.authored.clone());
         if let (Editing::Open(e), Some(now)) = (&mut self.edit, now)
             && now != e.of
         {
-            **e = Edit::of(now, &categories);
+            **e = Edit::of(now);
         }
     }
 
@@ -1505,7 +1496,7 @@ fn event(
 
 impl Edit {
     /// A title stored as escaped prose opens as that prose, without the escape's backslashes.
-    fn of(a: Authored, categories: &[String]) -> Edit {
+    fn of(a: Authored) -> Edit {
         let opened = |stored: &str| match unescape_markup(&Escaped::from_chain(stored.to_owned())) {
             Ok(p) if p != stored => (p, true),
             Ok(_) | Err(_) => (stored.to_owned(), false),
@@ -1513,18 +1504,11 @@ impl Edit {
         let (body, was_body) = opened(&a.body);
         let (detail, was_detail) = opened(&a.detail);
         let price = Pricing::of(a.spec.as_deref().and_then(cycle_of));
-        // The deployment's categories, with the todo's own kept where the vocabulary lost it.
-        let mut offered = categories.to_vec();
-        if !a.category.is_empty() && !offered.contains(&a.category) {
-            offered.push(a.category.clone());
-        }
         Edit {
-            offered,
             opening: (body.clone(), detail.clone()),
             was_prose: was_body || was_detail,
             body: Markup::of(body),
             detail: Markup::of(detail),
-            category: a.category.clone(),
             waiting: a.waiting_on.clone(),
             reprice: Reprice::Kept,
             price,
@@ -1539,7 +1523,6 @@ impl Edit {
         match m {
             EditMsg::Body(t) => self.body.text = t,
             EditMsg::Detail(t) => self.detail.text = t,
-            EditMsg::Category(c) => self.category = c,
             EditMsg::Waiting(w) => self.waiting = w,
             EditMsg::Reprice => {
                 self.reprice = match self.reprice {
@@ -1575,11 +1558,6 @@ impl Edit {
         let mut patch = TodoPatch {
             body: set(body, &self.opening.0),
             detail: set(detail, &self.opening.1),
-            category: if self.category == a.category {
-                Patch::Keep
-            } else {
-                Patch::Set(self.category.clone())
-            },
             waiting_on: if waiting == a.waiting_on || waiting.is_empty() {
                 Patch::Keep
             } else {
@@ -1614,7 +1592,6 @@ impl Edit {
             self.body.view("body", "draftfield draftbody", "the todo's action line, in Typst markup", 2, |t| Msg::Edit(EditMsg::Body(t))),
             para("meta", "Typst markup: *bold*, _emphasis_, - lists, #link(\"https://…\")[text]. The preview is what the list shows."),
             self.detail.view("detail", "draftfield", "detail, in Typst markup — empty clears it", 3, |t| Msg::Edit(EditMsg::Detail(t))),
-            form::chips("Pick a category", &self.offered, &self.category, |c| e(EditMsg::Category(c))),
             groups_row(groups),
             form::line("draftfield", "what it is blocked on — empty clears it", "", &self.waiting, |w| Msg::Edit(EditMsg::Waiting(w))),
             view! { Label "editrepricelabel" [

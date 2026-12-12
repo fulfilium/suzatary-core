@@ -490,12 +490,11 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
 }
 
 /** A todo added through the list's add sheet, its id once the box holds it open. */
-export async function addTodo(page: Page, body: string, category: string): Promise<string> {
+export async function addTodo(page: Page, body: string): Promise<string> {
   await page.click(".addsheet .pickerhandle");
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
   await page.type(".draftbody", body);
-  await pickCategory(page, category);
   await page.click(".addbtn");
   const id = body.toLowerCase().replace(/[^a-z0-9]+/g, "");
   await page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
@@ -546,13 +545,6 @@ export async function everyTodo(page: Page): Promise<string[]> {
 export async function openFinder(page: Page): Promise<void> {
   if (!(await page.evaluate<boolean>(`document.querySelector(".findbtn")?.getAttribute("aria-expanded") === "true"`))) await page.click(".findbtn");
   await page.waitFor(`document.querySelector(".finder")?.hidden === false`);
-}
-
-/** Light a category in the add sheet: a chip already lit is left alone, since a tap on it clears it. */
-export async function pickCategory(page: Page, category: string): Promise<void> {
-  const chip = `[...document.querySelectorAll(".addsheet .chiprow .chipbtn")].find((b) => b.textContent.trim() === ${JSON.stringify(category)})`;
-  if (!(await page.evaluate<boolean>(`${chip}?.getAttribute("aria-pressed") === "true"`))) await page.clickText(".addsheet .chiprow .chipbtn", category);
-  await page.waitFor(`${chip}?.getAttribute("aria-pressed") === "true"`);
 }
 
 /** Tap a todo's line and wait for it to open in place, its acts below it. */

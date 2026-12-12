@@ -21,7 +21,7 @@ const prose = (text: string): TypstText => ({ type: "Prose", text })
 const row = (r: Rng, i: number): TypstRow => ({
   ref: `todo:life/r${i}`,
   title: prose(r.string("abc ", 1 + r.int(12))),
-  category: r.pick(["home", "work", ""]),
+  groups: r.pick([[], ["home"], ["home", "work"]]),
   value: r.bool(0.9) ? r.int(101) / 100 : null,
   unconfirmed: r.bool(0.2),
   complete: r.bool(),

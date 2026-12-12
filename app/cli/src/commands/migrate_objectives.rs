@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use anyhow::{Context, bail};
 use suzatary_base::capability::Clock;
 use suzatary_io_local::clock::SystemClock;
-use suzatary_plan::listed::{Store, Units, listed};
+use suzatary_plan::listed::{Store, listed};
 use suzatary_plan::migration::migrated;
 use suzatary_plan::wait::Kept;
 use suzatary_record::decoration::records_of;
@@ -72,7 +72,6 @@ pub fn run(path: &std::path::Path, args: &Args) -> anyhow::Result<()> {
     let stores = [Store {
         chain: name,
         kept: Kept::Public,
-        units: Units::Unknown,
     }];
     for row in listed(&read.set(now), &stores).rows {
         println!(

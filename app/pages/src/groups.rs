@@ -50,6 +50,15 @@ impl Groups {
             .collect()
     }
 
+    pub(crate) fn holds(&self, todo: &str) -> bool {
+        self.0.contains_key(todo)
+    }
+
+    /// The groups, in id order.
+    pub(crate) fn ids(&self) -> impl Iterator<Item = &str> {
+        self.0.keys().map(String::as_str)
+    }
+
     pub(crate) fn holding<'a>(&'a self, todo: &'a str) -> impl Iterator<Item = &'a str> {
         self.0
             .iter()

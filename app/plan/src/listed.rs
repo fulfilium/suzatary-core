@@ -13,6 +13,8 @@ use prodrome_data::policy::Standing;
 use prodrome_data::schema::Schema;
 use prodrome_fpl::fpl;
 use prodrome_fpl::plan::Plan;
+use prodrome_reading::groups::Groups;
+use prodrome_todo::payload::Payload;
 use serde::Serialize;
 use suzatary_base::chains::ChainName;
 use suzatary_base::escape::string_text;
@@ -38,7 +40,6 @@ pub struct ListRow {
     pub name: GlobalTodo,
     #[serde(flatten)]
     pub row: OpenRow,
-    pub package: Package,
     pub reading: Urgency,
     pub composition: Composition,
     pub calibration: Calibration,
@@ -95,25 +96,11 @@ pub enum Urgency {
     Raised { percent: String, by: TodoRef },
 }
 
-/// The package a task lives in: its record's category, checked where its store's units are
-/// known.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-#[serde(tag = "type", content = "name")]
-pub enum Package {
-    /// One of its store's units.
-    Unit(String),
-    /// Its store names its units, and none is this.
-    Unlisted(String),
-    /// Its store names no units here, so the name is as written.
-    Unchecked(String),
-}
-
 /// How the list reads one store.
 #[derive(Debug, Clone, Copy)]
 pub struct Store<'a> {
     pub chain: &'a ChainName,
     pub kept: Kept,
-    pub units: Units<'a>,
 }
 
 /// A wait the list could not follow: a task's reference to a todo that moves nothing here.
@@ -130,13 +117,6 @@ pub struct Listed {
     pub rows: Vec<ListRow>,
     pub failed: Vec<NotAMember>,
     pub unresolved: Vec<Unresolved>,
-}
-
-/// The units a store's categories are checked against.
-#[derive(Debug, Clone, Copy)]
-pub enum Units<'a> {
-    Listed(&'a BTreeSet<String>),
-    Unknown,
 }
 
 /// The one list of `stores`, in their order, read through `set`. A store absent from the set
@@ -273,6 +253,7 @@ fn ordered(
     readings: Vec<Reading>,
     refs: &[TodoRef],
 ) -> Vec<ListRow> {
+    let groups = groups_by_store(&open_tasks);
     let mut rows: Vec<(Option<f64>, usize, &Entry, ListRow)> = open_tasks
         .into_iter()
         .zip(bases)
@@ -287,7 +268,7 @@ fn ordered(
                 calibration,
                 ..
             } = open;
-            let row = open_row(entry, record);
+            let row = open_row(entry, record, &groups[&place]);
             (
                 reading.value(basis.value()),
                 place,
@@ -298,7 +279,6 @@ fn ordered(
                         genesis: GenesisPrefix::whole(&prodrome),
                         id: entry.key.clone(),
                     },
-                    package: package(store.units, &row.category),
                     row,
                     reading: urgency(reading, *basis, refs),
                     composition: composition(record),
@@ -319,6 +299,26 @@ fn ordered(
         .then_with(|| (&left.genesis, &left.key).cmp(&(&right.genesis, &right.key)))
     });
     rows.into_iter().map(|(.., row)| row).collect()
+}
+
+/// The groups of each store, by its place in the list.
+fn groups_by_store(open_tasks: &[OpenTask<'_>]) -> BTreeMap<usize, Groups> {
+    let mut stores: BTreeMap<usize, Vec<(&Entry, &Authored)>> = BTreeMap::new();
+    for task in open_tasks {
+        stores
+            .entry(task.place)
+            .or_default()
+            .push((task.entry, task.record));
+    }
+    stores
+        .into_iter()
+        .map(|(place, open)| {
+            let terms = open
+                .iter()
+                .filter_map(|(entry, record)| Some((entry.key.clone(), record.payload.spec()?)));
+            (place, Groups::of(terms))
+        })
+        .collect()
 }
 
 /// One open task of a store that read, with the records its store's policy confirms.
@@ -380,14 +380,6 @@ fn composition(record: &Authored) -> Composition {
             .map(|member| member.id.to_owned())
             .collect(),
     })
-}
-
-fn package(units: Units<'_>, category: &str) -> Package {
-    match units {
-        Units::Listed(units) if units.contains(category) => Package::Unit(category.to_owned()),
-        Units::Listed(_) => Package::Unlisted(category.to_owned()),
-        Units::Unknown => Package::Unchecked(category.to_owned()),
-    }
 }
 
 fn urgency(reading: Reading, basis: Basis<'_>, refs: &[TodoRef]) -> Urgency {

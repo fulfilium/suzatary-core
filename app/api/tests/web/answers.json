@@ -6574,15 +6574,14 @@
     {
       "value": {
         "at": "2026-09-02T12:00:00",
-        "by": "category",
+        "by": "groups",
         "root": {
           "by": "all",
           "children": [
             {
-              "by": "category",
+              "by": "unattached",
               "children": [
                 {
-                  "category": "work",
                   "children": [],
                   "kind": "todo",
                   "term": "Ref(todo='file-permit')",
@@ -6591,42 +6590,8 @@
                   "worth": {
                     "value": 0.12857142857142856
                   }
-                }
-              ],
-              "kind": "group",
-              "label": "work",
-              "term": "Ref(todo='file-permit')",
-              "worth": {
-                "value": 0.12857142857142856
-              }
-            },
-            {
-              "by": "category",
-              "children": [
+                },
                 {
-                  "category": "other",
-                  "children": [],
-                  "kind": "todo",
-                  "term": "Ref(todo='email-harrow')",
-                  "title": "Email Harrow about the deed",
-                  "todo": "email-harrow",
-                  "worth": {
-                    "value": 0.66
-                  }
-                }
-              ],
-              "kind": "group",
-              "label": "other",
-              "term": "Ref(todo='email-harrow')",
-              "worth": {
-                "value": 0.66
-              }
-            },
-            {
-              "by": "category",
-              "children": [
-                {
-                  "category": "home",
                   "children": [],
                   "kind": "todo",
                   "term": "Ref(todo='book-flight')",
@@ -6637,7 +6602,16 @@
                   }
                 },
                 {
-                  "category": "home",
+                  "children": [],
+                  "kind": "todo",
+                  "term": "Ref(todo='email-harrow')",
+                  "title": "Email Harrow about the deed",
+                  "todo": "email-harrow",
+                  "worth": {
+                    "value": 0.66
+                  }
+                },
+                {
                   "children": [],
                   "kind": "todo",
                   "term": "Ref(todo='pack-bags')",
@@ -6648,7 +6622,6 @@
                   }
                 },
                 {
-                  "category": "home",
                   "children": [],
                   "kind": "todo",
                   "term": "Ref(todo='water-plants')",
@@ -6660,18 +6633,18 @@
                 }
               ],
               "kind": "group",
-              "label": "home",
-              "term": "Conj(terms=(Ref(todo='book-flight'), Ref(todo='pack-bags'), Ref(todo='water-plants')), p=-4.0)",
+              "label": "unattached",
+              "term": "Conj(terms=(Ref(todo='book-flight'), Ref(todo='email-harrow'), Ref(todo='file-permit'), Ref(todo='pack-bags'), Ref(todo='water-plants')), p=-4.0)",
               "worth": {
-                "value": 0.6753205686317643
+                "value": 0.19200132960544525
               }
             }
           ],
           "kind": "group",
           "label": "",
-          "term": "Conj(terms=(Conj(terms=(Ref(todo='book-flight'), Ref(todo='pack-bags'), Ref(todo='water-plants')), p=-4.0), Ref(todo='email-harrow'), Ref(todo='file-permit')), p=-4.0)",
+          "term": "Conj(terms=(Ref(todo='book-flight'), Ref(todo='email-harrow'), Ref(todo='file-permit'), Ref(todo='pack-bags'), Ref(todo='water-plants')), p=-4.0)",
           "worth": {
-            "value": 0.16909321709188316
+            "value": 0.19200132960544525
           }
         }
       },
@@ -6688,7 +6661,6 @@
               "by": "urgency",
               "children": [
                 {
-                  "category": "work",
                   "children": [],
                   "kind": "todo",
                   "term": "Ref(todo='file-permit')",
@@ -6710,7 +6682,6 @@
               "by": "urgency",
               "children": [
                 {
-                  "category": "home",
                   "children": [],
                   "kind": "todo",
                   "term": "Ref(todo='book-flight')",
@@ -6721,7 +6692,6 @@
                   }
                 },
                 {
-                  "category": "other",
                   "children": [],
                   "kind": "todo",
                   "term": "Ref(todo='email-harrow')",
@@ -6743,7 +6713,6 @@
               "by": "urgency",
               "children": [
                 {
-                  "category": "home",
                   "children": [],
                   "kind": "todo",
                   "term": "Ref(todo='pack-bags')",
@@ -6754,7 +6723,6 @@
                   }
                 },
                 {
-                  "category": "home",
                   "children": [],
                   "kind": "todo",
                   "term": "Ref(todo='water-plants')",
@@ -6791,7 +6759,6 @@
           "by": "all",
           "children": [
             {
-              "category": "work",
               "children": [],
               "kind": "todo",
               "term": "Ref(todo='file-permit')",
@@ -6802,7 +6769,6 @@
               }
             },
             {
-              "category": "home",
               "children": [],
               "kind": "todo",
               "term": "Ref(todo='book-flight')",
@@ -6813,7 +6779,6 @@
               }
             },
             {
-              "category": "other",
               "children": [],
               "kind": "todo",
               "term": "Ref(todo='email-harrow')",
@@ -6824,7 +6789,6 @@
               }
             },
             {
-              "category": "home",
               "children": [],
               "kind": "todo",
               "term": "Ref(todo='pack-bags')",
@@ -6835,7 +6799,6 @@
               }
             },
             {
-              "category": "home",
               "children": [],
               "kind": "todo",
               "term": "Ref(todo='water-plants')",

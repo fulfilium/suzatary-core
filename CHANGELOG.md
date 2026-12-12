@@ -8,6 +8,26 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.447] - 2026-12-12
+
+### Changed
+- The Todos page lists a store by its groups, not by category: the pill says Groups, a chip over the list picks one section, and the add sheet picks a group in the place of a required category. A store with no root shows each top group as a section and the rest as "Not attached".
+- A todo's page no longer shows or edits a category, and a group's heading no longer lists its members' ids.
+- `todos open` prints each row's groups in the place of its package, and `todo add` takes no `--category`.
+- A golden test pins the stored print of every constructor a conversation line is written under, and each form of a slot of words, so a move of the lines onto the library's derive cannot change a stored byte.
+- The parts of a page (`Choice`, `Toggle`, `Settle`) and their stylesheet now come from Prosopon at its new pin; the repository keeps no copy. No stored format changed.
+
+## [2.1.446] - 2026-12-12
+
+- Completes `pinnedsetup`: Settings and a connect card offer the setup of every bundle the deployment admits, not only the bundles of the app's own release
+
+### Changed
+- The inbox schema reads and prints its events by the library derive, with no change to a stored byte. The Prodrome pin moves to ed04779.
+
+### Fixed
+- The Inbox and NeedsYou rehearsals now deliver a decisions reading, so the rehearsal worker compiles the views functions that draw it before a page reads one.
+- Settings and the secretary's connect card now offer the setup of every bundle the instance admits, including one pinned from the plugins repository, not only the bundles the release ships.
+
 ## [2.1.445] - 2026-12-12
 
 ### Changed

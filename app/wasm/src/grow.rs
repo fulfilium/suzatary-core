@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::TodoId;
+use prodrome_reading::groups::Groups;
 use prodrome_term::term::Term;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -22,7 +23,6 @@ use crate::{parsed, refused};
 struct Placed {
     todo: String,
     title: String,
-    category: String,
     /// Its own standing: a number or `null` for `∅`, on a loop, or not linked.
     worth: Worth,
     /// Its candidate specs, as the wire prints a term.
@@ -52,14 +52,14 @@ pub(crate) struct Line {
 #[serde(tag = "type", content = "v")]
 enum Spot {
     All,
-    Category(String),
+    Sections,
     Band(&'static str),
     Todo(String),
     Root(String),
     Unattached,
 }
 
-/// The tree of `members` (JSON, [`Placed`]) grouped by `by` (`category`, `urgency` or `flat`)
+/// The tree of `members` (JSON, [`Placed`]) grouped by `by` (`groups`, `urgency` or `flat`)
 /// and then by ancestry, a parent being a member any of whose specs refers to the child, each
 /// node's term priced by `price`.
 pub(crate) fn grow(
@@ -90,7 +90,12 @@ pub(crate) fn grow(
         .iter()
         .map(|(todo, group)| ((*todo).to_owned(), group.rule()))
         .collect();
-    let sections = group::sections_of(grouped.iter().map(|(todo, group)| (*todo, group)));
+    let sections = group::sections_of(&Groups::of(placed.iter().zip(&specs).filter_map(
+        |(p, specs)| match specs.as_slice() {
+            [spec] => Some((TodoId::new(p.todo.clone()).ok()?, spec)),
+            _ => None,
+        },
+    )));
     let mut parents: BTreeMap<String, BTreeSet<TodoId>> = BTreeMap::new();
     for (p, specs) in placed.iter().zip(specs) {
         let Ok(parent) = TodoId::new(p.todo.clone()) else {
@@ -114,7 +119,6 @@ pub(crate) fn grow(
             };
             let member = Member {
                 title: p.title,
-                category: p.category,
                 band,
                 parents: parents.remove(&p.todo).unwrap_or_default(),
             };
@@ -122,10 +126,7 @@ pub(crate) fn grow(
         })
         .collect();
     let (members, classifier) = match by {
-        "category" => (
-            members,
-            Classifier::by(sections.map_or(By::Category, By::Sections)),
-        ),
+        "groups" => (members, Classifier::by(By::Attachment(sections))),
         "urgency" => (members, Classifier::by(By::Urgency)),
         "flat" => (tree::without(members, &groups(&rules)), Classifier::empty()),
         other => return Err(refused(format!("no grouping {other}"))),
@@ -151,17 +152,15 @@ fn line(
     let (place, term) = t.node;
     let place = match place {
         Place::All => Spot::All,
+        Place::Sections => Spot::Sections,
         Place::Root(id) => Spot::Root(id.as_str().to_owned()),
         Place::At(Segment::Unattached) => Spot::Unattached,
-        Place::At(Segment::Category(c)) => Spot::Category(c),
         Place::At(Segment::Band(b)) => Spot::Band(b.label()),
         Place::At(Segment::Todo(id)) => Spot::Todo(id.as_str().to_owned()),
     };
     let rule = match &place {
         Spot::Todo(id) => rules.get(id).cloned().unwrap_or_default(),
-        Spot::All | Spot::Root(_) | Spot::Unattached | Spot::Category(_) | Spot::Band(_) => {
-            Vec::new()
-        }
+        Spot::All | Spot::Sections | Spot::Root(_) | Spot::Unattached | Spot::Band(_) => Vec::new(),
     };
     Line {
         place,

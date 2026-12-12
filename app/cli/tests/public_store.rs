@@ -61,7 +61,7 @@ fn held(root: &Path) -> BTreeSet<String> {
 
 /// `todo add id` with `fields` beside a home category and a priority of 70, signed as the box.
 fn todo_add(instance: &Path, id: &str, fields: &[&str]) -> std::process::Output {
-    let args = ["todo", "add", id, "--category", "home", "--priority", "70"];
+    let args = ["todo", "add", id, "--priority", "70"];
     signing(
         instance,
         &[&args[..], fields].concat(),
@@ -260,7 +260,7 @@ fn a_packaged_binary_judges_a_public_write_with_its_own_gitleaks() {
             .env(suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64))
             .args(["--instance", &instance.to_string_lossy(), "todo", "add", id])
             .args(["--body", "Water the garden", "--rationale", rationale])
-            .args(["--category", "home", "--priority", "70"])
+            .args(["--priority", "70"])
             .output()
             .expect("the package's binary runs")
     };

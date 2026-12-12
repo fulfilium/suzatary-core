@@ -11,7 +11,7 @@ use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width};
 use crate::held::Folded;
-use crate::needs::{Needs, Shifted};
+use crate::needs::Shifted;
 use crate::needsyou::{Named, Route};
 use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local, Opens};
@@ -96,7 +96,8 @@ pub(crate) struct Row {
     #[ts(rename = "ref")]
     reference: String,
     title: Text,
-    category: String,
+    /// The groups the todo is a member of, in id order.
+    groups: Vec<String>,
     /// The price the list shows (`needs::Needs`), none for `∅` or a value that does not link.
     value: Option<f64>,
     unconfirmed: bool,
@@ -130,7 +131,8 @@ fn text(markup: &str, rendered: Option<&String>) -> Text {
     }
 }
 
-fn row(chain: &str, writes: bool, needs: &Needs, e: &Entry) -> Row {
+fn row(chain: &str, writes: bool, f: &Folded, e: &Entry) -> Row {
+    let needs = f.needs(chain);
     let a = e.authored.as_ref();
     let body = a.map_or("", |a| a.body.as_str());
     Row {
@@ -142,7 +144,7 @@ fn row(chain: &str, writes: bool, needs: &Needs, e: &Entry) -> Row {
         } else {
             text(body, a.and_then(|a| a.rich.body.as_ref()))
         },
-        category: a.map(|a| a.category.clone()).unwrap_or_default(),
+        groups: f.groups().holding(&e.todo).map(str::to_owned).collect(),
         value: needs.shifted(&e.todo).map(|r| r.value).or(match e.value {
             Some(Fulfillment::Number(v)) => Some(v),
             Some(Fulfillment::Absent(_)) | None => None,
@@ -178,7 +180,7 @@ pub(crate) fn state(f: &Folded, chain: &str, open: &str, writes: bool) -> State 
     let opened = f.entry(open).map_or(Opened::None, |e| {
         let a = e.authored.as_ref();
         Opened::Todo {
-            row: row(chain, writes, f.needs(chain), e),
+            row: row(chain, writes, f, e),
             created: a.map(|a| a.created.clone()).unwrap_or_default(),
             detail: text(
                 a.map_or("", |a| a.detail.as_str()),
@@ -202,7 +204,7 @@ pub(crate) fn state(f: &Folded, chain: &str, open: &str, writes: bool) -> State 
         chain: chain.to_owned(),
         rows: shown(f, chain)
             .into_iter()
-            .map(|e| row(chain, writes, f.needs(chain), e))
+            .map(|e| row(chain, writes, f, e))
             .collect(),
         open: opened,
     }
