@@ -99,7 +99,6 @@ fn a_todo_event(who: Who) -> impl Strategy<Value = TodoEvent> {
                     spec,
                     Vec::new(),
                     "",
-                    "",
                     MarkupSource::empty(),
                     None,
                     Vec::new(),

@@ -96,7 +96,6 @@ pub trait Perform {
 /// What a conversation payload needs besides its transcript.
 #[derive(Clone, Copy)]
 pub struct Cards<'a> {
-    /// The categories an act may name.
     pub deployment: &'a Deployment,
     pub chains: &'a [Bound<'a>],
     pub plugins: Option<&'a [Manifest]>,
@@ -112,7 +111,6 @@ struct Drawn<'a> {
     nodes: std::collections::BTreeMap<String, (Preview, prodrome_data::policy::Untrusted)>,
     typeset: &'a dyn Typeset,
     now: Moment,
-    categories: Vec<String>,
     routine: Option<RoutineId>,
     model: Option<Settable>,
     plugins: Vec<Manifest>,
@@ -160,7 +158,6 @@ impl<'a> Drawn<'a> {
                 at,
                 zone: cards.deployment.zone,
             },
-            categories: cards.deployment.categories.keys().cloned().collect(),
             model: cards.settables.model(),
             routine: cards
                 .deployment
@@ -278,14 +275,12 @@ impl Draw for Drawn<'_> {
                 ),
             );
         };
-        let known: Vec<&str> = self.categories.iter().map(String::as_str).collect();
         changes::shown(
             changeset,
             nodes,
             &changes::Building {
                 now: self.now,
                 by: secretary::WRITES_AS,
-                categories: &known,
                 untrusted,
                 typeset: self.typeset,
             },
@@ -1794,16 +1789,9 @@ fn apply(cards: &Cards<'_>, changeset: &Changeset) -> Performed {
             ),
         });
     };
-    let known: Vec<&str> = cards
-        .deployment
-        .categories
-        .keys()
-        .map(String::as_str)
-        .collect();
     match secretary::gate::apply(
         &bound.caps,
         bound.policy,
-        &known,
         cards.deployment.zone,
         changeset,
         secretary::WRITES_AS,
@@ -2113,7 +2101,6 @@ mod tests {
                     .expect("a real instant"),
                 zone: suzatary_base::zone::Zone::UTC,
             },
-            categories: Vec::new(),
             model: None,
             routine: None,
             plugins: Vec::new(),

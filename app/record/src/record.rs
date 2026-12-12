@@ -308,8 +308,7 @@ pub struct Record {
     /// reasoning exists.
     #[literal(default)]
     pub rationale: Vec<String>,
-    /// Which section it renders under, or `None`. The vocabulary is
-    /// `instance.toml`'s `[categories]`.
+    /// What an old event stored and nothing reads; every new record holds `None`.
     #[literal(with = codec::blank_field, default)]
     pub category: Option<Name>,
     /// Who or what is blocking it, `""` when nothing is.
@@ -437,7 +436,6 @@ pub fn mk_authored(
     body: MarkupSource,
     spec: Term,
     rationale: Vec<String>,
-    category: &str,
     waiting_on: &str,
     detail: MarkupSource,
     source: Option<Source>,
@@ -455,7 +453,7 @@ pub fn mk_authored(
             body,
             spec,
             rationale,
-            category.to_owned(),
+            String::new(),
             StringSource::new(waiting_on),
             detail,
             source,
@@ -708,7 +706,6 @@ mod tests {
             MarkupSource::escaped("body"),
             mk_absent(),
             Vec::new(),
-            "",
             "",
             MarkupSource::empty(),
             None,

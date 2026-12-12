@@ -18,7 +18,7 @@ pub struct TodoFields {
     #[serde(default = "plain_kind")]
     #[ts(as = "Option<String>", optional)]
     pub kind: String,
-    /// One of this deployment's categories, "" for a kind that sets its own.
+    /// Held for the cards that stored one; no writer reads it, and the builders write none.
     pub category: String,
     /// What it is worth.
     #[serde(rename = "priority")]

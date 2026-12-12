@@ -32,7 +32,6 @@ fn authored(id: &str, spec: Term) -> Authored {
         MarkupSource::escaped(&format!("Do {id}")),
         spec,
         vec!["why".to_owned()],
-        "home",
         "",
         MarkupSource::empty(),
         None,

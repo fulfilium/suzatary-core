@@ -94,7 +94,6 @@ fn a_posted_record_is_rendered_before_the_chain_holds_it() {
                     prodrome_term::fpl::mk_absent(),
                     Vec::new(),
                     "",
-                    "",
                     MarkupSource::escaped(""),
                     None,
                     Vec::new(),

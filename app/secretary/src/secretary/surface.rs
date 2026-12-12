@@ -163,16 +163,9 @@ impl Holds for SecretarySurface {
 
 /// Append `changeset` as the trusted actor, which only a round [`Gate::Binds`] reaches.
 fn applied(call: &Call<'_>, changeset: &Changeset) -> Result<Value, Refusal> {
-    let categories: Vec<&str> = call
-        .deployment
-        .categories
-        .keys()
-        .map(String::as_str)
-        .collect();
     match crate::secretary::gate::apply(
         call.caps,
         call.chain,
-        &categories,
         call.deployment.zone,
         changeset,
         super::WRITES_AS,

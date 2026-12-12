@@ -70,7 +70,6 @@ fn authored(todo: &str, spec: Term) -> TodoEvent {
         MarkupSource::escaped(&format!("Do {todo}")),
         spec,
         Vec::new(),
-        "home",
         "",
         MarkupSource::empty(),
         None,

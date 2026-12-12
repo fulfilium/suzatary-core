@@ -78,7 +78,6 @@ fn authored(todo: &str, day: u32, actor: &str, body: &str, value: f64) -> TodoEv
         MarkupSource::from_chain(body),
         fpl::mk_flat(value).expect("a term"),
         vec!["generated".to_owned()],
-        "home",
         "",
         MarkupSource::empty(),
         None,

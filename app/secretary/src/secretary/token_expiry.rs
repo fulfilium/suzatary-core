@@ -29,7 +29,7 @@ pub fn acts(
     at: Datetime,
     untrusted: &prodrome_data::policy::Untrusted,
     expiring: &[(Settable, Instant)],
-    (settings, category): (&str, &str),
+    settings: &str,
 ) -> Result<Vec<Act>, Refusal> {
     let open = suzatary_todo::todos::open_todos(sides, at, untrusted)?;
     let mut acts = Vec::new();
@@ -58,7 +58,7 @@ pub fn acts(
                             is replaced, a small cost it recovers from, so it floors at 70%."
                     .to_owned(),
                 kind: "todo".to_owned(),
-                category: category.to_owned(),
+                category: String::new(),
                 price: Price::Deadline(Deadline {
                     end_date: day,
                     start_percent: 85,
@@ -94,27 +94,13 @@ pub fn write(
     let at = caps.clock.now();
     let sides = caps.chain.sides()?;
     let settings = format!("{}/#/settings", deployment.app_url.trim_end_matches('/'));
-    // The least important category.
-    let category = deployment
-        .categories
-        .iter()
-        .max_by_key(|(_, rank)| **rank)
-        .map_or("", |(name, _)| name.as_str());
-    let acts = acts(
-        &sides,
-        at,
-        &policy.untrusted,
-        expiring,
-        (&settings, category),
-    )?;
+    let acts = acts(&sides, at, &policy.untrusted, expiring, &settings)?;
     let Ok(changeset) = Changeset::new(policy.name.as_str(), acts) else {
         return Ok(Vec::new());
     };
-    let known: Vec<&str> = deployment.categories.keys().map(String::as_str).collect();
     crate::secretary::gate::apply(
         caps,
         policy,
-        &known,
         deployment.zone,
         &changeset,
         crate::secretary::WRITES_AS,
@@ -148,7 +134,6 @@ mod tests {
                 zone: suzatary_base::zone::Zone::UTC,
             },
             by: crate::secretary::WRITES_AS,
-            categories: &[],
             untrusted: &untrusted,
             typeset: &Parses,
         };
@@ -161,7 +146,7 @@ mod tests {
                 at,
                 &untrusted,
                 &expiring,
-                ("https://box.example.test/#/settings", ""),
+                "https://box.example.test/#/settings",
             )
             .expect("the chain folds");
             if let Ok(changeset) = Changeset::new("suzatary", acts.clone()) {

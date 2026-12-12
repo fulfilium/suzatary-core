@@ -1263,7 +1263,6 @@ mod tests {
                 prodrome_term::fpl::mk_absent(),
                 vec!["because he asked".to_owned()],
                 "",
-                "",
                 suzatary_record::record::MarkupSource::escaped(
                     "proposal:default/0\n\nthe body a person reads",
                 ),
@@ -1813,7 +1812,6 @@ mod tests {
                     suzatary_record::record::MarkupSource::from_chain(body),
                     prodrome_term::fpl::mk_flat(0.7).expect("a term"),
                     Vec::new(),
-                    "home",
                     "",
                     suzatary_record::record::MarkupSource::from_chain(detail),
                     None,

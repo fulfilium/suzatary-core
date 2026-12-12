@@ -165,7 +165,6 @@ fn record(
         spec,
         vec![rationale.to_owned()],
         "",
-        "",
         MarkupSource::empty(),
         None,
         vec![],

@@ -222,11 +222,6 @@ pub(crate) fn todo_show(
         "block": block,
         "fields": {
             "kind": found.payload.kind.as_str(),
-            "category": found
-                .payload.category
-                .as_ref()
-                .map(prodrome_data::event::Name::as_str)
-                .filter(|c| !c.is_empty()),
             "created": format!(
                 "{:04}-{:02}-{:02}",
                 found.payload.created.year(),

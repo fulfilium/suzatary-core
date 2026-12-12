@@ -73,10 +73,7 @@ fn the_owners_chain() -> InMemory<ChainEvent> {
                     zone: suzatary_base::zone::Zone::UTC,
                 },
                 "owner",
-                suzatary_todo::authoring::Door {
-                    categories: &["home"],
-                    waits: &suzatary_todo::waits::Waits::empty("life"),
-                },
+                &suzatary_todo::waits::Waits::empty("life"),
                 &Nothing,
             )
             .expect("a todo"),

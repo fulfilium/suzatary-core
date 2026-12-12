@@ -204,7 +204,6 @@ fn chain(root: &Path) {
                 suzatary_record::record::MarkupSource::from_chain(todo.body),
                 mk_flat(0.55).expect("a term"),
                 vec!["it is due".to_owned()],
-                todo.category,
                 "",
                 suzatary_record::record::MarkupSource::from_chain(todo.detail),
                 None,

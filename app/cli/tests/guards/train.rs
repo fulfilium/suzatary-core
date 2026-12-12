@@ -126,7 +126,6 @@ fn a_release_deployment(data: &Path) -> PathBuf {
             MarkupSource::escaped(&format!("the {id} item")),
             spec,
             vec!["a fixture".to_owned()],
-            "project",
             "",
             MarkupSource::empty(),
             None,

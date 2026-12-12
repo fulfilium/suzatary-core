@@ -37,7 +37,6 @@ pub(crate) fn task(id: &str, price: f64, waiting_on: &str) -> suzatary_record::r
         MarkupSource::escaped(&format!("Do {id}")),
         fpl::mk_flat(price).expect("a flat"),
         vec![],
-        "",
         waiting_on,
         MarkupSource::empty(),
         None,
@@ -87,7 +86,7 @@ fn an_upstream(root: &Path, waiting_on: &str) -> PathBuf {
 const MIRRORED: &str = "Authored(todo='gh-7', at=datetime(2026, 9, 18, 8, 0, 0), \
     actor='github-mirror', kind='todo', created=datetime(2026, 9, 18, 8, 0, 0), \
     body='a sync protocol between replicas', spec=Flat(value=0.8), rationale=(), \
-    category='issue', waiting_on='', detail='', source=Source(sender='hubot', \
+    category='', waiting_on='', detail='', source=Source(sender='hubot', \
     subject='a sync protocol between replicas', date=datetime(2026, 9, 18, 8, 0, 0), hash='', \
     thread_id='', message_id='https://example.test/library/issues/7'), subtodos=(), notes=(), \
     note='')";
@@ -111,7 +110,6 @@ fn a_library_roadmap(root: &Path) -> String {
             MarkupSource::escaped(title),
             fpl::mk_flat(0.8).expect("a flat"),
             vec![],
-            "issue",
             "",
             MarkupSource::empty(),
             Some(suzatary_record::record::mk_source(

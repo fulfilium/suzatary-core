@@ -1015,7 +1015,6 @@ mod tests {
             MarkupSource::from_chain("File the \\*permit\\(s\\)\\* renewal"),
             fpl::mk_flat(0.4).expect("a spec"),
             vec!["Missing it is not recoverable.".to_owned()],
-            "work",
             "\\\"the lawyer\\\"",
             MarkupSource::empty(),
             Some(mk_source(

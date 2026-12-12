@@ -35,7 +35,7 @@ pub struct TodoPatch {
     /// Set the blocker back to nothing; it wins over `waiting_on`.
     #[ts(as = "Option<bool>", optional)]
     pub clear_waiting_on: bool,
-    /// A new category, one of this deployment's.
+    /// Held for the cards that stored one; no writer reads it.
     #[serde(skip_serializing_if = "Patch::is_keep")]
     #[ts(as = "Option<String>", optional)]
     pub category: Patch<String>,

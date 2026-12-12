@@ -83,7 +83,6 @@ pub fn propose_persistent(
         return Ok(Vec::new());
     };
     let zone = deployment.zone;
-    let categories: Vec<&str> = deployment.categories.keys().map(String::as_str).collect();
     let caps = &bound.caps;
     let now = prodrome_data::instant::instant_of(caps.clock.now());
     let healths = caps
@@ -120,7 +119,6 @@ pub fn propose_persistent(
                     zone,
                 },
                 by: WRITES_AS,
-                categories: &categories,
                 untrusted: &bound.policy.untrusted,
                 typeset: caps.render,
             },

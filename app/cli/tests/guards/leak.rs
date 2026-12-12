@@ -1574,7 +1574,6 @@ fn door_2_admits_a_picture_by_drawing_the_store_again() {
             prodrome_term::fpl::mk_flat(0.4).expect("a price"),
             Vec::new(),
             "",
-            "",
             MarkupSource::escaped(""),
             None,
             Vec::new(),

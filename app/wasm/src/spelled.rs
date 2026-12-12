@@ -16,7 +16,6 @@ use crate::{Todos, json, parsed, refused};
 #[serde(deny_unknown_fields)]
 struct Setting {
     chain: String,
-    categories: Vec<String>,
     zone: Zone,
 }
 
@@ -89,7 +88,6 @@ impl Todos {
         let at = parse_instant("at", at).map_err(refused)?;
         let at = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
         let untrusted = parse_untrusted(untrusted).map_err(refused)?;
-        let categories: Vec<&str> = setting.categories.iter().map(String::as_str).collect();
         let (_, sides) = self.0.read().map_err(refused)?;
         let written = write(
             sides,
@@ -97,7 +95,6 @@ impl Todos {
             Writing {
                 chain: &setting.chain,
                 untrusted: &untrusted,
-                categories: &categories,
                 zone: setting.zone,
             },
         )
@@ -141,7 +138,6 @@ mod tests {
                 MarkupSource::escaped(body),
                 prodrome_term::fpl::mk_flat(0.7).expect("a term"),
                 vec!["Because.".to_owned()],
-                "home",
                 "",
                 MarkupSource::empty(),
                 None,
@@ -181,7 +177,6 @@ mod tests {
                 "Water the ferns",
                 "- one\n- two",
             ]),
-            prop::sample::select(vec!["home", "work"]),
             0u32..=100,
             prop::sample::select(vec![
                 "",
@@ -195,9 +190,9 @@ mod tests {
             ])),
             prop::option::of(prop::sample::select(vec!["paytherent", "watertheferns"])),
         )
-            .prop_map(|(body, category, percent, rationale, id, parent)| {
+            .prop_map(|(body, percent, rationale, id, parent)| {
                 let mut new = serde_json::json!({
-                    "body": body, "category": category, "rationale": rationale,
+                    "body": body, "category": "", "rationale": rationale,
                     "priority": {"how": "flat", "percent": percent},
                 });
                 if let Some(id) = id {
@@ -220,7 +215,7 @@ mod tests {
         ) {
             let (store, tab) = a_chain();
             let setting = serde_json::json!({
-                "chain": "life", "categories": ["home", "work"], "zone": zone,
+                "chain": "life", "zone": zone,
             });
             let untrusted = Untrusted::of([prodrome_data::event::Actor::new("triage").expect("an actor")]);
             let request: NewTodo = serde_json::from_value(new.clone()).expect("a new todo");
@@ -234,7 +229,6 @@ mod tests {
                 Writing {
                     chain: "life",
                     untrusted: &untrusted,
-                    categories: &["home", "work"],
                     zone: Zone::named(zone).expect("a zone"),
                 },
                 &Parses,
@@ -264,7 +258,7 @@ mod tests {
         ) {
             let (store, mut tab) = a_chain();
             let setting = serde_json::json!({
-                "chain": "life", "categories": ["home", "work"], "zone": zone,
+                "chain": "life", "zone": zone,
             });
             let untrusted = Untrusted::of([prodrome_data::event::Actor::new("triage").expect("an actor")]);
             let at = datetime_of(parse_instant("at", AT).expect("an instant")).expect("a day");
@@ -279,8 +273,7 @@ mod tests {
                     Writing {
                         chain: "life",
                         untrusted: &untrusted,
-                        categories: &["home", "work"],
-                        zone: Zone::named(zone).expect("a zone"),
+                            zone: Zone::named(zone).expect("a zone"),
                     },
                 );
                 // A refusal is the box's own words; the tab cannot make a `JsError` off the wasm target.

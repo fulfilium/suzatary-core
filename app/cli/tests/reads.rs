@@ -132,7 +132,6 @@ fn an_untrusted_completion_is_claimed_but_not_bound() {
                 prodrome_term::fpl::mk_flat(0.5).expect("valid"),
                 Vec::new(),
                 "",
-                "",
                 suzatary_record::record::MarkupSource::empty(),
                 None,
                 Vec::new(),
@@ -204,7 +203,6 @@ fn the_stream_is_chronological_and_every_authored_carries_its_diff() {
                 prodrome_term::fpl::mk_flat(0.5).expect("valid"),
                 Vec::new(),
                 "",
-                "",
                 suzatary_record::record::MarkupSource::empty(),
                 None,
                 Vec::new(),
@@ -228,7 +226,6 @@ fn the_stream_is_chronological_and_every_authored_carries_its_diff() {
                 suzatary_record::record::MarkupSource::escaped("File the permit renewal"),
                 prodrome_term::fpl::mk_flat(0.5).expect("valid"),
                 Vec::new(),
-                "work",
                 "",
                 suzatary_record::record::MarkupSource::empty(),
                 None,
@@ -297,11 +294,10 @@ fn the_stream_is_chronological_and_every_authored_carries_its_diff() {
         .map(|c| c["field"].as_str().unwrap_or_default())
         .collect();
     assert!(fields.contains("body"));
-    assert!(!fields.contains("category"));
     let second_diff = diffs[authored_hashes[1]].as_array().expect("a diff");
     let second_fields: std::collections::BTreeSet<&str> = second_diff
         .iter()
         .map(|c| c["field"].as_str().unwrap_or_default())
         .collect();
-    assert_eq!(second_fields, ["body", "category"].into_iter().collect());
+    assert_eq!(second_fields, ["body"].into_iter().collect());
 }

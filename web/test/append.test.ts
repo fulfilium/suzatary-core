@@ -95,7 +95,7 @@ test("the core spells an undo, a redo and a refused confirmation from what the r
 })
 
 test("the core spells a new todo, a subtodo and a change from what the replica holds, and refuses what the parser refuses", () => {
-  const setting = JSON.stringify({ chain: "life", categories: ["home"], zone: "UTC" })
+  const setting = JSON.stringify({ chain: "life", zone: "UTC" })
   const fields = { body: "Pay the rent", category: "home", rationale: "", priority: { how: "flat", percent: 40 } }
   const at = "2026-09-30T12:00:00"
   const spelled = (held: readonly Named[], ask: (t: Todos) => string): { todo: string; event: string; revision: string | null } => {

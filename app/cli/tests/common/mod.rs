@@ -211,7 +211,6 @@ pub fn spelled(
     use suzatary_base::capability::Clock as _;
     use suzatary_signatures::believed::ChainSides as _;
     let deployment = ada_deployment();
-    let categories: Vec<&str> = deployment.categories.keys().map(String::as_str).collect();
     let chain = chain();
     write(
         &fakes.chain.sides().expect("the chain reads"),
@@ -219,7 +218,6 @@ pub fn spelled(
         suzatary_api::authored::Writing {
             chain: chain.name.as_str(),
             untrusted: &chain.untrusted,
-            categories: &categories,
             zone: deployment.zone,
         },
         &fakes.render,
@@ -383,7 +381,6 @@ pub fn six_todo_chain(root: &Path) -> EventStore {
             suzatary_record::record::MarkupSource::from_chain(todo.body),
             spec,
             todo.rationale.iter().map(|&line| line.to_owned()).collect(),
-            todo.category,
             "",
             suzatary_record::record::MarkupSource::from_chain(todo.detail),
             source,

@@ -222,7 +222,6 @@ fn six_todo_chain(root: &Path) -> EventStore {
                 record::MarkupSource::from_chain(todo.body),
                 spec,
                 todo.rationale.iter().map(|&line| line.to_owned()).collect(),
-                todo.category,
                 "",
                 record::MarkupSource::from_chain(todo.detail),
                 source,

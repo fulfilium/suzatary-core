@@ -175,12 +175,6 @@ impl Holds for TriageSurface {
             });
         let changeset = Changeset::new(call.chain.name.as_str(), vec![act])
             .map_err(|failed| Refusal::internal(failed.to_string()))?;
-        let categories: Vec<&str> = call
-            .deployment
-            .categories
-            .keys()
-            .map(String::as_str)
-            .collect();
         // Built as the tap will build it, so a card the tap would refuse is refused now.
         let building = Building {
             now: Moment {
@@ -188,7 +182,6 @@ impl Holds for TriageSurface {
                 zone: call.deployment.zone,
             },
             by: crate::secretary::WRITES_AS,
-            categories: &categories,
             untrusted: &call.chain.untrusted,
             typeset: call.caps.render,
         };
