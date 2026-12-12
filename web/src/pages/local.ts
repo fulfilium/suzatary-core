@@ -81,7 +81,7 @@ export namespace local {
   type Stream = Extract<Local, { type: "Stream" }>
   const streams = asked.family(
     (s: Stream) => JSON.stringify([s.chosen, s.pages]),
-    (s: Stream) => dressed.stream(s.chosen, s.pages, laneOf(s), () => streams(s).again()),
+    (s: Stream) => dressed.stream(s.chosen, s.pages, laneOf(s)),
   )
 
   type Window = Extract<Local, { type: "Window" }>
