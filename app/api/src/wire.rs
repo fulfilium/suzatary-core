@@ -597,8 +597,6 @@ pub struct MePayload {
     pub actor: Option<String>,
     /// In the instance file's order.
     pub chains: Vec<String>,
-    /// In the deployment's order, so no page spells the vocabulary itself.
-    pub categories: Vec<String>,
     /// The owner's zone: where a day is read and a time printed.
     pub zone: String,
 }

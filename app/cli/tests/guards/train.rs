@@ -88,8 +88,6 @@ port = 8790
 tls_dir = "tls"
 dist = "dist"
 briefings = "briefings"
-[categories]
-project = 0
 [mail]
 root = "mail"
 state = "state.json"

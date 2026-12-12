@@ -48,9 +48,6 @@ fn deployment() -> Deployment {
         viewers: std::collections::BTreeSet::new(),
         actors: std::collections::BTreeMap::new(),
         chains: Chains::of(vec![chain()]).expect("one chain"),
-        categories: [("home".to_owned(), 1), ("other".to_owned(), 2)]
-            .into_iter()
-            .collect(),
         app_url: "https://example.test".to_owned(),
         coding: None,
         upkeep: None,

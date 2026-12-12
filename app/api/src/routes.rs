@@ -1876,7 +1876,6 @@ pub fn me(
             .into_iter()
             .map(str::to_owned)
             .collect(),
-        categories: deployment.category_order(),
         zone: deployment.zone.name().to_owned(),
     }
 }
@@ -2110,7 +2109,6 @@ mod tests {
                     viewers: std::collections::BTreeSet::new(),
                     actors: BTreeMap::new(),
                     chains: suzatary_base::chains::Chains::of(vec![chain]).expect("one chain"),
-                    categories: BTreeMap::new(),
                     app_url: "https://example.test".to_owned(),
                     coding: None,
                     upkeep: None,

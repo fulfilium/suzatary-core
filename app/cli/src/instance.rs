@@ -579,7 +579,6 @@ impl Instance {
             viewers: file.web.viewers.into_iter().collect(),
             actors: file.web.act_as,
             chains: policies,
-            categories: file.categories,
             app_url: file.web.app_url.trim_end_matches('/').to_owned(),
             coding,
             upkeep,
@@ -694,8 +693,6 @@ port = 8787
 tls_dir = "/var/lib/suzatary/tls"
 dist = "web/dist"
 briefings = "briefings"
-[categories]
-home = 3
 [mail]
 root = "/home/ada/Mail"
 state = "state.json"

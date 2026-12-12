@@ -1143,13 +1143,6 @@ fn instance_file(
         ],
         follows: Vec::new(),
         web,
-        categories: BTreeMap::from([
-            ("work".to_owned(), 0),
-            ("study".to_owned(), 1),
-            ("project".to_owned(), 2),
-            ("home".to_owned(), 3),
-            ("other".to_owned(), 4),
-        ]),
         mail,
         secretary: Secretary {
             conversations: root.join("secretary"),

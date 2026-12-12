@@ -89,7 +89,6 @@ export namespace program {
       gate: w.reach.type === "Writes" ? "writes" : w.me !== null ? "reads" : "views",
       reach: w.reach.type === "Reads" ? { type: "Reads", said: w.reach.said, settings: w.reach.settings, key } : { type: w.reach.type },
       offsets: [...rehearsal.offsetsOf(a.zone)],
-      categories: [...a.categories],
       clock: http.ahead(),
     }
   }

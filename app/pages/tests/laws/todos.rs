@@ -1,7 +1,7 @@
 use crate::common::*;
 
 /// The worker's tree, answering one of the page's first asks: the generated fold's todos under
-/// their categories, each node with one of the generated prices.
+/// their groups, each node with one of the generated prices.
 fn list_prices() -> impl Strategy<Value = Input<todos::Hold, todos::Ask, todos::Listen>> {
     (
         proptest::collection::vec(

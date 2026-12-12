@@ -26,7 +26,6 @@ pub fn of(chains: Vec<ChainPolicy>) -> Deployment {
         viewers: BTreeSet::new(),
         actors: BTreeMap::new(),
         chains: Chains::of(chains).expect("chains of different names"),
-        categories: BTreeMap::new(),
         app_url: "https://example.test/".to_owned(),
         coding: None,
         upkeep: None,

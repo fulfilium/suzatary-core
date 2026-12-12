@@ -33,8 +33,6 @@ port = 8787
 tls_dir = "tls"
 dist = "web/dist"
 briefings = "briefings"
-[categories]
-home = 3
 [mail]
 root = "Mail"
 state = "state.json"

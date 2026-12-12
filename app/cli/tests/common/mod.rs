@@ -122,14 +122,6 @@ pub fn deployment(
         viewers: viewers.into_iter().collect(),
         actors: actors.into_iter().collect(),
         chains: suzatary_base::chains::Chains::of(vec![chain()]).expect("one chain"),
-        categories: [
-            ("work".to_owned(), 1),
-            ("home".to_owned(), 2),
-            ("other".to_owned(), 3),
-            ("study".to_owned(), 4),
-        ]
-        .into_iter()
-        .collect(),
         app_url: "https://example.test".to_owned(),
         // A scene needing a settable builds its own, so no other test gets one free.
         coding: None,

@@ -61,7 +61,6 @@ pub(crate) fn context(writes: bool) -> Context {
         } else {
             suzatary_pages::runtime::Opens::Over
         },
-        categories: vec!["home".to_owned(), "work".to_owned()],
         clock: None,
     }
 }
@@ -538,7 +537,7 @@ where
     );
     let heard = || {
         let context = json!({"type": "Context", "gate": "writes", "reach": {"type": "Writes"},
-            "offsets": [], "keys": "Touch", "opens": "Over", "categories": [], "clock": null});
+            "offsets": [], "keys": "Touch", "opens": "Over", "clock": null});
         P::input(
             prodrome_json::from_str(&context.to_string()).expect("a context reads"),
             |_| None,

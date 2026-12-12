@@ -68,14 +68,5 @@ pub fn shown_of(record: &Authored, price: Option<f64>, outcome: Option<Outcome>)
     }
 }
 
-/// The category vocabulary in its order: by stable id, not name, so a rename does not
-/// reshuffle it; the one order the pages and the agent read.
-#[must_use]
-pub fn categories_in_order(categories: &BTreeMap<String, u32>) -> Vec<&str> {
-    let mut rows: Vec<(&u32, &String)> = categories.iter().map(|(k, v)| (v, k)).collect();
-    rows.sort_unstable();
-    rows.into_iter().map(|(_, name)| name.as_str()).collect()
-}
-
 #[cfg(test)]
 mod tests;

@@ -151,10 +151,6 @@ tls_dir = "tls"
 dist = "dist"
 briefings = "briefings"
 
-[categories]
-project = 0
-other = 1
-
 [mail]
 root = "mail"
 state = "state.json"

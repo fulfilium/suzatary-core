@@ -39,7 +39,6 @@ pub(crate) struct File {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) follows: Vec<super::followed::Follow>,
     pub(crate) web: Web,
-    pub(crate) categories: BTreeMap<String, u32>,
     pub(crate) mail: Mail,
     #[serde(default)]
     pub(crate) secretary: Secretary,

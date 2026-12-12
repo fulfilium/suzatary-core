@@ -65,9 +65,6 @@ fn stand_in() -> (Persona, Deployment) {
             naming: suzatary_base::chains::Naming::AsActs,
         }])
         .expect("one chain"),
-        categories: (0..12u32)
-            .map(|n| (format!("category-{n:02}"), n))
-            .collect(),
         app_url: "https://example.invalid/".to_owned(),
         coding: None,
         upkeep: None,
