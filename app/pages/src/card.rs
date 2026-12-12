@@ -1105,7 +1105,7 @@ fn details(d: Drawn<'_>, key: &Key, open: Fold, carried: usize) -> Node<Ev> {
     let row = d.row;
     let card = &row.card;
     let id = format!("details-{}", key.print());
-    view! { Div "proposaldetails" [Disclosure::new("Details", open, id).drawn(Ev::Details, || vec![view! { Div "detailsbody" [
+    view! { Div "proposaldetails" [Disclosure::new("Details", open, id).drawn("", Ev::Details, || vec![view! { Div "detailsbody" [
         view! { Div "proposalsources" [
             view! { Span "proposallabel" ["Because of"] },
             row.sources.iter().map(|s| source(&s.to_string(), d.names)).collect::<Vec<_>>(),

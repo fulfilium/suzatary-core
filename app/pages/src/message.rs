@@ -381,6 +381,6 @@ fn headers(p: &MailPage, fold: Fold) -> Node<Msg> {
     facts.extend(fact("id", view! { Code "mailid" [row.id.as_str()] }));
     view! { Div "why" [
         Disclosure::new("Headers", fold, "mailheaders")
-            .drawn(Msg::Headers(fold.flip()), || vec![view! { Dl {Class => "facts mailfacts"} [facts] }]),
+            .drawn("", Msg::Headers(fold.flip()), || vec![view! { Dl {Class => "facts mailfacts"} [facts] }]),
     ] }
 }

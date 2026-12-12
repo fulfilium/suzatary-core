@@ -1072,7 +1072,7 @@ impl Model {
         let open = matches!(self.edit, Editing::Open(_));
         let editbox = view! { Div "why editbox" [
             Disclosure::new("Edit", folds::of(open), "editbody")
-                .drawn(Msg::Edit(EditMsg::Toggle(!open)), || vec![edit]),
+                .drawn("", Msg::Edit(EditMsg::Toggle(!open)), || vec![edit]),
         ] };
         let defer = is_open(e).then(|| {
             let tomorrow = self.tomorrow();
@@ -1089,7 +1089,7 @@ impl Model {
             ];
             view! { Div "why editbox deferbox" [
                 Disclosure::new("Defer to…", folds::of(open), "deferbody")
-                    .drawn(Msg::Defer(DeferMsg::Toggle(!open)), || vec![view! { Div "pickerhead draftform" [inner] }]),
+                    .drawn("", Msg::Defer(DeferMsg::Toggle(!open)), || vec![view! { Div "pickerhead draftform" [inner] }]),
             ] }
         });
         Some(view! { Div "editpanels" [editbox, defer] })
@@ -1104,7 +1104,7 @@ impl Model {
                 let key = a.rich.keys.detail.as_deref().filter(|_| self.trusted(e));
                 view! { Div "why" [
                     Disclosure::new("Detail", self.fold(Part::Detail), "detailbody")
-                        .drawn(Msg::Flip(Part::Detail), || vec![markup("todobody", key, &a.detail)]),
+                        .drawn("", Msg::Flip(Part::Detail), || vec![markup("todobody", key, &a.detail)]),
                 ] }
             });
         let rule = self.payload().and_then(|p| rule(&p.rule));
@@ -1186,7 +1186,7 @@ impl Model {
         };
         Some(view! { Div {Class => class} [
             Disclosure::new(format!("Written by {who}{on}"), self.fold(Part::Provenance), "provenancebody")
-                .drawn(Msg::Flip(Part::Provenance), || vec![view! { P [if e.unconfirmed {
+                .drawn("", Msg::Flip(Part::Provenance), || vec![view! { P [if e.unconfirmed {
                     "Not confirmed yet, so the number above does not use it. Confirm it to make it count."
                 } else {
                     "Confirmed, so the number above uses it."
@@ -1283,7 +1283,7 @@ impl Model {
         view! { Div "historyparts" [
             links(p),
             view! { Div "history" [
-                Disclosure::new(format!("History ({n} {})", suzatary_base::spelling::plural(n, "event", "events")), self.fold(Part::History), "historybody").drawn(Msg::Flip(Part::History), || vec![view! { Div "historybody" [
+                Disclosure::new(format!("History ({n} {})", suzatary_base::spelling::plural(n, "event", "events")), self.fold(Part::History), "historybody").drawn("", Msg::Flip(Part::History), || vec![view! { Div "historybody" [
                 para("legend", "Oldest first."),
                 view! { Ol "timeline" [p.stream.iter().map(|l| event(&self.context.offsets, l, p.diffs.get(&l.hash), &p.stream)).collect::<Vec<_>>()] },
                 (!p.calibrated.is_empty()).then(|| view! { Div "calibrated" [

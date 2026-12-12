@@ -512,7 +512,7 @@ fn setup_row(m: &Model, rows: &[Row<'_>]) -> Option<Node<Msg>> {
             )))
             .collect::<Vec<_>>();
         let group = Disclosure::new(label, m.folds.of(&Group::Setup, Fold::Shut), "setupbody")
-            .drawn(Msg::Flip(Group::Setup), || {
+            .drawn("", Msg::Flip(Group::Setup), || {
                 vec![view! { Div "setupbody" => kids }]
             });
         view! { Div "setupgroup" {Data("setup") => n.to_string()} [group] }
@@ -569,7 +569,7 @@ fn settled_section(m: &Model, settled: &[(Waiting<'_>, &'static str, &str)]) -> 
                 ] }
             }).collect::<Vec<_>>(),
         ] }];
-        let group = Disclosure::new(label, m.folds.of(&Group::Settled, Fold::Shut), "settledbody").drawn(Msg::Flip(Group::Settled), batches);
+        let group = Disclosure::new(label, m.folds.of(&Group::Settled, Fold::Shut), "settledbody").drawn("", Msg::Flip(Group::Settled), batches);
         view! { Div "settledtoday" [group] }
     })
 }

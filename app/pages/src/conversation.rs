@@ -1737,7 +1737,7 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, No
         let key = Folded::Earlier(s.key.to_string());
         let open = m.folds.of(&key, Fold::Shut);
         parts.push(("earlier".to_owned(), view! { Div "roundfold earlierattempt" [
-            Disclosure::new("Earlier attempt", open, format!("earlier-{}", s.key)).drawn(Msg::Flip(key), || vec![
+            Disclosure::new("Earlier attempt", open, format!("earlier-{}", s.key)).drawn("", Msg::Flip(key), || vec![
                 view! { Div "roundfoldbody" [earlier.iter().filter(|t| !silent(t)).map(|t| turn(m, names, t, false, None)).collect::<Vec<_>>()] },
             ]),
         ] }));
@@ -1750,7 +1750,7 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, No
             Label::from(words)
         };
         view! { Div "roundfold" [
-            Disclosure::new(label, m.folds.of(&key, Fold::Shut), format!("trace-{}", s.key)).drawn(Msg::Flip(key), || vec![
+            Disclosure::new(label, m.folds.of(&key, Fold::Shut), format!("trace-{}", s.key)).drawn("", Msg::Flip(key), || vec![
                 view! { Div "roundfoldbody" [trace.iter().filter(|t| !silent(t)).map(|t| turn(m, names, t, reply, None)).collect::<Vec<_>>()] },
             ]),
         ] }

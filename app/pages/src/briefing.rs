@@ -140,7 +140,7 @@ impl Briefing {
                 // The source stays reachable even when the rendering came through.
                 view! { Div "why" [
                     Disclosure::new("Source", folds.of(&Folded::Source, Fold::Shut), "briefingsource")
-                        .drawn(Msg::Fold(Folded::Source, folds.of(&Folded::Source, Fold::Shut).flip()), || vec![view! { Pre "briefingsource" [source.as_str()] }]),
+                        .drawn("", Msg::Fold(Folded::Source, folds.of(&Folded::Source, Fold::Shut).flip()), || vec![view! { Pre "briefingsource" [source.as_str()] }]),
                 ] },
             ],
         }

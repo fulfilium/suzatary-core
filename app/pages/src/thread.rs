@@ -114,7 +114,7 @@ fn block(offsets: &[Offset], p: &MailPage, open: Fold) -> Node<Msg> {
         .then(|| para("legend", "Cut at 200 KB."));
     let who = format!("{} · {}", sender(row), arrived(offsets, row));
     view! { Div "why threadmsg" [
-        Disclosure::new(who, open, format!("thread-{}", row.id)).drawn(Msg::Fold(Folded::Message(row.id.clone()), open.flip()), || vec![view! { Div "threadbody" [
+        Disclosure::new(who, open, format!("thread-{}", row.id)).drawn("", Msg::Fold(Folded::Message(row.id.clone()), open.flip()), || vec![view! { Div "threadbody" [
             view! { Div "mailchips" [
                 account(row),
                 decided(row),

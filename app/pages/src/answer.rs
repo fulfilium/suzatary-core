@@ -92,7 +92,7 @@ pub(crate) fn copies<M: Clone>(
         copy("Copy Typst", "copyanswer", copied(text.to_owned())),
         view! { Div "turnsource" [
             Disclosure::new("Show as text", source.fold, source.id)
-                .drawn(source.flip, || vec![view! { Div "turntext" [text] }]),
+                .drawn("", source.flip, || vec![view! { Div "turntext" [text] }]),
         ] },
     ]
 }
