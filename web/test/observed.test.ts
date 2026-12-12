@@ -48,7 +48,7 @@ const page = memo.pointwise<viewtree.Part, string>("page", (p, rs) => `<${p.own}
 const drawn = (s: ReturnType<typeof folded>, cache: table.Table<string>) => {
   // The open rows as the view is handed them, each titled by its id: what moves a row here is its whole percent alone.
   const rows = s.entries.flatMap((e): TypstRow[] =>
-    e.state === "open" ? [{ ref: `todo:life/${e.todo}`, title: { type: "Prose", text: e.todo }, category: "", value: typeof e.value === "number" ? e.value : null, unconfirmed: e.unconfirmed, complete: true }] : [],
+    e.state === "open" ? [{ ref: `todo:life/${e.todo}`, title: { type: "Prose", text: e.todo }, groups: [], value: typeof e.value === "number" ? e.value : null, unconfirmed: e.unconfirmed, complete: true }] : [],
   )
   const state: TypstState = { schema: "suzatary.view/1", at: s.at, chain: "life", rows, open: { type: "None" } }
   const tree = viewtree.of(state, named)
