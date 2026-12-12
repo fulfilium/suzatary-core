@@ -1,12 +1,14 @@
-//! The bundles the deployed release ships, each pinned as a manifest would pin it.
+//! The bundles a deployment can connect: those the deployed release ships and those its
+//! `[[plugins]]` tables admit, each pinned as a manifest would pin it.
 
 use std::collections::BTreeMap;
 
 use super::{Pin, Setup};
 use suzatary_health::health::plugin::PluginName;
 
-/// Every bundle of the release's `.#suzatary-plugins`, by its directory's name: what a template
-/// pins when it writes a plugin's first table, and the setup Settings offers it by.
+/// Every bundle of the release's `.#suzatary-plugins`, by its directory's name, and every bundle
+/// the instance admits, by its own: what a template pins when it writes a plugin's first table,
+/// and the setup Settings offers it by.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Release(BTreeMap<PluginName, Shipped>);
 
@@ -30,6 +32,19 @@ impl Release {
     #[must_use]
     pub fn new(bundles: BTreeMap<PluginName, Shipped>) -> Self {
         Self(bundles)
+    }
+
+    /// This release and the bundles a deployment admits. Where both hold a bundle of one name,
+    /// the admitted one stays, since it is what the deployment runs, and of two admitted
+    /// bundles of one name the first stays.
+    #[must_use]
+    pub fn admitting(mut self, admitted: impl IntoIterator<Item = (PluginName, Shipped)>) -> Self {
+        let mut first = BTreeMap::new();
+        for (name, shipped) in admitted {
+            first.entry(name).or_insert(shipped);
+        }
+        self.0.extend(first);
+        self
     }
 
     /// The pin of the bundle named `bundle`, or `None` when the release ships none.
