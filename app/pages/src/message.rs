@@ -9,7 +9,7 @@ use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width};
-use crate::folds::Folds;
+
 use crate::held::Folded;
 use crate::mailrow::{account, body, decided, folder, onward, remembered, subject};
 use crate::part::PieKind;
@@ -18,7 +18,7 @@ use crate::runtime::Opened;
 use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local};
 use crate::todoparts::{self, Acting, Asked, chips, finish, is_open};
 use crate::zone::{Offset, minute};
-use components::{Disclosure, Fold};
+use components::{Disclosure, Fold, Folds};
 use prosopon::{Behind, Slot, answered, hold, read, watch};
 use viewtree::Answer;
 
@@ -205,7 +205,9 @@ impl Program for Message {
                     path: Question::Message(&m.at.id).path(),
                 }];
             }
-            Msg::Headers(to) => m.headers.set(Headers, to),
+            Msg::Headers(to) => {
+                m.headers.set(Headers, to).ok();
+            }
             Msg::Done(todo) => {
                 let Some(verb) = m.entry(&todo).filter(|e| is_open(e)).map(finish) else {
                     return Vec::new();

@@ -12,7 +12,6 @@ use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Id, Title, Ty
 use viewtree::{Node, view};
 
 use crate::chrome::rich_block;
-use crate::folds;
 use crate::named::Names;
 
 /// The HTML a block is drawn as, if it has any.
@@ -81,7 +80,7 @@ pub(crate) struct Folding<M> {
 }
 
 /// The answer's copies, and its whole source behind a fold, for the menu under it.
-pub(crate) fn copies<M: Clone>(
+pub(crate) fn copies<M: Clone + 'static>(
     text: &str,
     blocks: &[BlockRow],
     copied: impl Fn(String) -> M,
@@ -104,7 +103,7 @@ pub(crate) fn more<M: Clone>(items: Vec<Node<M>>, menu: Folding<M>, busy: bool) 
     (!items.is_empty()).then(|| {
         let fold = if busy { Fold::Open } else { menu.fold };
         view! { Div "turnmore" [
-            view! { Button "turnmorebutton tap" {Type => "button", Title => "More", AriaLabel => "More", AriaControls => menu.id.as_str(), AriaExpanded => folds::expanded(fold)} @click(menu.flip) ["…"] },
+            view! { Button "turnmorebutton tap" {Type => "button", Title => "More", AriaLabel => "More", AriaControls => menu.id.as_str(), AriaExpanded => if fold == Fold::Open { "true" } else { "false" }} @click(menu.flip) ["…"] },
             (fold == Fold::Open).then(|| view! { Div "turnmenu" {Id => menu.id.as_str()} [items] }),
         ] }
     })

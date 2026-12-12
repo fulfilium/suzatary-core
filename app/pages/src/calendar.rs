@@ -8,8 +8,9 @@ use viewtree::{Node, view};
 use crate::chrome::{link, rich};
 use crate::named::Names;
 use crate::places::{Place, Question};
-use crate::reading::{Msg, Set, View};
+use crate::reading::{FOLDS, Folded, Msg, View};
 use crate::zone::{Offset, shift};
+use components::Folds;
 use prosopon::answered;
 use viewtree::Answer;
 
@@ -50,7 +51,13 @@ impl View for Calendar {
         })
     }
 
-    fn body(_: &At, _: &[Offset], _: Names<'_>, p: &CalendarPayload, _: &Set) -> Vec<Node<Msg>> {
+    fn body(
+        _: &At,
+        _: &[Offset],
+        _: Names<'_>,
+        p: &CalendarPayload,
+        _: &Folds<Folded, FOLDS>,
+    ) -> Vec<Node<Msg>> {
         let week = |n| {
             link(
                 "",

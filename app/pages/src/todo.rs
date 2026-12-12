@@ -6,7 +6,7 @@ use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
 use components::{
-    Checkbox, Component, Disclosure, Fold, Press, Role as ToggleRole, Switch, Tick, Toggle,
+    Checkbox, Component, Disclosure, Fold, Folds, Press, Role as ToggleRole, Switch, Tick, Toggle,
 };
 use prodrome_json::FromJson;
 use suzatary_api::wire::{Attachment, Membership, TodoPayload, UpdateTodo};
@@ -29,7 +29,7 @@ use viewtree::{Node, Program, view};
 use crate::chrome::{
     self, Chrome, Masthead, Shape, Status, Width, chip, inline_wait, link, mark, placeholder, value,
 };
-use crate::folds::{self, Folds};
+
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
 use crate::groups::Chip;
 use crate::held::{Folded, Prices, Unsents};
@@ -392,7 +392,12 @@ impl Model {
         };
         let was = |name: &str| restoring.open().iter().any(|n| n == name);
         for part in Part::ALL {
-            self.folds.set(part, folds::of(was(part.name())));
+            let want = if was(part.name()) {
+                Fold::Open
+            } else {
+                Fold::Shut
+            };
+            self.folds.set(part, want).ok();
         }
         let mut effects = Vec::new();
         if was(EDIT) {
@@ -430,7 +435,7 @@ impl Model {
             Msg::Tick(line) => self.tick(line),
             Msg::Regroup(group, how) => self.regroup(group, how),
             Msg::Flip(part) => {
-                self.folds.set(part, self.fold(part).flip());
+                self.folds.set(part, self.fold(part).flip()).ok();
                 Vec::new()
             }
             Msg::Reset => match &self.unsent {
@@ -1071,7 +1076,7 @@ impl Model {
         };
         let open = matches!(self.edit, Editing::Open(_));
         let editbox = view! { Div "why editbox" [
-            Disclosure::new("Edit", folds::of(open), "editbody")
+            Disclosure::new("Edit", if open { Fold::Open } else { Fold::Shut }, "editbody")
                 .drawn("", Msg::Edit(EditMsg::Toggle(!open)), || vec![edit]),
         ] };
         let defer = is_open(e).then(|| {
@@ -1088,7 +1093,7 @@ impl Model {
                 form::refusal(said),
             ];
             view! { Div "why editbox deferbox" [
-                Disclosure::new("Defer to…", folds::of(open), "deferbody")
+                Disclosure::new("Defer to…", if open { Fold::Open } else { Fold::Shut }, "deferbody")
                     .drawn("", Msg::Defer(DeferMsg::Toggle(!open)), || vec![view! { Div "pickerhead draftform" [inner] }]),
             ] }
         });

@@ -11,9 +11,9 @@ use viewtree::{Node, view};
 use crate::mailrow::{account, arrived, body, decided, remembered, sender, subject, todo};
 use crate::named::Names;
 use crate::places::{Place, Question};
-use crate::reading::{Folded, Msg, Set, View};
+use crate::reading::{FOLDS, Folded, Msg, View};
 use crate::zone::Offset;
-use components::{Disclosure, Fold};
+use components::{Disclosure, Fold, Folds};
 use prosopon::answered;
 use viewtree::Answer;
 
@@ -71,7 +71,7 @@ impl View for Thread {
         offsets: &[Offset],
         _: Names<'_>,
         v: &ThreadPayload,
-        folds: &Set,
+        folds: &Folds<Folded, FOLDS>,
     ) -> Vec<Node<Msg>> {
         let n = v.messages.len();
         v.messages

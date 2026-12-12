@@ -21,7 +21,6 @@ mod destination;
 pub mod digest;
 mod dock;
 mod editor;
-mod folds;
 pub mod form;
 mod groups;
 mod header;

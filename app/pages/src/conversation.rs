@@ -2,7 +2,7 @@
 
 use crate::part::Mark;
 use prodrome_json::FromJson;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 use suzatary_base::opaque::Opaque;
@@ -28,7 +28,7 @@ use crate::card::{self, Cards, Drawn, Placed};
 use crate::chats;
 use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, inline_wait, link, mark, prose};
 use crate::composer::{self, Composer};
-use crate::folds::Folds;
+
 use crate::named::{Known, Names};
 use crate::part::Who;
 use crate::pending::{Asks, Heard, Pending};
@@ -40,7 +40,7 @@ use crate::runtime::{
 };
 use crate::slices::Slices;
 use crate::zone;
-use components::{Count, Disclosure, Fold, Label};
+use components::{Count, Disclosure, Fold, Folds, Label};
 use prosopon::{Slot, answered, frames, hold, read, stream, watch};
 use viewtree::{Answer, Scroll};
 
@@ -675,7 +675,8 @@ impl Program for Conversation {
             Msg::Hide => vec![Effect::Release],
             Msg::Flip(fold) => {
                 m.folds
-                    .set(fold.clone(), m.folds.of(&fold, Fold::Shut).flip());
+                    .set(fold.clone(), m.folds.of(&fold, Fold::Shut).flip())
+                    .ok();
                 Vec::new()
             }
         };
@@ -1014,7 +1015,7 @@ fn landed(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
         m.anchor = Anchor::Drifted;
     }
     if let Some(restoring) = &restoring {
-        m.folds.open_named(restoring.open());
+        m.folds.open_named(restoring.open()).ok();
         m.cards.open_named(restoring.open());
     }
     let mut effects = restore::effects(restoring);
@@ -1034,12 +1035,13 @@ fn follow_folds(m: &mut Model) {
     let Held::Loaded { grouped, .. } = &m.held else {
         return;
     };
-    let rounds: BTreeSet<String> = grouped.rounds.iter().map(|s| s.key.to_string()).collect();
-    let turns: BTreeSet<usize> = grouped.payload.turns.iter().map(|t| t.index).collect();
-    m.folds.follow(|k| match k {
-        Folded::Earlier(round) | Folded::Trace(round) => rounds.contains(round),
-        Folded::Source(turn) | Folded::More(turn) => turns.contains(turn),
-    });
+    let rounds = grouped.rounds.iter().map(|s| s.key.to_string());
+    let turns = grouped.payload.turns.iter().map(|t| t.index);
+    m.folds.follow(
+        rounds
+            .flat_map(|r| [Folded::Earlier(r.clone()), Folded::Trace(r)])
+            .chain(turns.flat_map(|t| [Folded::Source(t), Folded::More(t)])),
+    );
 }
 
 fn scrolled(m: &mut Model, reading: Reading<Answer>) {

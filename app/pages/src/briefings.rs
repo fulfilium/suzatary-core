@@ -6,8 +6,9 @@ use viewtree::{Node, view};
 use crate::chrome::{Masthead, empty, link};
 use crate::named::Names;
 use crate::places::{Place, Question};
-use crate::reading::{Msg, Set, View};
+use crate::reading::{FOLDS, Folded, Msg, View};
 use crate::zone::Offset;
+use components::Folds;
 use prosopon::{Nothing, answered};
 use viewtree::Answer;
 
@@ -50,7 +51,7 @@ impl View for Briefings {
         _: &[Offset],
         _: Names<'_>,
         p: &BriefingsPayload,
-        _: &Set,
+        _: &Folds<Folded, FOLDS>,
     ) -> Vec<Node<Msg>> {
         let mut briefs: Vec<Node<Msg>> = p
             .briefs

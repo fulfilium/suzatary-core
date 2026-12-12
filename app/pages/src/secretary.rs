@@ -1,12 +1,10 @@
 //! The secretary: every conversation's rounds as one stream, filtered by the address's topics.
 
-use crate::folds::{self, Folds};
 use crate::part::Tag;
 use crate::part::{Mark, PieKind, PieMotion};
 use chrono::NaiveDate;
-use components::{Count, Disclosure, Fold, Label, PlacedToggle, Role as ToggleRole, Switch};
+use components::{Count, Disclosure, Fold, Folds, Label, PlacedToggle, Role as ToggleRole, Switch};
 use prodrome_json::FromJson;
-use std::collections::BTreeSet;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_topics::secretary::topics::provenance::Provenance;
@@ -369,7 +367,7 @@ impl Program for Secretary {
             Msg::Host(input) => host(m, *input),
             Msg::Copy(text) => vec![Effect::Copy { text }],
             Msg::Fold(round, to) => {
-                m.folds.set(round, to);
+                m.folds.set(round, to).ok();
                 Vec::new()
             }
             Msg::Earlier => {
@@ -681,8 +679,8 @@ fn streamed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     let Reading::Val { v } = &m.stream else {
         return Vec::new();
     };
-    let held: BTreeSet<&str> = v.stream.rounds.iter().map(|r| r.target.as_str()).collect();
-    m.folds.follow(|round| held.contains(round.as_str()));
+    let held = v.stream.rounds.iter().map(|r| r.target.clone());
+    m.folds.follow(held);
     let now = (m.chosen.clone(), m.pages);
     let to = match &m.drawn {
         None => Some(Scroll::End),
@@ -905,7 +903,6 @@ fn said(s: &Stream, chosen: &[String]) -> Option<Node<Msg>> {
 fn round(
     (r, when, writes, known, open): &(Printed<StreamRound>, String, bool, Known, bool),
 ) -> Node<Msg> {
-    let prompt = &folds::of(*open);
     let writes = *writes;
     let meta = |class: &'static str, name: &str| {
         view! { P {Class => class} [
@@ -937,8 +934,8 @@ fn round(
         RoundAsked::Box { title } => (
             vec![meta("streammeta streamtitle", title)],
             Some(view! { Div "streamprompt" [
-                Disclosure::new("What the box asked", *prompt, format!("prompt-{}", r.target))
-                    .drawn("", Msg::Fold(r.target.clone(), prompt.flip()), || vec![prose(Tag::Div, "turntext", &r.opening.text, Some((crate::part::Who::of(&r.opening.who), known.names(None))), Chips::None)]),
+                Disclosure::new("What the box asked", if *open { Fold::Open } else { Fold::Shut }, format!("prompt-{}", r.target))
+                    .drawn("", Msg::Fold(r.target.clone(), if *open { Fold::Shut } else { Fold::Open }), || vec![prose(Tag::Div, "turntext", &r.opening.text, Some((crate::part::Who::of(&r.opening.who), known.names(None))), Chips::None)]),
             ] }),
         ),
     };
