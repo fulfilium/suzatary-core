@@ -91,10 +91,12 @@ export namespace dressed {
   }
 
   // The memory as the box holds it, asked once for a page and once for each move of the box: the replicas move many times
-  // as a page loads and each move reads the page's proposals again, but not what the box said of the memory.
+  // as a page loads and each move reads the page's proposals again, but not what the box said of the memory. A forget,
+  // a remember or a tap is the box's act and moves one of its stores, which is heard here.
   let memory: Promise<MemoryPayload | null> | null = null
   const forget = (): void => void (memory = null)
   box.hearMoves(forget)
+  storesync.watchBox(forget)
   address.read.subscribe(forget)
 
   // null where the box did not answer: a receipt then reads unread, and the next ask is made afresh.
@@ -103,8 +105,9 @@ export namespace dressed {
   // Nothing waits on the network before the pricing, so `held` is what was priced.
   export const inbox = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<text.Text<storesync.Proposals>> => storesync.proposals(at, memory, lane)
 
-  // How many blocks one round asks of the box: a browser's streams to one host over HTTP/2, so a round is one wave.
-  const ROUND = 32
+  // How many blocks one round asks of the box. A round's drawings are patched into the page in one painter's step, which
+  // may apply 32 KiB (`web/e2e/bigstore.test.ts`), and a block's drawing is about 4 KiB, so a round is about 24 KiB.
+  const ROUND = 6
   // The stream readings whose blocks are being fetched, by reading.
   const filling = new Map<string, Promise<void>>()
 
