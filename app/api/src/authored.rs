@@ -11,7 +11,7 @@ use suzatary_base::zone::{Moment, Zone};
 use suzatary_record::record::{Sides, TodoEvent};
 use suzatary_record::todo::Patch;
 use suzatary_signatures::believed::Believed;
-use suzatary_todo::authoring::{self, Door};
+use suzatary_todo::authoring;
 use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
 
@@ -23,7 +23,6 @@ use crate::wire::{Attachment, Membership, NewTodo, Spelled, UpdateTodo};
 pub struct Writing<'a> {
     pub chain: &'a str,
     pub untrusted: &'a Untrusted,
-    pub categories: &'a [&'a str],
     pub zone: Zone,
 }
 
@@ -106,10 +105,6 @@ pub fn add(
         }
     };
     let waits = &Waits::of(writing.chain, sides, at, writing.untrusted)?;
-    let door = Door {
-        categories: writing.categories,
-        waits,
-    };
     let now = Moment {
         at,
         zone: writing.zone,
@@ -121,7 +116,7 @@ pub fn add(
         subtodos: Vec::new(),
     };
     let Some(parent) = &new.parent else {
-        let event = authoring::build_todo(&new_todo, now, actor, door, typeset)?;
+        let event = authoring::build_todo(&new_todo, now, actor, waits, typeset)?;
         return Ok(Written {
             todo,
             event,
@@ -142,7 +137,7 @@ pub fn add(
         &believed.stores(),
         now,
         actor,
-        door,
+        waits,
         typeset,
     )?;
     Ok(Written {
@@ -181,10 +176,7 @@ pub fn update(
             zone: writing.zone,
         },
         actor,
-        Door {
-            categories: writing.categories,
-            waits: &Waits::of(writing.chain, sides, at, writing.untrusted)?,
-        },
+        &Waits::of(writing.chain, sides, at, writing.untrusted)?,
         note,
         typeset,
     )?;

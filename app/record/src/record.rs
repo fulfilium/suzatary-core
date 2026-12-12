@@ -179,8 +179,6 @@ pub enum NoteSite {
     Todo,
     /// About `created:`.
     Created,
-    /// About `category:`.
-    Category,
     /// About `waitingOn:`.
     WaitingOn,
     /// About `source:`.
@@ -199,12 +197,11 @@ impl AsRef<str> for NoteSite {
 
 impl NoteSite {
     /// Every site, in declared order.
-    pub const ALL: [NoteSite; 9] = [
+    pub const ALL: [NoteSite; 8] = [
         NoteSite::Block,
         NoteSite::Tail,
         NoteSite::Todo,
         NoteSite::Created,
-        NoteSite::Category,
         NoteSite::WaitingOn,
         NoteSite::Source,
         NoteSite::Detail,
@@ -219,7 +216,6 @@ impl NoteSite {
             NoteSite::Tail => "tail",
             NoteSite::Todo => "todo",
             NoteSite::Created => "created",
-            NoteSite::Category => "category",
             NoteSite::WaitingOn => "waiting_on",
             NoteSite::Source => "source",
             NoteSite::Detail => "detail",
@@ -308,8 +304,7 @@ pub struct Record {
     /// reasoning exists.
     #[literal(default)]
     pub rationale: Vec<String>,
-    /// Which section it renders under, or `None`. The vocabulary is
-    /// `instance.toml`'s `[categories]`.
+    /// What an old event stored and nothing reads; every new record holds `None`.
     #[literal(with = codec::blank_field, default)]
     pub category: Option<Name>,
     /// Who or what is blocking it, `""` when nothing is.
@@ -437,7 +432,6 @@ pub fn mk_authored(
     body: MarkupSource,
     spec: Term,
     rationale: Vec<String>,
-    category: &str,
     waiting_on: &str,
     detail: MarkupSource,
     source: Option<Source>,
@@ -455,7 +449,7 @@ pub fn mk_authored(
             body,
             spec,
             rationale,
-            category.to_owned(),
+            String::new(),
             StringSource::new(waiting_on),
             detail,
             source,
@@ -708,7 +702,6 @@ mod tests {
             MarkupSource::escaped("body"),
             mk_absent(),
             Vec::new(),
-            "",
             "",
             MarkupSource::empty(),
             None,

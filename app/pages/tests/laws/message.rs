@@ -18,7 +18,7 @@ fn named_page(named: &[(&str, Value)]) -> Value {
     let decision = json!({"rich": {"body": null, "detail": null, "rationale": null, "waiting_on": null,
             "keys": {"body": null, "detail": null, "rationale": null, "waiting_on": null}},
         "block": {"kind": "decision"}, "created": "", "body": "Pick one", "text": "Pick one", "detail": "",
-        "category": "", "waiting_on": "", "rationale": [], "spec": null, "actor": "ada", "at": "",
+        "waiting_on": "", "rationale": [], "spec": null, "actor": "ada", "at": "",
         "source": null, "subtodos": []});
     let todos: Vec<Value> = named
         .iter()

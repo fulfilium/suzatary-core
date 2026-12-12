@@ -30,8 +30,6 @@ pub struct Context {
     pub keys: Keys,
     /// Whether a page this tile opens would be drawn beside it (`tiles::Opens`).
     pub opens: Opens,
-    /// This deployment's categories, in its order.
-    pub categories: Vec<String>,
     /// How many seconds this device's clock reads ahead of the box's (behind where negative), as
     /// the last answer said; none before any did.
     #[ts(type = "number | null")]
@@ -715,7 +713,7 @@ pub(crate) struct Added {
 
 #[cfg(test)]
 impl Context {
-    /// A writer's page on a deployment with no categories.
+    /// A writer's page.
     pub(crate) fn writer(keys: Keys) -> Context {
         Context {
             gate: Gate::Writes,
@@ -723,7 +721,6 @@ impl Context {
             offsets: Vec::new(),
             keys,
             opens: Opens::Over,
-            categories: Vec::new(),
             clock: None,
         }
     }

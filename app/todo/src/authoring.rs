@@ -82,7 +82,6 @@ pub fn fresh_id(base: &str, known: &std::collections::BTreeSet<String>) -> Resul
 }
 
 use suzatary_record::decoration::KINDS;
-use suzatary_record::decoration::takes_category;
 
 /// The recurrence in force in `term` at `now`, in words ("every 60 days after a pass, from
 /// 100% to 30%"); `None` where nothing recurs or the body is not a ramp `Cycle::ramp` wrote.
@@ -170,7 +169,9 @@ pub fn admitted(field: &str, text: &str, typeset: &dyn Typeset) -> Result<Markup
     })
 }
 
-fn category(kind: &str, todo: &str, named: &str, known: &[&str]) -> Result<String, Refusal> {
+/// A new todo's kind and id, which an edit does not recheck: an edit of a todo created before
+/// [`ID`] tightened would be refused.
+fn checked_kind_and_id(kind: &str, todo: &str) -> Result<(), Refusal> {
     if !KINDS.contains(&kind) {
         return Err(Refusal::bad_request(format!(
             "kind must be one of {:?}, got {}",
@@ -186,28 +187,7 @@ fn category(kind: &str, todo: &str, named: &str, known: &[&str]) -> Result<Strin
             shown(todo)
         )));
     }
-    category_named(kind, named, known)
-}
-
-/// An existing todo's kind and id are not rechecked, or edits to todos created before [`ID`]
-/// tightened would be refused.
-fn category_named(kind: &str, named: &str, known: &[&str]) -> Result<String, Refusal> {
-    if named.is_empty() {
-        return Ok(String::new());
-    }
-    if !takes_category(kind) {
-        return Err(Refusal::bad_request(format!(
-            "{kind} sets its own category; omit category"
-        )));
-    }
-    if !known.contains(&named) {
-        return Err(Refusal::bad_request(format!(
-            "category must be one of {:?}, got {}",
-            sorted(known),
-            shown(named)
-        )));
-    }
-    Ok(named.to_owned())
+    Ok(())
 }
 
 fn sorted(names: &[&str]) -> Vec<String> {
@@ -216,19 +196,12 @@ fn sorted(names: &[&str]) -> Vec<String> {
     out
 }
 
-/// What a write is judged against: the deployment's categories and the chain's waits.
-#[derive(Clone, Copy)]
-pub struct Door<'a> {
-    pub categories: &'a [&'a str],
-    pub waits: &'a Waits,
-}
-
 /// A new todo's `Authored` record, created on the day of `at`.
 pub fn build_todo(
     new: &NewTodo,
     now: Moment,
     actor: &str,
-    door: Door<'_>,
+    waits: &Waits,
     typeset: &dyn Typeset,
 ) -> Result<TodoEvent, Refusal> {
     let fields = &new.fields;
@@ -237,10 +210,10 @@ pub fn build_todo(
             "body is the action line and cannot be empty",
         ));
     }
-    let category = category(&fields.kind, &new.todo, &fields.category, door.categories)?;
+    checked_kind_and_id(&fields.kind, &new.todo)?;
     let created = created_on(now)?;
     let body = admitted("body", &fields.body, typeset)?;
-    door.waits.admit(&new.todo, &fields.waiting_on)?;
+    waits.admit(&new.todo, &fields.waiting_on)?;
     let waiting_on = if fields.waiting_on.is_empty() {
         String::new()
     } else {
@@ -260,7 +233,6 @@ pub fn build_todo(
         body,
         fields.price.term(&new.todo, now, None)?,
         wrap(&fields.rationale)?,
-        &category,
         &waiting_on,
         detail,
         new.source.clone(),
@@ -284,8 +256,6 @@ pub struct NewDecision {
     pub detail: String,
     /// A fulfillment, 0..100, priced against the same table as every writer; `None` is 55.
     pub priority: Option<u32>,
-    /// "" for none.
-    pub category: String,
     /// The message it came from; "" is absent.
     pub source: String,
 }
@@ -297,7 +267,6 @@ pub fn build_decision(
     new: &NewDecision,
     now: Moment,
     actor: &str,
-    categories: &[&str],
     known: &BTreeSet<String>,
 ) -> Result<TodoEvent, Refusal> {
     if new.body.trim().is_empty() {
@@ -310,7 +279,6 @@ pub fn build_decision(
             "detail is what a person reads before deciding and cannot be empty",
         ));
     }
-    let category = category_named("decision", &new.category, categories)?;
     let created = created_on(now)?;
     let id = fresh_id(&slug(&new.body)?, known)?;
     let body = MarkupSource::escaped(&new.body);
@@ -337,7 +305,6 @@ pub fn build_decision(
         body,
         spec,
         wrap(&new.why)?,
-        &category,
         "",
         detail,
         source,
@@ -489,7 +456,7 @@ pub fn update_todo(
     edit: &TodoPatch,
     now: Moment,
     actor: &str,
-    door: Door<'_>,
+    waits: &Waits,
     note: &str,
     typeset: &dyn Typeset,
 ) -> Result<TodoEvent, Refusal> {
@@ -545,18 +512,10 @@ pub fn update_todo(
         match &edit.waiting_on {
             Patch::Keep => before.payload.waiting_on.as_str().to_owned(),
             Patch::Set(text) => {
-                door.waits.admit(before.todo.as_str(), text)?;
+                waits.admit(before.todo.as_str(), text)?;
                 escape_string(text).as_str().to_owned()
             }
         }
-    };
-    let category = match &edit.category {
-        Patch::Keep => before
-            .payload
-            .category
-            .as_ref()
-            .map_or_else(String::new, |name| name.as_str().to_owned()),
-        Patch::Set(named) => category_named(before.payload.kind.as_str(), named, door.categories)?,
     };
     let subtodos = edit
         .subtodos
@@ -572,7 +531,6 @@ pub fn update_todo(
         body,
         spec,
         rationale,
-        &category,
         &waiting_on,
         detail,
         before.payload.source.clone(),
@@ -735,17 +693,10 @@ pub fn build_subtodo(
     stores: &fpl::Stores,
     now: Moment,
     actor: &str,
-    door: Door<'_>,
+    waits: &Waits,
     typeset: &dyn Typeset,
 ) -> Result<(TodoEvent, TodoEvent), Refusal> {
-    let mut inherited = new.clone();
-    if let Some(category) = &parent.payload.category
-        && new.fields.category.is_empty()
-        && takes_category(&new.fields.kind)
-    {
-        category.as_str().clone_into(&mut inherited.fields.category);
-    }
-    let child = build_todo(&inherited, now, actor, door, typeset)?;
+    let child = build_todo(new, now, actor, waits, typeset)?;
     let stores = with_function(
         stores,
         &new.todo,
@@ -876,11 +827,6 @@ pub fn respecified(
         before.payload.body.clone(),
         spec,
         before.payload.rationale.clone(),
-        before
-            .payload
-            .category
-            .as_ref()
-            .map_or("", prodrome_data::event::Name::as_str),
         before.payload.waiting_on.as_str(),
         before.payload.detail.clone(),
         before.payload.source.clone(),
@@ -1017,7 +963,6 @@ pub(crate) fn same_content(a: &Record, b: &Record) -> bool {
         && a.body == b.body
         && a.spec == b.spec
         && a.rationale == b.rationale
-        && a.category == b.category
         && a.waiting_on == b.waiting_on
         && a.detail == b.detail
         && a.source == b.source
@@ -1184,7 +1129,7 @@ mod tests {
                 body: "File the *permit* renewal".to_owned(),
                 rationale: "Missing it is not recoverable.".to_owned(),
                 kind: "todo".to_owned(),
-                category: "work".to_owned(),
+                category: String::new(),
                 price: Price::Flat { percent: 35 },
                 detail: String::new(),
                 waiting_on: String::new(),
@@ -1215,16 +1160,7 @@ mod tests {
     }
 
     fn built_at(todo: &NewTodo, now: Moment, actor: &str) -> Result<TodoEvent, Refusal> {
-        build_todo(
-            todo,
-            now,
-            actor,
-            Door {
-                categories: &["work"],
-                waits: &Waits::empty("life"),
-            },
-            &Parses,
-        )
+        build_todo(todo, now, actor, &Waits::empty("life"), &Parses)
     }
 
     fn built(todo: &NewTodo, day: u32, actor: &str) -> Authored {
@@ -1242,16 +1178,7 @@ mod tests {
     fn adding(body: &str, actor: &str, typeset: &dyn Typeset) -> Result<TodoEvent, Refusal> {
         let mut todo = a_todo();
         body.clone_into(&mut todo.fields.body);
-        build_todo(
-            &todo,
-            moment(7),
-            actor,
-            Door {
-                categories: &["work"],
-                waits: &Waits::empty("life"),
-            },
-            typeset,
-        )
+        build_todo(&todo, moment(7), actor, &Waits::empty("life"), typeset)
     }
 
     /// The door refuses what does not parse, what would not stand inside `[..]`, and a render
@@ -1306,10 +1233,7 @@ mod tests {
                 },
                 moment(day),
                 "ada",
-                Door {
-                    categories: &[],
-                    waits: &Waits::empty("life"),
-                },
+                &Waits::empty("life"),
                 "",
                 &Parses,
             )
@@ -1484,7 +1408,6 @@ mod tests {
                     first.clone(),
                     vec![],
                     "",
-                    "",
                     MarkupSource::empty(),
                     None,
                     vec![],
@@ -1518,7 +1441,6 @@ mod tests {
                 fpl::mk_flat(0.5).unwrap(),
                 vec![],
                 "",
-                "",
                 MarkupSource::from_chain(detail),
                 None,
                 vec![],
@@ -1544,10 +1466,7 @@ mod tests {
                 },
                 moment(2),
                 "ada",
-                Door {
-                    categories: &["work"],
-                    waits: &Waits::empty("life"),
-                },
+                &Waits::empty("life"),
                 "",
                 &Parses,
             )
@@ -1635,7 +1554,6 @@ mod tests {
                 fpl::mk_flat(0.5).unwrap(),
                 vec![],
                 "",
-                "",
                 MarkupSource::empty(),
                 None,
                 vec![],
@@ -1658,7 +1576,6 @@ mod tests {
                         MarkupSource::escaped(&format!("revised body {day}")),
                         spec.map_or_else(fpl::mk_absent, |v| fpl::mk_flat(v).unwrap()),
                         vec![],
-                        "",
                         "",
                         MarkupSource::empty(),
                         None,
@@ -1845,7 +1762,6 @@ mod tests {
             performs: performs(),
             detail: "To: counsel@example.test\n\nHere is where things stand.".to_owned(),
             priority: None,
-            category: String::new(),
             source: String::new(),
         }
     }
@@ -1858,21 +1774,14 @@ mod tests {
     #[test]
     fn the_reference_round_trips_off_the_first_line() {
         let record = record_of(
-            build_decision(
-                &a_decision(),
-                moment(17),
-                "assistant",
-                &[],
-                &BTreeSet::new(),
-            )
-            .expect("a record"),
+            build_decision(&a_decision(), moment(17), "assistant", &BTreeSet::new())
+                .expect("a record"),
         );
         assert_eq!(decision_reference(&record), Some(performs()));
     }
     fn child(id: &str) -> NewTodo {
         let mut child = a_todo_at(Price::Flat { percent: 50 });
         id.clone_into(&mut child.todo);
-        child.fields.category = String::new();
         child
     }
 
@@ -1890,10 +1799,7 @@ mod tests {
                 &fpl::Stores::new(),
                 moment(8),
                 "ada",
-                Door {
-                    categories: &["work"],
-                    waits: &Waits::empty("life"),
-                },
+                &Waits::empty("life"),
                 &Parses,
             )
             .expect("a subtodo");

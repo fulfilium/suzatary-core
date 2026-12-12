@@ -95,7 +95,6 @@ fn an_act_runs_once_until_it_is_answered() {
             offsets: Vec::new(),
             keys: suzatary_pages::runtime::Keys::Touch,
             opens: suzatary_pages::runtime::Opens::Over,
-            categories: vec!["home".to_owned(), "work".to_owned()],
             clock: None,
         },
     });

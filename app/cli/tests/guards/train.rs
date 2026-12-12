@@ -88,8 +88,6 @@ port = 8790
 tls_dir = "tls"
 dist = "dist"
 briefings = "briefings"
-[categories]
-project = 0
 [mail]
 root = "mail"
 state = "state.json"
@@ -126,7 +124,6 @@ fn a_release_deployment(data: &Path) -> PathBuf {
             MarkupSource::escaped(&format!("the {id} item")),
             spec,
             vec!["a fixture".to_owned()],
-            "project",
             "",
             MarkupSource::empty(),
             None,

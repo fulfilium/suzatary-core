@@ -720,7 +720,6 @@ pub fn triage_run(instance: &Path) -> anyhow::Result<()> {
             "todo_id": proposed.id,
             "body": proposed.body,
             "rationale": proposed.rationale.concat(),
-            "category": proposed.category,
             "priority": "75%",
             "why": "A message asks for this.",
             "sources": "briefing:2025-09-01",
@@ -744,7 +743,6 @@ pub fn held_run(instance: &Path, todo: &str) -> anyhow::Result<()> {
             "todo_id": todo,
             "body": "A triage card, read from its summary",
             "rationale": "testing a triage card's summary",
-            "category": CAST.proposed.category,
             "priority": "40%",
             "why": "testing a triage card",
             "sources": "briefing:2025-09-01",
@@ -879,7 +877,6 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
             suzatary_record::record::MarkupSource::from_chain(todo.body),
             spec,
             todo.rationale.iter().map(|&line| line.to_owned()).collect(),
-            todo.category,
             "",
             suzatary_record::record::MarkupSource::from_chain(detail),
             None,
@@ -942,7 +939,7 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
     Ok(linearised(&store)?.pop().map(|(name, _)| name))
 }
 
-/// One group for each category the cast names, so the list draws sections. No group is the root: a
+/// One group for each group the cast names, so the list draws sections. No group is the root: a
 /// store with one root prices its todos under its objectives, which the cast leaves out.
 fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
     write: &impl Fn(suzatary_record::record::TodoEvent) -> Result<Hash, E>,
@@ -959,7 +956,7 @@ fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
         .filter(|todo| todo.id != todos.resolved.id)
     {
         members
-            .entry(todo.category)
+            .entry(todo.group)
             .or_default()
             .push(TodoId::new(todo.id)?);
     }
@@ -969,9 +966,9 @@ fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
         return Ok(());
     }
     let edges = |ids: Vec<TodoId>| ids.into_iter().map(Edge::to).collect::<Vec<_>>();
-    for (category, ids) in members {
-        let body = format!("{}{}", category[..1].to_uppercase(), &category[1..]);
-        let id = TodoId::new(category)?;
+    for (name, ids) in members {
+        let body = format!("{}{}", name[..1].to_uppercase(), &name[1..]);
+        let id = TodoId::new(name)?;
         write_group(
             &write,
             id.as_str(),
@@ -1007,7 +1004,6 @@ fn write_group<E: std::error::Error + Send + std::marker::Sync + 'static>(
         spec,
         vec!["a group of the cast's".to_owned()],
         "",
-        "",
         suzatary_record::record::MarkupSource::empty(),
         None,
         Vec::new(),
@@ -1034,7 +1030,6 @@ fn agents_todo(
         suzatary_record::record::MarkupSource::from_chain(todo.body),
         plan_value(&mk_flat(0.66)?)?,
         Vec::new(),
-        todo.category,
         "",
         suzatary_record::record::MarkupSource::empty(),
         Some(mk_source(
@@ -1148,13 +1143,6 @@ fn instance_file(
         ],
         follows: Vec::new(),
         web,
-        categories: BTreeMap::from([
-            ("work".to_owned(), 0),
-            ("study".to_owned(), 1),
-            ("project".to_owned(), 2),
-            ("home".to_owned(), 3),
-            ("other".to_owned(), 4),
-        ]),
         mail,
         secretary: Secretary {
             conversations: root.join("secretary"),
@@ -1617,7 +1605,6 @@ fn bulk_todos(read: &crate::instance::Instance, count: usize) -> anyhow::Result<
                     Some(now - Duration::days(ago)),
                 )?)?,
                 Vec::new(),
-                "home",
                 "",
                 suzatary_record::record::MarkupSource::from_chain(""),
                 None,

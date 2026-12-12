@@ -34,7 +34,6 @@ fn authored(id: &str, body: &str, spec: prodrome_term::term::Term) -> TodoEvent 
         MarkupSource::escaped(body),
         spec,
         vec!["the fixture's".to_owned()],
-        "project",
         "",
         MarkupSource::empty(),
         None,
@@ -151,10 +150,6 @@ port = 8790
 tls_dir = "tls"
 dist = "dist"
 briefings = "briefings"
-
-[categories]
-project = 0
-other = 1
 
 [mail]
 root = "mail"

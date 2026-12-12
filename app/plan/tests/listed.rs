@@ -232,7 +232,6 @@ fn authored(id: &str, actor: &str, (price, _, waits): &Task, by: Writing<'_>) ->
         MarkupSource::escaped(&format!("Do {id}")),
         spec,
         vec![],
-        "",
         &waiting.join(", "),
         MarkupSource::empty(),
         None,

@@ -222,7 +222,6 @@ fn six_todo_chain(root: &Path) -> EventStore {
                 record::MarkupSource::from_chain(todo.body),
                 spec,
                 todo.rationale.iter().map(|&line| line.to_owned()).collect(),
-                todo.category,
                 "",
                 record::MarkupSource::from_chain(todo.detail),
                 source,
@@ -263,20 +262,12 @@ fn chain_policy() -> ChainPolicy {
     }
 }
 
-/// A deployment over the fixture's roster; [`Cards`] needs one only for a changeset's categories.
+/// A deployment over the fixture's roster; [`Cards`] reads its zone.
 fn deployment() -> Deployment {
     Deployment {
         viewers: std::collections::BTreeSet::new(),
         actors: BTreeMap::new(),
         chains: suzatary_base::chains::Chains::of(vec![chain_policy()]).expect("one chain"),
-        categories: [
-            ("work".to_owned(), 1),
-            ("home".to_owned(), 2),
-            ("other".to_owned(), 3),
-            ("study".to_owned(), 4),
-        ]
-        .into_iter()
-        .collect(),
         app_url: "https://example.test".to_owned(),
         coding: None,
         upkeep: None,
@@ -284,7 +275,7 @@ fn deployment() -> Deployment {
     }
 }
 
-/// What a conversation payload needs besides its transcript: only a changeset's categories.
+/// What a conversation payload needs besides its transcript.
 fn cards(deployment: &Deployment) -> Cards<'_> {
     static SETTABLES: std::sync::LazyLock<Settables> = std::sync::LazyLock::new(Settables::default);
     Cards {
@@ -1966,7 +1957,6 @@ fn the_answers_vector_holds_every_answer() {
         login: CAST.owner.email.to_owned(),
         actor: Some(CAST.owner.actor.to_owned()),
         chains: vec!["life".to_owned()],
-        categories: vec!["work".to_owned()],
         zone: "America/New_York".to_owned(),
     }]);
     let held = |todo: &str, title: &str, state, value: Option<f64>| {

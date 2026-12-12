@@ -316,7 +316,6 @@ pub fn context(memory: &Recollection<'_>) -> serde_json::Value {
             naming: suzatary_base::chains::Naming::AsActs,
         }])
         .expect("one chain"),
-        categories: std::collections::BTreeMap::new(),
         app_url: "https://example.invalid".to_owned(),
         coding: None,
         upkeep: None,

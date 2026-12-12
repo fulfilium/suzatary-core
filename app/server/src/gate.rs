@@ -496,7 +496,6 @@ mod tests {
                 naming: suzatary_base::chains::Naming::AsActs,
             }])
             .expect("one chain"),
-            categories: BTreeMap::from([("home".to_owned(), 3)]),
             app_url: "https://example.test".to_owned(),
             coding: None,
             upkeep: None,

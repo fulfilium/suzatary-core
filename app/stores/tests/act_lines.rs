@@ -357,7 +357,6 @@ fn an_adopted_record_is_noted_by_what_it_replaces() {
             prodrome_term::fpl::mk_flat(0.5).expect("a term"),
             vec!["why".to_owned()],
             "",
-            "",
             suzatary_record::record::MarkupSource::empty(),
             None,
             Vec::new(),

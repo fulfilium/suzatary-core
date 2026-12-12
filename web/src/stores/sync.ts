@@ -169,8 +169,8 @@ export async function reviseAct(todo: string, how: Revision): Promise<void> {
 export async function writeAct(write: questions.Writing): Promise<string> {
   const actor = app.actor(app.now())
   if (actor === null) throw new Error("this device only reads, so it acts on nothing")
-  const { chain, categories, zone } = app.now()
-  const setting = { chain, categories, zone: zone.name }
+  const { chain, zone } = app.now()
+  const setting = { chain, zone: zone.name }
   const { todo, listed } = await ask({ type: "Write", chain, write, setting, at: time.moment(), actor }, "Page")
   if (listed.type === "Read") await showFold(listed, chain)
   return todo

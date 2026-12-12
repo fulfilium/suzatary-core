@@ -9,13 +9,6 @@
  },
  "before": [
   {
-   "categories": [
-    "work",
-    "study",
-    "project",
-    "home",
-    "other"
-   ],
    "clock": null,
    "gate": "writes",
    "keys": "Touch",

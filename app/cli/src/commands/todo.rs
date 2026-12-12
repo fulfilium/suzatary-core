@@ -83,7 +83,7 @@ pub enum Act {
         /// Why this priority, in one sentence.
         #[arg(long, value_parser = non_blank)]
         rationale: String,
-        /// `todo`, or `ekaTodo`.
+        /// `todo`.
         #[arg(long, default_value = "todo")]
         kind: String,
         /// What it is worth — exactly one spelling.
@@ -382,7 +382,6 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
                 body,
                 rationale,
                 kind,
-                category: String::new(),
                 price: price.price()?.context(
                     "a todo needs a price: give --priority, --deadline, --recur-days \
                      or --periodic-days",
@@ -424,8 +423,8 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             keys,
             &id,
             &who(actor)?,
-            // No category, checklist or deferral: those want this deployment's vocabulary, a
-            // ticked line or a date picker, which are the app's edit form.
+            // No checklist or deferral: those want a ticked line or a date picker, which are the
+            // app's edit form.
             &todo::TodoPatch {
                 rationale: rationale.into(),
                 price: price.price()?.into(),
@@ -496,8 +495,6 @@ pub(crate) struct Authoring {
     pub(crate) body: String,
     pub(crate) rationale: String,
     pub(crate) kind: String,
-    /// "" for a kind that sets its own.
-    pub(crate) category: String,
     pub(crate) price: todo::Price,
     /// Typst markup.
     pub(crate) detail: String,
@@ -556,11 +553,10 @@ fn on_the_roster(chain: &ChainDir, actor: &str) -> anyhow::Result<()> {
 }
 
 /// What this deployment and chain judge a write against: the same `Writing` the tab's worker has.
-fn writing<'a>(instance: &Instance, chain: &'a ChainDir, categories: &'a [&'a str]) -> Writing<'a> {
+fn writing<'a>(instance: &Instance, chain: &'a ChainDir) -> Writing<'a> {
     Writing {
         chain: chain.policy.name.as_str(),
         untrusted: &chain.policy.untrusted,
-        categories,
         zone: instance.persona.zone,
     }
 }
@@ -591,18 +587,12 @@ pub(crate) fn added(
     let _held = store.locked().context("taking the chain's write lock")?;
     let mut preview =
         Preview::of(store.objects().context("reading the chain")?).context("reading the chain")?;
-    let categories: Vec<&str> = instance
-        .deployment
-        .categories
-        .keys()
-        .map(String::as_str)
-        .collect();
     let request = NewTodo {
         fields: todo::TodoFields {
             body: new.body.clone(),
             rationale: new.rationale.clone(),
             kind: new.kind.clone(),
-            category: new.category.clone(),
+            category: String::new(),
             price: new.price.clone(),
             detail: new.detail.clone(),
             waiting_on: new.waiting_on.clone(),
@@ -615,7 +605,7 @@ pub(crate) fn added(
         &request,
         now,
         &new.actor,
-        writing(instance, chain, &categories),
+        writing(instance, chain),
         &suzatary_io_typeset::typeset::Closed::this_binary(),
     ) {
         Ok(written) => written,
@@ -647,12 +637,6 @@ fn update(
     let _held = store.locked().context("taking the chain's write lock")?;
     let mut preview =
         Preview::of(store.objects().context("reading the chain")?).context("reading the chain")?;
-    let categories: Vec<&str> = instance
-        .deployment
-        .categories
-        .keys()
-        .map(String::as_str)
-        .collect();
     let request = UpdateTodo {
         todo: id.to_owned(),
         patch: edit.clone(),
@@ -663,7 +647,7 @@ fn update(
         &request,
         now,
         actor,
-        writing(instance, chain, &categories),
+        writing(instance, chain),
         &suzatary_io_typeset::typeset::Closed::this_binary(),
     )
     .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;

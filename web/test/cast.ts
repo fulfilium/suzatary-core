@@ -12,7 +12,7 @@ export namespace cast {
     body: string
     strong: string
     detail: string
-    category: string
+    group: string
     rationale: string[]
     subtodos: Sub[]
   }

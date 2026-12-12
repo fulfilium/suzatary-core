@@ -20,8 +20,6 @@ pub struct Deployment {
     pub actors: BTreeMap<Login, Actor>,
     /// In the instance file's order; the first is what an unnamed chain means.
     pub chains: Chains,
-    /// Name to stable id; a new todo's `category` must be one of these.
-    pub categories: BTreeMap<String, u32>,
     /// Where a phone reaches the app; notification clicks and deep links are built from it.
     pub app_url: String,
     /// `None` refuses a tap that starts a coding session.
@@ -37,15 +35,6 @@ impl Deployment {
     #[must_use]
     pub fn writers(&self) -> BTreeSet<Actor> {
         self.actors.values().cloned().collect()
-    }
-
-    /// By stable id.
-    #[must_use]
-    pub fn category_order(&self) -> Vec<String> {
-        suzatary_record::decoration::categories_in_order(&self.categories)
-            .into_iter()
-            .map(str::to_owned)
-            .collect()
     }
 
     /// `None` when it may only read; this is the only way to obtain an actor for a request.

@@ -24,7 +24,7 @@
       "body": "File the *permit* renewal",
       "strong": "permit",
       "detail": "",
-      "category": "work",
+      "group": "work",
       "rationale": [
         "Missing it is not recoverable."
       ],
@@ -36,7 +36,7 @@
       "body": "Book the flight to Oslo",
       "strong": "",
       "detail": "",
-      "category": "home",
+      "group": "home",
       "rationale": [],
       "subtodos": []
     },
@@ -46,7 +46,7 @@
       "body": "Pack for the trip",
       "strong": "",
       "detail": "After #link(\"todo:book-flight\")[the flight] is booked.",
-      "category": "home",
+      "group": "home",
       "rationale": [],
       "subtodos": [
         {
@@ -65,7 +65,7 @@
       "body": "Renew the library card",
       "strong": "",
       "detail": "",
-      "category": "home",
+      "group": "home",
       "rationale": [],
       "subtodos": []
     },
@@ -75,7 +75,7 @@
       "body": "Water the plants",
       "strong": "",
       "detail": "",
-      "category": "home",
+      "group": "home",
       "rationale": [],
       "subtodos": []
     },
@@ -85,7 +85,7 @@
       "body": "Email *Harrow* about the deed",
       "strong": "Harrow",
       "detail": "",
-      "category": "other",
+      "group": "other",
       "rationale": [],
       "subtodos": []
     }
@@ -116,7 +116,7 @@
     "body": "Renew the lease before the window closes",
     "strong": "",
     "detail": "",
-    "category": "home",
+    "group": "home",
     "rationale": [
       "an errand with a recoverable cost"
     ],
@@ -128,7 +128,7 @@
     "body": "Read the tenancy rules",
     "strong": "",
     "detail": "",
-    "category": "study",
+    "group": "study",
     "rationale": [],
     "subtodos": []
   },

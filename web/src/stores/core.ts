@@ -533,7 +533,6 @@ export const revisionOf = (todos: Todos, how: Revision, id: string, at: string, 
 
 export interface Setting {
   readonly chain: string
-  readonly categories: readonly string[]
   readonly zone: string
 }
 

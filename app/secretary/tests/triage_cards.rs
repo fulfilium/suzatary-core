@@ -35,7 +35,6 @@ fn deployment() -> Deployment {
         viewers: std::collections::BTreeSet::new(),
         actors: std::collections::BTreeMap::new(),
         chains: Chains::of(vec![chain]).expect("one chain"),
-        categories: [("home".to_owned(), 1)].into_iter().collect(),
         app_url: "https://example.test".to_owned(),
         coding: None,
         upkeep: None,
@@ -73,10 +72,7 @@ fn the_owners_chain() -> InMemory<ChainEvent> {
                     zone: suzatary_base::zone::Zone::UTC,
                 },
                 "owner",
-                suzatary_todo::authoring::Door {
-                    categories: &["home"],
-                    waits: &suzatary_todo::waits::Waits::empty("life"),
-                },
+                &suzatary_todo::waits::Waits::empty("life"),
                 &Nothing,
             )
             .expect("a todo"),

@@ -195,7 +195,6 @@ the ones the app accepts.
 | `--actor` | The actor your own writes carry; your first name in lower case when absent |
 | `--box` | This box's `MagicDNS` name, `Self.DNSName` in `tailscale status --json`: the app answers at `https://<it>` |
 | `--login` | A Tailscale login of yours: it opens the app and writes as you. Repeatable, at least one |
-| `--category` | A category of todos, most important first. Repeatable; work, study, project, home and other when absent |
 | `--email` | Your first mail account's address; more are added to the file by hand |
 | `--mail-provider` | Who serves that account |
 | `--repo` | The code root, relative to the instance file |

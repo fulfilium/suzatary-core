@@ -68,7 +68,6 @@ fn event(todo: &str, act: &Act, minute: u32) -> TodoEvent {
             spec.map_or_else(prodrome_term::fpl::mk_absent, term),
             Vec::new(),
             "",
-            "",
             MarkupSource::empty(),
             None,
             Vec::new(),

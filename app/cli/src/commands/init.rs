@@ -42,10 +42,6 @@ pub struct Args {
     /// A Tailscale login of yours: it opens the app and writes as you. Repeatable, at least one.
     #[arg(long = "login", value_name = "LOGIN")]
     logins: Vec<String>,
-    /// A category of todos, most important first. Repeatable; work, study, project,
-    /// home and other when absent.
-    #[arg(long = "category", value_name = "NAME")]
-    categories: Vec<String>,
     /// Your first mail account's address; more are added to the file by hand.
     #[arg(long)]
     email: Option<String>,
@@ -207,11 +203,6 @@ fn gather_from(args: Args, ask: &mut Asker<'_>) -> anyhow::Result<Onboarding> {
         box_name,
         logins.into_iter().map(Login::from_whois).collect(),
     )?;
-    let categories = if args.categories.is_empty() {
-        onboarding::CATEGORIES.map(str::to_owned).to_vec()
-    } else {
-        args.categories
-    };
     let email = match (args.email, args.mail_provider) {
         (None, Some(_)) => bail!("--mail-provider names who serves --email, and there is none"),
         (None, None) => ask.optional("--email", "your first mail address (blank for none)")?,
@@ -235,7 +226,6 @@ fn gather_from(args: Args, ask: &mut Asker<'_>) -> anyhow::Result<Onboarding> {
         },
         owner,
         door,
-        categories,
         mail,
         (args.repo, args.data),
     )
@@ -458,10 +448,6 @@ mod tests {
                 "[a-z][a-z0-9-]{0,8}[a-z0-9]\\.tailnet\\.ts\\.net",
                 prop::collection::btree_set("[a-z]{1,8}@example\\.test", 1..4),
             ),
-            // Distinct names in any order, since a category's rank is its position.
-            prop::collection::btree_set("[a-z]{1,8}", 1..6)
-                .prop_map(|names| names.into_iter().collect::<Vec<_>>())
-                .prop_shuffle(),
             prop::option::of((
                 prop::sample::select(Provider::value_variants()),
                 "[a-z]{1,8}@[a-z]{1,6}\\.test",
@@ -471,23 +457,20 @@ mod tests {
                 prop::sample::select(vec![".", "data", "../user"]),
             ),
         )
-            .prop_map(
-                |(person, owner, (name, logins), categories, mail, (repo, data))| {
-                    Onboarding::new(
-                        person,
-                        Actor::new(owner).expect("generated an actor"),
-                        Door::new(
-                            BoxName::parse(&name).expect("generated a name"),
-                            logins.into_iter().map(Login::from_whois).collect(),
-                        )
-                        .expect("generated logins"),
-                        categories,
-                        mail.map(|(provider, email)| FirstAccount { provider, email }),
-                        (PathBuf::from(repo), PathBuf::from(data)),
+            .prop_map(|(person, owner, (name, logins), mail, (repo, data))| {
+                Onboarding::new(
+                    person,
+                    Actor::new(owner).expect("generated an actor"),
+                    Door::new(
+                        BoxName::parse(&name).expect("generated a name"),
+                        logins.into_iter().map(Login::from_whois).collect(),
                     )
-                    .expect("a generated onboarding is one")
-                },
-            )
+                    .expect("generated logins"),
+                    mail.map(|(provider, email)| FirstAccount { provider, email }),
+                    (PathBuf::from(repo), PathBuf::from(data)),
+                )
+                .expect("a generated onboarding is one")
+            })
     }
 
     proptest! {

@@ -71,7 +71,6 @@ impl World {
             viewers: BTreeSet::new(),
             actors: BTreeMap::new(),
             chains: suzatary_base::chains::Chains::of(vec![chain]).expect("one chain"),
-            categories: BTreeMap::new(),
             app_url: "https://example.test".to_owned(),
             coding: self.coding(),
             upkeep: None,

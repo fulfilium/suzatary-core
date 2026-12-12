@@ -371,9 +371,6 @@ tls_dir = "/var/lib/suzatary/tls"
 dist = "web/dist"
 briefings = "briefings"
 
-[categories]
-work = 0
-
 [mail]
 root = "Mail"
 state = "state.json"

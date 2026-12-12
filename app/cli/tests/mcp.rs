@@ -44,7 +44,6 @@ fn a_chain(root: &Path) -> EventStore {
                 suzatary_record::record::MarkupSource::from_chain(r"File the \*permit\* renewal"),
                 fpl::mk_flat(0.35).expect("a term"),
                 vec!["Missing it is not recoverable.".to_owned()],
-                "work",
                 "",
                 suzatary_record::record::MarkupSource::empty(),
                 None,
@@ -99,11 +98,6 @@ port = 8788
 tls_dir = "tls"
 dist = "dist"
 briefings = "briefings"
-
-[categories]
-work = 0
-home = 3
-other = 4
 
 [mail]
 root = "mail"

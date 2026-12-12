@@ -50,7 +50,6 @@ fn on(signing: &serde_json::Value, earlier: &[&str]) -> Model {
             offsets: Vec::new(),
             keys: suzatary_pages::runtime::Keys::Touch,
             opens: suzatary_pages::runtime::Opens::Over,
-            categories: vec!["home".to_owned(), "work".to_owned()],
             clock: None,
         },
     });

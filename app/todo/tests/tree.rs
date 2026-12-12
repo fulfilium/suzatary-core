@@ -54,7 +54,6 @@ fn todo_at(id: &str, spec: Term, moment: Datetime) -> TodoEvent {
         spec,
         vec!["why".to_owned()],
         "",
-        "",
         suzatary_record::record::MarkupSource::empty(),
         None,
         vec![],

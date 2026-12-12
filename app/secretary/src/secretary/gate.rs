@@ -62,7 +62,6 @@ impl Gate {
 pub fn apply(
     caps: &Secretary<'_>,
     policy: &ChainPolicy,
-    categories: &[&str],
     zone: Zone,
     changeset: &Changeset,
     by: Writer,
@@ -93,7 +92,6 @@ pub fn apply(
         &Building {
             now: Moment { at, zone },
             by,
-            categories,
             untrusted: &policy.untrusted,
             typeset: caps.render,
         },

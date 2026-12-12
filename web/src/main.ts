@@ -280,7 +280,6 @@ function askWhoAndWhere(): void {
         type: "Met",
         me: who,
         served: answer.chains,
-        categories: answer.categories,
         zone: { name: answer.zone },
       });
       keyed();

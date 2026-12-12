@@ -2335,7 +2335,6 @@ mod tests {
 
     fn page() -> Runtime<Conversation> {
         let context = Context {
-            categories: vec!["home".to_owned(), "work".to_owned()],
             ..Context::writer(runtime::Keys::Touch)
         };
         let at = At::Page {

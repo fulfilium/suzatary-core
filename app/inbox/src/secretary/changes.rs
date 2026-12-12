@@ -20,7 +20,7 @@ use suzatary_base::zone::Moment;
 use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
-use suzatary_todo::authoring::{self, Door, NewTodo};
+use suzatary_todo::authoring::{self, NewTodo};
 use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
 
@@ -280,7 +280,6 @@ impl Act {
         let Building {
             now,
             by,
-            categories,
             untrusted,
             typeset,
         } = *building;
@@ -295,14 +294,9 @@ impl Act {
                         quoted(todo)
                     )));
                 }
-                // A stored card may name a category; none is read, so it builds as one with ""
-                // (the stored act keeps the field because old cards hold it).
                 let new = NewTodo {
                     todo: todo.clone(),
-                    fields: TodoFields {
-                        category: String::new(),
-                        ..fields.clone()
-                    },
+                    fields: fields.clone(),
                     source: from.source.clone(),
                     subtodos: Vec::new(),
                 };
@@ -311,10 +305,7 @@ impl Act {
                         &new,
                         now,
                         by.actor(),
-                        Door {
-                            categories,
-                            waits: &waits()?,
-                        },
+                        &waits()?,
                         typeset,
                     )?],
                     Some(parent) => {
@@ -327,10 +318,7 @@ impl Act {
                             &believed.stores(),
                             now,
                             by.actor(),
-                            Door {
-                                categories,
-                                waits: &waits()?,
-                            },
+                            &waits()?,
                             typeset,
                         )?;
                         vec![child, revision]
@@ -419,16 +407,12 @@ fn revised(
     building: &Building<'_>,
 ) -> Result<Vec<TodoEvent>, Refusal> {
     let waits = Waits::of(chain, sides, building.now.at, building.untrusted)?;
-    let door = Door {
-        categories: building.categories,
-        waits: &waits,
-    };
     authoring::update_todo(
         before,
         patch,
         building.now,
         building.by.actor(),
-        door,
+        &waits,
         "",
         building.typeset,
     )
@@ -440,7 +424,6 @@ pub struct Building<'a> {
     /// The instant, and the zone a day is read in.
     pub now: Moment,
     pub by: Writer,
-    pub categories: &'a [&'a str],
     /// The chain's untrusted actors, which a subtodo's loop check folds under.
     pub untrusted: &'a prodrome_data::policy::Untrusted,
     /// Typst, which admits every body.
@@ -968,10 +951,7 @@ mod tests {
                 zone: suzatary_base::zone::Zone::UTC,
             },
             "ada",
-            Door {
-                categories: &[],
-                waits: &Waits::empty("life"),
-            },
+            &Waits::empty("life"),
             &Parses,
         )
         .expect("a todo");
@@ -982,7 +962,6 @@ mod tests {
                 zone: suzatary_base::zone::Zone::UTC,
             },
             by: Writer::Assistant,
-            categories: &[],
             untrusted: &untrusted,
             typeset: &Parses,
         };
@@ -1044,7 +1023,6 @@ mod tests {
         let building = Building {
             now,
             by: Writer::Assistant,
-            categories: &[],
             untrusted: &untrusted,
             typeset: &Parses,
         };

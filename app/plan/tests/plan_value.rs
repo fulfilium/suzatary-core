@@ -33,7 +33,6 @@ fn record(id: &str, spec: Term) -> TodoEvent {
         spec,
         vec![],
         "",
-        "",
         MarkupSource::empty(),
         None,
         vec![],

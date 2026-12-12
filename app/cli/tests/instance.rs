@@ -45,10 +45,6 @@ tls_dir = "/var/lib/suzatary/tls"
 dist = "web/dist"
 briefings = "briefings"
 
-[categories]
-home = 0
-work = 1
-
 [mail]
 root = "Mail"
 state = "state.json"
@@ -188,10 +184,6 @@ fn printed(instance: &Instance) -> String {
             actor.as_str().to_owned(),
         );
     }
-    line(
-        "deployment.categories",
-        format!("{:?}", deployment.categories),
-    );
     line("deployment.app_url", deployment.app_url.clone());
     line(
         "instance.settables",

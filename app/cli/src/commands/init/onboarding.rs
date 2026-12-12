@@ -26,8 +26,6 @@ pub struct Onboarding {
     /// The actor their own writes carry; never an agent's.
     owner: Actor,
     door: Door,
-    /// The todos' categories, most important first. Never empty, no name twice.
-    categories: Vec<String>,
     /// The first mail account, if any; more are added to the file by hand.
     mail: Option<FirstAccount>,
     repo: PathBuf,
@@ -144,9 +142,6 @@ pub const CHAINS: [(&str, &str); 2] = [("life", "events"), (UPKEEP, "events-suza
 /// The chain `[upkeep]` names in a new deployment.
 const UPKEEP: &str = "suzatary";
 
-/// The categories a deployment starts with when none are named.
-pub const CATEGORIES: [&str; 5] = ["work", "study", "project", "home", "other"];
-
 /// Where `suzatary serve` run by hand binds: loopback, where tailscaled names no one, so the gate
 /// admits nothing there.
 const HOST: &str = "127.0.0.1";
@@ -157,24 +152,15 @@ impl Onboarding {
         person: Person,
         owner: Actor,
         door: Door,
-        categories: Vec<String>,
         mail: Option<FirstAccount>,
         roots: (PathBuf, PathBuf),
     ) -> anyhow::Result<Self> {
         named(&person.name)?;
         owner_not_an_agent(&owner)?;
-        if categories.is_empty() {
-            bail!("the todos need at least one category");
-        }
-        let mut seen = BTreeSet::new();
-        if let Some(twice) = categories.iter().find(|name| !seen.insert(*name)) {
-            bail!("the category {twice:?} is named twice");
-        }
         Ok(Self {
             person,
             owner,
             door,
-            categories,
             mail,
             repo: roots.0,
             data: roots.1,
@@ -253,7 +239,6 @@ impl Onboarding {
             chains,
             follows: Vec::new(),
             web,
-            categories: self.categories.iter().cloned().zip(0..).collect(),
             mail,
             secretary: Secretary::default(),
             agent: crate::instance::Triage::default(),
@@ -395,16 +380,10 @@ impl std::fmt::Display for Step {
 /// The onboarding a file is, when it is one: the inverse of [`Onboarding::file`] on its image.
 #[cfg(test)]
 pub(crate) fn of(file: &File) -> Option<Onboarding> {
-    use std::collections::BTreeMap;
     let owners: BTreeSet<&Actor> = file.web.act_as.values().collect();
     let owner = (*owners.iter().next()?).clone();
     let logins: BTreeSet<Login> = file.web.act_as.keys().cloned().collect();
     let viewers: BTreeSet<Login> = file.web.viewers.iter().cloned().collect();
-    let ranked: BTreeMap<u32, &String> = file
-        .categories
-        .iter()
-        .map(|(name, rank)| (*rank, name))
-        .collect();
     let mail = match file.mail.accounts.accounts() {
         [] => None,
         [account] => Some(
@@ -419,22 +398,17 @@ pub(crate) fn of(file: &File) -> Option<Onboarding> {
         _ => return None,
     };
     let name = BoxName::parse(file.web.app_url.strip_prefix("https://")?).ok()?;
-    (owners.len() == 1
-        && file.chains.iter().all(|chain| chain.owner == owner)
-        && logins == viewers
-        && ranked.len() == file.categories.len()
-        && ranked.keys().copied().zip(0..).all(|(rank, at)| rank == at))
-    .then(|| Onboarding {
-        person: Person {
-            name: file.persona.name.clone(),
-            city: file.persona.city.clone(),
-            zone: file.persona.zone,
-        },
-        owner,
-        door: Door { name, logins },
-        categories: ranked.into_values().cloned().collect(),
-        mail,
-        repo: file.repo.clone(),
-        data: file.data.clone(),
-    })
+    (owners.len() == 1 && file.chains.iter().all(|chain| chain.owner == owner) && logins == viewers)
+        .then(|| Onboarding {
+            person: Person {
+                name: file.persona.name.clone(),
+                city: file.persona.city.clone(),
+                zone: file.persona.zone,
+            },
+            owner,
+            door: Door { name, logins },
+            mail,
+            repo: file.repo.clone(),
+            data: file.data.clone(),
+        })
 }

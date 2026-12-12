@@ -57,7 +57,6 @@ pub fn listed(
     };
     let caps = &first.caps;
     let fold = inbox::fold(caps.inbox)?;
-    let categories: Vec<&str> = deployment.categories.keys().map(String::as_str).collect();
     let now = suzatary_base::zone::Moment {
         at: caps.clock.now(),
         zone: deployment.zone,
@@ -80,7 +79,6 @@ pub fn listed(
                         &Building {
                             now,
                             by: crate::secretary::WRITES_AS,
-                            categories: &categories,
                             untrusted: &bound.policy.untrusted,
                             typeset: bound.caps.render,
                         },

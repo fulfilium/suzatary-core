@@ -270,11 +270,6 @@ pub fn authored<R: Render + ?Sized>(
         body: record.payload.body.as_str().to_owned(),
         text: suzatary_base::escape::markup_text(record.payload.body.as_str()),
         detail: record.payload.detail.as_str().to_owned(),
-        category: record
-            .payload
-            .category
-            .as_ref()
-            .map_or_else(String::new, |name| name.as_str().to_owned()),
         waiting_on: record.payload.waiting_on.as_str().to_owned(),
         rationale: record.payload.rationale.clone(),
         spec: record
@@ -1015,7 +1010,6 @@ mod tests {
             MarkupSource::from_chain("File the \\*permit\\(s\\)\\* renewal"),
             fpl::mk_flat(0.4).expect("a spec"),
             vec!["Missing it is not recoverable.".to_owned()],
-            "work",
             "\\\"the lawyer\\\"",
             MarkupSource::empty(),
             Some(mk_source(

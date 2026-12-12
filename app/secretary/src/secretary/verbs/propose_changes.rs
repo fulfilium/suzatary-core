@@ -90,12 +90,6 @@ impl Verb for ProposeChanges {
 /// Build `changeset` against the chain as the tap will build it, appending nothing, so a card
 /// the chain would refuse is refused while it is fixable.
 pub(crate) fn check(call: &Call<'_>, changeset: &Changeset) -> Result<(), Refusal> {
-    let known: Vec<&str> = call
-        .deployment
-        .categories
-        .keys()
-        .map(String::as_str)
-        .collect();
     changes::checked(
         changeset,
         call.caps.chain,
@@ -105,7 +99,6 @@ pub(crate) fn check(call: &Call<'_>, changeset: &Changeset) -> Result<(), Refusa
                 zone: call.deployment.zone,
             },
             by: crate::secretary::WRITES_AS,
-            categories: &known,
             untrusted: &call.chain.untrusted,
             typeset: call.caps.render,
         },

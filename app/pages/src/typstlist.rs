@@ -396,7 +396,7 @@ mod tests {
                 json!({"todo": format!("t{n}"), "state": state, "states": [state], "at": "", "claimed": "",
                     "value": 0.5, "unlinked": "", "recurring": false, "unconfirmed": false, "conflicts": {},
                     "authored": {"rich": rich, "block": {"kind": "todo", "name": "todo"}, "created": "2026-10-01",
-                        "body": body, "text": body, "detail": "", "category": "home", "waiting_on": "",
+                        "body": body, "text": body, "detail": "", "waiting_on": "",
                         "rationale": [], "spec": null, "actor": "ada", "at": "", "source": null, "subtodos": []},
                     "candidates": [], "stream": []})
             })
@@ -409,7 +409,7 @@ mod tests {
             "authored": {"rich": {"body": null, "detail": null, "rationale": null, "waiting_on": null,
                     "keys": {"body": null, "detail": null, "rationale": null, "waiting_on": null}},
                 "block": {"kind": "todo", "name": "todo"}, "created": "2026-10-01", "body": id, "text": id,
-                "detail": "", "category": "home", "waiting_on": waiting_on, "rationale": [],
+                "detail": "", "waiting_on": waiting_on, "rationale": [],
                 "spec": null, "actor": "ada", "at": "", "source": null, "subtodos": []},
             "candidates": [], "stream": []})
     }

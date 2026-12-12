@@ -77,7 +77,7 @@ fn missing<'c>(cards: &'c [Card], read: calendar::Read<'_>) -> Vec<&'c Card> {
 
 /// The todo that names a card whose event the calendar does not hold, under an id of the card, so
 /// a later read files nothing again.
-fn filing(card: &Card, category: &str) -> (String, TodoFields) {
+fn filing(card: &Card) -> (String, TodoFields) {
     let day = match card.sent.when {
         calendar::When::Timed { start, .. } => start.date(),
         calendar::When::AllDay { start, .. } => start,
@@ -89,7 +89,7 @@ fn filing(card: &Card, category: &str) -> (String, TodoFields) {
                     it, so the owner may miss it: a consequence within weeks."
             .to_owned(),
         kind: "todo".to_owned(),
-        category: category.to_owned(),
+        category: String::new(),
         price: Price::Deadline(Deadline {
             end_date: day,
             start_percent: 60,
@@ -167,16 +167,12 @@ fn file(instance: &Instance, card: &Card) -> Result<(), String> {
             card.asked
         ));
     };
-    let category = (instance.deployment.categories.iter())
-        .max_by_key(|(_, rank)| **rank)
-        .map_or("", |(name, _)| name.as_str());
-    let (id, fields) = filing(card, category);
+    let (id, fields) = filing(card);
     let authoring = Authoring {
         id,
         body: fields.body,
         rationale: fields.rationale,
         kind: fields.kind,
-        category: fields.category,
         price: fields.price,
         detail: fields.detail,
         waiting_on: fields.waiting_on,
@@ -256,7 +252,7 @@ mod tests {
         let cards = [found, lost.clone()];
         assert_eq!(missing(&cards, read), [&lost]);
 
-        let (id, fields) = filing(&lost, "chores");
+        let (id, fields) = filing(&lost);
         let new = NewTodo {
             fields,
             id: Some(id),
@@ -267,7 +263,6 @@ mod tests {
         let writing = Writing {
             chain: "ops",
             untrusted: &untrusted,
-            categories: &["chores"],
             zone: suzatary_base::zone::Zone::UTC,
         };
         let mut chain = Preview::chain(&[]);

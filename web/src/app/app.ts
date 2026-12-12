@@ -16,7 +16,6 @@ export namespace app {
     chain: string
     who: Who
     served: readonly string[]
-    categories: readonly string[]
     zone: time.Zone
     waiting: WaitingPayload | null
     more: boolean
@@ -46,7 +45,7 @@ export namespace app {
     | { type: "Replace"; to: string }
     | { type: "Moved"; at: number; to: string }
     | { type: "Pinned"; chain: string }
-    | { type: "Met"; me: Login; served: readonly string[]; categories: readonly string[]; zone: time.Zone }
+    | { type: "Met"; me: Login; served: readonly string[]; zone: time.Zone }
     | { type: "Unmet" }
     | { type: "Keyed"; key: Key }
     | { type: "Waiting"; waiting: WaitingPayload }
@@ -67,7 +66,6 @@ export namespace app {
     chain,
     who: ASKING,
     served: [],
-    categories: [],
     zone,
     waiting: null,
     more: false,
@@ -96,12 +94,11 @@ export namespace app {
     : was.type === "Writes" && was.login === me.login && was.actor === me.actor ? was
     : { ...me, key: { type: "Unchecked" } }
 
-  const met = (a: App, who: Who, served: readonly string[], categories: readonly string[], zone: time.Zone): App => {
+  const met = (a: App, who: Who, served: readonly string[], zone: time.Zone): App => {
     const w = sameWho(who, a.who) ? a.who : who
     const s = sameList(served, a.served) ? a.served : served
-    const c = sameList(categories, a.categories) ? a.categories : categories
     const z = zone.name === a.zone.name ? a.zone : zone
-    return w === a.who && s === a.served && c === a.categories && z === a.zone ? a : { ...a, who: w, served: s, categories: c, zone: z }
+    return w === a.who && s === a.served && z === a.zone ? a : { ...a, who: w, served: s, zone: z }
   }
 
   const actorOf = (w: Who): string | null => {
@@ -148,9 +145,9 @@ export namespace app {
       case "Pinned":
         return pin(a, e.chain)
       case "Met":
-        return met(a, whoOf(e.me, a.who), e.served, e.categories, e.zone)
+        return met(a, whoOf(e.me, a.who), e.served, e.zone)
       case "Unmet":
-        return met(a, { type: "Unmet" }, a.served, a.categories, a.zone)
+        return met(a, { type: "Unmet" }, a.served, a.zone)
       case "Keyed":
         return a.who.type !== "Writes" || sameKey(e.key, a.who.key) ? a : { ...a, who: { ...a.who, key: e.key } }
       case "Waiting": {

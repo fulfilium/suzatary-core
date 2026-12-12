@@ -104,7 +104,7 @@ pub struct RichKeys {
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Block {
     Decision,
-    /// `todo`, or one whose name files it (`ekaTodo`).
+    /// `todo`, or the name of a kind an old record stored.
     Todo {
         name: String,
     },
@@ -143,7 +143,6 @@ pub struct Authored {
     pub text: String,
     /// Typst markup.
     pub detail: String,
-    pub category: String,
     /// Typst string source.
     pub waiting_on: String,
     /// The `//` comment above the priority, line by line.

@@ -59,7 +59,6 @@ fn a_decision_record_seals_its_todo_whether_held_or_posted_beside() {
             prodrome_term::fpl::mk_absent(),
             Vec::new(),
             "",
-            "",
             MarkupSource::escaped("proposal:default/0\n\nthe body a person reads"),
             None,
             Vec::new(),

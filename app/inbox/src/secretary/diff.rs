@@ -127,7 +127,7 @@ fn shown_object(
 /// todo says, or not what this surface writes.
 fn changed(before: Option<&Authored>, after: &Authored) -> Vec<wire::ProposedChange> {
     type Reader = (&'static str, fn(&Authored) -> String);
-    let readers: [Reader; 6] = [
+    let readers: [Reader; 5] = [
         ("body", |r| {
             suzatary_base::escape::markup_text(r.payload.body.as_str())
         }),
@@ -140,13 +140,6 @@ fn changed(before: Option<&Authored>, after: &Authored) -> Vec<wire::ProposedCha
         }),
         ("waiting_on", |r| {
             suzatary_todo::view::string_text(r.payload.waiting_on.as_str())
-        }),
-        ("category", |r| {
-            r.payload
-                .category
-                .as_ref()
-                .map(|name| name.as_str().to_owned())
-                .unwrap_or_default()
         }),
     ];
     readers

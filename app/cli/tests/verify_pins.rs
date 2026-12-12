@@ -133,7 +133,6 @@ fn authored(todo: &str, day: u32, term: prodrome_term::term::Term) -> TodoEvent 
         MarkupSource::escaped("A todo of the test"),
         term,
         vec!["a reason".to_owned()],
-        "home",
         "",
         MarkupSource::empty(),
         None,
