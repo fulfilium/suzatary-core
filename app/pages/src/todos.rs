@@ -703,9 +703,7 @@ pub struct Model {
     shared: String,
     filter: Filter,
     by: Grouping,
-    /// The groups and lines the viewer folded or unfolded, by place, as they are kept on this device.
     places: BTreeMap<String, bool>,
-    /// The todo opened in place, if any.
     row: Option<String>,
     lift: Fold,
     last: String,
