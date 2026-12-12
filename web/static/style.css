@@ -4746,14 +4746,13 @@ h1[tabindex="-1"]:focus {
   padding: 0 var(--s-3) var(--s-3);
 }
 
-.group .rule {
+.group > .rule {
   margin: 0;
 }
 
-.groupfold > .fold {
+.grouphead {
   display: flex;
   align-items: center;
-  justify-content: flex-start;
   gap: var(--s-2);
   width: 100%;
   height: 44px;
@@ -4785,6 +4784,7 @@ h1[tabindex="-1"]:focus {
   font-variant-numeric: tabular-nums;
 }
 
+.grouphead > svg:first-child,
 .rowfold svg {
   flex: none;
   width: 14px;
@@ -4793,14 +4793,9 @@ h1[tabindex="-1"]:focus {
   transition: transform var(--motion-fold) ease;
 }
 
+.grouphead[aria-expanded="true"] > svg:first-child,
 .rowfold[aria-expanded="true"] svg {
   transform: rotate(90deg);
-}
-
-/* The disclosure's chevron leads the line, as the group's own did. */
-.groupfold > .fold > .chevron {
-  order: -1;
-  color: var(--primary-soft);
 }
 
 .grouprows {

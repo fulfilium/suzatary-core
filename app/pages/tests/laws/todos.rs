@@ -600,7 +600,7 @@ proptest! {
         })));
         let seen = viewtree::dom::fresh(&<todos::Todos as viewtree::program::Program>::view(page.model()));
         prop_assert!(line_of(&seen, "Do a").is_some() && line_of(&seen, "Do c").is_some());
-        prop_assert!(!marks(&seen).iter().any(|(class, _)| class.split(' ').any(|w| w == "groupfold" || w == "peek")));
+        prop_assert!(!marks(&seen).iter().any(|(class, _)| class.split(' ').any(|w| w == "grouphead" || w == "peek")));
     }
 }
 
