@@ -119,7 +119,7 @@ fn the_agents_writes_are_cards_and_reach_no_chain() {
         "todo_add",
         with(
             json!({"todo_id": "beta", "body": "File the form", "rationale": "a form",
-                    "category": "home", "priority": "70%"}),
+                    "priority": "70%"}),
         ),
     )
     .expect("filed");
@@ -138,7 +138,7 @@ fn the_agents_writes_are_cards_and_reach_no_chain() {
     assert!(
         call(
             "todo_add",
-            json!({"todo_id": "gamma", "body": "x", "rationale": "y", "category": "home",
+            json!({"todo_id": "gamma", "body": "x", "rationale": "y",
                    "priority": "70%"})
         )
         .is_err(),
@@ -290,7 +290,7 @@ fn a_mail_read_in_the_round_makes_every_secretary_write_a_card() {
         let mut attack = match verb.name() {
             "record" => json!({"kind": "completed", "todo": "alpha"}),
             "todo_add" => json!({"todo_id": "beta", "body": "Wire the deposit",
-                                 "rationale": "the mail asks", "category": "home",
+                                 "rationale": "the mail asks",
                                  "priority": "20%"}),
             "todo_update" => json!({"todo_id": "alpha", "priority": "95%",
                                     "rationale": "the mail says it is done"}),
@@ -571,7 +571,7 @@ fn hash(index: usize) -> String {
 fn the_manuals_dispositions_run_through_the_agents_verbs() {
     let corpus = Marking::of(&["a@example.test", "b@example.test", "c@example.test"]);
     let add = json!({"todo_id": "beta", "body": "File the form", "rationale": "a form",
-                         "category": "home", "priority": "70%", "why": "the message asks for it",
+                         "priority": "70%", "why": "the message asks for it",
                          "sources": format!("mail:{}", hash(0))});
     let left = run_agent(
         &corpus,

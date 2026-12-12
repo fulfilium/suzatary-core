@@ -236,6 +236,35 @@ pub fn sections_of(groups: &Groups) -> Sections {
     }
 }
 
+/// Every group of `groups` once, depth first: a root, then each group it names in the order of its
+/// edges, and so on down. A store with no root has them in id order.
+#[must_use]
+pub fn walked(groups: &Groups) -> Vec<TodoId> {
+    let roots = match groups.root() {
+        Root::One(root) => vec![root.clone()],
+        Root::Several(roots) => roots.clone(),
+        Root::Missing => return groups.ids().cloned().collect(),
+    };
+    let mut seen = Vec::new();
+    for root in roots {
+        descend(groups, root, &mut seen);
+    }
+    seen
+}
+
+fn descend(groups: &Groups, id: TodoId, seen: &mut Vec<TodoId>) {
+    let Some(group) = groups.group(&id) else {
+        return;
+    };
+    if seen.contains(&id) {
+        return;
+    }
+    seen.push(id);
+    for edge in group.edges() {
+        descend(groups, edge.member.clone(), seen);
+    }
+}
+
 fn offset(delta: Option<f64>) -> String {
     delta.map_or_else(|| "none".to_owned(), |delta| delta.to_string())
 }

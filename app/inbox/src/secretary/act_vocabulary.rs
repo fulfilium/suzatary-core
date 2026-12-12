@@ -39,6 +39,7 @@ pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
             changes::REOPEN,
             changes::TEND,
             changes::REPRICE,
+            changes::MEMBERS,
             price::FLAT_PRICE,
             price::DEADLINE_PRICE,
             price::RECUR_PRICE,
@@ -115,6 +116,7 @@ mod tests {
             Reopen(todo, note)
             Tend(todo, note)
             Reprice(todo, priority, rationale)
+            Members(group, add, remove)
             FlatPrice(percent)
             DeadlinePrice(end_date, start_percent, end_percent, lead_up_days, start_date)
             RecurPrice(days, from_percent, to_percent)

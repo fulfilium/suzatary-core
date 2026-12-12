@@ -305,7 +305,7 @@ fn the_agent_speaks_to_a_real_server_and_its_writes_are_cards() {
         "todo_add",
         &reasoned(
             serde_json::json!({"chain": "suzatary", "todo_id": "fixthegate",
-            "body": "Fix the *gate*", "rationale": "it is red", "category": "work",
+            "body": "Fix the *gate*", "rationale": "it is red",
             "priority": "60%"}),
         ),
     ))
@@ -315,7 +315,7 @@ fn the_agent_speaks_to_a_real_server_and_its_writes_are_cards() {
         "todo_add",
         &reasoned(serde_json::json!({"todo_id": "htmlelem",
             "body": "#html.elem(\"button\")[x]", "rationale": "a test of the door",
-            "category": "work", "priority": "70%"})),
+            "priority": "70%"})),
     );
     assert_eq!(refused["isError"], serde_json::json!(true), "{refused}");
     assert!(refused.to_string().contains("html"), "{refused}");
