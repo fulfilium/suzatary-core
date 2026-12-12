@@ -144,8 +144,8 @@ pub enum AppEffect<A> {
     Reset { losses: Vec<String> },
     /// Let this page go, then give the page below it this key.
     Press { key: Keyed },
-    /// Put the box where its page was kept, and open the disclosures it was kept with.
-    Restore { lands: Lands, open: Vec<String> },
+    /// Put the box where its page was kept.
+    Restore { lands: Lands },
 }
 
 impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
@@ -180,7 +180,7 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
             },
             AppEffect::Reset { losses } => AppEffect::Reset { losses },
             AppEffect::Press { key } => AppEffect::Press { key },
-            AppEffect::Restore { lands, open } => AppEffect::Restore { lands, open },
+            AppEffect::Restore { lands } => AppEffect::Restore { lands },
         }
     }
 }
@@ -461,7 +461,7 @@ pub enum Local {
         key: String,
     },
     Scroll,
-    /// Where the box last came to rest: its offset and the disclosures open in it (`Rested`).
+    /// Where the box last came to rest: its offset (`Rested`).
     Rested,
     Route,
 }
@@ -501,7 +501,7 @@ pub struct LocalAnswers {
     #[ts(type = "unknown")]
     ui: serde_json::Value,
     scroll: Scrolled,
-    rested: crate::restore::Rested,
+    rested: crate::restore::Resting,
     route: crate::needsyou::Route,
 }
 

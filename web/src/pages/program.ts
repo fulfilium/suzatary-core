@@ -224,7 +224,7 @@ export namespace program {
     Core: (e, at) => void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)),
     Reset: e => void resetReplica(new Set(e.losses)),
     Release: (_e, at) => at.around.placed.release(),
-    Restore: (e, at) => rested.restore(at.around.box(), at.root, e),
+    Restore: (e, at) => rested.restore(at.around.box(), e),
     // The page below holds the keys again once this one is let go.
     Press: (e, at) => (at.around.placed.release(), void pass(e.key)),
   }
@@ -248,7 +248,7 @@ export namespace program {
         const tell = (): void => {
           send({ type: "Held", ask, reading: lo.map(r.now(), (body): Answer => ({ type: "Done", body: body.bytes })), behind: null })
         }
-        // Where the box rested is told in the task of the toggle or the pagehide that moved it: a page left at once keeps it.
+        // Where the box rested is told in the task of the pagehide that moved it: a page left at once keeps it.
         const unhear = source.local.type === "Rested" ? r.hear(tell) : host.heard(tell, f => r.hear(f))
         tell()
         return () => (unhear(), unwatch())

@@ -39,8 +39,8 @@ app.scene("a link from an origin the calendar may not reach is stored nowhere an
   const index = await app.page.evaluate<number>(linkCard);
   const card = `.inboxpage .proposal[data-conversation="setup"][data-proposal="${index}"]`;
   // The box's own cards are one Setup row in the Inbox, opened in place.
-  await app.page.click(".inboxpage .setupgroup > summary");
-  await app.page.waitFor(`document.querySelector(".inboxpage .setupgroup").open === true`);
+  await app.page.click(".inboxpage .setupgroup .fold");
+  await app.page.waitFor(`document.querySelector(".inboxpage .setupgroup .fold").getAttribute("aria-expanded") === "true"`);
 
   const stopCapture = await app.page.captureNetwork(["/api/"]);
   await app.page.type(`${card} .proposalsecretfield input`, LINK);

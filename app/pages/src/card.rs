@@ -3,6 +3,8 @@
 
 use crate::part::Tag;
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::str::FromStr;
 
 use prodrome_json::FromJson;
 use serde::Serialize;
@@ -14,8 +16,8 @@ use suzatary_inbox::wire::inbox::{
 };
 use suzatary_topics::wire::topics::{ProposalRow, ProposalState, TapDrawn};
 use viewtree::Attr::{
-    Autocapitalize, Autocomplete, Autocorrect, Class, Data, Hidden, Href, Open, Pattern,
-    Placeholder, Required, Spellcheck, Title, Type,
+    Autocapitalize, Autocomplete, Autocorrect, Class, Data, Hidden, Href, Pattern, Placeholder,
+    Required, Spellcheck, Title, Type,
 };
 use viewtree::kit::para;
 use viewtree::node::slot;
@@ -23,6 +25,7 @@ use viewtree::{Node, view};
 
 use crate::chrome::{Chips, link, prose};
 use crate::digest;
+use crate::folds::Folds;
 use crate::named::Names;
 use crate::pending::Pending;
 use crate::places::Place;
@@ -31,6 +34,7 @@ use crate::runtime::{
 };
 use crate::settings::Section;
 use crate::zone::{Offset, when};
+use components::{Disclosure, Fold};
 use prosopon::answered;
 use viewtree::Answer;
 
@@ -91,12 +95,36 @@ pub enum Step {
     },
 }
 
+/// The fold of a card's details, named by the card.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Details(Key);
+
+impl fmt::Display for Details {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "details:{}", self.0.print())
+    }
+}
+
+impl FromStr for Details {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, ()> {
+        let (conversation, index) = s
+            .strip_prefix("details:")
+            .and_then(|rest| rest.rsplit_once('/'))
+            .ok_or(())?;
+        Ok(Details(Key {
+            conversation: conversation.to_owned(),
+            index: index.parse().map_err(|_| ())?,
+        }))
+    }
+}
+
 /// A card's state on this device; a value's words are its field's alone, in the DOM.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, FromJson)]
 pub(crate) struct Ui {
     step: Step,
     text: String,
-    details: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -104,7 +132,8 @@ pub enum Ev {
     Open(Step),
     Typed(String),
     Close,
-    Details(bool),
+    /// The details open or shut.
+    Details,
     Yes(usize),
     Dismiss,
     Drop,
@@ -160,6 +189,8 @@ pub(crate) enum Out {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Cards {
     uis: BTreeMap<Key, Ui>,
+    /// The details the viewer opened or shut.
+    details: Folds<Details, 256>,
     /// Taps this page sent and the tab has not yet kept.
     sealing: BTreeSet<Key>,
     /// Fixes the page sent: it goes on once the tab has kept the fix and the card has moved, in
@@ -332,6 +363,20 @@ pub(crate) struct Drawn<'a> {
 }
 
 impl Cards {
+    fn details_of(&self, key: &Key) -> Fold {
+        self.details.of(&Details(key.clone()), Fold::Shut)
+    }
+
+    /// The cards whose details are open, as the restore shelf names them.
+    pub(crate) fn open_names(&self) -> Vec<String> {
+        self.details.open_names()
+    }
+
+    /// Opens the details that `names` print.
+    pub(crate) fn open_named(&mut self, names: &[String]) {
+        self.details.open_named(names);
+    }
+
     fn ui(&self, key: &Key) -> Ui {
         self.uis.get(key).cloned().unwrap_or_default()
     }
@@ -363,11 +408,19 @@ impl Cards {
     }
 
     pub(crate) fn update(&mut self, key: &Key, row: &ProposalRow, ev: Ev) -> Vec<Out> {
+        match &ev {
+            Ev::Details => {
+                let to = self.details_of(key).flip();
+                self.details.set(Details(key.clone()), to);
+                return Vec::new();
+            }
+            Ev::Open(Step::Confirming { .. }) => {
+                self.details.set(Details(key.clone()), Fold::Open);
+            }
+            _ => {}
+        }
         let was = self.ui(key);
-        let rest = Ui {
-            details: was.details,
-            ..Ui::default()
-        };
+        let rest = Ui::default();
         let (ui, out) = match wants(key, row, &was, ev) {
             Wants::Ui(ui) => (ui, Vec::new()),
             Wants::Out(o) => (was.clone(), vec![o]),
@@ -468,7 +521,7 @@ impl Cards {
     ) -> Node<M> {
         let key = Key::of(d.conversation, d.row);
         let sending = self.sealing.contains(&key) || self.following.contains_key(&key);
-        let (attrs, parts) = view(d, &self.ui(&key), &key, sending);
+        let (attrs, parts) = view(d, &self.ui(&key), &key, sending, self.details_of(&key));
         let mut el = viewtree::node::el(viewtree::Tag::Div);
         for (a, v) in attrs {
             el = el.set(a, v);
@@ -509,19 +562,12 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
     };
     match ev {
         Ev::Open(step) => Wants::Ui(Ui {
-            details: ui.details || matches!(step, Step::Confirming { .. }),
             step,
             text: String::new(),
         }),
         Ev::Typed(text) => Wants::Ui(Ui { text, ..ui.clone() }),
-        Ev::Close => Wants::Ui(Ui {
-            details: ui.details,
-            ..Ui::default()
-        }),
-        Ev::Details(details) => Wants::Ui(Ui {
-            details,
-            ..ui.clone()
-        }),
+        Ev::Close => Wants::Ui(Ui::default()),
+        Ev::Details => Wants::Ui(ui.clone()),
         Ev::Yes(n) => match performing.get(n) {
             Some(a) => yes(key, row, a, ui),
             None => Wants::Ui(ui.clone()),
@@ -1055,11 +1101,11 @@ pub const TO_FIT: usize = 3;
 /// How many copies the closed card names before it counts the rest.
 pub const CC_FIT: usize = 2;
 
-fn details(d: Drawn<'_>, ui: &Ui, carried: usize) -> Node<Ev> {
+fn details(d: Drawn<'_>, key: &Key, open: Fold, carried: usize) -> Node<Ev> {
     let row = d.row;
     let card = &row.card;
-    view! { Details "proposaldetails" {Open => ui.details} @toggle(Ev::Details) [
-        view! { Summary ["Details"] },
+    let id = format!("details-{}", key.print());
+    view! { Div "proposaldetails" [Disclosure::new("Details", open, id).drawn(Ev::Details, || vec![view! { Div "detailsbody" [
         view! { Div "proposalsources" [
             view! { Span "proposallabel" ["Because of"] },
             row.sources.iter().map(|s| source(&s.to_string(), d.names)).collect::<Vec<_>>(),
@@ -1071,13 +1117,19 @@ fn details(d: Drawn<'_>, ui: &Ui, carried: usize) -> Node<Ev> {
         (!card.body.is_empty()).then(|| prose(Tag::Pre, "proposalbody", &card.body, None, Chips::Conversation(d.conversation))),
         (!card.files.is_empty()).then(|| view! { Ul "proposalfiles" [card.files.iter().map(file_row).collect::<Vec<_>>()] }),
         (!card.rows.is_empty()).then(|| view! { Div "proposedchangeset" [card.rows.iter().map(|o| object_row(o, row.revises.is_some() && o.position > carried)).collect::<Vec<_>>()] }),
-    ] }
+    ] }])] }
 }
 
 /// A card's parts in their places, each present or not.
 type Parts = Vec<Option<Node<Ev>>>;
 
-fn view(d: Drawn<'_>, ui: &Ui, key: &Key, sending: bool) -> (Vec<(viewtree::Attr, String)>, Parts) {
+fn view(
+    d: Drawn<'_>,
+    ui: &Ui,
+    key: &Key,
+    sending: bool,
+    open: Fold,
+) -> (Vec<(viewtree::Attr, String)>, Parts) {
     let row = d.row;
     let card = &row.card;
     let shown = Pending::of_tap(&row.tapped).or(sending);
@@ -1109,7 +1161,7 @@ fn view(d: Drawn<'_>, ui: &Ui, key: &Key, sending: bool) -> (Vec<(viewtree::Attr
             flags.into_iter().map(|f| para("diffflag", f)).collect::<Vec<_>>(),
         ] }
     });
-    let details = details(d, ui, carried);
+    let details = details(d, key, open, carried);
     let outcome =
         (row.state != ProposalState::Standing).then(|| para("proposaloutcome", said(row)));
     let acting = acting(d, ui, &shown);
@@ -1319,9 +1371,7 @@ mod tests {
     #[test]
     fn a_kept_card_state_reads_as_it_was_kept() {
         let kept = |v: serde_json::Value| opaque::typed::<Ui>(&v);
-        let saying = kept(
-            json!({"step": {"type": "Saying", "verb": "drop"}, "text": "no", "details": true}),
-        );
+        let saying = kept(json!({"step": {"type": "Saying", "verb": "drop"}, "text": "no"}));
         assert_eq!(
             saying.expect("a state kept before"),
             Ui {
@@ -1329,10 +1379,9 @@ mod tests {
                     verb: "drop".to_owned()
                 },
                 text: "no".to_owned(),
-                details: true
             }
         );
-        assert!(kept(json!({"step": {"type": "Idle"}, "text": "", "details": false})).is_ok());
+        assert!(kept(json!({"step": {"type": "Idle"}, "text": ""})).is_ok());
         assert!(kept(json!({"step": "Idle"})).is_err());
     }
 

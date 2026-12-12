@@ -1,5 +1,5 @@
-//! A page opens where the owner left it: the offset of its box and the disclosures open in it,
-//! kept for the route on this device.
+//! A page opens where the owner left it: the offset of its box and the folds open in it, kept for
+//! the route on this device. The box says where it rested; the page says which of its folds are open.
 //!
 //! The device keeps one shelf, the places of the last `KEPT` routes, oldest first. A page holds a
 //! `Restore` for its route and asks it three things: what the shelf says (`shelf`), what the box
@@ -23,13 +23,20 @@ const SHELF: &str = "places";
 /// How many routes the shelf holds; a new one drops the oldest.
 const KEPT: usize = 32;
 
-/// Where a box came to rest (`Local::Rested`), after it stopped moving and after a disclosure toggled.
+/// Where a box came to rest (`Local::Rested`), after it stopped moving.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
-pub struct Rested {
+pub struct Resting {
     /// Pixels from the top of the box.
     pub(crate) y: u32,
     pub(crate) at: Place,
-    /// The `<details>` open in the box, each by the card it stands in and its order there.
+}
+
+/// What the device keeps for a route: where the box rested, and the page's open folds, each as the
+/// page prints its key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson)]
+pub(crate) struct Rested {
+    pub(crate) y: u32,
+    pub(crate) at: Place,
     pub(crate) open: Vec<String>,
 }
 
@@ -66,11 +73,13 @@ impl Restoring {
         matches!(self.lands, Lands::At { .. })
     }
 
+    /// The folds the page opens again.
+    pub(crate) fn open(&self) -> &[String] {
+        &self.open
+    }
+
     fn effect<A>(self) -> Effect<A> {
-        Effect::Other(AppEffect::Restore {
-            lands: self.lands,
-            open: self.open,
-        })
+        Effect::Other(AppEffect::Restore { lands: self.lands })
     }
 }
 
@@ -137,6 +146,8 @@ pub(crate) struct Restore {
     ends: Ends,
     stage: Stage,
     shelf: Shelf,
+    /// The folds the page says are open now.
+    open: Vec<String>,
 }
 
 impl Restore {
@@ -146,6 +157,7 @@ impl Restore {
             ends,
             stage: Stage::Reading,
             shelf: Shelf::default(),
+            open: Vec::new(),
         }
     }
 
@@ -208,12 +220,34 @@ impl Restore {
 
     /// Where the box rested: kept for the route once the page is placed.
     pub(crate) fn rested<A>(&mut self, reading: Reading<Answer>) -> Vec<Effect<A>> {
-        let Reading::Val { v } = read::<Rested>(reading) else {
+        let Reading::Val { v } = read::<Resting>(reading) else {
             return Vec::new();
         };
+        self.keep(Rested {
+            y: v.y,
+            at: v.at,
+            open: self.open.clone(),
+        })
+    }
+
+    /// The folds the page has open, kept with the place the box last rested at.
+    pub(crate) fn opened<A>(&mut self, open: Vec<String>) -> Vec<Effect<A>> {
+        self.open = open;
+        let (y, at) = self
+            .shelf
+            .at(&self.route)
+            .map_or((0, Place::Above), |r| (r.y, r.at));
+        self.keep(Rested {
+            y,
+            at,
+            open: self.open.clone(),
+        })
+    }
+
+    fn keep<A>(&mut self, rested: Rested) -> Vec<Effect<A>> {
         match self.stage {
-            Stage::Watching if self.shelf.at(&self.route) != Some(&v) => {
-                self.shelf = self.shelf.with(&self.route, v);
+            Stage::Watching if self.shelf.at(&self.route) != Some(&rested) => {
+                self.shelf = self.shelf.with(&self.route, rested);
                 vec![Effect::Other(AppEffect::Keep {
                     register: Register::Kept {
                         key: SHELF.to_owned(),

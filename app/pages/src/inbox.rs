@@ -6,21 +6,25 @@ use prodrome_json::FromJson;
 use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::UnplacedProposal;
 use ts_rs::TS;
-use viewtree::Attr::{Class, Data, Open};
+use viewtree::Attr::{Class, Data};
 use viewtree::kit::{Reading, para};
 use viewtree::node::slot;
 use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
+use crate::folds::Folds;
 use crate::named::Known;
 use crate::places::Place;
-use crate::restore::{self, Ends, Restore};
+use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{self, Context, Listening};
 use crate::settings::Section;
 use crate::waiting::{CHAINS, Readings, Reply, Row, Waiting, Watched, unheld};
 use crate::zone;
+use components::{Disclosure, Fold};
 use prosopon::{Slot, read, watch};
+use std::fmt;
+use std::str::FromStr;
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "InboxFlags")]
@@ -73,8 +77,7 @@ pub struct Model {
     cards: Cards,
     known: Known,
     today: chrono::NaiveDate,
-    setup: bool,
-    settled: bool,
+    folds: Folds<Group, 2>,
     opening: Opening,
     restore: Restore,
 }
@@ -83,8 +86,36 @@ pub struct Model {
 pub enum Msg {
     Host(Box<Input>),
     Card(card::Key, card::Ev),
-    Setup(bool),
-    Settled(bool),
+    /// A group opens or shuts.
+    Flip(Group),
+}
+
+/// A group of the list that folds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Group {
+    Setup,
+    Settled,
+}
+
+impl fmt::Display for Group {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Group::Setup => "setup",
+            Group::Settled => "settled",
+        })
+    }
+}
+
+impl FromStr for Group {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, ()> {
+        match s {
+            "setup" => Ok(Group::Setup),
+            "settled" => Ok(Group::Settled),
+            _ => Err(()),
+        }
+    }
 }
 
 #[derive(Debug)]
@@ -107,8 +138,7 @@ impl Program for Inbox {
             cards: Cards::default(),
             known: Known::default(),
             today,
-            setup: false,
-            settled: false,
+            folds: Folds::new(),
             opening: if flags.open.is_empty() {
                 Opening::None
             } else {
@@ -169,7 +199,10 @@ impl Program for Inbox {
                         m.known.hear_subject(&of, reading);
                         Vec::new()
                     }
-                    Hold::Shelf => restore::effects(m.restore.shelf(reading)),
+                    Hold::Shelf => {
+                        let restoring = m.restore.shelf(reading);
+                        restored(m, restoring)
+                    }
                     Hold::Rested => m.restore.rested(reading),
                 },
                 Input::Answered { ask, answer } => {
@@ -186,18 +219,16 @@ impl Program for Inbox {
                 match row_of(&rows, &key).cloned() {
                     Some(row) => {
                         let outs = m.cards.update(&key, &row, ev);
-                        out(outs)
+                        let mut effects = out(outs);
+                        effects.extend(folded(m));
+                        effects
                     }
                     None => Vec::new(),
                 }
             }
-            Msg::Setup(open) => {
-                m.setup = open;
-                Vec::new()
-            }
-            Msg::Settled(open) => {
-                m.settled = open;
-                Vec::new()
+            Msg::Flip(group) => {
+                m.folds.set(group, m.folds.of(&group, Fold::Shut).flip());
+                folded(m)
             }
         }
     }
@@ -305,7 +336,9 @@ fn seen(m: &mut Model) -> Vec<Effect> {
     let mut effects = card::effects(outs, |a| a).0;
     match (&m.opening, opened) {
         (Opening::Pending(k), Some((setup, field))) => {
-            m.setup |= setup;
+            if setup {
+                m.folds.set(Group::Setup, Fold::Open);
+            }
             effects.push(Effect::Scroll {
                 to: viewtree::Scroll::Into { field },
             });
@@ -316,10 +349,38 @@ fn seen(m: &mut Model) -> Vec<Effect> {
     effects
 }
 
+/// The folds that are open, as the shelf names them.
+fn open_names(m: &Model) -> Vec<String> {
+    let mut names = m.folds.open_names();
+    names.extend(m.cards.open_names());
+    names
+}
+
+/// The shelf follows the page's folds.
+fn folded(m: &mut Model) -> Vec<Effect> {
+    let names = open_names(m);
+    m.restore.opened(names)
+}
+
+/// The box goes back where it was, and the folds open that were open.
+fn restored(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
+    let Some(restoring) = restoring else {
+        return Vec::new();
+    };
+    m.folds.open_named(restoring.open());
+    m.cards.open_named(restoring.open());
+    let mut effects = folded(m);
+    effects.extend(restore::effects(Some(restoring)));
+    effects
+}
+
 /// The first draw that lists the rows is where the box goes back to, unless the page was opened to a row.
 fn placed(m: &mut Model) -> Vec<Effect> {
     match (&m.opening, m.readings.reply()) {
-        (Opening::None, Reply::Answered(_)) => restore::effects(m.restore.drawn()),
+        (Opening::None, Reply::Answered(_)) => {
+            let restoring = m.restore.drawn();
+            restored(m, restoring)
+        }
         (Opening::Pending(_) | Opening::Scrolled(_), Reply::Answered(_)) => {
             m.restore.abandon();
             Vec::new()
@@ -436,14 +497,27 @@ fn row(m: &Model, shown: Row<'_>) -> Node<Msg> {
 fn setup_row(m: &Model, rows: &[Row<'_>]) -> Option<Node<Msg>> {
     (!rows.is_empty()).then(|| {
         let n = rows.len();
-        let summary = view! { Summary [view! { Span [view! { Span "setuplabel" ["Setup"] }, format!(" · {}", chrome::counted(n, "thing to set up", "things to set up"))] }] };
-        let kids = std::iter::once(("summary".to_owned(), summary))
-            .chain(rows.iter().map(|r| (field(*r), row(m, *r))))
+        let label = format!(
+            "Setup · {}",
+            chrome::counted(n, "thing to set up", "things to set up")
+        );
+        let kids = rows
+            .iter()
+            .map(|r| (field(*r), row(m, *r)))
             .chain(std::iter::once((
                 "settings".to_owned(),
-                link("setupsettings", Place::Settings(Section::Top), "Open Settings"),
-            )));
-        view! { Details "setupgroup" {Open => m.setup, Data("setup") => n.to_string()} @toggle(Msg::Setup) => kids }
+                link(
+                    "setupsettings",
+                    Place::Settings(Section::Top),
+                    "Open Settings",
+                ),
+            )))
+            .collect::<Vec<_>>();
+        let group = Disclosure::new(label, m.folds.of(&Group::Setup, Fold::Shut), "setupbody")
+            .drawn(Msg::Flip(Group::Setup), || {
+                vec![view! { Div "setupbody" => kids }]
+            });
+        view! { Div "setupgroup" {Data("setup") => n.to_string()} [group] }
     })
 }
 
@@ -477,8 +551,8 @@ fn unreadable_section(ws: &[Waiting<'_>]) -> Option<Node<Msg>> {
 fn settled_section(m: &Model, settled: &[(Waiting<'_>, &'static str, &str)]) -> Option<Node<Msg>> {
     (!settled.is_empty()).then(|| {
         let n = settled.len();
-        view! { Details "settledtoday" {Open => m.settled} @toggle(Msg::Settled) [
-            view! { Summary [format!("Settled today: {}", chrome::counted(n, "decision", "decisions"))] },
+        let label = format!("Settled today: {}", chrome::counted(n, "decision", "decisions"));
+        let batches = || vec![view! { Div "settledbody" [
             settled.iter().map(|(w, how, at)| {
                 let why = match w {
                     Waiting::Proposal(p, _) => para("settledwhy", p.headline.as_str()),
@@ -496,6 +570,8 @@ fn settled_section(m: &Model, settled: &[(Waiting<'_>, &'static str, &str)]) -> 
                     why,
                 ] }
             }).collect::<Vec<_>>(),
-        ] }
+        ] }];
+        let group = Disclosure::new(label, m.folds.of(&Group::Settled, Fold::Shut), "settledbody").drawn(Msg::Flip(Group::Settled), batches);
+        view! { Div "settledtoday" [group] }
     })
 }

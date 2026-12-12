@@ -9,8 +9,8 @@ fn inbox_msg() -> impl Strategy<Value = inbox::Msg> {
         watched().prop_flat_map(move |(w, v)| held(inbox::Hold::Rows(w), Just(v))).prop_map(host),
         held(inbox::Hold::Rows(Watched::Decisions("life".to_owned())), Just(json!({"at": "2026-10-05T04:00:00", "heads": [], "entries": [], "failed": [], "next": null}))).prop_map(host),
         card_ev().prop_map(|(k, ev)| inbox::Msg::Card(k, ev)),
-        any::<bool>().prop_map(inbox::Msg::Setup),
-        any::<bool>().prop_map(inbox::Msg::Settled),
+        Just(inbox::Msg::Flip(inbox::Group::Setup)),
+        Just(inbox::Msg::Flip(inbox::Group::Settled)),
         any::<bool>().prop_map(move |w| host(Input::Context(context(w)))),
     ]
 }
@@ -158,6 +158,7 @@ fn a_failed_ask_keeps_the_cards_that_stood() {
             e: "the box did not answer".to_owned(),
         }),
     );
+    inbox::Inbox::update(&mut m, inbox::Msg::Flip(inbox::Group::Setup));
     let drawn = format!("{:?}", viewtree::dom::fresh(&inbox::Inbox::view(&m)));
     assert!(
         drawn.contains("card/"),
@@ -217,7 +218,7 @@ fn standing() -> impl Strategy<Value = Standing> {
             })),
             Just(card::Ev::Close),
             Just(card::Ev::Typed("not yet".to_owned())),
-            any::<bool>().prop_map(card::Ev::Details),
+            Just(card::Ev::Details),
             Just(card::Ev::Yes(0)),
             Just(card::Ev::Dismiss),
         ]
@@ -406,6 +407,7 @@ fn nothing_is_drawn_until_every_card_is_read() {
         !asking.contains("card/"),
         "no card is drawn before the last arrives: {asking}"
     );
+    inbox::Inbox::update(&mut m, inbox::Msg::Flip(inbox::Group::Setup));
     inbox::Inbox::update(&mut m, cards("b"));
     let answered = drawn(&m);
     assert!(

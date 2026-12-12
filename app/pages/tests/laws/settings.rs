@@ -395,7 +395,7 @@ proptest! {
             prop_oneof![
                 Just(card::Ev::Open(card::Step::Saying { verb: "dismiss".to_owned() })),
                 Just(card::Ev::Close),
-                any::<bool>().prop_map(card::Ev::Details),
+                Just(card::Ev::Details),
             ].prop_map(Around::Ui),
         ], 0..20),
     ) {

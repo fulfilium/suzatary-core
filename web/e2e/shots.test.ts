@@ -112,12 +112,12 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"] .setupgroup') !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      await page.click(".inboxpage .setupgroup > summary");
-      await page.waitFor(`document.querySelector(".inboxpage .setupgroup").open === true`);
+      await page.click(".inboxpage .setupgroup .fold");
+      await page.waitFor(`document.querySelector(".inboxpage .setupgroup .fold").getAttribute("aria-expanded") === "true"`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(".inboxpage .setupgroup > summary");
-      await page.waitFor(`document.querySelector(".inboxpage .setupgroup").open === false`);
+      await page.click(".inboxpage .setupgroup .fold");
+      await page.waitFor(`document.querySelector(".inboxpage .setupgroup .fold").getAttribute("aria-expanded") === "false"`);
     },
   },
   {
@@ -126,12 +126,12 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"] > .proposal .proposaldetails') !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      await page.click(".inboxpage .proposals > .proposal .proposaldetails > summary");
-      await page.waitFor(`document.querySelector(".inboxpage .proposals > .proposal .proposaldetails").open === true`);
+      await page.click(".inboxpage .proposals > .proposal .proposaldetails .fold");
+      await page.waitFor(`document.querySelector(".inboxpage .proposals > .proposal .proposaldetails .fold").getAttribute("aria-expanded") === "true"`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(".inboxpage .proposals > .proposal .proposaldetails > summary");
-      await page.waitFor(`document.querySelector(".inboxpage .proposals > .proposal .proposaldetails").open === false`);
+      await page.click(".inboxpage .proposals > .proposal .proposaldetails .fold");
+      await page.waitFor(`document.querySelector(".inboxpage .proposals > .proposal .proposaldetails .fold").getAttribute("aria-expanded") === "false"`);
     },
   },
   // Done, on its way: the row says so, quietly, and nothing else on the page does.
