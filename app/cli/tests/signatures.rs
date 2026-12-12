@@ -629,7 +629,7 @@ fn performed_body(route: &str) -> (Value, Secret) {
             "handle": suzatary_held::held_value::Handle::new(MARKER, 0).expect("a handle").print(),
         }),
         "author" => json!({ "add": {
-            "body": MARKER, "category": "home",
+            "body": MARKER, "category": "",
             "priority": { "how": "flat", "percent": 75 }, "rationale": SECRET,
         }}),
         // The rest read no body, and each request still signs the bytes it carries.
