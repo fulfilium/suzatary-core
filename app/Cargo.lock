@@ -3226,6 +3226,8 @@ dependencies = [
  "ed25519-dalek",
  "memchr",
  "prodrome-derive 0.12.0 (git+https://github.com/fulfilium/prodrome?rev=23d3168d1dd04b85d3da8c0a66ba5bfd9c6c715f)",
+ "serde",
+ "serde_json",
  "sha2",
  "thiserror",
 ]
