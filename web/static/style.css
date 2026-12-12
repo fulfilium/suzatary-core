@@ -3719,8 +3719,9 @@ h1[tabindex="-1"]:focus {
   flex: 1 1 auto;
 }
 
-.turnmorebutton {
+.turnmore > .fold {
   display: inline-flex;
+  width: auto;
   align-items: center;
   min-height: var(--tap);
   padding: 0 var(--s-2h);
@@ -3733,13 +3734,18 @@ h1[tabindex="-1"]:focus {
   cursor: pointer;
 }
 
-.turnmorebutton:hover,
-.turnmorebutton[aria-expanded="true"] {
+/* The "…" is the whole mark; the chevron a disclosure draws would say it twice. */
+.turnmore > .fold > .chevron {
+  display: none;
+}
+
+.turnmore > .fold:hover,
+.turnmore > .fold[aria-expanded="true"] {
   color: var(--primary);
   background: var(--tint);
 }
 
-.turnmenu {
+.turnmore > .fold-body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -3747,7 +3753,7 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--s-1);
 }
 
-.turnmenu > .roundfold {
+.turnmore > .fold-body > .roundfold {
   max-width: 100%;
 }
 

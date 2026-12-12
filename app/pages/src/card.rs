@@ -25,7 +25,7 @@ use viewtree::{Node, view};
 
 use crate::chrome::{Chips, link, prose};
 use crate::digest;
-use crate::folds::Folds;
+
 use crate::named::Names;
 use crate::pending::Pending;
 use crate::places::Place;
@@ -34,7 +34,7 @@ use crate::runtime::{
 };
 use crate::settings::Section;
 use crate::zone::{Offset, when};
-use components::{Disclosure, Fold};
+use components::{Disclosure, Fold, Folds};
 use prosopon::answered;
 use viewtree::Answer;
 
@@ -374,7 +374,7 @@ impl Cards {
 
     /// Opens the details that `names` print.
     pub(crate) fn open_named(&mut self, names: &[String]) {
-        self.details.open_named(names);
+        self.details.open_named(names).ok();
     }
 
     fn ui(&self, key: &Key) -> Ui {
@@ -411,11 +411,11 @@ impl Cards {
         match &ev {
             Ev::Details => {
                 let to = self.details_of(key).flip();
-                self.details.set(Details(key.clone()), to);
+                self.details.set(Details(key.clone()), to).ok();
                 return Vec::new();
             }
             Ev::Open(Step::Confirming { .. }) => {
-                self.details.set(Details(key.clone()), Fold::Open);
+                self.details.set(Details(key.clone()), Fold::Open).ok();
             }
             _ => {}
         }
@@ -1105,7 +1105,7 @@ fn details(d: Drawn<'_>, key: &Key, open: Fold, carried: usize) -> Node<Ev> {
     let row = d.row;
     let card = &row.card;
     let id = format!("details-{}", key.print());
-    view! { Div "proposaldetails" [Disclosure::new("Details", open, id).drawn(Ev::Details, || vec![view! { Div "detailsbody" [
+    view! { Div "proposaldetails" [Disclosure::new("Details", open, id).drawn("", Ev::Details, || vec![view! { Div "detailsbody" [
         view! { Div "proposalsources" [
             view! { Span "proposallabel" ["Because of"] },
             row.sources.iter().map(|s| source(&s.to_string(), d.names)).collect::<Vec<_>>(),

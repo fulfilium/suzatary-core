@@ -1,12 +1,9 @@
 //! A page that is a view of one held question and has no acts of its own; `One` is the program
 //! of any `View`.
 
-use std::collections::BTreeMap;
 use std::marker::PhantomData;
 
-use components::Fold;
-
-use crate::folds::Folds;
+use components::{Fold, Folds};
 
 use prodrome_json::FromMembers;
 use suzatary_base::reference::Reference;
@@ -45,7 +42,7 @@ pub trait View {
         offsets: &[Offset],
         names: Names<'_>,
         v: &Self::Of,
-        folds: &Set,
+        folds: &Folds<Folded, FOLDS>,
     ) -> Vec<Node<Msg>>;
     /// What `body` names in words.
     #[must_use]
@@ -77,7 +74,7 @@ pub struct Model<V: View> {
     reading: Reading<V::Of>,
     behind: Option<Behind>,
     known: Known,
-    folds: Folds<Folded, 64>,
+    folds: Folds<Folded, FOLDS>,
 }
 
 /// What a fold of a view page is about: the saved briefing's source, the answer's "…" menu and its
@@ -90,15 +87,8 @@ pub(crate) enum Folded {
     Message(String),
 }
 
-/// The folds the reader set, for a page's draw.
-pub(crate) struct Set(BTreeMap<Folded, Fold>);
-
-impl Set {
-    /// `fold` as set, or as `unset` where the reader has not set it.
-    pub(crate) fn of(&self, fold: &Folded, unset: Fold) -> Fold {
-        self.0.get(fold).copied().unwrap_or(unset)
-    }
-}
+/// How many folds a view page keeps.
+pub(crate) const FOLDS: usize = 64;
 
 #[derive(Debug, Clone)]
 pub enum Msg {
@@ -198,7 +188,9 @@ impl<V: View> Program for One<V> {
                 }];
             }
             Msg::Copy(text) => return vec![Effect::Copy { text }],
-            Msg::Fold(fold, to) => m.folds.set(fold, to),
+            Msg::Fold(fold, to) => {
+                m.folds.set(fold, to).ok();
+            }
         }
         Vec::new()
     }
@@ -224,7 +216,7 @@ impl<V: View> Program for One<V> {
         chrome::page(
             c,
             status,
-            held.map(|v| V::body(f, offsets, m.known.names(None), v, &Set(m.folds.set_ones())))
+            held.map(|v| V::body(f, offsets, m.known.names(None), v, &m.folds))
                 .unwrap_or_default(),
         )
     }

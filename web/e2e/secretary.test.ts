@@ -205,7 +205,7 @@ app.scene("a proposed act shows the account, and Run performs it in one round tr
 app.scene("a model turn's URL stays plain text, never a link", async () => {
   await converse(app.page, WRITE_BASE, "give me a link");
   // The URL is in the source, which stands behind the answer's "…" menu.
-  await unfolded(app.page, ".turn-model .turnmorebutton");
+  await unfolded(app.page, ".turn-model .turnmore > .fold");
   await unfolded(app.page, ".turnsource .fold");
   await app.page.waitFor(
     `[...document.querySelectorAll(".turn-model")].some((t) => t.textContent.includes("https://"))`,
@@ -323,9 +323,9 @@ app.scene("the brand, a history's hash links and an answer's Copy, Reply and its
   };
   await converse(app.page, WRITE_BASE, "give me a rendered answer");
   // Copy is behind the answer's "…", so the menu is opened and its items measured with it.
-  await tall(".turn-model .turnmorebutton");
+  await tall(".turn-model .turnmore > .fold");
   await tall(".turnreply");
-  await app.page.click(".turn-model .turnmorebutton");
+  await app.page.click(".turn-model .turnmore > .fold");
   await app.page.waitFor(`document.querySelector(".turn-model .turnmore .copyanswer") !== null`, { timeout: 15000 });
   await tall(".turn-model .turnmore .copyanswer");
   await tall("header .brand");
@@ -588,7 +588,7 @@ app.scene("a heading, a paragraph and a panel render as three blocks, with the s
     "*typst* is typst's <strong>, not asterisks",
   );
 
-  await unfolded(app.page, ".turn-model .turnmorebutton");
+  await unfolded(app.page, ".turn-model .turnmore > .fold");
   const fold = `document.querySelector(".turnsource .fold")`;
   assert.equal(await app.page.evaluate<string>(`${fold}.getAttribute("aria-expanded")`), "false", "closed by default — the blocks are the reading, the text is for copy");
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".turnsource .turntext") === null`), true, "a shut fold draws no body");

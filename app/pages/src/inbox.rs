@@ -13,7 +13,7 @@ use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
-use crate::folds::Folds;
+
 use crate::named::Known;
 use crate::places::Place;
 use crate::restore::{self, Ends, Restore, Restoring};
@@ -21,7 +21,7 @@ use crate::runtime::{self, Context, Listening};
 use crate::settings::Section;
 use crate::waiting::{CHAINS, Readings, Reply, Row, Waiting, Watched, unheld};
 use crate::zone;
-use components::{Disclosure, Fold};
+use components::{Disclosure, Fold, Folds};
 use prosopon::{Slot, read, watch};
 use std::fmt;
 use std::str::FromStr;
@@ -225,7 +225,9 @@ impl Program for Inbox {
                 }
             }
             Msg::Flip(group) => {
-                m.folds.set(group, m.folds.of(&group, Fold::Shut).flip());
+                m.folds
+                    .set(group, m.folds.of(&group, Fold::Shut).flip())
+                    .ok();
                 folded(m)
             }
         }
@@ -335,7 +337,7 @@ fn seen(m: &mut Model) -> Vec<Effect> {
     match (&m.opening, opened) {
         (Opening::Pending(k), Some((setup, field))) => {
             if setup {
-                m.folds.set(Group::Setup, Fold::Open);
+                m.folds.set(Group::Setup, Fold::Open).ok();
             }
             effects.push(Effect::Scroll {
                 to: viewtree::Scroll::Into { field },
@@ -365,7 +367,7 @@ fn restored(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
     let Some(restoring) = restoring else {
         return folded(m);
     };
-    m.folds.open_named(restoring.open());
+    m.folds.open_named(restoring.open()).ok();
     m.cards.open_named(restoring.open());
     let mut effects = folded(m);
     effects.extend(restore::effects(Some(restoring)));
@@ -512,7 +514,7 @@ fn setup_row(m: &Model, rows: &[Row<'_>]) -> Option<Node<Msg>> {
             )))
             .collect::<Vec<_>>();
         let group = Disclosure::new(label, m.folds.of(&Group::Setup, Fold::Shut), "setupbody")
-            .drawn(Msg::Flip(Group::Setup), || {
+            .drawn("", Msg::Flip(Group::Setup), || {
                 vec![view! { Div "setupbody" => kids }]
             });
         view! { Div "setupgroup" {Data("setup") => n.to_string()} [group] }
@@ -569,7 +571,7 @@ fn settled_section(m: &Model, settled: &[(Waiting<'_>, &'static str, &str)]) -> 
                 ] }
             }).collect::<Vec<_>>(),
         ] }];
-        let group = Disclosure::new(label, m.folds.of(&Group::Settled, Fold::Shut), "settledbody").drawn(Msg::Flip(Group::Settled), batches);
+        let group = Disclosure::new(label, m.folds.of(&Group::Settled, Fold::Shut), "settledbody").drawn("", Msg::Flip(Group::Settled), batches);
         view! { Div "settledtoday" [group] }
     })
 }

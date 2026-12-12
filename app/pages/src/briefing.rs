@@ -10,9 +10,9 @@ use viewtree::{Node, view};
 use crate::chrome::{link, rich};
 use crate::named::Names;
 use crate::places::{Place, Question};
-use crate::reading::{Folded, Msg, Set, View};
+use crate::reading::{FOLDS, Folded, Msg, View};
 use crate::zone::Offset;
-use components::{Disclosure, Fold};
+use components::{Disclosure, Fold, Folds};
 use prosopon::answered;
 use viewtree::Answer;
 
@@ -67,7 +67,13 @@ impl View for Briefing {
         }
     }
 
-    fn body(a: &At, _: &[Offset], names: Names<'_>, d: &Day, folds: &Set) -> Vec<Node<Msg>> {
+    fn body(
+        a: &At,
+        _: &[Offset],
+        names: Names<'_>,
+        d: &Day,
+        folds: &Folds<Folded, FOLDS>,
+    ) -> Vec<Node<Msg>> {
         let mut out = Self::day(a, names, d, folds);
         out.push(
             view! { P "legend" [link("earlierbriefings", Place::Briefings, "Earlier briefings")] },
@@ -87,7 +93,7 @@ impl View for Briefing {
 }
 
 impl Briefing {
-    fn day(a: &At, names: Names<'_>, d: &Day, folds: &Set) -> Vec<Node<Msg>> {
+    fn day(a: &At, names: Names<'_>, d: &Day, folds: &Folds<Folded, FOLDS>) -> Vec<Node<Msg>> {
         let Day::Written(p) = d else {
             return vec![para(
                 "legend",
@@ -140,7 +146,7 @@ impl Briefing {
                 // The source stays reachable even when the rendering came through.
                 view! { Div "why" [
                     Disclosure::new("Source", folds.of(&Folded::Source, Fold::Shut), "briefingsource")
-                        .drawn(Msg::Fold(Folded::Source, folds.of(&Folded::Source, Fold::Shut).flip()), || vec![view! { Pre "briefingsource" [source.as_str()] }]),
+                        .drawn("", Msg::Fold(Folded::Source, folds.of(&Folded::Source, Fold::Shut).flip()), || vec![view! { Pre "briefingsource" [source.as_str()] }]),
                 ] },
             ],
         }
@@ -148,7 +154,7 @@ impl Briefing {
 }
 
 /// One of the answer's folds as this page keeps it.
-fn folding(folds: &Set, fold: Folded, id: &str) -> crate::answer::Folding<Msg> {
+fn folding(folds: &Folds<Folded, FOLDS>, fold: Folded, id: &str) -> crate::answer::Folding<Msg> {
     let now = folds.of(&fold, Fold::Shut);
     crate::answer::Folding {
         id: id.to_owned(),

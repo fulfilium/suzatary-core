@@ -11,9 +11,9 @@ use viewtree::{Node, view};
 use crate::mailrow::{account, arrived, body, decided, remembered, sender, subject, todo};
 use crate::named::Names;
 use crate::places::{Place, Question};
-use crate::reading::{Folded, Msg, Set, View};
+use crate::reading::{FOLDS, Folded, Msg, View};
 use crate::zone::Offset;
-use components::{Disclosure, Fold};
+use components::{Disclosure, Fold, Folds};
 use prosopon::answered;
 use viewtree::Answer;
 
@@ -71,7 +71,7 @@ impl View for Thread {
         offsets: &[Offset],
         _: Names<'_>,
         v: &ThreadPayload,
-        folds: &Set,
+        folds: &Folds<Folded, FOLDS>,
     ) -> Vec<Node<Msg>> {
         let n = v.messages.len();
         v.messages
@@ -114,7 +114,7 @@ fn block(offsets: &[Offset], p: &MailPage, open: Fold) -> Node<Msg> {
         .then(|| para("legend", "Cut at 200 KB."));
     let who = format!("{} · {}", sender(row), arrived(offsets, row));
     view! { Div "why threadmsg" [
-        Disclosure::new(who, open, format!("thread-{}", row.id)).drawn(Msg::Fold(Folded::Message(row.id.clone()), open.flip()), || vec![view! { Div "threadbody" [
+        Disclosure::new(who, open, format!("thread-{}", row.id)).drawn("", Msg::Fold(Folded::Message(row.id.clone()), open.flip()), || vec![view! { Div "threadbody" [
             view! { Div "mailchips" [
                 account(row),
                 decided(row),
