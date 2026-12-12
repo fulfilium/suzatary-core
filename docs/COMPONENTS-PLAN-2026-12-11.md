@@ -5,8 +5,26 @@ UX, and some are buggy; truly reusable parts should live in Prosopon as generic 
 pie already has motion, so motion must be rethought with Prosopon.
 
 This plan reads the code at `origin/master` of 12-11 and pictures drawn at phone width. It changes
-no code. It proposes five parts and a definition that every part obeys. It proposes no part that
+no code. It proposed five parts and a definition that every part obeys. It proposes no part that
 it cannot justify with a defect or with a copy that exists today.
+
+## Revision of 2026-12-12
+
+A survey of widget libraries (Zag.js, React Aria, Radix, Base UI, Masonry, Brick, elm-ui, the WAI-ARIA
+patterns and the Material and Apple guides) tested this plan against what a phone app needs. The
+survey keeps the plan's model. It finds seven parts the plan lacks, six foundations it leaves open,
+and four places where the machine model has no primitive that a widget needs. This revision:
+
+- adds the seven parts and the six foundations to §3;
+- adds the four gaps (layers, gesture, selection over keys, announce) as Prosopon stages with their
+  laws (§5, "The four gaps");
+- adds a measurement stage before any further motion stage, and states the rule that its numbers
+  confirm or refute (§4, "Measure before moving");
+- replaces the stage list (§5): the move to Prosopon comes third, so every later part is born there,
+  and each stage after Prosopon's `#[derive(Part)]` is written with it;
+- states what the plan skips, and why (§5, "What is skipped").
+
+Status: stage 1 has merged (#271). Stage 2 is open as #275. Its text below says what it landed.
 
 ## 0. What was read, and how the pictures were drawn
 
@@ -265,6 +283,48 @@ it: `Machine<Clock = Event> + Readout`.
 | `Field` | `Kind` (`Line`, `Lines { most }`, `Search`, `Day { min }`), the text, `Said` (`Quiet` or `Refused(words)`) | `()` | `Typed(text)` | `Typed(text)` |
 | `Settle` (motion) | — | `Resting(Share)` or `Moving { from, to, since }` | `Set { to, at }`, `Frame { at }` | — (its reading is `shown(at)`) |
 
+### Parts the survey adds
+
+Each is a composition of what exists. Only the last three need a new primitive (§5, "The four gaps").
+
+| part | `Lent` | `State` | `Ev` | `Out` |
+|---|---|---|---|---|
+| `Button` | a `Label`, `Availability` (`Ready`, `Pending`, `Unavailable(words)`) | `()`; the press comes from `Gesture` | `Press` | `Pressed` |
+| `Toggle`, with a `Role` | `Role` (`Pressed`, `Switch`), the reading, a `Label` | `()` | `Press` | `Became(On / Off)` |
+| `Checkbox` | the `Toggle` reading with a third value, `Mixed`, that only a page can set | `()` | `Press` | `Became(On / Off)`; a press on `Mixed` gives `On`, so `Out` cannot say `Mixed` |
+| `Slider` | a `Label`, a `Share` (or a range), the words a screen reader reads (`aria-valuetext`) | one `Gesture` | `Drag`, `Key(Step / Page / Home / End)` | `Moved(Share)` while dragging, `Committed(Share)` on release |
+| `ActionSheet` | a `Fold`, a `Label`, one to five actions, each a `Label`, a `Tone` (`Plain`, `Destructive`) and the page's value | a `Layers` slot | `Pick(index)`, `Dismiss` | `Chose(value)`, `Became(Shut)` |
+| `RowSwipe` | the row, its actions at each edge; the same actions are buttons for a keyboard or a screen reader | one `Gesture` and one `Settle` over the offset | `Gesture` events | `Acted(value)` |
+| `Selected<K>` | the keys in order, `Mode` (`One`, `AtMostOne`, `Many`), a `Label` | focus and the set of chosen keys | `Move(Dir)`, `Pick(key)`, `Reading(keys)` | `Chose(key)`, `Cleared`, `Needs(Pick)` |
+
+- **Switch is not a new part.** It is `Toggle` with `Role::Switch`: `role="switch"` and a switch's look,
+  where `Role::Pressed` gives `aria-pressed` and the chip. The settings rows use it.
+- **The checkbox's third value is a reading, never a decision.** `Mixed` shows a parent whose children
+  differ. A press never makes it, so a page cannot receive it.
+- **An action sheet is a sheet over buttons.** It has `menu` and `menuitem` roles, arrow keys, and
+  Escape. It replaces the "…" menu of `answer.rs:91`, which draws `open` and hears no toggle (D2).
+- **A swipe is never the only way.** Each action of a `RowSwipe` also stands as a button, drawn in the
+  opened row, so a keyboard and a screen reader reach it. The swipe and the button give one `Out`.
+- **A slider's drag has no delay.** While the finger is down, the value follows it (`D = 0`, §4). On
+  release the page's value is the committed one, and a pie that shows it settles.
+
+### Foundations
+
+Six things that every part uses. Each is one definition, so a part cannot go its own way.
+
+| foundation | what we decide | how a mechanism holds it |
+|---|---|---|
+| **Spacing scale** | Six steps on a 4 px base: 4, 8, 12, 16, 24, 32 as `--space-1` to `--space-6`. A gap, a padding and a margin name a step. The type scale stays in Typst. | `scripts/web-static.sh` fails on a `padding`, `margin` or `gap` in `style.css` whose length is no token, as it fails on a motion time that is no token (§4). The count of literal lengths falls to zero, and the check then holds it there. |
+| **Layers** | Overlays are an ordered list of layers, top first. The head takes Escape, Tab and focus. One scrim stands above the list's lowest modal layer. | Gap G1: a type and five laws (§5). It deletes three scrims and four Escape handlers (S3). |
+| **Collection** | A list with a selection has unique keys, never positions. A selection is a type (`One`, `AtMostOne`, `Many`) and says if it may be empty. | Gap G3 (§5). It retires D1's positional names for every list. |
+| **Press semantics** | One press for a pointer, a finger, a key and a screen reader. A drag off the target, a scroll or a cancel gives no press. A key repeat gives none. | Gap G2 (§5). It replaces law 3 as the owner of thumb size: the press owns the target, and law 3 checks its class. |
+| **Toast timing** | A toast has a `Kind` and the kind sets its dwell: `Success` 2 s, `Info` and `Error` 5 s, `Loading` none until it ends. Time stops while the toast is touched, hovered or focused, and while the page is hidden. At most `N` toasts show, and a new one waits in a queue. | `Dwell` is `For(ms)` or `Until`. The pause is the `Timer` verb, stopped and started by events, so a law over event sequences can check it. A toast sits above the head layer and covers none of its targets (S4). |
+| **Required labels** | A part that takes input (`Button`, `Toggle`, `Choice`, `Field`, `Slider`, `Selected`) has a `Label` in its `Lent`, and `Label` has no empty value. A part drawn as an icon names its label for the screen reader. | A `Label` is made once, from non-empty words, at the edge (King). A part with no label does not compile. |
+
+`--tap` stays the one thumb size. Its value is `--m-tap`, 2.75 rem, which is 44 px: WCAG 2.5.5's
+enhanced size and Apple's 44 pt. Material uses 48 px. We keep 44 px and write it in the rule, so a
+part cannot go below it, and the laws read the token.
+
 ### Laws, one kit for every part
 
 `components::laws`, run by each part's standing test (AGENTS.md §8 asks a standing test for laws):
@@ -325,14 +385,90 @@ and `At` "become behaviours the painter samples". Applied here:
   (`requestAnimationFrame`) runs on the main thread. A motion of nothing but a transform or an
   opacity, which no part reads, goes to the style engine; the part's view draws only its resting
   state (a class, an attribute), so it names no time (law 4). A motion whose value means something
-  (a share) is a Rust machine, held by the host and stepped by its frame loop.
+  (a share) is a Rust machine, held by the host and stepped by its frame loop. This split is the
+  plan's first reading. Stage 4 tests it on a phone (below), and its expected rule moves a layer's
+  transform from the style engine to a `Behaviour` that the scene samples.
 - **No page steps per frame for motion.** `stepbench` (`scripts/web-e2e.sh stepbench`, CPU
   throttled 4×, three runs, this branch) puts one Todos page step at a median of 2.9 ms and a
   slowest of 77.4 ms on the fixture's 8 todos; the Inbox's slowest is 103.8 ms. A frame is 16.7 ms.
   A page step per frame would drop frames on the list the owner opens most. Motion 7 is the one
   exception, and it is not motion: each frame's step is the work (it draws more rounds).
 
+### Measure before moving
+
+The model above, and the figures that support it, are measured on a desktop. Prosopon's machines note
+(§10) reports a recompile of 0.5 to 0.7 ms and a draw of 0.3 ms, native and off the frame path. No
+figure exists for a phone, in a browser, with Typst as WebAssembly. A rule that decides how every
+later motion stage works must not rest on those figures. So stage 4 measures first, and no stage
+that adds motion starts before it reports. #275 is the one exception: its pie is an SVG attribute that
+a Rust `Settle` sets each frame, and no Typst work stands on the frame path (§5, "#275 against this
+revision").
+
+**The expected rule.** The measurement can confirm it or refute it.
+
+1. *Typst typesets what is read.* A number, a title and a label are typeset when their value changes,
+   never per frame.
+2. *Motion is a transform or a parameter that the scene samples each frame from a `Behaviour`.* The
+   page names no time, and no page steps per frame.
+3. *A continuous change of shape is a scene primitive.* A pie that sweeps is an arc that the scene
+   draws from a share, with Typst only for the number beside it.
+
+**What is measured.** On a phone, in the browser (Chrome on Android, with the module served as the
+app serves it), with a scratch scene that is not committed:
+
+| quantity | how |
+|---|---|
+| first compile | from the call to the first drawn frame, with the Typst module already instantiated, then with a cold start. Both are reported, each with its own label. |
+| recompile of one changed value | one number in a page of the size of the Todos list's row, 30 times in a row after a warm-up |
+| a pie that sweeps for 300 ms, three ways | (a) one typeset layer, moved, scaled and faded by the scene each frame; (b) the pie typeset again every frame; (c) the arc drawn by the scene as a parametric shape from a `Behaviour` of the share, with Typst only for the number |
+
+Variant (a) cannot sweep an arc, since a transform of a finished picture changes its place, size and
+opacity and nothing else. It is in the test for a different reason: it is the cost of the transform path
+alone, so (c)'s cost can be split into the transform and the shape. The sweep is compared between (b)
+and (c). If (a) alone gave the picture the design needs, for example a pie that appears by scaling
+and fading, the plan would have no use for (c) there.
+
+**What is reported.** For each variant, over at least 30 sweeps, run alternately with each other
+and not one block after another (`alternatebenchruns`): the frame time (p50, p95 and the slowest, in
+milliseconds from `requestAnimationFrame` to the next), and the number of dropped frames. A dropped
+frame is a frame that took more than 1.5 times the display's frame interval. The report names the phone,
+the browser version, the display's refresh rate and the thermal state (a first sweep and a sweep after
+two minutes of load). A run on a desktop with a 4× CPU slowdown is labelled "emulated" and does not
+confirm the rule. It makes the result provisional until a run on a phone.
+
+**How the numbers decide.** The test is stated before the numbers, so it cannot be fitted to them. A
+variant *holds* if its p95 frame time is at most 70 % of the display's frame interval (11.7 ms at
+60 Hz) and fewer than one frame in 18 drops.
+
+| result | the rule |
+|---|---|
+| (a) and (c) hold, (b) fails | The expected rule stands. The scene gains `Affine` and opacity when the first stage needs them (below), and an arc primitive when the first shape needs it. |
+| (b) holds | Typesetting is fast enough for a short sweep. The rule loses its first clause for the pie only: we keep one mechanism if it is simpler (`fewerconcepts`). `Affine` and opacity stay where a whole layer moves (a sheet, a swipe). |
+| (c) fails or is no faster than (a) | A change of shape stays an SVG parameter that the host sets, as #275 does. The scene gets no arc. |
+| (a) fails | The scene's transform costs more than the style engine's. Layers and swipes keep CSS transitions on `transform` and `opacity`, and the scene gets no `Affine`. `Settle` stays for values. |
+
+The stage's pull request carries the figures and the chosen rule, and a `Lesson:` line so that the
+maintainer can record the rule as a decision. The scratch scene stays out of the tree, as the pictures
+of §0 did.
+
+**The scene gains `Affine` and opacity, with laws, when the first stage needs them.** That stage is
+the sheet (stage 8), whose offset and scrim opacity are the first motion that moves a whole layer.
+The item sum gains a transform and an opacity as one wrapper, and the laws are:
+
+1. `Affine` is a monoid: the identity is a unit, and composition is associative.
+2. An `Opacity` is a number in [0, 1], made once where it enters (as `Share` is). It cannot be made
+   from a number outside the range.
+3. `hit` through a transform: a point is in a transformed item exactly when its inverse image is in the
+   item. A point that `hit` found before the transform, moved by the same transform, is found after it.
+4. An item at opacity 0 is not drawn and holds no point, so a sheet that has faded out catches no tap.
+5. The draw is idempotent: two draws of one scene at one instant diff to no patch.
+6. A transform and an opacity that a `Behaviour` gives are read at the instant of the frame, so a late
+   or a skipped frame ends in the same place (as `Settle`'s law 3).
+
 ### Each motion, restated
+
+Rows 3 and 4 name the style engine, as the first reading above does. Stage 4's result can move them to
+the scene.
 
 | # | in the model | what replaces it | deleted | tested by |
 |---|---|---|---|---|
@@ -410,11 +546,11 @@ once at 20,000 cases before ready and kept at the suite's default count, `lawsat
 the opened row (V2). `syncing.ts` keeps drawing its line, through the same pie host.
 
 **What it costs.** One `Settle` step and one SVG attribute write per moving pie per frame,
-against a page step of 2.9 ms (median, Todos, 4×). Stage 2 measures the step with
-`performance.measure` in the scratch scene's method and states it; the method's estimate is below
-0.05 ms, a wasm call with two numbers and no JSON.
+against a page step of 2.9 ms (median, Todos, 4×). #275 measured a `Settle` frame at 0.012 ms (a
+`Frame` step and a `Shown` read through the module's JSON door, 20,000 in a row, 4× CPU), below the
+estimate of 0.05 ms made here.
 
-**When Prosopon's `clocked` is pinned.** `Settle::frame` takes `clocked::Tick<Frame>`, which only a
+**When Prosopon's `clocked` is pinned (stage 3).** `Settle::frame` takes `clocked::Tick<Frame>`, which only a
 runner makes, instead of an instant; until then the instant is the host's `performance.now()`, and
 the tick's unforgeability is a convention of the one caller, `parts.ts`.
 
@@ -428,115 +564,289 @@ the tick's unforgeability is a convention of the one caller, `parts.ts`.
 | `Disclosure` | Prosopon `components` | names no application; 18 sites, 8 forms |
 | `Sheet` | Prosopon `components` (its keyboard inset is a new host input, `Inset`, in Prosopon's `sources.ts`) | names no application; 4 copies |
 | `Field` | Prosopon `components` (its growth is the painter's, taken from `editor.ts:133`) | names no application; 14 copies |
-| `Settle` | Prosopon `components`, then on `clocked`'s `Tick` | a machine of motion over a share; names no application |
+| `Settle` | Prosopon `components`, then on `clocked`'s `Tick` (stage 3) | a machine of motion over a share; names no application |
+| `Button`, `Slider`, `ActionSheet`, `RowSwipe`, `Selected<K>`, `Checkbox`, `Role::Switch` of `Toggle` | Prosopon `components`, born there | they name no application; §3 lists each |
+| `Layers`, `Gesture` | Prosopon, beside `Pool` and the host's pointer input | the gaps G1 and G2 (§5) |
+| `Announce` | Prosopon's local verbs, beside `Toast` and `Focus` | gap G4 (§5) |
 | the component law kit | Prosopon `components::laws` | the laws of §3 |
 | the pie and the percent | **stays**: one function, `chrome::value`, in core | its geometry is the design system's and its colour the fulfillment gradient's, both the application's |
-| the section and its heading | **stays**, on `Disclosure` | it is the Todos page's grouping; it is the library's first user (stage 3) |
+| the section and its heading | **stays**, on `Disclosure` | it is the Todos page's grouping; it is the library's first user (stage 7) |
 | rows, the proposal card, the composer, the editor | **stay** | their content is the application's; they use the parts above |
 | the tab bar, More, the left-out line, the sync bar | **stay**, in TypeScript | the shell's bar is not a program; until it is, `nav.ts` and `leftout.ts` use the parts' classes and roles (the radio pattern, the fold's chevron), not their Rust |
 | the toast | **stays** | already a machine, and already Prosopon's port |
 
 Parts this plan does **not** propose, for want of a defect or a second copy: a row component (rows
-share only their thumb size and their fold, which the parts above carry), a switch (none exists),
-a date display (one owner already, `zone.rs`), a list cursor (two copies, `todos.rs` and
-`palette.rs`, no defect seen).
+share only their thumb size and their fold, which the parts above carry) and a date display (one
+owner already, `zone.rs`). The survey changed two earlier entries of this list. A switch is a
+`Role` of `Toggle`, so it adds no part. A list cursor has two copies (`todos.rs` and `palette.rs`),
+and it is `Selected<K>` (gap G3), which also serves a list that has a selection.
 
-### Where the crate is born
+### Where the crate lives
 
-The parts are written first in core as a crate `app/components`, whose `Cargo.toml` depends on
-`viewtree` and `serde` alone, so it cannot name an application type. It moves to Prosopon whole,
-in one pair of pull requests, once four parts have used the definition (stage 6). Why not in
-Prosopon from the first stage: core pins Prosopon at `8db7501`, 79 commits behind its master
-(`clocked`, `scene`, the effect changes of the machines note). Each early stage would be two pull
-requests and a pin move; batching the move costs one.
+Stages 1 and 2 were born in core, as `app/components`, because core's pin of Prosopon then lagged its
+master by 79 commits. That reason is gone: the pin is now `3e3b99a`, and every part from here on is
+generic. So stage 3 moves `app/components` to Prosopon whole, once. Each later stage is a Prosopon
+pull request (the part, its laws, its CSS structure) and then a core pull request that adopts it and
+deletes the copies. A part born in core would only be moved again.
 
-### The stages, most reused and most broken first
+Stage 3 starts by listing what the pinned revision holds: `clocked`, `scene`, the machines note and
+`#[derive(Part)]`. If the revision lacks one, stage 3 moves the pin to a revision that holds it. If
+`#[derive(Part)]` has not merged by then, stage 3 takes the pin without it, and the first stage that
+needs it (stage 8) moves the pin again.
 
-Each stage is a series (the primitive, the uses, the CSS, the changelog), and each deletes its
-copies in the same pull request.
+### Composition, after `#[derive(Part)]` merges
 
-**Stage 1 — `Choice`, `Toggle` and the thumb size (core).** *Small enough for one Sonnet
-session.*
-- Adds `app/components` with `choice.rs`, `laws.rs` (laws 1–3, and the `Required` law), a README
-  that names no application, its unit in `context.toml`, and the one `tap` class.
-- Uses it where the categoriesgone plan does not reach: `todos.rs: finder`'s states, its three
-  filter toggles and its group-by row (the row's options change in that plan's stage 4; the builder
-  does not); `form.rs: Pricing::view`; `chats.rs` (filter); `mail.rs: accounts` and
-  `secretary.rs`'s topic links (the link form: each keeps its address). The category chips
-  (`form.rs: chips`, the finder's category and kind chips) and the edit sheet's group chips
-  (`todo.rs:1640`) are left to that plan's stage 4, which replaces the first and owns the second;
-  it can take `Choice` and `Toggle` then.
-- Deletes those six builders and the CSS of `.segment`, `.pill` and `.topiclink`, for one
-  `.choice` block (pick one: filled when chosen, radio pattern) and one `.toggle` block (switch on:
-  outlined, a check when on, `aria-pressed`). `nav.ts`'s `themeRow` and `chainRow` take the
-  `.choice` classes and the radio roles.
-- Gives `.capsule`, `.rowacts .act` and the finder's search the `tap` class and deletes their
-  2.25 rem (`style.css:4927`, `5166–5172`).
-- Fixes C2, C3, C4, R1, F2. A separate commit fixes T1 (the active tab's diamond stands outside
-  the word's slot, `style.css:428`).
-- Tests: the components crate's law tests; the scenes that select `.segment`, `.pill` or the
-  mail page's `.chipbtn` (`list`, `mail`, `writes`, `shots`) take `.choice` and `.toggle`.
+A Prosopon session is building `#[derive(Part)]`. A struct of machines is then a machine of structs:
+its events go to the field that owns them, and its `Readout` is the product of its fields' readings.
+`Keyed<K, M>` is one machine per key, and `reconcile(keys)` makes the family match a new reading:
+it adds the keys that came and drops the keys that went. We write each stage after it merges
+with it, and we follow the merged API where it differs from the names here. The rule is:
 
-**Stage 2 — the value mark and `Settle` (core).**
-- One function draws a value: `chrome::value(Worth | Standing, Kind)`, a pie in a fixed gutter
-  and its number in ink, or a word in the same gutter (V1, V2, V4). `Part::Pie` gains `kind`
-  (V3). The loading mark is the pie (V5, L1: one placeholder, `chrome::placeholder`; the TypeScript
-  one and `todo.rs:1211` deleted).
-- `components::Settle` and its seven laws; its class in the views module; `parts.ts` and
-  `syncing.ts` step it (§4).
-- Deletes `todos.rs: worth_mark` and `todoparts.rs: value_mark` as two functions, the opened row's
-  second pie, `loadmark.ts`, `placeholder.ts`, `pie.fulfilled`.
-- Tests: `Settle`'s laws (20,000 cases once); `app/pages/tests/laws/todos.rs`: a row draws its
-  number; the static motion check in `web-static.sh`.
+> **No stage reads a child's state.** A parent sees a child through the child's `Out` and its
+> `Readout`, never through a field of its state. If a parent needs a child's value, the child's
+> reading carries it, or the page lends it.
 
-**Stage 3 — `Disclosure`, and the section as its first user (core, once the categoriesgone
-stages that touch `todos.rs: card` have merged; #264 has).**
-- `components::Disclosure` and the one `Fold`. The Todos section (its heading, its count, its
-  fold) is drawn through it without changing what #264 landed and the categoriesgone plan lands:
-  the same keys, the same order, the same words.
-- Every `<details>` of §1 becomes a `Disclosure` over a page-owned `Fold`, keyed by meaning
-  (`round 3 trace`, not `#0`). The page's kept place (`restore.rs`) keeps those keys; `rested.ts`
-  keeps the scroll offset only.
-- Deletes `todo::Fold`, `todos::Find`, the `bool` maps and fields of D3, the disclosure half of
-  `rested.ts` (`names`, `details`, the click capture), `web/src/view/disclosure.ts` (`leftout.ts`
-  draws a button with the fold's classes), and four of the five chevron transitions.
-- Fixes D1, D2, D3, D4.
-- Tests: the kit's laws on `Disclosure`; the e2e scene of #234 (`web/e2e/lensrestore.test.ts`)
-  gains the case of D1 (a retry arrives after the place was kept).
+A part that holds a state is a struct: `Slider` holds a `Gesture`; `RowSwipe` holds a `Gesture` and a
+`Settle`; `Layers` holds a `Keyed<LayerId, M>` and an order; `Selected<K>` holds a `Keyed<K, Mark>` and
+a focus. A part with no state of its own (`Button`, `Choice`, `Toggle`, `Disclosure`) stays a view
+over what the page lends.
 
-**Stage 4 — `Sheet` and the keyboard (core, plus one host input).**
-- `components::Sheet` with `Inset`: the host reads `visualViewport` and hands its height as an
-  input; an open sheet stands above the keyboard, the tab bar hides while a field in a sheet has
-  the keyboard, and the toast stands above the open sheet.
-- Uses it for the add sheet, the topic sheet and the palette and shortcuts overlay. The More
-  sheet keeps its TypeScript and takes the classes.
+### The four gaps
+
+The machine model has four places where a widget needs something it has no primitive for. Each is a
+Prosopon stage with its laws, and each law is one the existing kit can run (`clocked::laws` style
+functions, proptest over sequences). A law over sequences runs once at 20,000 cases before a stage is
+ready, and stays at the suite's default count (`lawsat20000`).
+
+**G1. Layers: an ordered stack.** *Stage 8.*
+
+- *Why.* `product!` has a fixed order, and `Pool<M, N>` has slots in index order with no top.
+  `Scene::hit` already orders pointer hits (the last drawn region that holds the point wins), so
+  pointers need nothing new. Focus and keys have no order. That is why S3 has four closings and
+  three scrims.
+- *Meaning.* A finite list of layers, top first. An entry is a `LayerId`, a `Modal` or `Floating` tag
+  (a sum, not a flag), and the opener to give focus back to, over a `Keyed<LayerId, M>`.
+- *Events.* `Push(id, opener)`, `Pop`, `Remove(id)`, and `Key(key)` that goes to the head.
+- *Laws:*
+  1. Escape and Tab go to the head alone.
+  2. `Pop` after `Push(id, opener)` gives focus back to `opener`, so `Push ; Pop` is the identity on
+     focus (S3).
+  3. A layer below a modal head holds no focus and receives no key.
+  4. The toast layer sits above a sheet and claims no region over the head's targets (S4).
+  5. `reset` empties the stack and leaves focus on the page.
+  6. `Remove(id)` of a layer that is not the head leaves the head and focus where they were. (Added:
+     the survey names `remove` and gives it no law.)
+- *Size.* One type and six laws. It deletes three scrims and four Escape handlers.
+
+**G2. Gesture: a press and a drag, from pointer input.** *Stage 5.*
+
+- *Why.* Parts take DOM events (click, input). Pointer down, move, up, cancel and scroll are an input
+  that no part owns, and law 3 measures size and not meaning.
+- *Meaning.* A causal transducer on the event clock, from a stream of pointer events and keys to a
+  stream of `Option<Gesture>`, where `Gesture` is `Press`, `Drag { from, to }` or `Release { velocity }`.
+  It is a Mealy machine with the states `Idle`, `Down { at, origin }`, `Dragging { origin }` and
+  `Cancelled`. Its target is `Scene::hit(origin)`. The edge parses the browser's events once into
+  one closed sum of pointer events, and nothing else reaches the machine.
+- *Laws:*
+  1. A down and an up inside the target, with a move below the slop distance, give exactly one `Press`.
+  2. A move past the slop, an exit from the target, a scroll or a cancel gives no `Press`.
+  3. Enter or Space on a focused node gives the same `Press`. A key repeat gives none.
+  4. Replay: recorded pointer events give the same gestures (`replay_is_exact`).
+  5. While dragging, the driven value follows the pointer with no settle (`D = 0`). On release it
+     passes to a `Settle`.
+  6. A second pointer that goes down while one is down cancels the first. (Added: the survey does not
+     say what a second finger does.)
+- *Serves.* `Button`, `Slider`, a sheet's drag to dismiss and `RowSwipe`. It is the one owner of the
+  touch target, and law 3 of the kit checks its class.
+
+**G3. Selection over a keyed reading.** *Stage 9.*
+
+- *Why.* The items of a list come from a reading of the store, not from a `Pool`. The selection and the
+  focus belong to the page, and they must survive a new reading.
+- *Meaning.* For keys in order `K`, the state is `(focus: Option<k ∈ K>, sel)`. `sel` is `One(k)`,
+  `AtMostOne(Option<k>)` or `Many(Set<k>)`. React Aria's `selectionMode` and `disallowEmptySelection`
+  become a type, as `Chosen<T>` already is for `Choice`.
+- *Operation.* A new reading `K'` restricts: `sel ∩ K'`. In the keyed family this is `reconcile`. The
+  focus moves to the nearest surviving neighbour in `K`'s order, or to `None`.
+- *Laws:*
+  1. `sel ⊆ K` and `focus ∈ K` after any reading.
+  2. Restriction is idempotent, and two readings in a row give their intersection.
+  3. A reorder of `K` changes neither `sel` nor `focus`.
+  4. Arrow keys change only `focus`. Space and Enter change only `sel`.
+  5. `One(k)` with `k ∉ K'` is a decision for the page, `Needs(Pick)`. The reading does not pick a
+     new key, as the store does not pick a winner.
+- *Effect.* It retires D1 for every list and not only for folds. The two list cursors (`todos.rs` and
+  `palette.rs`) become instances of it.
+
+**G4. Announce: a host verb, not a primitive.** *Stage 10.*
+
+- *Meaning.* `Announce { words, politeness: Polite | Assertive }`, a local verb beside `Toast` and
+  `Focus`. The host keeps two live regions, one for each politeness, in the document from the start.
+- *Law.* The same words twice in a row are announced once. `reset` forgets the last words.
+- *Uses.* A new round in a conversation, a refusal (assertive) and a toast (`Error` is assertive, the
+  other kinds polite).
+
+No other gap was found. Presence, the scrim, a typeahead buffer, a toast's dwell and pause, the
+chevron and the loading mark are compositions of `Settle`, `Behaviour`, `Prev`, `Timer`, `Pool` and
+`Scene::hit`.
+
+### What is skipped, and why
+
+| skipped | reason |
+|---|---|
+| Combobox, select, popover, tooltip, hover card | A phone has no hover. A `Sheet` over a `Choice` does the work of a select or a popover. A tooltip's words go in the `Label`. |
+| A date picker | The browser's date input stays. `Field`'s `Day` kind is the one place that draws it, and it replaces both date fields (F3). |
+| Carousel, rail, drawer, tree view, splitter, pagination, tour | No screen asks for one, no defect names one and no copy exists. This plan adds no part without a defect or a copy. |
+| Dragged sheet detents | Vaul, the best known drawer, is unmaintained, and dragged detents are costly to keep correct. A sheet is open or shut, has a grabber, and a drag past a threshold dismisses it. It has no half-open stop. |
+| A machine per widget that owns the value, and the two modes (controlled and not) | The page owns the value (§3, `State = ()`). A part with two owners of one value is a bug that the page's laws cannot see. |
+| Typeahead | A phone has little use for it. `Selected<K>`'s law 4 leaves room: a buffer is a `Prev` of the typed prefix and a `Timer` that clears it, and a stage adds it when a list has a keyboard user. |
+| Radix's two toast modes (foreground and background) and its F8 hotkey | One queue serves. An `Error` is assertive and the rest are polite. A phone has no hotkey for a toast. |
+| A hidden state tree (Iced) or a state keyed by hash or by position (egui) | The page owns every state, and a part's identity is its key (D1, D3). |
+
+### The stages, in order
+
+Each stage is a series (the primitive, the uses, the CSS, the changelog), and each deletes its copies in
+the same pull request. A stage that adds motion starts after stage 4 has reported. Stage 2 is the one
+exception (§4, "Measure before moving").
+
+**Stage 1 — `Choice`, `Toggle` and the thumb size (core). Merged as #271.**
+- `app/components` with `choice.rs`, `toggle.rs`, `laws.rs`, the `tap` class, `.choice` and `.toggle`.
+- Used by the finder's states, filters and group-by, `Pricing::view`, the conversations' filter, the
+  mail accounts and the topic links. The category chips and the edit sheet's group chips stay with the
+  categoriesgone plan's stage 4, which can take `Choice` and `Toggle`.
+- Fixes C2, C3, C4, R1, F2 and T1.
+
+**Stage 2 — the value mark and `Settle` (core). Open as #275.**
+- One `chrome::value(Standing, PieKind)` draws a value (V1, V2, V4). `Part::Pie` carries a `PieKind`
+  (V3) and a `PieMotion`. The loading mark is the pie, and `chrome::placeholder` is the one
+  placeholder (V5, L1).
+- `components::Settle` and `Share`, and the host's settler (`settled.ts`) that steps `Settle` while a
+  pie moves. Its seven laws are in `tests/settle.rs`.
+- What #275 landed differently from this plan, and why, is in its description: `Event::Rest`, `over` in
+  each `Set`, `PieKind` for `Kind`, `PieMotion::Follows` for the pies that follow an input at once.
+- The "#275 against this revision" section below says that it needs no change.
+
+**Stage 3 — the move to Prosopon, and the pin (a Prosopon pull request, then a core one).**
+Starts after #275 merges, so that `Settle` moves once.
+- Prosopon: `crates/components` holds `Choice`, `Toggle`, `Share`, `Settle` and the law kit, moved
+  from core with `git mv` so the history follows. `Settle::frame` takes `clocked::Tick`. Its
+  stylesheet, `web/src/prosopon/components.css`, is structure over custom properties and has no
+  colour. Its framework test (`web/test/framework.test.ts`) holds it to naming no application.
+- Core: moves the pin (the revs of `app/Cargo.toml`, `flake.nix`, `flake.lock`, `app/Cargo.lock`) and
+  deletes `app/components`. The pages import `components` from Prosopon. `scripts/prefetch-inputs.sh`
+  runs again after the lock moves.
+- To check in this stage: how the wire types of `Settle` and `Share` (made with `ts-rs` in core today)
+  are produced for a crate that lives in Prosopon.
+- Fixes nothing new. It takes the pin's commits whole and tests them.
+
+**Stage 4 — measurement on a phone (Prosopon scene, core report).** No product code.
+- A scratch scene, not committed, takes the figures of §4's "Measure before moving". It needs a
+  phone that the browser's remote debugging reaches. If none is attached, the stage reports an
+  emulated run, labels it so, and the rule stays provisional.
+- Output: the figures and the chosen rule in the pull request, and a `Lesson:` line.
+- Decides what stage 8 adds to the scene (`Affine`, opacity, an arc), and whether stages 7, 8 and 9
+  move by CSS or by the scene.
+
+**Stage 5 — `Gesture` and `Button` (Prosopon, then core).**
+- G2 and its laws. `Button` over `Label` and `Availability`, with `Pressed` as its one decision.
+  Law 3 of the kit moves onto the gesture: the target is the gesture's, and the class is its check.
+- Core uses it where a page draws a button node with its own click handler. The first commit counts
+  those copies. Under this plan's rule, if they are fewer than three and no defect names one, `Button`
+  waits and `Gesture` goes to `Slider` (stage 11) alone.
+- Tests: the gesture's six laws (law 4 as a replay); a scene at 390 px: a scroll that starts on a
+  button does not press it.
+
+**Stage 6 — `Switch` and `Checkbox` (Prosopon, then core).**
+- `Role::Switch` on `Toggle`, and `Checkbox` with the `Mixed` reading.
+- Core uses the switch for the settings rows that are on or off (the first commit counts them), and
+  the checkbox for the checklist and the reprice (`todo.rs`, two copies of the native input).
+- Deletes the two native checkboxes and the hand-made on/off rows that it finds.
+- The thumb's slide is motion, so it follows stage 4's rule.
+
+**Stage 7 — `Disclosure`, and the section as its first user (core, once the categoriesgone stages
+that touch `todos.rs: card` have merged; #264 has).** *Old stage 3.*
+- `components::Disclosure` and the one `Fold`. The Todos section is drawn through it with the same
+  keys, order and words that #264 landed.
+- The page's folds are one `Keyed<FoldKey, Fold>` in place of the `bool` maps. The key is what the
+  fold is about (a group's id, a round's index and kind). When the page reads a new list, `reconcile`
+  drops the folds that went and keeps the rest. A fold that appears above another no longer changes
+  the other's name. This is the fix of D1 by construction.
+- Deletes `todo::Fold`, `todos::Find`, the maps and fields of D3, the disclosure half of `rested.ts`,
+  `disclosure.ts` and four of the five chevron transitions. Fixes D1, D2, D3, D4.
+- Tests: the kit's laws on `Disclosure`; `web/e2e/lensrestore.test.ts` gains D1's case.
+
+**Stage 8 — `Layers`, `Sheet` and the action sheet (Prosopon, then core).** *Old stage 4, with G1.*
+- G1 and its laws. `Sheet` is a `Disclosure` in a layer. Its offset is a `Settle` over the share of
+  openness. Presence: the sheet is drawn while `shown(at) > 0`, so a closing sheet stays until it has
+  gone. The scrim is a region under the sheet, and `hit` sends a tap on it to `Dismiss`.
+- The host reads `visualViewport` and gives its height as the `Inset` input. An open sheet stands
+  above the keyboard, the tab bar hides while a field in a sheet has the keyboard, and the toast stands
+  above the open sheet.
+- The scene gains `Affine` and opacity here, with the six laws of §4, if stage 4 says so.
+- `ActionSheet`: a sheet over buttons that has `menu` and `menuitem` roles. It replaces the "…" menu of
+  `answer.rs:91`.
 - Deletes `todos.rs: up: bool` and its scrim, `overlayscrim`, the topic sheet's `escape`, and the
-  per-sheet Escape cases of `todos.rs:1096`.
-- Fixes S1, S2, S3, S4. Turns WEB-SPEC §3's first law into a test (the refusal and the Add button
-  stand above the tab bar), and deletes the sentence there.
-- Tests: the kit's sheet laws; one e2e scene at 390 × 470 for S1 and S2.
+  per-sheet Escape cases of `todos.rs:1096`. Fixes S1, S2, S3, S4, D2's `answer.rs:91` case, and turns
+  WEB-SPEC §3's first law into a test.
+- Tests: G1's laws; the sheet's laws; a scene at 390 × 470 px for S1 and S2.
 
-**Stage 5 — `Field` (core).**
-- `components::Field`: label, hint, `Said`, thumb size, and growth up to `most` lines through the
-  painter (the code of `editor.ts:133`, moved, not copied).
-- Uses it for the composer's box (F1), the four searches (F2), the two date fields (F3), the
-  card's and the pages' single lines. The refusal is said once, under its field; the toast no
-  longer repeats a refusal a field shows (S4's first half).
-- Deletes `form.rs: line`, `day`, the second date input, the per-search CSS heights.
-- Tests: the kit's laws; the composer's existing draft scene (`web/e2e/draftrestore.test.ts`)
-  checks that the restored draft's last line is wholly in view.
+**Stage 9 — `Selected<K>`, and the list row's swipe (Prosopon, then core).**
+- G3 and its laws. The Todos list and the palette take `Selected<K>` for their focus. The palette's
+  cursor and the Todos page's cursor are two copies of it, and both go.
+- `RowSwipe`: `Gesture` and `Settle` over the offset, with the same acts as buttons in the opened row.
+  The first swipe acts are Done and Open.
+- Tests: G3's laws; one scene where a row is dragged and where the buttons give the same act.
 
-**Stage 6 — the move to Prosopon (a Prosopon pull request, then a core one).**
-- Prosopon: `crates/components` (the five parts and the kit, `git mv` from core's history),
-  `web/src/prosopon/components.css` (structure over custom properties; no colour), the `Inset`
-  source and the field's growth in the painter, the `Settle` host in `parts`' place. `Settle::frame`
-  takes `clocked::Tick`. Its framework test (`web/test/framework.test.ts`) holds it to naming no
-  application.
-- Core: moves the Prosopon pin (`app/Cargo.toml`'s three revs, `flake.nix`, `flake.lock`,
-  `app/Cargo.lock`) and deletes `app/components`; the pages import `components` from Prosopon.
-  `scripts/prefetch-inputs.sh` runs again after the lock moves.
-- Fixes nothing new; it is the move. It is last because the pin move brings 79 commits of
-  Prosopon, which this stage must take whole and test.
+**Stage 10 — `Field` and `Announce` (Prosopon, then core).** *Old stage 5, with G4.*
+- `components::Field`: a required `Label`, a hint, `Said`, thumb size, and growth to `most` lines
+  through the painter (the code of `editor.ts:133`, moved and not copied). It takes the composer's box
+  (F1), the four searches (F2), the two date fields (F3) and the pages' single lines.
+- The refusal is said once, under its field, and the toast no longer repeats it (S4's first half).
+  `Announce` (G4) says it for a screen reader.
+- Deletes `form.rs: line` and `day`, the second date input and the per-search CSS heights.
+- Tests: the kit's laws; the composer's draft scene checks that the last line is in view.
+
+**Stage 11 — `Slider` (Prosopon, then core).**
+- `Slider` over `Gesture`. While dragging, its `Out` is `Moved(Share)` and its pie follows at once
+  (`PieMotion::Follows`). On release it is `Committed(Share)`.
+- Takes the price slider of `Pricing::view` and `draftpct`, the readout that #275 left with its own pie
+  and its own percent. Deletes both.
+- Tests: the slider's keys (Home, End, Page Up, Page Down, the arrows); a scene that drags the price.
+
+**Stage 12 — toast timing (core, in the toast's TypeScript machine until it is a Rust one).**
+- `Dwell` per `Kind`: `Success` 2 s, `Info` and `Error` 5 s, `Loading` until it ends. The machine pauses
+  while the toast is touched, hovered or focused, and while the page is hidden. A queue holds the
+  toasts beyond `N`.
+- Replaces `DWELL_MS` and `UNDO_WINDOW_MS` in `toast.ts` with the kinds' dwells. The undo window is an
+  `Act` with an action, and keeps its own length.
+- Tests: the toast's events as a law over sequences (a pause and a resume change the end by what was
+  paused).
+
+**Stage 13 — the empty state (core).**
+- `chrome::status` takes the empty sentence as a required argument, so no list is blank (E1). Deletes
+  the inline `para("empty", …)` of `mail.rs`.
+- The 300 ms wait stays a `Behaviour`: `shown(t) = t ≥ since + 300 ms`.
+
+### #275 against this revision
+
+I read the branch of #275 (`claude/value-settle-stage-2-cuefks`): `settle.rs`, `share.rs`, `pie.ts`,
+`settled.ts` and `parts.ts`, and its description. I could not run it. It needs no code change.
+
+| this revision says | #275 | result |
+|---|---|---|
+| Motion is a parameter that a `Behaviour` gives, sampled per frame, and no page steps per frame. | `Settle::shown(at)` is a closed form of the state and the instant. The host asks a frame only while `moving()`. The page names no time. | holds |
+| A change of shape is a parameter of a primitive, and Typst only draws the number. | The arc is an SVG `stroke-dasharray` that `pie.set` writes. The number is a view-tree node. No Typst stands on the frame path. | holds. It is variant (c) of the measurement, drawn by the host and not by the scene. |
+| `#[derive(Part)]`: no stage reads a child's state. | `Settle` is a leaf machine and no struct of machines holds it yet. `settled.ts` reads only the answer that its own `Settle` gives. | holds |
+| A slider's value follows the finger with no delay. | `PieMotion::Follows` gives that to the slider's pie and the stream's progress. | holds. Stage 11 takes the slider. |
+| Every duration is a token with a reduced-motion value of 0, and the spacing scale has the same check. | `--motion-*` tokens and the static check in `web-static.sh`. | holds. The spacing check reuses it. |
+| A required `Label`. | `chrome::value` has `said`, and a pie with no `said` is `aria-hidden` because the number beside it is its label. | holds |
+| `Settle` and `Share` move to Prosopon. | Its description says "stage 6". That is now stage 3. | the numbering of the text only |
+
+Two things follow from stage 4 and neither changes #275. First, if the measurement shows that the scene
+should draw an arc, `settled.ts`'s write of `stroke-dasharray` becomes the scene's primitive, and
+`Settle` stays as the `Behaviour` that gives the share. Second, if the JSON door per frame proves slow on
+a phone, the call moves into the scene's `Behaviour`. #275 measured 0.012 ms per frame on a 4× slowed
+desktop, so we do not expect it.
 
 ## 6. Cost
 
@@ -552,9 +862,11 @@ stages that touch `todos.rs: card` have merged; #264 has).**
 
 - **Size.** Method: the views module ships 772,022 brotli bytes for 19,929 production lines of
   `app/pages`, so at most 38.7 bytes a line (the figure counts the dependencies too, so it is an
-  upper bound). The five parts and the kit are about 500 production lines: at most 19 KB. Each stage
+  upper bound). The five parts and the kit are about 500 production lines: at most 19 KB. The seven parts of the
+  revision, the four gaps and the scene's `Affine` add perhaps as many again, so about 40 KB at most; each
+  stage measures its own. Each stage
   deletes more lines than it adds (stage 1 alone replaces six builders of 3 to 20 lines each and
-  their `class`/`aria` matches), so the expected change is a few KB either way, under 0.1 %
+  their `class`/`aria` matches), so the expected change is a few KB either way, and under 0.4 % even at the bound
   of the ceiling's 12.8 MB of room. Generic parts are monomorphised per page message type; the
   builders they replace already were. Each stage measures `scripts/wasm-ceiling.sh` before and
   after and declares any rise in a `Wasm-growth:` line.
@@ -565,10 +877,10 @@ stages that touch `todos.rs: card` have merged; #264 has).**
 - **Per step.** The parts build the same nodes the copies build, so a page step costs what it does
   now; each stage runs `stepbench` before and after and states the medians.
 - **Per frame.** Only `Settle`, only while a pie moves: one wasm call per moving pie per frame,
-  estimated below 0.05 ms (to be measured in stage 2), against the 2.9 ms page step that a
+  measured by #275 at 0.012 ms, against the 2.9 ms page step that a
   page-driven animation would cost.
-- **Reading set.** `app/components` is a new unit in `context.toml` of about 500 lines and its
-  README; each stage deletes more from `app/pages` than it adds there, and states its
+- **Reading set.** `app/components` is a unit in `context.toml` of about 500 lines and its README
+  until stage 3 moves it to Prosopon, and its lines then leave the set; each stage deletes more from `app/pages` than it adds there, and states its
   `scripts/context.sh` delta.
 
 ## 7. What the owner sees first
@@ -576,3 +888,7 @@ stages that touch `todos.rs: card` have merged; #264 has).**
 After stage 1: in the search panel, the price picker and the More sheet, "pick one" has one look
 and "switch on" has another, the opened row's Open, Done and Ask buttons are a thumb's height, and
 the bottom bar shows "Secretary" whole.
+
+After stage 5, a press on any button stands or falls as one act: a scroll that starts on it, or a finger
+that drags off it, does not press. After stage 8, one Escape closes the top sheet and nothing else, and
+a refusal never sits under the tab bar. After stage 9, a list keeps the selected row when it reloads.
