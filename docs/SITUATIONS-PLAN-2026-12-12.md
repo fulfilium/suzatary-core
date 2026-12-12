@@ -67,9 +67,9 @@ plan as it is and not "every other action done", which the kernel uses today.
 **The laws.** Each is stated over generated trees, situations, actions and plans. A number in
 brackets is the kernel's law that the new law extends.
 
-1. **The todo tree is an instance.** Read a store of todos as follows. Each todo is a situation
-   whose course is the todo's own course. Each open todo is also an action that moves itself,
-   with the done level 1. A todo with a deadline moves itself with the missed level 1, so its
+1. **The todo tree is an instance.** Read a store of todos as follows. Each todo is a situation.
+   A done todo's course is `Open(Flat(1))`, and a live todo's course is its own course. Each
+   live todo is also an action that moves itself, with the done level 1. A todo with a deadline moves itself with the missed level 1, so its
    ceiling is the identity, and its course already holds the missed reading. Then every reading,
    value and price (against "every other done") equals what the kernel gives today, bit for bit.
    (Laws 146 to 154 and 157 keep their tests, with their numbers.)
