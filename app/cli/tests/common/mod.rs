@@ -3491,6 +3491,7 @@ fn performer(
                         data: caps.root.clone(),
                     },
                     inert_effects(),
+                    suzatary_io_local::source_health::beside(&caps.root.join("heartbeat")),
                 )),
                 inserts: suzatary_plugin::Dir::new(caps.root.join("sinks")),
                 // The same store `caps` reads, so an act's end lands where

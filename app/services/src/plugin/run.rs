@@ -6,7 +6,7 @@ use prodrome_data::instant::Instant;
 use super::Allowed;
 use suzatary_health::health::Failure;
 use suzatary_health::health::SourceKey;
-use suzatary_health::health::plugin::{CredentialName, Refusal};
+use suzatary_health::health::plugin::{CredentialName, PluginName, Refusal};
 use suzatary_health::health::{Healths, Outcome};
 
 /// One run, summarised.
@@ -117,6 +117,17 @@ impl LastRun {
             })
             .fold(run, |sum, one| sum.join(&one))
     }
+}
+
+/// What the last delivery through `plugin`'s sink came to, as the host saw it: a failure of the
+/// sink's own words unless the request was taken.
+#[must_use]
+pub fn delivered(plugin: &PluginName, at: Instant, came: Result<(), &str>) -> Healths<SourceKey> {
+    let (outcome, words) = match came {
+        Ok(()) => (Outcome::Succeeded, ""),
+        Err(why) => (Outcome::Failed(Failure::Unclassified), why),
+    };
+    Healths::one(SourceKey::Plugin(plugin.clone()), at, outcome, words)
 }
 
 #[cfg(test)]

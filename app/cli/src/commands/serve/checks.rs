@@ -6,6 +6,7 @@ use std::path::PathBuf;
 use suzatary_health::health::SourceKey;
 use suzatary_health::health::plugin::PluginName;
 
+use crate::commands::plugin::{Bundles, Placed, effects, place, roots, sync};
 use crate::instance::Instance;
 use suzatary_google::google::Endpoints;
 
@@ -69,15 +70,23 @@ impl Synced {
                 return;
             }
         };
-        let effects = crate::commands::plugin::effects(instance);
-        let report = crate::commands::plugin::sync(
-            &host,
-            manifest,
-            &crate::commands::plugin::roots(instance, &crate::commands::plugin::Bundles::default()),
-            &instance.plugins,
-            &effects,
-            &suzatary_io_local::source_health::beside(&instance.mail.heartbeat),
-        );
-        tracing::info!("check: {}", report.line);
+        let roots = roots(instance, &Bundles::default());
+        let accounts = instance.mail.accounts.accounts();
+        match place(manifest, accounts, (&host, &roots)) {
+            Placed::Runs(loaded) => {
+                let health = suzatary_io_local::source_health::beside(&instance.mail.heartbeat);
+                let report = sync(
+                    loaded,
+                    manifest,
+                    &instance.plugins,
+                    &effects(instance),
+                    &health,
+                );
+                tracing::info!("check: {}", report.line);
+            }
+            Placed::Elsewhere(role) => {
+                tracing::info!("check: {plugin} is {}", role.runner());
+            }
+        }
     }
 }

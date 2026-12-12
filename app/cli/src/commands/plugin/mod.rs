@@ -25,10 +25,11 @@ use suzatary_io_access::http::Ureq;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_chains::plugin_store::{How, PluginStore};
 use suzatary_io_local::clock::SystemClock;
+use suzatary_mail::mail::account::MailAccount;
 use suzatary_os::durable;
 use suzatary_os::present::Present as _;
-use suzatary_plugin::{Budget, Effects, Fetch, Host, Run, Source, Wall};
-use suzatary_services::plugin::{Answer, Came, LastRun, Manifest, Roots, admit};
+use suzatary_plugin::{Budget, Effects, Fetch, Host, Hosted, Run, Source, Wall};
+use suzatary_services::plugin::{Answer, Came, LastRun, Manifest, Role, Roots, admit};
 use suzatary_store::store::{Learnt, learn};
 
 use crate::instance::Instance;
@@ -49,8 +50,9 @@ pub struct Args {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Sync each named plugin into the cache tier (every declared one, and every Google
-    /// account's calendars and the Drive's probe, when none is named).
+    /// Sync each named plugin into the cache tier (every declared source, and every Google
+    /// account's calendars and the Drive's probe, when none is named). A mail reader or a sink
+    /// is refused by name.
     Sync(SyncArgs),
     /// Hold a bundle directory to the host's admission laws offline, over its tapes, and print
     /// its admission record; reads no instance file, store or secret store.
@@ -112,7 +114,7 @@ pub struct CheckArgs {
 
 #[derive(Debug, ClapArgs)]
 pub struct SyncArgs {
-    /// The plugins to sync, by name; every plugin `[[plugins]]` declares when none is named.
+    /// The plugins to sync, by name; every source `[[plugins]]` declares when none is named.
     names: Vec<String>,
     #[command(flatten)]
     bundles: Bundles,
@@ -130,27 +132,65 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
     }
 }
 
+/// A table the timer considers: the source it runs, or the role that no timer runs.
+pub(crate) enum Placed {
+    /// What loading its bundle came to; a bundle that does not load fails the table.
+    Runs(Result<Source, String>),
+    Elsewhere(Role),
+}
+
+/// `manifest` in the role the accounts and its bundle's world give it; a reader is not loaded.
+pub(crate) fn place(
+    manifest: &Manifest,
+    accounts: &[MailAccount],
+    (host, roots): (&Host, &Roots),
+) -> Placed {
+    if let Some(reader) = Role::reading(manifest.name(), accounts) {
+        return Placed::Elsewhere(reader);
+    }
+    let loaded = bundled::Files::pinned(manifest, roots).and_then(|files| {
+        host.load_hosted(manifest.allowed().clone(), &files.component, &files.schema)
+            .map_err(|refused| format!("not loaded: {refused}"))
+    });
+    match loaded {
+        Ok(Hosted::Source(source)) => Placed::Runs(Ok(source)),
+        Ok(other) => Placed::Elsewhere(Role::in_world(other.world())),
+        Err(why) => Placed::Runs(Err(why)),
+    }
+}
+
 fn sync_all(path: &Path, args: &SyncArgs) -> anyhow::Result<()> {
     let instance = Instance::open(path)?;
     let plugins = &instance.plugins;
-    let read_by_mail: Vec<&str> = instance.mail.accounts.plugins().collect();
-    let chosen: Vec<&Manifest> = if args.names.is_empty() {
-        (plugins.manifests.iter())
-            .filter(|manifest| !read_by_mail.contains(&manifest.name().as_str()))
-            .collect()
+    let asked: Vec<&Manifest> = if args.names.is_empty() {
+        plugins.manifests.iter().collect()
     } else {
         args.names
             .iter()
             .map(|name| {
-                if read_by_mail.contains(&name.as_str()) {
-                    bail!("plugin {name:?} reads a mail account, so `suzatary sync` runs it");
-                }
                 plugins.named(name).with_context(|| {
                     format!("no plugin named {name:?} in {}", instance.path.display())
                 })
             })
             .collect::<anyhow::Result<_>>()?
     };
+    let roots = roots(&instance, &args.bundles);
+    let host = Host::new(Budget::default()).context("starting the plugin host")?;
+    let accounts = instance.mail.accounts.accounts();
+    let mut chosen: Vec<(&Manifest, Result<Source, String>)> = Vec::new();
+    let mut refused: Vec<String> = Vec::new();
+    for manifest in asked {
+        match place(manifest, accounts, (&host, &roots)) {
+            Placed::Elsewhere(role) if !args.names.is_empty() => {
+                refused.push(format!("plugin {:?} is {}", manifest.name(), role.runner()));
+            }
+            Placed::Elsewhere(_) => {}
+            Placed::Runs(loaded) => chosen.push((manifest, loaded)),
+        }
+    }
+    if !refused.is_empty() {
+        bail!("{}", refused.join("; "));
+    }
     let health = suzatary_io_local::source_health::beside(&instance.mail.heartbeat);
     let (google, calendars_stored) = if args.names.is_empty() {
         let declared: Vec<&str> = (plugins.manifests.iter())
@@ -197,12 +237,10 @@ fn sync_all(path: &Path, args: &SyncArgs) -> anyhow::Result<()> {
         println!("plugin: none declared in {}", instance.path.display());
     }
     if !chosen.is_empty() {
-        let roots = roots(&instance, &args.bundles);
-        let host = Host::new(Budget::default()).context("starting the plugin host")?;
         let effects = effects(&instance);
-        for manifest in chosen {
+        for (manifest, loaded) in chosen {
             let began = instant_of(SystemClock.now());
-            let report = sync(&host, manifest, &roots, plugins, &effects, &health);
+            let report = sync(loaded, manifest, plugins, &effects, &health);
             println!("{}", report.line);
             if report.learnt.is_some() {
                 for line in calendar_read_back::read_back(&instance, manifest, began) {
@@ -290,16 +328,15 @@ pub struct Report {
 /// line and the plugin's health.
 #[must_use]
 pub fn sync(
-    host: &Host,
+    loaded: Result<Source, String>,
     manifest: &Manifest,
-    roots: &Roots,
     plugins: &Plugins,
     effects: &Effects,
     health: &suzatary_io_local::source_health::Health,
 ) -> Report {
     let name = manifest.name();
     let at = SystemClock.now();
-    let (report, fetches) = sync_once(host, manifest, roots, plugins, effects);
+    let (report, fetches) = sync_once(loaded, manifest, plugins, effects);
     let came = match report.learnt {
         Some(_) => Came::Learnt,
         None => Came::Failed {
@@ -318,9 +355,8 @@ pub fn sync(
 
 /// One run of `manifest`'s plugin, and the fetches it made under a declared credential.
 fn sync_once(
-    host: &Host,
+    loaded: Result<Source, String>,
     manifest: &Manifest,
-    roots: &Roots,
     plugins: &Plugins,
     effects: &Effects,
 ) -> (Report, Vec<(CredentialName, Answer)>) {
@@ -329,10 +365,7 @@ fn sync_once(
         let line = format!("plugin {name}: {why}");
         (Report { line, learnt: None }, Vec::new())
     };
-    let source = match bundled::Files::pinned(manifest, roots).and_then(|files| {
-        host.load(manifest.allowed().clone(), &files.component, &files.schema)
-            .map_err(|refused| format!("not loaded: {refused}"))
-    }) {
+    let source = match loaded {
         Ok(source) => source,
         Err(why) => return failed(why),
     };

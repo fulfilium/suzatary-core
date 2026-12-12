@@ -3,6 +3,7 @@
 
 use std::fmt;
 
+use suzatary_services::plugin::World;
 use wasmtime::Engine;
 use wasmtime::component::Component;
 
@@ -94,34 +95,21 @@ pub(crate) fn built<'n>(names: impl IntoIterator<Item = &'n str>) -> Built {
     found.map_or(Built::Unnamed, Built::At)
 }
 
-/// The world a component implements, by the function it exports.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum World {
-    /// Exports `sync`.
-    Source,
-    /// Exports `pull`.
-    Mailbox,
-    /// Exports `render`.
-    Sink,
-}
-
-impl World {
-    /// The world whose function the export `name` is.
-    fn exported(name: &str) -> Option<Self> {
-        [
-            ("suzatary:plugin/sync@", Self::Source),
-            ("suzatary:plugin/pull@", Self::Mailbox),
-            ("suzatary:plugin/render@", Self::Sink),
-        ]
-        .into_iter()
-        .find_map(|(prefix, world)| name.starts_with(prefix).then_some(world))
-    }
+/// The world whose function the export `name` is.
+fn exported(name: &str) -> Option<World> {
+    [
+        ("suzatary:plugin/sync@", World::Source),
+        ("suzatary:plugin/pull@", World::Mailbox),
+        ("suzatary:plugin/render@", World::Sink),
+    ]
+    .into_iter()
+    .find_map(|(prefix, world)| name.starts_with(prefix).then_some(world))
 }
 
 /// The world `names` export, when they export the function of exactly one.
 pub(crate) fn world<'n>(names: impl IntoIterator<Item = &'n str>) -> Option<World> {
     let mut found = None;
-    for world in names.into_iter().filter_map(World::exported) {
+    for world in names.into_iter().filter_map(exported) {
         match found {
             Some(first) if first != world => return None,
             _ => found = Some(world),

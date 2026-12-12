@@ -18,10 +18,11 @@ use crate::call::{
     Call, Mail, mailbox_v0_5, mailbox_v0_6, mailbox_v0_7, mailbox_v0_8, sink_v0_7, sink_v0_8, v0_4,
     v0_5, v0_6, v0_7, v0_8,
 };
-use crate::contract::{self, Built, Contract, World};
+use crate::contract::{self, Built, Contract};
 use crate::mail_source::Pre as MailPre;
 use crate::sink::Pre as SinkPre;
 use crate::{Budget, Effects, Hosted, MailSource, Run, RunError, Sink, Synced, Wall};
+use suzatary_services::plugin::World;
 
 /// The most bytes of standard error a call may write; past it the write traps the plugin.
 const MAX_STDERR: usize = 64 * 1024;
