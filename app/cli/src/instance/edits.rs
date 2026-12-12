@@ -208,7 +208,7 @@ mod tests {
         let pin = Files::read(&dir).expect("the bundle").pin(from);
         let table = Manifest::declare("weather", pin, &[]).expect("a table");
 
-        let release = Release::default().admitting(admitted(&[table.clone()], &roots));
+        let release = Release::default().admitting(admitted(std::slice::from_ref(&table), &roots));
 
         let weather = PluginName::known("weather");
         assert_eq!(release.pin(&weather), Some(table.pin()));
