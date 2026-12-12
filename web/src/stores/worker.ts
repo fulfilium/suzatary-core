@@ -25,9 +25,12 @@ http.whenStale(() => say({ type: "Stale" }))
 
 linesync.ahead()
 
-// A core that did not load fails every question, and is said once, so the page tells the box.
+// A core that did not load fails every question, and is said once, so the page tells the box. The module is handed to the
+// page once the verb the page's thread calls on it has run here: V8 compiles a function at its first call, into the module
+// every thread shares, so the page's own first call compiles nothing as a page draws.
 const module = compile()
-void lo.of(module).then(settled => scope.postMessage({ module: settled }))
-const ready = instantiate(module).then(core => questions.serve(core, say))
+const loaded = instantiate(module)
+void lo.of(loaded.then(core => (core.rehearse_locals(), module))).then(settled => scope.postMessage({ module: settled }))
+const ready = loaded.then(core => questions.serve(core, say))
 ready.catch((e: unknown) => say({ type: "Unloaded", why: lo.reason(e) }))
 questions.listen(scope, ready)
