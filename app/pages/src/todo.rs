@@ -5,7 +5,7 @@ use crate::part::{Mark, PieKind};
 use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
-use components::{Component, Press, Role as ToggleRole, Switch, Toggle};
+use components::{Checkbox, Component, Press, Role as ToggleRole, Switch, Tick, Toggle};
 use prodrome_json::FromJson;
 use suzatary_api::wire::{Attachment, Membership, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
@@ -19,9 +19,7 @@ use suzatary_todo::wire::todo::{
 use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
 use ts_rs::TS;
-use viewtree::Attr::{
-    AriaLabel, Checked, Class, Data, Disabled, For, Href, Id, Open, Role, Title, Type,
-};
+use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Open, Role, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::node::text;
 use viewtree::{Node, Program, view};
@@ -1095,17 +1093,19 @@ impl Model {
         let line = |(i, s): (usize, &SubTodo)| {
             let ticking = self.running.contains(&Write::Tick { line: i });
             let done = if ticking { !s.done } else { s.done };
-            let id = format!("subtodo-{}-{i}", self.id);
-            let tick = self.writes().then(|| {
-                view! { Input {Type => "checkbox", Id => id.clone(), Checked => done, Disabled => ticking} @click(Msg::Tick(i)) }
-            });
-            let mark =
-                (!self.writes()).then(|| view! { Span "box" [if s.done { "✓" } else { "" }] });
-            view! { Li {Class => if done { "done" } else { "" }} [
-                tick,
-                mark,
-                view! { Label {For => id} [s.body.as_str()] },
-            ] }
+            let item = if self.writes() {
+                let tick = Tick::from(Switch::from(done));
+                vec![
+                    Checkbox::view(&(), &Checkbox::new(s.body.as_str(), tick))
+                        .map(move |Press| Msg::Tick(i)),
+                ]
+            } else {
+                vec![
+                    view! { Span "box" [if s.done { "✓" } else { "" }] },
+                    view! { Span [s.body.as_str()] },
+                ]
+            };
+            view! { Li {Class => if done { "done" } else { "" }} [item] }
         };
         view! { Ul "checklist" [a.subtodos.iter().enumerate().map(line).collect::<Vec<_>>()] }
     }
@@ -1595,10 +1595,8 @@ impl Edit {
             self.detail.view("detail", "draftfield", "detail, in Typst markup — empty clears it", 3, |t| Msg::Edit(EditMsg::Detail(t))),
             groups_row(groups),
             form::line("draftfield", "what it is blocked on — empty clears it", "", &self.waiting, |w| Msg::Edit(EditMsg::Waiting(w))),
-            view! { Label "editrepricelabel" [
-                view! { Input {Type => "checkbox", Checked => self.reprice == Reprice::Moved} @click(e(EditMsg::Reprice)) },
-                " change the priority",
-            ] },
+            Checkbox::view(&(), &Checkbox::new("change the priority", Tick::from(Switch::from(self.reprice == Reprice::Moved))))
+                .map(move |Press| e(EditMsg::Reprice)),
             (self.reprice == Reprice::Moved).then(|| view! { Div "editprice" [
                 self.price.view(today).map(|p| Msg::Edit(EditMsg::Price(p))),
                 form::line("draftfield", "why the new priority", "why this number", &self.rationale, |r| Msg::Edit(EditMsg::Rationale(r))),

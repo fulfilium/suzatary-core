@@ -308,7 +308,7 @@ app.scene("ticking a subtodo moves the chip", async () => {
   assert.match(before, /of 2 done/);
   const links = `fetch("/api/life/chain").then((r) => r.json()).then((c) => c.links.filter((l) => l.todo === "${todos.checklist.id}").length)`;
   const linksBefore = await app.page.evaluate<number>(links);
-  await app.page.click('.checklist input[type="checkbox"]:not(:checked)');
+  await app.page.click('.checklist [role=checkbox][aria-checked=false]');
   await app.page.waitFor(`(${chipTextOf}) === "2 of 2 done"`, { timeout: 4000 });
   // The chain follows once the tick's push lands, which the chip, drawn from the replica, does not wait for.
   await app.page.waitFor(
@@ -318,7 +318,7 @@ app.scene("ticking a subtodo moves the chip", async () => {
   // Drawing the page again runs none of its handlers: the tick is one write, and it stays ticked.
   await new Promise((r) => setTimeout(r, 1500));
   assert.equal((await app.page.evaluate<number>(links)) - linksBefore, 1, "one tick is one write to its todo");
-  assert.ok(await app.page.evaluate<boolean>(`[...document.querySelectorAll('.checklist input[type="checkbox"]')].every((c) => c.checked)`), "it stays ticked");
+  assert.ok(await app.page.evaluate<boolean>(`[...document.querySelectorAll('.checklist [role=checkbox]')].every((c) => c.getAttribute("aria-checked") === "true")`), "it stays ticked");
 });
 
 app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled until the day", async () => {
