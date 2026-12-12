@@ -3,14 +3,16 @@
 
 use std::collections::BTreeMap;
 
+use components::{Disclosure, Fold};
 use prodrome_json::{At, Claimed, FromJson, Refused, Unknown, View};
 use suzatary_base::reference::mentions;
 use suzatary_topics::wire::topics::{BlockDrawing, BlockRow, ProposalRow, Speaker, TurnRow};
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Class, Open, Title, Type};
+use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Id, Title, Type};
 use viewtree::{Node, view};
 
 use crate::chrome::rich_block;
+use crate::folds;
 use crate::named::Names;
 
 /// The HTML a block is drawn as, if it has any.
@@ -70,27 +72,40 @@ pub(crate) fn plain(blocks: &[BlockRow]) -> String {
         .join("\n\n")
 }
 
-/// The answer's copies, and its whole source behind a disclosure, for the menu under it.
+/// A fold of an answer as its page keeps it: where it stands, and what a press on it says.
+pub(crate) struct Folding<M> {
+    /// The id of the region the fold holds, unique on the page.
+    pub(crate) id: String,
+    pub(crate) fold: Fold,
+    pub(crate) flip: M,
+}
+
+/// The answer's copies, and its whole source behind a fold, for the menu under it.
 pub(crate) fn copies<M: Clone>(
     text: &str,
     blocks: &[BlockRow],
     copied: impl Fn(String) -> M,
+    source: Folding<M>,
 ) -> Vec<Node<M>> {
     vec![
         copy("Copy", "copyanswer", copied(plain(blocks))),
         copy("Copy Typst", "copyanswer", copied(text.to_owned())),
-        view! { Details "turnsource" [view! { Summary ["Show as text"] }, view! { Div "turntext" [text] }] },
+        view! { Div "turnsource" [
+            Disclosure::new("Show as text", source.fold, source.id)
+                .drawn(source.flip, || vec![view! { Div "turntext" [text] }]),
+        ] },
     ]
 }
 
-/// The rarely used controls behind one "…": nothing when there are none, open while one of them
-/// is mid-act.
+/// The rarely used controls behind one "…": nothing when there are none. `menu.fold` is what the
+/// page says; a menu with a control mid-act stays open, whatever it says.
 #[must_use]
-pub(crate) fn more<M>(items: Vec<Node<M>>, open: bool) -> Option<Node<M>> {
+pub(crate) fn more<M: Clone>(items: Vec<Node<M>>, menu: Folding<M>, busy: bool) -> Option<Node<M>> {
     (!items.is_empty()).then(|| {
-        view! { Details "turnmore" {Open => open} [
-            view! { Summary "turnmorebutton" {Title => "More", AriaLabel => "More"} ["…"] },
-            view! { Div "turnmenu" [items] },
+        let fold = if busy { Fold::Open } else { menu.fold };
+        view! { Div "turnmore" [
+            view! { Button "turnmorebutton tap" {Type => "button", Title => "More", AriaLabel => "More", AriaControls => menu.id.as_str(), AriaExpanded => folds::expanded(fold)} @click(menu.flip) ["…"] },
+            (fold == Fold::Open).then(|| view! { Div "turnmenu" {Id => menu.id.as_str()} [items] }),
         ] }
     })
 }

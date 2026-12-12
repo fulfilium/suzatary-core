@@ -323,8 +323,8 @@ app.scene("a write in flight when its tile goes still lands, and says so", async
   const other = await addTodo(app.page, "Read me meanwhile");
   await app.resize([1440, 900]);
   await app.page.navigate(`${WRITE_BASE}/#/todo/${id}`);
-  await app.page.waitFor(`${beside} && document.querySelector(".deferbox summary") !== null`, { timeout: 20000 });
-  await app.page.click(".deferbox summary");
+  await app.page.waitFor(`${beside} && document.querySelector(".deferbox .fold") !== null`, { timeout: 20000 });
+  await app.page.click(".deferbox .fold");
   const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   await app.page.evaluate(`(() => { const n = document.querySelector(".deferbox input[type=date]"); n.value = "${future}"; n.dispatchEvent(new Event("input", { bubbles: true })); })()`);
   // The tab's handing of the deferral to the box is held: the todo's tile is closed before the box has it.

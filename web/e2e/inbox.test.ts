@@ -85,8 +85,8 @@ app.scene("a triage card appears in the Inbox, tagged as the agent's and drawn a
     await app.page.evaluate<string>(`document.querySelector('${TRIAGE} .diffline').textContent`),
     `add ${proposed.id} · complete ${CLOSED}`,
   );
-  await app.page.click(`${TRIAGE} .proposaldetails > summary`);
-  await app.page.waitFor(`document.querySelector('${TRIAGE} .proposaldetails').open === true`, { timeout: 4000 });
+  await app.page.click(`${TRIAGE} .proposaldetails .fold`);
+  await app.page.waitFor(`document.querySelector('${TRIAGE} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${TRIAGE} .proposedobject').length`), 2, "one card, two acts");
   const text = await app.page.evaluate<string>(`document.querySelector('${TRIAGE}').textContent`);
   assert.match(text, new RegExp(proposed.body), "the body is shown in full");
@@ -127,10 +127,10 @@ app.scene("a card is drawn closed, and asking Send opens it whole before the que
   await openInbox(WRITE_BASE);
   const card = `.inboxpage .proposal[data-conversation="${id}"]`;
   await app.page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 10000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails').open`), false);
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`), false);
   // Who it goes to is read before any tap: on screen, outside the closed Details.
   const [seen, line] = await app.page.evaluate<[boolean, string]>(
-    `(() => { const to = document.querySelector('${card} .proposalreaches .reachesto'); const r = to.getBoundingClientRect(); return [to.checkVisibility() && r.width > 0 && to.closest("details") === null, to.closest(".proposalreaches").textContent]; })()`,
+    `(() => { const to = document.querySelector('${card} .proposalreaches .reachesto'); const r = to.getBoundingClientRect(); return [to.checkVisibility() && r.width > 0 && to.closest(".fold-body") === null, to.closest(".proposalreaches").textContent]; })()`,
   );
   assert.equal(seen, true, "the recipient is on screen with Details closed");
   assert.match(line, /^To counsel@example\.test · The reply opened by its question · from her@example\.invalid$/);
@@ -140,10 +140,10 @@ app.scene("a card is drawn closed, and asking Send opens it whole before the que
   );
   await app.page.click(`${card} .act-send`);
   await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails').open`), true, "the message is on screen");
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`), true, "the message is on screen");
   await app.page.click(`${card} .act-cancelsend`);
   await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') === null`, { timeout: 4000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails').open`), true, "No leaves it as it was");
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`), true, "No leaves it as it was");
   await dismissed(card, "e2e cleanup");
 });
 
@@ -298,14 +298,14 @@ app.scene("a triage card and a changeset open on their summary, and a tap perfor
 
   assert.equal(await text(`${card} .diffline`), `add ${HELD} · complete ${HELD}`);
   assert.equal(await text(`${card} .diffflag`), `At or under the 45% the review holds: ${HELD} at 40%`);
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails').open`), false, "a card is drawn closed");
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`), false, "a card is drawn closed");
 
   assert.equal(await text(`${changeset} .diffline`), "add 2 todos · complete e2esummaryone");
   assert.equal(await text(`${changeset} .diffflag`), "At or under the 45% the review holds: e2esummaryone at 40%");
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${changeset} .proposaldetails').open`), false, "a card is drawn closed");
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${changeset} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`), false, "a card is drawn closed");
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${changeset} .act-confirm').length`), 1);
-  await app.page.click(`${changeset} .proposaldetails > summary`);
-  await app.page.waitFor(`document.querySelector('${changeset} .proposaldetails').open === true`, { timeout: 4000 });
+  await app.page.click(`${changeset} .proposaldetails .fold`);
+  await app.page.waitFor(`document.querySelector('${changeset} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${changeset} .proposedobject').length`), 3);
   await shoot(changeset, "changeset-open");
 

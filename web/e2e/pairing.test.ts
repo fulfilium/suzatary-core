@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 
-import { atTheTerminal, pairAtTheBox, PHONE, SIGNED_POST, suite, WRITE_BASE } from "./harness";
+import { atTheTerminal, pairAtTheBox, PHONE, SIGNED_POST, suite, unfolded, WRITE_BASE } from "./harness";
 
 const app = await suite("pairing", PHONE);
 
@@ -45,6 +45,8 @@ app.scene("an untrusted device is trusted with the code from the box, its card l
 
   await app.page.click(".settingshere .act-asktrust");
   await app.page.navigate(`${WRITE_BASE}/#/inbox`);
+  await unfolded(app.page, ".inboxpage .setupgroup .fold");
+  await unfolded(app.page, ".inboxpage .proposal-act-device .proposaldetails .fold");
   const mine = `[...document.querySelectorAll(".proposal-act-device.proposal-standing")].find((c) => c.textContent.includes(${JSON.stringify(key)}))`;
   await app.page.waitFor(`(${mine}) !== undefined`, { timeout: 20000 });
   assert.match(await app.page.evaluate<string>(`${mine}.querySelector(".readonly").textContent`), /^This device is not trusted yet\. Trust it →$/);
@@ -88,6 +90,8 @@ app.scene("a key trusted at the terminal leaves no card waiting in the Inbox", a
   await app.page.waitFor(`document.querySelector(".settingshere .act-asktrust") !== null`, { timeout: 20000 });
   await app.page.click(".settingshere .act-asktrust");
   await app.page.navigate(`${WRITE_BASE}/#/inbox`);
+  await unfolded(app.page, ".inboxpage .setupgroup .fold");
+  await unfolded(app.page, ".inboxpage .proposal-act-device .proposaldetails .fold");
   const standing = `[...document.querySelectorAll(".proposal-act-device.proposal-standing")].some((c) => c.textContent.includes(${JSON.stringify(key)}))`;
   await app.page.waitFor(standing, { timeout: 20000 });
   assert.match(atTheTerminal(["device", "trust", key]), /withdrew its card in the Inbox/);

@@ -9,7 +9,7 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, WRITE_BASE, converse, freshConversation, opened } from "./harness";
+import { DESKTOP, PHONE, PROPOSED_BASE, askAtTheTerminal, suite, topicRounds, unfolded, WRITE_BASE, converse, freshConversation, opened } from "./harness";
 import cast from "../test/cast";
 
 const { owner, counsel } = cast.world;
@@ -82,9 +82,9 @@ app.scene("a changeset card shows the diff, and Confirm applies it", async () =>
     await app.page.evaluate<string>(`document.querySelector(".proposal .diffline").textContent`),
     "add e2echangesettest · complete e2echangesettest",
   );
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".proposal .proposaldetails").open`), false);
-  await app.page.click(".proposal .proposaldetails > summary");
-  await app.page.waitFor(`document.querySelector(".proposal .proposaldetails").open === true`, { timeout: 4000 });
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".proposal .proposaldetails .fold").getAttribute("aria-expanded") === "true"`), false);
+  await app.page.click(".proposal .proposaldetails .fold");
+  await app.page.waitFor(`document.querySelector(".proposal .proposaldetails .fold").getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
 
   const rows = await app.page.evaluate<string>(
     `JSON.stringify([...document.querySelectorAll(".proposal .proposedobject")].map((row) => row.className))`,
@@ -141,6 +141,7 @@ app.scene("a changeset card shows the diff, and Confirm applies it", async () =>
 app.scene("a proposed act shows the account, and Run performs it in one round trip", async () => {
   await converse(app.page, WRITE_BASE, "propose an act");
   await app.page.waitFor(`document.querySelector(".proposal") !== null`, { timeout: 20000 });
+  await unfolded(app.page, ".proposal .proposaldetails .fold");
 
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector(".proposalact").textContent`),
@@ -203,6 +204,9 @@ app.scene("a proposed act shows the account, and Run performs it in one round tr
 /** A model's prose may have read attacker-controlled mail, so a URL in it is never a link. */
 app.scene("a model turn's URL stays plain text, never a link", async () => {
   await converse(app.page, WRITE_BASE, "give me a link");
+  // The URL is in the source, which stands behind the answer's "…" menu.
+  await unfolded(app.page, ".turn-model .turnmorebutton");
+  await unfolded(app.page, ".turnsource .fold");
   await app.page.waitFor(
     `[...document.querySelectorAll(".turn-model")].some((t) => t.textContent.includes("https://"))`,
     { timeout: 15000 },
@@ -221,6 +225,7 @@ app.scene("a model turn's URL stays plain text, never a link", async () => {
 app.scene("a proposal card shows the exact text that would be sent, and the tap is accepted for the writing login and records what would go", async () => {
   await converse(app.page, WRITE_BASE, "propose the harrow reply");
   await app.page.waitFor(`document.querySelector(".proposal") !== null`, { timeout: 20000 });
+  await unfolded(app.page, ".proposal .proposaldetails .fold");
 
   // Read by label: a positional selector would go wrong the day a proposal carried a `Cc`.
   const card = await app.page.evaluate<string>(
@@ -321,8 +326,8 @@ app.scene("the brand, a history's hash links and an answer's Copy, Reply and its
   await tall(".turn-model .turnmorebutton");
   await tall(".turnreply");
   await app.page.click(".turn-model .turnmorebutton");
-  await app.page.waitFor(`document.querySelector(".turn-model .turnmore[open] .copyanswer") !== null`, { timeout: 15000 });
-  await tall(".turn-model .turnmore[open] .copyanswer");
+  await app.page.waitFor(`document.querySelector(".turn-model .turnmore .copyanswer") !== null`, { timeout: 15000 });
+  await tall(".turn-model .turnmore .copyanswer");
   await tall("header .brand");
   // The brand reaches its height in padding the header gives back, so the phone's header is no taller for it.
   assert.equal(
@@ -583,14 +588,13 @@ app.scene("a heading, a paragraph and a panel render as three blocks, with the s
     "*typst* is typst's <strong>, not asterisks",
   );
 
-  const details = await app.page.evaluate<{ open: boolean; text: string }>(
-    `(() => {
-       const details = document.querySelector(".turnsource");
-       return { open: details.open, text: details.querySelector(".turntext").textContent ?? "" };
-     })()`,
-  );
-  assert.equal(details.open, false, "closed by default — the blocks are the reading, the text is for copy");
-  assert.match(details.text, /#panel/);
+  await unfolded(app.page, ".turn-model .turnmorebutton");
+  const fold = `document.querySelector(".turnsource .fold")`;
+  assert.equal(await app.page.evaluate<string>(`${fold}.getAttribute("aria-expanded")`), "false", "closed by default — the blocks are the reading, the text is for copy");
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".turnsource .turntext") === null`), true, "a shut fold draws no body");
+  await app.page.click(".turnsource .fold");
+  await app.page.waitFor(`document.querySelector(".turnsource .turntext") !== null`, { timeout: 4000 });
+  assert.match(await app.page.evaluate<string>(`document.querySelector(".turnsource .turntext").textContent ?? ""`), /#panel/);
 });
 
 app.scene("a second message lands without rebuilding the first round's answer", async () => {
@@ -607,7 +611,7 @@ app.scene("a second message lands without rebuilding the first round's answer", 
   await app.page.type(".composebox", "what about that todo");
   await app.page.click(".composesend");
   await app.page.waitFor(
-    `[...document.querySelectorAll(".turn-model .turntext")].some((t) => t.textContent.includes("still open"))`,
+    `[...document.querySelectorAll(".turn-model")].some((t) => t.textContent.includes("still open"))`,
     { timeout: 20000 },
   );
 
@@ -636,7 +640,7 @@ app.scene("the next question typed before a send settles stays in the box, and b
   assert.equal(await app.page.evaluate<string>(box), "what about that todo", "the first send settled and left the next question");
   await app.page.click(".composesend");
   await app.page.waitFor(
-    `[...document.querySelectorAll(".turn-model .turntext")].some((t) => t.textContent.includes("still open"))`,
+    `[...document.querySelectorAll(".turn-model")].some((t) => t.textContent.includes("still open"))`,
     { timeout: 20000 },
   );
   assert.deepEqual(
@@ -1052,8 +1056,9 @@ app.scene("a remembered fact shows as a receipt and on the memory page, and Forg
 const shown = (selector: string): string =>
   `(document.querySelector(${JSON.stringify(selector)})?.offsetParent ?? null) !== null`;
 
+/** The words of the turns of `who`: a model's turn is its blocks, and its source is a fold that draws nothing while shut. */
 const said = (who: string, within = ".turns"): string =>
-  `[...document.querySelectorAll(${JSON.stringify(`${within} .turn-${who} .turntext`)})].map((t) => t.textContent).join("\\n")`;
+  `[...document.querySelectorAll(${JSON.stringify(`${within} .turn-${who}`)})].map((t) => t.textContent).join("\\n")`;
 
 app.scene("Stop ends the running answer, and its reply never lands", async () => {
   await app.resize(PHONE);
@@ -1082,6 +1087,7 @@ app.scene("Regenerate answers again beside an earlier attempt, and ↑ edits the
   await app.page.waitFor(shown(".againbutton"), { timeout: 20000 });
   await app.page.clickText(".againbutton", "Regenerate");
   await app.page.waitFor(`document.querySelector(".earlierattempt") !== null`, { timeout: 20000 });
+  await unfolded(app.page, ".earlierattempt .fold");
   await app.page.waitFor(shown(".againbutton"), { timeout: 20000 });
   assert.match(
     await app.page.evaluate<string>(said("model", ".earlierattempt")),
@@ -1124,7 +1130,7 @@ app.scene("a round the box asked reads as its title and answer, its prompt a tap
   const boxRounds = `[...document.querySelectorAll(".streamround")].filter((r) => r.querySelector(".streamtitle") !== null)`;
   await app.page.waitFor(`${boxRounds}.length === 3`, { timeout: 15000 });
   // Read off the DOM: a round off the screen is not laid out (`content-visibility: auto`) and has no `innerText` yet.
-  const shown = `((r) => { const c = r.cloneNode(true); c.querySelectorAll("details:not([open]) > :not(summary)").forEach((n) => n.remove()); return c.textContent; })`;
+  const shown = `((r) => r.textContent)`;
   const drawn = await app.page.evaluate<{ title: string; lines: number; asked: boolean; text: string }[]>(`${boxRounds}.map((r) => {
     const head = r.querySelector(".streamtitle");
     return {
@@ -1145,8 +1151,8 @@ app.scene("a round the box asked reads as its title and answer, its prompt a tap
 
   const sweep = `${boxRounds}.find((r) => r.querySelector(".streamtitle a").textContent === "Sweep of later mail")`;
   await app.page.evaluate(`${sweep}.scrollIntoView()`);
-  await app.page.click(`.streamround:has(.streamtitle a[href*="-sweep"]) .streamprompt summary`);
-  await app.page.waitFor(`${sweep}.querySelector(".streamprompt").open && ${shown}(${sweep}).includes("candidate mail:3f2a")`, { timeout: 8000 });
+  await app.page.click(`.streamround:has(.streamtitle a[href*="-sweep"]) .streamprompt .fold`);
+  await app.page.waitFor(`${sweep}.querySelector(".streamprompt .fold").getAttribute("aria-expanded") === "true" && ${shown}(${sweep}).includes("candidate mail:3f2a")`, { timeout: 8000 });
 });
 
 const bubbles = (said: string): string =>

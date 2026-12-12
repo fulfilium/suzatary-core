@@ -7,11 +7,12 @@ use ts_rs::TS;
 use viewtree::kit::para;
 use viewtree::{Node, view};
 
-use crate::chrome::{link, mark, rich};
+use crate::chrome::{link, rich};
 use crate::named::Names;
 use crate::places::{Place, Question};
-use crate::reading::{Msg, View};
+use crate::reading::{Folded, Msg, Set, View};
 use crate::zone::Offset;
+use components::{Disclosure, Fold};
 use prosopon::answered;
 use viewtree::Answer;
 
@@ -66,8 +67,8 @@ impl View for Briefing {
         }
     }
 
-    fn body(a: &At, _: &[Offset], names: Names<'_>, d: &Day) -> Vec<Node<Msg>> {
-        let mut out = Self::day(a, names, d);
+    fn body(a: &At, _: &[Offset], names: Names<'_>, d: &Day, folds: &Set) -> Vec<Node<Msg>> {
+        let mut out = Self::day(a, names, d, folds);
         out.push(
             view! { P "legend" [link("earlierbriefings", Place::Briefings, "Earlier briefings")] },
         );
@@ -86,7 +87,7 @@ impl View for Briefing {
 }
 
 impl Briefing {
-    fn day(a: &At, names: Names<'_>, d: &Day) -> Vec<Node<Msg>> {
+    fn day(a: &At, names: Names<'_>, d: &Day, folds: &Set) -> Vec<Node<Msg>> {
         let Day::Written(p) = d else {
             return vec![para(
                 "legend",
@@ -112,8 +113,17 @@ impl Briefing {
                 };
                 vec![
                     crate::answer::blocks(text, blocks, names, Msg::Copy),
-                    crate::answer::more(crate::answer::copies(text, blocks, Msg::Copy), false)
-                        .unwrap_or_else(|| viewtree::node::text("")),
+                    crate::answer::more(
+                        crate::answer::copies(
+                            text,
+                            blocks,
+                            Msg::Copy,
+                            folding(folds, Folded::AsText, "turnsource"),
+                        ),
+                        folding(folds, Folded::More, "turnmenu"),
+                        false,
+                    )
+                    .unwrap_or_else(|| viewtree::node::text("")),
                     view! { P "legend" [link("", reply, "Reply in the conversation"), ", where its proposals are."] },
                 ]
             }
@@ -128,8 +138,21 @@ impl Briefing {
                     },
                 ),
                 // The source stays reachable even when the rendering came through.
-                view! { Details "why" [view! { Summary ["Source", mark(crate::part::Mark::Chevron)] }, view! { Pre "briefingsource" [source.as_str()] }] },
+                view! { Div "why" [
+                    Disclosure::new("Source", folds.of(&Folded::Source, Fold::Shut), "briefingsource")
+                        .drawn(Msg::Fold(Folded::Source, folds.of(&Folded::Source, Fold::Shut).flip()), || vec![view! { Pre "briefingsource" [source.as_str()] }]),
+                ] },
             ],
         }
+    }
+}
+
+/// One of the answer's folds as this page keeps it.
+fn folding(folds: &Set, fold: Folded, id: &str) -> crate::answer::Folding<Msg> {
+    let now = folds.of(&fold, Fold::Shut);
+    crate::answer::Folding {
+        id: id.to_owned(),
+        fold: now,
+        flip: Msg::Fold(fold, now.flip()),
     }
 }

@@ -8,7 +8,8 @@ use viewtree::Attr::{Class, Data, Disabled, Href, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, Width, mark};
+use crate::chrome::{self, Chrome, Masthead, Shape, Width};
+use crate::folds::Folds;
 use crate::held::Folded;
 use crate::mailrow::{account, body, decided, folder, onward, remembered, subject};
 use crate::part::PieKind;
@@ -17,6 +18,7 @@ use crate::runtime::Opened;
 use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local};
 use crate::todoparts::{self, Acting, Asked, chips, finish, is_open};
 use crate::zone::{Offset, minute};
+use components::{Disclosure, Fold};
 use prosopon::{Behind, Slot, answered, hold, read, watch};
 use viewtree::Answer;
 
@@ -54,7 +56,12 @@ pub struct Model {
     behind: Option<Behind>,
     fold: Option<Folded>,
     running: std::collections::BTreeSet<String>,
+    /// Whether the headers are open.
+    headers: Folds<Headers, 1>,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) struct Headers;
 
 #[derive(Debug, Clone)]
 pub enum Msg {
@@ -62,6 +69,7 @@ pub enum Msg {
     Back,
     Retry,
     Done(String),
+    Headers(Fold),
 }
 
 #[derive(Debug)]
@@ -121,6 +129,7 @@ impl Program for Message {
             behind: None,
             fold: None,
             running: std::collections::BTreeSet::new(),
+            headers: Folds::new(),
         };
         (m, Vec::new())
     }
@@ -196,6 +205,7 @@ impl Program for Message {
                     path: Question::Message(&m.at.id).path(),
                 }];
             }
+            Msg::Headers(to) => m.headers.set(Headers, to),
             Msg::Done(todo) => {
                 let Some(verb) = m.entry(&todo).filter(|e| is_open(e)).map(finish) else {
                     return Vec::new();
@@ -334,7 +344,7 @@ fn found(m: &Model, p: &MailPage) -> Vec<Node<Msg>> {
         Some(view! { H2 [format!("Todos from this mail ({})", todos.len())] }),
         Some(para("legend", said)),
         (!cards.is_empty()).then(|| view! { Div "cards" => cards }),
-        Some(headers(p)),
+        Some(headers(p, m.headers.of(&Headers, Fold::Shut))),
     ]
     .into_iter()
     .flatten()
@@ -342,7 +352,7 @@ fn found(m: &Model, p: &MailPage) -> Vec<Node<Msg>> {
 }
 
 // Collapsed: open, it would repeat the title and push the body below a phone's fold.
-fn headers(p: &MailPage) -> Node<Msg> {
+fn headers(p: &MailPage, fold: Fold) -> Node<Msg> {
     let row = &p.message.row;
     let fact = |name: &str, value: Node<Msg>| vec![view! { Dt [name] }, view! { Dd [value] }];
     let mut facts: Vec<Node<Msg>> = p
@@ -369,8 +379,8 @@ fn headers(p: &MailPage) -> Node<Msg> {
         view! { Code "hash" {Title => &row.hash} [short] },
     ));
     facts.extend(fact("id", view! { Code "mailid" [row.id.as_str()] }));
-    view! { Details "why" [
-        view! { Summary ["Headers", mark(crate::part::Mark::Chevron)] },
-        view! { Dl {Class => "facts mailfacts"} [facts] },
+    view! { Div "why" [
+        Disclosure::new("Headers", fold, "mailheaders")
+            .drawn(Msg::Headers(fold.flip()), || vec![view! { Dl {Class => "facts mailfacts"} [facts] }]),
     ] }
 }

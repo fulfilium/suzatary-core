@@ -127,7 +127,7 @@ fn list_person() -> impl Strategy<Value = todos::Msg> {
     prop_oneof![
         (
             prop::sample::select(vec!["unattached", "t:b", "all"]),
-            any::<bool>()
+            prop::sample::select(vec![components::Fold::Shut, components::Fold::Open])
         )
             .prop_map(|(k, o)| Msg::Fold(k.to_owned(), o)),
         prop::sample::select(vec!["a", "b"])
@@ -436,7 +436,10 @@ fn the_keys_are_a_source_that_moves_with_the_cursor() {
     let tapped = page.send(todos::Msg::Tap("a".to_owned(), "a".to_owned()));
     assert!(has_escape(&page), "a todo is open, so Escape closes it");
     assert_eq!(tapped.subs.len(), 1, "only the keys moved");
-    let again = page.send(todos::Msg::Fold("urgent".to_owned(), true));
+    let again = page.send(todos::Msg::Fold(
+        "urgent".to_owned(),
+        components::Fold::Open,
+    ));
     assert_eq!(again.subs, Vec::new(), "keys the same restart nothing");
     page.send(todos::Msg::Tap("a".to_owned(), String::new()));
     assert!(!has_escape(&page), "closed again");

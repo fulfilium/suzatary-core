@@ -30,7 +30,7 @@ app.scene("back after going to a todo is the list as it was left, and forward is
   // The Inbox badge lands on its own time, so the list is read only once it has; it counts the Inbox's cards and cardless lines.
   await app.page.navigate(`${BASE}/#/inbox`);
   await app.page.waitFor(`document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`);
-  const waits = await app.page.evaluate<number>(`document.querySelectorAll(".inboxpage .batch, .inboxpage .proposal, .inboxpage .unplaced .problem").length`);
+  const waits = await app.page.evaluate<number>(`document.querySelectorAll(".inboxpage .batch, .inboxpage .proposal, .inboxpage .unplaced .problem").length + [...document.querySelectorAll(".inboxpage .setupgroup")].reduce((n, g) => n + Number(g.getAttribute("data-setup")), 0)`);
   const badge = waits === 0 ? "nothing waits on you" : `${waits} ${waits === 1 ? "waits" : "wait"} on you`;
   await app.page.navigate(`${BASE}/#/`);
   // The add sheet's groups and how far setup is are readings too, drawn once the box has answered.

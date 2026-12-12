@@ -2,7 +2,7 @@
 //! The last tree drawn stays while the next is asked.
 
 use crate::part::{Mark, PieKind};
-use components::{Chosen, Component, Pick, Press, Role, Switch, Toggle};
+use components::{Chosen, Component, Fold, Pick, Press, Role, Switch, Toggle};
 use prodrome_json::FromJson;
 use std::collections::{BTreeMap, BTreeSet};
 use suzatary_todo::wire::todo::EntryState;
@@ -24,6 +24,7 @@ use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, value};
+use crate::folds::{self, Folds};
 use crate::form::{self, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Own, Prices, Unsent, Unsents};
 use crate::needs::{Needs, Shifted, Why};
@@ -597,12 +598,17 @@ enum PricedBy {
     Read(String),
 }
 
-/// Whether the search, the filters and the grouping stand open under the title.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Find {
-    Shut,
-    Open,
+/// What a fold of the list is about: a place the viewer folded or unfolded, or the one todo
+/// opened in place.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum FoldKey {
+    /// A group, or a line with lines below it, by its place.
+    Place(String),
+    Row(String),
 }
+
+/// How many folds the viewer can set at once on one list.
+const FOLDS: usize = 1024;
 
 /// The box's word on today's briefing and on setup: unknown until it answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -709,13 +715,12 @@ pub struct Model {
     shared: String,
     filter: Filter,
     by: Grouping,
-    folds: BTreeMap<String, bool>,
-    opened: String,
-    up: bool,
+    folds: Folds<FoldKey, FOLDS>,
+    lift: Fold,
     last: String,
     today: Today,
     setup: Setup,
-    find: Find,
+    find: Fold,
     basis: Basis,
     grown: Drawn,
     wants: Wants,
@@ -746,7 +751,7 @@ pub enum SheetMsg {
 pub enum Msg {
     Host(Box<Input<Hold, Ask, Listen>>),
     /// A card's or a line's fold, by its key, and whether it opens.
-    Fold(String, bool),
+    Fold(String, Fold),
     Tap(String, String),
     Find,
     By(Grouping),
@@ -813,13 +818,12 @@ impl Model {
             shared: String::new(),
             filter: Filter::default(),
             by: Grouping::Groups,
-            folds: BTreeMap::new(),
-            opened: String::new(),
-            up: false,
+            folds: Folds::new(),
+            lift: Fold::Shut,
             last: String::new(),
             today: Today::Unknown,
             setup: Setup::Unknown,
-            find: Find::Shut,
+            find: Fold::Shut,
             basis: Basis::Rows,
             grown: Drawn::Unpriced,
             wants: Wants::Nothing,
@@ -1074,8 +1078,58 @@ impl Model {
                 out.insert(key(&t.node.place), true);
             }
         }
-        out.extend(self.folds.clone());
+        out.extend(self.places());
         out
+    }
+
+    /// The folds the viewer set on places, as they are kept on this device.
+    fn places(&self) -> BTreeMap<String, bool> {
+        self.folds
+            .set_ones()
+            .into_iter()
+            .filter_map(|(k, fold)| match k {
+                FoldKey::Place(place) => Some((place, fold == Fold::Open)),
+                FoldKey::Row(_) => None,
+            })
+            .collect()
+    }
+
+    /// The todo opened in place, if any.
+    fn opened(&self) -> Option<String> {
+        self.folds
+            .set_ones()
+            .into_iter()
+            .find_map(|(k, fold)| match (k, fold) {
+                (FoldKey::Row(id), Fold::Open) => Some(id),
+                (FoldKey::Row(_), Fold::Shut) | (FoldKey::Place(_), _) => None,
+            })
+    }
+
+    /// The folds the viewer set stand for the todos the list holds now.
+    fn follow_folds(&mut self) {
+        let Some(fold) = &self.fold else {
+            return;
+        };
+        let held: BTreeSet<&str> = fold.entries.iter().map(|e| e.todo.as_str()).collect();
+        let on = |todo: &str| held.contains(todo);
+        self.folds.follow(|k| match k {
+            FoldKey::Place(place) => place.strip_prefix("t:").is_none_or(on),
+            FoldKey::Row(id) => on(id),
+        });
+    }
+
+    /// Only `to` opened in place, or none.
+    fn rows_to(&mut self, to: Option<&str>) {
+        self.folds.follow(|k| matches!(k, FoldKey::Place(_)));
+        if let Some(id) = to {
+            self.folds.set(FoldKey::Row(id.to_owned()), Fold::Open);
+        }
+    }
+
+    /// `rows_to`, kept in this tab.
+    fn open_row(&mut self, to: Option<String>) -> Fx {
+        self.rows_to(to.as_deref());
+        self.keep(Kept::Opened, json!(to.unwrap_or_default()))
     }
 
     fn cards(&self) -> Vec<Card<'_>> {
@@ -1128,7 +1182,7 @@ impl Model {
             KeyKind::Search,
             KeyKind::Add,
         ]);
-        if self.up || !self.opened.is_empty() || !self.cursor.is_empty() {
+        if self.lift == Fold::Open || self.opened().is_some() || !self.cursor.is_empty() {
             keys.insert(KeyKind::Escape);
         }
         keys
@@ -1143,9 +1197,9 @@ impl Model {
     fn step(&mut self, msg: Msg) -> Vec<Fx> {
         match msg {
             Msg::Host(input) => self.heard(*input),
-            Msg::Fold(k, open) => {
-                self.folds.insert(k, open);
-                vec![self.keep(Kept::Folds, json!(self.folds))]
+            Msg::Fold(k, want) => {
+                self.folds.set(FoldKey::Place(k), want);
+                vec![self.keep(Kept::Folds, json!(self.places()))]
             }
             Msg::Tap(todo, at) => {
                 self.cursor = at;
@@ -1154,18 +1208,11 @@ impl Model {
                         href: To::Todo(&todo).href(),
                     }];
                 }
-                self.opened = if self.opened == todo {
-                    String::new()
-                } else {
-                    todo
-                };
-                vec![self.keep(Kept::Opened, json!(self.opened))]
+                let to = (self.opened().as_deref() != Some(&todo)).then_some(todo);
+                vec![self.open_row(to)]
             }
             Msg::Find => {
-                self.find = match self.find {
-                    Find::Shut => Find::Open,
-                    Find::Open => Find::Shut,
-                };
+                self.find = self.find.flip();
                 Vec::new()
             }
             Msg::By(by) => {
@@ -1190,7 +1237,7 @@ impl Model {
 
     /// The sheet up, its group the section the list is narrowed to or the last one used.
     fn raise(&mut self) -> Vec<Fx> {
-        self.up = true;
+        self.lift = Fold::Open;
         if self.sheet.parent.is_none() {
             self.sheet.parent = self.preselect();
         }
@@ -1224,7 +1271,7 @@ impl Model {
     }
 
     fn lower(&mut self) -> Vec<Fx> {
-        self.up = false;
+        self.lift = Fold::Shut;
         self.sheet.parent = None;
         vec![self.keep(Kept::Sheet, json!(false))]
     }
@@ -1246,7 +1293,7 @@ impl Model {
 
     fn sheet_step(&mut self, m: SheetMsg) -> Vec<Fx> {
         match m {
-            SheetMsg::Handle if self.up => self.lower(),
+            SheetMsg::Handle if self.lift == Fold::Open => self.lower(),
             SheetMsg::Handle => self.raise(),
             SheetMsg::Down => self.lower(),
             SheetMsg::Body(t) => {
@@ -1359,14 +1406,17 @@ impl Model {
             Kept::Filter => self.filter = Filter::of(v),
             Kept::By => self.by = opaque::typed(v).unwrap_or(Grouping::Groups),
             Kept::Folds => {
-                self.folds = opaque::typed::<BTreeMap<String, Opaque>>(v)
-                    .unwrap_or_default()
-                    .into_iter()
-                    .filter_map(|(k, v)| v.as_bool().map(|b| (k, b)))
-                    .collect();
+                for (k, v) in opaque::typed::<BTreeMap<String, Opaque>>(v).unwrap_or_default() {
+                    if let Some(open) = v.as_bool() {
+                        self.folds.set(FoldKey::Place(k), folds::of(open));
+                    }
+                }
             }
-            Kept::Opened => v.as_str().unwrap_or_default().clone_into(&mut self.opened),
-            Kept::Sheet => self.up = v.as_bool().unwrap_or_default(),
+            Kept::Opened => {
+                let id = v.as_str().unwrap_or_default();
+                self.rows_to((!id.is_empty()).then_some(id));
+            }
+            Kept::Sheet => self.lift = folds::of(v.as_bool().unwrap_or_default()),
             Kept::Group => v.as_str().unwrap_or_default().clone_into(&mut self.last),
             // A sheet drawn again opens on what was typed into it before, once.
             Kept::Draft => {
@@ -1407,6 +1457,7 @@ impl Model {
                                 .as_ref()
                                 .is_some_and(|f| f.names(a) && !f.holds(a))
                         });
+                        self.follow_folds();
                         if moved {
                             return self.reread();
                         }
@@ -1634,20 +1685,21 @@ impl Model {
     /// list), then go to the todo.
     fn open_at(&mut self, at: Option<&At>) -> Vec<Fx> {
         match at {
-            Some(At::Card(k, false)) => self.step(Msg::Fold(k.clone(), true)),
+            Some(At::Card(k, false)) => self.step(Msg::Fold(k.clone(), Fold::Open)),
             Some(At::Line(l)) => {
                 let folds = self.shown_folds();
                 let fk = key(&l.place);
                 let id = todo_of(&l.place).unwrap_or_default().to_owned();
                 if l.below && !is_open_at(&folds, &fk, &l.worth) {
-                    self.step(Msg::Fold(fk, true))
-                } else if self.context.opens == Opens::Beside || self.opened == id {
+                    self.step(Msg::Fold(fk, Fold::Open))
+                } else if self.context.opens == Opens::Beside
+                    || self.opened().as_deref() == Some(&id)
+                {
                     vec![Effect::Go {
                         href: To::Todo(&id).href(),
                     }]
                 } else {
-                    self.opened = id;
-                    vec![self.keep(Kept::Opened, json!(self.opened))]
+                    vec![self.open_row(Some(id))]
                 }
             }
             Some(At::Card(_, true)) | None => Vec::new(),
@@ -1657,16 +1709,15 @@ impl Model {
     /// `h`: close what is open in place, then fold, then climb to the parent.
     fn close_at(&mut self, at: Option<&At>) -> Vec<Fx> {
         match at {
-            Some(At::Card(k, true)) => self.step(Msg::Fold(k.clone(), false)),
+            Some(At::Card(k, true)) => self.step(Msg::Fold(k.clone(), Fold::Shut)),
             Some(At::Line(l)) => {
                 let folds = self.shown_folds();
                 let fk = key(&l.place);
                 let id = todo_of(&l.place).unwrap_or_default().to_owned();
-                if self.opened == id {
-                    self.opened.clear();
-                    vec![self.keep(Kept::Opened, json!(""))]
+                if self.opened().as_deref() == Some(&id) {
+                    vec![self.open_row(None)]
                 } else if l.below && is_open_at(&folds, &fk, &l.worth) {
-                    self.step(Msg::Fold(fk, false))
+                    self.step(Msg::Fold(fk, Fold::Shut))
                 } else {
                     let parent = l.parent.clone();
                     self.cursor_to(parent)
@@ -1746,18 +1797,17 @@ impl Model {
                 .map(|t| self.act(&t, Acting::Redo))
                 .unwrap_or_default(),
             Keyed::Search => {
-                self.find = Find::Open;
+                self.find = Fold::Open;
                 vec![Effect::Focus {
                     field: "search".to_owned(),
                 }]
             }
             Keyed::Add => self.raise(),
             Keyed::Escape => {
-                if self.up {
+                if self.lift == Fold::Open {
                     self.lower()
-                } else if !self.opened.is_empty() {
-                    self.opened.clear();
-                    vec![self.keep(Kept::Opened, json!(""))]
+                } else if self.opened().is_some() {
+                    vec![self.open_row(None)]
                 } else {
                     self.cursor.clear();
                     Vec::new()
@@ -1953,7 +2003,7 @@ impl Model {
         let open = is_open_at(&folds, &fk, &l.worth);
         let pending = self.unsent.todos.get(id).copied();
         let below = l.count.saturating_sub(1);
-        let opened = self.opened == id;
+        let opened = self.opened().as_deref() == Some(id);
         let selected = self.route.selected == id;
         let class = [
             Some("row"),
@@ -1973,11 +2023,11 @@ impl Model {
         .join(" ");
         let fold = if l.below {
             let todo = fk.clone();
-            view! { Button "rowfold" {Type => "button", AriaExpanded => if open { "true" } else { "false" }, AriaLabel => format!("{} {id}", if open { "fold" } else { "unfold" })} @click(Msg::Fold(todo, !open)) [mark(Mark::Chevron)] }
+            view! { Button "rowfold" {Type => "button", AriaExpanded => folds::expanded(folds::of(open)), AriaLabel => format!("{} {id}", if open { "fold" } else { "unfold" })} @click(Msg::Fold(todo, folds::of(!open))) [mark(Mark::Chevron)] }
         } else {
             view! { Span "rowgap" }
         };
-        let main = view! { Button "rowmain" {Type => "button", Data("key") => l.key.clone(), Data("field") => l.key.clone(), AriaExpanded => if opened { "true" } else { "false" }} @click(Msg::Tap(id.to_owned(), l.key.clone())) [
+        let main = view! { Button "rowmain" {Type => "button", Data("key") => l.key.clone(), Data("field") => l.key.clone(), AriaExpanded => folds::expanded(folds::of(opened))} @click(Msg::Tap(id.to_owned(), l.key.clone())) [
             value(l.worth.standing(), PieKind::Judgement),
             title(e, id),
             l.shifted.as_ref().zip(e).map(|(r, e)| shifted_chip(r, e, id)),
@@ -2036,7 +2086,7 @@ impl Model {
         let count = leaves_in(c.tree).len();
         let open = c.face != Face::Folded;
         let id = todo_of(&n.place);
-        let head = view! { Button "grouphead" {Type => "button", Data("key") => c.key.clone(), Data("field") => c.key.clone(), AriaExpanded => if open { "true" } else { "false" }} @click(Msg::Fold(c.key.clone(), !open)) [
+        let head = view! { Button "grouphead" {Type => "button", Data("key") => c.key.clone(), Data("field") => c.key.clone(), AriaExpanded => folds::expanded(folds::of(open))} @click(Msg::Fold(c.key.clone(), folds::of(!open))) [
             mark(Mark::Chevron),
             view! { Span "grouplabel" [match id {
                 Some(id) => title(self.entry(id), id),
@@ -2166,7 +2216,7 @@ impl Model {
             Chosen::Required(self.by),
             GROUPINGS.map(|(g, label)| (g, label.into())),
         );
-        view! { Div "finder" {Id => "finder", Hidden => self.find == Find::Shut} [
+        view! { Div "finder" {Id => "finder", Hidden => self.find == Fold::Shut} [
             view! { Div "filterbar" [
                 view! { Div "searchbox" [view! { Input "search tap" {Type => "search", Placeholder => "Search todos", AriaLabel => "search todos by id or body", EnterKeyHint => "search", Data("field") => "search", Val => self.filter.query.clone()} @input(|q| Msg::Narrow(Narrow::Query(q))) }] },
                 view! { Div "filterline" [
@@ -2223,7 +2273,7 @@ impl Model {
         vec![
             view! { Div "titlerow" [
                 view! { H1 "pagetitle destination" [self.title.clone()] },
-                view! { Button "findbtn" {Type => "button", AriaControls => "finder", AriaExpanded => if self.find == Find::Open { "true" } else { "false" }, AriaLabel => if said.is_empty() { "search, filter and group".to_owned() } else { format!("search, filter and group: {said}") }} @click(Msg::Find) [
+                view! { Button "findbtn" {Type => "button", AriaControls => "finder", AriaExpanded => folds::expanded(self.find), AriaLabel => if said.is_empty() { "search, filter and group".to_owned() } else { format!("search, filter and group: {said}") }} @click(Msg::Find) [
                     mark(Mark::Search),
                     view! { Span "findsaid" [said.clone()] },
                 ] },
@@ -2269,8 +2319,8 @@ impl Model {
             view! { Button "addbtn" {Type => "button", Disabled => self.adding != Adding::Typing} @click(Msg::Sheet(SheetMsg::Add)) [mark(Mark::Plus), "Add todo"] },
         ] };
         vec![
-            view! { Div {Class => if self.up { "picker addsheet open" } else { "picker addsheet" }, Id => "addsheet"} [
-                view! { Button "pickerhandle" {Type => "button", AriaControls => "addsheet", AriaExpanded => if self.up { "true" } else { "false" }} @click(Msg::Sheet(SheetMsg::Handle)) [
+            view! { Div {Class => if self.lift == Fold::Open { "picker addsheet open" } else { "picker addsheet" }, Id => "addsheet"} [
+                view! { Button "pickerhandle" {Type => "button", AriaControls => "addsheet", AriaExpanded => folds::expanded(self.lift)} @click(Msg::Sheet(SheetMsg::Handle)) [
                     view! { Span "addicon" [mark(Mark::Plus)] },
                     view! { Strong ["Add a todo"] },
                     mark(Mark::Chevron),
@@ -2279,7 +2329,7 @@ impl Model {
             ] },
             // Beside its sheet, in one stacking context: drawn in the window's layer, it would cover
             // the sheet wherever an engine makes the tile a stacking context.
-            view! { Div "scrim" {Hidden => !self.up} @click(Msg::Sheet(SheetMsg::Down)) },
+            view! { Div "scrim" {Hidden => self.lift == Fold::Shut} @click(Msg::Sheet(SheetMsg::Down)) },
         ]
     }
 

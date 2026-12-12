@@ -209,9 +209,9 @@ app.scene("editing a body changes the line and the chain follows", async () => {
   await app.open(WRITE_BASE);
   const id = await addTodo(app.page, "Edit me please");
   await openTodo(app.page, id);
-  await app.page.waitFor(`document.querySelector(".editbox summary") !== null`, { timeout: 4000 });
-  await app.page.click(".editbox summary");
-  await app.page.waitFor(`document.querySelector(".editbox")?.open === true`, { timeout: 2000 });
+  await app.page.waitFor(`document.querySelector(".editbox .fold") !== null`, { timeout: 4000 });
+  await app.page.click(".editbox .fold");
+  await app.page.waitFor(`document.querySelector(".editbox .fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
   await app.page.waitFor(`document.querySelector(".editbox .draftbody") !== null`, { timeout: 8000 });
   // Setting `.value` and firing the keyboard's event avoids racing `Input.insertText` against the field's own selection.
   await app.page.evaluate(`(() => {
@@ -249,8 +249,8 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
   await app.open(WRITE_BASE);
   const id = await addTodo(app.page, "Renew the passport");
   await openTodo(app.page, id);
-  await app.page.waitFor(`document.querySelector(".editbox summary") !== null`, { timeout: 4000 });
-  await app.page.click(".editbox summary");
+  await app.page.waitFor(`document.querySelector(".editbox .fold") !== null`, { timeout: 4000 });
+  await app.page.click(".editbox .fold");
   await app.page.waitFor(`document.querySelector(".editbox .draftbody") !== null`, { timeout: 8000 });
 
   await typeInto(".editbox .draftbody", "Renew the *passport* today");
@@ -329,9 +329,9 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
   assert.ok(indexBefore >= 0);
 
   await openTodo(app.page, id);
-  await app.page.waitFor(`document.querySelector(".deferbox summary") !== null`, { timeout: 4000 });
-  await app.page.click(".deferbox summary");
-  await app.page.waitFor(`document.querySelector(".deferbox")?.open === true`, { timeout: 2000 });
+  await app.page.waitFor(`document.querySelector(".deferbox .fold") !== null`, { timeout: 4000 });
+  await app.page.click(".deferbox .fold");
+  await app.page.waitFor(`document.querySelector(".deferbox .fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
   const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   await app.page.evaluate(`(() => {
     const node = document.querySelector(".deferbox input[type=date]");
@@ -364,9 +364,9 @@ app.scene("a deferral to a date not after today is refused in the box's own word
   await app.open(WRITE_BASE);
   const id = await addTodo(app.page, "Do not defer me into the past");
   await openTodo(app.page, id);
-  await app.page.waitFor(`document.querySelector(".deferbox summary") !== null`, { timeout: 4000 });
-  await app.page.click(".deferbox summary");
-  await app.page.waitFor(`document.querySelector(".deferbox")?.open === true`, { timeout: 2000 });
+  await app.page.waitFor(`document.querySelector(".deferbox .fold") !== null`, { timeout: 4000 });
+  await app.page.click(".deferbox .fold");
+  await app.page.waitFor(`document.querySelector(".deferbox .fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
   // Set directly, past the picker's own `min`: the box is what refuses this, in its own words.
   await app.page.evaluate(`(() => {
     const node = document.querySelector(".deferbox input[type=date]");
@@ -480,7 +480,7 @@ app.scene("A group's chip on the edit sheet attaches the todo to it, and the tod
   await app.page.navigate(`${WRITE_BASE}/#/todo/${todos.high.id}`);
   await app.page.reload();
   await untilReplica(app.page);
-  await app.page.click(".editbox > summary");
+  await app.page.click(".editbox .fold");
   const chip = `[...document.querySelectorAll(".editbox [role=switch]")].find((b) => b.textContent.trim() === ${JSON.stringify(group)})`;
   await app.page.waitFor(`${chip}?.getAttribute("aria-checked") === "false"`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<boolean>(holds), false);

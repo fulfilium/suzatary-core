@@ -2,7 +2,9 @@
 
 use crate::part::Mark;
 use prodrome_json::FromJson;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::str::FromStr;
 use suzatary_base::opaque::Opaque;
 
 use suzatary_api::wire::Frame;
@@ -26,6 +28,7 @@ use crate::card::{self, Cards, Drawn, Placed};
 use crate::chats;
 use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, inline_wait, link, mark, prose};
 use crate::composer::{self, Composer};
+use crate::folds::Folds;
 use crate::named::{Known, Names};
 use crate::part::Who;
 use crate::pending::{Asks, Heard, Pending};
@@ -37,6 +40,7 @@ use crate::runtime::{
 };
 use crate::slices::Slices;
 use crate::zone;
+use components::{Count, Disclosure, Fold, Label};
 use prosopon::{Slot, answered, frames, hold, read, stream, watch};
 use viewtree::{Answer, Scroll};
 
@@ -278,6 +282,7 @@ pub struct Model {
     /// Where the box goes once the window is drawn whole.
     placing: Option<Scroll>,
     restore: Restore,
+    folds: Folds<Folded, FOLDS>,
     pill: bool,
     composer: Composer,
     cards: Cards,
@@ -287,6 +292,45 @@ pub struct Model {
     renaming: Option<String>,
     sent: Option<String>,
 }
+
+/// What a fold of the conversation is about: a round's earlier attempt or its trace, by the round's
+/// key, or a turn's source or "…" menu, by the turn's index.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Folded {
+    Earlier(String),
+    Trace(String),
+    Source(usize),
+    More(usize),
+}
+
+impl fmt::Display for Folded {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Folded::Earlier(round) => write!(f, "earlier:{round}"),
+            Folded::Trace(round) => write!(f, "trace:{round}"),
+            Folded::Source(turn) => write!(f, "source:{turn}"),
+            Folded::More(turn) => write!(f, "more:{turn}"),
+        }
+    }
+}
+
+impl FromStr for Folded {
+    type Err = ();
+
+    fn from_str(s: &str) -> Result<Self, ()> {
+        let turn = |n: &str| n.parse().map_err(|_| ());
+        match s.split_once(':').ok_or(())? {
+            ("earlier", round) => Ok(Folded::Earlier(round.to_owned())),
+            ("trace", round) => Ok(Folded::Trace(round.to_owned())),
+            ("source", n) => Ok(Folded::Source(turn(n)?)),
+            ("more", n) => Ok(Folded::More(turn(n)?)),
+            _ => Err(()),
+        }
+    }
+}
+
+/// How many folds of one conversation the reader can have set at once.
+const FOLDS: usize = 256;
 
 #[derive(Debug, Clone)]
 pub enum Msg {
@@ -312,6 +356,7 @@ pub enum Msg {
     Dismissed(String),
     /// Hide pressed beside a page.
     Hide,
+    Flip(Folded),
 }
 
 #[derive(Debug)]
@@ -455,6 +500,7 @@ impl Program for Conversation {
             shown: Slices::default(),
             placing: None,
             restore: Restore::new(route, Ends::Newest),
+            folds: Folds::new(),
             pill: false,
             composer,
             cards: Cards::default(),
@@ -548,7 +594,7 @@ impl Program for Conversation {
     }
 
     fn update(m: &mut Model, msg: Msg) -> Vec<Effect> {
-        match msg {
+        let mut effects = match msg {
             Msg::Host(input) => host(m, *input),
             Msg::Composer(ev) => {
                 let outs = m.composer.update(ev);
@@ -627,7 +673,14 @@ impl Program for Conversation {
             Msg::Copy(text) => vec![Effect::Copy { text }],
             Msg::Dismissed(line) => vec![acted(vec![line])],
             Msg::Hide => vec![Effect::Release],
-        }
+            Msg::Flip(fold) => {
+                m.folds
+                    .set(fold.clone(), m.folds.of(&fold, Fold::Shut).flip());
+                Vec::new()
+            }
+        };
+        effects.extend(folded(m));
+        effects
     }
 
     fn view(m: &Model) -> Node<Msg> {
@@ -960,7 +1013,33 @@ fn landed(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
     if restoring.as_ref().is_some_and(Restoring::moves) {
         m.anchor = Anchor::Drifted;
     }
-    restore::effects(restoring)
+    if let Some(restoring) = &restoring {
+        m.folds.open_named(restoring.open());
+        m.cards.open_named(restoring.open());
+    }
+    let mut effects = restore::effects(restoring);
+    effects.extend(folded(m));
+    effects
+}
+
+/// The shelf follows what is open: the folds, and the details of the cards.
+fn folded(m: &mut Model) -> Vec<Effect> {
+    let mut names = m.folds.open_names();
+    names.extend(m.cards.open_names());
+    m.restore.opened(names)
+}
+
+/// The folds the reader set stand for the rounds and turns the page holds now.
+fn follow_folds(m: &mut Model) {
+    let Held::Loaded { grouped, .. } = &m.held else {
+        return;
+    };
+    let rounds: BTreeSet<String> = grouped.rounds.iter().map(|s| s.key.to_string()).collect();
+    let turns: BTreeSet<usize> = grouped.payload.turns.iter().map(|t| t.index).collect();
+    m.folds.follow(|k| match k {
+        Folded::Earlier(round) | Folded::Trace(round) => rounds.contains(round),
+        Folded::Source(turn) | Folded::More(turn) => turns.contains(turn),
+    });
 }
 
 fn scrolled(m: &mut Model, reading: Reading<Answer>) {
@@ -1046,6 +1125,7 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
                 about,
             };
             m.shown.read(fresh, before, now);
+            follow_folds(m);
             effects.extend(seen(m));
             effects.extend(taken_back(m));
             // The question just sent is the last person turn the box holds once it holds it.
@@ -1507,14 +1587,26 @@ fn turn(
     let reply = replies.then(|| view! { Button "turnreply" {Type => "button"} @click(Msg::Quote(t.text.clone())) ["Reply"] });
     let erasable = writes(m) && t.gone.is_none() && !queued(t);
     let at_rest = !erasable || m.erasing != Some(t.index);
+    let folding = |fold: Folded, prefix: &str| answer::Folding {
+        id: format!("{prefix}-{}", t.index),
+        fold: m.folds.of(&fold, Fold::Shut),
+        flip: Msg::Flip(fold),
+    };
     let mut items = rich
-        .map(|b| answer::copies(&t.text, b, Msg::Copy))
+        .map(|b| {
+            answer::copies(
+                &t.text,
+                b,
+                Msg::Copy,
+                folding(Folded::Source(t.index), "turnsource"),
+            )
+        })
         .unwrap_or_default();
     if erasable {
         items.push(erase(m, t));
     }
     items.extend(tucked);
-    let menu = answer::more(items, !at_rest);
+    let menu = answer::more(items, folding(Folded::More(t.index), "turnmenu"), !at_rest);
     let controls =
         (reply.is_some() || menu.is_some()).then(|| view! { Div "turncontrols" [reply, menu] });
     let waits = ruling(m, t)
@@ -1642,15 +1734,25 @@ fn round_parts(m: &Model, p: &ConversationPayload, s: &Round) -> Vec<(String, No
         parts.push(("opening".to_owned(), turn(m, names, o, reply, None)));
     }
     if !earlier.is_empty() {
-        parts.push(("earlier".to_owned(), view! { Details "roundfold earlierattempt" [
-            view! { Summary "roundfoldsummary" ["Earlier attempt"] },
-            view! { Div "roundfoldbody" [earlier.iter().filter(|t| !silent(t)).map(|t| turn(m, names, t, false, None)).collect::<Vec<_>>()] },
+        let key = Folded::Earlier(s.key.to_string());
+        let open = m.folds.of(&key, Fold::Shut);
+        parts.push(("earlier".to_owned(), view! { Div "roundfold earlierattempt" [
+            Disclosure::new("Earlier attempt", open, format!("earlier-{}", s.key)).drawn(Msg::Flip(key), || vec![
+                view! { Div "roundfoldbody" [earlier.iter().filter(|t| !silent(t)).map(|t| turn(m, names, t, false, None)).collect::<Vec<_>>()] },
+            ]),
         ] }));
     }
-    let calls = fold_line(&trace, opening, answer).map(|(label, refused_any)| {
-        view! { Details "roundfold" [
-            view! { Summary "roundfoldsummary" [label, refused_any.then(|| view! { Span "roundfoldrefused" ["refused"] })] },
-            view! { Div "roundfoldbody" [trace.iter().filter(|t| !silent(t)).map(|t| turn(m, names, t, reply, None)).collect::<Vec<_>>()] },
+    let calls = fold_line(&trace, opening, answer).map(|(words, refused_any)| {
+        let key = Folded::Trace(s.key.to_string());
+        let label = if refused_any {
+            Label::counted(words, Count { shown: "refused".to_owned(), said: "a call was refused".to_owned() })
+        } else {
+            Label::from(words)
+        };
+        view! { Div "roundfold" [
+            Disclosure::new(label, m.folds.of(&key, Fold::Shut), format!("trace-{}", s.key)).drawn(Msg::Flip(key), || vec![
+                view! { Div "roundfoldbody" [trace.iter().filter(|t| !silent(t)).map(|t| turn(m, names, t, reply, None)).collect::<Vec<_>>()] },
+            ]),
         ] }
     });
     let refused_any = fold_line(&trace, opening, answer).is_some_and(|(_, r)| r);
