@@ -758,7 +758,7 @@ fn listed<'a>(
         .collect()
 }
 
-/// The sections of the listed groups, read by the Prodrome's `groups::Groups`.
+/// The sections of the listed groups.
 #[must_use]
 pub fn sections(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Sections {
     let terms = listed(entries, by_hash)

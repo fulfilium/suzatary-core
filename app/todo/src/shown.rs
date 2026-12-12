@@ -22,7 +22,7 @@ pub struct OpenRow {
     pub id: String,
     pub priority: Priority,
     pub kind: String,
-    /// The groups that name it as a member, in id order; none where no group does.
+    /// The groups that name it, in id order.
     pub groups: Vec<String>,
     /// The action line as plain text.
     pub body: String,
@@ -87,9 +87,7 @@ pub fn open<'a>(
     open
 }
 
-/// The groups among `open` todos, read from the terms their records hold.
-#[must_use]
-pub fn groups_of(open: &[(&Entry, &Authored)]) -> Groups {
+fn groups_of(open: &[(&Entry, &Authored)]) -> Groups {
     Groups::of(
         open.iter()
             .filter_map(|(entry, record)| Some((entry.key.clone(), record.payload.spec()?))),

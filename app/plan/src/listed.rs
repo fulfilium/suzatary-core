@@ -14,6 +14,7 @@ use prodrome_data::schema::Schema;
 use prodrome_fpl::fpl;
 use prodrome_fpl::plan::Plan;
 use prodrome_reading::groups::Groups;
+use prodrome_todo::payload::Payload;
 use serde::Serialize;
 use suzatary_base::chains::ChainName;
 use suzatary_base::escape::string_text;
@@ -26,7 +27,7 @@ use crate::objectives::{self, Price, Priced};
 use crate::wait::{self, Held, Kept, Missing, Wait};
 use crate::waits::{self, Reading};
 use suzatary_record::group::Group;
-use suzatary_todo::shown::{OpenRow, groups_of, open, open_row, percent};
+use suzatary_todo::shown::{OpenRow, open, open_row, percent};
 use suzatary_todo::view::recalibrated;
 
 /// One open task of the one list.
@@ -311,7 +312,12 @@ fn groups_by_store(open_tasks: &[OpenTask<'_>]) -> BTreeMap<usize, Groups> {
     }
     stores
         .into_iter()
-        .map(|(place, open)| (place, groups_of(&open)))
+        .map(|(place, open)| {
+            let terms = open
+                .iter()
+                .filter_map(|(entry, record)| Some((entry.key.clone(), record.payload.spec()?)));
+            (place, Groups::of(terms))
+        })
         .collect()
 }
 
