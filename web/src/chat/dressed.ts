@@ -103,11 +103,33 @@ export namespace dressed {
   // Nothing waits on the network before the pricing, so `held` is what was priced.
   export const inbox = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<text.Text<storesync.Proposals>> => storesync.proposals(at, memory, lane)
 
-  // The worker's text as it printed it, read again while it lacks a block the box was not yet asked for.
-  export const stream = async (chosen: readonly string[], pages: number, lane: lanes.Lane): Promise<text.Text<Dressed<Streamed>>> => {
+  // How many blocks one round asks of the box: a browser's streams to one host over HTTP/2, so a round is one wave.
+  const ROUND = 32
+  // The stream readings whose blocks are being fetched, by reading.
+  const filling = new Map<string, Promise<void>>()
+
+  // Fetches the blocks the box was not yet asked for, a round at a time, and says after each round that the reading
+  // holds more. One loop runs per reading: a reading asked again meanwhile meets it and starts none.
+  const fill = (key: string, missing: readonly AnsweredBlock[], filled: () => void): void => {
+    const owed = missing.filter(due)
+    if (owed.length === 0 || filling.has(key)) return
+    const run = async (): Promise<void> => {
+      for (let i = 0; i < owed.length; i += ROUND) {
+        await fetched(owed.slice(i, i + ROUND))
+        if (i + ROUND < owed.length) filled()
+      }
+      filling.delete(key)
+      filled()
+    }
+    filling.set(key, run())
+  }
+
+  // The worker's text as it printed it, at once: a block the device lacks is drawn as its source until its round
+  // of the box's answers lands, and `filled` then asks the reading again.
+  export const stream = async (chosen: readonly string[], pages: number, lane: lanes.Lane, filled: () => void): Promise<text.Text<Dressed<Streamed>>> => {
     const start = performance.now()
-    const ask = (): Promise<questions.Worded<Dressed<Streamed>>> => storesync.streamed(chosen, pages, lane)
-    const read = await dressedBy(await ask(), ask, w => ({ missing: w.missing, drawing: [] }), () => Promise.resolve([]))
+    const read = await storesync.streamed(chosen, pages, lane)
+    fill(JSON.stringify([chosen, pages]), read.missing, filled)
     measure("read:Stream", start)
     return read.text
   }
