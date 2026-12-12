@@ -112,6 +112,23 @@ fi
 
 echo "==> scale ceiling: $scale_count <= $scale_ceiling"
 
+# Every transition and animation in web/static/style.css takes its time from a `--motion-*` token,
+# and each token is 0s with reduced motion. `none` names no time.
+literal_motion=$(grep -nE '^[[:space:]]*(transition|animation)(-duration)?[[:space:]]*:' web/static/style.css | grep -vE ':[[:space:]]*none[[:space:]]*;|var\(--motion-' || true)
+if [[ -n "$literal_motion" ]]; then
+  echo "web-static.sh: web/static/style.css times a motion with no --motion-* token:" >&2
+  echo "$literal_motion" >&2
+  exit 1
+fi
+for token in $(grep -oE '^[[:space:]]*--motion-[a-z]+:' web/static/style.css | tr -d ' :' | sort -u); do
+  if ! grep -qE "^[[:space:]]*$token:[[:space:]]*0s;" web/static/style.css; then
+    echo "web-static.sh: $token has no 0s value for reduced motion in web/static/style.css" >&2
+    exit 1
+  fi
+done
+
+echo "==> motion: every time is a token, and each token rests with reduced motion"
+
 # An instant is UTC, so cutting its first ten characters names UTC's day, not the owner's;
 # `dayOf` reads it in the owner's zone. `day` and `writtenDay` are for a written day.
 utc_days=$(grep -rnE --binary-files=text --include='*.ts' '\b(day|writtenDay)\([^()]*([.]at|At)\)|([.]at|At|At\([^()]*\))[.]slice\(0, 10\)' web/src | grep -v '/generated/' || true)

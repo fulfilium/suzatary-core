@@ -13,6 +13,9 @@ export namespace loaded {
     heard(glue)
   }
 
+  // For a draw that may come before the load and can do without the module.
+  export const peek = (): Glue | null => held
+
   export const views = (): Glue => {
     if (held === null) throw new Error("a part asked for the views module before it loaded")
     return held

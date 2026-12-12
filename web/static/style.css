@@ -48,6 +48,15 @@
 }
 
 :root {
+  /* --- motion: one time for each kind of movement, which `web/src/view/settled.ts` reads too. Reduced motion
+     sets each to 0s (below), and `scripts/web-static.sh` fails on a time in a transition or an animation that
+     is no token. */
+  --motion-press: 0.12s;
+  --motion-fold: 0.18s;
+  --motion-sheet: 0.22s;
+  --motion-settle: 0.2s;
+  --motion-spin: 2.4s;
+
   /* --- type: ×1.2 from the 16px body ---------------------------------------- */
   --t-tiny: 0.694rem;
   --t-small: 0.833rem;
@@ -115,12 +124,27 @@
   vertical-align: middle;
 }
 
-/* A node's mark on the list (web/src/todo/row.ts `markOf`): its pie and its number beside it, the sort key. */
+/* A value (`chrome::value`): its pie and its number in ink, or a word, in a gutter of one width so that every title
+   on a list starts at one column. A word that is longer than the gutter is cut and says itself in full on hover. */
 .mark {
   display: inline-flex;
   flex: none;
   align-items: center;
   gap: var(--s-1);
+  width: 4.5rem;
+}
+
+.mark > .chip {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.markpct {
+  color: var(--ink);
+  font-size: var(--t-small);
+  font-variant-numeric: tabular-nums;
 }
 
 /* The todo page's thirty days (web/src/todo/curve.ts `line`): one thick line in its own value's colour,
@@ -548,11 +572,12 @@ header::before {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
+  :root {
+    --motion-press: 0s;
+    --motion-fold: 0s;
+    --motion-sheet: 0s;
+    --motion-settle: 0s;
+    --motion-spin: 0s;
   }
 }
 
@@ -836,7 +861,7 @@ a {
   margin: var(--s-2) 0;
   overflow: hidden;
   cursor: pointer;
-  transition: border-color 0.12s ease, background 0.12s ease;
+  transition: border-color var(--motion-press) ease, background var(--motion-press) ease;
 }
 
 @media (hover: hover) {
@@ -1417,7 +1442,7 @@ input.search {
   height: 1rem;
   margin-left: auto;
   color: var(--ink-muted);
-  transition: transform 0.18s ease;
+  transition: transform var(--motion-fold) ease;
 }
 
 .why[open] > summary svg {
@@ -1757,7 +1782,7 @@ dl.facts dd {
   margin-left: auto;
   color: var(--ink-muted);
   transform: rotate(-90deg);
-  transition: transform 0.22s ease;
+  transition: transform var(--motion-sheet) ease;
 }
 
 .picker.open .pickerhandle svg {
@@ -1805,7 +1830,7 @@ dl.facts dd {
     /* Docked over the list, so opaque: glass would let the rows read through it. */
     background: var(--ground);
     transform: translateY(calc(100% - var(--dock)));
-    transition: transform 0.22s ease;
+    transition: transform var(--motion-sheet) ease;
   }
 
   .picker.open {
@@ -3615,7 +3640,7 @@ h1[tabindex="-1"]:focus {
 .setupgroup > summary::before {
   content: "›";
   display: inline-block;
-  transition: transform 0.15s;
+  transition: transform var(--motion-fold);
 }
 
 .proposaldetails[open] > summary::before,
@@ -4062,7 +4087,7 @@ h1[tabindex="-1"]:focus {
 .composesend {
   background: var(--primary);
   color: var(--on-primary);
-  transition: opacity 120ms ease;
+  transition: opacity var(--motion-press) ease;
 }
 
 /* Never disabled (the transcript is the queue): only quiet while empty. */
@@ -4248,7 +4273,7 @@ h1[tabindex="-1"]:focus {
   width: 14px;
   height: 14px;
   color: var(--primary-soft);
-  transition: transform 0.18s ease;
+  transition: transform var(--motion-fold) ease;
 }
 
 .provline[open] > summary svg,
@@ -4437,12 +4462,12 @@ h1[tabindex="-1"]:focus {
   line-height: 1.5;
 }
 
-/* WHAT A PAGE SHOWS WHILE IT WAITS (`web/src/view/placeholder.ts`): the
+/* WHAT A PAGE SHOWS WHILE IT WAITS (`chrome::placeholder`): the
    loading mark over grey bars in the shape of the page's content, no words.
    It stays invisible for 300 ms, so a quicker answer shows nothing at all;
    with reduced motion it appears at the same moment, without the fade. */
 .placeholder {
-  animation: placeholder-in 160ms ease-out 300ms both;
+  animation: placeholder-in var(--motion-press) ease-out 300ms both;
 }
 
 @keyframes placeholder-in {
@@ -4463,7 +4488,7 @@ h1[tabindex="-1"]:focus {
   margin: var(--s-4) 0;
 }
 
-.placeholder > .loadmark {
+.placeholder > .piewait {
   width: 1.75rem;
   height: 1.75rem;
 }
@@ -4475,7 +4500,7 @@ h1[tabindex="-1"]:focus {
   animation: none;
 }
 
-.phinline > .loadmark {
+.phinline > .piewait {
   width: 1.25rem;
   height: 1.25rem;
 }
@@ -4550,55 +4575,36 @@ h1[tabindex="-1"]:focus {
   margin: var(--s-1) 0;
   border-radius: var(--r-pill);
   background: var(--grid);
-  animation: placeholder-in 160ms ease-out 300ms both;
+  animation: placeholder-in var(--motion-press) ease-out 300ms both;
 }
 
-/* THE LOADING MARK (`web/src/view/loadmark.ts`), design A: the pie in the
-   neutral accent, since a wait judges nothing, filling and then fading to
-   start again. Another design replaces this block and that file. */
-.loadmark {
-  display: block;
-  overflow: visible;
+/* THE LOADING MARK (`pie.waiting`): the pie in the neutral accent, since a wait judges nothing, filling and then
+   fading to start again. Another design replaces this block. It rests half full with reduced motion. */
+.piewait .piefill {
+  stroke-dasharray: 0.5 1;
+  animation: piewait-fill var(--motion-spin) cubic-bezier(0.6, 0, 0.3, 1) infinite;
 }
 
-.loadring {
-  fill: var(--accent);
-  fill-opacity: 0.22;
-  stroke: var(--accent);
-  stroke-width: 1.5;
-}
-
-.loadfill {
-  fill: none;
-  stroke-width: 9.5;
-  stroke: var(--accent);
-  stroke-dasharray: 15 60;
-  transform: rotate(-90deg);
-  transform-origin: 12px 12px;
-  animation: loadmark-fill 2.4s cubic-bezier(0.6, 0, 0.3, 1) infinite;
-}
-
-@keyframes loadmark-fill {
+@keyframes piewait-fill {
   0% {
-    stroke-dasharray: 0 60;
+    stroke-dasharray: 0 1;
     opacity: 1;
   }
   60% {
-    stroke-dasharray: 29.9 60;
+    stroke-dasharray: 1 1;
   }
   80% {
-    stroke-dasharray: 29.9 60;
+    stroke-dasharray: 1 1;
     opacity: 1;
   }
   100% {
-    stroke-dasharray: 29.9 60;
+    stroke-dasharray: 1 1;
     opacity: 0;
   }
 }
 
-/* Still, half full, with reduced motion: the mark without the movement. */
 @media (prefers-reduced-motion: reduce) {
-  .loadfill {
+  .piewait .piefill {
     animation: none;
   }
 }
@@ -4976,7 +4982,7 @@ h1[tabindex="-1"]:focus {
   width: 14px;
   height: 14px;
   color: var(--primary-soft);
-  transition: transform 0.18s ease;
+  transition: transform var(--motion-fold) ease;
 }
 
 .grouphead[aria-expanded="true"] > svg:first-child,
@@ -5127,7 +5133,10 @@ h1[tabindex="-1"]:focus {
 }
 
 /* A node the tab cannot price: a group it cannot compose. A dashed circle the pie's size. */
-.mark.unlinked {
+.mark.unlinked::before {
+  content: "";
+  width: 0.875rem;
+  height: 0.875rem;
   border: 1.5px dashed var(--fulfillment-from);
   border-radius: var(--r-pill);
 }

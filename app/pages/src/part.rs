@@ -2,7 +2,7 @@
 
 use serde::Serialize;
 use suzatary_base::answer::Kind;
-use suzatary_base::thirty::Span;
+use suzatary_base::thirty::Drawn;
 use suzatary_topics::wire::topics::Speaker;
 use ts_rs::TS;
 use viewtree::Node;
@@ -14,9 +14,11 @@ pub enum Part {
     Mark {
         mark: Mark,
     },
-    /// A fraction in [0, 1] on the fulfillment scale.
+    /// A fraction in [0, 1].
     Pie {
         share: f64,
+        kind: PieKind,
+        motion: PieMotion,
     },
     /// Typst's HTML through the tripwire (`web/src/rich.ts`), or its source as text.
     Rich {
@@ -44,11 +46,29 @@ pub enum Part {
         text: String,
     },
     Curve {
-        span: Span,
+        drawn: Drawn,
     },
     TypstView {
         state: crate::typstlist::State,
     },
+}
+
+/// What a pie's share is: a judgement wears the fulfillment colours at its own value, and a progress
+/// wears the accent, so a pull at 10% never looks urgent.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+pub(crate) enum PieKind {
+    Judgement,
+    Neutral,
+}
+
+/// How a pie reaches a new share: a pie that the person drags, or that the page itself steps a frame at a time,
+/// follows at once; any other settles to it over `--motion-settle`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(tag = "type")]
+pub(crate) enum PieMotion {
+    Settles,
+    Follows,
 }
 
 /// A mark the host draws in SVG.

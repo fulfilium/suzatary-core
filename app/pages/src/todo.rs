@@ -1,7 +1,7 @@
 //! One todo as a page: a tile beside the list it is opened from, or over it on a phone.
 
 use crate::needs::{Shifted, Why};
-use crate::part::Mark;
+use crate::part::{Mark, PieKind};
 use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
@@ -25,7 +25,9 @@ use viewtree::kit::{Reading, para};
 use viewtree::node::text;
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, Status, Width, chip, inline_wait, link, mark};
+use crate::chrome::{
+    self, Chrome, Masthead, Shape, Status, Width, chip, inline_wait, link, mark, placeholder, value,
+};
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
 use crate::groups::Chip;
 use crate::held::{Folded, Prices, Unsents};
@@ -36,8 +38,7 @@ use crate::runtime::{
     self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret,
 };
 use crate::todoparts::{
-    Acting, Standing, Verb, applicable, begin, chips, conflicts, is_open, mark as value_mark,
-    markup, said, worded,
+    Acting, Standing, Verb, applicable, begin, chips, conflicts, is_open, markup, said, worded,
 };
 use crate::waiting::InboxRead;
 use crate::zone::{Offset, day_ms, minute, next_day_ms};
@@ -1207,9 +1208,7 @@ impl Model {
     fn curve(&self) -> Node<Msg> {
         let say = |s: &str| para("legend", s);
         let inside = match &self.thirty {
-            Thirty::Sampling => {
-                view! { Div "placeholder ph-lines" {Role => "status", AriaLabel => "Loading"} [mark(Mark::Loadmark)] }
-            }
+            Thirty::Sampling | Thirty::Drawn(Span::Unsampled) => placeholder(Shape::Lines),
             Thirty::Unheld => say(
                 "No curve yet: this browser does not hold this todo's events. It draws once they sync.",
             ),
@@ -1217,9 +1216,12 @@ impl Model {
                 "No curve: nothing recorded by now gives this todo a spec or a checklist, so it has no function to draw.",
             ),
             Thirty::Failed(e) => para("problem", format!("No curve: {e}")),
-            Thirty::Drawn(span) => {
-                crate::part::part(&self.id, &crate::part::Part::Curve { span: span.clone() })
-            }
+            Thirty::Drawn(Span::Sampled { drawn }) => crate::part::part(
+                &self.id,
+                &crate::part::Part::Curve {
+                    drawn: drawn.clone(),
+                },
+            ),
         };
         view! { Section "pricebox" [
             view! { H2 "priceheading" ["Fulfillment, 30 days"] },
@@ -1372,7 +1374,7 @@ fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
 
 fn neighbour(n: &Neighbour) -> Node<Msg> {
     view! { A "linkrow" {Data("todo") => n.todo.clone(), Href => Place::Todo(&n.todo).href()} [
-        value_mark(Standing::of_neighbour(n)),
+        value(Standing::of_neighbour(n), PieKind::Judgement),
         view! { Code "linkid" [n.todo.as_str()] },
         chip(&serde_json::to_value(n.state).ok().and_then(|v| v.as_str().map(str::to_owned)).unwrap_or_default(), if n.state == suzatary_todo::wire::todo::EntryState::Open { "" } else { "done" }),
         n.unconfirmed.then(|| chip("unconfirmed", "prov")),

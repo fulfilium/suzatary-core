@@ -194,10 +194,13 @@ viewtree::export_application!(Desk = desk::Desk);
 viewtree::export_machine!(Onscreen = onscreen::Fold);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_stepper!(Editor = editor::Editing);
+#[cfg(target_arch = "wasm32")]
+viewtree::export_machine!(Settling = components::Settle);
 
-/// `Onscreen`'s and `Editor`'s types.
+/// `Onscreen`'s, `Editor`'s and `Settling`'s types.
 pub fn machines(visit: &mut impl ts_rs::TypeVisitor) {
     viewtree::machine::declare::<onscreen::Fold>(visit);
+    viewtree::machine::declare::<components::Settle>(visit);
     viewtree::machine::declare_stepper::<editor::Editing>(visit);
 }
 

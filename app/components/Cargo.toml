@@ -12,7 +12,9 @@ name = "components"
 path = "src/lib.rs"
 
 [dependencies]
-viewtree.workspace = true
+serde.workspace = true
+ts-rs.workspace = true
+viewtree = { workspace = true, features = ["host"] }
 
 [dev-dependencies]
 proptest.workspace = true
@@ -20,6 +22,10 @@ proptest.workspace = true
 [[test]]
 name = "laws"
 path = "tests/laws.rs"
+
+[[test]]
+name = "settle"
+path = "tests/settle.rs"
 
 [lints]
 workspace = true

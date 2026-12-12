@@ -31,7 +31,7 @@ Object.assign(globalThis, {
   document: { createElementNS: (_: string, tag: string) => new FakeElement(tag) },
 })
 
-const drawn = (v: number, size?: number): FakeElement => pie.fulfilled(v, size) as unknown as FakeElement
+const drawn = (v: number, size?: number): FakeElement => pie.view(v, pie.judgement, "", size) as unknown as FakeElement
 
 test("law: stateOf is monotone in the value", () => {
   forAll(500, (r) => {

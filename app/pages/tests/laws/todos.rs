@@ -442,6 +442,57 @@ fn the_keys_are_a_source_that_moves_with_the_cursor() {
     assert!(!has_escape(&page), "closed again");
 }
 
+/// The list drawn for one open, unconfirmed todo `c` that the worker priced at `priced`, as the
+/// DOM shows it.
+fn drawn_row(mut entry: Value, priced: &Value) -> Vec<viewtree::dom::Seen> {
+    entry["state"] = json!("open");
+    entry["states"] = json!(["open"]);
+    // Shown as source, so the line's title is its text.
+    entry["unconfirmed"] = json!(true);
+    let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
+        context: context(true),
+        chain: "life".to_owned(),
+        served: Vec::new(),
+        now: 1_788_000_000_000,
+    });
+    let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held {
+        ask: todos::Hold::Fold,
+        reading: Reading::Val {
+            v: Answer::Done {
+                body: Text::printed(&json!({"entries": [entry], "at": "2026-08-29T10:00:00"})),
+            },
+        },
+        behind: None,
+    })));
+    let n = asked
+        .iter()
+        .find_map(|e| match e {
+            Effect::Other(AppEffect::Core {
+                ask: todos::Ask::Tree { n },
+                ..
+            }) => Some(*n),
+            _ => None,
+        })
+        .expect("the page asks for its tree");
+    let node = |place: Value, children: Vec<Value>| json!({"place": place, "term": {"kind": "ref", "todo": "c"}, "rule": [], "priced": priced.clone(), "children": children});
+    let tree = node(
+        json!({"type": "All"}),
+        vec![node(
+            json!({"type": "Category", "v": "work"}),
+            vec![node(json!({"type": "Todo", "v": "c"}), Vec::new())],
+        )],
+    );
+    page.step(todos::Msg::Host(Box::new(Input::Answered {
+        ask: todos::Ask::Tree { n },
+        answer: Answer::Done {
+            body: Text::printed(&tree),
+        },
+    })));
+    viewtree::dom::fresh(&<todos::Todos as viewtree::program::Program>::view(
+        page.model(),
+    ))
+}
+
 proptest! {
     /// Law: a todo on a loop draws its line with the loop's mark, which carries the Prodrome's
     /// sentence byte for byte, and no number, whatever the worker priced its `Ref(todo)` at.
@@ -452,46 +503,26 @@ proptest! {
         priced in prop::sample::select(vec![json!({"type": "Value", "v": 0.4}), json!({"type": "Value", "v": null})]),
     ) {
         let mut entry = entry;
-        entry["state"] = json!("open");
-        entry["states"] = json!(["open"]);
         entry["value"] = json!("absent");
         entry["loop"] = printed(&on_loop);
-        // Shown as source, so the line's title is its text.
-        entry["unconfirmed"] = json!(true);
-        let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
-            context: context(true),
-            chain: "life".to_owned(),
-            served: Vec::new(),
-            now: 1_788_000_000_000,
-        });
-        let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held {
-            ask: todos::Hold::Fold,
-            reading: Reading::Val { v: Answer::Done { body: Text::printed(&json!({"entries": [entry], "at": "2026-08-29T10:00:00"})) } },
-            behind: None,
-        })));
-        let n = asked
-            .iter()
-            .find_map(|e| match e {
-                Effect::Other(AppEffect::Core { ask: todos::Ask::Tree { n }, .. }) => Some(*n),
-                _ => None,
-            })
-            .expect("the page asks for its tree");
-        let node = |place: Value, children: Vec<Value>| {
-            json!({"place": place, "term": {"kind": "ref", "todo": "c"}, "rule": [], "priced": priced.clone(), "children": children})
-        };
-        let tree = node(json!({"type": "All"}), vec![node(
-            json!({"type": "Category", "v": "work"}),
-            vec![node(json!({"type": "Todo", "v": "c"}), Vec::new())],
-        )]);
-        page.step(todos::Msg::Host(Box::new(Input::Answered {
-            ask: todos::Ask::Tree { n },
-            answer: Answer::Done { body: Text::printed(&tree) },
-        })));
-        let seen = viewtree::dom::fresh(&<todos::Todos as viewtree::program::Program>::view(page.model()));
+        let seen = drawn_row(entry, &priced);
         let line = line_of(&seen, "on a loopDo c").expect("the line is drawn");
         let marks = marks(std::slice::from_ref(line));
         prop_assert!(marks.iter().any(|(class, title)| class.contains("onloop") && title.as_deref() == Some(on_loop.text.as_str())), "{:?}", marks);
         prop_assert!(!marks.iter().any(|(class, _)| class.split(' ').any(|w| w == "pie")), "{:?}", marks);
+    }
+
+    /// Law: a priced todo draws its line with its pie and its whole percent beside it, since a
+    /// number kept in a hover title never reaches a phone.
+    #[test]
+    fn a_priced_line_draws_its_number(entry in list_entry("c", &[]), percent in 0u32..=100) {
+        let share = f64::from(percent) / 100.0;
+        let mut entry = entry;
+        entry["value"] = json!(share);
+        entry["loop"] = Value::Null;
+        entry["unlinked"] = json!("");
+        let seen = drawn_row(entry, &json!({"type": "Value", "v": share}));
+        prop_assert!(line_of(&seen, &format!("{percent}%Do c")).is_some(), "{:?}", text_of(&seen));
     }
 }
 
