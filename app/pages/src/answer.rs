@@ -3,12 +3,12 @@
 
 use std::collections::BTreeMap;
 
-use components::{Disclosure, Fold};
+use components::{Disclosure, Fold, Header};
 use prodrome_json::{At, Claimed, FromJson, Refused, Unknown, View};
 use suzatary_base::reference::mentions;
 use suzatary_topics::wire::topics::{BlockDrawing, BlockRow, ProposalRow, Speaker, TurnRow};
 use ts_rs::TS;
-use viewtree::Attr::{AriaControls, AriaExpanded, AriaLabel, Class, Id, Title, Type};
+use viewtree::Attr::{Class, Title, Type};
 use viewtree::{Node, view};
 
 use crate::chrome::rich_block;
@@ -99,16 +99,21 @@ pub(crate) fn copies<M: Clone + 'static>(
 /// The rarely used controls behind one "…": nothing when there are none. `menu.fold` is what the
 /// page says; a menu with a control mid-act stays open, whatever it says.
 #[must_use]
-pub(crate) fn more<M: Clone>(items: Vec<Node<M>>, menu: Folding<M>, busy: bool) -> Option<Node<M>> {
+pub(crate) fn more<M: Clone + 'static>(
+    items: Vec<Node<M>>,
+    menu: Folding<M>,
+    busy: bool,
+) -> Option<Node<M>> {
     (!items.is_empty()).then(|| {
         let fold = if busy { Fold::Open } else { menu.fold };
-        view! { Div "turnmore" [
-            view! { Button "turnmorebutton tap" {Type => "button", Title => "More", AriaLabel => "More", AriaControls => menu.id.as_str(), AriaExpanded => if fold == Fold::Open { "true" } else { "false" }} @click(menu.flip) ["…"] },
-            (fold == Fold::Open).then(|| view! { Div "turnmenu" {Id => menu.id.as_str()} [items] }),
-        ] }
+        Disclosure::new(
+            Header::drawn("More", vec![viewtree::node::text("…")]),
+            fold,
+            menu.id,
+        )
+        .drawn("turnmore", menu.flip, || items)
     })
 }
-
 /// A reading as the host dressed it with what only the box says (`web/src/chat/dressed.ts`): each
 /// model block's HTML by its source and each proposal's row by its index; the rest stays as read.
 #[derive(Debug, Clone, TS)]

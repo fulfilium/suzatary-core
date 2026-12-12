@@ -527,7 +527,7 @@ export async function reveal(page: Page, todo: string): Promise<void> {
   for (let tries = 0; tries < 6; tries += 1) {
     if (await page.evaluate<boolean>(`document.querySelector('${row(todo)}') !== null`)) return;
     await page.evaluate(
-      `document.querySelectorAll('.tree .grouphead[aria-expanded="false"], .tree .rowfold[aria-expanded="false"]').forEach((b) => b.click())`,
+      `document.querySelectorAll('.tree .groupfold > .fold[aria-expanded="false"], .tree .rowfold[aria-expanded="false"]').forEach((b) => b.click())`,
     );
   }
   await page.waitFor(`document.querySelector('${row(todo)}') !== null`, { timeout: 4000 });
@@ -544,7 +544,7 @@ export function releaseModel(): void {
 /** Every todo the list holds, in its order, with every fold opened: which folds start open moves with the clock. */
 export async function everyTodo(page: Page): Promise<string[]> {
   await page.waitFor(
-    `(() => { const closed = [...document.querySelectorAll('.tree .grouphead[aria-expanded="false"], .tree .rowfold[aria-expanded="false"]')]; closed.forEach((b) => b.click()); return closed.length === 0 })()`,
+    `(() => { const closed = [...document.querySelectorAll('.tree .groupfold > .fold[aria-expanded="false"], .tree .rowfold[aria-expanded="false"]')]; closed.forEach((b) => b.click()); return closed.length === 0 })()`,
   );
   return shownTodos(page);
 }

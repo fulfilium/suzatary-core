@@ -3719,8 +3719,9 @@ h1[tabindex="-1"]:focus {
   flex: 1 1 auto;
 }
 
-.turnmorebutton {
+.turnmore > .fold {
   display: inline-flex;
+  width: auto;
   align-items: center;
   min-height: var(--tap);
   padding: 0 var(--s-2h);
@@ -3733,13 +3734,18 @@ h1[tabindex="-1"]:focus {
   cursor: pointer;
 }
 
-.turnmorebutton:hover,
-.turnmorebutton[aria-expanded="true"] {
+/* The "…" is the whole mark; the chevron a disclosure draws would say it twice. */
+.turnmore > .fold > .chevron {
+  display: none;
+}
+
+.turnmore > .fold:hover,
+.turnmore > .fold[aria-expanded="true"] {
   color: var(--primary);
   background: var(--tint);
 }
 
-.turnmenu {
+.turnmore > .fold-body {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
@@ -3747,7 +3753,7 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--s-1);
 }
 
-.turnmenu > .roundfold {
+.turnmore > .fold-body > .roundfold {
   max-width: 100%;
 }
 
@@ -4740,13 +4746,14 @@ h1[tabindex="-1"]:focus {
   padding: 0 var(--s-3) var(--s-3);
 }
 
-.group > .rule {
+.group .rule {
   margin: 0;
 }
 
-.grouphead {
+.groupfold > .fold {
   display: flex;
   align-items: center;
+  justify-content: flex-start;
   gap: var(--s-2);
   width: 100%;
   height: 44px;
@@ -4778,7 +4785,6 @@ h1[tabindex="-1"]:focus {
   font-variant-numeric: tabular-nums;
 }
 
-.grouphead > svg:first-child,
 .rowfold svg {
   flex: none;
   width: 14px;
@@ -4787,9 +4793,14 @@ h1[tabindex="-1"]:focus {
   transition: transform var(--motion-fold) ease;
 }
 
-.grouphead[aria-expanded="true"] > svg:first-child,
 .rowfold[aria-expanded="true"] svg {
   transform: rotate(90deg);
+}
+
+/* The disclosure's chevron leads the line, as the group's own did. */
+.groupfold > .fold > .chevron {
+  order: -1;
+  color: var(--primary-soft);
 }
 
 .grouprows {

@@ -120,14 +120,14 @@ app.scene("a fold is the viewer's and stays on this device", async () => {
   await app.open(BASE);
   // The grouping is kept on the device, so a scene before this one may have left another.
   await groupBy("groups");
-  await app.page.click(`.tree section.group[data-group="t:home"] .grouphead`);
+  await app.page.click(`.tree section.group[data-group="t:home"] .groupfold > .fold`);
   await app.page.waitFor(`document.querySelector('${row(todos.flat.id)}') === null`);
   const peek = await app.page.evaluate<string>(`document.querySelector('section.group[data-group="t:home"] .peek').textContent`);
   assert.match(peek, new RegExp(todos.flat.body), "a folded group keeps its most urgent todo in sight");
   await app.page.reload();
   await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${row(todos.flat.id)}') === null`), true, "the fold came back");
-  await app.page.click(`.tree section.group[data-group="t:home"] .grouphead`);
+  await app.page.click(`.tree section.group[data-group="t:home"] .groupfold > .fold`);
   await app.page.waitFor(`document.querySelector('${row(todos.flat.id)}') !== null`);
 });
 

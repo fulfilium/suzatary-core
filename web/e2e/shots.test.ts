@@ -375,9 +375,9 @@ const SHOTS: readonly Shot[] = [
       await ask(page, "propose the harrow reply");
       // The round's own answer once nothing runs: a model turn among its calls is folded away as the round ends.
       const answer = ".round > .turn-model";
-      await page.waitFor(`document.querySelector("${answer} .turnmorebutton") !== null && document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
-      await page.click(`${answer} .turnmorebutton`);
-      await page.waitFor(`document.querySelector("${answer} .turnmorebutton").getAttribute("aria-expanded") === "true"`);
+      await page.waitFor(`document.querySelector("${answer} .turnmore > .fold") !== null && document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+      await page.click(`${answer} .turnmore > .fold`);
+      await page.waitFor(`document.querySelector("${answer} .turnmore > .fold").getAttribute("aria-expanded") === "true"`);
     },
   },
   // The topic bar with two topics chosen, over the one round that carries both.
