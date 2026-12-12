@@ -254,7 +254,12 @@ fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
     };
     let host = Host::new(Budget::default()).expect("the host");
     let health = suzatary_io_local::source_health::beside(&scratch.path().join("triage-heartbeat"));
-    let sync = || plugin::sync(&host, &manifest, &roots(), &plugins, &effects, &health);
+    let loaded = || {
+        let files = plugin::bundled::Files::pinned(&manifest, &roots()).expect("the bundle");
+        (host.load(manifest.allowed().clone(), &files.component, &files.schema))
+            .map_err(|refused| refused.to_string())
+    };
+    let sync = || plugin::sync(loaded(), &manifest, &plugins, &effects, &health);
 
     let learnt = |report: &plugin::Report| report.learnt.expect("stored");
     let first = sync();
