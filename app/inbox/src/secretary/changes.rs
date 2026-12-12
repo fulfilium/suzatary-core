@@ -17,6 +17,7 @@ use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown as quoted};
 use suzatary_base::writer::Writer;
 use suzatary_base::zone::Moment;
+use suzatary_record::decoration::KINDS;
 use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
@@ -136,6 +137,16 @@ struct Regrouping {
     add: Vec<String>,
     #[serde(default)]
     remove: Vec<String>,
+}
+
+/// The kind a stored add is performed as. A card written before `KINDS` lost its second kind
+/// holds that kind, and every kind it ever held meant `todo`.
+fn performed_kind(stored: &str) -> &str {
+    if KINDS.contains(&stored) {
+        stored
+    } else {
+        "todo"
+    }
 }
 
 impl Act {
@@ -296,7 +307,10 @@ impl Act {
                 }
                 let new = NewTodo {
                     todo: todo.clone(),
-                    fields: fields.clone(),
+                    fields: TodoFields {
+                        kind: performed_kind(&fields.kind).to_owned(),
+                        ..fields.clone()
+                    },
                     source: from.source.clone(),
                     subtodos: Vec::new(),
                 };
@@ -1032,5 +1046,41 @@ mod tests {
                 .expect("an add builds")
         };
         assert_eq!(built("home"), built(""));
+    }
+
+    /// Cards written before the second kind left `KINDS` still hold it, and the owner can still tap
+    /// them: the stored add performs as a `todo`.
+    #[test]
+    fn a_stored_add_of_a_former_kind_performs_as_a_todo() {
+        let add = |kind: &str| Act::Add {
+            todo: "permitfiling".to_owned(),
+            fields: TodoFields {
+                body: "File the permit renewal".to_owned(),
+                rationale: "A real consequence within weeks.".to_owned(),
+                kind: kind.to_owned(),
+                category: String::new(),
+                price: Price::Flat { percent: 40 },
+                detail: String::new(),
+                waiting_on: String::new(),
+            },
+            from: Provenance::default(),
+        };
+        let now = suzatary_base::zone::Moment {
+            at: Datetime::new(2026, 9, 26, 12, 0, 0, 0).expect("an instant"),
+            zone: suzatary_base::zone::Zone::UTC,
+        };
+        let untrusted = prodrome_data::policy::Untrusted::none();
+        let building = Building {
+            now,
+            by: Writer::Assistant,
+            untrusted: &untrusted,
+            typeset: &Parses,
+        };
+        let built = |kind: &str| {
+            add(kind)
+                .events("life", Preview::chain(&[]).sides(), &building)
+                .expect("an add builds")
+        };
+        assert_eq!(built("projectTodo"), built("todo"));
     }
 }
