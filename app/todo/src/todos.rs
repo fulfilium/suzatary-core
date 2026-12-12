@@ -15,9 +15,7 @@ use suzatary_signatures::believed::{Believed, one_outcome, records};
 
 use suzatary_base::escape::markup_text;
 use suzatary_base::refusal::Refusal;
-use suzatary_record::decoration::{
-    DecorationError, block, kind_category, render_verified, shown_of,
-};
+use suzatary_record::decoration::{DecorationError, block, render_verified, shown_of};
 
 /// [`block::raise_block`]'s refusal is the caller's request being wrong.
 fn refusal_of(DecorationError(message): &DecorationError) -> Refusal {
@@ -60,9 +58,8 @@ pub fn current(nodes: &[Node], at: Datetime, todo: &str) -> Option<Authored> {
 /// read, not rendered, and `priority` is its value at the query moment, never a compiled number.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OpenTodo {
-    pub id: String,
+    pub id: TodoId,
     pub kind: String,
-    pub category: String,
     /// The evaluated fulfillment as `"12.34%"`, or `None` where there is no
     /// number: a record with no spec (`∅`), one on a loop, or one that does not link.
     pub priority: Option<String>,
@@ -89,15 +86,8 @@ pub fn open_todos(
         .filter(|todo| believed.is_open(todo))
         .filter_map(|todo| Some((todo, believed.record(todo)?)))
         .map(|(todo, a)| OpenTodo {
-            id: todo.as_str().to_owned(),
+            id: todo.clone(),
             kind: a.payload.kind.as_str().to_owned(),
-            category: a
-                .payload
-                .category
-                .as_ref()
-                .map(|c| c.as_str().to_owned())
-                .filter(|c| !c.is_empty())
-                .unwrap_or_else(|| kind_category(a.payload.kind.as_str()).to_owned()),
             priority: believed
                 .value(&stores, todo, at)
                 .map(|value| format!("{:.2}%", value * 100.0)),

@@ -325,6 +325,7 @@ pub fn context(memory: &Recollection<'_>) -> serde_json::Value {
     crate::agent::context(
         &Library,
         &deployment,
+        &[],
         memory.facts().as_ref(),
         memory.record().as_ref(),
         memory.budget(),

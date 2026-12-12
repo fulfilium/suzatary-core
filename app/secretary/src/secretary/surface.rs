@@ -39,7 +39,7 @@ impl Surface for SecretarySurface {
 impl Holds for SecretarySurface {
     const WRITES_AS: Writer = super::WRITES_AS;
     const SAYS: Says = Says {
-        list_open_todos: "Every currently-open todo, as {id, kind, category, priority, body, \
+        list_open_todos: "Every currently-open todo, as {id, kind, groups, priority, body, \
         waiting_on, authored_by}, folded straight off the chain and priced as of \
         now. Read it before you author, so you update an existing todo instead \
         of making a second one.\n\n\

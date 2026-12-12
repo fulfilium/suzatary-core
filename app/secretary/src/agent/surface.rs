@@ -36,7 +36,7 @@ impl Surface for TriageSurface {
 impl Holds for TriageSurface {
     const WRITES_AS: Writer = super::WRITES_AS;
     const SAYS: Says = Says {
-        list_open_todos: "Every currently-open todo, as {id, kind, category, priority, body, \
+        list_open_todos: "Every currently-open todo, as {id, kind, groups, priority, body, \
         waiting_on, authored_by}. Use this to avoid creating a duplicate — if a \
         message belongs to a topic already tracked here, link it to that todo's \
         id via `mark ... --todo-id <id>` instead of authoring a new one. \
