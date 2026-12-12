@@ -6,6 +6,7 @@
 
 import assert from "node:assert/strict";
 
+import { OBSERVE } from "./longtasks";
 import { BASE, PHONE, required, suite } from "./harness";
 
 const app = await suite("pages", PHONE, "Reads");
@@ -81,6 +82,27 @@ async function blocksArrived(blocks: Blocks, askedBefore: number, answeredBefore
   }
 }
 
+/** The longest a task may run before the phases line counts it. */
+const LONG_MS = 200;
+
+/**
+ * As a page expression: where the page's thread spent its time since `startedAt` (epoch ms), as the page's own measures
+ * say it, largest first, and the long tasks over `LONG_MS` that `OBSERVE` kept. A reload moves the page's clock, so both
+ * are read against its time origin.
+ */
+const phasesSince = (startedAt: number): string => `(() => {
+  const since = ${startedAt} - performance.timeOrigin
+  const sums = new Map()
+  for (const m of performance.getEntriesByType("measure")) {
+    if (m.startTime < since) continue
+    const s = sums.get(m.name) ?? { count: 0, ms: 0 }
+    sums.set(m.name, { count: s.count + 1, ms: s.ms + m.duration })
+  }
+  const phases = [...sums].sort((a, b) => b[1].ms - a[1].ms).map(([name, s]) => name + " " + s.count + "x " + Math.round(s.ms) + " ms")
+  const long = (window.__long ?? []).filter(([at, ms]) => at >= since && ms > ${LONG_MS})
+  return JSON.stringify({ phases, long: long.length, longMs: Math.round(long.reduce((n, [, ms]) => n + ms, 0)) })
+})()`;
+
 /**
  * What the page at `hash` shows that says it failed: a problem drawn in the view, or an exception it threw. One line
  * says how long the page took from the navigation to its draw, so a slow run names its page.
@@ -98,6 +120,9 @@ async function failures(base: string, hash: string, thrown: () => string[], bloc
     return [`${hash}: never drew`];
   }
   console.log(`pages: ${hash} drew in ${Date.now() - started} ms, ${blocks.asked() - askedBefore} block requests`);
+  const spent = JSON.parse(await app.page.evaluate<string>(phasesSince(started))) as { phases: string[]; long: number; longMs: number };
+  console.log(`pages: ${hash} phases ${spent.phases.join(", ") || "none"}`);
+  console.log(`pages: ${hash} long tasks over ${LONG_MS} ms ${spent.long}x ${spent.longMs} ms`);
   const arrived = await blocksArrived(blocks, askedBefore, answeredBefore, started);
   console.log(`pages: ${hash} last block arrived after ${arrived ?? "more than " + BLOCKS_MS} ms, ${blocks.answered() - answeredBefore} of ${blocks.asked() - askedBefore} block requests answered`);
   if (arrived === null) return [`${hash}: its blocks did not all arrive`];
@@ -109,24 +134,33 @@ async function failures(base: string, hash: string, thrown: () => string[], bloc
 
 for (const state of STATES) {
   app.scene(`every page draws at phone width with no problem and no exception over ${state.name}`, async () => {
-    const journal = await app.journal();
-    const thrown = (): string[] => journal.lines().filter((line) => / exception /.test(line));
-    const blocks: Blocks = {
-      asked: () => journal.lines().filter((line) => /> GET \/api\/secretary\/conversations\/[^/]+\/blocks\//.test(line)).length,
-      answered: () => journal.lines().filter((line) => /(\. done|! net::ERR_ABORTED, canceled, as Fetch) \/api\/secretary\/conversations\/[^/]+\/blocks\//.test(line)).length,
-    };
-    const failed: string[] = [];
-    for (const hash of PAGES) failed.push(...(await failures(state.base, hash, thrown, blocks)));
-    await app.page.navigate(`${state.base}/#/`);
-    await app.page.waitFor(READ, { timeout: 60000 });
-    if (state.claim !== null) assert.equal(await app.page.evaluate<boolean>(state.claim), true, `the fixture is not ${state.name}`);
-    const todo = await app.page.evaluate<string | null>(`document.querySelector(".tree [data-todo]")?.dataset.todo ?? null`);
-    if (todo === null) {
-      console.log(`pages: over ${state.name} there is no todo to open, so no todo page was opened; the other ${PAGES.length} pages were checked`);
-    } else {
-      // A todo at phone width is a pushed screen with no title of its own: its reading is what it draws.
-      failed.push(...(await failures(state.base, `#/todo/${encodeURIComponent(todo)}`, thrown, blocks, `document.querySelector(".todoview .whytree") !== null`)));
+    const unobserve = await app.page.beforeEveryDocument(OBSERVE);
+    try {
+      await pagesOver(state);
+    } finally {
+      await unobserve();
     }
-    assert.deepEqual(failed, []);
   });
+}
+
+async function pagesOver(state: State): Promise<void> {
+  const journal = await app.journal();
+  const thrown = (): string[] => journal.lines().filter((line) => / exception /.test(line));
+  const blocks: Blocks = {
+    asked: () => journal.lines().filter((line) => /> GET \/api\/secretary\/conversations\/[^/]+\/blocks\//.test(line)).length,
+    answered: () => journal.lines().filter((line) => /(\. done|! net::ERR_ABORTED, canceled, as Fetch) \/api\/secretary\/conversations\/[^/]+\/blocks\//.test(line)).length,
+  };
+  const failed: string[] = [];
+  for (const hash of PAGES) failed.push(...(await failures(state.base, hash, thrown, blocks)));
+  await app.page.navigate(`${state.base}/#/`);
+  await app.page.waitFor(READ, { timeout: 60000 });
+  if (state.claim !== null) assert.equal(await app.page.evaluate<boolean>(state.claim), true, `the fixture is not ${state.name}`);
+  const todo = await app.page.evaluate<string | null>(`document.querySelector(".tree [data-todo]")?.dataset.todo ?? null`);
+  if (todo === null) {
+    console.log(`pages: over ${state.name} there is no todo to open, so no todo page was opened; the other ${PAGES.length} pages were checked`);
+  } else {
+    // A todo at phone width is a pushed screen with no title of its own: its reading is what it draws.
+    failed.push(...(await failures(state.base, `#/todo/${encodeURIComponent(todo)}`, thrown, blocks, `document.querySelector(".todoview .whytree") !== null`)));
+  }
+  assert.deepEqual(failed, []);
 }
