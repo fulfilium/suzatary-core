@@ -124,11 +124,6 @@ fn subtodo_value(item: &SubTodo) -> Result<Value, DecorationError> {
 ///
 /// `id`, `created` and `waitingOn` are always emitted: `none` says nothing is owed out loud rather
 /// than by omission.
-#[expect(
-    clippy::too_many_lines,
-    reason = "one arm per block field; the dispatch is flat and the ORDER is the grammar, \
-              so splitting it would put half of a canonical argument list in another function"
-)]
 pub fn raise_block(row: &Shown) -> Result<(Call, Vec<String>), DecorationError> {
     let mut notes: BTreeMap<NoteSite, Vec<String>> = BTreeMap::new();
     for note in &row.notes {
