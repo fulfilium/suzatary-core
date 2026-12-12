@@ -8,6 +8,19 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.452] - 2026-12-12
+
+### Changed
+- A new todo holds no category: the writers store `""` where an old record stores one, and the block of a todo no longer prints `category:`. The kind `ekaTodo` is no longer offered; a record of that kind still reads and draws.
+- The instance file has no `[categories]` table, and `suzatary init` has no `--category`. A deployment's file must lose its `[categories]` table in the deploy that carries this release, because the file refuses a field it does not know.
+- `/api/me` carries no `categories`, and the page's setting and the tab's app state keep none.
+- The agent's and the secretary's `todo_show` prints no `category`, and a card's changes list none.
+- The folds of the app are drawn through Prosopon's `Disclosure` where their header is words: the Inbox's Setup group, Settled today and a card's details, a turn's text, a round's trace and earlier attempt, a thread's messages, the Written by, History, Edit and Defer boxes of a todo, a briefing's source, a mail's headers and the secretary's prompts. Each page keeps what the reader opened by what it is about, so a fold that appears above another no longer changes which one a restored page opens.
+- The restore shelf keeps the folds a page has open as their printed keys, and the page, not the browser, writes them.
+
+### Removed
+- The roadmap's package column and its check against `context.toml`'s units went with the category in the list's rewrite (`todos open` prints each row's groups in its place). A task's unit is named in its body.
+
 ## [2.1.451] - 2026-12-12
 
 ### Changed
