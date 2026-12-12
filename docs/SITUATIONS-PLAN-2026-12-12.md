@@ -15,7 +15,7 @@ which actions raise the store's value. This supersedes three things: todo terms 
 objective is a mean of its open todos", and a group's fulfillment as the composition of its
 member todos.
 
-Every reference to the Prodrome below is to the pinned revision `ed04779`.
+Every reference to the Prodrome below is to the pinned revision `23d3168`.
 
 ## 1. What it means
 
