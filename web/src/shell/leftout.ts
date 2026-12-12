@@ -1,7 +1,6 @@
 // Nothing is left out silently, and nothing left out fails a page: the page draws what could be read, and this line says what could not.
 
 import { el } from "../view/dom"
-import disclosure from "../view/disclosure"
 import excluded from "../stores/excluded"
 import type ui from "../app/ui"
 
@@ -24,13 +23,17 @@ export namespace leftout {
     return el("li", { "data-row": r.chain }, el("code", null, r.chain), ` — ${r.why}`, ...(r.cure === "Reset" ? [" ", press] : []))
   }
 
-  export const view = (l: excluded.Left, reset: (chain: string) => void, open: disclosure.Open): HTMLElement =>
-    disclosure.details(open, {}, `${l.said}.`, el("ul", null, ...l.objects.map(object), ...l.chains.map(chain), ...l.rows.map(row(reset))))
+  // A <details> drawn as `open` holds it, so a line drawn again under a reader who opened it stays open.
+  export const view = (l: excluded.Left, reset: (chain: string) => void, open: ui.Cell<boolean>): HTMLElement => {
+    const d = el("details", { open: open.get() }, el("summary", null, `${l.said}.`), el("ul", null, ...l.objects.map(object), ...l.chains.map(chain), ...l.rows.map(row(reset))))
+    d.addEventListener("toggle", () => (d.isConnected ? open.set(d.open) : undefined))
+    return d
+  }
 
   // Every reading may move what is left out, so the line is drawn again under a reader who opened it: it stays open.
   export const install = (bar: HTMLElement, reset: (chain: string) => void, open: ui.Cell<boolean>): ((l: excluded.Left) => void) => l => {
     bar.hidden = l.said === ""
-    bar.replaceChildren(...(l.said === "" ? [] : [view(l, reset, disclosure.of(open))]))
+    bar.replaceChildren(...(l.said === "" ? [] : [view(l, reset, open)]))
   }
 }
 export default leftout
