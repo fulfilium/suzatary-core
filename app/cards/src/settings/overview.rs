@@ -23,8 +23,8 @@ use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_mail::mail::account::MailAccount;
 use suzatary_mail::mail::slot::Slot as MailSlot;
-use suzatary_services::plugin::Manifest;
 use suzatary_services::plugin::Release;
+use suzatary_services::plugin::{Manifest, Role};
 
 /// What an open card asks.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -786,6 +786,10 @@ fn plugins(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
                 })
                 .collect();
             if credentials.is_empty() {
+                // The Mail group draws a reader's account, and its health is the account's.
+                if Role::reading(name, declared.accounts).is_some() {
+                    return Vec::new();
+                }
                 let (_, ran) = observed.read(&[manifest.ran()]);
                 let standing = ran.join(store);
                 vec![Overview::line(
@@ -949,6 +953,7 @@ pub(crate) mod tests {
 
     use super::world::{World, account};
     use super::*;
+    use suzatary_services::plugin::World as Exports;
 
     fn manifest(name: &str, links: &[&str]) -> Manifest {
         let credentials: Vec<String> = links
@@ -1038,6 +1043,9 @@ pub(crate) mod tests {
                         links: Healths::default(),
                         pushes: None,
                     };
+                    for by in world.accounts.iter().filter_map(MailAccount::plugin) {
+                        world.plugins.push(manifest(&by.plugin, &[]));
+                    }
                     let names: Vec<String> = world
                         .settables()
                         .names()
@@ -1223,7 +1231,10 @@ pub(crate) mod tests {
             let half = |keep: &dyn Fn(usize) -> bool| {
                 let mut half = world.clone();
                 half.accounts = world.accounts.iter().enumerate().filter(|(i, _)| keep(*i)).map(|(_, a)| a.clone()).collect();
-                half.plugins = world.plugins.iter().enumerate().filter(|(i, _)| keep(*i)).map(|(_, p)| p.clone()).collect();
+                half.plugins = world.plugins.iter().enumerate().filter(|(i, table)| match Role::reading(table.name(), &world.accounts) {
+                    Some(Role::Reader(email)) => world.accounts.iter().position(|account| account.email == email).is_some_and(keep),
+                    _ => keep(*i),
+                }).map(|(_, p)| p.clone()).collect();
                 half
             };
             let left = half(&|i| i < cut);
@@ -1242,7 +1253,8 @@ pub(crate) mod tests {
             prop_assert_eq!(lines(&page, Group::Coding) > 0, world.coding);
             prop_assert_eq!(lines(&page, Group::Drive) > 0, !world.drive.is_empty());
             prop_assert_eq!(lines(&page, Group::Calendar) > 0, calendars > 0);
-            prop_assert_eq!(lines(&page, Group::Plugins) > 0, world.plugins.len() > calendars);
+            let readers = world.plugins.iter().filter(|m| Role::reading(m.name(), &world.accounts).is_some()).count();
+            prop_assert_eq!(lines(&page, Group::Plugins) > 0, world.plugins.len() > calendars + readers);
             prop_assert_eq!(lines(&page, Group::Storage), 1);
             prop_assert_eq!(lines(&page, Group::Box), 1);
         }
@@ -1254,6 +1266,66 @@ pub(crate) mod tests {
             let json = serde_json::to_string(&page).expect("serialises");
             for name in &names {
                 prop_assert!(!json.contains(name.as_str()), "{} is on the wire: {}", name, json);
+            }
+        }
+
+        /// What runs a table decides its line: the timer runs exactly the sources, and a table
+        /// no account reads draws the line of its own register, never a reader's.
+        #[test]
+        fn a_tables_line_reads_the_register_of_what_runs_it(
+            world in world(),
+            worlds in proptest::collection::vec(
+                proptest::sample::select(vec![Exports::Source, Exports::Mailbox, Exports::Sink]),
+                8,
+            ),
+        ) {
+            let readers: Vec<&str> = world.accounts.iter().filter_map(MailAccount::plugin).map(|by| by.plugin.as_str()).collect();
+            let roles: Vec<(&Manifest, Role)> = world.plugins.iter().enumerate()
+                .map(|(i, table)| {
+                    let role = Role::reading(table.name(), &world.accounts)
+                        .unwrap_or_else(|| Role::in_world(worlds[i % worlds.len()]));
+                    (table, role)
+                })
+                .collect();
+            let timer: Vec<&str> = (roles.iter())
+                .filter(|(_, role)| *role == Role::Source)
+                .map(|(table, _)| table.name().as_str())
+                .collect();
+            let sources: Vec<&str> = (world.plugins.iter().zip(worlds.iter().cycle()))
+                .filter(|(table, world)| **world == Exports::Source && !readers.contains(&table.name().as_str()))
+                .map(|(table, _)| table.name().as_str())
+                .collect();
+            prop_assert_eq!(timer, sources);
+            // Every table has failed under its own key, as the timer used to record it, and a
+            // reader's account under its own.
+            let at = chrono::NaiveDate::from_ymd_opt(2026, 10, 5)
+                .and_then(|day| day.and_hms_opt(10, 0, 0))
+                .expect("an instant");
+            let failed = |key: SourceKey| {
+                let words = key.to_string();
+                Healths::one(key, at, suzatary_health::health::Outcome::Failed(suzatary_health::health::Failure::Unclassified), &words)
+            };
+            let mut world = world.clone();
+            for (table, role) in &roles {
+                world.links = world.links
+                    .join(&failed(SourceKey::Plugin(table.name().clone())))
+                    .join(&failed(role.key(table.name())));
+            }
+            let (overview, _) = world.read();
+            for (table, role) in roles.iter().filter(|(table, _)| table.credentials().next().is_none()) {
+                let own = overview.0.iter().find(|((_, slot), _)| *slot == Slot::Plugin(table.name().clone()));
+                let unreadable = matches!(world.seen.get(table.name()), Some(Store::Unreadable(_)));
+                match (role, own) {
+                    (Role::Reader(_), line) => prop_assert!(line.is_none(), "{} draws a reader's line", table.name()),
+                    (_, Some((_, line))) if !unreadable => {
+                        let key = SourceKey::Plugin(table.name().clone()).to_string();
+                        prop_assert!(
+                            matches!(&line.standing, Standing::Failing { words, .. } if *words == key),
+                            "{} reads {:?}", table.name(), line.standing
+                        );
+                    }
+                    (_, line) => prop_assert!(line.is_some(), "{} draws no line", table.name()),
+                }
             }
         }
 

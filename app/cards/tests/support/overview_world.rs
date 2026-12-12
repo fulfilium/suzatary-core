@@ -185,7 +185,7 @@ impl World {
 pub fn account(email: &str, kind: u8) -> MailAccount {
     let sync = match kind {
         1 => Sync::Plugin(ByPlugin {
-            plugin: format!("table-{}", email.replace(['@', '.', '+'], "-")),
+            plugin: format!("table{}", email.replace(['@', '.', '+'], "")),
             inbox_folders: suzatary_mail::mail::folders::Folders::inbox(),
             kept_folders: Vec::new(),
         }),
