@@ -393,12 +393,13 @@ FOR. A todo cannot move between chains, so decide before you author.
 **`rationale` is required on every priority**: one sentence, why THAT number. A later run reads it
 back.
 
-**Groups.** When the chain's list shows groups (a row reads "own …; groups a, b"), a new todo
-names as its `parent` the group whose fulfillment doing it moves directly; a todo that records
-work that exists (an evidence file) goes to the group that needs the record. A todo that moves
-two groups joins the second with `todo update <group> --members +id`, or a proposed `update` of
-that group. Read the groups from the list: a todo in no group is priced at its own number and
-ranks above every todo the tree prices.
+**Groups.** `context` lists the groups by id and title, and each row of `list_open_todos` names
+the groups it is in. A new todo names as its `parent` the group whose fulfillment doing it moves
+directly; a todo that records work that exists (an evidence file) goes to the group that needs
+the record. A todo that moves two groups joins the second, and a todo moves from one group to
+another, through a `members` act of `propose_changes` (its `todo` is the group, its `add` and
+`remove` lists of ids). A todo in no group is "not attached": the owner sees it under "Not
+attached", it is priced at its own number, and it ranks above every todo the tree prices.
 
 ## What your writes mean
 
