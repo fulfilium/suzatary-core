@@ -22,10 +22,12 @@ impl Verb for Context {
 
     fn run(call: &Call<'_>, _: NoArgs) -> Result<Value, Refusal> {
         let memory = call.caps.memory;
+        let groups = reads::open_groups(call.caps, call.chain)?;
         Ok(timed(Phase::Context, || {
             reads::context(
                 call.caps.manuals,
                 call.deployment,
+                &groups,
                 memory.facts().as_ref(),
                 memory.record().as_ref(),
                 memory.budget(),
