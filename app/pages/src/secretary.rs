@@ -3,7 +3,7 @@
 use crate::part::Tag;
 use crate::part::{Mark, PieKind, PieMotion};
 use chrono::NaiveDate;
-use components::{Count, Label, PlacedToggle, Switch};
+use components::{Count, Label, PlacedToggle, Role as ToggleRole, Switch};
 use prodrome_json::FromJson;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::reference::{Reference, mentions};
@@ -836,6 +836,7 @@ fn topic_bar(topics: &[TopicInUse], chosen: &[String], writes: bool) -> Node<Msg
         let disputed = !t.disputed.is_empty();
         view! { Span {Class => if on { "topicchip on" } else { "topicchip" }, Data("topic") => &t.topic} [
             PlacedToggle::new(
+                ToggleRole::Pressed,
                 Label::counted(
                     t.topic.as_str(),
                     Count {
