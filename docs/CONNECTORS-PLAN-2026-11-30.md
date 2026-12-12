@@ -1005,7 +1005,7 @@ templates. `Push` stays the core's printed closed sum.
   `plugin check`; the instance declares it, and its store, `cache/plugins/weather/store`, replaces
   the host's.
 - **Done (8c, core):** the host's writer (`commands/weather.rs::sync`), `io-sources/src/weather.rs`,
-  the wttr.in parser and `WeatherError::{Unreachable, Unreadable}`, and `Instance::weather_store`
+  the wttr.in parser, `WeatherError::Unreachable` and `Instance::weather_store`
   are gone; `Instance::weather()` reads the declared plugins' stores alone.
 - **Done, a shared fold:** `Calendar::of` reads the events of `suzatary_store::store::frontier`, the
   function the weather reading uses. It still belongs in the Prodrome's `prodrome-declared` beside
