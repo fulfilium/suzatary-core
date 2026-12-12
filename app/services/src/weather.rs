@@ -163,67 +163,12 @@ pub fn line(hours: &[Hour], now_hour: u32, low_c: i32, high_c: i32) -> String {
     }
 }
 
-/// wttr.in's `j1` payload, read into today's slots and the day's range.
-///
-/// A missing or misshapen field is a refusal here rather than a `0` that reaches a sentence; the
-/// feed's numbers are strings, so each is parsed.
-pub fn parse(payload: &serde_json::Value) -> Result<(Vec<Hour>, i32, i32), WeatherError> {
-    let today = payload
-        .get("weather")
-        .and_then(|w| w.get(0))
-        .ok_or(WeatherError::Unreadable("no weather[0]"))?;
-    let number =
-        |value: Option<&serde_json::Value>, what: &'static str| -> Result<i32, WeatherError> {
-            value
-                .and_then(serde_json::Value::as_str)
-                .and_then(|text| text.trim().parse().ok())
-                .ok_or(WeatherError::Unreadable(what))
-        };
-    let hours = today
-        .get("hourly")
-        .and_then(serde_json::Value::as_array)
-        .ok_or(WeatherError::Unreadable("no hourly"))?
-        .iter()
-        .map(|slot| {
-            Ok(Hour {
-                // wttr.in spells the hour as "0", "300", "600" …
-                hour: u32::try_from(number(slot.get("time"), "no time")? / 100)
-                    .map_err(|_| WeatherError::Unreadable("a negative hour"))?,
-                temp_c: number(slot.get("tempC"), "no tempC")?,
-                rain_pct: u32::try_from(number(slot.get("chanceofrain"), "no chanceofrain")?)
-                    .map_err(|_| WeatherError::Unreadable("a negative chanceofrain"))?,
-                precip_mm: slot
-                    .get("precipMM")
-                    .and_then(serde_json::Value::as_str)
-                    .and_then(|text| text.trim().parse().ok())
-                    .ok_or(WeatherError::Unreadable("no precipMM"))?,
-                desc: slot
-                    .get("weatherDesc")
-                    .and_then(|d| d.get(0))
-                    .and_then(|d| d.get("value"))
-                    .and_then(serde_json::Value::as_str)
-                    .unwrap_or_default()
-                    .trim()
-                    .to_owned(),
-            })
-        })
-        .collect::<Result<Vec<Hour>, WeatherError>>()?;
-    Ok((
-        hours,
-        number(today.get("mintempC"), "no mintempC")?,
-        number(today.get("maxtempC"), "no maxtempC")?,
-    ))
-}
-
 /// The forecast could not be read.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum WeatherError {
-    /// The payload is not the shape this feed documents.
+    /// A stored answer is not the shape the weather schema promises.
     #[error("the forecast could not be read: {0}")]
     Unreadable(&'static str),
-    /// The feed could not be reached.
-    #[error("the forecast could not be fetched: {0}")]
-    Unreachable(String),
     /// A store of answers could not be read.
     #[error("the forecast store could not be read: {0}")]
     Store(String),

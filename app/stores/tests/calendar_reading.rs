@@ -7,8 +7,8 @@ use prodrome_declared::{Declaration, Declared};
 use suzatary_google::calendar::{
     Attendees, Calendar, CalendarName, Content, Occurrence, OccurrenceId, Status, When,
 };
-use suzatary_store::store::Reads as _;
 use suzatary_store::store::learn;
+use suzatary_store::store::{Reads as _, frontier};
 use suzatary_stores::stores::InMemory;
 
 fn schema() -> Declaration {
@@ -60,7 +60,7 @@ fn a_cancellation_supersedes_and_reads_as_cancelled() {
     let store = InMemory::<Declared>::at(schema());
     learnt(&store, &[standup(Status::Confirmed)]);
     learnt(&store, &[standup(Status::Cancelled)]);
-    let read = Calendar::of(&store.nodes().expect("reads"));
+    let read = Calendar::of(&frontier(&store.nodes().expect("reads")));
     let candidates = read.candidates(&standup(Status::Cancelled).id);
     assert_eq!(candidates.len(), 1, "the later write rests on the earlier");
     assert_eq!(candidates[0].status(), Status::Cancelled);
@@ -82,7 +82,7 @@ fn two_stores_read_as_their_union() {
             Status::Confirmed,
         )],
     );
-    let mut read = Calendar::of(&one.nodes().expect("reads"));
-    read.join(Calendar::of(&two.nodes().expect("reads")));
+    let mut read = Calendar::of(&frontier(&one.nodes().expect("reads")));
+    read.join(Calendar::of(&frontier(&two.nodes().expect("reads"))));
     assert_eq!(read.len(), 2);
 }
