@@ -166,6 +166,8 @@ still read and draw, as `KINDS` already allows for any stored block of another n
 (`wire::todo::Block::Todo { name }`). The data step attaches its open todos to the group for its
 context, so the classification it carried is not lost.
 
+A card stored before stage 6 still holds the second kind in its `Add` or `AddFrom` act. Its stored bytes stay as they are, and the act is performed as `todo`.
+
 ### The roadmap's package
 
 The roadmap's tasks use the category for another axis: the code unit a task lives in
