@@ -1,1 +1,2 @@
-On a todo's page, the checklist ticks, the "change the priority" tick and the group chips of the edit box are now the kit's checkbox and switch. They show as a tick box and as a sliding switch in place of the native tick and the lit chip, and read as checkbox and switch to a screen reader.
+### Changed
+- On a todo's page, the checklist ticks and the "change the priority" tick are the kit's checkbox, and the group chips of the edit box are its switch. A screen reader now reads them as a checkbox and a switch.
