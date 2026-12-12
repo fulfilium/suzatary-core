@@ -1000,20 +1000,18 @@ templates. `Push` stays the core's printed closed sum.
   `high_c` and the five slot lists); `suzatary_io_chains::weather::{Answer, Forecasts}` read the
   store's registers, and `suzatary weather` and the secretary's `weather` verb read the store of
   `Instance::weather()`, this box's and each declared plugin's. A day with no answer reads as the
-  line `no forecast: the store holds no answer for <day>.` The wttr.in fetch stays as the writer:
-  `suzatary plugin sync` learns it into `cache/weather/store`, outside `cache/plugins/`, whose
-  undeclared directories that sync removes.
-- **Left, 8b (plugins repository):** the `weather` bundle with its tapes, admitted by
+  line `no forecast: the store holds no answer for <day>.`
+- **Done (8b, plugins repository):** the `weather` bundle with its tapes, admitted by
   `plugin check`; the instance declares it, and its store, `cache/plugins/weather/store`, replaces
   the host's.
-- **Left, 8c (core):** delete `app/io-sources/src/weather.rs`, `weather::parse` and the host's
-  writer in `commands/weather.rs`, `Instance::weather_store`, and `WeatherError::{Unreachable,
-  Unreadable}` with them. Then the `lookup` plugin and the DuckDuckGo reader's deletion.
-- **Left, a shared fold:** `Calendar::of` still folds a store's nodes itself; it and
-  `io_chains::frontier::frontier` are one function, which belongs in the Prodrome's
-  `prodrome-declared` beside `Registers`. Moving the calendar onto it touches five test callers.
-- **Deleted at the end:** `app/io-sources/src/weather.rs`, the wttr.in parser in
-  `app/services/src/weather.rs`, and the DuckDuckGo reader.
+- **Done (8c, core):** the host's writer (`commands/weather.rs::sync`), `io-sources/src/weather.rs`,
+  the wttr.in parser and `WeatherError::{Unreachable, Unreadable}`, and `Instance::weather_store`
+  are gone; `Instance::weather()` reads the declared plugins' stores alone.
+- **Done, a shared fold:** `Calendar::of` reads the events of `suzatary_store::store::frontier`, the
+  function the weather reading uses. It still belongs in the Prodrome's `prodrome-declared` beside
+  `Registers`.
+- **Left:** the `lookup` plugin and the DuckDuckGo reader's deletion.
+- **Deleted at the end:** the DuckDuckGo reader.
 
 **Stage 9. Cleanup.** Drop the last old contract version. Run `context.sh` and record the fall
 in the reading set. Look again for any arm of a provider sum that is left.

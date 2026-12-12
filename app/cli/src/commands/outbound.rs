@@ -141,12 +141,6 @@ fn destinations() -> Vec<Destination> {
             off: "Declare no `[[plugins]]`.".to_owned(),
         },
         Destination {
-            to: format!("The weather: `{}`.", suzatary_io_sources::weather::FEED),
-            receives: "Your `[persona] city`, by name, when a brief asks for the forecast."
-                .to_owned(),
-            off: "Leave `city` empty.".to_owned(),
-        },
-        Destination {
             to: "The vault: your Proton Drive.".to_owned(),
             receives: "Weekly, an archive encrypted to a key whose private half is off the \
                        box (the pass store, the keys, the grants, the memory's words, the \
