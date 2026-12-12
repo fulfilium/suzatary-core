@@ -2,7 +2,7 @@
 //! The last tree drawn stays while the next is asked.
 
 use crate::part::{Mark, PieKind};
-use components::{Chosen, Component, Pick, Press, Switch, Toggle};
+use components::{Chosen, Component, Pick, Press, Role, Switch, Toggle};
 use prodrome_json::FromJson;
 use std::collections::{BTreeMap, BTreeSet};
 use suzatary_todo::wire::todo::EntryState;
@@ -2119,7 +2119,8 @@ impl Model {
 
     fn finder(&self) -> Node<Msg> {
         let toggle = |label: &str, on: bool, m: Msg| {
-            Toggle::view(&(), &Toggle::new(label, Switch::from(on))).map(move |Press| m.clone())
+            Toggle::view(&(), &Toggle::new(Role::Pressed, label, Switch::from(on)))
+                .map(move |Press| m.clone())
         };
         let states = components::Choice::new(
             "state",

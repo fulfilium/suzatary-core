@@ -1269,19 +1269,6 @@ input.search {
   padding-top: var(--s-1h);
 }
 
-.editrepricelabel {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  min-height: var(--tap);
-  font-size: var(--t-body);
-}
-
-.editrepricelabel input {
-  width: 1.15rem;
-  height: 1.15rem;
-}
-
 .editactions {
   display: flex;
   flex-wrap: wrap;
@@ -1304,19 +1291,6 @@ input.search {
   color: var(--primary);
   font-size: var(--t-body);
   font-weight: 600;
-}
-
-/* A tappable checklist (§4 item 3, "tick its subtodos"): the checkbox is
-   native, so it is keyboard-operable and screen-reader-legible for free. */
-.checklist input[type="checkbox"] {
-  flex: none;
-  width: 1.15rem;
-  height: 1.15rem;
-  accent-color: var(--primary);
-}
-
-.checklist label {
-  cursor: pointer;
 }
 
 .why {
