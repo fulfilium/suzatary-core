@@ -1,10 +1,12 @@
 //! The secretary: every conversation's rounds as one stream, filtered by the address's topics.
 
+use crate::folds::{self, Folds};
 use crate::part::Tag;
 use crate::part::{Mark, PieKind, PieMotion};
 use chrono::NaiveDate;
-use components::{Count, Label, PlacedToggle, Role as ToggleRole, Switch};
+use components::{Count, Disclosure, Fold, Label, PlacedToggle, Role as ToggleRole, Switch};
 use prodrome_json::FromJson;
+use std::collections::BTreeSet;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_topics::secretary::topics::provenance::Provenance;
@@ -224,6 +226,8 @@ pub struct Model {
     /// The questions sent under topics whose rounds the reading does not hold yet.
     tagging: Vec<Tagging>,
     known: Known,
+    /// The rounds whose prompt the reader opened or shut, by the round's target.
+    folds: Folds<String, 64>,
     now: i64,
 }
 
@@ -249,6 +253,8 @@ pub enum Msg {
     Close,
     Searched(String),
     Composer(composer::Ev),
+    /// A round's prompt opens or shuts, by the round's target.
+    Fold(String, Fold),
 }
 
 #[derive(Debug)]
@@ -314,6 +320,7 @@ impl Program for Secretary {
             composer: Composer::of(DEFAULT.as_str(), &[]),
             tagging: Vec::new(),
             known: Known::default(),
+            folds: Folds::new(),
             now: flags.now,
         };
         (m, Vec::new())
@@ -362,6 +369,10 @@ impl Program for Secretary {
         match msg {
             Msg::Host(input) => host(m, *input),
             Msg::Copy(text) => vec![Effect::Copy { text }],
+            Msg::Fold(round, to) => {
+                m.folds.set(round, to);
+                Vec::new()
+            }
             Msg::Earlier => {
                 m.pages += 1;
                 Vec::new()
@@ -668,9 +679,11 @@ fn day(m: &mut Model, answer: Answer) -> Vec<Effect> {
 fn streamed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     let before = rounds(m);
     m.stream = read(reading);
-    let Reading::Val { .. } = m.stream else {
+    let Reading::Val { v } = &m.stream else {
         return Vec::new();
     };
+    let held: BTreeSet<&str> = v.stream.rounds.iter().map(|r| r.target.as_str()).collect();
+    m.folds.follow(|round| held.contains(round.as_str()));
     let now = (m.chosen.clone(), m.pages);
     let to = match &m.drawn {
         None => Some(Scroll::End),
@@ -804,7 +817,7 @@ fn stream(m: &Model) -> Vec<Node<Msg>> {
         (s.total == 0).then(|| chrome::empty(&nothing)),
         Some(view! { Div "streamrounds" => s.rounds[from..].iter().map(|r| {
             let when = recent(&m.context.offsets, &r.opening.at, today);
-            (r.target.clone(), lazy(round, (r.printed.clone(), when, writes(m), m.known.within(&r.names))))
+            (r.target.clone(), lazy(round, (r.printed.clone(), when, writes(m), m.known.within(&r.names), m.folds.of(&r.target, Fold::Shut) == Fold::Open)))
         }) }),
         sheet(m, bar),
     ]
@@ -890,7 +903,10 @@ fn said(s: &Stream, chosen: &[String]) -> Option<Node<Msg>> {
     ] })
 }
 
-fn round((r, when, writes, known): &(Printed<StreamRound>, String, bool, Known)) -> Node<Msg> {
+fn round(
+    (r, when, writes, known, open): &(Printed<StreamRound>, String, bool, Known, bool),
+) -> Node<Msg> {
+    let prompt = &folds::of(*open);
     let writes = *writes;
     let meta = |class: &'static str, name: &str| {
         view! { P {Class => class} [
@@ -921,9 +937,10 @@ fn round((r, when, writes, known): &(Printed<StreamRound>, String, bool, Known))
         ),
         RoundAsked::Box { title } => (
             vec![meta("streammeta streamtitle", title)],
-            Some(
-                view! { Details "streamprompt" [view! { Summary ["What the box asked"] }, prose(Tag::Div, "turntext", &r.opening.text, Some((crate::part::Who::of(&r.opening.who), known.names(None))), Chips::None)] },
-            ),
+            Some(view! { Div "streamprompt" [
+                Disclosure::new("What the box asked", *prompt, format!("prompt-{}", r.target))
+                    .drawn(Msg::Fold(r.target.clone(), prompt.flip()), || vec![prose(Tag::Div, "turntext", &r.opening.text, Some((crate::part::Who::of(&r.opening.who), known.names(None))), Chips::None)]),
+            ] }),
         ),
     };
     let answer = r.answer.as_ref().map(|a| match &a.who {
