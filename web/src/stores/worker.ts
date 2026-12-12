@@ -30,7 +30,7 @@ linesync.ahead()
 // every thread shares, so the page's own first call compiles nothing as a page draws.
 const module = compile()
 const loaded = instantiate(module)
-void lo.of(loaded.then(core => (core.rehearse_locals(), module))).then(settled => scope.postMessage({ module: settled }))
+void lo.of(loaded.then(core => (core.local_decisions(core.locals_rehearsal()), module))).then(settled => scope.postMessage({ module: settled }))
 const ready = loaded.then(core => questions.serve(core, say))
 ready.catch((e: unknown) => say({ type: "Unloaded", why: lo.reason(e) }))
 questions.listen(scope, ready)
