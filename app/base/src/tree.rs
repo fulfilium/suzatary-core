@@ -261,7 +261,7 @@ impl Classifier {
         )
     }
 
-    /// The tree that places every member by this classifier. Under [`By::Sections`] the root is not a
+    /// The tree that places every member by this classifier. Under [`By::Attachment`] the root is not a
     /// row: its members stand at the top in the order of its edges, [`Segment::Unattached`] after
     /// them, and the top is [`Place::Root`].
     #[must_use]
