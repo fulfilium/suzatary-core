@@ -11,7 +11,6 @@ name = "suzatary_google"
 path = "src/lib.rs"
 
 [dependencies]
-prodrome_dag.workspace = true
 prodrome_data.workspace = true
 prodrome_declared.workspace = true
 suzatary-base.workspace = true

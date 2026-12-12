@@ -23,9 +23,6 @@ pub struct TodoAddArgs {
     todo_id: String,
     body: String,
     rationale: String,
-    #[serde(default = "suzatary_record::todo::fields::plain_kind")]
-    kind: String,
-    category: Option<String>,
     #[serde(flatten)]
     priced: Priced,
     #[serde(default)]
@@ -65,8 +62,8 @@ impl TodoAddArgs {
             fields: TodoFields {
                 body: self.body,
                 rationale: self.rationale,
-                kind: self.kind,
-                category: self.category.unwrap_or_default(),
+                kind: suzatary_record::todo::fields::plain_kind(),
+                category: String::new(),
                 price: self
                     .priced
                     .price()?

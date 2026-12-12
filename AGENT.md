@@ -144,10 +144,6 @@ differs.
   Receives: A GET of the secret link you set; nothing of the box.
   Off: Declare no `[[plugins]]`.
 
-- **The weather: `https://wttr.in`.**
-  Receives: Your `[persona] city`, by name, when a brief asks for the forecast.
-  Off: Leave `city` empty.
-
 - **The vault: your Proton Drive.**
   Receives: Weekly, an archive encrypted to a key whose private half is off the box (the pass store, the keys, the grants, the memory's words, the box-local tier); and a file you choose to keep private, at `/my-files/Suzatary/Private`.
   Off: Disable the vault timer and set no `drive_cli`; then a lost box loses what only it held.

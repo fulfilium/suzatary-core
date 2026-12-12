@@ -159,7 +159,7 @@ reliable than any one chat's history):
   write (`recall` and `zoom` read further; the constitution is already your
   project memory).
 - Call `list_open_todos` — the COMPLETE set of currently-open todos (id, kind,
-  category, priority, body, waiting_on, authored_by), folded straight off the
+  groups, priority, body, waiting_on, authored_by), folded straight off the
   event chain. This is your dedup reference: if a message belongs to a topic
   already tracked here, link it to that id rather than authoring a duplicate.
   `todo_show <id>` gives you one todo's full source when you need its detail
@@ -174,7 +174,7 @@ THEN:
    - "skip": seen, not actionable, not recurring junk (e.g. a colleague-driven
      thread where the owner is only CC'd, a resolved FYI) -> `mark ... skip`.
    - "todo": genuinely actionable. Call `todo_add` with the fields — id, body,
-     rationale, kind, category, priority (or a deadline), detail, and the
+     rationale, priority (or a deadline), detail, `parent` (below), and the
      source_* fields from the message, plus `why` and `sources`
      (`mail:<hash>`). It files a card in the owner's Inbox; nothing reaches
      the chain until he taps it. `body` and `detail` are Typst markup: a
@@ -185,11 +185,13 @@ THEN:
      is the only record of the reasoning anyone will ever have.
      Remember priority is a FULFILLMENT — LOW is urgent, HIGH is satisfied or
      someday — and that a deadline bounds WHEN, not the stakes.
-     When `list_open_todos` shows groups (a row reads "own …; groups a, b"), name as `parent`
-     the group whose fulfillment doing this todo moves directly; a todo that records work that
-     exists (an evidence file) goes to the group that needs the record. A todo that moves two
-     groups names the first as `parent`; the second is for a later `todo_update` of that group.
-     Read the groups from the list; a todo in no group ranks above every todo the tree prices.
+     `parent` attaches the todo to a group: `context` lists the groups by id and title, and a
+     row of `list_open_todos` names the groups it is in. Name as `parent` the group whose
+     fulfillment doing this todo moves directly; a todo that records work that exists (an
+     evidence file) goes to the group that needs the record. A todo that moves two groups names
+     the first as `parent`; the second is for the owner or the secretary to add. A todo with no
+     `parent` is in no group: the owner sees it under "Not attached", and it ranks above every
+     todo the tree prices.
    BE CONSERVATIVE: prefer skip over inventing a todo when genuinely unsure.
    If a message relates to an existing todo from `list_open_todos` (same
    thread/topic), link to that todo's id via `mark` instead of duplicating.

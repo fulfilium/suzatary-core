@@ -1,8 +1,11 @@
 //! The verbs that only look.
 
+use prodrome_data::event::TodoId;
 use prodrome_fpl::fpl;
+use prodrome_reading::groups::Groups;
 use prodrome_todo::payload::Payload as _;
 use serde_json::{Value, json};
+use suzatary_record::group::walked;
 use suzatary_record::record::{ChainEvent, TodoEvent};
 use suzatary_signatures::believed::Believed;
 use suzatary_signatures::believed::ChainSides as _;
@@ -18,18 +21,18 @@ use suzatary_digest::secretary::shown_record::OwnersRecord;
 use suzatary_lines::timings;
 use suzatary_memory::secretary::memory::Memory;
 use suzatary_store::store::Reads;
-use suzatary_todo::todos;
+use suzatary_todo::todos::{self, OpenTodo};
 use suzatary_todo::wire::todo::Fulfillment;
 
 pub(crate) fn list_open_todos(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<Value, Refusal> {
-    let open = todos::open_todos(&*caps.chain.sides()?, caps.clock.now(), &chain.untrusted)?;
+    let (open, groups) = open(caps, chain)?;
     Ok(Value::Array(
         open.iter()
             .map(|t| {
                 json!({
-                    "id": t.id,
+                    "id": t.id.as_str(),
                     "kind": t.kind,
-                    "category": t.category,
+                    "groups": groups.groups_of(&t.id).map(TodoId::as_str).collect::<Vec<_>>(),
                     "priority": t.priority,
                     "body": t.body,
                     // In `evaluate`'s input grammar, so a row can be handed straight back.
@@ -40,6 +43,25 @@ pub(crate) fn list_open_todos(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<V
             })
             .collect(),
     ))
+}
+
+fn open(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<(Vec<OpenTodo>, Groups), Refusal> {
+    let open = todos::open_todos(&*caps.chain.sides()?, caps.clock.now(), &chain.untrusted)?;
+    let groups = Groups::of(
+        open.iter()
+            .filter_map(|todo| Some((todo.id.clone(), todo.spec.as_ref()?))),
+    );
+    Ok((open, groups))
+}
+
+/// What `context` lists of the open groups: `id: words` for each, the root first.
+pub(crate) fn open_groups(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<Vec<String>, Refusal> {
+    let (open, groups) = open(caps, chain)?;
+    Ok(walked(&groups)
+        .iter()
+        .filter_map(|id| open.iter().find(|todo| todo.id == *id))
+        .map(|todo| format!("{}: {}", todo.id.as_str(), todo.body))
+        .collect())
 }
 
 /// The most `context` spends on the manual and the vocabularies, in serialized bytes; the whole
@@ -53,8 +75,8 @@ pub const CONTEXT_CAP: usize = 24 * 1024;
 /// weighed against the real manual by `app/cli/tests/context_headroom.rs`.
 pub const CONTEXT_HEADROOM: usize = CONTEXT_CAP / 5;
 
-/// What the category vocabulary may spend, so the manual's room is a constant.
-const CATEGORIES_BUDGET: usize = 1024;
+/// What the list of groups may spend, so the manual's room is a constant.
+const GROUPS_BUDGET: usize = 1024;
 
 /// The bytes a value costs as the agent is sent it, pretty-printed (`commands::mcp`): a string
 /// costs the same printed either way; an object's layout does not.
@@ -111,8 +133,8 @@ fn listed(items: &[String], budget: usize) -> Vec<String> {
 
 /// `OPERATOR.md` and the authoring vocabularies, under [`CONTEXT_CAP`]: the secretary's
 /// `context`. `CLAUDE.md` stays out: it is already the session's memory.
-pub fn manual(manuals: &dyn Manuals, deployment: &Deployment) -> Value {
-    manual_within(manuals, deployment, CONTEXT_CAP)
+pub fn manual(manuals: &dyn Manuals, deployment: &Deployment, groups: &[String]) -> Value {
+    manual_within(manuals, deployment, groups, CONTEXT_CAP)
 }
 
 /// The agent's `context`: [`manual`], then the secretary's memory in what is left of
@@ -120,6 +142,7 @@ pub fn manual(manuals: &dyn Manuals, deployment: &Deployment) -> Value {
 pub fn context(
     manuals: &dyn Manuals,
     deployment: &Deployment,
+    groups: &[String],
     memory: Result<&Memory, &Refusal>,
     record: Result<&OwnersRecord, &Refusal>,
     memory_bytes: usize,
@@ -128,7 +151,7 @@ pub fn context(
     // manual leaves the string room to say at least that nothing fits.
     let key = wire_len(&json!({"a": 0, "memory": ""})) - wire_len(&json!({"a": 0})) - 2;
     let least = wire_len(super::remembered::TOO_BIG);
-    let mut answer = manual_within(manuals, deployment, CONTEXT_CAP - key - least);
+    let mut answer = manual_within(manuals, deployment, groups, CONTEXT_CAP - key - least);
     let room = (CONTEXT_CAP + memory_bytes).saturating_sub(wire_len(&answer) + key);
     answer["memory"] = Value::String(timings::timed(timings::Phase::Remembered, || {
         super::remembered::remembered(memory, record, room)
@@ -136,24 +159,18 @@ pub fn context(
     answer
 }
 
-fn manual_within(manuals: &dyn Manuals, deployment: &Deployment, cap: usize) -> Value {
+fn manual_within(
+    manuals: &dyn Manuals,
+    deployment: &Deployment,
+    groups: &[String],
+    cap: usize,
+) -> Value {
     let read = |which: Manual| {
         manuals
             .document(which)
             .unwrap_or_else(|| format!("({} is not present)", which.file_name()))
     };
-    let vocabulary: Vec<String> = deployment.categories.keys().cloned().collect();
-    let categories = listed(&vocabulary, CATEGORIES_BUDGET);
-    let mut kinds = serde_json::Map::new();
-    kinds.insert("todo".into(), json!("general; REQUIRES category"));
-    for kind in suzatary_record::decoration::CATEGORY_KINDS {
-        kinds.insert(
-            (*kind).into(),
-            json!(
-                "work for the category its name begins with; sets its own category, do not pass one"
-            ),
-        );
-    }
+    let groups = listed(groups, GROUPS_BUDGET);
     let upkeep = deployment
         .upkeep
         .as_ref()
@@ -163,8 +180,7 @@ fn manual_within(manuals: &dyn Manuals, deployment: &Deployment, cap: usize) -> 
             "constitution": "Not carried here: CLAUDE.md is already your project memory.",
             "operator_manual": operator,
             "authoring": {
-                "kinds": kinds,
-                "categories": categories,
+                "groups": groups,
                 "upkeep_chain": upkeep,
                 "priority": "a whole percentage like '65%'. It is a FULFILLMENT: LOW \
                              is urgent, HIGH is satisfied or someday. Sort ascending.",
@@ -357,18 +373,15 @@ mod tests {
         }
     }
 
-    fn deployment(categories: usize) -> Deployment {
-        Deployment {
-            categories: (0..categories)
-                .map(|n| (format!("category{n:04}"), u32::try_from(n).expect("small")))
-                .collect(),
-            ..suzatary_testkit::world::deployment::life()
-        }
+    fn groups(count: usize) -> Vec<String> {
+        (0..count)
+            .map(|n| format!("group{n:04}: A group"))
+            .collect()
     }
 
     /// `context` over an empty memory and a record that did not read, spending nothing beyond
     /// the manual's cap.
-    fn bare(manuals: &dyn Manuals, deployment: &Deployment) -> Value {
+    fn bare(manuals: &dyn Manuals, groups: &[String]) -> Value {
         let memory = Memory {
             facts: Vec::new(),
             forgotten: Vec::new(),
@@ -376,7 +389,14 @@ mod tests {
             version: 0,
         };
         let unread = Refusal::not_found("no record here".to_owned());
-        context(manuals, deployment, Ok(&memory), Err(&unread), 0)
+        context(
+            manuals,
+            &suzatary_testkit::world::deployment::life(),
+            groups,
+            Ok(&memory),
+            Err(&unread),
+            0,
+        )
     }
 
     fn paragraphs(lines: usize) -> String {
@@ -393,7 +413,7 @@ mod tests {
         let library = Library {
             operator: paragraphs(20_000),
         };
-        let answer = bare(&library, &deployment(1_000));
+        let answer = bare(&library, &groups(1_000));
         let size = wire_len(&answer);
         assert!(size <= CONTEXT_CAP, "{size} bytes is over the cap");
 
@@ -412,10 +432,13 @@ mod tests {
         let library = Library {
             operator: paragraphs(120),
         };
-        let answer = bare(&library, &deployment(8));
+        let answer = bare(&library, &groups(8));
         assert!(wire_len(&answer) <= CONTEXT_CAP);
         assert_eq!(answer["operator_manual"], json!(library.operator));
-        assert_eq!(answer["authoring"]["categories"][0], json!("category0000"));
+        assert_eq!(
+            answer["authoring"]["groups"][0],
+            json!("group0000: A group")
+        );
         let constitution = answer["constitution"].as_str().expect("a sentence");
         assert!(constitution.contains("CLAUDE.md"), "{constitution}");
         assert!(constitution.contains("project memory"), "{constitution}");

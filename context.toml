@@ -275,7 +275,7 @@ scripts = []
 name = "google"
 path = "app/google"
 shape = "crate"
-depends = ["address", "base", "grant", "health", "mail", "prodrome-dag", "prodrome-data", "prodrome-declared", "services", "store", "todo"]
+depends = ["address", "base", "grant", "health", "mail", "prodrome-data", "prodrome-declared", "services", "store", "todo"]
 scripts = []
 
 [[unit]]
@@ -501,7 +501,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "ed047794295045f5f71558fa55e23370e30a9757"
+rev = "23d3168d1dd04b85d3da8c0a66ba5bfd9c6c715f"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
@@ -626,7 +626,7 @@ use = 9991
 
 [[library]]
 source = "https://github.com/fulfilium/prosopon"
-rev = "8037b73d137b3a306408fb9c180c475f5f43f981"
+rev = "5e0356874a617a5c97cf9631dfcb4cc8fb2d46a8"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]

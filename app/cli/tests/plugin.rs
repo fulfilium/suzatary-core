@@ -24,7 +24,7 @@ use suzatary_io_chains::plugin_store::PluginStore;
 use suzatary_plugin::{Budget, Effects, Host, Keeps, Rotated, Wall};
 use suzatary_services::plugin::Plugins;
 use suzatary_services::plugin::{Manifest, Roots, Whence};
-use suzatary_store::store::Reads;
+use suzatary_store::store::{Reads, frontier};
 
 struct Feed {
     origin: String,
@@ -311,7 +311,7 @@ fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
         .read()
         .expect("reads")
         .expect("a store");
-    let read = Calendar::of(&store.nodes().expect("reads"));
+    let read = Calendar::of(&frontier(&store.nodes().expect("reads")));
     let today = chrono::Utc::now().date_naive();
     let days = read.days(today, 1, &|utc| utc);
     let review = days[0]

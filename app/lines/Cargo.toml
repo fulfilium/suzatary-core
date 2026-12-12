@@ -12,7 +12,7 @@ name = "suzatary_lines"
 path = "src/lib.rs"
 
 [dependencies]
-prodrome_data.workspace = true
+prodrome_data = { workspace = true, features = ["json"] }
 prodrome_dag.workspace = true
 prodrome_memo.workspace = true
 suzatary-base.workspace = true

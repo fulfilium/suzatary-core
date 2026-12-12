@@ -13,7 +13,6 @@ use base64::Engine as _;
 use prodrome_data::event::{Actor, Hash};
 use prodrome_data::literal::{Datetime, ProdromeError, Table, Value, Vocabulary, print_literal};
 use prodrome_data::schema::Schema;
-use serde::Serialize;
 use serde::de::DeserializeOwned;
 
 use crate::secretary::answer::Answer;
@@ -21,7 +20,9 @@ use crate::secretary::line_shape::{self, LineShape};
 use crate::secretary::saying::Saying;
 use crate::secretary::spoken::{Plain, widened};
 use prodrome_data::fold::sole::{One, Only, Whole};
-use prodrome_data::literal::codec::{Constructor, Fields, Literal, no_arm, record};
+use prodrome_data::literal::codec::{
+    Constructor, Fields, Literal, headed_constructors, json_field, no_arm, record,
+};
 use suzatary_base::capability::Entropy;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_conversations::secretary::model::Turn;
@@ -674,8 +675,8 @@ fn shape_fields(shape: &LineShape) -> Vec<Value> {
     match shape {
         LineShape::Opened { model, kind } => vec![model.to_value(), kind.to_value()],
         LineShape::SetUp { template } => vec![template.to_value()],
-        LineShape::Titled { by } => vec![json(by)],
-        LineShape::Said { turn, by, .. } => vec![json(turn), by.to_value()],
+        LineShape::Titled { by } => vec![json_field::to_value(by)],
+        LineShape::Said { turn, by, .. } => vec![json_field::to_value(turn), by.to_value()],
         LineShape::Proposed { object, revises } => vec![object.to_value(), revises.to_value()],
         LineShape::Reviewed {
             chain,
@@ -717,8 +718,10 @@ fn shape_fields(shape: &LineShape) -> Vec<Value> {
             from.to_value(),
         ],
         LineShape::Scoped { scope } => vec![scope.to_value()],
-        LineShape::Coding { proposal, session } => vec![proposal.to_value(), json(session)],
-        LineShape::Erased { keys, erasure } => vec![keys.to_value(), json(erasure)],
+        LineShape::Coding { proposal, session } => {
+            vec![proposal.to_value(), json_field::to_value(session)]
+        }
+        LineShape::Erased { keys, erasure } => vec![keys.to_value(), json_field::to_value(erasure)],
         LineShape::Resealed { of, from } => vec![of.to_value(), from.to_value()],
         LineShape::Began { covers, run } => vec![covers.to_value(), run.to_value()],
         LineShape::Again { question, how, by } => {
@@ -910,244 +913,104 @@ fn has_words(signature: Constructor) -> bool {
     signature.1.contains(&"words")
 }
 
-const OPENED: Constructor = (
-    "Opened",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "model",
-        "kind",
-        "words",
-    ],
-);
-const SET_UP: Constructor = (
-    "SetUp",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "template",
-        "words",
-    ],
-);
-const TITLED: Constructor = (
-    "Titled",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "by",
-        "words",
-    ],
-);
-const SAID: Constructor = (
-    "Said",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "turn",
-        "by",
-        "words",
-    ],
-);
-/// An edit's own question: a `Said` by another name ([`Saying::Edit`]).
-const EDITED: Constructor = ("Edited", SAID.1);
-const PROPOSED: Constructor = (
-    "Proposed",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "object",
-        "revises",
-    ],
-);
-const REVIEWED: Constructor = (
-    "Reviewed",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "chain",
-        "batch",
-        "decision",
-        "objects",
-        "words",
-    ],
-);
-const REVIEW_FAILED: Constructor = (
-    "ReviewFailed",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "standing",
-        "words",
-    ],
-);
-const STOPPED: Constructor = (
-    "Stopped",
-    &["conversation", "at", "actor", "held", "carried", "by"],
-);
-const REWOUND: Constructor = (
-    "Rewound",
-    &["conversation", "at", "actor", "held", "carried", "to", "by"],
-);
-const MEMORY_SEEN: Constructor = (
-    "MemorySeen",
-    &["conversation", "at", "actor", "held", "carried", "version"],
-);
-const SESSION: Constructor = (
-    "Session",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "session",
-        "model",
-        "cwd",
-        "surface",
-    ],
-);
-const UNHEARD: Constructor = (
-    "Unheard",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "session",
-        "model",
-    ],
-);
-const KEPT: Constructor = (
-    "Kept",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "session",
-        "model",
-        "cwd",
-        "surface",
-        "from",
-    ],
-);
-const SCOPED: Constructor = (
-    "Scoped",
-    &["conversation", "at", "actor", "held", "carried", "scope"],
-);
-const CODING: Constructor = (
-    "Coding",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "proposal",
-        "session",
-        "words",
-    ],
-);
-const ERASED: Constructor = (
-    "Erased",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "keys",
-        "erasure",
-    ],
+/// The shape fields of a `Said` and of an `Edited`, an edit's own question being a `Said` by
+/// another name ([`Saying::Edit`]).
+const SAID_FIELDS: &[&str] = &["turn", "by"];
+
+/// The constructors of the lines that store no words: the head, then the shape's fields.
+const UNWORDED: &[Constructor] = headed_constructors!(
+    head: ["conversation", "at", "actor", "held", "carried"],
+    sums: [&[
+        ("Proposed", &["object", "revises"]),
+        ("Stopped", &["by"]),
+        ("Rewound", &["to", "by"]),
+        ("MemorySeen", &["version"]),
+        ("Session", &["session", "model", "cwd", "surface"]),
+        ("Unheard", &["session", "model"]),
+        ("Kept", &["session", "model", "cwd", "surface", "from"]),
+        ("Scoped", &["scope"]),
+        ("Erased", &["keys", "erasure"]),
+        ("Began", &["covers", "run"]),
+        ("Again", &["question", "how", "by"]),
+    ]],
 );
 
-const RESEALED: Constructor = (
-    "Resealed",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "of",
-        "from",
-        "words",
-    ],
+/// The constructors of the lines that store words: the head, the shape's fields, then `words`.
+const WORDED: &[Constructor] = headed_constructors!(
+    head: ["conversation", "at", "actor", "held", "carried"],
+    sums: [&[
+        ("Opened", &["model", "kind"]),
+        ("SetUp", &["template"]),
+        ("Titled", &["by"]),
+        ("Said", SAID_FIELDS),
+        ("Edited", SAID_FIELDS),
+        ("Reviewed", &["chain", "batch", "decision", "objects"]),
+        ("ReviewFailed", &["standing"]),
+        ("Coding", &["proposal", "session"]),
+        ("Resealed", &["of", "from"]),
+    ]],
+    tail: ["words"],
 );
 
-const BEGAN: Constructor = (
-    "Began",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "covers",
-        "run",
-    ],
-);
+/// The constructor of `table` named `name`; a name it lacks stops the build.
+const fn named(table: &[Constructor], name: &str) -> Constructor {
+    let mut at = 0;
+    while at < table.len() {
+        if same(table[at].0.as_bytes(), name.as_bytes()) {
+            return table[at];
+        }
+        at += 1;
+    }
+    panic!("a line constructor is not in its table");
+}
 
-const AGAIN: Constructor = (
-    "Again",
-    &[
-        "conversation",
-        "at",
-        "actor",
-        "held",
-        "carried",
-        "question",
-        "how",
-        "by",
-    ],
-);
+const fn same(left: &[u8], right: &[u8]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut at = 0;
+    while at < left.len() {
+        if left[at] != right[at] {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
 
-/// The lines' constructors, in print order.
-const LINES: &[Constructor] = &[
-    OPENED,
-    TITLED,
-    SAID,
-    PROPOSED,
-    REVIEWED,
-    REVIEW_FAILED,
-    STOPPED,
-    REWOUND,
-    MEMORY_SEEN,
-    SESSION,
-    UNHEARD,
-    KEPT,
-    SCOPED,
-    CODING,
-    ERASED,
-    RESEALED,
-    SET_UP,
-    BEGAN,
-    AGAIN,
-    EDITED,
-];
+const OPENED: Constructor = named(WORDED, "Opened");
+const SET_UP: Constructor = named(WORDED, "SetUp");
+const TITLED: Constructor = named(WORDED, "Titled");
+const SAID: Constructor = named(WORDED, "Said");
+const EDITED: Constructor = named(WORDED, "Edited");
+const REVIEWED: Constructor = named(WORDED, "Reviewed");
+const REVIEW_FAILED: Constructor = named(WORDED, "ReviewFailed");
+const CODING: Constructor = named(WORDED, "Coding");
+const RESEALED: Constructor = named(WORDED, "Resealed");
+const PROPOSED: Constructor = named(UNWORDED, "Proposed");
+const STOPPED: Constructor = named(UNWORDED, "Stopped");
+const REWOUND: Constructor = named(UNWORDED, "Rewound");
+const MEMORY_SEEN: Constructor = named(UNWORDED, "MemorySeen");
+const SESSION: Constructor = named(UNWORDED, "Session");
+const UNHEARD: Constructor = named(UNWORDED, "Unheard");
+const KEPT: Constructor = named(UNWORDED, "Kept");
+const SCOPED: Constructor = named(UNWORDED, "Scoped");
+const ERASED: Constructor = named(UNWORDED, "Erased");
+const BEGAN: Constructor = named(UNWORDED, "Began");
+const AGAIN: Constructor = named(UNWORDED, "Again");
+
+/// A line's constructor, among the lines that store words or the lines that store none.
+fn line_signature(name: &str) -> Option<prodrome_data::literal::Signature<'static>> {
+    Table(WORDED)
+        .find(name)
+        .or_else(|| Table(UNWORDED).find(name))
+}
+
+/// `value` as a call of a line's constructor.
+fn line_fields(value: &Value) -> Result<Fields<'_>, ProdromeError> {
+    Fields::among(value, "LineEvent", WORDED)
+        .or_else(|_| Fields::among(value, "LineEvent", UNWORDED))
+}
 
 /// The lines' whitelist: their constructors, `Scrubbed`, `Locked` and a claim's `Covered`,
 /// nothing else.
@@ -1156,7 +1019,7 @@ pub struct LineVocabulary;
 
 impl Vocabulary for LineVocabulary {
     fn signature(&self, name: &str) -> Option<prodrome_data::literal::Signature<'_>> {
-        Table(LINES).find(name).or_else(|| {
+        line_signature(name).or_else(|| {
             Table(&[
                 SCRUBBED,
                 LOCKED,
@@ -1221,7 +1084,7 @@ fn line_of(
     value: &Value,
     words: impl FnOnce(Fields<'_>) -> Result<Vec<SealedSlot>, ProdromeError>,
 ) -> Result<LineEvent, ProdromeError> {
-    let fields = Fields::among(value, "LineEvent", LINES)?;
+    let fields = line_fields(value)?;
     let shape = shape_of(fields)?;
     let words = if has_words(signature(&shape)) {
         words(fields)?
@@ -1291,9 +1154,7 @@ pub struct HuskVocabulary;
 
 impl Vocabulary for HuskVocabulary {
     fn signature(&self, name: &str) -> Option<prodrome_data::literal::Signature<'_>> {
-        Table(LINES)
-            .find(name)
-            .or_else(|| Table(&[DROPPED, DROPPED_LOCKED]).find(name))
+        line_signature(name).or_else(|| Table(&[DROPPED, DROPPED_LOCKED]).find(name))
     }
 }
 
@@ -1319,16 +1180,14 @@ impl Literal for DroppedSlot {
     }
 }
 
-/// A part of a line spelled as JSON inside its literal: changing it moves each slot's binding, so
-/// it changes only with a carry that locks every slot again.
-fn json(value: &impl Serialize) -> Value {
-    Value::str(serde_json::to_string(value).expect("a line's parts are plain data"))
-}
-
-/// The JSON part `name` of a stored line, read back.
+/// The JSON part `name` of a stored line, read back. A part spelled as JSON inside the literal
+/// changes only with a carry that locks every slot again: it moves each slot's binding.
 fn parsed<T: DeserializeOwned>(fields: Fields<'_>, name: &str) -> Result<T, ProdromeError> {
-    serde_json::from_str(&fields.get::<String>(name)?)
-        .map_err(|failed| ProdromeError::invalid(format!("{}.{name}: {failed}", fields.name())))
+    let context = format!("{}.{name}", fields.name());
+    let part = fields.call().field(name).ok_or_else(|| {
+        ProdromeError::invalid(format!("{}(...) is missing {name}", fields.name()))
+    })?;
+    json_field::from_field(part, &context)
 }
 
 #[cfg(test)]
@@ -1906,7 +1765,8 @@ mod tests {
 
     #[test]
     fn no_constructor_is_a_term_or_an_envelope() {
-        suzatary_base::own::assert_own(LINES);
+        suzatary_base::own::assert_own(WORDED);
+        suzatary_base::own::assert_own(UNWORDED);
         suzatary_base::own::assert_own(&[SCRUBBED, LOCKED]);
     }
 }

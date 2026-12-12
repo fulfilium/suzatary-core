@@ -39,9 +39,11 @@ pub fn acts(
         let label = Help::label(name.name(), suzatary_services::plugin::Release::none());
         acts.extend(
             open.iter()
-                .filter(|todo| todo.id.starts_with(&prefix(name)) && todo.id < id)
+                .filter(|todo| {
+                    todo.id.as_str().starts_with(&prefix(name)) && todo.id.as_str() < id.as_str()
+                })
                 .map(|todo| Act::Complete {
-                    todo: todo.id.clone(),
+                    todo: todo.id.as_str().to_owned(),
                     note: format!("GitHub now says {label} expires on {day}, so it was replaced."),
                 }),
         );

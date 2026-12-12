@@ -8,6 +8,24 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.450] - 2026-12-12
+
+### Changed
+- The secretary's and the triage agent's `todo_add` and `propose_changes` take no `category`, and `todo_add` takes no `kind`. A new card attaches its todo to a group with `parent`, and a todo with no parent is shown as "Not attached".
+- `context` lists the open groups by id and title in the place of the category vocabulary, and `list_open_todos` prints each todo's `groups`.
+- A card can hold a `members` act, which attaches todos to a group and detaches them from it. A stored card that names a category still reads, and performing it writes none.
+
+## [2.1.449] - 2026-12-12
+
+### Changed
+- On a todo's page, the checklist ticks and the "change the priority" tick are the kit's checkbox, and the group chips of the edit box are its switch. A screen reader now reads them as a checkbox and a switch.
+- The conversation lines' constructors are built by the library's `headed_constructors!` from one list of shape fields, the head and the trailing `words` written once each, and the JSON parts of a line go through the library's `json_field`. No stored byte moves.
+
+## [2.1.448] - 2026-12-12
+
+### Fixed
+- The page thread no longer compiles wasm functions as the stream draws when the core hands its module over late: the core worker calls `local_decisions` through its export over a fold that reaches the decode failure and drop paths of a real fold, and the rehearsal worker calls `fold_key` and `fold_until`.
+
 ## [2.1.447] - 2026-12-12
 
 ### Changed
