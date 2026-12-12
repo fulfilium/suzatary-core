@@ -1,5 +1,7 @@
 //! A component loaded in the world it exports.
 
+use suzatary_services::plugin::World;
+
 use crate::{MailSource, Sink, Source};
 
 /// A component that passed [`crate::Host::load_hosted`].
@@ -13,6 +15,16 @@ pub enum Hosted {
 }
 
 impl Hosted {
+    /// The world it was loaded in.
+    #[must_use]
+    pub fn world(&self) -> World {
+        match self {
+            Hosted::Source(_) => World::Source,
+            Hosted::Mailbox(_) => World::Mailbox,
+            Hosted::Sink(_) => World::Sink,
+        }
+    }
+
     /// The version of the contract it is linked at.
     #[must_use]
     pub fn contract(&self) -> &'static str {
