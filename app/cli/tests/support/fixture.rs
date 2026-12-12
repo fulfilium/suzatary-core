@@ -963,6 +963,11 @@ fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
             .or_default()
             .push(TodoId::new(todo.id)?);
     }
+    // One group alone would be the root, which heads the list with its reading and prices the todos
+    // under it; the cast draws sections, which take two groups.
+    if members.len() < 2 {
+        return Ok(());
+    }
     let edges = |ids: Vec<TodoId>| ids.into_iter().map(Edge::to).collect::<Vec<_>>();
     for (category, ids) in members {
         let body = format!("{}{}", category[..1].to_uppercase(), &category[1..]);
