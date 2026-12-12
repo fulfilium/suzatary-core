@@ -13,6 +13,21 @@ pub fn local_decisions(fold: &str) -> Result<String, JsError> {
     decisions(fold).map_err(|e| refused(format!("a fold: {e}")))
 }
 
+/// A fold of one decision and one todo never authored.
+const REHEARSAL: &str = r#"{"at":"2026-12-01T00:00:00Z","heads":["h"],"failed":[{"chain":"c","why":"w"}],"next":{"at":"2026-12-02T00:00:00Z","exact":true},"entries":[
+{"todo":"d","state":"open","states":["open","completed"],"at":"","claimed":"completed","value":0.25,"loop":{"from":"d","steps":[{"to":"t","read":"same-instant"},{"to":"d","read":"moved"}],"text":"a loop"},"unlinked":"","recurring":false,"unconfirmed":true,"conflicts":{"k":["h"]},"candidates":[],"stream":["h"],
+ "authored":{"rich":{"body":null,"detail":null,"rationale":null,"waiting_on":null,"keys":{"body":null,"detail":null,"rationale":null,"waiting_on":null}},"block":{"kind":"decision"},"created":"2026-12-01","body":"","text":"","detail":"","category":"","waiting_on":"","rationale":["why"],"spec":null,"actor":"assistant","at":"2026-12-01T00:00:00Z","source":{"sender":"a","subject":"s","date":"2026-12-01","hash":"h","thread_id":"i","message_id":"m"},"subtodos":[]}},
+{"todo":"n","state":"open","states":["open"],"at":"","claimed":"","value":null,"loop":null,"unlinked":"","recurring":false,"unconfirmed":false,"conflicts":{},"candidates":[],"stream":[],"authored":null}]}"#;
+
+/// `local_decisions` over [`REHEARSAL`]. V8 compiles a wasm function at its first call, into the module the
+/// tab's threads share, so the worker that compiled the module calls this before it hands the module to the
+/// page: the page's own first `local_decisions`, which waits on the box's fold and on that hand-over, compiles
+/// nothing as a page draws.
+#[wasm_bindgen]
+pub fn rehearse_locals() -> Result<(), JsError> {
+    local_decisions(REHEARSAL).map(drop)
+}
+
 fn decisions(fold: &str) -> Result<String, serde_json::Error> {
     let mut fold: FoldPayload = serde_json::from_str(fold)?;
     fold.entries.retain(|e| {
@@ -64,6 +79,20 @@ mod tests {
             Just(Some("todo")),
             Just(Some("ekaTodo"))
         ]
+    }
+
+    /// The rehearsal reaches the code a real fold does: it parses, and keeps its decision alone.
+    #[test]
+    fn the_rehearsal_is_a_fold_whose_decision_is_kept() {
+        let answer: Value =
+            serde_json::from_str(&decisions(REHEARSAL).expect("a fold")).expect("prints");
+        let kept: Vec<&str> = answer["entries"]
+            .as_array()
+            .expect("entries")
+            .iter()
+            .map(|e| e["todo"].as_str().expect("a todo"))
+            .collect();
+        assert_eq!(kept, ["d"]);
     }
 
     proptest! {

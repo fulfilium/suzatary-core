@@ -80,6 +80,8 @@ export interface Core {
   prose: (markup: string) => string | undefined;
   /** `Local::Decisions`'s answer: the JSON of a box fold with the entries whose block is a decision alone. */
   local_decisions: (fold: string) => string;
+  /** `local_decisions` over a fold of its own, to compile it where the page's thread will call it. */
+  rehearse_locals: () => void;
   /** The box's tripwire, `suzatary_base::tripwire`: the reason a compiled page is refused, or `undefined`. */
   suspicious: (html: string) => string | undefined;
   /** `prodrome::memo::name`: a node's content name. */

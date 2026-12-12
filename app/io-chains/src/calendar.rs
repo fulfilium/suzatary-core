@@ -42,3 +42,20 @@ impl suzatary_google::calendar::effect::Calendar for Clocked {
         Ok(read.days(first, count, &|utc| self.zone.wall(utc)))
     }
 }
+
+/// The id of every occurrence the plugin store at `root` holds; none for an unwritten or
+/// non-calendar store.
+///
+/// # Errors
+/// The store does not read.
+pub fn held(
+    root: std::path::PathBuf,
+) -> Result<Vec<suzatary_google::calendar::OccurrenceId>, StoreError> {
+    let Some(store) = PluginStore::at(root).read()? else {
+        return Ok(Vec::new());
+    };
+    if !Occurrence::reads(store.inner().schema()) {
+        return Ok(Vec::new());
+    }
+    Ok(Reading::of(&store.nodes()?).ids().cloned().collect())
+}

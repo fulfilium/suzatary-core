@@ -1,4 +1,5 @@
-//! A fake Google on loopback that refreshes a token it was told of and answers the Calendar API.
+//! A fake Google on loopback that refreshes a token it was told of and answers the Calendar API
+//! reads.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -18,9 +19,6 @@ struct Held {
     refresh: BTreeSet<String>,
     /// How many events each calendar answers with, whatever `maxResults` asks.
     events: usize,
-    inserted: Vec<serde_json::Value>,
-    /// The query string of each insert, in the same order.
-    insert_queries: Vec<BTreeMap<String, String>>,
 }
 
 #[derive(Clone)]
@@ -65,22 +63,11 @@ impl FakeGoogle {
     pub fn answering_events(&self, count: usize) {
         self.held().events = count;
     }
-
-    #[must_use]
-    pub fn inserted(&self) -> Vec<serde_json::Value> {
-        self.held().inserted.clone()
-    }
-
-    #[must_use]
-    pub fn insert_queries(&self) -> Vec<BTreeMap<String, String>> {
-        self.held().insert_queries.clone()
-    }
 }
 
 pub struct Request {
     pub method: String,
     pub path: String,
-    pub query: BTreeMap<String, String>,
     pub authorization: Option<String>,
     pub body: Vec<u8>,
 }
@@ -142,11 +129,12 @@ pub fn read(stream: &TcpStream) -> std::io::Result<Request> {
     }
     let mut body = vec![0; length];
     reader.read_exact(&mut body)?;
-    let (path, query) = target.split_once('?').unwrap_or((target.as_str(), ""));
+    let path = target
+        .split_once('?')
+        .map_or(target.as_str(), |(path, _)| path);
     Ok(Request {
         method,
         path: path.to_owned(),
-        query: form(query),
         authorization,
         body,
     })
@@ -247,28 +235,6 @@ fn calendar(stream: TcpStream, request: &Request, held: &mut Held) {
                 &[],
                 &serde_json::json!({ "items": items }).to_string(),
             );
-        }
-        ("POST", "/calendar/v3/calendars/primary/events") => {
-            let event: serde_json::Value =
-                serde_json::from_slice(&request.body).unwrap_or_default();
-            let id = event["id"].clone();
-            if held.inserted.iter().any(|kept| kept["id"] == id) {
-                respond(
-                    stream,
-                    409,
-                    &[],
-                    r#"{"error": {"code": 409, "message": "The requested identifier already exists."}}"#,
-                );
-            } else {
-                held.insert_queries.push(request.query.clone());
-                held.inserted.push(event);
-                respond(
-                    stream,
-                    200,
-                    &[],
-                    &serde_json::json!({ "id": id }).to_string(),
-                );
-            }
         }
         _ => respond(stream, 404, &[], "{}"),
     }

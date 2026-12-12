@@ -8,6 +8,21 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.444] - 2026-12-11
+
+- Completes `sinkcalendarswitch`: A calendar tap inserts through the account's sink table and is read back after each sync; the core's Google and Graph insert code is deleted
+
+### Changed
+- A tapped calendar event is inserted through the account's `googlecalendarinsert` or `graphcalendarinsert` table, and the card ends "sent". After each stored sync of the account's calendar table, `suzatary plugin sync` reads the calendar back; an event the calendar does not hold files one todo on the upkeep chain that names the card. An account with no insert table is not sent, and its card names the bundle to declare.
+
+### Removed
+- The core's own Google and Graph event inserts, with the sign-in that wrote to a Microsoft calendar.
+
+## [2.1.443] - 2026-12-11
+
+### Changed
+- The box and the tab compile Typst with Prosopon's `typeset` crate. The Prodrome's `prodrome-typst-wasm` is no longer a dependency, so the Prodrome pin can move. The tab loads `typeset_bg.wasm` and `typeset.js` in place of `typst_bg.wasm` and `typst.js`, and every rendered answer is kept under a new name once. A compile that reads a file outside the text now says `file not found` where it said `was not handed to this compilation`.
+
 ## [2.1.442] - 2026-12-11
 
 ### Changed

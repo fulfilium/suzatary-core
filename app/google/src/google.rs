@@ -15,7 +15,7 @@ use std::sync::LazyLock;
 use suzatary_grant::AuthCode;
 use suzatary_health::health::plugin::PluginName;
 
-pub use calendar::{events_url, insert_body, insert_url, list_url, read_calendars, read_events};
+pub use calendar::{events_url, list_url, read_calendars, read_events};
 pub use client::{CLIENT_ID, CLIENT_SECRET};
 pub use endpoints::Endpoints;
 pub use held::{Held, grant_name};

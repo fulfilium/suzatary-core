@@ -170,7 +170,8 @@ const SLICE = /^Answered \d+ Slice$/
 // dirties; one of the store's rounds is 58.
 const SLICE_OBJECTS = 70
 // The wasm functions the page's thread compiles on their first call while the stream draws, at most: the rehearsal
-// worker compiles every one the stream's first readings reach (`web/src/pages/rehearse.ts`).
+// worker compiles every views function the stream's first readings reach (`web/src/pages/rehearse.ts`), and the core's
+// worker runs the one core verb the page's thread calls before it hands the module over (`web/src/stores/worker.ts`).
 const COMPILED_ON_THE_PAGE = 0
 
 app.scene("a frame of the stream lays out one slice, and the rehearsal compiled the stream's functions before it draws", async () => {
