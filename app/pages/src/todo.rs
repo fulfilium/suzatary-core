@@ -5,7 +5,9 @@ use crate::part::{Mark, PieKind};
 use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
-use components::{Checkbox, Component, Press, Role as ToggleRole, Switch, Tick, Toggle};
+use components::{
+    Checkbox, Component, Disclosure, Fold, Press, Role as ToggleRole, Switch, Tick, Toggle,
+};
 use prodrome_json::FromJson;
 use suzatary_api::wire::{Attachment, Membership, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
@@ -19,7 +21,7 @@ use suzatary_todo::wire::todo::{
 use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Open, Role, Title, Type};
+use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Role, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::node::text;
 use viewtree::{Node, Program, view};
@@ -27,12 +29,13 @@ use viewtree::{Node, Program, view};
 use crate::chrome::{
     self, Chrome, Masthead, Shape, Status, Width, chip, inline_wait, link, mark, placeholder, value,
 };
+use crate::folds::{self, Folds};
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
 use crate::groups::Chip;
 use crate::held::{Folded, Prices, Unsents};
 use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
-use crate::restore::{self, Ends, Restore};
+use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{
     self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret,
 };
@@ -103,16 +106,36 @@ enum Owed {
     Write,
 }
 
-/// Whether a part of the page that opens is open.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Fold {
-    Shut,
-    Open,
+/// What the shelf calls an edit and a deferral under way.
+const EDIT: &str = "edit";
+const DEFER: &str = "defer";
+
+/// A part of the page that folds, and is not an edit or a deferral, which are open as their own
+/// states are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Part {
+    Detail,
+    Provenance,
+    History,
 }
 
-impl Fold {
-    fn of(open: bool) -> Fold {
-        if open { Fold::Open } else { Fold::Shut }
+impl Part {
+    const ALL: [Part; 3] = [Part::Detail, Part::Provenance, Part::History];
+
+    /// How a part stands before the reader sets it.
+    fn unset(self) -> Fold {
+        match self {
+            Part::Detail => Fold::Open,
+            Part::Provenance | Part::History => Fold::Shut,
+        }
+    }
+
+    fn name(self) -> &'static str {
+        match self {
+            Part::Detail => "detail",
+            Part::Provenance => "provenance",
+            Part::History => "history",
+        }
     }
 }
 
@@ -184,8 +207,7 @@ pub struct Model {
     note: String,
     edit: Editing,
     defer: Deferring,
-    provenance: Fold,
-    history: Fold,
+    folds: Folds<Part, 3>,
     owed: Owed,
     restore: Restore,
 }
@@ -222,8 +244,7 @@ pub enum Msg {
     Defer(DeferMsg),
     Tick(usize),
     Regroup(String, Attachment),
-    Provenance(bool),
-    History(bool),
+    Flip(Part),
     Reset,
 }
 
@@ -254,8 +275,7 @@ impl Model {
             note: String::new(),
             edit: Editing::Shut,
             defer: Deferring::Shut,
-            provenance: Fold::Shut,
-            history: Fold::Shut,
+            folds: Folds::new(),
             owed: Owed::Nothing,
             restore,
         }
@@ -346,6 +366,47 @@ impl Model {
         })]
     }
 
+    fn fold(&self, part: Part) -> Fold {
+        self.folds.of(&part, part.unset())
+    }
+
+    /// What is open on the page, as the shelf names it: its parts, and an edit or a deferral under way.
+    fn open_names(&self) -> Vec<String> {
+        let parts = Part::ALL
+            .into_iter()
+            .filter(|p| self.fold(*p) == Fold::Open)
+            .map(|p| p.name());
+        let edit = matches!(self.edit, Editing::Open(_)).then_some(EDIT);
+        let defer = matches!(self.defer, Deferring::Open { .. }).then_some(DEFER);
+        parts.chain(edit).chain(defer).map(str::to_owned).collect()
+    }
+
+    /// The shelf follows what is open.
+    fn shelved(&mut self) -> Vec<Fx> {
+        let names = self.open_names();
+        self.restore.opened(names)
+    }
+
+    /// The box goes back where it was, and what was open opens.
+    fn restored(&mut self, restoring: Option<Restoring>) -> Vec<Fx> {
+        let Some(restoring) = restoring else {
+            return Vec::new();
+        };
+        let was = |name: &str| restoring.open().iter().any(|n| n == name);
+        for part in Part::ALL {
+            self.folds.set(part, folds::of(was(part.name())));
+        }
+        let mut effects = Vec::new();
+        if was(EDIT) {
+            effects.extend(self.update(Msg::Edit(EditMsg::Toggle(true))));
+        }
+        if was(DEFER) {
+            effects.extend(self.update(Msg::Defer(DeferMsg::Toggle(true))));
+        }
+        effects.extend(restore::effects(Some(restoring)));
+        effects
+    }
+
     pub(crate) fn update(&mut self, msg: Msg) -> Vec<Fx> {
         match msg {
             Msg::Host(input) => self.heard(*input),
@@ -370,12 +431,8 @@ impl Model {
             Msg::Defer(m) => self.deferred(m),
             Msg::Tick(line) => self.tick(line),
             Msg::Regroup(group, how) => self.regroup(group, how),
-            Msg::Provenance(open) => {
-                self.provenance = Fold::of(open);
-                Vec::new()
-            }
-            Msg::History(open) => {
-                self.history = Fold::of(open);
+            Msg::Flip(part) => {
+                self.folds.set(part, self.fold(part).flip());
                 Vec::new()
             }
             Msg::Reset => match &self.unsent {
@@ -616,7 +673,8 @@ impl Model {
                 self.restart_edit();
                 let mut effects = self.rendered();
                 if self.payload().is_some() {
-                    effects.extend(restore::effects(self.restore.drawn()));
+                    let restoring = self.restore.drawn();
+                    effects.extend(self.restored(restoring));
                 }
                 effects
             }
@@ -683,7 +741,10 @@ impl Model {
                 ask: Hold::Shelf,
                 reading,
                 ..
-            } => restore::effects(self.restore.shelf(reading)),
+            } => {
+                let restoring = self.restore.shelf(reading);
+                self.restored(restoring)
+            }
             Input::Held {
                 ask: Hold::Rested,
                 reading,
@@ -1011,9 +1072,9 @@ impl Model {
             ),
         };
         let open = matches!(self.edit, Editing::Open(_));
-        let editbox = view! { Details "why editbox" {Open => open} @toggle(|o| Msg::Edit(EditMsg::Toggle(o))) [
-            view! { Summary ["Edit", mark(Mark::Chevron)] },
-            edit,
+        let editbox = view! { Div "why editbox" [
+            Disclosure::new("Edit", folds::of(open), "editbody")
+                .drawn(Msg::Edit(EditMsg::Toggle(!open)), || vec![edit]),
         ] };
         let defer = is_open(e).then(|| {
             let tomorrow = self.tomorrow();
@@ -1028,9 +1089,9 @@ impl Model {
                 ] },
                 form::refusal(said),
             ];
-            view! { Details "why editbox deferbox" {Open => open} @toggle(|o| Msg::Defer(DeferMsg::Toggle(o))) [
-                view! { Summary ["Defer to…", mark(Mark::Chevron)] },
-                view! { Div "pickerhead draftform" [inner] },
+            view! { Div "why editbox deferbox" [
+                Disclosure::new("Defer to…", folds::of(open), "deferbody")
+                    .drawn(Msg::Defer(DeferMsg::Toggle(!open)), || vec![view! { Div "pickerhead draftform" [inner] }]),
             ] }
         });
         Some(view! { Div "editpanels" [editbox, defer] })
@@ -1043,9 +1104,9 @@ impl Model {
             .filter(|a| !a.detail.is_empty())
             .map(|a| {
                 let key = a.rich.keys.detail.as_deref().filter(|_| self.trusted(e));
-                view! { Details "why" {Open => true} [
-                    view! { Summary ["Detail", mark(Mark::Chevron)] },
-                    markup("todobody", key, &a.detail),
+                view! { Div "why" [
+                    Disclosure::new("Detail", self.fold(Part::Detail), "detailbody")
+                        .drawn(Msg::Flip(Part::Detail), || vec![markup("todobody", key, &a.detail)]),
                 ] }
             });
         let rule = self.payload().and_then(|p| rule(&p.rule));
@@ -1125,16 +1186,14 @@ impl Model {
         } else {
             "provline"
         };
-        Some(
-            view! { Details {Class => class, Open => self.provenance == Fold::Open} @toggle(Msg::Provenance) [
-                view! { Summary [format!("Written by {who}{on}"), mark(Mark::Chevron)] },
-                view! { P [if e.unconfirmed {
+        Some(view! { Div {Class => class} [
+            Disclosure::new(format!("Written by {who}{on}"), self.fold(Part::Provenance), "provenancebody")
+                .drawn(Msg::Flip(Part::Provenance), || vec![view! { P [if e.unconfirmed {
                     "Not confirmed yet, so the number above does not use it. Confirm it to make it count."
                 } else {
                     "Confirmed, so the number above uses it."
-                }] },
-            ] },
-        )
+                }] }]),
+        ] })
     }
 
     /// What the box refused of this tab's objects, and what waits for this device's trust.
@@ -1225,14 +1284,15 @@ impl Model {
         let n = p.stream.len();
         view! { Div "historyparts" [
             links(p),
-            view! { Details "history" {Open => self.history == Fold::Open} @toggle(Msg::History) [
-                view! { Summary [view! { H2 [format!("History ({n} {})", suzatary_base::spelling::plural(n, "event", "events"))] }, mark(Mark::Chevron)] },
+            view! { Div "history" [
+                Disclosure::new(format!("History ({n} {})", suzatary_base::spelling::plural(n, "event", "events")), self.fold(Part::History), "historybody").drawn(Msg::Flip(Part::History), || vec![view! { Div "historybody" [
                 para("legend", "Oldest first."),
                 view! { Ol "timeline" [p.stream.iter().map(|l| event(&self.context.offsets, l, p.diffs.get(&l.hash), &p.stream)).collect::<Vec<_>>()] },
                 (!p.calibrated.is_empty()).then(|| view! { Div "calibrated" [
                     view! { H3 ["Calibration of the groups that hold it"] },
                     view! { Ul "timeline" [p.calibrated.iter().map(|c| calibration(&self.context.offsets, c)).collect::<Vec<_>>()] },
                 ] }),
+                ] }]),
             ] },
         ] }
     }
@@ -1684,7 +1744,9 @@ impl Program for Todo {
     }
 
     fn update(m: &mut Model, msg: Msg) -> Vec<Fx> {
-        m.update(msg)
+        let mut effects = m.update(msg);
+        effects.extend(m.shelved());
+        effects
     }
 
     fn view(m: &Model) -> Node<Msg> {
