@@ -46,6 +46,9 @@ const rehearse = async (module: WebAssembly.Module): Promise<void> => {
       page?.free()
     }
   }
+  // The two verbs the page's thread calls on this module outside a page (`web/src/stores/folds.ts`), over a fold's heads and instant.
+  glue.fold_key(JSON.stringify([["life", ["h"]], ["suzatary", null]]))
+  glue.fold_until("2026-10-05T04:00:00")
 }
 
 scope.addEventListener("message", e => {

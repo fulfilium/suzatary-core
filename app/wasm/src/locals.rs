@@ -13,19 +13,23 @@ pub fn local_decisions(fold: &str) -> Result<String, JsError> {
     decisions(fold).map_err(|e| refused(format!("a fold: {e}")))
 }
 
-/// A fold of one decision and one todo never authored.
+/// A fold of one decision, one todo never authored and one authored todo, which the verb drops, with the fulfillment
+/// `"absent"`: an untagged
+/// enum reads it by failing its number first. Each is code a real fold reaches.
 const REHEARSAL: &str = r#"{"at":"2026-12-01T00:00:00Z","heads":["h"],"failed":[{"chain":"c","why":"w"}],"next":{"at":"2026-12-02T00:00:00Z","exact":true},"entries":[
 {"todo":"d","state":"open","states":["open","completed"],"at":"","claimed":"completed","value":0.25,"loop":{"from":"d","steps":[{"to":"t","read":"same-instant"},{"to":"d","read":"moved"}],"text":"a loop"},"unlinked":"","recurring":false,"unconfirmed":true,"conflicts":{"k":["h"]},"candidates":[],"stream":["h"],
  "authored":{"rich":{"body":null,"detail":null,"rationale":null,"waiting_on":null,"keys":{"body":null,"detail":null,"rationale":null,"waiting_on":null}},"block":{"kind":"decision"},"created":"2026-12-01","body":"","text":"","detail":"","category":"","waiting_on":"","rationale":["why"],"spec":null,"actor":"assistant","at":"2026-12-01T00:00:00Z","source":{"sender":"a","subject":"s","date":"2026-12-01","hash":"h","thread_id":"i","message_id":"m"},"subtodos":[]}},
-{"todo":"n","state":"open","states":["open"],"at":"","claimed":"","value":null,"loop":null,"unlinked":"","recurring":false,"unconfirmed":false,"conflicts":{},"candidates":[],"stream":[],"authored":null}]}"#;
+{"todo":"n","state":"open","states":["open"],"at":"","claimed":"","value":null,"loop":null,"unlinked":"","recurring":false,"unconfirmed":false,"conflicts":{},"candidates":[],"stream":[],"authored":null},
+{"todo":"a","state":"open","states":["open","completed"],"at":"","claimed":"completed","value":"absent","loop":{"from":"d","steps":[{"to":"t","read":"same-instant"},{"to":"d","read":"moved"}],"text":"a loop"},"unlinked":"","recurring":false,"unconfirmed":true,"conflicts":{"k":["h"]},"candidates":[],"stream":["h"],
+ "authored":{"rich":{"body":null,"detail":null,"rationale":null,"waiting_on":null,"keys":{"body":null,"detail":null,"rationale":null,"waiting_on":null}},"block":{"kind":"todo","name":"todo"},"created":"2026-12-01","body":"","text":"","detail":"","category":"","waiting_on":"","rationale":["why"],"spec":null,"actor":"assistant","at":"2026-12-01T00:00:00Z","source":{"sender":"a","subject":"s","date":"2026-12-01","hash":"h","thread_id":"i","message_id":"m"},"subtodos":[]}}]}"#;
 
-/// `local_decisions` over [`REHEARSAL`]. V8 compiles a wasm function at its first call, into the module the
-/// tab's threads share, so the worker that compiled the module calls this before it hands the module to the
-/// page: the page's own first `local_decisions`, which waits on the box's fold and on that hand-over, compiles
-/// nothing as a page draws.
+/// [`REHEARSAL`], for the worker that compiled the module to pass to `local_decisions` before it hands the module to
+/// the page. V8 compiles a wasm function at its first call, into the module the tab's threads share, and a call
+/// through the export compiles its shim too: the page's own first `local_decisions`, which waits on the box's fold
+/// and on that hand-over, compiles nothing as a page draws.
 #[wasm_bindgen]
-pub fn rehearse_locals() -> Result<(), JsError> {
-    local_decisions(REHEARSAL).map(drop)
+pub fn locals_rehearsal() -> String {
+    REHEARSAL.to_owned()
 }
 
 fn decisions(fold: &str) -> Result<String, serde_json::Error> {
