@@ -1304,13 +1304,15 @@ mod tests {
             email.clone(),
             &one(Responded::Tried {
                 attempt: 1,
-                tried: Tried::Lacks(suzatary_mail::mail::lacking::Lacking::Grant {
-                    account: suzatary_mail::mail::address::EmailAddress::new("me@example.test")
-                        .expect("an address"),
-                    grant: suzatary_mail::mail::lacking::Grant::Microsoft(
-                        suzatary_mail::mail::slot::Slot::Smtp,
-                    ),
-                }),
+                tried: Tried::Lacks {
+                    lacking: suzatary_mail::mail::lacking::Lacking::Grant {
+                        account: suzatary_mail::mail::address::EmailAddress::new("me@example.test")
+                            .expect("an address"),
+                        grant: suzatary_mail::mail::lacking::Grant::Microsoft(
+                            suzatary_mail::mail::slot::Slot::Smtp,
+                        ),
+                    },
+                },
             }),
         );
         assert_eq!(lacked.answers[0].label, "Try again");

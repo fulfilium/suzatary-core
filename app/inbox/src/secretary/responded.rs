@@ -1,17 +1,22 @@
 //! The responses a proposal's state register records; the constructors below are a stored format.
 
-use prodrome_data::literal::{Datetime, Value};
+use prodrome_data::literal::codec::{
+    Constructor, Fields, Literal, Sum, headed_constructors, record,
+};
+use prodrome_data::literal::{Call, Datetime, ProdromeError, Value};
 
 use crate::secretary::phase::Phase;
-use prodrome_data::literal::codec::{Constructor, Literal as _, record};
 
 /// A try that did not settle the proposal.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Literal)]
+#[literal(crate = prodrome_data)]
 pub enum Tried {
     /// Nothing was sent.
     NotSent { reason: String },
     /// The box lacks a grant the act needs.
-    Lacks(suzatary_mail::mail::lacking::Lacking),
+    Lacks {
+        lacking: suzatary_mail::mail::lacking::Lacking,
+    },
     /// A tap again would meet the same refusal, so none is offered.
     Refused { reason: String },
     /// Part of the act left the box; a tap again finishes it without repeating that part.
@@ -21,6 +26,7 @@ pub enum Tried {
         link: String,
     },
     /// A device-code flow was issued and ends by itself.
+    #[literal(rename = "Started")]
     Running { began: String, expires_at: String },
 }
 
@@ -32,7 +38,7 @@ impl Tried {
             Tried::NotSent { reason }
             | Tried::Refused { reason }
             | Tried::Unfinished { reason, .. } => Some(reason.clone()),
-            Tried::Lacks(lacking) => Some(lacking.sentence()),
+            Tried::Lacks { lacking } => Some(lacking.sentence()),
             Tried::Running { .. } => None,
         }
     }
@@ -45,14 +51,15 @@ impl Tried {
             Tried::Running { expires_at, .. } => prodrome_data::instant::parse_iso(expires_at)
                 .is_ok_and(|at| prodrome_data::instant::instant_of(now) > at),
             Tried::NotSent { .. }
-            | Tried::Lacks(_)
+            | Tried::Lacks { .. }
             | Tried::Refused { .. }
             | Tried::Unfinished { .. } => false,
         }
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Literal)]
+#[literal(crate = prodrome_data)]
 pub enum Done {
     Sent {
         /// The envelope's addresses.
@@ -78,7 +85,8 @@ pub enum Done {
 }
 
 /// Why a card was taken back before anyone answered it.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Literal)]
+#[literal(crate = prodrome_data)]
 pub enum Withdrawal {
     /// A later card replaces it; that card's line names which (`revises`).
     Superseded,
@@ -118,7 +126,10 @@ impl Performed {
     #[must_use]
     pub fn of_send(failed: &suzatary_mail::mail::send::SendError) -> Self {
         if let suzatary_mail::mail::send::SendError::Ungranted(lacking) = failed {
-            return Tried::Lacks(lacking.clone()).into();
+            return Tried::Lacks {
+                lacking: lacking.clone(),
+            }
+            .into();
         }
         let reason = failed.to_string();
         match failed.delivery() {
@@ -140,26 +151,16 @@ impl CheckFields for () {
     }
 }
 
-/// Stored after an event's head.
-pub(crate) const NOT_SENT: Constructor = ("NotSent", &["attempt", "reason"]);
-pub(crate) const LACKS: Constructor = ("Lacks", &["attempt", "lacking"]);
-pub(crate) const REFUSED: Constructor = ("Refused", &["attempt", "reason"]);
-pub(crate) const UNFINISHED: Constructor = ("Unfinished", &["attempt", "reason", "link"]);
-/// Stored for [`Tried::Running`].
-pub(crate) const STARTED: Constructor = ("Started", &["attempt", "began", "expires_at"]);
-pub const SENT: Constructor = ("Sent", &["recipients", "message_id"]);
-pub(crate) const APPLIED: Constructor = ("Applied", &["objects", "chain"]);
-pub(crate) const ACTED: Constructor = ("Acted", &["what"]);
-pub(crate) const MAY_HAVE_GONE: Constructor = ("MayHaveGone", &["reason"]);
-pub(crate) const FOUND: Constructor = ("Found", &["reference"]);
-/// Stored, as written.
-pub(crate) const CHECKED: Constructor = ("Checked", &[]);
-pub(crate) const DISMISSED: Constructor = ("Dismissed", &["reason"]);
-pub(crate) const SUPERSEDED: Constructor = ("Superseded", &[]);
-pub(crate) const NO_LONGER_NEEDED: Constructor = ("NoLongerNeeded", &["why"]);
-pub(crate) const DONE_ELSEWHERE: Constructor = ("DoneElsewhere", &["what"]);
+const CHECKED: Constructor = ("Checked", &[]);
+const DISMISSED: Constructor = ("Dismissed", &["reason"]);
+
+/// What a try stores: the number of the try, then the fields of its kind.
+const TRIES: &[Constructor] = headed_constructors!(head: ["attempt"], sums: [Tried::CONSTRUCTORS]);
 
 /// One response; a check holds `C`, the send it checks once a reading finds it.
+///
+/// By hand: the derive refuses a variant that holds a type that names a parameter, and `Checked(C)`
+/// is one. Its stored form is that of `Responded<()>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Responded<C = ()> {
     Tried {
@@ -211,7 +212,7 @@ impl<C> Responded<C> {
     pub fn lacking(&self) -> Option<&suzatary_mail::mail::lacking::Lacking> {
         match self {
             Responded::Tried {
-                tried: Tried::Lacks(lacking),
+                tried: Tried::Lacks { lacking },
                 ..
             } => Some(lacking),
             Responded::Tried {
@@ -239,7 +240,7 @@ impl<C> Responded<C> {
             Responded::Tried {
                 tried:
                     Tried::NotSent { .. }
-                    | Tried::Lacks(_)
+                    | Tried::Lacks { .. }
                     | Tried::Running { .. }
                     | Tried::Refused { .. },
                 ..
@@ -258,7 +259,7 @@ impl<C> Responded<C> {
             self,
             Responded::Tried {
                 tried: Tried::NotSent { .. }
-                    | Tried::Lacks(_)
+                    | Tried::Lacks { .. }
                     | Tried::Refused { .. }
                     | Tried::Unfinished { .. },
                 ..
@@ -272,52 +273,16 @@ impl<C: CheckFields> Responded<C> {
     #[must_use]
     pub fn body(&self) -> (Constructor, Vec<Value>) {
         match self {
-            Responded::Tried {
-                attempt,
-                tried: Tried::NotSent { reason },
-            } => (NOT_SENT, vec![attempt.to_value(), reason.to_value()]),
-            Responded::Tried {
-                attempt,
-                tried: Tried::Lacks(lacking),
-            } => (LACKS, vec![attempt.to_value(), lacking.to_value()]),
-            Responded::Tried {
-                attempt,
-                tried: Tried::Refused { reason },
-            } => (REFUSED, vec![attempt.to_value(), reason.to_value()]),
-            Responded::Tried {
-                attempt,
-                tried: Tried::Unfinished { reason, link },
-            } => (
-                UNFINISHED,
-                vec![attempt.to_value(), reason.to_value(), link.to_value()],
-            ),
-            Responded::Tried {
-                attempt,
-                tried: Tried::Running { began, expires_at },
-            } => (
-                STARTED,
-                vec![attempt.to_value(), began.to_value(), expires_at.to_value()],
-            ),
-            Responded::Done(Done::Sent {
-                recipients,
-                message_id,
-            }) => (SENT, vec![recipients.to_value(), message_id.to_value()]),
-            Responded::Done(Done::Applied { objects, chain }) => {
-                (APPLIED, vec![objects.to_value(), chain.to_value()])
+            Responded::Tried { attempt, tried } => {
+                let (_, values) = tried.arm();
+                (
+                    TRIES[tried.position()],
+                    std::iter::once(attempt.to_value()).chain(values).collect(),
+                )
             }
-            Responded::Done(Done::Acted { what }) => (ACTED, vec![what.to_value()]),
-            Responded::Done(Done::MayHaveGone { reason }) => {
-                (MAY_HAVE_GONE, vec![reason.to_value()])
-            }
-            Responded::Done(Done::Found { reference }) => (FOUND, vec![reference.to_value()]),
+            Responded::Done(done) => done.arm(),
             Responded::Dismissed { reason } => (DISMISSED, vec![reason.to_value()]),
-            Responded::Withdrawn(Withdrawal::Superseded) => (SUPERSEDED, Vec::new()),
-            Responded::Withdrawn(Withdrawal::NoLongerNeeded { why }) => {
-                (NO_LONGER_NEEDED, vec![why.to_value()])
-            }
-            Responded::Withdrawn(Withdrawal::DoneElsewhere { what }) => {
-                (DONE_ELSEWHERE, vec![what.to_value()])
-            }
+            Responded::Withdrawn(withdrawal) => withdrawal.arm(),
             Responded::Checked(check) => check.body(),
         }
     }
@@ -329,5 +294,70 @@ impl<C: CheckFields> std::fmt::Display for Responded<C> {
         f.write_str(&prodrome_data::literal::print_literal(&record(
             signature, values,
         )))
+    }
+}
+
+impl Literal for Responded {
+    const CONSTRUCTORS: &'static [Constructor] = headed_constructors!(
+        head: [],
+        sums: [TRIES, Done::CONSTRUCTORS, &[CHECKED, DISMISSED], Withdrawal::CONSTRUCTORS],
+    );
+
+    fn to_value(&self) -> Value {
+        let (constructor, values) = self.arm();
+        record(constructor, values)
+    }
+
+    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
+        Self::from_arm(prodrome_data::literal::codec::call(value)?)
+    }
+}
+
+impl Sum for Responded {
+    fn arm(&self) -> (Constructor, Vec<Value>) {
+        self.body()
+    }
+
+    fn position(&self) -> usize {
+        let dones = TRIES.len() + Done::CONSTRUCTORS.len();
+        match self {
+            Responded::Tried { tried, .. } => tried.position(),
+            Responded::Done(done) => TRIES.len() + done.position(),
+            Responded::Checked(()) => dones,
+            Responded::Dismissed { .. } => dones + 1,
+            Responded::Withdrawn(withdrawal) => dones + 2 + withdrawal.position(),
+        }
+    }
+
+    fn from_arm(call: &Call) -> Result<Self, ProdromeError> {
+        let named = |table: &[Constructor]| table.iter().any(|(name, _)| *name == call.name);
+        if named(Done::CONSTRUCTORS) {
+            return Done::from_arm(call).map(Responded::Done);
+        }
+        if named(Withdrawal::CONSTRUCTORS) {
+            return Withdrawal::from_arm(call).map(Responded::Withdrawn);
+        }
+        let value = Value::Call(call.clone());
+        let fields = Fields::among(&value, "Responded", Self::CONSTRUCTORS)?;
+        match fields.name() {
+            "Checked" => Ok(Responded::Checked(())),
+            "Dismissed" => Ok(Responded::Dismissed {
+                reason: fields.get("reason")?,
+            }),
+            _ => {
+                let attempt = Some(fields.get::<u32>("attempt")?)
+                    .filter(|n| *n >= 1)
+                    .ok_or_else(|| {
+                        ProdromeError::invalid(format!(
+                            "{}.attempt must be 1 or more",
+                            fields.name()
+                        ))
+                    })?;
+                Ok(Responded::Tried {
+                    attempt,
+                    tried: Tried::from_arm(call)?,
+                })
+            }
+        }
     }
 }

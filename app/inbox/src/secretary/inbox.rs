@@ -8,7 +8,7 @@ use prodrome_dag::dag::Dag;
 use prodrome_dag::registers::Node;
 use prodrome_data::event::{Actor, Envelope, Hash, TodoId, mk_sealed, seal_hash};
 use prodrome_data::instant::FplError;
-use prodrome_data::literal::{Datetime, ProdromeError, Value};
+use prodrome_data::literal::{Call, Datetime, ProdromeError, Value};
 use prodrome_data::policy::Everything;
 use prodrome_data::stamp::Stamp;
 use prodrome_fpl::fpl::{self, Standing, link_term};
@@ -28,7 +28,7 @@ use crate::secretary::proposer::Proposer;
 use crate::secretary::responded::{CheckFields, Done, Performed, Responded, Tried, Withdrawal};
 use crate::secretary::tap_held::TapHeld;
 use crate::secretary::tapped::Tapped;
-use prodrome_data::literal::codec::{Constructor, Fields, Literal};
+use prodrome_data::literal::codec::{Constructor, Fields, Literal, Sum};
 use suzatary_base::reference::{ProposalRef, TodoRef};
 use suzatary_base::refusal::Refusal;
 use suzatary_health::health::plugin::PluginName;
@@ -129,8 +129,25 @@ impl Asked {
     pub fn recurs(&self) -> bool {
         self.proposal.recurs() && (self.proposer != Proposer::Box || self.proposal.episodic())
     }
+}
 
-    pub(crate) fn body(&self) -> (Constructor, Vec<Value>) {
+/// By hand: it stores the proposer as the constructor's name, `reasons` as two fields and `price`
+/// as two.
+impl Literal for Asked {
+    const CONSTRUCTORS: &'static [Constructor] = &[ASKED, NOTICED, TRIAGED, OFFERED];
+
+    fn to_value(&self) -> Value {
+        let (constructor, values) = self.arm();
+        prodrome_data::literal::codec::record(constructor, values)
+    }
+
+    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
+        Self::from_arm(prodrome_data::literal::codec::call(value)?)
+    }
+}
+
+impl Sum for Asked {
+    fn arm(&self) -> (Constructor, Vec<Value>) {
         let [serves, spec] = self.price.fields();
         let asked = [
             self.proposal.to_value(),
@@ -153,7 +170,18 @@ impl Asked {
         }
     }
 
-    pub(crate) fn of_fields(fields: Fields<'_>) -> Result<Self, ProdromeError> {
+    fn position(&self) -> usize {
+        match self.proposer {
+            Proposer::Secretary => 0,
+            Proposer::Box => 1,
+            Proposer::Triage => 2,
+            Proposer::Plugin(_) => 3,
+        }
+    }
+
+    fn from_arm(call: &Call) -> Result<Self, ProdromeError> {
+        let value = Value::Call(call.clone());
+        let fields = Fields::among(&value, "Asked", Self::CONSTRUCTORS)?;
         let invalid =
             |failed: String| ProdromeError::invalid(format!("{}: {failed}", fields.name()));
         let reasons = Reasons::new(fields.get::<String>("why")?, fields.get("sources")?)
@@ -846,7 +874,7 @@ fn closing(object: &Object, closed: Responded) -> Result<Step, Refusal> {
         | Some(Responded::Tried {
             tried:
                 Tried::NotSent { .. }
-                | Tried::Lacks(_)
+                | Tried::Lacks { .. }
                 | Tried::Refused { .. }
                 | Tried::Unfinished { .. },
             ..

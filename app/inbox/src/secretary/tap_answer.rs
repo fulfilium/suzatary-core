@@ -4,59 +4,61 @@
 //! signature covers the card that was shown. It carries no outcome: an outcome is a response the
 //! box writes.
 
-use prodrome_data::literal::codec::{Constructor, Fields};
-use prodrome_data::literal::{ProdromeError, Value};
+use prodrome_data::literal::codec::Literal;
 use prodrome_data::sign::{PublicKey, Signature};
-
-use prodrome_data::literal::codec::Literal as _;
 
 use crate::secretary::sealed_value::SealedValue;
 
-/// Stored after an event's head.
-pub(crate) const TAPPED: Constructor = ("Tapped", &["note", "always"]);
-pub(crate) const TAPPED_DISMISS: Constructor = ("TappedDismiss", &["reason"]);
-pub(crate) const TAPPED_DROP: Constructor = ("TappedDrop", &["reason"]);
-pub(crate) const TAPPED_CHECKED: Constructor = ("TappedChecked", &[]);
-pub(crate) const TAPPED_VALUE: Constructor = ("TappedValue", &["note", "sealed"]);
-pub(crate) const TAPPED_ENDORSED: Constructor = ("TappedEndorsed", &["note", "key", "signature"]);
-pub(crate) const TAPPED_FIX: Constructor = ("TappedFix", &[]);
-
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, Literal)]
 #[serde(tag = "type", deny_unknown_fields)]
+#[literal(crate = prodrome_data)]
 pub enum TapAnswer {
     /// Perform the card.
+    #[literal(rename = "Tapped")]
     Perform {
         /// The owner's words for the act, `""` for none.
         note: String,
         /// Whether the owner wants the box to do the same unasked next time.
         always: bool,
     },
+    /// Say no, in the owner's words.
+    #[literal(rename = "TappedDismiss")]
+    Dismiss { reason: String },
+    /// End the card's coding session, in the owner's words.
+    #[literal(rename = "TappedDrop")]
+    Drop { reason: String },
+    /// Say that Sent was checked for a send that may have gone, which is never sent again.
+    #[literal(rename = "TappedChecked")]
+    Check,
     /// Perform a card that asks for a value, with the value the owner typed, sealed to the card.
+    #[literal(rename = "TappedValue")]
     Value {
         note: String,
         #[serde(with = "as_text")]
         sealed: SealedValue,
     },
     /// Perform a device card, vouched for by a device the box already trusts.
+    #[literal(rename = "TappedEndorsed")]
     Endorse {
         note: String,
         #[serde(with = "as_text")]
+        #[literal(with = as_text)]
         key: PublicKey,
         #[serde(with = "as_text")]
+        #[literal(with = as_text)]
         signature: Signature,
     },
     /// Connect what the card's last try lacked, then try the card again.
+    #[literal(rename = "TappedFix")]
     Fix,
-    /// Say no, in the owner's words.
-    Dismiss { reason: String },
-    /// End the card's coding session, in the owner's words.
-    Drop { reason: String },
-    /// Say that Sent was checked for a send that may have gone, which is never sent again.
-    Check,
 }
 
-/// A type that prints as a string and reads back from one, as serde's `with`.
+/// A type that prints as a string and reads back from one, as serde's `with` and the literal's.
 mod as_text {
+    use std::fmt::Display;
+
+    use prodrome_data::literal::codec::Literal as _;
+    use prodrome_data::literal::{ProdromeError, Value};
     use serde::{Deserialize as _, Deserializer, Serializer};
 
     pub trait Text: Sized {
@@ -91,6 +93,14 @@ mod as_text {
         }
     }
 
+    pub fn to_value<T: Text>(value: &T) -> Value {
+        Value::str(value.print())
+    }
+
+    pub fn from_field<T: Text>(value: &Value, context: &dyn Display) -> Result<T, ProdromeError> {
+        T::read(String::from_field(value, context)?).map_err(ProdromeError::invalid)
+    }
+
     pub fn serialize<T: Text, S: Serializer>(value: &T, to: S) -> Result<S::Ok, S::Error> {
         to.serialize_str(&value.print())
     }
@@ -101,61 +111,6 @@ mod as_text {
 }
 
 impl TapAnswer {
-    pub(crate) fn body(&self) -> (Constructor, Vec<Value>) {
-        match self {
-            TapAnswer::Perform { note, always } => {
-                (TAPPED, vec![note.to_value(), always.to_value()])
-            }
-            TapAnswer::Value { note, sealed } => {
-                (TAPPED_VALUE, vec![note.to_value(), sealed.to_value()])
-            }
-            TapAnswer::Endorse {
-                note,
-                key,
-                signature,
-            } => (
-                TAPPED_ENDORSED,
-                vec![
-                    note.to_value(),
-                    key.to_string().to_value(),
-                    signature.to_string().to_value(),
-                ],
-            ),
-            TapAnswer::Fix => (TAPPED_FIX, Vec::new()),
-            TapAnswer::Dismiss { reason } => (TAPPED_DISMISS, vec![reason.to_value()]),
-            TapAnswer::Drop { reason } => (TAPPED_DROP, vec![reason.to_value()]),
-            TapAnswer::Check => (TAPPED_CHECKED, Vec::new()),
-        }
-    }
-
-    /// The answer one of the `TAPPED` constructors says.
-    pub(crate) fn of_fields(fields: Fields<'_>) -> Result<Self, ProdromeError> {
-        match fields.name() {
-            "Tapped" => Ok(TapAnswer::Perform {
-                note: fields.get("note")?,
-                always: fields.get("always")?,
-            }),
-            "TappedValue" => Ok(TapAnswer::Value {
-                note: fields.get("note")?,
-                sealed: fields.get("sealed")?,
-            }),
-            "TappedEndorsed" => Ok(TapAnswer::Endorse {
-                note: fields.get("note")?,
-                key: PublicKey::new(fields.get::<String>("key")?)?,
-                signature: Signature::new(fields.get::<String>("signature")?)?,
-            }),
-            "TappedFix" => Ok(TapAnswer::Fix),
-            "TappedDismiss" => Ok(TapAnswer::Dismiss {
-                reason: fields.get("reason")?,
-            }),
-            "TappedChecked" => Ok(TapAnswer::Check),
-            "TappedDrop" => Ok(TapAnswer::Drop {
-                reason: fields.get("reason")?,
-            }),
-            other => Err(prodrome_data::literal::codec::no_arm("TapAnswer", other)),
-        }
-    }
-
     /// Whether the tap asks the box to perform the card, which only a device the owner holds may
     /// ask of a card that sends mail.
     #[must_use]

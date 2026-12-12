@@ -1060,7 +1060,7 @@ pub fn state(reading: &Reading) -> (wire::ProposalState, String) {
             ..
         }) => (wire::ProposalState::Failed, reason.clone()),
         Some(Responded::Tried {
-            tried: Tried::Lacks(lacking),
+            tried: Tried::Lacks { lacking },
             ..
         }) => (wire::ProposalState::Failed, lacking.sentence()),
         Some(Responded::Tried {

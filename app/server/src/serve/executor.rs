@@ -378,7 +378,13 @@ fn answer_fix(state: &State, held: &Pending<'_>) {
         .shown()
         .and_then(|answer| answer.response.lacking());
     if let Some(lacking) = lacking {
-        record(state, held, Performed::Tried(Tried::Lacks(lacking.clone())));
+        record(
+            state,
+            held,
+            Performed::Tried(Tried::Lacks {
+                lacking: lacking.clone(),
+            }),
+        );
     }
 }
 
