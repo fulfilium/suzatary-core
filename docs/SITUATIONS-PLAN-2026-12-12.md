@@ -112,9 +112,10 @@ as before and after, with its actor and time.
 **A judged level** is set by a person or drafted by the secretary, against the anchors of the
 scale (section 6). **A measured level** is read from stored readings. The store already holds
 one kind of reading: the lifecycle events of its own todos. A situation whose term reads them is
-measured, with no new event. For example, "the release is out" is
-`Mean([After(item, …, Flat(1), pending: Flat(0)), …])`: each item reads 0 until it is
-completed and 1 after. A reading from outside the store (a count of unanswered mail) would be a
+measured, with no new event. For example, a situation "every task of the migration is done"
+has the term `Mean([After(item, …, Flat(1), pending: Flat(0)), …])`: each item reads 0 until it
+is completed and 1 after. A release's own term takes the same form (stage S-rel), but a release
+is an action, not a situation (below). No move may name a measured situation (section 3). A reading from outside the store (a count of unanswered mail) would be a
 level that a measuring actor writes, like any other level. No measure of that kind is needed for
 this change, so none is built (open question 3).
 
@@ -123,14 +124,23 @@ this change, so none is built (open question 3).
 ```rust
 /// What an entity of a todo store is, read from its record's kind and its term in force.
 enum Role {
-    /// It holds situations and components: its term is a group (`groups::Groups`).
-    Component,
-    /// A fact with a level: the record's kind is `situation`.
+    /// A fact with a level: the record's kind is `situation`, whatever its term.
     Situation,
+    /// It holds situations and components: any other kind, whose term is a group
+    /// (`groups::Groups`, which reads `Group::of_term`).
+    Component,
     /// Everything else: a todo.
     Action,
 }
 ```
+
+`Role::of` asks the kind first and the term second, so each entity has exactly one role.
+**A release is an action.** After stage S-rel, its term is `Mean([After(item, …), …])`.
+`Group::of_term` (`todo/src/group.rs`) reads a `Mean` as a group only where each member is a
+`Ref`, or an `Offset` of a `Ref`. An `After` is neither, so a release is no component. Its
+record kind is `todo`, so it is no situation. It is an action with no effects. It "moves no
+situation", and it stands in that section of the list (section 7), like any todo without moves.
+Its term stays its own reading, which the version reads. No plan reads it.
 
 `Level` is a number in `[0, 1]`, refused outside it by its smart constructor, as `mk_flat`
 refuses one. The verb that sets a level writes `Flat(level)`. A situation's term can be any
@@ -173,6 +183,11 @@ todo. A missed level exists only where a deadline does. The deadline moves out o
 spec into this register, so the date and the levels that depend on it are one fact with one
 owner (`oneowner`).
 
+- **A move names a judged situation.** A move may name only a situation whose term in force is
+  a `Flat`. The `--moves` door and the `Moves` act refuse a situation with any other term, such
+  as a measured `Mean([After(…)])`. A measured situation changes by its readings, and a
+  `Flat` written over it would erase the measure. A term revised to a non-`Flat` after a move
+  was written leaves a stale move. `verify` names it, and done writes no level over it (below).
 - **Add, change, remove.** Each is a new `EffectsRevised` with the whole map, written over the
   register's heads, as `members::recompose` writes a group's term over its members. An empty
   map says that the todo moves nothing. `Due` with an empty map is a dated todo that moves
@@ -187,7 +202,9 @@ owner (`oneowner`).
   actor. The level is written, not derived in the fold, because a level derived from another
   entity's completion would be ordered against the owner's level sets by `at`. That breaks
   `ordercausal`. A written level supersedes by ancestry, and an owner's correction is the next
-  write. Three cases write no level:
+  write. Four cases write no level:
+  - a situation whose term in force is not a `Flat`: the door refuses such a move, so only a
+    stale move reaches here, and `verify` names it;
   - a situation whose register holds a conflict: the page shows the done effect beside the
     conflict, and the next write settles it;
   - a todo with a deadline, completed after the deadline (law 3);
@@ -310,7 +327,8 @@ The secretary drafts and the owner corrects. Only the owner's tap performs a car
     Old cards still read.
   - `Situation { situation, title, component, level, why }` is new. It declares a situation, in
     one act with its edge.
-  - `Moves { todo, effects, why }` is new. It writes one `EffectsRevised`. An `Add` card can carry
+  - `Moves { todo, effects, why }` is new. It writes one `EffectsRevised`. Its door is the one
+    that `--moves` uses, so it refuses a situation whose term in force is not a `Flat`. An `Add` card can carry
     the `Moves` of the todo that it adds, because a card holds several acts. So a new todo is
     not left without a price.
   - `why` and `sources` stay required (`proposalreasons`). A level that a mail evidences cites
@@ -357,7 +375,12 @@ there too, with its level, as "not in the objective".
   marked "situation", in the section of its component. Prices do not move, because the old
   reading counts no situation.
 - **S3.** A todo's page shows its moves. Nothing else changes.
-- **S-rel.** Nothing. A release reads the same.
+- **S-rel.** A release reads the same number. On the roadmap a release is no longer a group,
+  so it is no longer a heading. It is a row in "Not attached", and from S5 on it is a row in
+  "Moves no situation". Where an objective reached tasks through a release, the old reading
+  now prices the release as one leaf, so those tasks' prices move until S4 replaces that
+  reading. The maintainer reads `todos open` on the scratch copy before and after. The owner's
+  store holds no release, so nothing changes there.
 - **S7.** The secretary's cards can declare situations, set levels and give todos their moves.
   The owner taps them. Nothing on the list changes yet: situations are rows with levels, and
   prices are still the old ones.
@@ -441,10 +464,12 @@ situation under a component (every price as before), and the law of
 `app/pages/tests/laws/todos.rs` that a situation is never a priced row.
 
 **S3: effects.** `todo update --moves` and `--due`. `todo show` and the todo page print the
-moves. Nothing prices by them yet. Files: `app/cli/src/commands/todo.rs`, `app/todo/src/authoring.rs`
-(one builder of an `EffectsRevised`), `app/api/src/authored.rs`, `app/pages/src/todo.rs`. Proof:
-a CLI test that writes, changes and removes a move and reads the register back, and `verify`
-on a store that holds the kind.
+moves. Nothing prices by them yet. The builder's door refuses a move whose situation's term in
+force is not a `Flat` (section 3), and `verify` names a stale one. Files: `app/cli/src/commands/todo.rs`,
+`app/todo/src/authoring.rs` (one builder of an `EffectsRevised`), `app/api/src/authored.rs`,
+`app/pages/src/todo.rs`, `app/cli/src/commands/verify.rs`. Proof: a CLI test that writes,
+changes and removes a move and reads the register back, a test that `--moves` onto a situation
+with an `After` term is refused, and `verify` on a store that holds the kind and a stale move.
 
 **S-rel: a release reads its items' completions.** `release items` writes the release's term
 as `Mean([After(item, …, Flat(1), pending: Flat(0)), …])`, a measured form that reads the
@@ -452,8 +477,9 @@ items' lifecycle and not their terms. Without this stage, a todo added after S4 
 it would read `∅` in the release, which a mean passes over. `train.sh`'s version reading does
 not change: it reads the release's term. The maintainer runs `release items` again for each
 open release. Files: `app/cli/src/commands/release.rs`, `app/release/src/release.rs`, their
-tests. Proof: the release tests, and the version that `train.sh release` reads, unchanged on
-the roadmap's scratch copy.
+tests. Proof: the release tests, the version that `train.sh release` reads, unchanged on the
+roadmap's scratch copy, and a test that a release in the new form reads as `Role::Action`:
+`Group::of_term` gives no group for it (section 2).
 
 **S7: the agents.** It must wait until categoriesgone stage 5 has merged, which edits the same
 files. It holds the acts `Situation` and `Moves`, `Reprice` on a situation, `context` and
@@ -472,8 +498,10 @@ the old path it removes:
    `groups::Plan` directly. This also ends the second root reading that categoriesgone's "Next
    stages" names. `Urgency::Own` goes, because no todo is ordered by its own term. Rows with no
    effect print "moves no situation".
-2. The completion builder writes the done levels (section 3). The tab's worker compiles the
-   same builder, so `signatures::CLIENT_MIN` moves.
+2. The completion builder writes the done levels (section 3), over a `Flat` term only, and
+   none in the four cases that section 3 lists. The `Moves` act's door (S7) refuses a
+   non-`Flat` situation, as `--moves` does. The tab's worker compiles the same builder, so
+   `signatures::CLIENT_MIN` moves.
 3. `--priority`, `--deadline` and `--parent <component>` go from `todo add` and `todo update`.
    The edit sheet's priority field goes. Its date field writes `--due`. `Stated::of`,
    `plan::translate`'s callers and `migrate-plan-value` go, because they translate a todo's
