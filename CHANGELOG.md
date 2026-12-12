@@ -8,6 +8,20 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.445] - 2026-12-12
+
+### Changed
+- A list row shows its pie with its whole percent beside it, in ink, and a row with no number shows a word in the same width, so every title starts at one column. The opened row no longer draws its pie twice.
+- The loading mark is the pie, in the accent, filling and fading; every wait shows it and one placeholder. While the Typst list loads it shows the pie without grey rows.
+- A pie that changes while you watch (the sync bar, a row that is priced again) settles to its new share in 0.2 s, and does not move with reduced motion.
+- Every movement in the stylesheet takes its time from one of five `--motion-*` tokens, which are 0 s with reduced motion. The fold chevron that took 0.15 s takes 0.18 s, and the placeholder's fade 0.12 s.
+
+### Fixed
+- The page thread no longer compiles the core's `local_decisions` while a page draws. The core's worker runs it once on an embedded fold before it hands the compiled module to the page.
+- The 15-minute `plugin sync` runs only the tables whose bundle is a source. The push sinks `ntfy` and `fcm` and the calendar insert tables are no longer loaded as sources, so the timer unit stops failing on them; `plugin sync <name>` refuses a sink and a mail reader by name.
+- A sink's Settings line reads its last delivery, which the sink path now records under `plugin:<name>`. A mail reader's table is drawn by its account in the Mail group alone, not as a line that nothing checks.
+- The Secretary's progress pie wears the accent, so a progress of 10% no longer looks urgent.
+
 ## [2.1.444] - 2026-12-11
 
 - Completes `sinkcalendarswitch`: A calendar tap inserts through the account's sink table and is read back after each sync; the core's Google and Graph insert code is deleted
