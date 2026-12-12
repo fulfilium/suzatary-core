@@ -7,7 +7,7 @@
 use suzatary_base::capability::Clock as _;
 use suzatary_base::effect_name::EffectName;
 use suzatary_google::calendar::{NewEvent, Provider};
-use suzatary_health::health::plugin::Refusal;
+use suzatary_health::health::plugin::{PluginName, Refusal};
 use suzatary_inbox::secretary::responded::{Done, Performed, Tried};
 use suzatary_io_local::clock::SystemClock;
 use suzatary_io_sources::notify::Sinks as _;
@@ -50,6 +50,32 @@ fn judged(provider: Provider, answers: &[Result<u16, Refusal>]) -> Insert {
     }
 }
 
+/// One insert of `event` through the sink table `table`: what its request came to.
+fn insert(
+    sinks: &Deployed,
+    ledger: &Dir,
+    provider: Provider,
+    table: &PluginName,
+    (event, effect): (&NewEvent, &EffectName),
+) -> Insert {
+    let name = table.as_str();
+    let (sink, effects) = match sinks.load(name) {
+        Ok(loaded) => loaded,
+        Err(why) => return Insert::NotSent(format!("the {name} sink: {why}")),
+    };
+    let object = Object::new(event.object(effect, SystemClock.now()));
+    let prepared = match sink.prepare(&effects, &object) {
+        Ok(prepared) => prepared,
+        Err(unperformed) => return Insert::NotSent(format!("{name}: {unperformed}")),
+    };
+    match prepared.perform(&effects, ledger) {
+        Err(unwritten) => Insert::NotSent(unwritten.to_string()),
+        Ok(Sent::Already) => Insert::Already,
+        Ok(Sent::Unsigned(refusal)) => Insert::NotSent(format!("{name}: {refusal}")),
+        Ok(Sent::Sent(answers)) => judged(provider, &answers),
+    }
+}
+
 /// The tapped `event`, inserted into the calendar of `account` at `provider` through the account's
 /// sink table, and what that comes to for the card.
 pub(crate) fn tapped(
@@ -67,22 +93,12 @@ pub(crate) fn tapped(
             account.email
         ));
     };
-    let name = table.name().as_str();
-    let (sink, effects) = match sinks.load(name) {
-        Ok(loaded) => loaded,
-        Err(why) => return not_sent(format!("the {name} sink: {why}")),
-    };
-    let object = Object::new(event.object(effect, SystemClock.now()));
-    let prepared = match sink.prepare(&effects, &object) {
-        Ok(prepared) => prepared,
-        Err(unperformed) => return not_sent(format!("{name}: {unperformed}")),
-    };
-    let insert = match prepared.perform(&effects, ledger) {
-        Err(unwritten) => Insert::NotSent(unwritten.to_string()),
-        Ok(Sent::Already) => Insert::Already,
-        Ok(Sent::Unsigned(refusal)) => Insert::NotSent(format!("{name}: {refusal}")),
-        Ok(Sent::Sent(answers)) => judged(provider, &answers),
-    };
+    let insert = insert(sinks, ledger, provider, table.name(), (event, effect));
+    match &insert {
+        Insert::Sent | Insert::Held => sinks.delivered(table.name(), Ok(())),
+        Insert::NotSent(why) => sinks.delivered(table.name(), Err(why.as_str())),
+        Insert::Already => {}
+    }
     let (account, sentence) = (account.email.address(), event.sentence());
     match insert {
         Insert::Sent => Done::Acted {

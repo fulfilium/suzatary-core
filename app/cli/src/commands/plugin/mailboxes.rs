@@ -4,12 +4,17 @@
 
 use std::sync::OnceLock;
 
+use prodrome_data::instant::instant_of;
+use suzatary_base::capability::Clock as _;
 use suzatary_base::capability::Secret;
+use suzatary_health::health::plugin::PluginName;
 use suzatary_io_access::secrets::SecretError;
+use suzatary_io_local::clock::SystemClock;
+use suzatary_io_local::source_health::Health;
 use suzatary_io_mail::plugged::Mailboxes;
 use suzatary_io_sources::notify::Sinks;
 use suzatary_plugin::{Budget, Effects, Host, Hosted, LoadError, MailSource, Sink};
-use suzatary_services::plugin::{Allowed, Manifest, NTFY, NTFY_TOPIC, Roots};
+use suzatary_services::plugin::{Allowed, Manifest, NTFY, NTFY_TOPIC, Roots, delivered};
 
 use super::bundled;
 use crate::instance::Instance;
@@ -18,6 +23,7 @@ pub struct Deployed {
     manifests: Vec<Manifest>,
     roots: Roots,
     effects: Effects,
+    health: Health,
     host: OnceLock<Result<Host, String>>,
 }
 
@@ -28,16 +34,18 @@ impl Deployed {
             instance.plugins.manifests.clone(),
             super::roots(instance, &super::Bundles::default()),
             super::effects(instance),
+            suzatary_io_local::source_health::beside(&instance.mail.heartbeat),
         )
     }
 
     /// The tables `manifests`, their bundles read in `roots`, each run reaching what `effects` do.
     #[must_use]
-    pub fn new(manifests: Vec<Manifest>, roots: Roots, effects: Effects) -> Self {
+    pub fn new(manifests: Vec<Manifest>, roots: Roots, effects: Effects, health: Health) -> Self {
         Self {
             manifests,
             roots,
             effects,
+            health,
             host: OnceLock::new(),
         }
     }
@@ -87,6 +95,13 @@ impl Sinks for Deployed {
             self.effects.secrets.get(NTFY_TOPIC, reason)
         } else {
             Ok(None)
+        }
+    }
+
+    fn delivered(&self, plugin: &PluginName, came: Result<(), &str>) {
+        let delivery = delivered(plugin, instant_of(SystemClock.now()), came);
+        if let Err(err) = self.health.join(&delivery) {
+            eprintln!("plugin {plugin}: its delivery was not recorded: {err}");
         }
     }
 

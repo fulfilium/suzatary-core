@@ -12,7 +12,7 @@ use suzatary_base::capability::Clock as _;
 use suzatary_base::capability::Secret;
 use suzatary_cards::notify::{Delivered, Notify, NotifyError, Printed, Push};
 use suzatary_grant::ServiceKey;
-use suzatary_health::health::plugin::Refusal;
+use suzatary_health::health::plugin::{PluginName, Refusal};
 use suzatary_io_access::secrets::SecretError;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_plugin::{Dir, Effects, Object, Performed, Sink};
@@ -47,6 +47,10 @@ pub trait Sinks: Send + Sync {
     /// # Errors
     /// The secret store gave no answer.
     fn topic(&self, reason: &str) -> Result<Option<Secret>, SecretError>;
+
+    /// Record what the last delivery through `plugin`'s sink came to. The sink's health is its
+    /// deliveries': no timer runs it.
+    fn delivered(&self, plugin: &PluginName, came: Result<(), &str>);
 }
 
 /// Where one push goes, and so which sink reaches it.
@@ -199,11 +203,20 @@ impl<D: Log<String, Device>> Notify for Channels<D> {
                 Ok(sink) => self.send(sink, &address, &printed),
                 Err(why) => Sent::Failed(format!("the {} sink: {why}", address.plugin())),
             };
+            let plugin = PluginName::known(address.plugin());
             match sent {
-                Sent::Accepted => accepted += 1,
+                Sent::Accepted => {
+                    accepted += 1;
+                    self.sinks.delivered(&plugin, Ok(()));
+                }
                 Sent::Claimed => {}
-                Sent::Gone => failed.extend(self.forget(&address).err()),
+                // The relay answered, so the sink works; the phone is the one that is gone.
+                Sent::Gone => {
+                    self.sinks.delivered(&plugin, Ok(()));
+                    failed.extend(self.forget(&address).err());
+                }
                 Sent::Failed(why) => {
+                    self.sinks.delivered(&plugin, Err(&why));
                     failed.insert(why);
                 }
             }
@@ -325,6 +338,7 @@ mod tests {
         fn topic(&self, _: &str) -> Result<Option<Secret>, SecretError> {
             Ok(None)
         }
+        fn delivered(&self, _: &PluginName, _: Result<(), &str>) {}
         fn load(&self, plugin: &str) -> Result<(Sink, Effects), String> {
             panic!("no address, so {plugin} is not loaded")
         }
