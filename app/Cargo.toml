@@ -49,6 +49,7 @@ viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "ae80dbebdc19b
 tiles = { git = "https://github.com/fulfilium/prosopon", rev = "ae80dbebdc19bdc3f999fb0a657978e5fdcafd1e" }
 prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "ae80dbebdc19bdc3f999fb0a657978e5fdcafd1e" }
 components = { git = "https://github.com/fulfilium/prosopon", rev = "ae80dbebdc19bdc3f999fb0a657978e5fdcafd1e" }
+clocked = { git = "https://github.com/fulfilium/prosopon", rev = "ae80dbebdc19bdc3f999fb0a657978e5fdcafd1e" }
 suzatary-address = { path = "address" }
 suzatary-base = { path = "base" }
 suzatary-record = { path = "record" }
