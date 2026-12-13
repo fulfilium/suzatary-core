@@ -46,6 +46,6 @@ impl<S: Holds> Verb for Record<S> {
     const DESCRIPTION: &'static str = S::SAYS.record;
 
     fn run(call: &S::Call<'_>, Chained(written): Self::Args) -> Result<Value, Refusal> {
-        S::write(call, written.args.act()?, written.filing)
+        S::write(call, vec![written.args.act()?], written.filing)
     }
 }

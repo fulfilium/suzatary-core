@@ -1,5 +1,6 @@
-//! The open list, swept: one secretary round whose only write is `propose_changes` of
-//! `complete`/`cancel` on a todo that round showed, over the [`candidates`] the mail offers.
+//! The open list, swept: one secretary round whose only write is `propose_changes`, over the
+//! [`candidates`] the mail offers: `complete` or `cancel` on a todo that round showed, `reprice`
+//! on a situation it showed.
 
 pub mod candidates;
 
@@ -17,7 +18,7 @@ use crate::conversation::ask::Ask;
 use crate::conversation::round::{Rules, Sink};
 use crate::secretary::Secretary;
 use crate::verb::{Chained, Request, Verb};
-use candidates::{Candidate, Match, OpenTodo};
+use candidates::{Candidate, Match, OpenTodo, Subject};
 use prodrome_data::event::TodoId;
 use prodrome_data::instant::instant_of;
 use prodrome_data::instant::iso;
@@ -31,7 +32,9 @@ use suzatary_conversations::secretary::store::Stored;
 use suzatary_conversations::secretary::verb_name::Effect;
 use suzatary_inbox::secretary::changes::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
+use suzatary_record::level::Level;
 use suzatary_record::record::TodoEvent;
+use suzatary_record::role::Role;
 use suzatary_signatures::believed::one_outcome;
 
 /// At most this many candidates per todo, in [`Match`] rank order then newest first.
@@ -62,11 +65,18 @@ const ASK_HEADER: &str = "Below is every open todo with later mail that might be
                           For each todo: if the mail plainly says it is done or moot, call \
                           `propose_changes` with ONE act — `complete` or `cancel` — naming that \
                           todo, a `why` in a sentence, and `sources` naming at least the \
-                          `mail:<hash>` you rested it on. If it does not plainly say so, or \
-                          there is nothing here that bears on it, propose nothing for that todo \
-                          — the quiet majority stays quiet (CLAUDE.md, \"do not match on age\"). \
-                          You may only propose `complete` or `cancel`, never `add`, `update` or \
-                          `reprice`, and only for a todo listed below.";
+                          `mail:<hash>` you rested it on. A SITUATION (`situation:<id>`, listed \
+                          with its level and when that was last written) is not done or moot: it \
+                          holds a level. If the mail since then plainly shows its state is not \
+                          that level, call `propose_changes` with ONE `reprice` act naming it, \
+                          `priority` the new level as a whole percentage, `rationale` the reason, \
+                          and a `why` and `sources` as above; price it against the anchors in \
+                          SECRETARY.md. If the mail does not plainly say so, or there is nothing \
+                          here that bears on it, propose nothing for that todo or situation — the \
+                          quiet majority stays quiet (CLAUDE.md, \"do not match on age\"). You \
+                          may only propose `complete` or `cancel` for a todo and `reprice` for a \
+                          situation, never `add`, `update` or anything else, and only for what is \
+                          listed below.";
 
 /// The gathered open list after the bounds, so an unbounded turn cannot be built.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -169,11 +179,11 @@ fn sweep(
         &asked_by_the_box(caps.clock.now(), Daily::Sweep.into(), text, Vec::new()),
     )?;
 
-    // A `complete`/`cancel` may name only the todos this round showed, not any open one.
-    let swept: std::collections::BTreeSet<String> = gathered
+    // An act may name only what this round showed, not any open todo.
+    let swept: std::collections::BTreeMap<String, &Subject> = gathered
         .todos
         .iter()
-        .map(|(todo, _)| todo.id.as_str().to_owned())
+        .map(|(todo, _)| (todo.id.as_str().to_owned(), &todo.subject))
         .collect();
 
     let run = |request: Request<SecretaryCall>, sent| {
@@ -280,9 +290,21 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<Bounded,
             zone.start(instant_of(record.payload.created).date()),
         )
         .map_err(|failed| Refusal::internal(failed.to_string()))?;
+        let (subject, since) = match record.payload.role() {
+            Role::Situation => match Level::words(&record.payload.spec) {
+                Some(level) => (Subject::Situation { level }, record.at),
+                // A level a measure writes is the measure's, not the mail's.
+                None => continue,
+            },
+            Role::Component | Role::Action => (
+                Subject::Todo,
+                since(&events, &entry.key, created, &chain.policy.untrusted),
+            ),
+        };
         open.push(OpenTodo {
             id: entry.key.clone(),
-            since: since(&events, &entry.key, created, &chain.policy.untrusted),
+            subject,
+            since,
             source: record.payload.source.clone(),
             body: record.payload.body.clone(),
         });
@@ -341,13 +363,22 @@ fn user_turn(
     let mut out = String::from(ASK_HEADER);
     out.push_str("\n\n");
     for (todo, candidates) in &gathered.todos {
-        let _ = write!(
-            out,
-            "### todo:{}\nopen since: {}\n\n{}\n\n",
-            todo.id.as_str(),
-            iso(instant_of(todo.since)),
-            todo.body.as_str(),
-        );
+        let _ = match &todo.subject {
+            Subject::Todo => write!(
+                out,
+                "### todo:{}\nopen since: {}\n\n{}\n\n",
+                todo.id.as_str(),
+                iso(instant_of(todo.since)),
+                todo.body.as_str(),
+            ),
+            Subject::Situation { level } => write!(
+                out,
+                "### situation:{}\nlevel {level}, last written {}\n\n{}\n\n",
+                todo.id.as_str(),
+                iso(instant_of(todo.since)),
+                todo.body.as_str(),
+            ),
+        };
         for candidate in candidates {
             let mut args = Map::new();
             args.insert("id".to_owned(), Value::from(candidate.message.as_str()));
@@ -440,26 +471,28 @@ fn match_word(matched: &Match) -> String {
     }
 }
 
-/// The sweep's extra rule: every act is `complete` or `cancel`, on a todo in `swept`.
+/// The sweep's extra rule: every act is `complete` or `cancel` on a todo in `swept`, or `reprice`
+/// on a situation in it.
 fn refuse_bad_act(
-    swept: &std::collections::BTreeSet<String>,
+    swept: &std::collections::BTreeMap<String, &Subject>,
     acts: Option<&Value>,
 ) -> Result<(), Refusal> {
     let acts = suzatary_inbox::secretary::changes::acts_of(acts)?;
     for act in &acts {
-        match act {
-            Act::Complete { todo, .. } | Act::Cancel { todo, .. } => {
-                if !swept.contains(todo.as_str()) {
-                    return Err(Refusal::bad_request(format!(
-                        "the sweep may only complete or cancel a todo it swept, and {} was not \
-                         among the todos shown this round",
-                        quoted(todo)
-                    )));
-                }
-            }
-            other => {
+        match (act, swept.get(act.todo())) {
+            (Act::Complete { .. } | Act::Cancel { .. }, Some(Subject::Todo))
+            | (Act::Reprice { .. }, Some(Subject::Situation { .. })) => {}
+            (_, None) => {
                 return Err(Refusal::bad_request(format!(
-                    "the sweep may only propose `complete` or `cancel`, never `{}` (act on {})",
+                    "the sweep may only act on a todo or a situation it swept, and {} was not \
+                     among those shown this round",
+                    quoted(act.todo())
+                )));
+            }
+            (other, Some(_)) => {
+                return Err(Refusal::bad_request(format!(
+                    "the sweep may only propose `complete` or `cancel` for a todo and `reprice` \
+                     for a situation, never `{}` (act on {})",
                     other.word(),
                     quoted(other.todo())
                 )));
