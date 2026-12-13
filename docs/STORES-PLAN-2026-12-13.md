@@ -212,21 +212,105 @@ give it the tree below.* Reason: a new genesis would split one history and orpha
 workflows. Prosopon gets a new store in the same place: the `roadmap-data` branch of its
 repository, under `roadmap/`. Reason: one layout for both, so one push path serves both. On this
 deployment, each store is a chain with a public charter, pushed hourly like the roadmap (stage 2
-of section 4). Its writers are the owner and the main session (`publictaskwords`), and the
+of section 4). Its writers are the owner, the main session (`publictaskwords`) and the measuring job, and the
 Prodrome's `github-mirror` and `pricing-bot` remain the actors of its own workflows. The texts
 name "the library" and "the framework", and never the application.
 
 **How a measured level is written.** A measured situation has a reading `r` and two anchors: `r₁`,
-the reading at the level 0.1, and `r₉`, the reading at 0.9. Its level is
-`clamp₀¹(0.1 + 0.8 · (r − r₁) / (r₉ − r₁))`, which also holds when a lower reading is better.
-The main session writes the level with `situation set`, and its reason states the reading, the
-command and the revision. *Decided here: no measuring job in this plan.* Reason: only the owner
-and the main session write a public store, and a job that writes levels is the situations plan's
-open question 3, which waits for its first need. A situation whose reading is not yet measured is
-written at 0.5, a judged level, with the reason "not yet measured".
+the reading at the level 0.1, and `r₉`, the reading at 0.9. Its level is the calibration
 
-**The Prodrome's tree.** The root is `library`, "all of" (p = −4). Each component is "all of" its
-situations. The readings are at `3b56813`.
+```
+level(r) = clamp₀¹(0.1 + 0.8 · (r − r₁) / (r₉ − r₁))        r₁ ≠ r₉
+```
+
+which also holds when a lower reading is better. The situation's reason carries its anchors on one
+line, `anchors: 0.1 at <r₁>, 0.9 at <r₉>`, so the level and the rule that gave it are one fact in
+the store. Two writers set a measured level:
+
+- **The measuring job** (stage M), for each situation that its declaration names. This is the
+  first need of a job that writes levels, so this plan builds one (section 10).
+- **The main session**, with `situation set`, for a reading that no source of the job gives (the
+  library's and the framework's code readings below). Its reason states the reading, the command
+  and the revision, and keeps the anchors line.
+
+A situation whose reading is not yet measured is written at 0.5, a judged level, with the reason
+"not yet measured" and its anchors line. The reviewer takes the first readings of the
+contribution component by hand, and the job takes over from then on.
+
+**The measuring job.** One job, the same for every store:
+
+- **What it is.** A box unit, `suzatary-measure`, run once a day by a timer at low priority
+  (`Nice=19`, `IOSchedulingClass=idle`), one run of `suzatary measure`. It writes levels as its own
+  actor, `measure`, which stands on the roster of each store it is declared for.
+- **Its declaration** is in the instance file, read and checked at startup like every other
+  entry:
+
+  ```toml
+  [[measures]]
+  store = "prodrome"            # a chain of this instance
+  situation = "mergesday"       # a key of that store
+  source = "github.merged_per_day"
+  repository = "fulfilium/prodrome"
+  window_days = 14
+  ```
+
+  `source` is a closed enum, one constructor per reading of the contribution component (below),
+  each with the inputs it reads: the GitHub REST API (merge times, review comments, check runs),
+  the reviewer's log (launch, send-back and deploy lines) and the deploy log. Each input is a
+  path or a repository that the declaration names. The GitHub token is a declared secret, read
+  only, resolved by name (`secretask`).
+- **What it may set.** Only the situations its declaration names, each in the store named beside
+  it. At each run it refuses, by name, a key that is not a situation of that store, and files the
+  refusal on the upkeep chain (`failuresaretodos`). An action's moves are never its business, so
+  L5 is untouched: the job writes levels, and a level is a register of its own store.
+- **What it writes.** One level per declared situation per run, through `authored`, as a level set
+  writes it today: `Flat(level(r))` with the reason `measured: <reading> over <n> days from
+  <source>; anchors: 0.1 at <r₁>, 0.9 at <r₉>`. It reads the anchors from the reason in force, and
+  refuses a situation whose reason holds no anchors line, filed as above. A reading that a source
+  cannot give (a log absent, a refused API call) writes nothing for that situation and is filed:
+  a missing reading is never written as a number.
+- **A public store.** Its writes enter through door 1 like any other write. Door 1 takes `measure`
+  as a writer of a public store, and its reasons hold numbers, a source name and the anchors,
+  never a line of a private log, so the leak guard reads only counts. This widens
+  `publictaskwords` by one writer, whose words are a fixed form (section 10).
+- **The page** marks a level whose writer is `measure` as "measured", beside its reading and its
+  time, where a level a person set shows its actor.
+
+**The project's own contribution component.** Each project store (the application's roadmap, the
+library's and the framework's) has one more member of its root: `contribution`, "the work itself
+goes well", "all of", with two sub-components of measured situations. Each is read for that
+project's repository over a rolling 14 days. The readings below are the same in each store's tree;
+only the application has `mergetolive`, and each store has its own anchors where its pace differs.
+
+| sub-component | situation | reading over 14 days | source | r₁ (0.1) | r₉ (0.9) |
+|---|---|---|---|---|---|
+| `speed`: contribution is fast | `mergesday` | merged pull requests a day | GitHub | app 2, library and framework 0.3 | app 30, library and framework 5 |
+| | `launchtomerge` | median hours from a session's launch to its merge | reviewer's log, GitHub | 72 | 4 |
+| | `mergetolive` | median hours from merge to live (application only) | GitHub, deploy log | 72 | 2 |
+| | `idlehours` | share of hours in which fewer than 3 sessions worked while a ready row existed | reviewer's log, the store | 0.6 | 0.05 |
+| | `needlesswait` | hours a row waited on another row or on a person when the wait was not needed: after its blocker closed, or with green checks and no review | the store, reviewer's log, GitHub | 200 | 0 |
+| `quality`: contribution is sound | `firsttime` | share of pull requests merged without a send-back | GitHub review comments, reviewer's log | 0.3 | 0.9 |
+| | `fixedlater` | share of pull requests that needed a fix or a revert within 7 days | GitHub | 0.3 | 0.02 |
+| | `flakereds` | share of gate reds that a flake caused, not the pull request | GitHub check runs, reviewer's log | 0.5 | 0 |
+| | `aftership` | defects found only after deploy (application) or release (library, framework): a red live gate, a go-back, a report from a user | deploy log, reviewer's log, GitHub issues | 5 | 0 |
+| | `proofkept` | share of rows closed with their stated proof | the store, GitHub | 0.5 | 1.0 |
+
+Every reading starts at 0.5, "not yet measured", except one: the application's `mergesday`. The
+GitHub API lists 294 pull requests of this repository merged from 2026-12-01 (its first merge) to
+2026-12-12, about 24.5 a day, so its level would be 0.74. The reviewer confirms it with the first
+readings by hand. The library's and the framework's trees below add this component.
+
+**The roadmap's addition.** The roadmap's root gains `contribution` beside its five objectives,
+read for this repository:
+
+| situation | reading now | r₁ (0.1) | r₉ (0.9) | level now |
+|---|---|---|---|---|
+| `mergesday` | 24.5 a day (294 from 2026-12-01 to 2026-12-12) | 2 | 30 | 0.74, to confirm |
+| `launchtomerge`, `mergetolive`, `idlehours`, `needlesswait` | not yet measured | as above | as above | 0.5 |
+| `firsttime`, `fixedlater`, `flakereds`, `aftership`, `proofkept` | not yet measured | as above | as above | 0.5 |
+
+**The Prodrome's tree.** The root is `library`, "all of" (p = −4), over the components below and
+`contribution`. Each component is "all of" its situations. The readings are at `3b56813`.
 
 | component | situation | reading | r₁ (0.1) | r₉ (0.9) | level now |
 |---|---|---|---|---|---|
@@ -241,7 +325,8 @@ situations. The readings are at `3b56813`.
 | | `released`: days since the last version on crates.io | read at E1 | 365 | 30 | read at E1 |
 | `stable`: the stored format is stable | `formatbreaks`: conformance vectors changed, not added, since the last release | read at E1 | 1 | 0 | read at E1 |
 
-**Prosopon's tree.** The root is `framework`, "all of" (p = −4). The readings are at `1e636dd`.
+**Prosopon's tree.** The root is `framework`, "all of" (p = −4), over the components below and
+`contribution`. The readings are at `1e636dd`.
 
 | component | situation | reading | r₁ (0.1) | r₉ (0.9) | level now |
 |---|---|---|---|---|---|
@@ -269,13 +354,23 @@ application depends on these parts, and an offset of 0.5 keeps them below the ap
 situations. A pull request in this repository names in `Completes:` only ids of the roadmap and of
 the upkeep chain, as today. A moved row is completed by its own repository's workflow.
 
-**The rows by id.** This session cannot read the roadmap store: it lives in its own repository,
-outside this session's scope. So the list is a rule here: each open row whose work changes only
-the Prodrome's or Prosopon's repository. A row that also changes this repository stays, and its
-library part becomes a new row of the library's store. The plans of this repository name one
-roadmap task of this kind, `frameworksplit`, and the changelog records its work as landed, so it
-moves only if it is still open. A comment on this pull request asks the maintainer for the open
-list, and the list is completed in review before stage F.
+**The rows by id.** The rule: a row moves when its work changes only the library's or the
+framework's repository. A row that also changes this repository stays, and the part in the other
+repository becomes a new row there. The maintainer gave the open rows that might qualify, and
+each was checked against the files that the library's and the framework's own documents name, at
+the pins `3b56813` and `1e636dd`:
+
+| row | where its work lies | outcome |
+|---|---|---|
+| `localstores`: a part of a computation owns a small store of its own | the library's store and replica code | **moves** to the library's store |
+| `flooper`: an audio looper on the framework and the in-memory store | the framework's `crates/flooper`, which exists at `1e636dd` | **moves** to the framework's store, and is completed there if its README's acceptance holds |
+| `componentlibrary`: the interface parts as one designed library, no copy left in the application | the framework's `crates/components`, and the removal of the application's copies in `app/pages` | **splits**: stays on the roadmap for the removal, and the designed library is a new row of the framework's store |
+| `tilesarrangements`: a node of the tiles tries an ordered list of arrangements | the framework's `crates/tiles` (`arrange.rs`); the application's `app/pages/src/desk.rs` takes it by the ordinary pin move | **moves** to the framework's store |
+| `frontiertips`: a replica proves what it holds by its tips; the conversations' skeleton served one at a time | the library's part landed (its `docs/design-frontier-tips.md`, SPEC laws 155 and 156); the skeleton is the application's (`app/server/src/serve/chain.rs`, `stores.rs`) | **stays**, as the skeleton alone; no new row, because the library's part is done |
+| `peerchat`: a minimal peer-to-peer chat, the reference second application | a repository of its own, not yet made | **moves** to the library's store, where it moves `adoptable`; when its repository exists, its own store follows the layout of section 6 |
+| `planfromlib`: core pins the library and deletes its own group code | this repository | **stays** |
+
+`frameworksplit` is closed, so it does not move.
 
 ## 8. (g) The listing of every store
 
@@ -304,21 +399,27 @@ three things:
 
 `Plan::read_with(set, objective, now, moves, against)` takes the stores of `view::stores_with`,
 normalises each key to `(genesis, key)`, gathers the actions of every member with each member's
-`Moves`, and prices under the node `objective`. `Plan::read` becomes its instance for one store
-and its root. Files: `todo/src/group.rs`, `reading/src/groups.rs`, `reading/src/groups/set.rs`,
+`Moves`, and prices under the node `objective`. **Nothing keeps the old path.** In the same stage
+`Plan::read` is deleted, and each caller (the library's own command line and its tests) calls
+`read_with` with one store and its root. `plan::Key`'s store, an `Option` whose `None` meant both
+"this store" and "the legacy chain", becomes a sum, `Store::Genesis(Hash) | Store::Legacy`, and
+every key names its store. Files: `todo/src/group.rs`, `reading/src/groups.rs`, `reading/src/groups/set.rs`,
 `reading/src/groups/moves.rs`, `fpl/src/plan.rs`, `core/tests/all/plan_groups.rs`, `SPEC.md`
 (§7.6, §9), `CHANGELOG.md`. Proof: one generated law each for laws 1, 2, 4, 5 and 6 of section 1,
 over generated sets of two or three stores that refer to each other. Law 3 is held by the types.
 These are laws over values, not over runs of acts, so they run at the default count.
 
 **S1 (core): the pin.** Every `rev` in `app/Cargo.toml`, `app/Cargo.lock` and `flake.nix` moves to
-P. `suzatary_plan::priced::prices` calls `Plan::read_with` over the one store and its root. Proof:
+P. `suzatary_plan::priced::prices` calls `Plan::read_with` over the one store and its root, the
+only reading that P leaves, so no caller of the deleted `Plan::read` remains. Proof:
 `suzatary verify --pins`, the existing `app/plan` tests unchanged, and the gate's tree half. No
 price moves.
 
 **S2 (core): `todos open --objective`.** The edge parses the reference into a node (section 2).
 `priced` takes the set of every held store and the objective, and `listed` gives each row both
-prices. Files: `app/plan/src/{priced,listed}.rs`, `app/cli/src/commands/todos.rs`,
+prices. The one-store `prices` of S1 is replaced by this one, called with the set; the default
+list is the call with each row's own root, not a second function. Files:
+`app/plan/src/{priced,listed}.rs`, `app/cli/src/commands/todos.rs`,
 `app/cli/tests/todos.rs`. Proof: one law in `app/plan/tests`: under the root of a store, each row
 of that store reads the price that the default list gives it, and each row of a store that the
 objective does not reach reads "outside this objective". A CLI test lists two stores under a total.
@@ -333,7 +434,10 @@ reference or a mention names a private store's genesis, or names a store by a ch
 
 **E1 (core, then data): the two stores.** First the code: `roadmap-push.sh` joins the clone's
 upstream branch and carries the store's directory within it, and `instance public` prints each
-public chain's clone and directory. Files: `scripts/roadmap-push.sh`,
+public chain's clone and directory. The join of `origin/master` and the store at the clone's root
+are removed, not kept beside: the roadmap is the case of the branch `master` and the directory
+`.`, and the one reader of `instance public` (`data_push.rs`) changes in the same commit as its
+output. Files: `scripts/roadmap-push.sh`,
 `app/cli/src/commands/instance.rs`, `app/tooling/src/data_push.rs`, their guards
 (`app/script-guards`). Proof: the push guard with a store on a branch other than `master`, under
 a directory. Then the data, in the two projects' repositories, by the main session: mount the
@@ -348,6 +452,23 @@ roadmap` before and after.
 `crates/prosopon-store` (the address), `web/src/viewer`, `web/e2e`. Proof: the viewer's scene
 test with two stores and a total.
 
+**M (core): the measuring job.** Section 6 gives its declaration, its sources, what it may set
+and what it writes. The pieces: `[[measures]]` in the instance file, checked at startup (a store
+that is a chain, a known source, `window_days` ≥ 1); `Anchors` and `calibrate` as one pure
+function, with the parse and print of the anchors line; one reader per `source` constructor,
+each a pure function from the inputs it was handed to a reading; the verb `suzatary measure`,
+which writes the levels through `authored` as the actor `measure`; the unit and its timer in
+`nix/`; `measure` on each declared store's roster and among door 1's writers of a public store;
+and the page's "measured" mark on a level whose writer is `measure`. Files:
+`app/cli/src/instance.rs` (the declaration), `app/plan/src/measured.rs` (new: `Anchors`,
+`calibrate`, the readings), `app/cli/src/commands/measure.rs` (new), `app/cli/src/commands/door.rs`,
+`nix/` (the unit), `app/pages/src/todos.rs` (the mark). Proof: one generated law, over generated
+readings and anchors with `r₁ ≠ r₉`: the level that a run writes equals `calibrate(r, anchors)`
+for the anchors parsed from the situation's reason, and the reason it writes parses back to the
+same anchors, so the next run reads the same rule. Each source reader is pinned by one CLI test
+over a fixture log and a recorded API answer. Nothing is replaced: a level set by hand stays, and
+the job is a second writer of the same register.
+
 **C1, C2, C3 (core): a private store shared with one person.** C1 adds `Kept::Shared` and
 `audience = "shared"` (`app/plan/src/wait.rs`, `app/cli/src/instance/followed.rs`, door 1), with
 the S3 law extended to the new constructor. C2 adds `trust` to `[[follows]]`, read through the
@@ -356,13 +477,18 @@ exactly the writes that the root's roster signed. C3 adds the push of a chain wi
 its own repository (`app/tooling/src/data_push.rs`).
 
 **The order.** P, then S1. After S1, S2 and S3 can run in parallel. E1's code half can run in
-parallel with P, because it touches only the push. F waits for S3 and E1. V waits for P. C1 can
-run in parallel with S2, after S3, because both edit door 1. C2 and C3 follow C1 and can run in
-parallel with each other.
+parallel with P, because it touches only the push. M runs in parallel with P: it writes levels,
+which the current reading already reads. M and S3 both edit door 1, so the second of them to land
+merges the first. F waits for S3 and E1, and the contribution situations of the new stores need M
+only for their daily readings, not to exist. V waits for P. C1 follows S3, because both edit door
+1, and can run in parallel with S2. C2 and C3 follow C1 and can run in parallel with each other.
 
 **Where the generic pieces live.** `Plan::read_with` names no concept of this repository, so it
-is the Prodrome's (`reading/src/groups.rs`). `Kept`, the audience, door 1, the CLI and the push
-are this repository's: they hold this deployment's policy.
+is the Prodrome's (`reading/src/groups.rs`). `calibrate` and `Anchors` name none either. They stay
+in `app/plan/src/measured.rs` for M, free of this repository's types, so that M does not wait for a
+Prodrome release, and they move to the library's `fpl::plan`, beside `Level`, with the next
+Prodrome pull request that needs them. `Kept`, the audience, door 1, the CLI, the measuring job's
+sources and the push are this repository's: they hold this deployment's policy.
 
 ## 10. What this changes in the decisions
 
@@ -377,3 +503,11 @@ are this repository's: they hold this deployment's policy.
 - `roadmappinscode` also says: "Several roadmaps are combined in a deployment's view, never in one
   store". This plan keeps that rule. A total store holds references and never another store's
   rows.
+- The situations plan's open question 3 (readings from outside the store) is answered by stage M:
+  one box job, declared in the instance file, writes levels as its own actor, and the page marks
+  them "measured". Its first need is the contribution component of section 6.
+- `publictaskwords` names the owner and the main session as a public store's only writers. Stage M
+  adds the actor `measure`, whose words are a fixed form of numbers, a source name and anchors,
+  and which door 1 reads like any writer.
+- `movetonew`: each stage that replaces a reading deletes the old one in the same stage (P, S1, S2,
+  E1). No old shape is read after its stage, because every store can be migrated.
