@@ -245,3 +245,28 @@ fn outcome(result: Seen) -> Outcome {
         Seen::Outage => Outcome::Failed(Failure::Unclassified),
     }
 }
+
+/// A link of a plugin that fills no calendar holds nothing in any calendar, so a synced one is
+/// offered no removal.
+#[test]
+fn a_synced_link_of_a_plugin_that_fills_no_calendar_is_offered_no_removal() {
+    let forecast = suzatary_connect::connect::ICS_BUNDLE
+        .replace("\"ics\"", "\"forecast\"")
+        .replace("\"calendar\"", "\"plugins\"")
+        .replace("PLUGIN_ICS_", "PLUGIN_FORECAST_");
+    let mut world = World::new();
+    world.declared.release = world.declared.release.clone().shipping(&forecast);
+    let link = Connection::parse("forecast", &["Home".to_owned()]).expect("a link");
+    world.declared = world.declared.with(&link).expect("declared");
+    world.health = world.health.join(&Healths::one(
+        link.sources().into_iter().next().expect("a link source"),
+        at(1),
+        Outcome::Succeeded,
+        "it answered",
+    ));
+    let owed = world.owed(at(2));
+    assert!(
+        !format!("{owed:?}").contains("Home"),
+        "the forecast link was offered for removal: {owed:?}"
+    );
+}
