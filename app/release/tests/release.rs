@@ -7,15 +7,16 @@ use prodrome_data::event::Hash;
 use prodrome_data::event::{Actor, TodoId};
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
-use prodrome_term::fpl::{self, mk_conj, mk_flat, mk_ref};
+use prodrome_term::fpl;
 use prodrome_term::term::Term;
 use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
 use proptest::prelude::*;
 use std::collections::BTreeMap;
+use suzatary_record::group::Group;
 use suzatary_record::record::TodoEvent;
 use suzatary_release::release::{
-    Changelog, Completed, Completes, Counted, Fragment, Lot, Plan, Reading, Release, Released,
-    Version,
+    Changelog, Completed, Completes, Counted, Fragment, Items, Lot, Plan, Reading, Release,
+    Released, Version,
 };
 
 const OWNER: &str = "owner";
@@ -68,14 +69,19 @@ fn plan() -> Plan {
 const RELEASES: [&str; 3] = ["two", "twoone", "three"];
 const ITEMS: [&str; 6] = ["alpha", "bravo", "charlie", "delta", "echo", "foxtrot"];
 
-fn composes(items: &[&str]) -> prodrome_term::term::Term {
-    let mut terms = vec![mk_flat(0.6).expect("a value")];
-    terms.extend(
-        items
-            .iter()
-            .map(|i| mk_ref((*i).to_owned()).expect("a ref")),
-    );
-    mk_conj(terms, -4.0).expect("a conjunction")
+fn composes(items: &[&str]) -> Term {
+    items
+        .iter()
+        .map(|i| todo(i))
+        .collect::<Items>()
+        .term(day(0))
+        .expect("a release spec")
+}
+
+/// A release in this form is no group, so the roadmap lists it as an action and not as a heading.
+#[test]
+fn a_release_is_no_group() {
+    assert!(Group::of(&composes(&["alpha", "bravo"])).is_none());
 }
 
 /// One object of a random history.

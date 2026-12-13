@@ -8,13 +8,13 @@ use prodrome_dag::policy::Policy;
 use prodrome_data::event::TodoId;
 use prodrome_data::literal::{Datetime, ProdromeError};
 use prodrome_data::policy::Untrusted;
-use prodrome_term::term::{Term, TermF};
+use prodrome_term::term::Term;
 use prodrome_todo::event::{TodoEvent, mk_completed};
 
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
-use super::{Counted, Plan};
+use super::{Counted, Items, Plan};
 use suzatary_record::record;
 
 /// What became of a todo by an instant, joined over its events: completed once is completed,
@@ -158,11 +158,11 @@ impl Reading {
             .iter()
             .enumerate()
             .map(|(i, release)| {
-                let now: BTreeSet<String> = current
+                let now: Vec<Items> = current
                     .get(&release.todo)
                     .into_iter()
                     .flatten()
-                    .flat_map(|spec| refs(spec).collect::<Vec<_>>())
+                    .map(Items::of)
                     .collect();
                 let items = named
                     .get(release.todo.as_str())
@@ -171,7 +171,7 @@ impl Reading {
                     .filter_map(|id| TodoId::new(id.clone()).ok())
                     .map(|todo| Item {
                         lot: lot(todo.as_str()),
-                        named: if now.contains(todo.as_str()) {
+                        named: if now.iter().any(|items| items.contains(&todo)) {
                             Named::Current
                         } else {
                             Named::Dropped
@@ -249,7 +249,12 @@ fn gathered<'a>(
             named
                 .entry(event.todo().as_str().to_owned())
                 .or_default()
-                .extend(refs(spec).filter(|id| !releases.contains(id.as_str())));
+                .extend(
+                    Items::of(spec)
+                        .iter()
+                        .filter(|id| !releases.contains(id.as_str()))
+                        .map(|id| id.as_str().to_owned()),
+                );
         }
     }
     (lots, named)
@@ -259,17 +264,4 @@ fn gathered<'a>(
 fn join(lots: &mut BTreeMap<String, Lot>, todo: &TodoId, lot: Lot) {
     let held = lots.entry(todo.as_str().to_owned()).or_insert(Lot::Open);
     *held = (*held).max(lot);
-}
-
-/// The todos of its own store `spec` refers to: its unqualified `Ref`s. A `RefIn` names a
-/// deployment's local chain, which a store read by path has no name for.
-fn refs(spec: &Term) -> impl Iterator<Item = String> + '_ {
-    spec.cata(|layer: TermF<BTreeSet<String>>| match layer {
-        TermF::Ref {
-            store: None,
-            entity,
-        } => BTreeSet::from([entity]),
-        other => other.children().into_iter().flatten().cloned().collect(),
-    })
-    .into_iter()
 }

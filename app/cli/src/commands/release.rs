@@ -13,13 +13,13 @@ use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_term::term::Term;
 use prodrome_todo::event::TodoEvent;
-use prodrome_todo::group::Edge;
 use suzatary_base::capability::Clock;
 use suzatary_base::escape::markup_text;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_record::record::{Node, Sides, stored};
 use suzatary_release::release::{
-    Changelog, Completed, Completes, Cut, Fragment, Plan, Reading, Released, Version, binding,
+    Changelog, Completed, Completes, Cut, Fragment, Items, Plan, Reading, Released, Version,
+    binding,
 };
 use suzatary_store::store::Prodrome;
 
@@ -449,7 +449,11 @@ fn items(
     if !plan.releases().iter().any(|r| r.todo.as_str() == release) {
         bail!("{release:?} is not a release the plan declares");
     }
-    let add: Vec<Edge> = held(&source, add)?.into_iter().map(Edge::to).collect();
+    let add = held(&source, add)?;
+    let remove = remove
+        .iter()
+        .map(|id| TodoId::new(id.clone()).map_err(|e| anyhow::anyhow!("{e}")))
+        .collect::<anyhow::Result<Vec<TodoId>>>()?;
     let (dir, _) = mounted(instance)?;
     let (writer, actor) = writer(instance, dir, actor)?;
     let actor = actor.as_str();
@@ -458,19 +462,12 @@ fn items(
     let Some(parent) = suzatary_todo::todos::current(&sides.0, now, release) else {
         bail!("no todo {release:?} in the plan store");
     };
-    let stores = Believed::of(&sides, now, &dir.policy.untrusted)
-        .context("folding the plan store")?
-        .stores();
-    let event = suzatary_todo::members::recompose(
-        &parent,
-        &add,
-        remove,
-        &suzatary_record::todo::Patch::Keep,
-        &stores,
-        now,
-        actor,
-    )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let spec = Items::of(&parent.payload.spec)
+        .revised(&add, &remove)?
+        .term(now)
+        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    let event = suzatary_todo::authoring::respecified(&parent, spec, now, actor, "items")
+        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     writer
         .append(stored(event))
         .context("appending the revision")?;
