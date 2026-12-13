@@ -10,8 +10,8 @@ use prodrome_data::event::TodoId;
 use prodrome_data::level::{Level, Likelihood};
 use prodrome_data::moves::{Bound, Move, mk_outcome};
 use suzatary_api::authored;
+use suzatary_record::moves::{Due, Given, MoveEdit, Moving};
 use suzatary_signatures::signatures::Signers;
-use suzatary_todo::effects::{Due, Given, MoveEdit, Moving};
 
 use super::todo::{writing, written_by};
 use crate::instance::{ChainDir, Instance};
@@ -88,15 +88,22 @@ fn likelihood_of(number: f64) -> Result<Likelihood, String> {
     Likelihood::new(number).map_err(|e| e.0)
 }
 
-/// One `EffectsRevised` of `id`, under the chain's write lock.
+/// One `EffectsRevised` of `todo`, under the chain's write lock.
 pub fn moved(
     instance: &Instance,
     chain: &ChainDir,
     keys: &Signers,
     actor: &str,
-    moving: &Moving,
+    todo: String,
+    edits: Vec<MoveEdit>,
+    due: Option<Due>,
 ) -> anyhow::Result<()> {
+    let moving = Moving {
+        todo,
+        edits,
+        due: due.into(),
+    };
     written_by(chain, keys, actor, |sides, now| {
-        authored::revise_moves(sides, moving, now, actor, writing(instance, chain))
+        authored::revise_moves(sides, &moving, now, actor, writing(instance, chain))
     })
 }

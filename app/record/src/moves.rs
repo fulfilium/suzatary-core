@@ -1,4 +1,4 @@
-//! A todo's moves: the effects register as it is read, as a person's edit changes it, and in words.
+//! A todo's moves as a person asks for them and as they read: the edits, the deadline and the words.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,14 +9,14 @@ use prodrome_data::level::Likelihood;
 use prodrome_data::moves::{Bound, Move, Outcome};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::instant_of;
-use prodrome_reading::fold::read;
+use prodrome_reading::fold::{content, read};
 use prodrome_todo::event::Effects;
 use suzatary_base::capability::Datetime;
-use suzatary_record::level::Level;
-use suzatary_record::record::{Authored, Node};
-use suzatary_record::role::Role;
-use suzatary_record::todo::Patch;
-use suzatary_signatures::believed::records;
+
+use crate::level::Level;
+use crate::record::{Authored, Node};
+use crate::role::Role;
+use crate::todo::Patch;
 
 /// What a person asks of one todo's moves: edits to its map, and a new deadline or none.
 #[derive(Debug, Clone)]
@@ -49,6 +49,51 @@ pub enum Due {
     /// The end of the owner's day.
     Day(NaiveDate),
     Never,
+}
+
+/// The effects as lines of words, one for the deadline (an instant in UTC) where there is one
+/// and one for each move.
+#[must_use]
+fn words(effects: &Effects) -> Vec<String> {
+    match effects {
+        Effects::Open { moves } => moves
+            .iter()
+            .map(|(situation, done)| format!("{situation}: {}", move_words(*done)))
+            .collect(),
+        Effects::Due { deadline, moves } => {
+            std::iter::once(format!("due {}", deadline.isoformat()))
+                .chain(moves.iter().map(|(situation, outcome)| {
+                    format!(
+                        "{situation}: {}; {} if the deadline passes",
+                        move_words(outcome.done()),
+                        outcome.missed().get()
+                    )
+                }))
+                .collect()
+        }
+    }
+}
+
+/// What the register shows of a todo: the words of each candidate, none for a todo that moves
+/// nothing and has no deadline.
+#[must_use]
+pub fn shown(candidates: &[Effects]) -> Vec<Vec<String>> {
+    if candidates == [Effects::default()] {
+        return Vec::new();
+    }
+    candidates.iter().map(words).collect()
+}
+
+fn move_words(done: Move) -> String {
+    let bound = match done.bound {
+        Bound::AtLeast { level } => format!("at least {}", level.get()),
+        Bound::AtMost { level } => format!("at most {}", level.get()),
+    };
+    if done.likelihood == Likelihood::CERTAIN {
+        bound
+    } else {
+        format!("{bound}, likelihood {}", done.likelihood.get())
+    }
 }
 
 /// Every todo's effects in force at `at`: one candidate, or the candidates of a conflict.
@@ -110,67 +155,16 @@ impl Unfit {
     }
 }
 
-impl MoveEdit {
-    /// The edit as the note of its write names it.
-    #[must_use]
-    pub fn said(&self) -> String {
-        match self {
-            MoveEdit::Set(situation, _) => format!("+{situation}"),
-            MoveEdit::Drop(situation) => format!("-{situation}"),
-        }
-    }
-}
-
-/// The effects as lines of words, one for the deadline (an instant in UTC) where there is one
-/// and one for each move.
-#[must_use]
-pub fn words(effects: &Effects) -> Vec<String> {
-    match effects {
-        Effects::Open { moves } => moves
-            .iter()
-            .map(|(situation, done)| format!("{situation}: {}", move_words(*done)))
-            .collect(),
-        Effects::Due { deadline, moves } => {
-            std::iter::once(format!("due {}", deadline.isoformat()))
-                .chain(moves.iter().map(|(situation, outcome)| {
-                    format!(
-                        "{situation}: {}; {} if the deadline passes",
-                        move_words(outcome.done()),
-                        outcome.missed().get()
-                    )
-                }))
-                .collect()
-        }
-    }
-}
-
-/// What the register shows of a todo: the words of each candidate, none for a todo that moves
-/// nothing and has no deadline.
-#[must_use]
-pub fn shown(candidates: &[Effects]) -> Vec<Vec<String>> {
-    if candidates == [Effects::default()] {
-        return Vec::new();
-    }
-    candidates.iter().map(words).collect()
-}
-
-fn move_words(done: Move) -> String {
-    let bound = match done.bound {
-        Bound::AtLeast { level } => format!("at least {}", level.get()),
-        Bound::AtMost { level } => format!("at most {}", level.get()),
-    };
-    if done.likelihood == Likelihood::CERTAIN {
-        bound
-    } else {
-        format!("{bound}, likelihood {}", done.likelihood.get())
-    }
-}
-
 /// Each move whose situation can no longer take one, as a sentence: a term revised to a measure
 /// after the move was written leaves it stale.
 #[must_use]
 pub fn stale(nodes: &[Node], at: Datetime, untrusted: &Untrusted) -> Vec<String> {
-    let records = records(nodes, at);
+    let now = instant_of(at);
+    let records: BTreeMap<TodoId, Vec<Authored>> = fold(nodes)
+        .prodromes()
+        .values()
+        .flat_map(|prodrome| content(prodrome, now))
+        .collect();
     let mut found = Vec::new();
     for (todo, candidates) in in_force(nodes, at, untrusted) {
         let situations: BTreeSet<&TodoId> =

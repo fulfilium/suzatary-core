@@ -9,12 +9,12 @@ use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::{Moment, Zone};
 use suzatary_record::level::Level;
+use suzatary_record::moves::Moving;
 use suzatary_record::record::{Sides, TodoEvent};
 use suzatary_record::role::{Role, SITUATION};
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::Believed;
 use suzatary_todo::authoring;
-use suzatary_todo::effects::Moving;
 use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
 

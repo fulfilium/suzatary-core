@@ -17,11 +17,11 @@ use suzatary_api::wire::{NewTodo, UpdateTodo};
 use suzatary_base::capability::{Clock, Entropy, Typeset};
 use suzatary_io_local::clock::SystemClock;
 use suzatary_record::entries;
+use suzatary_record::moves::{Due, MoveEdit};
 use suzatary_record::todo;
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::signatures::Signers;
 use suzatary_store::store::{Prodrome, Signing};
-use suzatary_todo::effects::{Due, MoveEdit, Moving};
 use suzatary_todo::{authoring, view};
 
 use super::moves;
@@ -515,17 +515,9 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             due,
             actor,
             ..
-        } if !moves.is_empty() || due.is_some() => moves::moved(
-            instance,
-            chain,
-            keys,
-            &who(actor)?,
-            &Moving {
-                todo: id,
-                edits: moves,
-                due: due.into(),
-            },
-        ),
+        } if !moves.is_empty() || due.is_some() => {
+            moves::moved(instance, chain, keys, &who(actor)?, id, moves, due)
+        }
         Act::Update {
             id,
             rationale,
@@ -938,7 +930,7 @@ fn show(
         reading,
         rule: suzatary_todo::view::rule(entry, &by_hash),
         calibrated: suzatary_todo::view::calibrated(id, &entries, &by_hash),
-        moves: suzatary_todo::effects::shown(&entry.reading.effects),
+        moves: suzatary_record::moves::shown(&entry.reading.effects),
         context: suzatary_record::context::of(held.sides, held.untrusted, &entry.key, at),
         shown,
     };

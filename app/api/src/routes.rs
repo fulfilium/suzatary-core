@@ -58,7 +58,7 @@ use suzatary_store::receipt;
 use suzatary_store::wire::store::SinceRead;
 use suzatary_todo::render::Render;
 use suzatary_todo::wire::todo::{Entry, EntryState, Fulfillment, Neighbour};
-use suzatary_todo::{effects, reading, view};
+use suzatary_todo::{reading, view};
 use suzatary_topics::secretary::readings;
 
 /// Every head, sorted, with none of them picked.
@@ -246,7 +246,7 @@ pub fn todo(
         diffs: view::diffs(&row.stream, &by_hash),
         rule: view::rule(row, &by_hash),
         calibrated: view::calibrated(id, &rows, &by_hash),
-        moves: effects::shown(&row.reading.effects),
+        moves: suzatary_record::moves::shown(&row.reading.effects),
         links: wire::TodoLinks {
             out: neighbours(refs.get(id)),
             inward: neighbours(back.get(id)),

@@ -19,9 +19,9 @@ use suzatary_io_local::clock::SystemClock;
 use suzatary_io_local::texts::Texts;
 use suzatary_lines::first_read;
 use suzatary_lines::secretary::prune;
+use suzatary_record::moves;
 use suzatary_signatures::believed::Preview;
 use suzatary_store::store::{Prodrome, Reads as _};
-use suzatary_todo::effects;
 
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -142,7 +142,7 @@ fn stale_moves(instance: &Instance) -> anyhow::Result<Vec<(String, Vec<String>)>
             let preview = Preview::of(store_of(chain).objects()?)?;
             Ok((
                 format!("{} {}", chain.policy.name, Kind::Chain.name()),
-                effects::stale(&preview.sides().0, now, &chain.policy.untrusted),
+                moves::stale(&preview.sides().0, now, &chain.policy.untrusted),
             ))
         })
         .collect()

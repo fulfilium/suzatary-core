@@ -7,6 +7,7 @@ pub mod decoration;
 pub mod entries;
 pub mod group;
 pub mod level;
+pub mod moves;
 pub mod record;
 pub mod role;
 pub mod todo;

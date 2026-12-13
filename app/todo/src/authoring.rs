@@ -35,8 +35,8 @@ use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 use suzatary_record::todo::{Price, Stated};
 use suzatary_signatures::believed::Believed;
 
-use crate::effects::{self, Due, Given, MoveEdit, Moving, Unfit};
 use crate::waits::Waits;
+use suzatary_record::moves::{Due, Given, MoveEdit, Moving, Unfit, in_force};
 
 /// A todo id, as authoring spells one: narrower than the chain's `[a-z0-9_-]+`, because ids
 /// are referenced by hand forever.
@@ -838,13 +838,7 @@ pub fn respecified(
     .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// The todo's whole moves after `moving`, as one `EffectsRevised` over the register's heads. The
-/// edits apply to the effects in force; where the register is in conflict they apply to none, so
-/// the write names every move afresh and settles it.
-///
-/// # Errors
-/// The todo or a situation is not on the chain, a situation cannot take a move, a move lacks or
-/// has a missed level against the deadline, or a `Drop` names a situation the todo does not move.
+/// The todo's whole moves after `moving`, as one `EffectsRevised`.
 pub fn revise_effects(
     sides: &Sides,
     moving: &Moving,
@@ -859,9 +853,10 @@ pub fn revise_effects(
             shown(todo.as_str())
         )));
     }
-    let candidates = effects::in_force(&sides.0, now.at, untrusted)
+    let candidates = in_force(&sides.0, now.at, untrusted)
         .remove(&todo)
         .unwrap_or_default();
+    // Under a conflict the edits apply to no moves: the write names every move afresh and settles it.
     let before = match <[Effects; 1]>::try_from(candidates) {
         Ok([one]) => one,
         Err(_) => Effects::default(),
@@ -897,7 +892,10 @@ pub fn revise_effects(
     let said = moving
         .edits
         .iter()
-        .map(MoveEdit::said)
+        .map(|edit| match edit {
+            MoveEdit::Set(situation, _) => format!("+{situation}"),
+            MoveEdit::Drop(situation) => format!("-{situation}"),
+        })
         .chain(match &moving.due {
             Patch::Keep => None,
             Patch::Set(Due::Day(day)) => Some(format!("due {day}")),
