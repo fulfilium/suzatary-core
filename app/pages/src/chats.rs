@@ -6,7 +6,7 @@ use components::{Choice, Chosen, Component, Pick};
 use suzatary_conversations::secretary::search::{Hit, Side};
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_topics::wire::topics::{ConversationRow, Counted, RowWords, SearchPayload};
-use viewtree::Attr::{AriaCurrent, AriaLabel, Class, Href, Placeholder, Role, Title, Type, Value};
+use viewtree::Attr::{AriaCurrent, Class, Href, Role, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, view};
 
@@ -170,7 +170,10 @@ pub(crate) fn head<M: Clone + 'static>(
         Reach::Reads { .. } => Some(readonly(reach)),
     };
     view! { Div "chathead" [
-        view! { Input "search chatsearch" {Type => "search", Placeholder => "Search", AriaLabel => "Search conversations", Value => &s.typed} @input(typed) },
+        crate::form::field(
+            &components::Field::new("chatsearch", "Search conversations", components::Kind::Search, &s.typed).prompt("Search"),
+            typed,
+        ),
         view! { Div "chatwrites" [writes] },
     ] }
 }

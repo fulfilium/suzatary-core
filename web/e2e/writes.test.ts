@@ -448,7 +448,7 @@ app.scene("Done with a line lands on the sealed event and the default conversati
   const id = await addTodo(app.page, "Call the insurer");
   await app.page.navigate(`${WRITE_BASE}/#/todo/${id}`);
   await app.page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
-  await app.page.type(".actrow .noteline", "the meeting moved to October");
+  await app.page.type(".actrow #note", "the meeting moved to October");
   await app.page.click(".actrow .act-done");
   await app.page.waitFor(
     `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "completed"))`,

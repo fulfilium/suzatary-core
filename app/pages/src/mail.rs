@@ -8,13 +8,12 @@ use suzatary_api::wire::InboxPayload;
 use suzatary_mail::mail::MailRow;
 use suzatary_triage::wire::triage::{MailWatch, WatchOn, WatchesPayload};
 use ts_rs::TS;
-use viewtree::Attr::{
-    AriaLabel, Data, Disabled, EnterKeyHint, Hidden, Href, Placeholder, Title, Type, Value,
-};
+use viewtree::Attr::{AriaLabel, Data, Disabled, Hidden, Href, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, inline_wait, mark};
+use crate::form;
 use crate::mailrow::{account, arrived, decided, folder, held, remembered, sender, subject, todo};
 use crate::pending::{Asks, Heard, Pending};
 use crate::places::{PAGE, Place, Question};
@@ -217,7 +216,10 @@ impl Program for Mail {
             "The inbox by date, across every account — whatever triage made of it.".to_owned()
         };
         let search = view! { Div "searchbox" [view! { Form @submit(Msg::Search) [
-            view! { Input "search" {Type => "search", Value => &m.typed, Placeholder => "notmuch query — from:, subject:, date:", AriaLabel => "search the mail with a notmuch query", EnterKeyHint => "search"} @input(Msg::Typed) },
+            form::field(
+                &components::Field::new("mailsearch", "Search the mail with a notmuch query", components::Kind::Search, &m.typed).prompt("notmuch query — from:, subject:, date:"),
+                Msg::Typed,
+            ),
         ] }] };
         let chrome = Chrome {
             class: "mailpage",

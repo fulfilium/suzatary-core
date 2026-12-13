@@ -28,13 +28,13 @@ app.scene("Mail is a search away: the query goes to its own address, and the lis
     "every account is the one that is lit",
   );
 
-  await app.page.type(".mailpage input.search", "ferret");
+  await app.page.type("#mailsearch", "ferret");
   await app.page.press("Enter");
   await app.page.waitFor(`location.hash === "#/mail?q=ferret"`);
   await app.page.waitFor(`document.querySelector(".mailpage h1.pagetitle")?.textContent === "Mail search"`, { timeout: 15000 });
   await app.page.waitFor(`document.querySelectorAll(".mailpage .maillist .mailrow").length === 1`, { timeout: 15000 });
   assert.deepEqual(await subjects(), [ferret.subject]);
-  assert.equal(await app.page.evaluate<string>(`document.querySelector(".mailpage input.search").value`), "ferret", "the field holds the query");
+  assert.equal(await app.page.evaluate<string>(`document.querySelector("#mailsearch").value`), "ferret", "the field holds the query");
   assert.match(await app.page.evaluate<string>(`document.querySelector(".mailpage .count").textContent`), /^1 message matching/);
 });
 

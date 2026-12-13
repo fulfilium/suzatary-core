@@ -3,22 +3,27 @@
 use chrono::{Duration, NaiveDate};
 use components::{Choice, Chosen, Component, Date, Field, Kind as Takes, Pick, Said, Typed};
 use suzatary_record::todo::{Cycle, Deadline, Price};
-use viewtree::Attr::{
-    AriaLabel, AriaPressed, Class, Hidden, Max, Min, Placeholder, Role, Step, Type, Value,
-};
+use viewtree::Attr::{AriaLabel, AriaPressed, Class, Hidden, Max, Min, Role, Step, Type, Value};
 use viewtree::{Node, view};
 
 use crate::chrome::{pct, pie};
 use crate::part::{PieKind, PieMotion};
 
-pub(crate) fn line<M: 'static>(
-    class: &str,
+/// A field, with what is typed in it given to `typed`.
+pub(crate) fn field<M: 'static>(field: &Field, typed: fn(String) -> M) -> Node<M> {
+    Field::view(&(), field).map(move |Typed(words)| typed(words))
+}
+
+/// A line of words in a row of controls: its label is for a screen reader, its prompt is what a person sees, and it
+/// takes the row's slack.
+pub(crate) fn compact<M: 'static>(
+    id: &str,
     label: &str,
-    hint: &str,
+    prompt: &str,
     v: &str,
     typed: fn(String) -> M,
 ) -> Node<M> {
-    view! { Input {Type => "text", Class => class.to_owned(), AriaLabel => label.to_owned(), Placeholder => (!hint.is_empty()).then(|| hint.to_owned()), Value => v.to_owned()} @input(typed) }
+    view! { Div "textline" [field(&Field::new(id, label, Takes::Line, v).prompt(prompt), typed)] }
 }
 
 /// A day's field, named `id`, no earlier than `min` where one is given.
@@ -32,11 +37,10 @@ pub(crate) fn day<M: 'static>(
 ) -> Node<M> {
     let min = min.and_then(|d| Date::parse(&d.to_string()));
     let said = said.map_or(Said::Quiet, |words| Said::Refused(words.to_owned()));
-    Field::view(
-        &(),
+    field(
         &Field::new(id, label, Takes::Day { min }, v).said(said),
+        typed,
     )
-    .map(move |Typed(words)| typed(words))
 }
 
 /// Why a price was refused, and where it is said: a deadline's day under its own field, the rest under the picker.
