@@ -8,6 +8,12 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.460] - 2026-12-13
+
+### Added
+- A todo's page shows the notes, decisions and rules recorded on it and on the groups and situations above it, nearest first, each with the group that holds it; a conflicting entry shows each candidate marked. The Todos list shows a group's own entries under its heading.
+- The secretary can declare a situation, set its level and give a todo its moves through cards the owner taps: a `situation` act, a `moves` act, and a `reprice` of a situation, which writes its level. A new todo's card can carry its moves (`todo_add` takes `moves` and `due`), which the triage agent may attach over situations that exist; it declares none and sets no level. `context` lists each component's situations with their level and last reason, `list_open_todos` prints each todo's moves, and the daily sweep proposes a new level for a situation when the mail since its last write shows it. No price reads the moves yet.
+
 ## [2.1.459] - 2026-12-13
 
 ### Changed

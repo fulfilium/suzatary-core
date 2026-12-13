@@ -39,9 +39,10 @@ impl Surface for SecretarySurface {
 impl Holds for SecretarySurface {
     const WRITES_AS: Writer = super::WRITES_AS;
     const SAYS: Says = Says {
-        list_open_todos: "Every currently-open todo, as {id, kind, groups, priority, body, \
+        list_open_todos: "Every currently-open todo, as {id, kind, groups, priority, moves, body, \
         waiting_on, authored_by}, folded straight off the chain and priced as of \
-        now. Read it before you author, so you update an existing todo instead \
+        now. `moves` lists the situations the todo moves once it is done, \
+        each with its level, as `situation: at least 0.9`; a todo that moves none has `[]`. Read it before you author, so you update an existing todo instead \
         of making a second one.\n\n\
         ⚠️ IT IS ONE CHAIN'S LIST. Leaving `chain` out reads the owner's own todos; \
         the `upkeep_chain` `context` names reads this system's own work.",
@@ -92,7 +93,11 @@ impl Holds for SecretarySurface {
         `parent` makes it a SUBTODO: the parent's price gains a reference to \
         it in the same write, so the parent's value composes this one's. A todo with no \
         `parent` is in no group, and the owner sees it under \"Not attached\"; `context` lists \
-        the groups.",
+        the groups.\n\n\
+        `moves` and `due`: the situations the todo moves once it is done and the deadline those \
+        moves read, in the text `propose_changes`' `moves` act takes; use them when the todo \
+        is new, so it is not left without its place in the plan. `priority` still prices the \
+        todo.",
         todo_update: "Change fields on a todo that exists, as the trusted actor `assistant`, \
         binding or carded exactly as `todo_add` is. Only what you name changes.\n\nChanging `priority` (or a deadline, or a cycle — the same price fields `todo_add` \
         takes, one of them) REQUIRES `rationale`: the comment above that number is the only \
@@ -127,8 +132,8 @@ impl Holds for SecretarySurface {
         call.chain
     }
 
-    fn write(call: &Call<'_>, act: Act, carded: IfCarded) -> Result<Value, Refusal> {
-        let changeset = Changeset::new(call.chain.name.as_str(), vec![act])
+    fn write(call: &Call<'_>, acts: Vec<Act>, carded: IfCarded) -> Result<Value, Refusal> {
+        let changeset = Changeset::new(call.chain.name.as_str(), acts)
             .map_err(|failed| Refusal::internal(failed.to_string()))?;
         let round = suzatary_lines::secretary::conversations::read(
             call.caps.conversations,

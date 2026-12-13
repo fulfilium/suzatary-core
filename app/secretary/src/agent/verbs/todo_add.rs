@@ -38,10 +38,15 @@ pub struct TodoAddArgs {
     source_hash: Caught<Option<String>>,
     date: Option<String>,
     parent: Option<String>,
+    /// The situations the todo moves once done, in the text of `todo update --moves`.
+    moves: Option<String>,
+    /// The todo's deadline for its moves: a day, or `none`.
+    due: Option<String>,
 }
 
 impl TodoAddArgs {
-    fn act(self) -> Result<Act, Refusal> {
+    /// The add, and the moves of the todo it adds where the call names any.
+    fn acts(self) -> Result<Vec<Act>, Refusal> {
         let source = Sourced {
             sender: self.source_sender,
             subject: self.source_subject,
@@ -57,7 +62,16 @@ impl TodoAddArgs {
                     .map_err(|failed| Refusal::bad_request(failed.to_string()))
             })
             .transpose()?;
-        Ok(Act::Add {
+        let moves = match (self.moves, self.due) {
+            (None, None) => None,
+            (moves, due) => Some(Act::Moves {
+                todo: self.todo_id.clone(),
+                moves: moves.unwrap_or_default(),
+                due: due.into(),
+                why: self.rationale.clone(),
+            }),
+        };
+        let add = Act::Add {
             todo: self.todo_id,
             fields: TodoFields {
                 body: self.body,
@@ -76,7 +90,8 @@ impl TodoAddArgs {
                 created,
                 parent: self.parent,
             },
-        })
+        };
+        Ok(std::iter::once(add).chain(moves).collect())
     }
 }
 
@@ -88,6 +103,6 @@ impl<S: Holds> Verb for TodoAdd<S> {
     const DESCRIPTION: &'static str = S::SAYS.todo_add;
 
     fn run(call: &S::Call<'_>, Chained(written): Self::Args) -> Result<Value, Refusal> {
-        S::write(call, written.args.act()?, written.filing)
+        S::write(call, written.args.acts()?, written.filing)
     }
 }

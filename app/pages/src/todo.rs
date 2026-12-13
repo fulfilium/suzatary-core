@@ -114,24 +114,26 @@ const DEFER: &str = "defer";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Part {
     Detail,
+    Context,
     Provenance,
     History,
 }
 
 impl Part {
-    const ALL: [Part; 3] = [Part::Detail, Part::Provenance, Part::History];
+    const ALL: [Part; 4] = [Part::Detail, Part::Context, Part::Provenance, Part::History];
 
     /// How a part stands before the reader sets it.
     fn unset(self) -> Fold {
         match self {
             Part::Detail => Fold::Open,
-            Part::Provenance | Part::History => Fold::Shut,
+            Part::Context | Part::Provenance | Part::History => Fold::Shut,
         }
     }
 
     fn name(self) -> &'static str {
         match self {
             Part::Detail => "detail",
+            Part::Context => "context",
             Part::Provenance => "provenance",
             Part::History => "history",
         }
@@ -1027,6 +1029,7 @@ impl Model {
             Some(self.reading(e)),
             Some(self.content(e)),
             payload.and_then(|p| moves(&p.moves)),
+            payload.and_then(|p| self.noted(p)),
             self.provenance(e),
             conflicts_block(e),
             self.news(),
@@ -1290,6 +1293,21 @@ impl Model {
             view! { H2 "priceheading" ["Fulfillment, 30 days"] },
             view! { Div "curvebox" [inside] },
         ] }
+    }
+
+    /// The notes, decisions and rules recorded on the todo and on the groups above it.
+    fn noted(&self, p: &TodoPayload) -> Option<Node<Msg>> {
+        let held = crate::todoparts::reaching(
+            &p.context,
+            &self.id,
+            self.fold(Part::Context),
+            "contextrest",
+            Msg::Flip(Part::Context),
+        )?;
+        Some(view! { Section "todocontext" [
+            view! { H2 ["Context"] },
+            held,
+        ] })
     }
 
     fn history(&self, p: &TodoPayload) -> Node<Msg> {

@@ -18,12 +18,16 @@ use crate::record::{Authored, Node};
 use crate::role::Role;
 use crate::todo::Patch;
 
+pub mod text;
+
 /// What a person asks of one todo's moves: edits to its map, and a new deadline or none.
 #[derive(Debug, Clone)]
 pub struct Moving {
     pub todo: String,
     pub edits: Vec<MoveEdit>,
     pub due: Patch<Due>,
+    /// Why, in a sentence; "" for none. It follows the edits in the event's note.
+    pub why: String,
 }
 
 /// One change to the map of situations a todo moves.

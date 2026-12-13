@@ -17,13 +17,26 @@ use suzatary_triage::mail::corpus::{Corpus, CorpusError};
 /// A message's canonical hash, the same type a `mail:<hash>` reference validates.
 pub(crate) type MessageHash = MailHash;
 
+/// What the mail is read for: whether a todo is done or moot, or whether a situation still holds
+/// its level.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Subject {
+    Todo,
+    /// A situation at a level a person judged, as `70%`; a level a measure writes is not swept.
+    Situation {
+        level: String,
+    },
+}
+
 /// One open todo, as [`candidates`] needs it to search; the caller looks up its content, so this
 /// module never reads the chain.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OpenTodo {
     pub id: TodoId,
-    /// The floor every candidate's message must be strictly after: its created day's start, or its
-    /// latest trusted reopen when later, so a reopen stands until newer mail arrives.
+    pub subject: Subject,
+    /// The floor every candidate's message must be strictly after: a todo's created day's start, or
+    /// its latest trusted reopen when later, so a reopen stands until newer mail arrives; a
+    /// situation's last write of its level.
     pub since: Datetime,
     /// The message it came from; `None` for a todo typed by hand, which then searches only its
     /// referents.
@@ -289,6 +302,7 @@ mod tests {
     fn open(id: &str, created: Datetime, src: Option<Source>, body: &str) -> OpenTodo {
         OpenTodo {
             id: TodoId::new(id).expect("a valid id"),
+            subject: Subject::Todo,
             since: created,
             source: src,
             body: MarkupSource::from_chain(body),
