@@ -85,7 +85,8 @@ fn decision(envelope: &Envelope) -> Option<&TodoId> {
         | TodoEvent::Reopened(_)
         | TodoEvent::Tended(_)
         | TodoEvent::SpecRevised(_)
-        | TodoEvent::EffectsRevised(_) => None,
+        | TodoEvent::EffectsRevised(_)
+        | TodoEvent::EntryRevised(_) => None,
     }
 }
 

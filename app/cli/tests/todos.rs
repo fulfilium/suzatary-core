@@ -472,3 +472,81 @@ fn prodrome_init_ignores_the_stores_derived_files_and_keeps_its_charter() {
         assert!(!init(&["--public"]), "{refused:?} read as a charter");
     }
 }
+
+/// The entries that `todo show` reaches the todo under a group with, as (ancestor, kind, words).
+fn context_of(
+    instance: &Path,
+    seeds: &[(&str, String)],
+    todo: &str,
+) -> Vec<(String, String, String)> {
+    let shown = signing(instance, &["todo", "show", todo], seeds);
+    assert!(
+        shown.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&shown.stderr)
+    );
+    let printed: serde_json::Value = serde_json::from_slice(&shown.stdout).expect("json");
+    printed["context"]
+        .as_array()
+        .expect("a context")
+        .iter()
+        .map(|row| {
+            let text = |field: &str| row[field].as_str().expect("text").to_owned();
+            (text("ancestor"), text("kind"), text("words"))
+        })
+        .collect()
+}
+
+/// A rule recorded on a group reaches a todo under it, and a retired rule reaches none.
+#[test]
+fn a_note_on_a_group_reaches_the_todos_under_it_until_it_is_retired() {
+    let root = scratch("entries");
+    a_chain(&root);
+    let own = "9".repeat(64);
+    let key = prodrome_dag::sign::Secret::new(&own).expect("a seed");
+    let instance = a_signing_instance(&root, &key.public());
+    let seeds = [
+        (suzatary_signatures::signatures::BOX_KEY, own),
+        (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
+    ];
+    let run = |args: &[&str]| {
+        let done = signing(&instance, args, &seeds);
+        assert!(
+            done.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&done.stderr)
+        );
+        serde_json::from_slice::<serde_json::Value>(&done.stdout).unwrap_or_default()
+    };
+    run(&[
+        "todo",
+        "add",
+        "errands",
+        "--body",
+        "Errands",
+        "--rationale",
+        "A group.",
+        "--priority",
+        "70",
+    ]);
+    run(&["todo", "update", "errands", "--members", "+parkingpermit"]);
+    run(&["todo", "update", "errands", "--mean", "-4"]);
+    assert!(context_of(&instance, &seeds, "parkingpermit").is_empty());
+
+    let noted = run(&["todo", "note", "errands", "--rule", "Pay in cash."]);
+    assert_eq!(
+        context_of(&instance, &seeds, "parkingpermit"),
+        [(
+            "errands".to_owned(),
+            "rule".to_owned(),
+            "Pay in cash.".to_owned()
+        )]
+    );
+
+    let entry = noted["entry"]
+        .as_str()
+        .expect("the entry's name")
+        .to_owned();
+    run(&["todo", "note", "errands", "--entry", &entry, "--retire"]);
+    assert!(context_of(&instance, &seeds, "parkingpermit").is_empty());
+}
