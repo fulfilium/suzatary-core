@@ -10,7 +10,7 @@ use chrono::Duration;
 
 use crate::secretary::bootstrap::Answering;
 use crate::secretary::noticed::Owed;
-use suzatary_connect::connect::{Connection, Declared, Key, Step, Table};
+use suzatary_connect::connect::{Connection, Declared, Group, Key, Step, Table};
 use suzatary_connect::settings::{Settable, Settables};
 use suzatary_google::calendar::CalendarName;
 use suzatary_health::health::SourceKey;
@@ -279,11 +279,15 @@ fn quiet_calendar(
     heard: &BTreeSet<CalendarName>,
     connection: &Connection,
 ) -> Option<Owed> {
-    match connection.template().table {
-        Table::Link(_) => {}
-        Table::Always | Table::Model | Table::Proton | Table::Plugin(..) | Table::Folder => {
-            return None;
-        }
+    let template = connection.template();
+    match template.table {
+        Table::Link(_) if template.group == Group::Calendar => {}
+        Table::Link(_)
+        | Table::Always
+        | Table::Model
+        | Table::Proton
+        | Table::Plugin(..)
+        | Table::Folder => return None,
     }
     let name = connection.secrets().into_iter().next()?;
     let synced = (connection.sources().iter())
