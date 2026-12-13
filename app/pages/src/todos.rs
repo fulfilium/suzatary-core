@@ -2,7 +2,7 @@
 //! The last tree drawn stays while the next is asked.
 
 use crate::part::{Mark, PieKind};
-use components::{Chosen, Component, Fold, Pick, Press, Role, Switch, Toggle};
+use components::{Chosen, Component, Fold, Folds, Pick, Press, Role, Switch, Toggle};
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
@@ -599,6 +599,18 @@ enum PricedBy {
     Read(String),
 }
 
+/// What a fold of the list is about: a place the viewer folded or unfolded, or the one todo
+/// opened in place.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum FoldKey {
+    /// A group, or a line with lines below it, by its place.
+    Place(String),
+    Row(String),
+}
+
+/// How many folds the viewer can set at once on one list.
+const FOLDS: usize = 1024;
+
 /// The box's word on today's briefing and on setup: unknown until it answers.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Today {
@@ -708,8 +720,7 @@ pub struct Model {
     shared: String,
     filter: Filter,
     by: Grouping,
-    places: BTreeMap<String, bool>,
-    row: Option<String>,
+    folds: Folds<FoldKey, FOLDS>,
     lift: Fold,
     last: String,
     today: Today,
@@ -812,8 +823,7 @@ impl Model {
             shared: String::new(),
             filter: Filter::default(),
             by: Grouping::Groups,
-            places: BTreeMap::new(),
-            row: None,
+            folds: Folds::new(),
             lift: Fold::Shut,
             last: String::new(),
             today: Today::Unknown,
@@ -1061,8 +1071,8 @@ impl Model {
 
     /// A card holding a line that was owed an act when its tree was asked stays open, unless the
     /// viewer set it.
-    fn shown_folds(&self) -> BTreeMap<String, bool> {
-        let mut out = BTreeMap::new();
+    fn shown_folds(&self) -> Folds<FoldKey, FOLDS> {
+        let mut out = Folds::new();
         if let Drawn::Tree(t, _, q) = &self.grown {
             let owed = |t: &Tree<Line>| {
                 t.nodes()
@@ -1070,16 +1080,36 @@ impl Model {
                     .any(|n| todo_of(&n.place).is_some_and(|id| q.owed.contains(id)))
             };
             for t in std::iter::once(t).chain(&t.children).filter(|t| owed(t)) {
-                out.insert(key(&t.node.place), true);
+                out.set(FoldKey::Place(key(&t.node.place)), Fold::Open).ok();
             }
         }
-        out.extend(self.places.clone());
+        for (k, fold) in self.folds.set_ones() {
+            out.set(k, fold).ok();
+        }
         out
     }
 
+    /// The folds the viewer set on places, as they are kept on this device.
+    fn places(&self) -> BTreeMap<String, bool> {
+        self.folds
+            .set_ones()
+            .into_iter()
+            .filter_map(|(k, fold)| match k {
+                FoldKey::Place(place) => Some((place, fold == Fold::Open)),
+                FoldKey::Row(_) => None,
+            })
+            .collect()
+    }
+
     /// The todo opened in place, if any.
-    fn opened(&self) -> Option<&str> {
-        self.row.as_deref()
+    fn opened(&self) -> Option<String> {
+        self.folds
+            .set_ones()
+            .into_iter()
+            .find_map(|(k, fold)| match (k, fold) {
+                (FoldKey::Row(id), Fold::Open) => Some(id),
+                (FoldKey::Row(_), Fold::Shut) | (FoldKey::Place(_), _) => None,
+            })
     }
 
     /// The folds the viewer set stand for the todos the list holds now.
@@ -1087,16 +1117,26 @@ impl Model {
         let Some(fold) = &self.fold else {
             return;
         };
-        let held: BTreeSet<&str> = fold.entries.iter().map(|e| e.todo.as_str()).collect();
+        let held: BTreeSet<String> = fold.entries.iter().map(|e| e.todo.clone()).collect();
         let on = |todo: &str| held.contains(todo);
-        self.places
-            .retain(|place, _| place.strip_prefix("t:").is_none_or(on));
-        self.row.take_if(|id| !on(id));
+        self.keep_folds(|k| match k {
+            FoldKey::Place(place) => place.strip_prefix("t:").is_none_or(on),
+            FoldKey::Row(id) => on(id),
+        });
+    }
+
+    /// Only the folds `keep` accepts stay set.
+    fn keep_folds(&mut self, keep: impl Fn(&FoldKey) -> bool) {
+        let kept: Vec<FoldKey> = self.folds.set_ones().into_keys().filter(keep).collect();
+        self.folds.follow(kept);
     }
 
     /// Only `to` opened in place, or none.
     fn rows_to(&mut self, to: Option<&str>) {
-        self.row = to.map(str::to_owned);
+        self.keep_folds(|k| matches!(k, FoldKey::Place(_)));
+        if let Some(id) = to {
+            self.folds.set(FoldKey::Row(id.to_owned()), Fold::Open).ok();
+        }
     }
 
     /// `rows_to`, kept in this tab.
@@ -1171,8 +1211,8 @@ impl Model {
         match msg {
             Msg::Host(input) => self.heard(*input),
             Msg::Fold(k, want) => {
-                self.places.insert(k, want == Fold::Open);
-                vec![self.keep(Kept::Folds, json!(self.places))]
+                self.folds.set(FoldKey::Place(k), want).ok();
+                vec![self.keep(Kept::Folds, json!(self.places()))]
             }
             Msg::Tap(todo, at) => {
                 self.cursor = at;
@@ -1181,7 +1221,7 @@ impl Model {
                         href: To::Todo(&todo).href(),
                     }];
                 }
-                let to = (self.opened() != Some(&todo)).then_some(todo);
+                let to = (self.opened().as_ref() != Some(&todo)).then_some(todo);
                 vec![self.open_row(to)]
             }
             Msg::Find => {
@@ -1381,7 +1421,7 @@ impl Model {
             Kept::Folds => {
                 for (k, v) in opaque::typed::<BTreeMap<String, Opaque>>(v).unwrap_or_default() {
                     if let Some(open) = v.as_bool() {
-                        self.places.insert(k, open);
+                        self.folds.set(FoldKey::Place(k), Fold::of_open(open)).ok();
                     }
                 }
             }
@@ -1677,7 +1717,9 @@ impl Model {
                 let id = todo_of(&l.place).unwrap_or_default().to_owned();
                 if l.below && !is_open_at(&folds, &fk, &l.worth) {
                     self.step(Msg::Fold(fk, Fold::Open))
-                } else if self.context.opens == Opens::Beside || self.opened() == Some(&id) {
+                } else if self.context.opens == Opens::Beside
+                    || self.opened().as_deref() == Some(id.as_str())
+                {
                     vec![Effect::Go {
                         href: To::Todo(&id).href(),
                     }]
@@ -1697,7 +1739,7 @@ impl Model {
                 let folds = self.shown_folds();
                 let fk = key(&l.place);
                 let id = todo_of(&l.place).unwrap_or_default().to_owned();
-                if self.opened() == Some(&id) {
+                if self.opened().as_deref() == Some(id.as_str()) {
                     vec![self.open_row(None)]
                 } else if l.below && is_open_at(&folds, &fk, &l.worth) {
                     self.step(Msg::Fold(fk, Fold::Shut))
@@ -1840,7 +1882,7 @@ enum At {
     Line(Shown),
 }
 
-fn card<'a>(folds: &BTreeMap<String, bool>, t: &'a Tree<Line>) -> Card<'a> {
+fn card<'a>(folds: &Folds<FoldKey, FOLDS>, t: &'a Tree<Line>) -> Card<'a> {
     let k = key(&t.node.place);
     let open = is_open_at(folds, &k, &t.node.worth);
     let mut lines = Vec::new();
@@ -1855,7 +1897,7 @@ fn card<'a>(folds: &BTreeMap<String, bool>, t: &'a Tree<Line>) -> Card<'a> {
     }
 }
 
-fn flat<'a>(folds: &BTreeMap<String, bool>, root: &'a Tree<Line>) -> Card<'a> {
+fn flat<'a>(folds: &Folds<FoldKey, FOLDS>, root: &'a Tree<Line>) -> Card<'a> {
     let k = key(&root.node.place);
     let mut lines = Vec::new();
     visible(folds, &root.children, 0, &k, &mut lines);
@@ -1895,11 +1937,9 @@ fn unheld(
 }
 
 /// A fold nobody has touched is open exactly when its worth is short of Fine.
-fn is_open_at(folds: &BTreeMap<String, bool>, k: &str, w: &Worth) -> bool {
-    folds
-        .get(k)
-        .copied()
-        .unwrap_or(matches!(w.band(), Band::Problem | Band::Watch))
+fn is_open_at(folds: &Folds<FoldKey, FOLDS>, k: &str, w: &Worth) -> bool {
+    let unset = Fold::of_open(matches!(w.band(), Band::Problem | Band::Watch));
+    folds.of(&FoldKey::Place(k.to_owned()), unset) == Fold::Open
 }
 
 fn todos_in(t: &Tree<Line>) -> BTreeSet<&str> {
@@ -1917,7 +1957,7 @@ fn leaves_in(t: &Tree<Line>) -> BTreeSet<&str> {
 
 /// Preorder, below a card, of every line whose ancestors are all open.
 fn visible(
-    folds: &BTreeMap<String, bool>,
+    folds: &Folds<FoldKey, FOLDS>,
     kids: &[Tree<Line>],
     depth: usize,
     parent: &str,
@@ -1987,7 +2027,7 @@ impl Model {
         let open = is_open_at(&folds, &fk, &l.worth);
         let pending = self.unsent.todos.get(id).copied();
         let below = l.count.saturating_sub(1);
-        let opened = self.opened() == Some(id);
+        let opened = self.opened().as_deref() == Some(id);
         let selected = self.route.selected == id;
         let class = [
             Some("row"),
