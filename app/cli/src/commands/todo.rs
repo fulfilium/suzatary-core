@@ -894,7 +894,8 @@ fn show(
     id: &str,
 ) -> anyhow::Result<()> {
     let set = read.set(at);
-    let held = set.held(name).context("reading the chain")?;
+    let (held, entries, at_row) = held_entry(&set, name, id)?;
+    let entry = &entries[at_row];
     let by_hash = held
         .dag
         .objects()
@@ -902,10 +903,6 @@ fn show(
         .map(|(name, envelope)| (*name, envelope))
         .collect();
     let home = suzatary_signatures::chain_set::home(held.dag).unwrap_or(None);
-    let entries = set.entries(name).context("folding the chain")?;
-    let Some(entry) = entries.iter().find(|entry| entry.key.as_str() == id) else {
-        bail!("no todo with id {id:?} on the chain");
-    };
     let Some(shown) = suzatary_todo::shown::shown(entry, &by_hash)
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
     else {
@@ -1134,13 +1131,31 @@ fn in_genesis(
     Ok((todo.chain, todo.id.as_str().to_owned()))
 }
 
-/// The entries in force of the todo `todo` names (`todo:<chain>/<id>` or `todo:+<genesis>/<id>`)
-/// and of each group above it, as `todo show` prints them.
+/// The chain's held store, its entries, and the row of the todo `id` among them.
+fn held_entry<'s, 'a>(
+    set: &'s suzatary_signatures::chain_set::ChainSet<'a>,
+    name: &ChainName,
+    id: &str,
+) -> anyhow::Result<(
+    &'s suzatary_signatures::chain_set::Held<'a>,
+    Vec<suzatary_record::record::Entry>,
+    usize,
+)> {
+    let held = set.held(name).context("reading the chain")?;
+    let entries = set.entries(name).context("folding the chain")?;
+    let Some(row) = entries.iter().position(|entry| entry.key.as_str() == id) else {
+        bail!("no todo with id {id:?} on the chain");
+    };
+    Ok((held, entries, row))
+}
+
+/// The id of the todo `todo` names (`todo:<chain>/<id>` or `todo:+<genesis>/<id>`) and the entries
+/// in force of it and of each group above it, as `todo show` prints them.
 pub(super) fn context_of(
     instance: &Instance,
     todo: &str,
     at: prodrome_data::literal::Datetime,
-) -> anyhow::Result<Vec<suzatary_record::context::Reaching>> {
+) -> anyhow::Result<(String, Vec<suzatary_record::context::Reaching>)> {
     let read = super::plan_read(instance);
     let stores = super::todos::kept(instance);
     let (name, id) = match shown_as(todo, None)? {
@@ -1148,15 +1163,7 @@ pub(super) fn context_of(
         Named::Global(global) => in_genesis(&read, &stores, &global, at)?,
     };
     let set = read.set(at);
-    let held = set.held(&name).context("reading the chain")?;
-    let entries = set.entries(&name).context("folding the chain")?;
-    let Some(entry) = entries.iter().find(|entry| entry.key.as_str() == id) else {
-        bail!("no todo with id {id:?} on the chain {name}");
-    };
-    Ok(suzatary_record::context::of(
-        held.sides,
-        held.untrusted,
-        &entry.key,
-        at,
-    ))
+    let (held, entries, row) = held_entry(&set, &name, &id)?;
+    let reached = suzatary_record::context::of(held.sides, held.untrusted, &entries[row].key, at);
+    Ok((id, reached))
 }

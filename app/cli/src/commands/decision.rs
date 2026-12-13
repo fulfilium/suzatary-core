@@ -314,14 +314,18 @@ fn briefed(
     todo: Option<&str>,
     budget: usize,
 ) -> anyhow::Result<String> {
-    let context = todo
-        .map(|todo| super::todo::context_of(&Instance::open(path)?, todo, SystemClock.now()))
-        .transpose()?;
-    let id = todo.and_then(|todo| todo.rsplit('/').next());
+    let (id, context) = match todo {
+        Some(todo) => {
+            let (id, reached) =
+                super::todo::context_of(&Instance::open(path)?, todo, SystemClock.now())?;
+            (Some(id), Some(reached))
+        }
+        None => (None, None),
+    };
     let abouts = about
         .iter()
         .map(String::as_str)
-        .chain(id)
+        .chain(id.as_deref())
         .map(About::new)
         .collect::<Result<Vec<_>, _>>()?;
     Ok(brief(

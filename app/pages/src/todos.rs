@@ -2297,11 +2297,11 @@ impl Model {
         view! { Div "finder" {Id => "finder", Hidden => self.find == Fold::Shut} [
             view! { Div "filterbar" [
                 view! { Div "searchbox" [
-                    components::Field::view(
-                        &(),
-                        &components::Field::new("search", "Search todos by id or body", components::Kind::Search, &self.filter.query).prompt("Search todos"),
-                    )
-                    .map(|components::Typed(q)| Msg::Narrow(Narrow::Query(q))),
+                    form::field(
+                        &components::Field::new("search", "Search todos by id or body", form::SEARCH, &self.filter.query).prompt("Search todos"),
+                        &self.filter.query,
+                        |q| Msg::Narrow(Narrow::Query(q)),
+                    ),
                 ] },
                 view! { Div "filterline" [
                     components::Choice::view(&(), &states).map(|Pick(s)| Msg::Narrow(Narrow::States(s))),
