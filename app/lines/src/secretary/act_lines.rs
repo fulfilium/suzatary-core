@@ -137,9 +137,10 @@ pub fn heard_from_objects(
             TodoEvent::Cancelled(l) => moved(l, "cancelled"),
             TodoEvent::Reopened(l) => moved(l, "reopened"),
             TodoEvent::Tended(l) => moved(l, "tended"),
-            TodoEvent::Created(_) | TodoEvent::SpecRevised(_) | TodoEvent::EffectsRevised(_) => {
-                None
-            }
+            TodoEvent::Created(_)
+            | TodoEvent::SpecRevised(_)
+            | TodoEvent::EffectsRevised(_)
+            | TodoEvent::EntryRevised(_) => None,
             TodoEvent::Authored(r)
                 if suzatary_todo::authoring::Reversal::of_note(&r.payload.note).is_some() =>
             {

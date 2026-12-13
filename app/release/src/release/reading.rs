@@ -243,7 +243,8 @@ fn gathered<'a>(
             TodoEvent::Created(_)
             | TodoEvent::Reopened(_)
             | TodoEvent::Tended(_)
-            | TodoEvent::EffectsRevised(_) => None,
+            | TodoEvent::EffectsRevised(_)
+            | TodoEvent::EntryRevised(_) => None,
         };
         if let Some(spec) = spec.filter(|_| releases.contains(event.todo().as_str())) {
             named

@@ -40,7 +40,7 @@ pub enum ChainHeader {
 }
 
 /// What a todo's event writes, as a fold keys it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "event", rename_all = "lowercase")]
 pub enum Wrote {
     Created,
@@ -50,7 +50,13 @@ pub enum Wrote {
     Tended,
     SpecRevised,
     EffectsRevised,
-    Authored { pricing: Pricing },
+    /// The revision of the entry that this name holds.
+    EntryRevised {
+        entry: String,
+    },
+    Authored {
+        pricing: Pricing,
+    },
 }
 
 /// Whether a record carries a spec, which also writes the spec register.
@@ -62,29 +68,32 @@ pub enum Pricing {
 }
 
 /// A register of a todo that a write supersedes in.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Register {
     State,
     Spec,
     Effects,
+    /// One register for each entry, by its name.
+    Entry(String),
     Content,
 }
 
 impl Wrote {
     /// The registers this event supersedes in; a tending and a creation write none.
     #[must_use]
-    pub fn registers(self) -> &'static [Register] {
+    pub fn registers(&self) -> Vec<Register> {
         match self {
-            Wrote::Created | Wrote::Tended => &[],
-            Wrote::Completed | Wrote::Cancelled | Wrote::Reopened => &[Register::State],
-            Wrote::SpecRevised => &[Register::Spec],
-            Wrote::EffectsRevised => &[Register::Effects],
+            Wrote::Created | Wrote::Tended => Vec::new(),
+            Wrote::Completed | Wrote::Cancelled | Wrote::Reopened => vec![Register::State],
+            Wrote::SpecRevised => vec![Register::Spec],
+            Wrote::EffectsRevised => vec![Register::Effects],
+            Wrote::EntryRevised { entry } => vec![Register::Entry(entry.clone())],
             Wrote::Authored {
                 pricing: Pricing::Priced,
-            } => &[Register::Content, Register::Spec],
+            } => vec![Register::Content, Register::Spec],
             Wrote::Authored {
                 pricing: Pricing::Unpriced,
-            } => &[Register::Content],
+            } => vec![Register::Content],
         }
     }
 }
@@ -122,6 +131,9 @@ pub fn header_of(event: &ChainEvent) -> ChainHeader {
         TodoEvent::Tended(_) => Wrote::Tended,
         TodoEvent::SpecRevised(_) => Wrote::SpecRevised,
         TodoEvent::EffectsRevised(_) => Wrote::EffectsRevised,
+        TodoEvent::EntryRevised(revised) => Wrote::EntryRevised {
+            entry: revised.entry.id.to_hex(),
+        },
         TodoEvent::Authored(authored) => Wrote::Authored {
             pricing: pricing(&authored.payload),
         },
@@ -190,7 +202,7 @@ fn frontiers<'r>(landed: &[&'r Node]) -> BTreeSet<&'r Hash> {
         if let ChainHeader::Todo { todo, wrote, .. } = node.header() {
             for register in wrote.registers() {
                 groups
-                    .entry((todo.as_str(), *register))
+                    .entry((todo.as_str(), register))
                     .or_default()
                     .insert(node.name());
             }
