@@ -856,6 +856,14 @@ fn created_cannot_be_undone(todo: &str) -> Refusal {
     ))
 }
 
+/// A change of effects cannot be undone yet: no verb writes one, so nothing restores the effects before it.
+fn effects_cannot_be_undone(todo: &str) -> Refusal {
+    Refusal::conflict(format!(
+        "EffectsRevised cannot be undone yet: nothing restores the effects of {} before it",
+        shown(todo)
+    ))
+}
+
 /// `Tended` cannot be undone: the tendings are a grow-only set.
 fn tended_cannot_be_undone(todo: &str) -> Refusal {
     Refusal::conflict(format!(
@@ -941,7 +949,8 @@ fn spec_before(prefix: &[(Hash, TodoEvent)], untrusted: &Untrusted) -> Option<Te
             | TodoEvent::Cancelled(_)
             | TodoEvent::Reopened(_)
             | TodoEvent::Tended(_)
-            | TodoEvent::SpecRevised(_) => {}
+            | TodoEvent::SpecRevised(_)
+            | TodoEvent::EffectsRevised(_) => {}
         }
     }
     spec
@@ -1010,6 +1019,10 @@ fn with_note(event: TodoEvent, note: String) -> TodoEvent {
             e.note = note;
             TodoEvent::SpecRevised(e)
         }
+        TodoEvent::EffectsRevised(mut e) => {
+            e.note = note;
+            TodoEvent::EffectsRevised(e)
+        }
         TodoEvent::Authored(mut e) => {
             e.payload.note = note;
             TodoEvent::Authored(e)
@@ -1032,6 +1045,7 @@ fn inverse_of_last(
     match last {
         TodoEvent::Created(_) => Err(created_cannot_be_undone(todo)),
         TodoEvent::Tended(_) => Err(tended_cannot_be_undone(todo)),
+        TodoEvent::EffectsRevised(_) => Err(effects_cannot_be_undone(todo)),
         TodoEvent::Completed(_) | TodoEvent::Cancelled(_) => {
             mk_reopened(todo, at, actor, "").map_err(|e| Refusal::bad_request(e.to_string()))
         }

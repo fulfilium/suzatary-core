@@ -7,8 +7,8 @@ use prodrome_data::genesis::mk_genesis;
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::{Delta, instant_of};
-use prodrome_fpl::plan::Plan;
-use prodrome_reading::groups;
+use prodrome_fpl::plan::{Against, Plan};
+use prodrome_reading::groups::{self, Moves};
 use prodrome_term::fpl;
 use prodrome_term::term::{Term, TermF};
 use prodrome_todo::event::TodoId;
@@ -337,7 +337,14 @@ fn the_prodromes_plan_prices_a_store_of_means_as_objectives_do() {
     let set = read.set(at(3));
     let entries = set.entries(&chain).expect("it reads");
     let env = set.env(&chain).expect("it reads").expect("an env");
-    let plan = groups::Plan::read(&entries, &env, set.instant()).expect("a plan");
+    let plan = groups::Plan::read(
+        &entries,
+        &env,
+        set.instant(),
+        &Moves::Own,
+        Against::EveryOtherDone,
+    )
+    .expect("a plan");
     let ours = prices(objects);
     assert_eq!(ours.len(), TODOS.len());
     for (todo, bits, _) in ours {

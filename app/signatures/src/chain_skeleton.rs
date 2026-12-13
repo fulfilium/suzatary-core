@@ -49,6 +49,7 @@ pub enum Wrote {
     Reopened,
     Tended,
     SpecRevised,
+    EffectsRevised,
     Authored { pricing: Pricing },
 }
 
@@ -65,6 +66,7 @@ pub enum Pricing {
 pub enum Register {
     State,
     Spec,
+    Effects,
     Content,
 }
 
@@ -76,6 +78,7 @@ impl Wrote {
             Wrote::Created | Wrote::Tended => &[],
             Wrote::Completed | Wrote::Cancelled | Wrote::Reopened => &[Register::State],
             Wrote::SpecRevised => &[Register::Spec],
+            Wrote::EffectsRevised => &[Register::Effects],
             Wrote::Authored {
                 pricing: Pricing::Priced,
             } => &[Register::Content, Register::Spec],
@@ -118,6 +121,7 @@ pub fn header_of(event: &ChainEvent) -> ChainHeader {
         TodoEvent::Reopened(_) => Wrote::Reopened,
         TodoEvent::Tended(_) => Wrote::Tended,
         TodoEvent::SpecRevised(_) => Wrote::SpecRevised,
+        TodoEvent::EffectsRevised(_) => Wrote::EffectsRevised,
         TodoEvent::Authored(authored) => Wrote::Authored {
             pricing: pricing(&authored.payload),
         },
