@@ -4,7 +4,9 @@
 
 pub mod decoration;
 pub mod group;
+pub mod level;
 pub mod record;
+pub mod role;
 pub mod todo;
 pub mod wire {
     //! The web's payloads of a record.

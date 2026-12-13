@@ -549,6 +549,12 @@ impl Record {
         self.kind.as_str() == "decision"
     }
 
+    /// What the entity is, from its kind and its term. The one place a record's role is read.
+    #[must_use]
+    pub fn role(&self) -> crate::role::Role {
+        crate::role::Role::of(self.kind.as_str(), &self.spec)
+    }
+
     /// Every field held as markup, by its stored name: what a renderer evaluates in the closed
     /// world. A field added to [`Record`] fails to compile here until it is placed.
     #[must_use]
