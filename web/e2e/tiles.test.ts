@@ -683,7 +683,7 @@ app.scene("on a tile narrower than the window, the topic sheet stands above the 
   assert.deepEqual({ inTile: sheet.inTile, inLayer: sheet.inLayer }, { inTile: false, inLayer: true }, "the topic sheet is the window's");
   assert.ok(sheet.tile < sheet.inner, `the stream's tile (${sheet.tile} px) is narrower than the window`);
   assert.ok(Math.abs(sheet.middle - sheet.inner / 2) <= 1, `the sheet stands at the window's middle (${sheet.middle} of ${sheet.inner})`);
-  assert.equal(await app.page.evaluate<boolean>(`document.activeElement?.classList.contains("topicfield") === true`), true, "its field takes the keyboard");
+  assert.equal(await app.page.evaluate<boolean>(`document.activeElement?.matches(".topicsheet .field-input") === true`), true, "its field takes the keyboard");
   await app.page.screenshot(join(OUT, "layers-1440-topicsheet.png"));
   await app.resize([1920, 900]);
   await app.page.evaluate(SETTLED);
