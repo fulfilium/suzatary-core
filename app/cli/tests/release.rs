@@ -6,9 +6,11 @@ use crate::common;
 
 use std::path::{Path, PathBuf};
 
+use prodrome_data::event::TodoId;
 use prodrome_data::literal::Datetime;
 use prodrome_term::fpl;
 use suzatary_record::record::{ChainEvent, GENESIS, MarkupSource, TodoEvent, mk_authored, stored};
+use suzatary_release::release::Items;
 
 fn at(day: u32) -> Datetime {
     Datetime::new(2026, 9, day, 9, 0, 0, 0).expect("a real instant")
@@ -70,16 +72,14 @@ fn a_project_chain(root: &Path) {
     let append = |event| {
         suzatary_store::store::append_to(&store, GENESIS, event).expect("appends");
     };
-    let mut terms = vec![fpl::mk_flat(0.6).expect("a term")];
-    terms.extend(
-        ITEMS
-            .iter()
-            .map(|(id, _)| fpl::mk_ref((*id).to_owned()).expect("a ref")),
-    );
+    let items: Items = ITEMS
+        .iter()
+        .map(|(id, _)| TodoId::new(*id).expect("a todo id"))
+        .collect();
     append(stored(authored(
         "suzatarytwo",
         "Suzatary 2.0",
-        fpl::mk_conj(terms, -4.0).expect("a conjunction"),
+        items.term(at(1)).expect("a release spec"),
     )));
     for (id, lot) in ITEMS {
         append(stored(authored(

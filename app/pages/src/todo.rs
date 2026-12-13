@@ -393,12 +393,7 @@ impl Model {
         };
         let was = |name: &str| restoring.open().iter().any(|n| n == name);
         for part in Part::ALL {
-            let want = if was(part.name()) {
-                Fold::Open
-            } else {
-                Fold::Shut
-            };
-            self.folds.set(part, want).ok();
+            self.folds.set(part, Fold::of_open(was(part.name()))).ok();
         }
         let mut effects = Vec::new();
         if was(EDIT) {
@@ -1090,7 +1085,7 @@ impl Model {
         };
         let open = matches!(self.edit, Editing::Open(_));
         let editbox = view! { Div "why editbox" [
-            Disclosure::new("Edit", if open { Fold::Open } else { Fold::Shut }, "editbody")
+            Disclosure::new("Edit", Fold::of_open(open), "editbody")
                 .drawn("", Msg::Edit(EditMsg::Toggle(!open)), || vec![edit]),
         ] };
         let defer = is_open(e).then(|| {
@@ -1106,7 +1101,7 @@ impl Model {
                 ] },
             ];
             view! { Div "why editbox deferbox" [
-                Disclosure::new("Defer to…", if open { Fold::Open } else { Fold::Shut }, "deferbody")
+                Disclosure::new("Defer to…", Fold::of_open(open), "deferbody")
                     .drawn("", Msg::Defer(DeferMsg::Toggle(!open)), || vec![view! { Div "pickerhead draftform" [inner] }]),
             ] }
         });
