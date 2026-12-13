@@ -24,6 +24,7 @@ import { announce } from "./view/focus";
 import { aside, toast } from "./view/toast";
 import { installKeyboard } from "./shell/keyboard";
 import sheet from "./shell/sheet";
+import layers from "./shell/layers";
 import nav from "./shell/nav";
 import talk from "./chat/talk";
 import tiles from "./shell/tiles";
@@ -442,6 +443,7 @@ http.signWith(async () => {
 // Kept once the replica holds the ask, which the box performs and answers whenever it is reached.
 pushtoken.install(token => storesync.ask({ type: "Register", platform: "android", token }, time.moment()));
 installKeyboard(address.here, views, sheet.sheets);
+layers.install();
 tab.install();
 // The first route may pin another chain than the remembered one the replica was loaded with.
 const loaded = app.now();
