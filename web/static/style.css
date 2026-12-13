@@ -1089,7 +1089,6 @@ button {
   margin: var(--s-1) 0 var(--s-2h);
 }
 
-/* A line of words fills the box its row gives it, as tall as a finger. */
 .searchbox .field-input,
 .chathead .field-input,
 .textline .field-input {
@@ -1098,7 +1097,6 @@ button {
   box-sizing: border-box;
 }
 
-/* A line among a row of controls takes the row's slack, and wraps under the buttons on a narrow phone. */
 .textline {
   flex: 1 1 12rem;
   min-width: 0;
@@ -1553,9 +1551,6 @@ dl.facts dd {
   padding-bottom: var(--s-3h);
 }
 
-/* 16px MINIMUM, everywhere a finger lands: iOS zooms the page in on a focused
-   control with a smaller font, and a form that jumps under the thumb is a form
-   that gets abandoned. */
 .draftfield {
   width: 100%;
   min-height: var(--tap);
@@ -3880,9 +3875,7 @@ h1[tabindex="-1"]:focus {
   opacity: 1;
 }
 
-/* One capsule: the photo button, the box, Send. The box grows with its text
-   (the host's `grow.ts`) and scrolls past six lines; the capsule's border is its
-   focus ring. */
+/* One capsule: the photo button, the box, Send; its border is the focus ring. */
 .composefield {
   display: flex;
   align-items: flex-end;
