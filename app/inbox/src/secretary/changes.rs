@@ -1363,4 +1363,66 @@ mod tests {
         };
         assert_eq!(built("projectTodo"), built("todo"));
     }
+
+    /// A card that moves a situation a measure writes is refused as the CLI's `--moves` is, by the
+    /// one door `authoring::revise_effects`, so the owner is never asked to tap it.
+    #[test]
+    fn a_moves_card_onto_a_measured_situation_is_refused() {
+        let at = Datetime::new(2026, 9, 26, 12, 0, 0, 0).expect("an instant");
+        let measured = prodrome_fpl::fpl::mk_after(
+            "gym".to_owned(),
+            prodrome_fpl::fpl::instant_of(at),
+            prodrome_fpl::fpl::mk_flat(1.0).expect("a term"),
+            prodrome_fpl::fpl::mk_flat(0.0).expect("a term"),
+            None,
+        )
+        .expect("a term");
+        let record = |todo: &str, kind: &str, spec| {
+            suzatary_record::record::mk_authored(
+                todo,
+                at,
+                "ada",
+                kind,
+                at,
+                suzatary_record::record::MarkupSource::escaped("A title"),
+                spec,
+                vec!["Because.".to_owned()],
+                "",
+                suzatary_record::record::MarkupSource::empty(),
+                None,
+                Vec::new(),
+                Vec::new(),
+                "",
+            )
+            .expect("a record")
+        };
+        let chain = [
+            record(
+                "gym",
+                "todo",
+                prodrome_fpl::fpl::mk_flat(0.7).expect("a term"),
+            ),
+            record("quietstreet", "situation", measured),
+        ];
+        let untrusted = prodrome_data::policy::Untrusted::none();
+        let building = Building {
+            now: suzatary_base::zone::Moment {
+                at,
+                zone: suzatary_base::zone::Zone::UTC,
+            },
+            by: Writer::Assistant,
+            untrusted: &untrusted,
+            typeset: &Parses,
+        };
+        let moves = Act::Moves {
+            todo: "gym".to_owned(),
+            moves: "+quietstreet=0.9".to_owned(),
+            due: None,
+            why: "Going keeps the street quiet.".to_owned(),
+        };
+        let refused = moves
+            .events("life", Preview::chain(&chain).sides(), &building)
+            .expect_err("a measured situation takes no move");
+        assert!(refused.message().contains("measured term"), "{refused:?}");
+    }
 }
