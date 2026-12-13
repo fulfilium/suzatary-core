@@ -215,12 +215,15 @@ impl Program for Mail {
         } else {
             "The inbox by date, across every account — whatever triage made of it.".to_owned()
         };
-        let search = view! { Div "searchbox" [view! { Form @submit(Msg::Search) [
-            form::field(
-                &components::Field::new("mailsearch", "Search the mail with a notmuch query", components::Kind::Search, &m.typed).prompt("notmuch query — from:, subject:, date:"),
-                Msg::Typed,
-            ),
-        ] }] };
+        let current = m.typed.clone();
+        let search = view! { Div "searchbox" [form::heard(
+            &components::Field::new("mailsearch", "Search the mail with a notmuch query", form::SEARCH, &m.typed).prompt("notmuch query — from:, subject:, date:"),
+            move |heard| match heard {
+                components::Heard::Typed(components::Typed(words)) => Msg::Typed(words),
+                components::Heard::Enter => Msg::Search,
+                components::Heard::Escape => Msg::Typed(current.clone()),
+            },
+        )] };
         let chrome = Chrome {
             class: "mailpage",
             title: if searching { "Mail search" } else { "Mail" }.to_owned(),

@@ -1,7 +1,9 @@
 //! The fields a todo's forms are made of; what is typed is read at the form's edge, once.
 
 use chrono::{Duration, NaiveDate};
-use components::{Choice, Chosen, Component, Date, Field, Kind as Takes, Pick, Said, Typed};
+use components::{
+    Case, Choice, Chosen, Component, Date, Field, Heard, Kind as Takes, Pick, Said, Typed,
+};
 use suzatary_record::todo::{Cycle, Deadline, Price};
 use viewtree::Attr::{AriaLabel, AriaPressed, Class, Hidden, Max, Min, Role, Step, Type, Value};
 use viewtree::{Node, view};
@@ -9,9 +11,37 @@ use viewtree::{Node, view};
 use crate::chrome::{pct, pie};
 use crate::part::{PieKind, PieMotion};
 
-/// A field, with what is typed in it given to `typed`.
-pub(crate) fn field<M: 'static>(field: &Field, typed: fn(String) -> M) -> Node<M> {
-    Field::view(&(), field).map(move |Typed(words)| typed(words))
+/// One line of words with no limit.
+pub(crate) const LINE: Takes = Takes::Line { most: None };
+
+/// A line the keyboard offers to search with, with no limit.
+pub(crate) const SEARCH: Takes = Takes::Search { most: None };
+
+/// A line that the keyboard takes as typed, left in its case, as a secret is.
+pub(crate) const SECRET: Takes = Takes::Verbatim {
+    case: Case::AsTyped,
+    most: None,
+};
+
+/// A line that the keyboard takes as typed and capitalises, as a code that is shown in capitals is.
+pub(crate) const CODE: Takes = Takes::Verbatim {
+    case: Case::Capitals,
+    most: None,
+};
+
+/// A field, with all that a person does in it given to `heard`.
+pub(crate) fn heard<M: 'static>(field: &Field, heard: impl Fn(Heard) -> M + 'static) -> Node<M> {
+    Field::view(&(), field).map(heard)
+}
+
+/// A field whose page cares only for the words, which are `words` now: Enter and Escape say the same words again, and
+/// the page takes that as a change of nothing.
+pub(crate) fn field<M: 'static>(field: &Field, words: &str, typed: fn(String) -> M) -> Node<M> {
+    let words = words.to_owned();
+    Field::view(&(), field).map(move |heard| match heard {
+        Heard::Typed(Typed(words)) => typed(words),
+        Heard::Enter | Heard::Escape => typed(words.clone()),
+    })
 }
 
 /// A line of words in a row of controls: its label is for a screen reader, its prompt is what a person sees, and it
@@ -23,7 +53,7 @@ pub(crate) fn compact<M: 'static>(
     v: &str,
     typed: fn(String) -> M,
 ) -> Node<M> {
-    view! { Div "textline" [field(&Field::new(id, label, Takes::Line, v).prompt(prompt), typed)] }
+    view! { Div "textline" [field(&Field::new(id, label, LINE, v).prompt(prompt), v, typed)] }
 }
 
 /// A day's field, named `id`, no earlier than `min` where one is given.
@@ -39,6 +69,7 @@ pub(crate) fn day<M: 'static>(
     let said = said.map_or(Said::Quiet, |words| Said::Refused(words.to_owned()));
     field(
         &Field::new(id, label, Takes::Day { min }, v).said(said),
+        v,
         typed,
     )
 }
