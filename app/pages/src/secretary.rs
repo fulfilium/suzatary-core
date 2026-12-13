@@ -6,7 +6,8 @@ use chrono::NaiveDate;
 use components::layers::Opener;
 use components::sheet::Sheet as Panel;
 use components::{
-    Count, Disclosure, Fold, Folds, Inset, Label, PlacedToggle, Role as ToggleRole, Share, Switch,
+    Count, Disclosure, Field, Fold, Folds, Heard, Inset, Label, PlacedToggle, Role as ToggleRole,
+    Share, Switch, Typed,
 };
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
@@ -20,10 +21,7 @@ use suzatary_topics::wire::topics::{
     TurnRow,
 };
 use ts_rs::TS;
-use viewtree::Attr::{
-    AriaLabel, Autocapitalize, Autocomplete, Class, Data, Disabled, Href, Role, Spellcheck, Title,
-    Type, Value,
-};
+use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Role, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::node::{lazy, slot};
 use viewtree::{Node, Printed, Program, view};
@@ -1043,9 +1041,23 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
         Sheet::Adding { target, .. } => format!("topicadd:{target}"),
     };
     let offers = (!offered.is_empty()).then(|| view! { Div "chiprow topicoffers" [offered.iter().map(|t| view! { Button "chipbtn" {Type => "button"} @click(Msg::Write(t.topic.clone())) [t.topic.as_str()] }).collect::<Vec<_>>()] });
-    let form = view! { Form "topicform" @submit(Msg::Submit) [
-        view! { Input "topicfield" {Type => "text", AriaLabel => if renaming.is_some() { "New name" } else { "Topic" }, Value => typed, Autocapitalize => "none", Autocomplete => "off", Spellcheck => "false", Data("field") => "topic"} @input(Msg::Typed) },
-        view! { Button "act act-topicwrite" {Type => "submit", Disabled => ready(m).is_none()} [if renaming.is_some() { "Rename" } else { "Add" }] },
+    let name = Field::new(
+        "topic",
+        if renaming.is_some() {
+            "New name"
+        } else {
+            "Topic"
+        },
+        crate::form::SECRET,
+        typed,
+    );
+    let form = view! { Div "topicform" [
+        crate::form::heard(&name, |heard| match heard {
+            Heard::Typed(Typed(words)) => Msg::Typed(words),
+            Heard::Enter => Msg::Submit,
+            Heard::Escape => Msg::Close,
+        }),
+        view! { Button "act act-topicwrite" {Type => "button", Disabled => ready(m).is_none()} @click(Msg::Submit) [if renaming.is_some() { "Rename" } else { "Add" }] },
         view! { Button "act" {Type => "button"} @click(Msg::Close) ["Cancel"] },
     ] };
     let said = view! { P {Class => if breaks { "topicsaid problem" } else { "topicsaid legend" }, Role => "status"} [words] };

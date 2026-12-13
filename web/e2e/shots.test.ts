@@ -407,8 +407,8 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await page.click(".topicbar .topicrename");
-      await page.waitFor(`document.activeElement?.classList.contains("topicfield") === true`, { timeout: 8000 });
-      await page.evaluate(`(() => { const f = document.querySelector(".topicsheet .topicfield"); f.value = "trip"; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      await page.waitFor(`document.activeElement?.matches(".topicsheet .field-input") === true`, { timeout: 8000 });
+      await page.evaluate(`(() => { const f = document.querySelector(".topicsheet .field-input"); f.value = "trip"; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
       await page.waitFor(`document.querySelector(".topicsheet .topicsaid")?.textContent.includes("one topic") === true`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {

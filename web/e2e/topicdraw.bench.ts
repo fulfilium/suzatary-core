@@ -87,8 +87,8 @@ app.scene("measured: the tap on a topic to the sheet closed and the chip drawn, 
   for (let n = 0; n < RUNS; n++) {
     const topic = `measured-${Date.now()}-${n}`
     await app.page.click(".streamround .roundtopicadd")
-    await app.page.waitFor(`document.activeElement?.classList.contains("topicfield") === true`, { timeout: 15000 })
-    await app.page.evaluate(`(() => { const f = document.querySelector(".topicsheet .topicfield"); f.value = ${JSON.stringify(topic)}; f.dispatchEvent(new Event("input", { bubbles: true })); })()`)
+    await app.page.waitFor(`document.activeElement?.matches(".topicsheet .field-input") === true`, { timeout: 15000 })
+    await app.page.evaluate(`(() => { const f = document.querySelector(".topicsheet .field-input"); f.value = ${JSON.stringify(topic)}; f.dispatchEvent(new Event("input", { bubbles: true })); })()`)
     await app.page.waitFor(`document.querySelector(".topicsheet .act-topicwrite")?.disabled === false`, { timeout: 15000 })
     const run = await app.page.evaluate<Run>(tapped(topic), 90_000)
     assert.ok(run.drawn >= 0, `the chip ${topic} was drawn`)
