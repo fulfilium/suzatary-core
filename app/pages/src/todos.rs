@@ -50,7 +50,6 @@ use crate::zone::{day_ms, ms as ms_of};
 use prosopon::{Slot, answered, hold, keys, read, watch};
 use viewtree::Answer;
 
-/// Which chain's list, and when it was opened.
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "TodosFlags")]
 pub struct Flags {
@@ -69,13 +68,10 @@ pub enum Hold {
     Unsent,
     Waiting,
     Route,
-    /// How much of the window's foot the keyboard covers.
     Inset,
     Kept(Kept),
     Briefings,
-    /// What is connected, for whether setup is finished.
     Overview,
-    /// What the box prices the open todos at under the chain's objectives.
     Prices,
 }
 

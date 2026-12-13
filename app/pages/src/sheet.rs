@@ -43,7 +43,6 @@ type Input = crate::runtime::Input<Hold, Ask>;
 
 #[derive(Debug, Clone)]
 pub struct Model {
-    /// How much of the window's foot the keyboard covers.
     inset: Inset,
     page: Page,
 }

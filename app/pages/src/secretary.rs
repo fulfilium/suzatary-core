@@ -225,7 +225,6 @@ pub struct Model {
     placing: Option<Scroll>,
     at_end: bool,
     sheet: Sheet,
-    /// How much of the window's foot the keyboard covers.
     inset: Inset,
     search: Searching,
     composer: Composer,

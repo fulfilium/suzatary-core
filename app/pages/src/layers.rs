@@ -1,4 +1,4 @@
-//! The app's one stack of sheets: the order they stand in, which of them has the keys, and where focus goes back to.
+// The app's one stack of sheets: the order they stand in, which of them has the keys, and where focus goes back to.
 
 use clocked::Runner;
 use components::gesture::Events;
