@@ -88,7 +88,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`[...document.querySelectorAll(".addsheet .formrefusal")].some((p) => !p.hidden)`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(".picker .pickerhandle");
+      await page.evaluate(`document.querySelector(".scrim").click()`);
       await page.waitFor(`document.querySelector(".addsheet.open") === null`);
     },
   },
