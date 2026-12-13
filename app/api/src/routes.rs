@@ -246,6 +246,7 @@ pub fn todo(
         diffs: view::diffs(&row.stream, &by_hash),
         rule: view::rule(row, &by_hash),
         calibrated: view::calibrated(id, &rows, &by_hash),
+        moves: suzatary_record::moves::shown(&row.reading.effects),
         links: wire::TodoLinks {
             out: neighbours(refs.get(id)),
             inward: neighbours(back.get(id)),

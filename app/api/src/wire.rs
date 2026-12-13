@@ -114,6 +114,9 @@ pub struct TodoPayload {
     pub rule: Vec<String>,
     /// What the groups that hold it changed in calibration, oldest first.
     pub calibrated: Vec<Calibrated>,
+    /// The situations it moves, in words: one list for the effects in force, several for a
+    /// conflict; none where it moves nothing.
+    pub moves: Vec<Vec<String>>,
     pub links: TodoLinks,
     /// The routine "Build it" fires; `null` on a chain no `Completes:` closes.
     pub builder: Option<String>,
