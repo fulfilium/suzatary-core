@@ -382,6 +382,29 @@ export type Reach = "Reads" | "Writes"
 /** Two frames and a task: the tiles' host arranges a resized room in the frame after it hears it (`shell/tiles.ts`). */
 export const SETTLED = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0))))`;
 
+/**
+ * What a failed scene's page says of its own timeline, written into the trace beside the requests: whether a frame still
+ * comes, which Web Locks are held and awaited, and the last moves the page heard (`moved:batched`, `came:batched`,
+ * `page:heard`, `page:draw`), on the clock the trace's `fetches` use. A page left on an empty transcript while every
+ * request had ended is told apart by it: no frame, a held lock, or no move heard after the page was drawn.
+ */
+const TIMELINE = `(async () => {
+  const frame = await Promise.race([
+    new Promise((r) => { const t = performance.now(); requestAnimationFrame(() => r(Math.round(performance.now() - t))); }),
+    new Promise((r) => setTimeout(() => r("none in 1.5 s"), 1500)),
+  ]);
+  const locks = await navigator.locks.query();
+  const kept = (e) => e.name + "@" + Math.round(e.startTime + e.duration);
+  return {
+    now: Math.round(performance.now()),
+    visibility: document.visibilityState,
+    frame,
+    locksHeld: locks.held.map((l) => l.name),
+    locksPending: locks.pending.map((l) => l.name),
+    heard: performance.getEntriesByType("measure").filter((m) => /^(page|moved|came):/.test(m.name)).slice(-40).map(kept),
+  };
+})()`;
+
 export async function suite(prefix: string, size: readonly [number, number] = PHONE, reach: Reach = "Writes"): Promise<Suite> {
   mkdirSync(SHOTS, { recursive: true });
   // Every server before the browser: half the files navigate straight to a hash without `open`.
@@ -448,6 +471,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
           }
           try {
             const asked = probe === undefined ? null : await page.evaluate<unknown>(probe);
+            const timeline = await page.evaluate<unknown>(TIMELINE);
             const fetched = await page.evaluate<unknown>(
               `performance.getEntriesByType("resource").map((e) => [Math.round(e.startTime), Math.round(e.duration), e.name.replace(location.origin, "")])`,
             );
@@ -455,7 +479,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
             const lines = kept === null ? ["(no journal)"] : [`in flight ${JSON.stringify(kept.inFlight())}`, ...kept.lines()];
             writeFileSync(
               path.replace(/\.png$/, ".trace.txt"),
-              [`probe ${JSON.stringify(asked, null, 2)}`, `fetches [start ms, took ms, path] ${JSON.stringify(fetched)}`, `reads [start, end, how, status, held, path]`, ...(kept === null ? [] : kept.reads()), ...lines].join("\n"),
+              [`probe ${JSON.stringify(asked, null, 2)}`, `timeline ${JSON.stringify(timeline)}`, `fetches [start ms, took ms, path] ${JSON.stringify(fetched)}`, `reads [start, end, how, status, held, path]`, ...(kept === null ? [] : kept.reads()), ...lines].join("\n"),
             );
           } catch {
             // A browser that has died cannot photograph itself; the original failure is the one to report.
