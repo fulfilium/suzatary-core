@@ -5,21 +5,25 @@
 //! them; a blocker stays a string, escaped as data. Callers differ in the actor only, so a
 //! refusal has one spelling.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use chrono::{Duration, NaiveDate};
 use prodrome_dag::policy::Policy;
-use prodrome_data::event::Hash;
+use prodrome_data::event::{Hash, TodoId};
+use prodrome_data::moves::{Move, Outcome};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
 use prodrome_term::term::{KernelF, Member, Term, TermF};
-use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
+use prodrome_todo::event::{
+    Effects, mk_cancelled, mk_completed, mk_effects_revised, mk_reopened, mk_spec_revised,
+};
 use prodrome_todo::payload::Payload as _;
 use regex::Regex;
 use suzatary_record::group::Group;
 use suzatary_record::record::{
-    Authored, MarkupSource, Record, Source, SubTodo, TodoEvent, is_absent, mk_authored, mk_source,
+    Authored, MarkupSource, Record, Sides, Source, SubTodo, TodoEvent, is_absent, mk_authored,
+    mk_source,
 };
 
 use suzatary_base::capability::{Datetime, Typeset};
@@ -31,6 +35,7 @@ use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 use suzatary_record::todo::{Price, Stated};
 use suzatary_signatures::believed::Believed;
 
+use crate::effects::{self, Due, Given, MoveEdit, Moving, Unfit};
 use crate::waits::Waits;
 
 /// A todo id, as authoring spells one: narrower than the chain's `[a-z0-9_-]+`, because ids
@@ -831,6 +836,168 @@ pub fn respecified(
         note,
     )
     .map_err(|e| Refusal::bad_request(e.to_string()))
+}
+
+/// The todo's whole moves after `moving`, as one `EffectsRevised` over the register's heads. The
+/// edits apply to the effects in force; where the register is in conflict they apply to none, so
+/// the write names every move afresh and settles it.
+///
+/// # Errors
+/// The todo or a situation is not on the chain, a situation cannot take a move, a move lacks or
+/// has a missed level against the deadline, or a `Drop` names a situation the todo does not move.
+pub fn revise_effects(
+    sides: &Sides,
+    moving: &Moving,
+    now: Moment,
+    actor: &str,
+    untrusted: &Untrusted,
+) -> Result<TodoEvent, Refusal> {
+    let todo = TodoId::new(&moving.todo).map_err(|e| Refusal::bad_request(e.to_string()))?;
+    if crate::todos::current(&sides.0, now.at, todo.as_str()).is_none() {
+        return Err(Refusal::not_found(format!(
+            "no todo with id {} on the chain",
+            shown(todo.as_str())
+        )));
+    }
+    let candidates = effects::in_force(&sides.0, now.at, untrusted)
+        .remove(&todo)
+        .unwrap_or_default();
+    let before = match <[Effects; 1]>::try_from(candidates) {
+        Ok([one]) => one,
+        Err(_) => Effects::default(),
+    };
+    let deadline = match (&moving.due, &before) {
+        (Patch::Set(Due::Day(day)), _) => Some(
+            prodrome_data::instant::datetime_of(now.zone.end(*day))
+                .map_err(|e| Refusal::bad_request(e.to_string()))?,
+        ),
+        (Patch::Set(Due::Never), _) | (Patch::Keep, Effects::Open { .. }) => None,
+        (Patch::Keep, Effects::Due { deadline, .. }) => Some(*deadline),
+    };
+    let fits = |situation: &TodoId| match Unfit::of(
+        crate::todos::current(&sides.0, now.at, situation.as_str()).as_ref(),
+    ) {
+        None => Ok(()),
+        Some(unfit) => Err(Refusal::bad_request(format!(
+            "{} {}, so {} cannot move it",
+            shown(situation.as_str()),
+            unfit.words(),
+            shown(todo.as_str())
+        ))),
+    };
+    let effects = match deadline {
+        None => Effects::Open {
+            moves: open_moves(before, &moving.edits, &fits)?,
+        },
+        Some(deadline) => Effects::Due {
+            deadline,
+            moves: due_moves(before, &moving.edits, &fits)?,
+        },
+    };
+    let said = moving
+        .edits
+        .iter()
+        .map(MoveEdit::said)
+        .chain(match &moving.due {
+            Patch::Keep => None,
+            Patch::Set(Due::Day(day)) => Some(format!("due {day}")),
+            Patch::Set(Due::Never) => Some("due none".to_owned()),
+        })
+        .collect::<Vec<_>>();
+    mk_effects_revised(
+        todo.as_str(),
+        now.at,
+        actor,
+        effects,
+        &format!("moves {}", said.join(" ")),
+    )
+    .map_err(|e| Refusal::bad_request(e.to_string()))
+}
+
+/// The moves of a todo with no deadline once `edits` apply to `before`, whose missed levels go
+/// when its deadline does.
+fn open_moves(
+    before: Effects,
+    edits: &[MoveEdit],
+    fits: &dyn Fn(&TodoId) -> Result<(), Refusal>,
+) -> Result<BTreeMap<TodoId, Move>, Refusal> {
+    let mut moves: BTreeMap<TodoId, Move> = match before {
+        Effects::Open { moves } => moves,
+        Effects::Due { moves, .. } => moves
+            .into_iter()
+            .map(|(situation, outcome)| (situation, outcome.done()))
+            .collect(),
+    };
+    for edit in edits {
+        match edit {
+            MoveEdit::Set(situation, Given::Done(done)) => {
+                fits(situation)?;
+                moves.insert(situation.clone(), *done);
+            }
+            MoveEdit::Set(situation, Given::ByDeadline(_)) => {
+                return Err(Refusal::bad_request(format!(
+                    "{} has a missed level, and the todo has no deadline: give --due",
+                    shown(situation.as_str())
+                )));
+            }
+            MoveEdit::Drop(situation) => drop_move(&mut moves, situation)?,
+        }
+    }
+    Ok(moves)
+}
+
+/// The moves of a todo with a deadline once `edits` apply to `before`; a move it held without a
+/// missed level must be given one or dropped.
+fn due_moves(
+    before: Effects,
+    edits: &[MoveEdit],
+    fits: &dyn Fn(&TodoId) -> Result<(), Refusal>,
+) -> Result<BTreeMap<TodoId, Outcome>, Refusal> {
+    let (mut moves, unmissed) = match before {
+        Effects::Due { moves, .. } => (moves, BTreeSet::new()),
+        Effects::Open { moves } => (BTreeMap::new(), moves.into_keys().collect()),
+    };
+    for edit in edits {
+        match edit {
+            MoveEdit::Set(situation, Given::ByDeadline(outcome)) => {
+                fits(situation)?;
+                moves.insert(situation.clone(), *outcome);
+            }
+            MoveEdit::Set(situation, Given::Done(_)) => {
+                return Err(Refusal::bad_request(format!(
+                    "{} needs a missed level, since the todo has a deadline: +{situation}=<done>/<missed>",
+                    shown(situation.as_str())
+                )));
+            }
+            MoveEdit::Drop(situation) if unmissed.contains(situation) => {}
+            MoveEdit::Drop(situation) => drop_move(&mut moves, situation)?,
+        }
+    }
+    let left = unmissed
+        .iter()
+        .find(|situation| !moves.contains_key(*situation) && !dropped(edits, situation));
+    if let Some(left) = left {
+        return Err(Refusal::bad_request(format!(
+            "{} has no missed level, and the todo has a deadline now: give it one or drop it",
+            shown(left.as_str())
+        )));
+    }
+    Ok(moves)
+}
+
+fn dropped(edits: &[MoveEdit], situation: &TodoId) -> bool {
+    edits
+        .iter()
+        .any(|edit| matches!(edit, MoveEdit::Drop(gone) if gone == situation))
+}
+
+fn drop_move<A>(moves: &mut BTreeMap<TodoId, A>, situation: &TodoId) -> Result<(), Refusal> {
+    moves.remove(situation).map(|_| ()).ok_or_else(|| {
+        Refusal::bad_request(format!(
+            "the todo moves no {}, so there is no move to drop",
+            shown(situation.as_str())
+        ))
+    })
 }
 
 // Undo and redo are appends, since the chain never rewrites: undo is an involution over a todo's
