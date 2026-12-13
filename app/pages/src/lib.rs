@@ -205,6 +205,7 @@ pub fn machines(visit: &mut impl ts_rs::TypeVisitor) {
     viewtree::machine::declare::<onscreen::Fold>(visit);
     viewtree::machine::declare_stepper::<editor::Editing>(visit);
     viewtree::machine::declare_stepper::<layers::Stack>(visit);
+    visit.visit::<layers::Reading>();
 }
 
 #[cfg(target_arch = "wasm32")]
