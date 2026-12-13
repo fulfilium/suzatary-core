@@ -240,7 +240,10 @@ fn gathered<'a>(
             }
             TodoEvent::SpecRevised(e) => Some(&e.spec),
             TodoEvent::Authored(e) => Some(&e.payload.spec),
-            TodoEvent::Created(_) | TodoEvent::Reopened(_) | TodoEvent::Tended(_) => None,
+            TodoEvent::Created(_)
+            | TodoEvent::Reopened(_)
+            | TodoEvent::Tended(_)
+            | TodoEvent::EffectsRevised(_) => None,
         };
         if let Some(spec) = spec.filter(|_| releases.contains(event.todo().as_str())) {
             named

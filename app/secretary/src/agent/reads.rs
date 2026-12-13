@@ -284,6 +284,7 @@ fn note_of(event: &TodoEvent) -> &str {
         | TodoEvent::Reopened(e)
         | TodoEvent::Tended(e) => &e.note,
         TodoEvent::SpecRevised(e) => &e.note,
+        TodoEvent::EffectsRevised(e) => &e.note,
         TodoEvent::Authored(e) => &e.payload.note,
     }
 }

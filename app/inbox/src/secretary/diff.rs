@@ -117,6 +117,11 @@ fn shown_object(
             todo: about(current, authored),
             note: e.note.clone(),
         },
+        // No verb writes effects yet; the act that names them comes with the first one.
+        TodoEvent::EffectsRevised(_) => wire::ObjectAct::Edited {
+            todo: about(current, authored),
+            changes: Vec::new(),
+        },
     };
     wire::ProposedObject { position, act }
 }

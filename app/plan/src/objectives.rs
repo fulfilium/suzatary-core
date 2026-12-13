@@ -11,7 +11,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::event::TodoId;
 use prodrome_data::instant::Instant;
 use prodrome_fpl::fpl::{self, Env};
-use prodrome_fpl::plan::{self, Answer, Course, PLAN_EXPONENT, Plan, Todo, Todos};
+use prodrome_fpl::plan::{
+    self, Actions, Against, Answer, Course, Leaf, PLAN_EXPONENT, Plan, Situations,
+};
 use prodrome_term::term::{Expanded, ExpandedF, KernelF, Member, Term};
 use suzatary_record::group::{self, Group};
 use suzatary_record::record::{Authored, Entry};
@@ -59,7 +61,8 @@ struct Objective<'a> {
 /// objectives that name it and the answer of its course now.
 pub struct Planned {
     pub tree: Expanded,
-    pub todos: Todos,
+    pub situations: Situations,
+    pub actions: Actions,
     pub leaves: BTreeMap<TodoId, (BTreeSet<TodoId>, Answer)>,
 }
 
@@ -70,7 +73,7 @@ impl Planned {
     #[must_use]
     pub fn of(open: &[(&Entry, &Authored)], env: &Env, now: Instant) -> Option<Planned> {
         let Grown { tree, labels, .. } = Grown::of(open)?;
-        let mut todos = Todos::new();
+        let mut live = Vec::new();
         let mut leaves = BTreeMap::new();
         for (entry, _) in open {
             let (Some(groups), Some(course)) = (labels.get(entry.key.as_str()), course(entry, now))
@@ -78,13 +81,16 @@ impl Planned {
                 continue;
             };
             let answer = course.answer(now, env);
-            todos.insert(key(entry.key.as_str()), Todo::Live(course));
+            live.push((key(entry.key.as_str()), Leaf::Live(course)));
             let groups = groups.iter().map(|group| (*group).clone()).collect();
             leaves.insert(entry.key.clone(), (groups, answer));
         }
+        // `leaves` builds its levels from 1, so it refuses no input.
+        let (situations, actions) = plan::leaves(live).ok()?;
         Some(Planned {
             tree,
-            todos,
+            situations,
+            actions,
             leaves,
         })
     }
@@ -93,7 +99,8 @@ impl Planned {
     pub fn valued<'a>(&'a self, env: &'a Env, now: Instant) -> plan::Objective<'a> {
         plan::Objective {
             tree: &self.tree,
-            todos: &self.todos,
+            situations: &self.situations,
+            actions: &self.actions,
             env,
             now,
             exponent: PLAN_EXPONENT,
@@ -166,7 +173,9 @@ pub fn prices(
         .iter()
         .map(|(leaf, (groups, answer))| {
             let price = match answer {
-                Answer::Ongoing(_) => Price::Open(valued.price(plan, &key(leaf.as_str()))),
+                Answer::Ongoing(_) => {
+                    Price::Open(valued.price(plan, &key(leaf.as_str()), Against::EveryOtherDone))
+                }
                 Answer::Missed(reading) => Price::Missed(*reading),
             };
             (
