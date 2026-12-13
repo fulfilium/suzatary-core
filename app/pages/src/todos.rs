@@ -963,6 +963,10 @@ impl Model {
                         Standing::Unlinked(_) => PlacedWorth::Unlinked,
                     },
                     specs,
+                    moves: self
+                        .fold
+                        .as_ref()
+                        .map_or_else(Vec::new, |f| f.needs(&self.chain).moves(&e.todo).to_vec()),
                 })
             })
             .collect()

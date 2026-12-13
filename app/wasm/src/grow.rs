@@ -30,6 +30,8 @@ struct Placed {
     worth: Worth,
     /// Its candidate specs, as the wire prints a term.
     specs: Vec<Value>,
+    /// The situations it moves.
+    moves: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -110,15 +112,18 @@ pub(crate) fn grow(
             _ => None,
         },
     )));
-    let named: Vec<(TodoId, &Vec<Term>)> = placed
+    let named: Vec<(TodoId, &Vec<Term>, Vec<TodoId>)> = placed
         .iter()
         .zip(&specs)
-        .filter_map(|(p, specs)| Some((TodoId::new(p.todo.clone()).ok()?, specs)))
+        .filter_map(|(p, specs)| {
+            let moves = p.moves.iter().filter_map(|m| TodoId::new(m.clone()).ok());
+            Some((TodoId::new(p.todo.clone()).ok()?, specs, moves.collect()))
+        })
         .collect();
-    let mut parents = tree::parents(named.iter().map(|(todo, specs)| Above {
+    let mut parents = tree::parents(named.iter().map(|(todo, specs, moves)| Above {
         todo,
         specs: specs.iter().collect(),
-        moves: BTreeSet::new(),
+        moves: moves.iter().collect(),
     }));
     let members: Members = placed
         .into_iter()

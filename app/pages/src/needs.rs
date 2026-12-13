@@ -43,6 +43,8 @@ impl Shifted {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Needs {
     shifted: BTreeMap<String, Shifted>,
+    /// The situations each priced todo moves, a missed todo's included.
+    moves: BTreeMap<String, Vec<String>>,
     waiting: BTreeSet<String>,
 }
 
@@ -129,12 +131,25 @@ impl Needs {
             .iter()
             .map(|(waiter, _)| open[*waiter].todo.clone())
             .collect();
-        Needs { shifted, waiting }
+        let moves = prices
+            .iter()
+            .map(|p| (p.todo.clone(), p.moves.clone()))
+            .collect();
+        Needs {
+            shifted,
+            moves,
+            waiting,
+        }
     }
 
     /// The price `todo` is shown at where it is not its own fulfillment.
     pub(crate) fn shifted(&self, todo: &str) -> Option<&Shifted> {
         self.shifted.get(todo)
+    }
+
+    /// The situations `todo` moves, which none where it moves nothing.
+    pub(crate) fn moves(&self, todo: &str) -> &[String] {
+        self.moves.get(todo).map_or(&[], Vec::as_slice)
     }
 
     /// Whether `todo` has a need that is open.
