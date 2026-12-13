@@ -427,7 +427,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.evaluate(`document.body.click()`);
+      await page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
       await page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
     },
   },

@@ -24,11 +24,15 @@ export namespace layers {
     return name === undefined ? { type: "Page" } : { type: "Field", name }
   }
 
+  // Focus is stranded when it fell to the body or sits in what no longer shows, as the sheet that went had it. A page
+  // that took it in the same step, as one does for the key a palette row hands it, keeps it.
+  const stranded = (): boolean => {
+    const at = document.activeElement
+    return at === null || at === document.body || (at instanceof HTMLElement && !at.checkVisibility())
+  }
+
   const refocus = (opener: Opening): void => {
-    const target = opener.type === "Field" ? document.querySelector<HTMLElement>(`[data-field="${CSS.escape(opener.name)}"]`) : null
-    // The opener may be gone, and the browser then leaves the focus on the body.
-    if (target !== null) target.focus()
-    else if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+    if (opener.type === "Field" && stranded()) document.querySelector<HTMLElement>(`[data-field="${CSS.escape(opener.name)}"]`)?.focus()
   }
 
   const keyboard = (): void => {
