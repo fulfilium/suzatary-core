@@ -9,6 +9,7 @@ use std::collections::BTreeMap;
 
 use prodrome_data::event::TodoId;
 use prodrome_fpl::fpl;
+use prodrome_todo::event::{EntryState, Word as _};
 use prodrome_todo::payload::Payload as _;
 
 use crate::wire::inbox as wire;
@@ -122,6 +123,22 @@ fn shown_object(
             todo: about(current, authored),
             changes: Vec::new(),
         },
+        // The words of an entry, under the word of its kind: gone where the entry is retired.
+        TodoEvent::EntryRevised(revised) => {
+            let words = suzatary_base::escape::markup_text(revised.entry.words.as_str());
+            let (before, after) = match revised.state {
+                EntryState::InForce => (String::new(), words),
+                EntryState::Retired => (words, String::new()),
+            };
+            wire::ObjectAct::Edited {
+                todo: about(current, authored),
+                changes: vec![wire::ProposedChange {
+                    field: revised.entry.kind.as_str().to_owned(),
+                    before,
+                    after,
+                }],
+            }
+        }
     };
     wire::ProposedObject { position, act }
 }

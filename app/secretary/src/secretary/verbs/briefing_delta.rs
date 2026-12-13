@@ -183,9 +183,11 @@ impl Verb for BriefingDelta {
                     "at": stamp(spec.at),
                     "by": spec.actor.as_str(),
                 })),
-                // A bare `Created` and a change of effects, which nothing writes yet, say nothing a
-                // briefing reader wants.
-                TodoEvent::Created(_) | TodoEvent::EffectsRevised(_) => {}
+                // A bare `Created`, a change of effects and an entry say nothing a briefing reader
+                // wants: an entry reaches a model through `context`.
+                TodoEvent::Created(_)
+                | TodoEvent::EffectsRevised(_)
+                | TodoEvent::EntryRevised(_) => {}
             }
         }
         // The register's reading now, not the window's: an account is failing or it is not.

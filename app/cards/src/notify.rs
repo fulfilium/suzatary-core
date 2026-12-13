@@ -33,7 +33,8 @@ pub fn decide(events: &[TodoEvent], own: &BTreeSet<String>, _now: Datetime) -> O
             | TodoEvent::Reopened(_)
             | TodoEvent::Tended(_)
             | TodoEvent::SpecRevised(_)
-            | TodoEvent::EffectsRevised(_) => changes += 1,
+            | TodoEvent::EffectsRevised(_)
+            | TodoEvent::EntryRevised(_) => changes += 1,
             // The `Authored` beside a `Created` already announces it.
             TodoEvent::Created(_) => {}
         }

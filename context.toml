@@ -501,14 +501,14 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "ceced5862293772aa926f5aad401a497173b090f"
+rev = "3b56813c6a53606b7d2a02ff0fa9f07b9ee414b2"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
 name = "prodrome-data"
 path = "data"
 shape = "crate"
-use = 29224
+use = 31063
 
 [[library.external]]
 name = "prodrome-memo"
@@ -578,7 +578,7 @@ shape = "crate"
 # Its `fpl` re-exports the term crate's `fpl`.
 # The library's own figure is 5,705.
 reexports = ["prodrome-term"]
-use = 22082
+use = 25337
 
 [[library.external]]
 name = "prodrome-todo"
@@ -587,7 +587,7 @@ shape = "crate"
 # Its `event` re-exports the data crate's.
 # The library's own figure is 5,043.
 reexports = ["prodrome-data"]
-use = 8599
+use = 11019
 
 [[library.external]]
 name = "prodrome-reading"
@@ -596,7 +596,7 @@ shape = "crate"
 # Its `fold` re-exports the DAG crate's, its `schema` the data crate's and its `todo` the todo crate's.
 # The library's own figure is 4,077.
 reexports = ["prodrome-data", "prodrome-dag", "prodrome-todo"]
-use = 20019
+use = 21604
 
 [[library.external]]
 name = "prodrome-core"
@@ -605,7 +605,7 @@ shape = "crate"
 # Every item of the twelve crates above is also at its old path in the core.
 # The law kit, behind the feature `laws`, is the core's own; the library's figure for the face is 13,392.
 reexports = ["prodrome-data", "prodrome-memo", "prodrome-dag", "prodrome-declared", "prodrome-store", "prodrome-tags", "prodrome-nest", "prodrome-digest", "prodrome-term", "prodrome-fpl", "prodrome-todo", "prodrome-reading"]
-use = 12556
+use = 12540
 
 [[library.external]]
 name = "prodrome-wasm-exports"

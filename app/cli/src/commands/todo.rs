@@ -7,14 +7,16 @@ use suzatary_signatures::believed::ChainSides as _;
 
 use anyhow::{Context, bail};
 use clap::Subcommand;
-use prodrome_data::event::{Actor, TodoId};
+use prodrome_data::event::{Actor, Hash, TodoId};
 use prodrome_data::policy::Untrusted;
+use prodrome_todo::event::{EntryKind, TodoEvent};
 use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_tended};
 use prodrome_todo::group::Edge;
 use suzatary_api::authored::{self, Writing};
 use suzatary_api::wire::{NewTodo, UpdateTodo};
-use suzatary_base::capability::Clock;
+use suzatary_base::capability::{Clock, Entropy, Typeset};
 use suzatary_io_local::clock::SystemClock;
+use suzatary_record::entries;
 use suzatary_record::todo;
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::signatures::Signers;
@@ -161,6 +163,9 @@ pub enum Act {
     Cancel(Lifecycle),
     /// Record it open again. Absence from the environment IS openness.
     Reopen(Lifecycle),
+    /// Record a note, a decision or a rule on a todo, which reaches every todo below it; revise
+    /// one of its entries with `--entry`, or retire it with `--entry` and `--retire`.
+    Note(Noting),
     /// Record a pass at a recurring todo — TRUSTED, like `done`, and the todo
     /// stays open: a `Recur` in its price restarts from this instant.
     Tend(Lifecycle),
@@ -318,6 +323,71 @@ pub struct UndoRedo {
     actor: Option<String>,
 }
 
+/// What `note` takes: the words of an entry under the word of its kind, or the retirement of one.
+#[derive(Debug, clap::Args)]
+pub struct Noting {
+    /// The todo that holds the entry, usually a group.
+    id: String,
+    /// A fact that a reader of the todo needs, as Typst markup.
+    #[arg(long, value_name = "WORDS", conflicts_with_all = ["decision", "rule", "retire"])]
+    note: Option<String>,
+    /// A choice that the group made, with its reason, as Typst markup.
+    #[arg(long, value_name = "WORDS", conflicts_with_all = ["rule", "retire"])]
+    decision: Option<String>,
+    /// A constraint that every todo below follows, as Typst markup.
+    #[arg(long, value_name = "WORDS", conflicts_with = "retire")]
+    rule: Option<String>,
+    /// The name of an entry in force of the todo, which the words replace; a new entry when
+    /// absent.
+    #[arg(long, value_parser = entry_name)]
+    entry: Option<Hash>,
+    /// Retire the entry, so that it reaches no todo.
+    #[arg(long, requires = "entry")]
+    retire: bool,
+    /// Who is writing; the chain's owner when absent.
+    #[arg(long)]
+    actor: Option<String>,
+}
+
+fn entry_name(text: &str) -> Result<Hash, String> {
+    Hash::new(text).map_err(|failed| format!("{text:?}: {failed}"))
+}
+
+impl Noting {
+    /// What the flags ask for: the clap rules leave exactly one way to read them.
+    fn asked(
+        &self,
+        entropy: &dyn Entropy,
+        typeset: &dyn Typeset,
+    ) -> anyhow::Result<entries::Noting> {
+        let spoken = [
+            (EntryKind::Note, &self.note),
+            (EntryKind::Decision, &self.decision),
+            (EntryKind::Rule, &self.rule),
+        ]
+        .into_iter()
+        .find_map(|(kind, words)| Some((kind, words.clone()?)));
+        let admitted = |words: String| {
+            authoring::admitted("words", &words, typeset)
+                .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))
+        };
+        match (spoken, self.entry, self.retire) {
+            (Some((kind, words)), None, false) => Ok(entries::Noting::Record {
+                id: entries::drawn(entropy).map_err(anyhow::Error::msg)?,
+                kind,
+                words: admitted(words)?,
+            }),
+            (Some((kind, words)), Some(id), false) => Ok(entries::Noting::Revise {
+                id,
+                kind,
+                words: admitted(words)?,
+            }),
+            (None, Some(id), true) => Ok(entries::Noting::Retire { id }),
+            _ => bail!("give --note, --decision or --rule, or --entry with --retire"),
+        }
+    }
+}
+
 #[derive(Debug, clap::Args)]
 pub struct Lifecycle {
     /// The todo. It must be an id the chain already mentions.
@@ -436,6 +506,7 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
                 ..todo::TodoPatch::default()
             },
         ),
+        Act::Note(noting) => noted(chain, keys, &noting),
         Act::Done(event) => lifecycle(chain, keys, "done", mk_completed, &event),
         Act::Cancel(event) => lifecycle(chain, keys, "cancel", mk_cancelled, &event),
         Act::Reopen(event) => lifecycle(chain, keys, "reopen", mk_reopened, &event),
@@ -798,6 +869,7 @@ fn show(
         reading,
         rule: suzatary_todo::view::rule(entry, &by_hash),
         calibrated: suzatary_todo::view::calibrated(id, &entries, &by_hash),
+        context: suzatary_record::context::of(held.sides, held.untrusted, &entry.key, at),
         shown,
     };
     println!("{}", serde_json::to_string(&printed)?);
@@ -814,6 +886,8 @@ struct Printed<T> {
     rule: Vec<String>,
     /// What the groups that hold it changed in calibration, oldest first.
     calibrated: Vec<suzatary_todo::wire::todo::Calibrated>,
+    /// The entries in force of the todo and of each group above it, nearest first.
+    context: Vec<suzatary_record::context::Reaching>,
     #[serde(flatten)]
     shown: T,
 }
@@ -893,6 +967,41 @@ fn lifecycle(
             "action": kind,
             "actor": actor,
             "state": state,
+        })
+    );
+    Ok(())
+}
+
+/// One revision of an entry of `noting.id`, under the write lock.
+fn noted(chain: &ChainDir, keys: &Signers, noting: &Noting) -> anyhow::Result<()> {
+    let actor = &named(chain, noting.actor.as_deref())?;
+    let store = writer(chain, keys, actor)?;
+    let now = SystemClock.now();
+    let _held = store.locked().context("taking the chain's write lock")?;
+    let sides = store.sides().context("reading the chain")?;
+    let revised = entries::revision(
+        &sides,
+        &chain.policy.untrusted,
+        &noting.id,
+        &noting.asked(
+            &suzatary_io_local::texts::SystemEntropy,
+            &suzatary_io_typeset::typeset::Closed::this_binary(),
+        )?,
+        now,
+        actor,
+    )
+    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let entry = revised.entry.id.to_hex();
+    let digest = store
+        .append(stored(TodoEvent::EntryRevised(revised)))
+        .context("appending")?;
+    println!(
+        "{}",
+        serde_json::json!({
+            "tip": digest.to_hex(),
+            "todo": noting.id,
+            "entry": entry,
+            "actor": actor,
         })
     );
     Ok(())
