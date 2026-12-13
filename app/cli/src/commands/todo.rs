@@ -447,13 +447,8 @@ pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
                 }
                 Named::Global(global) => {
                     let super::store_at::Every { read, stores } = store.every(path)?;
-                    let held = super::todos::held(&read.set(at), &stores);
-                    let todo =
-                        suzatary_plan::wait::by_genesis(Audience::Deployment, &global, &held)
-                            .map_err(|missing| {
-                                anyhow::anyhow!("{global}: {}", super::todos::why(&missing))
-                            })?;
-                    show(&read, &stores, &todo.chain, at, todo.id.as_str())
+                    let (name, id) = in_genesis(&read, &stores, &global, at)?;
+                    show(&read, &stores, &name, at, &id)
                 }
             }
         }
@@ -1123,4 +1118,45 @@ fn undo_redo(
         })
     );
     Ok(())
+}
+
+/// The chain and the id of the todo that `global` names, in whichever store held here begins with
+/// its genesis.
+fn in_genesis(
+    read: &Read,
+    stores: &[(ChainName, Kept)],
+    global: &GlobalTodo,
+    at: prodrome_data::literal::Datetime,
+) -> anyhow::Result<(ChainName, String)> {
+    let held = super::todos::held(&read.set(at), stores);
+    let todo = suzatary_plan::wait::by_genesis(Audience::Deployment, global, &held)
+        .map_err(|missing| anyhow::anyhow!("{global}: {}", super::todos::why(&missing)))?;
+    Ok((todo.chain, todo.id.as_str().to_owned()))
+}
+
+/// The entries in force of the todo `todo` names (`todo:<chain>/<id>` or `todo:+<genesis>/<id>`)
+/// and of each group above it, as `todo show` prints them.
+pub(super) fn context_of(
+    instance: &Instance,
+    todo: &str,
+    at: prodrome_data::literal::Datetime,
+) -> anyhow::Result<Vec<suzatary_record::context::Reaching>> {
+    let read = super::plan_read(instance);
+    let stores = super::todos::kept(instance);
+    let (name, id) = match shown_as(todo, None)? {
+        Named::Here(chain, id) => (StoreAt::mounted_chain(instance, chain.as_deref())?, id),
+        Named::Global(global) => in_genesis(&read, &stores, &global, at)?,
+    };
+    let set = read.set(at);
+    let held = set.held(&name).context("reading the chain")?;
+    let entries = set.entries(&name).context("folding the chain")?;
+    let Some(entry) = entries.iter().find(|entry| entry.key.as_str() == id) else {
+        bail!("no todo with id {id:?} on the chain {name}");
+    };
+    Ok(suzatary_record::context::of(
+        held.sides,
+        held.untrusted,
+        &entry.key,
+        at,
+    ))
 }

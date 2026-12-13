@@ -49,17 +49,35 @@ impl StoreAt {
                 by_path(dir)
             },
             |instance| {
-                if let Some(followed) = instance
+                let name = Self::mounted_chain(&instance, chain)?;
+                let read = if instance
                     .follows
                     .iter()
-                    .find(|followed| Some(followed.name.as_str()) == chain)
+                    .any(|followed| followed.name == name)
                 {
-                    return Ok((super::plan_read(&instance), followed.name.clone()));
-                }
-                let name = instance.chain(chain)?.policy.name.clone();
-                Ok((super::chains_read(&instance), name))
+                    super::plan_read(&instance)
+                } else {
+                    super::chains_read(&instance)
+                };
+                Ok((read, name))
             },
         )
+    }
+
+    /// The name of the chain `chain` picks in `instance` (else its first), or of the followed
+    /// store it names.
+    pub(crate) fn mounted_chain(
+        instance: &Instance,
+        chain: Option<&str>,
+    ) -> anyhow::Result<ChainName> {
+        match instance
+            .follows
+            .iter()
+            .find(|followed| Some(followed.name.as_str()) == chain)
+        {
+            Some(followed) => Ok(followed.name.clone()),
+            None => Ok(instance.chain(chain)?.policy.name.clone()),
+        }
     }
 }
 

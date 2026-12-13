@@ -1,6 +1,7 @@
 //! The brief: what a session loads before it plans. A function of the ledger, the summaries and the
 //! arguments, so it reads no clock, network or model.
 
+use suzatary_record::context::{EntryStanding, Kind, Reaching};
 use suzatary_todo::decisions::{Ledger, Summaries};
 
 use std::fmt::Write as _;
@@ -36,17 +37,24 @@ const HEAD: &str = "THE PROJECT'S MEMORY, read before you plan: the decisions in
 
 /// The brief of `ledger` under `summaries` for a task that names `abouts`, within `tokens`.
 ///
+/// `context` is the context of the task's todo, `None` for a task that has no todo. It is printed
+/// first and its bytes come out of the same `tokens`: the decisions take their thirds of what it
+/// leaves. A reader that cuts it to [`suzatary_record::context::BUDGET`] keeps it within a
+/// quarter of the default brief.
+///
 /// # Errors
 /// [`Cyclic`] as [`DecisionLog::of`].
 pub fn brief(
     ledger: &Ledger,
     summaries: &Summaries,
     abouts: &[About],
+    context: Option<&[Reaching]>,
     tokens: usize,
 ) -> Result<String, Cyclic> {
     let log = DecisionLog::of(ledger, summaries)?;
     let total = tokens.saturating_mul(BYTES_PER_TOKEN);
-    let room = total.saturating_sub(HEAD.len());
+    let context = context.map(told_context).unwrap_or_default();
+    let room = total.saturating_sub(HEAD.len() + context.len());
     let mut named: Vec<_> = ledger
         .iter()
         .filter(|(id, _)| ledger.in_force(id))
@@ -68,7 +76,7 @@ pub fn brief(
         spent += text.len() + 2;
         whole.push(text);
     }
-    let mut out = format!("{HEAD}\n");
+    let mut out = format!("{HEAD}\n{context}");
     if !abouts.is_empty() {
         out.push_str("\nTHE DECISIONS THAT NAME YOUR PATHS AND WORDS, whole:\n");
         for text in &whole {
@@ -96,6 +104,36 @@ pub fn brief(
     let size = out.len().div_ceil(BYTES_PER_TOKEN);
     let _ = writeln!(out, "(This brief is about {size} tokens of {tokens}.)");
     Ok(out)
+}
+
+/// The section for the entries that reach a task's todo, nearest first as the reader gives them.
+fn told_context(entries: &[Reaching]) -> String {
+    let mut out = String::from(
+        "\nTHE CONTEXT OF YOUR TODO, nearest first: the rules, decisions and notes recorded on it \
+         and on the groups above it. A rule binds your work.\n",
+    );
+    if entries.is_empty() {
+        out.push_str("\n(No entry reaches it.)\n");
+    }
+    for entry in entries {
+        let kind = match entry.kind {
+            Kind::Note => "note",
+            Kind::Decision => "decision",
+            Kind::Rule => "rule",
+        };
+        let open = match entry.standing {
+            EntryStanding::InForce => "",
+            EntryStanding::Conflict => {
+                " (CONFLICT: two writes to this entry neither follows; show both, and do not pick)"
+            }
+        };
+        let _ = write!(
+            out,
+            "\n[{kind}] on {}{open}: {}\n",
+            entry.ancestor, entry.words
+        );
+    }
+    out
 }
 
 /// What lies beneath the part of the log that `handle` names, one part a line led by its handle,

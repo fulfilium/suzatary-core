@@ -96,6 +96,7 @@ fn brief_of(decisions: &Decisions<'_>, about: &[About], tokens: usize) -> String
         &decisions.ledger().expect("a ledger"),
         &decisions.summaries().expect("summaries"),
         about,
+        None,
         tokens,
     )
     .expect("a brief")
@@ -226,4 +227,51 @@ proptest! {
         summarized(&decisions);
         prop_assert_eq!(reached(&decisions, &brief_of(&decisions, &[], tokens)), in_force);
     }
+}
+
+/// The context of a task's todo comes first and takes its bytes from the one budget.
+#[test]
+fn a_brief_with_a_todo_starts_with_its_context_within_the_budget() {
+    use suzatary_record::context::{EntryStanding, Kind, Reaching};
+
+    let plan: Vec<Plan> = (0..30)
+        .map(|seed| Plan {
+            seed,
+            area: Some(0),
+            withdrawn: false,
+        })
+        .collect();
+    let store = written(&plan);
+    let decisions = Decisions { store: &store };
+    let context: Vec<Reaching> = [(0, Kind::Rule, "one"), (1, Kind::Note, "two")]
+        .into_iter()
+        .map(|(distance, kind, words)| Reaching {
+            distance,
+            ancestor: format!("group{distance}"),
+            entry: format!("entry{distance}"),
+            kind,
+            words: format!("Rule {words}. {}", "x".repeat(1_000)),
+            standing: EntryStanding::InForce,
+        })
+        .collect();
+    let tokens = 1_500;
+    let printed = brief(
+        &decisions.ledger().expect("a ledger"),
+        &decisions.summaries().expect("summaries"),
+        &abouts(&["app/part0"]),
+        Some(&context),
+        tokens,
+    )
+    .expect("a brief");
+    let first = printed.find("[rule] on group0").expect("the nearest entry");
+    let second = printed.find("[note] on group1").expect("the next entry");
+    let named = printed
+        .find("THE DECISIONS THAT NAME")
+        .expect("the decisions");
+    assert!(first < second && second < named);
+    assert!(
+        printed.len() <= tokens * BYTES_PER_TOKEN,
+        "{} bytes",
+        printed.len()
+    );
 }
