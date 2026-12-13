@@ -1068,7 +1068,7 @@ impl Model {
         Some(view! { Div "actrow" [
             applicable(e).into_iter().map(button).collect::<Vec<_>>(),
             build,
-            form::line("noteline", "Why, or what next", "Why, or what next", &self.note, Msg::Note),
+            form::compact("note", "Why, or what next", "Why, or what next", &self.note, Msg::Note),
         ] })
     }
 
@@ -1665,17 +1665,17 @@ impl Edit {
             para("meta", "Typst markup: *bold*, _emphasis_, - lists, #link(\"https://…\")[text]. The preview is what the list shows."),
             self.detail.view("detail", "draftfield", "detail, in Typst markup — empty clears it", 3, |t| Msg::Edit(EditMsg::Detail(t))),
             groups_row(groups),
-            form::line("draftfield", "what it is blocked on — empty clears it", "", &self.waiting, |w| Msg::Edit(EditMsg::Waiting(w))),
+            form::compact("edit-waiting", "What it is blocked on", "what it is blocked on — empty clears it", &self.waiting, |w| Msg::Edit(EditMsg::Waiting(w))),
             Checkbox::view(&(), &Checkbox::new("change the priority", Tick::from(Switch::from(self.reprice == Reprice::Moved))))
                 .map(move |Press| e(EditMsg::Reprice)),
             (self.reprice == Reprice::Moved).then(|| view! { Div "editprice" [
                 self.price.view(today, None).map(|p| Msg::Edit(EditMsg::Price(p))),
-                form::line("draftfield", "why the new priority", "why this number", &self.rationale, |r| Msg::Edit(EditMsg::Rationale(r))),
+                form::compact("edit-why", "Why the new priority", "why this number", &self.rationale, |r| Msg::Edit(EditMsg::Rationale(r))),
             ] }),
             view! { Div "editactions" [
                 view! { Button "cancelbtn" {Type => "button"} @click(e(EditMsg::Cancel)) ["Cancel"] },
                 view! { Button "addbtn" {Type => "button", Disabled => saving} @click(e(EditMsg::Save)) ["Save changes"] },
-                form::line("noteline", "Why, or what next", "Why, or what next", &self.note, |n| Msg::Edit(EditMsg::Note(n))),
+                form::compact("edit-note", "Why, or what next", "Why, or what next", &self.note, |n| Msg::Edit(EditMsg::Note(n))),
             ] },
             form::refusal(self.said.as_deref()),
         ] }

@@ -2260,7 +2260,7 @@ impl Model {
                 view! { Div "searchbox" [
                     components::Field::view(
                         &(),
-                        &components::Field::new("search", "Search todos by id or body", components::Kind::Search, &self.filter.query),
+                        &components::Field::new("search", "Search todos by id or body", components::Kind::Search, &self.filter.query).prompt("Search todos"),
                     )
                     .map(|components::Typed(q)| Msg::Narrow(Narrow::Query(q))),
                 ] },
@@ -2359,7 +2359,7 @@ impl Model {
             form::chips("Add it to a group", &groups, &chosen, |g| Msg::Sheet(SheetMsg::Group(g))),
             s.price.view(day_ms(&self.context.offsets, self.now), by(About::Day)).map(|p| Msg::Sheet(SheetMsg::Price(p))),
             form::refusal(by(About::Price)),
-            form::line("draftfield", "why this priority", "why this number (optional)", &s.rationale, |r| Msg::Sheet(SheetMsg::Rationale(r))),
+            form::compact("sheet-why", "Why this priority", "why this number (optional)", &s.rationale, |r| Msg::Sheet(SheetMsg::Rationale(r))),
             form::refusal(by(About::Whole)),
             view! { Button "addbtn" {Type => "button", Disabled => self.adding != Adding::Typing} @click(Msg::Sheet(SheetMsg::Add)) [mark(Mark::Plus), "Add todo"] },
         ] };
