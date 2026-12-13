@@ -303,17 +303,19 @@ pub fn complete(
         )));
     }
     let (event, follows) = situations::completed(
-        writing.chain,
         sides,
         todo,
         note,
-        Moment {
-            at,
-            zone: writing.zone,
+        &situations::Completing {
+            chain: writing.chain,
+            now: Moment {
+                at,
+                zone: writing.zone,
+            },
+            actor,
+            untrusted: writing.untrusted,
+            typeset,
         },
-        actor,
-        writing.untrusted,
-        typeset,
     )?;
     Ok(Written {
         todo: id.to_owned(),

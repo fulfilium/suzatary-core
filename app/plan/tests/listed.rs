@@ -266,7 +266,7 @@ fn situations() -> Vec<TodoEvent> {
         .expect("a record")
     };
     let ids: Vec<TodoId> = (0..PRICES.len())
-        .map(|i| TodoId::new(&format!("s{i}")).expect("an id"))
+        .map(|i| TodoId::new(format!("s{i}")).expect("an id"))
         .collect();
     let root = Group::new(-4.0, ids.iter().cloned().map(Edge::to).collect()).expect("a group");
     let mut events: Vec<TodoEvent> = PRICES
@@ -292,7 +292,7 @@ fn raises(todo: &str, situation: usize) -> TodoEvent {
         },
         likelihood: Likelihood::CERTAIN,
     };
-    let moves = BTreeMap::from([(TodoId::new(&format!("s{situation}")).expect("an id"), done)]);
+    let moves = BTreeMap::from([(TodoId::new(format!("s{situation}")).expect("an id"), done)]);
     mk_effects_revised::<Record>(todo, at(1), "ada", Effects::Open { moves }, "").expect("effects")
 }
 

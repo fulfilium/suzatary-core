@@ -103,6 +103,15 @@ pub fn set_level(
     levelled(&reasoned, level, now.at, actor)
 }
 
+/// Who completes, where and when.
+pub struct Completing<'a> {
+    pub chain: &'a str,
+    pub now: Moment,
+    pub actor: &'a str,
+    pub untrusted: &'a Untrusted,
+    pub typeset: &'a dyn Typeset,
+}
+
 /// The events that completing `todo` writes: the completion, and for each situation the todo
 /// moves with the likelihood 1 the done level, where it changes the level in force (a gain above
 /// it, a cost below it). A level rests on its situation's heads and gives `done: todo:<chain>/<id>`
@@ -112,15 +121,18 @@ pub fn set_level(
 /// # Errors
 /// An id no event mentions, or a level the record's door refuses.
 pub fn completed(
-    chain: &str,
     sides: &Sides,
     todo: &str,
     note: &str,
-    now: Moment,
-    actor: &str,
-    untrusted: &Untrusted,
-    typeset: &dyn Typeset,
+    by: &Completing<'_>,
 ) -> Result<(TodoEvent, Vec<TodoEvent>), Refusal> {
+    let Completing {
+        chain,
+        now,
+        actor,
+        untrusted,
+        typeset,
+    } = *by;
     let id = TodoId::new(todo).map_err(|failed| Refusal::bad_request(failed.to_string()))?;
     let completion = mk_completed(todo, now.at, actor, note)
         .map_err(|failed| Refusal::bad_request(failed.to_string()))?;

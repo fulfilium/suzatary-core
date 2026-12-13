@@ -554,23 +554,7 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             },
         ),
         Act::Note(noting) => noted(chain, keys, &noting),
-        Act::Done(event) => lifecycle(chain, keys, "done", &event, |sides, now, actor| {
-            suzatary_inbox::situations::completed(
-                chain.policy.name.as_str(),
-                sides,
-                &event.id,
-                &event.note,
-                Moment {
-                    at: now,
-                    zone: instance.persona.zone,
-                },
-                actor,
-                &chain.policy.untrusted,
-                &suzatary_io_typeset::typeset::Closed::this_binary(),
-            )
-            .map(|(completion, levels)| std::iter::once(completion).chain(levels).collect())
-            .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))
-        }),
+        Act::Done(event) => done(instance, chain, keys, &event),
         Act::Cancel(event) => single(chain, keys, "cancel", mk_cancelled, &event),
         Act::Reopen(event) => single(chain, keys, "reopen", mk_reopened, &event),
         Act::Tend(event) => single(chain, keys, "tend", mk_tended, &event),
@@ -1012,6 +996,34 @@ type Build =
     ) -> Result<suzatary_record::record::TodoEvent, prodrome_data::literal::ProdromeError>;
 
 /// A trusted lifecycle event, binding at once; an id no event mentions is refused as a typo.
+/// `todo done`: the completion and the levels its moves write.
+fn done(
+    instance: &Instance,
+    chain: &ChainDir,
+    keys: &Signers,
+    event: &Lifecycle,
+) -> anyhow::Result<()> {
+    lifecycle(chain, keys, "done", event, |sides, now, actor| {
+        suzatary_inbox::situations::completed(
+            sides,
+            &event.id,
+            &event.note,
+            &suzatary_inbox::situations::Completing {
+                chain: chain.policy.name.as_str(),
+                now: Moment {
+                    at: now,
+                    zone: instance.persona.zone,
+                },
+                actor,
+                untrusted: &chain.policy.untrusted,
+                typeset: &suzatary_io_typeset::typeset::Closed::this_binary(),
+            },
+        )
+        .map(|(completion, levels)| std::iter::once(completion).chain(levels).collect())
+        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))
+    })
+}
+
 /// A lifecycle event that writes nothing else.
 fn single(
     chain: &ChainDir,

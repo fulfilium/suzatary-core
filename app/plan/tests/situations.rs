@@ -170,10 +170,10 @@ fn open(price: &Price) -> f64 {
 #[test]
 fn the_worked_example_prices_each_todo_against_the_plan() {
     let priced = prices(example(), 3);
-    let five = |name: &str| (open(&priced[name]) * 1e5).round() / 1e5;
-    assert_eq!(five("a"), 0.80561);
-    assert_eq!(five("b"), 0.88553);
-    assert_eq!(five("f"), 0.94011);
+    let five = |name: &str| format!("{:.5}", open(&priced[name]));
+    assert_eq!(five("a"), "0.80561");
+    assert_eq!(five("b"), "0.88553");
+    assert_eq!(five("f"), "0.94011");
     assert!(!priced.contains_key("n"));
 }
 
