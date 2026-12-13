@@ -47,6 +47,55 @@ pub(crate) fn task(id: &str, price: f64, waiting_on: &str) -> suzatary_record::r
     .expect("a record")
 }
 
+/// A situation at 0.2, the root over it, and the move of `ship` to 1.
+fn a_plan_ship_moves() -> Vec<suzatary_record::record::TodoEvent> {
+    use prodrome_data::level::{Level, Likelihood};
+    use prodrome_data::moves::{Bound, Move};
+    let id = |name: &str| prodrome_data::event::TodoId::new(name).expect("an id");
+    let record = |kind: &str, name: &str, spec| {
+        mk_authored(
+            name,
+            at(1),
+            "ada",
+            kind,
+            at(1),
+            MarkupSource::escaped(&format!("Do {name}")),
+            spec,
+            vec![],
+            "",
+            MarkupSource::empty(),
+            None,
+            Vec::new(),
+            Vec::new(),
+            "",
+        )
+        .expect("a record")
+    };
+    let root =
+        prodrome_todo::group::Group::new(-4.0, vec![prodrome_todo::group::Edge::to(id("calm"))])
+            .expect("a group");
+    let done = Move {
+        bound: Bound::AtLeast {
+            level: Level::new(1.0).expect("a level"),
+        },
+        likelihood: Likelihood::CERTAIN,
+    };
+    vec![
+        record("situation", "calm", fpl::mk_flat(0.2).expect("a flat")),
+        record("todo", "home", root.term().clone()),
+        prodrome_todo::event::mk_effects_revised::<suzatary_record::record::Record>(
+            "ship",
+            at(2),
+            "ada",
+            prodrome_todo::event::Effects::Open {
+                moves: BTreeMap::from([(id("calm"), done)]),
+            },
+            "moves",
+        )
+        .expect("effects"),
+    ]
+}
+
 fn git(dir: &Path, args: &[&str]) {
     let ran = Command::new("git")
         .arg("-C")
@@ -214,6 +263,11 @@ fn a_box(name: &str) -> (PathBuf, PathBuf, PathBuf) {
         )
         .expect("appends");
     }
+    // `ship` moves the one situation of the plan, so it has a price to raise what it waits on by.
+    for event in a_plan_ship_moves() {
+        suzatary_store::store::append_to(&life, suzatary_record::record::GENESIS, stored(event))
+            .expect("appends");
+    }
     let roadmap = a_library_roadmap(&root);
     let upstream = an_upstream(&root, &format!("todo:+{}/gh-12", &roadmap[..12]));
     let instance = a_signing_instance(
@@ -270,7 +324,7 @@ fn a_followed_store_is_read_and_never_written() {
     assert_eq!(reading["by"], "todo:life/ship");
     let own = run(&["todo", "show", "ship"]);
     ok(&own);
-    assert_eq!(json(&own)["reading"]["type"], "Own");
+    assert_eq!(json(&own)["reading"]["type"], "Priced");
     let issue = printed["open"]
         .as_array()
         .expect("rows")

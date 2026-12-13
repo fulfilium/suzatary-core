@@ -154,13 +154,13 @@ pub struct PricesPayload {
     pub prices: Vec<Priced>,
 }
 
-/// A todo's price, and the objectives it is under, in id order.
+/// A todo's price, and the situations its effects name, in id order.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct Priced {
     pub todo: String,
     /// Low is urgent.
     pub price: f64,
-    pub groups: Vec<String>,
+    pub moves: Vec<String>,
 }
 
 /// `GET /api/tip`: the box's heads alone, what a phone polls.
@@ -607,13 +607,14 @@ pub struct MePayload {
     pub zone: String,
 }
 
-/// What a write spells: the todo it is about, its event, and for a subtodo the revision of its
-/// parent, which a replica seals after the event.
+/// What a write spells: the todo it is about, its event, and the events a replica seals after it
+/// (a subtodo's parent revision, the levels a completion writes).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct Spelled {
     pub todo: String,
     pub event: String,
-    pub revision: Option<String>,
+    /// The events sealed after it, in order.
+    pub follows: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]

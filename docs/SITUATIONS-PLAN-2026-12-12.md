@@ -315,9 +315,9 @@ takes.
     stale move reaches here, and `verify` names it;
   - a situation whose register holds a conflict: the page shows the done effect beside the
     conflict, and the next write settles it;
-  - a todo with a deadline, completed after the deadline (law 3);
+  - a todo with a deadline, completed after the deadline, which writes the missed level instead (below, "Dropped");
   - a situation that a measure writes: the next reading supersedes any level (open question 3).
-- **Dropped.** `Cancelled` writes no level. The action leaves the plan with its effects.
+- **Dropped.** `Cancelled` writes no level before the deadline. Past it, cancelling or completing writes, for each such move, the lower of the level in force and the missed level, so ending a missed todo never raises a level.
 - **Missed.** Nothing is written when a deadline passes, because nobody acts. While the todo is
   open, the plan reads its missed levels as ceilings (law 7), for a gain and for a cost alike.
   The todo has no price after its

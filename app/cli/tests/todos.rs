@@ -959,3 +959,72 @@ fn verify_names_a_move_whose_situation_became_a_measure() {
     let said = String::from_utf8_lossy(&stale.stderr);
     assert!(said.contains("parkingpermit moves quietstreet"), "{said}");
 }
+
+/// `todo done` writes, beside the completion, the level of each situation whose level its moves
+/// change: a gain lifts one, a cost lowers one, and a move that may not hold or that changes
+/// nothing writes none.
+#[test]
+fn done_writes_the_levels_its_moves_change() {
+    let root = scratch("done-levels");
+    a_chain(&root);
+    let own = "9".repeat(64);
+    let public = prodrome_dag::sign::Secret::new(&own)
+        .expect("a seed")
+        .public();
+    let instance = a_signing_instance(&root, &public);
+    let seeds = [
+        (suzatary_signatures::signatures::BOX_KEY, own),
+        (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
+    ];
+    let run = |args: &[&str]| {
+        let output = signing(&instance, args, &seeds);
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output
+    };
+    for (id, level) in [
+        ("calmhome", "0.3"),
+        ("quietstreet", "0.6"),
+        ("maybehere", "0.2"),
+        ("alreadyhigh", "0.95"),
+    ] {
+        run(&[
+            "situation",
+            "add",
+            id,
+            "--body",
+            "A state",
+            "--level",
+            level,
+            "--why",
+            "Seen.",
+        ]);
+    }
+    run(&[
+        "todo",
+        "update",
+        "parkingpermit",
+        "--moves",
+        "+calmhome=0.9,+quietstreet<=0.4,+maybehere=0.9@0.5,+alreadyhigh=0.9",
+    ]);
+    run(&["todo", "done", "parkingpermit"]);
+
+    let listed = run(&["todos", "open", "--json"]);
+    let printed: serde_json::Value = serde_json::from_slice(&listed.stdout).expect("JSON");
+    let level = |id: &str| {
+        printed["open"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|row| row["id"] == id)
+            .map(|row| row["reading"]["level"].clone())
+            .expect("listed")
+    };
+    assert_eq!(level("calmhome"), "90.00%");
+    assert_eq!(level("quietstreet"), "40.00%");
+    assert_eq!(level("maybehere"), "20.00%");
+    assert_eq!(level("alreadyhigh"), "95.00%");
+}

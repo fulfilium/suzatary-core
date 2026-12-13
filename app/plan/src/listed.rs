@@ -3,7 +3,7 @@
 //! store's list is this list restricted to that store's rows.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use prodrome_dag::dag::Dag;
 use prodrome_dag::policy::Policy;
@@ -12,7 +12,6 @@ use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::policy::Standing;
 use prodrome_data::schema::Schema;
 use prodrome_fpl::fpl;
-use prodrome_fpl::plan::Plan;
 use prodrome_reading::groups::Groups;
 use prodrome_todo::payload::Payload;
 use serde::Serialize;
@@ -23,7 +22,7 @@ use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Authored, ChainEvent, Entry, Envelope};
 use suzatary_signatures::chain_set::{ChainSet, NotAMember, home};
 
-use crate::objectives::{self, Price, Priced};
+use crate::priced::{self, Price, Priced};
 use crate::wait::{self, Held, Kept, Missing, Wait};
 use crate::waits::{self, Reading};
 use suzatary_record::group::Group;
@@ -81,20 +80,13 @@ pub enum Calibration {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type")]
 pub enum Urgency {
-    /// Its own fulfillment orders it.
-    Own,
-    /// Its price under its store's objectives orders it, every objective it is under named, in
-    /// id order.
-    Priced {
-        percent: String,
-        groups: Vec<String>,
-    },
-    /// Its one-shot deadline has passed, so no plan can do it and no price orders it. It stands
-    /// below the numbered rows, with its reading at the deadline (`None` where that reads `∅`).
-    Missed {
-        at_deadline: Option<String>,
-        groups: Vec<String>,
-    },
+    /// Its price against the plan orders it: the situations it moves are what it gains.
+    Priced { percent: String },
+    /// Its deadline has passed, so no plan can do it and no price orders it. It stands below the
+    /// numbered rows.
+    Missed,
+    /// It moves no situation, so it has no price. It stands below the numbered rows.
+    Unpriced,
     /// A task that waits on it is more urgent, and its price orders this row.
     Raised { percent: String, by: TodoRef },
     /// A situation has no price: this is its level now (`None` where its term reads `∅`), and it
@@ -204,16 +196,8 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
         .collect();
     let prices: BTreeMap<usize, BTreeMap<TodoId, Priced>> = read_stores
         .iter()
-        .filter_map(|(place, _, _, _, _, _, _, env, _)| {
-            let open: Vec<(&Entry, &Authored)> = open_tasks
-                .iter()
-                .filter(|open| open.place == *place)
-                .map(|open| (open.entry, open.record))
-                .collect();
-            Some((
-                *place,
-                objectives::prices(&open, env.as_ref()?, now, &Plan::new()),
-            ))
+        .filter_map(|(place, _, records, entries, _, _, _, env, _)| {
+            Some((*place, priced::prices(entries, records, env.as_ref()?, now)))
         })
         .collect();
     let bases = bases(&open_tasks, &prices);
@@ -229,29 +213,19 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
 
 /// What a task's own reading is: its fulfillment, or its price under its store's objectives.
 #[derive(Debug, Clone, Copy)]
-enum Basis<'a> {
-    Own(Option<f64>),
+enum Basis {
     /// A situation's level now: no price, so it orders no row.
     Level(Option<f64>),
-    Priced {
-        price: Price,
-        groups: &'a BTreeSet<TodoId>,
-    },
+    Priced(Price),
+    /// It moves no situation.
+    Unpriced,
 }
 
-impl Basis<'_> {
+impl Basis {
     fn value(&self) -> Option<f64> {
         match self {
-            Basis::Own(value) => *value,
-            Basis::Priced {
-                price: Price::Open(price),
-                ..
-            } => Some(*price),
-            Basis::Level(_)
-            | Basis::Priced {
-                price: Price::Missed(_),
-                ..
-            } => None,
+            Basis::Priced(Price::Open(price)) => Some(*price),
+            Basis::Level(_) | Basis::Priced(Price::Missed) | Basis::Unpriced => None,
         }
     }
 }
@@ -259,7 +233,7 @@ impl Basis<'_> {
 /// Each open task's row, ordered by its reading, most urgent first.
 fn ordered(
     open_tasks: Vec<OpenTask<'_>>,
-    bases: &[Basis<'_>],
+    bases: &[Basis],
     readings: Vec<Reading>,
     refs: &[TodoRef],
 ) -> Vec<ListRow> {
@@ -400,44 +374,21 @@ fn composition(role: Role, record: &Authored) -> Composition {
     }
 }
 
-fn urgency(reading: Reading, basis: Basis<'_>, refs: &[TodoRef]) -> Urgency {
+fn urgency(reading: Reading, basis: Basis, refs: &[TodoRef]) -> Urgency {
     match (reading, basis) {
         (_, Basis::Level(level)) => Urgency::Level {
             level: level.map(percent),
         },
-        (Reading::Own, Basis::Own(_)) => Urgency::Own,
-        (
-            Reading::Own,
-            Basis::Priced {
-                price: Price::Open(price),
-                groups,
-            },
-        ) => Urgency::Priced {
+        (Reading::Own, Basis::Unpriced) => Urgency::Unpriced,
+        (Reading::Own, Basis::Priced(Price::Open(price))) => Urgency::Priced {
             percent: percent(price),
-            groups: names(groups),
         },
-        (
-            Reading::Own,
-            Basis::Priced {
-                price: Price::Missed(reading),
-                groups,
-            },
-        ) => Urgency::Missed {
-            at_deadline: reading.map(percent),
-            groups: names(groups),
-        },
+        (Reading::Own, Basis::Priced(Price::Missed)) => Urgency::Missed,
         (Reading::Raised { value, by }, _) => Urgency::Raised {
             percent: percent(value),
             by: refs[by].clone(),
         },
     }
-}
-
-fn names(groups: &BTreeSet<TodoId>) -> Vec<String> {
-    groups
-        .iter()
-        .map(|group| group.as_str().to_owned())
-        .collect()
 }
 
 /// A store's policy with every write it does not confirm a claim, content records included:
@@ -462,11 +413,11 @@ fn objects(dag: &Dag<ChainEvent>) -> BTreeMap<Hash, &Envelope> {
         .collect()
 }
 
-/// Each open task's basis: its price under its store's objectives, or its own fulfillment.
-fn bases<'a>(
+/// Each open task's basis: its price against its store's plan, or none where it moves no situation.
+fn bases(
     open_tasks: &[OpenTask<'_>],
-    prices: &'a BTreeMap<usize, BTreeMap<TodoId, Priced>>,
-) -> Vec<Basis<'a>> {
+    prices: &BTreeMap<usize, BTreeMap<TodoId, Priced>>,
+) -> Vec<Basis> {
     open_tasks
         .iter()
         .map(|open| {
@@ -476,13 +427,7 @@ fn bases<'a>(
             prices
                 .get(&open.place)
                 .and_then(|prices| prices.get(&open.entry.key))
-                .map_or_else(
-                    || Basis::Own(open.entry.value().ok().flatten()),
-                    |priced| Basis::Priced {
-                        price: priced.price,
-                        groups: &priced.groups,
-                    },
-                )
+                .map_or(Basis::Unpriced, |priced| Basis::Priced(priced.price))
         })
         .collect()
 }

@@ -111,7 +111,7 @@ export namespace questions {
     Act: { q: { readonly chain: string; readonly event: string; readonly at: string; readonly actor: string }; a: Listed }
     // The event `how` revises a todo by, spelled by the core from the replica, then sealed as `Act` seals it.
     Revise: { q: { readonly chain: string; readonly todo: string; readonly how: Revision; readonly at: string; readonly actor: string }; a: Listed }
-    // The core spells a todo's events from the replica, and the first then a subtodo's parent revision are sealed as `Act` seals.
+    // The core spells a todo's events from the replica, and its events are sealed one after another as `Act` seals them.
     Write: { q: { readonly chain: string; readonly write: Writing; readonly setting: Setting; readonly at: string; readonly actor: string }; a: Written }
     // What the tab wrote that the box has not taken.
     Unsent: { q: { readonly chain: string }; a: UnsentRead }
@@ -403,8 +403,8 @@ export namespace questions {
             const untrusted = heldUnder(c)
             if (untrusted === null) throw new Error("this device holds no copy of this chain yet, so it cannot say what to write")
             const spelled = spelledOf(todosOf(c), q.write, q.setting, q.at, q.actor, untrusted)
-            const first = await acted(q.chain, spelled.event, q.actor, q.at)
-            const listed = spelled.revision === null ? first : await acted(q.chain, spelled.revision, q.actor, q.at)
+            let listed = await acted(q.chain, spelled.event, q.actor, q.at)
+            for (const event of spelled.follows) listed = await acted(q.chain, event, q.actor, q.at)
             return { todo: spelled.todo, listed }
           })
         case "Unsent":

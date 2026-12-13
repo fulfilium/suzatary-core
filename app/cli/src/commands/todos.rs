@@ -299,21 +299,14 @@ fn line(row: &ListRow) -> String {
         Priority::TooDeep => "— nests too deep".to_owned(),
     };
     let (price, raised) = match &row.reading {
-        Urgency::Own => (own, String::new()),
-        Urgency::Priced { percent, groups } => (
-            percent.clone(),
-            format!("  (own {own}; groups {})", groups.join(", ")),
-        ),
-        Urgency::Missed {
-            at_deadline,
-            groups,
-        } => (
-            "missed".to_owned(),
-            format!(
-                "  (own {own}; at its deadline {}; groups {})",
-                at_deadline.as_deref().unwrap_or("∅"),
-                groups.join(", ")
-            ),
+        Urgency::Priced { percent } => (percent.clone(), String::new()),
+        Urgency::Missed => ("missed".to_owned(), String::new()),
+        Urgency::Unpriced => (
+            "—".to_owned(),
+            match row.composition {
+                Composition::Leaf => "  (moves no situation)".to_owned(),
+                Composition::Situation | Composition::Group { .. } => String::new(),
+            },
         ),
         Urgency::Raised { percent, by } => {
             (percent.clone(), format!("  (own {own}; {by} waits on it)"))
@@ -364,5 +357,5 @@ pub(crate) fn reading_of(
         .rows
         .into_iter()
         .find(|row| row.chain == *chain && row.row.id == id)
-        .map_or(Urgency::Own, |row| row.reading)
+        .map_or(Urgency::Unpriced, |row| row.reading)
 }

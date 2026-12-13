@@ -1,0 +1,205 @@
+//! The worked example of `docs/SITUATIONS-PLAN-2026-12-12.md`, section 4, read through the real
+//! path: records and effects in a store, the fold, and the Prodrome's plan. The prices are the
+//! plan's, to the fifth digit, and the one list orders by them.
+
+use std::collections::BTreeMap;
+
+use prodrome_data::change::mk_change;
+use prodrome_data::event::{Hash, TodoId, seal_hash};
+use prodrome_data::genesis::mk_genesis;
+use prodrome_data::level::{Level, Likelihood};
+use prodrome_data::literal::Datetime;
+use prodrome_data::moves::{Bound, Move, mk_outcome};
+use prodrome_data::policy::Untrusted;
+use prodrome_term::fpl;
+use prodrome_term::term::Term;
+use prodrome_todo::event::{Effects, mk_effects_revised};
+use prodrome_todo::group::{Edge, Group};
+use suzatary_base::chains::ChainName;
+use suzatary_plan::listed::{Composition, Store, Urgency, listed};
+use suzatary_plan::priced::{self, Price};
+use suzatary_plan::wait::Kept;
+use suzatary_record::decoration::records_of;
+use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
+use suzatary_signatures::believed::Preview;
+use suzatary_signatures::chain_set::Read;
+
+fn at(day: u32) -> Datetime {
+    Datetime::new(2026, 9, day, 12, 0, 0, 0).expect("a real instant")
+}
+
+fn record(kind: &str, id: &str, spec: Term) -> TodoEvent {
+    mk_authored(
+        id,
+        at(1),
+        "ada",
+        kind,
+        at(1),
+        MarkupSource::escaped(&format!("Do {id}")),
+        spec,
+        vec![],
+        "",
+        MarkupSource::empty(),
+        None,
+        vec![],
+        vec![],
+        "",
+    )
+    .expect("a record")
+}
+
+fn level(value: f64) -> Level {
+    Level::new(value).expect("a level")
+}
+
+fn gain(to: f64) -> Move {
+    Move {
+        bound: Bound::AtLeast { level: level(to) },
+        likelihood: Likelihood::CERTAIN,
+    }
+}
+
+fn id(name: &str) -> TodoId {
+    TodoId::new(name).expect("an id")
+}
+
+fn situation(name: &str, value: f64) -> TodoEvent {
+    record("situation", name, fpl::mk_flat(value).expect("a flat"))
+}
+
+fn component(name: &str, p: f64, edges: Vec<Edge>) -> TodoEvent {
+    let group = Group::new(p, edges).expect("a group");
+    record("todo", name, group.term().clone())
+}
+
+fn effects(todo: &str, effects: Effects) -> TodoEvent {
+    mk_effects_revised::<Record>(todo, at(2), "ada", effects, "moves").expect("effects")
+}
+
+fn open_moves(moves: Vec<(&str, Move)>) -> Effects {
+    Effects::Open {
+        moves: moves.into_iter().map(|(s, m)| (id(s), m)).collect(),
+    }
+}
+
+/// Section 4's store: the root "all of" over `system` (the backlog and the gate) and `paperwork`
+/// (the filing, at the offset 0.5), and the todos `a`, `b`, `f` and `n`. `f` is due on day 7.
+fn example() -> Vec<(Hash, Envelope)> {
+    let begun = Envelope::Genesis(mk_genesis("todos", &format!("{:032x}", 7)).expect("a genesis"));
+    let home = seal_hash(&begun);
+    let mut objects = vec![(home, begun)];
+    let records = [
+        situation("backlog", 0.5),
+        situation("gate", 0.8),
+        situation("filing", 0.6),
+        component(
+            "system",
+            -4.0,
+            vec![Edge::to(id("backlog")), Edge::to(id("gate"))],
+        ),
+        component(
+            "paperwork",
+            -4.0,
+            vec![Edge {
+                offset: 0.5,
+                ..Edge::to(id("filing"))
+            }],
+        ),
+        component(
+            "root",
+            -4.0,
+            vec![Edge::to(id("system")), Edge::to(id("paperwork"))],
+        ),
+        record("todo", "a", fpl::mk_absent()),
+        record("todo", "b", fpl::mk_absent()),
+        record("todo", "f", fpl::mk_absent()),
+        record("todo", "n", fpl::mk_absent()),
+    ];
+    for event in records {
+        let change = Envelope::Change(mk_change(home, vec![], stored(event)).expect("a change"));
+        objects.push((seal_hash(&change), change));
+    }
+    let due = mk_outcome(gain(1.0), level(0.1)).expect("an outcome");
+    let mut preview = Preview::of(objects).expect("a history");
+    for event in [
+        effects("a", open_moves(vec![("backlog", gain(0.9))])),
+        effects(
+            "b",
+            open_moves(vec![("backlog", gain(0.6)), ("gate", gain(1.0))]),
+        ),
+        effects(
+            "f",
+            Effects::Due {
+                deadline: at(7),
+                moves: BTreeMap::from([(id("filing"), due)]),
+            },
+        ),
+    ] {
+        preview.ahead(event).expect("written ahead");
+    }
+    preview.objects().to_vec()
+}
+
+fn chain() -> ChainName {
+    ChainName::new("roadmap").expect("a slug")
+}
+
+/// The price of each priced todo of `objects` on day `day`.
+fn prices(objects: Vec<(Hash, Envelope)>, day: u32) -> BTreeMap<String, Price> {
+    let chain = chain();
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), objects)]);
+    let set = read.set(at(day));
+    let entries = set.entries(&chain).expect("it reads");
+    let held = set.held(&chain).expect("it is held");
+    let env = set.env(&chain).expect("it reads").expect("an env");
+    priced::prices(&entries, &records_of(&held.sides.0), &env, set.instant())
+        .into_iter()
+        .map(|(todo, priced)| (todo.as_str().to_owned(), priced.price))
+        .collect()
+}
+
+fn open(price: &Price) -> f64 {
+    match price {
+        Price::Open(value) => *value,
+        Price::Missed => panic!("a missed price"),
+    }
+}
+
+/// Section 4's table, to the fifth digit: `a` 0.80561, `b` 0.88553 and `f` 0.94011, against the
+/// plan as it is. `n` moves nothing and has no price.
+#[test]
+fn the_worked_example_prices_each_todo_against_the_plan() {
+    let priced = prices(example(), 3);
+    let five = |name: &str| format!("{:.5}", open(&priced[name]));
+    assert_eq!(five("a"), "0.80561");
+    assert_eq!(five("b"), "0.88553");
+    assert_eq!(five("f"), "0.94011");
+    assert!(!priced.contains_key("n"));
+}
+
+/// The list orders the priced todos by price, and a todo that moves no situation stands after
+/// them and says so.
+#[test]
+fn the_list_orders_by_price_and_a_todo_that_moves_nothing_comes_last() {
+    let chain = chain();
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), example())]);
+    let stores = [Store {
+        chain: &chain,
+        kept: Kept::Public,
+    }];
+    let rows = listed(&read.set(at(3)), &stores).rows;
+    let todos: Vec<(&str, &Urgency)> = rows
+        .iter()
+        .filter(|row| matches!(row.composition, Composition::Leaf))
+        .map(|row| (row.row.id.as_str(), &row.reading))
+        .collect();
+    let order: Vec<&str> = todos.iter().map(|(id, _)| *id).collect();
+    assert_eq!(order, ["a", "b", "f", "n"]);
+    assert_eq!(todos[3].1, &Urgency::Unpriced);
+}
+
+/// A todo whose deadline has passed has no price and stays in the list as a missed row.
+#[test]
+fn a_todo_past_its_deadline_is_missed() {
+    assert_eq!(prices(example(), 9)["f"], Price::Missed);
+}

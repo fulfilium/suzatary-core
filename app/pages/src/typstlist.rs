@@ -535,7 +535,7 @@ mod tests {
         );
     }
 
-    /// The table of `a_store_with_objectives_lists_its_todos_by_price` (`app/plan/tests/objectives.rs`):
+    /// A table of prices, as a store of objectives once gave them:
     /// the list is ordered by the price, which puts `s1` before `e1`, and not by the own
     /// fulfillment, which puts `e1` first. The page orders by the whole percent a row shows, so
     /// `s2` and `e3`, at 98.01% and 98.20%, tie and go by reference, where `todos open` puts `s2`
@@ -559,7 +559,7 @@ mod tests {
             .map(|(todo, _, price, group)| Priced {
                 todo: (*todo).to_owned(),
                 price: *price,
-                groups: vec![(*group).to_owned()],
+                moves: vec![(*group).to_owned()],
             })
             .collect();
         let unpriced = fold(&entries);

@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 use suzatary_base::escape::Escaped;
 use suzatary_held::mail_error::MailError;
 use suzatary_lines::secretary::{act_lines, conversations, line_event};
-use suzatary_plan::objectives;
+use suzatary_plan::priced;
 use suzatary_record::decoration::records_of;
 use suzatary_release::release::{Plan, Reading, Released, binding};
 use suzatary_signatures::chain_set::{ChainSet, NotAMember};
@@ -20,7 +20,6 @@ use suzatary_store::store::{Graph, Prodrome, StoreError};
 use suzatary_stores::asks::AskEvent;
 use suzatary_stores::stores;
 use suzatary_stores::stores::Store;
-use suzatary_todo::shown::open;
 use suzatary_triage::mail::gone::SAID;
 
 use prodrome_data::policy::Untrusted;
@@ -1803,23 +1802,15 @@ fn held_todos(
     ))
 }
 
-/// `GET …/prices`: each open todo of `name` priced under the objectives its store holds, as the
-/// one list prices it; none where the store holds no root. A missed todo has no price here; the
+/// `GET …/prices`: each open todo of `name` priced against the plan its store holds, as the one
+/// list prices it; none where it moves no situation. A missed todo has no price here; the
 /// one list shows it.
 pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayload> {
     let held = set.held(name).map_err(not_a_member)?;
     let entries = set.entries(name).map_err(not_a_member)?;
     let now = set.instant();
     let priced = match set.env(name).map_err(not_a_member)? {
-        Some(env) => {
-            let records = records_of(&held.sides.0);
-            objectives::prices(
-                &open(&entries, &records),
-                &env,
-                now,
-                &prodrome_fpl::plan::Plan::new(),
-            )
-        }
+        Some(env) => priced::prices(&entries, &records_of(&held.sides.0), &env, now),
         None => BTreeMap::new(),
     };
     Ok(wire::PricesPayload {
@@ -1827,16 +1818,16 @@ pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayl
         prices: priced
             .into_iter()
             .filter_map(|(todo, priced)| match priced.price {
-                objectives::Price::Open(price) => Some(wire::Priced {
+                priced::Price::Open(price) => Some(wire::Priced {
                     todo: todo.as_str().to_owned(),
                     price,
-                    groups: priced
-                        .groups
+                    moves: priced
+                        .moves
                         .iter()
-                        .map(|group| group.as_str().to_owned())
+                        .map(|situation| situation.as_str().to_owned())
                         .collect(),
                 }),
-                objectives::Price::Missed(_) => None,
+                priced::Price::Missed => None,
             })
             .collect(),
     })

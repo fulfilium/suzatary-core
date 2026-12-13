@@ -208,7 +208,7 @@ impl Choice {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub(crate) struct Filter {
     states: States,
-    /// The one section the list draws, by its group; `""` is "not attached".
+    /// The one section the list draws, by its group; `""` is the last section, "Todos".
     section: Choice,
     kind: Choice,
     query: String,
@@ -265,7 +265,7 @@ impl Filter {
                 States::Done => Some("Done".to_owned()),
                 States::All => Some("Open and done".to_owned()),
             },
-            named(&self.section, "not attached"),
+            named(&self.section, "todos"),
             named(&self.kind, "no kind"),
             self.attention.then(|| "needs a look".to_owned()),
             self.waiting.then(|| "waiting".to_owned()),
@@ -493,7 +493,7 @@ fn label(p: &Place) -> String {
     match p {
         Place::All | Place::Sections => "Everything".to_owned(),
         Place::Root(_) => "Overall".to_owned(),
-        Place::Unattached => "Not attached".to_owned(),
+        Place::Unattached => "Todos".to_owned(),
         Place::Band(b) => b.label().to_owned(),
         Place::Todo(t) | Place::Situation(t) => t.clone(),
     }
@@ -2010,7 +2010,7 @@ fn peek(t: &Tree<Line>) -> Option<&Line> {
 }
 
 /// The note on a line shown at a price it does not own: the todo that waits on it, or the
-/// objectives it is priced under, and its own fulfillment.
+/// situations it moves.
 fn shifted_chip(shifted: &Shifted, e: &Entry, id: &str) -> Node<Msg> {
     let own = worded(Standing::of_entry(e));
     let at = percent(whole(shifted.value));
@@ -2018,8 +2018,8 @@ fn shifted_chip(shifted: &Shifted, e: &Entry, id: &str) -> Node<Msg> {
         Why::Raised { by } => {
             view! { Span "chip raised" {Title => format!("{id} is shown at {at}. Its own price is {own}.")} [format!("raised by {by}")] }
         }
-        Why::Priced { groups } => {
-            view! { Span "chip raised" {Title => format!("{id} is shown at {at}. Its own fulfillment is {own}.")} [format!("groups {}", groups.join(", "))] }
+        Why::Priced { moves } => {
+            view! { Span "chip raised" {Title => format!("{id} is shown at {at}.")} [format!("moves {}", moves.join(", "))] }
         }
     }
 }
