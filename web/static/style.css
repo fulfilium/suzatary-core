@@ -1644,10 +1644,6 @@ dl.facts dd {
   transition: transform var(--motion-sheet) ease;
 }
 
-.picker.open .pickerhandle svg {
-  transform: rotate(90deg);
-}
-
 .pickerhead {
   padding: 0 var(--s-3);
 }
@@ -1656,44 +1652,58 @@ dl.facts dd {
   height: 3.5rem;
 }
 
-/* Under the tab bar (20), so the sheet's collapsed overhang is hidden behind it
-   and the tabs stay reachable while the sheet is open. */
-.scrim {
-  position: fixed;
-  inset: 0;
-  z-index: 17;
-  background: rgba(0, 0, 0, 0.38);
+/* The sheets of the app's one stack (`app/pages/src/layers.rs`) are `components.css`'s: a scrim and a panel that
+   stands above the keyboard. The panel takes the app's look, and a wide screen keeps it to the reading column. */
+:root {
+  --scrim: rgba(0, 0, 0, 0.38);
+  --z-sheet: 40;
+}
+
+.sheet {
+  max-width: 38rem;
+  margin-inline: auto;
+  padding: 0 var(--s-4) var(--s-4);
+  border: 2px solid var(--line);
+  border-radius: var(--r-card) var(--r-card) 0 0;
+}
+
+/* The More sheet's layer stands at rest: it has no motion of its own. */
+#moresheet {
+  --shown: 1;
+}
+
+/* A field of a sheet has the keyboard: the bar goes, so the sheet stands where the keyboard begins and no more. */
+@media (max-width: 61.99rem) {
+  html[data-keyboard] .tabbar,
+  html[data-keyboard] .pickerhandle {
+    display: none;
+  }
+
+  html[data-keyboard] .picker {
+    border: 0;
+    background: none;
+  }
 }
 
 /* The sheet is placed against the window, under the bar's own rule, so its
    width rules are the window's until it rises inside its tile (the note's §6). */
 @media (max-width: 61.99rem) {
-  /* How far above the window's foot the docked sheet stands, and how much of it shows. */
+  /* How far above the window's foot the docked handle stands. */
   :root {
     --dock: 3.25rem;
   }
 
-  /* The add sheet docks above the tab bar as a handle, and pulls up over the
-     list — so adding a todo never pushes the list off the screen. */
+  /* The add sheet's handle docks above the tab bar, so adding a todo never pushes the list off the screen. */
   .picker {
     position: fixed;
     left: 0;
     right: 0;
     bottom: calc(var(--dock) + env(safe-area-inset-bottom));
     z-index: 18;
-    max-height: 72vh;
-    display: flex;
-    flex-direction: column;
     border-radius: var(--r-card) var(--r-card) 0 0;
     border-bottom: 0;
     /* Docked over the list, so opaque: glass would let the rows read through it. */
     background: var(--ground);
-    transform: translateY(calc(100% - var(--dock)));
-    transition: transform var(--motion-sheet) ease;
-  }
-
-  .picker.open {
-    transform: none;
   }
 
   body:has(#view .picker) .toast {
@@ -1704,30 +1714,15 @@ dl.facts dd {
   body:has(#view.tiled .picker) {
     padding-bottom: calc(2 * var(--dock) + env(safe-area-inset-bottom));
   }
-
-  .pickerbody {
-    min-height: 0;
-    overflow: auto;
-    overscroll-behavior: contain;
-    display: flex;
-    flex-direction: column;
-  }
 }
 
 @media (min-width: 62rem) {
-  .pickerhandle svg,
-  .scrim,
   .sheetspacer {
     display: none;
   }
 
-  .pickerhandle {
-    cursor: default;
-  }
-
-  /* No sheet on a wide screen: the form is a panel under the list, in the
-     same reading column the cards use. */
-  .addsheet {
+  /* The handle is a bar under the list, in the same reading column the cards use. */
+  .picker {
     max-width: 42rem;
     margin: var(--s-4) auto var(--s-8);
   }
@@ -2328,30 +2323,9 @@ body:has(#view.tiled) {
 /* Six destinations, five slots: the sixth is a sheet above the bar, since a sixth tab
    would be under the 44 px target. It carries no hash. */
 
-.moresheet {
-  position: absolute;
-  right: var(--s-2);
-  left: var(--s-2);
-  bottom: calc(100% + var(--s-1));
-  z-index: 21;
+.moresheet > .sheet {
   display: flex;
   flex-direction: column;
-  background: var(--ground);
-  border: 2px solid var(--line);
-  border-radius: var(--r-card);
-  overflow: hidden;
-}
-
-/* On a wide screen the sheet drops from "More" in the top bar. */
-@media (min-width: 62rem) {
-  .moresheet {
-    left: auto;
-    right: 0;
-    bottom: auto;
-    top: calc(100% + var(--s-2));
-    /* Room for "This app's work" on one line and the theme's three picks beside its label. */
-    width: 20rem;
-  }
 }
 
 /* WHICH LIST, above the destinations. A chain is
@@ -2443,38 +2417,7 @@ body:has(#view.tiled) {
   }
 }
 
-/* --- overlays: the shortcuts sheet, and the palette ----------------------- */
-
-/* Transient page furniture (app/pages/src/sheet.rs): one at a time, dismissed by
-   the scrim or by Escape. Docked to the BOTTOM on a phone, where the thumb is
-   and where the app's other sheets already live; centred near the top on a
-   wide screen, which is where a palette is looked for. */
-.overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 40;
-  display: flex;
-  align-items: flex-end;
-  justify-content: center;
-  padding: 0 0 var(--foot-room);
-  background: rgba(0, 0, 0, 0.35);
-}
-
-.overlayscrim {
-  position: absolute;
-  inset: 0;
-}
-
-.overlaybox {
-  position: relative;
-  width: min(38rem, 100%);
-  max-height: 74vh;
-  overflow-y: auto;
-  background: var(--sheet);
-  border: 2px solid var(--line);
-  border-radius: var(--r-card) var(--r-card) 0 0;
-  padding: var(--s-3h) var(--s-4) var(--s-4);
-}
+/* --- the shortcuts sheet, and the palette (app/pages/src/sheet.rs): a sheet of the app's one stack ---- */
 
 .overlaytitle {
   margin: 0 0 var(--s-2h);
@@ -2511,17 +2454,6 @@ body:has(#view.tiled) {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
   border-color: var(--primary);
-}
-
-@media (min-width: 62rem) {
-  .overlay {
-    align-items: flex-start;
-    padding: 6vh var(--s-4) var(--s-4); /* vh: a share of the window down */
-  }
-
-  .overlaybox {
-    border-radius: var(--r-card);
-  }
 }
 
 /* --- the command palette -------------------------------------------------- */
@@ -5526,26 +5458,6 @@ h1[tabindex="-1"]:focus {
 .roundtopicadd svg {
   width: 0.75rem;
   height: 0.75rem;
-}
-
-/* The sheet a topic is written through: docked above the tab bar on a phone,
-   a panel at the column's foot on a wide screen, as the overlay box is. */
-.topicsheet {
-  position: fixed;
-  left: 50%;
-  bottom: var(--foot-room);
-  z-index: 40;
-  width: min(38rem, calc(100% - 2rem));
-  transform: translateX(-50%);
-  padding: var(--s-3h) var(--s-4) var(--s-4);
-  border: 2px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--sheet-solid);
-}
-
-.topicsheethead {
-  margin: 0 0 var(--s-2);
-  font-size: var(--t-body);
 }
 
 .topicoffers {
