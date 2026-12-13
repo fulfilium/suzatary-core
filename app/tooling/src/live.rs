@@ -266,6 +266,7 @@ mod tests {
     use crate::outbound::Checked;
     use crate::poll::Next;
     use crate::public_tree::Script;
+    use crate::scratch::Scratch;
     use crate::{Error, Outcome, Reading};
 
     /// A recorded answer, and the `gh` arguments of each status posted.
@@ -289,8 +290,9 @@ mod tests {
     /// is a commit status on a queue head, which `Checked::status` alone builds.
     #[test]
     fn a_dry_poll_posts_nothing_and_a_poll_posts_only_statuses() {
-        let clean = Script::stub("true".into());
-        let matcher = Matcher::stub("false".into(), &clean);
+        let scratch = Scratch::new().expect("a scratch");
+        let clean = Script::stub(scratch.program("guard", "#!/bin/sh\nexit 0\n"));
+        let matcher = Matcher::stub(scratch.path().join("suzatary"), &clean);
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/queue/three.json");
         let answer = std::fs::read_to_string(path).expect("a recorded answer");
         let unadmitted = crate::oid::Oid::parse(&format!("{:0>40}", "e2")).expect("an oid");
