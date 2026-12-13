@@ -1,7 +1,7 @@
 //! The level of a situation: a number in `[0, 1]` and the `Flat` term that holds it.
 
 use prodrome_term::fpl;
-use prodrome_term::term::Term;
+use prodrome_term::term::{KernelF, Term, TermF};
 use suzatary_base::refusal::Refusal;
 
 /// A situation's level, 1 meaning nothing is wrong and 0 the worst state. Low is urgent, as
@@ -24,6 +24,12 @@ impl Level {
     #[must_use]
     pub fn into_term(self) -> Term {
         self.0
+    }
+
+    /// Whether `term` is a bare level, which a person judged, and no measure or group.
+    #[must_use]
+    pub fn written_as(term: &Term) -> bool {
+        matches!(term.out(), TermF::Kernel(KernelF::Flat { .. }))
     }
 }
 

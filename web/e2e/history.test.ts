@@ -34,7 +34,7 @@ app.scene("back after going to a todo is the list as it was left, and forward is
   const badge = waits === 0 ? "nothing waits on you" : `${waits} ${waits === 1 ? "waits" : "wait"} on you`;
   await app.page.navigate(`${BASE}/#/`);
   // The add sheet's groups and how far setup is are readings too, drawn once the box has answered.
-  await app.page.waitFor(`${listed} && document.querySelector("#addsheet .chiprow button") !== null && document.querySelector(".inboxlink")?.textContent === ${JSON.stringify(badge)} && document.querySelector(".setupunfinished") !== null`);
+  await app.page.waitFor(`${listed} && document.querySelector(".inboxlink")?.textContent === ${JSON.stringify(badge)} && document.querySelector(".setupunfinished") !== null`);
   await openInPlace(app.page, todos.urgent.id);
   await reveal(app.page, todos.agents.id);
   await app.page.evaluate(`document.querySelector('${row(todos.agents.id)} .rowmain').focus({ preventScroll: true })`);

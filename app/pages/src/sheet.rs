@@ -1,19 +1,24 @@
-// The one sheet over the pages, the palette or the shortcuts: let go by Escape, a click beside it or a chosen row.
+// The one sheet over the pages, the palette or the shortcuts: a `components::Sheet` in the app's one stack of sheets
+// (`layers.rs`), let go by a press on its header, which Escape and a tap beside it make through the stack.
 
 use std::collections::BTreeSet;
 
+use components::layers::Opener;
+use components::sheet::Sheet as Panel;
+use components::{Fold, Inset, Share};
 use prodrome_json::FromJson;
 use suzatary_topics::wire::topics::ConversationsPayload;
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, AriaModal, Data, Role, Tabindex};
+use viewtree::Attr::{Data, Tabindex};
+use viewtree::kit::Reading;
+use viewtree::node::slot;
 use viewtree::{Node, Program, view};
 
 use crate::keys;
 use crate::palette::{self, Find, Stage, Then};
 use crate::route::Route;
-use crate::runtime::{AppEffect, Effect, KeyKind, Keyed, Listening, Local, Sub};
-use crate::todos::Listen;
-use prosopon::{Slot, keys as keyed, read, watch};
+use crate::runtime::{AppEffect, Effect, KeyKind, Listening, Local, Sub};
+use prosopon::{Never, Slot, read, watch};
 
 #[derive(Debug, Clone, FromJson, TS)]
 #[serde(tag = "type")]
@@ -27,16 +32,23 @@ pub enum Flags {
 pub enum Hold {
     Todos,
     Talks,
+    Inset,
 }
 
-viewtree::kinded!(Hold: Todos, Talks);
+viewtree::kinded!(Hold: Todos, Talks, Inset);
 
 type Ask = palette::Ask;
 
-type Input = crate::runtime::Input<Hold, Ask, Listen>;
+type Input = crate::runtime::Input<Hold, Ask>;
 
 #[derive(Debug, Clone)]
-pub enum Model {
+pub struct Model {
+    inset: Inset,
+    page: Page,
+}
+
+#[derive(Debug, Clone)]
+enum Page {
     Find(Find),
     Keys,
 }
@@ -45,7 +57,7 @@ pub enum Model {
 pub enum Msg {
     Host(Box<Input>),
     Find(palette::Ev),
-    /// A click beside the sheet.
+    /// The press on the sheet's header, which Escape and a tap beside the sheet make too.
     Close,
 }
 
@@ -59,13 +71,13 @@ impl Program for Sheet {
     type Msg = Msg;
     type Effect = Effect<Ask>;
     type Flags = Flags;
-    type Slot = Slot<Hold, Ask, Listen>;
+    type Slot = Slot<Hold, Ask, Never>;
     type Sub = Sub;
 
     fn init(f: Flags) -> (Model, Vec<Self::Effect>) {
-        match f {
+        let (page, effects) = match f {
             Flags::Find { keys } => (
-                Model::Find(Find::open(&keys)),
+                Page::Find(Find::open(&keys)),
                 vec![
                     Effect::Focus {
                         field: palette::FIELD.to_owned(),
@@ -76,21 +88,28 @@ impl Program for Sheet {
                     },
                 ],
             ),
-            Flags::Keys => (Model::Keys, vec![focus_box()]),
-        }
+            Flags::Keys => (Page::Keys, vec![focus_box()]),
+        };
+        (
+            Model {
+                inset: Inset::NONE,
+                page,
+            },
+            effects,
+        )
     }
 
-    fn subscriptions(m: &Model) -> Listening<Hold, Ask, Listen> {
-        let escape = keyed(Listen::Keys, BTreeSet::from([KeyKind::Escape]));
-        match m {
-            Model::Find(f) if f.stage() == Stage::Reading => [
+    fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
+        let inset = watch(Hold::Inset, Local::Inset);
+        match &m.page {
+            Page::Find(f) if f.stage() == Stage::Reading => [
                 watch(Hold::Todos, Local::Fold),
                 watch(Hold::Talks, Local::Conversations),
-                escape,
+                inset,
             ]
             .into_iter()
             .collect(),
-            Model::Find(_) | Model::Keys => [escape].into_iter().collect(),
+            Page::Find(_) | Page::Keys => [inset].into_iter().collect(),
         }
     }
 
@@ -98,14 +117,14 @@ impl Program for Sheet {
         match msg {
             Msg::Host(input) => hosted(m, *input),
             Msg::Close => vec![Effect::Release],
-            Msg::Find(ev) => found(m, ev),
+            Msg::Find(ev) => found(&mut m.page, ev),
         }
     }
 
     fn view(m: &Model) -> Node<Msg> {
-        match m {
-            Model::Find(f) => frame("Command palette", f.view().map(Msg::Find)),
-            Model::Keys => frame("Keyboard shortcuts", shortcuts()),
+        match &m.page {
+            Page::Find(f) => frame(m.inset, "Command palette", f.view().map(Msg::Find)),
+            Page::Keys => frame(m.inset, "Keyboard shortcuts", shortcuts()),
         }
     }
 }
@@ -118,29 +137,22 @@ fn focus_box() -> Effect<Ask> {
 
 /// What the host told the sheet.
 fn hosted(m: &mut Model, input: Input) -> Vec<Effect<Ask>> {
-    match (m, input) {
+    match (&mut m.page, input) {
         (
             _,
-            Input::Heard {
-                ask: Listen::Keys,
-                frame,
+            Input::Held {
+                ask: Hold::Inset,
+                reading,
+                ..
             },
-        ) => match prodrome_json::from_str::<Keyed>(&frame) {
-            Ok(Keyed::Escape) => vec![Effect::Release],
-            Ok(
-                Keyed::Move { .. }
-                | Keyed::Open
-                | Keyed::Close
-                | Keyed::Act { .. }
-                | Keyed::Undo
-                | Keyed::Redo
-                | Keyed::Search
-                | Keyed::Add,
-            )
-            | Err(_) => Vec::new(),
-        },
+        ) => {
+            if let Reading::Val { v } = read::<f64>(reading) {
+                m.inset = Inset::clamped(v);
+            }
+            Vec::new()
+        }
         (
-            Model::Find(f),
+            Page::Find(f),
             Input::Held {
                 ask: Hold::Todos,
                 reading,
@@ -151,7 +163,7 @@ fn hosted(m: &mut Model, input: Input) -> Vec<Effect<Ask>> {
             Vec::new()
         }
         (
-            Model::Find(f),
+            Page::Find(f),
             Input::Held {
                 ask: Hold::Talks,
                 reading,
@@ -162,7 +174,7 @@ fn hosted(m: &mut Model, input: Input) -> Vec<Effect<Ask>> {
             Vec::new()
         }
         (
-            Model::Find(f),
+            Page::Find(f),
             Input::Answered {
                 ask: Ask::Opened, ..
             },
@@ -171,14 +183,14 @@ fn hosted(m: &mut Model, input: Input) -> Vec<Effect<Ask>> {
             Vec::new()
         }
         (
-            Model::Find(f),
+            Page::Find(f),
             Input::Answered {
                 ask: Ask::Rested(q),
                 ..
             },
         ) => f.rested(q),
         (
-            Model::Find(f),
+            Page::Find(f),
             Input::Answered {
                 ask: Ask::Mail(q),
                 answer,
@@ -188,13 +200,13 @@ fn hosted(m: &mut Model, input: Input) -> Vec<Effect<Ask>> {
             Vec::new()
         }
         // What the palette asked for, which came after the shortcuts took its place.
-        (Model::Keys, Input::Held { .. } | Input::Answered { .. })
+        (Page::Keys, Input::Held { .. } | Input::Answered { .. })
         | (_, Input::Context(_) | Input::Opened { .. } | Input::Lost { .. }) => Vec::new(),
     }
 }
 
-fn found(m: &mut Model, ev: palette::Ev) -> Vec<Effect<Ask>> {
-    let Model::Find(f) = m else {
+fn found(m: &mut Page, ev: palette::Ev) -> Vec<Effect<Ask>> {
+    let Page::Find(f) = m else {
         return Vec::new();
     };
     let then = match ev {
@@ -210,7 +222,7 @@ fn found(m: &mut Model, ev: palette::Ev) -> Vec<Effect<Ask>> {
         Some(Then::Go(route)) => go(&route),
         Some(Then::Press(key)) => vec![Effect::Other(AppEffect::Press { key })],
         Some(Then::Keys) => {
-            *m = Model::Keys;
+            *m = Page::Keys;
             vec![focus_box()]
         }
         None => Vec::new(),
@@ -221,12 +233,17 @@ fn go(route: &Route) -> Vec<Effect<Ask>> {
     vec![Effect::Go { href: route.href() }, Effect::Release]
 }
 
-/// The sheet's frame: a click beside the box lets it go.
-fn frame(label: &str, body: Node<Msg>) -> Node<Msg> {
-    view! { Div "overlay" [
-        view! { Div "overlayscrim" @click(Msg::Close) },
-        view! { Div "overlaybox" {Role => "dialog", AriaModal => "true", AriaLabel => label.to_owned(), Tabindex => "-1", Data("field") => BOX} [body] },
-    ] }
+/// The sheet's frame: a `components::Sheet` of the app's stack, named `Find` there.
+fn frame(inset: Inset, label: &str, body: Node<Msg>) -> Node<Msg> {
+    let panel = Panel::new(
+        label,
+        Fold::Open,
+        "sheetbody",
+        Share::FULL,
+        inset,
+        Opener::Page,
+    );
+    view! { Div {Data("sheet") => "Find", Data("field") => BOX, Tabindex => "-1"} [slot(panel.drawn(Msg::Close, || vec![body]))] }
 }
 
 fn shortcuts() -> Node<Msg> {
@@ -257,7 +274,7 @@ mod tests {
     use viewtree::dom::{Seen, fresh, page_laws};
     use viewtree::kit::Reading;
 
-    use super::{Ask, Flags, Hold, Input, Listen, Msg, Sheet};
+    use super::{Ask, Flags, Hold, Input, Msg, Sheet};
     use crate::palette::Ev;
     use crate::runtime::{Effect, KeyKind};
     use viewtree::{Answer, Text};
@@ -292,7 +309,6 @@ mod tests {
         Enter,
         Chose(usize),
         Click,
-        Escape,
     }
 
     fn script() -> impl Strategy<Value = Vec<Do>> {
@@ -309,7 +325,6 @@ mod tests {
                 1 => Just(Do::Enter),
                 1 => (0usize..8).prop_map(Do::Chose),
                 1 => Just(Do::Click),
-                1 => Just(Do::Escape),
             ],
             0..24,
         )
@@ -386,10 +401,6 @@ mod tests {
             Do::Enter => Msg::Find(Ev::Enter),
             Do::Chose(at) => Msg::Find(Ev::Chose(*at)),
             Do::Click => Msg::Close,
-            Do::Escape => host(Input::Heard {
-                ask: Listen::Keys,
-                frame: json!({"type": "Escape"}).to_string(),
-            }),
         }
     }
 
@@ -452,14 +463,14 @@ mod tests {
             }
         }
 
-        /// Escape lets the sheet go from any state a run leaves it in.
+        /// The press on the header lets the sheet go from any state a run leaves it in.
         #[test]
-        fn escape_closes_from_any_state(acts in script()) {
+        fn the_header_closes_from_any_state(acts in script()) {
             let (mut rt, _) = Runtime::<Sheet>::start(flags());
             for act in &acts {
                 rt.step(msg(act));
             }
-            let (_, effects) = rt.step(msg(&Do::Escape));
+            let (_, effects) = rt.step(msg(&Do::Click));
             prop_assert_eq!(effects, vec![Effect::Release]);
         }
 

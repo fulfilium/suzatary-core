@@ -2,8 +2,11 @@
 //! The last tree drawn stays while the next is asked.
 
 use crate::part::{Mark, PieKind};
+use components::layers::Opener;
+use components::sheet::Sheet as Panel;
 use components::{
-    Chosen, Component, Disclosure, Fold, Folds, Header, Pick, Press, Role, Switch, Toggle,
+    Chosen, Component, Disclosure, Fold, Folds, Header, Inset, Pick, Press, Role, Share, Switch,
+    Toggle,
 };
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
@@ -24,6 +27,7 @@ use viewtree::Attr::{
     Href, Id, Title, Type,
 };
 use viewtree::kit::{Reading, para};
+use viewtree::node::slot;
 use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, value};
@@ -46,7 +50,6 @@ use crate::zone::{day_ms, ms as ms_of};
 use prosopon::{Slot, answered, hold, keys, read, watch};
 use viewtree::Answer;
 
-/// Which chain's list, and when it was opened.
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "TodosFlags")]
 pub struct Flags {
@@ -65,15 +68,17 @@ pub enum Hold {
     Unsent,
     Waiting,
     Route,
+    Inset,
     Kept(Kept),
     Briefings,
-    /// What is connected, for whether setup is finished.
     Overview,
-    /// What the box prices the open todos at under the chain's objectives.
     Prices,
 }
 
-viewtree::kinded!(Hold: Fold, Unsent, Waiting, Route, Kept, Briefings, Overview, Prices);
+/// The add sheet's handle: where its focus goes back to.
+const ADD_HANDLE: &str = "addhandle";
+
+viewtree::kinded!(Hold: Fold, Unsent, Waiting, Route, Inset, Kept, Briefings, Overview, Prices);
 
 /// A register the list keeps of its own: on this device across loads, or in this tab.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -726,6 +731,7 @@ pub struct Model {
     by: Grouping,
     folds: Folds<FoldKey, FOLDS>,
     lift: Fold,
+    inset: Inset,
     last: String,
     today: Today,
     setup: Setup,
@@ -746,7 +752,6 @@ pub struct Model {
 #[derive(Debug, Clone)]
 pub enum SheetMsg {
     Handle,
-    Down,
     Body(String),
     /// The group the todo joins; `""` clears it.
     Group(String),
@@ -829,6 +834,7 @@ impl Model {
             by: Grouping::Groups,
             folds: Folds::new(),
             lift: Fold::Shut,
+            inset: Inset::NONE,
             last: String::new(),
             today: Today::Unknown,
             setup: Setup::Unknown,
@@ -853,6 +859,7 @@ impl Model {
             watch(Hold::Unsent, Local::Unsent),
             watch(Hold::Waiting, Local::Waiting),
             watch(Hold::Route, Local::Route),
+            watch(Hold::Inset, Local::Inset),
             hold(Hold::Briefings, Question::Briefings.path()),
             hold(Hold::Overview, Question::Overview.path()),
             hold(Hold::Prices, Question::Prices { chain: &self.chain }.path()),
@@ -1195,7 +1202,7 @@ impl Model {
             .collect()
     }
 
-    /// The keys the page answers now: Escape only while it has something to close.
+    /// The keys the page answers now: Escape only while it has a row or a cursor to close.
     fn wanted_keys(&self) -> BTreeSet<KeyKind> {
         let mut keys = BTreeSet::from([
             KeyKind::Move,
@@ -1207,7 +1214,7 @@ impl Model {
             KeyKind::Search,
             KeyKind::Add,
         ]);
-        if self.lift == Fold::Open || self.opened().is_some() || !self.cursor.is_empty() {
+        if self.opened().is_some() || !self.cursor.is_empty() {
             keys.insert(KeyKind::Escape);
         }
         keys
@@ -1320,7 +1327,6 @@ impl Model {
         match m {
             SheetMsg::Handle if self.lift == Fold::Open => self.lower(),
             SheetMsg::Handle => self.raise(),
-            SheetMsg::Down => self.lower(),
             SheetMsg::Body(t) => {
                 self.sheet.body.text = t;
                 Vec::new()
@@ -1511,6 +1517,12 @@ impl Model {
                     Reading::Val { v: Some(v) } => v.count,
                     Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => 0,
                 };
+                Vec::new()
+            }
+            Hold::Inset => {
+                if let Reading::Val { v } = read::<f64>(reading) {
+                    self.inset = Inset::clamped(v);
+                }
                 Vec::new()
             }
             Hold::Route => {
@@ -1836,9 +1848,7 @@ impl Model {
             }
             Keyed::Add => self.raise(),
             Keyed::Escape => {
-                if self.lift == Fold::Open {
-                    self.lower()
-                } else if self.opened().is_some() {
+                if self.opened().is_some() {
                     vec![self.open_row(None)]
                 } else {
                     self.cursor.clear();
@@ -2379,18 +2389,28 @@ impl Model {
             form::refusal(by(About::Whole)),
             view! { Button "addbtn" {Type => "button", Disabled => self.adding != Adding::Typing} @click(Msg::Sheet(SheetMsg::Add)) [mark(Mark::Plus), "Add todo"] },
         ] };
+        let open = self.lift == Fold::Open;
+        let shown = if open { Share::FULL } else { Share::EMPTY };
+        let panel = Panel::new(
+            "Add a todo",
+            self.lift,
+            "addsheetbody",
+            shown,
+            self.inset,
+            Opener::Field(ADD_HANDLE.to_owned()),
+        );
         vec![
-            view! { Div {Class => if self.lift == Fold::Open { "picker addsheet open" } else { "picker addsheet" }, Id => "addsheet"} [
-                view! { Button "pickerhandle" {Type => "button", AriaControls => "addsheet", AriaExpanded => expanded(self.lift == Fold::Open)} @click(Msg::Sheet(SheetMsg::Handle)) [
+            view! { Div "picker" [
+                view! { Button "pickerhandle" {Type => "button", AriaControls => "addsheet", AriaExpanded => expanded(open), Data("field") => ADD_HANDLE} @click(Msg::Sheet(SheetMsg::Handle)) [
                     view! { Span "addicon" [mark(Mark::Plus)] },
                     view! { Strong ["Add a todo"] },
                     mark(Mark::Chevron),
                 ] },
-                view! { Div "pickerbody" [head] },
             ] },
-            // Beside its sheet, in one stacking context: drawn in the window's layer, it would cover
-            // the sheet wherever an engine makes the tile a stacking context.
-            view! { Div "scrim" {Hidden => self.lift == Fold::Shut} @click(Msg::Sheet(SheetMsg::Down)) },
+            // Drawn in the window's layer, which stands above the page's header and tab bar.
+            view! { Div {Class => if open { "addsheet open" } else { "addsheet" }, Id => "addsheet", Data("layer") => "window", Data("sheet") => if open { "Add" } else { "" }, Data("opener") => ADD_HANDLE} [
+                slot(panel.drawn(Msg::Sheet(SheetMsg::Handle), || vec![head])),
+            ] },
         ]
     }
 

@@ -99,7 +99,7 @@ app.scene("the add sheet puts a todo on the chain", async () => {
   await app.open(WRITE_BASE);
   const before = await everyTodo(app.page);
 
-  await app.page.click(".addsheet .pickerhandle");
+  await app.page.click(".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await app.page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
 
@@ -137,7 +137,7 @@ app.scene("a page whose write the box refuses as older is never reloaded under t
   // The core's worker posts the act: attached, its requests are journaled with the page's.
   await app.page.inWorker("prodromework", "true");
   const journal = await app.page.journal();
-  await app.page.click(".addsheet .pickerhandle");
+  await app.page.click(".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await app.page.type(".draftbody", "Water the fern");
   await app.page.click(".addbtn");
@@ -162,7 +162,7 @@ app.scene("a page whose write the box refuses as older is never reloaded under t
 
 app.scene("a recurring todo offers Did it instead of Done, and stays open once tended", async () => {
   await app.open(WRITE_BASE);
-  await app.page.click(".addsheet .pickerhandle");
+  await app.page.click(".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await app.page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
 

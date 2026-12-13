@@ -1,10 +1,9 @@
 // The one sheet over the page, the palette or the shortcuts: a Rust program (`app/pages/src/sheet.rs`) drawn into `#sheet`.
-// This holds the box, the focus and the keys the page below gave up; what the sheet says and does is the program's.
+// This holds the box and the keys the page below gave up; what the sheet says and does is the program's, and its focus is the stack's (`layers.ts`).
 
 import type { SheetFlags } from "../wire/generated/pages"
 import program from "../pages/program"
 import { byId } from "../view/dom"
-import { capture } from "../view/focus"
 import address from "./address"
 import { answers, keyTarget, setKeyTarget } from "./keyboard"
 import type { Sheets } from "./keyboard"
@@ -33,16 +32,11 @@ export namespace sheet {
     }
     const draw = await program.mount("SheetPage", opened, { box: () => box, placed })
     if (mine !== opening) return
-    // The focus is taken before the sheet draws its field, so it goes back to where it was.
-    const free = capture(box)
     const mounted = draw(box)
     let letGone = false
     letgo = () => {
       if (letGone) return
       letGone = true
-      // A field of the sheet would keep the focus a page asks for in its next step.
-      if (document.activeElement instanceof HTMLElement && box.contains(document.activeElement)) document.activeElement.blur()
-      free()
       setKeyTarget(below)
       open = null
       // Not inside the step that asked for it.
