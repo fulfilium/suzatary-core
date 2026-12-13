@@ -149,7 +149,7 @@ exit 1
         ) {
             let scratch = Scratch::new().expect("a scratch");
             let script = Script::stub(scratch.program("guard", GUARD));
-            let matcher = Matcher::stub("/bin/false".into(), &script);
+            let matcher = Matcher::stub("false".into(), &script);
             let words: String = lines
                 .iter()
                 .map(|(words, marked)| if *marked { format!("{words} zzterm\n") } else { format!("{words}\n") })
@@ -185,7 +185,7 @@ exit 1
     fn a_guard_that_could_not_run_is_a_refusal_never_a_pass() {
         let scratch = Scratch::new().expect("a scratch");
         let script = Script::stub(scratch.program("guard", GUARD));
-        let matcher = Matcher::stub("/bin/false".into(), &script);
+        let matcher = Matcher::stub("false".into(), &script);
         let to = Post {
             head: Oid::parse(&format!("{:040x}", 7)).expect("an oid"),
             state: crate::Outcome::Green,

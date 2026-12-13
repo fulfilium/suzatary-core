@@ -289,8 +289,8 @@ mod tests {
     /// is a commit status on a queue head, which `Checked::status` alone builds.
     #[test]
     fn a_dry_poll_posts_nothing_and_a_poll_posts_only_statuses() {
-        let clean = Script::stub("/bin/true".into());
-        let matcher = Matcher::stub("/bin/false".into(), &clean);
+        let clean = Script::stub("true".into());
+        let matcher = Matcher::stub("false".into(), &clean);
         let path = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/queue/three.json");
         let answer = std::fs::read_to_string(path).expect("a recorded answer");
         let unadmitted = crate::oid::Oid::parse(&format!("{:0>40}", "e2")).expect("an oid");

@@ -901,11 +901,11 @@ app.scene("two topics chosen show the rounds holding both, and a topic added by 
   await app.page.waitFor(`${shown}.length === 1`, { timeout: 8000 });
 
   await app.page.click(".streamround .roundtopicadd");
-  await app.page.waitFor(`document.activeElement?.classList.contains("topicfield") === true`, { timeout: 8000 });
-  await app.page.type(".topicsheet .topicfield", "Trip");
+  await app.page.waitFor(`document.activeElement?.matches(".topicsheet .field-input") === true`, { timeout: 8000 });
+  await app.page.type(".topicsheet .field-input", "Trip");
   await app.page.waitFor(`document.querySelector(".topicsheet .topicsaid.problem")?.textContent.includes("lowercase") === true`, { timeout: 8000 });
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".topicsheet .act-topicwrite").disabled`), true, "nothing the type refuses is written");
-  await app.page.evaluate(`(() => { const f = document.querySelector(".topicsheet .topicfield"); f.value = "trip"; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await app.page.evaluate(`(() => { const f = document.querySelector(".topicsheet .field-input"); f.value = "trip"; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
   await app.page.waitFor(`document.querySelector(".topicsheet .act-topicwrite")?.disabled === false`, { timeout: 8000 });
   await app.page.click(".topicsheet .act-topicwrite");
   await app.page.waitFor(`document.querySelector(".topicsheet") === null && ${shown}.join("|") === "garden invoices trip"`, { timeout: 15000 });

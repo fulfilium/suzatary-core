@@ -1080,6 +1080,7 @@ button {
 .chathead .field-input,
 .textline .field-input,
 .renameline .field-input,
+.topicform .field-input,
 .pairing .field-input {
   width: 100%;
   min-height: var(--tap);
@@ -3793,6 +3794,7 @@ h1[tabindex="-1"]:focus {
 .searchbox .field-label,
 .textline .field-label,
 .renameline .field-label,
+.topicform .field-label,
 .pairing .field-label,
 .chathead .field-label {
   position: absolute;
@@ -5432,16 +5434,9 @@ h1[tabindex="-1"]:focus {
   gap: var(--s-2);
 }
 
-.topicfield {
+.topicform > .field {
   flex: 1 1 100%;
   min-width: 0;
-  min-height: var(--tap);
-  padding: 0 var(--s-3);
-  border: 2px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--sheet);
-  color: var(--ink);
-  font: inherit;
 }
 
 .act.act-topicwrite[disabled] {

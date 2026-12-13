@@ -67,6 +67,11 @@ pub enum Action {
         /// A path or a word the task names; every decision about it is shown whole. Repeat it.
         #[arg(long, value_name = "PATH_OR_WORD")]
         about: Vec<String>,
+        /// The task's todo, `todo:<chain>/<id>`: the brief starts with the entries recorded on it
+        /// and on the groups above it, and its id counts as a word the task names. It reads the
+        /// instance file, whatever `--store` says.
+        #[arg(long, value_name = "TODO")]
+        todo: Option<String>,
         /// The most tokens the brief holds, at about four bytes each.
         #[arg(long, value_name = "TOKENS", default_value_t = DEFAULT_TOKENS)]
         budget: usize,
@@ -192,7 +197,14 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
                 statement.rationale()
             );
         }
-        Action::Brief { about, budget } => print!("{}", briefed(&decisions, about, *budget)?),
+        Action::Brief {
+            about,
+            todo,
+            budget,
+        } => print!(
+            "{}",
+            briefed(&decisions, path, about, todo.as_deref(), *budget)?
+        ),
         Action::Zoom { handle } => print!("{}", zoomed(&decisions, handle)?),
         Action::Summarize { actor: who, at } => summarized(path, &decisions, who, *at)?,
         Action::Govern {
@@ -295,15 +307,32 @@ fn joined<'a>(ids: impl IntoIterator<Item = &'a DecisionId>) -> String {
 }
 
 /// What a session loads before it plans, for a task that names `about`, within `budget` tokens.
-fn briefed(decisions: &Decisions<'_>, about: &[String], budget: usize) -> anyhow::Result<String> {
+fn briefed(
+    decisions: &Decisions<'_>,
+    path: &Path,
+    about: &[String],
+    todo: Option<&str>,
+    budget: usize,
+) -> anyhow::Result<String> {
+    let (id, context) = match todo {
+        Some(todo) => {
+            let (id, reached) =
+                super::todo::context_of(&Instance::open(path)?, todo, SystemClock.now())?;
+            (Some(id), Some(reached))
+        }
+        None => (None, None),
+    };
     let abouts = about
         .iter()
-        .map(|word| About::new(word))
+        .map(String::as_str)
+        .chain(id.as_deref())
+        .map(About::new)
         .collect::<Result<Vec<_>, _>>()?;
     Ok(brief(
         &decisions.ledger()?,
         &decisions.summaries()?,
         &abouts,
+        context.as_deref(),
         budget,
     )?)
 }
