@@ -1033,19 +1033,6 @@ a {
   flex: 1 1 auto;
 }
 
-/* THE ONE-LINE FIELD BESIDE EVERY ACT (`noteline.ts`): it takes the row's slack, and
-   wraps under the buttons on a narrow phone, since every act row wraps. */
-.noteline {
-  flex: 1 1 12rem;
-  min-height: var(--tap);
-  padding: 0 var(--s-2h);
-  border: 2px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--sheet);
-  color: inherit;
-  font: inherit;
-}
-
 /* --- the filter bar ------------------------------------------------------- */
 
 /* 16px minimum on every input: anything smaller makes iOS zoom the page on
@@ -1091,7 +1078,9 @@ button {
 
 .searchbox .field-input,
 .chathead .field-input,
-.textline .field-input {
+.textline .field-input,
+.renameline .field-input,
+.pairing .field-input {
   width: 100%;
   min-height: var(--tap);
   box-sizing: border-box;
@@ -3493,17 +3482,12 @@ h1[tabindex="-1"]:focus {
 }
 
 /* The value is masked here, not by `type=password`, which a password manager takes for a sign-in. */
-.secretvalue {
+.proposalsecretfield .field-input {
   -webkit-text-security: disc;
 }
 
-.secretlabel {
-  display: flex;
-  flex-direction: column;
+.proposalsecretfield .field {
   flex: 1 1 12rem;
-  gap: var(--s-1);
-  font-size: var(--t-small);
-  color: var(--ink-muted);
 }
 
 .proposalbody {
@@ -3594,20 +3578,6 @@ h1[tabindex="-1"]:focus {
 .codinglines,
 .codingtotal {
   color: var(--ink-muted);
-}
-
-/* A DISMISSAL ASKS FOR THE REASON, not for a confirmation: the reason is what
-   the next answer can use, and "are you sure" would teach the secretary
-   nothing. The field takes the row's slack so a phone gets a real input. */
-.dismissreason {
-  flex: 1 1 10rem;
-  min-height: var(--tap);
-  padding: 0 var(--s-2h);
-  border: 2px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--sheet);
-  color: inherit;
-  font: inherit;
 }
 
 /* --- references, in the page (2026-09-10) ---
@@ -3895,6 +3865,8 @@ h1[tabindex="-1"]:focus {
 .composefield .field-label,
 .searchbox .field-label,
 .textline .field-label,
+.renameline .field-label,
+.pairing .field-label,
 .chathead .field-label {
   position: absolute;
   width: 1px;
@@ -5360,16 +5332,9 @@ h1[tabindex="-1"]:focus {
   flex: 1 1 100%;
 }
 
-.renamefield {
+.renameline {
   flex: 1 1 auto;
   min-width: 0;
-  min-height: var(--tap);
-  padding: 0 var(--s-3);
-  border: 2px solid var(--line);
-  border-radius: var(--r-card);
-  background: var(--sheet);
-  color: var(--ink);
-  font: inherit;
 }
 
 .act.act-topicwrite {
@@ -5689,7 +5654,7 @@ h1[tabindex="-1"]:focus {
 }
 
 .convhead .pagetitle,
-.convhead .renamefield {
+.convhead .renameline {
   flex: 1 1 auto;
   margin: 0;
 }

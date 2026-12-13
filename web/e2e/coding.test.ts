@@ -42,16 +42,16 @@ app.scene("a reported session shows its report, then is dropped", async () => {
   );
   // The drop step and its half-typed reason outlive a redraw: the page drawn again from nothing finds both.
   mark("type done");
-  await app.page.type(`${SESSION} .dismissreason`, "done");
+  await app.page.type(`${SESSION} [data-field^=reason]`, "done");
   mark("leave");
   await app.page.navigate(`${WRITE_BASE}/#/secretary`);
   await app.page.waitFor(`document.querySelector('${SESSION}') === null`, { timeout: 8000 });
   mark("back");
   await app.page.navigate(`${WRITE_BASE}/#/secretary/codingsession`);
   await app.page.waitFor(`document.querySelector('${SESSION} .act-drop.confirming') !== null`, { timeout: 15000 });
-  assert.equal(await app.page.evaluate<string>(`document.querySelector('${SESSION} .dismissreason').value`), "done");
-  await app.page.type(`${SESSION} .dismissreason`, " by hand");
-  assert.equal(await app.page.evaluate<string>(`document.querySelector('${SESSION} .dismissreason').value`), "done by hand");
+  assert.equal(await app.page.evaluate<string>(`document.querySelector('${SESSION} [data-field^=reason]').value`), "done");
+  await app.page.type(`${SESSION} [data-field^=reason]`, " by hand");
+  assert.equal(await app.page.evaluate<string>(`document.querySelector('${SESSION} [data-field^=reason]').value`), "done by hand");
   mark("drop done by hand");
   await app.page.click(`${SESSION} .act-drop.confirming`);
   await app.page.waitFor(`document.querySelector('${SESSION}.codingsession-dropped') !== null`, {

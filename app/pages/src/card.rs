@@ -16,16 +16,14 @@ use suzatary_inbox::wire::inbox::{
     ProposedAct, ProposedObject, Reaches, Subject,
 };
 use suzatary_topics::wire::topics::{ProposalRow, ProposalState, TapDrawn};
-use viewtree::Attr::{
-    Autocapitalize, Autocomplete, Autocorrect, Class, Data, Hidden, Href, Pattern, Placeholder,
-    Required, Spellcheck, Title, Type,
-};
+use viewtree::Attr::{Class, Data, Hidden, Href, Title, Type};
 use viewtree::kit::para;
 use viewtree::node::slot;
 use viewtree::{Node, view};
 
 use crate::chrome::{Chips, link, prose};
 use crate::digest;
+use crate::form::{self, SECRET};
 
 use crate::named::Names;
 use crate::pending::Pending;
@@ -35,7 +33,7 @@ use crate::runtime::{
 };
 use crate::settings::Section;
 use crate::zone::{Offset, when};
-use components::{Disclosure, Fold, Folds};
+use components::{Disclosure, Field, Fold, Folds, Heard, Said, Typed};
 use prosopon::answered;
 use viewtree::Answer;
 
@@ -128,10 +126,32 @@ pub(crate) struct Ui {
     text: String,
 }
 
+/// What the page knows of the words in a secret's field, and never the words: the tap reads them from the field.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Entry {
+    /// Nothing, or only blanks, has been typed.
+    #[default]
+    Empty,
+    /// A tap met an empty field, and says so until something is typed.
+    Refused,
+    Filled,
+}
+
+impl Entry {
+    fn of(words: &str) -> Self {
+        if words.trim().is_empty() {
+            Entry::Empty
+        } else {
+            Entry::Filled
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Ev {
     Open(Step),
     Typed(String),
+    Entered(Entry),
     Close,
     /// The details open or shut.
     Details,
@@ -190,6 +210,8 @@ pub(crate) enum Out {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Cards {
     uis: BTreeMap<Key, Ui>,
+    /// The words of a value's field, as far as the page may know them; kept in memory only.
+    entries: BTreeMap<Key, Entry>,
     /// The details the viewer opened or shut.
     details: Folds<Details, 256>,
     /// Taps this page sent and the tab has not yet kept.
@@ -378,6 +400,10 @@ impl Cards {
         self.details.open_named(names).ok();
     }
 
+    fn entry(&self, key: &Key) -> Entry {
+        self.entries.get(key).copied().unwrap_or_default()
+    }
+
     fn ui(&self, key: &Key) -> Ui {
         self.uis.get(key).cloned().unwrap_or_default()
     }
@@ -418,6 +444,14 @@ impl Cards {
             Ev::Open(Step::Confirming { .. }) => {
                 self.details.set(Details(key.clone()), Fold::Open).ok();
             }
+            Ev::Entered(entry) => {
+                self.entries.insert(key.clone(), *entry);
+                return Vec::new();
+            }
+            Ev::Yes(n) if asks_value(row, *n) && self.entry(key) != Entry::Filled => {
+                self.entries.insert(key.clone(), Entry::Refused);
+                return Vec::new();
+            }
             _ => {}
         }
         let was = self.ui(key);
@@ -426,6 +460,7 @@ impl Cards {
             Wants::Ui(ui) => (ui, Vec::new()),
             Wants::Out(o) => (was.clone(), vec![o]),
             Wants::Answer(answer, after, secret) => {
+                self.entries.remove(key);
                 let yes = matches!(answer, Answering::Tap { .. });
                 // A tap the tab seals is kept, not done: what it did is the card's own reading. A fix
                 // goes on to the place it continues on.
@@ -522,7 +557,14 @@ impl Cards {
     ) -> Node<M> {
         let key = Key::of(d.conversation, d.row);
         let sending = self.sealing.contains(&key) || self.following.contains_key(&key);
-        let (attrs, parts) = view(d, &self.ui(&key), &key, sending, self.details_of(&key));
+        let (attrs, parts) = view(
+            d,
+            &self.ui(&key),
+            self.entry(&key),
+            &key,
+            sending,
+            self.details_of(&key),
+        );
         let mut el = viewtree::node::el(viewtree::Tag::Div);
         for (a, v) in attrs {
             el = el.set(a, v);
@@ -568,7 +610,7 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
         }),
         Ev::Typed(text) => Wants::Ui(Ui { text, ..ui.clone() }),
         Ev::Close => Wants::Ui(Ui::default()),
-        Ev::Details => Wants::Ui(ui.clone()),
+        Ev::Details | Ev::Entered(_) => Wants::Ui(ui.clone()),
         Ev::Yes(n) => match performing.get(n) {
             Some(a) => yes(key, row, a, ui),
             None => Wants::Ui(ui.clone()),
@@ -588,6 +630,15 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
             Some(CardLink::Page { .. }) | None => Wants::Ui(ui.clone()),
         },
     }
+}
+
+/// Whether the answer at `n` takes a value from its field.
+fn asks_value(row: &ProposalRow, n: usize) -> bool {
+    row.card.problem.is_empty()
+        && matches!(
+            row.card.answers.get(n).map(|a| &a.asks),
+            Some(Asks::Value { .. })
+        )
 }
 
 fn yes(key: &Key, row: &ProposalRow, a: &CardAnswer, ui: &Ui) -> Wants {
@@ -829,7 +880,13 @@ fn coding(
 }
 
 fn reason(key: &Key, ui: &Ui, placeholder: &str) -> Node<Ev> {
-    view! { Input "dismissreason" {Type => "text", Placeholder => placeholder, viewtree::Attr::Value => &ui.text, Data("field") => key.field("reason")} @input(Ev::Typed) }
+    form::compact(
+        &key.field("reason"),
+        "Why not?",
+        placeholder,
+        &ui.text,
+        Ev::Typed,
+    )
 }
 
 fn yes_of<'a>(row: &'a ProposalRow, ui: &Ui) -> Option<(usize, &'a CardAnswer)> {
@@ -843,19 +900,27 @@ fn yes_of<'a>(row: &'a ProposalRow, ui: &Ui) -> Option<(usize, &'a CardAnswer)> 
         .find(|(_, a)| &a.verb == verb && !matches!(a.asks, Asks::Now | Asks::Value { .. }))
 }
 
-fn control(n: usize, a: &CardAnswer, key: &Key) -> Node<Ev> {
+fn control(n: usize, a: &CardAnswer, key: &Key, entry: Entry) -> Node<Ev> {
     let class = format!("act act-{}", a.verb);
     match &a.asks {
-        // The DOM owns the words and whether there are any: the browser submits the form only
-        // while the field holds a character other than a space, and says what is missing. A
-        // text field masked by the stylesheet, so no password manager takes the form for a
-        // sign-in and offers to keep the value.
-        Asks::Value { input } => view! { Form "proposalsecretfield" @submit(Ev::Yes(n)) [
-            view! { Label "secretlabel" [
-                view! { Span [input.as_str()] },
-                view! { Input "secretvalue" {Type => "text", Autocomplete => "off", Autocapitalize => "none", Autocorrect => "off", Spellcheck => "false", Placeholder => "Paste it here", Required => true, Pattern => r".*\S.*", Data("field") => key.field("secret")} },
-            ] },
-            view! { Button {Type => "submit", Class => class} [a.label.as_str()] },
+        // The words stay in the field, and the page learns only whether there are any: the tap reads
+        // them from the field. A text field masked by the stylesheet, so no password manager takes it
+        // for a sign-in and offers to keep the value.
+        Asks::Value { input } => view! { Div "proposalsecretfield" [
+            form::heard(
+                &Field::new(key.field("secret"), input.as_str(), SECRET, "")
+                    .prompt("Paste it here")
+                    .said(match entry {
+                        Entry::Refused => Said::Refused("Paste the value first.".to_owned()),
+                        Entry::Empty | Entry::Filled => Said::Quiet,
+                    }),
+                move |heard| match heard {
+                    Heard::Typed(Typed(words)) => Ev::Entered(Entry::of(&words)),
+                    Heard::Enter => Ev::Yes(n),
+                    Heard::Escape => Ev::Entered(entry),
+                },
+            ),
+            view! { Button {Type => "button", Class => class} @click(Ev::Yes(n)) [a.label.as_str()] },
         ] },
         Asks::Now => {
             view! { Button {Type => "button", Class => class} @click(Ev::Yes(n)) [a.label.as_str()] }
@@ -897,6 +962,7 @@ fn readonly(d: Drawn<'_>) -> Node<Ev> {
 fn idle(
     performing: &[CardAnswer],
     key: &Key,
+    entry: Entry,
     shown: &Pending,
     reply: Option<&Node<Ev>>,
 ) -> Vec<Node<Ev>> {
@@ -906,7 +972,7 @@ fn idle(
             .iter()
             .enumerate()
             .filter(|(_, a)| !matches!(a.asks, Asks::Value { .. }))
-            .map(|(n, a)| control(n, a, key)),
+            .map(|(n, a)| control(n, a, key, entry)),
     );
     v.push(button(
         "act act-dismiss",
@@ -964,7 +1030,7 @@ fn acting<'a>(d: Drawn<'a>, ui: &Ui, shown: &Pending) -> Acting<'a> {
 
 /// The field of the answer that asks a value: drawn while the card stands and the login writes,
 /// hidden while the card asks nothing, so it is never drawn anew under a standing card.
-fn asked_value(d: Drawn<'_>, acting: &Acting<'_>, key: &Key) -> Option<Node<Ev>> {
+fn asked_value(d: Drawn<'_>, acting: &Acting<'_>, key: &Key, entry: Entry) -> Option<Node<Ev>> {
     let card = &d.row.card;
     let asking = matches!(acting, Acting::Idle) && card.problem.is_empty();
     (answerable(d.row.state) && matches!(d.reach, Reach::Writes))
@@ -975,7 +1041,7 @@ fn asked_value(d: Drawn<'_>, acting: &Acting<'_>, key: &Key) -> Option<Node<Ev>>
                 .find(|(_, a)| matches!(a.asks, Asks::Value { .. }))
         })
         .flatten()
-        .map(|(n, a)| view! { Div "proposalask" {Hidden => !asking} [control(n, a, key)] })
+        .map(|(n, a)| view! { Div "proposalask" {Hidden => !asking} [control(n, a, key, entry)] })
 }
 
 fn acts(
@@ -983,6 +1049,7 @@ fn acts(
     acting: &Acting<'_>,
     ui: &Ui,
     key: &Key,
+    entry: Entry,
     shown: &Pending,
     reply: Option<&Node<Ev>>,
 ) -> Option<Node<Ev>> {
@@ -1014,7 +1081,13 @@ fn acts(
                 view! { Span "proposalconfirm" [question] },
                 button(&format!("act act-{} confirming", a.verb), yes, Ev::Yes(*n)),
                 button("act act-cancelsend", "No", Ev::Close),
-                view! { Input "noteline" {Type => "text", Placeholder => "Why, or what next", viewtree::Attr::AriaLabel => "Why, or what next", viewtree::Attr::Value => &ui.text, Data("field") => key.field("note")} @input(Ev::Typed) },
+                form::compact(
+                    &key.field("note"),
+                    "Why, or what next",
+                    "Why, or what next",
+                    &ui.text,
+                    Ev::Typed,
+                ),
             ]
         }
         Acting::Saying => vec![
@@ -1028,7 +1101,7 @@ fn acts(
             } else {
                 &[]
             };
-            idle(performing, key, shown, reply)
+            idle(performing, key, entry, shown, reply)
         }
     };
     Some(view! { Div "proposalact-row" [parts] })
@@ -1127,6 +1200,7 @@ type Parts = Vec<Option<Node<Ev>>>;
 fn view(
     d: Drawn<'_>,
     ui: &Ui,
+    entry: Entry,
     key: &Key,
     sending: bool,
     open: Fold,
@@ -1166,8 +1240,8 @@ fn view(
     let outcome =
         (row.state != ProposalState::Standing).then(|| para("proposaloutcome", said(row)));
     let acting = acting(d, ui, &shown);
-    let asked = asked_value(d, &acting, key);
-    let acts = acts(d, &acting, ui, key, &shown, reply.as_ref());
+    let asked = asked_value(d, &acting, key, entry);
+    let acts = acts(d, &acting, ui, key, entry, &shown, reply.as_ref());
     let session = (!answerable(row.state))
         .then(|| {
             row.coding

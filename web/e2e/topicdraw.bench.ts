@@ -107,7 +107,7 @@ app.scene("measured: the tap on a topic to the sheet closed and the chip drawn, 
 // In the page: the rename's Enter to the first frame whose page title is `name`. The start is the field's own keydown, so
 // the channel from this script to the page costs nothing.
 const renamed = (name: string): string => `new Promise((done) => {
-  const field = document.querySelector(".renamefield")
+  const field = document.querySelector("#rename")
   field.addEventListener("keydown", () => {
     const start = performance.now()
     const look = () => {
@@ -131,8 +131,8 @@ app.scene("measured: a rename's Enter to the new title drawn, over a slow networ
   for (let n = 0; n < RUNS; n++) {
     const name = `Renamed ${Date.now()} ${n}`
     await app.page.click(".act-rename")
-    await app.page.waitFor(`document.activeElement?.classList.contains("renamefield") === true`, { timeout: 15000 })
-    await app.page.evaluate(`document.querySelector(".renamefield").value = ${JSON.stringify(name)}`)
+    await app.page.waitFor(`document.activeElement?.id === "rename"`, { timeout: 15000 })
+    await app.page.evaluate(`document.querySelector("#rename").value = ${JSON.stringify(name)}`)
     // Set and not awaited: the promise ends only after the Enter below.
     await app.page.evaluate(`(window.e2eRename = ${renamed(name)}, true)`)
     await app.page.press("Enter")

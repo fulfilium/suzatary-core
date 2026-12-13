@@ -56,13 +56,13 @@ app.scene("an untrusted device is trusted with the code from the box, its card l
   await app.page.navigate(`${WRITE_BASE}/#/settings`);
   await app.page.waitFor(`document.querySelector(".settingshere .act-pair") !== null`, { timeout: 20000 });
   await app.page.click(".settingshere .act-pair");
-  await app.page.waitFor(`document.querySelector(".settingshere .paircode") !== null`);
-  await app.page.type(".settingshere .paircode", code === "ZZZZ-ZZZZ" ? "XXXX-XXXX" : "ZZZZ-ZZZZ");
+  await app.page.waitFor(`document.querySelector(".settingshere #device") !== null`);
+  await app.page.type(".settingshere #device", code === "ZZZZ-ZZZZ" ? "XXXX-XXXX" : "ZZZZ-ZZZZ");
   await app.page.click(".settingshere .act-paircode");
   await app.page.waitFor(`(${toast}).includes("4 tries left")`, { timeout: 20000 });
 
-  await app.page.evaluate(`(() => { const f = document.querySelector(".settingshere .paircode"); f.value = ""; f.dispatchEvent(new Event("input")); return true })()`);
-  await app.page.type(".settingshere .paircode", code.toLowerCase());
+  await app.page.evaluate(`(() => { const f = document.querySelector(".settingshere #device"); f.value = ""; f.dispatchEvent(new Event("input")); return true })()`);
+  await app.page.type(".settingshere #device", code.toLowerCase());
   // The box takes the code and its answer is lost: the page goes on from the chain, and nothing it asked is left standing.
   await app.page.loseResponses(["/api/devices/ask"]);
   await app.page.click(".settingshere .act-paircode");
