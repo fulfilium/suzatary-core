@@ -193,8 +193,8 @@ const pass = async (n: number, others: readonly Page[]): Promise<Pass> => {
     await app.page.navigate(`${LINES_BASE}/?cold${n}#/${PAGE}`)
     await loaded
     if (SEARCH !== "") {
-      await app.page.waitFor(`window.__rowAt !== undefined && document.querySelector(".chatsearch") !== null`, { timeout: STEP_MS })
-      await app.page.type(".chatsearch", SEARCH)
+      await app.page.waitFor(`window.__rowAt !== undefined && document.querySelector("#chatsearch") !== null`, { timeout: STEP_MS })
+      await app.page.type("#chatsearch", SEARCH)
     }
     await app.page.waitFor(`window.__drawnAt !== undefined`, { timeout: STEP_MS })
     const origin = await app.page.evaluate<number>(`performance.timeOrigin`)

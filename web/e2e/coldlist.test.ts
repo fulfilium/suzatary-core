@@ -90,8 +90,8 @@ app.scene("a search typed during the first sync says how much it read, and reads
   await app.page.cold(true)
   try {
     await cold("coldsearch")
-    await app.page.waitFor(`document.querySelector(".chatsearch") !== null && document.querySelector(".chatsections .chatrow") !== null`, { timeout: STEP_MS })
-    await app.page.type(".chatsearch", "registre")
+    await app.page.waitFor(`document.querySelector("#chatsearch") !== null && document.querySelector(".chatsections .chatrow") !== null`, { timeout: STEP_MS })
+    await app.page.type("#chatsearch", "registre")
     const covered = `(() => {
       const m = /Searched (\\d+) of (?:the )?(\\d+) conversations/.exec(document.querySelector(".chatbody")?.textContent ?? "")
       return m === null ? null : [Number(m[1]), Number(m[2])]

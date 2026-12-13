@@ -121,12 +121,12 @@ app.scene("a page waiting on a search keeps its whole column: nothing is clipped
   await app.open(WRITE_BASE);
   await app.page.evaluate(`location.hash = "#/secretary"`);
   await app.page.waitFor(`document.querySelector(".column.secretarystream:not(.pagewaiting) .streamrounds") !== null`, { timeout: 15000 });
-  await app.page.type(".chats .chatsearch", "deed");
+  await app.page.type(".chats #chatsearch", "deed");
   // A search waits at least its debounce, a state the column says.
   await app.page.waitFor(`document.querySelector(".column.chats.pagewaiting") !== null`, { timeout: 8000 });
   const seen = await app.page.evaluate<{ overflow: string; clipped: boolean; inside: boolean }>(`(() => {
     const column = document.querySelector(".column.chats");
-    const field = column.querySelector(".chatsearch").getBoundingClientRect();
+    const field = column.querySelector("#chatsearch").getBoundingClientRect();
     const box = column.getBoundingClientRect();
     return {
       overflow: getComputedStyle(column).overflow,

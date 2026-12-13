@@ -749,7 +749,8 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys) -> Node<Ev> {
     };
     let textbox = Field::view(
         &(),
-        &Field::new(FIELD, "Ask, or say what to do", LINES, &c.text),
+        &Field::new(FIELD, "Ask, or say what to do", LINES, &c.text)
+            .prompt("Ask, or say what to do"),
     )
     .map(|Typed(words)| Ev::Typed(words));
     let capsule = viewtree::node::el(viewtree::Tag::Div)

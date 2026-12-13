@@ -947,8 +947,8 @@ app.scene("search finds what was said and a hit opens its conversation", async (
     `[...document.querySelectorAll(".streamround")].some((r) => r.querySelector(".streamasked")?.textContent.includes("when is the zephyr filing due") && (r.querySelector(".answerblock, .turntext:not(.streamasked)")?.textContent ?? "").includes("Nothing has changed since the last briefing."))`,
     { timeout: 30000 },
   );
-  await app.page.waitFor(`document.querySelector(".chatsearch") !== null`, { timeout: 15000 });
-  await app.page.type(".chatsearch", "zephyr");
+  await app.page.waitFor(`document.querySelector("#chatsearch") !== null`, { timeout: 15000 });
+  await app.page.type("#chatsearch", "zephyr");
   await app.page.waitFor(`document.querySelector(".chathit") !== null`, { timeout: 15000 });
   const excerpt = await app.page.evaluate<string>(`document.querySelector(".chathit .chatlast").textContent`);
   assert.equal(excerpt, "You: when is the zephyr filing due");
