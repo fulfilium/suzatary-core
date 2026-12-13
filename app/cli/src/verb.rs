@@ -7,8 +7,8 @@ use clap::Subcommand;
 use crate::commands::{
     call, coding, context, decision, device, doctor, follow, heartbeat, init, instance, leaks,
     mail, mcp, migrate_ignores, migrate_objectives, migrate_plan_value, notify, plugin, prodrome,
-    ran, release, secretary, secretspec, serve, tap, todo, todos, typeset, up, vault, verify,
-    weather,
+    ran, release, secretary, secretspec, serve, situation, tap, todo, todos, typeset, up, vault,
+    verify, weather,
 };
 
 /// Every verb the deployed binary answers.
@@ -29,6 +29,8 @@ pub enum Verb {
     Mcp,
     /// Author, read and record todos on the chain (trusted).
     Todo(todo::Args),
+    /// Declare and set the situations of a store: facts with a level and no price.
+    Situation(situation::Args),
     /// The one list of every store the deployment reads, most urgent first.
     Todos(todos::Args),
     /// Fetch the stores the deployment follows and never writes.
@@ -118,6 +120,7 @@ impl Verb {
             Verb::Notify(args) => notify::run(path, &args),
             Verb::Mcp => mcp::run(path),
             Verb::Todo(args) => todo::run(path, args),
+            Verb::Situation(args) => situation::run(path, args),
             Verb::Todos(args) => todos::run(path, &args),
             Verb::Follow(args) => follow::run(path, &args),
             Verb::Decision(args) => decision::run(path, &args),

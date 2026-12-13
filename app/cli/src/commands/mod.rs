@@ -38,6 +38,7 @@ pub mod release;
 pub mod secretary;
 pub mod secretspec;
 pub mod serve;
+pub mod situation;
 pub(crate) mod store_at;
 pub mod tap;
 pub mod todo;
