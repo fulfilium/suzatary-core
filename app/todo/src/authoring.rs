@@ -864,6 +864,15 @@ fn effects_cannot_be_undone(todo: &str) -> Refusal {
     ))
 }
 
+/// A revision of an entry cannot be undone: the entry before it is no event to restore, and the
+/// way back is a revision with the old words, or a retirement.
+fn entry_cannot_be_undone(todo: &str) -> Refusal {
+    Refusal::conflict(format!(
+        "EntryRevised cannot be undone: revise or retire the entry of {} with `todo note` instead",
+        shown(todo)
+    ))
+}
+
 /// `Tended` cannot be undone: the tendings are a grow-only set.
 fn tended_cannot_be_undone(todo: &str) -> Refusal {
     Refusal::conflict(format!(
@@ -950,7 +959,8 @@ fn spec_before(prefix: &[(Hash, TodoEvent)], untrusted: &Untrusted) -> Option<Te
             | TodoEvent::Reopened(_)
             | TodoEvent::Tended(_)
             | TodoEvent::SpecRevised(_)
-            | TodoEvent::EffectsRevised(_) => {}
+            | TodoEvent::EffectsRevised(_)
+            | TodoEvent::EntryRevised(_) => {}
         }
     }
     spec
@@ -1023,6 +1033,10 @@ fn with_note(event: TodoEvent, note: String) -> TodoEvent {
             e.note = note;
             TodoEvent::EffectsRevised(e)
         }
+        TodoEvent::EntryRevised(mut e) => {
+            e.note = note;
+            TodoEvent::EntryRevised(e)
+        }
         TodoEvent::Authored(mut e) => {
             e.payload.note = note;
             TodoEvent::Authored(e)
@@ -1046,6 +1060,7 @@ fn inverse_of_last(
         TodoEvent::Created(_) => Err(created_cannot_be_undone(todo)),
         TodoEvent::Tended(_) => Err(tended_cannot_be_undone(todo)),
         TodoEvent::EffectsRevised(_) => Err(effects_cannot_be_undone(todo)),
+        TodoEvent::EntryRevised(_) => Err(entry_cannot_be_undone(todo)),
         TodoEvent::Completed(_) | TodoEvent::Cancelled(_) => {
             mk_reopened(todo, at, actor, "").map_err(|e| Refusal::bad_request(e.to_string()))
         }

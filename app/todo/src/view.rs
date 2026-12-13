@@ -76,6 +76,7 @@ fn note_of(event: &TodoEvent) -> String {
         | TodoEvent::Tended(e) => e.note.clone(),
         TodoEvent::SpecRevised(e) => e.note.clone(),
         TodoEvent::EffectsRevised(e) => e.note.clone(),
+        TodoEvent::EntryRevised(e) => e.note.clone(),
         TodoEvent::Authored(e) => e.payload.note.clone(),
     }
 }

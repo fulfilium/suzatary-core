@@ -401,6 +401,13 @@ another, through a `members` act of `propose_changes` (its `todo` is the group, 
 `remove` lists of ids). A todo in no group is "not attached": the owner sees it under "Not
 attached", it is priced at its own number, and it ranks above every todo the tree prices.
 
+**Context.** What holds for every todo under a group is an entry on the group, not a line in your
+memory: a `note` act of `propose_changes` records a note, a decision or a rule on a todo (its
+`kind` and `words`), revises one (its `entry`, the name `todo_show` prints under `context`) or
+retires one (`entry` and `retire: true`). `todo_show` lists, nearest first, the entries of the
+todo and of each group above it; read them before you price or write under that group. Your
+memory keeps what is about the owner and no group.
+
 ## What your writes mean
 
 You write as the actor `assistant`, which is TRUSTED on both chains: your todos show no

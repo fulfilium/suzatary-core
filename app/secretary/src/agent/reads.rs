@@ -246,6 +246,7 @@ pub(crate) fn todo_show(
             "at": fpl::iso(fpl::instant_of(found.at)),
             "actor": found.actor.as_str(),
         },
+        "context": suzatary_record::context::of(&sides, &chain.untrusted, &found.todo, now),
     }))
 }
 
@@ -285,6 +286,7 @@ fn note_of(event: &TodoEvent) -> &str {
         | TodoEvent::Tended(e) => &e.note,
         TodoEvent::SpecRevised(e) => &e.note,
         TodoEvent::EffectsRevised(e) => &e.note,
+        TodoEvent::EntryRevised(e) => &e.note,
         TodoEvent::Authored(e) => &e.payload.note,
     }
 }
