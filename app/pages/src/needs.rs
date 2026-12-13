@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use suzatary_api::wire::Priced;
+use suzatary_api::wire::{Price, Priced};
 use suzatary_base::escape::string_text;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_plan::waits::{Reading, readings};
@@ -63,9 +63,16 @@ impl Needs {
             .collect();
         let at_price: BTreeMap<&str, &Priced> =
             prices.iter().map(|p| (p.todo.as_str(), p)).collect();
-        let own: Vec<Option<f64>> = open
+        let priced: Vec<Option<&Priced>> = open
             .iter()
-            .map(|e| at_price.get(e.todo.as_str()).map(|p| p.price))
+            .map(|e| at_price.get(e.todo.as_str()).copied())
+            .collect();
+        let own: Vec<Option<f64>> = priced
+            .iter()
+            .map(|p| match (*p)?.price {
+                Price::Open { price } => Some(price),
+                Price::Missed => None,
+            })
             .collect();
         let waits: Vec<(usize, usize)> = open
             .iter()
@@ -91,22 +98,29 @@ impl Needs {
             .collect();
         let shifted = readings(&own, &waits)
             .into_iter()
-            .zip(&open)
-            .filter_map(|(reading, e)| {
-                let shift = match (reading, at_price.get(e.todo.as_str())) {
+            .zip(open.iter().zip(&priced))
+            .filter_map(|(reading, (e, priced))| {
+                let shift = match (reading, priced) {
                     (Reading::Raised { value, by }, _) => Shifted {
                         value,
                         why: Why::Raised {
                             by: open[by].todo.clone(),
                         },
                     },
-                    (Reading::Own, Some(p)) => Shifted {
-                        value: p.price,
+                    (
+                        Reading::Own,
+                        Some(Priced {
+                            price: Price::Open { price },
+                            moves,
+                            ..
+                        }),
+                    ) => Shifted {
+                        value: *price,
                         why: Why::Priced {
-                            moves: p.moves.clone(),
+                            moves: moves.clone(),
                         },
                     },
-                    (Reading::Own, None) => return None,
+                    (Reading::Own, _) => return None,
                 };
                 Some((e.todo.clone(), shift))
             })

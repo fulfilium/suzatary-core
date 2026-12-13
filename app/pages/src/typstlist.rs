@@ -531,7 +531,7 @@ mod tests {
             .iter()
             .map(|(id, price, _)| Priced {
                 todo: (*id).to_owned(),
-                price: *price,
+                price: suzatary_api::wire::Price::Open { price: *price },
                 moves: vec!["calm".to_owned()],
             })
             .collect();
@@ -571,7 +571,7 @@ mod tests {
             .iter()
             .map(|(todo, _, price, group)| Priced {
                 todo: (*todo).to_owned(),
-                price: *price,
+                price: suzatary_api::wire::Price::Open { price: *price },
                 moves: vec![(*group).to_owned()],
             })
             .collect();

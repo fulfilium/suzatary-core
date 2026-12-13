@@ -5369,14 +5369,19 @@
               "backlog",
               "gate"
             ],
-            "price": 0.721,
+            "price": {
+              "price": 0.721,
+              "type": "Open"
+            },
             "todo": "portsuites"
           },
           {
             "moves": [
               "filing"
             ],
-            "price": 0.75,
+            "price": {
+              "type": "Missed"
+            },
             "todo": "easyinstall"
           }
         ]

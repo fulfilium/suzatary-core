@@ -837,12 +837,14 @@ pub(crate) fn band(standing: &Standing) -> tree::Band {
     }
 }
 
-/// The list as one tree of terms, each priced by the core.
+/// The list as one tree of terms, each priced by the core. A todo in `prices` stands at that
+/// price, the price of doing it, and not at its own fulfillment.
 #[must_use]
 pub fn tree(
     entries: &[Entry],
     members: &Members,
     classifier: &Classifier,
+    prices: &BTreeMap<TodoId, f64>,
     now: Datetime,
     env: &fpl::Env,
 ) -> Tree<Row> {
@@ -868,7 +870,10 @@ pub fn tree(
         .map(&mut |(place, term)| Row {
             worth: match &place {
                 Place::At(Segment::Todo(todo) | Segment::Situation(todo)) | Place::Root(todo) => {
-                    standings[todo.as_str()].clone()
+                    prices.get(todo).map_or_else(
+                        || standings[todo.as_str()].clone(),
+                        |price| Standing::Value(Some(*price)),
+                    )
                 }
                 Place::All
                 | Place::Sections

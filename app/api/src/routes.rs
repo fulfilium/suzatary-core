@@ -305,11 +305,19 @@ pub fn tree(
         wire::TreeBy::Flat => Classifier::empty(),
     }
     .combine(Classifier::by(By::Ancestry));
+    let prices: BTreeMap<TodoId, f64> =
+        priced::prices(&rows, &records_of(&sides.0), &env, set.instant())
+            .into_iter()
+            .filter_map(|(todo, priced)| match priced.price {
+                priced::Price::Open(price) => Some((todo, price)),
+                priced::Price::Missed => None,
+            })
+            .collect();
     Ok(wire::TreePayload {
         at: fpl::iso(fpl::instant_of(at)),
         by,
         root: view::tree_node(
-            view::tree(&rows, &members, &classifier, at, &env),
+            view::tree(&rows, &members, &classifier, &prices, at, &env),
             &members,
             &rows.home,
         ),
@@ -1802,8 +1810,7 @@ fn held_todos(
 }
 
 /// `GET …/prices`: each open todo of `name` priced against the plan its store holds, as the one
-/// list prices it; none where it moves no situation. A missed todo has no price here; the
-/// one list shows it.
+/// list prices it; none where it moves no situation. A missed todo is sent as missed.
 pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayload> {
     let held = set.held(name).map_err(not_a_member)?;
     let entries = set.entries(name).map_err(not_a_member)?;
@@ -1816,17 +1823,17 @@ pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayl
         at: fpl::iso(now),
         prices: priced
             .into_iter()
-            .filter_map(|(todo, priced)| match priced.price {
-                priced::Price::Open(price) => Some(wire::Priced {
-                    todo: todo.as_str().to_owned(),
-                    price,
-                    moves: priced
-                        .moves
-                        .iter()
-                        .map(|situation| situation.as_str().to_owned())
-                        .collect(),
-                }),
-                priced::Price::Missed => None,
+            .map(|(todo, priced)| wire::Priced {
+                todo: todo.as_str().to_owned(),
+                price: match priced.price {
+                    priced::Price::Open(price) => wire::Price::Open { price },
+                    priced::Price::Missed => wire::Price::Missed,
+                },
+                moves: priced
+                    .moves
+                    .iter()
+                    .map(|situation| situation.as_str().to_owned())
+                    .collect(),
             })
             .collect(),
     })

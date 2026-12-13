@@ -101,6 +101,7 @@ impl Folded {
             &self.entries,
             &self.members,
             classifier,
+            &BTreeMap::new(),
             self.now,
             &self.env,
         )
