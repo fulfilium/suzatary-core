@@ -13,6 +13,9 @@ use super::{Due, Given, MoveEdit};
 
 /// The comma-separated terms of `--moves`, or of a card's `moves`.
 pub fn edits(text: &str) -> Result<Vec<MoveEdit>, String> {
+    if text.is_empty() {
+        return Ok(Vec::new());
+    }
     text.split(',').map(move_edit).collect()
 }
 

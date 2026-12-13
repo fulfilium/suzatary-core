@@ -113,6 +113,8 @@ impl Act {
             | Act::Cancel { .. }
             | Act::Reopen { .. }
             | Act::Tend { .. }
+            | Act::Situation { .. }
+            | Act::Moves { .. }
             | Act::Members { .. }
             | Act::Note { .. } => Request::Unpriced(self),
         }

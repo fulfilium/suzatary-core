@@ -39,6 +39,8 @@ pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
             changes::REOPEN,
             changes::TEND,
             changes::REPRICE,
+            changes::SITUATION,
+            changes::MOVES,
             changes::MEMBERS,
             saying::NOTE,
             saying::REVISE_NOTE,
