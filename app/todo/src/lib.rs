@@ -11,7 +11,6 @@ pub mod reading;
 pub mod render;
 pub mod rendering;
 pub mod shown;
-pub mod situations;
 pub mod template;
 pub mod todos;
 pub mod view;

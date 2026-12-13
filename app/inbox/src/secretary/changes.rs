@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 
 use crate::priced::{PRICE_SPELLINGS, Priced};
 use crate::secretary::saying::{Said, Saying};
+use crate::situations;
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, arm, no_arm, record};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown as quoted};
@@ -28,7 +29,6 @@ use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
 use suzatary_todo::members;
-use suzatary_todo::situations;
 use suzatary_todo::waits::Waits;
 
 /// One chain act; no `Undo`, since the last event may be the owner's.

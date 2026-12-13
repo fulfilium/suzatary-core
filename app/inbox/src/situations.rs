@@ -9,8 +9,8 @@ use suzatary_record::record::{Authored, TodoEvent};
 use suzatary_record::role::{Role, SITUATION};
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 
-use crate::authoring::{self, NewTodo};
-use crate::waits::Waits;
+use suzatary_todo::authoring::{self, NewTodo};
+use suzatary_todo::waits::Waits;
 
 /// The price a situation's record is built with, before its term is replaced by `Flat(level)`:
 /// the one door builds a todo from a price and no price form is a bare level.

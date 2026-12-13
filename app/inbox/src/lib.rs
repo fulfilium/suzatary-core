@@ -5,6 +5,7 @@
 pub mod coding;
 pub mod content_id;
 pub mod priced;
+pub mod situations;
 pub mod secretary {
     pub mod act_vocabulary;
     pub mod acts;
