@@ -824,7 +824,7 @@ app.scene("every workspace's page and a todo kept behind a message on a phone: n
 
 // The secretary is the pinned tile: a press holds for its page in this tab at any width, beside the todo where the room
 // holds both and one crumb behind it where it does not, and what was half typed in it survives every move.
-const composer = `#view > .tile .panelbody .composebox`;
+const composer = `#view > .tile .panelbody #compose`;
 app.scene("the secretary at 412, 960, 1,280 and 1,440 px, shown, behind and hidden, with Back, keeps a half-typed question", async () => {
   for (const w of [412, 960, 1280, 1440]) {
     await app.resize([1440, 900]);
@@ -1142,7 +1142,7 @@ const byKeyboard = async (hash: string, size: readonly [number, number], ready: 
     assert.deepEqual(await app.page.evaluate<[boolean, string]>(`[${region}, location.hash]`), [true, stood], `${where}: ${key} on the region`);
   }
   let tabs = 0;
-  while (!(await app.page.evaluate<boolean>(`document.activeElement?.matches("#view .panelbody .composebox") === true`))) {
+  while (!(await app.page.evaluate<boolean>(`document.activeElement?.matches("#view .panelbody #compose") === true`))) {
     assert.ok(++tabs < 80, `${where}: Tab reaches the composer`);
     await app.page.press("Tab");
   }
@@ -1152,7 +1152,7 @@ const byKeyboard = async (hash: string, size: readonly [number, number], ready: 
   await app.page.waitFor(`document.activeElement === document.querySelector("#beside") && !(${drawnAside}) && ${ready}`, { timeout: 20000 });
   await app.page.press("Enter");
   await app.page.waitFor(`${drawnAside} && ${region}`, { timeout: 20000 });
-  await app.page.evaluate(`(() => { const c = document.querySelector("#view .panelbody .composebox"); c.value = ""; c.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await app.page.evaluate(`(() => { const c = document.querySelector("#view .panelbody #compose"); c.value = ""; c.dispatchEvent(new Event("input", { bubbles: true })); })()`);
   await panelOpen(false);
 };
 app.scene("show, type, hide and show again with the keyboard alone, the focus always where the act left it", async () => {
@@ -1329,7 +1329,7 @@ app.scene("at 1440 px a notice stands at the foot of the todo's tile beside the 
   const gap = todo.tileBottom - todo.bottom;
   assert.ok(gap >= 0 && gap <= 24, `the notice ends ${gap} px above its tile's foot`);
   await app.page.refuseRequests(["/objects"], "this device is not trusted to write");
-  await app.page.type(".composebox", "a question the box will refuse");
+  await app.page.type("#compose", "a question the box will refuse");
   await app.page.click(".composesend");
   await app.page.waitFor(`document.getElementById("toast")?.hidden === false && document.getElementById("toast").textContent.includes("not trusted")`, { timeout: 15000 });
   const chat = await app.page.evaluate<{ top: number; bottom: number; composerTop: number | null }>(NOTICE_IN(".panelbody"));

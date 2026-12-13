@@ -3,6 +3,7 @@
 
 use components::{Chosen, PlacedChoice};
 use prodrome_json::FromJson;
+use prosopon::ToastKind;
 use suzatary_api::wire::InboxPayload;
 use suzatary_mail::mail::MailRow;
 use suzatary_triage::wire::triage::{MailWatch, WatchOn, WatchesPayload};
@@ -314,7 +315,10 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
         } => {
             return match answered::<Kept>(answer) {
                 Ok(Kept {}) => Vec::new(),
-                Err(words) => vec![Effect::Toast { words }],
+                Err(words) => vec![Effect::Toast {
+                    words,
+                    kind: ToastKind::Error,
+                }],
             };
         }
     }

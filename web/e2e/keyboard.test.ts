@@ -56,15 +56,15 @@ app.scene("slash puts the caret in the search field, and the field then owns the
     await app.open(base);
     const before = await app.page.evaluate<string>(`window.location.hash`);
     await app.page.press("/");
-    await focusReaches(`/ on ${base}`, `a?.classList.contains("search")`);
+    await focusReaches(`/ on ${base}`, `a?.dataset.field === "search"`);
     // The negative property, live: a key in a field is its letter, not a move or a verb.
     await app.page.press(key);
-    assert.equal(await app.page.evaluate<string>(`document.querySelector(".search").value`), key, `${key} typed into the field, focus on ${await seen()}`);
+    assert.equal(await app.page.evaluate<string>(`document.querySelector("[data-field=search]").value`), key, `${key} typed into the field, focus on ${await seen()}`);
     assert.equal(await app.page.evaluate<string>(`window.location.hash`), before, `${key} in the field moved the page`);
     await app.page.press("Escape");
     // Cleared, because the search is part of the remembered filter and the scenes below share this profile.
     await app.page.evaluate(`(() => {
-      const field = document.querySelector(".search");
+      const field = document.querySelector("[data-field=search]");
       field.value = "";
       field.dispatchEvent(new Event("input", { bubbles: true }));
     })()`);
@@ -138,7 +138,7 @@ app.scene("the palette's Search row gives the list below it the slash key", asyn
   await app.page.type(".palettefield", "search todos");
   await app.page.waitFor(`[...document.querySelectorAll(".palrow .pallabel")].some((l) => l.textContent === "Search this list")`);
   await app.page.press("Enter");
-  await focusReaches("Enter on the Search row", `a?.classList.contains("search")`);
+  await focusReaches("Enter on the Search row", `a?.dataset.field === "search"`);
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".overlay").length`), 0, "the row lets the palette go");
   // The focus is left on no field, as the scenes below share this page.
   await app.page.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);

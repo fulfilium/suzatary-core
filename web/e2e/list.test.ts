@@ -103,7 +103,7 @@ app.scene("on a phone the first line starts in the top third, under one control 
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".pagehead .titlerow .findbtn") !== null`), true);
   await openFinder(app.page);
   assert.equal(
-    await app.page.evaluate<boolean>(`[".search", ".toggle", ".groupby .choice"].every((q) => document.querySelector(".finder " + q) !== null)`),
+    await app.page.evaluate<boolean>(`["[data-field=search]", ".toggle", ".groupby .choice"].every((q) => document.querySelector(".finder " + q) !== null)`),
     true,
   );
   // Shut over a narrowed list, it says what narrows it.

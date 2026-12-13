@@ -2,6 +2,7 @@
 //! text, a yes is confirmed by a second press, and a tap carries an index, never a body.
 
 use crate::part::Tag;
+use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
@@ -166,7 +167,7 @@ impl After {
 
     fn out(&self) -> Out {
         match self {
-            After::Toast { done } => Out::Toast(done.clone()),
+            After::Toast { done } => Out::Toast(ToastKind::Info, done.clone()),
             After::Go { href } => Out::Go(href.clone()),
             After::Leave { href } => Out::Leave(href.clone()),
         }
@@ -181,7 +182,7 @@ pub(crate) enum Out {
     Endorse(Key, String, String, Then, String, Asked),
     Reply(Key),
     Focus(String),
-    Toast(String),
+    Toast(ToastKind, String),
     Go(String),
     Leave(String),
 }
@@ -487,7 +488,7 @@ impl Cards {
                 Secret::None,
                 then,
             )],
-            Err(e) => vec![Out::Toast(e)],
+            Err(e) => vec![Out::Toast(ToastKind::Error, e)],
         }
     }
 
@@ -506,7 +507,7 @@ impl Cards {
                 self.following.insert(key.clone(), kept);
                 Vec::new()
             }
-            (Err(e), _) => vec![Out::Toast(e)],
+            (Err(e), _) => vec![Out::Toast(ToastKind::Error, e)],
         }
     }
 
@@ -1292,7 +1293,7 @@ pub(crate) fn effects<A>(
             }
             Out::Reply(key) => replies.push(key),
             Out::Focus(field) => effects.push(Effect::Focus { field }),
-            Out::Toast(words) => effects.push(Effect::Toast { words }),
+            Out::Toast(kind, words) => effects.push(Effect::Toast { words, kind }),
             Out::Go(href) => effects.push(Effect::Go { href }),
             Out::Leave(href) => effects.push(Effect::Leave { href }),
         }
@@ -1460,7 +1461,10 @@ mod tests {
         };
         assert_eq!(
             refused.answered(&key, &then, words),
-            vec![Out::Toast("this device only reads".to_owned())]
+            vec![Out::Toast(
+                ToastKind::Error,
+                "this device only reads".to_owned()
+            )]
         );
         assert!(
             refused.settled(|_| Some(&started)).is_empty(),

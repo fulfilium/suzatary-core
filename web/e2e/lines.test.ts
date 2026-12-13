@@ -183,7 +183,7 @@ app.scene("a conversation the box opened after the device kept its snapshot draw
     return app.page.evaluate<string>(opened(`Opened since ${n}`))
   }
   const drawn = async (id: string): Promise<void> => {
-    await app.page.waitFor(`document.querySelector(".composebox") !== null && document.querySelector(".pagetitle")?.textContent.includes("Opened since")`, { timeout: 20000 })
+    await app.page.waitFor(`document.querySelector("#compose") !== null && document.querySelector(".pagetitle")?.textContent.includes("Opened since")`, { timeout: 20000 })
     assert.equal(await app.page.evaluate<boolean>(`document.body.textContent.includes("no conversation named")`), false, `${id} is drawn`)
   }
   const first = await openedSince("1")

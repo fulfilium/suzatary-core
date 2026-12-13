@@ -74,6 +74,14 @@ pub enum Untrusted {
 
 pub type Effect<A> = prosopon::Effect<A, Body, AppEffect<A>>;
 
+/// A refusal drawn under its field, said to a screen reader at once: the field's own words are not a live region.
+pub(crate) fn alert<A>(words: String) -> Effect<A> {
+    Effect::Announce {
+        words,
+        politeness: prosopon::Politeness::Assertive,
+    }
+}
+
 pub type Input<H, A, S = Never, B = Text> = prosopon::Input<Context, H, A, S, B>;
 
 /// A page's flags: this application's context, and where the page was opened.

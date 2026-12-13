@@ -1,5 +1,6 @@
 //! What every page says of a todo: its acts, its title, its number and its chips.
 
+use prosopon::ToastKind;
 use suzatary_todo::wire::todo::{Authored, Block, Entry, EntryState, Fulfillment, Loop, Neighbour};
 use viewtree::Attr::Class;
 use viewtree::{Node, view};
@@ -338,7 +339,10 @@ impl Asked {
             Asked::Undo { todo } => vec![Asked::begin(chain, &todo, Acting::Undo)],
             Asked::Act { todo, acting } => match answered::<Kept>(answer) {
                 Ok(Kept {}) => said(acting, Asked::Undo { todo }),
-                Err(words) => vec![Effect::Toast { words }],
+                Err(words) => vec![Effect::Toast {
+                    words,
+                    kind: ToastKind::Error,
+                }],
             },
         }
     }
@@ -354,6 +358,7 @@ pub(crate) fn said<A>(acting: Acting, undo: A) -> Vec<Effect<A>> {
         }],
         Acting::Verb(v) => vec![Effect::Toast {
             words: v.said().to_owned(),
+            kind: ToastKind::Info,
         }],
         Acting::Undo | Acting::Redo => Vec::new(),
     }

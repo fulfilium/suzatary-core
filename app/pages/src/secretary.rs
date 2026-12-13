@@ -5,6 +5,7 @@ use crate::part::{Mark, PieKind, PieMotion};
 use chrono::NaiveDate;
 use components::{Count, Disclosure, Fold, Folds, Label, PlacedToggle, Role as ToggleRole, Switch};
 use prodrome_json::FromJson;
+use prosopon::ToastKind;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_topics::secretary::topics::provenance::Provenance;
@@ -527,7 +528,10 @@ fn kept(m: &mut Model, spoken: Spoken, answer: Answer) -> Vec<Effect> {
     m.tagging.retain(|t| t.text != spoken.text);
     let outs = m.composer.failed(spoken.into());
     let mut effects = composed(m, outs);
-    effects.push(Effect::Toast { words: e });
+    effects.push(Effect::Toast {
+        words: e,
+        kind: ToastKind::Error,
+    });
     effects
 }
 
@@ -758,7 +762,10 @@ fn topic_answered(m: &mut Model, w: &Wrote, a: Answer) -> Vec<Effect> {
             }
             None => Vec::new(),
         },
-        Err(words) => vec![Effect::Toast { words }],
+        Err(words) => vec![Effect::Toast {
+            words,
+            kind: ToastKind::Error,
+        }],
     }
 }
 

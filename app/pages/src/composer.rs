@@ -3,6 +3,7 @@
 use crate::part::Mark;
 use crate::question::Question;
 use prodrome_json::FromJson;
+use prosopon::ToastKind;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -12,11 +13,11 @@ use suzatary_base::reference::Reference;
 use suzatary_held::attachment::{Attachment, AttachmentId};
 use suzatary_topics::wire::topics::{AttachmentRow, TurnRow};
 use ts_rs::TS;
-use viewtree::Attr::{
-    Accept, AriaLabel, Class, Data, Disabled, Hidden, Multiple, Placeholder, Rows, Title, Type,
-    Value,
-};
+use viewtree::Attr::{Accept, AriaLabel, Class, Disabled, Hidden, Multiple, Title, Type};
 use viewtree::{Key, Node, Picked, view};
+
+use components::{Component, Field, Kind, Typed};
+use std::num::NonZeroU8;
 
 use crate::chats::readonly;
 use crate::chrome::mark;
@@ -24,6 +25,14 @@ use crate::places::Place;
 use crate::runtime::{AppEffect, Keys, Local, Reach, Register};
 use prosopon::{answered, read};
 use viewtree::Answer;
+
+/// The field's name, for the box's focus and its label.
+pub(crate) const FIELD: &str = "compose";
+
+/// The box grows with its words to this many lines and then scrolls.
+const LINES: Kind = Kind::Lines {
+    most: NonZeroU8::new(6).unwrap(),
+};
 
 /// The most files one turn holds, as the box takes it.
 const MAX_FILES: usize = suzatary_lines::secretary::lines_rule::MAX_ATTACHMENTS_PER_TURN;
@@ -135,9 +144,12 @@ pub(crate) fn effects<A>(
                 name,
             })),
             Out::Focus => effects.push(Effect::Focus {
-                field: "compose".to_owned(),
+                field: FIELD.to_owned(),
             }),
-            Out::Toast(words) => effects.push(Effect::Toast { words }),
+            Out::Toast(words) => effects.push(Effect::Toast {
+                words,
+                kind: ToastKind::Error,
+            }),
             Out::Send(sent) => then.push(Then::Send(sent)),
             Out::Stop => then.push(Then::Stop),
             Out::Up => then.push(Then::Up),
@@ -735,13 +747,19 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys) -> Node<Ev> {
         keys,
         empty: c.empty(),
     };
-    let textbox = viewtree::node::el(viewtree::Tag::Textarea)
-        .set(Class, "composebox")
-        .set(Rows, "1")
-        .set(Placeholder, "Ask, or say what to do")
-        .set(Value, &c.text)
-        .set(Data("field"), "compose")
-        .input(Ev::Typed)
+    let textbox = Field::view(
+        &(),
+        &Field::new(FIELD, "Ask, or say what to do", LINES, &c.text),
+    )
+    .map(|Typed(words)| Ev::Typed(words));
+    let capsule = viewtree::node::el(viewtree::Tag::Div)
+        .set(Class, if quiet { "composefield unsaid" } else { "composefield" })
+        .child(view! { Label "composeattach" {Title => "Attach a photo or PDF", AriaLabel => "Attach a photo or PDF"} [
+            mark(Mark::Clip),
+            view! { Input {Type => "file", Accept => "image/*,application/pdf", Multiple => true, Hidden => true} @files(Ev::Picked) },
+        ] })
+        .child(textbox)
+        .child(view! { Button "composesend" {Type => "button", Title => "Send", AriaLabel => "Send"} @click(Ev::Send) [mark(Mark::Send)] })
         .keydown_of(pressing, key)
         .node();
     view! { Div "compose" [
@@ -752,14 +770,7 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys) -> Node<Ev> {
         elsewhere,
         view! { Div "composechips" [chips] },
         view! { Div "composethumbs" [held, thumbs] },
-        view! { Div {Class => if quiet { "composefield unsaid" } else { "composefield" }} [
-            view! { Label "composeattach" {Title => "Attach a photo or PDF", AriaLabel => "Attach a photo or PDF"} [
-                mark(Mark::Clip),
-                view! { Input {Type => "file", Accept => "image/*,application/pdf", Multiple => true, Hidden => true} @files(Ev::Picked) },
-            ] },
-            textbox,
-            view! { Button "composesend" {Type => "button", Title => "Send", AriaLabel => "Send"} @click(Ev::Send) [mark(Mark::Send)] },
-        ] },
+        capsule,
     ] }
 }
 

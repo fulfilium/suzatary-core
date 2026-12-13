@@ -1,6 +1,7 @@
 //! Settings: what is connected, by group, and this device.
 
 use prodrome_json::FromJson;
+use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
 use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::ProposalRow;
@@ -556,7 +557,7 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
             Vec::new()
         }
         Answer::Refused { words, .. } => {
-            let said = Effect::Toast { words };
+            let said = Effect::Toast { words, kind: ToastKind::Error };
             match act {
                 Act::AskTrust { .. } => {
                     m.pairing.refused();
@@ -575,7 +576,7 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
                 Ok(runtime::Sealed { conversation }) => Effect::Go {
                     href: focused(&conversation),
                 },
-                Err(words) => Effect::Toast { words },
+                Err(words) => Effect::Toast { words, kind: ToastKind::Error },
             }],
             Act::Pair { .. } => vec![Effect::Other(AppEffect::Sync)],
             Act::AskTrust { .. } => vec![again()],
@@ -585,6 +586,7 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
             }
             Act::Replace { .. } => vec![Effect::Toast {
                 words: "The card for the new value comes to this line; the old one stays until you store it.".to_owned(),
+                kind: ToastKind::Info,
             }],
         },
     }

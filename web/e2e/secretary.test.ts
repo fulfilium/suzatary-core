@@ -339,15 +339,15 @@ app.scene("the brand, a history's hash links and an answer's Copy, Reply and its
 app.scene("streaming never scrolls a drifted-up box", async () => {
   const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-  await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+  await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   for (const n of [1, 2, 3, 4, 5]) {
-    await app.page.type(".composebox", `give me a rendered answer ${n}`);
+    await app.page.type("#compose", `give me a rendered answer ${n}`);
     await app.page.click(".composesend");
     await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === ${n}`, { timeout: 20000 });
   }
   // The sixth send settles after the reader's wheel, on a page kept busy on purpose: the order a loaded machine makes.
   const settling = await app.page.holdRequests(["/api/stores/inbox/"]);
-  await app.page.type(".composebox", "give me a rendered answer 6");
+  await app.page.type("#compose", "give me a rendered answer 6");
   await app.page.click(".composesend");
   await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === 6`, { timeout: 20000 });
   const scroller = `(document.scrollingElement ?? document.documentElement)`;
@@ -377,9 +377,9 @@ const QUESTION_AT_TOP = `Math.abs([...document.querySelectorAll(".round")].findL
 app.scene("content drawn above a held question keeps it held, and the reader's scroll up drifts for good", async () => {
   const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-  await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+  await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   for (const n of [1, 2, 3]) {
-    await app.page.type(".composebox", `give me a rendered answer ${n}`);
+    await app.page.type("#compose", `give me a rendered answer ${n}`);
     await app.page.click(".composesend");
     await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === ${n}`, { timeout: 20000 });
   }
@@ -447,9 +447,9 @@ const heldThroughChanges = async (size: readonly [number, number]): Promise<void
   await app.resize(size);
   const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-  await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+  await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   for (const n of [1, 2]) {
-    await app.page.type(".composebox", `give me a rendered answer ${n}`);
+    await app.page.type("#compose", `give me a rendered answer ${n}`);
     await app.page.click(".composesend");
     await app.page.waitFor(`document.querySelectorAll(".turnanswer .answerblock.rich").length === ${3 * n}`, { timeout: 20000 });
   }
@@ -466,7 +466,7 @@ const heldThroughChanges = async (size: readonly [number, number]): Promise<void
       requestAnimationFrame(() => { ${taller}; ${replaced(900)}; window.heldChanged = true });
     }).observe(document.querySelector(".turns"), { subtree: true, attributeFilter: ["data-room"] });
   })()`);
-  await app.page.type(".composebox", "give me a rendered answer 3");
+  await app.page.type("#compose", "give me a rendered answer 3");
   await app.page.click(".composesend");
   await app.page.waitFor(`window.heldChanged === true && document.querySelectorAll(".turnanswer").length === 3`, { timeout: 20000 });
   // The top of what the box shows: the header's edge over the page, or a tile's top where the tile scrolls itself.
@@ -523,9 +523,9 @@ app.scene("a question held and its conversation left by the bar keeps no place a
     await app.page.reload();
     const id = await freshConversation(app.page, WRITE_BASE);
     await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-    await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+    await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
     for (const n of [1, 2]) {
-      await app.page.type(".composebox", `give me a rendered answer ${n}`);
+      await app.page.type("#compose", `give me a rendered answer ${n}`);
       await app.page.click(".composesend");
       await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === ${n}`, { timeout: 20000 });
     }
@@ -544,9 +544,9 @@ app.scene("a question held and its conversation left by the bar keeps no place a
 app.scene("a reader's scroll up from a held question is read against what the box shows, not the room under it", async () => {
   const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-  await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+  await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   for (const n of [1, 2, 3]) {
-    await app.page.type(".composebox", `give me a rendered answer ${n}`);
+    await app.page.type("#compose", `give me a rendered answer ${n}`);
     await app.page.click(".composesend");
     await app.page.waitFor(`document.querySelectorAll(".turnanswer").length === ${n}`, { timeout: 20000 });
   }
@@ -600,15 +600,15 @@ app.scene("a heading, a paragraph and a panel render as three blocks, with the s
 app.scene("a second message lands without rebuilding the first round's answer", async () => {
   const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-  await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+  await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
 
-  await app.page.type(".composebox", "give me a rendered answer");
+  await app.page.type("#compose", "give me a rendered answer");
   await app.page.click(".composesend");
   await app.page.waitFor(`document.querySelector(".turnanswer") !== null`, { timeout: 20000 });
 
   await app.page.evaluate<void>(`document.querySelector(".turnanswer").__e2eFirstRoundAnswer = true`);
 
-  await app.page.type(".composebox", "what about that todo");
+  await app.page.type("#compose", "what about that todo");
   await app.page.click(".composesend");
   await app.page.waitFor(
     `[...document.querySelectorAll(".turn-model")].some((t) => t.textContent.includes("still open"))`,
@@ -628,13 +628,13 @@ app.scene("a second message lands without rebuilding the first round's answer", 
 app.scene("the next question typed before a send settles stays in the box, and both are sent", async () => {
   const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-  await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
-  const box = `document.querySelector(".composebox").value`;
+  await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
+  const box = `document.querySelector("#compose").value`;
   const release = await app.page.holdRequests(["/api/stores/lines/objects"]);
-  await app.page.type(".composebox", "give me a rendered answer");
+  await app.page.type("#compose", "give me a rendered answer");
   await app.page.click(".composesend");
   await app.page.waitFor(`${box} === ""`, { timeout: 4000 });
-  await app.page.type(".composebox", "what about that todo");
+  await app.page.type("#compose", "what about that todo");
   await release();
   await app.page.waitFor(`document.querySelector(".turnanswer") !== null`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<string>(box), "what about that todo", "the first send settled and left the next question");
@@ -663,9 +663,9 @@ app.scene("the secretary opens beside the todo list at a laptop's width and show
   assert.match(header, /Whole conversation/);
   await app.page.waitFor(`document.querySelector("${at} .turns") !== null`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<number>(`document.scrollingElement.scrollTop`), 0, "showing the secretary must not scroll the todo list");
-  await app.page.waitFor(`document.querySelector("${at} .composebox") !== null`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("${at} #compose") !== null`, { timeout: 15000 });
   const composeRect = await app.page.evaluate<{ top: number; bottom: number }>(
-    `(() => { const r = document.querySelector("${at} .composebox").getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })()`,
+    `(() => { const r = document.querySelector("${at} #compose").getBoundingClientRect(); return { top: r.top, bottom: r.bottom }; })()`,
   );
   assert.ok(composeRect.top >= 0 && composeRect.bottom <= DESKTOP[1], "the secretary's composer is inside the viewport");
 
@@ -677,7 +677,7 @@ app.scene("the secretary opens beside the todo list at a laptop's width and show
   await app.resize(PHONE);
   await app.page.waitFor(`document.querySelector("#view .panelbody") === null && document.querySelector("#beside").hidden && ![...document.querySelectorAll(".tilelines .crumbafter")].some((c) => c.textContent.includes("Secretary"))`, { timeout: 8000 });
   await app.resize(DESKTOP);
-  await app.page.waitFor(`document.querySelector("#view > .tile .panelbody .composebox") !== null`, { timeout: 8000 });
+  await app.page.waitFor(`document.querySelector("#view > .tile .panelbody #compose") !== null`, { timeout: 8000 });
   // Hidden again by its own control, for the scenes after this one.
   await app.page.waitFor(`document.querySelector("#view > .tile .hidesecretary") !== null`);
   await app.page.click("#view > .tile .hidesecretary");
@@ -690,7 +690,7 @@ app.scene("a writer sends from the conversation page at desktop and phone width,
     await app.resize(size);
     const id = await freshConversation(app.page, WRITE_BASE);
     await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-    await app.page.waitFor(`document.querySelector("#view .composebox") !== null`, { timeout: 8000 });
+    await app.page.waitFor(`document.querySelector("#view #compose") !== null`, { timeout: 8000 });
     assert.equal(await app.page.evaluate<number>(`document.querySelectorAll("#view .panelbody").length`), 0, "no second secretary beside its own page");
     assert.equal(await app.page.evaluate<boolean>(`document.querySelector("#beside").hidden`), true, "and no toggle for one");
     await sendsFrom("#view", `said on the page by Send at ${size[0]}`, "button");
@@ -700,7 +700,7 @@ app.scene("a writer sends from the conversation page at desktop and phone width,
 });
 
 async function sendsFrom(scope: string, said: string, by: "button" | "Enter" | "Ctrl+Enter"): Promise<void> {
-  await app.page.type(`${scope} .composebox`, said);
+  await app.page.type(`${scope} #compose`, said);
   if (by === "button") await app.page.click(`${scope} .composesend`);
   else await app.page.press("Enter", { ctrl: by === "Ctrl+Enter" });
   await app.page.waitFor(
@@ -708,7 +708,7 @@ async function sendsFrom(scope: string, said: string, by: "button" | "Enter" | "
     { timeout: 15000 },
   );
   // The box empties when the seal's answer reaches the page, a step after the turn is drawn from the move the seal published.
-  await app.page.waitFor(`document.querySelector(${JSON.stringify(`${scope} .composebox`)}).value === ""`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector(${JSON.stringify(`${scope} #compose`)}).value === ""`, { timeout: 15000 });
   const send = await app.page.evaluate<{ inside: boolean; hit: boolean }>(`(() => {
     const n = document.querySelector(${JSON.stringify(`${scope} .composesend`)});
     const r = n.getBoundingClientRect();
@@ -739,7 +739,7 @@ app.scene("a photo sent in the chat is drawn on its turn, and an edit of its que
     input.dispatchEvent(new Event("change"));
   })()`);
   await app.page.waitFor(`document.querySelector(".compose .turnphoto") !== null`, { timeout: 8000 });
-  await app.page.type(".composebox", "what is in this photo");
+  await app.page.type("#compose", "what is in this photo");
   await app.page.click(".composesend");
   await app.page.waitFor(
     `[...document.querySelectorAll(".turnphoto")].some((img) => img.complete && img.naturalWidth === 8)`,
@@ -748,14 +748,14 @@ app.scene("a photo sent in the chat is drawn on its turn, and an edit of its que
 
   await app.page.waitFor(shown(".againbutton"), { timeout: 20000 });
   await app.page.clickText(".againbutton", "Edit question");
-  await app.page.waitFor(`document.querySelector(".composebox").value === "what is in this photo"`, { timeout: 5000 });
+  await app.page.waitFor(`document.querySelector("#compose").value === "what is in this photo"`, { timeout: 5000 });
   await app.page.evaluate(`(() => {
-    const box = document.querySelector(".composebox");
+    const box = document.querySelector("#compose");
     box.value = "";
     box.dispatchEvent(new Event("input"));
     return true;
   })()`);
-  await app.page.type(".composebox", "what colour is this photo");
+  await app.page.type("#compose", "what colour is this photo");
   await app.page.click(".composesend");
   await app.page.waitFor(
     `[...document.querySelectorAll(".turns .turn-person")].some((t) => t.closest(".earlierattempt") === null && t.textContent.includes("what colour is this photo") && t.querySelector(".turnphoto") !== null)`,
@@ -940,8 +940,8 @@ app.scene("a topic post the box will not take is said in words, stays, and lands
 app.scene("search finds what was said and a hit opens its conversation", async () => {
   await app.resize(PHONE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary`);
-  await app.page.waitFor(`document.querySelector(".secretarystream .composebox") !== null`, { timeout: 15000 });
-  await app.page.type(".secretarystream .composebox", "when is the zephyr filing due");
+  await app.page.waitFor(`document.querySelector(".secretarystream #compose") !== null`, { timeout: 15000 });
+  await app.page.type(".secretarystream #compose", "when is the zephyr filing due");
   await app.page.click(".secretarystream .composesend");
   await app.page.waitFor(
     `[...document.querySelectorAll(".streamround")].some((r) => r.querySelector(".streamasked")?.textContent.includes("when is the zephyr filing due") && (r.querySelector(".answerblock, .turntext:not(.streamasked)")?.textContent ?? "").includes("Nothing has changed since the last briefing."))`,
@@ -969,19 +969,19 @@ app.scene("search finds what was said and a hit opens its conversation", async (
 app.scene("a question typed at the stream's foot is answered in the stream, under the topic chosen", async () => {
   await app.trust();
   await topicRounds(app.page);
-  const inView = `(() => { const r = document.querySelector(".secretarystream .composebox")?.getBoundingClientRect(); return r !== undefined && r.top >= 0 && r.bottom <= innerHeight })()`;
+  const inView = `(() => { const r = document.querySelector(".secretarystream #compose")?.getBoundingClientRect(); return r !== undefined && r.top >= 0 && r.bottom <= innerHeight })()`;
   for (const size of [DESKTOP, PHONE]) {
     await app.resize(size);
     await app.page.navigate(`${WRITE_BASE}/#/secretary?topics=garden`);
-    await app.page.waitFor(`document.querySelector(".secretarystream .composebox") !== null && document.querySelector(".streamround") !== null`, { timeout: 15000 });
+    await app.page.waitFor(`document.querySelector(".secretarystream #compose") !== null && document.querySelector(".streamround") !== null`, { timeout: 15000 });
     await app.page.waitFor(inView, { timeout: 8000 });
   }
   const mine = `[...document.querySelectorAll(".streamrounds .streamround")].find((r) => r.querySelector(".streamasked")?.textContent.includes("what is in the garden composer"))`;
-  await app.page.type(".secretarystream .composebox", "what is in the garden composer");
+  await app.page.type(".secretarystream #compose", "what is in the garden composer");
   await app.page.click(".secretarystream .composesend");
   await app.page.waitFor(`${mine}?.querySelector(".roundtopic")?.textContent === "garden"`, { timeout: 20000 });
   await app.page.waitFor(`${mine}?.querySelector(".answerblock, .turntext:not(.streamasked)")?.textContent.includes("Nothing has changed since the last briefing.") === true`, { timeout: 20000 });
-  assert.equal(await app.page.evaluate<string>(`document.querySelector(".secretarystream .composebox").value`), "", "kept, the box empties");
+  assert.equal(await app.page.evaluate<string>(`document.querySelector(".secretarystream #compose").value`), "", "kept, the box empties");
   assert.ok(await app.page.evaluate<boolean>(inView), "the page is still at its end, the composer in view");
   await photographed("stream-composer-phone");
 });
@@ -1099,17 +1099,17 @@ app.scene("Regenerate answers again beside an earlier attempt, and ↑ edits the
   await app.page.waitFor(`${current} === 1`, { timeout: 20000 }).catch(() => undefined);
   assert.equal(await app.page.evaluate<number>(current), 1, "one current answer, the regenerated one");
 
-  await app.page.click(".composebox");
+  await app.page.click("#compose");
   await app.page.press("ArrowUp");
-  await app.page.waitFor(`document.querySelector(".composebox").value === "ask me again"`, { timeout: 5000 });
+  await app.page.waitFor(`document.querySelector("#compose").value === "ask me again"`, { timeout: 5000 });
   assert.ok(await app.page.evaluate<boolean>(shown(".composeediting")), "the composer says it is editing");
   await app.page.evaluate(`(() => {
-    const box = document.querySelector(".composebox");
+    const box = document.querySelector("#compose");
     box.value = "";
     box.dispatchEvent(new Event("input"));
     return true;
   })()`);
-  await app.page.type(".composebox", "ask me once more");
+  await app.page.type("#compose", "ask me once more");
   await app.page.click(".composesend");
   await app.page.waitFor(`${said("person", ".earlierattempt")}.includes("ask me again")`, { timeout: 20000 });
   await app.page.waitFor(shown(".againbutton"), { timeout: 20000 });
@@ -1164,10 +1164,10 @@ app.scene("a question sent in one tab is one bubble in both tabs, through its an
   const other = await app.tab();
   try {
     await other.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-    await other.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+    await other.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
     await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-    await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
-    await app.page.type(".composebox", said);
+    await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
+    await app.page.type("#compose", said);
     await app.page.click(".composesend");
     await app.page.waitFor(`${bubbles(said)} === 1`, { timeout: 4000 });
     await app.page.waitFor(`document.querySelector(".turnanswer") !== null`, { timeout: 20000 });
@@ -1186,14 +1186,14 @@ app.scene("a question sent in one tab is drawn in a second tab before the box ho
   await app.page.navigate("about:blank");
   await app.page.attachWorkers();
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-  await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+  await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   const other = await app.tab();
   try {
     await other.attachWorkers();
     await other.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-    await other.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+    await other.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
     for (const tab of [app.page, other]) await tab.block(["*/api/stores/lines/objects*"]);
-    await app.page.type(".composebox", said);
+    await app.page.type("#compose", said);
     await app.page.click(".composesend");
     await other.waitFor(`${bubbles(said)} === 1`, { timeout: 8000 });
     await app.page.block([]);
@@ -1208,13 +1208,13 @@ app.scene("a question whose page closed just after Send is answered and drawn on
   const said = "give me a rendered answer";
   const id = await freshConversation(app.page, WRITE_BASE);
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-  await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+  await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   const other = await app.tab();
   await other.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-  await other.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
-  await other.type(".composebox", said);
+  await other.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
+  await other.type("#compose", said);
   await other.click(".composesend");
-  await other.waitFor(`document.querySelector(".composebox").value === ""`, { timeout: 4000 });
+  await other.waitFor(`document.querySelector("#compose").value === ""`, { timeout: 4000 });
   await other.close();
   await app.page.waitFor(`document.querySelector(".turnanswer") !== null`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<number>(bubbles(said)), 1, "asked once, drawn once");
@@ -1229,12 +1229,12 @@ app.scene("a question whose page closed just after Send with no other tab open i
   const other = await app.tab();
   await other.attachWorkers();
   await other.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-  await other.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+  await other.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   // The hand-over's posts fail, as offline, so only the next load's can take the line; the reads still go.
   await other.block(["*/api/stores/lines/objects*"]);
-  await other.type(".composebox", said);
+  await other.type("#compose", said);
   await other.click(".composesend");
-  await other.waitFor(`document.querySelector(".composebox").value === ""`, { timeout: 4000 });
+  await other.waitFor(`document.querySelector("#compose").value === ""`, { timeout: 4000 });
   await other.close();
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
   await app.page.waitFor(`document.querySelector(".turnanswer") !== null`, { timeout: 20000 });

@@ -1,6 +1,7 @@
 //! The open list drawn by a Typst view compiled in the tab; its controls answer as intents
 //! from a closed vocabulary, parsed here.
 
+use prosopon::ToastKind;
 use std::str::FromStr;
 
 use prodrome_json::FromJson;
@@ -308,6 +309,7 @@ impl Program for Typst {
                         Some(_) => Vec::new(),
                         None => vec![Effect::Toast {
                             words: format!("{id} is not on this list"),
+                            kind: ToastKind::Error,
                         }],
                     };
                 }

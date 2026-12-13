@@ -1,3 +1,4 @@
+use prosopon::ToastKind;
 use suzatary_api::wire::{Declarations, exported};
 use ts_rs::TypeVisitor;
 use viewtree::Runtime;
@@ -119,7 +120,8 @@ fn an_act_runs_once_until_it_is_answered() {
     assert_eq!(
         said,
         vec![Effect::Toast {
-            words: "That code is used.".to_owned()
+            words: "That code is used.".to_owned(),
+            kind: ToastKind::Error,
         }]
     );
     let (_, again) = rt.step(Msg::Run(pair()));

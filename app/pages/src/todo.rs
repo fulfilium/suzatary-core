@@ -2,6 +2,7 @@
 
 use crate::needs::{Shifted, Why};
 use crate::part::{Mark, PieKind};
+use prosopon::ToastKind;
 use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
@@ -37,7 +38,7 @@ use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{
-    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret,
+    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret, alert,
 };
 use crate::todoparts::{
     Acting, Standing, Verb, applicable, begin, chips, conflicts, is_open, markup, said, worded,
@@ -550,7 +551,7 @@ impl Model {
             (EditMsg::Save, Editing::Open(e)) => match e.read() {
                 Err(why) => {
                     e.said = Some(why.clone());
-                    vec![Effect::Toast { words: why }]
+                    vec![alert(why)]
                 }
                 Ok(update) => {
                     e.said = None;
@@ -601,8 +602,9 @@ impl Model {
             }
             DeferMsg::Send => match suzatary_base::day::parse_day(day) {
                 Err(_) => {
-                    *said = Some("Pick a date to defer to.".to_owned());
-                    Vec::new()
+                    let words = "Pick a date to defer to.".to_owned();
+                    *said = Some(words.clone());
+                    vec![alert(words)]
                 }
                 Ok(to) => {
                     *said = None;
@@ -781,7 +783,10 @@ impl Model {
                 Ok(Kept {}) => Vec::new(),
                 Err(words) => {
                     self.building = false;
-                    vec![Effect::Toast { words }]
+                    vec![Effect::Toast {
+                        words,
+                        kind: ToastKind::Error,
+                    }]
                 }
             },
             Ask::Undo => self.run(Acting::Undo),
@@ -794,10 +799,16 @@ impl Model {
 
     fn refused(&mut self, write: Write, words: String) -> Vec<Fx> {
         self.running.remove(&write);
-        if let (Write::Save, Editing::Open(e)) = (write, &mut self.edit) {
-            e.said = Some(words.clone());
+        match (write, &mut self.edit) {
+            (Write::Save, Editing::Open(e)) => {
+                e.said = Some(words.clone());
+                vec![alert(words)]
+            }
+            _ => vec![Effect::Toast {
+                words,
+                kind: ToastKind::Error,
+            }],
         }
-        vec![Effect::Toast { words }]
     }
 
     fn unsent_here(&self) -> bool {
@@ -868,6 +879,7 @@ impl Model {
                 self.edit = Editing::Shut;
                 vec![Effect::Toast {
                     words: format!("updated {}", self.id),
+                    kind: ToastKind::Info,
                 }]
             }
             Write::Defer => {
@@ -878,11 +890,13 @@ impl Model {
                 self.defer = Deferring::Shut;
                 vec![Effect::Toast {
                     words: format!("deferred {} to {day}", self.id),
+                    kind: ToastKind::Info,
                 }]
             }
             Write::Tick { .. } => Vec::new(),
             Write::Regroup => vec![Effect::Toast {
                 words: format!("regrouped {}", self.id),
+                kind: ToastKind::Info,
             }],
         }
     }
@@ -1087,10 +1101,9 @@ impl Model {
             };
             let inner = vec![
                 view! { Div "draftrow" [
-                    form::day("defer to this date", Some(self.today), day, |d| Msg::Defer(DeferMsg::Day(d))),
+                    form::day("defer-day", "Defer to this date", Some(self.today), day, said, |d| Msg::Defer(DeferMsg::Day(d))),
                     view! { Button "addbtn" {Type => "button", Disabled => self.running.contains(&Write::Defer)} @click(Msg::Defer(DeferMsg::Send)) ["Defer"] },
                 ] },
-                form::refusal(said),
             ];
             view! { Div "why editbox deferbox" [
                 Disclosure::new("Defer to…", if open { Fold::Open } else { Fold::Shut }, "deferbody")
@@ -1631,7 +1644,7 @@ impl Edit {
             ..TodoPatch::default()
         };
         if self.reprice == Reprice::Moved {
-            let price = self.price.read()?;
+            let price = self.price.read().map_err(|f| f.words().to_owned())?;
             let rationale = self.rationale.trim();
             if rationale.is_empty() {
                 return Err("Say why the priority is changing.".to_owned());
@@ -1661,7 +1674,7 @@ impl Edit {
             Checkbox::view(&(), &Checkbox::new("change the priority", Tick::from(Switch::from(self.reprice == Reprice::Moved))))
                 .map(move |Press| e(EditMsg::Reprice)),
             (self.reprice == Reprice::Moved).then(|| view! { Div "editprice" [
-                self.price.view(today).map(|p| Msg::Edit(EditMsg::Price(p))),
+                self.price.view(today, None).map(|p| Msg::Edit(EditMsg::Price(p))),
                 form::line("draftfield", "why the new priority", "why this number", &self.rationale, |r| Msg::Edit(EditMsg::Rationale(r))),
             ] }),
             view! { Div "editactions" [
