@@ -43,7 +43,7 @@ async function typst(hash = "#/typst"): Promise<void> {
 async function add(title: string, id: string): Promise<void> {
   await app.open(WRITE_BASE);
   await untilReplica(app.page);
-  await app.page.click(".addsheet .pickerhandle");
+  await app.page.click(".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await app.page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
   await app.page.type(".draftbody", typed(title));

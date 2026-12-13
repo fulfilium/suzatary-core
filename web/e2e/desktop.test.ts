@@ -45,7 +45,7 @@ app.scene("More opens a sheet whose controls are visible and take a press", asyn
   assert.deepEqual(links.filter((l) => !l.shown).map((l) => l.text), [], "every button is drawn where a press reaches it");
   await app.page.click(".moresheet .themerow [aria-checked=true]");
   assert.equal(await app.page.evaluate<string | null>(`document.querySelector(".moresheet .themerow [aria-checked=true]")?.getAttribute("aria-checked") ?? null`), "true", "a press on a theme keeps it");
-  await app.page.evaluate(`document.body.click()`);
+  await app.page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
   await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
 });
 

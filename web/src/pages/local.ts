@@ -19,6 +19,7 @@ import drafts from "../chat/drafts"
 import draftbox from "../chat/draftbox"
 import question from "../chat/question"
 import scroll from "../prosopon/scroll"
+import sources from "../prosopon/sources"
 import rested from "./rested"
 import rehearsal from "./rehearsal"
 import d from "../wire/decoder"
@@ -257,6 +258,7 @@ export namespace local {
       const watched = scroll.of(box)
       return printed(reading.held(watched.now, watched.hear))
     },
+    Inset: () => printed(reading.held(sources.inset, sources.viewport)),
     Rested: (_, box, root) => printed(rested.of(box, root)),
     Route: () => printed(route),
     Fold: () => printed(folded),

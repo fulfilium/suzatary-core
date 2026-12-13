@@ -523,7 +523,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
 
 /** A todo added through the list's add sheet, its id once the box holds it open. */
 export async function addTodo(page: Page, body: string): Promise<string> {
-  await page.click(".addsheet .pickerhandle");
+  await page.click(".picker .pickerhandle");
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
   await page.type(".draftbody", body);
@@ -640,7 +640,7 @@ export async function switchChain(page: Page, name: string): Promise<void> {
   await page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
   await page.clickText(".moresheet .chainrow [role=radio]", said);
   await page.waitFor(`document.querySelector(".chainrow [aria-checked=true]")?.textContent === ${JSON.stringify(said)}`);
-  await page.evaluate(`document.body.click()`);
+  await page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
   await page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
 }
 

@@ -81,14 +81,14 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      await page.click(".addsheet .pickerhandle");
+      await page.click(".picker .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
       await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
       await page.click(".addbtn");
       await page.waitFor(`[...document.querySelectorAll(".addsheet .formrefusal")].some((p) => !p.hidden)`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(".addsheet .pickerhandle");
+      await page.evaluate(`document.querySelector(".scrim").click()`);
       await page.waitFor(`document.querySelector(".addsheet.open") === null`);
     },
   },
@@ -145,7 +145,7 @@ const SHOTS: readonly Shot[] = [
       const word = ["one", "two", "three", "four", "five", "six"][sendingRun] ?? `more${sendingRun}`;
       sendingRun += 1;
       const id = `sendingdemo${word}`;
-      await page.click(".addsheet .pickerhandle");
+      await page.click(".picker .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
       await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
       await page.type(".draftbody", `Sending demo ${word}`);
@@ -180,7 +180,7 @@ const SHOTS: readonly Shot[] = [
         `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}"))`,
       );
       if (!exists) {
-        await page.click(".addsheet .pickerhandle");
+        await page.click(".picker .pickerhandle");
         await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
         await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
         await page.type(".draftbody", "Deferral graph demo");
@@ -427,7 +427,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.evaluate(`document.body.click()`);
+      await page.evaluate(`document.querySelector("#moresheet > .scrim").click()`);
       await page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
     },
   },
