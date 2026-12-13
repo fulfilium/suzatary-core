@@ -3,7 +3,11 @@
 use crate::part::Tag;
 use crate::part::{Mark, PieKind, PieMotion};
 use chrono::NaiveDate;
-use components::{Count, Disclosure, Fold, Folds, Label, PlacedToggle, Role as ToggleRole, Switch};
+use components::layers::Opener;
+use components::sheet::Sheet as Panel;
+use components::{
+    Count, Disclosure, Fold, Folds, Inset, Label, PlacedToggle, Role as ToggleRole, Share, Switch,
+};
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use suzatary_base::conversation_id::DEFAULT;
@@ -21,8 +25,8 @@ use viewtree::Attr::{
     Type, Value,
 };
 use viewtree::kit::{Reading, para};
-use viewtree::node::lazy;
-use viewtree::{Key, Node, Printed, Program, view};
+use viewtree::node::{lazy, slot};
+use viewtree::{Node, Printed, Program, view};
 
 use crate::answer::{self, Dressable, Dressed};
 use crate::chats::{self, Search, Searching};
@@ -55,6 +59,7 @@ pub enum Hold {
     Stream,
     Found,
     Scroll,
+    Inset,
     Draft,
     Uploads,
     /// The newest page of rounds, whatever the filter: where a question sent under topics is found.
@@ -63,7 +68,7 @@ pub enum Hold {
     Subject(String),
 }
 
-viewtree::kinded!(Hold: Stream, Found, Scroll, Draft, Uploads, Placed, Titles, Subject);
+viewtree::kinded!(Hold: Stream, Found, Scroll, Inset, Draft, Uploads, Placed, Titles, Subject);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
@@ -220,6 +225,8 @@ pub struct Model {
     placing: Option<Scroll>,
     at_end: bool,
     sheet: Sheet,
+    /// How much of the window's foot the keyboard covers.
+    inset: Inset,
     search: Searching,
     composer: Composer,
     /// The questions sent under topics whose rounds the reading does not hold yet.
@@ -314,6 +321,7 @@ impl Program for Secretary {
             placing: None,
             at_end: true,
             sheet: Sheet::Closed,
+            inset: Inset::NONE,
             search: Searching::default(),
             composer: Composer::of(DEFAULT.as_str(), &[]),
             tagging: Vec::new(),
@@ -346,6 +354,7 @@ impl Program for Secretary {
                 },
             )),
             Some(watch(Hold::Scroll, Local::Scroll)),
+            Some(watch(Hold::Inset, Local::Inset)),
             Some(watch(Hold::Draft, m.composer.watching())),
             Some(at(Ask::Day, zone::next_day_ms(&m.context.offsets, m.now))),
             placed,
@@ -615,10 +624,12 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             ask: Hold::Placed,
             reading,
             ..
-        } => match read::<StreamRead>(reading) {
-            Reading::Val { v } => tag(m, &v.stream),
-            Reading::Loading | Reading::Error { .. } => Vec::new(),
-        },
+        } => placed(m, reading),
+        Input::Held {
+            ask: Hold::Inset,
+            reading,
+            ..
+        } => insetted(m, reading),
         Input::Held {
             ask: Hold::Scroll,
             reading,
@@ -658,6 +669,22 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
         } => topic_answered(m, &w, answer),
         Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => match ask {},
     }
+}
+
+/// The newest page of rounds, where a question sent under topics is found.
+fn placed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
+    match read::<StreamRead>(reading) {
+        Reading::Val { v } => tag(m, &v.stream),
+        Reading::Loading | Reading::Error { .. } => Vec::new(),
+    }
+}
+
+/// How much of the window's foot the keyboard covers, as the host last read it.
+fn insetted(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
+    if let Reading::Val { v } = read::<f64>(reading) {
+        m.inset = Inset::clamped(v);
+    }
+    Vec::new()
 }
 
 /// Whether the reader is at the foot of the stream, as the page last read it.
@@ -866,7 +893,7 @@ fn topic_bar(topics: &[TopicInUse], chosen: &[String], writes: bool) -> Node<Msg
             )
             .view(),
             disputed.then(|| view! { Span "topicdisputed" {Title => format!("Renamed apart, also called {}: rename it to settle", and(&t.disputed))} ["≠"] }),
-            (writes && (on || disputed)).then(|| view! { Button "topicrename" {Type => "button", AriaLabel => format!("Rename {}", t.topic)} @click(Msg::Rename(t.topic.clone())) ["Rename"] }),
+            (writes && (on || disputed)).then(|| view! { Button "topicrename" {Type => "button", AriaLabel => format!("Rename {}", t.topic), Data("field") => format!("topicrename:{}", t.topic)} @click(Msg::Rename(t.topic.clone())) ["Rename"] }),
         ] }
     }).collect::<Vec<_>>()] }
 }
@@ -961,7 +988,7 @@ fn round(
     let topics = (!r.topics.is_empty() || writes).then(|| {
         view! { Div "roundtopics" [
             r.topics.iter().map(|t| topic_chip(&r.target, t, writes)).collect::<Vec<_>>(),
-            (writes && r.room > 0).then(|| view! { Button "roundtopicadd" {Type => "button", AriaLabel => "Add a topic to this round"} @click(Msg::Add(r.target.clone())) [mark(Mark::Plus), r.topics.is_empty().then_some("Topic")] }),
+            (writes && r.room > 0).then(|| view! { Button "roundtopicadd" {Type => "button", AriaLabel => "Add a topic to this round", Data("field") => format!("topicadd:{}", r.target)} @click(Msg::Add(r.target.clone())) [mark(Mark::Plus), r.topics.is_empty().then_some("Topic")] }),
         ] }
     });
     view! { Article "streamround" {Data("target") => &r.target} [head, answer, prompt, topics] }
@@ -1010,22 +1037,32 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
         None => bar.iter().filter(|t| !on.contains(&t.topic)).collect(),
     };
     let breaks = matches!(check, Check::Breaks(_));
+    let heading = renaming.map_or_else(|| "Add a topic".to_owned(), |t| format!("Rename “{t}”"));
+    let opener = match &m.sheet {
+        Sheet::Closed => String::new(),
+        Sheet::Renaming { topic, .. } => format!("topicrename:{topic}"),
+        Sheet::Adding { target, .. } => format!("topicadd:{target}"),
+    };
+    let offers = (!offered.is_empty()).then(|| view! { Div "chiprow topicoffers" [offered.iter().map(|t| view! { Button "chipbtn" {Type => "button"} @click(Msg::Write(t.topic.clone())) [t.topic.as_str()] }).collect::<Vec<_>>()] });
+    let form = view! { Form "topicform" @submit(Msg::Submit) [
+        view! { Input "topicfield" {Type => "text", AriaLabel => if renaming.is_some() { "New name" } else { "Topic" }, Value => typed, Autocapitalize => "none", Autocomplete => "off", Spellcheck => "false", Data("field") => "topic"} @input(Msg::Typed) },
+        view! { Button "act act-topicwrite" {Type => "submit", Disabled => ready(m).is_none()} [if renaming.is_some() { "Rename" } else { "Add" }] },
+        view! { Button "act" {Type => "button"} @click(Msg::Close) ["Cancel"] },
+    ] };
+    let said = view! { P {Class => if breaks { "topicsaid problem" } else { "topicsaid legend" }, Role => "status"} [words] };
+    let panel = Panel::new(
+        heading,
+        Fold::Open,
+        "topicsheetbody",
+        Share::FULL,
+        m.inset,
+        Opener::Page,
+    );
     Some(
-        view! { Div "topicsheet" {Role => "dialog", Data("layer") => "window", AriaLabel => renaming.map_or_else(|| "Add a topic".to_owned(), |t| format!("Rename {t}"))} [
-            view! { H2 "topicsheethead" [renaming.map_or_else(|| "Add a topic".to_owned(), |t| format!("Rename “{t}”"))] },
-            (!offered.is_empty()).then(|| view! { Div "chiprow topicoffers" [offered.iter().map(|t| view! { Button "chipbtn" {Type => "button"} @click(Msg::Write(t.topic.clone())) [t.topic.as_str()] }).collect::<Vec<_>>()] }),
-            view! { Form "topicform" @submit(Msg::Submit) [
-                view! { Input "topicfield" {Type => "text", AriaLabel => if renaming.is_some() { "New name" } else { "Topic" }, Value => typed, Autocapitalize => "none", Autocomplete => "off", Spellcheck => "false", Data("field") => "topic"} @input(Msg::Typed) @keydown(escape) },
-                view! { Button "act act-topicwrite" {Type => "submit", Disabled => ready(m).is_none()} [if renaming.is_some() { "Rename" } else { "Add" }] },
-                view! { Button "act" {Type => "button"} @click(Msg::Close) ["Cancel"] },
-            ] },
-            view! { P {Class => if breaks { "topicsaid problem" } else { "topicsaid legend" }, Role => "status"} [words] },
+        view! { Div "topicsheet" {Data("layer") => "window", Data("sheet") => "Topic", Data("opener") => opener} [
+            slot(panel.drawn(Msg::Close, || [offers, Some(form), Some(said)].into_iter().flatten().collect())),
         ] },
     )
-}
-
-fn escape(Key { name, .. }: Key) -> Option<Msg> {
-    (name == "Escape").then_some(Msg::Close)
 }
 
 #[cfg(test)]
