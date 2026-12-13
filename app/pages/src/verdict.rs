@@ -179,7 +179,8 @@ mod tests {
         assert_eq!(
             named(|x| x.leaving == Verdict::Performs),
             [
-                "Act", "Endorse", "Hold", "LetGo", "NewKey", "Offer", "Post", "Put", "Toast"
+                "Act", "Announce", "Endorse", "Hold", "LetGo", "NewKey", "Offer", "Post", "Put",
+                "Toast"
             ]
         );
         assert_eq!(
