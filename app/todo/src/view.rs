@@ -21,10 +21,13 @@ use suzatary_record::record::{Authored, Entry, Envelope, Node, TodoEvent, todo_e
 use crate::render::Render;
 use crate::wire::todo as wire;
 use prodrome_reading::groups::Groups;
+use prodrome_todo::event::Effects;
 use suzatary_base::capability::Datetime;
 use suzatary_base::escape::{Escaped, escape_markup};
 use suzatary_base::opaque::Opaque;
-use suzatary_base::tree::{self, Classifier, Member, Members, Place, Sections, Segment, Tree};
+use suzatary_base::tree::{
+    self, Above, Classifier, Kind, Member, Members, Place, Sections, Segment, Tree,
+};
 use suzatary_record::context::Reaching;
 use suzatary_record::group::{self, Change, Group};
 use suzatary_record::role::Role;
@@ -771,17 +774,30 @@ pub fn sections(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Secti
 #[must_use]
 pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Members {
     let listed = listed(entries, by_hash);
-    let mut parents = tree::parents(
-        listed
-            .iter()
-            .map(|(entry, record)| (&entry.key, record.payload.spec())),
-    );
+    let situations = situations(entries, by_hash);
+    let mut parents = tree::parents(listed.iter().map(|(entry, record)| {
+        Above {
+            todo: &entry.key,
+            specs: record.payload.spec().into_iter().collect(),
+            moves: entry
+                .reading
+                .effects
+                .iter()
+                .flat_map(Effects::situations)
+                .collect(),
+        }
+    }));
     listed
         .into_iter()
         .map(|(entry, record)| {
             let member = Member {
                 title: suzatary_base::escape::markup_text(record.payload.body.as_str()),
                 band: band(entry.price.standing()),
+                kind: if situations.contains(&entry.key) {
+                    Kind::Situation
+                } else {
+                    Kind::Todo
+                },
                 parents: parents.remove(&entry.key).unwrap_or_default(),
             };
             (entry.key.clone(), member)
@@ -794,8 +810,7 @@ fn group_of<'a>(entry: &Entry, by_hash: &'a BTreeMap<Hash, &'a Envelope>) -> Opt
 }
 
 /// The todos the list shows that are situations.
-#[must_use]
-pub fn situations(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BTreeSet<TodoId> {
+fn situations(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BTreeSet<TodoId> {
     listed(entries, by_hash)
         .into_iter()
         .filter(|(_, record)| record.payload.role() == Role::Situation)
@@ -852,7 +867,7 @@ pub fn tree(
         .scan(&mut tree::term)
         .map(&mut |(place, term)| Row {
             worth: match &place {
-                Place::At(Segment::Todo(todo)) | Place::Root(todo) => {
+                Place::At(Segment::Todo(todo) | Segment::Situation(todo)) | Place::Root(todo) => {
                     standings[todo.as_str()].clone()
                 }
                 Place::All
@@ -882,12 +897,7 @@ pub fn tree(
 }
 
 #[must_use]
-pub fn tree_node(
-    tree: Tree<Row>,
-    members: &Members,
-    situations: &BTreeSet<TodoId>,
-    home: &Genesis,
-) -> wire::TreeNode {
+pub fn tree_node(tree: Tree<Row>, members: &Members, home: &Genesis) -> wire::TreeNode {
     use wire::{GroupBy, TreeNode};
     tree.cata(&mut |row: Row, children| {
         let (worth, term) = (worth(&row.worth, home), fpl::print_term(&row.term));
@@ -920,27 +930,20 @@ pub fn tree_node(
                 term,
                 children,
             },
-            Place::At(Segment::Todo(todo)) => {
-                let member = &members[&todo];
-                let (title, todo_id) = (member.title.clone(), todo.as_str().to_owned());
-                if situations.contains(&todo) {
-                    TreeNode::Situation {
-                        todo: todo_id,
-                        title,
-                        worth,
-                        term,
-                        children,
-                    }
-                } else {
-                    TreeNode::Todo {
-                        todo: todo_id,
-                        title,
-                        worth,
-                        term,
-                        children,
-                    }
-                }
-            }
+            Place::At(Segment::Situation(todo)) => TreeNode::Situation {
+                title: members[&todo].title.clone(),
+                todo: todo.as_str().to_owned(),
+                worth,
+                term,
+                children,
+            },
+            Place::At(Segment::Todo(todo)) => TreeNode::Todo {
+                title: members[&todo].title.clone(),
+                todo: todo.as_str().to_owned(),
+                worth,
+                term,
+                children,
+            },
         }
     })
 }

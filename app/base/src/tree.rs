@@ -101,6 +101,8 @@ pub enum Segment {
     Band(Band),
     /// A todo, whose subtodos are its children.
     Todo(TodoId),
+    /// A situation, whose children are the todos that move it.
+    Situation(TodoId),
     /// Where a todo that no section reaches sits; it orders after every section.
     Unattached,
 }
@@ -251,9 +253,12 @@ impl Classifier {
                             By::Urgency => Path::one(Segment::Band(root.band)),
                             By::Attachment(sections) if sections.holds(top) => Path::empty(),
                             By::Attachment(_) => Path::one(Segment::Unattached),
-                            By::Ancestry => {
-                                Path(route.iter().cloned().map(Segment::Todo).collect())
-                            }
+                            By::Ancestry => Path(
+                                route
+                                    .iter()
+                                    .map(|above| members[above].segment(above))
+                                    .collect(),
+                            ),
                         })
                         .fold(Path::empty(), Path::combine)
                 })
@@ -319,8 +324,29 @@ pub struct Member {
     pub title: String,
     /// The band of its own standing.
     pub band: Band,
-    /// The members whose spec holds a `Ref` to it.
+    /// What it is, which says what its step in a path is.
+    pub kind: Kind,
+    /// The members whose spec holds a `Ref` to it, and the situations it moves.
     pub parents: BTreeSet<TodoId>,
+}
+
+impl Member {
+    /// The step of a path that is this member, named `todo`.
+    fn segment(&self, todo: &TodoId) -> Segment {
+        match self.kind {
+            Kind::Situation => Segment::Situation(todo.clone()),
+            Kind::Todo => Segment::Todo(todo.clone()),
+        }
+    }
+}
+
+/// What a member of the tree is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    /// A fact with a level: the todos that move it stand under it.
+    Situation,
+    /// Any other todo.
+    Todo,
 }
 
 pub type Members = BTreeMap<TodoId, Member>;
@@ -336,18 +362,33 @@ pub fn without(mut members: Members, dropped: &BTreeSet<TodoId>) -> Members {
     members
 }
 
+/// What a todo says of its place: the todos its specs name, and the situations it moves.
+pub struct Above<'a> {
+    pub todo: &'a TodoId,
+    /// Every spec it may read, a conflict giving several.
+    pub specs: Vec<&'a Term>,
+    pub moves: BTreeSet<&'a TodoId>,
+}
+
+/// The parents of each listed todo: the listed todos whose spec names it, and the listed
+/// situations it moves.
 #[must_use]
 pub fn parents<'a>(
-    specs: impl IntoIterator<Item = (&'a TodoId, Option<&'a Term>)>,
+    listed: impl IntoIterator<Item = Above<'a>>,
 ) -> BTreeMap<TodoId, BTreeSet<TodoId>> {
-    let specs: Vec<_> = specs.into_iter().collect();
-    let listed: BTreeSet<&TodoId> = specs.iter().map(|(todo, _)| *todo).collect();
+    let listed: Vec<_> = listed.into_iter().collect();
+    let names: BTreeSet<&TodoId> = listed.iter().map(|above| above.todo).collect();
     let mut out: BTreeMap<TodoId, BTreeSet<TodoId>> = BTreeMap::new();
-    for (parent, spec) in &specs {
-        for child in spec.map(refs).unwrap_or_default() {
-            if let Some(child) = TodoId::new(child).ok().filter(|c| listed.contains(c)) {
-                out.entry(child).or_default().insert((*parent).clone());
+    for above in &listed {
+        for child in above.specs.iter().flat_map(|spec| refs(spec)) {
+            if let Some(child) = TodoId::new(child).ok().filter(|c| names.contains(c)) {
+                out.entry(child).or_default().insert(above.todo.clone());
             }
+        }
+        for situation in above.moves.iter().filter(|s| names.contains(**s)) {
+            out.entry(above.todo.clone())
+                .or_default()
+                .insert((*situation).clone());
         }
     }
     out
@@ -379,7 +420,7 @@ impl Trie {
     pub fn of(members: &Members, classifier: &Classifier) -> Trie {
         let mut trie = Trie::default();
         for todo in members.keys() {
-            let own = Paths::one(Path::one(Segment::Todo(todo.clone())));
+            let own = Paths::one(Path::one(members[todo].segment(todo)));
             for path in classifier.paths(todo, members).combine(own).iter() {
                 trie.insert(path.segments());
             }
@@ -433,7 +474,9 @@ impl Tree<Place> {
             rooted.into_iter().flat_map(|root| root.children).collect();
         children.sort_by_key(|child| {
             match &child.node {
-                Place::At(Segment::Todo(todo)) => order.iter().position(|named| named == todo),
+                Place::At(Segment::Todo(todo) | Segment::Situation(todo)) => {
+                    order.iter().position(|named| named == todo)
+                }
                 Place::All
                 | Place::Sections
                 | Place::Root(_)
@@ -455,10 +498,12 @@ impl Tree<Place> {
 #[must_use]
 pub fn term(place: &Place, children: &[&Term]) -> Term {
     match (place, children) {
-        (Place::At(Segment::Todo(todo)) | Place::Root(todo), _) => Term::new(TermF::Ref {
-            store: None,
-            entity: todo.as_str().to_owned(),
-        }),
+        (Place::At(Segment::Todo(todo) | Segment::Situation(todo)) | Place::Root(todo), _) => {
+            Term::new(TermF::Ref {
+                store: None,
+                entity: todo.as_str().to_owned(),
+            })
+        }
         (_, [one]) => (*one).clone(),
         (_, many) => Term::new(TermF::Kernel(KernelF::Conj {
             terms: many.iter().map(|t| (*t).clone()).collect(),
@@ -479,6 +524,7 @@ mod tests {
     fn segment() -> impl Strategy<Value = Segment> {
         prop_oneof![
             Just(Segment::Unattached),
+            "[xy]".prop_map(|s| Segment::Situation(id(&format!("{s}{s}{s}")))),
             prop_oneof![Just(Band::Problem), Just(Band::Fine)].prop_map(Segment::Band),
             "[xy]".prop_map(|s| Segment::Todo(id(&format!("{s}{s}{s}")))),
         ]
@@ -527,6 +573,7 @@ mod tests {
         Member {
             title: String::new(),
             band: Band::of(Some(worth)),
+            kind: Kind::Todo,
             parents: parents.iter().map(|p| id(p)).collect(),
         }
     }
