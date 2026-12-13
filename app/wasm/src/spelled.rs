@@ -58,6 +58,21 @@ impl Todos {
         })
     }
 
+    /// A todo completed, spelled with the levels its moves write.
+    pub fn complete(
+        &self,
+        todo: &str,
+        note: &str,
+        setting: &str,
+        at: &str,
+        actor: &str,
+        untrusted: &str,
+    ) -> Result<String, JsError> {
+        self.writing(setting, at, untrusted, |sides, at, writing| {
+            authored::complete(sides, todo, note, at, actor, writing, &Parsing)
+        })
+    }
+
     /// A todo attached to a group or detached from it, spelled as a revision of the group.
     pub fn regroup(
         &self,
@@ -165,6 +180,98 @@ mod tests {
         Todos::new(&serde_json::Value::Array(objects).to_string()).expect("reads")
     }
 
+    /// [`a_chain`] with two situations and three todos that move them: a gain and a cost, a move that
+    /// may not hold under a deadline to come, and a deadline long past.
+    fn a_plan() -> (InMemory<ChainEvent, Healthy>, Todos) {
+        use prodrome_data::level::{Level, Likelihood};
+        use prodrome_data::moves::{Bound, Move, mk_outcome};
+        use prodrome_todo::event::{Effects, mk_effects_revised};
+        let (store, _) = a_chain();
+        let day = datetime_of(parse_instant("at", "2026-11-01T12:00:00").expect("an instant"))
+            .expect("a day");
+        let id = |name: &str| prodrome_data::event::TodoId::new(name).expect("an id");
+        let level = |value| Level::new(value).expect("a level");
+        let done = |bound, likelihood| Move { bound, likelihood };
+        let least = |value| Bound::AtLeast {
+            level: level(value),
+        };
+        let most = |value| Bound::AtMost {
+            level: level(value),
+        };
+        for (name, flat) in [("calm", 0.4), ("tidy", 0.9)] {
+            let record = mk_authored(
+                name,
+                day,
+                "ada",
+                "situation",
+                day,
+                MarkupSource::escaped(name),
+                prodrome_term::fpl::mk_flat(flat).expect("a term"),
+                vec!["Because.".to_owned()],
+                "",
+                MarkupSource::empty(),
+                None,
+                Vec::new(),
+                Vec::new(),
+                "",
+            )
+            .expect("a record");
+            store.append(stored(record)).expect("appended");
+        }
+        let past = datetime_of(parse_instant("at", "2026-11-15T12:00:00").expect("an instant"))
+            .expect("a day");
+        let ahead = datetime_of(parse_instant("at", "2027-01-01T12:00:00").expect("an instant"))
+            .expect("a day");
+        let effects = [
+            (
+                "paytherent",
+                Effects::Open {
+                    moves: [
+                        (id("calm"), done(least(0.8), Likelihood::CERTAIN)),
+                        (id("tidy"), done(most(0.3), Likelihood::CERTAIN)),
+                    ]
+                    .into(),
+                },
+            ),
+            (
+                "paytherentagain",
+                Effects::Due {
+                    deadline: ahead,
+                    moves: [(
+                        id("calm"),
+                        mk_outcome(
+                            done(least(0.6), Likelihood::new(0.5).expect("a likelihood")),
+                            level(0.1),
+                        )
+                        .expect("an outcome"),
+                    )]
+                    .into(),
+                },
+            ),
+            (
+                "watertheferns",
+                Effects::Due {
+                    deadline: past,
+                    moves: [(
+                        id("calm"),
+                        mk_outcome(done(least(0.9), Likelihood::CERTAIN), level(0.1))
+                            .expect("an outcome"),
+                    )]
+                    .into(),
+                },
+            ),
+        ];
+        for (todo, effects) in effects {
+            let event = mk_effects_revised::<suzatary_record::record::Record>(
+                todo, day, "ada", effects, "moves",
+            )
+            .expect("effects");
+            store.append(stored(event)).expect("appended");
+        }
+        let tab = tab_of(&store);
+        (store, tab)
+    }
+
     fn authoring_slug(body: &str) -> String {
         suzatary_todo::authoring::slug(body).expect("a slug")
     }
@@ -206,6 +313,49 @@ mod tests {
     }
 
     proptest! {
+        /// A run of completions is spelled in the tab as the box spells it, the levels each writes
+        /// included, each step over the chain the one before it left. A step the box refuses is
+        /// skipped.
+        #[test]
+        fn a_completion_spelled_in_the_tab_is_the_one_the_box_spells(
+            steps in prop::collection::vec(
+                prop::sample::select(vec!["paytherent", "paytherentagain", "watertheferns", "calm", "nothing"]),
+                1..8,
+            ),
+            zone in prop::sample::select(ZONES.to_vec()),
+        ) {
+            let (store, mut tab) = a_plan();
+            let setting = serde_json::json!({ "chain": "life", "zone": zone });
+            let untrusted = Untrusted::of([prodrome_data::event::Actor::new("triage").expect("an actor")]);
+            let at = datetime_of(parse_instant("at", AT).expect("an instant")).expect("a day");
+            for todo in steps {
+                let sides = store.sides().expect("the chain reads");
+                let written = authored::complete(
+                    &sides,
+                    todo,
+                    "done",
+                    at,
+                    "ada",
+                    Writing {
+                        chain: "life",
+                        untrusted: &untrusted,
+                        zone: Zone::named(zone).expect("a zone"),
+                    },
+                    &Parses,
+                );
+                let Ok(written) = written else { continue };
+                let tab_spelled = tab.complete(todo, "done", &setting.to_string(), AT, "ada", r#"["triage"]"#);
+                prop_assert_eq!(
+                    serde_json::from_str::<serde_json::Value>(&tab_spelled.expect("the tab spells what the box does")).expect("JSON"),
+                    serde_json::to_value(written.spelled()).expect("printed")
+                );
+                for event in written.into_events() {
+                    store.append(stored(event)).expect("appended");
+                }
+                tab = tab_of(&store);
+            }
+        }
+
         /// A todo spelled in the tab is the todo the box spells from the same fields: the same
         /// events, whichever id, parent and zone, since both run `authored::add` over one chain.
         #[test]

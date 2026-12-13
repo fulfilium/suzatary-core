@@ -5774,7 +5774,7 @@
     {
       "value": {
         "event": "Created(...)",
-        "revision": null,
+        "follows": [],
         "todo": "email-harrow"
       },
       "maps": []

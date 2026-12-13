@@ -537,7 +537,9 @@ export interface Setting {
 }
 
 /** The acts the core spells from the replica. */
-export type Spellable = Extract<Act, { readonly type: "Add" | "Update" | "Membership" }>
+export type Spellable =
+  | Extract<Act, { readonly type: "Add" | "Update" | "Membership" }>
+  | { readonly type: "Complete"; readonly todo: string; readonly note: string }
 
 const spell = (todos: Todos, write: Spellable, where: string, at: string, actor: string, trusting: string): string => {
   switch (write.type) {
@@ -547,6 +549,8 @@ const spell = (todos: Todos, write: Spellable, where: string, at: string, actor:
       return todos.update(JSON.stringify(write.update), where, at, actor, trusting)
     case "Membership":
       return todos.regroup(JSON.stringify(write.membership), where, at, actor, trusting)
+    case "Complete":
+      return todos.complete(write.todo, write.note, where, at, actor, trusting)
   }
 }
 

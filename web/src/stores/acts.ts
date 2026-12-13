@@ -44,7 +44,9 @@ export namespace acts {
       case "Membership":
         return void (await writeAct(a))
       case "Lifecycle":
-        return appendAct(lifecycleEvent(await remote.core(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note))
+        return a.kind === "Completed"
+          ? void (await writeAct({ type: "Complete", todo: a.todo, note: a.note }))
+          : appendAct(lifecycleEvent(await remote.core(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note))
       case "Revise":
         return reviseAct(a.todo, a.how)
       case "Topic":

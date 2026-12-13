@@ -1,14 +1,24 @@
 //! A situation's record and its level: the one place a `Flat(level)` is written over a todo's
 //! record, whether the writer is the API or a card the owner taps.
 
+use std::collections::BTreeMap;
+
+use prodrome_data::event::TodoId;
+use prodrome_data::level::Likelihood;
+use prodrome_data::moves::Bound;
+use prodrome_data::policy::Untrusted;
+use prodrome_term::term::{KernelF, TermF};
+use prodrome_todo::event::{Effects, mk_completed};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::Moment;
 use suzatary_record::level::Level;
-use suzatary_record::record::{Authored, TodoEvent};
+use suzatary_record::moves::{Unfit, in_force};
+use suzatary_record::record::{Authored, Sides, TodoEvent};
 use suzatary_record::role::{Role, SITUATION};
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 
+use suzatary_signatures::believed::records;
 use suzatary_todo::authoring::{self, NewTodo};
 use suzatary_todo::waits::Waits;
 
@@ -91,4 +101,75 @@ pub fn set_level(
         return Err(Refusal::internal("an authored todo is an Authored event"));
     };
     levelled(&reasoned, level, now.at, actor)
+}
+
+/// The events that completing `todo` writes: the completion, and for each situation the todo
+/// moves with the likelihood 1 the done level, where it changes the level in force (a gain above
+/// it, a cost below it). A level rests on its situation's heads and gives `done: todo:<chain>/<id>`
+/// as its reason. Writes no level for a todo past its deadline, a move whose likelihood is below
+/// 1, a situation that is not a level a person judged, or one whose register holds a conflict.
+///
+/// # Errors
+/// An id no event mentions, or a level the record's door refuses.
+pub fn completed(
+    chain: &str,
+    sides: &Sides,
+    todo: &str,
+    note: &str,
+    now: Moment,
+    actor: &str,
+    untrusted: &Untrusted,
+    typeset: &dyn Typeset,
+) -> Result<(TodoEvent, Vec<TodoEvent>), Refusal> {
+    let id = TodoId::new(todo).map_err(|failed| Refusal::bad_request(failed.to_string()))?;
+    let completion = mk_completed(todo, now.at, actor, note)
+        .map_err(|failed| Refusal::bad_request(failed.to_string()))?;
+    let Ok([effects]) = <[Effects; 1]>::try_from(
+        in_force(&sides.0, now.at, untrusted)
+            .remove(&id)
+            .unwrap_or_default(),
+    ) else {
+        return Ok((completion, Vec::new()));
+    };
+    let held = match &effects {
+        Effects::Open { moves } => moves.clone(),
+        Effects::Due { deadline, .. } if *deadline < now.at => BTreeMap::new(),
+        Effects::Due { moves, .. } => moves
+            .iter()
+            .map(|(situation, outcome)| (situation.clone(), outcome.done()))
+            .collect(),
+    };
+    let waits = Waits::of(chain, sides, now.at, untrusted)?;
+    let why = format!("done: todo:{chain}/{todo}");
+    let mut levels = Vec::new();
+    for (situation, done) in held {
+        if done.likelihood != Likelihood::CERTAIN {
+            continue;
+        }
+        let candidates = records(&sides.0, now.at)
+            .remove(&situation)
+            .unwrap_or_default();
+        let Ok([before]) = <[Authored; 1]>::try_from(candidates) else {
+            continue;
+        };
+        let TermF::Kernel(KernelF::Flat { value }) = before.payload.spec.out() else {
+            continue;
+        };
+        let (target, changes) = match done.bound {
+            Bound::AtLeast { level } => (level.get(), level.get() > *value),
+            Bound::AtMost { level } => (level.get(), level.get() < *value),
+        };
+        if changes && Unfit::of(Some(&before)).is_none() {
+            levels.push(set_level(
+                &before,
+                Level::new(target)?,
+                &why,
+                now,
+                actor,
+                &waits,
+                typeset,
+            )?);
+        }
+    }
+    Ok((completion, levels))
 }

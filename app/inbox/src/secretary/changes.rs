@@ -467,9 +467,20 @@ impl Act {
                 by.actor(),
             )
             .map(|revised| vec![TodoEvent::EntryRevised(revised)]),
-            Act::Complete { todo, note } => lifecycle(nodes, todo, note, |t, n| {
-                prodrome_todo::event::mk_completed(t, at, by.actor(), n)
-            }),
+            Act::Complete { todo, note } => {
+                known(nodes, todo)?;
+                let (completion, levels) = situations::completed(
+                    chain,
+                    sides,
+                    todo,
+                    note,
+                    now,
+                    by.actor(),
+                    untrusted,
+                    typeset,
+                )?;
+                Ok(std::iter::once(completion).chain(levels).collect())
+            }
             Act::Cancel { todo, note } => lifecycle(nodes, todo, note, |t, n| {
                 prodrome_todo::event::mk_cancelled(t, at, by.actor(), n)
             }),

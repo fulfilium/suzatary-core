@@ -2070,7 +2070,7 @@ fn the_answers_vector_holds_every_answer() {
     samples.add([api::Spelled {
         todo: CAST.todos.agents.id.to_owned(),
         event: "Created(...)".to_owned(),
-        revision: None,
+        follows: Vec::new(),
     }]);
     samples.add([
         api::PortalPayload {

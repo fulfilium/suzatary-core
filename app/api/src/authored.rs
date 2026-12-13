@@ -29,19 +29,21 @@ pub struct Writing<'a> {
     pub zone: Zone,
 }
 
-/// A write's events: the todo's own and, for a subtodo, its parent's revision, sealed after it.
+/// A write's events: the todo's own and those sealed after it.
 #[derive(Debug, Clone)]
 pub struct Written {
     pub todo: String,
     pub event: TodoEvent,
-    pub revision: Option<TodoEvent>,
+    /// The events sealed after it, in order: a subtodo's parent revision, or the levels a completion
+    /// writes.
+    pub follows: Vec<TodoEvent>,
 }
 
 impl Written {
-    /// The events in the order they are sealed: the todo's own, then its parent's revision.
+    /// The events in the order they are sealed: the todo's own, then those that follow.
     #[must_use]
     pub fn into_events(self) -> Vec<TodoEvent> {
-        std::iter::once(self.event).chain(self.revision).collect()
+        std::iter::once(self.event).chain(self.follows).collect()
     }
 
     /// The events as they print.
@@ -50,7 +52,7 @@ impl Written {
         Spelled {
             todo: self.todo.clone(),
             event: canonical(&self.event),
-            revision: self.revision.as_ref().map(canonical),
+            follows: self.follows.iter().map(canonical).collect(),
         }
     }
 }
@@ -123,7 +125,7 @@ pub fn add(
         return Ok(Written {
             todo,
             event,
-            revision: None,
+            follows: Vec::new(),
         });
     };
     let Some(record) = suzatary_todo::todos::current(&sides.0, at, todo_id(parent)?) else {
@@ -146,7 +148,7 @@ pub fn add(
     Ok(Written {
         todo,
         event,
-        revision: Some(revision),
+        follows: vec![revision],
     })
 }
 
@@ -205,7 +207,7 @@ pub fn add_situation(
         })
         .transpose()?;
     Ok(Written {
-        revision,
+        follows: revision.into_iter().collect(),
         ..written
     })
 }
@@ -254,7 +256,7 @@ pub fn set_level(
     Ok(Written {
         todo: id.to_owned(),
         event,
-        revision: None,
+        follows: Vec::new(),
     })
 }
 
@@ -276,7 +278,47 @@ pub fn revise_moves(
     Ok(Written {
         todo: new.todo.clone(),
         event: authoring::revise_effects(sides, new, moment, actor, writing.untrusted)?,
-        revision: None,
+        follows: Vec::new(),
+    })
+}
+
+/// A todo completed: its completion, then the levels its moves write (`situations::completed`).
+///
+/// # Errors
+/// The todo is not on the chain, or a level is refused, in the words a person reads.
+pub fn complete(
+    sides: &Sides,
+    todo: &str,
+    note: &str,
+    at: Datetime,
+    actor: &str,
+    writing: Writing<'_>,
+    typeset: &dyn Typeset,
+) -> Result<Written, Refusal> {
+    let id = todo_id(todo)?;
+    if suzatary_todo::todos::current(&sides.0, at, id).is_none() {
+        return Err(Refusal::not_found(format!(
+            "no todo with id {} on the chain",
+            shown(id)
+        )));
+    }
+    let (event, follows) = situations::completed(
+        writing.chain,
+        sides,
+        todo,
+        note,
+        Moment {
+            at,
+            zone: writing.zone,
+        },
+        actor,
+        writing.untrusted,
+        typeset,
+    )?;
+    Ok(Written {
+        todo: id.to_owned(),
+        event,
+        follows,
     })
 }
 
@@ -316,7 +358,7 @@ pub fn update(
     Ok(Written {
         todo: id,
         event,
-        revision: None,
+        follows: Vec::new(),
     })
 }
 
@@ -343,7 +385,7 @@ pub fn regroup(
     Ok(Written {
         todo: group,
         event,
-        revision: None,
+        follows: Vec::new(),
     })
 }
 

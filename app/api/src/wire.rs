@@ -607,13 +607,14 @@ pub struct MePayload {
     pub zone: String,
 }
 
-/// What a write spells: the todo it is about, its event, and for a subtodo the revision of its
-/// parent, which a replica seals after the event.
+/// What a write spells: the todo it is about, its event, and the events a replica seals after it
+/// (a subtodo's parent revision, the levels a completion writes).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 pub struct Spelled {
     pub todo: String,
     pub event: String,
-    pub revision: Option<String>,
+    /// The events sealed after it, in order.
+    pub follows: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]

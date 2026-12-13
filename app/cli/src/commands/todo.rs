@@ -2,6 +2,7 @@
 //! confirm its own writes has confirmed nothing.
 
 use std::path::Path;
+use suzatary_base::zone::Moment;
 use suzatary_record::record::stored;
 use suzatary_signatures::believed::ChainSides as _;
 
@@ -10,7 +11,7 @@ use clap::Subcommand;
 use prodrome_data::event::{Actor, Hash, TodoId};
 use prodrome_data::policy::Untrusted;
 use prodrome_todo::event::{EntryKind, TodoEvent};
-use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_tended};
+use prodrome_todo::event::{mk_cancelled, mk_reopened, mk_tended};
 use prodrome_todo::group::Edge;
 use suzatary_api::authored::{self, Writing};
 use suzatary_api::wire::{NewTodo, UpdateTodo};
@@ -553,10 +554,26 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             },
         ),
         Act::Note(noting) => noted(chain, keys, &noting),
-        Act::Done(event) => lifecycle(chain, keys, "done", mk_completed, &event),
-        Act::Cancel(event) => lifecycle(chain, keys, "cancel", mk_cancelled, &event),
-        Act::Reopen(event) => lifecycle(chain, keys, "reopen", mk_reopened, &event),
-        Act::Tend(event) => lifecycle(chain, keys, "tend", mk_tended, &event),
+        Act::Done(event) => lifecycle(chain, keys, "done", &event, |sides, now, actor| {
+            suzatary_inbox::situations::completed(
+                chain.policy.name.as_str(),
+                sides,
+                &event.id,
+                &event.note,
+                Moment {
+                    at: now,
+                    zone: instance.persona.zone,
+                },
+                actor,
+                &chain.policy.untrusted,
+                &suzatary_io_typeset::typeset::Closed::this_binary(),
+            )
+            .map(|(completion, levels)| std::iter::once(completion).chain(levels).collect())
+            .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))
+        }),
+        Act::Cancel(event) => single(chain, keys, "cancel", mk_cancelled, &event),
+        Act::Reopen(event) => single(chain, keys, "reopen", mk_reopened, &event),
+        Act::Tend(event) => single(chain, keys, "tend", mk_tended, &event),
         Act::Undo(UndoRedo { id, actor }) => undo_redo(chain, keys, Turn::Undo, &id, &who(actor)?),
         Act::Redo(UndoRedo { id, actor }) => undo_redo(chain, keys, Turn::Redo, &id, &who(actor)?),
     }
@@ -942,7 +959,7 @@ fn show(
 #[derive(serde::Serialize)]
 struct Printed<T> {
     name: String,
-    /// The price the list orders it by: its own, or the raised one and the todo that raised it.
+    /// The price the list orders it by, or the raised one and the todo that raised it.
     reading: Urgency,
     /// The group's rule in words, one line each; empty where the todo is no group.
     rule: Vec<String>,
@@ -995,14 +1012,35 @@ type Build =
     ) -> Result<suzatary_record::record::TodoEvent, prodrome_data::literal::ProdromeError>;
 
 /// A trusted lifecycle event, binding at once; an id no event mentions is refused as a typo.
-fn lifecycle(
+/// A lifecycle event that writes nothing else.
+fn single(
     chain: &ChainDir,
     keys: &Signers,
     kind: &str,
     build: Build,
     event: &Lifecycle,
 ) -> anyhow::Result<()> {
-    let Lifecycle { id, note, actor } = event;
+    lifecycle(chain, keys, kind, event, |_, now, actor| {
+        build(&event.id, now, actor, &event.note)
+            .map(|event| vec![event])
+            .map_err(|e| anyhow::anyhow!("{e}"))
+    })
+}
+
+/// A lifecycle act: the events `events` builds over the chain, appended in order under the write
+/// lock.
+fn lifecycle(
+    chain: &ChainDir,
+    keys: &Signers,
+    kind: &str,
+    event: &Lifecycle,
+    events: impl FnOnce(
+        &suzatary_record::record::Sides,
+        prodrome_data::literal::Datetime,
+        &str,
+    ) -> anyhow::Result<Vec<suzatary_record::record::TodoEvent>>,
+) -> anyhow::Result<()> {
+    let Lifecycle { id, actor, .. } = event;
     let actor = &named(chain, actor.as_deref())?;
     let store = writer(chain, keys, actor)?;
     let now = SystemClock.now();
@@ -1015,8 +1053,11 @@ fn lifecycle(
     {
         bail!("unknown todo id {id:?} — no event in the chain mentions it");
     }
-    let event = build(id, now, actor, note).map_err(|e| anyhow::anyhow!("{e}"))?;
-    let digest = store.append(stored(event)).context("appending")?;
+    let mut digest = None;
+    for event in events(&sides, now, actor)? {
+        digest = Some(store.append(stored(event)).context("appending")?);
+    }
+    let digest = digest.context("a lifecycle act writes an event")?;
     let after = store.sides().context("re-reading the chain")?;
     let todo = TodoId::new(id).map_err(|e| anyhow::anyhow!("{e}"))?;
     let state = suzatary_signatures::believed::spelled(
