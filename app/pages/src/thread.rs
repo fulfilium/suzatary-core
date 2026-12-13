@@ -78,7 +78,7 @@ impl View for Thread {
             .iter()
             .enumerate()
             .map(|(i, p)| {
-                let unset = if i + 1 == n { Fold::Open } else { Fold::Shut };
+                let unset = Fold::of_open(i + 1 == n);
                 block(
                     offsets,
                     p,

@@ -45,11 +45,11 @@ prodrome_json = { package = "prodrome-json", git = "https://github.com/fulfilium
 prodrome-wasm-exports = { git = "https://github.com/fulfilium/prodrome", rev = "ceced5862293772aa926f5aad401a497173b090f" }
 # THE PAGE FRAMEWORK, Prosopon (github.com/fulfilium/prosopon), by revision like the Prodrome: the same sha as
 # `flake.nix`'s `inputs.prosopon.url` and `app/Cargo.lock`. Its `prodrome_json` is the revision above.
-viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "6291cc32c312cbf437d0dacf080b1f01983ca8b5" }
-tiles = { git = "https://github.com/fulfilium/prosopon", rev = "6291cc32c312cbf437d0dacf080b1f01983ca8b5" }
-prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "6291cc32c312cbf437d0dacf080b1f01983ca8b5" }
-components = { git = "https://github.com/fulfilium/prosopon", rev = "6291cc32c312cbf437d0dacf080b1f01983ca8b5" }
-clocked = { git = "https://github.com/fulfilium/prosopon", rev = "6291cc32c312cbf437d0dacf080b1f01983ca8b5" }
+viewtree = { git = "https://github.com/fulfilium/prosopon", rev = "76d24036ea21025dcd53fde4f7b3f4d1b9221803" }
+tiles = { git = "https://github.com/fulfilium/prosopon", rev = "76d24036ea21025dcd53fde4f7b3f4d1b9221803" }
+prosopon = { git = "https://github.com/fulfilium/prosopon", rev = "76d24036ea21025dcd53fde4f7b3f4d1b9221803" }
+components = { git = "https://github.com/fulfilium/prosopon", rev = "76d24036ea21025dcd53fde4f7b3f4d1b9221803" }
+clocked = { git = "https://github.com/fulfilium/prosopon", rev = "76d24036ea21025dcd53fde4f7b3f4d1b9221803" }
 suzatary-address = { path = "address" }
 suzatary-base = { path = "base" }
 suzatary-record = { path = "record" }
@@ -170,7 +170,7 @@ ts-rs = "11"
 # TYPST'S OWN PARSER, pinned to `.#triage`'s `typst`: one reading of the language.
 typst-syntax = "=0.15.1"
 # THE TYPESETTER, Prosopon's `typeset` crate: authored markup compiles in its closed library, a view in its open one.
-typeset = { git = "https://github.com/fulfilium/prosopon", rev = "6291cc32c312cbf437d0dacf080b1f01983ca8b5", features = ["html"] }
+typeset = { git = "https://github.com/fulfilium/prosopon", rev = "76d24036ea21025dcd53fde4f7b3f4d1b9221803", features = ["html"] }
 # THE FACES A DRAWING IS SET IN (`prodrome draw`): typst's own, at the typst this lock links, in
 # the binary, so no font the machine holds reaches a picture.
 typst-assets = { version = "=0.15.1", features = ["fonts"] }
