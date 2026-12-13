@@ -2,7 +2,9 @@
 //! The last tree drawn stays while the next is asked.
 
 use crate::part::{Mark, PieKind};
-use components::{Chosen, Component, Fold, Folds, Pick, Press, Role, Switch, Toggle};
+use components::{
+    Chosen, Component, Disclosure, Fold, Folds, Header, Pick, Press, Role, Switch, Toggle,
+};
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
@@ -2132,21 +2134,40 @@ impl Model {
                 ] }
             }
             Face::Folded | Face::Unfolded => {
-                let head = view! { Button "grouphead" {Type => "button", Data("key") => c.key.clone(), Data("field") => c.key.clone(), AriaExpanded => expanded(open)} @click(Msg::Fold(c.key.clone(), if open { Fold::Shut } else { Fold::Open })) [
-                    mark(Mark::Chevron),
-                    view! { Span "grouplabel" [match id {
-                        Some(id) => title(self.entry(id), id),
-                        None => viewtree::node::text(label(&n.place)),
-                    }] },
-                    value(n.worth.standing(), PieKind::Judgement),
-                    view! { Span "groupcount" [format!("{count} open")] },
-                ] };
-                view! { Section {Class => if open { "group open" } else { "group" }, Data("group") => c.key.clone(), Data("worth") => worth} [
-                    view! { Div "grouptop" [head] },
-                    (n.rule.len() > 1).then(|| rule_lines(&n.rule, 0)),
-                    mark(Mark::Rule),
-                    view! { Div "grouprows" => rows },
-                ] }
+                let said = match id {
+                    Some(id) => self.entry(id).map_or_else(|| id.to_owned(), headline),
+                    None => label(&n.place),
+                };
+                let header = Header::drawn(
+                    format!("{said}, {count} open"),
+                    vec![
+                        view! { Span "grouplabel" [match id {
+                            Some(id) => title(self.entry(id), id),
+                            None => viewtree::node::text(label(&n.place)),
+                        }] },
+                        value(n.worth.standing(), PieKind::Judgement),
+                        view! { Span "groupcount" [format!("{count} open")] },
+                    ],
+                );
+                let mut below: Vec<Node<Msg>> = (n.rule.len() > 1)
+                    .then(|| rule_lines(&n.rule, 0))
+                    .into_iter()
+                    .collect();
+                below.push(mark(Mark::Rule));
+                below.push(view! { Div "grouprows" => rows });
+                let group =
+                    Disclosure::new(header, Fold::of_open(open), format!("group-{}", c.key))
+                        .with_button([
+                            (Data("key"), c.key.clone()),
+                            (Data("field"), c.key.clone()),
+                        ]);
+                let flip = Msg::Fold(c.key.clone(), Fold::of_open(!open));
+                let (head, rest) = if open {
+                    (group.drawn("groupfold", flip, || below), Vec::new())
+                } else {
+                    (group.drawn("groupfold", flip, Vec::new), below)
+                };
+                view! { Section {Class => if open { "group open" } else { "group" }, Data("group") => c.key.clone(), Data("worth") => worth} [head, rest] }
             }
         }
     }
