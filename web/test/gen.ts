@@ -243,6 +243,7 @@ export function entry(r: Rng): Entry {
     claimed: "",
     unconfirmed: r.bool(0.2),
     recurring: r.bool(0.2),
+    noted: [],
     value: r.bool(0.9) ? r.int(101) / 100 : null,
     conflicts: {},
     authored: r.bool(0.1)

@@ -105,13 +105,25 @@ pub fn fold(
     limit: Option<usize>,
 ) -> Answered<wire::FoldPayload> {
     let at = set.at();
-    let (by_hash, _, rows) = rows(set, name)?;
+    let (by_hash, sides, rows) = rows(set, name)?;
+    let mut held = suzatary_record::context::own(sides, untrusted, at);
     let next = set
         .next(name, &rows, Observation::PERCENT)
         .map_err(not_a_member)?;
     let entries: Vec<Entry> = rows
         .iter()
-        .map(|row| view::entry(render, row, rows.home.as_ref(), &by_hash, untrusted, at))
+        .map(|row| {
+            let noted = held.remove(row.key.as_str()).unwrap_or_default();
+            view::entry(
+                render,
+                row,
+                rows.home.as_ref(),
+                &by_hash,
+                untrusted,
+                at,
+                noted,
+            )
+        })
         .collect();
     let heads = set.held(name).map_err(not_a_member)?.dag.tips();
     Ok(wire::FoldPayload {
@@ -223,7 +235,21 @@ pub fn todo(
             })
             .unwrap_or_default()
     };
-    let entry = view::entry(render, row, rows.home.as_ref(), &by_hash, untrusted, at);
+    let context = suzatary_record::context::of(sides, untrusted, &row.key, at);
+    let noted = context
+        .iter()
+        .filter(|r| r.distance == 0)
+        .cloned()
+        .collect();
+    let entry = view::entry(
+        render,
+        row,
+        rows.home.as_ref(),
+        &by_hash,
+        untrusted,
+        at,
+        noted,
+    );
     let tree = view::explain(row, at, &env).map(reading::Explained::of);
     let why = reading::why(
         zone,
@@ -247,6 +273,7 @@ pub fn todo(
         rule: view::rule(row, &by_hash),
         calibrated: view::calibrated(id, &rows, &by_hash),
         moves: suzatary_record::moves::shown(&row.reading.effects),
+        context,
         links: wire::TodoLinks {
             out: neighbours(refs.get(id)),
             inward: neighbours(back.get(id)),
@@ -458,7 +485,8 @@ fn todos_from(
     message_hash: &str,
 ) -> Answered<Vec<Entry>> {
     let (at, untrusted) = (set.at(), &chain.untrusted);
-    let (by_hash, _, rows) = rows(set, &chain.name)?;
+    let (by_hash, sides, rows) = rows(set, &chain.name)?;
+    let mut held = suzatary_record::context::own(sides, untrusted, at);
     Ok(rows
         .iter()
         .filter(|row| {
@@ -466,7 +494,18 @@ fn todos_from(
                 .and_then(|record| record.payload.source.as_ref())
                 .is_some_and(|source| mail::sourced_from(source.hash.as_str(), message_hash))
         })
-        .map(|row| view::entry(render, row, rows.home.as_ref(), &by_hash, untrusted, at))
+        .map(|row| {
+            let noted = held.remove(row.key.as_str()).unwrap_or_default();
+            view::entry(
+                render,
+                row,
+                rows.home.as_ref(),
+                &by_hash,
+                untrusted,
+                at,
+                noted,
+            )
+        })
         .collect())
 }
 
