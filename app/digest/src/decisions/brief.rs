@@ -37,10 +37,7 @@ const HEAD: &str = "THE PROJECT'S MEMORY, read before you plan: the decisions in
 
 /// The brief of `ledger` under `summaries` for a task that names `abouts`, within `tokens`.
 ///
-/// `context` is the context of the task's todo, `None` for a task that has no todo. It is printed
-/// first and its bytes come out of the same `tokens`: the decisions take their thirds of what it
-/// leaves. A reader that cuts it to [`suzatary_record::context::BUDGET`] keeps it within a
-/// quarter of the default brief.
+/// `context`, the entries of the task's todo, prints first and comes out of `tokens`.
 ///
 /// # Errors
 /// [`Cyclic`] as [`DecisionLog::of`].
