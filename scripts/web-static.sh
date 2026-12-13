@@ -73,9 +73,10 @@ if [[ "$holders" != "web/src/stores/core.ts " ]]; then
 fi
 
 # A ceiling on ` as `, that only moves down: never raise it. Counts the substring on lines that
-# are not whole-line comments (`import x as y` counts), outside web/src/wire/generated/.
+# are not whole-line comments (`import x as y` counts), outside web/src/wire/generated/ and the framework's runtime
+# `web/src/prosopon/` (copied in by `web-inputs.sh`, git-ignored, and not this repository's code).
 as_ceiling=7
-as_count=$(grep -rn --binary-files=text --include='*.ts' -e ' as ' web/src | grep -v '/generated/' | grep -cvE '^[^:]+:[0-9]+:[[:space:]]*(//|\*|/\*)')
+as_count=$(grep -rn --binary-files=text --include='*.ts' -e ' as ' web/src | grep -v -e '/generated/' -e '^web/src/prosopon/' | grep -cvE '^[^:]+:[0-9]+:[[:space:]]*(//|\*|/\*)')
 if [[ "$as_count" -gt "$as_ceiling" ]]; then
   echo "web-static.sh: web/src holds $as_count ' as ' occurrences outside generated/, over the ceiling of $as_ceiling" >&2
   echo "  a new cast needs a reason the doors in docs/WEB-SPEC.md §2 don't already give — lower the ceiling when you remove one" >&2
