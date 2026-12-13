@@ -102,9 +102,10 @@ mod tests {
             &[crate::secretary::inbox::RECURRING],
         ]
         .concat();
-        prodrome_data::literal::codec::assert_pinned(
-            &stored,
-            "
+        prodrome_data::literal::codec::assert_pinned(&stored, PINNED);
+    }
+
+    const PINNED: &str = "
             Email(account, to, cc, subject, body, attachments)
             Forward(account, to, cc, subject, note, message)
             Forwarded(file, style, from, subject, date)
@@ -196,7 +197,5 @@ mod tests {
             TappedEndorsed(proposal, at, actor, note, key, signature)
             TappedFix(proposal, at, actor)
             Recurring(at, act)
-            ",
-        );
-    }
+            ";
 }

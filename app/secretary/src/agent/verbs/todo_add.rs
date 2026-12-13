@@ -67,7 +67,7 @@ impl TodoAddArgs {
             (moves, due) => Some(Act::Moves {
                 todo: self.todo_id.clone(),
                 moves: moves.unwrap_or_default(),
-                due,
+                due: due.into(),
                 why: self.rationale.clone(),
             }),
         };

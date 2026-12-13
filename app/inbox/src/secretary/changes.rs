@@ -93,8 +93,8 @@ pub enum Act {
         todo: String,
         /// `+s=0.9,+t<=0.4/1,-u`; "" for no edit, as when only the deadline changes.
         moves: String,
-        /// A day, or `none`; absent keeps the deadline.
-        due: Option<String>,
+        /// A day, or `none`; kept when absent.
+        due: Patch<String>,
         why: String,
     },
     /// Attach todos to a group and detach others from it, the group's price kept.
@@ -356,7 +356,7 @@ impl Act {
                 Ok(Act::Moves {
                     todo,
                     moves,
-                    due,
+                    due: due.into(),
                     why,
                 })
             }
@@ -444,12 +444,12 @@ impl Act {
                 let moving = Moving {
                     todo: todo.clone(),
                     edits: text::edits(moves).map_err(Refusal::bad_request)?,
-                    due: due
-                        .as_deref()
-                        .map(text::due)
-                        .transpose()
-                        .map_err(Refusal::bad_request)?
-                        .into(),
+                    due: match due {
+                        Patch::Keep => Patch::Keep,
+                        Patch::Set(day) => {
+                            Patch::Set(text::due(day).map_err(Refusal::bad_request)?)
+                        }
+                    },
                     why: why.clone(),
                 };
                 authoring::revise_effects(sides, &moving, now, by.actor(), untrusted)
@@ -1449,7 +1449,7 @@ mod tests {
         let moves = Act::Moves {
             todo: "gym".to_owned(),
             moves: "+quietstreet=0.9".to_owned(),
-            due: None,
+            due: Patch::Keep,
             why: "Going keeps the street quiet.".to_owned(),
         };
         let refused = moves
