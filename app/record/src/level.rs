@@ -31,6 +31,15 @@ impl Level {
     pub fn written_as(term: &Term) -> bool {
         matches!(term.out(), TermF::Kernel(KernelF::Flat { .. }))
     }
+
+    /// A bare level in the words a person reads, as `70%`; none for a measure or a group.
+    #[must_use]
+    pub fn words(term: &Term) -> Option<String> {
+        match term.out() {
+            TermF::Kernel(KernelF::Flat { value }) => Some(format!("{:.0}%", value * 100.0)),
+            _ => None,
+        }
+    }
 }
 
 #[cfg(test)]

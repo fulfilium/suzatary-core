@@ -106,7 +106,7 @@ pub const CONTEXT_CAP: usize = 24 * 1024;
 pub const CONTEXT_HEADROOM: usize = CONTEXT_CAP / 5;
 
 /// What the list of components and their situations may spend, so the manual's room is a constant.
-const GROUPS_BUDGET: usize = 2048;
+const GROUPS_BUDGET: usize = 1024;
 
 /// The bytes a value costs as the agent is sent it, pretty-printed (`commands::mcp`): a string
 /// costs the same printed either way; an object's layout does not.
