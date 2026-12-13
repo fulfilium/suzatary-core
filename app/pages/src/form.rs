@@ -1,7 +1,7 @@
 //! The fields a todo's forms are made of; what is typed is read at the form's edge, once.
 
 use chrono::{Duration, NaiveDate};
-use components::{Choice, Chosen, Component, Pick};
+use components::{Choice, Chosen, Component, Date, Field, Kind as Takes, Pick, Said, Typed};
 use suzatary_record::todo::{Cycle, Deadline, Price};
 use viewtree::Attr::{
     AriaLabel, AriaPressed, Class, Hidden, Max, Min, Placeholder, Role, Step, Type, Value,
@@ -21,14 +21,37 @@ pub(crate) fn line<M: 'static>(
     view! { Input {Type => "text", Class => class.to_owned(), AriaLabel => label.to_owned(), Placeholder => (!hint.is_empty()).then(|| hint.to_owned()), Value => v.to_owned()} @input(typed) }
 }
 
-/// A day's field, no earlier than `min` where one is given.
+/// A day's field, named `id`, no earlier than `min` where one is given.
 pub(crate) fn day<M: 'static>(
+    id: &str,
     label: &str,
     min: Option<NaiveDate>,
     v: &str,
+    said: Option<&str>,
     typed: fn(String) -> M,
 ) -> Node<M> {
-    view! { Input {Type => "date", Class => "draftfield", AriaLabel => label.to_owned(), Min => min.map(|d| d.to_string()), Value => v.to_owned()} @input(typed) }
+    let min = min.and_then(|d| Date::parse(&d.to_string()));
+    let said = said.map_or(Said::Quiet, |words| Said::Refused(words.to_owned()));
+    Field::view(
+        &(),
+        &Field::new(id, label, Takes::Day { min }, v).said(said),
+    )
+    .map(|Typed(words)| typed(words))
+}
+
+/// Why a price was refused, and where it is said: a deadline's day under its own field, the rest under the picker.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Fault {
+    Day(&'static str),
+    Rest(&'static str),
+}
+
+impl Fault {
+    pub(crate) fn words(self) -> &'static str {
+        match self {
+            Fault::Day(words) | Fault::Rest(words) => words,
+        }
+    }
 }
 
 /// A choice among chips: tapping the lit one clears it.
@@ -272,21 +295,23 @@ impl Pricing {
         *self = next;
     }
 
-    /// The price the box takes, or what to say beside the picker.
+    /// The price the box takes, or what to say about it.
     ///
     /// # Errors
-    /// A deadline with no day or a lead-up out of range, or a cycle's days out of range.
-    pub(crate) fn read(&self) -> Result<Price, String> {
+    /// A deadline with no day (said under the day's field), a lead-up out of range, or a cycle's days out of range.
+    pub(crate) fn read(&self) -> Result<Price, Fault> {
         match self {
             Pricing::Flat(f) => Ok(Price::Flat { percent: whole(*f) }),
             Pricing::Deadline { day, lead } => {
                 let end_date = suzatary_base::day::parse_day(day)
-                    .map_err(|_| "Pick a deadline date.".to_owned())?;
+                    .map_err(|_| Fault::Day("Pick a deadline date."))?;
                 let lead = lead
                     .parse::<i64>()
                     .ok()
                     .filter(|d| (1..=365).contains(d))
-                    .ok_or_else(|| "The lead-up is a whole number of days, 1 to 365.".to_owned())?;
+                    .ok_or(Fault::Rest(
+                        "The lead-up is a whole number of days, 1 to 365.",
+                    ))?;
                 Ok(Price::Deadline(Deadline {
                     end_date,
                     start_percent: DEADLINE_START,
@@ -301,7 +326,7 @@ impl Pricing {
                     .parse::<u32>()
                     .ok()
                     .filter(|d| (1..=3650).contains(d))
-                    .ok_or_else(|| "The cycle runs 1 to 3650 days.".to_owned())?;
+                    .ok_or(Fault::Rest("The cycle runs 1 to 3650 days."))?;
                 let cycle = Cycle {
                     days,
                     from_percent: whole(c.from),
@@ -340,8 +365,8 @@ impl Pricing {
                 share(*f),
                 meta("low means urgent"),
             ] },
-            Pricing::Deadline { day, lead } => view! { Div "draftrow" [
-                view! { Input {Type => "date", Class => "draftfield", Min => today.to_string(), AriaLabel => "deadline date", Value => day.clone()} @input(PriceMsg::Day) },
+            Pricing::Deadline { day: on, lead } => view! { Div "draftrow" [
+                day("deadline-day", "Deadline date", Some(today), on, said, PriceMsg::Day),
                 days("lead-up, in days", "365", lead, PriceMsg::Lead),
                 meta("days of lead-up"),
             ] },

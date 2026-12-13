@@ -257,7 +257,7 @@ scene("a start runs the build last heard with nothing asked of the box first, of
 })
 
 const DRAFT = "a draft typed before the deploy"
-const composer = `document.querySelector(".composebox")`
+const composer = `document.querySelector("#compose")`
 // The composer is drawn again as the page learns this device's key is trusted; words typed into the one it replaced
 // would be typed into nothing, so the draft is typed into a box that has stood still, and seen there.
 const typeDraft = async (): Promise<void> => {
@@ -266,7 +266,7 @@ const typeDraft = async (): Promise<void> => {
     await app.page.waitFor(settle)
     if (await app.page.evaluate<boolean>(`window.e2eBox === ${composer}`)) break
   }
-  await app.page.type(".composebox", DRAFT)
+  await app.page.type("#compose", DRAFT)
   await app.page.waitFor(`document.activeElement === ${composer} && ${composer}.value === ${JSON.stringify(DRAFT)}`, { timeout: 5000 })
 }
 

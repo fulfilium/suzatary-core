@@ -281,8 +281,8 @@ export async function freshConversation(page: Page, base: string, title = "Untit
 export async function converse(page: Page, base: string, said: string, title = "Untitled"): Promise<string> {
   const id = await freshConversation(page, base, title);
   await page.navigate(`${base}/#/secretary/${id}`);
-  await page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
-  await page.type(".composebox", said);
+  await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
+  await page.type("#compose", said);
   await page.click(".composesend");
   return id;
 }
@@ -309,11 +309,11 @@ export async function topicRounds(page: Page): Promise<void> {
     opened("Topics"),
   );
   await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-  await page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+  await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   let memberships = 0
   for (const [said, topics] of TOPIC_ROUNDS) {
     memberships += topics.length
-    await page.type(".composebox", said);
+    await page.type("#compose", said);
     await page.click(".composesend");
     await page.waitFor(
       `fetch("/api/stores/topics/objects").then((r) => r.json()).then((b) => b.objects.filter((o) => o.literal.startsWith("Change(")).length >= ${memberships})`,

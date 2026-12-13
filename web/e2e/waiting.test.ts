@@ -81,7 +81,7 @@ app.scene("a conversation on its way shows turns above the composer, at the bott
   const release = await app.page.holdRequests(["/api/"]);
   try {
     await app.page.evaluate(`location.hash = "#/secretary/${id}"`);
-    await app.page.waitFor(`document.querySelector(".transcriptcontent .placeholder.ph-turns") !== null && document.querySelector(".composebox") !== null`, { timeout: 8000 });
+    await app.page.waitFor(`document.querySelector(".transcriptcontent .placeholder.ph-turns") !== null && document.querySelector("#compose") !== null`, { timeout: 8000 });
     await app.page.waitFor(`getComputedStyle(document.querySelector(".transcriptcontent .placeholder")).visibility === "visible"`, { timeout: 8000 });
     // Read at the document's end, in the task that scrolls there: the sticky composer covers the placeholder at the top
     // of a page taller than the window, and a sync's bar can make the page that tall at any moment while requests are held.
@@ -110,7 +110,7 @@ app.scene("the conversations have one field above them, and no placeholder is cu
     assert.equal(await app.page.evaluate<number>(`${visible(".chats .chathead input")}.length`), 1, `${size[0]} px: the search`);
     assert.deepEqual(await app.page.evaluate<string[]>(cutPlaceholders), [], `${size[0]} px`);
     await app.page.evaluate(`location.hash = "#/secretary/default"`);
-    await app.page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+    await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
     if (size === WIDE) await app.page.waitFor(`document.querySelector(".tile .conversations .chathead input") !== null`, { timeout: 8000 });
     assert.deepEqual(await app.page.evaluate<string[]>(cutPlaceholders), [], `${size[0]} px`);
   }

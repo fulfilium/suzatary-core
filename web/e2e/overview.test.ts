@@ -187,7 +187,7 @@ app.scene("Settings offers each account the box can connect, and a tap begins it
   await app.page.waitFor(`location.hash.startsWith("#/secretary/") && !location.hash.startsWith("#/secretary/setup")`, { timeout: 15000 });
   const opening = "Connect a Proton Mail account. First, run one command at a terminal on the box";
   await app.page.waitFor(`document.body.textContent.includes(${JSON.stringify(opening)})`, { timeout: 15000 });
-  assert.ok(await app.page.evaluate<boolean>(`document.querySelector(".composebox") !== null`), "the reply it asks for is typed here");
+  assert.ok(await app.page.evaluate<boolean>(`document.querySelector("#compose") !== null`), "the reply it asks for is typed here");
 });
 
 // It revokes this browser's key and ends by trusting the new one, so a scene that writes after it signs with a trusted key.

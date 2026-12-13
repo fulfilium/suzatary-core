@@ -243,8 +243,8 @@ const SHOTS: readonly Shot[] = [
         opened("Gallery memory"),
       );
       await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-      await page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
-      await page.type(".composebox", "remember my accountant and my answers");
+      await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
+      await page.type("#compose", "remember my accountant and my answers");
       await page.click(".composesend");
       await page.waitFor(`document.querySelectorAll(".receipt").length === 2`, { timeout: 20000 });
       await page.navigate(`${WRITE_BASE}/#/secretary/memory`);
@@ -262,9 +262,9 @@ const SHOTS: readonly Shot[] = [
         opened("Gallery shot"),
       );
       await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-      await page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
       // A heading and a panel, so the picture shows what a rendered answer looks like.
-      await page.type(".composebox", "give me a rendered answer");
+      await page.type("#compose", "give me a rendered answer");
       await page.click(".composesend");
       await page.waitFor(`document.querySelectorAll(".turn-person").length > 0`, { timeout: 8000 });
       await page.waitFor(`document.querySelector(".answerblock.rich") !== null`, { timeout: 8000 });
@@ -299,7 +299,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(
         `(() => {
            const p = document.querySelector("#view .transcriptcontent .placeholder");
-           return p !== null ? getComputedStyle(p).visibility === "visible" : document.querySelector("#view .composebox") !== null;
+           return p !== null ? getComputedStyle(p).visibility === "visible" : document.querySelector("#view #compose") !== null;
          })()`,
         { timeout: 8000 },
       );
@@ -462,8 +462,8 @@ async function ask(page: Page, said: string): Promise<void> {
     opened("Gallery"),
   );
   await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-  await page.waitFor(`document.querySelector(".composebox") !== null`, { timeout: 8000 });
-  await page.type(".composebox", said);
+  await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
+  await page.type("#compose", said);
   await page.click(".composesend");
 }
 

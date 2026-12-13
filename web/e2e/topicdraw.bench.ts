@@ -196,12 +196,12 @@ app.scene("measured: Send to the question drawn and to its answer drawn, over a 
   await app.page.waitFor(`document.querySelector(".streamround .streammeta a") !== null`, { timeout: 30 * 60_000 })
   const href = await app.page.evaluate<string>(`document.querySelector(".streamround .streammeta a").getAttribute("href").replace(/\\?.*$/, "")`)
   await app.page.navigate(`${BULK}/${href}`)
-  await app.page.waitFor(`document.querySelector("#view .composebox") !== null`, { timeout: 60_000 })
+  await app.page.waitFor(`document.querySelector("#view #compose") !== null`, { timeout: 60_000 })
   await app.page.network({ offline: false, latency: LATENCY_MS, downloadThroughput: THROUGHPUT, uploadThroughput: THROUGHPUT })
   const runs: { question: number; answer: number; seal: Steps; page: Steps }[] = []
   for (let n = 0; n < RUNS; n++) {
     const said = `measured send ${Date.now()} ${n}`
-    await app.page.type("#view .composebox", said)
+    await app.page.type("#view #compose", said)
     // Set and not awaited: the promise ends only after the click below.
     await app.page.evaluate(`(window.e2eSent = ${sent(said)}, true)`)
     await app.page.click("#view .composesend")
@@ -245,19 +245,19 @@ app.scene("measured: Send in one tab to the question drawn in a second tab, befo
   await app.page.navigate("about:blank")
   await app.page.attachWorkers()
   await app.page.navigate(`${BULK}/${href}`)
-  await app.page.waitFor(`document.querySelector("#view .composebox") !== null`, { timeout: 60_000 })
+  await app.page.waitFor(`document.querySelector("#view #compose") !== null`, { timeout: 60_000 })
   const other = await app.tab()
   try {
     await other.attachWorkers()
     await other.navigate(`${BULK}/${href}`)
-    await other.waitFor(`document.querySelector("#view .composebox") !== null`, { timeout: 60_000 })
+    await other.waitFor(`document.querySelector("#view #compose") !== null`, { timeout: 60_000 })
     // No post of the lines reaches the box from either tab, so what the second tab draws is the device's own row.
     for (const tab of [app.page, other]) await tab.block(["*/api/stores/lines/objects*"])
     const runs: number[] = []
     for (let n = 0; n < RUNS; n++) {
       const said = `seen in the other tab ${Date.now()} ${n}`
       await other.evaluate(`(window.e2eDrawn = ${drawnAt(said)}, true)`)
-      await app.page.type("#view .composebox", said)
+      await app.page.type("#view #compose", said)
       const sent = await app.page.evaluate<number>(`(document.querySelector("#view .composesend").click(), performance.timeOrigin + performance.now())`)
       const drawn = await other.evaluate<number>(`window.e2eDrawn`, 90_000)
       assert.ok(drawn >= 0, `${said} was drawn in the second tab`)

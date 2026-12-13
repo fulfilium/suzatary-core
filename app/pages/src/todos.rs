@@ -4,6 +4,7 @@
 use crate::part::{Mark, PieKind};
 use components::{Chosen, Component, Fold, Pick, Press, Role, Switch, Toggle};
 use prodrome_json::FromJson;
+use prosopon::ToastKind;
 use std::collections::{BTreeMap, BTreeSet};
 use suzatary_todo::wire::todo::EntryState;
 
@@ -25,14 +26,14 @@ use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, value};
 
-use crate::form::{self, Markup, PriceMsg, Pricing};
+use crate::form::{self, Fault, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Own, Prices, Unsent, Unsents};
 use crate::needs::{Needs, Shifted, Why};
 use crate::needsyou::Route;
 use crate::places::{Place as To, Question};
 use crate::runtime::{
     self, Act, ActName, Added, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed,
-    Listening, Local, Opens, Placed, PlacedWorth, Register,
+    Listening, Local, Opens, Placed, PlacedWorth, Register, alert,
 };
 use crate::settings::Section;
 use crate::todoparts::{
@@ -635,6 +636,7 @@ struct Parent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum About {
     Body,
+    Day,
     Price,
     Whole,
 }
@@ -670,7 +672,10 @@ impl Sheet {
         if self.body.text.trim().is_empty() {
             Err((About::Body, "Say what the todo is.".to_owned()))
         } else {
-            self.price.read().map_err(|e| (About::Price, e))
+            self.price.read().map_err(|fault| match fault {
+                Fault::Day(words) => (About::Day, words.to_owned()),
+                Fault::Rest(words) => (About::Price, words.to_owned()),
+            })
         }
     }
 
@@ -1297,7 +1302,7 @@ impl Model {
         match s.read() {
             Err((about, why)) => {
                 self.sheet.said = Some((about, why.clone()));
-                vec![Effect::Toast { words: why }]
+                vec![alert(why)]
             }
             Ok(price) => {
                 let todo = NewTodo {
@@ -1553,7 +1558,7 @@ impl Model {
                 Err(words) => {
                     self.adding = Adding::Typing;
                     self.sheet.said = Some((About::Whole, words.clone()));
-                    vec![Effect::Toast { words }]
+                    vec![alert(words)]
                 }
             },
             Ask::Line { todo, acting } => self.lined(todo, acting, answer),
@@ -1581,7 +1586,10 @@ impl Model {
         let mut out = vec![
             self.keep(Kept::Group, json!(group.unwrap_or_default())),
             self.keep(Kept::Draft, Value::Null),
-            Effect::Toast { words: said },
+            Effect::Toast {
+                words: said,
+                kind: ToastKind::Info,
+            },
         ];
         out.extend(self.lower());
         out
@@ -1591,7 +1599,10 @@ impl Model {
         self.running.remove(&(todo.clone(), acting));
         match answered::<runtime::Kept>(answer) {
             Ok(runtime::Kept {}) => said(acting, Ask::Undo { todo }),
-            Err(words) => vec![Effect::Toast { words }],
+            Err(words) => vec![Effect::Toast {
+                words,
+                kind: ToastKind::Error,
+            }],
         }
     }
 
@@ -1759,6 +1770,7 @@ impl Model {
                                 verb.label()
                             }
                         ),
+                        kind: ToastKind::Error,
                     }]
                 }
             }
@@ -2190,7 +2202,13 @@ impl Model {
         );
         view! { Div "finder" {Id => "finder", Hidden => self.find == Fold::Shut} [
             view! { Div "filterbar" [
-                view! { Div "searchbox" [view! { Input "search tap" {Type => "search", Placeholder => "Search todos", AriaLabel => "search todos by id or body", EnterKeyHint => "search", Data("field") => "search", Val => self.filter.query.clone()} @input(|q| Msg::Narrow(Narrow::Query(q))) }] },
+                view! { Div "searchbox" [
+                    components::Field::view(
+                        &(),
+                        &components::Field::new("search", "Search todos by id or body", components::Kind::Search, &self.filter.query),
+                    )
+                    .map(|components::Typed(q)| Msg::Narrow(Narrow::Query(q))),
+                ] },
                 view! { Div "filterline" [
                     components::Choice::view(&(), &states).map(|Pick(s)| Msg::Narrow(Narrow::States(s))),
                     toggle("Needs a look", self.filter.attention, Msg::Narrow(Narrow::Attention)),
@@ -2284,7 +2302,7 @@ impl Model {
             form::refusal(by(About::Body)),
             para("meta", "Typst markup: *bold*, _emphasis_, #link(\"https://…\")[text]. The preview is what the list shows."),
             form::chips("Add it to a group", &groups, &chosen, |g| Msg::Sheet(SheetMsg::Group(g))),
-            s.price.view(day_ms(&self.context.offsets, self.now)).map(|p| Msg::Sheet(SheetMsg::Price(p))),
+            s.price.view(day_ms(&self.context.offsets, self.now), by(About::Day)).map(|p| Msg::Sheet(SheetMsg::Price(p))),
             form::refusal(by(About::Price)),
             form::line("draftfield", "why this priority", "why this number (optional)", &s.rationale, |r| Msg::Sheet(SheetMsg::Rationale(r))),
             form::refusal(by(About::Whole)),

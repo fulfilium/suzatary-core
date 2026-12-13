@@ -2,6 +2,7 @@
 
 use crate::part::Mark;
 use prodrome_json::FromJson;
+use prosopon::ToastKind;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
@@ -523,7 +524,7 @@ impl Program for Conversation {
         let mut effects = Vec::new();
         if focus && writes(&m) {
             effects.push(Effect::Focus {
-                field: "compose".to_owned(),
+                field: composer::FIELD.to_owned(),
             });
         }
         (m, effects)
@@ -1281,12 +1282,18 @@ fn asked(m: &mut Model, ask: Ask, a: Answer) -> Vec<Effect> {
     match ask {
         Ask::Said(spoken) => answered_said(m, *spoken, refused),
         Ask::Regenerate | Ask::Stop | Ask::Erase | Ask::Acted => refused
-            .map(|words| Effect::Toast { words })
+            .map(|words| Effect::Toast {
+                words,
+                kind: ToastKind::Error,
+            })
             .into_iter()
             .collect(),
         Ask::Rename { title } => {
             if let Some(words) = refused {
-                vec![Effect::Toast { words }]
+                vec![Effect::Toast {
+                    words,
+                    kind: ToastKind::Error,
+                }]
             } else {
                 if m.renaming.as_ref() == Some(&title) {
                     m.renaming = None;
@@ -1297,6 +1304,7 @@ fn asked(m: &mut Model, ask: Ask, a: Answer) -> Vec<Effect> {
         Ask::Forget(fact) => refused
             .map(|e| Effect::Toast {
                 words: format!("Could not forget fact {fact}: {e}"),
+                kind: ToastKind::Error,
             })
             .into_iter()
             .collect(),
@@ -1955,7 +1963,10 @@ fn answered_said(m: &mut Model, spoken: Spoken, refused: Option<String>) -> Vec<
         };
         let outs = m.composer.failed(spoken.into());
         let mut effects = composed(m, outs);
-        effects.push(Effect::Toast { words: e });
+        effects.push(Effect::Toast {
+            words: e,
+            kind: ToastKind::Error,
+        });
         return effects;
     }
     // A question kept in the tab: its words leave the box now.

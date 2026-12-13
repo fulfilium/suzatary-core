@@ -1,6 +1,7 @@
 //! `#/secretary/memory`: every fact the secretary keeps, each with Forget, and the summaries of
 //! the owner's words a conversation is told, each with Wrong.
 
+use prosopon::ToastKind;
 use suzatary_api::wire::{RecordPayload, RecordSummary};
 use suzatary_memory::secretary::memory::{FactId, Kind};
 use suzatary_topics::wire::topics::{FactRow, FactSaid, MemoryPayload, SaidOn};
@@ -158,7 +159,10 @@ impl Program for Memory {
                 Input::Answered { answer, .. } => {
                     return match answered::<Kept>(answer) {
                         Ok(Kept {}) => Vec::new(),
-                        Err(words) => vec![Effect::Toast { words }],
+                        Err(words) => vec![Effect::Toast {
+                            words,
+                            kind: ToastKind::Error,
+                        }],
                     };
                 }
             },
