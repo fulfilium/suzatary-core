@@ -8,6 +8,18 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.453] - 2026-12-13
+
+### Changed
+- The pages scene prints, for each page, where the page's thread spent its time (the page's own performance measures, largest first) and its long tasks over 200 ms, so every deploy shows which phase holds a slow page.
+- A failed browser scene's trace now lists the core worker's pulls of the lines (the skeleton by frontier and each content fetch) beside the Inbox and card reads, with how many nodes or objects each held. Before, the journal saw only the page's own requests, so the trace of a conversation that drew no answer could not say whether its lines were pulled.
+- The pages keep their folds in Prosopon's `Folds`, and the application's own copy of it is gone. The Todos page keeps the places a viewer folded as the map it saves, and the todo opened in place on its own, because `Folds` cannot list the folds it holds.
+- The "…" menu of a turn is drawn through Prosopon's `Disclosure`, with a drawn header.
+- A restored page opens the folds the shelf names and holds no other fold it had set.
+
+### Fixed
+- An inbox card written before the second todo kind was removed can be approved again: its add is performed as a `todo`.
+
 ## [2.1.452] - 2026-12-12
 
 ### Changed
