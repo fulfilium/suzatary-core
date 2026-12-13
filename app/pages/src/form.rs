@@ -76,14 +76,6 @@ pub(crate) enum Fault {
     Rest(&'static str),
 }
 
-impl Fault {
-    pub(crate) fn words(self) -> &'static str {
-        match self {
-            Fault::Day(words) | Fault::Rest(words) => words,
-        }
-    }
-}
-
 /// A choice among chips: tapping the lit one clears it.
 pub(crate) fn chips<M: Clone>(
     prompt: &str,
