@@ -284,6 +284,7 @@ pub fn tree(
         root: view::tree_node(
             view::tree(&rows, &members, &classifier, at, &env),
             &members,
+            &view::situations(&rows, &by_hash),
             &rows.home,
         ),
     })

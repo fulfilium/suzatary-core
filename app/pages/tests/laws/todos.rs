@@ -445,9 +445,9 @@ fn the_keys_are_a_source_that_moves_with_the_cursor() {
     assert!(!has_escape(&page), "closed again");
 }
 
-/// The list drawn for one open, unconfirmed todo `c` that the worker priced at `priced`, as the
-/// DOM shows it.
-fn drawn_row(mut entry: Value, priced: &Value) -> Vec<viewtree::dom::Seen> {
+/// The list drawn for one open, unconfirmed todo `c` that the worker priced at `priced` and
+/// placed at `place`, as the DOM shows it.
+fn drawn_row(mut entry: Value, priced: &Value, place: Value) -> Vec<viewtree::dom::Seen> {
     entry["state"] = json!("open");
     entry["states"] = json!(["open"]);
     // Shown as source, so the line's title is its text.
@@ -482,7 +482,7 @@ fn drawn_row(mut entry: Value, priced: &Value) -> Vec<viewtree::dom::Seen> {
         json!({"type": "All"}),
         vec![node(
             json!({"type": "Unattached"}),
-            vec![node(json!({"type": "Todo", "v": "c"}), Vec::new())],
+            vec![node(place, Vec::new())],
         )],
     );
     page.step(todos::Msg::Host(Box::new(Input::Answered {
@@ -491,6 +491,11 @@ fn drawn_row(mut entry: Value, priced: &Value) -> Vec<viewtree::dom::Seen> {
             body: Text::printed(&tree),
         },
     })));
+    // A folded card shows only its most urgent line's pie and title: open it for the row.
+    page.step(todos::Msg::Fold(
+        "unattached".to_owned(),
+        components::Fold::Open,
+    ));
     viewtree::dom::fresh(&<todos::Todos as viewtree::program::Program>::view(
         page.model(),
     ))
@@ -508,7 +513,7 @@ proptest! {
         let mut entry = entry;
         entry["value"] = json!("absent");
         entry["loop"] = printed(&on_loop);
-        let seen = drawn_row(entry, &priced);
+        let seen = drawn_row(entry, &priced, json!({"type": "Todo", "v": "c"}));
         let line = line_of(&seen, "on a loopDo c").expect("the line is drawn");
         let marks = marks(std::slice::from_ref(line));
         prop_assert!(marks.iter().any(|(class, title)| class.contains("onloop") && title.as_deref() == Some(on_loop.text.as_str())), "{:?}", marks);
@@ -524,8 +529,22 @@ proptest! {
         entry["value"] = json!(share);
         entry["loop"] = Value::Null;
         entry["unlinked"] = json!("");
-        let seen = drawn_row(entry, &json!({"type": "Value", "v": share}));
+        let seen = drawn_row(entry, &json!({"type": "Value", "v": share}), json!({"type": "Todo", "v": "c"}));
         prop_assert!(line_of(&seen, &format!("{percent}%Do c")).is_some(), "{:?}", text_of(&seen));
+    }
+
+    /// Law: a situation draws its level as its pie and whole percent, with the mark "situation",
+    /// and never a chip that says a price moved it.
+    #[test]
+    fn a_situation_is_never_a_priced_row(entry in list_entry("c", &[]), percent in 0u32..=100) {
+        let share = f64::from(percent) / 100.0;
+        let mut entry = entry;
+        entry["value"] = json!(share);
+        entry["loop"] = Value::Null;
+        entry["unlinked"] = json!("");
+        let seen = drawn_row(entry, &json!({"type": "Value", "v": share}), json!({"type": "Situation", "v": "c"}));
+        prop_assert!(line_of(&seen, &format!("{percent}%Do csituation")).is_some(), "{:?}", text_of(&seen));
+        prop_assert!(!marks(&seen).iter().any(|(class, _)| class.split(' ').any(|w| w == "raised")));
     }
 }
 

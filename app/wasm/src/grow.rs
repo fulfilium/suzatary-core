@@ -13,6 +13,7 @@ use suzatary_base::tree::{
     self, Band, By, Classifier, Member, Members, Monoid, Place, Segment, Tree,
 };
 use suzatary_record::group::{self, Group};
+use suzatary_record::role::Role;
 use wasm_bindgen::prelude::*;
 
 use crate::readings::Priced;
@@ -23,6 +24,8 @@ use crate::{parsed, refused};
 struct Placed {
     todo: String,
     title: String,
+    /// The constructor that draws it: with its term, what it is.
+    kind: String,
     /// Its own standing: a number or `null` for `∅`, on a loop, or not linked.
     worth: Worth,
     /// Its candidate specs, as the wire prints a term.
@@ -55,6 +58,8 @@ enum Spot {
     Sections,
     Band(&'static str),
     Todo(String),
+    /// A situation: it has a level, and no price reads it.
+    Situation(String),
     Root(String),
     Unattached,
 }
@@ -77,6 +82,16 @@ pub(crate) fn grow(
                 .filter_map(|s| term_json::from_json(s).ok())
                 .collect()
         })
+        .collect();
+    let situations: BTreeSet<String> = placed
+        .iter()
+        .zip(&specs)
+        .filter(|(p, specs)| {
+            specs
+                .first()
+                .is_some_and(|spec| Role::of(&p.kind, spec) == Role::Situation)
+        })
+        .map(|(p, _)| p.todo.clone())
         .collect();
     let grouped: Vec<(&str, Group)> = placed
         .iter()
@@ -133,7 +148,7 @@ pub(crate) fn grow(
     };
     let classifier = classifier.combine(Classifier::by(By::Ancestry));
     let grown = classifier.grow(&members).scan(&mut tree::term);
-    Ok(line(grown, &rules, price))
+    Ok(line(grown, &rules, &situations, price))
 }
 
 /// The todos that have a rule: the groups, which a flat list leaves out.
@@ -147,6 +162,7 @@ fn groups(rules: &BTreeMap<String, Vec<String>>) -> BTreeSet<TodoId> {
 fn line(
     t: Tree<(Place, Term)>,
     rules: &BTreeMap<String, Vec<String>>,
+    situations: &BTreeSet<String>,
     price: &mut impl FnMut(&Term) -> Priced,
 ) -> Line {
     let (place, term) = t.node;
@@ -156,11 +172,19 @@ fn line(
         Place::Root(id) => Spot::Root(id.as_str().to_owned()),
         Place::At(Segment::Unattached) => Spot::Unattached,
         Place::At(Segment::Band(b)) => Spot::Band(b.label()),
+        Place::At(Segment::Todo(id)) if situations.contains(id.as_str()) => {
+            Spot::Situation(id.as_str().to_owned())
+        }
         Place::At(Segment::Todo(id)) => Spot::Todo(id.as_str().to_owned()),
     };
     let rule = match &place {
         Spot::Todo(id) => rules.get(id).cloned().unwrap_or_default(),
-        Spot::All | Spot::Sections | Spot::Root(_) | Spot::Unattached | Spot::Band(_) => Vec::new(),
+        Spot::All
+        | Spot::Sections
+        | Spot::Root(_)
+        | Spot::Unattached
+        | Spot::Band(_)
+        | Spot::Situation(_) => Vec::new(),
     };
     Line {
         place,
@@ -170,7 +194,7 @@ fn line(
         children: t
             .children
             .into_iter()
-            .map(|c| line(c, rules, price))
+            .map(|c| line(c, rules, situations, price))
             .collect(),
     }
 }
