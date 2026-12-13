@@ -317,6 +317,28 @@ app.scene("on a phone the add sheet's handle is docked over the bar, and its scr
   await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
 });
 
+app.scene("at 390 x 470 px the add sheet's button is above the tab bar, and with the keyboard up the sheet ends where the keyboard begins and the bar is gone", async () => {
+  await app.resize([390, 470]);
+  await app.page.navigate(`${BASE}/#/`);
+  await app.page.waitFor(listed);
+  await app.page.click(".addsheet .pickerhandle");
+  await app.page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+  const covered = `(() => { const b = document.querySelector(".addbtn"); const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== b && !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`;
+  await app.page.evaluate(`document.querySelector(".addbtn").scrollIntoView({ block: "nearest" })`);
+  assert.equal(await app.page.evaluate<boolean>(covered), false, "nothing covers the Add button, the tab bar included");
+  // The keyboard as the browser reports it: the visual viewport is 200 px shorter than the window.
+  await app.page.evaluate(`(() => {
+    Object.defineProperty(window.visualViewport, "height", { configurable: true, get: () => window.innerHeight - 200 });
+    document.querySelector(".draftbody").focus();
+    window.visualViewport.dispatchEvent(new Event("resize"));
+  })()`);
+  await app.page.waitFor(`getComputedStyle(document.querySelector(".tabbar")).display === "none"`);
+  const foot = await app.page.evaluate<number>(`Math.round(document.querySelector(".addsheet .sheet").getBoundingClientRect().bottom)`);
+  assert.equal(foot, 270, "the sheet's foot is where the keyboard begins");
+  await app.page.evaluate(`document.querySelector(".scrim").click()`);
+  await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
+});
+
 app.scene("a write in flight when its tile goes still lands, and says so", async () => {
   await app.open(WRITE_BASE);
   const id = await addTodo(app.page, "Defer me while away");
@@ -630,9 +652,9 @@ app.scene("with the add sheet up, its field takes a real tap at 412 and 960 px, 
     const scrim = await app.page.evaluate<{ sibling: boolean; x: number; w: number; h: number }>(`(() => {
       const s = document.querySelector(".scrim");
       const r = s.getBoundingClientRect();
-      return { sibling: s.parentElement === document.querySelector(".addsheet").parentElement, x: r.x, w: r.width, h: r.height };
+      return { sibling: s.parentElement === document.querySelector(".addsheet .sheet").parentElement, x: r.x, w: r.width, h: r.height };
     })()`);
-    assert.equal(scrim.sibling, true, `${w} px: the scrim is its sheet's sibling`);
+    assert.equal(scrim.sibling, true, `${w} px: the scrim is its sheet's sibling, in the one layer`);
     assert.deepEqual([scrim.x, scrim.w, scrim.h], [0, w, 900], `${w} px: the scrim covers the window`);
     // A real press at the field's middle, hit-tested: nothing covers it.
     await app.page.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
