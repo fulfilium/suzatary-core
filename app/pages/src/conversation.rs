@@ -18,11 +18,9 @@ use suzatary_topics::wire::topics::{
     ConversationPayload, ProposalRow, Receipt, Ruling, Speaker, TurnGone, TurnRow, VerbOutcome,
 };
 use ts_rs::TS;
-use viewtree::Attr::{
-    AriaLabel, Class, Data, Hidden, Href, Maxlength, Tabindex, Title, Type, Value,
-};
+use viewtree::Attr::{AriaLabel, Class, Data, Hidden, Href, Tabindex, Title, Type};
 use viewtree::kit::{Reading, para};
-use viewtree::{Key, Node, Program, view};
+use viewtree::{Node, Program, view};
 
 use crate::answer::{self, Dressable, Dressed, Worn};
 use crate::card::{self, Cards, Drawn, Placed};
@@ -1341,13 +1339,10 @@ fn title(m: &Model) -> String {
     }
 }
 
-fn rename_key(Key { name, words, .. }: Key) -> Option<Msg> {
-    match name.as_str() {
-        "Enter" => Some(Msg::Named(Some(words))),
-        "Escape" => Some(Msg::Named(None)),
-        _ => None,
-    }
-}
+/// A conversation's name, of at most 80 characters.
+const NAME: components::Kind = components::Kind::Line {
+    most: std::num::NonZeroU16::new(80),
+};
 
 /// The model's name is only a tooltip.
 fn head(m: &Model) -> Node<Msg> {
@@ -1357,7 +1352,15 @@ fn head(m: &Model) -> Node<Msg> {
     let waiting = matches!(m.held, Held::Loading);
     let heading = match &m.renaming {
         Some(typed) => {
-            view! { Input "renamefield" {Type => "text", Maxlength => "80", Value => typed, AriaLabel => "Conversation name", Data("field") => "rename"} @input(Msg::Renamed) @keydown(rename_key) }
+            let named = typed.clone();
+            view! { Div "renameline" [crate::form::heard(
+                &components::Field::new("rename", "Conversation name", NAME, typed),
+                move |heard| match heard {
+                    components::Heard::Typed(components::Typed(words)) => Msg::Renamed(words),
+                    components::Heard::Enter => Msg::Named(Some(named.clone())),
+                    components::Heard::Escape => Msg::Named(None),
+                },
+            )] }
         }
         None => {
             view! { H1 {Class => if waiting { "pagetitle pagewaiting" } else { "pagetitle" }, Title => model} [title(m)] }

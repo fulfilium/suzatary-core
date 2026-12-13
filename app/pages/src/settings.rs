@@ -11,16 +11,14 @@ use suzatary_cards::wire::cards::{Offer, Overview, OverviewGroup, OverviewLine};
 use suzatary_connect::connect::{Group, Standing};
 use suzatary_health::health::Failure;
 use ts_rs::TS;
-use viewtree::Attr::{
-    AriaLabel, Autocapitalize, Autocomplete, Class, Data, Href, Placeholder, Spellcheck, Type,
-    Value,
-};
+use viewtree::Attr::{Class, Data, Href, Type};
 use viewtree::kit::{Reading, button, disclosure, para};
 use viewtree::node::slot;
 use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chrome::{self, Chrome, Masthead, Shape};
+use crate::form;
 use crate::places::{Place, Question};
 use crate::runtime::{self, AppEffect, Body, Context, Gate, Listening, Local};
 use crate::waiting::{Readings, Row, Watched};
@@ -1080,7 +1078,11 @@ fn pairing(m: &Model) -> Node<Msg> {
         }
         Pairing::Open { code: typed } => view! { Div "pairing" [
             para("settingsmeta", "At the box, run suzatary device pair, then type the code it prints. It works once, for 10 minutes."),
-            view! { Input "paircode" {Type => "text", Value => typed, Autocomplete => "off", Autocapitalize => "characters", Spellcheck => "false", Placeholder => "BCDF-GHJK", AriaLabel => "The code from the box", Data("field") => FIRST_CONTROL} @input(code) },
+            form::field(
+                &components::Field::new(FIRST_CONTROL, "The code from the box", form::CODE, typed).prompt("BCDF-GHJK"),
+                typed,
+                code,
+            ),
             button("act act-paircode", "Trust this device", Msg::Run(Act::Pair { code: typed.clone() }), typed.trim().is_empty()),
             button("act act-cancelpair", "Cancel", Msg::Pairing(Pairing::Closed), false),
         ] },

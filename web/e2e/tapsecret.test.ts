@@ -53,7 +53,7 @@ app.scene("the Inbox asks for a declared secret, and Store performs the same tap
     ["text", "off", "false", "disc"],
   );
   assert.equal(
-    await app.page.evaluate<string>(`document.querySelector('${field}').closest("label").querySelector("span").textContent`),
+    await app.page.evaluate<string>(`document.querySelector('${CARD} .proposalsecretfield .field-label').textContent`),
     "The coding routine's token",
     "the field is labelled on screen by what it is, never a bare placeholder",
   );
@@ -66,9 +66,10 @@ app.scene("the Inbox asks for a declared secret, and Store performs the same tap
   );
 
   // ⚠️ The capture starts before any tap, so its count proves Store over an empty field or spaces alone sent nothing:
-  // the browser holds the form back while the field holds no character other than a space.
+  // the page refuses it under the field.
   const stopCapture = await app.page.captureNetwork(["/api/stores/inbox/objects", "/key"]);
   await app.page.click(`${CARD} .act-store`);
+  await app.page.waitFor(`document.querySelector('${CARD} .proposalsecretfield .field-said') !== null`, { timeout: 4000 });
   await app.page.type(field, "   ");
   await app.page.click(`${CARD} .act-store`);
   await app.page.evaluate(`document.querySelector('${field}').value = ""`);

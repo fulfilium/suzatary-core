@@ -16,7 +16,7 @@ use ts_rs::TS;
 use viewtree::Attr::{Accept, AriaLabel, Class, Disabled, Hidden, Multiple, Title, Type};
 use viewtree::{Key, Node, Picked, view};
 
-use components::{Component, Field, Kind, Typed};
+use components::{Field, Kind};
 use std::num::NonZeroU8;
 
 use crate::chats::readonly;
@@ -747,12 +747,12 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys) -> Node<Ev> {
         keys,
         empty: c.empty(),
     };
-    let textbox = Field::view(
-        &(),
+    let textbox = crate::form::field(
         &Field::new(FIELD, "Ask, or say what to do", LINES, &c.text)
             .prompt("Ask, or say what to do"),
-    )
-    .map(|Typed(words)| Ev::Typed(words));
+        &c.text,
+        Ev::Typed,
+    );
     let capsule = viewtree::node::el(viewtree::Tag::Div)
         .set(Class, if quiet { "composefield unsaid" } else { "composefield" })
         .child(view! { Label "composeattach" {Title => "Attach a photo or PDF", AriaLabel => "Attach a photo or PDF"} [
