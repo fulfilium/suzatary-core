@@ -10,7 +10,7 @@ use crate::agent::Holds;
 use crate::agent::sourced::Sourced;
 use crate::verb::{Chained, Verb};
 use suzatary_base::refusal::Refusal;
-use suzatary_inbox::priced::{PRICE_SPELLINGS, Priced, day_of};
+use suzatary_inbox::priced::{Priced, day_of};
 use suzatary_inbox::secretary::changes::{Act, Provenance};
 use suzatary_inbox::verb::Caught;
 use suzatary_record::todo::TodoFields;
@@ -78,10 +78,7 @@ impl TodoAddArgs {
                 rationale: self.rationale,
                 kind: suzatary_record::todo::fields::plain_kind(),
                 category: String::new(),
-                price: self
-                    .priced
-                    .price()?
-                    .ok_or_else(|| Refusal::bad_request(PRICE_SPELLINGS))?,
+                price: self.priced.price()?,
                 detail: self.detail,
                 waiting_on: self.waiting_on.unwrap_or_default(),
             },

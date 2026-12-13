@@ -484,10 +484,7 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
                 body,
                 rationale,
                 kind,
-                price: price.price()?.context(
-                    "a todo needs a price: give --priority, --deadline, --recur-days \
-                     or --periodic-days",
-                )?,
+                price: price.price()?,
                 detail,
                 waiting_on,
                 parent,
@@ -609,7 +606,7 @@ pub(crate) struct Authoring {
     pub(crate) body: String,
     pub(crate) rationale: String,
     pub(crate) kind: String,
-    pub(crate) price: todo::Price,
+    pub(crate) price: Option<todo::Price>,
     /// Typst markup.
     pub(crate) detail: String,
     /// Plain text.

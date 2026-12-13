@@ -68,7 +68,7 @@ fn priced(
                 rationale,
                 kind: "todo".to_owned(),
                 category: String::new(),
-                price,
+                price: Some(price),
                 detail: String::new(),
                 waiting_on: String::new(),
             },

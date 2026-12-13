@@ -90,13 +90,13 @@ fn filing(card: &Card) -> (String, TodoFields) {
             .to_owned(),
         kind: "todo".to_owned(),
         category: String::new(),
-        price: Price::Deadline(Deadline {
+        price: Some(Price::Deadline(Deadline {
             end_date: day,
             start_percent: 60,
             end_percent: 40,
             lead_up: Some(chrono::Duration::weeks(2)),
             start_date: None,
-        }),
+        })),
         detail: format!(
             "The card {} added event {} to the calendar of {}, and a read of that calendar ten \
              minutes or more later does not list it. Look in the calendar, and add the event by \

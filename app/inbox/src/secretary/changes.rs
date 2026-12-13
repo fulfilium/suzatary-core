@@ -11,7 +11,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::priced::{PRICE_SPELLINGS, Priced};
+use crate::priced::Priced;
 use crate::secretary::saying::{Said, Saying};
 use crate::situations::{self, Ending};
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, arm, no_arm, record};
@@ -220,7 +220,7 @@ fn added_of(
             rationale,
             kind,
             category: String::new(),
-            price: priority.ok_or_else(|| Refusal::bad_request(PRICE_SPELLINGS))?,
+            price: priority,
             detail,
             waiting_on,
         },
@@ -1210,7 +1210,7 @@ mod tests {
                 rationale: "A real consequence within weeks.".to_owned(),
                 kind: "todo".to_owned(),
                 category: String::new(),
-                price: Price::Flat { percent: 40 },
+                price: Some(Price::Flat { percent: 40 }),
                 detail: String::new(),
                 waiting_on: String::new(),
             },
@@ -1291,7 +1291,7 @@ mod tests {
                     rationale: "A habit.".to_owned(),
                     kind: "todo".to_owned(),
                     category: String::new(),
-                    price: Price::Flat { percent: 80 },
+                    price: Some(Price::Flat { percent: 80 }),
                     detail: String::new(),
                     waiting_on: String::new(),
                 },
@@ -1361,7 +1361,7 @@ mod tests {
                 rationale: "A real consequence within weeks.".to_owned(),
                 kind: "todo".to_owned(),
                 category: category.to_owned(),
-                price: Price::Flat { percent: 40 },
+                price: Some(Price::Flat { percent: 40 }),
                 detail: String::new(),
                 waiting_on: String::new(),
             },
@@ -1397,7 +1397,7 @@ mod tests {
                 rationale: "A real consequence within weeks.".to_owned(),
                 kind: kind.to_owned(),
                 category: String::new(),
-                price: Price::Flat { percent: 40 },
+                price: Some(Price::Flat { percent: 40 }),
                 detail: String::new(),
                 waiting_on: String::new(),
             },

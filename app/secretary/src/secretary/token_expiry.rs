@@ -59,13 +59,13 @@ pub fn acts(
                     .to_owned(),
                 kind: "todo".to_owned(),
                 category: String::new(),
-                price: Price::Deadline(Deadline {
+                price: Some(Price::Deadline(Deadline {
                     end_date: day,
                     start_percent: 85,
                     end_percent: 70,
                     lead_up: Some(chrono::Duration::weeks(2)),
                     start_date: None,
-                }),
+                })),
                 detail: format!(
                     "GitHub says {label} expires on {day}. It fills the secret `{}`. Make a new \
                      token on GitHub, then #link(\"{settings}\")[replace it in Settings]. The box \

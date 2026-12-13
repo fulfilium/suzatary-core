@@ -58,7 +58,7 @@ pub fn act_of(zone: Zone, account: &str, since: Instant) -> Act {
                 .to_owned(),
             kind: "todo".to_owned(),
             category: String::new(),
-            price: Price::Flat { percent: PERCENT },
+            price: Some(Price::Flat { percent: PERCENT }),
             detail: escape_markup(&format!(
                 "It has not synced since {}; the Settings page shows what its sync says now.",
                 on_the_owners_clock(zone, since)

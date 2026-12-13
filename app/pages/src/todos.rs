@@ -1369,7 +1369,7 @@ impl Model {
                         rationale: s.rationale.trim().to_owned(),
                         kind: "todo".to_owned(),
                         category: String::new(),
-                        price,
+                        price: Some(price),
                         detail: String::new(),
                         waiting_on: String::new(),
                     },

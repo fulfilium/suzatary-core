@@ -31,8 +31,8 @@ use suzatary_base::escape::escape_string;
 use suzatary_base::reference::Reference;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::Moment;
+use suzatary_record::todo::Stated;
 use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
-use suzatary_record::todo::{Price, Stated};
 use suzatary_signatures::believed::Believed;
 
 use crate::waits::Waits;
@@ -229,6 +229,12 @@ pub fn build_todo(
     } else {
         admitted("detail", &fields.detail, typeset)?
     };
+    // A reason explains a number, and a todo with no cycle has none.
+    let rationale = if fields.price.is_some() {
+        wrap(&fields.rationale)?
+    } else {
+        Vec::new()
+    };
     mk_authored(
         &new.todo,
         now.at,
@@ -236,8 +242,8 @@ pub fn build_todo(
         &fields.kind,
         created,
         body,
-        fields.price.term(&new.todo, now, None)?,
-        wrap(&fields.rationale)?,
+        fields.spec(&new.todo, now)?,
+        rationale,
         &waiting_on,
         detail,
         new.source.clone(),
@@ -252,20 +258,16 @@ pub fn build_todo(
 #[derive(Debug, Clone)]
 pub struct NewDecision {
     pub body: String,
-    /// Why it matters, in one sentence; becomes `rationale`.
-    pub why: String,
     /// What performs it, printed on `detail`'s first line so [`decision_reference`] can read it
     /// back: a `batch:` or a `proposal:`, never a todo.
     pub performs: Reference,
     /// Prose after the reference line.
     pub detail: String,
-    /// A fulfillment, 0..100, priced against the same table as every writer; `None` is 55.
-    pub priority: Option<u32>,
     /// The message it came from; "" is absent.
     pub source: String,
 }
 
-/// A decision record from fields: escaped, flat-priced, its id from [`slug`] and [`fresh_id`], and
+/// A decision record from fields: escaped, unpriced, its id from [`slug`] and [`fresh_id`], and
 /// no `waiting_on`, since only the tap unblocks one.
 pub fn build_decision(
     new: &NewDecision,
@@ -290,10 +292,6 @@ pub fn build_decision(
     // the block leaves it byte-identical and `decision_reference` reads it off the markup.
     let whole = format!("{}\n\n{}", new.performs, new.detail);
     let detail = MarkupSource::escaped(&whole);
-    let spec = Price::Flat {
-        percent: new.priority.unwrap_or(55),
-    }
-    .term(&id, now, None)?;
     let source = if new.source.is_empty() {
         None
     } else {
@@ -307,8 +305,8 @@ pub fn build_decision(
         "decision",
         created,
         body,
-        spec,
-        wrap(&new.why)?,
+        fpl::mk_absent(),
+        Vec::new(),
         "",
         detail,
         source,
@@ -699,11 +697,7 @@ pub fn build_subtodo(
     typeset: &dyn Typeset,
 ) -> Result<(TodoEvent, TodoEvent), Refusal> {
     let child = build_todo(new, now, actor, waits, typeset)?;
-    let stores = with_function(
-        stores,
-        &new.todo,
-        new.fields.price.term(&new.todo, now, None)?,
-    );
+    let stores = with_function(stores, &new.todo, new.fields.spec(&new.todo, now)?);
     let revision = add_subtodo(parent, &new.todo, &stores, now.at, actor)?;
     Ok((child, revision))
 }
@@ -1318,7 +1312,7 @@ mod tests {
                 rationale: "Missing it is not recoverable.".to_owned(),
                 kind: "todo".to_owned(),
                 category: String::new(),
-                price: Price::Flat { percent: 35 },
+                price: Some(Price::Flat { percent: 35 }),
                 detail: String::new(),
                 waiting_on: String::new(),
             },
@@ -1329,7 +1323,7 @@ mod tests {
 
     fn a_todo_at(price: Price) -> NewTodo {
         let mut todo = a_todo();
-        todo.fields.price = price;
+        todo.fields.price = Some(price);
         todo
     }
 
@@ -1510,13 +1504,13 @@ mod tests {
         assert_eq!(fpl::instant_of(record.payload.created).date(), day(6));
 
         let mut due = a_todo();
-        due.fields.price = Price::Deadline(Deadline {
+        due.fields.price = Some(Price::Deadline(Deadline {
             end_date: day(9),
             start_percent: 60,
             end_percent: 5,
             lead_up: Some(Duration::days(7)),
             start_date: None,
-        });
+        }));
         let record = authored_of(built_at(&due, now, "ada").expect("a record"));
         let Some(Stated::Decay { end_date, .. }) =
             Stated::of_term(record.payload.spec().expect("a spec"))
@@ -1946,10 +1940,8 @@ mod tests {
     fn a_decision() -> NewDecision {
         NewDecision {
             body: "Send Re: the deed to Harrow".to_owned(),
-            why: "He asked for a status update yesterday.".to_owned(),
             performs: performs(),
             detail: "To: counsel@example.test\n\nHere is where things stand.".to_owned(),
-            priority: None,
             source: String::new(),
         }
     }
