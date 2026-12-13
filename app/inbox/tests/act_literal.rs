@@ -95,6 +95,13 @@ fn every_act() -> Vec<String> {
             r#"{{"act":"remember","text":"{TEXT}","kind":"{kind}","replaces":{{"facts":[3,7]}}}}"#
         ));
     }
+    acts.push(
+        r#"{"act":"changes","chain":"life","acts":[
+          {"act":"situation","todo":"keepfit","title":"Keep *fit*","component":"health","level":70,"why":"Two sessions a week."},
+          {"act":"moves","todo":"gym","moves":"+keepfit=0.9@0.8/0.4,-sleep","due":"2026-12-20","why":"The pass ends then."},
+          {"act":"moves","todo":"gym","moves":"","due":null,"why":"Nothing to change."}]}"#
+            .to_owned(),
+    );
     acts
 }
 

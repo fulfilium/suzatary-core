@@ -491,3 +491,25 @@ app.scene("A group's chip on the edit sheet attaches the todo to it, and the tod
   await untilReplica(app.page);
   await app.page.waitFor(`[...document.querySelectorAll(".todohead .chip")].some((c) => c.textContent.trim() === ${JSON.stringify(group)})`, { timeout: 15000 });
 });
+
+/** A rule recorded on a group is drawn under the group's heading on the list, and on the page of a todo below it. */
+app.scene("A rule on a group shows under its heading and on the page of a todo in it", async () => {
+  await app.open(WRITE_BASE);
+  await untilReplica(app.page);
+  const group = await addTodo(app.page, "Permits");
+  atTheTerminal(["todo", "update", group, "--members", `+${todos.checklist.id}`, "--mean", "-4"]);
+  atTheTerminal(["todo", "note", group, "--rule", "Bring the stamped copy."]);
+  const said = (where: string): string =>
+    `[...document.querySelectorAll("${where}")].some((n) => n.textContent.includes("Bring the stamped copy.") && n.textContent.includes("rule"))`;
+
+  await app.page.navigate(`${WRITE_BASE}/#/`);
+  await app.page.reload();
+  await untilReplica(app.page);
+  await app.page.waitFor(said(`.tree section.group[data-group$='${group}'] .entries li`), { timeout: 15000 });
+
+  await app.page.navigate(`${WRITE_BASE}/#/todo/${todos.checklist.id}`);
+  await app.page.reload();
+  await untilReplica(app.page);
+  await app.page.waitFor(said(".todocontext li"), { timeout: 15000 });
+  await app.page.waitFor(`[...document.querySelectorAll(".todocontext li .chip.cat")].some((c) => c.textContent.trim() === ${JSON.stringify(group)})`, { timeout: 15000 });
+});

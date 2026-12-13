@@ -25,6 +25,7 @@ use suzatary_base::capability::Datetime;
 use suzatary_base::escape::{Escaped, escape_markup};
 use suzatary_base::opaque::Opaque;
 use suzatary_base::tree::{self, Classifier, Member, Members, Place, Sections, Segment, Tree};
+use suzatary_record::context::Reaching;
 use suzatary_record::group::{self, Change, Group};
 use suzatary_record::role::Role;
 use suzatary_signatures::believed::one_outcome;
@@ -352,6 +353,7 @@ pub fn entry<R: Render + ?Sized>(
     by_hash: &BTreeMap<Hash, &Envelope>,
     untrusted: &Untrusted,
     now: Datetime,
+    noted: Vec<Reaching>,
 ) -> wire::Entry {
     wire::Entry {
         todo: entry.key.as_str().to_owned(),
@@ -393,6 +395,7 @@ pub fn entry<R: Render + ?Sized>(
             Vec::new()
         },
         stream: entry.stream.iter().map(|name| name.to_hex()).collect(),
+        noted,
     }
 }
 
@@ -1095,6 +1098,7 @@ mod tests {
             &by_hash(&objects),
             &untrusted(),
             at(4),
+            Vec::new(),
         );
         let bodies: BTreeSet<String> = shown
             .candidates
@@ -1137,7 +1141,17 @@ mod tests {
             prodrome_reading::view::entries(&nodes, &bodies, t, &untrusted())
                 .expect("folds")
                 .iter()
-                .map(|read| entry(&Echo, read, None, &by_hash(objects), &untrusted(), t))
+                .map(|read| {
+                    entry(
+                        &Echo,
+                        read,
+                        None,
+                        &by_hash(objects),
+                        &untrusted(),
+                        t,
+                        Vec::new(),
+                    )
+                })
                 .map(|shown| (shown.state, shown.value.and_then(wire::Fulfillment::number)))
                 .collect::<Vec<_>>()
         };

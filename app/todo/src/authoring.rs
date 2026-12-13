@@ -902,14 +902,12 @@ pub fn revise_effects(
             Patch::Set(Due::Never) => Some("due none".to_owned()),
         })
         .collect::<Vec<_>>();
-    mk_effects_revised(
-        todo.as_str(),
-        now.at,
-        actor,
-        effects,
-        &format!("moves {}", said.join(" ")),
-    )
-    .map_err(|e| Refusal::bad_request(e.to_string()))
+    let note = match moving.why.as_str() {
+        "" => format!("moves {}", said.join(" ")),
+        why => format!("moves {}: {why}", said.join(" ")),
+    };
+    mk_effects_revised(todo.as_str(), now.at, actor, effects, &note)
+        .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
 /// The moves of a todo with no deadline once `edits` apply to `before`, whose missed levels go

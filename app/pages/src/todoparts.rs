@@ -1,11 +1,14 @@
 //! What every page says of a todo: its acts, its title, its number and its chips.
 
+use components::{Disclosure, Fold};
 use prosopon::ToastKind;
+use suzatary_record::context::{EntryStanding, Kind as EntryKind, Reaching};
 use suzatary_todo::wire::todo::{Authored, Block, Entry, EntryState, Fulfillment, Loop, Neighbour};
-use viewtree::Attr::Class;
+use viewtree::Attr::{Class, Href};
 use viewtree::{Node, view};
 
 use crate::chrome::{chip, pct};
+use crate::places::Place;
 use crate::runtime::{AppEffect, Effect, Kept, Lifecycle};
 use prosopon::answered;
 
@@ -362,4 +365,47 @@ pub(crate) fn said<A>(acting: Acting, undo: A) -> Vec<Effect<A>> {
         }],
         Acting::Undo | Acting::Redo => Vec::new(),
     }
+}
+
+/// How many entries stand in view before the rest fold into a disclosure.
+const IN_VIEW: usize = 3;
+
+/// The entries that reach `todo`, nearest first: each one's kind, the group or situation that
+/// holds it (left out where `todo` holds it), a mark for each candidate of a conflict, and its
+/// words as text. The entries past [`IN_VIEW`] sit in a disclosure that `flip` toggles.
+#[must_use]
+pub(crate) fn reaching<M: Clone + 'static>(
+    held: &[Reaching],
+    todo: &str,
+    rest: Fold,
+    id: &str,
+    flip: M,
+) -> Option<Node<M>> {
+    let (shown, folded) = held.split_at(IN_VIEW.min(held.len()));
+    let list = |entries: &[Reaching]| {
+        view! { Ul "rationale" [entries.iter().map(|r| entry_line(r, todo)).collect::<Vec<_>>()] }
+    };
+    (!held.is_empty()).then(|| {
+        view! { Div "entries" [
+            list(shown),
+            (!folded.is_empty()).then(|| Disclosure::new(format!("{} more", folded.len()), rest, id.to_owned()).drawn("", flip, || vec![list(folded)])),
+        ] }
+    })
+}
+
+fn entry_line<M>(r: &Reaching, todo: &str) -> Node<M> {
+    let kind = match r.kind {
+        EntryKind::Note => "note",
+        EntryKind::Decision => "decision",
+        EntryKind::Rule => "rule",
+    };
+    view! { Li [
+        chip(kind, "kind"),
+        (r.ancestor != todo).then(|| view! { A "chip cat" {Href => Place::Todo(&r.ancestor).href()} [r.ancestor.as_str()] }),
+        match r.standing {
+            EntryStanding::Conflict => Some(chip("conflict", "prov")),
+            EntryStanding::InForce => None,
+        },
+        suzatary_base::escape::markup_text(&r.words),
+    ] }
 }

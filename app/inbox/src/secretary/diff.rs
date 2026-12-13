@@ -118,10 +118,14 @@ fn shown_object(
             todo: about(current, authored),
             note: e.note.clone(),
         },
-        // No verb writes effects yet; the act that names them comes with the first one.
-        TodoEvent::EffectsRevised(_) => wire::ObjectAct::Edited {
+        // What doing the todo moves, as it stands after this row; the row before it is not kept.
+        TodoEvent::EffectsRevised(revised) => wire::ObjectAct::Edited {
             todo: about(current, authored),
-            changes: Vec::new(),
+            changes: vec![wire::ProposedChange {
+                field: "moves".to_owned(),
+                before: String::new(),
+                after: moves_words(&revised.effects),
+            }],
         },
         // The words of an entry, under the word of its kind: gone where the entry is retired.
         TodoEvent::EntryRevised(revised) => {
@@ -202,6 +206,15 @@ fn price(record: &Authored) -> String {
     .flatten()
     .collect::<Vec<_>>()
     .join("; ")
+}
+
+/// The effects in the words a person reads, one line each.
+fn moves_words(effects: &prodrome_todo::event::Effects) -> String {
+    let lines = suzatary_record::moves::shown(std::slice::from_ref(effects));
+    match lines.first() {
+        Some(words) => words.join("; "),
+        None => "moves no situation".to_owned(),
+    }
 }
 
 /// An instant through `fpl::iso`, the one spelling every `at` on the wire uses.

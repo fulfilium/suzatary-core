@@ -188,6 +188,8 @@ refused with its line and column if it fails, so backslash a literal `\$ \@ \#
 - `parent` — the group the todo belongs to: `context` lists the groups (id and title, the
   root first), and the owner's list draws one section for each. A todo with no `parent` is in
   no group, and the owner sees it under "Not attached".
+- `moves`, `due` — the situations the todo moves once done, and their deadline (below).
+  `priority` still prices the todo.
 - `priority` — a FULFILLMENT, 0–100%: LOW = unfulfilled = urgent (red, top);
   HIGH = satisfied = someday (blue). See the deadline rule below.
 - `waiting_on` — "person/thing" if blocked; grayed and sunk to the bottom.
@@ -204,6 +206,14 @@ it feels about right:
 
 So a reply about speaker availability is not 15%, and an errand is not 40%.
 Ask which ROW the consequence of missing it belongs to, then pick within it.
+
+## Situations, moves and levels
+A SITUATION is a fact about the owner's life with a LEVEL and no price: `context` lists each under
+its component as `id: title — level, last reason`. A level is the scale above read as the STATE
+the situation describes (a missed government filing 35–45%, a lapsed habit 70–85%). A MOVE says what doing a todo does to a situation: `+filing=0.9` holds
+it at or above 0.9 once done, `+budget<=0.4` at or below 0.4 (a cost), `/0.3` is its level if the
+`due` deadline passes unmet, `@0.8` how likely; levels in a move are 0 to 1. Name only situations
+`context` lists. You declare no situation and set no level: the secretary does.
 
 A deadline bounds WHEN a thing can be done, not how much it matters: the
 fulfillment at the deadline (`deadline_end_priority`, or a flat `priority` on a

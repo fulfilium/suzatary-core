@@ -13,6 +13,7 @@ use serde_json::{Map, Value};
 
 use crate::priced::{PRICE_SPELLINGS, Priced};
 use crate::secretary::saying::{Said, Saying};
+use crate::situations;
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, arm, no_arm, record};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown as quoted};
@@ -20,7 +21,10 @@ use suzatary_base::writer::Writer;
 use suzatary_base::zone::Moment;
 use suzatary_record::decoration::KINDS;
 use suzatary_record::entries;
+use suzatary_record::level::Level;
+use suzatary_record::moves::{Moving, text};
 use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
+use suzatary_record::role::Role;
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
@@ -66,11 +70,32 @@ pub enum Act {
         /// What happened, in a sentence. "" for none.
         note: String,
     },
-    /// Move the number, with a fresh reason for it.
+    /// Move the number, with a fresh reason for it. On a situation the number is its level.
     Reprice {
         todo: String,
         priority: Price,
         rationale: String,
+    },
+    /// Declare a situation at a level, and name it as a member of its component, in one act.
+    Situation {
+        #[serde(rename = "todo")]
+        situation: String,
+        /// Typst markup, as the body of a todo is.
+        title: String,
+        component: String,
+        /// A whole percentage from 0 to 100, as a price is: low is urgent.
+        level: u32,
+        why: String,
+    },
+    /// Revise what doing a todo moves: edits to its moves and its deadline, in the text of
+    /// `suzatary_record::moves::text`.
+    Moves {
+        todo: String,
+        /// `+s=0.9,+t<=0.4/1,-u`; "" for no edit, as when only the deadline changes.
+        moves: String,
+        /// A day, or `none`; kept when absent.
+        due: Patch<String>,
+        why: String,
     },
     /// Attach todos to a group and detach others from it, the group's price kept.
     Members {
@@ -141,6 +166,22 @@ struct Repricing {
 }
 
 #[derive(Deserialize, JsonSchema)]
+struct Declaring {
+    title: String,
+    component: String,
+    level: String,
+    why: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
+struct Revising {
+    #[serde(default)]
+    moves: String,
+    due: Option<String>,
+    why: String,
+}
+
+#[derive(Deserialize, JsonSchema)]
 struct Regrouping {
     #[serde(default)]
     add: Vec<String>,
@@ -158,6 +199,67 @@ fn performed_kind(stored: &str) -> &str {
     }
 }
 
+/// An `add` as a model spelled it, its price already read.
+fn added_of(
+    todo: String,
+    priority: Option<Price>,
+    fields: &Map<String, Value>,
+) -> Result<Act, Refusal> {
+    let Adding {
+        body,
+        rationale,
+        kind,
+        detail,
+        waiting_on,
+        parent,
+    } = crate::verb::parse(fields)?;
+    Ok(Act::Add {
+        todo,
+        fields: TodoFields {
+            body,
+            rationale,
+            kind,
+            category: String::new(),
+            price: priority.ok_or_else(|| Refusal::bad_request(PRICE_SPELLINGS))?,
+            detail,
+            waiting_on,
+        },
+        from: Provenance {
+            parent,
+            ..Provenance::default()
+        },
+    })
+}
+
+/// An `update` as a model spelled it, its price already read.
+fn updated_of(
+    todo: String,
+    priority: Option<Price>,
+    fields: &Map<String, Value>,
+) -> Result<Act, Refusal> {
+    let Updating {
+        body,
+        detail,
+        detail_append,
+        rationale,
+        waiting_on,
+        clear_waiting_on,
+    } = crate::verb::parse(fields)?;
+    Ok(Act::Update {
+        todo,
+        fields: TodoPatch {
+            body: body.into(),
+            detail: detail.into(),
+            detail_append: detail_append.into(),
+            rationale: rationale.into(),
+            price: priority.into(),
+            waiting_on: waiting_on.into(),
+            clear_waiting_on,
+            ..TodoPatch::default()
+        },
+    })
+}
+
 impl Act {
     #[must_use]
     pub fn todo(&self) -> &str {
@@ -169,6 +271,10 @@ impl Act {
             | Act::Reopen { todo, .. }
             | Act::Tend { todo, .. }
             | Act::Reprice { todo, .. }
+            | Act::Situation {
+                situation: todo, ..
+            }
+            | Act::Moves { todo, .. }
             | Act::Members { group: todo, .. }
             | Act::Note { todo, .. } => todo,
         }
@@ -185,6 +291,8 @@ impl Act {
             Act::Reopen { .. } => "reopen",
             Act::Tend { .. } => "tend",
             Act::Reprice { .. } => "reprice",
+            Act::Situation { .. } => "situation",
+            Act::Moves { .. } => "moves",
             Act::Members { .. } => "members",
             Act::Note { .. } => "note",
         }
@@ -196,55 +304,8 @@ impl Act {
         let Named { todo, act } = crate::verb::parse(fields)?;
         let priority = crate::verb::parse::<Priced>(fields)?.price()?;
         match act.as_str() {
-            "add" => {
-                let Adding {
-                    body,
-                    rationale,
-                    kind,
-                    detail,
-                    waiting_on,
-                    parent,
-                } = crate::verb::parse(fields)?;
-                Ok(Act::Add {
-                    todo,
-                    fields: TodoFields {
-                        body,
-                        rationale,
-                        kind,
-                        category: String::new(),
-                        price: priority.ok_or_else(|| Refusal::bad_request(PRICE_SPELLINGS))?,
-                        detail,
-                        waiting_on,
-                    },
-                    from: Provenance {
-                        parent,
-                        ..Provenance::default()
-                    },
-                })
-            }
-            "update" => {
-                let Updating {
-                    body,
-                    detail,
-                    detail_append,
-                    rationale,
-                    waiting_on,
-                    clear_waiting_on,
-                } = crate::verb::parse(fields)?;
-                Ok(Act::Update {
-                    todo,
-                    fields: TodoPatch {
-                        body: body.into(),
-                        detail: detail.into(),
-                        detail_append: detail_append.into(),
-                        rationale: rationale.into(),
-                        price: priority.into(),
-                        waiting_on: waiting_on.into(),
-                        clear_waiting_on,
-                        ..TodoPatch::default()
-                    },
-                })
-            }
+            "add" => added_of(todo, priority, fields),
+            "update" => updated_of(todo, priority, fields),
             "complete" => Ok(Act::Complete {
                 todo,
                 note: crate::verb::parse::<Noted>(fields)?.note,
@@ -275,6 +336,30 @@ impl Act {
                     rationale: crate::verb::parse::<Repricing>(fields)?.rationale,
                 })
             }
+            "situation" => {
+                let Declaring {
+                    title,
+                    component,
+                    level,
+                    why,
+                } = crate::verb::parse(fields)?;
+                Ok(Act::Situation {
+                    situation: todo,
+                    title,
+                    component,
+                    level: crate::priced::percent(&level, "level")?,
+                    why,
+                })
+            }
+            "moves" => {
+                let Revising { moves, due, why } = crate::verb::parse(fields)?;
+                Ok(Act::Moves {
+                    todo,
+                    moves,
+                    due: due.into(),
+                    why,
+                })
+            }
             "members" => {
                 let Regrouping { add, remove } = crate::verb::parse(fields)?;
                 Ok(Act::Members {
@@ -289,7 +374,7 @@ impl Act {
             }),
             other => Err(Refusal::bad_request(format!(
                 "no act named {} — an act is one of add, update, complete, cancel, reopen, tend, \
-                 reprice, members, note",
+                 reprice, situation, moves, members, note",
                 quoted(other)
             ))),
         }
@@ -311,55 +396,8 @@ impl Act {
         } = *building;
         let nodes = &sides.0[..];
         let at = now.at;
-        let waits = || Waits::of(chain, sides, at, untrusted);
         match self {
-            Act::Add { todo, fields, from } => {
-                if suzatary_todo::todos::current(nodes, at, todo).is_some() {
-                    return Err(Refusal::conflict(format!(
-                        "todo {} already exists — update it instead of adding it again",
-                        quoted(todo)
-                    )));
-                }
-                let new = NewTodo {
-                    todo: todo.clone(),
-                    fields: TodoFields {
-                        kind: performed_kind(&fields.kind).to_owned(),
-                        ..fields.clone()
-                    },
-                    source: from.source.clone(),
-                    subtodos: Vec::new(),
-                };
-                let mut built = match &from.parent {
-                    None => vec![authoring::build_todo(
-                        &new,
-                        now,
-                        by.actor(),
-                        &waits()?,
-                        typeset,
-                    )?],
-                    Some(parent) => {
-                        let parent = existing(nodes, at, parent)?;
-                        let believed = Believed::of(sides, at, untrusted)
-                            .map_err(|failed| Refusal::internal(failed.to_string()))?;
-                        let (child, revision) = authoring::build_subtodo(
-                            &new,
-                            &parent,
-                            &believed.stores(),
-                            now,
-                            by.actor(),
-                            &waits()?,
-                            typeset,
-                        )?;
-                        vec![child, revision]
-                    }
-                };
-                if let (Some(day), Some(TodoEvent::Authored(child))) =
-                    (from.created, built.first_mut())
-                {
-                    child.payload.created = day;
-                }
-                Ok(built)
-            }
+            Act::Add { todo, fields, from } => added(todo, fields, from, chain, sides, building),
             Act::Update { todo, fields } => {
                 revised(&existing(nodes, at, todo)?, fields, chain, sides, building)
             }
@@ -368,12 +406,54 @@ impl Act {
                 priority,
                 rationale,
             } => {
+                let before = existing(nodes, at, todo)?;
+                if before.payload.role() == Role::Situation {
+                    return levelled(&before, priority, rationale, chain, sides, building);
+                }
                 let patch = TodoPatch {
                     rationale: Patch::Set(rationale.clone()),
                     price: Patch::Set(priority.clone()),
                     ..TodoPatch::default()
                 };
-                revised(&existing(nodes, at, todo)?, &patch, chain, sides, building)
+                revised(&before, &patch, chain, sides, building)
+            }
+            Act::Situation {
+                situation,
+                title,
+                component,
+                level,
+                why,
+            } => declared(
+                &Declared {
+                    situation,
+                    title,
+                    component,
+                    level: *level,
+                    why,
+                },
+                chain,
+                sides,
+                building,
+            ),
+            Act::Moves {
+                todo,
+                moves,
+                due,
+                why,
+            } => {
+                let moving = Moving {
+                    todo: todo.clone(),
+                    edits: text::edits(moves).map_err(Refusal::bad_request)?,
+                    due: match due {
+                        Patch::Keep => Patch::Keep,
+                        Patch::Set(day) => {
+                            Patch::Set(text::due(day).map_err(Refusal::bad_request)?)
+                        }
+                    },
+                    why: why.clone(),
+                };
+                authoring::revise_effects(sides, &moving, now, by.actor(), untrusted)
+                    .map(|event| vec![event])
             }
             Act::Members { group, add, remove } => {
                 regrouped(group, add, remove, sides, building).map(|event| vec![event])
@@ -457,6 +537,151 @@ fn revised(
     .map(|event| vec![event])
 }
 
+/// A new todo, and its parent's revision when it names one.
+fn added(
+    todo: &str,
+    fields: &TodoFields,
+    from: &Provenance,
+    chain: &str,
+    sides: &Sides,
+    building: &Building<'_>,
+) -> Result<Vec<TodoEvent>, Refusal> {
+    let Building {
+        now,
+        by,
+        untrusted,
+        typeset,
+    } = *building;
+    let nodes = &sides.0;
+    let at = now.at;
+    if suzatary_todo::todos::current(nodes, at, todo).is_some() {
+        return Err(Refusal::conflict(format!(
+            "todo {} already exists — update it instead of adding it again",
+            quoted(todo)
+        )));
+    }
+    let waits = Waits::of(chain, sides, at, untrusted)?;
+    let new = NewTodo {
+        todo: todo.to_owned(),
+        fields: TodoFields {
+            kind: performed_kind(&fields.kind).to_owned(),
+            ..fields.clone()
+        },
+        source: from.source.clone(),
+        subtodos: Vec::new(),
+    };
+    let mut built = match &from.parent {
+        None => vec![authoring::build_todo(
+            &new,
+            now,
+            by.actor(),
+            &waits,
+            typeset,
+        )?],
+        Some(parent) => {
+            let parent = existing(nodes, at, parent)?;
+            let believed = Believed::of(sides, at, untrusted)
+                .map_err(|failed| Refusal::internal(failed.to_string()))?;
+            let (child, revision) = authoring::build_subtodo(
+                &new,
+                &parent,
+                &believed.stores(),
+                now,
+                by.actor(),
+                &waits,
+                typeset,
+            )?;
+            vec![child, revision]
+        }
+    };
+    if let (Some(day), Some(TodoEvent::Authored(child))) = (from.created, built.first_mut()) {
+        child.payload.created = day;
+    }
+    Ok(built)
+}
+
+/// A situation a card declares, as the act holds it.
+struct Declared<'a> {
+    situation: &'a str,
+    title: &'a str,
+    component: &'a str,
+    level: u32,
+    why: &'a str,
+}
+
+/// A level from a card's whole percentage.
+fn level_of(percent: u32) -> Result<Level, Refusal> {
+    Level::new(f64::from(percent) / 100.0)
+}
+
+/// The situation as a new record at its level, and its component with the situation attached.
+fn declared(
+    declared: &Declared<'_>,
+    chain: &str,
+    sides: &Sides,
+    building: &Building<'_>,
+) -> Result<Vec<TodoEvent>, Refusal> {
+    let Declared {
+        situation,
+        title,
+        component,
+        level,
+        why,
+    } = declared;
+    let nodes = &sides.0;
+    let at = building.now.at;
+    if suzatary_todo::todos::current(nodes, at, situation).is_some() {
+        return Err(Refusal::conflict(format!(
+            "todo {} already exists — set its level instead of declaring it again",
+            quoted(situation)
+        )));
+    }
+    let waits = Waits::of(chain, sides, at, building.untrusted)?;
+    let new = NewTodo {
+        todo: (*situation).to_owned(),
+        fields: situations::fields(title, why),
+        source: None,
+        subtodos: Vec::new(),
+    };
+    let record = situations::build(
+        &new,
+        level_of(*level)?,
+        building.now,
+        building.by.actor(),
+        &waits,
+        building.typeset,
+    )?;
+    let member = regrouped(component, &[(*situation).to_owned()], &[], sides, building)?;
+    Ok(vec![record, member])
+}
+
+/// The situation `before` at the level a flat `price` names, for the reason `why`.
+fn levelled(
+    before: &suzatary_record::record::Authored,
+    price: &Price,
+    why: &str,
+    chain: &str,
+    sides: &Sides,
+    building: &Building<'_>,
+) -> Result<Vec<TodoEvent>, Refusal> {
+    let Price::Flat { percent } = price else {
+        return Err(Refusal::bad_request(format!(
+            "{} is a situation: its price is a level, a whole percentage like '35%'",
+            quoted(before.todo.as_str())
+        )));
+    };
+    situations::set_level(
+        before,
+        level_of(*percent)?,
+        why,
+        building.now,
+        building.by.actor(),
+        &Waits::of(chain, sides, building.now.at, building.untrusted)?,
+        building.typeset,
+    )
+    .map(|event| vec![event])
+}
+
 #[derive(Clone, Copy)]
 pub struct Building<'a> {
     /// The instant, and the zone a day is read in.
@@ -523,8 +748,8 @@ struct RawChangeset {
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
-    "a changeset names at least one act — add, update, complete, cancel, reopen, tend, reprice or \
-     members or note"
+    "a changeset names at least one act — add, update, complete, cancel, reopen, tend, reprice, \
+     situation, moves, members or note"
 )]
 pub struct NoActs;
 
@@ -649,7 +874,7 @@ pub fn acts_of(acts: Option<&Value>) -> Result<Vec<Act>, Refusal> {
     let Some(Value::Array(listed)) = acts else {
         return Err(Refusal::bad_request(format!(
             "{name} must be an array of acts, each one an object with an `act` of add, update, \
-             complete, cancel, tend, reprice, members or note"
+             complete, cancel, tend, reprice, situation, moves, members or note"
         )));
     };
     listed
@@ -725,8 +950,34 @@ pub const CANCEL: Constructor = ("Cancel", &["todo", "note"]);
 pub const REOPEN: Constructor = ("Reopen", &["todo", "note"]);
 pub const TEND: Constructor = ("Tend", &["todo", "note"]);
 pub const REPRICE: Constructor = ("Reprice", &["todo", "priority", "rationale"]);
+/// `Situation(situation, title, component, level, why)`: a situation declared at a percentage level.
+pub const SITUATION: Constructor = (
+    "Situation",
+    &["situation", "title", "component", "level", "why"],
+);
+/// `Moves(todo, moves, due, why)`: edits to a todo's moves, and its deadline where one is named.
+pub const MOVES: Constructor = ("Moves", &["todo", "moves", "due", "why"]);
 /// `Members(group, add, remove)`: the todos to attach to a group and to detach from it.
 pub const MEMBERS: Constructor = ("Members", &["group", "add", "remove"]);
+
+/// A stored `Update`.
+fn updated(fields: Fields<'_>) -> Result<Act, ProdromeError> {
+    Ok(Act::Update {
+        todo: fields.get("todo")?,
+        fields: TodoPatch {
+            body: fields.get("body")?,
+            detail: fields.get("detail")?,
+            detail_append: fields.get("detail_append")?,
+            rationale: fields.get("rationale")?,
+            price: fields.get("priority")?,
+            waiting_on: fields.get("waiting_on")?,
+            clear_waiting_on: fields.get("clear_waiting_on")?,
+            category: fields.get("category")?,
+            subtodos: fields.get("subtodos")?,
+            defer_to: fields.get("defer_to")?,
+        },
+    })
+}
 
 // By hand: its reads refuse as `Fields` does.
 impl Literal for Act {
@@ -785,6 +1036,36 @@ impl Literal for Act {
                 REPRICE,
                 vec![todo.to_value(), priority.to_value(), rationale.to_value()],
             ),
+            Act::Situation {
+                situation,
+                title,
+                component,
+                level,
+                why,
+            } => record(
+                SITUATION,
+                vec![
+                    situation.to_value(),
+                    title.to_value(),
+                    component.to_value(),
+                    level.to_value(),
+                    why.to_value(),
+                ],
+            ),
+            Act::Moves {
+                todo,
+                moves,
+                due,
+                why,
+            } => record(
+                MOVES,
+                vec![
+                    todo.to_value(),
+                    moves.to_value(),
+                    due.to_value(),
+                    why.to_value(),
+                ],
+            ),
             Act::Members { group, add, remove } => record(
                 MEMBERS,
                 vec![group.to_value(), add.to_value(), remove.to_value()],
@@ -824,24 +1105,7 @@ impl Literal for Act {
                 };
                 added(&fields, from)?
             }
-            "Update" => {
-                let fields = Fields::of(value, UPDATE)?;
-                Act::Update {
-                    todo: fields.get("todo")?,
-                    fields: TodoPatch {
-                        body: fields.get("body")?,
-                        detail: fields.get("detail")?,
-                        detail_append: fields.get("detail_append")?,
-                        rationale: fields.get("rationale")?,
-                        price: fields.get("priority")?,
-                        waiting_on: fields.get("waiting_on")?,
-                        clear_waiting_on: fields.get("clear_waiting_on")?,
-                        category: fields.get("category")?,
-                        subtodos: fields.get("subtodos")?,
-                        defer_to: fields.get("defer_to")?,
-                    },
-                }
-            }
+            "Update" => updated(Fields::of(value, UPDATE)?)?,
             "Complete" => {
                 let (todo, note) = noted(COMPLETE)?;
                 Act::Complete { todo, note }
@@ -864,6 +1128,25 @@ impl Literal for Act {
                     todo: fields.get("todo")?,
                     priority: fields.get("priority")?,
                     rationale: fields.get("rationale")?,
+                }
+            }
+            "Situation" => {
+                let fields = Fields::of(value, SITUATION)?;
+                Act::Situation {
+                    situation: fields.get("situation")?,
+                    title: fields.get("title")?,
+                    component: fields.get("component")?,
+                    level: fields.get("level")?,
+                    why: fields.get("why")?,
+                }
+            }
+            "Moves" => {
+                let fields = Fields::of(value, MOVES)?;
+                Act::Moves {
+                    todo: fields.get("todo")?,
+                    moves: fields.get("moves")?,
+                    due: fields.get("due")?,
+                    why: fields.get("why")?,
                 }
             }
             "Members" => {
@@ -1111,5 +1394,67 @@ mod tests {
                 .expect("an add builds")
         };
         assert_eq!(built("projectTodo"), built("todo"));
+    }
+
+    /// A card that moves a situation a measure writes is refused as the CLI's `--moves` is, by the
+    /// one door `authoring::revise_effects`, so the owner is never asked to tap it.
+    #[test]
+    fn a_moves_card_onto_a_measured_situation_is_refused() {
+        let at = Datetime::new(2026, 9, 26, 12, 0, 0, 0).expect("an instant");
+        let measured = prodrome_fpl::fpl::mk_after(
+            "gym".to_owned(),
+            prodrome_fpl::fpl::instant_of(at),
+            prodrome_fpl::fpl::mk_flat(1.0).expect("a term"),
+            prodrome_fpl::fpl::mk_flat(0.0).expect("a term"),
+            None,
+        )
+        .expect("a term");
+        let record = |todo: &str, kind: &str, spec| {
+            suzatary_record::record::mk_authored(
+                todo,
+                at,
+                "ada",
+                kind,
+                at,
+                suzatary_record::record::MarkupSource::escaped("A title"),
+                spec,
+                vec!["Because.".to_owned()],
+                "",
+                suzatary_record::record::MarkupSource::empty(),
+                None,
+                Vec::new(),
+                Vec::new(),
+                "",
+            )
+            .expect("a record")
+        };
+        let chain = [
+            record(
+                "gym",
+                "todo",
+                prodrome_fpl::fpl::mk_flat(0.7).expect("a term"),
+            ),
+            record("quietstreet", "situation", measured),
+        ];
+        let untrusted = prodrome_data::policy::Untrusted::none();
+        let building = Building {
+            now: suzatary_base::zone::Moment {
+                at,
+                zone: suzatary_base::zone::Zone::UTC,
+            },
+            by: Writer::Assistant,
+            untrusted: &untrusted,
+            typeset: &Parses,
+        };
+        let moves = Act::Moves {
+            todo: "gym".to_owned(),
+            moves: "+quietstreet=0.9".to_owned(),
+            due: Patch::Keep,
+            why: "Going keeps the street quiet.".to_owned(),
+        };
+        let refused = moves
+            .events("life", Preview::chain(&chain).sides(), &building)
+            .expect_err("a measured situation takes no move");
+        assert!(refused.message().contains("measured term"), "{refused:?}");
     }
 }

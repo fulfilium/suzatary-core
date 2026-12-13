@@ -16,7 +16,7 @@ fn todo_entry() -> impl Strategy<Value = Value> {
             json!({
                 "todo": "renewcard", "state": state, "states": if conflicted { json!([state, "open"]) } else { json!([state]) },
                 "at": if state == "open" { "" } else { "2026-09-02T10:00:00" }, "claimed": "", "value": value,
-                "loop": on_loop, "unlinked": unlinked, "recurring": false, "unconfirmed": unconfirmed,
+                "loop": on_loop, "unlinked": unlinked, "recurring": false, "noted": [], "unconfirmed": unconfirmed,
                 "conflicts": if conflicted { json!({"Authored": ["a1", "a2"]}) } else { json!({}) },
                 "authored": {
                     "rich": {"body": html("Renew"), "detail": html("Soon"), "rationale": Value::Null, "waiting_on": Value::Null,
@@ -51,7 +51,7 @@ fn todo_payload() -> impl Strategy<Value = Value> {
             ],
             "diffs": {"a1": [{"field": "body", "before": "", "after": "'Renew'"}]},
             "rule": ["all of: a, b"],
-            "moves": [],
+            "moves": [], "context": [],
             "calibrated": [{"group": "g", "object": "g1", "actor": "ada", "at": "2026-08-03T09:00:00", "changes": [{"field": "weight of renewcard", "before": "1", "after": "2"}]}],
             "links": {"out": [{"todo": "other", "state": "open", "value": 0.5, "unlinked": "", "unconfirmed": false}], "in": []},
             "builder": if builder { json!("build") } else { Value::Null },

@@ -2171,6 +2171,19 @@ impl Model {
                     .then(|| rule_lines(&n.rule, 0))
                     .into_iter()
                     .collect();
+                let held_key = format!("e:{}", c.key);
+                let held_open =
+                    self.folds.of(&FoldKey::Place(held_key.clone()), Fold::Shut) == Fold::Open;
+                let noted = id.and_then(|id| {
+                    crate::todoparts::reaching(
+                        &self.entry(id)?.noted,
+                        id,
+                        Fold::of_open(held_open),
+                        &held_key,
+                        Msg::Fold(held_key.clone(), Fold::of_open(!held_open)),
+                    )
+                });
+                below.extend(noted);
                 below.push(mark(Mark::Rule));
                 below.push(view! { Div "grouprows" => rows });
                 let group =

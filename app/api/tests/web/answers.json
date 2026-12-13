@@ -3457,6 +3457,7 @@
             "claimed": "",
             "conflicts": {},
             "loop": null,
+            "noted": [],
             "recurring": false,
             "state": "open",
             "states": [
@@ -3520,6 +3521,7 @@
             "claimed": "",
             "conflicts": {},
             "loop": null,
+            "noted": [],
             "recurring": false,
             "state": "open",
             "states": [
@@ -3582,6 +3584,7 @@
             "claimed": "",
             "conflicts": {},
             "loop": null,
+            "noted": [],
             "recurring": false,
             "state": "open",
             "states": [
@@ -3647,6 +3650,7 @@
             "claimed": "",
             "conflicts": {},
             "loop": null,
+            "noted": [],
             "recurring": false,
             "state": "open",
             "states": [
@@ -3703,6 +3707,7 @@
             "claimed": "",
             "conflicts": {},
             "loop": null,
+            "noted": [],
             "recurring": false,
             "state": "completed",
             "states": [
@@ -3760,6 +3765,7 @@
             "claimed": "",
             "conflicts": {},
             "loop": null,
+            "noted": [],
             "recurring": false,
             "state": "open",
             "states": [
@@ -3877,6 +3883,7 @@
               ]
             },
             "loop": null,
+            "noted": [],
             "recurring": false,
             "state": "open",
             "states": [
@@ -3940,6 +3947,7 @@
             "claimed": "",
             "conflicts": {},
             "loop": null,
+            "noted": [],
             "recurring": false,
             "state": "open",
             "states": [
@@ -4002,6 +4010,7 @@
             "claimed": "",
             "conflicts": {},
             "loop": null,
+            "noted": [],
             "recurring": false,
             "state": "open",
             "states": [
@@ -4067,6 +4076,7 @@
             "claimed": "",
             "conflicts": {},
             "loop": null,
+            "noted": [],
             "recurring": false,
             "state": "open",
             "states": [
@@ -4123,6 +4133,7 @@
             "claimed": "",
             "conflicts": {},
             "loop": null,
+            "noted": [],
             "recurring": false,
             "state": "completed",
             "states": [
@@ -4180,6 +4191,7 @@
             "claimed": "",
             "conflicts": {},
             "loop": null,
+            "noted": [],
             "recurring": false,
             "state": "open",
             "states": [
@@ -6376,6 +6388,7 @@
         "at": "2026-09-02T12:00:00",
         "builder": null,
         "calibrated": [],
+        "context": [],
         "diffs": {
           "aa675f235d2134f802a9423d2a10bc199737ac1de06db5ff8c8bd23238b6df67": [
             {
@@ -6454,6 +6467,7 @@
           "claimed": "",
           "conflicts": {},
           "loop": null,
+          "noted": [],
           "recurring": false,
           "state": "open",
           "states": [
