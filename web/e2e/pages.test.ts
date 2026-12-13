@@ -86,11 +86,11 @@ async function blocksArrived(blocks: Blocks, askedBefore: number, answeredBefore
 const LONG_MS = 200;
 
 /**
- * As a page expression: where the page's thread spent its time since `startedAt` (epoch ms), as the page's own measures
- * say it, largest first, and the long tasks over `LONG_MS` that `OBSERVE` kept. A reload moves the page's clock, so both
- * are read against its time origin.
+ * As a page expression, for the page's realm and the core's worker's: what each performance measure since `startedAt`
+ * (epoch ms) came to, as `<name> <n>x <ms> ms` largest first. A reload moves a realm's clock, so each reads against its
+ * own time origin.
  */
-const phasesSince = (startedAt: number): string => `(() => {
+const summed = (startedAt: number): string => `(() => {
   const since = ${startedAt} - performance.timeOrigin
   const sums = new Map()
   for (const m of performance.getEntriesByType("measure")) {
@@ -98,9 +98,14 @@ const phasesSince = (startedAt: number): string => `(() => {
     const s = sums.get(m.name) ?? { count: 0, ms: 0 }
     sums.set(m.name, { count: s.count + 1, ms: s.ms + m.duration })
   }
-  const phases = [...sums].sort((a, b) => b[1].ms - a[1].ms).map(([name, s]) => name + " " + s.count + "x " + Math.round(s.ms) + " ms")
+  return [...sums].sort((a, b) => b[1].ms - a[1].ms).map(([name, s]) => name + " " + s.count + "x " + Math.round(s.ms) + " ms")
+})()`;
+
+/** As a page expression: the long tasks over `LONG_MS` that `OBSERVE` kept since `startedAt`, as a count and their total ms. */
+const longSince = (startedAt: number): string => `(() => {
+  const since = ${startedAt} - performance.timeOrigin
   const long = (window.__long ?? []).filter(([at, ms]) => at >= since && ms > ${LONG_MS})
-  return JSON.stringify({ phases, long: long.length, longMs: Math.round(long.reduce((n, [, ms]) => n + ms, 0)) })
+  return { long: long.length, longMs: Math.round(long.reduce((n, [, ms]) => n + ms, 0)) }
 })()`;
 
 /**
@@ -120,9 +125,13 @@ async function failures(base: string, hash: string, thrown: () => string[], bloc
     return [`${hash}: never drew`];
   }
   console.log(`pages: ${hash} drew in ${Date.now() - started} ms, ${blocks.asked() - askedBefore} block requests`);
-  const spent = JSON.parse(await app.page.evaluate<string>(phasesSince(started))) as { phases: string[]; long: number; longMs: number };
-  console.log(`pages: ${hash} phases ${spent.phases.join(", ") || "none"}`);
-  console.log(`pages: ${hash} long tasks over ${LONG_MS} ms ${spent.long}x ${spent.longMs} ms`);
+  const phases = await app.page.evaluate<string[]>(summed(started));
+  const long = await app.page.evaluate<{ long: number; longMs: number }>(longSince(started));
+  // A measurement only: a page whose core's worker is not running says so and is not failed for it.
+  const worker = await app.page.inWorker<string[]>("prodromework", summed(started)).catch(() => ["no core worker"]);
+  console.log(`pages: ${hash} phases ${phases.join(", ") || "none"}`);
+  console.log(`pages: ${hash} long tasks over ${LONG_MS} ms ${long.long}x ${long.longMs} ms`);
+  console.log(`pages: ${hash} worker phases ${worker.join(", ") || "none"}`);
   const arrived = await blocksArrived(blocks, askedBefore, answeredBefore, started);
   console.log(`pages: ${hash} last block arrived after ${arrived ?? "more than " + BLOCKS_MS} ms, ${blocks.answered() - answeredBefore} of ${blocks.asked() - askedBefore} block requests answered`);
   if (arrived === null) return [`${hash}: its blocks did not all arrive`];
