@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.457] - 2026-12-13
+
+### Added
+- A todo store can hold a situation: a fact with a level from 0 to 1 and no price. `suzatary situation add` declares one, in a component if `--component` names it, and `suzatary situation set` sets its level with a reason. The open list, the tree and the Todos page draw it as a row with its level and the mark "situation". No price reads a situation yet: a component that names one reads `∅` for it, and every price stays as it was.
+
+### Changed
+- The note, waiting, priority-reason and mail and conversation search boxes are drawn by the one text-field component, so each has a label for a screen reader and its prompt inside the box. The composer and the todo finder show their prompt the same way.
+
 ## [2.1.456] - 2026-12-13
 
 ### Added
