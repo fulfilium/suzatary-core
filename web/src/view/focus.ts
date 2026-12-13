@@ -16,40 +16,6 @@ export function focusables(root: HTMLElement): HTMLElement[] {
   );
 }
 
-/** Take the keyboard into `root` and keep Tab inside it; the returned function hands it back. */
-export function capture(root: HTMLElement): () => void {
-  const before = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-
-  const onKey = (event: KeyboardEvent): void => {
-    if (event.key !== "Tab") return;
-    const list = focusables(root);
-    // An empty trap swallows Tab: there is nowhere inside to go, and letting it out is what a trap may not do.
-    const first = list[0];
-    const last = list[list.length - 1];
-    if (first === undefined || last === undefined) {
-      event.preventDefault();
-      return;
-    }
-    const active = document.activeElement;
-    const inside = active instanceof Node && root.contains(active);
-    if (event.shiftKey && (!inside || active === first)) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && (!inside || active === last)) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-
-  document.addEventListener("keydown", onKey, true);
-  focusables(root)[0]?.focus();
-  return () => {
-    document.removeEventListener("keydown", onKey, true);
-    // The opener may be gone; the browser then leaves focus on <body>.
-    if (before !== null && before.isConnected) before.focus();
-  };
-}
-
 /** Focus the new page's heading, so a screen reader announces it; `tabindex="-1"` and `preventScroll` keep Tab and scroll out of it. */
 export function announce(view: HTMLElement): void {
   const node = view.querySelector("h1") ?? view;
