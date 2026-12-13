@@ -132,7 +132,7 @@ app.scene("measured: a rename's Enter to the new title drawn, over a slow networ
     const name = `Renamed ${Date.now()} ${n}`
     await app.page.click(".act-rename")
     await app.page.waitFor(`document.activeElement?.id === "rename"`, { timeout: 15000 })
-    await app.page.evaluate(`document.querySelector("#rename").value = ${JSON.stringify(name)}`)
+    await app.page.evaluate(`(() => { const f = document.querySelector("#rename"); f.value = ${JSON.stringify(name)}; f.dispatchEvent(new Event("input", { bubbles: true })) })()`)
     // Set and not awaited: the promise ends only after the Enter below.
     await app.page.evaluate(`(window.e2eRename = ${renamed(name)}, true)`)
     await app.page.press("Enter")
