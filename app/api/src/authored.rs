@@ -14,6 +14,7 @@ use suzatary_record::role::{Role, SITUATION};
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::Believed;
 use suzatary_todo::authoring;
+use suzatary_todo::effects::Moving;
 use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
 
@@ -267,6 +268,28 @@ pub fn set_level(
         at,
         actor,
     )
+}
+
+/// A todo's moves revised: its whole map of situations rewritten, in one `EffectsRevised`.
+///
+/// # Errors
+/// The todo or a situation is refused, in the words a person reads (`authoring::revise_effects`).
+pub fn revise_moves(
+    sides: &Sides,
+    new: &Moving,
+    at: Datetime,
+    actor: &str,
+    writing: Writing<'_>,
+) -> Result<Written, Refusal> {
+    let moment = Moment {
+        at,
+        zone: writing.zone,
+    };
+    Ok(Written {
+        todo: new.todo.clone(),
+        event: authoring::revise_effects(sides, new, moment, actor, writing.untrusted)?,
+        revision: None,
+    })
 }
 
 /// `written`'s record with `level` as its whole term: a situation's term is `Flat(level)` exactly.
