@@ -458,6 +458,19 @@ fn drawn_row(mut entry: Value, priced: &Value, place: Value) -> Vec<viewtree::do
         served: Vec::new(),
         now: 1_788_000_000_000,
     });
+    // A todo has a price where the box says what it moves; its own term orders nothing.
+    if let (Some(price), true) = (priced["v"].as_f64(), entry["loop"].is_null()) {
+        page.step(todos::Msg::Host(Box::new(Input::Held {
+            ask: todos::Hold::Prices,
+            reading: Reading::Val {
+                v: Answer::Done {
+                    body: Text::printed(&json!({"at": "2026-08-29T10:00:00", "prices": [
+                        {"todo": "c", "price": price, "moves": ["calm"]}]})),
+                },
+            },
+            behind: None,
+        })));
+    }
     let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held {
         ask: todos::Hold::Fold,
         reading: Reading::Val {

@@ -11,7 +11,7 @@ use suzatary_base::reference::{Reference, mentions};
 use suzatary_plan::waits::{Reading, readings};
 use suzatary_todo::wire::todo::Entry;
 
-use crate::todoparts::{Standing, is_open, kind};
+use crate::todoparts::{is_open, kind};
 use crate::todos::{Worth, whole};
 
 /// A todo shown at a price other than its own fulfillment.
@@ -65,19 +65,7 @@ impl Needs {
             prices.iter().map(|p| (p.todo.as_str(), p)).collect();
         let own: Vec<Option<f64>> = open
             .iter()
-            .map(
-                |e| match (at_price.get(e.todo.as_str()), Standing::of_entry(e)) {
-                    (Some(p), _) => Some(p.price),
-                    (None, Standing::Value(v)) => Some(v),
-                    (
-                        None,
-                        Standing::Absent
-                        | Standing::NotYet(_)
-                        | Standing::OnLoop(_)
-                        | Standing::Unlinked(_),
-                    ) => None,
-                },
-            )
+            .map(|e| at_price.get(e.todo.as_str()).map(|p| p.price))
             .collect();
         let waits: Vec<(usize, usize)> = open
             .iter()
