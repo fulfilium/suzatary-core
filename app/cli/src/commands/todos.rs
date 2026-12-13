@@ -318,6 +318,10 @@ fn line(row: &ListRow) -> String {
         Urgency::Raised { percent, by } => {
             (percent.clone(), format!("  (own {own}; {by} waits on it)"))
         }
+        Urgency::Level { level } => (
+            "—".to_owned(),
+            format!("  (situation; level {})", level.as_deref().unwrap_or("∅")),
+        ),
     };
     let recalibrated = match &row.calibration {
         Calibration::Steady => String::new(),

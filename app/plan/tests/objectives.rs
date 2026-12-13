@@ -31,11 +31,15 @@ fn at(day: u32) -> Datetime {
 }
 
 fn record(id: &str, spec: Term) -> TodoEvent {
+    record_of("todo", id, spec)
+}
+
+fn record_of(kind: &str, id: &str, spec: Term) -> TodoEvent {
     mk_authored(
         id,
         at(1),
         "ada",
-        "todo",
+        kind,
         at(1),
         MarkupSource::escaped(&format!("Do {id}")),
         spec,
@@ -245,6 +249,37 @@ fn a_todo_no_objective_names_keeps_its_own_reading() {
     assert_eq!(reading("e3"), Urgency::Own);
     assert_eq!(reading("s1"), priced("64.66%", "safety"));
     assert_eq!(reading("e1"), priced("70.88%", "ease"));
+}
+
+/// A situation named by a component reads `∅` there: every price is the one the store gives
+/// without it, to the last bit, and the list shows the situation with its level and no price.
+#[test]
+fn a_situation_under_a_component_moves_no_price() {
+    let without = prices(store(&TODOS, declared()));
+    let with = store(
+        &TODOS,
+        vec![
+            record_of("situation", "calm", fpl::mk_flat(0.2).expect("a level")),
+            record(
+                "safety",
+                mean(&["s1", "s2", "s3", "calm"], fpl::PRIORITY_POWER),
+            ),
+            record("ease", mean(&["e1", "e2", "e3"], fpl::PRIORITY_POWER)),
+            record("plan", objectives::root(&[("safety", 2), ("ease", 1)])),
+        ],
+    );
+    assert_eq!(prices(with.clone()), without);
+    let calm = list(with, 3)
+        .into_iter()
+        .find(|row| row.row.id == "calm")
+        .expect("listed");
+    assert_eq!(calm.composition, Composition::Situation);
+    assert_eq!(
+        calm.reading,
+        Urgency::Level {
+            level: Some("20.00%".to_owned())
+        }
+    );
 }
 
 /// A todo whose deadline has passed is work for no plan: it has no price and stays in the list as

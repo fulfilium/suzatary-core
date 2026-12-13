@@ -27,6 +27,7 @@ use crate::objectives::{self, Price, Priced};
 use crate::wait::{self, Held, Kept, Missing, Wait};
 use crate::waits::{self, Reading};
 use suzatary_record::group::Group;
+use suzatary_record::role::Role;
 use suzatary_todo::shown::{OpenRow, open, open_row, percent};
 use suzatary_todo::view::recalibrated;
 
@@ -48,14 +49,16 @@ pub struct ListRow {
 /// The rows of `rows` that are no group, in their order.
 pub fn todos(rows: &[ListRow]) -> impl Iterator<Item = &ListRow> {
     rows.iter()
-        .filter(|row| matches!(row.composition, Composition::Leaf))
+        .filter(|row| !matches!(row.composition, Composition::Group { .. }))
 }
 
-/// What a todo's term makes of it: a leaf, or a group of members.
+/// What a todo's term makes of it: a leaf, a situation, or a group of members.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type")]
 pub enum Composition {
     Leaf,
+    /// A fact with a level, which no price reads.
+    Situation,
     /// A mean over `members`, in the words of its rule's first line.
     Group {
         rule: String,
@@ -94,6 +97,9 @@ pub enum Urgency {
     },
     /// A task that waits on it is more urgent, and its price orders this row.
     Raised { percent: String, by: TodoRef },
+    /// A situation has no price: this is its level now (`None` where its term reads `∅`), and it
+    /// stands below the numbered rows.
+    Level { level: Option<String> },
 }
 
 /// How the list reads one store.
@@ -177,6 +183,7 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
                             prodrome,
                             entry,
                             record,
+                            role: record.payload.role(),
                             confirmed,
                             calibration: calibrated
                                 .get(entry.key.as_str())
@@ -224,6 +231,8 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
 #[derive(Debug, Clone, Copy)]
 enum Basis<'a> {
     Own(Option<f64>),
+    /// A situation's level now: no price, so it orders no row.
+    Level(Option<f64>),
     Priced {
         price: Price,
         groups: &'a BTreeSet<TodoId>,
@@ -238,7 +247,8 @@ impl Basis<'_> {
                 price: Price::Open(price),
                 ..
             } => Some(*price),
-            Basis::Priced {
+            Basis::Level(_)
+            | Basis::Priced {
                 price: Price::Missed(_),
                 ..
             } => None,
@@ -265,6 +275,7 @@ fn ordered(
                 prodrome,
                 entry,
                 record,
+                role,
                 calibration,
                 ..
             } = open;
@@ -281,7 +292,7 @@ fn ordered(
                     },
                     row,
                     reading: urgency(reading, *basis, refs),
-                    composition: composition(record),
+                    composition: composition(role, record),
                     calibration,
                 },
             )
@@ -329,6 +340,7 @@ struct OpenTask<'a> {
     prodrome: Hash,
     entry: &'a Entry,
     record: &'a Authored,
+    role: Role,
     confirmed: Vec<&'a Authored>,
     calibration: Calibration,
 }
@@ -371,19 +383,28 @@ fn spelled<S: serde::Serializer>(name: &GlobalTodo, to: S) -> Result<S::Ok, S::E
     to.collect_str(name)
 }
 
-fn composition(record: &Authored) -> Composition {
-    Group::of(&record.payload.spec).map_or(Composition::Leaf, |group| Composition::Group {
-        rule: group.line(),
-        members: group
-            .members
-            .iter()
-            .map(|member| member.id.to_owned())
-            .collect(),
-    })
+fn composition(role: Role, record: &Authored) -> Composition {
+    match role {
+        Role::Situation => Composition::Situation,
+        Role::Action => Composition::Leaf,
+        Role::Component => {
+            Group::of(&record.payload.spec).map_or(Composition::Leaf, |group| Composition::Group {
+                rule: group.line(),
+                members: group
+                    .members
+                    .iter()
+                    .map(|member| member.id.to_owned())
+                    .collect(),
+            })
+        }
+    }
 }
 
 fn urgency(reading: Reading, basis: Basis<'_>, refs: &[TodoRef]) -> Urgency {
     match (reading, basis) {
+        (_, Basis::Level(level)) => Urgency::Level {
+            level: level.map(percent),
+        },
         (Reading::Own, Basis::Own(_)) => Urgency::Own,
         (
             Reading::Own,
@@ -449,6 +470,9 @@ fn bases<'a>(
     open_tasks
         .iter()
         .map(|open| {
+            if open.role == Role::Situation {
+                return Basis::Level(open.entry.value().ok().flatten());
+            }
             prices
                 .get(&open.place)
                 .and_then(|prices| prices.get(&open.entry.key))

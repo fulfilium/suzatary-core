@@ -558,6 +558,7 @@ proptest! {
                         Some(percent.clone())
                     }
                     Urgency::Missed { at_deadline, .. } => at_deadline.clone(),
+                    Urgency::Level { level } => level.clone(),
                     Urgency::Own => match &row.row.priority {
                         Priority::Percent { percent } => Some(percent.clone()),
                         Priority::Absent
@@ -621,7 +622,10 @@ proptest! {
                 .iter()
                 .map(|row| {
                     let by = match &row.reading {
-                        Urgency::Own | Urgency::Priced { .. } | Urgency::Missed { .. } => None,
+                        Urgency::Own
+                        | Urgency::Priced { .. }
+                        | Urgency::Missed { .. }
+                        | Urgency::Level { .. } => None,
                         Urgency::Raised { percent, by } => {
                             Some((percent.clone(), place(&by.chain), by.id.clone()))
                         }
