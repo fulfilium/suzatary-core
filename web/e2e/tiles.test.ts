@@ -13,6 +13,7 @@ import { join } from "node:path";
 import { BASE, NO_PRESSES, PHONE, SETTLED, WRITE_BASE, addTodo, askAtTheTerminal, openInPlace, openTodo, reveal, row, suite } from "./harness";
 import cast from "../test/cast";
 import { launch } from "./cdp";
+import { TASKS, heaviestOf, tasksOf } from "./trace";
 import tokens from "../src/view/tokens";
 
 const { todos } = cast.world;
@@ -947,7 +948,11 @@ app.scene("fifty shows and hides of the secretary at a desk leave no node or lis
   await app.resize(PHONE);
 });
 
-// Each frame's length while the divider is dragged across its stops at a fourfold throttle, printed, and none past a long task.
+// The most processor time one task of the page's thread may take during the drag, as bigstore.test.ts judges a task.
+const DRAG_TASK_CPU_MS = 100;
+const DRAG_ENDED = "tiles:drag-ended";
+// Each frame's length while the divider is dragged across its stops at a fourfold throttle is printed, as the eye sees it. A
+// browser beside this one stretches a frame on the clock, so what is judged is the page's own work: its heaviest task by processor time.
 app.scene("a divider dragged with the secretary pinned keeps its frames short at a fourfold CPU throttle", async () => {
   await app.resize([1440, 900]);
   await app.page.navigate(`${WRITE_BASE}/#/todo/${todos.flat.id}`);
@@ -957,17 +962,21 @@ app.scene("a divider dragged with the secretary pinned keeps its frames short at
   await app.page.evaluate(SETTLED);
   await app.page.throttle(4);
   try {
+    const stop = await app.page.trace(TASKS);
+    const since = await app.page.evaluate<number>(`performance.now()`);
     await app.page.evaluate(`(() => { window.__frames = []; let last = performance.now(); const tick = (t) => { window.__frames.push(t - last); last = t; if (window.__frames.length < 100000) window.__tick = requestAnimationFrame(tick); }; window.__tick = requestAnimationFrame(tick); })()`);
     const d = await divider();
     const [x, y] = [d.x + d.w / 2, d.y + d.h / 2];
     const path: [number, number][] = Array.from({ length: 40 }, (_, i) => [x + i * 12, y]);
     await app.page.drag([...path, ...path.slice().reverse()], "Mouse");
     await app.page.evaluate(SETTLED);
+    await app.page.evaluate(`void performance.mark(${JSON.stringify(DRAG_ENDED)})`);
+    const heaviest = heaviestOf(tasksOf(await stop(), DRAG_ENDED).filter((t) => t.at >= since));
     const frames = await app.page.evaluate<number[]>(`(cancelAnimationFrame(window.__tick), window.__frames.slice(1))`);
     const sorted = frames.slice().sort((a, b) => a - b);
     const at = (q: number): number => sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))] ?? 0;
-    console.log(`divider drag with the secretary pinned, CPU x4: ${frames.length} frames, median ${at(0.5).toFixed(1)} ms, p95 ${at(0.95).toFixed(1)} ms, max ${at(1).toFixed(1)} ms`);
-    assert.ok(at(1) < 100, `a frame of ${at(1).toFixed(1)} ms during the drag`);
+    console.log(`divider drag with the secretary pinned, CPU x4: ${frames.length} frames, median ${at(0.5).toFixed(1)} ms, p95 ${at(0.95).toFixed(1)} ms, max ${at(1).toFixed(1)} ms; heaviest task ${heaviest?.cpuMs.toFixed(1)} ms of processor, ${heaviest?.ms.toFixed(1)} ms on the clock`);
+    assert.ok(heaviest !== null && heaviest.cpuMs <= DRAG_TASK_CPU_MS, `a task of ${heaviest?.cpuMs.toFixed(1)} ms of processor during the drag (at most ${DRAG_TASK_CPU_MS})`);
   } finally {
     await app.page.throttle(1);
   }
