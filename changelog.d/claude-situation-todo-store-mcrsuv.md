@@ -1,0 +1,2 @@
+### Added
+- A todo store can hold a situation: a fact with a level from 0 to 1 and no price. `suzatary situation add` declares one, in a component if `--component` names it, and `suzatary situation set` sets its level with a reason. The open list, the tree and the Todos page draw it as a row with its level and the mark "situation". No price reads a situation yet: a component that names one reads `∅` for it, and every price stays as it was.
