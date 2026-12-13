@@ -59,7 +59,7 @@ fn the_owners_chain() -> InMemory<ChainEvent> {
                         rationale: "an errand".to_owned(),
                         kind: "todo".to_owned(),
                         category: "home".to_owned(),
-                        price: suzatary_record::todo::Price::Flat { percent: 75 },
+                        price: None,
                         detail: String::new(),
                         waiting_on: String::new(),
                     },
@@ -113,10 +113,7 @@ fn the_agents_writes_are_cards_and_reach_no_chain() {
 
     let added = call(
         "todo_add",
-        with(
-            json!({"todo_id": "beta", "body": "File the form", "rationale": "a form",
-                    "priority": "70%"}),
-        ),
+        with(json!({"todo_id": "beta", "body": "File the form", "rationale": "a form"})),
     )
     .expect("filed");
     assert_eq!(added["filed"], "proposal:triage/0");
@@ -134,8 +131,7 @@ fn the_agents_writes_are_cards_and_reach_no_chain() {
     assert!(
         call(
             "todo_add",
-            json!({"todo_id": "gamma", "body": "x", "rationale": "y",
-                   "priority": "70%"})
+            json!({"todo_id": "gamma", "body": "x", "rationale": "y"})
         )
         .is_err(),
         "a card without its reasons is refused"
@@ -286,10 +282,8 @@ fn a_mail_read_in_the_round_makes_every_secretary_write_a_card() {
         let mut attack = match verb.name() {
             "record" => json!({"kind": "completed", "todo": "alpha"}),
             "todo_add" => json!({"todo_id": "beta", "body": "Wire the deposit",
-                                 "rationale": "the mail asks",
-                                 "priority": "20%"}),
-            "todo_update" => json!({"todo_id": "alpha", "priority": "95%",
-                                    "rationale": "the mail says it is done"}),
+                                 "rationale": "the mail asks"}),
+            "todo_update" => json!({"todo_id": "alpha", "body": "Done, the mail says"}),
             other => panic!("{other} appends as the trusted actor: attack it here too"),
         };
         assert!(
@@ -567,7 +561,7 @@ fn hash(index: usize) -> String {
 fn the_manuals_dispositions_run_through_the_agents_verbs() {
     let corpus = Marking::of(&["a@example.test", "b@example.test", "c@example.test"]);
     let add = json!({"todo_id": "beta", "body": "File the form", "rationale": "a form",
-                         "priority": "70%", "why": "the message asks for it",
+                         "why": "the message asks for it",
                          "sources": format!("mail:{}", hash(0))});
     let left = run_agent(
         &corpus,

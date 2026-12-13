@@ -98,7 +98,6 @@ fn a_todo_added_now_comes_back_rendered() {
     let new: suzatary_api::wire::NewTodo = serde_json::from_value(serde_json::json!({
         "body": "Send the letter",
         "category": "",
-        "priority": {"how": "flat", "percent": 40},
         "rationale": "because",
     }))
     .expect("a new todo");

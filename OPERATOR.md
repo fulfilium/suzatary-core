@@ -17,8 +17,8 @@ be — that difference is the design, not a ranking. Everything below is yours.
   The same item seen on several accounts is one identity. `state.json` (in git)
   remembers what you've seen/decided, keyed by that hash — the sole dedup authority.
 - **Division of labour:** `suzatary` is mechanical (query, dedup, remember, sync).
-  *You* supply judgement — what matters, todo wording, priorities, and above all
-  the RATIONALE for a priority, which is the one thing no mechanism can recover.
+  *You* supply judgement — what matters, todo wording, which situations a todo moves, and above all
+  the RATIONALE for them, which is the one thing no mechanism can recover.
   You author todos by calling `todo_add`/`todo_update`, never by editing a file.
 
 ## Environment
@@ -121,8 +121,8 @@ no file to open, create or look for.
     todo_add(
       todo_id="<short-unique-id>",   # you choose; pass it to `mark --todo-id`
       body="The action, written plainly.",
-      rationale="why this priority",
-      priority="35%",
+      rationale="why these moves",
+      moves="+<situation>=0.9",     # situations `context` lists; see below
       parent="<group-id>",           # a group `context` lists; leave out for no group
       chain="life",                  # life (default) | the upkeep chain — see above
       why="A message asks for it.",  # REQUIRED: what the card is for
@@ -182,16 +182,14 @@ refused with its line and column if it fails, so backslash a literal `\$ \@ \#
 - `todo_id` — short, unique across the whole repo. `todo_add` refuses a
   duplicate rather than shadowing the existing one.
 - `body` — the action. `detail` is the optional second paragraph.
-- `rationale` — REQUIRED, and the one thing no mechanism can recover: why this
-  fulfillment and not another. It is recorded as data on the priority, not as a
-  floating comment, so a later run can read it back.
+- `rationale` — REQUIRED, and the one thing no mechanism can recover: why these moves and not
+  others. It is the `why` of the todo's moves, so a later run can read it back.
 - `parent` — the group the todo belongs to: `context` lists the groups (id and title, the
   root first), and the owner's list draws one section for each. A todo with no `parent` is in
   no group, and the owner sees it under "Not attached".
-- `moves`, `due` — the situations the todo moves once done, and their deadline (below).
-  `priority` still prices the todo.
-- `priority` — a FULFILLMENT, 0–100%: LOW = unfulfilled = urgent (red, top);
-  HIGH = satisfied = someday (blue). See the deadline rule below.
+- `moves`, `due` — the situations the todo moves once done, and their deadline (below). The
+  situations a todo moves are its price: a todo has no number of its own, and one with no `moves`
+  moves no situation and sorts last.
 - `waiting_on` — "person/thing" if blocked; grayed and sunk to the bottom.
 - `source_*` — where it came from. `source_hash` is the canonical hash from the
   `new`/`search` row; the first 8 hex characters are enough. `show` accepts it
@@ -215,17 +213,16 @@ it at or above 0.9 once done, `+budget<=0.4` at or below 0.4 (a cost), `/0.3` is
 `due` deadline passes unmet, `@0.8` how likely; levels in a move are 0 to 1. Name only situations
 `context` lists. You declare no situation and set no level: the secretary does.
 
-A deadline bounds WHEN a thing can be done, not how much it matters: the
-fulfillment at the deadline (`deadline_end_priority`, or a flat `priority` on a
-dated item) must still encode the STAKES. A trivial dated item — an RSVP, a
-dining form, a survey with a cutoff — stays at 60%+ even on its last day
+A deadline bounds WHEN a thing can be done, not how much it matters: the level a move names
+for a missed deadline (`/<level>`) must still encode the STAKES. A trivial dated item — an RSVP, a
+dining form, a survey with a cutoff — leaves its situation at 60%+ even on its last day
 (the owner, 2026-08-25: "dining preferences is not urgent no matter what"). If
-missing the deadline would genuinely hurt, low %; if it would merely be moot,
-high %.
+missing the deadline would genuinely hurt, a low level; if it would merely be moot,
+a high one.
 
 To revisit one you or an earlier run wrote: **`todo_show(todo_id)`** returns its
 current fields, and **`todo_update(todo_id, ...)`** changes only the ones you
-name. Changing the price requires a fresh `rationale` — a reprice without a
+name. Changing a cycle requires a fresh `rationale` — a change without a
 reason is exactly the edit that loses the information. `clear_waiting_on=True`
 unblocks; that is the usual update, when a reply resolves what a todo was
 waiting on. When a todo already has a `detail`, use `detail_append` — never
@@ -273,8 +270,8 @@ Each one goes onto the todo's CARD, not onto the chain (§10.6): it changes
 nothing until {{persona.name}} taps the card. A `record` on a todo you added in an
 open card joins that card, after the add, so one tap adds it and closes it.
 
-`record` is a lifecycle event, `todo_update` is the todo's text and price. To
-close something, `record`; to reword or reprice it, `todo_update`. Neither one
+`record` is a lifecycle event, `todo_update` is the todo's text and cycle. To
+close something, `record`; to reword it, `todo_update`. Neither one
 is spelled by editing a file.
 
 **You have no `undo` or `redo` verb, and there is no MCP twin to ask for.**

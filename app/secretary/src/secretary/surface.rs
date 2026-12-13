@@ -71,21 +71,14 @@ impl Holds for SecretarySurface {
         (`Pay \\$40`). It is compiled before it is stored, without `html` or any \
         file, and refused with the line and column when it does not compile. \
         `detail` is the same. Every other field is plain text.\n\
-        `rationale` is required: one sentence saying why THAT number.\n\
-        `priority`: a whole percentage like '65%'. It is a FULFILLMENT: LOW means \
-        urgent, HIGH means satisfied or someday. Give exactly one of `priority`, \
-        `deadline_end_date`, `recur_every_days` or `periodic_every_days`.\n\
-        `deadline_*`: use when the todo decays toward a date rather than sitting \
-        at a fixed number (`deadline_start_priority` defaults to 60%, \
-        `deadline_end_priority` to 5%). A deadline bounds WHEN, not the stakes: \
-        something merely moot afterwards (a form, a small recoverable cost) still \
-        floors around 60% on its last day.\n\
+        `rationale` is required: one sentence saying why, which is the reason of the todo's moves and \
+        of its cycle where it has one.\n\
+        A todo has no number of its own: the situations it moves price it (`moves` and `due`, below). \
         `recur_every_days`: a chore done again and again (vinegar the \
         toothbrush every two months). After every pass (`record` kind \
         'tended') the fulfillment runs from `cycle_from_priority` to \
-        `cycle_to_priority` over that many days, then holds; before the first \
-        pass it keeps the price it had. `periodic_every_days` is the same \
-        cycle on the calendar, whatever is done (rent). Both need both ends.\n\
+        `cycle_to_priority` over that many days, then holds. `periodic_every_days` is the same \
+        cycle on the calendar, whatever is done (rent). Give one of the two, with both ends.\n\
         `source_*`: all four or none — the message this came from. `date`: which day it is \
         created on, YYYY-MM-DD.\n\
         `chain` picks the store: leave it out for the owner's life, \
@@ -96,11 +89,11 @@ impl Holds for SecretarySurface {
         the groups.\n\n\
         `moves` and `due`: the situations the todo moves once it is done and the deadline those \
         moves read, in the text `propose_changes`' `moves` act takes; use them when the todo \
-        is new, so it is not left without its place in the plan. `priority` still prices the \
-        todo.",
+        is new, so it is not left without its place in the plan. A todo with no `moves` moves no \
+        situation and has no price.",
         todo_update: "Change fields on a todo that exists, as the trusted actor `assistant`, \
-        binding or carded exactly as `todo_add` is. Only what you name changes.\n\nChanging `priority` (or a deadline, or a cycle — the same price fields `todo_add` \
-        takes, one of them) REQUIRES `rationale`: the comment above that number is the only \
+        binding or carded exactly as `todo_add` is. Only what you name changes.\n\nChanging a cycle (`recur_every_days` or `periodic_every_days`, as `todo_add` \
+        takes them) REQUIRES `rationale`: the comment above the cycle is the only \
         record of why it is what it is. Passing `rationale` alone rewrites just the reason.\n\n\
         `clear_waiting_on` sets it back to `none` — use it the moment there is an email we \
         could send, since `waitingOn` means nothing we can do.\n\n\

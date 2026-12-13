@@ -11,7 +11,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::priced::{PRICE_SPELLINGS, Priced};
+use crate::priced::Priced;
+use crate::secretary::repriced::Repriced;
 use crate::secretary::saying::{Said, Saying};
 use crate::situations::{self, Ending};
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, arm, no_arm, record};
@@ -25,7 +26,7 @@ use suzatary_record::level::Level;
 use suzatary_record::moves::{Moving, text};
 use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
 use suzatary_record::role::Role;
-use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
+use suzatary_record::todo::{Patch, Price, Slot, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
 use suzatary_todo::members;
@@ -70,10 +71,10 @@ pub enum Act {
         /// What happened, in a sentence. "" for none.
         note: String,
     },
-    /// Move the number, with a fresh reason for it. On a situation the number is its level.
+    /// Set a situation's level, with a fresh reason for it.
     Reprice {
         todo: String,
-        priority: Price,
+        priority: Repriced,
         rationale: String,
     },
     /// Declare a situation at a level, and name it as a member of its component, in one act.
@@ -162,6 +163,7 @@ struct Noted {
 
 #[derive(Deserialize, JsonSchema)]
 struct Repricing {
+    level: String,
     rationale: String,
 }
 
@@ -220,7 +222,7 @@ fn added_of(
             rationale,
             kind,
             category: String::new(),
-            price: priority.ok_or_else(|| Refusal::bad_request(PRICE_SPELLINGS))?,
+            price: priority,
             detail,
             waiting_on,
         },
@@ -323,17 +325,13 @@ impl Act {
                 note: crate::verb::parse::<Noted>(fields)?.note,
             }),
             "reprice" => {
-                let priority = priority.ok_or_else(|| {
-                    Refusal::bad_request(
-                        "a reprice names the new price: `priority` as a percentage, the \
-                         `deadline_*` fields, or a cycle (`recur_every_days` or \
-                         `periodic_every_days`)",
-                    )
-                })?;
+                let Repricing { level, rationale } = crate::verb::parse(fields)?;
                 Ok(Act::Reprice {
                     todo,
-                    priority,
-                    rationale: crate::verb::parse::<Repricing>(fields)?.rationale,
+                    priority: Repriced::Level {
+                        percent: crate::priced::percent(&level, "level")?,
+                    },
+                    rationale,
                 })
             }
             "situation" => {
@@ -407,15 +405,13 @@ impl Act {
                 rationale,
             } => {
                 let before = existing(nodes, at, todo)?;
-                if before.payload.role() == Role::Situation {
-                    return levelled(&before, priority, rationale, chain, sides, building);
+                if before.payload.role() != Role::Situation {
+                    return Err(Refusal::bad_request(format!(
+                        "{} is not a situation, and only a situation has a level to reprice",
+                        quoted(todo)
+                    )));
                 }
-                let patch = TodoPatch {
-                    rationale: Patch::Set(rationale.clone()),
-                    price: Patch::Set(priority.clone()),
-                    ..TodoPatch::default()
-                };
-                revised(&before, &patch, chain, sides, building)
+                levelled(&before, priority, rationale, chain, sides, building)
             }
             Act::Situation {
                 situation,
@@ -655,18 +651,18 @@ fn declared(
     Ok(vec![record, member])
 }
 
-/// The situation `before` at the level a flat `price` names, for the reason `why`.
+/// The situation `before` at the level `reprice` names, for the reason `why`.
 fn levelled(
     before: &suzatary_record::record::Authored,
-    price: &Price,
+    reprice: &Repriced,
     why: &str,
     chain: &str,
     sides: &Sides,
     building: &Building<'_>,
 ) -> Result<Vec<TodoEvent>, Refusal> {
-    let Price::Flat { percent } = price else {
+    let Repriced::Level { percent } = reprice else {
         return Err(Refusal::bad_request(format!(
-            "{} is a situation: its price is a level, a whole percentage like '35%'",
+            "{} is a situation: its reprice is a level, a whole percentage like '35%'",
             quoted(before.todo.as_str())
         )));
     };
@@ -995,7 +991,7 @@ fn updated(fields: Fields<'_>) -> Result<Act, ProdromeError> {
             detail: fields.get("detail")?,
             detail_append: fields.get("detail_append")?,
             rationale: fields.get("rationale")?,
-            price: fields.get("priority")?,
+            price: fields.get::<Slot>("priority")?.0.into(),
             waiting_on: fields.get("waiting_on")?,
             clear_waiting_on: fields.get("clear_waiting_on")?,
             category: fields.get("category")?,
@@ -1113,7 +1109,7 @@ impl Literal for Act {
                     rationale: fields.get("rationale")?,
                     kind: fields.get("kind")?,
                     category: fields.get("category")?,
-                    price: fields.get("priority")?,
+                    price: fields.get::<Slot>("priority")?.0,
                     detail: fields.get("detail")?,
                     waiting_on: fields.get("waiting_on")?,
                 },
@@ -1210,7 +1206,7 @@ mod tests {
                 rationale: "A real consequence within weeks.".to_owned(),
                 kind: "todo".to_owned(),
                 category: String::new(),
-                price: Price::Flat { percent: 40 },
+                price: None,
                 detail: String::new(),
                 waiting_on: String::new(),
             },
@@ -1218,7 +1214,6 @@ mod tests {
         };
         let printed = serde_json::to_string(&act).expect("an act serialises");
         assert!(printed.contains(r#""act":"add""#), "{printed}");
-        assert!(printed.contains(r#""how":"flat""#), "{printed}");
         let read: Act = serde_json::from_str(&printed).expect("and reads back");
         assert_eq!(read, act);
     }
@@ -1252,104 +1247,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn a_reprice_can_make_a_chore_recur() {
-        let listed = acts_of(
-            args(
-                r#"{"acts": [{"act": "reprice", "todo": "brush", "recur_every_days": 60,
-                             "cycle_from_priority": "100%", "cycle_to_priority": "30%",
-                             "rationale": "Vinegar it every two months."}]}"#,
-            )
-            .get("acts"),
-        )
-        .expect("one act");
-        let cycle = suzatary_record::todo::Cycle {
-            days: 60,
-            from_percent: 100,
-            to_percent: 30,
-        };
-        assert!(
-            matches!(&listed[0], Act::Reprice { priority: Price::Recur(read), .. } if *read == cycle),
-            "{listed:?}"
-        );
-        let printed = serde_json::to_string(&listed[0]).expect("an act serialises");
-        assert!(
-            printed.contains(r#""how":"recur","days":60,"from_percent":100,"to_percent":30"#),
-            "{printed}"
-        );
-        assert_eq!(
-            serde_json::from_str::<Act>(&printed).expect("and reads back"),
-            listed[0]
-        );
-
-        let at = Datetime::new(2026, 9, 26, 12, 0, 0, 0).expect("an instant");
-        let brush = authoring::build_todo(
-            &NewTodo {
-                todo: "brush".to_owned(),
-                fields: TodoFields {
-                    body: "Vinegar the toothbrush".to_owned(),
-                    rationale: "A habit.".to_owned(),
-                    kind: "todo".to_owned(),
-                    category: String::new(),
-                    price: Price::Flat { percent: 80 },
-                    detail: String::new(),
-                    waiting_on: String::new(),
-                },
-                source: None,
-                subtodos: Vec::new(),
-            },
-            suzatary_base::zone::Moment {
-                at,
-                zone: suzatary_base::zone::Zone::UTC,
-            },
-            "ada",
-            &Waits::empty("life"),
-            &Parses,
-        )
-        .expect("a todo");
-        let untrusted = prodrome_data::policy::Untrusted::none();
-        let building = Building {
-            now: suzatary_base::zone::Moment {
-                at,
-                zone: suzatary_base::zone::Zone::UTC,
-            },
-            by: Writer::Assistant,
-            untrusted: &untrusted,
-            typeset: &Parses,
-        };
-        let (rows, problem) = shown(
-            &Changeset::new("life", listed.clone()).expect("one act"),
-            &Preview::chain(std::slice::from_ref(&brush)),
-            &building,
-        );
-        assert_eq!(problem, "");
-        assert_eq!(rows[0].act.word(), "repriced");
-        let priced = rows[0]
-            .act
-            .changes()
-            .iter()
-            .find(|change| change.field == "priority")
-            .expect("the price moved");
-        assert_eq!(priced.before, "80%");
-        assert_eq!(
-            priced.after,
-            "80%; every 60 days after a pass, from 100% to 30%"
-        );
-
-        let built = listed[0]
-            .events("life", Preview::chain(&[brush]).sides(), &building)
-            .expect("a reprice");
-        let [TodoEvent::Authored(built)] = built.as_slice() else {
-            panic!("a reprice is an Authored");
-        };
-        let spec = &built.payload.spec;
-        assert!(
-            matches!(spec.out(), prodrome_term::term::TermF::Kernel(prodrome_term::term::KernelF::Recur { todo, .. }) if todo == "brush"),
-            "{}",
-            prodrome_term::fpl::print_term(spec)
-        );
-    }
-
     /// Old cards hold a category and the vocabulary is pinned, so a stored `Add` reads it; no
     /// deployment names one now, and the todo it makes is the todo a card with none makes.
     #[test]
@@ -1361,7 +1258,7 @@ mod tests {
                 rationale: "A real consequence within weeks.".to_owned(),
                 kind: "todo".to_owned(),
                 category: category.to_owned(),
-                price: Price::Flat { percent: 40 },
+                price: None,
                 detail: String::new(),
                 waiting_on: String::new(),
             },
@@ -1397,7 +1294,7 @@ mod tests {
                 rationale: "A real consequence within weeks.".to_owned(),
                 kind: kind.to_owned(),
                 category: String::new(),
-                price: Price::Flat { percent: 40 },
+                price: None,
                 detail: String::new(),
                 waiting_on: String::new(),
             },

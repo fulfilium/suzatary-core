@@ -93,7 +93,7 @@ fn todo_msg() -> impl Strategy<Value = todo::Msg> {
         words().prop_map(|w| Msg::Edit(EditMsg::Waiting(w))),
         Just(Msg::Edit(EditMsg::Reprice)),
         Just(Msg::Edit(EditMsg::Price(
-            suzatary_pages::form::PriceMsg::Kind(suzatary_pages::form::Kind::Deadline)
+            suzatary_pages::form::PriceMsg::Kind(suzatary_pages::form::Kind::Periodic)
         ))),
         Just(Msg::Edit(EditMsg::Save)),
         Just(Msg::Edit(EditMsg::Cancel)),

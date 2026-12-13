@@ -516,13 +516,26 @@ mod tests {
     #[test]
     fn a_todo_is_listed_at_the_price_of_the_todo_that_waits_on_it() {
         let todo = open_entry;
-        let f = fold(&[
-            todo("mid", 0.5, ""),
-            todo("need", 0.9, ""),
-            todo("urgent", 0.1, "todo:life/need"),
-            todo("elsewhere", 0.8, ""),
-            todo("other", 0.05, "todo:upkeep/elsewhere"),
-        ]);
+        let table = [
+            ("mid", 0.5, ""),
+            ("need", 0.9, ""),
+            ("urgent", 0.1, "todo:life/need"),
+            ("elsewhere", 0.8, ""),
+            ("other", 0.05, "todo:upkeep/elsewhere"),
+        ];
+        let entries: Vec<Value> = table
+            .iter()
+            .map(|(id, price, waits)| todo(id, *price, waits))
+            .collect();
+        let prices = table
+            .iter()
+            .map(|(id, price, _)| Priced {
+                todo: (*id).to_owned(),
+                price: *price,
+                moves: vec!["calm".to_owned()],
+            })
+            .collect();
+        let f = fold(&entries).priced(prices);
         assert_eq!(
             shown_ids(&f),
             ["other", "need", "urgent", "mid", "elsewhere"]

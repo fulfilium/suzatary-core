@@ -297,11 +297,12 @@ app.scene("a triage card and a changeset open on their summary, and a tap perfor
     app.page.evaluate<string>(`document.querySelector('${selector}')?.textContent ?? ""`);
 
   assert.equal(await text(`${card} .diffline`), `add ${HELD} · complete ${HELD}`);
-  assert.equal(await text(`${card} .diffflag`), `At or under the 45% the review holds: ${HELD} at 40%`);
+  // A todo has no price of its own, so a card holds no price for the review to hold on.
+  assert.equal(await text(`${card} .diffflag`), "");
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`), false, "a card is drawn closed");
 
   assert.equal(await text(`${changeset} .diffline`), "add 2 todos · complete e2esummaryone");
-  assert.equal(await text(`${changeset} .diffflag`), "At or under the 45% the review holds: e2esummaryone at 40%");
+  assert.equal(await text(`${changeset} .diffflag`), "");
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${changeset} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`), false, "a card is drawn closed");
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${changeset} .act-confirm').length`), 1);
   await app.page.click(`${changeset} .proposaldetails .fold`);

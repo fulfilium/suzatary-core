@@ -58,7 +58,11 @@ fn priced(
 ) -> suzatary_inbox::secretary::changes::Act {
     use suzatary_inbox::secretary::changes::Act as ChainAct;
     use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
-    let price = Price::Flat { percent };
+    let price = Price::Recur(suzatary_record::todo::Cycle {
+        days: 30,
+        from_percent: percent,
+        to_percent: 10,
+    });
     let rationale = format!("read on pass {pass}");
     match shape {
         0 => ChainAct::Add {
@@ -68,7 +72,7 @@ fn priced(
                 rationale,
                 kind: "todo".to_owned(),
                 category: String::new(),
-                price,
+                price: Some(price),
                 detail: String::new(),
                 waiting_on: String::new(),
             },
@@ -85,7 +89,7 @@ fn priced(
         },
         _ => ChainAct::Reprice {
             todo: todo.to_owned(),
-            priority: price,
+            priority: suzatary_inbox::secretary::repriced::Repriced::Level { percent },
             rationale,
         },
     }

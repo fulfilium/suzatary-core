@@ -184,6 +184,8 @@ const SHOTS: readonly Shot[] = [
         await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
         await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
         await page.type(".draftbody", "Deferral graph demo");
+        // Only a todo with a term can be deferred, and a new todo has one only as a cycle.
+        await page.clickText(".addsheet .choice > *", "After a pass");
         await page.click(".addbtn");
         await page.waitFor(`document.querySelector('.tree .row[data-todo="${id}"]') !== null`, { timeout: 8000 });
         // The row is the replica's, drawn before the push, and the todo page asks the box: without the toast it can open on a 404.

@@ -212,10 +212,8 @@ fn manual_within(
             "authoring": {
                 "groups": groups,
                 "upkeep_chain": upkeep,
-                "priority": "a whole percentage like '65%'. It is a FULFILLMENT: LOW \
-                             is urgent, HIGH is satisfied or someday. Sort ascending.",
-                "rationale": "required on every priority; it becomes the comment \
-                              above the number and is the only record of the reason.",
+                "rationale": "required: the reason of the todo's moves, and of its cycle where it \
+                              has one; with a cycle it becomes the comment above it.",
                 "note": "You do not edit files. todo_add and todo_update take \
                          fields. `body`, `detail` and `detail_append` are Typst \
                          MARKUP, checked before anything is stored: write `*bold*`, \

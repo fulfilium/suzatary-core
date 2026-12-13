@@ -324,18 +324,46 @@ proptest::proptest! {
             .expect("rows")
             .iter()
             .map(|row| {
+                // The page draws the price a todo moves at, and `∅` where it moves no situation.
+                // A row raised by a wait is read at another todo's price: the page does not follow waits.
+                let drawn = match row["reading"]["type"].as_str().expect("a reading") {
+                    "Priced" => serde_json::json!({
+                        "type": "Percent", "percent": row["reading"]["percent"]
+                    }),
+                    "Raised" => serde_json::Value::Null,
+                    _ => serde_json::json!({ "type": "Absent" }),
+                };
                 (
                     row["id"].as_str().expect("an id").to_owned(),
-                    row["priority"].clone(),
+                    drawn,
                     row["body"].as_str().expect("words").to_owned(),
                 )
             })
             .collect();
         let index = std::fs::read_to_string(site.join("index.html")).expect("the list");
-        // The page lists by each todo's own reading, `todos open` by its price: the rows are the same.
         let mut drawn = listed(&index);
+        // Priced rows ascend, and the rows that move no situation come last.
+        let numbers: Vec<Option<f64>> = drawn
+            .iter()
+            .map(|row| {
+                row.1["percent"]
+                    .as_str()
+                    .map(|p| p.trim_end_matches('%').parse().expect("a percent"))
+            })
+            .collect();
+        let priced = numbers.iter().take_while(|n| n.is_some()).count();
+        proptest::prop_assert!(numbers[priced..].iter().all(Option::is_none), "{numbers:?}");
+        proptest::prop_assert!(
+            numbers[..priced].windows(2).all(|w| w[0] <= w[1]),
+            "{numbers:?}"
+        );
         drawn.sort_by(|a, b| a.0.cmp(&b.0));
         rows.sort_by(|a, b| a.0.cmp(&b.0));
+        for (drawn, row) in drawn.iter_mut().zip(&rows) {
+            if row.1.is_null() {
+                drawn.1 = serde_json::Value::Null;
+            }
+        }
         proptest::prop_assert_eq!(drawn, rows);
 
         let mut pages = vec![index];

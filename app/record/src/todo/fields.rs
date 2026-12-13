@@ -3,6 +3,10 @@
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
+use prodrome_term::term::Term;
+use suzatary_base::refusal::Refusal;
+use suzatary_base::zone::Moment;
+
 use crate::todo::Price;
 
 /// Everything a writer says about a new todo: `body` and `detail` as markup `build_todo` admits
@@ -20,9 +24,10 @@ pub struct TodoFields {
     pub kind: String,
     /// Held for the cards that stored one; no writer reads it, and the builders write none.
     pub category: String,
-    /// What it is worth.
-    #[serde(rename = "priority")]
-    pub price: Price,
+    /// A cycle the todo restarts on; none for a todo the app prices by the situations it moves.
+    #[serde(rename = "priority", default)]
+    #[ts(as = "Option<Price>", optional)]
+    pub price: Option<Price>,
     /// The detail, "" for none.
     #[serde(default)]
     #[ts(as = "Option<String>", optional)]
@@ -37,4 +42,18 @@ pub struct TodoFields {
 #[must_use]
 pub fn plain_kind() -> String {
     "todo".to_owned()
+}
+
+impl TodoFields {
+    /// The term a new todo `todo` is authored with at `now`: its cycle, or `Absent` where it has
+    /// none.
+    ///
+    /// # Errors
+    /// A cycle out of range.
+    pub fn spec(&self, todo: &str, now: Moment) -> Result<Term, Refusal> {
+        self.price.as_ref().map_or_else(
+            || Ok(prodrome_term::fpl::mk_absent()),
+            |price| price.term(todo, now, None),
+        )
+    }
 }

@@ -9,7 +9,6 @@ use std::fmt::Write;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 
-const PRIORITY: &str = "55";
 const RATIONALE: &str = "A step red on master either let a broken change land or no longer reads the data, and every later train inherits it.";
 
 fn say(text: &str) {
@@ -112,16 +111,7 @@ impl Train {
         } else {
             let body = format!("The nightly gate is red on master {short}: {steps}.");
             let filed = Command::new(&app)
-                .args([
-                    "todo",
-                    "add",
-                    "--chain",
-                    &upkeep,
-                    "--actor",
-                    "assistant",
-                    "--priority",
-                    PRIORITY,
-                ])
+                .args(["todo", "add", "--chain", &upkeep, "--actor", "assistant"])
                 .args([
                     &id,
                     "--body",

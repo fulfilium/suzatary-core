@@ -342,7 +342,7 @@ app.scene("at 390 x 470 px the add sheet's button is above the tab bar, and with
 
 app.scene("a write in flight when its tile goes still lands, and says so", async () => {
   await app.open(WRITE_BASE);
-  const id = await addTodo(app.page, "Defer me while away");
+  const id = await addTodo(app.page, "Defer me while away", true);
   const other = await addTodo(app.page, "Read me meanwhile");
   await app.resize([1440, 900]);
   await app.page.navigate(`${WRITE_BASE}/#/todo/${id}`);

@@ -119,8 +119,9 @@ app.scene("the add sheet puts a todo on the chain", async () => {
     { timeout: 15000 },
   );
   assert.equal(await stateOf(id), "open", "the fold the server keeps must hold it too");
+  // The list files a todo that moves no situation under "Not attached", folded, so its words are read from the fold.
   assert.equal(
-    await app.page.evaluate<string | null>(`document.querySelector('${row(id)} .rowtitle')?.textContent ?? null`),
+    await app.page.evaluate<string | null>(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${id}")?.authored?.text ?? null)`),
     "Renew the lease",
   );
   await app.page.waitFor(`document.querySelector(".addsheet.open") === null`, { timeout: 2000 });
@@ -323,7 +324,7 @@ app.scene("ticking a subtodo moves the chip", async () => {
 
 app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled until the day", async () => {
   await app.open(WRITE_BASE);
-  const id = await addTodo(app.page, "Defer me until later");
+  const id = await addTodo(app.page, "Defer me until later", true);
   const before = await everyTodo(app.page);
   const indexBefore = before.indexOf(id);
   assert.ok(indexBefore >= 0);
@@ -362,7 +363,7 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
 
 app.scene("a deferral to a date not after today is refused in the box's own words", async () => {
   await app.open(WRITE_BASE);
-  const id = await addTodo(app.page, "Do not defer me into the past");
+  const id = await addTodo(app.page, "Do not defer me into the past", true);
   await openTodo(app.page, id);
   await app.page.waitFor(`document.querySelector(".deferbox .fold") !== null`, { timeout: 4000 });
   await app.page.click(".deferbox .fold");

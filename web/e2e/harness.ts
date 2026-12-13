@@ -521,12 +521,13 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
   };
 }
 
-/** A todo added through the list's add sheet, its id once the box holds it open. */
-export async function addTodo(page: Page, body: string): Promise<string> {
+/** Adds a todo through the sheet. A todo has no term of its own unless it has a cycle, and only a term can be deferred, so a todo to defer is added "after a pass". */
+export async function addTodo(page: Page, body: string, cycle = false): Promise<string> {
   await page.click(".picker .pickerhandle");
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
   await page.type(".draftbody", body);
+  if (cycle) await page.clickText(".addsheet .choice > *", "After a pass");
   await page.click(".addbtn");
   const id = body.toLowerCase().replace(/[^a-z0-9]+/g, "");
   await page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
@@ -581,9 +582,12 @@ export async function openFinder(page: Page): Promise<void> {
 
 /** Tap a todo's line and wait for it to open in place, its acts below it. */
 export async function openInPlace(page: Page, todo: string): Promise<void> {
-  await reveal(page, todo);
   const open = `document.querySelector('.rowopen[data-todo="${todo}"]') !== null`;
-  if (!(await page.evaluate<boolean>(open))) await page.click(`${row(todo)} .rowmain`);
+  // A todo that moves no situation is listed last, so a reading that lands between the unfold and the tap can fold its card again.
+  for (let tries = 0; tries < 4 && !(await page.evaluate<boolean>(open)); tries += 1) {
+    await reveal(page, todo);
+    await page.click(`${row(todo)} .rowmain`).catch(() => undefined);
+  }
   await page.waitFor(open, { timeout: 8000 });
 }
 

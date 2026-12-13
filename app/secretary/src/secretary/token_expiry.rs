@@ -12,7 +12,8 @@ use suzatary_connect::settings::{Help, Settable};
 use suzatary_health::health::Instant;
 use suzatary_inbox::secretary::changes;
 use suzatary_inbox::secretary::changes::{Act, Changeset, Provenance};
-use suzatary_record::todo::{Deadline, Price, TodoFields};
+use suzatary_record::todo::Patch;
+use suzatary_record::todo::TodoFields;
 
 #[must_use]
 pub fn todo(name: &Settable, day: chrono::NaiveDate) -> String {
@@ -51,21 +52,13 @@ pub fn acts(
             continue;
         }
         acts.push(Act::Add {
-            todo: id,
+            todo: id.clone(),
             fields: TodoFields {
                 body: format!("Replace {label} before it expires on {day}"),
-                rationale: "A lapsed token stops the secretary reaching the repositories until it \
-                            is replaced, a small cost it recovers from, so it floors at 70%."
-                    .to_owned(),
+                rationale: String::new(),
                 kind: "todo".to_owned(),
                 category: String::new(),
-                price: Price::Deadline(Deadline {
-                    end_date: day,
-                    start_percent: 85,
-                    end_percent: 70,
-                    lead_up: Some(chrono::Duration::weeks(2)),
-                    start_date: None,
-                }),
+                price: None,
                 detail: format!(
                     "GitHub says {label} expires on {day}. It fills the secret `{}`. Make a new \
                      token on GitHub, then #link(\"{settings}\")[replace it in Settings]. The box \
@@ -75,6 +68,14 @@ pub fn acts(
                 waiting_on: String::new(),
             },
             from: Provenance::default(),
+        });
+        acts.push(Act::Moves {
+            todo: id,
+            moves: String::new(),
+            due: Patch::Set(day.to_string()),
+            why: "A lapsed token stops the secretary reaching the repositories until it is \
+                  replaced, a small cost it recovers from."
+                .to_owned(),
         });
     }
     Ok(acts)
@@ -158,7 +159,8 @@ mod tests {
         };
         let first = read(&mut chain, day(1));
         assert!(
-            matches!(first.as_slice(), [Act::Add { todo: id, .. }] if *id == todo(&name, day(1))),
+            matches!(first.as_slice(), [Act::Add { todo: id, .. }, Act::Moves { todo: dated, .. }]
+                if *id == todo(&name, day(1)) && dated == id),
             "{first:?}"
         );
         assert!(
@@ -167,7 +169,7 @@ mod tests {
         );
         let later = read(&mut chain, day(20));
         assert!(
-            matches!(later.as_slice(), [Act::Complete { todo: old, .. }, Act::Add { todo: new, .. }]
+            matches!(later.as_slice(), [Act::Complete { todo: old, .. }, Act::Add { todo: new, .. }, Act::Moves { .. }]
                 if *old == todo(&name, day(1)) && *new == todo(&name, day(20))),
             "{later:?}"
         );

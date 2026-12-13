@@ -1,10 +1,10 @@
 //! The fields a todo's forms are made of; what is typed is read at the form's edge, once.
 
-use chrono::{Duration, NaiveDate};
+use chrono::NaiveDate;
 use components::{
     Case, Choice, Chosen, Component, Date, Field, Heard, Kind as Takes, Pick, Said, Typed,
 };
-use suzatary_record::todo::{Cycle, Deadline, Price};
+use suzatary_record::todo::{Cycle, Price};
 use viewtree::Attr::{AriaLabel, AriaPressed, Class, Hidden, Max, Min, Role, Step, Type, Value};
 use viewtree::{Node, view};
 
@@ -67,13 +67,6 @@ pub(crate) fn day<M: 'static>(
         v,
         typed,
     )
-}
-
-/// Why a price was refused, and where it is said: a deadline's day under its own field, the rest under the picker.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Fault {
-    Day(&'static str),
-    Rest(&'static str),
 }
 
 /// A choice among chips: tapping the lit one clears it.
@@ -145,13 +138,12 @@ impl Markup {
     }
 }
 
-/// How a todo is priced: only its own kind's fields, as typed, read when the form is sent.
-#[derive(Debug, Clone, PartialEq)]
+/// A todo's cycle as typed: only its own kind's fields, read when the form is sent.
+#[derive(Debug, Clone, PartialEq, Default)]
 pub(crate) enum Pricing {
-    /// A fulfillment that does not move, as a ratio.
-    Flat(f64),
-    /// A decay toward a day: the day and the lead-up in days, as typed.
-    Deadline { day: String, lead: String },
+    /// No cycle: the situations the todo moves price it.
+    #[default]
+    Absent,
     /// A cycle restarting at each pass.
     Recur(Cycling),
     /// A cycle on the calendar.
@@ -171,35 +163,24 @@ pub(crate) struct Cycling {
 #[derive(Debug, Clone)]
 pub enum PriceMsg {
     Kind(Kind),
-    Flat(String),
-    Day(String),
-    Lead(String),
     Days(String),
     From(String),
     To(String),
 }
 
-/// The four kinds, as the picker names them.
+/// The kinds of cycle, as the picker names them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
-    Flat,
-    Deadline,
+    Absent,
     Recur,
     Periodic,
 }
 
-const KINDS: [(Kind, &str); 4] = [
-    (Kind::Flat, "Flat"),
-    (Kind::Deadline, "Deadline"),
+const KINDS: [(Kind, &str); 3] = [
+    (Kind::Absent, "None"),
     (Kind::Recur, "After a pass"),
     (Kind::Periodic, "On the calendar"),
 ];
-
-/// The middle of the scale: a real number the author moves, never one that looks unset.
-const DEFAULT_FLAT: f64 = 0.5;
-const DEFAULT_LEAD: &str = "14";
-const DEADLINE_START: u32 = 60;
-const DEADLINE_END: u32 = 5;
 
 fn default_cycle() -> Cycling {
     Cycling {
@@ -224,14 +205,8 @@ fn whole(r: f64) -> u32 {
     p
 }
 
-impl Default for Pricing {
-    fn default() -> Self {
-        Pricing::Flat(DEFAULT_FLAT)
-    }
-}
-
 impl Pricing {
-    /// A recurring price opens with its cycle, any other at the middle of the scale.
+    /// A todo with a cycle opens with it.
     #[must_use]
     pub(crate) fn of(cycle: Option<(Kind, Cycle)>) -> Pricing {
         let typed = |c: Cycle| Cycling {
@@ -242,14 +217,13 @@ impl Pricing {
         match cycle {
             Some((Kind::Recur, c)) => Pricing::Recur(typed(c)),
             Some((Kind::Periodic, c)) => Pricing::Periodic(typed(c)),
-            Some((Kind::Flat | Kind::Deadline, _)) | None => Pricing::default(),
+            Some((Kind::Absent, _)) | None => Pricing::Absent,
         }
     }
 
     fn kind(&self) -> Kind {
         match self {
-            Pricing::Flat(_) => Kind::Flat,
-            Pricing::Deadline { .. } => Kind::Deadline,
+            Pricing::Absent => Kind::Absent,
             Pricing::Recur(_) => Kind::Recur,
             Pricing::Periodic(_) => Kind::Periodic,
         }
@@ -258,7 +232,7 @@ impl Pricing {
     fn cycle(&self) -> Cycling {
         match self {
             Pricing::Recur(c) | Pricing::Periodic(c) => c.clone(),
-            Pricing::Flat(_) | Pricing::Deadline { .. } => default_cycle(),
+            Pricing::Absent => default_cycle(),
         }
     }
 
@@ -268,32 +242,15 @@ impl Pricing {
             f(&mut c);
             match p {
                 Pricing::Periodic(_) => Pricing::Periodic(c),
-                Pricing::Recur(_) | Pricing::Flat(_) | Pricing::Deadline { .. } => {
-                    Pricing::Recur(c)
-                }
+                Pricing::Recur(_) | Pricing::Absent => Pricing::Recur(c),
             }
         };
         let next = match (m, &*self) {
             (PriceMsg::Kind(k), p) if k == p.kind() => return,
-            // The two cycling kinds share a cycle; the rest start afresh.
-            (PriceMsg::Kind(Kind::Flat), _) => Pricing::default(),
-            (PriceMsg::Kind(Kind::Deadline), _) => Pricing::Deadline {
-                day: String::new(),
-                lead: DEFAULT_LEAD.to_owned(),
-            },
+            // The two cycling kinds share a cycle.
+            (PriceMsg::Kind(Kind::Absent), _) => Pricing::Absent,
             (PriceMsg::Kind(Kind::Recur), p) => Pricing::Recur(p.cycle()),
             (PriceMsg::Kind(Kind::Periodic), p) => Pricing::Periodic(p.cycle()),
-            (PriceMsg::Flat(v), Pricing::Flat(_)) => {
-                Pricing::Flat(ratio(&v).unwrap_or(DEFAULT_FLAT))
-            }
-            (PriceMsg::Day(day), Pricing::Deadline { lead, .. }) => Pricing::Deadline {
-                day,
-                lead: lead.clone(),
-            },
-            (PriceMsg::Lead(lead), Pricing::Deadline { day, .. }) => Pricing::Deadline {
-                day: day.clone(),
-                lead,
-            },
             (PriceMsg::Days(days), p @ (Pricing::Recur(_) | Pricing::Periodic(_))) => {
                 cycled(p, &|c| c.days.clone_from(&days))
             }
@@ -304,73 +261,43 @@ impl Pricing {
                 cycled(p, &|c| c.to = ratio(&v).unwrap_or(c.to))
             }
             // A field of a kind not shown moves nothing.
-            (
-                PriceMsg::Flat(_)
-                | PriceMsg::Day(_)
-                | PriceMsg::Lead(_)
-                | PriceMsg::Days(_)
-                | PriceMsg::From(_)
-                | PriceMsg::To(_),
-                _,
-            ) => return,
+            (PriceMsg::Days(_) | PriceMsg::From(_) | PriceMsg::To(_), Pricing::Absent) => return,
         };
         *self = next;
     }
 
-    /// The price the box takes, or what to say about it.
+    /// The cycle the box takes, none where there is none, or what to say about it.
     ///
     /// # Errors
-    /// A deadline with no day (said under the day's field), a lead-up out of range, or a cycle's days out of range.
-    pub(crate) fn read(&self) -> Result<Price, Fault> {
+    /// A cycle's days out of range.
+    pub(crate) fn read(&self) -> Result<Option<Price>, &'static str> {
         match self {
-            Pricing::Flat(f) => Ok(Price::Flat { percent: whole(*f) }),
-            Pricing::Deadline { day, lead } => {
-                let end_date = suzatary_base::day::parse_day(day)
-                    .map_err(|_| Fault::Day("Pick a deadline date."))?;
-                let lead = lead
-                    .parse::<i64>()
-                    .ok()
-                    .filter(|d| (1..=365).contains(d))
-                    .ok_or(Fault::Rest(
-                        "The lead-up is a whole number of days, 1 to 365.",
-                    ))?;
-                Ok(Price::Deadline(Deadline {
-                    end_date,
-                    start_percent: DEADLINE_START,
-                    end_percent: DEADLINE_END,
-                    lead_up: Some(Duration::days(lead)),
-                    start_date: None,
-                }))
-            }
+            Pricing::Absent => Ok(None),
             Pricing::Recur(c) | Pricing::Periodic(c) => {
                 let days = c
                     .days
                     .parse::<u32>()
                     .ok()
                     .filter(|d| (1..=3650).contains(d))
-                    .ok_or(Fault::Rest("The cycle runs 1 to 3650 days."))?;
+                    .ok_or("The cycle runs 1 to 3650 days.")?;
                 let cycle = Cycle {
                     days,
                     from_percent: whole(c.from),
                     to_percent: whole(c.to),
                 };
-                Ok(match self {
+                Ok(Some(match self {
                     Pricing::Periodic(_) => Price::Periodic(cycle),
-                    Pricing::Recur(_) | Pricing::Flat(_) | Pricing::Deadline { .. } => {
-                        Price::Recur(cycle)
-                    }
-                })
+                    Pricing::Recur(_) | Pricing::Absent => Price::Recur(cycle),
+                }))
             }
         }
     }
 
-    /// `today` is the earliest day a deadline's field offers; `said` is what the page refused of that day.
     #[must_use]
-    pub(crate) fn view(&self, today: NaiveDate, said: Option<&str>) -> Node<PriceMsg> {
-        let kind = self.kind();
+    pub(crate) fn view(&self) -> Node<PriceMsg> {
         let kinds = Choice::new(
-            "how this todo is priced",
-            Chosen::Required(kind),
+            "how this todo cycles",
+            Chosen::Required(self.kind()),
             KINDS.map(|(k, label)| (k, label.into())),
         );
         let range = |label: &str, v: f64, f: fn(String) -> PriceMsg| {
@@ -382,21 +309,12 @@ impl Pricing {
             view! { Input {Type => "number", Class => "draftfield draftdays", Min => "1", Max => max.to_owned(), Step => "1", AriaLabel => label.to_owned(), Value => v.to_owned()} @input(f) }
         };
         let rows = match self {
-            Pricing::Flat(f) => view! { Div "draftrow" [
-                range("fulfillment, as a percentage — low means urgent", *f, PriceMsg::Flat),
-                share(*f),
-                meta("low means urgent"),
-            ] },
-            Pricing::Deadline { day: on, lead } => view! { Div "draftrow" [
-                day("deadline-day", "Deadline date", Some(today), on, said, PriceMsg::Day),
-                days("lead-up, in days", "365", lead, PriceMsg::Lead),
-                meta("days of lead-up"),
-            ] },
-            Pricing::Recur(c) | Pricing::Periodic(c) => view! { Div "cyclefields" [
+            Pricing::Absent => None,
+            Pricing::Recur(c) | Pricing::Periodic(c) => Some(view! { Div "cyclefields" [
                 view! { Div "draftrow" [days("how many days the cycle runs", "3650", &c.days, PriceMsg::Days), meta("days")] },
                 view! { Div "draftrow" [range("fulfillment just after a pass", c.from, PriceMsg::From), share(c.from), meta("just after a pass")] },
                 view! { Div "draftrow" [range("fulfillment the cycle settles at", c.to, PriceMsg::To), share(c.to), meta("where it settles")] },
-            ] },
+            ] }),
         };
         view! { Div "pricefields" [
             Choice::view(&(), &kinds).map(|Pick(k)| PriceMsg::Kind(k)),

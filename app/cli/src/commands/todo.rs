@@ -86,13 +86,14 @@ pub enum Act {
         /// The action line, as Typst markup, checked in the closed world before it is stored.
         #[arg(long)]
         body: String,
-        /// Why this priority, in one sentence.
+        /// Why that cycle, in one sentence. A todo with no cycle has no number to explain.
         #[arg(long, value_parser = non_blank)]
-        rationale: String,
+        rationale: Option<String>,
         /// `todo`.
         #[arg(long, default_value = "todo")]
         kind: String,
-        /// What it is worth — exactly one spelling.
+        /// A cycle it restarts on, in at most one spelling. A todo with none moves situations
+        /// (`update --moves`) and has no term of its own.
         #[command(flatten)]
         price: PriceFlags,
         /// The optional second paragraph, as Typst markup.
@@ -102,10 +103,6 @@ pub enum Act {
         /// `todo:<chain>/<id>`, or `todo:+<genesis>/<id>`, the one form a public chain takes.
         #[arg(long, default_value = "")]
         waiting_on: String,
-        /// The todo this is a subtodo of: its spec gains a reference to this
-        /// one, in the same act.
-        #[arg(long)]
-        parent: Option<String>,
         /// Who is authoring; the chain's owner when absent.
         #[arg(long)]
         actor: Option<String>,
@@ -114,10 +111,10 @@ pub enum Act {
     Update {
         /// The todo.
         id: String,
-        /// A new reason. REQUIRED whenever the price moves.
+        /// A new reason. REQUIRED whenever the cycle moves.
         #[arg(long, value_parser = non_blank)]
         rationale: Option<String>,
-        /// A new price, in at most one spelling.
+        /// A new cycle, in at most one spelling.
         #[command(flatten)]
         price: PriceFlags,
         /// A new action line, as Typst markup.
@@ -198,29 +195,25 @@ pub enum Act {
 
 /// The flags of `update` that patch a record's fields, which a change of members or mean does not
 /// take with it.
-const PATCHING: [&str; 10] = [
+const PATCHING: [&str; 8] = [
     "rationale",
     "body",
     "detail",
     "detail_append",
     "waiting_on",
     "clear_waiting_on",
-    "priority",
-    "deadline",
     "recur_days",
     "periodic_days",
 ];
 
 /// What `--moves` and `--due` do not combine with: the other writes of `update`.
-const NOT_WITH_MOVES: [&str; 12] = [
+const NOT_WITH_MOVES: [&str; 10] = [
     "rationale",
     "body",
     "detail",
     "detail_append",
     "waiting_on",
     "clear_waiting_on",
-    "priority",
-    "deadline",
     "recur_days",
     "periodic_days",
     "members",
@@ -266,21 +259,6 @@ fn non_blank(text: &str) -> Result<String, String> {
 
 #[derive(Debug, clap::Args)]
 pub struct PriceFlags {
-    /// A flat fulfillment as a whole percentage. LOW is urgent.
-    #[arg(long)]
-    priority: Option<u32>,
-    /// A deadline to decay toward, YYYY-MM-DD.
-    #[arg(long)]
-    deadline: Option<String>,
-    /// The fulfillment at the start of the lead-up.
-    #[arg(long, default_value_t = 60)]
-    deadline_start: u32,
-    /// The fulfillment at the deadline.
-    #[arg(long, default_value_t = 5)]
-    deadline_end: u32,
-    /// How long the decay runs, in days.
-    #[arg(long)]
-    lead_up_days: Option<i64>,
     /// A chore done again and again: after every pass (`todo tend`) the
     /// fulfillment runs from `--from` to `--to` over this many days, then
     /// holds. Until the first pass the todo keeps the price it had.
@@ -308,19 +286,8 @@ pub struct Ends {
 }
 
 impl PriceFlags {
-    fn price(self) -> anyhow::Result<Option<todo::Price>> {
-        let deadline = match self.deadline {
-            None => None,
-            Some(end) => Some(todo::Price::Deadline(todo::Deadline {
-                end_date: suzatary_base::day::parse_day(&end)
-                    .map_err(|failed| anyhow::anyhow!("--deadline {failed}"))?,
-                start_percent: self.deadline_start,
-                end_percent: self.deadline_end,
-                lead_up: self.lead_up_days.map(chrono::Duration::days),
-                start_date: None,
-            })),
-        };
-        // Clap admits a cycle's days only with its ends, so `ends` is there whenever days are.
+    /// The cycle the flags name; clap admits at most one, and only with its ends.
+    fn price(self) -> Option<todo::Price> {
         let cycle = |days: u32| {
             self.ends.map(|Ends { from, to }| todo::Cycle {
                 days,
@@ -328,25 +295,12 @@ impl PriceFlags {
                 to_percent: to,
             })
         };
-        let recur = self.recur_days.and_then(cycle);
-        let periodic = self.periodic_days.and_then(cycle);
-        let named: Vec<todo::Price> = [
-            self.priority.map(|percent| todo::Price::Flat { percent }),
-            deadline,
-            recur.map(todo::Price::Recur),
-            periodic.map(todo::Price::Periodic),
-        ]
-        .into_iter()
-        .flatten()
-        .collect();
-        match <[todo::Price; 1]>::try_from(named) {
-            Ok([one]) => Ok(Some(one)),
-            Err(named) if named.is_empty() => Ok(None),
-            Err(_) => bail!(
-                "give one of --priority, --deadline, --recur-days or --periodic-days: \
-                 a todo holds one price"
-            ),
-        }
+        let recur = self.recur_days.and_then(cycle).map(todo::Price::Recur);
+        recur.or_else(|| {
+            self.periodic_days
+                .and_then(cycle)
+                .map(todo::Price::Periodic)
+        })
     }
 }
 
@@ -473,7 +427,6 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             price,
             detail,
             waiting_on,
-            parent,
             actor,
         } => add(
             instance,
@@ -482,15 +435,11 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             &Authoring {
                 id,
                 body,
-                rationale,
+                rationale: rationale.unwrap_or_default(),
                 kind,
-                price: price.price()?.context(
-                    "a todo needs a price: give --priority, --deadline, --recur-days \
-                     or --periodic-days",
-                )?,
+                price: price.price(),
                 detail,
                 waiting_on,
-                parent,
                 actor: who(actor)?,
             },
         ),
@@ -540,7 +489,7 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             // app's edit form.
             &todo::TodoPatch {
                 rationale: rationale.into(),
-                price: price.price()?.into(),
+                price: price.price().into(),
                 body: body.into(),
                 detail: detail.into(),
                 detail_append: detail_append.into(),
@@ -609,12 +558,11 @@ pub(crate) struct Authoring {
     pub(crate) body: String,
     pub(crate) rationale: String,
     pub(crate) kind: String,
-    pub(crate) price: todo::Price,
+    pub(crate) price: Option<todo::Price>,
     /// Typst markup.
     pub(crate) detail: String,
     /// Plain text.
     pub(crate) waiting_on: String,
-    pub(crate) parent: Option<String>,
     pub(crate) actor: String,
 }
 
@@ -712,7 +660,7 @@ pub(crate) fn added(
             waiting_on: new.waiting_on.clone(),
         },
         id: Some(new.id.clone()),
-        parent: new.parent.clone(),
+        parent: None,
     };
     let written = match authored::add(
         preview.sides(),

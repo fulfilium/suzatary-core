@@ -14,12 +14,8 @@ use suzatary_health::health::{Instant, Reading};
 use suzatary_inbox::secretary::changes;
 use suzatary_inbox::secretary::changes::{Act, Changeset};
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
-use suzatary_record::todo::{Price, TodoFields};
+use suzatary_record::todo::TodoFields;
 use suzatary_signatures::believed::ChainSides as _;
-
-/// What the proposed todo is priced: an account that does not sync hides its mail from triage,
-/// a real consequence within weeks.
-pub const PERCENT: u32 = 45;
 
 /// The todo an account's failure since `since` proposes: `mailsync` and a digest of the two,
 /// since a todo id is letters and digits and an address is not.
@@ -53,12 +49,10 @@ pub fn act_of(zone: Zone, account: &str, since: Instant) -> Act {
             body: escape_markup(&format!("Restore the mail sync of {account}"))
                 .as_str()
                 .to_owned(),
-            rationale: "An account that does not sync hides its mail from triage until it is \
-                        fixed, a real consequence within weeks."
-                .to_owned(),
+            rationale: String::new(),
             kind: "todo".to_owned(),
             category: String::new(),
-            price: Price::Flat { percent: PERCENT },
+            price: None,
             detail: escape_markup(&format!(
                 "It has not synced since {}; the Settings page shows what its sync says now.",
                 on_the_owners_clock(zone, since)

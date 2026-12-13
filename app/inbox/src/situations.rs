@@ -14,15 +14,11 @@ use suzatary_record::level::Level;
 use suzatary_record::moves::{Unfit, in_force};
 use suzatary_record::record::{Authored, Sides, TodoEvent};
 use suzatary_record::role::{Role, SITUATION};
-use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
+use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 
 use suzatary_signatures::believed::records;
 use suzatary_todo::authoring::{self, NewTodo};
 use suzatary_todo::waits::Waits;
-
-/// The price a situation's record is built with, before its term is replaced by `Flat(level)`:
-/// the one door builds a todo from a price and no price form is a bare level.
-const CARRIED: Price = Price::Flat { percent: 50 };
 
 /// The fields of a new situation: its title, and `why` as the reason for its level.
 #[must_use]
@@ -32,7 +28,7 @@ pub fn fields(title: &str, why: &str) -> TodoFields {
         rationale: why.to_owned(),
         kind: SITUATION.to_owned(),
         category: String::new(),
-        price: CARRIED,
+        price: None,
         detail: String::new(),
         waiting_on: String::new(),
     }

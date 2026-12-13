@@ -398,11 +398,13 @@ fn the_situation_verbs_declare_and_set_a_level() {
         "household",
         "--body",
         "The household",
-        "--rationale",
-        "A component.",
-        "--priority",
-        "50",
     ]));
+    let added: serde_json::Value =
+        serde_json::from_slice(&ok(run(&["todo", "show", "household"])).stdout).expect("JSON");
+    assert_eq!(
+        added["priority"]["type"], "Absent",
+        "a new todo has no term"
+    );
     ok(run(&[
         "todo",
         "update",
@@ -699,8 +701,6 @@ fn a_note_on_a_group_reaches_the_todos_under_it_until_it_is_retired() {
         "Errands",
         "--rationale",
         "A group.",
-        "--priority",
-        "70",
     ]);
     run(&["todo", "update", "errands", "--members", "+parkingpermit"]);
     run(&["todo", "update", "errands", "--mean", "-4"]);

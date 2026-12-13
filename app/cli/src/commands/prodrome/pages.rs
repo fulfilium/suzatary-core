@@ -11,10 +11,11 @@ use prodrome_data::literal::Datetime;
 use suzatary_base::capability::Typeset;
 use suzatary_base::chains::ChainName;
 use suzatary_io_typeset::typeset::Compiler;
+use suzatary_plan::priced::{self, Price, Priced};
 use suzatary_signatures::chain_set::Read;
 use suzatary_todo::pages::{Drawn, Field, Linked, Listed, TodoPage, TodosPage};
 use suzatary_todo::rendering::{TODO, TODOS};
-use suzatary_todo::shown::{Shown, open_rows, shown};
+use suzatary_todo::shown::{OpenRow, Priority, Shown, open_rows, percent, shown};
 use suzatary_todo::template::Called;
 
 use crate::instance::charter::Charter;
@@ -98,10 +99,12 @@ fn site(
         })
         .collect();
     let at = in_words(at);
-    let rows = open_rows(
-        &entries,
-        &suzatary_record::decoration::records_of(&held.sides.0),
-    );
+    let records = suzatary_record::decoration::records_of(&held.sides.0);
+    let prices = match set.env(&name).context("reading the store's bindings")? {
+        Some(env) => priced::prices(&entries, &records, &env, set.instant()),
+        None => BTreeMap::new(),
+    };
+    let rows = by_price(open_rows(&entries, &records), &prices);
     let list = TodosPage {
         at: at.clone(),
         rows: rows
@@ -171,6 +174,37 @@ fn site(
         files.insert(todo_path(id.as_str()), page(&Page::Todo(id), &body));
     }
     Ok(files)
+}
+
+/// The rows with the price each moves at, most urgent first, the rows that move no situation and the
+/// rows past their deadline last, as `todos open` orders them.
+fn by_price(rows: Vec<OpenRow>, prices: &BTreeMap<TodoId, Priced>) -> Vec<OpenRow> {
+    let mut rows: Vec<(Option<f64>, OpenRow)> = rows
+        .into_iter()
+        .map(|mut row| {
+            let price = TodoId::new(&row.id)
+                .ok()
+                .and_then(|id| prices.get(&id))
+                .and_then(|priced| match priced.price {
+                    Price::Open(price) => Some(price),
+                    Price::Missed => None,
+                });
+            row.priority = price.map_or(Priority::Absent, |price| Priority::Percent {
+                percent: percent(price),
+            });
+            (price, row)
+        })
+        .collect();
+    rows.sort_by(|(x, a), (y, b)| {
+        match (x, y) {
+            (Some(x), Some(y)) => x.total_cmp(y),
+            (Some(_), None) => std::cmp::Ordering::Less,
+            (None, Some(_)) => std::cmp::Ordering::Greater,
+            (None, None) => std::cmp::Ordering::Equal,
+        }
+        .then_with(|| a.id.cmp(&b.id))
+    });
+    rows.into_iter().map(|(_, row)| row).collect()
 }
 
 /// `page` with each field's drawing in place of the one element that holds its marker: the bytes
