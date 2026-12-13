@@ -149,7 +149,10 @@ pub(crate) fn grow(
     let (members, classifier) = match by {
         "groups" => (members, Classifier::by(By::Attachment(sections))),
         "urgency" => (members, Classifier::by(By::Urgency)),
-        "flat" => (tree::without(members, &groups(&rules)), Classifier::empty()),
+        "flat" => (
+            tree::without(members, &not_actions(&rules, &situations)),
+            Classifier::empty(),
+        ),
         other => return Err(refused(format!("no grouping {other}"))),
     };
     let classifier = classifier.combine(Classifier::by(By::Ancestry));
@@ -157,10 +160,14 @@ pub(crate) fn grow(
     Ok(line(grown, &rules, price))
 }
 
-/// The todos that have a rule: the groups, which a flat list leaves out.
-fn groups(rules: &BTreeMap<String, Vec<String>>) -> BTreeSet<TodoId> {
+/// The todos that have a rule, the groups, and the situations: what a flat list leaves out.
+fn not_actions(
+    rules: &BTreeMap<String, Vec<String>>,
+    situations: &BTreeSet<String>,
+) -> BTreeSet<TodoId> {
     rules
         .keys()
+        .chain(situations)
         .filter_map(|todo| TodoId::new(todo.clone()).ok())
         .collect()
 }

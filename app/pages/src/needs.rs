@@ -65,11 +65,11 @@ impl Needs {
             .collect();
         let at_price: BTreeMap<&str, &Priced> =
             prices.iter().map(|p| (p.todo.as_str(), p)).collect();
-        let priced: Vec<Option<&Priced>> = open
+        let stated: Vec<Option<&Priced>> = open
             .iter()
             .map(|e| at_price.get(e.todo.as_str()).copied())
             .collect();
-        let own: Vec<Option<f64>> = priced
+        let own: Vec<Option<f64>> = stated
             .iter()
             .map(|p| match (*p)?.price {
                 Price::Open { price } => Some(price),
@@ -100,9 +100,9 @@ impl Needs {
             .collect();
         let shifted = readings(&own, &waits)
             .into_iter()
-            .zip(open.iter().zip(&priced))
-            .filter_map(|(reading, (e, priced))| {
-                let shift = match (reading, priced) {
+            .zip(open.iter().zip(&stated))
+            .filter_map(|(reading, (e, stated))| {
+                let shift = match (reading, stated) {
                     (Reading::Raised { value, by }, _) => Shifted {
                         value,
                         why: Why::Raised {

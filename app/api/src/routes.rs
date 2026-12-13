@@ -292,7 +292,7 @@ pub fn tree(
     let members = match by {
         wire::TreeBy::Flat => without(
             view::members(&rows, &by_hash),
-            &view::groups(&rows, &by_hash),
+            &view::not_actions(&rows, &by_hash),
         ),
         wire::TreeBy::Groups | wire::TreeBy::Urgency => view::members(&rows, &by_hash),
     };

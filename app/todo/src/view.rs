@@ -818,14 +818,17 @@ fn situations(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BTreeSe
         .collect()
 }
 
-/// The todos of `entries` whose one spec is a group: the ones a flat list leaves out.
+/// The todos of `entries` that are no action, a group or a situation: the ones a flat list leaves out.
 #[must_use]
-pub fn groups(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BTreeSet<TodoId> {
-    entries
-        .iter()
-        .filter(|entry| group_of(entry, by_hash).is_some())
-        .map(|entry| entry.key.clone())
-        .collect()
+pub fn not_actions(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BTreeSet<TodoId> {
+    let mut out = situations(entries, by_hash);
+    out.extend(
+        entries
+            .iter()
+            .filter(|entry| group_of(entry, by_hash).is_some())
+            .map(|entry| entry.key.clone()),
+    );
+    out
 }
 
 /// A standing's band: one on a loop or that does not link is a problem to fix.

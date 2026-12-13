@@ -320,7 +320,8 @@ fn a_followed_store_is_read_and_never_written() {
     ok(&shown);
     let reading = &json(&shown)["reading"];
     assert_eq!(reading["type"], "Raised", "{reading}");
-    assert_eq!(reading["percent"], "20.00%");
+    let price = reading["price"].as_f64().expect("a price");
+    assert!((price - 0.2).abs() < 1e-9, "{price}");
     assert_eq!(reading["by"], "todo:life/ship");
     let own = run(&["todo", "show", "ship"]);
     ok(&own);
