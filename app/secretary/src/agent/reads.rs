@@ -246,6 +246,7 @@ pub(crate) fn todo_show(
             "at": fpl::iso(fpl::instant_of(found.at)),
             "actor": found.actor.as_str(),
         },
+        "context": suzatary_record::context::of(&sides, &chain.untrusted, &found.todo, now),
     }))
 }
 
