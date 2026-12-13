@@ -22,6 +22,7 @@ use suzatary_cards::wire::cards::{AboutPayload, HeldTodo, Overview};
 use suzatary_lines::wire::lines::{
     Content, ObjectsPayload, ReceiptPayload, SkeletonPayload, SkeletonScope,
 };
+use suzatary_record::context::Reaching;
 use suzatary_signatures::wire::signatures::FailedChain;
 use suzatary_stores::stores;
 use suzatary_todo::wire::todo::{Calibrated, Entry, FieldChange, Link, Neighbour, TreeNode};
@@ -117,6 +118,8 @@ pub struct TodoPayload {
     /// The situations it moves, in words: one list for the effects in force, several for a
     /// conflict; none where it moves nothing.
     pub moves: Vec<Vec<String>>,
+    /// The entries in force of the todo and of each group and situation above it, nearest first.
+    pub context: Vec<Reaching>,
     pub links: TodoLinks,
     /// The routine "Build it" fires; `null` on a chain no `Completes:` closes.
     pub builder: Option<String>,

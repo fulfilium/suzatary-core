@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use suzatary_base::opaque::Opaque;
+use suzatary_record::context::Reaching;
 use suzatary_record::wire::record::SubTodo;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
@@ -233,8 +234,8 @@ impl Fulfillment {
     }
 }
 
-/// The loop a todo is on at the reading's instant, as the Prodrome's `view::Loop` prints it: the
-/// path from the todo back to it, and the sentence that names it and the revise that ends it.
+/// The loop a todo is on at the reading's instant: the path from the todo back to it, and the
+/// sentence that names it and the revise that ends it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 pub struct Loop {
     pub from: String,
@@ -313,6 +314,7 @@ pub struct Entry {
     pub candidates: Vec<Authored>,
     /// In causal order, by hash.
     pub stream: Vec<String>,
+    pub noted: Vec<Reaching>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
@@ -324,7 +326,7 @@ pub struct Neighbour {
     #[serde(rename = "loop")]
     #[ts(rename = "loop")]
     pub on_loop: Option<Loop>,
-    /// Why it does not link, in the library's words; `""` where it links.
+    /// As [`Entry`]'s.
     pub unlinked: String,
     pub unconfirmed: bool,
 }

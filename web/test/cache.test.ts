@@ -42,6 +42,7 @@ function entry(over: Partial<Entry> = {}): Entry {
     claimed: "",
     unconfirmed: false,
     recurring: false,
+    noted: [],
     value: 0.42,
     conflicts: {},
     authored: authored(),
