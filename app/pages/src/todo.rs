@@ -1026,6 +1026,7 @@ impl Model {
             self.edit_panel(e),
             Some(self.reading(e)),
             Some(self.content(e)),
+            payload.and_then(|p| moves(&p.moves)),
             self.provenance(e),
             conflicts_block(e),
             self.news(),
@@ -1488,6 +1489,18 @@ fn rule(lines: &[String]) -> Option<Node<Msg>> {
         view! { H2 ["How this group is composed"] },
         para("says", first.as_str()),
         (!rest.is_empty()).then(|| view! { Ul "rationale" [rest.iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] }),
+    ] })
+}
+
+/// What doing the todo moves: the situations, in words, and every candidate where writers differ.
+fn moves(candidates: &[Vec<String>]) -> Option<Node<Msg>> {
+    let list = |lines: &Vec<String>| view! { Ul "rationale" [lines.iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] };
+    let (first, rest) = candidates.split_first()?;
+    Some(view! { Section "todomoves" [
+        view! { H2 ["What doing it moves"] },
+        (!rest.is_empty()).then(|| para("legend", "Two writes disagree. Each is shown; the next write settles it.")),
+        list(first),
+        rest.iter().map(list).collect::<Vec<_>>(),
     ] })
 }
 
