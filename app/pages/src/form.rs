@@ -11,19 +11,15 @@ use viewtree::{Node, view};
 use crate::chrome::{pct, pie};
 use crate::part::{PieKind, PieMotion};
 
-/// One line of words with no limit.
 pub(crate) const LINE: Takes = Takes::Line { most: None };
 
-/// A line the keyboard offers to search with, with no limit.
 pub(crate) const SEARCH: Takes = Takes::Search { most: None };
 
-/// A line that the keyboard takes as typed, left in its case, as a secret is.
 pub(crate) const SECRET: Takes = Takes::Verbatim {
     case: Case::AsTyped,
     most: None,
 };
 
-/// A line that the keyboard takes as typed and capitalises, as a code that is shown in capitals is.
 pub(crate) const CODE: Takes = Takes::Verbatim {
     case: Case::Capitals,
     most: None,
@@ -34,8 +30,7 @@ pub(crate) fn heard<M: 'static>(field: &Field, heard: impl Fn(Heard) -> M + 'sta
     Field::view(&(), field).map(heard)
 }
 
-/// A field whose page cares only for the words, which are `words` now: Enter and Escape say the same words again, and
-/// the page takes that as a change of nothing.
+/// A field for a page that cares only for the words: Enter and Escape say `words` again.
 pub(crate) fn field<M: 'static>(field: &Field, words: &str, typed: fn(String) -> M) -> Node<M> {
     let words = words.to_owned();
     Field::view(&(), field).map(move |heard| match heard {

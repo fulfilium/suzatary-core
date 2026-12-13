@@ -126,13 +126,10 @@ pub(crate) struct Ui {
     text: String,
 }
 
-/// What the page knows of the words in a secret's field, and never the words: the tap reads them from the field.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub enum Entry {
-    /// Nothing, or only blanks, has been typed.
     #[default]
     Empty,
-    /// A tap met an empty field, and says so until something is typed.
     Refused,
     Filled,
 }
@@ -210,7 +207,8 @@ pub(crate) enum Out {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Cards {
     uis: BTreeMap<Key, Ui>,
-    /// The words of a value's field, as far as the page may know them; kept in memory only.
+    /// What the page knows of the words in a secret's field, and never the words: the tap reads them from the field.
+    /// `Refused` is an empty field that a tap met, until something is typed. Kept in memory only.
     entries: BTreeMap<Key, Entry>,
     /// The details the viewer opened or shut.
     details: Folds<Details, 256>,
@@ -1171,9 +1169,9 @@ fn reaches(reaches: &Reaches) -> Option<Node<Ev>> {
 /// What the closed card says for a subject with no words.
 pub const NO_SUBJECT: &str = "(no subject)";
 /// How many recipients the closed card names before it counts the rest.
-pub const TO_FIT: usize = 3;
+const TO_FIT: usize = 3;
 /// How many copies the closed card names before it counts the rest.
-pub const CC_FIT: usize = 2;
+const CC_FIT: usize = 2;
 
 fn details(d: Drawn<'_>, key: &Key, open: Fold, carried: usize) -> Node<Ev> {
     let row = d.row;
