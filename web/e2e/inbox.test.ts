@@ -101,8 +101,8 @@ app.scene("a triage card appears in the Inbox, tagged as the agent's and drawn a
 // A card dismissed by its own page: the reason typed and the dismissal confirmed, the card gone once the box holds it.
 const dismissed = async (card: string, reason: string): Promise<void> => {
   await app.page.click(`${card} .act-dismiss`);
-  await app.page.waitFor(`document.querySelector('${card} .dismissreason') !== null`, { timeout: 4000 });
-  await app.page.type(`${card} .dismissreason`, reason);
+  await app.page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
+  await app.page.type(`${card} [data-field^=reason]`, reason);
   await app.page.click(`${card} .act-dismiss.confirming`);
   await app.page.waitFor(`document.querySelector('${card}') === null`, { timeout: 15000 });
 };
@@ -155,11 +155,11 @@ app.scene("tapping a proposal in the Inbox confirms it and drops the count", asy
   await app.page.click(`${row} .act-confirm`);
   await app.page.waitFor(`document.querySelector(".inboxpage .proposalconfirm") !== null`, { timeout: 4000 });
   // The confirm step and its note outlive a redraw: they are the card's register, not its nodes.
-  await app.page.type(`${row} .noteline`, "applied from");
+  await app.page.type(`${row} [data-field^=note]`, "applied from");
   await drawnAgain(WRITE_BASE, row);
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${row} .proposalconfirm') !== null`), true, "the confirm step survives");
-  await app.page.type(`${row} .noteline`, " the Inbox");
-  assert.equal(await valueOf(`${row} .noteline`), "applied from the Inbox", "and so do the words, typed on from where they were");
+  await app.page.type(`${row} [data-field^=note]`, " the Inbox");
+  assert.equal(await valueOf(`${row} [data-field^=note]`), "applied from the Inbox", "and so do the words, typed on from where they were");
   // The count the page drew just now: the shell's startup badge counts standing proposals only, and may be what
   // showed before the page was drawn again.
   const before = await badge();
@@ -183,19 +183,19 @@ app.scene("a reason being typed stays in its own card while the card above it go
   const card = (id: string): string => `.inboxpage .proposal[data-conversation="${id}"]`;
   await app.page.waitFor(`document.querySelector('${card(above)}') !== null && document.querySelector('${card(below)}') !== null`, { timeout: 15000 });
   await app.page.click(`${card(below)} .act-dismiss`);
-  await app.page.waitFor(`document.querySelector('${card(below)} .dismissreason') !== null`, { timeout: 4000 });
-  await app.page.type(`${card(below)} .dismissreason`, "not yet, the");
+  await app.page.waitFor(`document.querySelector('${card(below)} [data-field^=reason]') !== null`, { timeout: 4000 });
+  await app.page.type(`${card(below)} [data-field^=reason]`, "not yet, the");
   // The other card goes from under the one being typed in: the rows the Inbox draws move.
   atTheTerminal(["secretary", "dismiss", above, "0", "--reason", "e2e reorder"]);
   await app.page.waitFor(`document.querySelector('${card(above)}') === null`, { timeout: 15000 });
-  await app.page.type(`${card(below)} .dismissreason`, " deadline");
+  await app.page.type(`${card(below)} [data-field^=reason]`, " deadline");
   assert.equal(
-    await app.page.evaluate<string>(`document.querySelector('${card(below)} .dismissreason').value`),
+    await app.page.evaluate<string>(`document.querySelector('${card(below)} [data-field^=reason]').value`),
     "not yet, the deadline",
     "every character is in the field it was typed into",
   );
   assert.deepEqual(
-    await app.page.evaluate<string[]>(`[...document.querySelectorAll('.inboxpage .dismissreason')].map((f) => f.value).filter((v) => v !== "")`),
+    await app.page.evaluate<string[]>(`[...document.querySelectorAll('.inboxpage [data-field^=reason]')].map((f) => f.value).filter((v) => v !== "")`),
     ["not yet, the deadline"],
     "and in no other",
   );

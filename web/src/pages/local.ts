@@ -246,7 +246,12 @@ export namespace local {
     Conversations: () => printed(listed),
     Search: l => printed(searches(l)),
     Stream: l => reading.againOn(streams(l), storesync.watch),
-    Window: l => reading.againOn(fromFirst(l), heard => storesync.watchConversation(l.id, heard)),
+    // A window's receipts read the box's memory, which the box's move drops (dressed.ts) after the turn's lines have landed.
+    Window: l =>
+      reading.againOn(fromFirst(l), heard => {
+        const unhear = [storesync.watchConversation(l.id, heard), storesync.watchBox(heard)]
+        return () => unhear.forEach(u => u())
+      }),
     // Asked again when the box moves, never when this tab's copies land.
     Cards: l => printed(reading.againOn(cards(l), storesync.watchBox)),
     Asks: () => asking,
