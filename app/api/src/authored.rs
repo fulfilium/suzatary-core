@@ -8,11 +8,11 @@ use prodrome_todo::group::Edge;
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::{Moment, Zone};
+use suzatary_inbox::situations;
 use suzatary_record::level::Level;
 use suzatary_record::moves::Moving;
 use suzatary_record::record::{Sides, TodoEvent};
-use suzatary_record::role::{Role, SITUATION};
-use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
+use suzatary_record::todo::Patch;
 use suzatary_signatures::believed::Believed;
 use suzatary_todo::authoring;
 use suzatary_todo::members;
@@ -162,10 +162,6 @@ pub struct Situating {
     pub component: Option<String>,
 }
 
-/// The price a situation's record is built with, before its term is replaced by `Flat(level)`:
-/// the one door builds a todo from a price and no price form is a bare level.
-const CARRIED: Price = Price::Flat { percent: 50 };
-
 /// A new situation: its record, and its component's revision when it names one.
 ///
 /// # Errors
@@ -179,24 +175,18 @@ pub fn add_situation(
     typeset: &dyn Typeset,
 ) -> Result<Written, Refusal> {
     let carried = NewTodo {
-        fields: TodoFields {
-            body: new.title.clone(),
-            rationale: new.why.clone(),
-            kind: SITUATION.to_owned(),
-            category: String::new(),
-            price: CARRIED,
-            detail: String::new(),
-            waiting_on: String::new(),
-        },
+        fields: situations::fields(&new.title, &new.why),
         id: new.id.clone(),
         parent: None,
     };
-    let written = levelled(
-        add(sides, &carried, at, actor, writing, typeset)?,
-        new.level.clone(),
-        at,
-        actor,
-    )?;
+    let written = add(sides, &carried, at, actor, writing, typeset)?;
+    let TodoEvent::Authored(record) = &written.event else {
+        return Err(Refusal::internal("an authored todo is an Authored event"));
+    };
+    let written = Written {
+        event: situations::levelled(record, new.level.clone(), at, actor)?,
+        ..written
+    };
     let revision = new
         .component
         .as_deref()
@@ -248,26 +238,24 @@ pub fn set_level(
             shown(id)
         )));
     };
-    if before.payload.role() != Role::Situation {
-        return Err(Refusal::bad_request(format!(
-            "{} is not a situation, so it has no level to set",
-            shown(id)
-        )));
-    }
-    let reason = UpdateTodo {
-        todo: id.to_owned(),
-        patch: TodoPatch {
-            rationale: Patch::Set(why.to_owned()),
-            ..TodoPatch::default()
-        },
-        note: String::new(),
-    };
-    levelled(
-        update(sides, &reason, at, actor, writing, typeset)?,
+    capped("rationale", why, MAX_RATIONALE_CHARS)?;
+    let event = situations::set_level(
+        &before,
         level.clone(),
-        at,
+        why,
+        Moment {
+            at,
+            zone: writing.zone,
+        },
         actor,
-    )
+        &Waits::of(writing.chain, sides, at, writing.untrusted)?,
+        typeset,
+    )?;
+    Ok(Written {
+        todo: id.to_owned(),
+        event,
+        revision: None,
+    })
 }
 
 /// A todo's moves revised: its whole map of situations rewritten, in one `EffectsRevised`.
@@ -290,15 +278,6 @@ pub fn revise_moves(
         event: authoring::revise_effects(sides, new, moment, actor, writing.untrusted)?,
         revision: None,
     })
-}
-
-/// `written`'s record with `level` as its whole term: a situation's term is `Flat(level)` exactly.
-fn levelled(written: Written, level: Level, at: Datetime, actor: &str) -> Result<Written, Refusal> {
-    let TodoEvent::Authored(record) = &written.event else {
-        return Err(Refusal::internal("an authored todo is an Authored event"));
-    };
-    let event = authoring::respecified(record, level.into_term(), at, actor, "")?;
-    Ok(Written { event, ..written })
 }
 
 /// A change to one todo, from a record it already has.

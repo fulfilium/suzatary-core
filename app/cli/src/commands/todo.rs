@@ -164,13 +164,13 @@ pub enum Act {
             long,
             value_delimiter = ',',
             allow_hyphen_values = true,
-            value_parser = moves::move_edit,
+            value_parser = suzatary_record::moves::text::move_edit,
             conflicts_with_all = NOT_WITH_MOVES,
         )]
         moves: Vec<MoveEdit>,
         /// The todo's deadline: a day, which ends in the owner's zone, or `none`. A move of a
         /// todo with a deadline names its missed level.
-        #[arg(long, value_parser = moves::due, conflicts_with_all = NOT_WITH_MOVES)]
+        #[arg(long, value_parser = suzatary_record::moves::text::due, conflicts_with_all = NOT_WITH_MOVES)]
         due: Option<Due>,
         /// Who is authoring; the chain's owner when absent.
         #[arg(long)]

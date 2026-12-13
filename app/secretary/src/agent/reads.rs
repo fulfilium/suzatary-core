@@ -6,7 +6,9 @@ use prodrome_reading::groups::Groups;
 use prodrome_todo::payload::Payload as _;
 use serde_json::{Value, json};
 use suzatary_record::group::walked;
+use suzatary_record::moves::{in_force, shown as moves_shown};
 use suzatary_record::record::{ChainEvent, TodoEvent};
+use suzatary_record::role::SITUATION;
 use suzatary_signatures::believed::Believed;
 use suzatary_signatures::believed::ChainSides as _;
 
@@ -26,6 +28,7 @@ use suzatary_todo::wire::todo::Fulfillment;
 
 pub(crate) fn list_open_todos(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<Value, Refusal> {
     let (open, groups) = open(caps, chain)?;
+    let moves = in_force(&caps.chain.sides()?.0, caps.clock.now(), &chain.untrusted);
     Ok(Value::Array(
         open.iter()
             .map(|t| {
@@ -34,6 +37,8 @@ pub(crate) fn list_open_todos(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<V
                     "kind": t.kind,
                     "groups": groups.groups_of(&t.id).map(TodoId::as_str).collect::<Vec<_>>(),
                     "priority": t.priority,
+                    // What doing the todo moves: one list of lines, several in a conflict.
+                    "moves": moves.get(&t.id).map_or_else(Vec::new, |held| moves_shown(held)),
                     "body": t.body,
                     // In `evaluate`'s input grammar, so a row can be handed straight back.
                     "spec": t.spec.as_ref().map_or(Value::Null, to_json),
@@ -54,13 +59,38 @@ fn open(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<(Vec<OpenTodo>, Groups)
     Ok((open, groups))
 }
 
-/// What `context` lists of the open groups: `id: words` for each, the root first.
+/// What `context` lists of the open components: `id: words` for each, the root first, and under
+/// it each situation it holds as `  id: words — level, last reason: …`.
 pub(crate) fn open_groups(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<Vec<String>, Refusal> {
     let (open, groups) = open(caps, chain)?;
+    let sides = caps.chain.sides()?;
+    let now = caps.clock.now();
+    let find = |id: &TodoId| open.iter().find(|todo| todo.id == *id);
+    let situation = |id: &TodoId| {
+        let todo = find(id).filter(|todo| todo.kind == SITUATION)?;
+        let reason = todos::current(&sides.0, now, id.as_str())
+            .map(|record| record.payload.rationale.join(" "))
+            .unwrap_or_default();
+        Some(format!(
+            "  {}: {} — {}, last reason: {reason}",
+            id.as_str(),
+            todo.body,
+            todo.priority.as_deref().unwrap_or("no level"),
+        ))
+    };
     Ok(walked(&groups)
         .iter()
-        .filter_map(|id| open.iter().find(|todo| todo.id == *id))
-        .map(|todo| format!("{}: {}", todo.id.as_str(), todo.body))
+        .filter_map(find)
+        .flat_map(|component| {
+            let held = groups
+                .group(&component.id)
+                .map(prodrome_todo::group::Group::edges);
+            std::iter::once(format!("{}: {}", component.id.as_str(), component.body)).chain(
+                held.into_iter()
+                    .flatten()
+                    .filter_map(|edge| situation(&edge.member)),
+            )
+        })
         .collect())
 }
 
@@ -75,7 +105,7 @@ pub const CONTEXT_CAP: usize = 24 * 1024;
 /// weighed against the real manual by `app/cli/tests/context_headroom.rs`.
 pub const CONTEXT_HEADROOM: usize = CONTEXT_CAP / 5;
 
-/// What the list of groups may spend, so the manual's room is a constant.
+/// What the list of components and their situations may spend, so the manual's room is a constant.
 const GROUPS_BUDGET: usize = 1024;
 
 /// The bytes a value costs as the agent is sent it, pretty-printed (`commands::mcp`): a string

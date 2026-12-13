@@ -53,6 +53,6 @@ impl<S: Holds> Verb for TodoUpdate<S> {
                 ..TodoPatch::default()
             },
         };
-        S::write(call, act, written.filing)
+        S::write(call, vec![act], written.filing)
     }
 }

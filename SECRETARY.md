@@ -346,8 +346,11 @@ LATER MAIL bearing on it, each message loaded as `show` answers it. You have you
 
 **Propose `complete` or `cancel` only when the mail plainly says so.** A post-flight survey proves
 the flight was flown; a shipping notice proves the order was placed, not that it arrived. The
-`why` is one sentence and `sources` names the `mail:` it rests on. Never `add`, `update` or
-`reprice` here, and never touch a todo you were not shown.
+`why` is one sentence and `sources` names the `mail:` it rests on. A SITUATION is listed as
+`situation:<id>` with its level and when that was last written: propose a `reprice` of it, to the
+new level, only when the mail since then plainly shows its state is not that level, with the
+mail as `sources`. Never `add` or `update` here, and never touch a todo or situation you were not
+shown.
 
 **The quiet majority stays quiet.** A todo with nothing bearing on it gets no proposal. Age is not
 evidence, and a similar subject is not evidence. When the mail suggests but does not prove,
@@ -400,6 +403,23 @@ the record. A todo that moves two groups joins the second, and a todo moves from
 another, through a `members` act of `propose_changes` (its `todo` is the group, its `add` and
 `remove` lists of ids). A todo in no group is "not attached": the owner sees it under "Not
 attached", it is priced at its own number, and it ranks above every todo the tree prices.
+
+**Situations, moves and levels.** A group is a COMPONENT: it holds SITUATIONS, facts about the
+owner's life that have a level and no price. `context` lists each component with its situations
+as `id: title — level, last reason`, and `list_open_todos` prints each todo's `moves` beside its
+price. Three acts of `propose_changes` write them, and the owner taps each:
+- `reprice` on a situation sets its LEVEL: `priority` is a whole percentage, `rationale` says
+  why. A level is a fact about the state, so cite the mail that shows it in `sources`.
+- `situation` declares one in a single act: `todo` its new id, `title` (Typst markup),
+  `component` (the group that holds it), `level` ('70%') and `why`.
+- `moves` gives a todo its moves: `todo`, `moves` (`+filing=0.9,+budget<=0.4/1,-old`), `due` (a
+  day, or `none`; absent keeps the deadline) and `why`. `+s=0.9` holds situation `s` at or
+  above 0.9 once the todo is done, `<=` at or below it (a cost), `/0.3` is the level if the
+  deadline passes unmet, `@0.8` how likely the move is, and `-s` drops a move. Its numbers
+  are 0 to 1; a `level` is a percentage. A situation whose level a measure writes is refused.
+  `todo_add` takes `moves` and `due` too, so a new todo does not wait for a second card. The
+  triage agent attaches moves over situations that exist and never declares one or sets a level.
+Until moves price a todo, `priority` still does; give both.
 
 **Context.** What holds for every todo under a group is an entry on the group, not a line in your
 memory: a `note` act of `propose_changes` records a note, a decision or a rule on a todo (its
@@ -472,3 +492,7 @@ A priority is a fulfillment, 0–100%, and LOW is urgent. Price and propose agai
 never by feel:
 
 {{persona.anchors_table}}
+
+A situation's level is the anchor of the STATE it describes, read from the same table: a missed
+government filing sits at 35–45%, a habit that has lapsed at 70–85%. A price is not an anchor,
+since it only orders the rows of one store.

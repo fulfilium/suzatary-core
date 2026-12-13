@@ -39,6 +39,8 @@ pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
             changes::REOPEN,
             changes::TEND,
             changes::REPRICE,
+            changes::SITUATION,
+            changes::MOVES,
             changes::MEMBERS,
             saying::NOTE,
             saying::REVISE_NOTE,
@@ -100,9 +102,10 @@ mod tests {
             &[crate::secretary::inbox::RECURRING],
         ]
         .concat();
-        prodrome_data::literal::codec::assert_pinned(
-            &stored,
-            "
+        prodrome_data::literal::codec::assert_pinned(&stored, PINNED);
+    }
+
+    const PINNED: &str = "
             Email(account, to, cc, subject, body, attachments)
             Forward(account, to, cc, subject, note, message)
             Forwarded(file, style, from, subject, date)
@@ -119,6 +122,8 @@ mod tests {
             Reopen(todo, note)
             Tend(todo, note)
             Reprice(todo, priority, rationale)
+            Situation(situation, title, component, level, why)
+            Moves(todo, moves, due, why)
             Members(group, add, remove)
             Note(todo, kind, words)
             ReviseNote(todo, entry, kind, words)
@@ -192,7 +197,5 @@ mod tests {
             TappedEndorsed(proposal, at, actor, note, key, signature)
             TappedFix(proposal, at, actor)
             Recurring(at, act)
-            ",
-        );
-    }
+            ";
 }
