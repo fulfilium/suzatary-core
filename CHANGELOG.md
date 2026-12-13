@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.454] - 2026-12-13
+
+### Changed
+- The composer's box, the todo finder's search and the two date inputs are Prosopon's `Field`: the box grows with its words, the search and the dates are thumb height, and a refusal under a field is said once, to the eye and to a screen reader. A sheet or form refusal no longer repeats as a toast, and each toast says whether it is information or an error.
+- The Prodrome pin moves to the merge of its stage P3. The plan reads situations and actions, and the app prices every todo as before, against every other todo done. The new stored kind `EffectsRevised` is read, and nothing writes it yet.
+- The core's worker measures each store's restore, pull and verify (`<store>:restore`, `<store>:pull`, `<store>:verify`), and the pages scene prints the worker's measures for each page beside the page's own, so every deploy shows where a slow read of the lines spends its time.
+
 ## [2.1.453] - 2026-12-13
 
 ### Changed
