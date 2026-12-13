@@ -21,8 +21,9 @@ pub use verified::render_verified;
 
 /// The constructors a new block may call; a stored block of another name still reads and
 /// draws. `decision` (something the owner is asked to settle) is a kind like the others, under
-/// the same law, rather than a second vocabulary beside this one.
-pub const KINDS: &[&str] = &["todo", "decision"];
+/// the same law, rather than a second vocabulary beside this one; so is `situation`, a fact
+/// with a level and no price.
+pub const KINDS: &[&str] = &["todo", "decision", crate::role::SITUATION];
 
 /// A row, a block, a value or a note outside the block grammar, in words; on an agent's fields
 /// it is returned as text and never raised past the MCP edge.

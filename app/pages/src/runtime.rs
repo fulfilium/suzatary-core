@@ -318,6 +318,8 @@ pub(crate) struct Sealed {
 pub(crate) struct Placed {
     pub(crate) todo: String,
     pub(crate) title: String,
+    /// The constructor that draws it: with its spec, what it is.
+    pub(crate) kind: String,
     pub(crate) worth: PlacedWorth,
     /// Its candidate specs, as the wire prints a term.
     #[ts(type = "Array<unknown>")]

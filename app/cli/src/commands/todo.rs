@@ -624,7 +624,7 @@ fn on_the_roster(chain: &ChainDir, actor: &str) -> anyhow::Result<()> {
 }
 
 /// What this deployment and chain judge a write against: the same `Writing` the tab's worker has.
-fn writing<'a>(instance: &Instance, chain: &'a ChainDir) -> Writing<'a> {
+pub(crate) fn writing<'a>(instance: &Instance, chain: &'a ChainDir) -> Writing<'a> {
     Writing {
         chain: chain.policy.name.as_str(),
         untrusted: &chain.policy.untrusted,
@@ -703,25 +703,41 @@ fn update(
     actor: &str,
     edit: &todo::TodoPatch,
 ) -> anyhow::Result<()> {
-    let store = writer(chain, keys, actor)?;
-    let now = SystemClock.now();
-    let _held = store.locked().context("taking the chain's write lock")?;
-    let mut preview =
-        Preview::of(store.objects().context("reading the chain")?).context("reading the chain")?;
     let request = UpdateTodo {
         todo: id.to_owned(),
         patch: edit.clone(),
         note: String::new(),
     };
-    let written = authored::update(
-        preview.sides(),
-        &request,
-        now,
-        actor,
-        writing(instance, chain),
-        &suzatary_io_typeset::typeset::Closed::this_binary(),
-    )
-    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    written_by(chain, keys, actor, |sides, now| {
+        authored::update(
+            sides,
+            &request,
+            now,
+            actor,
+            writing(instance, chain),
+            &suzatary_io_typeset::typeset::Closed::this_binary(),
+        )
+    })
+}
+
+/// One write under the chain's write lock: `spell` reads the chain as it stands and says what to
+/// append, and the events are rendered against it and then appended.
+pub(crate) fn written_by(
+    chain: &ChainDir,
+    keys: &Signers,
+    actor: &str,
+    spell: impl FnOnce(
+        &suzatary_record::record::Sides,
+        suzatary_base::capability::Datetime,
+    ) -> Result<authored::Written, suzatary_base::refusal::Refusal>,
+) -> anyhow::Result<()> {
+    let store = writer(chain, keys, actor)?;
+    let now = SystemClock.now();
+    let _held = store.locked().context("taking the chain's write lock")?;
+    let mut preview =
+        Preview::of(store.objects().context("reading the chain")?).context("reading the chain")?;
+    let written =
+        spell(preview.sides(), now).map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     appended(
         &store,
         &chain.policy.untrusted,

@@ -26,6 +26,7 @@ use suzatary_base::escape::{Escaped, escape_markup};
 use suzatary_base::opaque::Opaque;
 use suzatary_base::tree::{self, Classifier, Member, Members, Place, Sections, Segment, Tree};
 use suzatary_record::group::{self, Change, Group};
+use suzatary_record::role::Role;
 use suzatary_signatures::believed::one_outcome;
 
 /// Whether a row's content is still its untrusted writer's: authored by an actor the policy does
@@ -440,8 +441,7 @@ static TODO_LINK: std::sync::LazyLock<Regex> = std::sync::LazyLock::new(|| {
 /// Ids shorter than this are not matched as mentions; they are words.
 const MIN_MENTION: usize = 8;
 
-/// Which todos each todo refers to, by `#link("todo:<id>")` or by spelling another's id: one
-/// alternation, longest first, scanned once per record.
+/// Which todos each todo refers to, by `#link("todo:<id>")` or by spelling another's id.
 pub fn references(
     entries: &[Entry],
     by_hash: &BTreeMap<Hash, &Envelope>,
@@ -790,6 +790,16 @@ fn group_of<'a>(entry: &Entry, by_hash: &'a BTreeMap<Hash, &'a Envelope>) -> Opt
     Group::of(content_of(entry, by_hash)?.payload.spec()?)
 }
 
+/// The todos the list shows that are situations.
+#[must_use]
+pub fn situations(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BTreeSet<TodoId> {
+    listed(entries, by_hash)
+        .into_iter()
+        .filter(|(_, record)| record.payload.role() == Role::Situation)
+        .map(|(entry, _)| entry.key.clone())
+        .collect()
+}
+
 /// The todos of `entries` whose one spec is a group: the ones a flat list leaves out.
 #[must_use]
 pub fn groups(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BTreeSet<TodoId> {
@@ -869,7 +879,12 @@ pub fn tree(
 }
 
 #[must_use]
-pub fn tree_node(tree: Tree<Row>, members: &Members, home: &Genesis) -> wire::TreeNode {
+pub fn tree_node(
+    tree: Tree<Row>,
+    members: &Members,
+    situations: &BTreeSet<TodoId>,
+    home: &Genesis,
+) -> wire::TreeNode {
     use wire::{GroupBy, TreeNode};
     tree.cata(&mut |row: Row, children| {
         let (worth, term) = (worth(&row.worth, home), fpl::print_term(&row.term));
@@ -904,12 +919,23 @@ pub fn tree_node(tree: Tree<Row>, members: &Members, home: &Genesis) -> wire::Tr
             },
             Place::At(Segment::Todo(todo)) => {
                 let member = &members[&todo];
-                TreeNode::Todo {
-                    todo: todo.as_str().to_owned(),
-                    title: member.title.clone(),
-                    worth,
-                    term,
-                    children,
+                let (title, todo_id) = (member.title.clone(), todo.as_str().to_owned());
+                if situations.contains(&todo) {
+                    TreeNode::Situation {
+                        todo: todo_id,
+                        title,
+                        worth,
+                        term,
+                        children,
+                    }
+                } else {
+                    TreeNode::Todo {
+                        todo: todo_id,
+                        title,
+                        worth,
+                        term,
+                        children,
+                    }
                 }
             }
         }

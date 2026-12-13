@@ -260,9 +260,8 @@ pub struct NewDecision {
     pub source: String,
 }
 
-/// Fields → a decision record, escaped and created as [`build_todo`] does, flat-priced, its id
-/// derived by [`slug`] then [`fresh_id`]; nothing but the tap unblocks one, so `waiting_on` is
-/// always absent.
+/// A decision record from fields: escaped, flat-priced, its id from [`slug`] and [`fresh_id`], and
+/// no `waiting_on`, since only the tap unblocks one.
 pub fn build_decision(
     new: &NewDecision,
     now: Moment,
@@ -446,9 +445,7 @@ fn already_deferred(term: &Term) -> Option<&Term> {
     }
 }
 
-/// A whole new record for the same todo with the patch's fields changed, built through
-/// `mk_authored` again so a change cannot make a record the constructor would refuse. Prose is
-/// escaped as on the way in.
+/// The todo's record with the patch's fields changed; prose is escaped as on the way in.
 ///
 /// `note` is the write's own why (`Record.note`); only a person's edit in the app passes one.
 pub fn update_todo(
@@ -800,8 +797,7 @@ pub fn confirm_todo(
     revise(before, at, actor, note)
 }
 
-/// A new `Authored` for the same todo with only `at`, `actor` and `note` changed, built through
-/// `mk_authored` again so a re-append cannot produce a record the constructor would refuse.
+/// A new `Authored` for the same todo with only `at`, `actor` and `note` changed.
 pub fn revise(
     before: &Authored,
     at: Datetime,

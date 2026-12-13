@@ -8,8 +8,10 @@ use prodrome_todo::group::Edge;
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::{Moment, Zone};
+use suzatary_record::level::Level;
 use suzatary_record::record::{Sides, TodoEvent};
-use suzatary_record::todo::Patch;
+use suzatary_record::role::{Role, SITUATION};
+use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::Believed;
 use suzatary_todo::authoring;
 use suzatary_todo::members;
@@ -147,6 +149,135 @@ pub fn add(
     })
 }
 
+/// A new situation, and where it stands.
+#[derive(Debug, Clone)]
+pub struct Situating {
+    /// The id; made from the title when absent.
+    pub id: Option<String>,
+    pub title: String,
+    pub level: Level,
+    pub why: String,
+    /// The component that names it as a member, revised in the same act.
+    pub component: Option<String>,
+}
+
+/// The price a situation's record is built with, before its term is replaced by `Flat(level)`:
+/// the one door builds a todo from a price and no price form is a bare level.
+const CARRIED: Price = Price::Flat { percent: 50 };
+
+/// A new situation: its record, and its component's revision when it names one.
+///
+/// # Errors
+/// The fields or the component are refused, in the words a person reads.
+pub fn add_situation(
+    sides: &Sides,
+    new: &Situating,
+    at: Datetime,
+    actor: &str,
+    writing: Writing<'_>,
+    typeset: &dyn Typeset,
+) -> Result<Written, Refusal> {
+    let carried = NewTodo {
+        fields: TodoFields {
+            body: new.title.clone(),
+            rationale: new.why.clone(),
+            kind: SITUATION.to_owned(),
+            category: String::new(),
+            price: CARRIED,
+            detail: String::new(),
+            waiting_on: String::new(),
+        },
+        id: new.id.clone(),
+        parent: None,
+    };
+    let written = levelled(
+        add(sides, &carried, at, actor, writing, typeset)?,
+        new.level.clone(),
+        at,
+        actor,
+    )?;
+    let revision = new
+        .component
+        .as_deref()
+        .map(|component| {
+            let member =
+                TodoId::new(&written.todo).map_err(|e| Refusal::bad_request(e.to_string()))?;
+            recomposed(
+                sides,
+                todo_id(component)?,
+                &[Edge::to(member)],
+                &[],
+                at,
+                actor,
+                writing,
+            )
+        })
+        .transpose()?;
+    Ok(Written {
+        revision,
+        ..written
+    })
+}
+
+/// A situation's new level, with the reason for it.
+#[derive(Debug, Clone)]
+pub struct Levelling {
+    pub todo: String,
+    pub level: Level,
+    pub why: String,
+}
+
+/// A new level for a situation, with the reason.
+///
+/// # Errors
+/// The todo is not on the chain or is not a situation, or the reason is blank.
+pub fn set_level(
+    sides: &Sides,
+    new: &Levelling,
+    at: Datetime,
+    actor: &str,
+    writing: Writing<'_>,
+    typeset: &dyn Typeset,
+) -> Result<Written, Refusal> {
+    let Levelling { todo, level, why } = new;
+    let id = todo_id(todo)?;
+    let Some(before) = suzatary_todo::todos::current(&sides.0, at, id) else {
+        return Err(Refusal::not_found(format!(
+            "no todo with id {} on the chain",
+            shown(id)
+        )));
+    };
+    if before.payload.role() != Role::Situation {
+        return Err(Refusal::bad_request(format!(
+            "{} is not a situation, so it has no level to set",
+            shown(id)
+        )));
+    }
+    let reason = UpdateTodo {
+        todo: id.to_owned(),
+        patch: TodoPatch {
+            rationale: Patch::Set(why.to_owned()),
+            ..TodoPatch::default()
+        },
+        note: String::new(),
+    };
+    levelled(
+        update(sides, &reason, at, actor, writing, typeset)?,
+        level.clone(),
+        at,
+        actor,
+    )
+}
+
+/// `written`'s record with `level` as its whole term: a situation's term is `Flat(level)` exactly.
+fn levelled(written: Written, level: Level, at: Datetime, actor: &str) -> Result<Written, Refusal> {
+    let TodoEvent::Authored(record) = &written.event else {
+        return Err(Refusal::internal("an authored todo is an Authored event"));
+    };
+    let event = authoring::respecified(record, level.into_term(), at, actor, "")?;
+    Ok(Written { event, ..written })
+}
+
 /// A change to one todo, from a record it already has.
 ///
 /// # Errors
@@ -202,32 +333,46 @@ pub fn regroup(
     let Membership { group, member, how } = request;
     let group = todo_id(group)?.to_owned();
     let member = TodoId::new(todo_id(member)?).map_err(|e| Refusal::bad_request(e.to_string()))?;
-    let Some(parent) = suzatary_todo::todos::current(&sides.0, at, &group) else {
-        return Err(Refusal::not_found(format!(
-            "no todo with id {} on the chain",
-            shown(&group)
-        )));
-    };
     let (add, remove) = match how {
         Attachment::Attach => (vec![Edge::to(member)], Vec::new()),
         Attachment::Detach => (Vec::new(), vec![member.as_str().to_owned()]),
     };
-    let believed =
-        Believed::of(sides, at, writing.untrusted).map_err(|e| Refusal::internal(e.to_string()))?;
-    let event = members::recompose(
-        &parent,
-        &add,
-        &remove,
-        &Patch::Keep,
-        &believed.stores(),
-        at,
-        actor,
-    )?;
+    let event = recomposed(sides, &group, &add, &remove, at, actor, writing)?;
     Ok(Written {
         todo: group,
         event,
         revision: None,
     })
+}
+
+/// `group` with `add` attached and `remove` detached, through the function `todo update
+/// --members` runs.
+fn recomposed(
+    sides: &Sides,
+    group: &str,
+    add: &[Edge],
+    remove: &[String],
+    at: Datetime,
+    actor: &str,
+    writing: Writing<'_>,
+) -> Result<TodoEvent, Refusal> {
+    let Some(parent) = suzatary_todo::todos::current(&sides.0, at, group) else {
+        return Err(Refusal::not_found(format!(
+            "no todo with id {} on the chain",
+            shown(group)
+        )));
+    };
+    let believed =
+        Believed::of(sides, at, writing.untrusted).map_err(|e| Refusal::internal(e.to_string()))?;
+    members::recompose(
+        &parent,
+        add,
+        remove,
+        &Patch::Keep,
+        &believed.stores(),
+        at,
+        actor,
+    )
 }
 
 /// A change's prose within the caps a new todo's has.

@@ -174,6 +174,73 @@ fn a_held_batchs_decision_never_shows_on_the_open_list() {
     );
 }
 
+/// A declared situation is a row of the open list with its level, marked a situation, and no
+/// price orders it.
+#[test]
+fn a_declared_situation_lists_with_its_level_and_no_price() {
+    let root = scratch("situation-row");
+    a_chain(&root);
+    let store = suzatary_record::record::open(
+        root.join("events"),
+        prodrome_data::policy::Untrusted::none(),
+    );
+    suzatary_store::store::append_to(
+        &store,
+        suzatary_record::record::GENESIS,
+        stored(
+            mk_authored(
+                "calmhome",
+                at(2),
+                "ada",
+                "situation",
+                at(2),
+                suzatary_record::record::MarkupSource::escaped("The house is calm"),
+                fpl::mk_flat(0.2).expect("a term"),
+                vec!["The roof leaks.".to_owned()],
+                "",
+                suzatary_record::record::MarkupSource::empty(),
+                None,
+                Vec::new(),
+                Vec::new(),
+                "",
+            )
+            .expect("valid"),
+        ),
+    )
+    .expect("appends");
+    let instance = an_instance(&root);
+
+    let output = crate::binary::keyed()
+        .args([
+            "--instance",
+            &instance.to_string_lossy(),
+            "todos",
+            "open",
+            "--json",
+        ])
+        .output()
+        .expect("the binary runs");
+    assert!(
+        output.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let printed: serde_json::Value =
+        serde_json::from_slice(&output.stdout).expect("todos open prints JSON");
+    let row = printed["open"]
+        .as_array()
+        .expect("an array of rows")
+        .iter()
+        .find(|row| row["id"] == "calmhome")
+        .expect("the situation is listed");
+    assert_eq!(row["kind"], "situation");
+    assert_eq!(row["composition"]["type"], "Situation");
+    assert_eq!(
+        row["reading"],
+        serde_json::json!({"type": "Level", "level": "20.00%"})
+    );
+}
+
 pub(crate) fn signing(
     instance: &Path,
     args: &[&str],
@@ -299,6 +366,112 @@ fn each_write_is_signed_by_the_key_its_actor_owns() {
     }
     assert_eq!(signer_of("parkingpermit"), public(&own));
     assert_eq!(signer_of("settletriagebatchdb12e3b7onlife"), public(&agent));
+}
+
+/// The verbs declare a situation inside a component in one act and set its level with a
+/// reason; a todo has no level to set.
+#[test]
+fn the_situation_verbs_declare_and_set_a_level() {
+    let root = scratch("situation-verbs");
+    a_chain(&root);
+    let own = "9".repeat(64);
+    let public = prodrome_dag::sign::Secret::new(&own)
+        .expect("a seed")
+        .public();
+    let instance = a_signing_instance(&root, &public);
+    let seeds = [
+        (suzatary_signatures::signatures::BOX_KEY, own),
+        (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
+    ];
+    let run = |args: &[&str]| signing(&instance, args, &seeds);
+    let ok = |output: std::process::Output| {
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        output
+    };
+    ok(run(&[
+        "todo",
+        "add",
+        "household",
+        "--body",
+        "The household",
+        "--rationale",
+        "A component.",
+        "--priority",
+        "50",
+    ]));
+    ok(run(&[
+        "todo",
+        "update",
+        "household",
+        "--members=+parkingpermit",
+        "--mean=-4",
+    ]));
+    ok(run(&[
+        "situation",
+        "add",
+        "calmhome",
+        "--body",
+        "The house is calm",
+        "--level",
+        "0.8",
+        "--why",
+        "Nothing is pressing.",
+        "--component",
+        "household",
+    ]));
+    ok(run(&[
+        "situation",
+        "set",
+        "calmhome",
+        "0.4",
+        "--why",
+        "The roof leaks.",
+    ]));
+    let refused = run(&["situation", "set", "parkingpermit", "0.4", "--why", "No."]);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("is not a situation"));
+    assert!(
+        !run(&["situation", "set", "calmhome", "1.5", "--why", "No."])
+            .status
+            .success()
+    );
+
+    // Each level is stored as the bare `Flat(level)`, not as a price's form of it.
+    let stored: Vec<_> = objects(&root)
+        .iter()
+        .filter_map(|object| match todo_event(object) {
+            Some(suzatary_record::record::TodoEvent::Authored(record))
+                if record.todo.as_str() == "calmhome" =>
+            {
+                Some(record.payload.spec.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    for level in [0.8, 0.4] {
+        assert!(
+            stored.contains(&fpl::mk_flat(level).expect("a level")),
+            "{level}: {stored:?}"
+        );
+    }
+
+    let listed = ok(run(&["todos", "open", "--json"]));
+    let printed: serde_json::Value = serde_json::from_slice(&listed.stdout).expect("JSON");
+    let row = |id: &str| {
+        printed["open"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|row| row["id"] == id)
+            .cloned()
+            .expect("listed")
+    };
+    assert_eq!(row("calmhome")["reading"]["level"], "40.00%");
+    assert_eq!(row("calmhome")["groups"], serde_json::json!(["household"]));
 }
 
 type Lifecycle =

@@ -178,7 +178,7 @@ impl Place {
     /// The group a top-level section stands for, `""` for the one that holds the rest.
     fn section(&self) -> Option<&str> {
         match self {
-            Place::Todo(group) => Some(group),
+            Place::Todo(group) | Place::Situation(group) => Some(group),
             Place::Unattached => Some(""),
             Place::All | Place::Sections | Place::Root(_) | Place::Band(_) => None,
         }
@@ -439,6 +439,8 @@ enum Place {
     Unattached,
     Band(Band),
     Todo(String),
+    /// A situation: a todo's place with a level where its price would stand.
+    Situation(String),
 }
 
 /// Where a value falls, as the core bands it.
@@ -478,7 +480,7 @@ fn key(p: &Place) -> String {
         Place::Root(_) => "root".to_owned(),
         Place::Unattached => "unattached".to_owned(),
         Place::Band(b) => format!("b:{}", b.label()),
-        Place::Todo(t) => format!("t:{t}"),
+        Place::Todo(t) | Place::Situation(t) => format!("t:{t}"),
     }
 }
 
@@ -488,7 +490,7 @@ fn label(p: &Place) -> String {
         Place::Root(_) => "Overall".to_owned(),
         Place::Unattached => "Not attached".to_owned(),
         Place::Band(b) => b.label().to_owned(),
-        Place::Todo(t) => t.clone(),
+        Place::Todo(t) | Place::Situation(t) => t.clone(),
     }
 }
 
@@ -502,7 +504,7 @@ fn rule_lines(lines: &[String], depth: usize) -> Node<Msg> {
 
 fn todo_of(p: &Place) -> Option<&str> {
     match p {
-        Place::Todo(t) => Some(t.as_str()),
+        Place::Todo(t) | Place::Situation(t) => Some(t.as_str()),
         Place::All | Place::Sections | Place::Root(_) | Place::Unattached | Place::Band(_) => None,
     }
 }
@@ -948,6 +950,7 @@ impl Model {
                 Some(Placed {
                     todo: e.todo.clone(),
                     title: headline(e),
+                    kind: kind(a).to_owned(),
                     worth: match Standing::of_entry(e) {
                         Standing::Value(v) => PlacedWorth::Value { v: Some(v) },
                         Standing::Absent | Standing::NotYet(_) => PlacedWorth::Value { v: None },
@@ -993,9 +996,16 @@ impl Model {
         let on_loop = todo_of(&g.place)
             .and_then(|todo| self.entry(todo))
             .and_then(|e| e.on_loop.as_ref());
-        let shifted = todo_of(&g.place)
-            .and_then(|todo| needs.shifted(todo))
-            .cloned();
+        // A situation has a level and no price, so no wait raises it.
+        let shifted = match &g.place {
+            Place::Todo(todo) => needs.shifted(todo).cloned(),
+            Place::All
+            | Place::Sections
+            | Place::Root(_)
+            | Place::Unattached
+            | Place::Band(_)
+            | Place::Situation(_) => None,
+        };
         let worth = match (&shifted, on_loop) {
             (Some(shifted), _) => shifted.worth(),
             (None, Some(on_loop)) => Worth::OnLoop(on_loop.text.clone()),
@@ -2050,6 +2060,10 @@ impl Model {
         let main = view! { Button "rowmain" {Type => "button", Data("key") => l.key.clone(), Data("field") => l.key.clone(), AriaExpanded => expanded(opened)} @click(Msg::Tap(id.to_owned(), l.key.clone())) [
             value(l.worth.standing(), PieKind::Judgement),
             title(e, id),
+            match l.place {
+                Place::Situation(_) => Some(chip("situation", "")),
+                Place::Todo(_) | Place::All | Place::Sections | Place::Root(_) | Place::Unattached | Place::Band(_) => None,
+            },
             l.shifted.as_ref().zip(e).map(|(r, e)| shifted_chip(r, e, id)),
             self.waits(id).then(|| chip("waiting", "")),
             e.filter(|e| e.unconfirmed).map(|_| view! { Span "chip prov" {Title => "Not confirmed yet. The list shows its words; open it to read what was written and confirm it."} ["unconfirmed"] }),
@@ -2198,7 +2212,9 @@ impl Model {
             Some(chip(
                 Choice::Is(group.to_owned()),
                 match &t.node.place {
-                    Place::Todo(todo) => self.entry(todo).map_or_else(|| todo.clone(), headline),
+                    Place::Todo(todo) | Place::Situation(todo) => {
+                        self.entry(todo).map_or_else(|| todo.clone(), headline)
+                    }
                     place => label(place),
                 },
             ))

@@ -4,7 +4,8 @@
 //! `groups::Plan` finds it. The plan tree is the root's term with each reference to an objective
 //! replaced by that objective's tree. The kernel's `plan` module values the tree and prices each
 //! leaf; this module builds only its inputs.
-//! The Prodrome's `groups::Plan` reads `Mean` groups alone; this module also reads the `Conj`.
+//! The Prodrome's `groups::Plan` reads `Mean` groups alone; this module also reads the `Conj`. A
+//! situation is no leaf and no objective, so no price reads its level.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -17,6 +18,7 @@ use prodrome_fpl::plan::{
 use prodrome_term::term::{Expanded, ExpandedF, KernelF, Member, Term};
 use suzatary_record::group::{self, Group};
 use suzatary_record::record::{Authored, Entry};
+use suzatary_record::role::Role;
 use suzatary_record::todo::Stated;
 use suzatary_todo::authoring::Composed;
 
@@ -75,7 +77,11 @@ impl Planned {
         let Grown { tree, labels, .. } = Grown::of(open)?;
         let mut live = Vec::new();
         let mut leaves = BTreeMap::new();
-        for (entry, _) in open {
+        for (entry, record) in open {
+            // A situation has a level and no price: it is no leaf, and a reference to it reads `∅`.
+            if record.payload.role() == Role::Situation {
+                continue;
+            }
             let (Some(groups), Some(course)) = (labels.get(entry.key.as_str()), course(entry, now))
             else {
                 continue;
@@ -124,6 +130,9 @@ impl<'a> Grown<'a> {
         let objectives: BTreeMap<&str, Objective<'_>> = open
             .iter()
             .filter_map(|(entry, record)| {
+                if record.payload.role() != Role::Component {
+                    return None;
+                }
                 let group = Group::of(&record.payload.spec)?;
                 Some((
                     entry.key.as_str(),

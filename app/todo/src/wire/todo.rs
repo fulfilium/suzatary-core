@@ -380,6 +380,15 @@ pub enum TreeNode {
         term: String,
         children: Vec<TreeNode>,
     },
+    /// A situation: its worth is its level.
+    Situation {
+        todo: String,
+        /// Plain text.
+        title: String,
+        worth: Worth,
+        term: String,
+        children: Vec<TreeNode>,
+    },
     /// `Ref(todo)`, its subtodos as children.
     Todo {
         todo: String,
