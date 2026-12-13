@@ -27,6 +27,7 @@ mod header;
 pub mod held;
 pub mod inbox;
 mod keys;
+mod layers;
 mod link;
 mod listname;
 mod login;
@@ -195,12 +196,16 @@ viewtree::export_machine!(Onscreen = onscreen::Fold);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_stepper!(Editor = editor::Editing);
 #[cfg(target_arch = "wasm32")]
+viewtree::export_stepper!(Stacking = layers::Stack);
+#[cfg(target_arch = "wasm32")]
 viewtree::export_machine!(Settling = components::Settle);
 
 /// `Onscreen`'s and `Editor`'s types; `Settling`'s are `components`' own (`wire/generated/components.ts`).
 pub fn machines(visit: &mut impl ts_rs::TypeVisitor) {
     viewtree::machine::declare::<onscreen::Fold>(visit);
     viewtree::machine::declare_stepper::<editor::Editing>(visit);
+    viewtree::machine::declare_stepper::<layers::Stack>(visit);
+    visit.visit::<layers::Reading>();
 }
 
 #[cfg(target_arch = "wasm32")]

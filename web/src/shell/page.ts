@@ -40,6 +40,8 @@ export namespace page {
     el("main", { id: "view", tabindex: "-1" }),
     // What a page draws as the window's (a sheet, a scrim), above every tile (`shell/tiles.ts`).
     el("div", { id: "layers" }),
+    // The More sheet, which is a sheet of the stack and so stands outside the tab bar (`shell/nav.ts`).
+    el("div", { id: "morelayer" }),
     // The palette and the shortcuts, over the whole page (`shell/sheet.ts`).
     el("div", { id: "sheet" }),
   ]

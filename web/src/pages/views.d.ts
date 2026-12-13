@@ -32,6 +32,15 @@ export class Onscreen {
   free(): void;
 }
 
+/** The app's one stack of sheets (`app/pages/src/layers.rs`, `viewtree::export_stepper!`): JSON of a `StackEvent` in, of a `StackTold` out. */
+export class Stacking {
+  constructor();
+  /** JSON of the `StackReading` it opens with. */
+  reading(): string;
+  step(event: string): string;
+  free(): void;
+}
+
 /** A share that settles to a new one (`components::Settle`, `viewtree::export_machine!`): JSON of a `SettleEvent` in, of a `Settle` out. */
 export class Settling {
   constructor();

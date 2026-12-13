@@ -469,6 +469,8 @@ pub enum Local {
         key: String,
     },
     Scroll,
+    /// How much of the window's foot the on-screen keyboard covers, in CSS pixels (`f64`).
+    Inset,
     /// Where the box last came to rest: its offset (`Rested`).
     Rested,
     Route,
@@ -509,6 +511,7 @@ pub struct LocalAnswers {
     #[ts(type = "unknown")]
     ui: serde_json::Value,
     scroll: Scrolled,
+    inset: f64,
     rested: crate::restore::Resting,
     route: crate::needsyou::Route,
 }

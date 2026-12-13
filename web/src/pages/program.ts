@@ -224,8 +224,8 @@ export namespace program {
     Reset: e => void resetReplica(new Set(e.losses)),
     Release: (_e, at) => at.around.placed.release(),
     Restore: (e, at) => rested.restore(at.around.box(), e),
-    // The page below holds the keys again once this one is let go.
-    Press: (e, at) => (at.around.placed.release(), void pass(e.key)),
+    // The page below holds the keys again once this one is let go, and gets this one after the sheet has gone, so its focus is not on the sheet.
+    Press: (e, at) => (at.around.placed.release(), queueMicrotask(() => void pass(e.key))),
   }
 
   // A source is turned into its listener here and nowhere else; the slot is the handle of the ask its inputs carry.

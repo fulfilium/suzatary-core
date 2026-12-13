@@ -226,7 +226,7 @@ web_live() (
   fi
   [[ -f "$instance" ]] || { echo "web-live: the scenes skipped: no instance file at $instance"; exit 0; }
   public_fixture || exit
-  scripts/build-web.sh >/dev/null && SUZATARY_E2E_LIVE="$instance" scripts/web-e2e.sh "${live_scenes[@]}"
+  scripts/build-web.sh >/dev/null && SUZATARY_E2E_TRACE_REQUESTS=1 SUZATARY_E2E_LIVE="$instance" scripts/web-e2e.sh "${live_scenes[@]}"
 )
 # push-dry and public-check run $SUZATARY_DEPLOY_BIN in a subshell, so a missing binary fails the
 # step, not the lane. Dry: it commits nothing and reaches no remote.

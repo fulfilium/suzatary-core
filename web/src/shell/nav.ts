@@ -1,6 +1,5 @@
 import app from "../app/app";
-import { el } from "../view/dom";
-import { focusables } from "../view/focus";
+import { byId, el } from "../view/dom";
 import marks from "../view/marks";
 import type { NavItem, NavPick, NavView } from "../wire/generated/pages";
 import { THEMES, type Theme, labelFor, setTheme } from "../app/theme";
@@ -19,8 +18,7 @@ export namespace nav {
             class: "tap",
             role: "radio",
             "aria-checked": o.here ? "true" : "false",
-            onclick: (event: Event) => {
-              event.stopPropagation();
+            onclick: () => {
               o.pick();
             },
           },
@@ -73,28 +71,34 @@ export namespace nav {
   const sameBut = (was: NavView, now: NavView) =>
     JSON.stringify({ ...was, more: { ...was.more, open: now.more.open } }) === JSON.stringify(now);
 
-  /** Put `now` in the bar. A toggle of the sheet alone keeps the nodes and moves focus the way a disclosure does. */
+  /** Put `now` in the bar, and the More sheet in its own host: a sheet of the stack (`layers.ts`) stands outside the bar, whose blur would hold it. A toggle of the sheet alone keeps the nodes. */
   export function paint(bar: HTMLElement, now: NavView, was: NavView | null, dispatch: (e: app.Event) => void): void {
-    const sheet = bar.querySelector<HTMLElement>(".moresheet");
+    const host = byId("morelayer");
+    const sheet = host.querySelector<HTMLElement>(".sheet-layer");
     const button = bar.querySelector<HTMLElement>("button.tab");
     if (was !== null && sheet !== null && button !== null && sameBut(was, now)) {
       sheet.hidden = !now.more.open;
+      if (now.more.open) sheet.dataset.sheet = "More";
+      else delete sheet.dataset.sheet;
       button.setAttribute("aria-expanded", now.more.open ? "true" : "false");
-      if (now.more.open) focusables(sheet)[0]?.focus();
-      else if (sheet.contains(document.activeElement)) button.focus();
       return;
     }
     const more = el(
       "div",
-      { class: "moresheet", id: "moresheet", hidden: !now.more.open },
-      chainRow(now.more.picks, dispatch),
-      ...now.more.places.map((l) => tabLink(l, "morelink")),
+      { class: "sheet-layer moresheet", id: "moresheet", hidden: !now.more.open, "data-sheet": now.more.open ? "More" : null, "data-opener": "more" },
+      el("div", { class: "scrim" }),
       el(
         "div",
-        { class: "moreapp", role: "group", "aria-label": "This app" },
-        el("p", { class: "morehead" }, "This app"),
-        ...now.more.app.map((l) => tabLink(l, "morelink")),
-        themeRow(now.more.theme),
+        { class: "sheet", role: "dialog", "aria-modal": "true", "aria-label": "More" },
+        chainRow(now.more.picks, dispatch),
+        ...now.more.places.map((l) => tabLink(l, "morelink")),
+        el(
+          "div",
+          { class: "moreapp", role: "group", "aria-label": "This app" },
+          el("p", { class: "morehead" }, "This app"),
+          ...now.more.app.map((l) => tabLink(l, "morelink")),
+          themeRow(now.more.theme),
+        ),
       ),
     );
     const toggle = el(
@@ -104,8 +108,9 @@ export namespace nav {
         class: now.more.on ? "tab active" : "tab",
         "aria-expanded": now.more.open ? "true" : "false",
         "aria-controls": "moresheet",
-        onclick: (event: Event) => {
-          event.stopPropagation();
+        "data-field": "more",
+        "data-dismisses": "More",
+        onclick: () => {
           dispatch({ type: "More", open: !app.now().more });
         },
       },
@@ -114,7 +119,8 @@ export namespace nav {
     );
     // A theme picked from the sheet redraws it; the keyboard stays on the pick it made.
     const picking = (document.activeElement?.closest(".themerow") ?? null) !== null;
-    bar.replaceChildren(...now.tabs.map((l) => tabLink(l, "tab")), toggle, more);
+    bar.replaceChildren(...now.tabs.map((l) => tabLink(l, "tab")), toggle);
+    host.replaceChildren(more);
     if (picking) more.querySelector<HTMLElement>('.themerow [aria-checked="true"]')?.focus();
   }
 }
