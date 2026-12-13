@@ -941,8 +941,8 @@ fn round(
         RoundAsked::Box { title } => (
             vec![meta("streammeta streamtitle", title)],
             Some(view! { Div "streamprompt" [
-                Disclosure::new("What the box asked", if *open { Fold::Open } else { Fold::Shut }, format!("prompt-{}", r.target))
-                    .drawn("", Msg::Fold(r.target.clone(), if *open { Fold::Shut } else { Fold::Open }), || vec![prose(Tag::Div, "turntext", &r.opening.text, Some((crate::part::Who::of(&r.opening.who), known.names(None))), Chips::None)]),
+                Disclosure::new("What the box asked", Fold::of_open(*open), format!("prompt-{}", r.target))
+                    .drawn("", Msg::Fold(r.target.clone(), Fold::of_open(!*open)), || vec![prose(Tag::Div, "turntext", &r.opening.text, Some((crate::part::Who::of(&r.opening.who), known.names(None))), Chips::None)]),
             ] }),
         ),
     };

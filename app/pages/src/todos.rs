@@ -1431,13 +1431,7 @@ impl Model {
                 let id = v.as_str().unwrap_or_default();
                 self.rows_to((!id.is_empty()).then_some(id));
             }
-            Kept::Sheet => {
-                self.lift = if v.as_bool().unwrap_or_default() {
-                    Fold::Open
-                } else {
-                    Fold::Shut
-                }
-            }
+            Kept::Sheet => self.lift = Fold::of_open(v.as_bool().unwrap_or_default()),
             Kept::Group => v.as_str().unwrap_or_default().clone_into(&mut self.last),
             // A sheet drawn again opens on what was typed into it before, once.
             Kept::Draft => {
@@ -2049,7 +2043,7 @@ impl Model {
         .join(" ");
         let fold = if l.below {
             let todo = fk.clone();
-            view! { Button "rowfold" {Type => "button", AriaExpanded => expanded(open), AriaLabel => format!("{} {id}", if open { "fold" } else { "unfold" })} @click(Msg::Fold(todo, if open { Fold::Shut } else { Fold::Open })) [mark(Mark::Chevron)] }
+            view! { Button "rowfold" {Type => "button", AriaExpanded => expanded(open), AriaLabel => format!("{} {id}", if open { "fold" } else { "unfold" })} @click(Msg::Fold(todo, Fold::of_open(!open))) [mark(Mark::Chevron)] }
         } else {
             view! { Span "rowgap" }
         };
