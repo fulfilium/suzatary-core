@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.462] - 2026-12-13
+
+### Added
+- `suzatary decision brief --todo <chain>/<id>` starts the brief with the notes, decisions and rules recorded on that todo and on the groups above it, nearest first. They share the brief's token budget. Without `--todo` the brief is as before.
+
+### Changed
+- The topic sheet's name field is a `Field` like the other text inputs: Enter adds or renames, Escape closes the sheet, and the field shows the same focus and error style as the rest.
+
+### Fixed
+- The tooling tests stub the leak guard and the matcher by program name (`true`, `false`) and no longer need `/bin/true` or `/bin/false`, so they pass on the NixOS host of the nightly gate.
+
 ## [2.1.461] - 2026-12-13
 
 ### Changed
