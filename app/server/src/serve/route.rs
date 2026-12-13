@@ -174,7 +174,7 @@ async fn serve<W: Guarded, P: Params, B: Body, O: Outcome>(
         Scope::Box => state.keeping(),
         Scope::Chain | Scope::Named => super::Chained::keeping([&chain]),
     };
-    let mut traced = Traced::of::<P>(<W::Proof as Proof>::ASKS, &parts);
+    let mut traced = Traced::of::<P>(&parts);
     let (body, proof) =
         super::asked::asked::<W::Proof>(&state, &admitted, trusting, &parts, body, B::CAP)
             .await
@@ -225,8 +225,8 @@ async fn serve<W: Guarded, P: Params, B: Body, O: Outcome>(
     Ok(kept)
 }
 
-/// A signed request's way through the door, logged at `debug` under `suzatary::requests`.
-/// Never its nonce or body.
+/// A request's way through the door, read or signed, logged at `debug` under `suzatary::requests`.
+/// Never its query, nonce or body.
 struct Traced {
     on: bool,
     method: axum::http::Method,
@@ -238,9 +238,8 @@ struct Traced {
 }
 
 impl Traced {
-    fn of<P: Params>(asks: Asks, parts: &axum::http::request::Parts) -> Self {
-        let on = asks != Asks::Nothing
-            && tracing::enabled!(target: "suzatary::requests", tracing::Level::DEBUG);
+    fn of<P: Params>(parts: &axum::http::request::Parts) -> Self {
+        let on = tracing::enabled!(target: "suzatary::requests", tracing::Level::DEBUG);
         Self {
             on,
             method: parts.method.clone(),

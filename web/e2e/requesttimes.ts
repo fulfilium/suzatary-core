@@ -1,6 +1,6 @@
 /**
  * The box's own account of its requests, as the pages scene prints it. With `SUZATARY_E2E_TRACE_REQUESTS=1` the server
- * logs each signed request under `suzatary::requests` as `<method> <path> name=… at=… status=… <how> total=<n>ms
+ * logs each request, read or signed, under `suzatary::requests` as `<method> <path> name=… at=… status=… <how> total=<n>ms
  * stages=[("<stage>", <n>), …]` (`Traced` in `app/server/src/serve/route.rs`). It never logs a body or a nonce.
  */
 
