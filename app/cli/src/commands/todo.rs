@@ -21,8 +21,10 @@ use suzatary_record::todo;
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::signatures::Signers;
 use suzatary_store::store::{Prodrome, Signing};
+use suzatary_todo::effects::{Due, MoveEdit, Moving};
 use suzatary_todo::{authoring, view};
 
+use super::moves;
 use super::store_at::StoreAt;
 use crate::instance::{ChainDir, Instance};
 use suzatary_base::chains::ChainName;
@@ -153,6 +155,23 @@ pub enum Act {
         /// an objective. 0 is the geometric mean; −4 is strict. Exclusive with every field above.
         #[arg(long, allow_hyphen_values = true, value_parser = exponent, conflicts_with_all = PATCHING)]
         mean: Option<f64>,
+        /// The situations this todo moves, comma-separated: `+s=0.9` holds a situation at or
+        /// above that level once the todo is done, `+s<=0.4` at or below it (a cost), `/b` after
+        /// it names the level if the deadline passes unmet, `@p` how likely the move is (1 when
+        /// absent), and `-s` drops a move: `+s=0.9@0.8,+t<=0.4/1,-u`. The whole map is
+        /// written again. Exclusive with every field above.
+        #[arg(
+            long,
+            value_delimiter = ',',
+            allow_hyphen_values = true,
+            value_parser = moves::move_edit,
+            conflicts_with_all = NOT_WITH_MOVES,
+        )]
+        moves: Vec<MoveEdit>,
+        /// The todo's deadline: a day, which ends in the owner's zone, or `none`. A move of a
+        /// todo with a deadline names its missed level.
+        #[arg(long, value_parser = moves::due, conflicts_with_all = NOT_WITH_MOVES)]
+        due: Option<Due>,
         /// Who is authoring; the chain's owner when absent.
         #[arg(long)]
         actor: Option<String>,
@@ -188,6 +207,22 @@ const PATCHING: [&str; 10] = [
     "deadline",
     "recur_days",
     "periodic_days",
+];
+
+/// What `--moves` and `--due` do not combine with: the other writes of `update`.
+const NOT_WITH_MOVES: [&str; 12] = [
+    "rationale",
+    "body",
+    "detail",
+    "detail_append",
+    "waiting_on",
+    "clear_waiting_on",
+    "priority",
+    "deadline",
+    "recur_days",
+    "periodic_days",
+    "members",
+    "mean",
 ];
 
 /// One todo of `--members`.
@@ -476,6 +511,23 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
         }
         Act::Update {
             id,
+            moves,
+            due,
+            actor,
+            ..
+        } if !moves.is_empty() || due.is_some() => moves::moved(
+            instance,
+            chain,
+            keys,
+            &who(actor)?,
+            &Moving {
+                todo: id,
+                edits: moves,
+                due: due.into(),
+            },
+        ),
+        Act::Update {
+            id,
             rationale,
             price,
             body,
@@ -486,6 +538,8 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             members: _,
             offset: _,
             mean: _,
+            moves: _,
+            due: _,
             actor,
         } => update(
             instance,
@@ -804,16 +858,31 @@ pub(crate) fn appended(
     }
     let mut blocks = Vec::with_capacity(written.len());
     for event in &written {
-        let suzatary_record::record::TodoEvent::Authored(record) = event else {
-            bail!("authoring answers an Authored");
-        };
-        let block = suzatary_todo::todos::render_current(preview.sides(), now, untrusted, record)
-            .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-        blocks.push((
-            record.todo.as_str().to_owned(),
-            record.actor.as_str().to_owned(),
-            block,
-        ));
+        blocks.push(match event {
+            TodoEvent::Authored(record) => {
+                let block =
+                    suzatary_todo::todos::render_current(preview.sides(), now, untrusted, record)
+                        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+                (
+                    record.todo.as_str().to_owned(),
+                    record.actor.as_str().to_owned(),
+                    Some(block),
+                )
+            }
+            // Moves are no record, so they have no block to show.
+            TodoEvent::EffectsRevised(moves) => (
+                moves.todo.as_str().to_owned(),
+                moves.actor.as_str().to_owned(),
+                None,
+            ),
+            TodoEvent::Created(_)
+            | TodoEvent::Completed(_)
+            | TodoEvent::Cancelled(_)
+            | TodoEvent::Reopened(_)
+            | TodoEvent::Tended(_)
+            | TodoEvent::SpecRevised(_)
+            | TodoEvent::EntryRevised(_) => bail!("authoring answers an Authored or its moves"),
+        });
     }
     for ((todo, actor, block), event) in blocks.into_iter().zip(written) {
         let digest = store.append(stored(event)).context("appending")?;
@@ -869,6 +938,7 @@ fn show(
         reading,
         rule: suzatary_todo::view::rule(entry, &by_hash),
         calibrated: suzatary_todo::view::calibrated(id, &entries, &by_hash),
+        moves: suzatary_todo::effects::shown(&entry.reading.effects),
         context: suzatary_record::context::of(held.sides, held.untrusted, &entry.key, at),
         shown,
     };
@@ -886,6 +956,9 @@ struct Printed<T> {
     rule: Vec<String>,
     /// What the groups that hold it changed in calibration, oldest first.
     calibrated: Vec<suzatary_todo::wire::todo::Calibrated>,
+    /// The situations it moves, in words: one list for the effects in force, several for a
+    /// conflict; none where it moves nothing.
+    moves: Vec<Vec<String>>,
     /// The entries in force of the todo and of each group above it, nearest first.
     context: Vec<suzatary_record::context::Reaching>,
     #[serde(flatten)]
