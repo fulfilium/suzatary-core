@@ -36,8 +36,9 @@ impl Surface for TriageSurface {
 impl Holds for TriageSurface {
     const WRITES_AS: Writer = super::WRITES_AS;
     const SAYS: Says = Says {
-        list_open_todos: "Every currently-open todo, as {id, kind, groups, priority, body, \
-        waiting_on, authored_by}. Use this to avoid creating a duplicate — if a \
+        list_open_todos: "Every currently-open todo, as {id, kind, groups, priority, moves, body, \
+        waiting_on, authored_by}, where `moves` lists the situations the todo moves once it is done \
+        and the level each is held at (`[]` for none). Use this to avoid creating a duplicate — if a \
         message belongs to a topic already tracked here, link it to that todo's \
         id via `mark ... --todo-id <id>` instead of authoring a new one. \
         Complete view: it is the chain's own fold, not a scan of recent files, \
@@ -117,6 +118,16 @@ impl Holds for TriageSurface {
         gains a reference to this one in the same write, so its value composes \
         this one's. A todo with no `parent` is in no group: the owner sees it under \
         \"Not attached\". `context` lists the groups.\n\
+        `moves`: the situations this todo moves once it is done, over situations that already \
+        exist (`context` lists each with its level and its last reason). A term is \
+        `+<situation>=<level>` (the situation is held at or above that level once the todo is \
+        done) or `+<situation><=<level>` (at or below it, a cost), with `/<level>` after it for \
+        the level if the deadline passes unmet and `@<chance>` for how likely the move is, \
+        terms separated by commas: `+filing=0.9,+budget<=0.4/1`. Levels are numbers from 0 to \
+        1, low is urgent. A situation whose level a measure writes is refused. `due`: the \
+        deadline those moves read, a day or `none`; with a deadline every move names its missed \
+        level. You declare no situation and set no level: the secretary does. `priority` still \
+        prices the todo.\n\
         `chain`: WHICH LIST it goes in, and this is a decision, not a detail. \
         Leave it out for the owner's own todos — mail, deadlines, people, money, \
         travel. Pass the `upkeep_chain` `context` names for this system's own \
@@ -159,21 +170,24 @@ impl Holds for TriageSurface {
         call.chain
     }
 
-    fn write(call: &Call<'_>, act: Act, filing: Reasoned) -> Result<Value, Refusal> {
+    fn write(call: &Call<'_>, acts: Vec<Act>, filing: Reasoned) -> Result<Value, Refusal> {
         let reasons = filing.reasons()?;
         let at = call.caps.clock.now();
         let sides = call.caps.chain.sides()?;
         let nodes = &sides.0;
-        // A card about a todo the chain holds is priced as that todo is.
-        let serves = suzatary_todo::todos::current(nodes, at, act.todo())
-            .map(|_| TodoId::new(act.todo()))
+        // A card about a todo the chain holds is priced as that todo is; its acts name one todo.
+        let serves = acts
+            .first()
+            .map(Act::todo)
+            .filter(|todo| suzatary_todo::todos::current(nodes, at, todo).is_some())
+            .map(TodoId::new)
             .transpose()
             .map_err(|failed| Refusal::bad_request(failed.to_string()))?
             .map(|id| TodoRef {
                 chain: call.chain.name.clone(),
                 id,
             });
-        let changeset = Changeset::new(call.chain.name.as_str(), vec![act])
+        let changeset = Changeset::new(call.chain.name.as_str(), acts)
             .map_err(|failed| Refusal::internal(failed.to_string()))?;
         // Built as the tap will build it, so a card the tap would refuse is refused now.
         let building = Building {

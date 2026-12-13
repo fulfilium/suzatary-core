@@ -27,6 +27,7 @@ pub trait Holds: Surface<Answer: From<Value>> {
     /// The record of the conversations, as this surface's model may read it.
     fn record(call: &Self::Call<'_>) -> Result<ShownRecord<Self::Shows>, Refusal>;
     fn chain<'a>(call: &Self::Call<'a>) -> &'a ChainPolicy;
-    /// Perform or file `act` on the call's chain, as this surface writes.
-    fn write(call: &Self::Call<'_>, act: Act, filing: Self::Filing) -> Result<Value, Refusal>;
+    /// Perform or file `acts`, in order, on the call's chain, as this surface writes.
+    fn write(call: &Self::Call<'_>, acts: Vec<Act>, filing: Self::Filing)
+    -> Result<Value, Refusal>;
 }
