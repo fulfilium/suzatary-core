@@ -2,12 +2,8 @@
 
 #[path = "listed.rs"]
 mod listed;
-#[path = "objectives.rs"]
-mod objectives;
-#[path = "plan_value.rs"]
-mod plan_value;
-#[path = "scenarios.rs"]
-mod scenarios;
+#[path = "situations.rs"]
+mod situations;
 #[path = "wait.rs"]
 mod wait;
 #[path = "waits.rs"]

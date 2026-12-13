@@ -559,7 +559,7 @@ mod tests {
             .map(|(todo, _, price, group)| Priced {
                 todo: (*todo).to_owned(),
                 price: *price,
-                groups: vec![(*group).to_owned()],
+                moves: vec![(*group).to_owned()],
             })
             .collect();
         let unpriced = fold(&entries);

@@ -11,21 +11,24 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::change::mk_change;
-use prodrome_data::event::{Actor, Hash, mk_sealed, seal_hash};
+use prodrome_data::event::{Actor, Hash, TodoId, mk_sealed, seal_hash};
 use prodrome_data::genesis::mk_genesis;
+use prodrome_data::level::{Level, Likelihood};
 use prodrome_data::literal::Datetime;
+use prodrome_data::moves::{Bound, Move};
 use prodrome_data::policy::Untrusted;
 use prodrome_term::fpl;
-use prodrome_todo::event::{mk_completed, mk_created};
+use prodrome_todo::event::{Effects, mk_completed, mk_created, mk_effects_revised};
+use prodrome_todo::group::{Edge, Group};
 use proptest::prelude::*;
 use suzatary_base::chains::ChainName;
 use suzatary_base::reference::{Reference, TodoRef};
 use suzatary_plan::listed::{ListRow, Store, Unresolved, Urgency, listed};
 use suzatary_plan::wait::{Audience, Kept, Missing};
 use suzatary_record::decoration::records_of;
-use suzatary_record::record::{Envelope, MarkupSource, TodoEvent, mk_authored, stored};
+use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
 use suzatary_signatures::chain_set::Read;
-use suzatary_todo::shown::{Priority, open_rows, percent};
+use suzatary_todo::shown::{open_rows, percent};
 
 const STORES: [&str; 3] = ["life", "upkeep", "roadmap"];
 const PRICES: [f64; 5] = [0.01, 0.3, 0.5, 0.7, 0.9];
@@ -34,8 +37,8 @@ fn at(day: u32) -> Datetime {
     Datetime::new(2026, 9, day, 12, 0, 0, 0).expect("a real instant")
 }
 
-/// One generated task: its price (an index into [`PRICES`], none for no function), whether it is
-/// done, and the tasks it waits on as (store, task) indices.
+/// One generated task: the situation it raises to 1 (an index into [`PRICES`], its level; none for
+/// a todo that moves nothing), whether it is done, and the tasks it waits on as (store, task) indices.
 type Task = (Option<usize>, bool, Vec<(usize, usize)>);
 
 /// Each store's tasks, written by `ada`, and its claims, written by the untrusted `triage`, each
@@ -211,8 +214,7 @@ struct Writing<'a> {
     homes: &'a [Hash],
 }
 
-fn authored(id: &str, actor: &str, (price, _, waits): &Task, by: Writing<'_>) -> TodoEvent {
-    let spec = price.map_or_else(fpl::mk_absent, |p| fpl::mk_flat(PRICES[p]).expect("a flat"));
+fn authored(id: &str, actor: &str, (_, _, waits): &Task, by: Writing<'_>) -> TodoEvent {
     let waiting: Vec<String> = waits
         .iter()
         .map(|(store, task)| match by.spelling {
@@ -230,7 +232,7 @@ fn authored(id: &str, actor: &str, (price, _, waits): &Task, by: Writing<'_>) ->
         "todo",
         at(1),
         MarkupSource::escaped(&format!("Do {id}")),
-        spec,
+        fpl::mk_absent(),
         vec![],
         &waiting.join(", "),
         MarkupSource::empty(),
@@ -240,6 +242,58 @@ fn authored(id: &str, actor: &str, (price, _, waits): &Task, by: Writing<'_>) ->
         "",
     )
     .expect("a record")
+}
+
+/// The situations every store holds, one at each level of [`PRICES`], under one root.
+fn situations() -> Vec<TodoEvent> {
+    let record = |kind: &str, id: &str, spec| {
+        mk_authored(
+            id,
+            at(1),
+            "ada",
+            kind,
+            at(1),
+            MarkupSource::escaped(&format!("Do {id}")),
+            spec,
+            vec![],
+            "",
+            MarkupSource::empty(),
+            None,
+            vec![],
+            vec![],
+            "",
+        )
+        .expect("a record")
+    };
+    let ids: Vec<TodoId> = (0..PRICES.len())
+        .map(|i| TodoId::new(&format!("s{i}")).expect("an id"))
+        .collect();
+    let root = Group::new(-4.0, ids.iter().cloned().map(Edge::to).collect()).expect("a group");
+    let mut events: Vec<TodoEvent> = PRICES
+        .iter()
+        .enumerate()
+        .map(|(i, level)| {
+            record(
+                "situation",
+                &format!("s{i}"),
+                fpl::mk_flat(*level).expect("a flat"),
+            )
+        })
+        .collect();
+    events.push(record("todo", "root", root.term().clone()));
+    events
+}
+
+/// What doing `todo` does: it raises the situation `situation` to 1.
+fn raises(todo: &str, situation: usize) -> TodoEvent {
+    let done = Move {
+        bound: Bound::AtLeast {
+            level: Level::new(1.0).expect("a level"),
+        },
+        likelihood: Likelihood::CERTAIN,
+    };
+    let moves = BTreeMap::from([(TodoId::new(&format!("s{situation}")).expect("an id"), done)]);
+    mk_effects_revised::<Record>(todo, at(1), "ada", Effects::Open { moves }, "").expect("effects")
 }
 
 /// The store `store`'s objects: its genesis; each task authored with its waits as `todo:`
@@ -253,10 +307,13 @@ fn objects(generated: &Stores, store: usize, names: &[&str]) -> Vec<(Hash, Envel
         homes: &homes,
     };
     let (tasks, revised) = (&generated.tasks[store], &generated.revised[store]);
-    let mut events = Vec::new();
+    let mut events = situations();
     for (index, task) in tasks.iter().enumerate() {
         let id = format!("t{index}");
         events.push(authored(&id, "ada", task, writing));
+        if let Some(raised) = task.0 {
+            events.push(raises(&id, raised));
+        }
         if task.1 {
             events.push(mk_completed(&id, at(2), "ada", "").expect("a completion"));
         }
@@ -369,6 +426,19 @@ fn by_key(list: &[ListRow]) -> BTreeMap<(ChainName, String), &ListRow> {
         .collect()
 }
 
+/// `tasks` with every wait taken away.
+fn unwaiting(tasks: &[Vec<Task>]) -> Vec<Vec<Task>> {
+    tasks
+        .iter()
+        .map(|tasks| {
+            tasks
+                .iter()
+                .map(|(price, done, _)| (*price, *done, Vec::new()))
+                .collect()
+        })
+        .collect()
+}
+
 /// `generated` with every wait into or out of `store` taken away, the claims' included.
 fn untouched(generated: &Stores, store: usize) -> Stores {
     let cut = |stores: &[Vec<Task>]| -> Vec<Vec<Task>> {
@@ -422,7 +492,7 @@ proptest! {
     #![proptest_config(ProptestConfig::with_cases(256))]
 
     /// Restricted to a store that no wait touches, with waits among the other stores, the one
-    /// list is that store's own list, in its order.
+    /// list holds that store's open rows, the order being the price's.
     #[test]
     fn the_one_list_restricted_to_a_store_is_its_list(generated in stores()) {
         for store in 0..STORES.len() {
@@ -430,10 +500,12 @@ proptest! {
             let list = the_list(&read, PRIVATE);
             let set = read.set(at(3));
             let chain = name(store);
-            let restricted: Vec<_> =
+            let mut restricted: Vec<_> =
                 list.iter().filter(|row| row.chain == chain).map(|row| row.row.clone()).collect();
             let nodes = &set.held(&chain).expect("held").sides.0;
-            let own = open_rows(&set.entries(&chain).expect("rows"), &records_of(nodes));
+            let mut own = open_rows(&set.entries(&chain).expect("rows"), &records_of(nodes));
+            restricted.sort_by(|a, b| a.id.cmp(&b.id));
+            own.sort_by(|a, b| a.id.cmp(&b.id));
             prop_assert_eq!(restricted, own);
         }
     }
@@ -510,8 +582,19 @@ proptest! {
                 })
                 .collect()
         };
-        let own = |(store, task): (usize, usize)| {
-            generated.tasks[store][task].0.map(|price| PRICES[price])
+        // A task's own price is the one the list gives it with no wait in any store.
+        let unwaited = Stores {
+            tasks: unwaiting(&generated.tasks),
+            claims: unwaiting(&generated.claims),
+            over: vec![Vec::new(); STORES.len()],
+            revised: vec![BTreeMap::new(); STORES.len()],
+            ..generated.clone()
+        };
+        let own_rows = the_list(&read(&unwaited, &all()), PRIVATE);
+        let own_rows = by_key(&own_rows);
+        let own = |(store, task): (usize, usize)| match &own_rows[&(name(store), format!("t{task}"))].reading {
+            Urgency::Priced { percent } => percent.trim_end_matches('%').parse::<f64>().ok().map(|p| p / 100.0),
+            _ => None,
         };
         let listed = the_named_list(&read(&generated, &all()), audiences, &STORES);
         let mut said = BTreeSet::new();
@@ -554,18 +637,11 @@ proptest! {
                 let row = rows.get(&(name(store), format!("t{task}")));
                 prop_assert!(row.is_some(), "{} t{} is open", label, task);
                 let read = row.map(|row| match &row.reading {
-                    Urgency::Raised { percent, .. } | Urgency::Priced { percent, .. } => {
+                    Urgency::Raised { percent, .. } | Urgency::Priced { percent } => {
                         Some(percent.clone())
                     }
-                    Urgency::Missed { at_deadline, .. } => at_deadline.clone(),
                     Urgency::Level { level } => level.clone(),
-                    Urgency::Own => match &row.row.priority {
-                        Priority::Percent { percent } => Some(percent.clone()),
-                        Priority::Absent
-                        | Priority::OnLoop
-                        | Priority::Unlinked
-                        | Priority::TooDeep => None,
-                    },
+                    Urgency::Missed | Urgency::Unpriced => None,
                 });
                 prop_assert_eq!(read, Some(least.map(percent)), "{} t{}", label, task);
             }
@@ -622,9 +698,9 @@ proptest! {
                 .iter()
                 .map(|row| {
                     let by = match &row.reading {
-                        Urgency::Own
-                        | Urgency::Priced { .. }
-                        | Urgency::Missed { .. }
+                        Urgency::Priced { .. }
+                        | Urgency::Missed
+                        | Urgency::Unpriced
                         | Urgency::Level { .. } => None,
                         Urgency::Raised { percent, by } => {
                             Some((percent.clone(), place(&by.chain), by.id.clone()))

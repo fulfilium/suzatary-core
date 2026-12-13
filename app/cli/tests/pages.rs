@@ -319,7 +319,7 @@ proptest::proptest! {
             &reads(&["todos", "open", "--store", &s, "--at", AT, "--json"]).expect("reads"),
         )
         .expect("JSON");
-        let rows: Vec<(String, serde_json::Value, String)> = open["open"]
+        let mut rows: Vec<(String, serde_json::Value, String)> = open["open"]
             .as_array()
             .expect("rows")
             .iter()
@@ -332,7 +332,11 @@ proptest::proptest! {
             })
             .collect();
         let index = std::fs::read_to_string(site.join("index.html")).expect("the list");
-        proptest::prop_assert_eq!(listed(&index), rows);
+        // The page lists by each todo's own reading, `todos open` by its price: the rows are the same.
+        let mut drawn = listed(&index);
+        drawn.sort_by(|a, b| a.0.cmp(&b.0));
+        rows.sort_by(|a, b| a.0.cmp(&b.0));
+        proptest::prop_assert_eq!(drawn, rows);
 
         let mut pages = vec![index];
         for id in IDS.into_iter().chain([ANCHOR]) {
