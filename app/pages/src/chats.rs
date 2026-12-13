@@ -6,7 +6,7 @@ use components::{Choice, Chosen, Component, Pick};
 use suzatary_conversations::secretary::search::{Hit, Side};
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_topics::wire::topics::{ConversationRow, Counted, RowWords, SearchPayload};
-use viewtree::Attr::{AriaCurrent, Class, Href, Role, Title, Type, Value};
+use viewtree::Attr::{AriaCurrent, Class, Href, Role, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, view};
 
