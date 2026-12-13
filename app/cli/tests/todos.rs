@@ -398,8 +398,6 @@ fn the_situation_verbs_declare_and_set_a_level() {
         "household",
         "--body",
         "The household",
-        "--rationale",
-        "A component.",
     ]));
     let added: serde_json::Value =
         serde_json::from_slice(&ok(run(&["todo", "show", "household"])).stdout).expect("JSON");
