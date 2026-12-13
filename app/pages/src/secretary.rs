@@ -59,16 +59,16 @@ pub enum Hold {
     Stream,
     Found,
     Scroll,
-    Inset,
     Draft,
     Uploads,
     /// The newest page of rounds, whatever the filter: where a question sent under topics is found.
     Placed,
     Titles,
     Subject(String),
+    Inset,
 }
 
-viewtree::kinded!(Hold: Stream, Found, Scroll, Inset, Draft, Uploads, Placed, Titles, Subject);
+viewtree::kinded!(Hold: Stream, Found, Scroll, Draft, Uploads, Placed, Titles, Subject, Inset);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
