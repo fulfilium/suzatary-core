@@ -85,9 +85,9 @@ app.scene("a keystroke in the pairing field", async () => {
   await app.page.navigate(`${WRITE_BASE}/#/settings`);
   await app.page.waitFor(`document.querySelector(".settingshere .act-pair") !== null`, { timeout: 60000 });
   await app.page.click(".settingshere .act-pair");
-  await app.page.waitFor(`document.querySelector(".settingshere .paircode") !== null`);
+  await app.page.waitFor(`document.querySelector(".settingshere #device") !== null`);
   const typed = await app.page.evaluate<{ ms: number[]; bytes: number[]; steps: number[]; disabled: boolean }>(`(() => {
-    const f = document.querySelector(".settingshere .paircode");
+    const f = document.querySelector(".settingshere #device");
     const since = performance.now();
     const ms = [];
     for (let i = 0; i < ${KEYS}; i++) {

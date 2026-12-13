@@ -45,14 +45,14 @@ app.scene("dismissing a proposal drops it from the Inbox and shows the reason", 
   });
   await app.page.click(".proposal .act-dismiss");
   // It asks for a reason the next answer can use, and an empty one is refused before the request.
-  await app.page.waitFor(`document.querySelector(".dismissreason") !== null`, { timeout: 4000 });
+  await app.page.waitFor(`document.querySelector("[data-field^=reason]") !== null`, { timeout: 4000 });
   await app.page.click(".proposal .act-dismiss.confirming");
   assert.equal(
     await app.page.evaluate<number>(`document.querySelectorAll(".proposal-dismissed").length`),
     0,
     "a dismissal with no reason is not sent",
   );
-  await app.page.type(".dismissreason", "wrong person, this goes to Mira");
+  await app.page.type("[data-field^=reason]", "wrong person, this goes to Mira");
   await app.page.click(".proposal .act-dismiss.confirming");
   await app.page.waitFor(`document.querySelector(".proposal-dismissed") !== null`, {
     timeout: 15000,

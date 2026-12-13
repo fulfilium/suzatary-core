@@ -171,7 +171,8 @@ pub(crate) fn head<M: Clone + 'static>(
     };
     view! { Div "chathead" [
         crate::form::field(
-            &components::Field::new("chatsearch", "Search conversations", components::Kind::Search, &s.typed).prompt("Search"),
+            &components::Field::new("chatsearch", "Search conversations", crate::form::SEARCH, &s.typed).prompt("Search"),
+            &s.typed,
             typed,
         ),
         view! { Div "chatwrites" [writes] },

@@ -31,7 +31,7 @@ use crate::chrome::{
     self, Chrome, Masthead, Shape, Status, Width, chip, inline_wait, link, mark, placeholder, value,
 };
 
-use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
+use crate::form::{self, Fault, Kind, Markup, PriceMsg, Pricing};
 use crate::groups::Chip;
 use crate::held::{Folded, Prices, Unsents};
 use crate::pending::{Asks, Heard, Pending};
@@ -160,7 +160,22 @@ struct Edit {
     price: Pricing,
     rationale: String,
     note: String,
-    said: Option<String>,
+    said: Option<Refusal>,
+}
+
+/// Where an edit's refusal is said: under the day it is about, or in the form's bottom line.
+#[derive(Debug, Clone)]
+enum Refusal {
+    Day(String),
+    Whole(String),
+}
+
+impl Refusal {
+    fn words(&self) -> &str {
+        match self {
+            Refusal::Day(words) | Refusal::Whole(words) => words,
+        }
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -547,8 +562,9 @@ impl Model {
             }
             (EditMsg::Save, Editing::Open(e)) => match e.read() {
                 Err(why) => {
-                    e.said = Some(why.clone());
-                    vec![alert(why)]
+                    let words = why.words().to_owned();
+                    e.said = Some(why);
+                    vec![alert(words)]
                 }
                 Ok(update) => {
                     e.said = None;
@@ -798,7 +814,7 @@ impl Model {
         self.running.remove(&write);
         match (write, &mut self.edit) {
             (Write::Save, Editing::Open(e)) => {
-                e.said = Some(words.clone());
+                e.said = Some(Refusal::Whole(words.clone()));
                 vec![alert(words)]
             }
             _ => vec![Effect::Toast {
@@ -1641,7 +1657,7 @@ impl Edit {
     }
 
     /// Only what moved, so the patch never overwrites what moved on the chain meanwhile.
-    fn read(&self) -> Result<TodoPatch, String> {
+    fn read(&self) -> Result<TodoPatch, Refusal> {
         let a = &self.of;
         let (body, detail, waiting) = (
             self.body.text.trim(),
@@ -1649,7 +1665,9 @@ impl Edit {
             self.waiting.trim(),
         );
         if body != self.opening.0 && body.is_empty() {
-            return Err("The action line cannot be empty.".to_owned());
+            return Err(Refusal::Whole(
+                "The action line cannot be empty.".to_owned(),
+            ));
         }
         let set = |now: &str, was: &str| {
             if now == was.trim() {
@@ -1670,10 +1688,15 @@ impl Edit {
             ..TodoPatch::default()
         };
         if self.reprice == Reprice::Moved {
-            let price = self.price.read().map_err(|f| f.words().to_owned())?;
+            let price = self.price.read().map_err(|f| match f {
+                Fault::Day(words) => Refusal::Day(words.to_owned()),
+                Fault::Rest(words) => Refusal::Whole(words.to_owned()),
+            })?;
             let rationale = self.rationale.trim();
             if rationale.is_empty() {
-                return Err("Say why the priority is changing.".to_owned());
+                return Err(Refusal::Whole(
+                    "Say why the priority is changing.".to_owned(),
+                ));
             }
             patch.price = Patch::Set(price);
             patch.rationale = Patch::Set(rationale.to_owned());
@@ -1689,6 +1712,11 @@ impl Edit {
         groups: &[Chip],
     ) -> Node<Msg> {
         let e = |m: EditMsg| Msg::Edit(m);
+        let (day_said, whole_said) = match &self.said {
+            Some(Refusal::Day(words)) => (Some(words.as_str()), None),
+            Some(Refusal::Whole(words)) => (None, Some(words.as_str())),
+            None => (None, None),
+        };
         view! { Div "pickerhead draftform" [
             unconfirmed.then(|| para("meta editprov", "Written by triage and not yet confirmed: saving an edit makes it yours, like confirming it.")),
             self.was_prose.then(|| para("meta", "Saved in plain text before, so it opens the way you would type it; characters like $ # @ * now read in Typst, which the preview shows.")),
@@ -1700,7 +1728,7 @@ impl Edit {
             Checkbox::view(&(), &Checkbox::new("change the priority", Tick::from(Switch::from(self.reprice == Reprice::Moved))))
                 .map(move |Press| e(EditMsg::Reprice)),
             (self.reprice == Reprice::Moved).then(|| view! { Div "editprice" [
-                self.price.view(today, None).map(|p| Msg::Edit(EditMsg::Price(p))),
+                self.price.view(today, day_said).map(|p| Msg::Edit(EditMsg::Price(p))),
                 form::compact("edit-why", "Why the new priority", "why this number", &self.rationale, |r| Msg::Edit(EditMsg::Rationale(r))),
             ] }),
             view! { Div "editactions" [
@@ -1708,7 +1736,7 @@ impl Edit {
                 view! { Button "addbtn" {Type => "button", Disabled => saving} @click(e(EditMsg::Save)) ["Save changes"] },
                 form::compact("edit-note", "Why, or what next", "Why, or what next", &self.note, |n| Msg::Edit(EditMsg::Note(n))),
             ] },
-            form::refusal(self.said.as_deref()),
+            form::refusal(whole_said),
         ] }
     }
 }

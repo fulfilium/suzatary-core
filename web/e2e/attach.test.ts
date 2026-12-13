@@ -119,8 +119,8 @@ app.scene("a file changed after it was proposed is not sent, and neither is the 
     assert.equal(recorded("The approval notice, for the archive").length, 0, "nothing was recorded");
     // Answered no, so the refused card leaves nothing standing for later scenes.
     await app.page.click(".proposal-failed .act-dismiss");
-    await app.page.waitFor(`document.querySelector(".proposal-failed .dismissreason") !== null`, { timeout: 4000 });
-    await app.page.type(".proposal-failed .dismissreason", "e2e cleanup");
+    await app.page.waitFor(`document.querySelector(".proposal-failed [data-field^=reason]") !== null`, { timeout: 4000 });
+    await app.page.type(".proposal-failed [data-field^=reason]", "e2e cleanup");
     await app.page.click(".proposal-failed .act-dismiss.confirming");
     await app.page.waitFor(`document.querySelector(".proposal-dismissed") !== null`, { timeout: 15000 });
   } finally {

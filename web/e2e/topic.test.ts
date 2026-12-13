@@ -19,10 +19,10 @@ app.scene("a rename is drawn at once while the lines are held back, and the box 
   const release = await app.page.holdRequests(["/api/stores/lines/"]);
   try {
     await app.page.click(".act-rename");
-    await app.page.waitFor(`document.activeElement?.classList.contains("renamefield") === true`, { timeout: 8000 });
-    await app.page.evaluate(`document.querySelector(".renamefield").value = "The zephyr filing"`);
+    await app.page.waitFor(`document.activeElement?.id === "rename"`, { timeout: 8000 });
+    await app.page.evaluate(`(() => { const f = document.querySelector("#rename"); f.value = "The zephyr filing"; f.dispatchEvent(new Event("input", { bubbles: true })) })()`);
     await app.page.press("Enter");
-    await app.page.waitFor(`document.querySelector(".renamefield") === null && document.querySelector(".pagetitle")?.textContent === "The zephyr filing"`, { timeout: 8000 });
+    await app.page.waitFor(`document.querySelector("#rename") === null && document.querySelector(".pagetitle")?.textContent === "The zephyr filing"`, { timeout: 8000 });
   } finally {
     await release();
   }
