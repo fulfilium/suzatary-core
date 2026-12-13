@@ -69,7 +69,7 @@ const ASK_HEADER: &str = "Below is every open todo with later mail that might be
                           with its level and when that was last written) is not done or moot: it \
                           holds a level. If the mail since then plainly shows its state is not \
                           that level, call `propose_changes` with ONE `reprice` act naming it, \
-                          `priority` the new level as a whole percentage, `rationale` the reason, \
+                          `level` the new level as a whole percentage, `rationale` the reason, \
                           and a `why` and `sources` as above; price it against the anchors in \
                           SECRETARY.md. If the mail does not plainly say so, or there is nothing \
                           here that bears on it, propose nothing for that todo or situation — the \

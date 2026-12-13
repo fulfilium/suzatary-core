@@ -44,15 +44,12 @@ impl Verb for ProposeChanges {
         `acts` is an ARRAY of objects, each with an `act` of add, update, \
         complete, cancel, tend, reprice, situation, moves, members or note and a `todo` naming the id — `todo` \
         on EVERY act, not `todo_id`. An `add` takes `body` and `rationale` \
-        and a price (`priority` as '45%', the `deadline_*` fields, or a cycle \
-        — `recur_every_days` or `periodic_every_days` with \
+        and, for a chore, a cycle (`recur_every_days` or `periodic_every_days` with \
         `cycle_from_priority` and `cycle_to_priority`, exactly as on todo_add), \
         plus `kind`, `detail`, `waiting_on`, `parent` (as on todo_add); an `update` takes only \
         what changes; `complete`, `cancel` and `tend` (a pass at a recurring \
-        todo, which stays open) take an optional `note`; a `reprice` takes one \
-        price in any of those spellings and `rationale` — making a chore \
-        recurring is a reprice. On a SITUATION (a todo of kind situation, a fact with a level) a \
-        reprice takes `priority` as a whole percentage, which is its LEVEL, and `rationale`, the \
+        todo, which stays open) take an optional `note`; a `reprice` sets a SITUATION's level (a todo of kind \
+        situation, a fact with a level): `level` as a whole percentage ('35%') and `rationale`, the \
         reason for it; a `situation` declares one, with `todo` its new id, `title` (Typst markup), \
         `component` (the group that holds it), `level` ('70%') and `why`, in one act; a `moves` \
         gives a todo its moves: `moves` is the text `+s=0.9,+t<=0.4/1,-u` (`+s=0.9` holds \

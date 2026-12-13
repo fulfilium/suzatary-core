@@ -136,7 +136,7 @@ agent verify_chain [chain mistyped] refused 400: chain must be a string or null
 agent verify_chain [chain garbled] refused 404: no chain named '?' — this deployment serves life
 agent verify_chain [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 agent verify_chain [chain mistyped] refused 400: chain must be a string or null
-agent context [valid] answered {"authoring":{"groups":[],"note":"You do not edit files. todo_add and todo_update take fields. `body`, `detail` and `detail_append` are Typst MARKUP, checked before anything is stored: write `*bold*`, `_emph_`, lists, `#link(\"https://...\")[text]`, and backslash a character you mean literally (`\\$`, `\\@`, `\\#`, `\\*`). A refusal names the line and column. Every other field is plain text, escaped for you.","priority":"a whole percentage like '65%'. It is a FULFILLMENT: LOW is urgent, HIGH is satisfied or someday. Sort ascending.","rationale":"required on every priority; it becomes the comment above the number and is the only record of the reason.","upkeep_chain":null},"constitution":"Not carried here: CLAUDE.md is already your project memory.","memory":"The secretary remembers nothing yet.","operator_manual":"(OPERATOR.md is not present)"}
+agent context [valid] answered {"authoring":{"groups":[],"note":"You do not edit files. todo_add and todo_update take fields. `body`, `detail` and `detail_append` are Typst MARKUP, checked before anything is stored: write `*bold*`, `_emph_`, lists, `#link(\"https://...\")[text]`, and backslash a character you mean literally (`\\$`, `\\@`, `\\#`, `\\*`). A refusal names the line and column. Every other field is plain text, escaped for you.","rationale":"required: the reason of the todo's moves, and of its cycle where it has one; with a cycle it becomes the comment above it.","upkeep_chain":null},"constitution":"Not carried here: CLAUDE.md is already your project memory.","memory":"The secretary remembers nothing yet.","operator_manual":"(OPERATOR.md is not present)"}
 agent context [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 agent context [chain mistyped] refused 400: chain must be a string or null
 agent todo_add [valid] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
@@ -160,27 +160,6 @@ agent todo_add [date given] answered {"acts":1,"filed":"proposal:triage/0","next
 agent todo_add [date null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [date mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_add [date garbled] refused 400: date must be YYYY-MM-DD, got '?'
-agent todo_add [deadline_end_date given] refused 400: a price is ONE of `priority`, `deadline_end_date`, `recur_every_days` or `periodic_every_days`: they are different prices and a todo holds one
-agent todo_add [deadline_end_date null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_end_date mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [deadline_end_date garbled] refused 400: end_date must be YYYY-MM-DD, got '?'
-agent todo_add [deadline_end_priority given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_end_priority null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_end_priority mistyped] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_end_priority garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_lead_up_weeks given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_lead_up_weeks null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_lead_up_weeks mistyped] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_lead_up_weeks negative] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_lead_up_weeks fractional] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_start_date given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_start_date null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_start_date mistyped] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_start_date garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_start_priority given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_start_priority null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_start_priority mistyped] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [deadline_start_priority garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [detail given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [detail null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [detail mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -202,10 +181,6 @@ agent todo_add [periodic_every_days null] answered {"acts":1,"filed":"proposal:t
 agent todo_add [periodic_every_days mistyped] refused 400: invalid type: string "7", expected usize
 agent todo_add [periodic_every_days negative] refused 400: invalid value: integer `-1`, expected usize
 agent todo_add [periodic_every_days fractional] refused 400: invalid type: floating point `1.5`, expected usize
-agent todo_add [priority given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [priority null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_add [priority mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [priority garbled] refused 400: priority must be a whole-number percentage like '65%', got '?'. It is a FULFILLMENT, so LOW means urgent.
 agent todo_add [rationale missing] refused 400: rationale is required
 agent todo_add [rationale null] refused 400: invalid type: unit value, expected a string
 agent todo_add [rationale mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -288,27 +263,6 @@ agent todo_update [cycle_to_priority given] refused 400: `cycle_from_priority` a
 agent todo_update [cycle_to_priority null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_update [cycle_to_priority mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_update [cycle_to_priority garbled] refused 400: `cycle_from_priority` and `cycle_to_priority` shape a cycle: give `recur_every_days` or `periodic_every_days` with them
-agent todo_update [deadline_end_date given] refused 400: a price is ONE of `priority`, `deadline_end_date`, `recur_every_days` or `periodic_every_days`: they are different prices and a todo holds one
-agent todo_update [deadline_end_date null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_end_date mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_update [deadline_end_date garbled] refused 400: end_date must be YYYY-MM-DD, got '?'
-agent todo_update [deadline_end_priority given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_end_priority null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_end_priority mistyped] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_end_priority garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_lead_up_weeks given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_lead_up_weeks null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_lead_up_weeks mistyped] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_lead_up_weeks negative] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_lead_up_weeks fractional] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_start_date given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_start_date null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_start_date mistyped] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_start_date garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_start_priority given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_start_priority null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_start_priority mistyped] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [deadline_start_priority garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_update [detail given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_update [detail null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_update [detail mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -322,12 +276,8 @@ agent todo_update [periodic_every_days null] answered {"acts":1,"filed":"proposa
 agent todo_update [periodic_every_days mistyped] refused 400: invalid type: string "7", expected usize
 agent todo_update [periodic_every_days negative] refused 400: invalid value: integer `-1`, expected usize
 agent todo_update [periodic_every_days fractional] refused 400: invalid type: floating point `1.5`, expected usize
-agent todo_update [priority given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [priority null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [priority mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_update [priority garbled] refused 400: priority must be a whole-number percentage like '65%', got '?'. It is a FULFILLMENT, so LOW means urgent.
 agent todo_update [rationale given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
-agent todo_update [rationale null] refused 400: act 1 (update alpha) was refused, so nothing was appended: changing priority requires a rationale: the comment above the number is the only record of why, and leaving the old one in place beside a new number misrepresents it as reviewed
+agent todo_update [rationale null] refused 400: act 1 (update alpha) was refused, so nothing was appended: an edit must change something — nothing here differs from what is on the chain
 agent todo_update [rationale mistyped] refused 400: invalid type: integer `7`, expected a string
 agent todo_update [rationale garbled] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_update [recur_every_days given] refused 400: `recur_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
@@ -403,7 +353,7 @@ agent zoom [handle garbled] refused 404: no part of the record spans '?': a hand
 agent zoom [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 agent zoom [chain mistyped] refused 400: chain must be a string or null
 agent send [no such verb] refused 404: no verb named 'send' — this server exposes sync, new, search, show, mark, noise_add, list_open_todos, git_diff_summary, record, history, evaluate, verify_chain, context, todo_add, todo_update, todo_show, recall, zoom
-secretary context [valid] answered {"authoring":{"groups":[],"note":"You do not edit files. todo_add and todo_update take fields. `body`, `detail` and `detail_append` are Typst MARKUP, checked before anything is stored: write `*bold*`, `_emph_`, lists, `#link(\"https://...\")[text]`, and backslash a character you mean literally (`\\$`, `\\@`, `\\#`, `\\*`). A refusal names the line and column. Every other field is plain text, escaped for you.","priority":"a whole percentage like '65%'. It is a FULFILLMENT: LOW is urgent, HIGH is satisfied or someday. Sort ascending.","rationale":"required on every priority; it becomes the comment above the number and is the only record of the reason.","upkeep_chain":null},"constitution":"Not carried here: CLAUDE.md is already your project memory.","declared_secrets":"","operator_manual":"(OPERATOR.md is not present)"}
+secretary context [valid] answered {"authoring":{"groups":[],"note":"You do not edit files. todo_add and todo_update take fields. `body`, `detail` and `detail_append` are Typst MARKUP, checked before anything is stored: write `*bold*`, `_emph_`, lists, `#link(\"https://...\")[text]`, and backslash a character you mean literally (`\\$`, `\\@`, `\\#`, `\\*`). A refusal names the line and column. Every other field is plain text, escaped for you.","rationale":"required: the reason of the todo's moves, and of its cycle where it has one; with a cycle it becomes the comment above it.","upkeep_chain":null},"constitution":"Not carried here: CLAUDE.md is already your project memory.","declared_secrets":"","operator_manual":"(OPERATOR.md is not present)"}
 secretary context [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 secretary context [chain mistyped] refused 400: chain must be a string or null
 secretary remember [valid] refused 403: this round was not opened by the owner's own words (it is a brief, a review, a sweep, or a question the box asked), so nothing is remembered from it; ask them in a round they open
@@ -618,27 +568,6 @@ secretary todo_add [date given] answered {"chain":"life","next":"This round hold
 secretary todo_add [date null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [date mistyped] refused 400: invalid type: integer `7`, expected a string
 secretary todo_add [date garbled] refused 400: date must be YYYY-MM-DD, got '?'
-secretary todo_add [deadline_end_date given] refused 400: a price is ONE of `priority`, `deadline_end_date`, `recur_every_days` or `periodic_every_days`: they are different prices and a todo holds one
-secretary todo_add [deadline_end_date null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_end_date mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_add [deadline_end_date garbled] refused 400: end_date must be YYYY-MM-DD, got '?'
-secretary todo_add [deadline_end_priority given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_end_priority null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_end_priority mistyped] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_end_priority garbled] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_lead_up_weeks given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_lead_up_weeks null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_lead_up_weeks mistyped] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_lead_up_weeks negative] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_lead_up_weeks fractional] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_start_date given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_start_date null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_start_date mistyped] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_start_date garbled] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_start_priority given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_start_priority null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_start_priority mistyped] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [deadline_start_priority garbled] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [detail given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [detail null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [detail mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -660,10 +589,6 @@ secretary todo_add [periodic_every_days null] answered {"chain":"life","next":"T
 secretary todo_add [periodic_every_days mistyped] refused 400: invalid type: string "7", expected usize
 secretary todo_add [periodic_every_days negative] refused 400: invalid value: integer `-1`, expected usize
 secretary todo_add [periodic_every_days fractional] refused 400: invalid type: floating point `1.5`, expected usize
-secretary todo_add [priority given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [priority null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_add [priority mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_add [priority garbled] refused 400: priority must be a whole-number percentage like '65%', got '?'. It is a FULFILLMENT, so LOW means urgent.
 secretary todo_add [rationale missing] refused 400: rationale is required
 secretary todo_add [rationale null] refused 400: invalid type: unit value, expected a string
 secretary todo_add [rationale mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -708,14 +633,14 @@ secretary todo_add [why garbled] answered {"chain":"life","next":"This round hol
 secretary todo_add [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 secretary todo_add [chain mistyped] refused 400: chain must be a string or null
 secretary todo_add [no price] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
-secretary todo_add [two prices] refused 400: a price is ONE of `priority`, `deadline_end_date`, `recur_every_days` or `periodic_every_days`: they are different prices and a todo holds one
+secretary todo_add [two prices] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
 secretary todo_add [deadline] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
 secretary todo_add [deadline whole] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
-secretary todo_add [deadline start mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_add [deadline end garbled] refused 400: end_priority must be a whole-number percentage like '65%', got '5'. It is a FULFILLMENT, so LOW means urgent.
-secretary todo_add [deadline start date garbled] refused 400: start_date must be YYYY-MM-DD, got 'soon'
-secretary todo_add [deadline weeks mistyped] refused 400: invalid type: string "3", expected usize
-secretary todo_add [deadline weeks negative] refused 400: invalid value: integer `-3`, expected usize
+secretary todo_add [deadline start mistyped] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
+secretary todo_add [deadline end garbled] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
+secretary todo_add [deadline start date garbled] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
+secretary todo_add [deadline weeks mistyped] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
+secretary todo_add [deadline weeks negative] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
 secretary todo_add [recur whole] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
 secretary todo_add [recur from mistyped] refused 400: invalid type: integer `9`, expected a string
 secretary todo_add [recur to missing] refused 400: `recur_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
@@ -746,27 +671,6 @@ secretary todo_update [cycle_to_priority given] refused 400: `cycle_from_priorit
 secretary todo_update [cycle_to_priority null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_update [cycle_to_priority mistyped] refused 400: invalid type: integer `7`, expected a string
 secretary todo_update [cycle_to_priority garbled] refused 400: `cycle_from_priority` and `cycle_to_priority` shape a cycle: give `recur_every_days` or `periodic_every_days` with them
-secretary todo_update [deadline_end_date given] refused 400: a price is ONE of `priority`, `deadline_end_date`, `recur_every_days` or `periodic_every_days`: they are different prices and a todo holds one
-secretary todo_update [deadline_end_date null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_end_date mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_update [deadline_end_date garbled] refused 400: end_date must be YYYY-MM-DD, got '?'
-secretary todo_update [deadline_end_priority given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_end_priority null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_end_priority mistyped] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_end_priority garbled] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_lead_up_weeks given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_lead_up_weeks null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_lead_up_weeks mistyped] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_lead_up_weeks negative] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_lead_up_weeks fractional] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_start_date given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_start_date null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_start_date mistyped] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_start_date garbled] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_start_priority given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_start_priority null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_start_priority mistyped] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [deadline_start_priority garbled] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_update [detail given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_update [detail null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_update [detail mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -780,12 +684,8 @@ secretary todo_update [periodic_every_days null] answered {"chain":"life","next"
 secretary todo_update [periodic_every_days mistyped] refused 400: invalid type: string "7", expected usize
 secretary todo_update [periodic_every_days negative] refused 400: invalid value: integer `-1`, expected usize
 secretary todo_update [periodic_every_days fractional] refused 400: invalid type: floating point `1.5`, expected usize
-secretary todo_update [priority given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [priority null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [priority mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_update [priority garbled] refused 400: priority must be a whole-number percentage like '65%', got '?'. It is a FULFILLMENT, so LOW means urgent.
 secretary todo_update [rationale given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
-secretary todo_update [rationale null] refused 400: act 1 (update alpha) was refused, so nothing was appended: changing priority requires a rationale: the comment above the number is the only record of why, and leaving the old one in place beside a new number misrepresents it as reviewed
+secretary todo_update [rationale null] refused 400: act 1 (update alpha) was refused, so nothing was appended: an edit must change something — nothing here differs from what is on the chain
 secretary todo_update [rationale mistyped] refused 400: invalid type: integer `7`, expected a string
 secretary todo_update [rationale garbled] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_update [recur_every_days given] refused 400: `recur_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
@@ -812,14 +712,14 @@ secretary todo_update [why garbled] answered {"chain":"life","next":"This round 
 secretary todo_update [chain unknown] refused 404: no chain named 'nowhere' — this deployment serves life
 secretary todo_update [chain mistyped] refused 400: chain must be a string or null
 secretary todo_update [no price] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
-secretary todo_update [two prices] refused 400: a price is ONE of `priority`, `deadline_end_date`, `recur_every_days` or `periodic_every_days`: they are different prices and a todo holds one
+secretary todo_update [two prices] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
 secretary todo_update [deadline] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
 secretary todo_update [deadline whole] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
-secretary todo_update [deadline start mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_update [deadline end garbled] refused 400: end_priority must be a whole-number percentage like '65%', got '5'. It is a FULFILLMENT, so LOW means urgent.
-secretary todo_update [deadline start date garbled] refused 400: start_date must be YYYY-MM-DD, got 'soon'
-secretary todo_update [deadline weeks mistyped] refused 400: invalid type: string "3", expected usize
-secretary todo_update [deadline weeks negative] refused 400: invalid value: integer `-3`, expected usize
+secretary todo_update [deadline start mistyped] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
+secretary todo_update [deadline end garbled] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
+secretary todo_update [deadline start date garbled] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
+secretary todo_update [deadline weeks mistyped] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
+secretary todo_update [deadline weeks negative] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
 secretary todo_update [recur whole] refused 400: this round has read something that is not the owner's own words, so the write becomes a card they tap, and a card needs its reasons: why must say, in a sentence or two, what this is for and what led to it
 secretary todo_update [recur from mistyped] refused 400: invalid type: integer `9`, expected a string
 secretary todo_update [recur to missing] refused 400: `recur_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
@@ -1044,17 +944,17 @@ secretary propose_changes [add] answered {"acts":1,"chain":"life","next":"The ow
 secretary propose_changes [add body missing] refused 400: act 1: body is required
 secretary propose_changes [add kind mistyped] refused 400: act 1: kind must be a string or null
 secretary propose_changes [add no price] answered {"acts":1,"chain":"life","next":"The owner sees this as a DIFF — every row with its before and after — and confirms it, denies it with a reason, or replies. Nothing is on the chain until they confirm. Do not propose the same changeset twice; if they deny one, read the reason and propose the corrected one or ask.","proposed":0,"why":"Because."}
-secretary propose_changes [add two prices] refused 400: act 1: a price is ONE of `priority`, `deadline_end_date`, `recur_every_days` or `periodic_every_days`: they are different prices and a todo holds one
+secretary propose_changes [add two prices] answered {"acts":1,"chain":"life","next":"The owner sees this as a DIFF — every row with its before and after — and confirms it, denies it with a reason, or replies. Nothing is on the chain until they confirm. Do not propose the same changeset twice; if they deny one, read the reason and propose the corrected one or ask.","proposed":0,"why":"Because."}
 secretary propose_changes [add then complete] answered {"acts":2,"chain":"life","next":"The owner sees this as a DIFF — every row with its before and after — and confirms it, denies it with a reason, or replies. Nothing is on the chain until they confirm. Do not propose the same changeset twice; if they deny one, read the reason and propose the corrected one or ask.","proposed":0,"why":"Because."}
 secretary propose_changes [update body mistyped] refused 400: act 1: body must be a string or null
 secretary propose_changes [update clear mistyped] refused 400: act 1: clear_waiting_on must be true or false
 secretary propose_changes [complete note mistyped] refused 400: act 1: note must be a string or null
 secretary propose_changes [complete body mistyped] answered {"acts":1,"chain":"life","next":"The owner sees this as a DIFF — every row with its before and after — and confirms it, denies it with a reason, or replies. Nothing is on the chain until they confirm. Do not propose the same changeset twice; if they deny one, read the reason and propose the corrected one or ask.","proposed":0,"why":"Because."}
-secretary propose_changes [complete priority mistyped] refused 400: act 1: priority must be a string or null
+secretary propose_changes [complete priority mistyped] answered {"acts":1,"chain":"life","next":"The owner sees this as a DIFF — every row with its before and after — and confirms it, denies it with a reason, or replies. Nothing is on the chain until they confirm. Do not propose the same changeset twice; if they deny one, read the reason and propose the corrected one or ask.","proposed":0,"why":"Because."}
 secretary propose_changes [tend] answered {"acts":1,"chain":"life","next":"The owner sees this as a DIFF — every row with its before and after — and confirms it, denies it with a reason, or replies. Nothing is on the chain until they confirm. Do not propose the same changeset twice; if they deny one, read the reason and propose the corrected one or ask.","proposed":0,"why":"Because."}
 secretary propose_changes [cancel] answered {"acts":1,"chain":"life","next":"The owner sees this as a DIFF — every row with its before and after — and confirms it, denies it with a reason, or replies. Nothing is on the chain until they confirm. Do not propose the same changeset twice; if they deny one, read the reason and propose the corrected one or ask.","proposed":0,"why":"Because."}
-secretary propose_changes [reprice no price] refused 400: act 1: a reprice names the new price: `priority` as a percentage, the `deadline_*` fields, or a cycle (`recur_every_days` or `periodic_every_days`)
-secretary propose_changes [reprice no rationale] refused 400: act 1: rationale is required
+secretary propose_changes [reprice no price] refused 400: act 1: level is required
+secretary propose_changes [reprice no rationale] refused 400: act 1: level is required
 secretary propose_changes [unknown act] refused 400: act 1: no act named 'fly' — an act is one of add, update, complete, cancel, reopen, tend, reprice, situation, moves, members, note
 secretary propose_changes [act missing] refused 400: act 1: act is required
 secretary propose_changes [todo missing] refused 400: act 1: todo is required

@@ -93,23 +93,14 @@ impl Holds for TriageSurface {
         (`Pay \\$40`). It is compiled before it is stored, without `html` or any \
         file, and refused with the line and column when it does not compile. \
         `detail` is the same. Every other field is plain text.\n\
-        `rationale`: REQUIRED — WHY this priority, in one sentence. It is \
-        recorded as the comment above the number and is the only place the \
-        reasoning exists.\n\
-        `priority`: a whole percentage like '65%'. It is a FULFILLMENT: LOW means \
-        urgent, HIGH means satisfied or someday. Give exactly one of `priority`, \
-        `deadline_end_date`, `recur_every_days` or `periodic_every_days`.\n\
-        `deadline_*`: use when the todo decays toward a date rather than sitting \
-        at a fixed number (`deadline_start_priority` defaults to 60%, \
-        `deadline_end_priority` to 5%). A deadline bounds WHEN, not the stakes: \
-        something merely moot afterwards (a form, a small recoverable cost) still \
-        floors around 60% on its last day.\n\
+        `rationale`: REQUIRED — WHY, in one sentence: the reason for the todo's moves, and for its \
+        cycle where it has one. It is recorded as the comment above the cycle.\n\
+        A todo has no number of its own: the situations it moves price it (`moves` and `due`, below). \
         `recur_every_days`: a chore done again and again (vinegar the \
         toothbrush every two months). After every pass (`record` kind \
         'tended') the fulfillment runs from `cycle_from_priority` to \
-        `cycle_to_priority` over that many days, then holds; before the first \
-        pass it keeps the price it had. `periodic_every_days` is the same \
-        cycle on the calendar, whatever is done (rent). Both need both ends.\n\
+        `cycle_to_priority` over that many days, then holds. `periodic_every_days` is the same \
+        cycle on the calendar, whatever is done (rent). Give one of the two, with both ends.\n\
         `waiting_on`: only when there is genuinely nothing we can do. One \
         unblocking email we could send means leave it unset.\n\
         `source_*`: all four or none — the message this came from.\n\
@@ -126,8 +117,8 @@ impl Holds for TriageSurface {
         terms separated by commas: `+filing=0.9,+budget<=0.4/1`. Levels are numbers from 0 to \
         1, low is urgent. A situation whose level a measure writes is refused. `due`: the \
         deadline those moves read, a day or `none`; with a deadline every move names its missed \
-        level. You declare no situation and set no level: the secretary does. `priority` still \
-        prices the todo.\n\
+        level. You declare no situation and set no level: the secretary does. A todo with no `moves` \
+        moves no situation and has no price.\n\
         `chain`: WHICH LIST it goes in, and this is a decision, not a detail. \
         Leave it out for the owner's own todos — mail, deadlines, people, money, \
         travel. Pass the `upkeep_chain` `context` names for this system's own \
@@ -137,8 +128,8 @@ impl Holds for TriageSurface {
         todo_update: "Propose changed fields on a todo that already exists. Nothing is written to the \
         chain: this files a card in the owner's Inbox, joining any open card about the same \
         todo, and he taps it or answers no. `why` and `sources` are REQUIRED, as on \
-        `todo_add`. Only the fields you pass change.\n\nChanging `priority` (or a deadline, or a cycle — the same price fields `todo_add` \
-        takes, one of them) REQUIRES `rationale`: the comment above that number is the only \
+        `todo_add`. Only the fields you pass change.\n\nChanging a cycle (`recur_every_days` or `periodic_every_days`, as `todo_add` \
+        takes them) REQUIRES `rationale`: the comment above the cycle is the only \
         record of why it is what it is. Passing `rationale` alone rewrites just the reason.\n\n\
         `clear_waiting_on` sets it back to `none` — use it the moment there is an email we \
         could send, since `waitingOn` means nothing we can do.\n\n\

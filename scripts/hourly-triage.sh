@@ -174,17 +174,17 @@ THEN:
    - "skip": seen, not actionable, not recurring junk (e.g. a colleague-driven
      thread where the owner is only CC'd, a resolved FYI) -> `mark ... skip`.
    - "todo": genuinely actionable. Call `todo_add` with the fields — id, body,
-     rationale, priority (or a deadline), detail, `parent` (below), and the
+     rationale, detail, `parent` (below), `moves` and `due`, and the
      source_* fields from the message, plus `why` and `sources`
      (`mail:<hash>`). It files a card in the owner's Inbox; nothing reaches
      the chain until he taps it. `body` and `detail` are Typst markup: a
      `$ @ # * _ < [` you mean literally takes a backslash. Then
      `mark ... todo --todo-id <id>` linking the message to it.
      `rationale` is required and is the one field only you can supply: say WHY
-     that priority in one sentence. It becomes the comment above the number and
-     is the only record of the reasoning anyone will ever have.
-     Remember priority is a FULFILLMENT — LOW is urgent, HIGH is satisfied or
-     someday — and that a deadline bounds WHEN, not the stakes.
+     these moves in one sentence. It is the reason the card gives for them and is
+     the only record of the reasoning anyone will ever have.
+     A todo has no number of its own: the situations it moves price it, and a
+     deadline bounds WHEN, not the stakes.
      `parent` attaches the todo to a group: `context` lists the groups by id and title, and a
      row of `list_open_todos` names the groups it is in. Name as `parent` the group whose
      fulfillment doing this todo moves directly; a todo that records work that exists (an

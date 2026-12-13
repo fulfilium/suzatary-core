@@ -1,45 +1,30 @@
-//! A todo's price as a call spells it: one of four shapes, over ten arguments.
+//! A todo's cycle as a call spells it: one of two shapes, over three arguments.
 
 use schemars::JsonSchema;
 use serde::Deserialize;
 
 use crate::verb::Caught;
 use suzatary_base::refusal::{Refusal, shown};
-use suzatary_record::todo::{Cycle, Deadline, Price};
+use suzatary_record::todo::{Cycle, Price};
 
-/// The price arguments of a call, each read only once the others make it matter, so a fault in
+/// The cycle arguments of a call, each read only once the others make it matter, so a fault in
 /// one the call does not use is never raised.
 #[derive(Debug, Default, Deserialize, JsonSchema)]
 #[serde(default)]
 pub struct Priced {
-    pub(crate) priority: Caught<Option<String>>,
-    pub(crate) deadline_end_date: Caught<Option<String>>,
-    /// Absent is 60%.
-    pub(crate) deadline_start_priority: Caught<Option<String>>,
-    /// Absent is 5%.
-    pub(crate) deadline_end_priority: Caught<Option<String>>,
-    pub(crate) deadline_start_date: Caught<Option<String>>,
-    pub(crate) deadline_lead_up_weeks: Caught<Option<usize>>,
     pub(crate) recur_every_days: Caught<Option<usize>>,
     pub(crate) periodic_every_days: Caught<Option<usize>>,
     pub(crate) cycle_from_priority: Caught<Option<String>>,
     pub(crate) cycle_to_priority: Caught<Option<String>>,
 }
 
-/// What a call that spells two prices is told, and one that needs a price and spells none.
-pub const PRICE_SPELLINGS: &str = "a price is ONE of `priority`, `deadline_end_date`, \
-     `recur_every_days` or `periodic_every_days`: they are different prices and a todo \
-     holds one";
+/// What a call that spells two cycles is told.
+pub const PRICE_SPELLINGS: &str = "a cycle is ONE of `recur_every_days` or \
+     `periodic_every_days`: they are different cycles and a todo holds one";
 
 impl Priced {
-    /// The one price the call names, if any; two are refused, since a todo holds one.
+    /// The one cycle the call names, if any; two are refused, since a todo holds one.
     pub fn price(&self) -> Result<Option<Price>, Refusal> {
-        let flat = match self.priority.read()? {
-            None => None,
-            Some(text) => Some(Price::Flat {
-                percent: percent(text, "priority")?,
-            }),
-        };
         let recur = self
             .cycle(&self.recur_every_days, "recur_every_days")?
             .map(Price::Recur);
@@ -56,43 +41,10 @@ impl Priced {
                  `recur_every_days` or `periodic_every_days` with them",
             ));
         }
-        let named: Vec<Price> = [flat, self.deadline()?.map(Price::Deadline), recur, periodic]
-            .into_iter()
-            .flatten()
-            .collect();
-        match <[Price; 1]>::try_from(named) {
-            Ok([one]) => Ok(Some(one)),
-            Err(named) if named.is_empty() => Ok(None),
-            Err(_) => Err(Refusal::bad_request(PRICE_SPELLINGS)),
+        match (recur, periodic) {
+            (Some(_), Some(_)) => Err(Refusal::bad_request(PRICE_SPELLINGS)),
+            (one, other) => Ok(one.or(other)),
         }
-    }
-
-    /// The `deadline_*` arguments as a [`Deadline`]; weeks are this surface's unit.
-    fn deadline(&self) -> Result<Option<Deadline>, Refusal> {
-        let Some(end) = self.deadline_end_date.read()? else {
-            return Ok(None);
-        };
-        let weeks = *self.deadline_lead_up_weeks.read()?;
-        let or = |part: &Caught<Option<String>>, absent: &'static str| {
-            part.read()
-                .map(|given| given.clone().unwrap_or_else(|| absent.to_owned()))
-        };
-        Ok(Some(Deadline {
-            end_date: day_of(end, "end_date")?,
-            start_percent: percent(&or(&self.deadline_start_priority, "60%")?, "start_priority")?,
-            end_percent: percent(&or(&self.deadline_end_priority, "5%")?, "end_priority")?,
-            lead_up: match weeks {
-                None => None,
-                Some(weeks) => Some(chrono::Duration::weeks(
-                    i64::try_from(weeks)
-                        .map_err(|_| wrong("deadline_lead_up_weeks", "a few weeks"))?,
-                )),
-            },
-            start_date: match self.deadline_start_date.read()? {
-                None => None,
-                Some(day) => Some(day_of(day, "start_date")?),
-            },
-        }))
     }
 
     /// A cycle when `days` is given, which then needs both ends.
