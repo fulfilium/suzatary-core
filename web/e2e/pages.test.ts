@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 
 import { OBSERVE } from "./longtasks";
+import { logSize, requestLines } from "./requesttimes";
 import { BASE, PHONE, required, suite } from "./harness";
 
 const app = await suite("pages", PHONE, "Reads");
@@ -37,6 +38,9 @@ interface State {
 }
 
 const LIVE = process.env.SUZATARY_E2E_LIVE !== undefined && process.env.SUZATARY_E2E_LIVE !== "";
+
+/** The live copy's server log, when `SUZATARY_E2E_TRACE_REQUESTS=1` makes it hold each request's time; a fixture's is not read. */
+const REQUEST_LOG = process.env.SUZATARY_E2E_TRACE_REQUESTS === "1" ? process.env.E2E_LIVE_LOG : undefined;
 
 const STATES: readonly State[] = LIVE
   ? [{ name: "the live copy", base: BASE, claim: null }]
@@ -116,6 +120,7 @@ async function failures(base: string, hash: string, thrown: () => string[], bloc
   const before = thrown().length;
   const askedBefore = blocks.asked();
   const answeredBefore = blocks.answered();
+  const logged = REQUEST_LOG === undefined ? 0 : logSize(REQUEST_LOG);
   const started = Date.now();
   await app.page.navigate(`${base}/${hash}`);
   try {
@@ -134,6 +139,7 @@ async function failures(base: string, hash: string, thrown: () => string[], bloc
   console.log(`pages: ${hash} worker phases ${worker.join(", ") || "none"}`);
   const arrived = await blocksArrived(blocks, askedBefore, answeredBefore, started);
   console.log(`pages: ${hash} last block arrived after ${arrived ?? "more than " + BLOCKS_MS} ms, ${blocks.answered() - answeredBefore} of ${blocks.asked() - askedBefore} block requests answered`);
+  if (REQUEST_LOG !== undefined) for (const line of requestLines(REQUEST_LOG, logged)) console.log(`pages: ${hash} box requests ${line}`);
   if (arrived === null) return [`${hash}: its blocks did not all arrive`];
   const problems = await app.page.evaluate<string[]>(
     `[...document.querySelectorAll("#view .problem")].filter((p) => !p.hidden && p.textContent.trim() !== "").map((p) => p.textContent.trim())`,

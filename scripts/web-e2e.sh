@@ -26,7 +26,7 @@ set -euo pipefail
 # $SUZATARY_E2E_SCENES, a pattern, runs only the scenes whose names match it.
 # $SUZATARY_E2E_PART=<k>/<n> runs only the k-th of n parts of the files (below); empty, every file.
 # $SUZATARY_E2E_SHUFFLE=<seed> runs the files, and the scenes inside each file, in that seed's order, to find one that needs another.
-# $SUZATARY_E2E_TRACE_REQUESTS=1 logs every signed request.
+# $SUZATARY_E2E_TRACE_REQUESTS=1 logs every signed request. A live run also has the pages scene print the box's time per route.
 if [[ "${SUZATARY_E2E_TRACE_REQUESTS:-}" == "1" ]]; then
   export RUST_LOG="${RUST_LOG:-info},suzatary::requests=debug"
 fi
@@ -570,7 +570,7 @@ if [[ -n "${SUZATARY_E2E_LIVE:-}" ]]; then
   up live tip
   live_base="$(base live)"
   echo "    live     $live_base (a viewer of the copy)"
-  e2e_env=("E2E_BASE=$live_base" "E2E_BASE_PROPOSED=$live_base" "E2E_BASE_WRITE=$live_base")
+  e2e_env=("E2E_BASE=$live_base" "E2E_BASE_PROPOSED=$live_base" "E2E_BASE_WRITE=$live_base" "E2E_LIVE_LOG=$work/live.log")
   run_scenes
   exit
 fi
