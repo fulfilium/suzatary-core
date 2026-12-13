@@ -1,14 +1,12 @@
 //! A situation's record and its level: the one place a `Flat(level)` is written over a todo's
 //! record, whether the writer is the API or a card the owner taps.
 
-use std::collections::BTreeMap;
-
 use prodrome_data::event::TodoId;
 use prodrome_data::level::Likelihood;
 use prodrome_data::moves::Bound;
 use prodrome_data::policy::Untrusted;
 use prodrome_term::term::{KernelF, TermF};
-use prodrome_todo::event::{Effects, mk_completed};
+use prodrome_todo::event::{Effects, mk_cancelled, mk_completed};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::Moment;
@@ -103,8 +101,24 @@ pub fn set_level(
     levelled(&reasoned, level, now.at, actor)
 }
 
-/// Who completes, where and when.
-pub struct Completing<'a> {
+/// How a todo ends: done, or given up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ending {
+    Completed,
+    Cancelled,
+}
+
+impl Ending {
+    fn word(self) -> &'static str {
+        match self {
+            Ending::Completed => "done",
+            Ending::Cancelled => "cancelled",
+        }
+    }
+}
+
+/// Who ends a todo, where and when.
+pub struct Closing<'a> {
     pub chain: &'a str,
     pub now: Moment,
     pub actor: &'a str,
@@ -112,21 +126,25 @@ pub struct Completing<'a> {
     pub typeset: &'a dyn Typeset,
 }
 
-/// The events that completing `todo` writes: the completion, and for each situation the todo
-/// moves with the likelihood 1 the done level, where it changes the level in force (a gain above
-/// it, a cost below it). A level rests on its situation's heads and gives `done: todo:<chain>/<id>`
-/// as its reason. Writes no level for a todo past its deadline, a move whose likelihood is below
-/// 1, a situation that is not a level a person judged, or one whose register holds a conflict.
+/// The events that ending `todo` writes: the ending, and for each situation the todo moves with
+/// the likelihood 1 the level the ending leaves it, where that changes the level in force. Before
+/// its deadline, completing writes the done level of each move (a gain above the level in force, a
+/// cost below it) and cancelling writes none. Past its deadline, either ending writes the missed
+/// level of each move where it is below the level in force, so ending a missed todo never raises a
+/// level. A level rests on its situation's heads and gives `done: todo:<chain>/<id>` or
+/// `cancelled: todo:<chain>/<id>` as its reason. Writes no level for a situation that is not a level
+/// a person judged, or whose register holds a conflict.
 ///
 /// # Errors
 /// An id no event mentions, or a level the record's door refuses.
-pub fn completed(
+pub fn ended(
     sides: &Sides,
     todo: &str,
+    ending: Ending,
     note: &str,
-    by: &Completing<'_>,
+    by: &Closing<'_>,
 ) -> Result<(TodoEvent, Vec<TodoEvent>), Refusal> {
-    let Completing {
+    let Closing {
         chain,
         now,
         actor,
@@ -134,8 +152,11 @@ pub fn completed(
         typeset,
     } = *by;
     let id = TodoId::new(todo).map_err(|failed| Refusal::bad_request(failed.to_string()))?;
-    let completion = mk_completed(todo, now.at, actor, note)
-        .map_err(|failed| Refusal::bad_request(failed.to_string()))?;
+    let completion = match ending {
+        Ending::Completed => mk_completed(todo, now.at, actor, note),
+        Ending::Cancelled => mk_cancelled(todo, now.at, actor, note),
+    }
+    .map_err(|failed| Refusal::bad_request(failed.to_string()))?;
     let Ok([effects]) = <[Effects; 1]>::try_from(
         in_force(&sides.0, now.at, untrusted)
             .remove(&id)
@@ -143,19 +164,34 @@ pub fn completed(
     ) else {
         return Ok((completion, Vec::new()));
     };
-    let held = match &effects {
-        Effects::Open { moves } => moves.clone(),
-        Effects::Due { deadline, .. } if *deadline < now.at => BTreeMap::new(),
-        Effects::Due { moves, .. } => moves
+    let held: Vec<(TodoId, Likelihood, Bound)> = match (&effects, ending) {
+        (Effects::Open { moves }, Ending::Completed) => moves
             .iter()
-            .map(|(situation, outcome)| (situation.clone(), outcome.done()))
+            .map(|(situation, done)| (situation.clone(), done.likelihood, done.bound))
             .collect(),
+        (Effects::Due { deadline, moves }, _) if *deadline < now.at => moves
+            .iter()
+            .map(|(situation, outcome)| {
+                let missed = Bound::AtMost {
+                    level: outcome.missed(),
+                };
+                (situation.clone(), outcome.done().likelihood, missed)
+            })
+            .collect(),
+        (Effects::Due { moves, .. }, Ending::Completed) => moves
+            .iter()
+            .map(|(situation, outcome)| {
+                let done = outcome.done();
+                (situation.clone(), done.likelihood, done.bound)
+            })
+            .collect(),
+        (Effects::Open { .. } | Effects::Due { .. }, Ending::Cancelled) => Vec::new(),
     };
     let waits = Waits::of(chain, sides, now.at, untrusted)?;
-    let why = format!("done: todo:{chain}/{todo}");
+    let why = format!("{}: todo:{chain}/{todo}", ending.word());
     let mut levels = Vec::new();
-    for (situation, done) in held {
-        if done.likelihood != Likelihood::CERTAIN {
+    for (situation, likelihood, bound) in held {
+        if likelihood != Likelihood::CERTAIN {
             continue;
         }
         let candidates = records(&sides.0, now.at)
@@ -167,7 +203,7 @@ pub fn completed(
         let TermF::Kernel(KernelF::Flat { value }) = before.payload.spec.out() else {
             continue;
         };
-        let (target, changes) = match done.bound {
+        let (target, changes) = match bound {
             Bound::AtLeast { level } => (level.get(), level.get() > *value),
             Bound::AtMost { level } => (level.get(), level.get() < *value),
         };

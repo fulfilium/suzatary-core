@@ -121,6 +121,8 @@ export interface Todos {
   regroup: (membership: string, setting: string, at: string, actor: string, untrusted: string) => string;
   /** A `Spelled` of a completion: the completion, then the levels its moves write. */
   complete: (todo: string, note: string, setting: string, at: string, actor: string, untrusted: string) => string;
+  /** A `Spelled` of a cancellation: it and the levels a missed deadline leaves. */
+  cancel: (todo: string, note: string, setting: string, at: string, actor: string, untrusted: string) => string;
   append: (event: string, genesis: string | null) => string;
   key_added: (actor: string, key: string) => string;
   /** `trusted`, `untrusted` or `revoked` under `root`. */
@@ -541,7 +543,7 @@ export interface Setting {
 /** The acts the core spells from the replica. */
 export type Spellable =
   | Extract<Act, { readonly type: "Add" | "Update" | "Membership" }>
-  | { readonly type: "Complete"; readonly todo: string; readonly note: string }
+  | { readonly type: "Complete" | "Cancel"; readonly todo: string; readonly note: string }
 
 const spell = (todos: Todos, write: Spellable, where: string, at: string, actor: string, trusting: string): string => {
   switch (write.type) {
@@ -553,6 +555,8 @@ const spell = (todos: Todos, write: Spellable, where: string, at: string, actor:
       return todos.regroup(JSON.stringify(write.membership), where, at, actor, trusting)
     case "Complete":
       return todos.complete(write.todo, write.note, where, at, actor, trusting)
+    case "Cancel":
+      return todos.cancel(write.todo, write.note, where, at, actor, trusting)
   }
 }
 
@@ -578,7 +582,7 @@ export function entriesOf(
 }
 
 
-/** `Tended` is a pass at a recurring todo. */
+/** `Tended` is a pass at a recurring todo; a completion and a cancellation are spelled by `Spellable`. */
 export type Lifecycle = "Completed" | "Cancelled" | "Reopened" | "Tended";
 
 /** The core builds and prints the event; `at` is this browser's claim, which nothing clamps (`verify` reports it). */

@@ -4,10 +4,11 @@
 use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::{parse_instant, parse_untrusted};
 use serde::Deserialize;
-use suzatary_api::authored::{self, Writing};
+use suzatary_api::authored::{self, Close, Writing};
 use suzatary_api::wire::{Membership, NewTodo, UpdateTodo};
 use suzatary_base::capability::{Datetime, Rejected, Typeset};
 use suzatary_base::zone::Zone;
+use suzatary_inbox::situations::Ending;
 use wasm_bindgen::prelude::*;
 
 use crate::{Todos, json, parsed, refused};
@@ -69,7 +70,32 @@ impl Todos {
         untrusted: &str,
     ) -> Result<String, JsError> {
         self.writing(setting, at, untrusted, |sides, at, writing| {
-            authored::complete(sides, todo, note, at, actor, writing, &Parsing)
+            let close = Close {
+                todo,
+                how: Ending::Completed,
+                note,
+            };
+            authored::end(sides, &close, at, actor, writing, &Parsing)
+        })
+    }
+
+    /// A todo cancelled, spelled with the levels a missed deadline leaves.
+    pub fn cancel(
+        &self,
+        todo: &str,
+        note: &str,
+        setting: &str,
+        at: &str,
+        actor: &str,
+        untrusted: &str,
+    ) -> Result<String, JsError> {
+        self.writing(setting, at, untrusted, |sides, at, writing| {
+            let close = Close {
+                todo,
+                how: Ending::Cancelled,
+                note,
+            };
+            authored::end(sides, &close, at, actor, writing, &Parsing)
         })
     }
 
@@ -272,6 +298,20 @@ mod tests {
         (store, tab)
     }
 
+    /// One todo of [`a_plan`] and how it ends.
+    fn an_ending() -> impl Strategy<Value = (&'static str, Ending)> {
+        (
+            prop::sample::select(vec![
+                "paytherent",
+                "paytherentagain",
+                "watertheferns",
+                "calm",
+                "nothing",
+            ]),
+            prop::sample::select(vec![Ending::Completed, Ending::Cancelled]),
+        )
+    }
+
     fn authoring_slug(body: &str) -> String {
         suzatary_todo::authoring::slug(body).expect("a slug")
     }
@@ -313,27 +353,23 @@ mod tests {
     }
 
     proptest! {
-        /// A run of completions is spelled in the tab as the box spells it, the levels each writes
-        /// included, each step over the chain the one before it left. A step the box refuses is
+        /// A run of completions and cancellations is spelled in the tab as the box spells it, the levels
+        /// each writes included, each step over the chain the one before it left. A step the box refuses is
         /// skipped.
         #[test]
         fn a_completion_spelled_in_the_tab_is_the_one_the_box_spells(
-            steps in prop::collection::vec(
-                prop::sample::select(vec!["paytherent", "paytherentagain", "watertheferns", "calm", "nothing"]),
-                1..8,
-            ),
+            steps in prop::collection::vec(an_ending(), 1..8),
             zone in prop::sample::select(ZONES.to_vec()),
         ) {
             let (store, mut tab) = a_plan();
             let setting = serde_json::json!({ "chain": "life", "zone": zone });
             let untrusted = Untrusted::of([prodrome_data::event::Actor::new("triage").expect("an actor")]);
             let at = datetime_of(parse_instant("at", AT).expect("an instant")).expect("a day");
-            for todo in steps {
+            for (todo, how) in steps {
                 let sides = store.sides().expect("the chain reads");
-                let written = authored::complete(
+                let written = authored::end(
                     &sides,
-                    todo,
-                    "done",
+                    &Close { todo, how, note: "done" },
                     at,
                     "ada",
                     Writing {
@@ -344,7 +380,11 @@ mod tests {
                     &Parses,
                 );
                 let Ok(written) = written else { continue };
-                let tab_spelled = tab.complete(todo, "done", &setting.to_string(), AT, "ada", r#"["triage"]"#);
+                let spell = match how {
+                    Ending::Completed => Todos::complete,
+                    Ending::Cancelled => Todos::cancel,
+                };
+                let tab_spelled = spell(&tab, todo, "done", &setting.to_string(), AT, "ada", r#"["triage"]"#);
                 prop_assert_eq!(
                     serde_json::from_str::<serde_json::Value>(&tab_spelled.expect("the tab spells what the box does")).expect("JSON"),
                     serde_json::to_value(written.spelled()).expect("printed")
@@ -353,6 +393,46 @@ mod tests {
                     store.append(stored(event)).expect("appended");
                 }
                 tab = tab_of(&store);
+            }
+        }
+
+        /// Ending a todo whose deadline has passed never raises a level: after any run of endings, the
+        /// levels the plan holds are no higher than before the missed todo ends, whichever way it ends.
+        #[test]
+        fn ending_a_missed_todo_never_raises_a_level(
+            before in prop::collection::vec(an_ending(), 0..6),
+            how in prop::sample::select(vec![Ending::Completed, Ending::Cancelled]),
+        ) {
+            let (store, _) = a_plan();
+            let untrusted = Untrusted::of([prodrome_data::event::Actor::new("triage").expect("an actor")]);
+            let at = datetime_of(parse_instant("at", AT).expect("an instant")).expect("a day");
+            let writing = || Writing { chain: "life", untrusted: &untrusted, zone: Zone::UTC };
+            let end = |todo, how| {
+                let sides = store.sides().expect("the chain reads");
+                let written = authored::end(&sides, &Close { todo, how, note: "" }, at, "ada", writing(), &Parses);
+                if let Ok(written) = written {
+                    for event in written.into_events() {
+                        store.append(stored(event)).expect("appended");
+                    }
+                }
+            };
+            let levels = || -> Vec<f64> {
+                let sides = store.sides().expect("the chain reads");
+                ["calm", "tidy"].map(|name| {
+                    let record = suzatary_todo::todos::current(&sides.0, at, name).expect("a situation");
+                    match record.payload.spec.out() {
+                        prodrome_term::term::TermF::Kernel(prodrome_term::term::KernelF::Flat { value }) => *value,
+                        _ => f64::NAN,
+                    }
+                }).to_vec()
+            };
+            for (todo, how) in before {
+                end(todo, how);
+            }
+            let held = levels();
+            end("watertheferns", how);
+            for (after, held) in levels().into_iter().zip(held) {
+                prop_assert!(after <= held, "{after} rose from {held}");
             }
         }
 

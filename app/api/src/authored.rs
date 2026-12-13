@@ -8,7 +8,7 @@ use prodrome_todo::group::Edge;
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::{Moment, Zone};
-use suzatary_inbox::situations;
+use suzatary_inbox::situations::{self, Ending};
 use suzatary_record::level::Level;
 use suzatary_record::moves::Moving;
 use suzatary_record::record::{Sides, TodoEvent};
@@ -282,19 +282,28 @@ pub fn revise_moves(
     })
 }
 
-/// A todo completed: its completion, then the levels its moves write (`situations::completed`).
+/// What ends a todo, and how.
+#[derive(Clone, Copy)]
+pub struct Close<'a> {
+    pub todo: &'a str,
+    pub how: Ending,
+    pub note: &'a str,
+}
+
+/// A todo ended: its completion or cancellation, then the levels its moves write
+/// (`situations::ended`).
 ///
 /// # Errors
 /// The todo is not on the chain, or a level is refused, in the words a person reads.
-pub fn complete(
+pub fn end(
     sides: &Sides,
-    todo: &str,
-    note: &str,
+    close: &Close<'_>,
     at: Datetime,
     actor: &str,
     writing: Writing<'_>,
     typeset: &dyn Typeset,
 ) -> Result<Written, Refusal> {
+    let Close { todo, how, note } = *close;
     let id = todo_id(todo)?;
     if suzatary_todo::todos::current(&sides.0, at, id).is_none() {
         return Err(Refusal::not_found(format!(
@@ -302,11 +311,12 @@ pub fn complete(
             shown(id)
         )));
     }
-    let (event, follows) = situations::completed(
+    let (event, follows) = situations::ended(
         sides,
         todo,
+        how,
         note,
-        &situations::Completing {
+        &situations::Closing {
             chain: writing.chain,
             now: Moment {
                 at,

@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 
 use crate::priced::{PRICE_SPELLINGS, Priced};
 use crate::secretary::saying::{Said, Saying};
-use crate::situations;
+use crate::situations::{self, Ending};
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, arm, no_arm, record};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown as quoted};
@@ -467,10 +467,12 @@ impl Act {
                 by.actor(),
             )
             .map(|revised| vec![TodoEvent::EntryRevised(revised)]),
-            Act::Complete { todo, note } => completion(chain, sides, todo, note, building),
-            Act::Cancel { todo, note } => lifecycle(nodes, todo, note, |t, n| {
-                prodrome_todo::event::mk_cancelled(t, at, by.actor(), n)
-            }),
+            Act::Complete { todo, note } => {
+                ending(chain, sides, todo, Ending::Completed, note, building)
+            }
+            Act::Cancel { todo, note } => {
+                ending(chain, sides, todo, Ending::Cancelled, note, building)
+            }
             Act::Reopen { todo, note } => lifecycle(nodes, todo, note, |t, n| {
                 prodrome_todo::event::mk_reopened(t, at, by.actor(), n)
             }),
@@ -716,20 +718,22 @@ fn known(nodes: &[Node], todo: &str) -> Result<(), Refusal> {
     }
 }
 
-/// The completion of `todo` and the levels its moves write.
-fn completion(
+/// The ending of `todo` and the levels its moves write.
+fn ending(
     chain: &str,
     sides: &Sides,
     todo: &str,
+    how: Ending,
     note: &str,
     building: &Building<'_>,
 ) -> Result<Vec<TodoEvent>, Refusal> {
     known(&sides.0, todo)?;
-    let (completion, levels) = situations::completed(
+    let (event, levels) = situations::ended(
         sides,
         todo,
+        how,
         note,
-        &situations::Completing {
+        &situations::Closing {
             chain,
             now: building.now,
             actor: building.by.actor(),
@@ -737,7 +741,7 @@ fn completion(
             typeset: building.typeset,
         },
     )?;
-    Ok(std::iter::once(completion).chain(levels).collect())
+    Ok(std::iter::once(event).chain(levels).collect())
 }
 
 fn lifecycle(

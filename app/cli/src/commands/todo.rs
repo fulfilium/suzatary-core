@@ -3,6 +3,7 @@
 
 use std::path::Path;
 use suzatary_base::zone::Moment;
+use suzatary_inbox::situations::Ending;
 use suzatary_record::record::stored;
 use suzatary_signatures::believed::ChainSides as _;
 
@@ -11,7 +12,7 @@ use clap::Subcommand;
 use prodrome_data::event::{Actor, Hash, TodoId};
 use prodrome_data::policy::Untrusted;
 use prodrome_todo::event::{EntryKind, TodoEvent};
-use prodrome_todo::event::{mk_cancelled, mk_reopened, mk_tended};
+use prodrome_todo::event::{mk_reopened, mk_tended};
 use prodrome_todo::group::Edge;
 use suzatary_api::authored::{self, Writing};
 use suzatary_api::wire::{NewTodo, UpdateTodo};
@@ -549,8 +550,8 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             },
         ),
         Act::Note(noting) => noted(chain, keys, &noting),
-        Act::Done(event) => done(instance, chain, keys, &event),
-        Act::Cancel(event) => single(chain, keys, "cancel", mk_cancelled, &event),
+        Act::Done(event) => end(instance, chain, keys, "done", Ending::Completed, &event),
+        Act::Cancel(event) => end(instance, chain, keys, "cancel", Ending::Cancelled, &event),
         Act::Reopen(event) => single(chain, keys, "reopen", mk_reopened, &event),
         Act::Tend(event) => single(chain, keys, "tend", mk_tended, &event),
         Act::Undo(UndoRedo { id, actor }) => undo_redo(chain, keys, Turn::Undo, &id, &who(actor)?),
@@ -988,19 +989,22 @@ type Build =
     ) -> Result<suzatary_record::record::TodoEvent, prodrome_data::literal::ProdromeError>;
 
 /// A trusted lifecycle event, binding at once; an id no event mentions is refused as a typo.
-/// `todo done`: the completion and the levels its moves write.
-fn done(
+/// `todo done` and `todo cancel`: the ending and the levels its moves write.
+fn end(
     instance: &Instance,
     chain: &ChainDir,
     keys: &Signers,
+    kind: &str,
+    how: Ending,
     event: &Lifecycle,
 ) -> anyhow::Result<()> {
-    lifecycle(chain, keys, "done", event, |sides, now, actor| {
-        suzatary_inbox::situations::completed(
+    lifecycle(chain, keys, kind, event, |sides, now, actor| {
+        suzatary_inbox::situations::ended(
             sides,
             &event.id,
+            how,
             &event.note,
-            &suzatary_inbox::situations::Completing {
+            &suzatary_inbox::situations::Closing {
                 chain: chain.policy.name.as_str(),
                 now: Moment {
                     at: now,
@@ -1011,7 +1015,7 @@ fn done(
                 typeset: &suzatary_io_typeset::typeset::Closed::this_binary(),
             },
         )
-        .map(|(completion, levels)| std::iter::once(completion).chain(levels).collect())
+        .map(|(ended, levels)| std::iter::once(ended).chain(levels).collect())
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))
     })
 }
