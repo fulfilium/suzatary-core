@@ -209,7 +209,7 @@ app.scene("a resize across the edge with a todo open remounts nothing that stays
   await app.resize([1100, 800]);
   await app.open(WRITE_BASE, `#/todo/${todos.flat.id}`);
   await app.page.waitFor(beside, { timeout: 20000 });
-  const field = `.todoview input.noteline`;
+  const field = `.todoview #note`;
   await app.page.waitFor(`document.querySelector("${field}") !== null`);
   await app.page.evaluate(`document.querySelector(".todoview").dataset.mark = "kept"`);
   await app.page.type(field, "half a thought");
@@ -228,7 +228,7 @@ app.scene("the same drawing changes nothing on the page, and a resize that keeps
   await app.resize([1440, 900]);
   await app.open(WRITE_BASE, `#/todo/${todos.flat.id}`);
   await app.page.waitFor(beside, { timeout: 20000 });
-  await app.page.evaluate(`document.querySelector(".todoview input.noteline").focus()`);
+  await app.page.evaluate(`document.querySelector(".todoview #note").focus()`);
   const watch = `(() => { window.__muts = []; new MutationObserver((ms) => window.__muts.push(...ms.map((m) => [m.type, m.target.className ?? "", m.attributeName ?? ""]))).observe(document.querySelector("#view"), { subtree: true, childList: true, attributes: true }); })()`;
   const taken = `new Promise((done) => setTimeout(() => done(window.__muts.filter(([, cls]) => cls === "tile" || cls === "tilelines" || cls === "tileline" || cls === "crumbs" || cls.includes("tiled"))), 50))`;
   await app.page.evaluate(watch);
@@ -240,7 +240,7 @@ app.scene("the same drawing changes nothing on the page, and a resize that keeps
   const wrote = await app.page.evaluate<string[][]>(taken);
   assert.ok(wrote.length > 0, "the tiles were placed again");
   assert.deepEqual(wrote.filter(([type, , attr]) => type !== "attributes" || attr !== "style"), [], "a resize that keeps the tiles writes only their styles");
-  assert.equal(await app.page.evaluate<boolean>(`document.activeElement === document.querySelector(".todoview input.noteline")`), true, "the note keeps the keyboard");
+  assert.equal(await app.page.evaluate<boolean>(`document.activeElement === document.querySelector(".todoview #note")`), true, "the note keeps the keyboard");
   await app.resize(PHONE);
 });
 
@@ -718,7 +718,7 @@ app.scene("on a phone, a half-typed note survives its todo going behind a messag
   await openTodo(app.page, todos.agents.id);
   await app.page.waitFor(`${source} !== null && !window.__list.isConnected && ${running} === ${2}`, { timeout: 20000 });
   await app.page.evaluate(`window.__todo = document.querySelector(".todoview").closest(".tile")`);
-  const field = `.tile .todoview input.noteline`;
+  const field = `.tile .todoview #note`;
   await app.page.waitFor(`document.querySelector("${field}") !== null`);
   await app.page.type(field, "half a thought");
   await app.page.click(`.tile .todoview .sourcelink`);
@@ -727,7 +727,7 @@ app.scene("on a phone, a half-typed note survives its todo going behind a messag
   // The crumb is Back to the todo: a real press.
   await app.page.clickText(".crumbs .back", "Todo");
   await app.page.waitFor(`location.hash === "#/todo/${todos.agents.id}" && window.__todo.isConnected && ${running} === ${2}`, { timeout: 20000 });
-  assert.equal(await app.page.evaluate<boolean>(`window.__todo.querySelector("input.noteline") === document.querySelector("${field}")`), true, "the note is the field it was");
+  assert.equal(await app.page.evaluate<boolean>(`window.__todo.querySelector("#note") === document.querySelector("${field}")`), true, "the note is the field it was");
   assert.equal(await app.page.evaluate<string>(`document.querySelector("${field}").value`), "half a thought", "what was typed is there");
   await app.page.screenshot(join(OUT, "kept-412-back.png"));
   await app.page.evaluate(`history.back()`);

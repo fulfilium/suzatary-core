@@ -256,7 +256,8 @@ scene("a start runs the build last heard with nothing asked of the box first, of
   assert.match(await lineSays(), /^Updated to Suzatary \S+ \(e2e-4\)/)
 })
 
-const DRAFT = "a draft typed before the deploy"
+// Long enough to wrap past the box's most lines, so the last of them is only in view if the box follows the caret.
+const DRAFT = "a draft typed before the deploy ".repeat(14).trim()
 const composer = `document.querySelector("#compose")`
 // The composer is drawn again as the page learns this device's key is trusted; words typed into the one it replaced
 // would be typed into nothing, so the draft is typed into a box that has stood still, and seen there.
@@ -268,6 +269,12 @@ const typeDraft = async (): Promise<void> => {
   }
   await app.page.type("#compose", DRAFT)
   await app.page.waitFor(`document.activeElement === ${composer} && ${composer}.value === ${JSON.stringify(DRAFT)}`, { timeout: 5000 })
+  const inView = await app.page.evaluate<boolean>(`(() => {
+    const box = ${composer}
+    const r = box.getBoundingClientRect()
+    return box.scrollTop + box.clientHeight >= box.scrollHeight - 1 && r.top >= 0 && r.bottom <= innerHeight
+  })()`)
+  assert.equal(inView, true, "the last line of the draft is in view")
 }
 
 scene("Reload keeps the composer's draft", async () => {

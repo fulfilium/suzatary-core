@@ -1089,11 +1089,19 @@ button {
   margin: var(--s-1) 0 var(--s-2h);
 }
 
-input.search {
+/* A line of words fills the box its row gives it, as tall as a finger. */
+.searchbox .field-input,
+.chathead .field-input,
+.textline .field-input {
   width: 100%;
   min-height: var(--tap);
-  border-radius: var(--r-card);
-  padding: 0 var(--s-3);
+  box-sizing: border-box;
+}
+
+/* A line among a row of controls takes the row's slack, and wraps under the buttons on a narrow phone. */
+.textline {
+  flex: 1 1 12rem;
+  min-width: 0;
 }
 
 .facets {
@@ -1744,12 +1752,6 @@ dl.facts dd {
   gap: var(--s-1);
   font-size: var(--t-small);
   color: var(--ink-muted);
-}
-
-.controls input.search {
-  flex: 1 1 10rem;
-  width: auto;
-  min-height: var(--tap);
 }
 
 table {
@@ -3898,7 +3900,9 @@ h1[tabindex="-1"]:focus {
 
 /* A `Field` whose words are for a screen reader: the box says what it takes by its place. */
 .composefield .field-label,
-.searchbox .field-label {
+.searchbox .field-label,
+.textline .field-label,
+.chathead .field-label {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -5354,7 +5358,7 @@ h1[tabindex="-1"]:focus {
   margin-bottom: var(--s-4);
 }
 
-.chathead > .chatsearch {
+.chathead > .field {
   flex: 1 1 10rem;
   min-width: 0;
 }
