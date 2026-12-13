@@ -1014,8 +1014,6 @@ impl Model {
         let worth = match (&shifted, on_loop) {
             (Some(shifted), _) => shifted.worth(),
             (None, Some(on_loop)) => Worth::OnLoop(on_loop.text.clone()),
-            // A todo that moves no situation has no price, whatever its own term says.
-            (None, None) if matches!(g.place, Place::Todo(_)) && g.rule.is_empty() => Worth::Absent,
             (None, None) => self.worth(g.priced, &g.term),
         };
         let mut children: Vec<Tree<Line>> = g

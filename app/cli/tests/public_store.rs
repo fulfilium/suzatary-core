@@ -59,9 +59,19 @@ fn held(root: &Path) -> BTreeSet<String> {
         .collect()
 }
 
-/// `todo add id` with `fields`, signed as the box.
+/// `todo add id` with `fields` beside a cycle, which is what keeps a rationale, signed as the box.
 fn todo_add(instance: &Path, id: &str, fields: &[&str]) -> std::process::Output {
-    let args = ["todo", "add", id];
+    let args = [
+        "todo",
+        "add",
+        id,
+        "--recur-days",
+        "30",
+        "--from",
+        "70",
+        "--to",
+        "30",
+    ];
     signing(
         instance,
         &[&args[..], fields].concat(),
@@ -259,6 +269,7 @@ fn a_packaged_binary_judges_a_public_write_with_its_own_gitleaks() {
             .env(suzatary_signatures::signatures::BOX_KEY, SEED)
             .env(suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64))
             .args(["--instance", &instance.to_string_lossy(), "todo", "add", id])
+            .args(["--recur-days", "30", "--from", "70", "--to", "30"])
             .args(["--body", "Water the garden", "--rationale", rationale])
             .output()
             .expect("the package's binary runs")
