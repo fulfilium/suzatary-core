@@ -46,7 +46,7 @@ const SEEN = `(() => {
   const r = (e) => e.getBoundingClientRect();
   const fixed = (e) => e !== null && !e.hidden && getComputedStyle(e).position === "fixed" && r(e).height > 0;
   const bar = document.querySelector(".tabbar");
-  const picker = document.querySelector(".addsheet");
+  const picker = document.querySelector(".picker");
   return {
     wide: matchMedia("(min-width: ${tokens.measure.wide / 16}rem)").matches,
     tiled: document.querySelector("#view").classList.contains("tiled"),
@@ -55,7 +55,7 @@ const SEEN = `(() => {
     tiles: [...document.querySelectorAll("#view > .tile")].map((t) => ({ cls: t.querySelector(".todospane, .inboxpage") ? "list" : t.querySelector(".todoview") ? "todo" : t.querySelector(".panelbody") ? "aside" : "other", x: r(t).x, y: r(t).y, w: r(t).width, bottom: r(t).bottom })),
     header: r(document.querySelector("header")).bottom,
     foot: fixed(bar) ? { top: r(bar).top, bottom: r(bar).bottom } : null,
-    handle: fixed(picker) && !picker.classList.contains("open") ? { top: r(picker.querySelector(".pickerhandle")).top, bottom: r(picker.querySelector(".pickerhandle")).bottom } : null,
+    handle: fixed(picker) && document.querySelector(".addsheet.open") === null ? { top: r(picker.querySelector(".pickerhandle")).top, bottom: r(picker.querySelector(".pickerhandle")).bottom } : null,
     scrolls: document.documentElement.scrollHeight > innerHeight,
     sideways: document.documentElement.scrollWidth > document.documentElement.clientWidth,
     inner: { w: innerWidth, h: innerHeight },
@@ -300,7 +300,7 @@ app.scene("on a phone the add sheet's handle is docked over the bar, and its scr
   await app.page.navigate(`${BASE}/#/`);
   await app.page.waitFor(listed);
   // Docked against the window's foot, not the foot of the tile it stands in: the document's scroll does not move it.
-  const handle = `Math.round(document.querySelector(".addsheet .pickerhandle").getBoundingClientRect().bottom)`;
+  const handle = `Math.round(document.querySelector(".picker .pickerhandle").getBoundingClientRect().bottom)`;
   // From a desk's width the sheet slides to its dock (a transition): read it once it rests.
   await app.page.waitFor(`document.getAnimations().length === 0`);
   const top = await app.page.evaluate<number>(handle);
@@ -309,7 +309,7 @@ app.scene("on a phone the add sheet's handle is docked over the bar, and its scr
   assert.ok(await app.page.evaluate<number>(`window.scrollY`) > 0, "the list scrolls the document");
   assert.equal(await app.page.evaluate<number>(handle), top, "the handle moved with the document");
   assert.ok(top > PHONE[1] - 120 && top <= PHONE[1], `the handle ends at ${top}, not at the window's foot`);
-  await app.page.click(".addsheet .pickerhandle");
+  await app.page.click(".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   const scrim = await app.page.evaluate<{ x: number; y: number; w: number; h: number }>(`(() => { const r = document.querySelector(".scrim").getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width, h: r.height }; })()`);
   assert.deepEqual(scrim, { x: 0, y: 0, w: PHONE[0], h: PHONE[1] }, "the scrim covers the window");
@@ -321,7 +321,7 @@ app.scene("at 390 x 470 px the add sheet's button is above the tab bar, and with
   await app.resize([390, 470]);
   await app.page.navigate(`${BASE}/#/`);
   await app.page.waitFor(listed);
-  await app.page.click(".addsheet .pickerhandle");
+  await app.page.click(".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
   const covered = `(() => { const b = document.querySelector(".addbtn"); const r = b.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) !== b && !b.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)); })()`;
   await app.page.evaluate(`document.querySelector(".addbtn").scrollIntoView({ block: "nearest" })`);
@@ -646,7 +646,7 @@ app.scene("with the add sheet up, its field takes a real tap at 412 and 960 px, 
     await app.resize([w, 900]);
     await app.page.navigate(`${WRITE_BASE}/${hash}`);
     await app.page.waitFor(w === 960 ? beside : listed, { timeout: 20000 });
-    await app.page.click(".addsheet .pickerhandle");
+    await app.page.click(".picker .pickerhandle");
     await app.page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
     // The scrim and its sheet share one parent, so one stacking context orders them on every engine: the sheet above.
     const scrim = await app.page.evaluate<{ sibling: boolean; x: number; w: number; h: number }>(`(() => {

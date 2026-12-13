@@ -2400,12 +2400,15 @@ impl Model {
             Opener::Field(ADD_HANDLE.to_owned()),
         );
         vec![
-            view! { Div {Class => if open { "picker addsheet open" } else { "picker addsheet" }, Id => "addsheet", Data("sheet") => if open { "Add" } else { "" }, Data("opener") => ADD_HANDLE} [
+            view! { Div "picker" [
                 view! { Button "pickerhandle" {Type => "button", AriaControls => "addsheet", AriaExpanded => expanded(open), Data("field") => ADD_HANDLE} @click(Msg::Sheet(SheetMsg::Handle)) [
                     view! { Span "addicon" [mark(Mark::Plus)] },
                     view! { Strong ["Add a todo"] },
                     mark(Mark::Chevron),
                 ] },
+            ] },
+            // Drawn in the window's layer, which stands above the page's header and tab bar.
+            view! { Div {Class => if open { "addsheet open" } else { "addsheet" }, Id => "addsheet", Data("layer") => "window", Data("sheet") => if open { "Add" } else { "" }, Data("opener") => ADD_HANDLE} [
                 slot(panel.drawn(Msg::Sheet(SheetMsg::Handle), || vec![head])),
             ] },
         ]

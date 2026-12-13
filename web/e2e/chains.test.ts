@@ -58,7 +58,7 @@ app.scene("a todo added on suzatary lands there and not in life", async () => {
   // An act is appended to a replica that names the chain's genesis, so the replica must have pulled this chain first;
   // a browser cannot make a chain's first object, so the fixture's upkeep chain is seeded by hand.
   await untilReplica(app.page, "suzatary");
-  await app.page.click(".addsheet .pickerhandle");
+  await app.page.click(".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await app.page.type(".draftbody", "Fix the flaky guards test");
   await app.page.click(".addbtn");

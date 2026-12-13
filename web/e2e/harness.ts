@@ -523,7 +523,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
 
 /** A todo added through the list's add sheet, its id once the box holds it open. */
 export async function addTodo(page: Page, body: string): Promise<string> {
-  await page.click(".addsheet .pickerhandle");
+  await page.click(".picker .pickerhandle");
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
   await page.type(".draftbody", body);

@@ -1675,13 +1675,8 @@ dl.facts dd {
 /* A field of a sheet has the keyboard: the bar goes, so the sheet stands where the keyboard begins and no more. */
 @media (max-width: 61.99rem) {
   html[data-keyboard] .tabbar,
-  html[data-keyboard] .pickerhandle {
-    display: none;
-  }
-
   html[data-keyboard] .picker {
-    border: 0;
-    background: none;
+    display: none;
   }
 }
 
