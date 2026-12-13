@@ -363,8 +363,6 @@ fn a_followed_store_is_read_and_never_written() {
         "Do x",
         "--rationale",
         "r",
-        "--priority",
-        "50",
     ]);
     assert!(
         String::from_utf8_lossy(&aimed.stderr).contains("no chain named \"library\""),

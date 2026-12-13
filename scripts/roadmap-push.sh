@@ -113,7 +113,7 @@ refused() {
   if "$bin" todo show --chain "$upkeep" "$id" >/dev/null 2>&1; then
     die "door 2 still refuses origin/master..HEAD; todo:$upkeep/$id says where." 1
   fi
-  "$bin" todo add --chain "$upkeep" --actor assistant --priority 45 "$id" \
+  "$bin" todo add --chain "$upkeep" --actor assistant "$id" \
     --body "Door 2 refused the push of a public store's clone." \
     --detail "The clone at \`$clone\` holds commits its origin lacks, and door 2 refused them at $(sed 's/.*/`&`/' <<<"$hits" | paste -sd, - | sed 's/,/, /g'). Nothing is pushed from it until they are mended there." \
     --rationale "A public store that cannot be pushed goes stale: what a visitor reads stops being true." >&2 ||

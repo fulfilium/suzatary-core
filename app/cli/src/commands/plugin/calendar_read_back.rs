@@ -176,7 +176,6 @@ fn file(instance: &Instance, card: &Card) -> Result<(), String> {
         price: fields.price,
         detail: fields.detail,
         waiting_on: fields.waiting_on,
-        parent: None,
         actor: suzatary_secretary::secretary::WRITES_AS.actor().to_owned(),
     };
     let ended = instance.chain(Some(upkeep.as_str())).and_then(|chain| {
