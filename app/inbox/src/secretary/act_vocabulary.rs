@@ -121,6 +121,8 @@ mod tests {
             Reopen(todo, note)
             Tend(todo, note)
             Reprice(todo, priority, rationale)
+            Situation(situation, title, component, level, why)
+            Moves(todo, moves, due, why)
             Members(group, add, remove)
             Note(todo, kind, words)
             ReviseNote(todo, entry, kind, words)

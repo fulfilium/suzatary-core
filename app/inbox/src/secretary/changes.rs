@@ -199,6 +199,67 @@ fn performed_kind(stored: &str) -> &str {
     }
 }
 
+/// An `add` as a model spelled it, its price already read.
+fn added_of(
+    todo: String,
+    priority: Option<Price>,
+    fields: &Map<String, Value>,
+) -> Result<Act, Refusal> {
+    let Adding {
+        body,
+        rationale,
+        kind,
+        detail,
+        waiting_on,
+        parent,
+    } = crate::verb::parse(fields)?;
+    Ok(Act::Add {
+        todo,
+        fields: TodoFields {
+            body,
+            rationale,
+            kind,
+            category: String::new(),
+            price: priority.ok_or_else(|| Refusal::bad_request(PRICE_SPELLINGS))?,
+            detail,
+            waiting_on,
+        },
+        from: Provenance {
+            parent,
+            ..Provenance::default()
+        },
+    })
+}
+
+/// An `update` as a model spelled it, its price already read.
+fn updated_of(
+    todo: String,
+    priority: Option<Price>,
+    fields: &Map<String, Value>,
+) -> Result<Act, Refusal> {
+    let Updating {
+        body,
+        detail,
+        detail_append,
+        rationale,
+        waiting_on,
+        clear_waiting_on,
+    } = crate::verb::parse(fields)?;
+    Ok(Act::Update {
+        todo,
+        fields: TodoPatch {
+            body: body.into(),
+            detail: detail.into(),
+            detail_append: detail_append.into(),
+            rationale: rationale.into(),
+            price: priority.into(),
+            waiting_on: waiting_on.into(),
+            clear_waiting_on,
+            ..TodoPatch::default()
+        },
+    })
+}
+
 impl Act {
     #[must_use]
     pub fn todo(&self) -> &str {
@@ -243,55 +304,8 @@ impl Act {
         let Named { todo, act } = crate::verb::parse(fields)?;
         let priority = crate::verb::parse::<Priced>(fields)?.price()?;
         match act.as_str() {
-            "add" => {
-                let Adding {
-                    body,
-                    rationale,
-                    kind,
-                    detail,
-                    waiting_on,
-                    parent,
-                } = crate::verb::parse(fields)?;
-                Ok(Act::Add {
-                    todo,
-                    fields: TodoFields {
-                        body,
-                        rationale,
-                        kind,
-                        category: String::new(),
-                        price: priority.ok_or_else(|| Refusal::bad_request(PRICE_SPELLINGS))?,
-                        detail,
-                        waiting_on,
-                    },
-                    from: Provenance {
-                        parent,
-                        ..Provenance::default()
-                    },
-                })
-            }
-            "update" => {
-                let Updating {
-                    body,
-                    detail,
-                    detail_append,
-                    rationale,
-                    waiting_on,
-                    clear_waiting_on,
-                } = crate::verb::parse(fields)?;
-                Ok(Act::Update {
-                    todo,
-                    fields: TodoPatch {
-                        body: body.into(),
-                        detail: detail.into(),
-                        detail_append: detail_append.into(),
-                        rationale: rationale.into(),
-                        price: priority.into(),
-                        waiting_on: waiting_on.into(),
-                        clear_waiting_on,
-                        ..TodoPatch::default()
-                    },
-                })
-            }
+            "add" => added_of(todo, priority, fields),
+            "update" => updated_of(todo, priority, fields),
             "complete" => Ok(Act::Complete {
                 todo,
                 note: crate::verb::parse::<Noted>(fields)?.note,
@@ -382,55 +396,8 @@ impl Act {
         } = *building;
         let nodes = &sides.0[..];
         let at = now.at;
-        let waits = || Waits::of(chain, sides, at, untrusted);
         match self {
-            Act::Add { todo, fields, from } => {
-                if suzatary_todo::todos::current(nodes, at, todo).is_some() {
-                    return Err(Refusal::conflict(format!(
-                        "todo {} already exists — update it instead of adding it again",
-                        quoted(todo)
-                    )));
-                }
-                let new = NewTodo {
-                    todo: todo.clone(),
-                    fields: TodoFields {
-                        kind: performed_kind(&fields.kind).to_owned(),
-                        ..fields.clone()
-                    },
-                    source: from.source.clone(),
-                    subtodos: Vec::new(),
-                };
-                let mut built = match &from.parent {
-                    None => vec![authoring::build_todo(
-                        &new,
-                        now,
-                        by.actor(),
-                        &waits()?,
-                        typeset,
-                    )?],
-                    Some(parent) => {
-                        let parent = existing(nodes, at, parent)?;
-                        let believed = Believed::of(sides, at, untrusted)
-                            .map_err(|failed| Refusal::internal(failed.to_string()))?;
-                        let (child, revision) = authoring::build_subtodo(
-                            &new,
-                            &parent,
-                            &believed.stores(),
-                            now,
-                            by.actor(),
-                            &waits()?,
-                            typeset,
-                        )?;
-                        vec![child, revision]
-                    }
-                };
-                if let (Some(day), Some(TodoEvent::Authored(child))) =
-                    (from.created, built.first_mut())
-                {
-                    child.payload.created = day;
-                }
-                Ok(built)
-            }
+            Act::Add { todo, fields, from } => added(todo, fields, from, chain, sides, building),
             Act::Update { todo, fields } => {
                 revised(&existing(nodes, at, todo)?, fields, chain, sides, building)
             }
@@ -568,6 +535,69 @@ fn revised(
         building.typeset,
     )
     .map(|event| vec![event])
+}
+
+/// A new todo, and its parent's revision when it names one.
+fn added(
+    todo: &str,
+    fields: &TodoFields,
+    from: &Provenance,
+    chain: &str,
+    sides: &Sides,
+    building: &Building<'_>,
+) -> Result<Vec<TodoEvent>, Refusal> {
+    let Building {
+        now,
+        by,
+        untrusted,
+        typeset,
+    } = *building;
+    let nodes = &sides.0;
+    let at = now.at;
+    if suzatary_todo::todos::current(nodes, at, todo).is_some() {
+        return Err(Refusal::conflict(format!(
+            "todo {} already exists — update it instead of adding it again",
+            quoted(todo)
+        )));
+    }
+    let waits = Waits::of(chain, sides, at, untrusted)?;
+    let new = NewTodo {
+        todo: todo.to_owned(),
+        fields: TodoFields {
+            kind: performed_kind(&fields.kind).to_owned(),
+            ..fields.clone()
+        },
+        source: from.source.clone(),
+        subtodos: Vec::new(),
+    };
+    let mut built = match &from.parent {
+        None => vec![authoring::build_todo(
+            &new,
+            now,
+            by.actor(),
+            &waits,
+            typeset,
+        )?],
+        Some(parent) => {
+            let parent = existing(nodes, at, parent)?;
+            let believed = Believed::of(sides, at, untrusted)
+                .map_err(|failed| Refusal::internal(failed.to_string()))?;
+            let (child, revision) = authoring::build_subtodo(
+                &new,
+                &parent,
+                &believed.stores(),
+                now,
+                by.actor(),
+                &waits,
+                typeset,
+            )?;
+            vec![child, revision]
+        }
+    };
+    if let (Some(day), Some(TodoEvent::Authored(child))) = (from.created, built.first_mut()) {
+        child.payload.created = day;
+    }
+    Ok(built)
 }
 
 /// A situation a card declares, as the act holds it.
@@ -930,6 +960,25 @@ pub const MOVES: Constructor = ("Moves", &["todo", "moves", "due", "why"]);
 /// `Members(group, add, remove)`: the todos to attach to a group and to detach from it.
 pub const MEMBERS: Constructor = ("Members", &["group", "add", "remove"]);
 
+/// A stored `Update`.
+fn updated(fields: Fields<'_>) -> Result<Act, ProdromeError> {
+    Ok(Act::Update {
+        todo: fields.get("todo")?,
+        fields: TodoPatch {
+            body: fields.get("body")?,
+            detail: fields.get("detail")?,
+            detail_append: fields.get("detail_append")?,
+            rationale: fields.get("rationale")?,
+            price: fields.get("priority")?,
+            waiting_on: fields.get("waiting_on")?,
+            clear_waiting_on: fields.get("clear_waiting_on")?,
+            category: fields.get("category")?,
+            subtodos: fields.get("subtodos")?,
+            defer_to: fields.get("defer_to")?,
+        },
+    })
+}
+
 // By hand: its reads refuse as `Fields` does.
 impl Literal for Act {
     fn to_value(&self) -> LiteralValue {
@@ -1056,24 +1105,7 @@ impl Literal for Act {
                 };
                 added(&fields, from)?
             }
-            "Update" => {
-                let fields = Fields::of(value, UPDATE)?;
-                Act::Update {
-                    todo: fields.get("todo")?,
-                    fields: TodoPatch {
-                        body: fields.get("body")?,
-                        detail: fields.get("detail")?,
-                        detail_append: fields.get("detail_append")?,
-                        rationale: fields.get("rationale")?,
-                        price: fields.get("priority")?,
-                        waiting_on: fields.get("waiting_on")?,
-                        clear_waiting_on: fields.get("clear_waiting_on")?,
-                        category: fields.get("category")?,
-                        subtodos: fields.get("subtodos")?,
-                        defer_to: fields.get("defer_to")?,
-                    },
-                }
-            }
+            "Update" => updated(Fields::of(value, UPDATE)?)?,
             "Complete" => {
                 let (todo, note) = noted(COMPLETE)?;
                 Act::Complete { todo, note }
