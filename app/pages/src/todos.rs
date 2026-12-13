@@ -18,8 +18,8 @@ use suzatary_record::todo::{Price, TodoFields};
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use ts_rs::TS;
 use viewtree::Attr::{
-    AriaControls, AriaCurrent, AriaExpanded, AriaLabel, AriaPressed, Class, Data, Disabled,
-    EnterKeyHint, Hidden, Href, Id, Placeholder, Title, Type, Value as Val,
+    AriaControls, AriaCurrent, AriaExpanded, AriaLabel, AriaPressed, Class, Data, Disabled, Hidden,
+    Href, Id, Title, Type,
 };
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};

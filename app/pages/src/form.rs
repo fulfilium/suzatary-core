@@ -36,7 +36,7 @@ pub(crate) fn day<M: 'static>(
         &(),
         &Field::new(id, label, Takes::Day { min }, v).said(said),
     )
-    .map(|Typed(words)| typed(words))
+    .map(move |Typed(words)| typed(words))
 }
 
 /// Why a price was refused, and where it is said: a deadline's day under its own field, the rest under the picker.
@@ -342,9 +342,9 @@ impl Pricing {
         }
     }
 
-    /// `today` is the earliest day a deadline's field offers.
+    /// `today` is the earliest day a deadline's field offers; `said` is what the page refused of that day.
     #[must_use]
-    pub(crate) fn view(&self, today: NaiveDate) -> Node<PriceMsg> {
+    pub(crate) fn view(&self, today: NaiveDate, said: Option<&str>) -> Node<PriceMsg> {
         let kind = self.kind();
         let kinds = Choice::new(
             "how this todo is priced",
