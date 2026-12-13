@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.458] - 2026-12-13
+
+### Added
+- A todo can carry moves: the level each situation it affects holds once the todo is done, as a floor (`+s=0.9`) or a cap (`+s<=0.4`), with a likelihood (`@0.8`) and, for a todo with a deadline, the level if the deadline passes (`/0.5`). `suzatary todo update <id> --moves +s=0.9@0.8,-t --due 2027-01-20` writes the whole map again; `--due none` removes the deadline. A move onto a situation whose term is a measure is refused. `todo show` and the todo page print the moves, and `verify` names a move whose situation was later given a measured term. No price reads the moves yet, so every price stays as it was.
+
+### Changed
+- The live half's pages scene prints, for each page, the box's signed requests grouped by route: count, total ms, slowest request and stage totals. It only measures; no assertion or timeout changed.
+
 ## [2.1.457] - 2026-12-13
 
 ### Added
