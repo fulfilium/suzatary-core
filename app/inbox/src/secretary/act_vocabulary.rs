@@ -4,7 +4,7 @@
 use std::sync::LazyLock;
 
 use crate::secretary::proposal::{Draft, Forward, Forwarded};
-use crate::secretary::{acts, changes, proposal};
+use crate::secretary::{acts, changes, proposal, saying};
 use changes::Changeset;
 use prodrome_data::literal::codec::{Constructor, Literal as _, Record};
 use suzatary_held::held_value::Held;
@@ -40,6 +40,9 @@ pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
             changes::TEND,
             changes::REPRICE,
             changes::MEMBERS,
+            saying::NOTE,
+            saying::REVISE_NOTE,
+            saying::RETIRE_NOTE,
             price::FLAT_PRICE,
             price::DEADLINE_PRICE,
             price::RECUR_PRICE,
@@ -117,6 +120,9 @@ mod tests {
             Tend(todo, note)
             Reprice(todo, priority, rationale)
             Members(group, add, remove)
+            Note(todo, kind, words)
+            ReviseNote(todo, entry, kind, words)
+            RetireNote(todo, entry)
             FlatPrice(percent)
             DeadlinePrice(end_date, start_percent, end_percent, lead_up_days, start_date)
             RecurPrice(days, from_percent, to_percent)

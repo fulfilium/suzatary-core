@@ -12,12 +12,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::priced::{PRICE_SPELLINGS, Priced};
+use crate::secretary::saying::{Said, Saying};
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, arm, no_arm, record};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown as quoted};
 use suzatary_base::writer::Writer;
 use suzatary_base::zone::Moment;
 use suzatary_record::decoration::KINDS;
+use suzatary_record::entries;
 use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
 use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
@@ -76,6 +78,13 @@ pub enum Act {
         group: String,
         add: Vec<String>,
         remove: Vec<String>,
+    },
+    /// Record a note, a decision or a rule on a todo, which reaches the todos below it, or revise
+    /// or retire one of its entries.
+    Note {
+        todo: String,
+        #[serde(flatten)]
+        saying: Saying,
     },
 }
 
@@ -160,7 +169,8 @@ impl Act {
             | Act::Reopen { todo, .. }
             | Act::Tend { todo, .. }
             | Act::Reprice { todo, .. }
-            | Act::Members { group: todo, .. } => todo,
+            | Act::Members { group: todo, .. }
+            | Act::Note { todo, .. } => todo,
         }
     }
 
@@ -176,6 +186,7 @@ impl Act {
             Act::Tend { .. } => "tend",
             Act::Reprice { .. } => "reprice",
             Act::Members { .. } => "members",
+            Act::Note { .. } => "note",
         }
     }
 
@@ -272,9 +283,13 @@ impl Act {
                     remove,
                 })
             }
+            "note" => Ok(Act::Note {
+                todo,
+                saying: crate::verb::parse::<Said>(fields)?.saying()?,
+            }),
             other => Err(Refusal::bad_request(format!(
                 "no act named {} — an act is one of add, update, complete, cancel, reopen, tend, \
-                 reprice, members",
+                 reprice, members, note",
                 quoted(other)
             ))),
         }
@@ -363,6 +378,15 @@ impl Act {
             Act::Members { group, add, remove } => {
                 regrouped(group, add, remove, sides, building).map(|event| vec![event])
             }
+            Act::Note { todo, saying } => entries::revision(
+                sides,
+                untrusted,
+                todo,
+                &saying.noting(todo, typeset)?,
+                at,
+                by.actor(),
+            )
+            .map(|revised| vec![TodoEvent::EntryRevised(revised)]),
             Act::Complete { todo, note } => lifecycle(nodes, todo, note, |t, n| {
                 prodrome_todo::event::mk_completed(t, at, by.actor(), n)
             }),
@@ -500,7 +524,7 @@ struct RawChangeset {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error(
     "a changeset names at least one act — add, update, complete, cancel, reopen, tend, reprice or \
-     members"
+     members or note"
 )]
 pub struct NoActs;
 
@@ -625,7 +649,7 @@ pub fn acts_of(acts: Option<&Value>) -> Result<Vec<Act>, Refusal> {
     let Some(Value::Array(listed)) = acts else {
         return Err(Refusal::bad_request(format!(
             "{name} must be an array of acts, each one an object with an `act` of add, update, \
-             complete, cancel, tend, reprice or members"
+             complete, cancel, tend, reprice, members or note"
         )));
     };
     listed
@@ -765,6 +789,7 @@ impl Literal for Act {
                 MEMBERS,
                 vec![group.to_value(), add.to_value(), remove.to_value()],
             ),
+            Act::Note { todo, saying } => saying.stored(todo),
         }
     }
 
@@ -848,6 +873,10 @@ impl Literal for Act {
                     add: fields.get("add")?,
                     remove: fields.get("remove")?,
                 }
+            }
+            "Note" | "ReviseNote" | "RetireNote" => {
+                let (todo, saying) = Saying::of_stored(value)?;
+                Act::Note { todo, saying }
             }
             other => return Err(no_arm("Act", other)),
         })
