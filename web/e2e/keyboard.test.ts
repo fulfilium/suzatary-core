@@ -105,7 +105,7 @@ app.scene("a key pressed in a field of any page is the field's, never the desk's
 app.scene("Ctrl-K opens the palette and typing filters it", async () => {
   await app.open(BASE);
   await app.page.press("k", { ctrl: true });
-  await app.page.waitFor(`document.querySelector("[data-sheet=\"Find\"] .palette") !== null`);
+  await app.page.waitFor(`document.querySelector('[data-sheet="Find"] .palette') !== null`);
   assert.equal(
     await app.page.evaluate<string | null>(`document.activeElement?.className ?? null`),
     "draftfield palettefield",
@@ -134,7 +134,7 @@ app.scene("Ctrl-K opens the palette and typing filters it", async () => {
 app.scene("the palette's Search row gives the list below it the slash key", async () => {
   await app.open(BASE);
   await app.page.press("k", { ctrl: true });
-  await app.page.waitFor(`document.querySelector("[data-sheet=\"Find\"] .palette") !== null`);
+  await app.page.waitFor(`document.querySelector('[data-sheet="Find"] .palette') !== null`);
   await app.page.type(".palettefield", "search todos");
   await app.page.waitFor(`[...document.querySelectorAll(".palrow .pallabel")].some((l) => l.textContent === "Search this list")`);
   await app.page.press("Enter");
@@ -148,7 +148,7 @@ app.scene("the palette's Search row gives the list below it the slash key", asyn
 app.scene("Escape lets the palette go and the list below holds its keys again", async () => {
   await app.open(BASE);
   await app.page.press("k", { ctrl: true });
-  await app.page.waitFor(`document.querySelector("[data-sheet=\"Find\"] .palette") !== null`);
+  await app.page.waitFor(`document.querySelector('[data-sheet="Find"] .palette') !== null`);
   await app.page.press("Escape");
   await app.page.waitFor(`document.querySelectorAll('[data-sheet="Find"]').length === 0`);
   await app.page.press("j");
@@ -160,7 +160,7 @@ app.scene("Escape lets the palette go and the list below holds its keys again", 
 app.scene("the mail group appears below the local rows without disturbing them", async () => {
   await app.open(BASE);
   await app.page.press("k", { ctrl: true });
-  await app.page.waitFor(`document.querySelector("[data-sheet=\"Find\"] .palette") !== null`);
+  await app.page.waitFor(`document.querySelector('[data-sheet="Find"] .palette') !== null`);
   await app.page.type(".palettefield", query);
   await app.page.waitFor(`document.querySelectorAll(".palrow").length === 1`);
   assert.equal(
@@ -202,7 +202,7 @@ app.scene("the mail group appears below the local rows without disturbing them",
 app.scene("a seeded mail result opens on Enter, and its page draws the message", async () => {
   await app.open(BASE);
   await app.page.press("k", { ctrl: true });
-  await app.page.waitFor(`document.querySelector("[data-sheet=\"Find\"] .palette") !== null`);
+  await app.page.waitFor(`document.querySelector('[data-sheet="Find"] .palette') !== null`);
   await app.page.type(".palettefield", "ferret census");
   await app.page.waitFor(
     `[...document.querySelectorAll(".palgroup")].some((p) => p.textContent === "Mail")`,

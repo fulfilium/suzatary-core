@@ -73,8 +73,9 @@ export namespace layers {
       document.addEventListener(
         "keydown",
         event => {
-          if (order().length === 0) return
-          if (event.key === "Escape") {
+          if (event.isComposing || order().length === 0) return
+          // A Typst editor with its completions open takes the Escape that closes them.
+          if (event.key === "Escape" && document.querySelector(".typedoffer:not([hidden])") === null) {
             event.preventDefault()
             event.stopImmediatePropagation()
             step({ type: "Key", key: "Escape" })
