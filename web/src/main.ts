@@ -530,8 +530,6 @@ const woke = (): void => {
 document.addEventListener("visibilitychange", woke);
 // The page's first show is its load, already asked.
 window.addEventListener("pageshow", (e) => void (e.persisted ? woke() : undefined));
-// Closes the More sheet; its own controls stop the click.
-document.addEventListener("click", () => app.dispatch({ type: "More", open: false }));
 draw(app.now());
 connect();
 installPresence();
