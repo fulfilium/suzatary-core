@@ -3897,7 +3897,7 @@ h1[tabindex="-1"]:focus {
 }
 
 /* A `Field` whose words are for a screen reader: the box says what it takes by its place. */
-.composeinput .field-label,
+.composefield .field-label,
 .searchbox .field-label {
   position: absolute;
   width: 1px;
@@ -3906,13 +3906,13 @@ h1[tabindex="-1"]:focus {
   clip-path: inset(50%);
 }
 
-.composeinput {
+.composefield > .field {
   flex: 1 1 auto;
   min-width: 0;
 }
 
 /* Inside the capsule the box has the capsule's border. */
-.composeinput .field-input {
+.composefield .field-input {
   border: 0;
   background: none;
   outline: none;

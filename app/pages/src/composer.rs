@@ -747,15 +747,19 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys) -> Node<Ev> {
         keys,
         empty: c.empty(),
     };
-    let textbox = viewtree::node::el(viewtree::Tag::Div)
-        .set(Class, "composeinput")
-        .child(
-            Field::view(
-                &(),
-                &Field::new(FIELD, "Ask, or say what to do", LINES, &c.text),
-            )
-            .map(|Typed(words)| Ev::Typed(words)),
-        )
+    let textbox = Field::view(
+        &(),
+        &Field::new(FIELD, "Ask, or say what to do", LINES, &c.text),
+    )
+    .map(|Typed(words)| Ev::Typed(words));
+    let capsule = viewtree::node::el(viewtree::Tag::Div)
+        .set(Class, if quiet { "composefield unsaid" } else { "composefield" })
+        .child(view! { Label "composeattach" {Title => "Attach a photo or PDF", AriaLabel => "Attach a photo or PDF"} [
+            mark(Mark::Clip),
+            view! { Input {Type => "file", Accept => "image/*,application/pdf", Multiple => true, Hidden => true} @files(Ev::Picked) },
+        ] })
+        .child(textbox)
+        .child(view! { Button "composesend" {Type => "button", Title => "Send", AriaLabel => "Send"} @click(Ev::Send) [mark(Mark::Send)] })
         .keydown_of(pressing, key)
         .node();
     view! { Div "compose" [
@@ -766,14 +770,7 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys) -> Node<Ev> {
         elsewhere,
         view! { Div "composechips" [chips] },
         view! { Div "composethumbs" [held, thumbs] },
-        view! { Div {Class => if quiet { "composefield unsaid" } else { "composefield" }} [
-            view! { Label "composeattach" {Title => "Attach a photo or PDF", AriaLabel => "Attach a photo or PDF"} [
-                mark(Mark::Clip),
-                view! { Input {Type => "file", Accept => "image/*,application/pdf", Multiple => true, Hidden => true} @files(Ev::Picked) },
-            ] },
-            textbox,
-            view! { Button "composesend" {Type => "button", Title => "Send", AriaLabel => "Send"} @click(Ev::Send) [mark(Mark::Send)] },
-        ] },
+        capsule,
     ] }
 }
 
