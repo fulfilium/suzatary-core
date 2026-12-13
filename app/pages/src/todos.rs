@@ -32,7 +32,7 @@ use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, value};
 
-use crate::form::{self, Fault, Markup, PriceMsg, Pricing};
+use crate::form::{self, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Own, Prices, Unsent, Unsents};
 use crate::needs::{Needs, Shifted, Why};
 use crate::needsyou::Route;
@@ -657,7 +657,6 @@ struct Parent {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum About {
     Body,
-    Day,
     Price,
     Whole,
 }
@@ -689,14 +688,13 @@ impl Sheet {
         }
     }
 
-    fn read(&self) -> Result<Price, (About, String)> {
+    fn read(&self) -> Result<Option<Price>, (About, String)> {
         if self.body.text.trim().is_empty() {
             Err((About::Body, "Say what the todo is.".to_owned()))
         } else {
-            self.price.read().map_err(|fault| match fault {
-                Fault::Day(words) => (About::Day, words.to_owned()),
-                Fault::Rest(words) => (About::Price, words.to_owned()),
-            })
+            self.price
+                .read()
+                .map_err(|words| (About::Price, words.to_owned()))
         }
     }
 
@@ -1369,7 +1367,7 @@ impl Model {
                         rationale: s.rationale.trim().to_owned(),
                         kind: "todo".to_owned(),
                         category: String::new(),
-                        price: Some(price),
+                        price,
                         detail: String::new(),
                         waiting_on: String::new(),
                     },
@@ -2396,9 +2394,9 @@ impl Model {
             form::refusal(by(About::Body)),
             para("meta", "Typst markup: *bold*, _emphasis_, #link(\"https://…\")[text]. The preview is what the list shows."),
             form::chips("Add it to a group", &groups, &chosen, |g| Msg::Sheet(SheetMsg::Group(g))),
-            s.price.view(day_ms(&self.context.offsets, self.now), by(About::Day)).map(|p| Msg::Sheet(SheetMsg::Price(p))),
+            s.price.view().map(|p| Msg::Sheet(SheetMsg::Price(p))),
             form::refusal(by(About::Price)),
-            form::compact("sheet-why", "Why this priority", "why this number (optional)", &s.rationale, |r| Msg::Sheet(SheetMsg::Rationale(r))),
+            form::compact("sheet-why", "Why this cycle", "why this cycle (optional)", &s.rationale, |r| Msg::Sheet(SheetMsg::Rationale(r))),
             form::refusal(by(About::Whole)),
             view! { Button "addbtn" {Type => "button", Disabled => self.adding != Adding::Typing} @click(Msg::Sheet(SheetMsg::Add)) [mark(Mark::Plus), "Add todo"] },
         ] };
