@@ -119,6 +119,8 @@ export interface Todos {
   update: (update: string, setting: string, at: string, actor: string, untrusted: string) => string;
   /** A `Spelled` of a `Membership`: the revision of its group. */
   regroup: (membership: string, setting: string, at: string, actor: string, untrusted: string) => string;
+  /** A `Spelled` of a completion: the completion, then the levels its moves write. */
+  complete: (todo: string, note: string, setting: string, at: string, actor: string, untrusted: string) => string;
   append: (event: string, genesis: string | null) => string;
   key_added: (actor: string, key: string) => string;
   /** `trusted`, `untrusted` or `revoked` under `root`. */

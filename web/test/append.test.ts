@@ -98,23 +98,23 @@ test("the core spells a new todo, a subtodo and a change from what the replica h
   const setting = JSON.stringify({ chain: "life", zone: "UTC" })
   const fields = { body: "Pay the rent", category: "", rationale: "", priority: { how: "flat", percent: 40 } }
   const at = "2026-09-30T12:00:00"
-  const spelled = (held: readonly Named[], ask: (t: Todos) => string): { todo: string; event: string; revision: string | null } => {
+  const spelled = (held: readonly Named[], ask: (t: Todos) => string): { todo: string; event: string; follows: readonly string[] } => {
     const t = new core.Todos(objectsOf(held))
     try {
-      return JSON.parse(ask(t)) as { todo: string; event: string; revision: string | null }
+      return JSON.parse(ask(t)) as { todo: string; event: string; follows: readonly string[] }
     } finally {
       t.free()
     }
   }
-  const add = (held: readonly Named[], more: object): { todo: string; event: string; revision: string | null } =>
+  const add = (held: readonly Named[], more: object): { todo: string; event: string; follows: readonly string[] } =>
     spelled(held, t => t.add(JSON.stringify({ ...fields, ...more }), setting, at, actor, "[]"))
   const first = add(base, {})
   assert.equal(first.todo, "paytherent", "the id is the body's letters")
-  assert.equal(first.revision, null)
+  assert.deepEqual(first.follows, [])
   const held = [...base, ...writing(base, append => append(first.event))]
   assert.notEqual(add(held, {}).todo, first.todo, "an id the replica holds is not spelled again")
   const sub = add(held, { parent: ids[0] })
-  assert.ok(sub.revision !== null, "a subtodo comes with its parent's revision")
+  assert.equal(sub.follows.length, 1, "a subtodo comes with its parent's revision")
   const changed = spelled(base, t => t.update(JSON.stringify({ todo: ids[0], body: "A new action line" }), setting, at, actor, "[]"))
   assert.equal(changed.todo, ids[0])
   assert.match(changed.event, /A new action line/)
