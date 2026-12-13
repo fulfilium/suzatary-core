@@ -159,7 +159,7 @@ reliable than any one chat's history):
   write (`recall` and `zoom` read further; the constitution is already your
   project memory).
 - Call `list_open_todos` — the COMPLETE set of currently-open todos (id, kind,
-  groups, priority, body, waiting_on, authored_by), folded straight off the
+  groups, priority, moves, body, waiting_on, authored_by), folded straight off the
   event chain. This is your dedup reference: if a message belongs to a topic
   already tracked here, link it to that id rather than authoring a duplicate.
   `todo_show <id>` gives you one todo's full source when you need its detail
@@ -192,6 +192,11 @@ THEN:
      the first as `parent`; the second is for the owner or the secretary to add. A todo with no
      `parent` is in no group: the owner sees it under "Not attached", and it ranks above every
      todo the tree prices.
+     `moves` (and `due`) name the SITUATIONS the todo moves once it is done, over situations
+     `context` lists with their levels: `+filing=0.9` holds a situation at or above 0.9, `+budget<=0.4`
+     at or below it, `/0.3` is its level if the deadline passes unmet, `@0.8` how likely. A level is
+     the scale's anchor for the STATE the situation describes. You declare no situation and set no
+     level: the secretary does.
    BE CONSERVATIVE: prefer skip over inventing a todo when genuinely unsure.
    If a message relates to an existing todo from `list_open_todos` (same
    thread/topic), link to that todo's id via `mark` instead of duplicating.
