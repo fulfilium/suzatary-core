@@ -4615,6 +4615,7 @@ dependencies = [
  "suzatary-inbox",
  "suzatary-lines",
  "suzatary-memory",
+ "suzatary-record",
  "suzatary-signatures",
  "suzatary-store",
  "suzatary-todo",
