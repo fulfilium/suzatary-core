@@ -19,7 +19,6 @@ use suzatary_base::capability::Clock;
 use suzatary_connect::cast::{self, CAST};
 use suzatary_io_local::clock::SystemClock;
 use suzatary_record::record::{chain_vocabulary, mk_authored, mk_source, mk_subtodo};
-use suzatary_record::todo::plan_value;
 use suzatary_store::store::{append_to, linearised};
 
 use suzatary_base::capability::Login;
@@ -896,28 +895,28 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
             // Two days from its deadline, so it prices low and sorts first.
             id if id == todos.urgent.id => authored(
                 todo,
-                plan_value(&mk_decay(
+                mk_decay(
                     0.6,
                     0.05,
                     now + Duration::days(2),
                     Duration::days(14),
                     Some(now - Duration::days(12)),
-                )?)?,
+                )?,
                 todo.detail,
             )?,
-            id if id == todos.flat.id => authored(todo, plan_value(&mk_flat(0.55)?)?, todo.detail)?,
+            id if id == todos.flat.id => authored(todo, mk_flat(0.55)?, todo.detail)?,
             // A reference and an outbound link in one body, so a scene can assert that
             // `rich.ts` treats the two differently.
             id if id == todos.checklist.id => authored(
                 todo,
-                plan_value(&mk_flat(0.72)?)?,
+                mk_flat(0.72)?,
                 &format!(
                     "{} Weights: #link(\"https://example.invalid/baggage\")[the airline's page].",
                     todo.detail
                 ),
             )?,
             id if id == todos.resolved.id => {
-                authored(todo, plan_value(&mk_flat(0.4)?)?, todo.detail)?;
+                authored(todo, mk_flat(0.4)?, todo.detail)?;
                 write(mk_completed(
                     todo.id,
                     fpl::datetime_of(made + Duration::days(1))?,
@@ -926,7 +925,7 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
                 )?)?;
             }
             // High, so "Done" removes a middle card without disturbing the keyboard tests'.
-            id if id == todos.high.id => authored(todo, plan_value(&mk_flat(0.88)?)?, todo.detail)?,
+            id if id == todos.high.id => authored(todo, mk_flat(0.88)?, todo.detail)?,
             // Written as every other todo is, with FPL's `Absent` for its spec: the one spelling of
             // "nothing prices it", so the fixture's list holds a todo with no value.
             id if id == CAST.unpriced.id => authored(todo, fpl::mk_absent(), todo.detail)?,
@@ -1028,7 +1027,7 @@ fn agents_todo(
         "todo",
         made_at,
         suzatary_record::record::MarkupSource::from_chain(todo.body),
-        plan_value(&mk_flat(0.66)?)?,
+        mk_flat(0.66)?,
         Vec::new(),
         "",
         suzatary_record::record::MarkupSource::empty(),
@@ -1597,13 +1596,13 @@ fn bulk_todos(read: &crate::instance::Instance, count: usize) -> anyhow::Result<
                 suzatary_record::record::MarkupSource::from_chain(format!(
                     "Le dossier n° {n}, à rendre"
                 )),
-                plan_value(&mk_decay(
+                mk_decay(
                     start,
                     0.05,
                     due,
                     Duration::days(14),
                     Some(now - Duration::days(ago)),
-                )?)?,
+                )?,
                 Vec::new(),
                 "",
                 suzatary_record::record::MarkupSource::from_chain(""),

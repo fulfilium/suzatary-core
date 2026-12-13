@@ -72,7 +72,7 @@ fn an_add(id: &str) -> Act {
             rationale: "an errand with a recoverable cost".to_owned(),
             kind: "todo".to_owned(),
             category: "home".to_owned(),
-            price: Some(suzatary_record::todo::Price::Flat { percent: 75 }),
+            price: None,
             detail: String::new(),
             waiting_on: String::new(),
         },

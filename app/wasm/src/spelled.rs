@@ -340,7 +340,7 @@ mod tests {
             .prop_map(|(body, percent, rationale, id, parent)| {
                 let mut new = serde_json::json!({
                     "body": body, "category": "", "rationale": rationale,
-                    "priority": {"how": "flat", "percent": percent},
+                    "priority": {"how": "recur", "days": 30, "from_percent": percent, "to_percent": 10},
                 });
                 if let Some(id) = id {
                     new["id"] = id.into();

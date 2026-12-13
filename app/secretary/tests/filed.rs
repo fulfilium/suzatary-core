@@ -58,7 +58,11 @@ fn priced(
 ) -> suzatary_inbox::secretary::changes::Act {
     use suzatary_inbox::secretary::changes::Act as ChainAct;
     use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
-    let price = Price::Flat { percent };
+    let price = Price::Recur(suzatary_record::todo::Cycle {
+        days: 30,
+        from_percent: percent,
+        to_percent: 10,
+    });
     let rationale = format!("read on pass {pass}");
     match shape {
         0 => ChainAct::Add {

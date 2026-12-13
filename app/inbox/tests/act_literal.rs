@@ -29,9 +29,7 @@ fn every_act() -> Vec<String> {
     ]
     .join(",");
     let prices = [
-        r#"{"how":"flat","percent":40}"#,
-        r#"{"how":"deadline","end_date":"2026-10-20","start_percent":70,"end_percent":10,"lead_up_weeks":3,"start_date":null}"#,
-        r#"{"how":"deadline","end_date":"2026-10-20","start_percent":70,"end_percent":10,"lead_up_weeks":null,"lead_up_days":10,"start_date":"2026-10-01"}"#,
+        "null",
         r#"{"how":"recur","days":60,"from_percent":100,"to_percent":30}"#,
         r#"{"how":"periodic","days":7,"from_percent":90,"to_percent":50}"#,
     ];
@@ -57,7 +55,7 @@ fn every_act() -> Vec<String> {
         format!(
             r#"{{"act":"changes","chain":"life","acts":[{},
               {{"act":"update","todo":"lease","body":null,"detail":null,"detail_append":null,"rationale":null,"priority":null,"waiting_on":null,"clear_waiting_on":false}},
-              {{"act":"update","todo":"lease","body":"Renew it","detail":"","detail_append":"And the deposit.","rationale":"sooner","priority":{{"how":"flat","percent":30}},"waiting_on":"the landlord","clear_waiting_on":true,"category":"home","subtodos":[{{"body":"call","done":true}},{{"body":"sign","done":false}}],"defer_to":"2026-10-12"}},
+              {{"act":"update","todo":"lease","body":"Renew it","detail":"","detail_append":"And the deposit.","rationale":"sooner","priority":{{"how":"recur","days":30,"from_percent":90,"to_percent":20}},"waiting_on":"the landlord","clear_waiting_on":true,"category":"home","subtodos":[{{"body":"call","done":true}},{{"body":"sign","done":false}}],"defer_to":"2026-10-12"}},
               {{"act":"complete","todo":"lease","note":"signed"}},
               {{"act":"cancel","todo":"gym","note":""}},
               {{"act":"tend","todo":"plants","note":"watered"}},

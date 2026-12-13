@@ -1,12 +1,12 @@
 {
   "at": "2026-09-02T12:00:00",
   "heads": [
-    "0d3a40f88655833108122e16125d6a611192ac70567aed7fe09d6f186ef924af",
-    "81e02b4bbcbd0e6f65a7e066bd4cf889c12631a7b9edb9ca0dda6e7566186060",
-    "aa675f235d2134f802a9423d2a10bc199737ac1de06db5ff8c8bd23238b6df67",
-    "b40c480cdadad3837193c584bcae31edd649657d20adf5f87ed022480ef6f694",
-    "e92083e527d967d83d6c90eb220314a682a27da8225a1869e852d8ae71b177d0",
-    "f25bb3e80c922f4f00401d1c6ab9b8adb88dc8af53410d3096b7b853ec84aa2a"
+    "25c4e496cdac56d8b9b7986b37c070c1b51b9b8fc0f7993987e6c7cf8a9856bb",
+    "50a9fdac35953257f9096625ff2f9c97e7049c60442704c063a8f0ad2e925cb8",
+    "9157d2990b4718ac045478c6066629458ace34f59787f8eb65e13c6c1361d34b",
+    "aaaa34d11cc55d71ba1075454a8d775fb92d3353b209848022bc0e138b9feb72",
+    "c032b25e42694211cc74377910b3dfcda558e370a8bbb8173b94cec0ccccf763",
+    "eecc54d5ff769e490fc2cf92d3a91a34b8292a3a86cd3aa26e65955586674cdd"
   ],
   "entries": [
     {
@@ -47,12 +47,8 @@
         "waiting_on": "",
         "rationale": [],
         "spec": {
-          "delta": 0.55,
-          "kind": "offset",
-          "term": {
-            "kind": "flat",
-            "value": 0.0
-          }
+          "kind": "flat",
+          "value": 0.55
         },
         "actor": "ada",
         "at": "2026-08-13T12:00:00",
@@ -62,7 +58,7 @@
       "candidates": [],
       "stream": [
         "449b6ff3ba4337a3895b01b6dec72bcc4569f996d4e46a3e020f53f6c3e5df91",
-        "f25bb3e80c922f4f00401d1c6ab9b8adb88dc8af53410d3096b7b853ec84aa2a"
+        "eecc54d5ff769e490fc2cf92d3a91a34b8292a3a86cd3aa26e65955586674cdd"
       ],
       "noted": []
     },
@@ -104,12 +100,8 @@
         "waiting_on": "",
         "rationale": [],
         "spec": {
-          "delta": 0.66,
-          "kind": "offset",
-          "term": {
-            "kind": "flat",
-            "value": 0.0
-          }
+          "kind": "flat",
+          "value": 0.66
         },
         "actor": "triage",
         "at": "2026-08-15T12:00:00",
@@ -126,7 +118,7 @@
       "candidates": [],
       "stream": [
         "11d857345512e2e42a3574bca1c6204a668afdb535feaa9c463b66ce92b53322",
-        "aa675f235d2134f802a9423d2a10bc199737ac1de06db5ff8c8bd23238b6df67"
+        "aaaa34d11cc55d71ba1075454a8d775fb92d3353b209848022bc0e138b9feb72"
       ],
       "noted": []
     },
@@ -138,7 +130,7 @@
       ],
       "at": "",
       "claimed": "",
-      "value": 0.12857142857142856,
+      "value": 0.1285714285714286,
       "loop": null,
       "unlinked": "",
       "recurring": false,
@@ -170,16 +162,12 @@
           "Missing it is not recoverable."
         ],
         "spec": {
-          "delta": 0.05,
-          "kind": "offset",
-          "term": {
-            "end": 0.0,
-            "endDate": "2026-09-04T12:00:00",
-            "kind": "decay",
-            "leadUpHours": 336.0,
-            "start": 0.5789473684210525,
-            "startDate": "2026-08-21T12:00:00"
-          }
+          "end": 0.05,
+          "endDate": "2026-09-04T12:00:00",
+          "kind": "decay",
+          "leadUpHours": 336.0,
+          "start": 0.6,
+          "startDate": "2026-08-21T12:00:00"
         },
         "actor": "ada",
         "at": "2026-08-13T12:00:00",
@@ -189,7 +177,7 @@
       "candidates": [],
       "stream": [
         "00fa21ab9b80bb6439ba43548add59aa1b607ce2f800da2281def68d345d922e",
-        "b40c480cdadad3837193c584bcae31edd649657d20adf5f87ed022480ef6f694"
+        "25c4e496cdac56d8b9b7986b37c070c1b51b9b8fc0f7993987e6c7cf8a9856bb"
       ],
       "noted": []
     },
@@ -231,12 +219,8 @@
         "waiting_on": "",
         "rationale": [],
         "spec": {
-          "delta": 0.72,
-          "kind": "offset",
-          "term": {
-            "kind": "flat",
-            "value": 0.0
-          }
+          "kind": "flat",
+          "value": 0.72
         },
         "actor": "ada",
         "at": "2026-08-13T12:00:00",
@@ -255,7 +239,7 @@
       "candidates": [],
       "stream": [
         "933cee30e0663d4a0c1106eb18a0292a25d78aa94de2a2cac018b09f3d52d25c",
-        "e92083e527d967d83d6c90eb220314a682a27da8225a1869e852d8ae71b177d0"
+        "9157d2990b4718ac045478c6066629458ace34f59787f8eb65e13c6c1361d34b"
       ],
       "noted": []
     },
@@ -297,12 +281,8 @@
         "waiting_on": "",
         "rationale": [],
         "spec": {
-          "delta": 0.4,
-          "kind": "offset",
-          "term": {
-            "kind": "flat",
-            "value": 0.0
-          }
+          "kind": "flat",
+          "value": 0.4
         },
         "actor": "ada",
         "at": "2026-08-13T12:00:00",
@@ -312,8 +292,8 @@
       "candidates": [],
       "stream": [
         "17a005185364b928a5ce7670b20fa0fb941b969b9834aa931d6e06d89d211f5e",
-        "58e43109277add86c1beb9c31fe96e0b954c5d1cc23e98a852b0420ba0b1dcb6",
-        "0d3a40f88655833108122e16125d6a611192ac70567aed7fe09d6f186ef924af"
+        "1c640295fd856f060f4f9f56aa7d40ea56413e32fc10683d011a5104fb3e3f3d",
+        "50a9fdac35953257f9096625ff2f9c97e7049c60442704c063a8f0ad2e925cb8"
       ],
       "noted": []
     },
@@ -355,12 +335,8 @@
         "waiting_on": "",
         "rationale": [],
         "spec": {
-          "delta": 0.88,
-          "kind": "offset",
-          "term": {
-            "kind": "flat",
-            "value": 0.0
-          }
+          "kind": "flat",
+          "value": 0.88
         },
         "actor": "ada",
         "at": "2026-08-13T12:00:00",
@@ -370,7 +346,7 @@
       "candidates": [],
       "stream": [
         "ce2daa2a7faad981190d0045efe947ae954f4245cf42cd29b523ef96fd323c00",
-        "81e02b4bbcbd0e6f65a7e066bd4cf889c12631a7b9edb9ca0dda6e7566186060"
+        "c032b25e42694211cc74377910b3dfcda558e370a8bbb8173b94cec0ccccf763"
       ],
       "noted": []
     }

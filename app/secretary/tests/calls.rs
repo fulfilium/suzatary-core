@@ -91,7 +91,7 @@ impl Fixed {
                     rationale: "A trip this month.".to_owned(),
                     kind: "todo".to_owned(),
                     category: "home".to_owned(),
-                    price: Some(suzatary_record::todo::Price::Flat { percent: 45 }),
+                    price: None,
                     detail: String::new(),
                     waiting_on: String::new(),
                 },

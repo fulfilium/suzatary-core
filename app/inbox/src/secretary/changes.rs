@@ -26,7 +26,7 @@ use suzatary_record::level::Level;
 use suzatary_record::moves::{Moving, text};
 use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
 use suzatary_record::role::Role;
-use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
+use suzatary_record::todo::{Patch, Price, Slot, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
 use suzatary_todo::members;
@@ -991,7 +991,7 @@ fn updated(fields: Fields<'_>) -> Result<Act, ProdromeError> {
             detail: fields.get("detail")?,
             detail_append: fields.get("detail_append")?,
             rationale: fields.get("rationale")?,
-            price: fields.get("priority")?,
+            price: fields.get::<Slot>("priority")?.0.into(),
             waiting_on: fields.get("waiting_on")?,
             clear_waiting_on: fields.get("clear_waiting_on")?,
             category: fields.get("category")?,
@@ -1109,7 +1109,7 @@ impl Literal for Act {
                     rationale: fields.get("rationale")?,
                     kind: fields.get("kind")?,
                     category: fields.get("category")?,
-                    price: fields.get("priority")?,
+                    price: fields.get::<Slot>("priority")?.0,
                     detail: fields.get("detail")?,
                     waiting_on: fields.get("waiting_on")?,
                 },
@@ -1206,7 +1206,7 @@ mod tests {
                 rationale: "A real consequence within weeks.".to_owned(),
                 kind: "todo".to_owned(),
                 category: String::new(),
-                price: Some(Price::Flat { percent: 40 }),
+                price: None,
                 detail: String::new(),
                 waiting_on: String::new(),
             },
@@ -1214,7 +1214,6 @@ mod tests {
         };
         let printed = serde_json::to_string(&act).expect("an act serialises");
         assert!(printed.contains(r#""act":"add""#), "{printed}");
-        assert!(printed.contains(r#""how":"flat""#), "{printed}");
         let read: Act = serde_json::from_str(&printed).expect("and reads back");
         assert_eq!(read, act);
     }
@@ -1259,7 +1258,7 @@ mod tests {
                 rationale: "A real consequence within weeks.".to_owned(),
                 kind: "todo".to_owned(),
                 category: category.to_owned(),
-                price: Some(Price::Flat { percent: 40 }),
+                price: None,
                 detail: String::new(),
                 waiting_on: String::new(),
             },
@@ -1295,7 +1294,7 @@ mod tests {
                 rationale: "A real consequence within weeks.".to_owned(),
                 kind: kind.to_owned(),
                 category: String::new(),
-                price: Some(Price::Flat { percent: 40 }),
+                price: None,
                 detail: String::new(),
                 waiting_on: String::new(),
             },

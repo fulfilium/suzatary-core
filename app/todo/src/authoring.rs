@@ -31,7 +31,6 @@ use suzatary_base::escape::escape_string;
 use suzatary_base::reference::Reference;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::Moment;
-use suzatary_record::todo::Stated;
 use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 use suzatary_signatures::believed::Believed;
 
@@ -383,9 +382,8 @@ fn repricing(
     )))
 }
 
-/// A deferral: `Piecewise(Flat(1.0), [(to, term)])` with `term` unshifted, since a deadline does
-/// not move when work is postponed; deferring again replaces the deferral. Refused for a day not
-/// after today, and past the term's earliest `Decay` end date, which is a reprice.
+/// A deferral: `Piecewise(Flat(1.0), [(to, term)])` with `term` unshifted; deferring again
+/// replaces the deferral. Refused for a day not after today.
 pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
     let today = now.today();
     if to <= today {
@@ -394,39 +392,12 @@ pub fn defer(term: &Term, to: NaiveDate, now: Moment) -> Result<Term, Refusal> {
         )));
     }
     let to_instant = now.zone.start(to);
-    if let Some(deadline) = deadline(term)
-        && to_instant > deadline
-    {
-        return Err(Refusal::bad_request(format!(
-            "{to} is past this todo's deadline ({}) — postponing past the \
-             deadline is a reprice, not a deferral",
-            now.zone.day(deadline - Duration::nanoseconds(1))
-        )));
-    }
     let inner = already_deferred(term)
         .cloned()
         .unwrap_or_else(|| term.clone());
     let head = fpl::mk_flat(1.0).map_err(|e| Refusal::bad_request(e.to_string()))?;
     fpl::mk_piecewise(head, vec![(to_instant, inner)])
         .map_err(|e| Refusal::bad_request(e.to_string()))
-}
-
-/// The earliest `Decay` end date in `term`.
-fn deadline(term: &Term) -> Option<fpl::Instant> {
-    decay_end_dates(term).into_iter().min()
-}
-
-fn decay_end_dates(term: &Term) -> Vec<fpl::Instant> {
-    match Stated::of_term(term) {
-        Some(Stated::Decay { end_date, .. }) => vec![end_date],
-        Some(Stated::Flat { .. }) => Vec::new(),
-        None => term
-            .out()
-            .children()
-            .into_iter()
-            .flat_map(decay_end_dates)
-            .collect(),
-    }
 }
 
 /// The deferred term, if `term` is exactly one deferral's shape (`Flat(1.0)` head, one piece),
@@ -1294,7 +1265,6 @@ mod tests {
     use suzatary_base::capability::Parses;
 
     use super::*;
-    use suzatary_record::todo::{Deadline, Price};
 
     fn at(day: u32) -> Datetime {
         Datetime::new(2026, 9, day, 12, 30, 0, 0).expect("a real instant")
@@ -1312,19 +1282,13 @@ mod tests {
                 rationale: "Missing it is not recoverable.".to_owned(),
                 kind: "todo".to_owned(),
                 category: String::new(),
-                price: Some(Price::Flat { percent: 35 }),
+                price: None,
                 detail: String::new(),
                 waiting_on: String::new(),
             },
             source: None,
             subtodos: Vec::new(),
         }
-    }
-
-    fn a_todo_at(price: Price) -> NewTodo {
-        let mut todo = a_todo();
-        todo.fields.price = Some(price);
-        todo
     }
 
     fn authored_of(event: TodoEvent) -> Authored {
@@ -1459,8 +1423,7 @@ mod tests {
     }
 
     /// 21:00 in New York on 2026-10-06 is 01:00 UTC on the 7th: every day the box reads is
-    /// still the 6th, so tomorrow may be deferred to, the todo is created on the 6th and a
-    /// deadline on Friday is reached when Friday ends in New York.
+    /// still the 6th, so tomorrow may be deferred to and the todo is created on the 6th.
     #[test]
     fn at_nine_in_the_evening_in_new_york_the_days_are_new_yorks() {
         let new_york = suzatary_base::zone::Zone::named("America/New_York").expect("a zone");
@@ -1502,26 +1465,6 @@ mod tests {
 
         let record = authored_of(built_at(&a_todo(), now, "ada").expect("a record"));
         assert_eq!(fpl::instant_of(record.payload.created).date(), day(6));
-
-        let mut due = a_todo();
-        due.fields.price = Some(Price::Deadline(Deadline {
-            end_date: day(9),
-            start_percent: 60,
-            end_percent: 5,
-            lead_up: Some(Duration::days(7)),
-            start_date: None,
-        }));
-        let record = authored_of(built_at(&due, now, "ada").expect("a record"));
-        let Some(Stated::Decay { end_date, .. }) =
-            Stated::of_term(record.payload.spec().expect("a spec"))
-        else {
-            panic!("a deadline is a decay")
-        };
-        assert_eq!(
-            Some(end_date),
-            NaiveDate::from_ymd_opt(2026, 10, 10).and_then(|d| d.and_hms_opt(4, 0, 0)),
-            "Friday the 9th ends at midnight EDT"
-        );
     }
 
     fn hash_of(i: usize) -> Hash {
@@ -1960,7 +1903,7 @@ mod tests {
         assert_eq!(decision_reference(&record), Some(performs()));
     }
     fn child(id: &str) -> NewTodo {
-        let mut child = a_todo_at(Price::Flat { percent: 50 });
+        let mut child = a_todo();
         id.clone_into(&mut child.todo);
         child
     }

@@ -12,7 +12,8 @@ use suzatary_inbox::secretary::inbox_reading::Reading;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::responded::{Done, Responded};
 use suzatary_mail::mail::account::MailAccount;
-use suzatary_record::todo::{Deadline, Price, TodoFields};
+use suzatary_record::moves::Due;
+use suzatary_record::todo::TodoFields;
 use suzatary_services::plugin::Manifest;
 
 use crate::commands::todo::{Added, Authoring};
@@ -77,7 +78,7 @@ fn missing<'c>(cards: &'c [Card], read: calendar::Read<'_>) -> Vec<&'c Card> {
 
 /// The todo that names a card whose event the calendar does not hold, under an id of the card, so
 /// a later read files nothing again.
-fn filing(card: &Card) -> (String, TodoFields) {
+fn filing(card: &Card) -> (String, TodoFields, chrono::NaiveDate) {
     let day = match card.sent.when {
         calendar::When::Timed { start, .. } => start.date(),
         calendar::When::AllDay { start, .. } => start,
@@ -85,18 +86,10 @@ fn filing(card: &Card) -> (String, TodoFields) {
     let id = format!("calendarmissing{}", card.id);
     let fields = TodoFields {
         body: format!("Check that the calendar holds the event of {}", card.asked),
-        rationale: "The box added this event on the owner's tap, and the calendar does not list \
-                    it, so the owner may miss it: a consequence within weeks."
-            .to_owned(),
+        rationale: String::new(),
         kind: "todo".to_owned(),
         category: String::new(),
-        price: Some(Price::Deadline(Deadline {
-            end_date: day,
-            start_percent: 60,
-            end_percent: 40,
-            lead_up: Some(chrono::Duration::weeks(2)),
-            start_date: None,
-        })),
+        price: None,
         detail: format!(
             "The card {} added event {} to the calendar of {}, and a read of that calendar ten \
              minutes or more later does not list it. Look in the calendar, and add the event by \
@@ -106,8 +99,9 @@ fn filing(card: &Card) -> (String, TodoFields) {
         ),
         waiting_on: String::new(),
     };
-    (id, fields)
+    (id, fields, day)
 }
+
 /// After a sync of the calendar table `table` whose read began at `began` and was stored: judge
 /// each calendar card a tap sent into the span the read lists, and file a todo on the upkeep chain
 /// for each the calendar does not hold. The lines say what could not be done, never what went well.
@@ -167,9 +161,9 @@ fn file(instance: &Instance, card: &Card) -> Result<(), String> {
             card.asked
         ));
     };
-    let (id, fields) = filing(card);
+    let (id, fields, day) = filing(card);
     let authoring = Authoring {
-        id,
+        id: id.clone(),
         body: fields.body,
         rationale: fields.rationale,
         kind: fields.kind,
@@ -178,8 +172,23 @@ fn file(instance: &Instance, card: &Card) -> Result<(), String> {
         waiting_on: fields.waiting_on,
         actor: suzatary_secretary::secretary::WRITES_AS.actor().to_owned(),
     };
+    // The date goes in the todo's moves, once, with the todo; a todo filed before keeps its own.
     let ended = instance.chain(Some(upkeep.as_str())).and_then(|chain| {
-        crate::commands::todo::added(instance, chain, &instance.signers(), &authoring)
+        let keys = &instance.signers();
+        let added = crate::commands::todo::added(instance, chain, keys, &authoring)?;
+        if let Added::Filed = added {
+            let actor = &authoring.actor;
+            crate::commands::moves::moved(
+                instance,
+                chain,
+                keys,
+                actor,
+                id,
+                Vec::new(),
+                Some(Due::Day(day)),
+            )?;
+        }
+        Ok(added)
     });
     match ended {
         Ok(Added::Filed | Added::Taken(_)) => Ok(()),
@@ -251,7 +260,7 @@ mod tests {
         let cards = [found, lost.clone()];
         assert_eq!(missing(&cards, read), [&lost]);
 
-        let (id, fields) = filing(&lost);
+        let (id, fields, _) = filing(&lost);
         let new = NewTodo {
             fields,
             id: Some(id),
