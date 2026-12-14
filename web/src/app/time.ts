@@ -71,7 +71,8 @@ export namespace time {
     for (let t = from + DAY_MS; t < to + DAY_MS; t += DAY_MS) {
       const was = out[out.length - 1]?.minutes
       if (at(t) === was) continue
-      let [lo, hi] = [t - DAY_MS, t]
+      // Offsets change on whole minutes, so the search runs on the minute grid and ends on the change itself.
+      let [lo, hi] = [Math.floor((t - DAY_MS) / MINUTE_MS) * MINUTE_MS, Math.ceil(t / MINUTE_MS) * MINUTE_MS]
       while (hi - lo > MINUTE_MS) {
         const mid = lo + Math.floor((hi - lo) / 2 / MINUTE_MS) * MINUTE_MS
         if (at(mid) === was) lo = mid
