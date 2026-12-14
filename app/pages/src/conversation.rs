@@ -911,22 +911,12 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             ask: Hold::Asks,
             reading,
             ..
-        } => {
-            if let Reading::Val { v } = read::<Asks>(reading) {
-                m.asks.hear(v);
-            }
-            Vec::new()
-        }
+        } => hear_asks(m, reading),
         Input::Held {
             ask: Hold::Late,
             reading,
             ..
-        } => {
-            if let Reading::Val { v } = read::<Vec<String>>(reading) {
-                m.late = v;
-            }
-            Vec::new()
-        }
+        } => hear_late(m, reading),
         Input::Held {
             ask: Hold::Titles,
             reading,
@@ -989,6 +979,21 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
 
 /// What the stream said of the box, kept for the words of the lines it does not hold. A stream that
 /// opens again may mean the box answers again, and takes what waits unsent.
+fn hear_asks(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
+    if let Reading::Val { v } = read::<Asks>(reading) {
+        m.asks.hear(v);
+    }
+    Vec::new()
+}
+
+/// The lines the shell says are still on their way.
+fn hear_late(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
+    if let Reading::Val { v } = read::<Vec<String>>(reading) {
+        m.late = v;
+    }
+    Vec::new()
+}
+
 fn connected(m: &mut Model, now: Connection) -> Vec<Effect> {
     let was = std::mem::replace(&mut m.connection, now);
     let mut effects = match (now, &m.held) {
