@@ -79,7 +79,6 @@ pub struct Device {
     pub(crate) persist: Persist,
     pub(crate) usage: Usage,
     pub(crate) budget: f64,
-    /// The page's own host, as the tab reads it: the name a phone's app pairs with.
     pub(crate) host: String,
     pub(crate) signing: Signing,
 }

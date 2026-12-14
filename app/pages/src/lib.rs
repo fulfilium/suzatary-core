@@ -202,7 +202,7 @@ viewtree::export_stepper!(Stacking = layers::Stack);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_machine!(Settling = components::Settle);
 
-/// `Onscreen`'s and `Editor`'s types; `Settling`'s are `components`' own (`wire/generated/components.ts`).
+/// The types of `Onscreen` and `Editor`.
 pub fn machines(visit: &mut impl ts_rs::TypeVisitor) {
     viewtree::machine::declare::<onscreen::Fold>(visit);
     viewtree::machine::declare_stepper::<editor::Editing>(visit);
@@ -218,7 +218,7 @@ pub fn ask(json: &str) -> Result<String, wasm_bindgen::JsError> {
         .map_err(|e| wasm_bindgen::JsError::new(&format!("ask: {e}")))
 }
 
-/// `viewtree::stays` over keys, for the Typst part's keyed placement: the places in `new` of the
+/// `viewtree::stays` over keys: the places in `new` of the
 /// keys that stay where they are when `old` becomes `new`.
 #[cfg(target_arch = "wasm32")]
 #[wasm_bindgen::prelude::wasm_bindgen]
