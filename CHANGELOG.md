@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.469] - 2026-12-14
+
+### Removed
+- The web client's IndexedDB upgrade steps for database versions before 15. A database an older build left is emptied and made again, and the box fills it by a cold sync.
+
 ## [2.1.468] - 2026-12-14
 
 ### Removed
