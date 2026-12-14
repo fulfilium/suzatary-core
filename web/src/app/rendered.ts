@@ -115,8 +115,7 @@ export namespace rendered {
   // The database earlier builds kept blocks in: nothing opens it, and a wipe deletes it.
   export const DB = "suzatary-rendered"
 
-  // A stored row, read once here. A row a build before records kept has no `seals`: it records no key, so the next
-  // sweep lets its answer block go.
+  // A stored row, read once here. A row that does not read, one without `seals` among them, is a miss.
   const rowOf = (v: unknown): Row | null =>
     typeof v === "object" &&
     v !== null &&
@@ -127,13 +126,16 @@ export namespace rendered {
     typeof v.key === "string" &&
     typeof v.html === "string" &&
     typeof v.bytes === "number" &&
-    typeof v.used === "number"
+    typeof v.used === "number" &&
+    "seals" in v &&
+    Array.isArray(v.seals) &&
+    v.seals.every((x): x is string => typeof x === "string")
       ? {
           key: v.key,
           html: v.html,
           bytes: v.bytes,
           used: v.used,
-          seals: "seals" in v && Array.isArray(v.seals) ? v.seals.filter((x): x is string => typeof x === "string") : [],
+          seals: v.seals,
         }
       : null
 

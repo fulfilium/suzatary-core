@@ -10,15 +10,15 @@
 // one this tab read, or whose last place is below what this tab read, began again (a reset in another tab, or the
 // device's data cleared under the page): it is read whole, from its start, and never as a continuation.
 //
-// What does not read is never deleted unread. A snapshot or a frame of an earlier build's form is that build's copy: of
-// a store the box alone writes it holds nothing the box cannot give again and goes without a word; of a store this
-// device writes it may hold a write not yet sent and is kept aside, one copy from before the last change of form. A part
-// that does not read in this build's form, or a row that is no part, is kept aside and named. Each part set aside has a
-// key of its own under `aside/<store>/`, and the floor is raised first, so no place is ever given again. A part is moved
-// or deleted only where its row still holds what was read, so a row another tab replaced since is left where it is.
+// What does not read is never deleted unread, with one exception: a snapshot or a frame of an earlier build's form goes
+// without a word, since no build reads it. A part that does not read in any build's form, or a row that is no part, is
+// kept aside and named (of a store the box alone writes, it goes as well, since the box gives it again). Each part set
+// aside has a key of its own under `aside/<store>/`, and the floor is raised first, so no place is ever given again. A
+// part is moved or deleted only where its row still holds what was read, so a row another tab replaced since is left
+// where it is.
 // Each load reads the parts set aside as unread again (`reread`): one that now reads is folded in and deleted by the
-// compaction that keeps it (a frame only: a snapshot's load may replace the core), one of an earlier form, which no later build reads, is deleted, and the rest stays until
-// the owner's reset of the store removes what is aside.
+// compaction that keeps it (a frame only: a snapshot's load may replace the core), one of an earlier form is deleted, and
+// the rest stays until the owner's reset of the store removes what is aside.
 
 import idb from "../app/idb"
 import data from "../algebra/data"
@@ -82,13 +82,9 @@ export namespace replicalog {
   // What a read took: whether anything was read into the core, and, where a part did not read in this build's form,
   // what was set aside, for the store's row to name.
   export type Taken = { readonly taken: boolean; readonly unread: string | null }
-  export type Aside = { readonly earlier: boolean; readonly unread: boolean }
   // What a load read again of the parts earlier loads set aside as unread: those that read, folded into the core, and how
   // many of an earlier form were dropped.
   export type Reread = { readonly folded: readonly Part[]; readonly dropped: number }
-  // The copy an earlier build's form left aside, as that build's core reads it: its snapshot, if any, and its frames, in
-  // no order, each a join of the earlier form's.
-  export type Earlier = { readonly snapshot: Uint8Array | undefined; readonly frames: readonly Uint8Array[] }
 
   // How an append ended: the log goes on from what this tab read, or it began again and is to be read whole.
   export type Appended = "Kept" | "BeganAgain"
@@ -128,14 +124,11 @@ export namespace replicalog {
     // core and handed back, for the compaction that keeps it to delete; a part of an earlier form, which no later build
     // reads, is deleted; any other, a snapshot among them, stays. Of a box-alone store every part is deleted.
     readonly reread: (reader: Reader) => Promise<lo.Settled<Reread>>
-    readonly aside: () => Promise<lo.Settled<Aside>>
+    // Whether any part is set aside as unread.
+    readonly aside: () => Promise<lo.Settled<boolean>>
     // Whether an earlier load found the box's copy of the store not closed under its parents, and that fact kept.
     readonly heldOpen: () => Promise<lo.Settled<boolean>>
     readonly holdOpen: () => Promise<lo.Settled<null>>
-    // The earlier build's copy kept aside, none where there is none.
-    readonly earlier: () => Promise<lo.Settled<Earlier | null>>
-    // The earlier build's copy let go: the caller holds everything in it that the box has not taken.
-    readonly dropEarlier: () => Promise<lo.Settled<null>>
     // Whether, in `s`, the replica's store in a transaction of the caller's, another tab wrote what this tab has not
     // taken.
     readonly behind: (s: IDBObjectStore) => Promise<boolean>
@@ -185,7 +178,6 @@ export namespace replicalog {
     const FLOOR = `floor/${store}`
     const LOG = `${store}/log/`
     const ASIDE = `aside/${store}/`
-    const EARLIER = `${ASIDE}earlier/`
     const OPEN = `open/${store}`
     const UNREAD = `${ASIDE}unread/`
     const under = (prefix: string): IDBKeyRange => IDBKeyRange.bound(prefix, `${prefix}￿`)
@@ -381,7 +373,7 @@ export namespace replicalog {
           ),
         ),
       take: async (kept, reader) => {
-        // Each part that does not read, by what it is: an earlier build's, or no part of any build.
+        // Each part that does not read, by what it is: an earlier build's, which is dropped, or no part of any build.
         const earlier: Parts = { snapshot: null, frames: [] }
         const unread: Parts = {
           snapshot: kept.from === "Start" && kept.snapshot.type === "Stray" ? { key: SNAPSHOT, value: kept.snapshot.value } : null,
@@ -423,19 +415,13 @@ export namespace replicalog {
             const floor = await floorIn(s)
             const last = await top(s, await snapshotIn(s), floor)
             await idb.done(s.put(floor.id === null ? last : { at: Math.max(floor.at, last), id: floor.id }, FLOOR))
-            if (holds === "BoxAlone") await forget(s, [...partsOf(earlier), ...partsOf(unread)])
-            else {
-              if (any(earlier)) {
-                // One copy from before the last change of form: an older one goes when this one is kept.
-                await idb.done(s.delete(under(EARLIER)))
-                await moveAside(s, partsOf(earlier), EARLIER)
-              }
-              await moveAside(s, partsOf(unread), UNREAD)
-            }
+            await forget(s, partsOf(earlier))
+            if (holds === "BoxAlone") await forget(s, partsOf(unread))
+            else await moveAside(s, partsOf(unread), UNREAD)
             return null
           }),
         )
-        if (moved.type === "Error") return lo.error(`${what ?? "an earlier build's copy"} could not be set aside (${moved.e})`)
+        if (moved.type === "Error") return lo.error(`${what ?? "parts of an earlier form"} could not be set aside or dropped (${moved.e})`)
         return lo.val({ taken, unread: what })
       },
       reread: reader =>
@@ -472,25 +458,8 @@ export namespace replicalog {
       holdOpen: () => settled(idb.within(REPLICA, "readwrite", s => idb.done(s.put(true, OPEN))).then(() => null)),
       aside: () =>
         settled(
-          idb.within(REPLICA, "readonly", async s => ({
-            earlier: (await idb.done(s.count(under(EARLIER)))) > 0,
-            unread: (await idb.done(s.count(under(UNREAD)))) > 0,
-          })),
+          idb.within(REPLICA, "readonly", async s => (await idb.done(s.count(under(UNREAD)))) > 0),
         ),
-      earlier: () =>
-        settled(
-          idb.within(REPLICA, "readonly", async (s): Promise<Earlier | null> => {
-            const rows = await idb.done(s.getAll(under(EARLIER)))
-            const snapshots = rows.flatMap(row => {
-              const read = Snapshot(row)
-              return read.type === "Val" ? [read.v] : []
-            })
-            const latest = snapshots.reduce<Snapshot | undefined>((a, b) => (a === undefined || b.through > a.through ? b : a), undefined)
-            const frames = rows.filter((row): row is Uint8Array => row instanceof Uint8Array)
-            return latest === undefined && frames.length === 0 ? null : { snapshot: latest?.bytes, frames }
-          }),
-        ),
-      dropEarlier: () => settled(idb.within(REPLICA, "readwrite", s => idb.done(s.delete(under(EARLIER)))).then(() => null)),
     }
   }
 }

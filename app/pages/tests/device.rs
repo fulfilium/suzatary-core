@@ -10,11 +10,7 @@ use viewtree::{Answer, Text};
 use viewtree::{Attr, Kids, Node, Program};
 
 fn model(signing: &serde_json::Value) -> Model {
-    model_with(signing, &[])
-}
-
-fn model_with(signing: &serde_json::Value, earlier: &[&str]) -> Model {
-    on(signing, earlier)
+    on(signing)
 }
 
 fn held(ask: Hold, body: &serde_json::Value) -> Msg {
@@ -29,20 +25,19 @@ fn held(ask: Hold, body: &serde_json::Value) -> Msg {
     }))
 }
 
-fn device_held(signing: &serde_json::Value, earlier: &[&str]) -> Msg {
+fn device_held(signing: &serde_json::Value) -> Msg {
     held(
         Hold::Device,
         &serde_json::json!({
             "persist": { "type": "Granted" },
             "usage": { "bytes": 0.0, "count": 0 },
             "budget": 1.0,
-            "signing": signing,
-            "earlier": earlier
+            "signing": signing
         }),
     )
 }
 
-fn on(signing: &serde_json::Value, earlier: &[&str]) -> Model {
+fn on(signing: &serde_json::Value) -> Model {
     let (mut model, _) = Settings::init(Flags {
         at: Section::Top,
         context: Context {
@@ -56,7 +51,7 @@ fn on(signing: &serde_json::Value, earlier: &[&str]) -> Model {
     });
     let overview = serde_json::json!({ "groups": [], "ask": "default", "offers": [] });
     Settings::update(&mut model, held(Hold::Overview, &overview));
-    Settings::update(&mut model, device_held(signing, earlier));
+    Settings::update(&mut model, device_held(signing));
     model
 }
 
@@ -98,26 +93,6 @@ fn classed(model: &Model, act: &str) -> Vec<String> {
     let mut out = Vec::new();
     walk(&Settings::view(model), act, &mut out);
     out
-}
-
-#[test]
-fn a_copy_from_before_the_update_is_said_once_quietly_and_none_is_said_without_one() {
-    let signing = serde_json::json!({ "type": "Reads" });
-    let said = classed(
-        &model_with(&signing, &["topics", "topic-aliases"]),
-        "settingsearlier",
-    );
-    assert_eq!(said.len(), 1, "one sentence for every copy");
-    assert!(
-        said[0]
-            .starts_with("A copy of the topics and the topic aliases from before the last update")
-    );
-    assert!(said[0].contains("was not carried over: if one is missing, make it again"));
-    assert!(
-        !said[0].contains("nothing needs doing"),
-        "a write in the copy is never sent"
-    );
-    assert!(classed(&model_with(&signing, &[]), "settingsearlier").is_empty());
 }
 
 #[test]
@@ -193,7 +168,7 @@ fn an_ask_to_trust_is_drawn_from_the_act_and_ends_on_the_chain() {
         ),
     );
     assert_eq!(classed(&m, "settingsasked"), ["Trusting this device…"]);
-    Settings::update(&mut m, device_held(&trusted, &[]));
+    Settings::update(&mut m, device_held(&trusted));
     assert!(classed(&m, "settingsasked").is_empty());
     assert!(classed(&m, "act-pair").is_empty());
 
@@ -203,7 +178,7 @@ fn an_ask_to_trust_is_drawn_from_the_act_and_ends_on_the_chain() {
     assert_eq!(classed(&m, "act-askagain"), ["Ask again"]);
     let again = Settings::update(&mut m, Msg::Run(pair.clone()));
     assert!(matches!(&again[..], [Effect::Post { ask: Ask::Run(a), .. }] if *a == pair));
-    Settings::update(&mut m, device_held(&trusted, &[]));
+    Settings::update(&mut m, device_held(&trusted));
     assert!(classed(&m, "act-askagain").is_empty());
 
     let mut m = model(&untrusted);

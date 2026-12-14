@@ -1,7 +1,6 @@
 /**
  * The device's database: the stores' replicas in the core's own form (`replicalog`), their content by name, the rendered
- * blocks, and the rows' store, which holds the own lines' rows (`ownlines`) and each chain's acts an earlier build kept
- * that the box had not taken. IndexedDB rather than `localStorage`, which is synchronous and too small.
+ * blocks, and the rows' store, which holds the own lines' rows (`ownlines`). IndexedDB rather than `localStorage`, which is synchronous and too small.
  */
 
 import lo from "../algebra/lo"
@@ -15,19 +14,13 @@ const REPLICA_NAME = "replica"
 const BLOCKS_NAME = "blocks"
 const UPLOADS_NAME = "uploads"
 
-/** Every row is kept under its name behind this prefix, which builds before version 14 chose for a chain's row. */
+/** Every row is kept under its name behind this prefix. */
 const keyFor = (name: string): string => `objects:${name}`
-/** A chain's name holds no `/`, which every other row's name does (`own/lines`). */
-const CHAIN_NAME = /^objects:([a-z][a-z0-9-]*)$/
-/** The key a chain's carried acts are kept under until its core holds them. */
-const carryKey = (chain: string): string => `carry:${chain}`
 
 /**
- * The device keeps no format but this build's: a store this build does not read is taken again from the box, and only
- * what this tab wrote and the box has not taken is carried. A device before version 8 keeps nothing; from 8 the rows'
- * store is kept, its rows that are no chain's deleted, and every other store made anew; 13 adds the rendered blocks; 14
- * moves every chain's row to the chain's carry key, which the worker reads into the chain's core as its own writes,
- * once, and then deletes (`carried`); 15 adds the uploads (`uploads`).
+ * The device keeps no format but this build's: a store this build does not read is taken again from the box. A device
+ * before version 8 keeps nothing; from 8 the rows' store is kept, its rows that are no chain's deleted, and every other
+ * store made anew; 13 adds the rendered blocks; 15 adds the uploads (`uploads`).
  */
 const DB: idb.Db = {
   name: DB_NAME,
@@ -44,27 +37,11 @@ const DB: idb.Db = {
     }
     if (from < 13) blocks()
     if (from < 15) db.createObjectStore(UPLOADS_NAME)
-    if (from >= 8) carryChains(tx.objectStore(STORE_NAME))
   },
 }
 
 /** The prefixes of the rows of the rows' store that are no chain's: every row a build before version 8 kept beside them. */
 const OTHERS = ["store/", "pages/"]
-
-/** Each chain's row moved to its carry key in the upgrade's transaction, as it was. */
-function carryChains(rows: IDBObjectStore): void {
-  const cursor = rows.openCursor(under(keyFor("")))
-  cursor.onsuccess = () => {
-    const at = cursor.result
-    if (at === null) return
-    const chain = CHAIN_NAME.exec(String(at.key))?.[1]
-    if (chain !== undefined) {
-      rows.put(at.value, carryKey(chain))
-      at.delete()
-    }
-    at.continue()
-  }
-}
 
 /** The device's content by name: one literal per object name, written once and never rewritten. */
 export const CONTENT: idb.Db = { ...DB, store: CONTENT_NAME }
@@ -79,36 +56,6 @@ export const BLOCKS: idb.Db = { ...DB, store: BLOCKS_NAME }
 export const UPLOADS: idb.Db = { ...DB, store: UPLOADS_NAME }
 // Every store's replica on this device: its log beside the lines' content and the rendered blocks a compaction sweeps.
 export const DEVICE: replicalog.Device = { log: REPLICA, prints: CONTENT, beside: BLOCKS }
-
-/**
- * The row an earlier build kept of `chain`, read by `parse` and handed to `keep`, and deleted once `keep` settled: a
- * `keep` that throws leaves it for the next start. A row that does not read, or a device that does not answer, is kept
- * and said to `unread`, never deleted unread. `keep` must write what it is handed twice as once, so a start cut short
- * between the two keeps nothing twice.
- */
-export const carried = async <A>(
-  chain: string,
-  parse: (raw: unknown) => lo.Settled<A>,
-  keep: (a: A) => Promise<void>,
-  unread: (why: string) => void,
-): Promise<void> => {
-  if (!idb.available()) return
-  const row = await idb.read(DB, carryKey(chain), parse)
-  switch (row.type) {
-    case "Absent":
-      return
-    case "Unreadable":
-    case "Unavailable":
-      return unread(row.why)
-    case "Held":
-      await keep(row.v)
-      await idb.within(DB, "readwrite", s => idb.done(s.delete(carryKey(chain))))
-  }
-}
-
-/** The row an earlier build kept of `chain` deleted: what a reset that writes over a row that does not read does. */
-export const dropCarried = (chain: string): Promise<void> =>
-  idb.available() ? idb.within(DB, "readwrite", s => idb.done(s.delete(carryKey(chain)))) : Promise.resolve()
 
 /** What a row holds and how it reads and joins: every row only climbs, so two tabs keeping at once both land. */
 export interface Rows<A> {
