@@ -620,6 +620,8 @@ start wide --wide 400
 start calm --stock calm
 start lone --stock lone
 start settled --stock settled
+# web/e2e/pages.test.ts and the gallery: a store of situations, each todo priced by what it moves.
+start planned --stock planned
 # The service worker's server: its build is read from a file per request, so a scene can deploy
 # under a running tab. Its own, or its worker would serve other files' scenes from cache.
 shell_build="$work/shell-build"
@@ -628,7 +630,7 @@ shell_dist="$work/shell-dist"
 cp -r web/dist "$shell_dist"
 start shell -- --build-fixture "$shell_build" --dist "$shell_dist"
 # `read` is E2E_BASE, every other E2E_BASE_<NAME> beside E2E_<NAME>_INSTANCE.
-fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled shell)
+fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned shell)
 for name in "${fixtures[@]}"; do
   up "$name" warm
 done

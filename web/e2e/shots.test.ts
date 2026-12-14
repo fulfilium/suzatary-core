@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, opened } from "./harness";
+import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, opened } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
 
@@ -46,6 +46,27 @@ interface Shot {
  */
 const SHOTS: readonly Shot[] = [
   { name: "list", hash: "#/", ready: `document.querySelectorAll(".tree .row").length > 0` },
+  // A store that prices: each row's gain, and what it moves under its title.
+  { name: "list-planned", hash: "#/", base: required("E2E_BASE_PLANNED"), ready: `document.querySelectorAll(".tree .row .markpct").length > 0` },
+  // The same store as one flat list, in the order `todos open` gives.
+  {
+    name: "list-planned-flat",
+    hash: "#/",
+    base: required("E2E_BASE_PLANNED"),
+    ready: `document.querySelectorAll(".tree .row .markpct").length > 0`,
+    act: async (page: Page): Promise<void> => {
+      await openFinder(page);
+      await page.clickText(".groupby .choice > *", "Flat");
+      await page.waitFor(`document.querySelector(".tree")?.getAttribute("data-by") === "flat"`);
+      await page.click(".findbtn");
+    },
+    undo: async (page: Page): Promise<void> => {
+      await openFinder(page);
+      await page.clickText(".groupby .choice > *", "Groups");
+      await page.waitFor(`document.querySelector(".tree")?.getAttribute("data-by") === "groups"`);
+      await page.click(".findbtn");
+    },
+  },
   {
     name: "todo",
     hash: `#/todo/${todos.urgent.id}`,
