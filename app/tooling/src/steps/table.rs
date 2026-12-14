@@ -219,7 +219,6 @@ pub const STEPS: &[Step] = &[
     tree(Lane::Check, "clippy", Reads::Paths(RUST), NOTHING, &["clippy_all"]),
     tree(Lane::Check, "clippy-fixture", Reads::Paths(RUST), NOTHING, &["clippy_all", "--features", "suzatary/fixture", "--features", "suzatary-tooling/seams"]),
     tree(Lane::Check, "doc", Reads::Paths(RUST), NOTHING, &["env", "RUSTDOCFLAGS=-D warnings", "cargo", "doc", "--manifest-path", "app/Cargo.toml", "-q", "--workspace", "--no-deps", "--features", "suzatary/fixture"]),
-    // Every test executable the tree half runs and the e2e fixture, built once.
     tree(Lane::Tests, "build", Reads::Paths(RUST), NOTHING, &["build_once"]),
     tree(Lane::Tests, "fence-plugin", Reads::Paths(RUST), RUNNERS, &["suzatary_fence"]).running(NIX_RUNS),
     tree(Lane::Tests, "test", Reads::Units(Units::Crates), NOTHING, &["rust_test"]),
@@ -240,7 +239,6 @@ pub const STEPS: &[Step] = &[
     tree(Lane::Nix, "nix-module", Reads::Paths(Paths::All), RUNNERS, &["nix_module"]).running(NIX_RUNS),
     tree(Lane::Nix, "release-free", Reads::Paths(RUST), NOTHING, &["scripts/release-free.sh"])
         .running(Scripts::Runs(&[&["release-free.sh"], NIX])),
-    // It reads the store and the daemon and writes under the cache.
     tree(Lane::Nix, "deployed-shape", Reads::Unkept, RUNNERS, &["deployed_shape"]),
     // What it reads beside the tree is a function of origin/master; without it, that part passes.
     tree(Lane::History, "changelog", Reads::Unkept, &[Beside::History], &["changelog_entry"]),
@@ -257,6 +255,6 @@ pub const STEPS: &[Step] = &[
     // The deploy's build, so the deploy of this commit finds every output in the store.
     live(Lane::Deploy, "deploy-build", Reads::Unkept, RUNNERS, Command::Words(&["public_tree"])),
     live(Lane::Deploy, "push-dry", Reads::Unkept, STORES, Command::Words(&["on_instance", "push_dry"])),
-    // The pages over a copy of the owner's data tree, after every other step of the half and alone: its waits are budgets judged at the box's own load, not beside a compile.
+    // Alone and last: its waits are budgets for the box's own load, not for a compile beside it.
     live(Lane::Quiet, "pages-live", Reads::Paths(WEB_LIVE), &[Beside::Stores, Beside::Runners], Command::Words(&["pages_live"])),
 ];

@@ -93,8 +93,6 @@ rust_test() {
 }
 # shellcheck disable=SC2329
 rust_test_fixture() { units_test test-fixture "${fixture_tests[@]}"; }
-# The reference plugin's bundle, held to the host's admission laws over its tapes by the tree's own
-# binary, as a plugin's author runs `.#plugin-check`.
 # shellcheck disable=SC2329
 plugin_check() { tree_app plugin check "$(nix_out suzatary-plugins)/ics"; }
 # Exported to the lane's later steps; Nix builds them, outside the cargo lock. The dependency
@@ -106,7 +104,6 @@ web_inputs() {
   for deps in suzatary-wasm-deps suzatary-wasm-libs suzatary-views-wasm-libs suzatary-model-deps; do nix_held "$deps" >/dev/null || true; done
   . scripts/web-inputs.sh
 }
-# publication.yml pushes these outputs for the live half.
 # shellcheck disable=SC2329
 web_outputs() {
   local o v outs=()
@@ -125,7 +122,6 @@ content_digest() {
 # One zone on a train (UTC+14, where a test reading the device's zone fails most hours), all nightly.
 # shellcheck disable=SC2329
 web_units() { if ((nightly)); then scripts/web-test.sh; else SUZATARY_WEB_ZONES=Pacific/Kiritimati scripts/web-test.sh; fi; }
-# The fixture is app-build.sh --fixture's, which web-e2e.sh builds and `build` built once.
 # shellcheck disable=SC2329
 e2e_scenes() {
   local scenes=() unit
@@ -215,7 +211,6 @@ public_fixture() {
       missed "$tree#suzatary-fixture")" &&
     export SUZATARY_FIXTURE
 }
-# The unit tests that read the live chain; the nightly runs the whole web suite.
 # shellcheck disable=SC1091,SC2329
 web_live() (
   web_outputs && . scripts/web-inputs.sh || exit
@@ -225,7 +220,7 @@ web_live() (
     SUZATARY_GATE_UNITS="${live_web_units[*]}" web_units
   fi
 )
-# The scenes over a copy of the data tree, in the quiet lane: nothing else of the gate runs beside it.
+# In the quiet lane, so nothing else of the gate runs beside its waits.
 # shellcheck disable=SC1091,SC2329
 pages_live() (
   instance="${SUZATARY_INSTANCE:-$root/instance.toml}"
