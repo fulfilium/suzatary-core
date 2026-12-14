@@ -661,7 +661,7 @@ for (const [size, label] of [
         if (ONLY !== undefined && shot.name !== ONLY) continue;
         if (shot.phoneOnly === true && label !== "phone") continue;
         if (shot.width !== undefined && label !== "phone") continue;
-        await app.resize(shot.width === undefined ? size : [shot.width, size[1]]);
+        if (shot.width !== undefined) await app.resize([shot.width, size[1]]);
         if (shot.base === WRITE_BASE) await app.trust();
         await app.page.navigate(`${shot.base ?? BASE}/${shot.hash}`);
         if (!(await routed(app.page, shot.ready))) {
@@ -679,6 +679,7 @@ for (const [size, label] of [
           // A shot that failed still lets its held requests through, so the next scene's pages can load.
           await held();
           held = async () => {};
+          if (shot.width !== undefined) await app.resize(size);
         }
         taken += 1;
       }
