@@ -244,6 +244,8 @@ export interface Literals {
 export interface Proposals extends Replicated, Written, Literals {
   readings: (at: string | null, untrusted: string) => string;
   inbox: (at: string, chains: Chains, memory?: string) => Printed;
+  /** `rows` (`[ProposalRow]`, as the box drew them) with each tap as this tab holds it. */
+  taps: (rows: string) => string;
 }
 
 export interface Chains {

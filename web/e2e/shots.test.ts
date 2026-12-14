@@ -264,6 +264,54 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".inboxpage .proposals > .proposal .proposaldetails .fold").getAttribute("aria-expanded") === "false"`);
     },
   },
+  // A dismissal the box has not taken: the hand-over fails, and the card says the tap is on this device alone.
+  {
+    name: "inbox-tap-unsent",
+    hash: "#/inbox",
+    ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const card = await answerable(page);
+      await page.click(`${card} .act-dismiss`);
+      await page.type(`${card} [data-field^=reason]`, "not this week");
+      await page.block(["*/api/stores/inbox/objects*"]);
+      try {
+        await page.click(`${card} .act-dismiss.confirming`);
+        await page.waitFor(`(document.querySelector('${card} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 8000 });
+      } catch (error: unknown) {
+        // The next shot's pages hand their writes over again.
+        await page.block([]);
+        throw error;
+      }
+      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+    },
+    // The box takes the dismissal before the next shot, whose page a move of the stores would draw again under it.
+    undo: async (page: Page): Promise<void> => {
+      await page.block([]);
+      await page.reload();
+      await page.waitFor(`document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null && ![...document.querySelectorAll(".inboxpage .proposalact-row")].some((r) => r.textContent.includes("not at the box yet"))`, { timeout: 15000 });
+    },
+  },
+  // A dismissal pressed with no reason: the card keeps its question, and the toast says what it lacks.
+  {
+    name: "inbox-why-first",
+    hash: "#/inbox",
+    ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const card = ".inboxpage .proposals > .proposal.proposal-standing";
+      await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 15000 });
+      await page.click(`${card} .act-dismiss`);
+      await page.click(`${card} .act-dismiss.confirming`);
+      await page.waitFor(`document.getElementById("toast")?.textContent?.startsWith("Say why first") === true`, { timeout: 8000 });
+      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.click(".inboxpage .act-canceldismiss");
+    },
+  },
   // Done, on its way: the row says so, quietly, and nothing else on the page does.
   {
     name: "todos-sending",
@@ -607,6 +655,24 @@ function release(drawn: string): (page: Page) => Promise<void> {
     held = async () => {};
     await page.waitFor(drawn, { timeout: 15000 });
   };
+}
+
+/** The proposals a shot answers, one for each theme: an act proposed twice is one card. */
+const ANSWERED = ["propose the reply to dismiss", "propose another reply meanwhile"];
+let answeredRun = 0;
+
+/** A fresh card in the Inbox, its page loaded with its workers attached so a blocked route reaches them too. */
+async function answerable(page: Page): Promise<string> {
+  const said = ANSWERED[answeredRun] ?? "propose the reply being answered";
+  answeredRun += 1;
+  const id = await converse(page, WRITE_BASE, said);
+  await page.waitFor(`document.querySelector('.proposal[data-proposal="0"] .act-dismiss') !== null`, { timeout: 20000 });
+  await page.attachWorkers();
+  await page.navigate(`${WRITE_BASE}/#/inbox`);
+  await page.reload();
+  const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+  await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 15000 });
+  return card;
 }
 
 async function ask(page: Page, said: string): Promise<void> {
