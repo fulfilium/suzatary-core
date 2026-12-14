@@ -4,7 +4,7 @@
 use std::fmt;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, bail};
+use anyhow::bail;
 use suzatary_io_access::run::{Cmd, succeed};
 
 /// One public store's push, read from git where the store's directory stands. The roadmap is
@@ -27,8 +27,7 @@ impl Pushed {
     /// `store` is in no git clone, or its clone's branch follows no branch of `origin`.
     pub fn of(store: &Path) -> anyhow::Result<Self> {
         let ask = |args: &[&str]| -> anyhow::Result<String> {
-            let ran = succeed(&Cmd::new("git").arg("-C").arg(store).args(args))
-                .with_context(|| format!("asking git about the store {}", store.display()))?;
+            let ran = succeed(&Cmd::new("git").arg("-C").arg(store).args(args))?;
             Ok(ran.out().trim_end_matches('\n').to_owned())
         };
         let clone = PathBuf::from(ask(&["rev-parse", "--show-toplevel"])?);
@@ -42,8 +41,7 @@ impl Pushed {
             "--abbrev-ref",
             "--symbolic-full-name",
             "@{upstream}",
-        ])
-        .with_context(|| format!("{} is on a branch that follows none", clone.display()))?;
+        ])?;
         let Some(branch) = upstream.strip_prefix("origin/") else {
             bail!(
                 "{} follows {upstream}, which is no branch of origin",

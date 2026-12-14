@@ -238,11 +238,11 @@ fn merge_gate_live_half_runs_the_candidates_verify_pins() {
 }
 
 /// The live half reads the owner's data tree, which no name of the tree covers, so none of its
-/// steps is kept but the live pins and modules and the web's live run, kept by the code they read.
+/// steps is kept but the live pins and modules and the web's live runs, kept by the code they read.
 #[test]
 fn merge_gate_keeps_no_live_step() {
     for step in STEPS.iter().filter(|s| s.half == Half::Live) {
-        if !["live", "live-all", "web-live"].contains(&step.name) {
+        if !["live", "live-all", "web-live", "pages-live"].contains(&step.name) {
             assert_eq!(
                 step.reads,
                 Reads::Unkept,
@@ -1464,15 +1464,14 @@ fn functions(source: &str) -> Vec<(String, bool, String)> {
     found
 }
 
-/// What a function's body reads that the public tree does not give it the same: this deployment
-/// (`this_box`, or the box's instance handed to the projection), the box's own shell, a path the
-/// projection writes otherwise, or this checkout's history (git run in it, naming a commit range or
-/// its configuration). A walk of the tree and `git ls-files` read the tree, which both trees hold.
+/// What a function's body reads that a runner's checkout of the same commit does not give it the
+/// same: this deployment (`this_box`, or the box's term lists handed to a leak check), the box's
+/// own shell, or this checkout's history (git run in it, naming a commit range or its
+/// configuration). A walk of the tree and `git ls-files` read the tree, which both checkouts hold.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
 enum Beyond {
     Deployment,
     Shell,
-    Projection,
     /// Git run in this checkout: beyond the tree only with [`Beyond::History`].
     Git,
     /// A word that asks git for history or configuration.
@@ -1484,14 +1483,12 @@ fn reads_of(body: &str) -> BTreeSet<Beyond> {
     let this_box = body
         .match_indices("this_box::")
         .any(|(i, _)| !body[..i].ends_with('"'));
+    // Only a check reads the box's term lists; a projection writes the same tree without them.
     let instance = body.split("public_tree(").skip(1).any(|call| {
         call.split(';')
             .next()
-            .is_some_and(|c| c.contains(", None)"))
+            .is_some_and(|c| c.contains("\"--check\"") && c.contains(", None)"))
     });
-    let projection = PRIVATE_HISTORY
-        .iter()
-        .any(|&p| body.contains(&format!("repo().join(\"{}\")", private_path(p))));
     let git = body.contains("Command::new(\"git\")")
         && (body.contains(".arg(repo())") || body.contains("current_dir(repo())"));
     let history = ["merge-base", "log", "rev-list", "config", "origin/master"]
@@ -1502,7 +1499,6 @@ fn reads_of(body: &str) -> BTreeSet<Beyond> {
     [
         (this_box || instance, Beyond::Deployment),
         (shell, Beyond::Shell),
-        (projection, Beyond::Projection),
         (git, Beyond::Git),
         (history, Beyond::History),
     ]
@@ -1511,10 +1507,10 @@ fn reads_of(body: &str) -> BTreeSet<Beyond> {
     .collect()
 }
 
-/// Whether what a test reads, with the helpers it calls, gives the public tree another verdict.
+/// Whether what a test reads, with the helpers it calls, gives a runner another verdict.
 fn reads_beyond_the_public_tree(reads: &BTreeSet<Beyond>) -> bool {
     reads.iter().any(|read| match read {
-        Beyond::Deployment | Beyond::Shell | Beyond::Projection => true,
+        Beyond::Deployment | Beyond::Shell => true,
         Beyond::Git => reads.contains(&Beyond::History),
         Beyond::History => reads.contains(&Beyond::Git),
     })

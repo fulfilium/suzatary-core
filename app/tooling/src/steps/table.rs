@@ -65,16 +65,13 @@ const LIVE_READS: &[&str] = &[
 ];
 const LIVE: Paths = Paths::Only(&[Part::Listed(LIVE_READS), Part::LiveModules]);
 
-/// The guards whose verdict the public tree cannot give, which the live half runs on the box:
-/// they read this deployment, the box's shell, a path the projection writes otherwise, or this
-/// checkout's history. `merge_gate.rs` reads the guards' sources to this list.
+/// The guards whose verdict the runners cannot give, which the live half runs on the box: they
+/// read this deployment, the box's shell or this checkout's history. `merge_gate.rs` reads the
+/// guards' sources to this list.
 pub const BOX_GUARDS: &[&str] = &[
     "commit_msg_wiring_this_clone_runs_the_hook",
-    "gate_runs::merge_gate_public_tree_skips_only_the_private_history",
     "leak::personal_terms_no_tracked_file_names_a_person",
     "leak::public_tree_holds_nothing_of_this_deployment",
-    "leak::public_tree_is_a_fixpoint_of_itself",
-    "merge_gate::merge_gate_live_guards_are_the_guards_that_read_beyond_the_public_tree",
     "the_data_push_stages_only_files_it_accepts",
     "the_data_repository_tracks_nothing_of_the_box_local_tier",
 ];
@@ -176,7 +173,7 @@ pub const TOGETHER: &[&[&str]] = &[&["fence-plugin", "plugin-fence", "plugin-syn
 /// lane first. Two builds side by side ran the box (11 GB) out of memory.
 #[rustfmt::skip]
 pub const HEAVY: &[&str] = &[
-    "build", "web-inputs", "public-tree", "clippy", "clippy-fixture", "doc", "web-live", "deploy-build",
+    "build", "web-inputs", "public-tree", "clippy", "clippy-fixture", "doc", "deploy-build",
 ];
 
 /// The steps whose red ends their half: the run's other steps do not start, and the running ones
@@ -222,7 +219,6 @@ pub const STEPS: &[Step] = &[
     tree(Lane::Check, "clippy", Reads::Paths(RUST), NOTHING, &["clippy_all"]),
     tree(Lane::Check, "clippy-fixture", Reads::Paths(RUST), NOTHING, &["clippy_all", "--features", "suzatary/fixture", "--features", "suzatary-tooling/seams"]),
     tree(Lane::Check, "doc", Reads::Paths(RUST), NOTHING, &["env", "RUSTDOCFLAGS=-D warnings", "cargo", "doc", "--manifest-path", "app/Cargo.toml", "-q", "--workspace", "--no-deps", "--features", "suzatary/fixture"]),
-    // Every test executable the tree half runs and the e2e fixture, built once.
     tree(Lane::Tests, "build", Reads::Paths(RUST), NOTHING, &["build_once"]),
     tree(Lane::Tests, "fence-plugin", Reads::Paths(RUST), RUNNERS, &["suzatary_fence"]).running(NIX_RUNS),
     tree(Lane::Tests, "test", Reads::Units(Units::Crates), NOTHING, &["rust_test"]),
@@ -243,7 +239,6 @@ pub const STEPS: &[Step] = &[
     tree(Lane::Nix, "nix-module", Reads::Paths(Paths::All), RUNNERS, &["nix_module"]).running(NIX_RUNS),
     tree(Lane::Nix, "release-free", Reads::Paths(RUST), NOTHING, &["scripts/release-free.sh"])
         .running(Scripts::Runs(&[&["release-free.sh"], NIX])),
-    // It reads the store and the daemon and writes under the cache.
     tree(Lane::Nix, "deployed-shape", Reads::Unkept, RUNNERS, &["deployed_shape"]),
     // What it reads beside the tree is a function of origin/master; without it, that part passes.
     tree(Lane::History, "changelog", Reads::Unkept, &[Beside::History], &["changelog_entry"]),
@@ -260,4 +255,6 @@ pub const STEPS: &[Step] = &[
     // The deploy's build, so the deploy of this commit finds every output in the store.
     live(Lane::Deploy, "deploy-build", Reads::Unkept, RUNNERS, Command::Words(&["public_tree"])),
     live(Lane::Deploy, "push-dry", Reads::Unkept, STORES, Command::Words(&["on_instance", "push_dry"])),
+    // Alone and last: its waits are budgets for the box's own load, not for a compile beside it.
+    live(Lane::Quiet, "pages-live", Reads::Paths(WEB_LIVE), &[Beside::Stores, Beside::Runners], Command::Words(&["pages_live"])),
 ];
