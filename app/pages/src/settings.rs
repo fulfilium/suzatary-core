@@ -19,6 +19,8 @@ use viewtree::{Node, Program, view};
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chrome::{self, Chrome, Masthead, Shape};
 use crate::form;
+use crate::pairlink::PairLink;
+use crate::part::part;
 use crate::places::{Place, Question};
 use crate::runtime::{self, AppEffect, Body, Context, Gate, Listening, Local};
 use crate::waiting::{Readings, Row, Watched};
@@ -77,6 +79,7 @@ pub struct Device {
     pub(crate) persist: Persist,
     pub(crate) usage: Usage,
     pub(crate) budget: f64,
+    pub(crate) host: String,
     pub(crate) signing: Signing,
 }
 
@@ -1197,5 +1200,8 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
         mb(d.budget),
         d.usage.count
     );
-    view! { Section "settingsdevice" [para("settingsmeta", kept), para("settingsmeta", persist), view! { P "settingsmeta settingskey" {Data("key") => key} [said(&d.signing)] }, acts] }
+    let scan = PairLink::of(&d.host).map(|link| {
+        view! { Div "settingspair" [para("settingsmeta", "Scan this with a phone's camera to point the Suzatary app at this box."), part("pairqr", &link.qr())] }
+    });
+    view! { Section "settingsdevice" [para("settingsmeta", kept), para("settingsmeta", persist), scan, view! { P "settingsmeta settingskey" {Data("key") => key} [said(&d.signing)] }, acts] }
 }

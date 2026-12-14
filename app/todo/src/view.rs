@@ -29,7 +29,6 @@ use suzatary_base::tree::{
 };
 use suzatary_record::context::Reaching;
 use suzatary_record::group::{self, Change, Group};
-use suzatary_record::role::Role;
 use suzatary_signatures::believed::one_outcome;
 
 /// Whether a row's content is still its untrusted writer's: authored by an actor the policy does
@@ -765,7 +764,7 @@ fn listed<'a>(
 pub fn sections(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Sections {
     let terms = listed(entries, by_hash)
         .into_iter()
-        .filter_map(|(entry, record)| Some((entry.key.clone(), record.payload.spec()?)));
+        .map(|(entry, _)| (entry.key.clone(), group::in_force(entry)));
     group::sections_of(&group::of_one_store(terms))
 }
 
@@ -774,10 +773,10 @@ pub fn sections(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Secti
 pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Members {
     let listed = listed(entries, by_hash);
     let situations = situations(entries, by_hash);
-    let mut parents = tree::parents(listed.iter().map(|(entry, record)| {
+    let mut parents = tree::parents(listed.iter().map(|(entry, _)| {
         Above {
             todo: &entry.key,
-            specs: record.payload.spec().into_iter().collect(),
+            specs: vec![group::in_force(entry)],
             moves: entry
                 .reading
                 .effects
@@ -804,15 +803,15 @@ pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Member
         .collect()
 }
 
-fn group_of<'a>(entry: &Entry, by_hash: &'a BTreeMap<Hash, &'a Envelope>) -> Option<Group<'a>> {
-    Group::of(content_of(entry, by_hash)?.payload.spec()?)
+fn group_of(entry: &Entry) -> Option<Group<'_>> {
+    Group::of(group::in_force(entry))
 }
 
 /// The todos the list shows that are situations.
 fn situations(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BTreeSet<TodoId> {
     listed(entries, by_hash)
         .into_iter()
-        .filter(|(_, record)| record.payload.role() == Role::Situation)
+        .filter(|(_, record)| record.payload.is_situation())
         .map(|(entry, _)| entry.key.clone())
         .collect()
 }
@@ -824,7 +823,7 @@ pub fn not_actions(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BT
     out.extend(
         entries
             .iter()
-            .filter(|entry| group_of(entry, by_hash).is_some())
+            .filter(|entry| group_of(entry).is_some())
             .map(|entry| entry.key.clone()),
     );
     out

@@ -8,6 +8,54 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.476] - 2026-12-14
+
+- Completes `layoutlaws`: A broken row layout at phone width fails the gate on every list page: no title cut beside a wider element, no text clipped by its row, rows in the fold's order
+
+### Added
+- Settings shows a QR code of `suzatary://box/<host>` in its device section, for a box reached by a DNS name. The generic APK opens that link from a phone's camera and puts the name in its pairing field; the person still taps Connect, and a box link does nothing in an APK that already has a box.
+- A browser scene measures every list page of the test world at phone width and fails when a row's title is cut beside something wider than itself, when a row cuts a line of its text in part or lets it stand outside the row, or when a row is printed before the row the page drew ahead of it.
+
+### Fixed
+- The fold route's "next" stage stops its search for a row at the earliest answer already held, so a chain with many loose-term rows answers faster.
+
+## [2.1.475] - 2026-12-14
+
+### Changed
+- The source-health register no longer parses `google-calendar:<account>` keys. Run `suzatary plugin drop-calendar-health` once on each deployment, to remove them; the command and its function are deleted afterwards.
+
+### Removed
+- The core's own Google calendar reader, and every name it read. A `googlecalendar` table reads each Google account's calendars, so `suzatary plugin sync` no longer prints a line for each account naming its reader, no longer removes an account's old calendar store, and the `google-calendar:<account>` health key, `suzatary plugin compare-calendars`, `FixThen::Leave`, and the settable secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_GRANT_<ACCOUNT>` are gone. The stored grants, client secrets and token files stay in the owner's store, and nothing reads them. The sweep that offered the removal of a pasted Google calendar link once an account's Google grant read its calendars is gone with them; a link pasted now is still refused when it is stored.
+
+### Fixed
+- The fold route no longer asks every row for its next change once the earliest possible answer stands: a row the exact fragment does not cover cannot improve it, so a chain with many such rows answers faster.
+
+## [2.1.474] - 2026-12-14
+
+- Completes `todospagefix`: The Todos page's rows read right on a phone: the title has the row's width, what it moves is a second line of situation titles, the order is the fold's, an action with no move sorts last, and no clipped text shows
+
+### Removed
+- `suzatary todo regroup`, the one-shot that wrote each open `Conj` parent as the `Mean` that reads the same. Every store has run it and the deployed release found none left.
+
+### Fixed
+- On the Todos page of a store that prices, a row's title takes the whole width and wraps to two lines; what the row moves stands on a small line under it, in the situations' titles rather than their ids. The todo page says its moves the same way.
+- The page orders a priced store's rows by their exact price, the order of `suzatary todos open`, where it ordered by a whole percent and so swapped rows whose gains differ by a few thousandths.
+- An action that moves no situation shows "—" and "moves no situation" and stands below every priced row, where it showed its own fulfillment and stood among them. A missed action says "missed".
+- A row's title no longer shows the tops of a third line under it.
+- A zone's offset change is now found to the exact minute. Before, an instant in the seconds after a change could read at the old offset, so the stale banner could name the wrong hour.
+
+## [2.1.473] - 2026-12-14
+
+### Added
+- `suzatary todo update --members` takes `todo:<chain>/<id>` and `todo:+<genesis>/<id>` beside a bare id, to attach or detach a todo of another store. The group stores `RefIn(<whole genesis>, <id>)`: the chain's name or the genesis prefix is read once, here, and never stored. A todo with a price of its own still takes members of its own store alone.
+
+### Changed
+- A failed browser scene's trace lists the conversation windows that reached the page, with their sizes.
+- Door 1 judges each `RefIn` of a write to a public store as it judges a mention: it refuses one whose store is a private chain's genesis, and one that names its store by a name, which a public store's readers do not hold.
+
+### Fixed
+- A group whose last member is removed now reads as a fulfilled action (`Flat(1.0)`), and dropping it from its parent leaves the store one root. A todo written again with no term keeps the group term it had, and `todos open` and the plan both read that term.
+
 ## [2.1.472] - 2026-12-14
 
 - Completes `lookcmd`: A session that changes a page draws it at phone width in under a minute with one command (scripts/look.sh), and the gate keeps the pictures of every pass

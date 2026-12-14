@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, opened, tapAtTheFoot } from "./harness";
+import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, opened, tapAtTheFoot } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
 
@@ -20,9 +20,6 @@ const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
 mkdirSync(OUT, { recursive: true });
 
 const ONLY = process.env["SUZATARY_SHOTS_ONLY"];
-
-/** `SUZATARY_SHOTS_PHONE=360x800` draws the phone pictures at that size, as the audits read a page at 360 and 412 px. */
-const PHONE_SIZE: readonly [number, number] = (process.env["SUZATARY_SHOTS_PHONE"] ?? `${PHONE[0]}x${PHONE[1]}`).split("x").map(Number) as [number, number];
 
 const STREAM_READY = `document.querySelector(".column.secretarystream:not(.pagewaiting) .streamrounds") !== null`;
 
@@ -39,18 +36,111 @@ interface Shot {
   readonly base?: string;
   /** Phone only: the sheet is photographed where a thumb opens it. */
   readonly phoneOnly?: boolean;
+  /** Phone only, drawn at this width in place of the phone's own. */
+  readonly width?: number;
   /** Something to press before the shutter: no hash opens a sheet. */
   readonly act?: (page: Page) => Promise<void>;
   /** Whatever `act` opened is still open when the next shot arrives on the same hash, which is no route change. */
   readonly undo?: (page: Page) => Promise<void>;
 }
 
+/** The fixture by the DNS name `gate::fixture_name` answers to, which `web/e2e/cdp.ts` maps to the writer's server. */
+const NAMED_BASE = "https://box.example.test";
+
+/** The device reading is asked again as the page settles, so the last line is scrolled to once it has. */
+const lastLine = async (page: Page): Promise<void> => {
+  await page.evaluate(`new Promise((done) => setTimeout(done, 1500)).then(() => document.querySelector(".settingskey").scrollIntoView({ block: "end" }))`);
+  await page.scrollSettled();
+};
+
+/** The store of situations, whose todos are priced by what they move. */
+const PLANNED = required("E2E_BASE_PLANNED");
+
+/** True once the list shows a priced row's gain, which comes with the box's prices after the rows. */
+const PRICED = `document.querySelectorAll(".tree .row .markpct").length > 0`;
+
+/** The list grouped `by`, its finder shut again. */
+const groupedBy =
+  (by: "Flat" | "Groups") =>
+  async (page: Page): Promise<void> => {
+    await openFinder(page);
+    await page.clickText(".groupby .choice > *", by);
+    await page.waitFor(`document.querySelector(".tree")?.getAttribute("data-by") === "${by.toLowerCase()}"`);
+    await page.click(".findbtn");
+  };
+
 /**
  * ⚠️ The order matters: `otherchain` picks the second chain, whose fixture holds no open work, so it goes last and its
  * `undo` picks the first chain back.
  */
+/** The card of a proposed email tapped once at `width`, in its conversation. */
+function sendInConversation(width: number): Shot {
+  return {
+    name: `conversation-send-${width}`,
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    width,
+    act: async (page: Page): Promise<void> => {
+      await converse(page, WRITE_BASE, "propose the reply seen on a phone");
+      await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
+      await tapAtTheFoot(page, ".proposal .act-send");
+      await page.waitFor(`document.querySelector(".proposalconfirm") !== null`, { timeout: 4000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.click(".proposal .act-cancelsend");
+      await page.waitFor(`document.querySelector(".proposalconfirm") === null`, { timeout: 4000 });
+    },
+  };
+}
+
+/** The same card in the Inbox. */
+function sendInInbox(width: number): Shot {
+  return {
+    name: `inbox-send-${width}`,
+    hash: "#/inbox",
+    ready: `document.querySelector("#view h1") !== null`,
+    base: WRITE_BASE,
+    width,
+    act: async (page: Page): Promise<void> => {
+      const id = await converse(page, WRITE_BASE, "propose the reply seen on a phone");
+      await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
+      await page.navigate(`${WRITE_BASE}/#/inbox`);
+      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+      await page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 20000 });
+      await tapAtTheFoot(page, `${card} .act-send`);
+      await page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.click(".inboxpage .act-cancelsend");
+      await page.waitFor(`document.querySelector(".inboxpage .proposalconfirm") === null`, { timeout: 4000 });
+    },
+  };
+}
+
 const SHOTS: readonly Shot[] = [
   { name: "list", hash: "#/", ready: `document.querySelectorAll(".tree .row").length > 0` },
+  // A store that prices: each row's gain, and under its title each situation it moves, a line each.
+  { name: "list-planned", hash: "#/", base: PLANNED, ready: PRICED },
+  // The same store as one flat list, in the order `todos open` gives.
+  { name: "list-planned-flat", hash: "#/", base: PLANNED, ready: PRICED, act: groupedBy("Flat"), undo: groupedBy("Groups") },
+  // The flat list's foot on a phone: the action that moves nothing stands last, with no gain.
+  {
+    name: "list-planned-flat-end",
+    hash: "#/",
+    base: PLANNED,
+    ready: PRICED,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await groupedBy("Flat")(page);
+      await page.evaluate<void>(`document.querySelector('${row("novel")}').scrollIntoView({ block: "center" })`);
+    },
+    undo: groupedBy("Groups"),
+  },
+  // A priced action's own page: its gain and the two situations it moves, by title.
+  { name: "todo-planned-roof", hash: "#/todo/roof", base: PLANNED, ready: `document.querySelector(".todoview .todoraised .rowmove") !== null` },
+  // An action that moves nothing: no gain, and it says so.
+  { name: "todo-planned-novel", hash: "#/todo/novel", base: PLANNED, ready: `document.querySelector(".todoview .todoraised") !== null` },
   {
     name: "todo",
     hash: `#/todo/${todos.urgent.id}`,
@@ -225,6 +315,22 @@ const SHOTS: readonly Shot[] = [
     hash: "#/settings",
     ready: `document.querySelector(".settingsline") !== null && document.querySelector(".settingshere h2") !== null`,
     base: WRITE_BASE,
+  },
+  // The device section a link to `Device` brings into view, on the fixture's IP address: no pairing code.
+  {
+    name: "settings-device",
+    hash: "#/settings?at=device",
+    ready: `document.querySelector(".settingsdevice") !== null`,
+    base: WRITE_BASE,
+    act: lastLine,
+  },
+  // The same section where the box has a DNS name and no port, as a real box does: the pairing code is drawn.
+  {
+    name: "settings-paired",
+    hash: "#/settings?at=device",
+    ready: `document.querySelector(".settingspair") !== null`,
+    base: NAMED_BASE,
+    act: lastLine,
   },
   // The stream on the deployment that holds conversations, and the default conversation itself.
   {
@@ -438,43 +544,9 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
     },
   },
-  // Send tapped once: the question that asks for the second tap, and what stands beside it. The same card in a conversation
+  // Send tapped once, at the two phone widths the audits read: the question that asks for the second tap, in a conversation
   // and in the Inbox.
-  {
-    name: "conversation-send",
-    hash: "#/secretary/default",
-    ready: `document.querySelector("#view .pagetitle") !== null`,
-    base: WRITE_BASE,
-    act: async (page: Page): Promise<void> => {
-      await converse(page, WRITE_BASE, "propose the reply seen on a phone");
-      await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
-      await tapAtTheFoot(page, ".proposal .act-send");
-      await page.waitFor(`document.querySelector(".proposalconfirm") !== null`, { timeout: 4000 });
-    },
-    undo: async (page: Page): Promise<void> => {
-      await page.click(".proposal .act-cancelsend");
-      await page.waitFor(`document.querySelector(".proposalconfirm") === null`, { timeout: 4000 });
-    },
-  },
-  {
-    name: "inbox-send",
-    hash: "#/inbox",
-    ready: `document.querySelector("#view h1") !== null`,
-    base: WRITE_BASE,
-    act: async (page: Page): Promise<void> => {
-      const id = await converse(page, WRITE_BASE, "propose the reply seen on a phone");
-      await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
-      await page.navigate(`${WRITE_BASE}/#/inbox`);
-      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
-      await page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 20000 });
-      await tapAtTheFoot(page, `${card} .act-send`);
-      await page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
-    },
-    undo: async (page: Page): Promise<void> => {
-      await page.click(".inboxpage .act-cancelsend");
-      await page.waitFor(`document.querySelector(".inboxpage .proposalconfirm") === null`, { timeout: 4000 });
-    },
-  },
+  ...[360, 412].flatMap((width) => [sendInConversation(width), sendInInbox(width)]),
   /** The second chain's list, reached by the chain picker in More. */
   {
     name: "otherchain",
@@ -560,7 +632,7 @@ app.page.endWaitsWhen({
 
 // The widths the audit reads a page at: a phone, a small laptop and a wide window.
 for (const [size, label] of [
-  [PHONE_SIZE, "phone"],
+  [PHONE, "phone"],
   [MIDDLE, "middle"],
   [WIDE, "wide"],
 ] as const) {
@@ -576,6 +648,8 @@ for (const [size, label] of [
       for (const shot of SHOTS) {
         if (ONLY !== undefined && shot.name !== ONLY) continue;
         if (shot.phoneOnly === true && label !== "phone") continue;
+        if (shot.width !== undefined && label !== "phone") continue;
+        await app.resize(shot.width === undefined ? size : [shot.width, size[1]]);
         if (shot.base === WRITE_BASE) await app.trust();
         await app.page.navigate(`${shot.base ?? BASE}/${shot.hash}`);
         if (!(await routed(app.page, shot.ready))) {

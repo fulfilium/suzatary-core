@@ -188,17 +188,6 @@ pub enum Act {
     /// Record a pass at a recurring todo — TRUSTED, like `done`, and the todo
     /// stays open: a `Recur` in its price restarts from this instant.
     Tend(Lifecycle),
-    /// ONE-SHOT: write each open parent still stored as a `Conj` of its subtodos again as the
-    /// `Mean` that reads the same, and print how many it found, rewrote and left. It refuses a
-    /// store the rewrite would leave with a second root, and writes nothing there.
-    Regroup {
-        /// Print the counts and write nothing.
-        #[arg(long)]
-        dry_run: bool,
-        /// Who writes; the chain's owner when absent.
-        #[arg(long)]
-        actor: Option<String>,
-    },
     /// Undo the last event on this todo by appending its inverse (`authoring::undo`).
     Undo(UndoRedo),
     /// Redo the event an undo just undid (`authoring::redo`).
@@ -583,9 +572,6 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
         Act::Cancel(event) => end(instance, chain, keys, "cancel", Ending::Cancelled, &event),
         Act::Reopen(event) => single(chain, keys, "reopen", mk_reopened, &event),
         Act::Tend(event) => single(chain, keys, "tend", mk_tended, &event),
-        Act::Regroup { dry_run, actor } => {
-            super::regroup::regroup(chain, keys, &who(actor)?, dry_run)
-        }
         Act::Undo(UndoRedo { id, actor }) => undo_redo(chain, keys, Turn::Undo, &id, &who(actor)?),
         Act::Redo(UndoRedo { id, actor }) => undo_redo(chain, keys, Turn::Redo, &id, &who(actor)?),
     }
@@ -913,20 +899,6 @@ pub(crate) fn appended(
     written: Vec<suzatary_record::record::TodoEvent>,
     now: suzatary_base::capability::Datetime,
 ) -> anyhow::Result<()> {
-    for line in appended_lines(store, untrusted, preview, written, now)? {
-        println!("{line}");
-    }
-    Ok(())
-}
-
-/// [`appended`], answering what it would print.
-pub(crate) fn appended_lines(
-    store: &impl Prodrome<suzatary_record::record::ChainEvent>,
-    untrusted: &Untrusted,
-    preview: &mut Preview,
-    written: Vec<suzatary_record::record::TodoEvent>,
-    now: suzatary_base::capability::Datetime,
-) -> anyhow::Result<Vec<serde_json::Value>> {
     for event in &written {
         preview.ahead(event.clone())?;
     }
@@ -958,19 +930,19 @@ pub(crate) fn appended_lines(
             | TodoEvent::EntryRevised(_) => bail!("authoring answers an Authored or its moves"),
         });
     }
-    blocks
-        .into_iter()
-        .zip(written)
-        .map(|((todo, actor, block), event)| {
-            let digest = store.append(stored(event)).context("appending")?;
-            Ok(serde_json::json!({
+    for ((todo, actor, block), event) in blocks.into_iter().zip(written) {
+        let digest = store.append(stored(event)).context("appending")?;
+        println!(
+            "{}",
+            serde_json::json!({
                 "tip": digest.to_hex(),
                 "todo": todo,
                 "actor": actor,
                 "block": block,
-            }))
-        })
-        .collect()
+            })
+        );
+    }
+    Ok(())
 }
 
 fn show(

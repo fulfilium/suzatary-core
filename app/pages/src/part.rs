@@ -27,7 +27,7 @@ pub enum Part {
         class: String,
         kind: Option<Kind>,
     },
-    /// A stranger's or a model's text, drawn as text nodes, built links and held values' chips.
+    /// A stranger's or a model's words, as text nodes, links and chips.
     Prose {
         tag: Tag,
         class: String,
@@ -50,6 +50,10 @@ pub enum Part {
     },
     TypstView {
         state: crate::typstlist::State,
+    },
+    /// A square QR code, row by row.
+    Qr {
+        dark: Vec<bool>,
     },
 }
 

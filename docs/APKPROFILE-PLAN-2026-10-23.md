@@ -127,7 +127,7 @@ Stage 2 fixes it.
   `web/src/app/pushtoken.ts` reports the token with the page's signed
   `http.act` when it is new or a week old. `Push.report` and its nonce are
   deleted.
-- **The box by a scan.** Settings shows a QR code of
+- **The box by a scan (done).** Settings shows a QR code of
   `suzatary://box/<host>`. The phone's camera app opens it in the generic APK,
   which fills the pairing screen's field. The person still taps Connect, so a
   link from another app cannot choose the box.

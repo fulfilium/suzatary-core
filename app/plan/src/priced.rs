@@ -12,7 +12,6 @@ use prodrome_fpl::fpl::{Env, Instant, Member, Prodrome, Stores};
 use prodrome_reading::groups::{Groups, Located, Moves, Plan, Root, Shape, located};
 use prodrome_todo::event::Effects;
 use suzatary_record::record::{Authored, Entry};
-use suzatary_record::role::Role;
 
 /// An open todo that moves a situation: what it costs, and the situations its effects name, in id
 /// order.
@@ -115,7 +114,7 @@ pub fn plan(
                         .content()
                         .first()
                         .and_then(|name| rows.records.get(name))
-                        .is_some_and(|record| record.payload.role() == Role::Situation)
+                        .is_some_and(|record| record.payload.is_situation())
                 })
                 .map(located)
         })
