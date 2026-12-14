@@ -293,6 +293,8 @@ export async function converse(page: Page, base: string, said: string, title = "
  * question a tap leaves below the screen.
  */
 export async function tapAtTheFoot(page: Page, selector: string): Promise<void> {
+  // A page just opened is still moving its scroll to the end, so the control is placed once it holds still.
+  await page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 300))))`);
   const [x, y] = await page.evaluate<[number, number]>(`(() => {
     const node = document.querySelector(${JSON.stringify(selector)});
     const floor = (document.querySelector(".compose") ?? document.querySelector(".tabbar"))?.getBoundingClientRect().top ?? innerHeight;

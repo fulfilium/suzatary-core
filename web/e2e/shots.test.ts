@@ -73,6 +73,26 @@ const groupedBy =
  * ⚠️ The order matters: `otherchain` picks the second chain, whose fixture holds no open work, so it goes last and its
  * `undo` picks the first chain back.
  */
+/**
+ * The one proposed email every send shot taps: the box shows no repeat of an email it holds, so a second proposal of
+ * it would never reach the Inbox. Each shot's `undo` leaves it closed again.
+ */
+let sendConversation: string | null = null;
+
+async function proposedSend(page: Page): Promise<string> {
+  if (sendConversation === null) sendConversation = await converse(page, WRITE_BASE, "propose the reply seen on a phone");
+  else await page.navigate(`${WRITE_BASE}/#/secretary/${sendConversation}`);
+  await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
+  return sendConversation;
+}
+
+/** No, then the details shut: the card as the next shot finds it. */
+async function closeSend(page: Page, card: string): Promise<void> {
+  await page.click(`${card} .act-cancelsend`);
+  await page.click(`${card} .proposaldetails .fold`);
+  await page.waitFor(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "false"`, { timeout: 4000 });
+}
+
 /** The card of a proposed email tapped once at `width`, in its conversation. */
 function sendInConversation(width: number): Shot {
   return {
@@ -82,15 +102,11 @@ function sendInConversation(width: number): Shot {
     base: WRITE_BASE,
     width,
     act: async (page: Page): Promise<void> => {
-      await converse(page, WRITE_BASE, "propose the reply seen on a phone");
-      await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
+      await proposedSend(page);
       await tapAtTheFoot(page, ".proposal .act-send");
       await page.waitFor(`document.querySelector(".proposalconfirm") !== null`, { timeout: 4000 });
     },
-    undo: async (page: Page): Promise<void> => {
-      await page.click(".proposal .act-cancelsend");
-      await page.waitFor(`document.querySelector(".proposalconfirm") === null`, { timeout: 4000 });
-    },
+    undo: (page: Page): Promise<void> => closeSend(page, ".proposal"),
   };
 }
 
@@ -103,18 +119,14 @@ function sendInInbox(width: number): Shot {
     base: WRITE_BASE,
     width,
     act: async (page: Page): Promise<void> => {
-      const id = await converse(page, WRITE_BASE, "propose the reply seen on a phone");
-      await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
+      const id = await proposedSend(page);
       await page.navigate(`${WRITE_BASE}/#/inbox`);
       const card = `.inboxpage .proposal[data-conversation="${id}"]`;
       await page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 20000 });
       await tapAtTheFoot(page, `${card} .act-send`);
       await page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
     },
-    undo: async (page: Page): Promise<void> => {
-      await page.click(".inboxpage .act-cancelsend");
-      await page.waitFor(`document.querySelector(".inboxpage .proposalconfirm") === null`, { timeout: 4000 });
-    },
+    undo: (page: Page): Promise<void> => closeSend(page, ".inboxpage .proposal"),
   };
 }
 
