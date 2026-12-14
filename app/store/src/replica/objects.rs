@@ -309,7 +309,6 @@ impl<N: Node> Objects<N> {
         }
     }
 
-    /// The writes the landed row does not hold, less those of a gone prodrome, let go, or resting on either; a write the box refused for good stands, with its answer.
     #[must_use]
     pub fn standing_own(&self) -> Vec<&Own<Object>> {
         let reading = self.rows.landed().replica().read();

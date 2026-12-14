@@ -3,8 +3,7 @@
 //!
 //! THE ROLLBACK LAW (`app/store/tests/writes.rs`): with any set F of the writes refused for good,
 //! what is believed is what would stand had the replica never written F or anything resting on F,
-//! and the refusals name F exactly. `standing` keeps F with the box's words, since the Prodrome's
-//! reading leaves a refused object and what rests on it out and names each.
+//! and the refusals name F exactly; `standing` keeps F.
 //!
 //! A write resting on one refused for good or let go is held back by derivation, never by a stored
 //! answer: it is held back exactly while something under it is refused or let go, so the box
@@ -102,7 +101,6 @@ impl Answer {
         }
     }
 
-    /// The box's words where it refused the write for good.
     #[must_use]
     pub fn refusal(&self) -> Option<&str> {
         match self {
@@ -117,11 +115,10 @@ impl Answer {
     }
 }
 
-/// When a write the box refused for now because it is dated ahead of the box's clock may be posted
-/// again, on this device's clock, in milliseconds: the earliest instant of `dated` the box's clock
-/// has not reached. `ahead` is how far this device's clock reads ahead of the box's. A write whose
-/// instant the box's clock has passed waits for something else (its parent, its signer's trust),
-/// so no instant moves it; none such is due.
+/// When a write refused for now as dated ahead of the box's clock may be posted again, on this
+/// device's clock, in milliseconds: the earliest instant of `dated` the box's clock has not reached,
+/// `ahead` being how far this device's clock reads ahead of the box's. A write whose instant the
+/// box's clock has passed waits for something else, so none such is due.
 #[must_use]
 pub fn due(dated: impl IntoIterator<Item = i64>, ahead: i64, now: i64) -> Option<i64> {
     dated
@@ -293,9 +290,7 @@ impl<N: Node> Writes<N> {
         }
     }
 
-    /// The writes not `held`, less those of a prodrome in `gone`, let go, or resting on either. A
-    /// write the box refused for good stands with its answer: the reading names it and what
-    /// rests on it.
+    /// The writes not `held`, less those of a prodrome in `gone`, let go, or resting on either.
     pub fn standing(&self, held: impl Fn(&Hash) -> bool, gone: &BTreeSet<Hash>) -> Vec<&Own<N>> {
         let mine = self.mine(held);
         let blocked = self.blocked(&mine, gone, |answer| *answer == Answer::LetGo);
@@ -305,8 +300,6 @@ impl<N: Node> Writes<N> {
             .collect()
     }
 
-    /// [`Writes::standing`] less each write refused for good and what rests on it: for a reading
-    /// that is not the Prodrome's, which leaves them out of its own.
     pub fn believed(&self, held: impl Fn(&Hash) -> bool, gone: &BTreeSet<Hash>) -> Vec<&N> {
         let mine = self.mine(held);
         let blocked = self.blocked(&mine, gone, Answer::holds_back);
