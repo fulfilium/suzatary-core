@@ -6,7 +6,7 @@
 
 use prodrome_data::event::TodoId;
 use prodrome_data::literal::{ProdromeError, Value as LiteralValue};
-use prodrome_todo::group::Edge;
+use prodrome_todo::group::{Edge, Referent};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -484,6 +484,17 @@ fn attaching(ids: &[String]) -> Result<Vec<Edge>, Refusal> {
         .collect()
 }
 
+/// Each of `ids` as a member to detach.
+fn detaching(ids: &[String]) -> Result<Vec<Referent>, Refusal> {
+    ids.iter()
+        .map(|id| {
+            TodoId::new(id)
+                .map(Referent::Here)
+                .map_err(|failed| Refusal::bad_request(failed.to_string()))
+        })
+        .collect()
+}
+
 /// `group` with `add` attached and `remove` detached, its own price kept.
 fn regrouped(
     group: &str,
@@ -498,7 +509,7 @@ fn regrouped(
     members::recompose(
         &existing(&sides.0, at, group)?,
         &attaching(add)?,
-        remove,
+        &detaching(remove)?,
         &Patch::Keep,
         &believed.stores(),
         at,

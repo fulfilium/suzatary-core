@@ -30,7 +30,7 @@ use super::moves;
 use super::store_at::StoreAt;
 use crate::instance::{ChainDir, Instance};
 use suzatary_base::chains::ChainName;
-use suzatary_base::reference::{GenesisPrefix, GlobalTodo, Reference};
+use suzatary_base::reference::{GenesisPrefix, GlobalTodo, Reference, TodoRef};
 use suzatary_plan::listed::Urgency;
 use suzatary_plan::wait::{Audience, Kept};
 use suzatary_signatures::chain_set::Read;
@@ -135,9 +135,10 @@ pub enum Act {
         #[arg(long, conflicts_with = "waiting_on")]
         clear_waiting_on: bool,
         /// Todos to attach (`+id`) and detach (`-id`) as its members, comma-separated: a
-        /// group's members. A todo another group holds may join this one too, and a member it
-        /// holds, named again, takes the new `--offset`. Exclusive with every
-        /// field above.
+        /// group's members. A todo of another store is `todo:<chain>/<id>` or
+        /// `todo:+<genesis>/<id>`, and the group stores the whole genesis of its store, never the
+        /// chain's name. A todo another group holds may join this one too, and a member it holds,
+        /// named again, takes the new `--offset`. Exclusive with every field above.
         #[arg(
             long,
             value_delimiter = ',',
@@ -231,22 +232,87 @@ const NOT_WITH_MOVES: [&str; 10] = [
     "mean",
 ];
 
+/// A todo of `--members` as written: a bare id of the group's own store, `todo:<chain>/<id>`, or
+/// `todo:+<genesis>/<id>`.
+#[derive(Debug, Clone)]
+pub enum Spelled {
+    Bare(TodoId),
+    Chain(TodoRef),
+    Genesis(GlobalTodo),
+}
+
 /// One todo of `--members`.
 #[derive(Debug, Clone)]
 pub enum Member {
-    Attach(TodoId),
-    Detach(String),
+    Attach(Spelled),
+    Detach(Spelled),
 }
 
 fn member(text: &str) -> Result<Member, String> {
+    let said = |e: &dyn std::fmt::Display| format!("{text:?}: {e}");
     match (text.strip_prefix('+'), text.strip_prefix('-')) {
-        (Some(id), None) => TodoId::new(id)
+        (Some(spelled), None) => spelled_as(spelled)
             .map(Member::Attach)
-            .map_err(|e| format!("{text:?}: {e}")),
-        (None, Some(id)) => Ok(Member::Detach(id.to_owned())),
+            .map_err(|e| said(&e)),
+        (None, Some(spelled)) => spelled_as(spelled)
+            .map(Member::Detach)
+            .map_err(|e| said(&e)),
         (None, None) | (Some(_), Some(_)) => Err(format!(
-            "{text:?}: write +<id> to attach or -<id> to detach"
+            "{text:?}: write +<todo> to attach or -<todo> to detach, a todo being an id, \
+             todo:<chain>/<id> or todo:+<genesis>/<id>"
         )),
+    }
+}
+
+fn spelled_as(text: &str) -> Result<Spelled, String> {
+    if !text.contains(':') {
+        return TodoId::new(text)
+            .map(Spelled::Bare)
+            .map_err(|e| e.to_string());
+    }
+    match text.parse::<Reference>().map_err(|e| e.to_string())? {
+        Reference::Todo(local) => Ok(Spelled::Chain(local)),
+        Reference::Global(global) => Ok(Spelled::Genesis(global)),
+        read @ (Reference::Mail { .. }
+        | Reference::Thread { .. }
+        | Reference::Briefing { .. }
+        | Reference::Proposal(_)
+        | Reference::Batch { .. }
+        | Reference::Target(_)) => Err(format!("{read} is not a todo")),
+    }
+}
+
+/// The stores this deployment holds, which a member of another store is named against.
+struct Holding<'a> {
+    set: suzatary_signatures::chain_set::ChainSet<'a>,
+    held: suzatary_plan::wait::Held,
+    own: &'a ChainName,
+}
+
+impl Holding<'_> {
+    /// What `spelled` names, as a group stores it: a todo of the group's own store is a bare
+    /// reference however it is spelled, and a todo of another is `RefIn` of the whole genesis of
+    /// its store. A chain's name or a genesis prefix is read here and stored nowhere.
+    fn referent(&self, spelled: &Spelled) -> anyhow::Result<Referent> {
+        let reference = match spelled {
+            Spelled::Bare(id) => return Ok(Referent::Here(id.clone())),
+            Spelled::Chain(local) => Reference::Todo(local.clone()),
+            Spelled::Genesis(global) => Reference::Global(global.clone()),
+        };
+        let todo = super::todos::resolved(&self.held, &reference)?;
+        if todo.chain == *self.own {
+            return Ok(Referent::Here(todo.id));
+        }
+        let Some(genesis) = self.set.home(&todo.chain)? else {
+            bail!(
+                "{reference}: the store {} holds nothing yet, so it has no genesis to name",
+                todo.chain
+            );
+        };
+        Ok(Referent::In {
+            store: TodoId::new(genesis.to_hex())?,
+            todo: todo.id,
+        })
     }
 }
 
@@ -466,8 +532,8 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             ..
         } if mean.is_some() || !members.is_empty() => {
             let mean = mean.map_or(todo::Patch::Keep, todo::Patch::Set);
-            let offset = offset.unwrap_or(0.0);
-            recomposed(chain, keys, &id, &who(actor)?, &members, offset, &mean)
+            let edits = edits(instance, chain, &members, offset)?;
+            recomposed(chain, keys, &id, &who(actor)?, &edits, &mean)
         }
         Act::Update {
             id,
@@ -780,14 +846,41 @@ pub(crate) fn written_by(
     )
 }
 
+/// What `--members` attach and detach, named against the stores this deployment holds.
+fn edits(
+    instance: &Instance,
+    chain: &ChainDir,
+    members: &[Member],
+    offset: Option<f64>,
+) -> anyhow::Result<(Vec<Edge>, Vec<Referent>)> {
+    let read = super::plan_read(instance);
+    let set = read.set(SystemClock.now());
+    let holding = Holding {
+        held: super::todos::held(&set, &super::todos::kept(instance)),
+        set,
+        own: &chain.policy.name,
+    };
+    let (mut add, mut remove) = (Vec::new(), Vec::new());
+    for member in members {
+        match member {
+            Member::Attach(spelled) => add.push(Edge {
+                member: holding.referent(spelled)?,
+                weight: 1.0,
+                offset: offset.unwrap_or(0.0),
+            }),
+            Member::Detach(spelled) => remove.push(holding.referent(spelled)?),
+        }
+    }
+    Ok((add, remove))
+}
+
 /// One revision of `id`'s members and mean (`members::recompose`), under the write lock.
 fn recomposed(
     chain: &ChainDir,
     keys: &Signers,
     id: &str,
     actor: &str,
-    members: &[Member],
-    offset: f64,
+    (add, remove): &(Vec<Edge>, Vec<Referent>),
     mean: &todo::Patch<f64>,
 ) -> anyhow::Result<()> {
     let store = writer(chain, keys, actor)?;
@@ -800,20 +893,8 @@ fn recomposed(
     let stores =
         suzatary_signatures::believed::Believed::of(preview.sides(), now, &chain.policy.untrusted)?
             .stores();
-    let (mut add, mut remove) = (Vec::new(), Vec::new());
-    for member in members {
-        match member {
-            Member::Attach(member) => add.push(Edge {
-                member: Referent::Here(member.clone()),
-                weight: 1.0,
-                offset,
-            }),
-            Member::Detach(todo) => remove.push(todo.clone()),
-        }
-    }
-    let event =
-        suzatary_todo::members::recompose(&parent, &add, &remove, mean, &stores, now, actor)
-            .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let event = suzatary_todo::members::recompose(&parent, add, remove, mean, &stores, now, actor)
+        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     appended(
         &store,
         &chain.policy.untrusted,
