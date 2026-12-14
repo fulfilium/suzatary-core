@@ -6,7 +6,7 @@ use crate::topics::TopicReading;
 use std::collections::{BTreeSet, HashMap};
 
 use crate::pulls::Puller;
-use prodrome_dag::dag::Unread;
+use prodrome_dag::dag::{Absent, Unread};
 use prodrome_data::event::Hash;
 use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::parse_instant;
@@ -585,7 +585,7 @@ impl Lines {
             .map(|out| {
                 serde_json::json!({
                     "name": out.name.to_hex(),
-                    "why": out.why.as_ref().map_or_else(|| "not held".to_owned(), |why| unread(&out.name, why)),
+                    "why": absent(&out.name, &out.why),
                     "resting": out.resting.iter().map(|name| name.to_hex()).collect::<Vec<_>>(),
                 })
             })
@@ -756,6 +756,15 @@ fn names(text: &str, what: &str) -> Result<Vec<Hash>, JsError> {
 }
 
 /// Why the print under `name` is not an object, in the words the Prodrome's exports use.
+/// Why `name` is no object of the history, as every class's `tips` words it.
+fn absent(name: &Hash, why: &Absent) -> String {
+    match why {
+        Absent::NotHeld => "not held".to_owned(),
+        Absent::Unread(why) => unread(name, why),
+        Absent::Refused(words) => format!("was refused by the remote: {words}"),
+    }
+}
+
 fn unread(name: &Hash, why: &Unread) -> String {
     match why {
         Unread::Tampered(computed) => format!(

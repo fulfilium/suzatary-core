@@ -8,7 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use proptest::prelude::*;
 use suzatary_testkit::world::{rand_order, shuffle};
 
-use prodrome_dag::dag::{Dag, Excluded};
+use prodrome_dag::dag::{Absent, Dag, Excluded};
 use prodrome_data::event::{Actor, Hash, canonical_envelope, parents_of, parse_envelope};
 use prodrome_data::literal::Datetime;
 use prodrome_memo::Counts;
@@ -388,7 +388,7 @@ fn plain(
     let held = dag
         .excluded()
         .into_iter()
-        .filter(|excluded| excluded.why.is_some() || !stored.contains(&excluded.name))
+        .filter(|excluded| excluded.why != Absent::NotHeld || !stored.contains(&excluded.name))
         .collect();
     (read, held)
 }
