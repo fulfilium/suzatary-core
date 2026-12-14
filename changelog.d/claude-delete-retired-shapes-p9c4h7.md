@@ -1,2 +1,0 @@
-### Removed
-- The JSON form of an inbox act, the `Provider` default for an act stored before the field existed, `Repriced::Retired` and its refusal, the `performed_kind` fallback that performed a card of a former kind as a todo, the `GoogleClient` and `GoogleSignIn` act variants and `Unfixable`. A card stored in one of those shapes still reads and prints back as stored, as a `Retired` act that a tap refuses.
