@@ -258,10 +258,20 @@ export const opened = (title: string): string => `(async (title) => {
   return conversation;
 })(${JSON.stringify(title)})`;
 
-/** A fold drawn open: it is pressed until it says it is open, since a shut fold draws none of its body. */
+/**
+ * A fold drawn open, since a shut fold draws none of its body. A press flips the fold and the page draws the flip a
+ * moment later, so each drawn fold is pressed once: a second press while the first is still on its way shuts it again.
+ */
 export async function unfolded(page: Page, fold: string, timeout = 20000): Promise<void> {
   await page.waitFor(
-    `(() => { const f = document.querySelector(${JSON.stringify(fold)}); if (f === null) return false; if (f.getAttribute("aria-expanded") === "true") return true; f.click(); return false; })()`,
+    `(() => {
+      const f = document.querySelector(${JSON.stringify(fold)});
+      if (f === null) return false;
+      if (f.getAttribute("aria-expanded") === "true") return true;
+      const pressed = (window.__e2ePressed ??= new WeakSet());
+      if (!pressed.has(f)) { pressed.add(f); f.click(); }
+      return false;
+    })()`,
     { timeout },
   );
 }
