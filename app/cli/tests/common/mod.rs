@@ -1,6 +1,7 @@
 //! The shared test harness: fakes, a real server per test over a real socket and a six-todo
 //! chain; the gate caches a whois answer per loopback address process-wide.
 
+#[cfg(feature = "fixture")]
 pub mod fake_http;
 pub mod scene;
 
