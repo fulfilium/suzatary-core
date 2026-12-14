@@ -73,6 +73,12 @@ function cpuCap(): string | null {
  * suites hide them; a scene about the room a scrollbar leaves launches a browser of its own that shows them. */
 export type Scrollbars = "Hidden" | "Shown";
 
+/** Chromium's rule that sends the fixture's DNS name to the writer's server, or none where no such server runs. */
+function mapped(): string[] {
+  const base = process.env["E2E_BASE_WRITE"] ?? "";
+  return base === "" ? [] : [`--host-resolver-rules=MAP box.example.test:443 ${new URL(base).host}`, "--no-proxy-server"];
+}
+
 function flags(profile: string, scrollbars: Scrollbars = "Hidden"): string[] {
   return [
     "--headless=new",
@@ -101,6 +107,8 @@ function flags(profile: string, scrollbars: Scrollbars = "Hidden"): string[] {
     "--remote-debugging-port=0",
     // The fixture servers' test certificate is trusted by the hash of its key alone, so any other still fails.
     ...((process.env["SUZATARY_E2E_SPKI"] ?? "") === "" ? [] : [`--ignore-certificate-errors-spki-list=${process.env["SUZATARY_E2E_SPKI"]}`]),
+    // The fixture is also reached as `box.example.test` (`gate::fixture_name`), a DNS name with no port, as a box has.
+    ...mapped(),
     // V8's own switches for a measurement (`--no-wasm-lazy-compilation`, say); no scene sets it.
     ...((process.env["SUZATARY_E2E_JS_FLAGS"] ?? "") === "" ? [] : [`--js-flags=${process.env["SUZATARY_E2E_JS_FLAGS"]}`]),
     "about:blank",

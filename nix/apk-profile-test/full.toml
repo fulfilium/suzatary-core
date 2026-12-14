@@ -1,0 +1,5 @@
+box = "box.example.test"
+sender = "100000000000"
+package = "test.example.app"
+icon = "icon.png"
+label = "Example Todos"
