@@ -8,6 +8,32 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.466] - 2026-12-14
+
+- Completes `livehalfcheap`: The live half of a deploy is cheap: it runs against the live box only what the runner has not already proved, and it does not go red on the box's load.
+
+### Added
+- `app/api/tests/route_cost.rs`: a printed measurement of the read routes' times over a store of the live shape, with the plan's prices, the one list and the fold side by side.
+- A situation's page has a "Set the level…" box: a whole percent and the reason. A todo's page has a "Moves…" box: the situations it moves, a done level for each, a date, and a missed level for each once there is a date. Both write through the same builders as `situation set` and `todo update --moves`, so a situation with a measured term is refused as before.
+- `suzatary todos replay --from <day> --every <step>` reads a store's history, one instant at a time up to `--at` (default now). Each instant prints the value of the root and of each group, and the open rows by price, as `todos open` reads them at that instant. With `--json` it prints one record per instant. It only reads.
+
+### Changed
+- The live half's pages scene is its own step, `pages-live`, in the quiet lane: it runs after every other step of the half and alone, so its waits are judged at the box's own load and not beside a compile. Before, it ran inside `web-live`, beside three cargo lanes, and three releases went red on its timeouts. No timeout changed.
+- The live half no longer runs the three guards a runner has already run on the same commit: the public tree is its own fixpoint, the gate's private-history key, and the list of box-only guards. The guards that read the box's term lists, shell or git configuration stay.
+- The Prodrome pin moves to its change that reads a plan from the set of situations alone. The plan's prices do not change: core already priced against the plan.
+- The public-store push carries a store that is a directory of a branch other than `master`. `suzatary instance public` prints each public chain's clone, branch and directory, tab-separated, and `scripts/roadmap-push.sh` takes them: it joins the clone's `origin/<branch>`, carries the store's directory and pushes to that branch. `scripts/public-scan.sh` takes `--store <directory>` so door 2 reads a store under a directory as a store. The roadmap is the branch `master` and the directory `.`.
+- The Prodrome pin moves to 099331d2, and the price of each open todo reads the plan through `Plan::read_with` over the store and its one root, with the store's environment as its member. No price moves.
+- The Todos page, the tab's tree, `/api/<chain>/tree` and `todos open` list the open todos by the situations they move: a situation stands once, with the todos that move it beneath it, and a todo that moves two situations stands under each. The todos that move none stand in the last section, "Moves no situation". A price prints as the gain of doing the todo, in thousandths of the root's value (`+195‰`), not as a percent. The flat grouping leaves out the situations as it leaves out the groups.
+- `GET /api/<chain>/prices` sends each priced todo's price as `Open` or `Missed`, so a todo past its deadline keeps its moves in the tab.
+
+### Removed
+- The three one-shot migration verbs `suzatary device migrate-push`, `suzatary mail move-grants` and `suzatary migrate-ignores`, and the code only they ran. The deploy's `migrate-ignores --check` step goes too, and the old token directory path with the verb that read it. The data push still refuses a store whose `.gitignore` lacks `/.writes`, and now says the line to add.
+- The box no longer answers 426 to a request for the `conversations` store, which the lines replaced. A tab no longer reads a draft kept as a plain string, a rendered-block row that records no sealed words, the acts an earlier build kept in a chain's row, or an earlier build's copy of a store or chain; a browser that still holds one ignores it, and the box gives the store again. The settings page no longer lists such copies.
+- `todos open --grouped`: the list is grouped by default.
+
+### Fixed
+- An act sealed just after another tab landed the box's answer fetches the objects it lacks before it is sealed, where it was refused with "waits for 1 objects not on this device yet".
+
 ## [2.1.465] - 2026-12-13
 
 ### Changed
