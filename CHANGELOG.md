@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.476] - 2026-12-14
+
+- Completes `layoutlaws`: A broken row layout at phone width fails the gate on every list page: no title cut beside a wider element, no text clipped by its row, rows in the fold's order
+
+### Added
+- Settings shows a QR code of `suzatary://box/<host>` in its device section, for a box reached by a DNS name. The generic APK opens that link from a phone's camera and puts the name in its pairing field; the person still taps Connect, and a box link does nothing in an APK that already has a box.
+- A browser scene measures every list page of the test world at phone width and fails when a row's title is cut beside something wider than itself, when a row cuts a line of its text in part or lets it stand outside the row, or when a row is printed before the row the page drew ahead of it.
+
+### Fixed
+- The fold route's "next" stage stops its search for a row at the earliest answer already held, so a chain with many loose-term rows answers faster.
+
 ## [2.1.475] - 2026-12-14
 
 ### Changed
