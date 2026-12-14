@@ -919,8 +919,11 @@ a {
 }
 
 /* A todo's page shows its number in ink; its thirty-day line is in the price box below. */
+/* At most two fifths of the head, so the situations it moves shorten on their lines and the title
+   keeps the rest whole. */
 .todofulfil {
   float: right;
+  max-width: 40%;
   margin: var(--s-1) 0 var(--s-2) var(--s-4);
 }
 
@@ -4816,27 +4819,40 @@ h1[tabindex="-1"]:focus {
   min-width: 0;
 }
 
-/* Each situation's title is its own box, so each is shortened where the line does not fit. */
+/* "moves" and beside it each situation's title on a line of its own, so two titles that begin
+   alike are told apart. */
 .rowmoves {
   display: flex;
   flex: 0 1 auto;
+  align-items: baseline;
   min-width: 0;
-  overflow: hidden;
   font-size: var(--t-small);
   line-height: 1.3;
   color: var(--ink-muted);
-  white-space: pre;
 }
 
 .rowsaid {
   flex: none;
+  white-space: pre;
 }
 
+.rowmovelist {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* One line, clamped rather than cut with text-overflow: a clamp breaks the line at a word, where
+   the space before the ellipsis falls away, and a word longer than the line breaks anywhere. No
+   vertical padding: the clip is at the padding edge. */
 .rowmove {
-  flex: 0 1 auto;
+  display: -webkit-box;
   min-width: 0;
   overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
 }
 
 /* Two lines before the cut, and the whole of it on a line opened in place. */

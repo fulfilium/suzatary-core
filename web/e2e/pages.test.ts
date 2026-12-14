@@ -181,7 +181,7 @@ async function pagesOver(state: State): Promise<void> {
 }
 
 /**
- * A row of a store that prices, at phone width: its title takes the whole row and wraps to two lines, uncut, and what it
+ * moves stands under it, each situation's title on a line of its own. The owner saw the title cut to three words by
  * moves stands on a line of its own under it, in the situations' titles. The owner saw the title cut to three words by
  * a label of ids beside it.
  */
@@ -190,7 +190,7 @@ app.scene("a priced row's title wraps uncut at phone width, and its moves stand 
   await app.page.navigate(`${required("E2E_BASE_PLANNED")}/#/`);
   await app.page.waitFor(`document.querySelector('${row("roof")} .rowmoves') !== null`, { timeout: 60000 });
   await reveal(app.page, "roof");
-  const drawn = await app.page.evaluate<{ lines: number; cut: boolean; under: boolean; moves: string }>(`(() => {
+  const drawn = await app.page.evaluate<{ lines: number; cut: boolean; under: boolean; moves: string[]; apart: boolean }>(`(() => {
     const line = document.querySelector('${row("roof")}')
     const title = line.querySelector(".rowtitle")
     const moves = line.querySelector(".rowmoves")
@@ -199,11 +199,13 @@ app.scene("a priced row's title wraps uncut at phone width, and its moves stand 
       lines: Math.round(title.getBoundingClientRect().height / high),
       cut: title.scrollHeight > title.clientHeight + 1,
       under: moves.getBoundingClientRect().top >= title.getBoundingClientRect().bottom - 1,
-      moves: moves.textContent,
+      moves: [...moves.querySelectorAll(".rowmove")].map((m) => m.textContent),
+      apart: (([a, b]) => b.getBoundingClientRect().top >= a.getBoundingClientRect().bottom - 1)([...moves.querySelectorAll(".rowmove")]),
     }
   })()`);
   assert.equal(drawn.lines, 2, "the title wraps to two lines");
   assert.equal(drawn.cut, false, "the title is not cut");
   assert.equal(drawn.under, true, "what it moves stands under the title");
-  assert.equal(drawn.moves, "moves The garden is ready for spring · The house keeps out the weather");
+  assert.deepEqual(drawn.moves, ["The garden is ready for spring", "The house keeps out the weather"]);
+  assert.equal(drawn.apart, true, "each situation's title stands on a line of its own");
 });

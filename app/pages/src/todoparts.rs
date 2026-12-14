@@ -259,18 +259,19 @@ pub(crate) fn gained(listed: &Listed) -> (String, &'static str) {
 }
 
 /// What doing a listed action moves, said by the titles `titled` gives the todos it names: the
-/// situations it moves, the todo whose price it takes, or that it moves none. Each title is
-/// its own box, so the layout shortens each one where the line does not fit.
+/// situations it moves, the todo whose price it takes, or that it moves none. Each title stands
+/// on a line of its own, so two titles that begin alike are told apart, and the layout shortens
+/// each one on its line.
 pub(crate) fn moving<M>(listed: &Listed, titled: &dyn Fn(&str) -> String) -> Node<M> {
     let named = |said: &str, ids: &[String]| {
-        let mut parts = vec![view! { Span "rowsaid" [said.to_owned()] }];
-        for (at, id) in ids.iter().enumerate() {
-            if at > 0 {
-                parts.push(view! { Span "rowsaid" [" · "] });
-            }
-            parts.push(view! { Span "rowmove" {Title => titled(id)} [titled(id)] });
-        }
-        view! { Span "rowmoves" [parts] }
+        let titles: Vec<Node<M>> = ids
+            .iter()
+            .map(|id| view! { Span "rowmove" {Title => titled(id)} [titled(id)] })
+            .collect();
+        view! { Span "rowmoves" [
+            view! { Span "rowsaid" [said.to_owned()] },
+            (!titles.is_empty()).then(|| view! { Span "rowmovelist" [titles] }),
+        ] }
     };
     match listed {
         Listed::Priced { moves, .. } | Listed::Missed { moves } => named("moves ", moves),
