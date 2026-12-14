@@ -385,19 +385,18 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
                     lacking.len()
                 )
             })?;
-        let mine = self
-            .replica
-            .standing_own()
+        let theirs = theirs
             .into_iter()
-            .map(|o| (o.name(), o.literal()));
-        serde_json::to_string(
-            &theirs
-                .into_iter()
-                .chain(mine)
-                .map(|(name, text)| serde_json::json!({ "hash": name.to_hex(), "text": text }))
-                .collect::<Vec<_>>(),
-        )
-        .map_err(|e| format!("could not print the objects: {e}"))
+            .map(|(name, text)| serde_json::json!({ "hash": name.to_hex(), "text": text }));
+        let mine = self.replica.standing_own().into_iter().map(|own| {
+            let (name, text) = (own.node.name().to_hex(), own.node.literal());
+            match own.answer.refusal() {
+                Some(words) => serde_json::json!({ "hash": name, "text": text, "refused": words }),
+                None => serde_json::json!({ "hash": name, "text": text }),
+            }
+        });
+        serde_json::to_string(&theirs.chain(mine).collect::<Vec<_>>())
+            .map_err(|e| format!("could not print the objects: {e}"))
     }
 
     fn moved_step(&mut self, f: impl FnOnce(&mut Objects<N>) -> Move<N>) -> Stepped {
@@ -428,13 +427,18 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     /// `f` done to the store; a move of the standing objects, of the literals held or of the
     /// policy is a new version.
     fn changing<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        let read = |this: &Self| -> (Vec<Hash>, Option<Policy>, u32) {
+        let read = |this: &Self| -> (Vec<(Hash, Option<String>)>, Option<Policy>, u32) {
             let landed = this.replica.rows().landed().replica().read();
             let names = landed
                 .nodes()
                 .filter(|n| n.reads(SIGNATURES))
-                .map(|n| *n.name())
-                .chain(this.replica.standing_own().into_iter().map(|o| *o.name()))
+                .map(|n| (*n.name(), None))
+                .chain(
+                    this.replica
+                        .standing_own()
+                        .into_iter()
+                        .map(|o| (*o.node.name(), o.answer.refusal().map(str::to_owned))),
+                )
                 .collect();
             (names, this.replica.policy().cloned(), this.prints.moves())
         };

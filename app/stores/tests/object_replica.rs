@@ -290,9 +290,13 @@ fn law_what_a_replica_wrote_stands_until_the_box_answers() {
     );
     replica.answered([(*genesis.name(), answer(2))]);
     assert!(replica.unsent().is_empty(), "the second rests on the first");
-    assert!(replica.standing().is_empty());
+    assert_eq!(
+        count(replica.standing()),
+        2,
+        "a refused write stands, marked, for the reading to leave out"
+    );
     replica.answered([(*genesis.name(), answer(1))]);
-    assert!(replica.standing().is_empty(), "an answer only climbs");
+    assert_eq!(count(replica.standing()), 2, "an answer only climbs");
 
     let mut taken = Objects::default();
     taken.write(vec![genesis.clone()]);
@@ -537,16 +541,16 @@ fn resting_on<'o>(own: &'o [Object], refused: &BTreeSet<Hash>) -> BTreeSet<&'o H
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(128))]
 
-    /// THE ROLLBACK LAW AT THE JOIN. For a replica of a topic store holding the box's first `held`
+    /// THE REFUSAL AT THE JOIN. For a replica of a topic store holding the box's first `held`
     /// objects in its landed row and its own later writes, and any set F of those writes the
     /// asks store refuses, the replica's standing objects (the row's joined with the writes')
-    /// with F refused are its standing objects had it never written F or anything resting on F.
+    /// still hold F, which the Prodrome's reading leaves out with what rests on it.
     /// A refusal of another store's object, or of an object the replica did not write, moves
     /// nothing, and the replica's refusals name everything taken back, F and what rests on it, so
     /// no write goes unsaid. The writes alone, with prodromes the rows no longer hold, are
     /// `app/store/tests/writes.rs`.
     #[test]
-    fn law_a_refusal_in_the_asks_takes_back_what_rests_on_it(
+    fn law_a_refusal_in_the_asks_is_told_and_the_write_stands_marked(
         n in 1usize..9,
         held in 1usize..10,
         refusing in prop::collection::vec(any::<bool>(), 9),
@@ -601,13 +605,9 @@ proptest! {
         let never = landed(own.iter().filter(|o| !gone.contains(o.name())).cloned().collect());
 
         let names = |r: &Objects| -> BTreeSet<Hash> { r.standing().iter().map(|o| *o.name()).collect() };
-        prop_assert_eq!(names(&refused), names(&never));
-        let joined: BTreeSet<Hash> = all[..held]
-            .iter()
-            .chain(own.iter().filter(|o| !gone.contains(o.name())))
-            .map(|o| *o.name())
-            .collect();
-        prop_assert_eq!(names(&refused), joined, "the landed row stands whole beside every write not taken back");
+        let joined: BTreeSet<Hash> = all[..held].iter().chain(&own).map(|o| *o.name()).collect();
+        prop_assert_eq!(names(&refused), joined, "the landed row stands whole beside every write, refused or not");
+        prop_assert!(names(&never).is_subset(&names(&refused)));
         let told: BTreeSet<Hash> = refused.refusals().iter().map(|(o, _, _)| *o.name()).collect();
         prop_assert_eq!(told, gone.iter().map(|n| *(*n)).collect::<BTreeSet<Hash>>(), "every write taken back is said, F and what rests on it");
     }

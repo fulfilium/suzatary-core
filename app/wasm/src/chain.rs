@@ -226,7 +226,7 @@ impl Chain {
                 replica
                     .standing_own()
                     .into_iter()
-                    .map(|o| (o.name(), o.rests_on())),
+                    .map(|o| (o.node.name(), o.node.rests_on())),
             )
             .collect();
         let under = |names: &BTreeSet<Hash>| -> Option<BTreeSet<Hash>> {
@@ -410,6 +410,33 @@ mod tests {
                 .iter()
                 .all(|a| { a["at"] == "2026-11-20T09:00:00.000000" && a["todo"] != "delta" })
         );
+    }
+
+    /// The journey of a write the box refuses: the act stands in the rows with the box's words, the
+    /// reading leaves it out and names it once, and the todo reads as before the tap.
+    #[test]
+    fn an_act_the_box_refuses_comes_back_and_is_named_once() {
+        let mut chain = begun();
+        act(&mut chain, "alpha", "a");
+        let sent = named(&chain, "alpha");
+        let read = |chain: &Chain| -> serde_json::Value {
+            serde_json::from_str(&chain.0.tips().expect("tips")).expect("json")
+        };
+        assert_eq!(read(&chain)["excluded"], serde_json::json!([]));
+        chain
+            .refuse(&serde_json::json!(sent).to_string(), "no")
+            .expect("refused");
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_str(&chain.0.standing().expect("rows")).expect("json");
+        let marked: Vec<&serde_json::Value> =
+            rows.iter().filter(|r| r["refused"].is_string()).collect();
+        assert_eq!(marked.len(), 1, "the act stands, marked");
+        assert_eq!(marked[0]["hash"], sent[0].as_str());
+        assert_eq!(marked[0]["refused"], "no");
+        let excluded = read(&chain)["excluded"].clone();
+        assert_eq!(excluded.as_array().map(Vec::len), Some(1), "named once");
+        assert_eq!(excluded[0]["name"], sent[0].as_str());
+        assert_eq!(excluded[0]["why"], "was refused by the remote: no");
     }
 
     /// Under no root an act goes unsigned; a signature is this tab's when the change it signs

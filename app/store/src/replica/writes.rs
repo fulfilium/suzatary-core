@@ -2,8 +2,9 @@
 //! climbs), so two tabs' moves in any order hold the same writes.
 //!
 //! THE ROLLBACK LAW (`app/store/tests/writes.rs`): with any set F of the writes refused for good,
-//! what stands is what would stand had the replica never written F or anything resting on F, and
-//! the refusals name F exactly.
+//! what is believed is what would stand had the replica never written F or anything resting on F,
+//! and the refusals name F exactly. `standing` keeps F with the box's words, since the Prodrome's
+//! reading leaves a refused object and what rests on it out and names each.
 //!
 //! A write resting on one refused for good or let go is held back by derivation, never by a stored
 //! answer: it is held back exactly while something under it is refused or let go, so the box
@@ -101,7 +102,16 @@ impl Answer {
         }
     }
 
-    /// Held back from every reading, with what rests on it.
+    /// The box's words where it refused the write for good.
+    #[must_use]
+    pub fn refusal(&self) -> Option<&str> {
+        match self {
+            Answer::Refused { kind, reason } if kind.holds_back() => Some(reason),
+            Answer::Unsent | Answer::Refused { .. } | Answer::Taken | Answer::LetGo => None,
+        }
+    }
+
+    /// Held back from every post, with what rests on it.
     fn holds_back(&self) -> bool {
         self.is_final() || *self == Answer::LetGo
     }
@@ -283,11 +293,23 @@ impl<N: Node> Writes<N> {
         }
     }
 
-    /// The writes not `held`, less each refused for good, of a prodrome in `gone`, or resting on
-    /// either.
-    pub fn standing(&self, held: impl Fn(&Hash) -> bool, gone: &BTreeSet<Hash>) -> Vec<&N> {
+    /// The writes not `held`, less those of a prodrome in `gone`, let go, or resting on either. A
+    /// write the box refused for good stands with its answer: the reading names it and what
+    /// rests on it.
+    pub fn standing(&self, held: impl Fn(&Hash) -> bool, gone: &BTreeSet<Hash>) -> Vec<&Own<N>> {
         let mine = self.mine(held);
-        let blocked = self.blocked(&mine, gone);
+        let blocked = self.blocked(&mine, gone, |answer| *answer == Answer::LetGo);
+        mine.into_iter()
+            .filter(|n| !blocked.contains(n.name()))
+            .filter_map(|n| self.0.get(n.name()))
+            .collect()
+    }
+
+    /// [`Writes::standing`] less each write refused for good and what rests on it: for a reading
+    /// that is not the Prodrome's, which leaves them out of its own.
+    pub fn believed(&self, held: impl Fn(&Hash) -> bool, gone: &BTreeSet<Hash>) -> Vec<&N> {
+        let mine = self.mine(held);
+        let blocked = self.blocked(&mine, gone, Answer::holds_back);
         mine.into_iter()
             .filter(|n| !blocked.contains(n.name()))
             .collect()
@@ -296,7 +318,7 @@ impl<N: Node> Writes<N> {
     /// The writes not `held` that the box may still take.
     pub fn unsent(&self, held: impl Fn(&Hash) -> bool) -> Vec<&N> {
         let mine = self.mine(held);
-        let blocked = self.blocked(&mine, &BTreeSet::new());
+        let blocked = self.blocked(&mine, &BTreeSet::new(), Answer::holds_back);
         mine.into_iter()
             .filter(|n| {
                 !blocked.contains(n.name())
@@ -437,15 +459,17 @@ impl<N: Node> Writes<N> {
             .collect()
     }
 
-    fn blocked<'n>(&self, mine: &[&'n N], gone: &BTreeSet<Hash>) -> BTreeSet<&'n Hash> {
+    fn blocked<'n>(
+        &self,
+        mine: &[&'n N],
+        gone: &BTreeSet<Hash>,
+        stops: impl Fn(&Answer) -> bool,
+    ) -> BTreeSet<&'n Hash> {
         let mut blocked: BTreeSet<&Hash> = mine
             .iter()
             .filter(|n| {
                 n.prodrome().is_some_and(|p| gone.contains(p))
-                    || self
-                        .0
-                        .get(n.name())
-                        .is_some_and(|own| own.answer.holds_back())
+                    || self.0.get(n.name()).is_some_and(|own| stops(&own.answer))
             })
             .map(|n| n.name())
             .collect();
