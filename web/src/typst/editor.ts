@@ -102,12 +102,15 @@ export namespace editor {
     const dropped = el("ul", { class: "typeddropped", role: "status" })
 
     // Whether the machine took the event: it drew or asked something.
-    const send = (e: EditEvent): boolean => {
+    const stepped = (e: EditEvent): boolean => {
       const s: EditStep = JSON.parse(machine.step(JSON.stringify(e)))
       if (s.reading !== null) draw(s.reading)
       s.effects.forEach(perform)
       return s.reading !== null || s.effects.length > 0
     }
+    // Every way into the machine, `free` swaps it for a no-op: a blur after the node left, a frame or an answer that
+    // arrives late reach nothing.
+    let send = stepped
 
     const perform = (f: EditEffect): void => {
       switch (f.type) {
@@ -188,7 +191,10 @@ export namespace editor {
         if (input.value !== v) input.value = v
         if (send({ type: "Opened", source: v })) window.requestAnimationFrame(fit)
       },
-      free: () => machine.free(),
+      free: () => {
+        send = () => false
+        machine.free()
+      },
     }
   }
 }
