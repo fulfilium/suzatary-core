@@ -6,10 +6,10 @@ use std::collections::BTreeSet;
 
 use prodrome_data::event::Hash;
 use prodrome_data::literal::Datetime;
-use suzatary_inbox::secretary::inbox::{Object, ProposalId};
+use suzatary_inbox::secretary::inbox::{Fold, Object, ProposalId};
 use suzatary_inbox::secretary::stamp::stamp;
 
-use crate::wire::topics::TapDrawn;
+use crate::wire::topics::{ProposalRow, TapDrawn};
 
 /// What this device knows of its own taps beyond the objects a fold reads.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -84,4 +84,23 @@ pub fn drawn(object: &Object, here: &Here) -> TapDrawn {
         (Some(held), _) => TapDrawn::AtBox { at: stamp(held.at) },
         (None, _) => TapDrawn::Quiet {},
     }
+}
+
+/// Rows the box drew, each with what only this device knows of its tap: one it holds that the box
+/// does not, or one the box's door refused. Everything else is the box's word, which is never
+/// behind this device's: the box drew its row from the taps and responses it holds.
+#[must_use]
+pub fn over(mut rows: Vec<ProposalRow>, fold: &Fold, here: &Here) -> Vec<ProposalRow> {
+    for row in &mut rows {
+        let object = ProposalId::new(row.proposal.as_str())
+            .ok()
+            .and_then(|id| fold.get(&id));
+        if let Some(object) = object {
+            match drawn(object, here) {
+                own @ (TapDrawn::Held { .. } | TapDrawn::Refused { .. }) => row.tapped = own,
+                TapDrawn::Quiet {} | TapDrawn::AtBox { .. } => {}
+            }
+        }
+    }
+    rows
 }
