@@ -164,6 +164,8 @@ export namespace questions {
     Told: { q: { readonly reader: string; readonly left: excluded.Told }; a: null }
     // What this device holds that the box has not taken, over every chain, topic store and own line.
     Owed: { q: Record<never, never>; a: number }
+    // The own lines the box has not taken.
+    HeldLines: { q: Record<never, never>; a: readonly string[] }
     // The device's rendered blocks: the worker alone reads and writes them.
     Blocks: { q: { readonly keys: readonly string[] }; a: (string | null)[] }
     KeepBlocks: { q: { readonly copies: readonly rendered.Copy[] }; a: string[] }
@@ -524,6 +526,8 @@ export namespace questions {
             Promise.all(chains.held().map(c => chains.ready(c.name))).then(cs => cs.reduce((n, c) => n + unsentIn(c.store).losses.length, 0)),
             stores.owed(),
           ]).then(([a, b]) => a + b)
+        case "HeldLines":
+          return stores.heldLines()
         case "Blocks":
           return blocks.get(q.keys)
         case "KeepBlocks":

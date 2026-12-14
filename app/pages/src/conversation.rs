@@ -84,9 +84,11 @@ pub enum Hold {
     Shelf,
     /// Where the box last rested.
     Rested,
+    /// The lines that have waited for the connection.
+    Late,
 }
 
-viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Uploads, Scroll, Shelf, Rested);
+viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Uploads, Scroll, Shelf, Rested, Late);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
@@ -274,6 +276,8 @@ pub struct Model {
     keep: bool,
     landing: Landing,
     connection: Connection,
+    /// The lines the shell has said are still on their way.
+    late: Vec<String>,
     blocks: BTreeMap<String, Reading<String>>,
     anchor: Anchor,
     held_at: Option<usize>,
@@ -493,6 +497,7 @@ impl Program for Conversation {
             keep: false,
             landing: Landing::Done,
             connection: Connection::Reaching,
+            late: Vec::new(),
             blocks: BTreeMap::new(),
             anchor: Anchor::Newest,
             held_at: None,
@@ -578,6 +583,7 @@ impl Program for Conversation {
                 ),
             ),
             watch(Hold::Asks, Local::Asks),
+            watch(Hold::Late, Local::Late),
             watch(Hold::Scroll, Local::Scroll),
             watch(Hold::Shelf, places),
             watch(Hold::Rested, resting),
@@ -908,6 +914,16 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
         } => {
             if let Reading::Val { v } = read::<Asks>(reading) {
                 m.asks.hear(v);
+            }
+            Vec::new()
+        }
+        Input::Held {
+            ask: Hold::Late,
+            reading,
+            ..
+        } => {
+            if let Reading::Val { v } = read::<Vec<String>>(reading) {
+                m.late = v;
             }
             Vec::new()
         }
@@ -1455,6 +1471,15 @@ fn ruling<'m>(m: &'m Model, t: &TurnRow) -> Option<&'m Ruling> {
         .map(|w| &w.ruling)
 }
 
+/// Whether the box can be reached for `t`'s line: not, once the stream gave up or the shell has
+/// said the line is still on its way, which is also when its toast speaks.
+fn reach(m: &Model, t: &TurnRow) -> Connection {
+    match line_of(m, t.index) {
+        Some(line) if m.late.contains(&line) => Connection::Lost,
+        Some(_) | None => m.connection,
+    }
+}
+
 /// What a turn of this device's says of its line: a function of the box's last ruling on it and of
 /// whether the box can be reached. A line refused for good is no turn: it stands beside the
 /// transcript ([`refusals`]).
@@ -1624,7 +1649,7 @@ fn turn(
     let controls =
         (reply.is_some() || menu.is_some()).then(|| view! { Div "turncontrols" [reply, menu] });
     let waits = ruling(m, t)
-        .and_then(|ruling| own_words(ruling, m.connection))
+        .and_then(|ruling| own_words(ruling, reach(m, t)))
         .map(|words| para("turnwaits", words));
     view! { Div {Class => class, Data("who") => Who::of(&t.who).name()} [
         view! { Div "turnwho" [speaker(t)] },

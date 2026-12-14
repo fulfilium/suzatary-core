@@ -7,7 +7,7 @@ import app from "../app/app"
 import tab from "../app/tab"
 import registers from "../app/registers"
 import time from "../app/time"
-import { boxFolds, ensureFold, signingHere, unsent, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
+import { boxFolds, ensureFold, signingHere, late, unsent, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
 import onscreen, { store } from "../app/store"
 import remote from "../stores/remote"
 import signer from "../stores/signer"
@@ -217,6 +217,8 @@ export namespace local {
 
   const unsentRead = reading.held((): Answer<"Unsent"> => unsent(), watchUnsent)
 
+  const lateRead = reading.held((): Answer<"Late"> => late(), watchLate)
+
   const waiting = reading.held((): Answer<"Waiting"> => app.now().waiting, heard => app.hear(a => a.waiting, heard))
 
   const onDevice = (key: string): reading.Reading<unknown> => {
@@ -264,6 +266,7 @@ export namespace local {
     Fold: () => printed(folded),
     Unsent: () => printed(unsentRead),
     Waiting: () => printed(waiting),
+    Late: () => printed(lateRead),
     Kept: l => printed(onDevice(l.key)),
   }
 

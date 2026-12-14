@@ -95,6 +95,8 @@ export namespace storeset {
     readonly acted: (lines: readonly string[]) => Promise<void>
     // How many objects the topic stores and the own lines hold that the box has not taken, each restored first.
     readonly owed: () => Promise<number>
+    // The names of the own lines the box has not taken, restored first.
+    readonly heldLines: () => Promise<readonly string[]>
   }
 
   const LINE = "line"
@@ -482,7 +484,11 @@ export namespace storeset {
         await lines.ownHeard()
         await inbox.engine.sync.restored.get()
         const names: readonly stores.Written[] = [...WRITTEN, "asks", "lines", "inbox"]
-        return names.reduce((n, name) => n + writes.owed(name), 0)
+        return names.reduce((n, name) => n + writes.held(name).length, 0)
+      },
+      heldLines: async () => {
+        await lines.ownHeard()
+        return writes.held("lines")
       },
     }
   }

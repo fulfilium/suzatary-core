@@ -453,6 +453,9 @@ pub enum Local {
     Unsent,
     /// The box's `WaitingPayload`, `null` before the shell heard it.
     Waiting,
+    /// The acts and lines that have been on their way for the shell's limit (`Vec<String>`, each by
+    /// its name): the ones its toast speaks of.
+    Late,
     /// A register of this device's by its key, `null` before one is kept.
     Kept {
         key: String,
@@ -505,6 +508,7 @@ pub struct LocalAnswers {
     unsent: crate::held::Unsents,
     refused: Vec<suzatary_topics::wire::topics::Waiting>,
     waiting: Option<suzatary_api::wire::WaitingPayload>,
+    late: Vec<String>,
     #[ts(type = "unknown")]
     kept: serde_json::Value,
     asks: crate::pending::Asks,

@@ -117,6 +117,16 @@ const readUnsent = serial.of(async (): Promise<void> => {
 /** How many acts and lines this device holds that the box has not taken, over everything it keeps. */
 export const owed = (): Promise<number> => ask({ type: "Owed" }, "Shell")
 
+const lateNow = sources.create<readonly string[], readonly string[]>([], (_, l) => l)
+
+/** The acts and lines the shell's outbox has said are still on their way. */
+export const late = (): readonly string[] => lateNow.state()
+export const watchLate = (listener: () => void): (() => void) => lateNow.subscribe(() => listener())
+export const saidLate = (keys: readonly string[]): void => lateNow.dispatch(keys)
+
+/** The own lines this device holds that the box has not taken. */
+export const heldLines = (): Promise<readonly string[]> => ask({ type: "HeldLines" }, "Shell")
+
 /** A switch of chain: what was read of the previous one is dropped; the fold resets to an unloaded page. */
 export function forgetChainReplica(): void {
   unsentNow.dispatch(NONE)
