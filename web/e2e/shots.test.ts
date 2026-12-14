@@ -378,8 +378,13 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector("#view .pagetitle") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
+      const id = await page.evaluate<string>(opened("Gallery offline"));
+      await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+      await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
+      // Held after the conversation is opened, which the box must take first.
       releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
-      await ask(page, "give me a rendered answer");
+      await page.type("#compose", "give me a rendered answer");
+      await page.click(".composesend");
       await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…"`, { timeout: 8000 });
       if (stage === "waits") await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent?.endsWith("It goes through once the connection is back.") === true`, { timeout: 20000 });
     },
