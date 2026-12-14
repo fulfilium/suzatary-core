@@ -8,15 +8,16 @@ use anyhow::bail;
 use clap::Subcommand;
 use prodrome_data::instant::{datetime_of, instant_of};
 use prodrome_data::literal::Datetime;
-use prodrome_fpl::fpl;
+use prodrome_fpl::fpl::{self, Prodrome};
 use suzatary_base::chains::ChainName;
-use suzatary_base::reference::GlobalTodo;
+use suzatary_base::reference::{GlobalTodo, Reference};
 use suzatary_plan::grouped::{Placed, grouped};
 use suzatary_plan::listed::{
     Calibration, Composition, ListRow, Listed, Store, Unresolved, Urgency, Value, listed, todos,
 };
+use suzatary_plan::priced::Objective;
 use suzatary_plan::replay::{Frame, frame};
-use suzatary_plan::wait::{Held, Kept, Missing};
+use suzatary_plan::wait::{Audience, Held, Kept, Missing, Wait, blocker};
 use suzatary_signatures::chain_set::{ChainSet, home};
 use suzatary_signatures::chain_set::{NotAMember, Read};
 use suzatary_todo::shown::{Priority, gain, percent};
@@ -43,10 +44,17 @@ pub enum Action {
     /// The open todos by what they move: each group with the situations it names, each situation
     /// with the todos that move it, a todo that moves two under both, and last the todos that move
     /// no situation. A todo prints the gain of doing it; under a situation the highest gain stands first.
+    ///
+    /// With `--objective`, every store's actions are priced under that todo, and each row also
+    /// shows its price under the root of its own store.
     Open {
         /// Print the rows as JSON instead of as a list.
         #[arg(long)]
         json: bool,
+        /// Price every store's actions under this group: `todo:<chain>/<id>`, or
+        /// `todo:+<genesis>/<id>` where the genesis prefix names one held store.
+        #[arg(long, value_name = "REF")]
+        objective: Option<Reference>,
     },
     /// The same readings at each instant from `--from` to `--at` (default now), `--every` apart:
     /// the value of each store's root and of each group, and the open rows by price. It only reads.
@@ -101,31 +109,60 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
             names.join(", ")
         );
     }
-    match args.action {
-        Action::Open { json } => {
-            let shape = if json { Shape::Json } else { Shape::Grouped };
-            open_todos(&read, args.chain.as_deref(), args.at.or_now(), shape)
+    match &args.action {
+        Action::Open { json, objective } => {
+            let shape = if *json { Shape::Json } else { Shape::Grouped };
+            open_todos(
+                &read,
+                args.chain.as_deref(),
+                args.at.or_now(),
+                shape,
+                objective.as_ref(),
+            )
         }
         Action::Replay { from, every, json } => replay(
             &read,
             args.chain.as_deref(),
-            from,
-            every,
+            *from,
+            *every,
             args.at.or_now(),
-            json,
+            *json,
         ),
     }
 }
 
-/// The one list of every store `read` holds, read at `at`.
+/// The one list of every store `read` holds, read at `at`, each row under its own store's root.
 fn listed_at(read: &Listing, at: Datetime) -> Listed {
-    let set = read.read.set(at);
+    listed_under(&read.read.set(at), read, &Objective::Own)
+}
+
+fn listed_under(set: &ChainSet<'_>, read: &Listing, objective: &Objective) -> Listed {
     let stores: Vec<Store<'_>> = read
         .stores
         .iter()
         .map(|(chain, kept)| Store { chain, kept: *kept })
         .collect();
-    listed(&set, &stores)
+    listed(set, &stores, objective)
+}
+
+/// The node `--objective` names, by the rule that resolves a reference written in this deployment.
+fn objective_of(
+    set: &ChainSet<'_>,
+    stores: &[(ChainName, Kept)],
+    named: Option<&Reference>,
+) -> anyhow::Result<Objective> {
+    let Some(reference) = named else {
+        return Ok(Objective::Own);
+    };
+    let todo = match blocker(Audience::Deployment, reference, &held(set, stores)) {
+        Wait::On(todo) => todo,
+        Wait::Label => bail!("--objective takes todo:<chain>/<id> or todo:+<genesis>/<id>"),
+        Wait::Missing(missing) => bail!("--objective {reference}: {}", why(&missing)),
+    };
+    let prodrome = set
+        .home(&todo.chain)?
+        .map_or(Prodrome::Legacy, Prodrome::Genesis);
+    Ok(Objective::Under((prodrome, todo.id)))
 }
 
 /// A step of a count and a unit, `d`ays, `h`ours or `m`inutes, longer than none.
@@ -237,8 +274,11 @@ fn open_todos(
     only: Option<&str>,
     at: Datetime,
     shape: Shape,
+    objective: Option<&Reference>,
 ) -> anyhow::Result<()> {
-    let list = listed_at(read, at);
+    let set = read.read.set(at);
+    let objective = objective_of(&set, &read.stores, objective)?;
+    let list = listed_under(&set, read, &objective);
     let failed = list.failed;
     let unresolved: Vec<Unresolved> = list
         .unresolved
@@ -291,10 +331,10 @@ fn open_todos(
         match shape {
             Shape::Grouped => {
                 let list = grouped(&rows);
-                print_placed(&list.sections);
+                print_placed(&list.sections, &objective);
                 if !list.moves_no_situation.is_empty() {
                     println!("Moves no situation");
-                    print_placed(&list.moves_no_situation);
+                    print_placed(&list.moves_no_situation, &objective);
                 }
             }
             Shape::Json => {}
@@ -317,10 +357,10 @@ fn open_todos(
 }
 
 /// The rows of one part of the list, each indented by how far down it stands.
-fn print_placed(placed: &[Placed<'_>]) {
+fn print_placed(placed: &[Placed<'_>], objective: &Objective) {
     for placed in placed {
         let indent = "  ".repeat(placed.depth);
-        println!("{indent}{}", line(placed.row));
+        println!("{indent}{}", line(placed.row, objective));
         if let Composition::Group { rule, .. } = &placed.row.composition {
             println!("{indent}        rule: {rule}");
         }
@@ -391,12 +431,13 @@ fn price_word(reading: &Urgency) -> String {
     match reading {
         Urgency::Priced { price } | Urgency::Raised { price, .. } => gain(*price),
         Urgency::Missed => "missed".to_owned(),
-        Urgency::Unpriced | Urgency::Level { .. } => "—".to_owned(),
+        Urgency::Unpriced | Urgency::Outside | Urgency::Level { .. } => "—".to_owned(),
     }
 }
 
-/// One row as plain text, which the briefing and the agent's dedup read.
-fn line(row: &ListRow) -> String {
+/// One row as plain text, which the briefing and the agent's dedup read. Under an objective, the
+/// row also says what its own store's root makes of it.
+fn line(row: &ListRow, objective: &Objective) -> String {
     let own = match &row.row.priority {
         Priority::Percent { percent } => percent.clone(),
         Priority::Absent => "∅".to_owned(),
@@ -415,6 +456,11 @@ fn line(row: &ListRow) -> String {
         Urgency::Level { level } => {
             format!("  (situation; level {})", level.as_deref().unwrap_or("∅"))
         }
+        Urgency::Outside => "  (outside this objective)".to_owned(),
+    };
+    let own_root = match objective {
+        Objective::Own => String::new(),
+        Objective::Under(_) => format!("  (own root {})", price_word(&row.own_root)),
     };
     let recalibrated = match &row.calibration {
         Calibration::Steady => String::new(),
@@ -431,7 +477,7 @@ fn line(row: &ListRow) -> String {
         id: row.name.id.clone(),
     };
     format!(
-        "{price:>7}  {:<10} {groups:<10} {:<40}{mark} {}{raised}{recalibrated}",
+        "{price:>7}  {:<10} {groups:<10} {:<40}{mark} {}{raised}{own_root}{recalibrated}",
         row.chain.as_str(),
         name.to_string(),
         row.row.body
@@ -453,7 +499,7 @@ pub(crate) fn reading_of(
             kept: *kept,
         })
         .collect();
-    listed(set, &stores)
+    listed(set, &stores, &Objective::Own)
         .rows
         .into_iter()
         .find(|row| row.chain == *chain && row.row.id == id)
