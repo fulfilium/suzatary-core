@@ -18,6 +18,7 @@ mod file;
 mod followed;
 mod local;
 pub(crate) mod project;
+mod pushed;
 pub(crate) mod repin;
 mod roots;
 
@@ -29,6 +30,7 @@ pub use file::{Mail, Secretary, Serving, Triage};
 pub use followed::{Copied, Followed, Since, Tree};
 pub use local::Local;
 pub use project::{Mounts, Project};
+pub use pushed::Pushed;
 use roots::resolve_under;
 pub use roots::{CodeRoot, DataRoot, Roots};
 
