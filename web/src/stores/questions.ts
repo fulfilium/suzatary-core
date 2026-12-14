@@ -144,6 +144,8 @@ export namespace questions {
     Reset: { q: { readonly store: stores.Name }; a: readonly string[] }
     // Says what it was priced without as the inbox's reader.
     Proposals: { q: { readonly at: string; readonly memory: MemoryPayload | null }; a: text.Text<{ readonly payload: InboxProposalsPayload; readonly held: readonly string[] }> }
+    // Cards the box drew, each with its tap as this tab's inbox holds it: the box knows only the taps it holds.
+    Taps: { q: { readonly rows: readonly ProposalRow[] }; a: text.Text<readonly ProposalRow[]> }
     // Every conversation the skeleton holds, each row as far as the device holds its words, asked for behind it.
     Conversations: { q: Record<never, never>; a: ConversationsPayload }
     Conversation: { q: { readonly id: string; readonly window: Window; readonly memory: MemoryPayload | null }; a: One }
@@ -557,6 +559,8 @@ export namespace questions {
           return stores.seal(q.line, q.at, q.actor)
         case "Acted":
           return stores.acted(q.lines).then(() => null)
+        case "Taps":
+          return ready("Inbox", turn).then(() => text.said<readonly ProposalRow[]>(proposals().taps(JSON.stringify(q.rows))))
         case "Tap":
           return stores.tap(q.proposal, q.tap, q.at, q.actor).then(() => null)
         case "Ask":

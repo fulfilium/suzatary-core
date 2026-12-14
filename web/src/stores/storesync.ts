@@ -19,7 +19,7 @@ import app from "../app/app"
 import inflight from "../app/inflight"
 import once from "../algebra/once"
 import sources from "../algebra/source"
-import type { ConversationsPayload, InboxProposalsPayload, MemoryPayload, SearchPayload } from "../wire/generated/wire"
+import type { ConversationsPayload, InboxProposalsPayload, MemoryPayload, ProposalRow, SearchPayload } from "../wire/generated/wire"
 import type { Offset } from "../wire/generated/pages"
 import { measure } from "../prosopon/measure"
 import text from "../wire/text"
@@ -52,6 +52,9 @@ export namespace storesync {
   export type Proposals = { readonly payload: InboxProposalsPayload; readonly held: readonly string[] }
   export const proposals = (at: string, memory: MemoryPayload | null, lane: lanes.Lane): Promise<text.Text<Proposals>> =>
     chains.ask({ type: "Proposals", at, memory }, lane)
+
+  // Cards the box drew, each with its tap as this tab's inbox holds it: a tap kept here and not yet taken is drawn so.
+  export const taps = (rows: readonly ProposalRow[], lane: lanes.Lane): Promise<text.Text<readonly ProposalRow[]>> => chains.ask({ type: "Taps", rows }, lane)
 
   // Asked of the worker, which answers once every store it reads is ready and every line it reads is held; measured as
   // `ask:<question>`.
