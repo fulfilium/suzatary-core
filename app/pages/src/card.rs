@@ -456,7 +456,7 @@ impl Cards {
         let rest = Ui::default();
         let (ui, out) = match wants(key, row, &was, ev) {
             Wants::Ui(ui) => (ui, Vec::new()),
-            Wants::Out(o) => (was.clone(), vec![o]),
+            Wants::Out(o) => (was.clone(), o),
             Wants::Answer(answer, after, secret) => {
                 self.entries.remove(key);
                 let yes = matches!(answer, Answering::Tap { .. });
@@ -581,10 +581,13 @@ impl Cards {
 
 enum Wants {
     Ui(Ui),
-    Out(Out),
+    Out(Vec<Out>),
     Answer(Answering, After, Secret),
     Endorse(Out),
 }
+
+/// What a dismissal or a drop with no reason says: it is not sent, and the field asks for one.
+const WHY_FIRST: &str = "Say why first: the reason goes with your answer.";
 
 fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
     let performing: &[CardAnswer] = if row.card.problem.is_empty() {
@@ -596,7 +599,10 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
     let reason = |answer: fn(String) -> Answering, done: &str| {
         let r = note();
         if r.is_empty() {
-            Wants::Out(Out::Focus(key.field("reason")))
+            Wants::Out(vec![
+                Out::Focus(key.field("reason")),
+                Out::Toast(ToastKind::Error, WHY_FIRST.to_owned()),
+            ])
         } else {
             Wants::Answer(answer(r), After::toast(done), Secret::None)
         }
@@ -615,7 +621,7 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
         },
         Ev::Dismiss => reason(|reason| Answering::Dismiss { reason }, "dismissed"),
         Ev::Drop => reason(|reason| Answering::Drop { reason }, "Dropped"),
-        Ev::Reply => Wants::Out(Out::Reply(key.clone())),
+        Ev::Reply => Wants::Out(vec![Out::Reply(key.clone())]),
         Ev::Fix => match &row.card.link {
             Some(CardLink::Fix { then, .. }) => Wants::Answer(
                 Answering::Fix,
@@ -707,7 +713,9 @@ const fn tap(note: String, always: bool) -> Answering {
 fn asked_line<M>(shown: &Pending) -> Option<Node<M>> {
     match shown {
         Pending::Quiet => None,
-        Pending::Waiting => Some(crate::chrome::inline_wait()),
+        Pending::Waiting => Some(
+            view! { Span "proposaltapped" [crate::chrome::inline_wait(), " Keeping your answer on this device"] },
+        ),
         Pending::Refused { e } => Some(view! { Span "problem" [e.as_str()] }),
     }
 }
