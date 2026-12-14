@@ -4,9 +4,11 @@
 
 use std::collections::BTreeSet;
 use std::env;
+use std::fs::{File, OpenOptions, TryLockError};
+use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, PoisonError, RwLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use suzatary_base::capability::Secret;
 use suzatary_connect::secrets::{Answer, SecretState, Snapshot};
@@ -242,12 +244,6 @@ impl Secretspec {
     }
 }
 
-/// One lock per store, keyed by the file every spec of it extends; each store call holds its
-/// store's, a write alone: a dotenv store is rewritten whole and a `pass` store commits each
-/// write to one git repository. It orders this process's calls only.
-type Locks = std::collections::BTreeMap<PathBuf, Arc<parking_lot::RwLock<()>>>;
-static STORES: parking_lot::Mutex<Locks> = parking_lot::const_mutex(Locks::new());
-
 impl Secretspec {
     /// The store's identity: its file, or for a declared store the code root's file that each
     /// declared file extends (a widened declaration is a new file of the same store).
@@ -258,32 +254,63 @@ impl Secretspec {
         }
     }
 
-    /// `cmd` run under its store's lock. A call waits for the lock at most its timeout, and is
-    /// [`RunError::TimedOut`] if it could not start in it; a child that starts has its whole
-    /// timeout, so a call takes at most twice its timeout.
+    /// `cmd` run under its store's lock file, which every process that uses the store takes: a
+    /// dotenv store is rewritten whole and a `pass` store commits each write to one git
+    /// repository. A read shares the lock and a write holds it alone. A call waits for the lock
+    /// at most its timeout, and is [`RunError::TimedOut`] if it could not start in it; a child
+    /// that starts has its whole timeout, so a call takes at most twice its timeout. Each call
+    /// opens the file itself, so threads of one process exclude each other as processes do.
     fn held(&self, verb: Verb<'_>, cmd: &Cmd) -> Result<Ran, RunError> {
+        let program = || cmd.program.to_string_lossy().into_owned();
         let after = cmd.timeout.unwrap_or(Duration::MAX);
-        let timed_out = || RunError::TimedOut {
-            program: cmd.program.to_string_lossy().into_owned(),
-            after,
+        let lost = |source| RunError::Wait {
+            program: program(),
+            source,
         };
-        let lock = Arc::clone(STORES.lock().entry(self.store().to_path_buf()).or_default());
-        match verb {
-            Verb::Get | Verb::Check => {
-                let _reading = lock.try_read_for(after).ok_or_else(timed_out)?;
-                run(cmd)
-            }
-            Verb::Set(_) | Verb::Delete => {
-                let _writing = lock.try_write_for(after).ok_or_else(timed_out)?;
-                run(cmd)
+        let mut store = self.store().as_os_str().to_owned();
+        store.push(".lock");
+        let lock = open_lock(Path::new(&store)).map_err(lost)?;
+        let give_up = Instant::now().checked_add(after);
+        loop {
+            let taken = match verb {
+                Verb::Get | Verb::Check => lock.try_lock_shared(),
+                Verb::Set(_) | Verb::Delete => lock.try_lock(),
+            };
+            match taken {
+                Ok(()) => break,
+                Err(TryLockError::Error(source)) => return Err(lost(source)),
+                Err(TryLockError::WouldBlock) if give_up.is_some_and(|at| Instant::now() >= at) => {
+                    return Err(RunError::TimedOut {
+                        program: program(),
+                        after,
+                    });
+                }
+                Err(TryLockError::WouldBlock) => std::thread::sleep(LOCK_POLL),
             }
         }
+        run(cmd)
     }
 
     /// [`Secretspec::held`], and a non-zero exit as [`RunError::Exited`].
     fn succeeded(&self, verb: Verb<'_>, cmd: &Cmd) -> Result<Ran, RunError> {
         self.held(verb, cmd).and_then(|ran| zero(cmd, ran))
     }
+}
+
+/// How often a call that waits for its store's lock tries it again.
+const LOCK_POLL: Duration = Duration::from_millis(10);
+
+/// The lock file, created if it is missing with its directory's permissions less the execute
+/// bits, so whoever may write the store may lock it. It holds nothing.
+fn open_lock(path: &Path) -> std::io::Result<File> {
+    let beside = path.parent().map_or_else(|| Path::new("."), |dir| dir);
+    let mode = std::fs::metadata(beside)?.permissions().mode() & 0o666;
+    OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .mode(mode)
+        .open(path)
 }
 
 fn given(env_value: Option<&str>) -> Option<&str> {
@@ -1379,24 +1406,54 @@ mod tests {
         });
     }
 
-    /// Law (the store's file rests on it): two sets at once both land, against a store that
-    /// rewrites its whole file from what it read, as `secretspec`'s dotenv provider does.
+    /// Law (the store's file rests on it): two PROCESSES that set different names in one store
+    /// again and again lose no write, against a store that rewrites its whole file from what it
+    /// read, as `secretspec`'s dotenv provider does. The test binary runs itself twice as the
+    /// processes; a child is told its store and name by the environment.
     #[test]
-    fn two_sets_at_once_both_land() {
-        let (dir, spec) = fake(
-            "value=$(cat); store=\"$(dirname \"$0\")/store\"; kept=$(cat \"$store\" 2>/dev/null); \
-             sleep 0.3; printf '%s\\n%s=%s\\n' \"$kept\" \"$2\" \"$value\" > \"$store\"",
-            Duration::from_secs(5),
-        );
-        std::thread::scope(|both| {
-            for name in ["A_TOKEN", "B_TOKEN"] {
-                let spec = &spec;
-                both.spawn(move || spec.set(name, &Secret::new("v"), "test").expect("set"));
+    fn two_processes_setting_one_store_lose_no_write() {
+        const CHILD: &str = "SUZATARY_TEST_SECRETS_CHILD";
+        const SETS: usize = 25;
+        let store = |dir: &Path| Secretspec {
+            program: dir.join("secretspec"),
+            ..Secretspec::with_timeout(dir.join("secretspec.toml"), Duration::from_secs(30))
+        };
+        if let Ok(child) = env::var(CHILD) {
+            let (dir, name) = child.split_once('=').expect("a directory and a name");
+            let spec = store(Path::new(dir));
+            for at in 0..SETS {
+                spec.set(name, &Secret::new(format!("v{at}")), "test")
+                    .expect("set");
             }
-        });
+            return;
+        }
+        let (dir, _) = fake(
+            "value=$(cat); store=\"$(dirname \"$0\")/store\"; kept=$(cat \"$store\" 2>/dev/null); \
+             sleep 0.01; printf '%s\\n%s=%s\\n' \"$kept\" \"$2\" \"$value\" > \"$store\"",
+            Duration::from_secs(30),
+        );
+        let children: Vec<_> = ["A_TOKEN", "B_TOKEN"]
+            .map(|name| {
+                std::process::Command::new(env::current_exe().expect("this test binary"))
+                    .args([
+                        "--exact",
+                        "secrets::tests::two_processes_setting_one_store_lose_no_write",
+                    ])
+                    .env(CHILD, format!("{}={name}", dir.path().display()))
+                    .spawn()
+                    .expect("a child process")
+            })
+            .into();
+        for mut child in children {
+            assert!(child.wait().expect("the child ends").success());
+        }
         let kept = std::fs::read_to_string(dir.path().join("store")).expect("the store");
         for name in ["A_TOKEN", "B_TOKEN"] {
-            assert!(kept.contains(&format!("{name}=v")), "{kept}");
+            assert!(
+                kept.lines()
+                    .any(|line| line == format!("{name}=v{}", SETS - 1)),
+                "{kept}"
+            );
         }
     }
 

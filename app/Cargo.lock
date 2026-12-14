@@ -4755,7 +4755,6 @@ version = "0.0.0"
 dependencies = [
  "chrono",
  "hex",
- "parking_lot",
  "proptest",
  "ring",
  "rustix",
