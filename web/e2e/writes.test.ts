@@ -519,6 +519,7 @@ app.scene("A rule on a group shows under its heading and on the page of a todo i
 app.scene("A situation's level is set from its page and a todo is given a move over it, both read after a reload", async () => {
   await app.open(WRITE_BASE);
   await untilReplica(app.page);
+  const todo = await addTodo(app.page, "Give me a move");
   const situation = "steadiness";
   atTheTerminal(["situation", "add", situation, "--body", "Steadiness", "--level", "0.6", "--why", "Declared by the scene."]);
   const fill = (id: string, text: string): Promise<boolean> =>
@@ -529,7 +530,7 @@ app.scene("A situation's level is set from its page and a todo is given a move o
       return true;
     })()`);
   const levelled = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${situation}")?.value === 0.3)`;
-  const moved = `fetch("/api/todo/${todos.high.id}").then((r) => r.json()).then((b) => b.moves.flat().some((line) => line.includes("${situation}: at least 0.8")))`;
+  const moved = `fetch("/api/todo/${todo}").then((r) => r.json()).then((b) => b.moves.flat().some((line) => line.includes("${situation}: at least 0.8")))`;
 
   await app.page.navigate(`${WRITE_BASE}/#/todo/${situation}`);
   await app.page.reload();
@@ -542,7 +543,7 @@ app.scene("A situation's level is set from its page and a todo is given a move o
   await app.page.click(".levelbox .addbtn");
   await app.page.waitFor(levelled, { timeout: 15000 });
 
-  await app.page.navigate(`${WRITE_BASE}/#/todo/${todos.high.id}`);
+  await app.page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
   await app.page.reload();
   await untilReplica(app.page);
   await app.page.waitFor(`document.querySelector(".movesbox .fold") !== null`, { timeout: 15000 });
