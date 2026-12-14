@@ -16,6 +16,7 @@ use suzatary_base::reference::TodoRef;
 use suzatary_base::thirty::{Span, Thirty as Sampled};
 use suzatary_record::todo::{Cycle, Patch, TodoPatch};
 use suzatary_record::wire::record::SubTodo;
+use suzatary_todo::shown::gain;
 use suzatary_todo::wire::todo::{
     Authored, AuthoredSource, Calibrated, Entry, FieldChange, Holds, Link, Neighbour, Reverses,
 };
@@ -1006,7 +1007,7 @@ impl Model {
                 value,
                 why: Why::Raised { by },
             }) => view! { Div "todofulfil" [
-                view! { Span "todopct" [worded(Standing::Value(*value))] },
+                view! { Span "todopct" [gain(*value)] },
                 view! { Span "todoraised" ["raised by ", view! { A {Href => Place::Todo(by).href()} [by.as_str()] }, format!(" · own price {own}")] },
                 waiting,
             ] },
@@ -1014,7 +1015,7 @@ impl Model {
                 value,
                 why: Why::Priced { moves },
             }) => view! { Div "todofulfil" [
-                view! { Span "todopct" [worded(Standing::Value(*value))] },
+                view! { Span "todopct" [gain(*value)] },
                 view! { Span "todoraised" [format!("moves {}", moves.join(", "))] },
                 waiting,
             ] },

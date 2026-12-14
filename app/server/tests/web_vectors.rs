@@ -2707,12 +2707,12 @@ fn the_answers_vector_holds_every_answer() {
             prices: vec![
                 api::Priced {
                     todo: "portsuites".to_owned(),
-                    price: 0.721,
+                    price: api::Price::Open { price: 0.721 },
                     moves: vec!["backlog".to_owned(), "gate".to_owned()],
                 },
                 api::Priced {
                     todo: "easyinstall".to_owned(),
-                    price: 0.75,
+                    price: api::Price::Missed,
                     moves: vec!["filing".to_owned()],
                 },
             ],
