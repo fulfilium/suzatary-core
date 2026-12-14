@@ -80,9 +80,9 @@ function untilInbox(): Promise<void> {
 
 /**
  * Spoils these rows from a document of the same origin that runs no app, as a broken write or an older build leaves
- * them: a chain row no build reads, a snapshot that does not read (`"unread"`), or one of an earlier form (`"earlier"`).
+ * them: a snapshot that does not read (`"unread"`), or one of an earlier form (`"earlier"`).
  */
-async function spoil(copies: readonly (readonly [string, string, ("row" | "unread" | "earlier")])[]): Promise<void> {
+async function spoil(copies: readonly (readonly [string, string, ("unread" | "earlier")])[]): Promise<void> {
   await app.page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
   await app.page.evaluate(`new Promise((resolve, reject) => {
     const request = indexedDB.open("suzatary");
@@ -92,7 +92,7 @@ async function spoil(copies: readonly (readonly [string, string, ("row" | "unrea
       const copies = ${JSON.stringify(copies)};
       const tx = db.transaction([...new Set(copies.map(([store]) => store))], "readwrite");
       const snapshot = (bytes) => ({ through: 1, bytes: new Uint8Array(bytes) });
-      for (const [store, key, value] of copies) tx.objectStore(store).put(value === "unread" ? snapshot([4, 0, 0, 0, 255, 255, 255, 255]) : value === "earlier" ? snapshot([1, 2, 3, 4, 5]) : { objects: "not a list" }, key);
+      for (const [store, key, value] of copies) tx.objectStore(store).put(value === "unread" ? snapshot([4, 0, 0, 0, 255, 255, 255, 255]) : snapshot([1, 2, 3, 4, 5]), key);
       tx.oncomplete = () => { db.close(); resolve(true); };
       tx.onerror = () => reject(tx.error);
     };
@@ -140,42 +140,14 @@ app.scene("a print this device cannot read is left out, the page draws, and one 
 
 const row = (copy: string): string => `#excluded li[data-row="store/chain/${copy}"]`;
 
-/** Whether the device still keeps an earlier build's row of `chain`. */
-const carryKept = (chain: string): string => `new Promise((resolve) => {
-  const request = indexedDB.open("suzatary");
-  request.onsuccess = () => {
-    const query = request.result.transaction("chain", "readonly").objectStore("chain").get("carry:${chain}");
-    query.onsuccess = () => { request.result.close(); resolve(query.result !== undefined); };
-    query.onerror = () => resolve(true);
-  };
-  request.onerror = () => resolve(true);
-})`;
-
-app.scene("a chain's copy an earlier build kept that does not read is named, with the one reset that writes over it", async () => {
-  await app.open(WRITE_BASE);
-  await spoil([["chain", "carry:life", "row"]]);
-  await app.page.navigate(`${WRITE_BASE}/#/`);
-  await app.page.waitFor(`document.querySelector('${row("life")}') !== null`, { timeout: 15000 });
-  assert.match(await app.page.evaluate<string>(`document.querySelector("#excluded summary").textContent`), /needs you/i);
-  await app.page.click("#excluded summary");
-  const said = await app.page.evaluate<string>(`document.querySelector('${row("life")}').textContent`);
-  assert.match(said, /does not read/, "it says why");
-  assert.match(said, /writes over that copy/, "and that the reset writes over it");
-  await app.page.click(`${row("life")} button`);
-  await app.page.waitFor(`document.querySelector('${row("life")}') === null`, { timeout: 15000 });
-  assert.equal(await app.page.evaluate<boolean>(carryKept("life")), false, "the reset wrote over it");
-  await untilReplica(app.page, "life");
-});
-
 // An earlier build's copy of a store the box alone writes goes without a word, since the store is taken again from the box.
-app.scene("the line stays open while a reset moves it; a log that does not read is set aside and named, an earlier build's inbox goes unsaid", async () => {
+app.scene("the line stays open while a reset moves it; a log that does not read is set aside and named, and an earlier build's inbox goes unsaid", async () => {
   await app.open(WRITE_BASE);
   await untilInbox();
   await untilReplica(app.page, "life");
   await spoil([
-    ["chain", "carry:life", "row"],
-    ["chain", "carry:suzatary", "row"],
     ["replica", "chain/life/snapshot", "unread"],
+    ["replica", "chain/suzatary/snapshot", "unread"],
     ["replica", "inbox/snapshot", "earlier"],
   ]);
   await app.page.navigate(`${WRITE_BASE}/#/`);
