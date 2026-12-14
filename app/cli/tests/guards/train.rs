@@ -433,8 +433,8 @@ fn owed_record(roadmap: &Path) -> PathBuf {
 }
 
 /// A push that joins origin's commits records the clone's heads after the merge, a record left owed
-/// is done by the next pass, and the push commits the store's `.gitignore` only in the form
-/// `suzatary migrate-ignores` writes.
+/// is done by the next pass, and the push commits the store's `.gitignore` only in the present
+/// form (`suzatary_io_chains::ignores`).
 #[test]
 fn roadmap_push_records_a_join_and_commits_the_store_s_own_gitignore() {
     let scratch = Scratch::new("train-roadmap-push-join");
@@ -462,18 +462,11 @@ fn roadmap_push_records_a_join_and_commits_the_store_s_own_gitignore() {
     );
     run_git(&elsewhere, &["commit", "-q", "-m", "elsewhere"]);
     run_git(&elsewhere, &["push", "-q", "origin", "HEAD:master"]);
-    let migrate = |args: &[&str]| {
-        crate::binary::keyed()
-            .arg("migrate-ignores")
-            .args(args)
-            .args(["--store", &roadmap.to_string_lossy()])
-            .output()
-            .expect("the binary runs")
-    };
-    assert!(!migrate(&["--check"]).status.success(), "it lacks the line");
-    let brought = migrate(&[]);
-    assert!(brought.status.success(), "{}", text(&brought.stderr));
-    assert!(migrate(&["--check"]).status.success(), "settled");
+    write(
+        &roadmap,
+        ".gitignore",
+        suzatary_io_chains::ignores::PUBLIC_CHARTER,
+    );
     let push = || {
         isolated(Command::new(repo().join("scripts/roadmap-push.sh")))
             .arg(&roadmap)
@@ -514,16 +507,6 @@ fn roadmap_push_records_a_join_and_commits_the_store_s_own_gitignore() {
         &roadmap,
         ".gitignore",
         "/.heads\n/.lock\n/_site\n/.writes\n/notes.md\n",
-    );
-    let left = migrate(&[]);
-    assert!(
-        !left.status.success(),
-        "a form no push commits is no settled store"
-    );
-    assert!(
-        text(&left.stdout).contains("left alone"),
-        "{}",
-        text(&left.stdout)
     );
     let refused = push();
     assert_ne!(refused.status.code(), Some(0));
