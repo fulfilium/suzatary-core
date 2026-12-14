@@ -45,7 +45,7 @@
         {
           "verb": "send",
           "label": "Send",
-          "done": "sent to counsel@example.test",
+          "done": "sending to counsel@example.test",
           "asks": "confirm",
           "question": "Send to counsel@example.test?",
           "yes": "Yes, send it"
@@ -282,7 +282,7 @@
         {
           "verb": "send",
           "label": "Try again",
-          "done": "sent to counsel@example.test",
+          "done": "sending to counsel@example.test",
           "asks": "confirm",
           "question": "Send to counsel@example.test?",
           "yes": "Yes, send it"

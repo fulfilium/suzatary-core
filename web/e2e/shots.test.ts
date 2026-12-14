@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, opened } from "./harness";
+import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, opened, tapAtTheFoot } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
 
@@ -36,6 +36,8 @@ interface Shot {
   readonly base?: string;
   /** Phone only: the sheet is photographed where a thumb opens it. */
   readonly phoneOnly?: boolean;
+  /** Phone only, drawn at this width in place of the phone's own. */
+  readonly width?: number;
   /** Something to press before the shutter: no hash opens a sheet. */
   readonly act?: (page: Page) => Promise<void>;
   /** Whatever `act` opened is still open when the next shot arrives on the same hash, which is no route change. */
@@ -71,6 +73,86 @@ const groupedBy =
  * ⚠️ The order matters: `otherchain` picks the second chain, whose fixture holds no open work, so it goes last and its
  * `undo` picks the first chain back.
  */
+/**
+ * The one proposed email every send shot taps: the box shows no repeat of an email it holds, so a second proposal of
+ * it would never reach the Inbox. Each shot's `undo` leaves it closed again.
+ */
+let sendConversation: string | null = null;
+
+async function proposedSend(page: Page): Promise<string> {
+  if (sendConversation === null) sendConversation = await converse(page, WRITE_BASE, "propose the reply seen on a phone");
+  else await page.navigate(`${WRITE_BASE}/#/secretary/${sendConversation}`);
+  await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
+  return sendConversation;
+}
+
+/** No, then the details shut: the card as the next shot finds it. */
+async function closeSend(page: Page, card: string): Promise<void> {
+  await page.click(`${card} .act-cancelsend`);
+  await page.click(`${card} .proposaldetails .fold`);
+  await page.waitFor(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "false"`, { timeout: 4000 });
+}
+
+/** The card of a proposed email tapped once at `width`, in its conversation. */
+function sendInConversation(width: number): Shot {
+  return {
+    name: `conversation-send-${width}`,
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    width,
+    act: async (page: Page): Promise<void> => {
+      await proposedSend(page);
+      await tapAtTheFoot(page, ".proposal .act-send");
+      await page.waitFor(`document.querySelector(".proposalconfirm") !== null`, { timeout: 4000 });
+    },
+    undo: (page: Page): Promise<void> => closeSend(page, ".proposal"),
+  };
+}
+
+/** The email sent from its conversation: the words that follow "Yes, send it". Each run sends an email of its own. */
+let sentRun = 0;
+
+function sendingToast(width: number): Shot {
+  return {
+    name: `conversation-sending-${width}`,
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    width,
+    act: async (page: Page): Promise<void> => {
+      const word = ["first", "second"][sentRun] ?? `more${sentRun}`;
+      sentRun += 1;
+      await converse(page, WRITE_BASE, `propose the ${word} reply sent from a phone`);
+      await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
+      await tapAtTheFoot(page, ".proposal .act-send");
+      await page.waitFor(`document.querySelector(".proposal .act-send.confirming") !== null`, { timeout: 4000 });
+      await page.click(".proposal .act-send.confirming");
+      await page.waitFor(`(document.querySelector("#toast")?.textContent ?? "") !== ""`, { timeout: 8000 });
+    },
+  };
+}
+
+/** The same card in the Inbox. */
+function sendInInbox(width: number): Shot {
+  return {
+    name: `inbox-send-${width}`,
+    hash: "#/inbox",
+    ready: `document.querySelector("#view h1") !== null`,
+    base: WRITE_BASE,
+    width,
+    act: async (page: Page): Promise<void> => {
+      const id = await proposedSend(page);
+      await page.navigate(`${WRITE_BASE}/#/inbox`);
+      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+      await page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 20000 });
+      await tapAtTheFoot(page, `${card} .act-send`);
+      await page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
+    },
+    undo: (page: Page): Promise<void> => closeSend(page, ".inboxpage .proposal"),
+  };
+}
+
 const SHOTS: readonly Shot[] = [
   { name: "list", hash: "#/", ready: `document.querySelectorAll(".tree .row").length > 0` },
   // A store that prices: each row's gain, and under its title each situation it moves, a line each.
@@ -497,6 +579,10 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
     },
   },
+  // Send tapped once, at the two phone widths the audits read: the question that asks for the second tap, in a conversation
+  // and in the Inbox.
+  ...[360, 412].flatMap((width) => [sendInConversation(width), sendInInbox(width)]),
+  sendingToast(360),
   /** The second chain's list, reached by the chain picker in More. */
   {
     name: "otherchain",
@@ -598,6 +684,8 @@ for (const [size, label] of [
       for (const shot of SHOTS) {
         if (ONLY !== undefined && shot.name !== ONLY) continue;
         if (shot.phoneOnly === true && label !== "phone") continue;
+        if (shot.width !== undefined && label !== "phone") continue;
+        if (shot.width !== undefined) await app.resize([shot.width, size[1]]);
         if (shot.base === WRITE_BASE) await app.trust();
         await app.page.navigate(`${shot.base ?? BASE}/${shot.hash}`);
         if (!(await routed(app.page, shot.ready))) {
@@ -615,6 +703,7 @@ for (const [size, label] of [
           // A shot that failed still lets its held requests through, so the next scene's pages can load.
           await held();
           held = async () => {};
+          if (shot.width !== undefined) await app.resize(size);
         }
         taken += 1;
       }
