@@ -597,7 +597,7 @@ mkdir -p "$tls"
   cat leaf.pem ca.pem >cert.pem
 )
 spki="$(openssl x509 -in "$tls/leaf.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)"
-# $SUZATARY_E2E_FIXTURES names the servers a run starts (scripts/look.sh needs two); empty, all.
+# $SUZATARY_E2E_FIXTURES names the servers a run starts (scripts/look.sh needs three); empty, all.
 # `read` always starts: it is E2E_BASE.
 wanted() { [[ -z "${SUZATARY_E2E_FIXTURES:-}" || "$1" == read || " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]; }
 fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned shell)
