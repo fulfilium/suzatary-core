@@ -96,7 +96,7 @@ test("law: what was left out is exactly the print, in the parse's words, with wh
   const left = whole.objects
   assert.deepEqual(left.map(x => [x.name, x.resting]), [[unread.hash, [resting.hash]]])
   assert.match(left[0]?.why ?? "", /^failed to parse: Asked\.act: Remember\(\.\.\.\) is missing text$/)
-  assert.equal(whole.said, "1 object on this device could not be read and was left out (1 resting on it)")
+  assert.equal(whole.said, "1 object on this device was left out (1 resting on it)")
 })
 
 test("law: a chain held over an unreadable print reads what it can, and the set says what it left out", () => {

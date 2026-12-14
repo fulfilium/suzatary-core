@@ -173,7 +173,7 @@ const paint = chrome.painter({
     const named = storesync.named(copy);
     if (named?.type === "Store") void storesync.reset(named.name, toast);
     if (named?.type === "Chain") void resetChain(named.name, new Set());
-  }, tab.cell(registers.leftout)),
+  }, () => void resetChain(app.now().chain, new Set(unsent().losses)), tab.cell(registers.leftout)),
   signing: (s) => {
     const bar = byId("signing");
     bar.hidden = s.said === null;
@@ -494,10 +494,7 @@ const tell = (): void => {
   const { outbox, said: line, next, late } = desk.ask<OutboxStepped>(glue, { type: "Outbox", outbox: told, unsent: waiting, now: Date.now() });
   told = outbox;
   saidLate(late);
-  if (line.type === "Said") {
-    const about = line.about;
-    toast(line.text, about.type === "Refused" ? { label: "Open", onClick: () => address.go({ type: "todo", id: about.todo }) } : undefined);
-  }
+  if (line.type === "Said") toast(line.text);
   window.clearTimeout(telling);
   if (next.type === "At") telling = window.setTimeout(tell, Math.max(0, next.ms - Date.now()));
 };

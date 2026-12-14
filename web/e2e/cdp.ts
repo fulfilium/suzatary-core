@@ -260,9 +260,9 @@ export interface WaitOptions {
  * What the network does with an intercepted request: `lose` lets it reach the box and fails its answer; `stale` sends
  * the next one as an older build would, without its write contract, and lets the rest through; `refuse` answers it as
  * the box answers a request it decided no to, a 403 with its sentence; `unprocessable` answers a 422 with `refusal` and
- * counts each request it answered.
+ * counts each request it answered; `refuseObjects` takes a post and answers its receipt with every object in it refused for good, in `refusal`.
  */
-type Verdict = "fail" | "hold" | "continue" | "lose" | "stale" | "refuse" | "unprocessable";
+type Verdict = "fail" | "hold" | "continue" | "lose" | "stale" | "refuse" | "refuseObjects" | "unprocessable";
 type Stage = "Request" | "Response";
 
 /** A response's body as `captureNetwork` read it at its headers, or why it could not be read. */
@@ -753,6 +753,17 @@ export class Page {
     }
     // A lost answer is a gateway's 502 in its place: the box acted, the page hears nothing usable.
     const refused = { responseCode: 403, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ error: this.refusal })) };
+    const post = typeof sent === "object" && sent !== null && "postData" in sent ? String(sent.postData) : "";
+    const objects = [...post.matchAll(/"hash":"([0-9a-f]{64})"/g)].map((m) => ({ hash: m[1], reason: this.refusal, kind: "final" }));
+    const receipt = {
+      heads: [],
+      adopted: [],
+      already: [],
+      refused: objects,
+      since: "Known",
+      frontier: { digest: "9".repeat(64), count: 1 },
+    };
+    const refusedObjects = { responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify(receipt)) };
     if (verdict === "unprocessable") this.unprocessed.push(url);
     const unprocessable = { responseCode: 422, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ error: this.refusal })) };
     const [method, args] =
@@ -762,6 +773,8 @@ export class Page {
           ? ["Fetch.fulfillRequest", { responseCode: 502, body: "" }]
           : verdict === "refuse" && posted
             ? ["Fetch.fulfillRequest", refused]
+            : verdict === "refuseObjects" && posted
+              ? ["Fetch.fulfillRequest", refusedObjects]
             : verdict === "unprocessable"
               ? ["Fetch.fulfillRequest", unprocessable]
             : ["Fetch.continueRequest", {}];
@@ -794,6 +807,12 @@ export class Page {
   async refuseRequests(fragments: readonly string[], said: string): Promise<void> {
     this.refusal = said;
     await this.intercept(fragments, "refuse");
+  }
+
+  /** Answer every POST whose URL contains one of these as the box answers objects it refuses for good, in `said`. */
+  async refuseObjects(fragments: readonly string[], said: string): Promise<void> {
+    this.refusal = said;
+    await this.intercept(fragments, "refuseObjects");
   }
 
   /** Answer every request whose URL contains one of these with a 422 and `said`, as the box refuses a block it cannot draw. */

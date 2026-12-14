@@ -125,8 +125,6 @@ pub(crate) enum Unsent {
     Sending,
     /// Kept until this device is trusted.
     AwaitingTrust,
-    /// Refused by the box, and kept.
-    Refused,
 }
 
 /// What this tab wrote that the box has not taken.
@@ -137,10 +135,6 @@ pub(crate) struct Unsents {
     pub(crate) todos: BTreeMap<String, Unsent>,
     /// Each unsent act whose todo and instant the tab read off its object.
     pub(crate) acts: Vec<Own>,
-    /// What the box said of each object it refused, verbatim.
-    pub(crate) refused: Vec<String>,
-    /// How many unsent objects the refused ones hold back, themselves included.
-    pub(crate) blocked: u32,
     /// How many unsent acts were written in a store the box no longer serves.
     pub(crate) stranded: u32,
     /// Every unsent object a reset would drop, by name.

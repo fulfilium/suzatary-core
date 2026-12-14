@@ -22,22 +22,13 @@ pub(crate) struct Outbox {
     told: BTreeMap<String, Unsent>,
 }
 
-/// Whether a step says anything, and whether it is about one refused todo, which the line offers
-/// to open.
+/// Whether a step says anything.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "OutboxSaid")]
 enum Said {
     Quiet,
-    Said { text: String, about: About },
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(tag = "type")]
-#[ts(rename = "OutboxAbout")]
-enum About {
-    Refused { todo: String },
-    Several,
+    Said { text: String },
 }
 
 /// The new state, what to say, and when to step again.
@@ -60,14 +51,9 @@ fn plural(n: usize, one: &str, many: &str) -> String {
     }
 }
 
-fn sentence(refused: usize, trust: usize, late: usize) -> String {
+fn sentence(trust: usize, late: usize) -> String {
     let late_one = format!("A change is still on its way. {GOES_WHEN_BACK}");
     [
-        (
-            refused,
-            "A change was refused. Open its todo to see why.",
-            "# changes were refused. Open their todos to see why.",
-        ),
         (
             trust,
             "A change waits for this device to be trusted, in Settings.",
@@ -135,19 +121,8 @@ impl Outbox {
         let said = if due.is_empty() {
             Said::Quiet
         } else {
-            let about = match due.as_slice() {
-                [(todo, Unsent::Refused)] => About::Refused {
-                    todo: (*todo).clone(),
-                },
-                _ => About::Several,
-            };
             Said::Said {
-                text: sentence(
-                    count(Unsent::Refused),
-                    count(Unsent::AwaitingTrust),
-                    count(Unsent::Sending),
-                ),
-                about,
+                text: sentence(count(Unsent::AwaitingTrust), count(Unsent::Sending)),
             }
         };
         let next = since

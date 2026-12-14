@@ -296,12 +296,10 @@ export const policyOf = (chain: ChainStore): Policy | null => checked("policy", 
 export const boxHeadsIn = (chain: ChainStore): readonly string[] | null => checked("box_heads", chain.box_heads(), d.nullable(d.arr(d.str)));
 
 /** What the tab wrote that the box has not taken, as the page draws it. */
-const UnsentAct = d.oneOf<Unsent>({ Sending: null, AwaitingTrust: null, Refused: null });
+const UnsentAct = d.oneOf<Unsent>({ Sending: null, AwaitingTrust: null });
 const UnsentOf = d.obj<UnsentRead>({
   todos: d.rec(UnsentAct),
   acts: d.arr(d.obj<UnsentRead["acts"][number]>({ todo: d.str, name: d.str, at: d.str })),
-  refused: d.arr(d.str),
-  blocked: d.num,
   stranded: d.num,
   losses: d.arr(d.str),
   waiting: d.num,

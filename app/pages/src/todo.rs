@@ -1433,39 +1433,15 @@ impl Model {
         ] })
     }
 
-    /// What the box refused of this tab's objects, and what waits for this device's trust.
+    /// What this tab wrote in a store the box no longer serves, and what waits for this device's
+    /// trust. A refusal is named on the left-out line, not here.
     fn news(&self) -> Option<Node<Msg>> {
         let Reading::Val { v: u } = &self.unsent else {
             return None;
         };
-        let reasons = u.refused.len();
-        let refusal = (reasons > 0 || u.stranded > 0).then(|| {
-            let others = (u.blocked as usize).saturating_sub(reasons);
-            let refused = (reasons > 0).then(|| {
-                let said = if others > 0 {
-                    format!(
-                        "The box refused {reasons} of this browser's objects, and {others} written since {} on {} — none of them can be sent.",
-                        suzatary_base::spelling::plural(others, "rests", "rest"),
-                        suzatary_base::spelling::plural(reasons, "it", "them")
-                    )
-                } else {
-                    format!(
-                        "The box refused {reasons} of this browser's {} — {} cannot be sent.",
-                        suzatary_base::spelling::plural(reasons, "object", "objects"),
-                        suzatary_base::spelling::plural(reasons, "it", "they")
-                    )
-                };
-                vec![
-                    view! { P "sincewhat" [said] },
-                    view! { Ul "sincelist" [u.refused.iter().map(|r| view! { Li [r.as_str()] }).collect::<Vec<_>>()] },
-                ]
-            });
-            let away = (u.stranded > 0).then(|| {
-                view! { P "sincewhat" [format!("{} of this browser's unsent {} written in a store the box no longer serves.", u.stranded, suzatary_base::spelling::plural(u.stranded, "acts was", "acts were"))] }
-            });
+        let refusal = (u.stranded > 0).then(|| {
             view! { Div "sincebox refusedbox" {Role => "alert"} [
-                refused,
-                away,
+                view! { P "sincewhat" [format!("{} of this browser's unsent {} written in a store the box no longer serves.", u.stranded, suzatary_base::spelling::plural(u.stranded, "acts was", "acts were"))] },
                 view! { P "sincewhat losses" [format!("A reset drops every change this browser holds that has not reached the box: {} in all.", u.losses.len())] },
                 view! { Button "sincedismiss" {Type => "button"} @click(Msg::Reset) ["Reset this replica from the box"] },
             ] }
@@ -2055,10 +2031,8 @@ mod tests {
                 ask: Hold::Unsent,
                 reading: Reading::Val {
                     v: Answer::Done {
-                        body: Text::printed(
-                            &serde_json::json!({"todos": todos, "acts": [], "refused": [],
-                        "blocked": 0, "stranded": 0, "losses": [], "waiting": 0}),
-                        ),
+                        body: Text::printed(&serde_json::json!({"todos": todos, "acts": [],
+                        "stranded": 0, "losses": [], "waiting": 0})),
                     },
                 },
                 behind: None,

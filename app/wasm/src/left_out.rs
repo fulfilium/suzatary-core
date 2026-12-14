@@ -153,7 +153,7 @@ impl Left {
             .collect::<BTreeSet<_>>()
             .len();
         format!(
-            "{n} {} on this device could not be read and {} left out ({resting} resting on {})",
+            "{n} {} on this device {} left out ({resting} resting on {})",
             plural(n, "object", "objects"),
             plural(n, "was", "were"),
             plural(n, "it", "them"),
@@ -401,13 +401,13 @@ mod tests {
             said(
                 r#"{"objects":[{"name":"a1","why":"w","resting":["b2","c3"]}],"chains":[],"rows":[]}"#
             ),
-            "1 object on this device could not be read and was left out (2 resting on it)"
+            "1 object on this device was left out (2 resting on it)"
         );
         assert_eq!(
             said(
                 r#"{"objects":[{"name":"a1","why":"w","resting":[]},{"name":"b2","why":"w","resting":["c3"]}],"chains":[{"chain":"x","why":"w"},{"chain":"y","why":"w"}],"rows":[]}"#
             ),
-            "2 objects on this device could not be read and were left out (1 resting on them); 2 chains could not be read, so what refers into them is unpriced until they read"
+            "2 objects on this device were left out (1 resting on them); 2 chains could not be read, so what refers into them is unpriced until they read"
         );
         assert_eq!(
             said(r#"{"objects":[],"chains":[{"chain":"life","why":"w"}],"rows":[]}"#),

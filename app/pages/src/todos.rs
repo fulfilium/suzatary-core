@@ -2030,7 +2030,6 @@ fn peek(t: &Tree<Line>) -> Option<&Line> {
 impl Model {
     fn said(u: Unsent, e: Option<&Entry>) -> &'static str {
         match (u, e.map(|e| e.state)) {
-            (Unsent::Refused, _) => "refused: open it",
             (Unsent::AwaitingTrust, _) => "waits for this device to be trusted",
             (Unsent::Sending, Some(EntryState::Completed)) => "done · sending",
             (Unsent::Sending, Some(EntryState::Cancelled)) => "cancelled · sending",
@@ -2055,7 +2054,6 @@ impl Model {
             pending.map(|u| match u {
                 Unsent::Sending => "act-Sending",
                 Unsent::AwaitingTrust => "act-AwaitingTrust",
-                Unsent::Refused => "act-Refused",
             }),
             opened.then_some("inplace"),
             selected.then_some("selected"),
