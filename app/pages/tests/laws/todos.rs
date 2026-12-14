@@ -464,20 +464,20 @@ fn drawn_tree(mut entry: Value, priced: &Value, tops: &[Value]) -> Vec<viewtree:
     // Shown as source, so the line's title is its text.
     entry["unconfirmed"] = json!(true);
     // A todo has a price where the box says what it moves; its own term orders nothing.
-    let prices = match (priced["v"].as_f64(), entry["loop"].is_null()) {
+    let sent = match (priced["v"].as_f64(), entry["loop"].is_null()) {
         (Some(price), true) => {
             vec![json!({"todo": "c", "price": {"type": "Open", "price": price}, "moves": ["calm"]})]
         }
         (Some(_) | None, _) => Vec::new(),
     };
-    drawn_list(vec![entry], &prices, priced, tops)
+    drawn_list(&[entry], &sent, priced, tops)
 }
 
-/// The list drawn for `entries`, the box's `prices` for them, and the worker's tree holding
+/// The list drawn for `entries`, the box's prices `sent` for them, and the worker's tree holding
 /// `tops` under the todos that no situation is moved by, each group node at `priced`.
 fn drawn_list(
-    entries: Vec<Value>,
-    prices: &[Value],
+    entries: &[Value],
+    sent: &[Value],
     priced: &Value,
     tops: &[Value],
 ) -> Vec<viewtree::dom::Seen> {
@@ -487,12 +487,12 @@ fn drawn_list(
         served: Vec::new(),
         now: 1_788_000_000_000,
     });
-    if !prices.is_empty() {
+    if !sent.is_empty() {
         page.step(todos::Msg::Host(Box::new(Input::Held {
             ask: todos::Hold::Prices,
             reading: Reading::Val {
                 v: Answer::Done {
-                    body: Text::printed(&json!({"at": "2026-08-29T10:00:00", "prices": prices})),
+                    body: Text::printed(&json!({"at": "2026-08-29T10:00:00", "prices": sent})),
                 },
             },
             behind: None,
@@ -657,7 +657,7 @@ proptest! {
             .map(|(at, p)| (format!("t{at}"), Some(f64::from(*p) / 10000.0)))
             .chain([("n".to_owned(), None)])
             .collect();
-        let entries = priced
+        let entries: Vec<Value> = priced
             .iter()
             .map(|(id, _)| action(id, f64::from(own) / 100.0))
             .collect();
@@ -672,7 +672,7 @@ proptest! {
         if reversed {
             tops.reverse();
         }
-        let seen = drawn_list(entries, &wire, &json!({"type": "Value", "v": null}), &tops);
+        let seen = drawn_list(&entries, &wire, &json!({"type": "Value", "v": null}), &tops);
         let mut want = priced.clone();
         want.sort_by(|(_, a), (_, b)| suzatary_plan::listed::by_number(*a, *b));
         let want: Vec<String> = want.into_iter().map(|(id, _)| id).collect();
