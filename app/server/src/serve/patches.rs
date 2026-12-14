@@ -1,12 +1,14 @@
 //! Hourly, a repository card whose change is already in its default branch closes as done
 //! another way (`secretary::merged_patches`), and a calendar card whose event has ended as no
-//! longer needed (`secretary::lapsed`). Nothing is fetched while no repository card waits.
+//! longer needed (`secretary::lapsed`). Nothing is fetched while no repository card waits. A
+//! `Silent` server sweeps nothing: both sweeps write the inbox, and its copy is read as copied.
 
 use std::sync::Arc;
 use std::time::Duration;
 use suzatary_io_sources::repos::Mirrors;
 
 use super::State;
+use super::noticing::Noticing;
 
 const EVERY: Duration = Duration::from_hours(1);
 
@@ -20,6 +22,10 @@ pub(crate) async fn sweeping(state: State, mirrors: Arc<Mirrors>) {
 
 /// A failure is a log line; the next tick goes on.
 async fn once(state: &State, mirrors: &Arc<Mirrors>) {
+    match state.filing {
+        Noticing::Files => {}
+        Noticing::Silent => return,
+    }
     let (caps, mirrors) = (state.first.caps, Arc::clone(mirrors));
     let swept = tokio::task::spawn_blocking(move || {
         suzatary_cards::secretary::merged_patches::sweep(

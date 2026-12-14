@@ -200,6 +200,8 @@ pub struct Inner {
     pub verify: Arc<dyn Verify + Send + Sync>,
     /// Begun only with a `Tap`, finished only by its callback.
     pub entering: Arc<oauth::Entering>,
+    /// Whether this server files the cards it owes, and closes cards of its own accord.
+    pub filing: noticing::Noticing,
     /// Held across a filing, so none files a card twice.
     pub noticing: Arc<Mutex<Option<Heard>>>,
     /// Rung when a tap is written, so the executor reads the inbox.
@@ -460,6 +462,7 @@ impl State {
             signing: Arc::new(Closed),
             verify: Arc::new(Unverified),
             entering,
+            filing: noticing::Noticing::Files,
             noticing: Arc::default(),
             executing: Arc::default(),
             tapping: Arc::default(),
@@ -497,6 +500,13 @@ impl State {
     #[must_use]
     pub fn with_answered(mut self, answered: Arc<dyn Register<String> + Send + Sync>) -> Self {
         self.building().answered = answered;
+        self
+    }
+
+    /// A server over a copy of a deployment reads the copy as it was copied.
+    #[must_use]
+    pub fn with_noticing(mut self, filing: noticing::Noticing) -> Self {
+        self.building().filing = filing;
         self
     }
 
@@ -726,6 +736,10 @@ impl State {
 
     /// File owed cards, withdraw the rest; failures are logged.
     pub fn notice(&self) {
+        match self.filing {
+            noticing::Noticing::Files => {}
+            noticing::Noticing::Silent => return,
+        }
         let heard = part("lock", || locks::held(&self.noticing));
         let live::Live {
             settables,
@@ -1136,16 +1150,13 @@ fn open_default(caps: &Server<'_>) {
 }
 
 /// The first fold runs alone on the box's cores before what else folds or files.
-pub fn after_started(state: &State, moved: Arc<tokio::sync::Notify>, noticing: noticing::Noticing) {
+pub fn after_started(state: &State, moved: Arc<tokio::sync::Notify>) {
     let (after, caps) = (state.clone(), state.first.caps);
     tokio::spawn(async move {
         let waiting = after.clone();
         after_start("waiting", move || resume_waiting(&waiting)).await;
         erase_after_start(caps);
-        match noticing {
-            noticing::Noticing::Files => notice_from_now_on(&after, moved),
-            noticing::Noticing::Silent => {}
-        }
+        notice_from_now_on(&after, moved);
         tokio::spawn(executor::executing(after));
     });
 }
