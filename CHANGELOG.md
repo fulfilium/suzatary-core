@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.470] - 2026-12-14
+
+### Changed
+- The request log splits a route's `perform` stage into the parts the handler names: `read`, `set`, `rows`, `noted`, `next`, `entries`, `render`, `inbox`, `proposals` and `json`, with the time no part took left as `perform`. The live half's `box requests` line for `/api/life/fold`, `/api/waiting` and `/api/overview` now says where each spent its time. `route_cost` prints the same parts.
+
+### Removed
+- The plugin host links only contract 0.8. A component built against 0.4, 0.5, 0.6 or 0.7 is refused at load, and `app/wit/v0.4` to `app/wit/v0.7` are deleted.
+
+### Fixed
+- The editor no longer steps its machine after it is freed: a blur, an animation frame or an answer that arrives after the field left the page reaches nothing.
+
 ## [2.1.469] - 2026-12-14
 
 ### Removed

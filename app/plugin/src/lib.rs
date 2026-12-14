@@ -51,7 +51,7 @@ pub use account::{Account, AccountError, Fault};
 pub use bearer::credential;
 pub use budget::Budget;
 pub use code_sign_in::{CodeSignIn, Kept};
-pub use contract::HOSTED;
+pub use contract::VERSION as CONTRACT;
 pub use credential::Credential;
 pub use host::{Host, HostError, LoadError, Source};
 pub use hosted::Hosted;
