@@ -56,13 +56,14 @@ impl Template {
                     .iter()
                     .flat_map(|consent| match &consent.how {
                         How::DeviceCode(slot) => vec![StepShape::Consent(*slot)],
-                        How::AuthCode { client } => vec![
+                        How::AuthCode { client, names } => vec![
                             StepShape::Client {
                                 help: Words {
                                     label: Cow::Owned(client.label().to_owned()),
                                     text: Cow::Owned(client.text().to_owned()),
                                     page: Page::Unknown,
                                 },
+                                names: names.clone(),
                             },
                             StepShape::Grant,
                         ],

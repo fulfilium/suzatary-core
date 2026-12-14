@@ -469,10 +469,6 @@ mod tests {
             let client = [
                 ("PLUGIN_GMAIL_CLIENT_ID", "client-1"),
                 ("PLUGIN_GMAIL_CLIENT_SECRET", "client-secret-1"),
-                ("PLUGIN_GMAIL2_CLIENT_ID", "client-2"),
-                ("PLUGIN_GMAIL2_CLIENT_SECRET", "client-secret-2"),
-                ("PLUGIN_GMAIL3_CLIENT_ID", "client-3"),
-                ("PLUGIN_GMAIL3_CLIENT_SECRET", "client-secret-3"),
             ];
             Ok(client
                 .iter()
@@ -735,7 +731,9 @@ mod tests {
         let numbered = |n: &str| {
             let gmail = GMAIL
                 .replace("name = \"gmail\"", &format!("name = \"gmail{n}\""))
-                .replace("PLUGIN_GMAIL_", &format!("PLUGIN_GMAIL{n}_"));
+                .replace("PLUGIN_GMAIL_", &format!("PLUGIN_GMAIL{n}_"))
+                // Every table of the bundle signs in as the bundle's one client.
+                .replace(&format!("PLUGIN_GMAIL{n}_CLIENT_"), "PLUGIN_GMAIL_CLIENT_");
             format!(
                 "{gmail}
                 [[plugins]]
