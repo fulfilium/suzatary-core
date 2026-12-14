@@ -37,7 +37,16 @@ pub(crate) fn fixture() -> Command {
 /// [`suzatary`] holding the cast's keys, as a box holds its own in the secret store: every
 /// deployment signs and names its mail by its dedup key, so a run that writes needs them.
 pub(crate) fn keyed() -> Command {
-    let mut command = suzatary();
+    cast_keyed(suzatary())
+}
+
+/// [`fixture`] holding the cast's keys, for a test whose binary reads a seam only the fixture build has.
+#[cfg(feature = "fixture")]
+pub(crate) fn keyed_dev() -> Command {
+    cast_keyed(fixture())
+}
+
+fn cast_keyed(mut command: Command) -> Command {
     command
         .env(
             suzatary_signatures::signatures::BOX_KEY,

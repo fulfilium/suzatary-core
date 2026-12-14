@@ -4414,6 +4414,7 @@ dependencies = [
  "suzatary-tooling",
  "suzatary-topics",
  "suzatary-triage",
+ "thiserror",
  "tokio",
  "toml 0.9.12+spec-1.1.0",
  "toml_edit",
@@ -5125,6 +5126,7 @@ dependencies = [
  "suzatary-record",
  "suzatary-signatures",
  "suzatary-todo",
+ "thiserror",
  "toml 0.9.12+spec-1.1.0",
 ]
 
