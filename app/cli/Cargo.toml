@@ -96,6 +96,7 @@ toml.workspace = true
 toml_edit.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+thiserror.workspace = true
 anyhow.workspace = true
 # A page's references and its links to todos, read off a field's drawing (`prodrome pages`).
 regex.workspace = true

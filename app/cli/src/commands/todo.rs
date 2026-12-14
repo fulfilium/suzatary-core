@@ -573,6 +573,31 @@ pub(crate) enum Added {
     Taken(String),
 }
 
+/// File `fields` as the todo `id` on the instance's `[upkeep]` chain, as the box's own writer; a
+/// todo the chain already holds under that id stands. Gives the chain beside how the add ended.
+pub(crate) fn filed_on_upkeep(
+    instance: &Instance,
+    id: String,
+    fields: suzatary_record::todo::TodoFields,
+) -> anyhow::Result<(&ChainDir, Added)> {
+    let Some(upkeep) = &instance.deployment.upkeep else {
+        bail!("the instance names no [upkeep] chain");
+    };
+    let chain = instance.chain(Some(upkeep.as_str()))?;
+    let authoring = Authoring {
+        id,
+        body: fields.body,
+        rationale: fields.rationale,
+        kind: fields.kind,
+        price: fields.price,
+        detail: fields.detail,
+        waiting_on: fields.waiting_on,
+        actor: suzatary_secretary::secretary::WRITES_AS.actor().to_owned(),
+    };
+    let added = added(instance, chain, &instance.signers(), &authoring)?;
+    Ok((chain, added))
+}
+
 /// The name `actor` (the chain's owner when absent) writes under on `chain`: on a public store its
 /// public name, and refused where it has none (`ChainPolicy::named`).
 pub(crate) fn named(chain: &ChainDir, actor: Option<&str>) -> anyhow::Result<String> {

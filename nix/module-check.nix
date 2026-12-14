@@ -70,6 +70,8 @@ let
     "suzatary-follows.service"
     "suzatary-follows.timer"
     "suzatary-mail-idle.service"
+    "suzatary-measure.service"
+    "suzatary-measure.timer"
     "suzatary-plugins.service"
     "suzatary-plugins.timer"
     "suzatary-roots.path"
@@ -106,6 +108,7 @@ let
     proton-bridge = "serving";
     suzatary-follows = "background";
     suzatary-mail-idle = "serving";
+    suzatary-measure = "background";
     suzatary-nightly-gate = "background";
     suzatary-plugins = "background";
     suzatary-roots = "background";
@@ -250,6 +253,12 @@ let
       let timer = config.systemd.user.timers.suzatary-follows.timerConfig;
       in timer.OnCalendar == "*:37" && timer.Persistent
         && units.suzatary-follows.serviceConfig.Type == "oneshot";
+    "the measuring job runs once a day, catching up after downtime, at the lowest priority" =
+      let
+        timer = config.systemd.user.timers.suzatary-measure.timerConfig;
+        service = units.suzatary-measure.serviceConfig;
+      in timer.OnCalendar == "*-*-* 03:29:00" && timer.Persistent
+        && service.Type == "oneshot" && service.Nice == 19 && service.IOSchedulingClass == "idle";
     "a declared bridge restarts always, as every Proton job is downstream of it" =
       (host { services.suzatary.protonBridge.enable = true; })
         .config.systemd.user.services.proton-bridge.serviceConfig.Restart == "always";
