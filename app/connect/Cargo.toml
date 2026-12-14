@@ -21,7 +21,6 @@ suzatary-held.workspace = true
 suzatary-mail.workspace = true
 suzatary-health.workspace = true
 suzatary-services.workspace = true
-suzatary-google.workspace = true
 thiserror.workspace = true
 serde.workspace = true
 ts-rs.workspace = true
@@ -32,7 +31,7 @@ base64.workspace = true
 toml.workspace = true
 
 [features]
-nothing = ["suzatary-base/nothing", "suzatary-record/nothing", "suzatary-held/nothing", "suzatary-mail/nothing", "suzatary-health/nothing", "suzatary-services/nothing", "suzatary-google/nothing"]
+nothing = ["suzatary-base/nothing", "suzatary-record/nothing", "suzatary-held/nothing", "suzatary-mail/nothing", "suzatary-health/nothing", "suzatary-services/nothing"]
 
 [dev-dependencies]
 suzatary-connect = { path = ".", features = ["nothing"] }

@@ -380,7 +380,7 @@ impl Opened {
             topics: instance.secretary.topics.open(),
             briefings: BriefingFiles::new(instance.serving.briefings.clone()),
             weather: instance.weather(),
-            calendar: Clocked::new(instance.calendar_stores(), instance.persona.zone),
+            calendar: Clocked::new(instance.plugins.stores(), instance.persona.zone),
             secrets: Declared {
                 secrets: instance.secrets(),
                 tables: crate::commands::plugin::tables(instance),

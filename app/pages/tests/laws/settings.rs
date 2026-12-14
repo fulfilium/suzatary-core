@@ -193,10 +193,9 @@ fn a_card_tap_answered_asks_the_overview_again() {
     );
 }
 
-/// A tap kept goes on as its link says: a path the box serves outside the app (Google's
-/// consent) is a document load, never a route of the app, and a place of the app is a route.
+/// A tap kept goes on as its link says: a place of the app is a route.
 #[test]
-fn a_fix_answered_leaves_the_app_or_goes_to_a_place_as_its_link_says() {
+fn a_fix_answered_goes_to_a_place_as_its_link_says() {
     let answered = |after: card::After| {
         let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
             context: context(true),
@@ -216,19 +215,6 @@ fn a_fix_answered_leaves_the_app_or_goes_to_a_place_as_its_link_says() {
         })))
         .1
     };
-    let consent = "/api/oauth/consent/p1".to_owned();
-    let left = answered(card::After::Leave {
-        href: consent.clone(),
-    });
-    assert!(
-        left.iter()
-            .any(|e| matches!(e, Effect::Leave { href } if *href == consent)),
-        "{left:?}"
-    );
-    assert!(
-        !left.iter().any(|e| matches!(e, Effect::Go { .. })),
-        "{left:?}"
-    );
     let went = answered(card::After::Go {
         href: "#/settings".to_owned(),
     });

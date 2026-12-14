@@ -8,7 +8,6 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 use suzatary_io_local::state::Ledger;
-use suzatary_io_mail::google::Grants;
 use suzatary_mail::mail::slot::Slot;
 use suzatary_triage::mail::verbs::NoiseAdded;
 
@@ -61,14 +60,6 @@ pub fn notmuch(instance: &Instance) -> Notmuch {
 #[must_use]
 pub fn syncer(instance: &Instance) -> Syncer {
     Ground::of(instance).syncer()
-}
-
-#[must_use]
-pub fn google_grants(instance: &Instance) -> Grants {
-    Grants::new(
-        suzatary_io_mail::google::Google::new(suzatary_google::google::Endpoints::google()),
-        std::sync::Arc::new(instance.secrets()),
-    )
 }
 
 /// The mechanical operations, shared with `suzatary mcp` so the agent and the operator run against

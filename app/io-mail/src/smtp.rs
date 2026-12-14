@@ -246,13 +246,26 @@ pub(crate) fn gmail_raw_post() -> Submission {
     const ORIGIN: &str = "https://gmail.googleapis.com";
     const PATH: &str = "/gmail/v1/users/me/messages/";
     const GRANT: &str = "PLUGIN_GOOGLE_GRANT";
+    const FLOW: &str = r#"
+        kind = "auth-code"
+        authorize = "https://auth.example.test/authorize"
+        token = "https://auth.example.test/token"
+        client-id = "PLUGIN_GOOGLE_CLIENT_ID"
+        client-secret = "PLUGIN_GOOGLE_CLIENT_SECRET"
+        [[parts]]
+        name = "mail"
+        sentence = "its mail (read and send)"
+        scopes = ["https://auth.example.test/mail"]
+    "#;
     let url = PluginUrl::parse(&format!("{ORIGIN}{PATH}send")).expect("a url");
     let places = Places::parse(GRANT, None, Some(ORIGIN), &[PATH.to_owned()]).expect("places");
     let purpose = ["read".to_owned(), "send".to_owned()];
+    let google = PluginName::known("google");
+    let flow = suzatary_grant::AuthCode::from_toml(&google, GRANT, FLOW).expect("a flow");
     let grant = Grant::declare(
-        &PluginName::known("google"),
+        &google,
         GRANT,
-        Flow::AuthCode(Box::new(suzatary_google::google::auth_code().clone())),
+        Flow::AuthCode(Box::new(flow)),
         &purpose,
         &["mail".to_owned()],
         places,

@@ -3,8 +3,6 @@
 use suzatary_mail::mail::account::Sync;
 use suzatary_services::plugin::Manifest;
 
-use crate::google::Held;
-
 /// A service the box reads calendars from and writes events to. Each writes its occurrences into
 /// the one calendar store, as its own actor and under its own calendar names.
 #[derive(
@@ -153,53 +151,5 @@ impl Provider {
         } else {
             Provider::Google
         }
-    }
-
-    /// Whether the box reads the account's Google calendars: its Google grant holds the calendars.
-    /// A Microsoft account's calendars are read by the plugin of its table.
-    #[must_use]
-    pub fn reads_google(google: &Held) -> bool {
-        matches!(
-            google,
-            Held::Signed(parts) if parts.contains(crate::google::Scope::Calendar)
-        )
-    }
-
-    /// Every provider whose calendar grant the box holds for an account, each written under its own
-    /// names and none replacing another: `microsoft_calendar` says a Microsoft account's calendar
-    /// consent is held.
-    #[must_use]
-    pub fn held(google: &Held, microsoft_calendar: bool) -> Vec<Self> {
-        let mut held = Vec::new();
-        if Self::reads_google(google) {
-            held.push(Provider::Google);
-        }
-        if microsoft_calendar {
-            held.push(Provider::Microsoft);
-        }
-        held
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::google::{Held, Scope, Scopes};
-
-    /// An address keeps calendars at every provider whose grant the box holds, none replacing
-    /// another.
-    #[test]
-    fn every_provider_whose_grant_is_held_is_read() {
-        let google = Held::Signed(Scopes::of([Scope::Calendar]).expect("a part"));
-        assert_eq!(
-            Provider::held(&google, true),
-            [Provider::Google, Provider::Microsoft]
-        );
-        assert_eq!(
-            Provider::held(&Held::NotSignedIn, true),
-            [Provider::Microsoft]
-        );
-        assert_eq!(Provider::held(&google, false), [Provider::Google]);
-        assert!(Provider::held(&Held::NotSignedIn, false).is_empty());
     }
 }

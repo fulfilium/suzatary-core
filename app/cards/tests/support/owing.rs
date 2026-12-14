@@ -41,8 +41,6 @@ pub struct Store {
     pub failed: Vec<&'static str>,
     pub set: Vec<String>,
     pub asked: std::sync::atomic::AtomicUsize,
-    /// The parts every Google account's grant holds, or `None` for no grant.
-    pub granted: Option<suzatary_google::google::Scopes>,
 }
 
 impl suzatary_connect::secrets::Secrets for Store {
@@ -67,15 +65,5 @@ impl suzatary_connect::secrets::Secrets for Store {
         _account: &suzatary_mail::mail::account::MailAccount,
     ) -> suzatary_connect::secrets::MailGrants {
         suzatary_connect::secrets::MailGrants::default()
-    }
-
-    fn google_grant(
-        &self,
-        _: &suzatary_mail::mail::address::EmailAddress,
-    ) -> suzatary_google::google::Held {
-        self.granted.clone().map_or(
-            suzatary_google::google::Held::NotSignedIn,
-            suzatary_google::google::Held::Signed,
-        )
     }
 }
