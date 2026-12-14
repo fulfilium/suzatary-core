@@ -199,7 +199,12 @@ let
     }
   '';
 
-  apk = profile: route: buildPkgs.stdenvNoCC.mkDerivation {
+  apk = profile: route:
+    let
+      # The profile's package wins over the route's, which only keeps the tsnet spike beside the portal.
+      package = if profile.package != null then profile.package else route.package;
+    in
+    buildPkgs.stdenvNoCC.mkDerivation {
     pname = "suzatary-apk-unsigned-${route.name}";
     version = versionName;
 
@@ -225,6 +230,10 @@ let
       '' else ''
         sed -i 's|@PROFILE_HOST@|${profile.box.host}|g' android/AndroidManifest.xml
       ''}
+      ${lib.optionalString (profile.label != null) ''
+        sed -i 's|<string name="app_name">[^<]*</string>|<string name="app_name">${profile.label}</string>|' android/res/values/strings.xml
+        grep -q '<string name="app_name">${profile.label}</string>' android/res/values/strings.xml
+      ''}
       if grep -rq '@PROFILE_' android; then
         echo "apk: a @PROFILE_ token has no value" >&2
         exit 1
@@ -236,7 +245,7 @@ let
         density=''${spec%%:*}
         px=''${spec##*:}
         mkdir -p "res/mipmap-$density"
-        magick ${icon} -resize "''${px}x''${px}" -strip "res/mipmap-$density/ic_launcher.png"
+        magick ${if profile.icon == null then icon else profile.icon} -resize "''${px}x''${px}" -strip "res/mipmap-$density/ic_launcher.png"
       done
 
       aapt2 compile --dir res -o compiled.zip
@@ -252,7 +261,7 @@ let
         --custom-package com.bmabsout.suzatary \
         --version-code ${versionCode} \
         --version-name ${versionName} \
-        ${lib.optionalString (route.package != null) "--rename-manifest-package ${route.package}"} \
+        ${lib.optionalString (package != null) "--rename-manifest-package ${package}"} \
         compiled.zip \
         ${lib.optionalString (route.res != null) "--auto-add-overlay -R overlay.zip"}
 

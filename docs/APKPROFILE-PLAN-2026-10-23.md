@@ -136,11 +136,14 @@ Stage 2 fixes it.
 
 ## Stage 3: a person's APK from their user repository
 
-- The flake exports `lib.<system>.apk { profile; }`, and the user template's
-  flake builds the person's APK with it. A user repository's workflow builds
-  and signs it with that repository's own keystore secret.
-- The profile gains `package`, `icon` and `label`. The defaults are the
-  generic APK's. The owner's profile names `com.bmabsout.suzatary`, so the
+- **The export is done.** The flake exports `lib.<system>.apk { profile; }`
+  (`profile` a path to the TOML file).
+- **Open: the user repository builds with it.** The user template's flake
+  builds the person's APK with the export, and a user repository's workflow
+  builds and signs it with that repository's own keystore secret.
+- **The fields are done.** The profile gains `package`, `icon` (a PNG beside
+  the profile) and `label`, each `null` where absent. The defaults are the
+  generic APK's; `nix build .#checks.<system>.apk-profile` pins the parse. The owner's profile names `com.bmabsout.suzatary`, so the
   owner's APK keeps its identity when its build moves to the user
   repository.
 - **Done 2026-12-11.** The version code must keep growing when the build

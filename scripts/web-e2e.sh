@@ -257,6 +257,18 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply opened by its question\", \"body\": \"This card opens when Send asks its question.\", \"why\": \"Testing that a card asks its yes with every field on screen.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
+    "when": "propose the reply seen on a phone",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply seen on a phone\", \"body\": \"This card is tapped near the foot of a phone, where opening its details pushes the question that asks for the second tap below the screen.\", \"why\": \"Testing that the question is brought into view.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose the first reply sent from a phone",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The first reply sent from a phone\", \"body\": \"This one is sent, so the toast that follows the second tap can be seen.\", \"why\": \"Testing the words after the second tap.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose the second reply sent from a phone",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The second reply sent from a phone\", \"body\": \"This one is sent too, in the gallery's other theme.\", \"why\": \"Testing the words after the second tap.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
     "when": "propose the reply to dismiss",
     "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply to dismiss\", \"body\": \"This one is dismissed with a reason.\", \"why\": \"Testing that a dismissal leaves the Inbox and shows the reason.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
@@ -601,6 +613,8 @@ spki="$(openssl x509 -in "$tls/leaf.pem" -pubkey -noout | openssl pkey -pubin -o
 # `read` always starts: it is E2E_BASE.
 wanted() { [[ -z "${SUZATARY_E2E_FIXTURES:-}" || "$1" == read || " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]; }
 fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned shell)
+# Journey 6's server needs the newest release's bundle, so only a run of web/e2e/journeys.test.ts starts it.
+if [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(before); fi
 chosen=()
 for name in "${fixtures[@]}"; do if wanted "$name"; then chosen+=("$name"); fi; done
 fixtures=("${chosen[@]}")
@@ -639,6 +653,18 @@ if begin shell; then
   cp -r web/dist "$shell_dist"
   start shell -- --build-fixture "$shell_build" --dist "$shell_dist"
 fi
+# Journey 6 (web/e2e/journeys.test.ts): a page loaded from the newest release's bundle
+# ($SUZATARY_E2E_BEFORE, else scripts/before-web.sh builds it), then this tree's deployed under it.
+# Its build is read from a file per request, as the shell server's.
+before_build="$work/before-build"
+before_dist="$work/before-dist"
+if begin before; then
+  before_web="${SUZATARY_E2E_BEFORE:-$(scripts/before-web.sh)}"
+  cp -rL "$before_web" "$before_dist"
+  chmod -R u+w "$before_dist"
+  echo "e2e-before" >"$before_build"
+  start before -- --build-fixture "$before_build" --dist "$before_dist"
+fi
 # `read` is E2E_BASE, every other E2E_BASE_<NAME> beside E2E_<NAME>_INSTANCE.
 for name in "${fixtures[@]}"; do
   up "$name" warm
@@ -651,6 +677,8 @@ e2e_env=(
   "E2E_BASE=$(base read)"
   "E2E_SHELL_BUILD=$shell_build"
   "E2E_SHELL_DIST=$shell_dist"
+  "E2E_BEFORE_BUILD=$before_build"
+  "E2E_BEFORE_DIST=$before_dist"
   "E2E_TRIAGE_BIN=$fixture_bin"
   "E2E_SETTINGS_KEY=SUZATARY_ROUTINE_TOKEN"
   "E2E_MODEL_RELEASE=$release"

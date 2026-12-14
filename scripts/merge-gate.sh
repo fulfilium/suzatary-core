@@ -156,6 +156,7 @@ nix_web() { nix_out suzatary-web >/dev/null; }
 # shellcheck disable=SC2329
 nix_module() {
   nix build --no-link ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).suzatary-module"
+  nix build --no-link ".#checks.$(nix eval --impure --raw --expr builtins.currentSystem).apk-profile"
   # The publication's two jobs build the train's tool from the flake, so a change that breaks it fails here.
   nix build --no-link .#suzatary-tooling
 }

@@ -163,6 +163,21 @@ jobs:
           done
           exit "$missed"
 
+      # Journey 6's bundle of the newest release, which gate-store.yml keeps on master; on a miss
+      # scripts/web-e2e.sh builds it (scripts/before-web.sh), slower, never red.
+      - id: before
+        name: the release before
+        if: steps.affected.outputs.run == 'true' && matrix.part == 'journeys'
+        run: echo "tag=$(scripts/before-web.sh --tag)" >>"$GITHUB_OUTPUT"
+
+      - name: the release before's bundle
+        if: steps.affected.outputs.run == 'true' && matrix.part == 'journeys'
+        continue-on-error: true
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/before-web
+          key: journeys-before-${{ steps.before.outputs.tag }}
+
       # gate-passes.yml's; the key names this run, which no entry holds, so the newest one is read.
       - name: the passes
         if: steps.affected.outputs.run == 'true'
@@ -200,6 +215,7 @@ jobs:
         run: |
           code=0 full=()
           case "$EVENT" in schedule | workflow_dispatch) full=(--nightly) ;; esac
+          [[ ! -d "$RUNNER_TEMP/before-web" ]] || export SUZATARY_E2E_BEFORE="$RUNNER_TEMP/before-web"
           nix develop .#triage -c scripts/merge-gate.sh --no-live "${full[@]}" --steps "$STEPS" || code=$?
           echo "code=$code" >>"$GITHUB_OUTPUT"
 
@@ -338,8 +354,8 @@ jobs:
     steps: *build
 
   # Each waits for its builds' jobs to end, whatever they ended as; the deploy's bundle (nix-web,
-  # which judges its brotli budget) and the timed scenes read the optimised wasm, the rest the
-  # development one.
+  # which judges its brotli budget), the timed scenes and the journeys read the optimised wasm, the
+  # rest the development one.
   gate-web:
     name: gate (${{ matrix.lane }})
     needs: build-web-dev
@@ -396,4 +412,6 @@ jobs:
       matrix:
         include:
           - { lane: e2e-timed, steps: 'web-inputs,build-web,e2e', part: 'timed', builds: 'build-web', deps: true, wasm: optimised }
+          # The core journeys (web/e2e/journeys.test.ts) on the build a deploy ships.
+          - { lane: journeys, steps: 'web-inputs,build-web,e2e', part: 'journeys', builds: 'build-web', deps: true, wasm: optimised }
     steps: *lane

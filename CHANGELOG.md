@@ -8,6 +8,38 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.478] - 2026-12-14
+
+### Changed
+- The Inbox overview no longer decrypts every stored secret each time it runs. The box keeps what `secretspec check` said about a `pass` store until one of the store's files or the spec file changes, so the "secrets" part of the overview falls from about one second per fifteen stored names to a stat of the store's files. A store of another provider is read each time, as before.
+
+### Fixed
+- Tapping Send on a phone brings the question "Send to …?" and its Yes and No into the middle of the window, clear of the composer, instead of leaving them below the opened details. The same holds for every card's confirming step, in a conversation and in the Inbox.
+- After a tap, the toast says what the tap set going ("Sending to …", "Forwarding to …") and no longer "Tapped".
+
+## [2.1.477] - 2026-12-14
+
+### Added
+- The flake exports `lib.<system>.apk { profile; }`, the unsigned APK of a profile a user repository holds, and an APK profile may name `package`, `icon` and `label`. A profile that names none of them builds the same APK as before.
+- A `journeys` lane runs on every pull request: five whole workflows tapped by a finger at phone width on the optimised build (add a todo and mark it done, ask the secretary, edit a todo's text and date, set a situation's level and a todo's move, and a tap on a page of the release before after a deploy). Each result is read back from the box, and each tap must show its answer within about a second.
+
+### Removed
+- `suzatary plugin drop-calendar-health`, the one-shot migration that removed the retired `google-calendar:<account>` keys from the source-health register. It ran on the deployment and is deleted with its function.
+
+### Fixed
+- A browser scene that opens a card's Details no longer presses the fold twice while the page is still drawing the first press, which shut the fold again and left the pairing scene waiting for a key inside it.
+
+## [2.1.476] - 2026-12-14
+
+- Completes `layoutlaws`: A broken row layout at phone width fails the gate on every list page: no title cut beside a wider element, no text clipped by its row, rows in the fold's order
+
+### Added
+- Settings shows a QR code of `suzatary://box/<host>` in its device section, for a box reached by a DNS name. The generic APK opens that link from a phone's camera and puts the name in its pairing field; the person still taps Connect, and a box link does nothing in an APK that already has a box.
+- A browser scene measures every list page of the test world at phone width and fails when a row's title is cut beside something wider than itself, when a row cuts a line of its text in part or lets it stand outside the row, or when a row is printed before the row the page drew ahead of it.
+
+### Fixed
+- The fold route's "next" stage stops its search for a row at the earliest answer already held, so a chain with many loose-term rows answers faster.
+
 ## [2.1.475] - 2026-12-14
 
 ### Changed
