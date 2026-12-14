@@ -6,17 +6,20 @@ use std::path::Path;
 
 use anyhow::bail;
 use clap::Subcommand;
+use prodrome_data::instant::{datetime_of, instant_of};
 use prodrome_data::literal::Datetime;
+use prodrome_fpl::fpl;
 use suzatary_base::chains::ChainName;
 use suzatary_base::reference::GlobalTodo;
 use suzatary_plan::grouped::{Placed, grouped};
 use suzatary_plan::listed::{
-    Calibration, Composition, ListRow, Store, Unresolved, Urgency, listed, todos,
+    Calibration, Composition, ListRow, Listed, Store, Unresolved, Urgency, Value, listed, todos,
 };
+use suzatary_plan::replay::{Frame, frame};
 use suzatary_plan::wait::{Held, Kept, Missing};
 use suzatary_signatures::chain_set::{ChainSet, home};
 use suzatary_signatures::chain_set::{NotAMember, Read};
-use suzatary_todo::shown::{Priority, gain};
+use suzatary_todo::shown::{Priority, gain, percent};
 
 use super::at::At;
 use super::store_at::StoreAt;
@@ -42,6 +45,20 @@ pub enum Action {
     /// no situation. A todo prints the gain of doing it; under a situation the highest gain stands first.
     Open {
         /// Print the rows as JSON instead of as a list.
+        #[arg(long)]
+        json: bool,
+    },
+    /// The same readings at each instant from `--from` to `--at` (default now), `--every` apart:
+    /// the value of each store's root and of each group, and the open rows by price. It only reads.
+    /// With `--json`, one record per line.
+    Replay {
+        /// The first instant, an ISO date or instant (UTC).
+        #[arg(long, value_name = "INSTANT", value_parser = super::at::instant)]
+        from: Datetime,
+        /// The step between instants: a count and `d`, `h` or `m`, as `1d`.
+        #[arg(long, value_name = "STEP", value_parser = step)]
+        every: chrono::Duration,
+        /// Print each instant as one JSON record.
         #[arg(long)]
         json: bool,
     },
@@ -89,6 +106,94 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
             let shape = if json { Shape::Json } else { Shape::Grouped };
             open_todos(&read, args.chain.as_deref(), args.at.or_now(), shape)
         }
+        Action::Replay { from, every, json } => replay(
+            &read,
+            args.chain.as_deref(),
+            from,
+            every,
+            args.at.or_now(),
+            json,
+        ),
+    }
+}
+
+/// The one list of every store `read` holds, read at `at`.
+fn listed_at(read: &Listing, at: Datetime) -> Listed {
+    let set = read.read.set(at);
+    let stores: Vec<Store<'_>> = read
+        .stores
+        .iter()
+        .map(|(chain, kept)| Store { chain, kept: *kept })
+        .collect();
+    listed(&set, &stores)
+}
+
+/// A step of a count and a unit, `d`ays, `h`ours or `m`inutes, longer than none.
+fn step(text: &str) -> Result<chrono::Duration, String> {
+    let (count, unit) = text.split_at(text.char_indices().last().map_or(0, |(at, _)| at));
+    let count: i64 = count
+        .parse()
+        .map_err(|_| format!("{text:?}: a count and d, h or m"))?;
+    let step = match unit {
+        "d" => chrono::Duration::try_days(count),
+        "h" => chrono::Duration::try_hours(count),
+        "m" => chrono::Duration::try_minutes(count),
+        _ => None,
+    };
+    step.filter(|step| *step > chrono::Duration::zero())
+        .ok_or_else(|| format!("{text:?}: a count above none and d, h or m"))
+}
+
+/// Each instant of the replay is the list `todos open` prints at that instant, projected by
+/// [`frame`]. A store that does not read at an instant fails the replay, as it fails the list.
+fn replay(
+    read: &Listing,
+    only: Option<&str>,
+    from: Datetime,
+    every: chrono::Duration,
+    until: Datetime,
+    json: bool,
+) -> anyhow::Result<()> {
+    let until = instant_of(until);
+    let instants = std::iter::successors(Some(instant_of(from)), |at| at.checked_add_signed(every))
+        .take_while(|at| *at <= until);
+    for at in instants {
+        let list = listed_at(read, datetime_of(at)?);
+        if let Some(why) = list.failed.first() {
+            bail!("{} at {}: {why}", why.chain(), fpl::iso(at));
+        }
+        let frame = frame(fpl::iso(at), &list, only);
+        if json {
+            println!("{}", serde_json::to_string(&frame)?);
+        } else {
+            print_frame(&frame);
+        }
+    }
+    Ok(())
+}
+
+/// One instant as text: the groups' values, then each open row by its price.
+fn print_frame(frame: &Frame) {
+    println!("{}", frame.at);
+    for values in &frame.stores {
+        let value = |value: &Value| {
+            format!(
+                "{} {}",
+                value.id,
+                value.reading.map_or("∅".to_owned(), percent)
+            )
+        };
+        let root = values.root.as_ref().map_or("no root".to_owned(), value);
+        let components: Vec<String> = values.components.iter().map(value).collect();
+        println!("  {}: {root}; {}", values.chain, components.join(", "));
+    }
+    for row in &frame.open {
+        println!(
+            "{:>7}  {} {}",
+            price_word(&row.reading),
+            row.chain.as_str(),
+            row.id
+        );
     }
 }
 
@@ -133,13 +238,7 @@ fn open_todos(
     at: Datetime,
     shape: Shape,
 ) -> anyhow::Result<()> {
-    let set = read.read.set(at);
-    let stores: Vec<Store<'_>> = read
-        .stores
-        .iter()
-        .map(|(chain, kept)| Store { chain, kept: *kept })
-        .collect();
-    let list = listed(&set, &stores);
+    let list = listed_at(read, at);
     let failed = list.failed;
     let unresolved: Vec<Unresolved> = list
         .unresolved
@@ -287,6 +386,15 @@ pub(crate) fn held(set: &ChainSet<'_>, stores: &[(ChainName, Kept)]) -> Held {
     })
 }
 
+/// What a reading shows in the price column.
+fn price_word(reading: &Urgency) -> String {
+    match reading {
+        Urgency::Priced { price } | Urgency::Raised { price, .. } => gain(*price),
+        Urgency::Missed => "missed".to_owned(),
+        Urgency::Unpriced | Urgency::Level { .. } => "—".to_owned(),
+    }
+}
+
 /// One row as plain text, which the briefing and the agent's dedup read.
 fn line(row: &ListRow) -> String {
     let own = match &row.row.priority {
@@ -296,21 +404,17 @@ fn line(row: &ListRow) -> String {
         Priority::Unlinked => "—".to_owned(),
         Priority::TooDeep => "— nests too deep".to_owned(),
     };
-    let (price, raised) = match &row.reading {
-        Urgency::Priced { price } => (gain(*price), String::new()),
-        Urgency::Missed => ("missed".to_owned(), String::new()),
-        Urgency::Unpriced => (
-            "—".to_owned(),
-            match row.composition {
-                Composition::Leaf => "  (moves no situation)".to_owned(),
-                Composition::Situation | Composition::Group { .. } => String::new(),
-            },
-        ),
-        Urgency::Raised { price, by } => (gain(*price), format!("  (own {own}; {by} waits on it)")),
-        Urgency::Level { level } => (
-            "—".to_owned(),
-            format!("  (situation; level {})", level.as_deref().unwrap_or("∅")),
-        ),
+    let price = price_word(&row.reading);
+    let raised = match &row.reading {
+        Urgency::Priced { .. } | Urgency::Missed => String::new(),
+        Urgency::Unpriced => match row.composition {
+            Composition::Leaf => "  (moves no situation)".to_owned(),
+            Composition::Situation | Composition::Group { .. } => String::new(),
+        },
+        Urgency::Raised { by, .. } => format!("  (own {own}; {by} waits on it)"),
+        Urgency::Level { level } => {
+            format!("  (situation; level {})", level.as_deref().unwrap_or("∅"))
+        }
     };
     let recalibrated = match &row.calibration {
         Calibration::Steady => String::new(),

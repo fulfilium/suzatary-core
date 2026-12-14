@@ -1028,3 +1028,142 @@ fn done_writes_the_levels_its_moves_change() {
     assert_eq!(level("maybehere"), "20.00%");
     assert_eq!(level("alreadyhigh"), "95.00%");
 }
+
+/// A group `id` over the single member `member`, written straight into the chain on `day`.
+fn a_group_over(root: &Path, id: &str, member: &str, day: u32) {
+    let store = suzatary_record::record::open(
+        root.join("events"),
+        prodrome_data::policy::Untrusted::none(),
+    );
+    let member = prodrome_data::event::TodoId::new(member).expect("an id");
+    let group =
+        prodrome_todo::group::Group::new(-4.0, vec![prodrome_todo::group::Edge::to(member)])
+            .expect("a group");
+    suzatary_store::store::append_to(
+        &store,
+        suzatary_record::record::GENESIS,
+        stored(
+            mk_authored(
+                id,
+                at(day),
+                "ada",
+                "todo",
+                at(day),
+                suzatary_record::record::MarkupSource::escaped("Everything"),
+                group.term().clone(),
+                vec!["The root.".to_owned()],
+                "",
+                suzatary_record::record::MarkupSource::empty(),
+                None,
+                Vec::new(),
+                Vec::new(),
+                "",
+            )
+            .expect("valid"),
+        ),
+    )
+    .expect("appends");
+}
+
+/// Each instant of `todos replay` holds what `todos open --json --at` prints at that instant:
+/// the replay is a loop over the list and prices nothing of its own.
+#[test]
+fn a_replay_at_each_instant_is_the_open_list_at_that_instant() {
+    let root = scratch("replay-is-the-list");
+    a_chain(&root);
+    a_situation_with(&root, "calmhome", 1, fpl::mk_flat(0.2).expect("a term"));
+    a_group_over(&root, "everything", "calmhome", 1);
+    let store = suzatary_record::record::open(
+        root.join("events"),
+        prodrome_data::policy::Untrusted::none(),
+    );
+    let done = prodrome_data::moves::Move {
+        bound: prodrome_data::moves::Bound::AtLeast {
+            level: prodrome_data::level::Level::new(0.9).expect("a level"),
+        },
+        likelihood: prodrome_data::level::Likelihood::CERTAIN,
+    };
+    suzatary_store::store::append_to(
+        &store,
+        suzatary_record::record::GENESIS,
+        stored(
+            prodrome_todo::event::mk_effects_revised::<suzatary_record::record::Record>(
+                "parkingpermit",
+                at(2),
+                "ada",
+                prodrome_todo::event::Effects::Open {
+                    moves: std::collections::BTreeMap::from([(
+                        prodrome_data::event::TodoId::new("calmhome").expect("an id"),
+                        done,
+                    )]),
+                },
+                "moves",
+            )
+            .expect("valid"),
+        ),
+    )
+    .expect("appends");
+    let instance = an_instance(&root);
+    let run = |args: &[&str]| {
+        let output = crate::binary::keyed()
+            .args(["--instance", &instance.to_string_lossy()])
+            .args(args)
+            .output()
+            .expect("the binary runs");
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).expect("text")
+    };
+
+    let replayed = run(&[
+        "todos",
+        "replay",
+        "--from",
+        "2026-09-01T12:00:00",
+        "--every",
+        "1d",
+        "--at",
+        "2026-09-03T12:00:00",
+        "--json",
+    ]);
+    let frames: Vec<serde_json::Value> = replayed
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a frame per line"))
+        .collect();
+    assert_eq!(frames.len(), 3);
+    for frame in &frames {
+        let listed: serde_json::Value = serde_json::from_str(&run(&[
+            "todos",
+            "open",
+            "--json",
+            "--at",
+            frame["at"].as_str().expect("an instant"),
+        ]))
+        .expect("JSON");
+        let ranked: Vec<serde_json::Value> = listed["open"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .map(|row| {
+                serde_json::json!({
+                    "chain": row["chain"], "id": row["id"], "reading": row["reading"],
+                    "priority": row["priority"],
+                })
+            })
+            .collect();
+        assert_eq!(frame["open"], serde_json::Value::Array(ranked));
+    }
+    let last = &frames[2];
+    assert!(last["stores"][0]["root"]["reading"].is_number(), "{last}");
+    assert!(
+        last["open"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .any(|row| row["id"] == "parkingpermit" && row["reading"]["type"] == "Priced"),
+        "{last}"
+    );
+}
