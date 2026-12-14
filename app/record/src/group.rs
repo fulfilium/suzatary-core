@@ -10,6 +10,8 @@ use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::group::Referent;
 use suzatary_base::tree::Sections;
 
+use crate::record::Entry;
+
 /// A member of a group: the todo, its weight, and the offset the term puts on it. A `Mean` states
 /// the weight.
 #[derive(Debug, Clone, PartialEq)]
@@ -189,6 +191,17 @@ impl Change<'_> {
             Change::Exponent { .. } => true,
             Change::Weight { member, .. } | Change::Offset { member, .. } => *member == todo,
         }
+    }
+}
+
+/// The term in force of `entry`, read at the instant its store was read: the last piece of its
+/// function. A record written with no term adds no piece, so the term of an earlier record stays
+/// in force. Every reader asks whether a todo is a group of this term, never of a record's.
+#[must_use]
+pub fn in_force(entry: &Entry) -> &Term {
+    match entry.spec().out() {
+        TermF::Kernel(KernelF::Piecewise(schedule)) => schedule.last(),
+        TermF::Kernel(_) | TermF::Ref { .. } | TermF::Call { .. } => entry.spec(),
     }
 }
 

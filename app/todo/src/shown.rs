@@ -6,7 +6,6 @@ use std::collections::BTreeMap;
 use prodrome_data::event::Hash;
 use prodrome_reading::groups::Groups;
 use prodrome_reading::view::Standing;
-use prodrome_todo::payload::Payload;
 use schemars::JsonSchema;
 use serde::Serialize;
 use suzatary_base::escape::{markup_text, string_text};
@@ -100,7 +99,7 @@ pub fn open<'a>(
 fn groups_of(open: &[(&Entry, &Authored)]) -> Groups {
     group::of_one_store(
         open.iter()
-            .filter_map(|(entry, record)| Some((entry.key.clone(), record.payload.spec()?))),
+            .map(|(entry, _)| (entry.key.clone(), group::in_force(entry))),
     )
 }
 

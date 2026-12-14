@@ -14,7 +14,7 @@ use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::Prodrome;
 use prodrome_term::fpl;
 use prodrome_term::term::Term;
-use prodrome_todo::event::{Effects, mk_effects_revised};
+use prodrome_todo::event::{Effects, mk_completed, mk_effects_revised};
 use prodrome_todo::group::{Edge, Group};
 use suzatary_base::chains::ChainName;
 use suzatary_plan::listed::{Composition, Store, Urgency, listed};
@@ -30,9 +30,14 @@ fn at(day: u32) -> Datetime {
 }
 
 fn record(kind: &str, id: &str, spec: Term) -> TodoEvent {
+    record_at(kind, id, spec, 1)
+}
+
+/// The record of `id` as written on `day`.
+fn record_at(kind: &str, id: &str, spec: Term, day: u32) -> TodoEvent {
     mk_authored(
         id,
-        at(1),
+        at(day),
         "ada",
         kind,
         at(1),
@@ -256,4 +261,55 @@ proptest::proptest! {
             }
         }
     }
+}
+
+/// A group written with no term keeps the term it had, because a record with no term adds no
+/// piece to the function. The list and the plan both read it as the group, so the store keeps no
+/// group that its rows call an action.
+#[test]
+fn a_group_rewritten_with_no_term_is_a_group_to_the_list_and_the_plan() {
+    let begun = Envelope::Genesis(mk_genesis("todos", &format!("{:032x}", 9)).expect("a genesis"));
+    let home = seal_hash(&begun);
+    let mut preview = Preview::of(vec![(home, begun)]).expect("a history");
+    let writes = [
+        situation("backlog", 0.5),
+        record("todo", "a", fpl::mk_absent()),
+        record("todo", "m1", fpl::mk_absent()),
+        record("todo", "m2", fpl::mk_absent()),
+        component("child", -4.0, vec![Edge::to(id("m1")), Edge::to(id("m2"))]),
+        component(
+            "root",
+            -4.0,
+            vec![Edge::to(id("child")), Edge::to(id("backlog"))],
+        ),
+        effects("a", open_moves(vec![("backlog", gain(0.9))])),
+        mk_completed::<Record>("m1", at(2), "ada", "").expect("completed"),
+        mk_completed::<Record>("m2", at(2), "ada", "").expect("completed"),
+        record_at("todo", "child", fpl::mk_absent(), 3),
+    ];
+    for event in writes {
+        preview.ahead(event).expect("written ahead");
+    }
+    let chain = chain();
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), preview.objects().to_vec())]);
+    let stores = [Store {
+        chain: &chain,
+        kept: Kept::Public,
+    }];
+    let listed = listed(&read.set(at(5)), &stores, &Objective::Own);
+    let values = &listed.values[0];
+    let component = |name: &str| values.components.iter().any(|value| value.id == name);
+    let row = |name: &str| {
+        listed
+            .rows
+            .iter()
+            .find(|row| row.row.id == name)
+            .expect("a row")
+    };
+    assert!(component("child"), "the plan reads the child as a group");
+    assert!(matches!(
+        row("child").composition,
+        Composition::Group { .. }
+    ));
+    assert_ne!(row("a").reading, Urgency::Unpriced);
 }

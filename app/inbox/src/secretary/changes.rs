@@ -24,7 +24,6 @@ use suzatary_record::entries;
 use suzatary_record::level::Level;
 use suzatary_record::moves::{Moving, text};
 use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
-use suzatary_record::role::Role;
 use suzatary_record::todo::price::FLAT_PRICE;
 use suzatary_record::todo::{Patch, Price, Slot, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
@@ -395,7 +394,7 @@ impl Act {
                 rationale,
             } => {
                 let before = existing(nodes, at, todo)?;
-                if before.payload.role() != Role::Situation {
+                if !before.payload.is_situation() {
                     return Err(Refusal::bad_request(format!(
                         "{} is not a situation, and only a situation has a level to reprice",
                         quoted(todo)

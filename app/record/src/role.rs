@@ -19,7 +19,8 @@ pub enum Role {
 }
 
 impl Role {
-    /// The kind decides first and the term second, so each entity has exactly one role.
+    /// The kind decides first and the term in force second ([`crate::group::in_force`]), so each
+    /// entity has exactly one role.
     #[must_use]
     pub fn of(kind: &str, term: &Term) -> Role {
         if kind == SITUATION {
