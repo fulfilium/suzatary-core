@@ -10,7 +10,7 @@ use prodrome_data::instant::{datetime_of, instant_of};
 use prodrome_data::literal::Datetime;
 use prodrome_fpl::fpl::{self, Prodrome};
 use suzatary_base::chains::ChainName;
-use suzatary_base::reference::{GlobalTodo, Reference};
+use suzatary_base::reference::{GlobalTodo, Reference, TodoRef};
 use suzatary_plan::grouped::{Placed, grouped};
 use suzatary_plan::listed::{
     Calibration, Composition, ListRow, Listed, Store, Unresolved, Urgency, Value, listed, todos,
@@ -154,11 +154,8 @@ fn objective_of(
     let Some(reference) = named else {
         return Ok(Objective::Own);
     };
-    let todo = match blocker(Audience::Deployment, reference, &held(set, stores)) {
-        Wait::On(todo) => todo,
-        Wait::Label => bail!("--objective takes todo:<chain>/<id> or todo:+<genesis>/<id>"),
-        Wait::Missing(missing) => bail!("--objective {reference}: {}", why(&missing)),
-    };
+    let todo =
+        resolved(&held(set, stores), reference).map_err(|e| anyhow::anyhow!("--objective {e}"))?;
     let prodrome = set
         .home(&todo.chain)?
         .map_or(Prodrome::Legacy, Prodrome::Genesis);
@@ -391,6 +388,15 @@ fn lost(wait: &Unresolved) -> String {
         wait.reference,
         why(&wait.missing)
     )
+}
+
+/// The task `reference` names, in the store this deployment holds it in.
+pub(crate) fn resolved(held: &Held, reference: &Reference) -> anyhow::Result<TodoRef> {
+    match blocker(Audience::Deployment, reference, held) {
+        Wait::On(todo) => Ok(todo),
+        Wait::Label => bail!("{reference} takes todo:<chain>/<id> or todo:+<genesis>/<id>"),
+        Wait::Missing(missing) => bail!("{reference}: {}", why(&missing)),
+    }
 }
 
 /// Why a reference moves no task held here, in words.
