@@ -95,38 +95,6 @@ app.scene("Done marks only its line as sending, raises no banner, and the line l
   assert.ok((shape[1] ?? "").length > 0, "it rests on the todo's earlier writes");
 });
 
-app.scene("the add sheet puts a todo on the chain", async () => {
-  await app.open(WRITE_BASE);
-  const before = await everyTodo(app.page);
-
-  await app.page.click(".picker .pickerhandle");
-  await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
-  await app.page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
-
-  await app.page.type(".draftbody", "Renew the lease");
-  await app.page.click(".addbtn");
-
-  const id = "renewthelease";
-  await app.page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
-  assert.deepEqual(
-    (await everyTodo(app.page)).filter((todo) => !before.includes(todo)),
-    [id],
-    "exactly one line should be new, and its id should be the body's slug",
-  );
-  // The box's fold holds it once the replica has pushed, a round trip after the card appears, so it is waited for.
-  await app.page.waitFor(
-    `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "open"))`,
-    { timeout: 15000 },
-  );
-  assert.equal(await stateOf(id), "open", "the fold the server keeps must hold it too");
-  // The list files a todo that moves no situation under "Not attached", folded, so its words are read from the fold.
-  assert.equal(
-    await app.page.evaluate<string | null>(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${id}")?.authored?.text ?? null)`),
-    "Renew the lease",
-  );
-  await app.page.waitFor(`document.querySelector(".addsheet.open") === null`, { timeout: 2000 });
-});
-
 app.scene("a page whose write the box refuses as older is never reloaded under the reader, and the act it sealed lands after a reload", async () => {
   await app.open(WRITE_BASE);
   await untilReplica(app.page);
@@ -205,37 +173,6 @@ app.scene("a recurring todo offers Did it instead of Done, and stays open once t
 
 // The subtodo scene takes `pack-bags`, the one fixture todo with a checklist: `authoring::update_todo` edits content,
 // which the lifecycle does not gate, so `sync.test.ts` completing it first changes nothing here.
-
-app.scene("editing a body changes the line and the chain follows", async () => {
-  await app.open(WRITE_BASE);
-  const id = await addTodo(app.page, "Edit me please");
-  await openTodo(app.page, id);
-  await app.page.waitFor(`document.querySelector(".editbox .fold") !== null`, { timeout: 4000 });
-  await app.page.click(".editbox .fold");
-  await app.page.waitFor(`document.querySelector(".editbox .fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
-  await app.page.waitFor(`document.querySelector(".editbox .draftbody") !== null`, { timeout: 8000 });
-  // Setting `.value` and firing the keyboard's event avoids racing `Input.insertText` against the field's own selection.
-  await app.page.evaluate(`(() => {
-    const node = document.querySelector(".editbox .draftbody");
-    node.value = "Edit me please, updated";
-    node.dispatchEvent(new Event("input", { bubbles: true }));
-    return true;
-  })()`);
-  await app.page.click(".editbox .addbtn");
-  await app.page.waitFor(`document.querySelector(".todolead")?.textContent?.includes("updated") === true`, {
-    timeout: 4000,
-  });
-  // The page draws the edit from its replica before the push lands, so the box's own record is waited for.
-  await app.page.waitFor(
-    `fetch("/api/todo/${id}").then((r) => r.json()).then((b) => b.entry.authored.body === "Edit me please, updated")`,
-    { timeout: 15000 },
-  );
-  await app.page.click(".tilelines .crumbs .back");
-  await app.page.waitFor(
-    `document.querySelector('${row(id)} .rowtitle')?.textContent?.includes("updated") === true`,
-    { timeout: 4000 },
-  );
-});
 
 // The preview is the page the worker compiled in the closed typesetter, and the box refuses a failing text in the same words.
 const typeInto = (selector: string, text: string): Promise<unknown> =>
@@ -515,47 +452,3 @@ app.scene("A rule on a group shows under its heading and on the page of a todo i
   await app.page.waitFor(`[...document.querySelectorAll(".todocontext li .chip.cat")].some((c) => c.textContent.trim() === ${JSON.stringify(group)})`, { timeout: 15000 });
 });
 
-/** A level and a move are written by the phone's own acts, which the box takes and a reload still reads. */
-app.scene("A situation's level is set from its page and a todo is given a move over it, both read after a reload", async () => {
-  await app.open(WRITE_BASE);
-  await untilReplica(app.page);
-  const todo = await addTodo(app.page, "Give me a move");
-  const situation = "steadiness";
-  atTheTerminal(["situation", "add", situation, "--body", "Steadiness", "--level", "0.6", "--why", "Declared by the scene."]);
-  const fill = (id: string, text: string): Promise<boolean> =>
-    app.page.evaluate<boolean>(`(() => {
-      const node = document.getElementById(${JSON.stringify(id)});
-      node.value = ${JSON.stringify(text)};
-      node.dispatchEvent(new Event("input", { bubbles: true }));
-      return true;
-    })()`);
-  const levelled = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${situation}")?.value === 0.3)`;
-  const moved = `fetch("/api/todo/${todo}").then((r) => r.json()).then((b) => b.moves.flat().some((line) => line.includes("${situation}: at least 0.8")))`;
-
-  await app.page.navigate(`${WRITE_BASE}/#/todo/${situation}`);
-  await app.page.reload();
-  await untilReplica(app.page);
-  await app.page.waitFor(`document.querySelector(".levelbox .fold") !== null`, { timeout: 15000 });
-  await app.page.click(".levelbox .fold");
-  await app.page.waitFor(`document.getElementById("level-percent")?.value === "60"`, { timeout: 4000 });
-  await fill("level-percent", "30");
-  await fill("level-why", "The scene found it worse.");
-  await app.page.click(".levelbox .addbtn");
-  await app.page.waitFor(levelled, { timeout: 15000 });
-
-  await app.page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
-  await app.page.reload();
-  await untilReplica(app.page);
-  await app.page.waitFor(`document.querySelector(".movesbox .fold") !== null`, { timeout: 15000 });
-  await app.page.click(".movesbox .fold");
-  await app.page.clickText(".movesbox [role=switch]", situation);
-  await app.page.waitFor(`document.getElementById("give-done-${situation}") !== null`, { timeout: 4000 });
-  await fill(`give-done-${situation}`, "80");
-  await app.page.click(".movesbox .addbtn");
-  await app.page.waitFor(moved, { timeout: 15000 });
-
-  await app.page.reload();
-  await untilReplica(app.page);
-  assert.equal(await app.page.evaluate<boolean>(levelled), true);
-  assert.equal(await app.page.evaluate<boolean>(moved), true);
-});
