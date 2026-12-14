@@ -163,26 +163,10 @@ const rawOf = (key: string): Promise<unknown> =>
     r.onsuccess = () => done(r.result)
   })
 
-test("the upgrade to version 14 moves each chain's row to its carry key as it was, keeps every own row, and drops what no build keeps", async () => {
-  const kept = { generation: 0, objects: [{ hash: name("a"), literal: "Genesis(…)" }], synced: [], refused: [], words: [], frontier: { type: "Nothing" } }
-  const own = { records: [] }
-  for (const from of [8, 11, 12, 13]) {
-    Object.assign(globalThis, {
-      indexedDB: fakeIndexedDB(from, { "objects:life": kept, "objects:work-2": kept, "objects:own/lines": own, "objects:store/inbox": { replica: kept, keys: {} } }),
-    })
-    assert.deepEqual(await ownlines.kept(), { type: "Val", v: [] }, `the own row reads, from ${from}`)
-    assert.deepEqual([await rawOf("carry:life"), await rawOf("carry:work-2")], [kept, kept], `each chain's row carried as it was, from ${from}`)
-    assert.deepEqual([await rawOf("objects:life"), await rawOf("objects:work-2")], [undefined, undefined], "and its row gone")
-    assert.deepEqual(await rawOf("objects:own/lines"), own, "an own row stays")
-    assert.deepEqual(await rawOf("objects:store/inbox"), from < 12 ? undefined : { replica: kept, keys: {} }, "a row no build keeps goes with the upgrade before 12")
-  }
-})
-
 test("a device before version 8 keeps no row", async () => {
   for (const from of [1, 2, 3, 5, 7]) {
     Object.assign(globalThis, { indexedDB: fakeIndexedDB(from, { "objects:life": { objects: [] }, "objects:own/lines": { records: [] } }) })
     assert.equal((await heldRow(NAMES, "life")).type, "Absent", `from ${from}`)
-    assert.equal(await rawOf("carry:life"), undefined)
     assert.equal(await rawOf("objects:own/lines"), undefined)
   }
 })

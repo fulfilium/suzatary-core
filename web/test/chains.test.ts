@@ -8,7 +8,7 @@
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createHash, generateKeyPairSync, sign } from "node:crypto"
+import { createHash } from "node:crypto"
 import { createRequire } from "node:module"
 
 import type { Core } from "../src/stores/core"
@@ -263,45 +263,6 @@ test("law: a tab's own write is never announced back to it and another's is anno
     }
 })
 
-// An earlier build's device: version 13, its chain's row holding what it pulled and what the box has not taken.
-const earlier = async (...unsent: readonly StoredObject[]): Promise<void> => {
-  await new Promise<void>((done, failed) => {
-    const open = indexedDB.open("suzatary", 13)
-    open.onupgradeneeded = () => {
-      for (const name of ["chain", "content", "replica"]) open.result.createObjectStore(name)
-      open.result.createObjectStore("blocks", { keyPath: "key" }).createIndex("used", "used")
-      const row = { generation: 0, objects: [...held, ...unsent], synced: held.map(o => o.hash), refused: [], words: [], frontier: { type: "Nothing" } }
-      open.transaction?.objectStore("chain").put(row, "objects:life")
-    }
-    open.onsuccess = () => done()
-    open.onerror = () => failed(new Error("the earlier build's device did not open"))
-  })
-}
-
-test("an act an earlier build kept unsent is posted after the update once, and a second start carries nothing", async () => {
-  const device = fakeIndexedDB()
-  held = [...start]
-  down = false
-  const todos = new core.Todos(objectsOf(held))
-  const written = JSON.parse(todos.append(act(9_000), null)) as { objects: { hash: string; text: string }[] }
-  todos.free()
-  const unsent = written.objects.map(o => ({ hash: o.hash, literal: o.text }))[0]!
-  await earlier(unsent)
-  // Offline first: the act is the core's at once, and shown.
-  down = true
-  const first = await tab()
-  assert.deepEqual((await first.ask({ type: "Unsent", chain: "life" })).losses, [unsent.hash], "carried as this tab's own")
-  assert.equal(device.rows("suzatary", "chain").has("carry:life"), false, "the carried row is gone")
-  down = false
-  await first.ask({ type: "Exchange", chain: "life" })
-  assert.equal(sealings(9_000), 1, "taken once")
-  const second = await tab()
-  await second.ask({ type: "Exchange", chain: "life" })
-  assert.deepEqual((await second.ask({ type: "Unsent", chain: "life" })).losses, [], "the next start carries nothing")
-  assert.equal(sealings(9_000), 1, "and posts nothing twice")
-  await settled()
-})
-
 test("a reset lets go only what the reader was shown: an act sealed since stops it, and once shown both are let go everywhere", async () => {
   fakeIndexedDB()
   held = [...start]
@@ -325,42 +286,6 @@ test("a reset lets go only what the reader was shown: an act sealed since stops 
   await one.ask({ type: "Exchange", chain: "life" })
   await other.ask({ type: "Exchange", chain: "life" })
   assert.deepEqual([sealings(9_001), sealings(9_002)], [0, 0], "an act let go in another tab is never posted")
-  await settled()
-})
-
-// A device key's signature of `object`, as the core prints it: what an earlier build sealed beside an act under a root.
-const signedBy = (object: string): StoredObject => {
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519")
-  const raw = publicKey.export({ format: "der", type: "spki" }).subarray(-32)
-  const signature = sign(null, new TextEncoder().encode(`prodrome object ${object}`), privateKey)
-  const hex = (bytes: Uint8Array): string => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("")
-  const s = JSON.parse(core.signed(object, hex(raw), hex(signature))) as { hash: string; text: string }
-  return { hash: s.hash, literal: s.text }
-}
-
-test("an act an earlier build kept is posted with its signature only once the box names the root, and one the box refuses stays named", async () => {
-  fakeIndexedDB()
-  held = [...start]
-  down = false
-  root = "c".repeat(64)
-  asked = []
-  const sealed = (note: string): StoredObject => {
-    const todos = new core.Todos(objectsOf(held))
-    const written = JSON.parse(todos.append(core.lifecycle("Completed", "pack-bags", AT, "owner", note), null)) as { objects: { hash: string; text: string }[] }
-    todos.free()
-    return written.objects.map(o => ({ hash: o.hash, literal: o.text }))[0]!
-  }
-  const kept = sealed("act 9100")
-  const refused = sealed("refuse me")
-  await earlier(kept, signedBy(kept.hash), refused)
-  const t = await tab()
-  await t.ask({ type: "Exchange", chain: "life" })
-  assert.ok(asked.indexOf("GET") < asked.indexOf("POST"), `nothing is posted before the box names the root: ${asked.join(" ")}`)
-  assert.equal(sealings(9100), 1, "the act is taken once")
-  assert.equal(held.filter(o => o.literal.startsWith("Signed(") && o.literal.includes(kept.hash)).length, 1, "with its signature")
-  const unsent = await t.ask({ type: "Unsent", chain: "life" })
-  assert.deepEqual([unsent.losses, unsent.refused], [[refused.hash], ["not this one"]], "the refused one stays, named")
-  root = null
   await settled()
 })
 

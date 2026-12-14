@@ -9,7 +9,7 @@ import type { ChainStore, Core, Standing } from "./core"
 import { boxHeadsIn, policyOf, standingIn } from "./core"
 import content from "../prodrome/content"
 import literals from "./literals"
-import { carried, dropCarried, DEVICE } from "./objects"
+import { DEVICE } from "./objects"
 import type excluded from "./excluded"
 import copies from "./copies"
 import replicalog from "../prodrome/replicalog"
@@ -101,19 +101,6 @@ export namespace chainsync {
     if (through.type === "Val") for (const n of through.v) c.made.add(n)
   }
 
-  // A chain's row as builds before the chains moved into the core kept it: all it held, and the names the box was known
-  // to hold. What it held beyond those is what the box has not taken.
-  const Row = d.map(
-    d.obj<{ objects: { hash: string; literal: string }[]; synced: string[] }>({
-      objects: d.arr(d.obj<{ hash: string; literal: string }>({ hash: d.str, literal: d.str })),
-      synced: d.arr(d.str),
-    }),
-    row => {
-      const synced = new Set(row.synced)
-      return row.objects.filter(o => !synced.has(o.hash)).map(o => o.literal)
-    },
-  )
-
   export const of = (core: Core, fx: Effects): T => {
     const chains = new Map<string, Chain>()
     // The chains the box serves, none known before a page named them.
@@ -193,7 +180,6 @@ export namespace chainsync {
     const ready = async (name: string): Promise<Chain> => {
       const c = of1(name)
       await c.sync.sync.restored.get()
-      await carrying(c)
       await upgrading(c)
       return c
     }
@@ -205,27 +191,7 @@ export namespace chainsync {
       })
       return c
     }
-    // Once per chain and page: the acts an earlier build kept, written as this tab's own and kept on the device before
-    // their row goes. A row that does not read is kept, and named with the one reset that writes over it.
-    const carries = new Map<string, Promise<void>>()
     const carryRow = (chain: string): string => `carry/${chain}`
-    const carrying = (c: Chain): Promise<void> => {
-      const known = carries.get(c.name)
-      if (known !== undefined) return known
-      const p = carried(
-        c.name,
-        Row,
-        acts => (acts.length === 0 ? Promise.resolve() : c.sync.exclusive(() => c.sync.kept(c.store.writing(JSON.stringify(acts))))),
-        why => fx.told(carryRow(c.name), copies.unread(copies.chain(c.name), `the acts an earlier build kept unsent: ${why}`)),
-      )
-      // A carry that failed is tried again by the next question of the chain.
-      carries.set(c.name, p.catch((e: unknown) => {
-        carries.delete(c.name)
-        throw e
-      }))
-      return p
-    }
-
     // Once per chain and page: the writes the form before the skeleton kept, with the box's answer to each, carried
     // from the earlier build's copy, which stays aside whole, into this core, and kept on the device before anything is
     // let go. The exchange posts what the box has not taken; the copy is let go once none of them waits to be posted, a
@@ -370,8 +336,6 @@ export namespace chainsync {
         return []
       })
       if (stopped.length === 0) {
-        await dropCarried(name)
-        carries.delete(name)
         fx.told(carryRow(name), copies.unread(copies.chain(name), null))
       }
       return stopped
