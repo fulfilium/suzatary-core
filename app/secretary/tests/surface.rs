@@ -233,7 +233,7 @@ fn every_marker(manual: String) -> suzatary_conversations::secretary::model::Con
 /// The record's line forms of the box's own lines, and a part by its kinds, as a record and a
 /// zoom's answer show them.
 fn record_forms() -> Vec<String> {
-    use suzatary_conversations::secretary::store::{Entry, Retired, Rewind, Scope};
+    use suzatary_conversations::secretary::store::{Entry, Rewind, Scope};
     use suzatary_digest::secretary::digest_label::{Kind, Kinds, Label};
     use suzatary_digest::secretary::digest_view::{Body, rendered};
     let at =
@@ -254,20 +254,7 @@ fn record_forms() -> Vec<String> {
             how: Rewind::Edit,
             by: "ada".to_owned(),
         },
-        Entry::Retired {
-            at,
-            retired: Retired::Session,
-        },
-        Entry::Retired {
-            at,
-            retired: Retired::MemorySeen,
-        },
-        Entry::Retired {
-            at,
-            retired: Retired::Unheard {
-                model: "m".to_owned(),
-            },
-        },
+        Entry::Retired { at },
         Entry::Scoped {
             at,
             scope: Scope::Window,

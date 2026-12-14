@@ -87,14 +87,15 @@ impl Train {
         Ok(vec![named.display().to_string()])
     }
 
-    /// `nightly`: both halves of origin/master, full, neither stopping the other; a red half files
-    /// a todo (`report`). It waits for a running train's lock.
+    /// `nightly`: the live half of origin/master, full, every step whatever one finds; a red half
+    /// files a todo (`report`). The tree half runs on GitHub (`gate.yml`). It waits for a running
+    /// train's lock.
     pub fn nightly(&mut self) -> Result<u8, Error> {
         self.begin()?;
         let commit = git::commit("origin/master")?;
         self.run(Plan::nightly(commit.clone()))?;
         let (mut reds, mut silent) = (Vec::new(), Vec::new());
-        for half in Half::BOTH {
+        for half in NIGHTLY {
             match self.reading(half, &commit)? {
                 Reading::Agreed(Outcome::Green) => {}
                 Reading::Agreed(Outcome::Red) => reds.push(half),
@@ -118,6 +119,9 @@ impl Train {
         Ok(status)
     }
 }
+
+/// The halves the nightly gates on the box.
+pub(crate) const NIGHTLY: [Half; 1] = [Half::Live];
 
 /// Whether a gate's steps read the variable `name`, so a gate run with it set by its caller would
 /// test something beside the tree.

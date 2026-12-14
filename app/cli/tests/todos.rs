@@ -1290,3 +1290,191 @@ fn regroup_refuses_a_store_it_would_leave_with_a_second_root_and_names_the_paren
         "nothing was written"
     );
 }
+
+/// Appends `event` to the chain kept in `events` under `root`.
+fn appended(root: &Path, events: &str, event: suzatary_record::record::TodoEvent) {
+    let store =
+        suzatary_record::record::open(root.join(events), prodrome_data::policy::Untrusted::none());
+    suzatary_store::store::append_to(&store, suzatary_record::record::GENESIS, stored(event))
+        .expect("appends");
+}
+
+fn a_plain(
+    id: &str,
+    kind: &str,
+    spec: prodrome_term::term::Term,
+) -> suzatary_record::record::TodoEvent {
+    mk_authored(
+        id,
+        at(1),
+        "ada",
+        kind,
+        at(1),
+        suzatary_record::record::MarkupSource::escaped(id),
+        spec,
+        vec!["Because.".to_owned()],
+        "",
+        suzatary_record::record::MarkupSource::empty(),
+        None,
+        Vec::new(),
+        Vec::new(),
+        "",
+    )
+    .expect("valid")
+}
+
+fn a_group_of(
+    id: &str,
+    edges: Vec<prodrome_todo::group::Edge>,
+) -> suzatary_record::record::TodoEvent {
+    let group = prodrome_todo::group::Group::new(-4.0, edges).expect("a group");
+    a_plain(id, "todo", group.term().clone())
+}
+
+fn moving(todo: &str, situation: &str) -> suzatary_record::record::TodoEvent {
+    let to = prodrome_data::moves::Move {
+        bound: prodrome_data::moves::Bound::AtLeast {
+            level: prodrome_data::level::Level::new(0.9).expect("a level"),
+        },
+        likelihood: prodrome_data::level::Likelihood::CERTAIN,
+    };
+    prodrome_todo::event::mk_effects_revised::<suzatary_record::record::Record>(
+        todo,
+        at(2),
+        "ada",
+        prodrome_todo::event::Effects::Open {
+            moves: std::collections::BTreeMap::from([(
+                prodrome_data::event::TodoId::new(situation).expect("an id"),
+                to,
+            )]),
+        },
+        "moves",
+    )
+    .expect("valid")
+}
+
+/// A box whose `life` and `work` each hold a root over a situation and an action that moves it,
+/// and whose `total` holds one group over both roots.
+fn a_box_with_a_total(name: &str) -> PathBuf {
+    use prodrome_todo::group::{Edge, Referent};
+    use std::fmt::Write as _;
+    let root = scratch(name);
+    a_chain(&root);
+    appended(
+        &root,
+        "events",
+        a_plain("calmhome", "situation", fpl::mk_flat(0.2).expect("a term")),
+    );
+    appended(
+        &root,
+        "events",
+        a_group_of("everything", vec![Edge::to(id("calmhome"))]),
+    );
+    appended(&root, "events", moving("parkingpermit", "calmhome"));
+    appended(
+        &root,
+        "events-work",
+        a_plain("shipped", "situation", fpl::mk_flat(0.4).expect("a term")),
+    );
+    appended(
+        &root,
+        "events-work",
+        a_group_of("workroot", vec![Edge::to(id("shipped"))]),
+    );
+    appended(
+        &root,
+        "events-work",
+        a_plain("deploy", "todo", fpl::mk_absent()),
+    );
+    appended(&root, "events-work", moving("deploy", "shipped"));
+    let named = |store: &str, todo: &str| Edge {
+        member: Referent::In {
+            store: id(store),
+            todo: id(todo),
+        },
+        weight: 1.0,
+        offset: 0.0,
+    };
+    appended(
+        &root,
+        "events-total",
+        a_group_of(
+            "total",
+            vec![named("life", "everything"), named("work", "workroot")],
+        ),
+    );
+    let instance = an_instance(&root);
+    let text = std::fs::read_to_string(&instance).expect("the instance");
+    let mut chains = text;
+    for chain in ["work", "total"] {
+        write!(
+            chains,
+            "\n[[chains]]\nname = \"{chain}\"\nevents = \"events-{chain}\"\nuntrusted = []\n\
+             actors = [\"ada\"]\nowner = \"ada\"\n"
+        )
+        .expect("writes");
+    }
+    std::fs::write(&instance, chains).expect("the instance");
+    instance
+}
+
+/// `todos open --objective` prices the actions of every store under one total that names the
+/// roots of two stores, and each row also shows its price under its own store's root. Under the
+/// root of one store alone, the other store's rows read outside this objective.
+#[test]
+fn two_stores_are_listed_under_a_total_and_each_row_shows_its_own_root() {
+    let instance = a_box_with_a_total("objective-two-stores");
+    let run = |args: &[&str]| {
+        let output = crate::binary::keyed()
+            .args(["--instance", &instance.to_string_lossy()])
+            .args(["todos", "open", "--json"])
+            .args(args)
+            .output()
+            .expect("the binary runs");
+        (
+            output.status.success(),
+            String::from_utf8(output.stdout).expect("text"),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    };
+    let reading = |json: &str, todo: &str, field: &str| -> serde_json::Value {
+        let list: serde_json::Value = serde_json::from_str(json).expect("JSON");
+        list["open"]
+            .as_array()
+            .expect("rows")
+            .iter()
+            .find(|row| row["id"] == todo)
+            .unwrap_or_else(|| panic!("{todo} in {list}"))[field]
+            .clone()
+    };
+
+    let (ok, total, why) = run(&["--objective", "todo:total/total"]);
+    assert!(ok, "{why}");
+    for todo in ["parkingpermit", "deploy"] {
+        assert_eq!(
+            reading(&total, todo, "reading")["type"],
+            "Priced",
+            "{todo}: {total}"
+        );
+        assert_eq!(
+            reading(&total, todo, "own_root")["type"],
+            "Priced",
+            "{todo}"
+        );
+    }
+    let (ok, one, why) = run(&["--objective", "todo:work/workroot"]);
+    assert!(ok, "{why}");
+    assert_eq!(reading(&one, "deploy", "reading")["type"], "Priced");
+    assert_eq!(reading(&one, "parkingpermit", "reading")["type"], "Outside");
+    assert_eq!(reading(&one, "parkingpermit", "own_root")["type"], "Priced");
+
+    let (ok, _, why) = run(&["--objective", "todo:nowhere/total"]);
+    assert!(
+        !ok && why.contains("no store this deployment holds"),
+        "{why}"
+    );
+}
+
+fn id(name: &str) -> prodrome_data::event::TodoId {
+    prodrome_data::event::TodoId::new(name).expect("an id")
+}

@@ -172,12 +172,15 @@ fn gate_yml_e2e_jobs_are_every_part_once() {
     );
 }
 
-/// gate.yml's `on:`: a train's gate branch, and a pull request to master.
-const GATE_ON: [&str; 5] = [
+/// gate.yml's `on:`: a train's gate branch, a pull request to master, and the nightly on master.
+const GATE_ON: [&str; 8] = [
     "push:",
     "branches: [ 'gate/**' ]",
     "pull_request:",
     "branches: [ master ]",
+    "schedule:",
+    "- cron: '27 3 * * *'",
+    "workflow_dispatch:",
     "",
 ];
 
