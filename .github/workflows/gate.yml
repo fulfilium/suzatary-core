@@ -196,6 +196,7 @@ jobs:
           SUZATARY_E2E_PART: ${{ matrix.part }}
           SUZATARY_WASM: ${{ matrix.wasm }}
           SUZATARY_E2E_SHOTS: ${{ runner.temp }}/e2e-shots
+          SUZATARY_SHOTS: ${{ runner.temp }}/gallery
         run: |
           code=0 full=()
           case "$EVENT" in schedule | workflow_dispatch) full=(--nightly) ;; esac
@@ -211,6 +212,17 @@ jobs:
           path: ${{ runner.temp }}/e2e-shots
           if-no-files-found: ignore
           retention-days: 7
+
+      # The gallery's phone-size pictures (web/e2e/shots.test.ts), green or red, so a reviewer reads what a
+      # change draws; only the lane that ran the gallery has any.
+      - name: the gallery
+        if: always() && steps.gate.outputs.code != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gallery-${{ matrix.lane }}
+          path: ${{ runner.temp }}/gallery/phone-*.png
+          if-no-files-found: ignore
+          retention-days: 3
 
       # What a train's gate kept, for gate-passes.yml, whatever the verdict: a red step keeps no
       # pass. gate-passes.yml keeps nothing a pull request's run made.

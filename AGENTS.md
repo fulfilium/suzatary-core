@@ -69,6 +69,11 @@ says what was decided, who decided it, when, and why. `CLAUDE.md` names a rule's
    replace the path in its manifest line and in its `.gitleaksignore` fingerprint, if it has one,
    in the same change, and change nothing else of it.
 
+A change to what a page draws is designed by looking: draw the page with
+`scripts/look.sh <page>` (phone width first, then `wide`), read the PNG, change, and draw again. `<page>` is a
+shot's name in `web/e2e/shots.test.ts`. The pull request carries the before and after pictures at phone width. A
+gate run uploads the gallery's phone pictures as `gallery-<lane>`.
+
 The merge gate runs `cargo fmt --check`, Clippy at `pedantic` with `-D warnings`, the tests and
 the browser suite. Every crate is `#![forbid(unsafe_code)]`. Give each crate typed errors with `thiserror`, and use `anyhow` only
 in the binary. In `web/`, use no framework and no npm.
