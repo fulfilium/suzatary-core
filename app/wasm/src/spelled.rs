@@ -5,7 +5,7 @@ use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::{parse_instant, parse_untrusted};
 use serde::Deserialize;
 use suzatary_api::authored::{self, Close, Writing};
-use suzatary_api::wire::{Membership, NewTodo, UpdateTodo};
+use suzatary_api::wire::{Levelled, Membership, Moved, NewTodo, UpdateTodo};
 use suzatary_base::capability::{Datetime, Rejected, Typeset};
 use suzatary_base::zone::Zone;
 use suzatary_inbox::situations::Ending;
@@ -114,6 +114,36 @@ impl Todos {
         })
     }
 
+    /// A situation's level, spelled with its reason.
+    pub fn level(
+        &self,
+        levelled: &str,
+        setting: &str,
+        at: &str,
+        actor: &str,
+        untrusted: &str,
+    ) -> Result<String, JsError> {
+        let levelled: Levelled = parsed("the level", levelled)?;
+        self.writing(setting, at, untrusted, |sides, at, writing| {
+            authored::level(sides, &levelled, at, actor, writing, &Parsing)
+        })
+    }
+
+    /// A todo's moves, spelled as one revision of its effects.
+    pub fn moves(
+        &self,
+        moved: &str,
+        setting: &str,
+        at: &str,
+        actor: &str,
+        untrusted: &str,
+    ) -> Result<String, JsError> {
+        let moved: Moved = parsed("the moves", moved)?;
+        self.writing(setting, at, untrusted, |sides, at, writing| {
+            authored::moves(sides, &moved, at, actor, writing)
+        })
+    }
+
     fn writing(
         &self,
         setting: &str,
@@ -149,7 +179,7 @@ mod tests {
     use prodrome_data::event::canonical_envelope;
     use prodrome_data::policy::Untrusted;
     use proptest::prelude::*;
-    use suzatary_api::wire::Attachment;
+    use suzatary_api::wire::{Attachment, Gives};
     use suzatary_base::capability::Parses;
     use suzatary_record::record::{
         ChainEvent, MarkupSource, chain_vocabulary, mk_authored, stored,
@@ -312,6 +342,60 @@ mod tests {
         )
     }
 
+    /// What a person sets from the phone.
+    #[derive(Debug, Clone)]
+    enum Touch {
+        Level(Levelled),
+        Moves(Moved),
+    }
+
+    /// A level or the moves of one todo of [`a_plan`], over situations it has, one it has not and one
+    /// that is no situation, and over days that are none.
+    fn a_touch() -> impl Strategy<Value = Touch> {
+        let situation = || prop::sample::select(vec!["calm", "tidy", "paytherent", "nothing"]);
+        let level = (
+            situation(),
+            0u8..=120,
+            prop::sample::select(vec!["", "Because."]),
+        )
+            .prop_map(|(situation, percent, why)| {
+                Touch::Level(Levelled {
+                    situation: situation.to_owned(),
+                    percent,
+                    why: why.to_owned(),
+                })
+            });
+        let give = (situation(), 0u8..=100, prop::option::of(0u8..=100)).prop_map(
+            |(situation, done, missed)| Gives {
+                situation: situation.to_owned(),
+                done,
+                missed,
+            },
+        );
+        let moves = (
+            prop::sample::select(vec![
+                "paytherent",
+                "paytherentagain",
+                "watertheferns",
+                "nothing",
+            ]),
+            prop::collection::vec(give, 0..3),
+            prop::option::of(prop::sample::select(vec![
+                "2027-01-01",
+                "2026-11-20",
+                "someday",
+            ])),
+        )
+            .prop_map(|(todo, gives, due)| {
+                Touch::Moves(Moved {
+                    todo: todo.to_owned(),
+                    gives,
+                    due: due.map(str::to_owned),
+                })
+            });
+        prop_oneof![level, moves]
+    }
+
     fn authoring_slug(body: &str) -> String {
         suzatary_todo::authoring::slug(body).expect("a slug")
     }
@@ -433,6 +517,45 @@ mod tests {
             end("watertheferns", how);
             for (after, held) in levels().into_iter().zip(held) {
                 prop_assert!(after <= held, "{after} rose from {held}");
+            }
+        }
+
+        /// A run of level sets and move edits is spelled in the tab as the box spells it, each step
+        /// over the chain the one before it left. A step the box refuses is skipped.
+        #[test]
+        fn a_level_or_a_move_spelled_in_the_tab_is_the_one_the_box_spells(
+            steps in prop::collection::vec(a_touch(), 1..6),
+            zone in prop::sample::select(ZONES.to_vec()),
+        ) {
+            let (store, mut tab) = a_plan();
+            let setting = serde_json::json!({ "chain": "life", "zone": zone }).to_string();
+            let untrusted = Untrusted::of([prodrome_data::event::Actor::new("triage").expect("an actor")]);
+            let at = datetime_of(parse_instant("at", AT).expect("an instant")).expect("a day");
+            let writing = || Writing {
+                chain: "life",
+                untrusted: &untrusted,
+                zone: Zone::named(zone).expect("a zone"),
+            };
+            for step in steps {
+                let sides = store.sides().expect("the chain reads");
+                let boxed = match &step {
+                    Touch::Level(set) => authored::level(&sides, set, at, "ada", writing(), &Parses),
+                    Touch::Moves(moved) => authored::moves(&sides, moved, at, "ada", writing()),
+                };
+                // A refusal is the box's own words; the tab cannot make a `JsError` off the wasm target.
+                let Ok(written) = boxed else { continue };
+                let tabbed = match &step {
+                    Touch::Level(set) => tab.level(&serde_json::to_string(set).expect("printed"), &setting, AT, "ada", r#"["triage"]"#),
+                    Touch::Moves(moved) => tab.moves(&serde_json::to_string(moved).expect("printed"), &setting, AT, "ada", r#"["triage"]"#),
+                };
+                prop_assert_eq!(
+                    serde_json::from_str::<serde_json::Value>(&tabbed.expect("the tab spells what the box does")).expect("JSON"),
+                    serde_json::to_value(written.spelled()).expect("printed")
+                );
+                for event in written.into_events() {
+                    store.append(stored(event)).expect("appended");
+                }
+                tab = tab_of(&store);
             }
         }
 

@@ -3,14 +3,18 @@
 
 use prodrome_data::event::TodoId;
 use prodrome_data::event::canonical;
+use prodrome_data::instant::FplError;
+use prodrome_data::level::{Level as DataLevel, Likelihood};
+use prodrome_data::moves::{Bound, Move, mk_outcome};
 use prodrome_data::policy::Untrusted;
 use prodrome_todo::group::Edge;
 use suzatary_base::capability::{Datetime, Typeset};
+use suzatary_base::day::parse_day;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::{Moment, Zone};
 use suzatary_inbox::situations::{self, Ending};
 use suzatary_record::level::Level;
-use suzatary_record::moves::Moving;
+use suzatary_record::moves::{Due, Given, MoveEdit, Moving};
 use suzatary_record::record::{Sides, TodoEvent};
 use suzatary_record::todo::Patch;
 use suzatary_signatures::believed::Believed;
@@ -19,7 +23,7 @@ use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
 
 use crate::routes::todo_id;
-use crate::wire::{Attachment, Membership, NewTodo, Spelled, UpdateTodo};
+use crate::wire::{Attachment, Gives, Levelled, Membership, Moved, NewTodo, Spelled, UpdateTodo};
 
 /// What a write is judged against besides the chain's own events.
 #[derive(Clone, Copy)]
@@ -279,6 +283,82 @@ pub fn revise_moves(
         todo: new.todo.clone(),
         event: authoring::revise_effects(sides, new, moment, actor, writing.untrusted)?,
         follows: Vec::new(),
+    })
+}
+
+/// A situation's level as a person set it, through the function `situation set` runs.
+///
+/// # Errors
+/// The level is outside 0 to 100, or `set_level` refuses the situation.
+pub fn level(
+    sides: &Sides,
+    set: &Levelled,
+    at: Datetime,
+    actor: &str,
+    writing: Writing<'_>,
+    typeset: &dyn Typeset,
+) -> Result<Written, Refusal> {
+    let Levelled {
+        situation,
+        percent,
+        why,
+    } = set;
+    let new = Levelling {
+        todo: situation.clone(),
+        level: Level::new(f64::from(*percent) / 100.0)?,
+        why: why.clone(),
+    };
+    set_level(sides, &new, at, actor, writing, typeset)
+}
+
+/// A todo's moves as a person edited them, through the function `todo update --moves` runs.
+///
+/// # Errors
+/// A situation, a level or the day is refused, or `revise_moves` refuses the moves.
+pub fn moves(
+    sides: &Sides,
+    moved: &Moved,
+    at: Datetime,
+    actor: &str,
+    writing: Writing<'_>,
+) -> Result<Written, Refusal> {
+    let Moved { todo, gives, due } = moved;
+    let edits = gives
+        .iter()
+        .map(|give| Ok(MoveEdit::Set(situation_id(&give.situation)?, given(give)?)))
+        .collect::<Result<_, Refusal>>()?;
+    let due = match due {
+        None => Patch::Keep,
+        Some(day) => Patch::Set(Due::Day(
+            parse_day(day).map_err(|e| Refusal::bad_request(e.to_string()))?,
+        )),
+    };
+    let moving = Moving {
+        todo: todo.clone(),
+        edits,
+        due,
+        why: String::new(),
+    };
+    revise_moves(sides, &moving, at, actor, writing)
+}
+
+fn situation_id(text: &str) -> Result<TodoId, Refusal> {
+    TodoId::new(text).map_err(|e| Refusal::bad_request(e.to_string()))
+}
+
+/// What a person gave one situation: a floor, certain, and the level a missed deadline leaves.
+fn given(give: &Gives) -> Result<Given, Refusal> {
+    let refused = |e: FplError| Refusal::bad_request(e.to_string());
+    let percent = |n: u8| DataLevel::new(f64::from(n) / 100.0).map_err(refused);
+    let done = Move {
+        bound: Bound::AtLeast {
+            level: percent(give.done)?,
+        },
+        likelihood: Likelihood::CERTAIN,
+    };
+    Ok(match give.missed {
+        None => Given::Done(done),
+        Some(missed) => Given::ByDeadline(mk_outcome(done, percent(missed)?).map_err(refused)?),
     })
 }
 
