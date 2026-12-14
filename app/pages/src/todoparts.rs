@@ -264,13 +264,13 @@ pub(crate) fn gained(listed: &Listed) -> (String, &'static str) {
 /// each one on its line.
 pub(crate) fn moving<M>(listed: &Listed, titled: &dyn Fn(&str) -> String) -> Node<M> {
     let named = |said: &str, ids: &[String]| {
-        let titles: Vec<Node<M>> = ids
+        let lines: Vec<Node<M>> = ids
             .iter()
             .map(|id| view! { Span "rowmove" {Title => titled(id)} [titled(id)] })
             .collect();
         view! { Span "rowmoves" [
             view! { Span "rowsaid" [said.to_owned()] },
-            (!titles.is_empty()).then(|| view! { Span "rowmovelist" [titles] }),
+            (!lines.is_empty()).then(|| view! { Span "rowmovelist" [lines] }),
         ] }
     };
     match listed {
