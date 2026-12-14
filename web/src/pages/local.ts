@@ -7,7 +7,7 @@ import app from "../app/app"
 import tab from "../app/tab"
 import registers from "../app/registers"
 import time from "../app/time"
-import { boxFolds, ensureFold, signingHere, late, unsent, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
+import { boxFolds, ensureFold, heldLines, saidHeldLines, signingHere, late, unsent, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
 import onscreen, { store } from "../app/store"
 import remote from "../stores/remote"
 import signer from "../stores/signer"
@@ -217,7 +217,13 @@ export namespace local {
 
   const unsentRead = reading.held((): Answer<"Unsent"> => unsent(), watchUnsent)
 
-  const lateRead = reading.held((): Answer<"Late"> => late(), watchLate)
+  // The held lines are read again on each move of the stores, and only while a page reads which are late.
+  const lateRead = reading.held((): Answer<"Late"> => late(), heard => {
+    const again = (): void => void heldLines().then(saidHeldLines).catch(() => {})
+    again()
+    const stops = [storesync.watch(again), watchLate(heard)]
+    return () => stops.forEach(stop => stop())
+  })
 
   const waiting = reading.held((): Answer<"Waiting"> => app.now().waiting, heard => app.hear(a => a.waiting, heard))
 

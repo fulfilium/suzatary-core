@@ -124,8 +124,14 @@ export const late = (): readonly string[] => lateNow.state()
 export const watchLate = (listener: () => void): (() => void) => lateNow.subscribe(() => listener())
 export const saidLate = (keys: readonly string[]): void => lateNow.dispatch(keys)
 
-/** The own lines this device holds that the box has not taken. */
+/** The own lines this device holds that the box has not taken, asked of the worker. */
 export const heldLines = (): Promise<readonly string[]> => ask({ type: "HeldLines" }, "Shell")
+
+const linesNow = sources.create<readonly string[], readonly string[]>([], (_, l) => l)
+/** The own lines last read as held: read again only while a page that shows them is open. */
+export const heldLinesRead = (): readonly string[] => linesNow.state()
+export const watchHeldLines = (listener: () => void): (() => void) => linesNow.subscribe(() => listener())
+export const saidHeldLines = (names: readonly string[]): void => linesNow.dispatch(names)
 
 /** A switch of chain: what was read of the previous one is dropped; the fold resets to an unloaded page. */
 export function forgetChainReplica(): void {
