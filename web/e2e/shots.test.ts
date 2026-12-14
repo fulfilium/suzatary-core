@@ -42,33 +42,49 @@ interface Shot {
   readonly undo?: (page: Page) => Promise<void>;
 }
 
+/** The store of situations, whose todos are priced by what they move. */
+const PLANNED = required("E2E_BASE_PLANNED");
+
+/** True once the list shows a priced row's gain, which comes with the box's prices after the rows. */
+const PRICED = `document.querySelectorAll(".tree .row .markpct").length > 0`;
+
+/** The list grouped `by`, its finder shut again. */
+const groupedBy =
+  (by: "Flat" | "Groups") =>
+  async (page: Page): Promise<void> => {
+    await openFinder(page);
+    await page.clickText(".groupby .choice > *", by);
+    await page.waitFor(`document.querySelector(".tree")?.getAttribute("data-by") === "${by.toLowerCase()}"`);
+    await page.click(".findbtn");
+  };
+
 /**
  * ⚠️ The order matters: `otherchain` picks the second chain, whose fixture holds no open work, so it goes last and its
  * `undo` picks the first chain back.
  */
 const SHOTS: readonly Shot[] = [
   { name: "list", hash: "#/", ready: `document.querySelectorAll(".tree .row").length > 0` },
-  // A store that prices: each row's gain, and what it moves under its title.
-  { name: "list-planned", hash: "#/", base: required("E2E_BASE_PLANNED"), ready: `document.querySelectorAll(".tree .row .markpct").length > 0` },
+  // A store that prices: each row's gain, and under its title each situation it moves, a line each.
+  { name: "list-planned", hash: "#/", base: PLANNED, ready: PRICED },
   // The same store as one flat list, in the order `todos open` gives.
+  { name: "list-planned-flat", hash: "#/", base: PLANNED, ready: PRICED, act: groupedBy("Flat"), undo: groupedBy("Groups") },
+  // The flat list's foot on a phone: the action that moves nothing stands last, with no gain.
   {
-    name: "list-planned-flat",
+    name: "list-planned-flat-end",
     hash: "#/",
-    base: required("E2E_BASE_PLANNED"),
-    ready: `document.querySelectorAll(".tree .row .markpct").length > 0`,
+    base: PLANNED,
+    ready: PRICED,
+    phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      await openFinder(page);
-      await page.clickText(".groupby .choice > *", "Flat");
-      await page.waitFor(`document.querySelector(".tree")?.getAttribute("data-by") === "flat"`);
-      await page.click(".findbtn");
+      await groupedBy("Flat")(page);
+      await page.evaluate<void>(`document.querySelector('${row("novel")}').scrollIntoView({ block: "center" })`);
     },
-    undo: async (page: Page): Promise<void> => {
-      await openFinder(page);
-      await page.clickText(".groupby .choice > *", "Groups");
-      await page.waitFor(`document.querySelector(".tree")?.getAttribute("data-by") === "groups"`);
-      await page.click(".findbtn");
-    },
+    undo: groupedBy("Groups"),
   },
+  // A priced action's own page: its gain and the two situations it moves, by title.
+  { name: "todo-planned-roof", hash: "#/todo/roof", base: PLANNED, ready: `document.querySelector(".todoview .todoraised .rowmove") !== null` },
+  // An action that moves nothing: no gain, and it says so.
+  { name: "todo-planned-novel", hash: "#/todo/novel", base: PLANNED, ready: `document.querySelector(".todoview .todoraised") !== null` },
   {
     name: "todo",
     hash: `#/todo/${todos.urgent.id}`,
