@@ -9,7 +9,7 @@ import type { ChainStore, Core, Standing } from "./core"
 import { boxHeadsIn, policyOf, standingIn } from "./core"
 import content from "../prodrome/content"
 import literals from "./literals"
-import { carried, dropCarried, DEVICE } from "./objects"
+import { DEVICE } from "./objects"
 import type excluded from "./excluded"
 import copies from "./copies"
 import replicalog from "../prodrome/replicalog"
@@ -51,7 +51,7 @@ export namespace chainsync {
     readonly serve: (names: readonly string[]) => void
     // Every chain held, each restored or not yet.
     readonly held: () => readonly Chain[]
-    // `name` restored, the acts an earlier build kept of it carried in.
+    // `name` restored.
     readonly ready: (name: string) => Promise<Chain>
     // `ready`, and where its skeleton has landed, the core holds every literal a reading reads; rejects where the box
     // cannot be asked, naming how many objects of the chain are not on this device yet.
@@ -101,19 +101,6 @@ export namespace chainsync {
     if (through.type === "Val") for (const n of through.v) c.made.add(n)
   }
 
-  // A chain's row as builds before the chains moved into the core kept it: all it held, and the names the box was known
-  // to hold. What it held beyond those is what the box has not taken.
-  const Row = d.map(
-    d.obj<{ objects: { hash: string; literal: string }[]; synced: string[] }>({
-      objects: d.arr(d.obj<{ hash: string; literal: string }>({ hash: d.str, literal: d.str })),
-      synced: d.arr(d.str),
-    }),
-    row => {
-      const synced = new Set(row.synced)
-      return row.objects.filter(o => !synced.has(o.hash)).map(o => o.literal)
-    },
-  )
-
   export const of = (core: Core, fx: Effects): T => {
     const chains = new Map<string, Chain>()
     // The chains the box serves, none known before a page named them.
@@ -161,8 +148,6 @@ export namespace chainsync {
           held: store,
           ask: since => storereads.chainSkeletonText(name, since),
           form: bytes => replicalog.formOf(core.chain_form(bytes)),
-          // The tab writes the chain's objects: a copy of an earlier build's is kept aside whole until its writes the box
-          // has not taken are carried (`upgrade`).
           holds: "OwnWrites",
           // After the last landing the content no skeleton names is let go, and the content the landing named is
           // fetched at once: a reading then finds it held. A fetch that fails is asked again by the reading that needs it.
@@ -193,8 +178,6 @@ export namespace chainsync {
     const ready = async (name: string): Promise<Chain> => {
       const c = of1(name)
       await c.sync.sync.restored.get()
-      await carrying(c)
-      await upgrading(c)
       return c
     }
     const readable = async (name: string): Promise<Chain> => {
@@ -205,79 +188,6 @@ export namespace chainsync {
       })
       return c
     }
-    // Once per chain and page: the acts an earlier build kept, written as this tab's own and kept on the device before
-    // their row goes. A row that does not read is kept, and named with the one reset that writes over it.
-    const carries = new Map<string, Promise<void>>()
-    const carryRow = (chain: string): string => `carry/${chain}`
-    const carrying = (c: Chain): Promise<void> => {
-      const known = carries.get(c.name)
-      if (known !== undefined) return known
-      const p = carried(
-        c.name,
-        Row,
-        acts => (acts.length === 0 ? Promise.resolve() : c.sync.exclusive(() => c.sync.kept(c.store.writing(JSON.stringify(acts))))),
-        why => fx.told(carryRow(c.name), copies.unread(copies.chain(c.name), `the acts an earlier build kept unsent: ${why}`)),
-      )
-      // A carry that failed is tried again by the next question of the chain.
-      carries.set(c.name, p.catch((e: unknown) => {
-        carries.delete(c.name)
-        throw e
-      }))
-      return p
-    }
-
-    // Once per chain and page: the writes the form before the skeleton kept, with the box's answer to each, carried
-    // from the earlier build's copy, which stays aside whole, into this core, and kept on the device before anything is
-    // let go. The exchange posts what the box has not taken; the copy is let go once none of them waits to be posted, a
-    // refused one held here, named. A copy that does not read stays, and is named.
-    const upgrades = new Map<string, Promise<void>>()
-    // The names carried from an earlier copy, which that copy is kept for until none is unsent.
-    const awaited = new Map<string, ReadonlySet<string>>()
-    const Carried = d.json(d.arr(d.obj<{ hash: string }>({ hash: d.str })))
-    const upgrade = async (c: Chain): Promise<void> => {
-      if (!(await c.sync.earlier())) return
-      const copy = await c.sync.earlierCopy()
-      // Only the form before the skeleton is read; a part of another build's stays aside, as it is, and named nowhere.
-      const before = (bytes: Uint8Array): boolean => core.objects_form(bytes) === "This"
-      const snapshot = copy?.snapshot !== undefined && before(copy.snapshot) ? copy.snapshot : undefined
-      const frames = copy?.frames.filter(before) ?? []
-      if (snapshot === undefined && frames.length === 0) return
-      const earlier = new core.EarlierChain()
-      try {
-        earlier.load(snapshot, replicalog.framed(frames))
-        const own = earlier.own_writes()
-        const names = Carried(own)
-        if (names.type === "Error") throw new Error(names.e)
-        await c.sync.exclusive(() => c.sync.kept(c.store.carry(own)))
-        for (const n of names.v) c.made.add(n.hash)
-        awaited.set(c.name, new Set(names.v.map(n => n.hash)))
-      } catch (e: unknown) {
-        fx.told(carryRow(c.name), copies.unread(copies.chain(c.name), `the acts an earlier build kept unsent: ${lo.reason(e)}`))
-      } finally {
-        earlier.free()
-      }
-    }
-    const upgrading = (c: Chain): Promise<void> => {
-      const known = upgrades.get(c.name)
-      if (known !== undefined) return known
-      // An upgrade that failed is tried again by the next question of the chain.
-      const p = upgrade(c)
-      upgrades.set(c.name, p.catch((e: unknown) => {
-        upgrades.delete(c.name)
-        throw e
-      }))
-      return p
-    }
-    // The earlier copy let go once none of the writes carried from it waits to be posted.
-    const settled = async (c: Chain): Promise<void> => {
-      const carried = awaited.get(c.name)
-      if (carried === undefined) return
-      const unsent = unsentNames(c.store)
-      if ([...carried].some(n => unsent.has(n))) return
-      await c.sync.dropEarlier()
-      awaited.delete(c.name)
-    }
-
     // What another tab let go or wrote is read before anything is posted; nothing is posted before the box named the
     // chain's root, so what a pull names it for goes after the pull.
     const pull = async (name: string): Promise<boolean> => {
@@ -292,7 +202,6 @@ export namespace chainsync {
       // What waited for the box to name the chain's root goes once a pull has named it, on the same lane, after the first.
       await handed
       await writes.handOver(name).catch(() => {})
-      await settled(c).catch((e: unknown) => fx.told(carryRow(name), copies.unread(copies.chain(name), `the earlier copy was not let go: ${lo.reason(e)}`)))
       return whole
     }
     const exchange = async (name: string): Promise<boolean> => {
@@ -335,10 +244,13 @@ export namespace chainsync {
       if (!c.sync.sync.landed()) await exchange(name)
       if (!c.sync.sync.landed()) throw new Error(UNLANDED)
       await trusted(name, actor)
-      const signed = await c.sync.exclusive(async () => {
+      // A turn is never held across a request: the turn that finds a literal lacking ends, the literals another tab landed
+      // since are fetched, and the act is tried again.
+      const sealed = () => c.sync.exclusive(async () => {
         // Read again in the act's own turn, so the plan is made over what the device holds now.
         await c.sync.read()
         if (!c.sync.sync.landed()) throw new Error(UNLANDED)
+        if (literals.lacking(c.store) > 0) return null
         const before = unsentNames(c.store)
         // The core's refusal of the act passes in its own words; only a keep that failed is the browser's.
         const kept = (frame: Uint8Array): Promise<void> =>
@@ -350,17 +262,21 @@ export namespace chainsync {
         for (const n of unsentNames(c.store)) if (!before.has(n)) c.made.add(n)
         return signed
       })
+      let signed = await sealed()
+      while (signed === null) {
+        await readable(name)
+        signed = await sealed()
+      }
       if (signed.type === "Partly") fx.refused(`The act was kept unsigned (${signed.why}); the next sync signs it.`)
       void exchange(name)
       return c
     }
 
     // In the reset's own turn, once the log is read: an act another tab kept and the reader was not shown stops it; what
-    // the reader was shown is let go and kept before anything is dropped. A row of an earlier build that did not read is
-    // written over.
+    // the reader was shown is let go and kept before anything is dropped.
     const reset = async (name: string, shown: ReadonlySet<string>): Promise<readonly string[]> => {
       const c = await ready(name).catch(() => of1(name))
-      const stopped = await c.sync.resetAfter(async () => {
+      return c.sync.resetAfter(async () => {
         const read = Losses(c.store.unsent_reading())
         if (read.type === "Error") return [`the core's unsent reading: ${read.e}`]
         const losses = read.v.losses
@@ -369,12 +285,6 @@ export namespace chainsync {
         if (losses.length > 0) await c.sync.kept(c.store.let_go(JSON.stringify(losses)))
         return []
       })
-      if (stopped.length === 0) {
-        await dropCarried(name)
-        carries.delete(name)
-        fx.told(carryRow(name), copies.unread(copies.chain(name), null))
-      }
-      return stopped
     }
 
     return {

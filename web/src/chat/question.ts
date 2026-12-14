@@ -13,12 +13,6 @@ export namespace question {
   const File = d.obj<T["files"][number]>({ id: d.str, media_type: d.str, name: d.str, private: d.str })
   export const decode: d.Decoder<T> = d.obj<T>({ text: d.str, references: d.arr(d.str), files: d.arr(File), attachments: d.arr(d.unknown) })
 
-  // A draft stored before the question was a record is its words alone.
-  export const stored: d.Decoder<T> = d.alt(
-    d.map(d.str, (text): T => ({ ...empty, text })),
-    decode,
-  )
-
   // Words of spaces are nothing typed: a question of nothing else is the empty one, and the draft is not kept.
   export const kept = (q: T): T => (q.text.trim() === "" ? { ...q, text: "" } : q)
 

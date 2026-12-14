@@ -12,7 +12,6 @@ pub mod google;
 pub mod junk;
 pub mod mail_sync;
 pub mod mailbox;
-pub mod move_grants;
 pub mod older;
 pub mod plugged;
 pub mod pullers;

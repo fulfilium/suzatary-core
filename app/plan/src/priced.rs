@@ -8,8 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::instant_of;
 use prodrome_fpl::fpl::{Env, Instant};
-use prodrome_fpl::plan::Against;
-use prodrome_reading::groups::{Moves, Plan};
+use prodrome_reading::groups::Plan;
 use prodrome_todo::event::Effects;
 use suzatary_record::record::{Authored, Entry};
 use suzatary_record::role::Role;
@@ -52,14 +51,7 @@ pub fn plan(
         })
         .map(|entry| entry.key.clone())
         .collect();
-    Plan::read(
-        entries,
-        env,
-        now,
-        &Moves::Stated(situations),
-        Against::ThePlan,
-    )
-    .ok()
+    Plan::read(entries, env, now, &situations).ok()
 }
 
 /// The price of each open todo of `entries` that moves a situation, read at `now` against `env`.

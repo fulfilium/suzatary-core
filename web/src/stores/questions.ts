@@ -182,8 +182,6 @@ export namespace questions {
     Ask: { q: { readonly ask: string; readonly at: string; readonly actor: string }; a: null }
     // The asks a page draws, as JSON: each as its latest asking stands in the asks store this tab holds.
     Asked: { q: Readonly<Record<never, never>>; a: string }
-    // The copies this device keeps from before the last change of form: the stores it writes and the chains, by name.
-    Earlier: { q: Readonly<Record<never, never>>; a: readonly string[] }
   }
   export type Kind = keyof Table
   export type Question = { [k in Kind]: { readonly type: k } & Table[k]["q"] }[Kind]
@@ -565,10 +563,6 @@ export namespace questions {
           return stores.ask(q.ask, q.at, q.actor).then(() => null)
         case "Asked":
           return stores.asked()
-        case "Earlier":
-          return Promise.all([stores.earlier(), Promise.all(chains.held().map(c => c.sync.earlier().then(e => (e ? [`chain/${c.name}`] : []))))]).then(
-            ([written, chained]) => [...written, ...chained.flat()],
-          )
       }
     }
   }

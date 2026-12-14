@@ -2,8 +2,8 @@
 // it. Its browser recorded `device.json`'s rows: a writer's tab that added a todo and sent a line, pulled every store
 // whole, compacted its lines once quiet and loaded again (every store's log a snapshot, frames after it and a floor, the
 // own lines' row, the content and the blocks); that build's `ownlines` then kept the `own/seen` and `own/acted` rows of a
-// line told refused and acted on, and the row an earlier build kept of a chain (`carry:life`) stands as the upgrade to
-// version 14 moves it. The box then moved (a todo and a conversation the device does not hold): `box.json` is its answer
+// line told refused and acted on, and the row an earlier build kept of a chain (`carry:life`), which this build ignores.
+// The box then moved (a todo and a conversation the device does not hold): `box.json` is its answer
 // to the ask each store's next pull makes. That build's worker, at the clock `AT`, pulled every store against those
 // answers: `after.json` holds every row of the device after it, `heads.json` each store's frontier and heads, and
 // `asked.json` the asks it made. The worker of this build, over the same rows, answers and clock, asks the same, writes
@@ -32,11 +32,12 @@ type Rows = { readonly keyPath: string | null; readonly rows: readonly (readonly
 type Device = { readonly version: number; readonly stores: Record<string, Rows> }
 const read = <A>(file: string): A => JSON.parse(readFileSync(`web/test/v14/${file}`, "utf8")) as A
 // The inbox's and the chains' form is this build's own (a skeleton, its content by name): the engine before the pull
-// machine kept them whole, so the recording says nothing of what this build asks and writes for them. `inboxupgrade.test.ts`
-// and `chains.test.ts` hold what this build does with the copies that engine kept.
+// machine kept them whole, so the recording says nothing of what this build asks and writes for them. A carry row of
+// an earlier build is no row of this build's, and is left out the same way.
 const INBOX = "inbox/"
 const CHAIN = "chain/"
-const theirs = (key: IDBValidKey): boolean => String(key).startsWith(INBOX) || String(key).startsWith(CHAIN)
+const CARRY = "carry:"
+const theirs = (key: IDBValidKey): boolean => [INBOX, CHAIN, CARRY].some(prefix => String(key).startsWith(prefix))
 const withoutInbox = (d: Device): Device => ({
   ...d,
   stores: Object.fromEntries(Object.entries(d.stores).map(([name, rows]) => [name, { ...rows, rows: rows.rows.filter(([k]) => !theirs(k)) }])),
@@ -133,7 +134,7 @@ test("a device the engine before the pull machine kept is pulled as that engine 
       Promise.all(store.rows.map(([k, v]) => idb.done(store.keyPath === null ? s.put(decoded(v), k) : s.put(decoded(v))))),
     )
   const chain = new Map(device.stores["chain"]?.rows.map(([k]) => [String(k), true]) ?? [])
-  assert.deepEqual(["objects:own/lines", "objects:own/seen", "objects:own/acted", "carry:life"].filter(k => !chain.has(k)), [], "the recording holds every row of the chain store")
+  assert.deepEqual(["objects:own/lines", "objects:own/seen", "objects:own/acted"].filter(k => !chain.has(k)), [], "the recording holds every row of the chain store")
 
   const clock = Date.now
   Date.now = () => AT

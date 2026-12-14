@@ -45,8 +45,6 @@ export namespace linesync {
     readonly engine: replicasync.Store
     // What the lines keep of the device's content: the plan's names, and the prints the core holds.
     readonly owner: content.Owner
-    // Whether the device keeps an earlier build's copy of the lines aside.
-    readonly earlier: () => Promise<boolean>
     // `read` once every line `scope` reads is held; the scope is asked again after each fetch.
     readonly over: <A>(scope: () => SkeletonScope, read: () => A) => Promise<A>
     // Every line `scope` reads asked for as `over` asks; settles once what the device keeps of them is held, the rest
@@ -380,7 +378,6 @@ export namespace linesync {
     return {
       engine,
       owner,
-      earlier: engine.earlier,
       over,
       asked: scope => {
         // Begun before `over` asks for the same names, so this is the call that reads them from the device.

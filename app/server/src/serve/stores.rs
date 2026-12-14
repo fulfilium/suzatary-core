@@ -33,13 +33,6 @@ pub(crate) fn named(segment: &str) -> Result<StoreName, Refusal> {
     {
         return Ok(store);
     }
-    // An older page asks for the store the lines replaced.
-    if segment == "conversations" {
-        return Err(Refusal::new(
-            refusal::Status::UpgradeRequired,
-            "the conversations are read from the lines now: a new version of this page is ready, and Reload loads it",
-        ));
-    }
     Err(Refusal::not_found(format!(
         "a tab holds the inbox, the lines, the topics, the topic aliases and the asks, not {}",
         refusal::shown(segment)

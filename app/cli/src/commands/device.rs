@@ -1,4 +1,4 @@
-//! `suzatary device init|pair|trust|revoke|nodes|admit|migrate-push|list`: the box's terminal door to who may write (SPEC
+//! `suzatary device init|pair|trust|revoke|nodes|admit|list`: the box's terminal door to who may write (SPEC
 //! law 42).
 //!
 //! Trusted keys are history: `trust` writes a `KeyAdded` and `revoke` a `KeyRevoked` into every
@@ -84,9 +84,6 @@ pub enum Action {
         /// The node's stable id, as `nodes` lists it.
         node: String,
     },
-    /// Drop the push registrations kept before each named the key that made it, and say how
-    /// many: run once after the deploy; each phone registers again when its app next opens.
-    MigratePush,
     /// Every registered key on every private chain, and its standing.
     List,
 }
@@ -140,14 +137,6 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
             } else {
                 println!("the tailnet node {} was not refused", node.as_str());
             }
-            Ok(())
-        }
-        Action::MigratePush => {
-            let dropped = suzatary_io_chains::devices::drop_unkeyed(&instance.paths.devices)?;
-            println!(
-                "dropped {dropped} push registration(s) that named no key; each phone registers \
-                 again when its app next opens"
-            );
             Ok(())
         }
         Action::List => list(&instance),

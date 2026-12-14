@@ -4,7 +4,6 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import register from "../src/algebra/register"
 import draftbox from "../src/chat/draftbox"
 import drafts from "../src/chat/drafts"
 import question from "../src/chat/question"
@@ -76,21 +75,4 @@ test("a draft with a reference and a file reads back equal after the register is
   const open = () => drafts.of(ui.over(PREFIX, kv.over(() => m), "tab"), "c")
   draftbox.typed(open(), draftbox.open(open()), chipped)
   assert.deepEqual(draftbox.open(open()).draft, chipped, "a fresh replica over the same storage reads the whole question")
-})
-
-test("every draft stored as a bare string, as the old build wrote it, reads as that text with nothing else", () => {
-  const m = memoryStore()
-  const write = (by: string, v: string) => ({ by, n: 1, seen: { [by]: 1 }, v })
-  // Three conversations hold one draft each, and a fourth two written on two devices, so four registers hold five.
-  const old: Record<string, readonly string[]> = { a: ["first"], b: ["second"], c: ["third"], d: ["from the phone", "from the desk"] }
-  for (const [id, words] of Object.entries(old)) m.setItem(`${PREFIX}draft/${id}`, JSON.stringify(words.map((w, i) => write(`old${i}`, w))))
-  const u = ui.over(PREFIX, kv.over(() => m), "tab")
-  for (const [id, words] of Object.entries(old)) {
-    const g = drafts.of(u, id).read()
-    assert.deepEqual(
-      register.candidates(g),
-      words.map(said),
-    )
-  }
-  assert.equal(Object.values(old).flat().length, 5)
 })
