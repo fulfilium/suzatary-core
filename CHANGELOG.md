@@ -8,6 +8,16 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.480] - 2026-12-14
+
+### Changed
+- Every table of a bundle that signs in by an authorization code uses the bundle's one OAuth client. A second Gmail account is no longer asked for the client again, and the client's two secret cards carry the bundle's words for every table. The client's names are now `PLUGIN_<BUNDLE>_…` whatever the table is called. Run `suzatary plugin share-client` once on each deployment: it respells those names in a table named otherwise than its bundle and copies each client secret to the bundle's name where that name is unset, printing names and counts only. The command and its function are deleted afterwards. The grant itself (the refresh token) stays per table.
+
+### Fixed
+- A change made offline (a Done, a question, any write) is sent again by itself when the connection returns. A hand-over the box did not answer is tried again at a growing pace, from a second to a minute, until it goes; before, only a reload sent it.
+- A question that cannot reach the box ends with the toast's words: "It goes through once the connection is back."
+- On the Todos page, a group that holds a todo you just added stays open, so the new row stays in view after the box has taken it. Before, a todo with no price moved into a folded group as soon as the box held it.
+
 ## [2.1.479] - 2026-12-14
 
 ### Fixed

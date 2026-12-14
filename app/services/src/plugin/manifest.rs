@@ -93,6 +93,7 @@ impl Manifest {
 
 impl Raw {
     fn unshared(self) -> Result<(Unshared, Pin), ManifestError> {
+        let from = Whence::parse(&self.from)?;
         let unshared = Declared {
             origins: self.origins,
             reach: self.reach,
@@ -103,9 +104,9 @@ impl Raw {
             submission: self.submission,
             reaches: self.reaches,
         }
-        .unshared(&self.name)?;
+        .unshared(&self.name, from.bundle())?;
         let pin = Pin {
-            from: Whence::parse(&self.from)?,
+            from,
             component: Digest::parse(&self.component)?,
             schema: Digest::parse(&self.schema)?,
         };
