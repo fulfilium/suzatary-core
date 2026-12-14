@@ -244,10 +244,13 @@ export namespace chainsync {
       if (!c.sync.sync.landed()) await exchange(name)
       if (!c.sync.sync.landed()) throw new Error(UNLANDED)
       await trusted(name, actor)
-      const signed = await c.sync.exclusive(async () => {
+      // A turn is never held across a request: the turn that finds a literal lacking ends, the literals another tab landed
+      // since are fetched, and the act is tried again.
+      const sealed = () => c.sync.exclusive(async () => {
         // Read again in the act's own turn, so the plan is made over what the device holds now.
         await c.sync.read()
         if (!c.sync.sync.landed()) throw new Error(UNLANDED)
+        if (literals.lacking(c.store) > 0) return null
         const before = unsentNames(c.store)
         // The core's refusal of the act passes in its own words; only a keep that failed is the browser's.
         const kept = (frame: Uint8Array): Promise<void> =>
@@ -259,6 +262,11 @@ export namespace chainsync {
         for (const n of unsentNames(c.store)) if (!before.has(n)) c.made.add(n)
         return signed
       })
+      let signed = await sealed()
+      while (signed === null) {
+        await readable(name)
+        signed = await sealed()
+      }
       if (signed.type === "Partly") fx.refused(`The act was kept unsigned (${signed.why}); the next sync signs it.`)
       void exchange(name)
       return c
