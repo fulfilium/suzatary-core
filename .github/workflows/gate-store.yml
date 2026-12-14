@@ -111,6 +111,45 @@ jobs:
             exit 1
           fi
 
+      # Journey 6's bundle of the newest release (scripts/before-web.sh), which gate.yml's journeys
+      # lane restores: built once a release, and each older one purged.
+      - id: before
+        name: The release before
+        if: ${{ !cancelled() }}
+        run: echo "tag=$(scripts/before-web.sh --tag)" >>"$GITHUB_OUTPUT"
+
+      - id: before-kept
+        name: The release before's bundle, if kept
+        if: ${{ !cancelled() && steps.before.outcome == 'success' }}
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/before-web
+          key: journeys-before-${{ steps.before.outputs.tag }}
+          lookup-only: true
+
+      - id: before-built
+        name: The release before's bundle, built
+        if: ${{ !cancelled() && steps.before.outcome == 'success' && steps.before-kept.outputs.cache-hit != 'true' }}
+        run: cp -rL "$(scripts/before-web.sh)" "$RUNNER_TEMP/before-web"
+
+      - name: The release before's bundle, kept
+        if: ${{ !cancelled() && steps.before-built.outcome == 'success' }}
+        uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/before-web
+          key: journeys-before-${{ steps.before.outputs.tag }}
+
+      - name: The older releases' bundles, purged
+        if: ${{ !cancelled() && steps.before-built.outcome == 'success' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEY: journeys-before-${{ steps.before.outputs.tag }}
+        run: |
+          set -euo pipefail
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/caches?key=journeys-before-" \
+            --jq '.actions_caches[] | select(.key != env.KEY) | .id' |
+            while read -r id; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id"; done
+
       # The newest build of master: when it holds this commit's key, nothing is built.
       - id: target
         name: The cargo lanes' build

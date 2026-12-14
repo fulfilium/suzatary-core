@@ -231,7 +231,7 @@ pub const STEPS: &[Step] = &[
         .running(Scripts::Runs(&[&["web-test.sh", "gen-tokens.mjs"], NIX])),
     tree(Lane::Web, "build-web", Reads::Loads(WEB_BUNDLE), RUNNERS, &["scripts/build-web.sh"]).running(NIX_RUNS),
     tree(Lane::Quiet, "e2e", Reads::Units(Units::Files(TestDir::E2e)), RUNNERS, &["e2e_scenes"])
-        .running(Scripts::Runs(&[&["web-e2e.sh", "durations.sh", "e2e-servers.sh", "e2e-part.sh", "app-build.sh"], NIX])),
+        .running(Scripts::Runs(&[&["web-e2e.sh", "durations.sh", "e2e-servers.sh", "e2e-part.sh", "before-web.sh", "app-build.sh"], NIX])),
     tree(Lane::Nix, "public-tree", Reads::Paths(PUBLIC), RUNNERS, &["public_tree"]),
     tree(Lane::Nix, "nix-web", Reads::Loads(WEB_BUNDLE), RUNNERS, &["nix_web"]).running(NIX_RUNS),
     tree(Lane::Nix, "nix-module", Reads::Paths(Paths::All), RUNNERS, &["nix_module"]).running(NIX_RUNS),
