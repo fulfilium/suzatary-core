@@ -96,7 +96,10 @@ app.scene("journey 1: a todo added from the page is listed, done from its line a
 // Journey 2, a card's every act, is the card-tap scene of `inbox.test.ts`, named into this file once its pull request
 // lands; journey 7, an offline tap that lands once, waits on the offline resend's (#355).
 
-app.scene("journey 3: a question asked on the secretary's page is answered there, and the box holds the round", async () => {
+/** A tag of a model's own call syntax, whole or with its opening cut. */
+const CALL_MARKUP = /<\/?(function_calls|invoke|parameter)\b|name="[a-z_]+">/;
+
+app.scene("journey 3: a question asked on the secretary's page is answered there in prose, never call markup, and the box holds the round", async () => {
   await page.viewport(PHONE[0], PHONE[1], "Finger");
   const id = await freshConversation(page, WRITE_BASE);
   await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
@@ -106,9 +109,19 @@ app.scene("journey 3: a question asked on the secretary's page is answered there
   await page.waitFor(
     `[...document.querySelectorAll(".turntext, .answerblock")].some((t) => t.textContent.includes("Nothing has changed since the last briefing."))`,
   );
+  // The script's first reply to this is call markup: the box asks again, and the round holds the second reply's prose.
+  await page.type("#compose", "answer in call markup");
+  await answered(page, "Send", () => page.click(".composesend"));
+  await page.waitFor(
+    `[...document.querySelectorAll(".turntext, .answerblock")].some((t) => t.textContent.includes("The renewal and the permit are both still open."))`,
+  );
+  const drawn = await page.evaluate<string>(`[...document.querySelectorAll("#view .round")].map((r) => r.textContent).join("\\n")`);
+  assert.ok(!CALL_MARKUP.test(drawn), `the rounds hold prose, never call markup: ${drawn}`);
   const held = atTheTerminal(["secretary", "show", id]);
   assert.ok(held.includes("what is still open"), `the box holds the question: ${held}`);
   assert.ok(held.includes("Nothing has changed since the last briefing."), `and its answer: ${held}`);
+  assert.ok(held.includes("The renewal and the permit are both still open."), `and the answer read on the second ask: ${held}`);
+  assert.ok(!CALL_MARKUP.test(held), `and no call markup: ${held}`);
 });
 
 app.scene("journey 4: a todo's text and its date are edited on its page, and the box holds both", async () => {
