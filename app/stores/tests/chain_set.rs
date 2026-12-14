@@ -446,7 +446,7 @@ proptest::proptest! {
                     .next_change(&life, row, Observation::PERCENT)
                     .expect("held")
                     .expect("a row of the chain links");
-                suzatary_signatures::chain_set::sooner(first, own)
+                first.sooner(own)
             },
         );
         proptest::prop_assert_eq!(set.next(&life, &rows, Observation::PERCENT).expect("held"), by_row);
