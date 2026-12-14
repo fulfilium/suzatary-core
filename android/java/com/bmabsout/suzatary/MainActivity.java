@@ -160,6 +160,7 @@ public final class MainActivity extends Activity {
         box = Box.of(this);
         if (box == null) {
             pairing = buildPairingView();
+            fill(getIntent());
             root.addView(pairing, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             web.setVisibility(View.GONE);
         } else {
@@ -258,6 +259,14 @@ public final class MainActivity extends Activity {
         super.onStop();
     }
 
+    /** A `suzatary://box/<host>` link puts that name in the pairing field. The person still taps Connect, so a link cannot choose the box. */
+    private void fill(Intent intent) {
+        String host = intent == null ? null : Box.hostIn(intent.getData());
+        if (host != null) {
+            typed.setText(host);
+        }
+    }
+
     /** Ask the typed box off the main thread; only Pairing's answer is kept, never the typed name. */
     private void pair() {
         final String host = Box.hostOf(typed.getText());
@@ -340,7 +349,8 @@ public final class MainActivity extends Activity {
         super.onNewIntent(intent);
         setIntent(intent);
         if (box == null) {
-            return; // begin() reads the intent once the box has answered
+            fill(intent); // begin() reads the intent once the box has answered
+            return;
         }
         final String target = targetOf(intent);
         if (target != null) {
@@ -386,6 +396,9 @@ public final class MainActivity extends Activity {
         }
         if (GOOGLE.equals(data.getAuthority())) {
             return signedIn(data);
+        }
+        if (Box.AUTHORITY.equals(data.getAuthority())) {
+            return null; // a box link only fills the pairing field of an app with no box
         }
         String authority = data.getEncodedAuthority();
         String path = data.getEncodedPath();
