@@ -4,7 +4,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::TodoId;
-use prodrome_reading::groups::Groups;
 use prodrome_term::term::Term;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -106,7 +105,7 @@ pub(crate) fn grow(
         .iter()
         .map(|(todo, group)| ((*todo).to_owned(), group.rule()))
         .collect();
-    let sections = group::sections_of(&Groups::of(placed.iter().zip(&specs).filter_map(
+    let sections = group::sections_of(&group::of_one_store(placed.iter().zip(&specs).filter_map(
         |(p, specs)| match specs.as_slice() {
             [spec] => Some((TodoId::new(p.todo.clone()).ok()?, spec)),
             _ => None,

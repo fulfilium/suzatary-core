@@ -20,7 +20,6 @@ use suzatary_record::record::{Authored, Entry, Envelope, Node, TodoEvent, todo_e
 
 use crate::render::Render;
 use crate::wire::todo as wire;
-use prodrome_reading::groups::Groups;
 use prodrome_todo::event::Effects;
 use suzatary_base::capability::Datetime;
 use suzatary_base::escape::{Escaped, escape_markup};
@@ -767,7 +766,7 @@ pub fn sections(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Secti
     let terms = listed(entries, by_hash)
         .into_iter()
         .filter_map(|(entry, record)| Some((entry.key.clone(), record.payload.spec()?)));
-    group::sections_of(&Groups::of(terms))
+    group::sections_of(&group::of_one_store(terms))
 }
 
 /// The todos the list shows (open, with content, not a decision) as the classifiers read them.

@@ -4,9 +4,10 @@
 use std::collections::BTreeSet;
 
 use prodrome_data::event::TodoId;
-use prodrome_fpl::fpl;
-use prodrome_reading::groups::{Groups, Root};
+use prodrome_fpl::fpl::{self, Prodrome, Stores};
+use prodrome_reading::groups::{Groups, Located, Root};
 use prodrome_term::term::{KernelF, Term, TermF};
+use prodrome_todo::group::Referent;
 use suzatary_base::tree::Sections;
 
 /// A member of a group: the todo, its weight, and the offset the term puts on it. A `Mean` states
@@ -214,36 +215,56 @@ pub fn root_of<'g, 'a: 'g>(
     }
 }
 
-/// The sections of a list whose groups are `groups`: the todos the root names, in the order of its
-/// edges and each once, or each root where there are several.
+/// The store that a reading of one store's todos names it by. Such a reading holds no other store,
+/// so the name only has to be the same in the groups it builds and in each question it asks.
+pub const HOME: Prodrome = Prodrome::Legacy;
+
+/// The todo `id` of the one store of [`of_one_store`].
+#[must_use]
+pub fn at(id: &TodoId) -> Located {
+    (HOME, id.clone())
+}
+
+/// The groups among `terms`, the terms in force of the todos of one store.
+pub fn of_one_store<'a>(terms: impl IntoIterator<Item = (TodoId, &'a Term)>) -> Groups {
+    Groups::of(
+        &Stores::new(),
+        terms.into_iter().map(|(id, term)| (at(&id), term)),
+    )
+}
+
+/// The sections of a list whose groups are `groups`, from [`of_one_store`]: the todos the root
+/// names, in the order of its edges and each once, or each root where there are several.
 #[must_use]
 pub fn sections_of(groups: &Groups) -> Sections {
-    match groups.root() {
+    match groups.root(&HOME) {
         Root::Missing => Sections::Missing,
-        Root::Several(roots) => Sections::Several(roots.clone()),
+        Root::Several(roots) => Sections::Several(roots),
         Root::One(root) => {
             let mut order: Vec<TodoId> = Vec::new();
-            for edge in groups.group(root).map_or(&[][..], |group| group.edges()) {
-                if !order.contains(&edge.member) {
-                    order.push(edge.member.clone());
+            let edges = groups
+                .group(&at(&root))
+                .map_or(&[][..], |group| group.edges());
+            for edge in edges {
+                if let Referent::Here(todo) = &edge.member {
+                    if !order.contains(todo) {
+                        order.push(todo.clone());
+                    }
                 }
             }
-            Sections::One {
-                root: root.clone(),
-                order,
-            }
+            Sections::One { root, order }
         }
     }
 }
 
-/// Every group of `groups` once, depth first: a root, then each group it names in the order of its
-/// edges, and so on down. A store with no root has them in id order.
+/// Every group of `groups`, from [`of_one_store`], once, depth first: a root, then each group it
+/// names in the order of its edges, and so on down. A store with no root has them in id order.
 #[must_use]
 pub fn walked(groups: &Groups) -> Vec<TodoId> {
-    let roots = match groups.root() {
-        Root::One(root) => vec![root.clone()],
-        Root::Several(roots) => roots.clone(),
-        Root::Missing => return groups.ids().cloned().collect(),
+    let roots = match groups.root(&HOME) {
+        Root::One(root) => vec![root],
+        Root::Several(roots) => roots,
+        Root::Missing => return groups.nodes().map(|(_, id)| id.clone()).collect(),
     };
     let mut seen = Vec::new();
     for root in roots {
@@ -253,7 +274,7 @@ pub fn walked(groups: &Groups) -> Vec<TodoId> {
 }
 
 fn descend(groups: &Groups, id: TodoId, seen: &mut Vec<TodoId>) {
-    let Some(group) = groups.group(&id) else {
+    let Some(group) = groups.group(&at(&id)) else {
         return;
     };
     if seen.contains(&id) {
@@ -261,7 +282,9 @@ fn descend(groups: &Groups, id: TodoId, seen: &mut Vec<TodoId>) {
     }
     seen.push(id);
     for edge in group.edges() {
-        descend(groups, edge.member.clone(), seen);
+        if let Referent::Here(todo) = &edge.member {
+            descend(groups, todo.clone(), seen);
+        }
     }
 }
 

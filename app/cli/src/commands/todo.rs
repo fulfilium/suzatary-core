@@ -13,7 +13,7 @@ use prodrome_data::event::{Actor, Hash, TodoId};
 use prodrome_data::policy::Untrusted;
 use prodrome_todo::event::{EntryKind, TodoEvent};
 use prodrome_todo::event::{mk_reopened, mk_tended};
-use prodrome_todo::group::Edge;
+use prodrome_todo::group::{Edge, Referent};
 use suzatary_api::authored::{self, Writing};
 use suzatary_api::wire::{NewTodo, UpdateTodo};
 use suzatary_base::capability::{Clock, Entropy, Typeset};
@@ -762,7 +762,7 @@ fn recomposed(
     for member in members {
         match member {
             Member::Attach(member) => add.push(Edge {
-                member: member.clone(),
+                member: Referent::Here(member.clone()),
                 weight: 1.0,
                 offset,
             }),

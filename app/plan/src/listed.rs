@@ -25,7 +25,7 @@ use suzatary_signatures::chain_set::{ChainSet, NotAMember, home};
 use crate::priced::{self, Price, Priced};
 use crate::wait::{self, Held, Kept, Missing, Wait};
 use crate::waits::{self, Reading};
-use suzatary_record::group::Group;
+use suzatary_record::group::{self, Group};
 use suzatary_record::role::Role;
 use suzatary_todo::shown::{OpenRow, open, open_row, percent};
 use suzatary_todo::view::recalibrated;
@@ -310,7 +310,7 @@ fn groups_by_store(open_tasks: &[OpenTask<'_>]) -> BTreeMap<usize, Groups> {
             let terms = open
                 .iter()
                 .filter_map(|(entry, record)| Some((entry.key.clone(), record.payload.spec()?)));
-            (place, Groups::of(terms))
+            (place, group::of_one_store(terms))
         })
         .collect()
 }

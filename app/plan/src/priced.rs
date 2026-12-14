@@ -7,8 +7,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::instant_of;
-use prodrome_fpl::fpl::{Env, Instant};
-use prodrome_reading::groups::Plan;
+use prodrome_fpl::fpl::{Env, Instant, Member, Stores};
+use prodrome_reading::groups::{Groups, Moves, Plan, Root, located};
 use prodrome_todo::event::Effects;
 use suzatary_record::record::{Authored, Entry};
 use suzatary_record::role::Role;
@@ -39,7 +39,11 @@ pub fn prices(
     env: &Env,
     now: Instant,
 ) -> BTreeMap<TodoId, Priced> {
-    let situations: BTreeSet<TodoId> = entries
+    let Some(first) = entries.first() else {
+        return BTreeMap::new();
+    };
+    let (home, _) = located(first);
+    let moves: Moves = entries
         .iter()
         .filter(|entry| {
             entry
@@ -48,17 +52,27 @@ pub fn prices(
                 .and_then(|name| records.get(name))
                 .is_some_and(|record| record.payload.role() == Role::Situation)
         })
-        .map(|entry| entry.key.clone())
+        .map(located)
         .collect();
+    let stores = Stores::new().with(
+        home.clone(),
+        Member {
+            env: env.clone(),
+            ..Member::default()
+        },
+    );
+    let Root::One(root) = Groups::read(entries, now, &stores).root(&home) else {
+        return BTreeMap::new();
+    };
     // The groups are built from terms that `Group::new` checked, so the library refuses no store.
-    let Ok(plan) = Plan::read(entries, env, now, &situations) else {
+    let Ok(plan) = Plan::read_with(entries, &(home, root), now, &moves, &stores) else {
         return BTreeMap::new();
     };
     entries
         .iter()
         .filter(|entry| entry.is_open())
         .filter_map(|entry| {
-            let price = plan.price(&entry.key)?;
+            let price = plan.price(&located(entry))?;
             let missed = entry.reading.effects.iter().all(|effects| match effects {
                 Effects::Due { deadline, .. } => instant_of(*deadline) <= now,
                 Effects::Open { .. } => false,
