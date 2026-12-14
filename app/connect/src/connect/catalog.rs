@@ -160,8 +160,10 @@ pub(crate) fn secret_words(name: &str, release: &Release) -> Option<Words> {
                     name: SecretName::Link,
                     help,
                 } => link.then(|| help.clone()),
+                StepShape::Client { help, names } => (names.iter())
+                    .any(|client| client.as_str() == name)
+                    .then(|| help.of_client()),
                 StepShape::Consent(_)
-                | StepShape::Client { .. }
                 | StepShape::Grant
                 | StepShape::SignIn
                 | StepShape::Terminal { .. } => None,

@@ -871,13 +871,14 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   and read-back types) and the classifier of a pasted Google calendar link. The register that
   held `google-calendar:` keys no longer parses them: `suzatary plugin drop-calendar-health`
   removes them, to run once on the deployment and then delete with its function.
-- Left for stage 6: items 4 and 5 only, and neither is moot. The deletions of item 3 leave the
+- Left for stage 6: item 5 only, and it is not moot. The deletions of item 3 leave the
   client's words and the `suzatary auth` verb as they were.
-  4. The bundle's words for the client (`Step::Client`'s help) reach the two secret cards only for
-     a table named as its bundle; a second table asks with the generic words. A table's client
-     secrets are in the table's namespace, so a second Gmail account asks for the client again;
-     sharing one client across a bundle's tables needs the setup to spell the client's names
-     outside the table's rename.
+  4. Done: the client's names are the bundle's (`How::AuthCode::names`), which `Account::table` does
+     not rename and `AuthCode::declare` parses in the bundle's namespace, so every table of a bundle
+     resolves one client and its two secret cards carry the bundle's words (`Words::of_client`).
+     `suzatary plugin share-client` respells a table's old names in the instance file and copies
+     each secret to the bundle's name where that is unset; run it once on each deployment, then
+     delete it with its function.
   5. `suzatary auth` has no verb for a table's auth-code grant: the sign-in is the tap, and
      there is no CLI twin of the tap.
 - The `google` bundle holds:

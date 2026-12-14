@@ -65,6 +65,16 @@ fn credential(name: &str) -> Option<(&str, &str)> {
 }
 
 impl Words {
+    /// The words of one of the two secrets that make a client: each is named by its own part,
+    /// `{label}`, of the client the bundle describes.
+    #[must_use]
+    pub fn of_client(&self) -> Self {
+        Self {
+            label: Cow::Owned(format!("the {{label}} of {}", self.label)),
+            ..self.clone()
+        }
+    }
+
     /// What the owner calls the secret `name` these words are of.
     #[must_use]
     pub fn called(&self, name: &str) -> String {
