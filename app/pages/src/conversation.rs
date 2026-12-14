@@ -84,7 +84,6 @@ pub enum Hold {
     Shelf,
     /// Where the box last rested.
     Rested,
-    /// The lines that have waited for the connection.
     Late,
 }
 
@@ -583,7 +582,6 @@ impl Program for Conversation {
                 ),
             ),
             watch(Hold::Asks, Local::Asks),
-            watch(Hold::Late, Local::Late),
             watch(Hold::Scroll, Local::Scroll),
             watch(Hold::Shelf, places),
             watch(Hold::Rested, resting),
@@ -594,7 +592,10 @@ impl Program for Conversation {
         .chain(cards)
         .chain(slices)
         .chain(Known::listening(&mentioned(m), Hold::Titles, Hold::Subject))
-        .chain([watch(Hold::Uploads, Local::Uploads)])
+        .chain([
+            watch(Hold::Uploads, Local::Uploads),
+            watch(Hold::Late, Local::Late),
+        ])
         .collect()
     }
 

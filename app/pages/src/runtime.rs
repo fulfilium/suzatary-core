@@ -453,8 +453,7 @@ pub enum Local {
     Unsent,
     /// The box's `WaitingPayload`, `null` before the shell heard it.
     Waiting,
-    /// The acts and lines that have been on their way for the shell's limit (`Vec<String>`, each by
-    /// its name): the ones its toast speaks of.
+    /// The names the shell's toast speaks of as late (`Vec<String>`).
     Late,
     /// A register of this device's by its key, `null` before one is kept.
     Kept {
