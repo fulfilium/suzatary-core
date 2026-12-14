@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.481] - 2026-12-14
+
+### Changed
+- The fold route's "next" stage asks a row that the exact fragment does not cover once at the horizon, not at every doubling step before it.
+
 ## [2.1.480] - 2026-12-14
 
 ### Changed
