@@ -741,6 +741,8 @@ pub struct Model {
     /// This tab's acts that left `unsent` and that no reading drawn since holds: each keeps its
     /// todo's line on the list until a reading drawn holds it, or no longer names it.
     owed: Vec<Own>,
+    /// The todos this tab added since the page opened: a card holding one stays open unless the viewer folded it.
+    added: BTreeSet<String>,
     waiting: usize,
     route: Route,
     shared: String,
@@ -844,6 +846,7 @@ impl Model {
             prices: Prices::default(),
             unsent: Unsents::default(),
             owed: Vec::new(),
+            added: BTreeSet::new(),
             waiting: 0,
             route: Route::default(),
             shared: String::new(),
@@ -1108,15 +1111,16 @@ impl Model {
         }
     }
 
-    /// A card holding a line that was owed an act when its tree was asked stays open, unless the
-    /// viewer set it.
+    /// A card holding a line that was owed an act when its tree was asked, or a todo this tab added,
+    /// stays open, unless the viewer set it.
     fn shown_folds(&self) -> Folds<FoldKey, FOLDS> {
         let mut out = Folds::new();
         if let Drawn::Tree(t, _, q) = &self.grown {
             let owed = |t: &Tree<Line>| {
-                t.nodes()
-                    .iter()
-                    .any(|n| todo_of(&n.place).is_some_and(|id| q.owed.contains(id)))
+                t.nodes().iter().any(|n| {
+                    todo_of(&n.place)
+                        .is_some_and(|id| q.owed.contains(id) || self.added.contains(id))
+                })
             };
             for t in std::iter::once(t).chain(&t.children).filter(|t| owed(t)) {
                 out.set(FoldKey::Place(key(&t.node.place)), Fold::Open).ok();
@@ -1647,6 +1651,7 @@ impl Model {
     /// The tab holds the todo: the sheet goes down and says so.
     fn added(&mut self, todo: &str) -> Vec<Fx> {
         self.adding = Adding::Typing;
+        self.added.insert(todo.to_owned());
         let said = match &self.sheet.parent {
             Some(p) => format!("added {todo} under {}", p.todo),
             None => format!("added {todo}"),
