@@ -741,7 +741,7 @@ pub struct Model {
     /// This tab's acts that left `unsent` and that no reading drawn since holds: each keeps its
     /// todo's line on the list until a reading drawn holds it, or no longer names it.
     owed: Vec<Own>,
-    /// The todos this tab added since the page opened: a card holding one stays open unless the viewer folded it.
+    /// The todos this tab added: a card holding one stays open until the viewer folds it.
     added: BTreeSet<String>,
     waiting: usize,
     route: Route,
@@ -872,7 +872,6 @@ impl Model {
         }
     }
 
-    /// What the page listens to: the fixed readings, and the keys it answers now.
     fn listening(&self) -> Listening<Hold, Ask, Listen> {
         [
             watch(Hold::Fold, Local::Fold),
@@ -890,7 +889,6 @@ impl Model {
         .collect()
     }
 
-    /// Where a register is kept: its key, and whether this device or this tab keeps it.
     fn kept(&self, k: Kept) -> (String, bool) {
         match k {
             Kept::Filter => ("todos.filter".to_owned(), true),
@@ -1132,7 +1130,6 @@ impl Model {
         out
     }
 
-    /// The folds the viewer set on places, as they are kept on this device.
     fn places(&self) -> BTreeMap<String, bool> {
         self.folds
             .set_ones()
@@ -1884,7 +1881,6 @@ impl Model {
     }
 }
 
-/// A card of the list: a group, or the rows of a flat list.
 struct Card<'a> {
     key: String,
     tree: &'a Tree<Line>,
@@ -2021,7 +2017,6 @@ fn visible(
     }
 }
 
-/// The most urgent todo below, the one a folded card keeps in sight.
 fn peek(t: &Tree<Line>) -> Option<&Line> {
     t.nodes()
         .into_iter()
