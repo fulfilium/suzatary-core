@@ -84,9 +84,10 @@ pub enum Hold {
     Shelf,
     /// Where the box last rested.
     Rested,
+    Late,
 }
 
-viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Uploads, Scroll, Shelf, Rested);
+viewtree::kinded!(Hold: Window, Block, Card, Asks, Titles, Subject, Draft, Uploads, Scroll, Shelf, Rested, Late);
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
@@ -274,6 +275,8 @@ pub struct Model {
     keep: bool,
     landing: Landing,
     connection: Connection,
+    /// The lines the shell has said are still on their way.
+    late: Vec<String>,
     blocks: BTreeMap<String, Reading<String>>,
     anchor: Anchor,
     held_at: Option<usize>,
@@ -493,6 +496,7 @@ impl Program for Conversation {
             keep: false,
             landing: Landing::Done,
             connection: Connection::Reaching,
+            late: Vec::new(),
             blocks: BTreeMap::new(),
             anchor: Anchor::Newest,
             held_at: None,
@@ -588,7 +592,10 @@ impl Program for Conversation {
         .chain(cards)
         .chain(slices)
         .chain(Known::listening(&mentioned(m), Hold::Titles, Hold::Subject))
-        .chain([watch(Hold::Uploads, Local::Uploads)])
+        .chain([
+            watch(Hold::Uploads, Local::Uploads),
+            watch(Hold::Late, Local::Late),
+        ])
         .collect()
     }
 
@@ -905,12 +912,12 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             ask: Hold::Asks,
             reading,
             ..
-        } => {
-            if let Reading::Val { v } = read::<Asks>(reading) {
-                m.asks.hear(v);
-            }
-            Vec::new()
-        }
+        } => hear_asks(m, reading),
+        Input::Held {
+            ask: Hold::Late,
+            reading,
+            ..
+        } => hear_late(m, reading),
         Input::Held {
             ask: Hold::Titles,
             reading,
@@ -973,6 +980,21 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
 
 /// What the stream said of the box, kept for the words of the lines it does not hold. A stream that
 /// opens again may mean the box answers again, and takes what waits unsent.
+fn hear_asks(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
+    if let Reading::Val { v } = read::<Asks>(reading) {
+        m.asks.hear(v);
+    }
+    Vec::new()
+}
+
+/// The lines the shell says are still on their way.
+fn hear_late(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
+    if let Reading::Val { v } = read::<Vec<String>>(reading) {
+        m.late = v;
+    }
+    Vec::new()
+}
+
 fn connected(m: &mut Model, now: Connection) -> Vec<Effect> {
     let was = std::mem::replace(&mut m.connection, now);
     let mut effects = match (now, &m.held) {
@@ -1455,15 +1477,25 @@ fn ruling<'m>(m: &'m Model, t: &TurnRow) -> Option<&'m Ruling> {
         .map(|w| &w.ruling)
 }
 
+/// Whether the box can be reached for `t`'s line: not, once the stream gave up or the shell has
+/// said the line is still on its way, which is also when its toast speaks.
+fn reach(m: &Model, t: &TurnRow) -> Connection {
+    match line_of(m, t.index) {
+        Some(line) if m.late.contains(&line) => Connection::Lost,
+        Some(_) | None => m.connection,
+    }
+}
+
 /// What a turn of this device's says of its line: a function of the box's last ruling on it and of
 /// whether the box can be reached. A line refused for good is no turn: it stands beside the
 /// transcript ([`refusals`]).
 fn own_words(ruling: &Ruling, connection: Connection) -> Option<String> {
     match (ruling, connection) {
         (Ruling::Unsent, Connection::Reaching) => Some("Sending…".to_owned()),
-        (Ruling::Unsent, Connection::Lost) => {
-            Some("Not sent: the box cannot be reached. It goes when it can.".to_owned())
-        }
+        (Ruling::Unsent, Connection::Lost) => Some(format!(
+            "Not sent: the box cannot be reached. {}",
+            crate::outbox::GOES_WHEN_BACK
+        )),
         (Ruling::Trust, _) => Some(
             "Not sent: this device waits to be trusted. Tap its card on a trusted device."
                 .to_owned(),
@@ -1623,7 +1655,7 @@ fn turn(
     let controls =
         (reply.is_some() || menu.is_some()).then(|| view! { Div "turncontrols" [reply, menu] });
     let waits = ruling(m, t)
-        .and_then(|ruling| own_words(ruling, m.connection))
+        .and_then(|ruling| own_words(ruling, reach(m, t)))
         .map(|words| para("turnwaits", words));
     view! { Div {Class => class, Data("who") => Who::of(&t.who).name()} [
         view! { Div "turnwho" [speaker(t)] },

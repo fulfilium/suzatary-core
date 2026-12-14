@@ -26,6 +26,7 @@ const STREAM_READY = `document.querySelector(".column.secretarystream:not(.pagew
 /** The post a row's Done makes, held while its picture is taken; each run marks a todo of its own done. */
 let sendingRun = 0;
 let releaseSending: () => Promise<void> = async () => {};
+let releaseOffline: () => Promise<void> = async () => {};
 
 interface Shot {
   readonly name: string;
@@ -262,6 +263,54 @@ const SHOTS: readonly Shot[] = [
     undo: async (page: Page): Promise<void> => {
       await page.click(".inboxpage .proposals > .proposal .proposaldetails .fold");
       await page.waitFor(`document.querySelector(".inboxpage .proposals > .proposal .proposaldetails .fold").getAttribute("aria-expanded") === "false"`);
+    },
+  },
+  // A dismissal the box has not taken: the hand-over fails, and the card says the tap is on this device alone.
+  {
+    name: "inbox-tap-unsent",
+    hash: "#/inbox",
+    ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const card = await answerable(page);
+      await page.click(`${card} .act-dismiss`);
+      await page.type(`${card} [data-field^=reason]`, "not this week");
+      await page.block(["*/api/stores/inbox/objects*"]);
+      try {
+        await page.click(`${card} .act-dismiss.confirming`);
+        await page.waitFor(`(document.querySelector('${card} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 8000 });
+      } catch (error: unknown) {
+        // The next shot's pages hand their writes over again.
+        await page.block([]);
+        throw error;
+      }
+      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+    },
+    // The box takes the dismissal before the next shot, whose page a move of the stores would draw again under it.
+    undo: async (page: Page): Promise<void> => {
+      await page.block([]);
+      await page.reload();
+      await page.waitFor(`document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null && ![...document.querySelectorAll(".inboxpage .proposalact-row")].some((r) => r.textContent.includes("not at the box yet"))`, { timeout: 15000 });
+    },
+  },
+  // A dismissal pressed with no reason: the card keeps its question, and the toast says what it lacks.
+  {
+    name: "inbox-why-first",
+    hash: "#/inbox",
+    ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const card = ".inboxpage .proposals > .proposal.proposal-standing";
+      await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 15000 });
+      await page.click(`${card} .act-dismiss`);
+      await page.click(`${card} .act-dismiss.confirming`);
+      await page.waitFor(`document.getElementById("toast")?.textContent?.startsWith("Say why first") === true`, { timeout: 8000 });
+      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.click(".inboxpage .act-canceldismiss");
     },
   },
   // Done, on its way: the row says so, quietly, and nothing else on the page does.
@@ -513,6 +562,33 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
     },
   },
+  // A question sent while the box does not answer its post: first as it reads before the shell calls it late (what the
+  // page read for ever before the held lines joined the outbox), then once it has waited for the connection.
+  ...(["sending", "waits"] as const).map((stage): Shot => ({
+    name: `conversation-offline-${stage}`,
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      const id = await page.evaluate<string>(opened("Gallery offline"));
+      await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+      await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
+      // Held after the conversation is opened, which the box must take first.
+      releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
+      await page.type("#compose", "give me a rendered answer");
+      await page.click(".composesend");
+      await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…"`, { timeout: 8000 });
+      // One question is one change: the toast counts what the person did, not the objects it wrote.
+      if (stage === "waits") {
+        await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent?.endsWith("It goes through once the connection is back.") === true`, { timeout: 20000 });
+        await page.waitFor(`document.getElementById("toast")?.textContent === "A change is still on its way. It goes through once the connection is back."`, { timeout: 8000 });
+      }
+    },
+    undo: async (page: Page): Promise<void> => {
+      await releaseOffline();
+      await page.waitFor(`document.querySelector(".turn-person .turnwaits") === null`, { timeout: 20000 });
+    },
+  })),
   // An answer at rest, then its menu open.
   {
     name: "answer-menu",
@@ -607,6 +683,24 @@ function release(drawn: string): (page: Page) => Promise<void> {
     held = async () => {};
     await page.waitFor(drawn, { timeout: 15000 });
   };
+}
+
+/** The proposals a shot answers, one for each theme: an act proposed twice is one card. */
+const ANSWERED = ["propose the reply to dismiss", "propose another reply meanwhile"];
+let answeredRun = 0;
+
+/** A fresh card in the Inbox, its page loaded with its workers attached so a blocked route reaches them too. */
+async function answerable(page: Page): Promise<string> {
+  const said = ANSWERED[answeredRun] ?? "propose the reply being answered";
+  answeredRun += 1;
+  const id = await converse(page, WRITE_BASE, said);
+  await page.waitFor(`document.querySelector('.proposal[data-proposal="0"] .act-dismiss') !== null`, { timeout: 20000 });
+  await page.attachWorkers();
+  await page.navigate(`${WRITE_BASE}/#/inbox`);
+  await page.reload();
+  const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+  await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 15000 });
+  return card;
 }
 
 async function ask(page: Page, said: string): Promise<void> {
