@@ -121,6 +121,8 @@ export interface Todos {
   regroup: (membership: string, setting: string, at: string, actor: string, untrusted: string) => string;
   /** A `Spelled` of a `Levelled`: the situation's new level and its reason. */
   level: (levelled: string, setting: string, at: string, actor: string, untrusted: string) => string;
+  /** A `Spelled` of a `Moved`: one revision of the todo's effects. */
+  moves: (moved: string, setting: string, at: string, actor: string, untrusted: string) => string;
   /** A `Spelled` of a completion: the completion, then the levels its moves write. */
   complete: (todo: string, note: string, setting: string, at: string, actor: string, untrusted: string) => string;
   /** A `Spelled` of a cancellation: it and the levels a missed deadline leaves. */
@@ -544,7 +546,7 @@ export interface Setting {
 
 /** The acts the core spells from the replica. */
 export type Spellable =
-  | Extract<Act, { readonly type: "Add" | "Update" | "Membership" | "Level" }>
+  | Extract<Act, { readonly type: "Add" | "Update" | "Membership" | "Level" | "Moves" }>
   | { readonly type: "Complete" | "Cancel"; readonly todo: string; readonly note: string }
 
 const spell = (todos: Todos, write: Spellable, where: string, at: string, actor: string, trusting: string): string => {
@@ -557,6 +559,8 @@ const spell = (todos: Todos, write: Spellable, where: string, at: string, actor:
       return todos.regroup(JSON.stringify(write.membership), where, at, actor, trusting)
     case "Level":
       return todos.level(JSON.stringify(write.level), where, at, actor, trusting)
+    case "Moves":
+      return todos.moves(JSON.stringify(write.moves), where, at, actor, trusting)
     case "Complete":
       return todos.complete(write.todo, write.note, where, at, actor, trusting)
     case "Cancel":

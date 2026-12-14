@@ -59,6 +59,7 @@ impl Act {
             | runtime::Act::Update { .. }
             | runtime::Act::Membership { .. }
             | runtime::Act::Level { .. }
+            | runtime::Act::Moves { .. }
             | runtime::Act::Lifecycle { .. }
             | runtime::Act::Revise { .. }
             | runtime::Act::Topic { .. } => None,
