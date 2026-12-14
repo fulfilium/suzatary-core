@@ -577,6 +577,7 @@ async function answerable(page: Page): Promise<string> {
   const said = ANSWERED[answeredRun] ?? "propose the reply being answered";
   answeredRun += 1;
   const id = await converse(page, WRITE_BASE, said);
+  await page.waitFor(`document.querySelector('.proposal[data-proposal="0"] .act-dismiss') !== null`, { timeout: 20000 });
   await page.attachWorkers();
   await page.navigate(`${WRITE_BASE}/#/inbox`);
   await page.reload();

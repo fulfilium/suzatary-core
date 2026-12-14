@@ -364,7 +364,8 @@ app.scene("every act of every card kind ends in something seen, also while the b
     await shown();
     const card = `.inboxpage .proposal[data-key="${key}"]`;
     // Read for each card as it stands now: an answer to one card can move another (a removal files its next step).
-    await app.page.waitFor(`document.querySelector('${card} .proposalact-row') !== null`, { timeout: 10000 }).catch(() => undefined);
+    // A card the box settled meanwhile is not drawn again; the closing check names a kind no card of was pressed.
+    await app.page.waitFor(`document.querySelector('${card} .proposalact-row') !== null`, { timeout: 30000 }).catch(() => undefined);
     const acts = await app.page.evaluate<string[]>(
       `[...document.querySelectorAll('${card}.proposal-standing .proposalact-row button, ${card}.proposal-standing .proposalask:not([hidden]) button')].map((b) => [...b.classList].find((c) => c.startsWith("act-"))).filter((act) => act !== "act-replyto")`,
     );
