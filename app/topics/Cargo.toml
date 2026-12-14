@@ -24,7 +24,6 @@ suzatary-held.workspace = true
 suzatary-memory.workspace = true
 suzatary-triage.workspace = true
 suzatary-services.workspace = true
-suzatary-google.workspace = true
 suzatary-grant.workspace = true
 suzatary-connect.workspace = true
 suzatary-inbox.workspace = true
@@ -39,7 +38,7 @@ toml.workspace = true
 unicode-normalization = "0.1"
 
 [features]
-nothing = ["suzatary-base/nothing", "suzatary-record/nothing", "suzatary-store/nothing", "suzatary-signatures/nothing", "suzatary-todo/nothing", "suzatary-held/nothing", "suzatary-memory/nothing", "suzatary-triage/nothing", "suzatary-services/nothing", "suzatary-google/nothing", "suzatary-connect/nothing", "suzatary-inbox/nothing", "suzatary-conversations/nothing", "suzatary-lines/nothing"]
+nothing = ["suzatary-base/nothing", "suzatary-record/nothing", "suzatary-store/nothing", "suzatary-signatures/nothing", "suzatary-todo/nothing", "suzatary-held/nothing", "suzatary-memory/nothing", "suzatary-triage/nothing", "suzatary-services/nothing", "suzatary-connect/nothing", "suzatary-inbox/nothing", "suzatary-conversations/nothing", "suzatary-lines/nothing"]
 
 [dev-dependencies]
 suzatary-topics = { path = ".", features = ["nothing"] }

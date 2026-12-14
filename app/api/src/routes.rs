@@ -2064,13 +2064,6 @@ mod tests {
                 .copied()
                 .unwrap_or_default()
         }
-
-        fn google_grant(
-            &self,
-            _: &suzatary_mail::mail::address::EmailAddress,
-        ) -> suzatary_google::google::Held {
-            suzatary_google::google::Held::NotSignedIn
-        }
     }
 
     #[test]
@@ -2122,13 +2115,6 @@ mod tests {
             account: &suzatary_mail::mail::account::MailAccount,
         ) -> suzatary_connect::secrets::MailGrants {
             self.0.mail_grants(account)
-        }
-
-        fn google_grant(
-            &self,
-            account: &suzatary_mail::mail::address::EmailAddress,
-        ) -> suzatary_google::google::Held {
-            self.0.google_grant(account)
         }
     }
 

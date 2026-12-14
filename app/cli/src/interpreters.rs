@@ -42,7 +42,6 @@ use crate::instance::Instance;
 use suzatary_connect::secrets::{CodeGrant, MailGrants};
 use suzatary_connect::settings::Settable;
 use suzatary_digest::secretary::reserve::Reserve;
-use suzatary_google::google::Held;
 use suzatary_services::usage::Allowance;
 
 /// Who names a peer; the fixture arm, compiled out of the shipped build, exists because a
@@ -157,18 +156,6 @@ impl suzatary_connect::secrets::Secrets for Declared {
                 },
             },
             Sync::Proton(_) => MailGrants::default(),
-        }
-    }
-
-    // The grant is read and parsed here, and only its parts leave.
-    fn google_grant(&self, account: &suzatary_mail::mail::address::EmailAddress) -> Held {
-        match self
-            .secrets
-            .get(&suzatary_google::google::grant_name(account), self.asking)
-        {
-            Ok(Some(kept)) => suzatary_google::google::KeptGrant::parse(kept.expose())
-                .map_or(Held::NotSignedIn, |kept| Held::Signed(kept.parts)),
-            Ok(None) | Err(_) => Held::NotSignedIn,
         }
     }
 }

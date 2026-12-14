@@ -91,8 +91,8 @@ impl Verb for ProposeAct {
         `title`, `start` and `end` (both UTC instants `2026-10-20T14:00:00Z`, or \
         both days `2026-10-20`, `end` the day after the last) and an optional \
         `place` asks the owner to add that event to the account's own calendar. Name \
-        `provider=google` or `provider=microsoft` only when the account holds calendar \
-        sign-ins at both; otherwise the one it holds is used. \
+        `provider=google` or `provider=microsoft` only to name a provider other than \
+        the one that holds the account's mail. \
         With `attendees=[<address>, ...]` (a Google calendar only) the owner's tap also \
         invites those people from the account and adds a Google Meet link; the card lists \
         them before the tap. \
@@ -164,8 +164,7 @@ fn other(call: &Call<'_>, args: &ProposeActArgs, reasons: &Reasons) -> Result<Ac
     }
     Ok(match args.act.as_str() {
         "secret" => {
-            // A name its own card asks for (the Google client, a sign-in with Google)
-            // is no Secret card's.
+            // A name its own card asks for (the model's credential) is no Secret card's.
             let settables = &call.settables.restricted(|by| !by.own_card());
             let name_text = args
                 .name
@@ -282,7 +281,7 @@ fn calendar_event(call: &Call<'_>, args: &ProposeActArgs) -> Result<Act, Refusal
     })
 }
 
-/// The one provider whose calendar grant `account` holds, for a proposal that names none.
+/// Where the account's mail is: the provider an event goes to when the proposal names none.
 fn default_provider(account: &EmailAddress, call: &Call<'_>) -> Result<Provider, Refusal> {
     let declared = call
         .caps
@@ -294,28 +293,7 @@ fn default_provider(account: &EmailAddress, call: &Call<'_>) -> Result<Provider,
         .iter()
         .find(|held| held.email.is(account.as_str()))
         .ok_or_else(|| Refusal::bad_request("account is no account the instance file declares"))?;
-    let microsoft = Provider::is_microsoft(&held.sync, &declared.plugins);
-    let providers = Provider::held(
-        &call.caps.secrets.google_grant(account),
-        microsoft && call.caps.secrets.mail_grants(held).calendar,
-    );
-    only_provider(&providers, Provider::home(&held.sync, &declared.plugins))
-        .map_err(Refusal::bad_request)
-}
-
-/// The provider an event goes to when the proposal names none: the only one held, else where the
-/// account's mail is, so the tap asks for that provider's sign-in. Both held is a refusal.
-fn only_provider(held: &[Provider], home: Provider) -> Result<Provider, String> {
-    match held {
-        [] => Ok(home),
-        [only] => Ok(*only),
-        [first, second, ..] => Err(format!(
-            "the account holds calendar sign-ins at both {} and {}: name the provider with \
-             provider=google or provider=microsoft",
-            first.label(),
-            second.label()
-        )),
-    }
+    Ok(Provider::home(&held.sync, &declared.plugins))
 }
 
 /// The summary `handle` names, as the record and `zoom` print a handle.
@@ -395,27 +373,4 @@ fn connect(call: &Call<'_>, args: &ProposeActArgs) -> Result<(Connection, Reason
         .with(&connection)
         .map_err(|refused| Refusal::bad_request(format!("no card was filed: {refused}")))?;
     Ok((connection, reasons))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_provider_is_the_one_held_or_the_default_and_never_a_guess_between_two() {
-        assert_eq!(
-            only_provider(&[Provider::Microsoft], Provider::Google),
-            Ok(Provider::Microsoft)
-        );
-        assert_eq!(
-            only_provider(&[], Provider::Microsoft),
-            Ok(Provider::Microsoft)
-        );
-        let said = only_provider(&[Provider::Google, Provider::Microsoft], Provider::Google)
-            .expect_err("both");
-        assert!(
-            said.contains("Google") && said.contains("Microsoft"),
-            "{said}"
-        );
-    }
 }

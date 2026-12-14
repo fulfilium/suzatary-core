@@ -7,8 +7,9 @@ use std::path::{Path, PathBuf};
 
 use suzatary_health::health::SourceKey;
 
-use crate::docs::{DocCodec, Docs};
+use crate::docs::{DocCodec, Docs, Locked};
 use crate::health_file::HealthFile;
+use suzatary_store::store::StoreError;
 
 /// The register; absent is a box that has read from nothing yet.
 pub type Health = HealthFile<SourceKey>;
@@ -29,6 +30,31 @@ pub fn beside(heartbeat: &Path) -> Health {
     let lock = path.with_extension("lock");
     let docs = Docs::new("source health", move |()| path.clone(), &DocCodec::JSON);
     HealthFile::new(docs, lock)
+}
+
+/// The print of a source key the box no longer reads: the account's calendars as the old Google
+/// reader kept them.
+const RETIRED: &str = "google-calendar:";
+
+/// Remove from the register beside `heartbeat` each entry of the retired Google calendar reader,
+/// which [`SourceKey`] no longer parses, so the register reads again; answers how many it held.
+/// A migration, to run once on each deployment and then delete with this function.
+///
+/// # Errors
+/// The register unreadable or not written.
+pub fn drop_retired_calendars(heartbeat: &Path) -> Result<usize, StoreError> {
+    let path = file_beside(heartbeat);
+    let lock = path.with_extension("lock");
+    let docs = Docs::new("source health", move |()| path.clone(), &DocCodec::JSON);
+    let raw = Locked::<serde_json::Map<String, serde_json::Value>>::new(docs, lock);
+    let mut dropped = 0;
+    raw.rewrite(|held| {
+        let mut kept = held?.clone();
+        kept.retain(|key, _| !key.starts_with(RETIRED));
+        dropped = held.map_or(0, |held| held.len() - kept.len());
+        (dropped > 0).then_some(kept)
+    })?;
+    Ok(dropped)
 }
 
 #[cfg(test)]

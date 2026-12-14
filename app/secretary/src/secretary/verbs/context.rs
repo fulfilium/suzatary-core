@@ -112,13 +112,6 @@ mod tests {
         ) -> suzatary_connect::secrets::MailGrants {
             suzatary_connect::secrets::MailGrants::default()
         }
-
-        fn google_grant(
-            &self,
-            _: &suzatary_mail::mail::address::EmailAddress,
-        ) -> suzatary_google::google::Held {
-            suzatary_google::google::Held::NotSignedIn
-        }
     }
 
     fn declared() -> Settables {
