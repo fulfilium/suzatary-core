@@ -338,7 +338,7 @@ fn the_calendar_from_its_bundle_reads_as_the_catalog_s_did() {
 #[test]
 fn the_calendar_is_offered_from_the_release_alone() {
     let offered = |release: &Release, plugins: &[Manifest]| -> Vec<String> {
-        suzatary_connect::connect::offered(release, plugins)
+        suzatary_connect::connect::offered(release, plugins, None)
             .iter()
             .map(|template| template.id.as_str().to_owned())
             .collect()
@@ -350,6 +350,13 @@ fn the_calendar_is_offered_from_the_release_alone() {
         ["bridge", "ics", "drive-cli", "fcm-sender"]
     );
     assert!(!offered(Release::none(), &[]).contains(&"ics".to_owned()));
+    let held = Sender::try_from("100000000000".to_owned()).expect("a number");
+    assert!(
+        !suzatary_connect::connect::offered(&release(), &fcm, Some(&held))
+            .iter()
+            .any(|template| template.id.as_str() == "fcm-sender"),
+        "a second sender is refused, so none is offered"
+    );
     assert!(CATALOG.iter().all(|template| template.id.as_str() != "ics"));
     assert_eq!(
         suzatary_connect::connect::template(Release::none(), &calendar().id),

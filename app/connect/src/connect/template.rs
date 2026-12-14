@@ -140,10 +140,10 @@ impl Template {
         std::iter::once(format!("Connect {}.", self.title))
             .chain(self.reaches_others().then(|| REACHES_OTHERS.to_owned()))
             .chain(steps)
-            .chain([
-                format!("To begin, {}.", self.shape().asked()),
-                "Each step after it stands on its line in Settings and in the Inbox.".to_owned(),
-            ])
+            .chain([format!("To begin, {}.", self.shape().asked())])
+            .chain((!self.steps.is_empty()).then(|| {
+                "Each step after it stands on its line in Settings and in the Inbox.".to_owned()
+            }))
             .collect::<Vec<_>>()
             .join(" ")
     }

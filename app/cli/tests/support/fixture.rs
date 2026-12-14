@@ -2125,6 +2125,8 @@ impl Scripted {
 
     /// What the last turn offers to match on: its text, or the verb that just answered.
     ///
+    /// A refused call is cued by the verb and the words it refused with, so a script can answer a
+    /// refusal as the model would.
     /// A question with a reference attached ends on the `reference` verb's answer, since
     /// the box loads it first, so such a scene's script needs a line for that.
     fn cue(conversation: &suzatary_conversations::secretary::model::Conversation) -> String {
@@ -2134,6 +2136,12 @@ impl Scripted {
                 | suzatary_conversations::secretary::model::Turn::Model { text, .. }
                 | suzatary_conversations::secretary::model::Turn::Act { text, .. },
             ) => text.clone(),
+            Some(suzatary_conversations::secretary::model::Turn::Tool {
+                verb,
+                answer,
+                outcome,
+                ..
+            }) if outcome.refused() => format!("{verb} refused: {answer}"),
             Some(suzatary_conversations::secretary::model::Turn::Tool { verb, .. }) => {
                 verb.to_string()
             }

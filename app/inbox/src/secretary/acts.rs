@@ -262,8 +262,13 @@ impl Act {
 }
 
 fn connecting(connection: &Connection) -> String {
+    let then = if connection.steps().is_empty() {
+        ""
+    } else {
+        ", then asks for each step it needs"
+    };
     format!(
-        "connect {}: the box writes {} into the instance file, then asks for each step it needs",
+        "connect {}: the box writes {} into the instance file{then}",
         connection.called(),
         connection.writes()
     )

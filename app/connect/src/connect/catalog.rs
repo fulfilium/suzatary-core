@@ -5,6 +5,7 @@ use std::borrow::Cow;
 
 use super::{Check, Group, Run, SecretName, StepShape, Table, Template, TemplateId};
 use crate::settings::Words;
+use suzatary_base::sender::Sender;
 use suzatary_health::health::Refused;
 use suzatary_services::plugin::{FCM, Manifest, Release};
 
@@ -113,14 +114,17 @@ fn bundles(release: &Release) -> impl Iterator<Item = Template> + '_ {
 
 /// The templates a person may add, by group: every catalog template whose table the box writes,
 /// then every one `release` ships. The Firebase sender is offered while `plugins` hold the sink
-/// that wakes a phone through Firebase, since a sender without it wakes nobody.
+/// that wakes a phone through Firebase, since a sender without it wakes nobody, and until one is
+/// declared, since a second is refused.
 #[must_use]
-pub fn offered(release: &Release, plugins: &[Manifest]) -> Vec<Template> {
+pub fn offered(release: &Release, plugins: &[Manifest], sender: Option<&Sender>) -> Vec<Template> {
     let catalog = CATALOG
         .iter()
         .filter(|template| match template.table {
             Table::Link(_) | Table::Proton | Table::Plugin(..) | Table::Folder => true,
-            Table::Sender => plugins.iter().any(|plugin| plugin.name().as_str() == FCM),
+            Table::Sender => {
+                sender.is_none() && plugins.iter().any(|plugin| plugin.name().as_str() == FCM)
+            }
             Table::Always | Table::Model => false,
         })
         .cloned();

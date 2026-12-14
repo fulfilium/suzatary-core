@@ -116,6 +116,7 @@ enum Slot {
     Credential(PluginName, String),
     Plugin(PluginName),
     Drive,
+    Sender,
     Job(String),
     Routine,
     Build,
@@ -132,6 +133,7 @@ impl Slot {
             Self::Credential(plugin, label) => format!("credential:{plugin}/{label}"),
             Self::Plugin(plugin) => format!("plugin:{plugin}"),
             Self::Drive => "drive".to_owned(),
+            Self::Sender => "sender".to_owned(),
             Self::Job(label) => format!("job:{label}"),
             Self::Routine => "routine".to_owned(),
             Self::Build => "build".to_owned(),
@@ -536,6 +538,7 @@ pub fn overview(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
         mail(declared, observed, &connected),
         plugins(declared, observed),
         drive(declared, observed, &connected),
+        notifications(declared),
         models(declared, observed),
         coding(declared, observed),
         this_box(declared),
@@ -853,6 +856,24 @@ fn drive(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected
     )
 }
 
+/// The Firebase sender's line. Nothing is read from it, so it stands as kept.
+fn notifications(declared: &Declared<'_>) -> Overview {
+    declared.sender.map_or_else(Overview::default, |sender| {
+        Overview::line(
+            Group::Notifications,
+            Slot::Sender,
+            line(
+                "Firebase sender",
+                Some(format!(
+                    "The Android app registers with project {}.",
+                    sender.as_str()
+                )),
+                Standing::Kept,
+            ),
+        )
+    })
+}
+
 fn models(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
     declared
         .jobs
@@ -1041,6 +1062,7 @@ pub(crate) mod tests {
                         failing: Vec::new(),
                         seen: BTreeMap::new(),
                         asking: Vec::new(),
+                        sender: None,
                         pushed: Pushed::Nowhere,
                         links: Healths::default(),
                         pushes: None,
@@ -1242,6 +1264,15 @@ pub(crate) mod tests {
             let left = half(&|i| i < cut);
             let right = half(&|i| i >= cut);
             prop_assert_eq!(world.read().0, left.read().0.join(right.read().0));
+        }
+
+        /// A declared sender is the one line of Notifications, and no sender leaves the group bare.
+        #[test]
+        fn a_sender_is_the_one_line_of_notifications(world in world(), number in "[0-9]{1,12}") {
+            let mut world = world;
+            prop_assert_eq!(lines(&world.wire().0, Group::Notifications), 0);
+            world.sender = Some(suzatary_base::sender::Sender::try_from(number).expect("a number"));
+            prop_assert_eq!(lines(&world.wire().0, Group::Notifications), 1);
         }
 
         /// A group nothing is connected to lists nothing, and one something is connected to
