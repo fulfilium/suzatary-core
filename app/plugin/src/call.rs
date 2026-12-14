@@ -18,100 +18,27 @@ use crate::imap::{Opens, Reading};
 use crate::run::unanswered;
 use crate::{Effects, Fetch, Received};
 
-/// The oldest contract's `source` world, still linked.
-pub(crate) mod v0_4 {
-    wasmtime::component::bindgen!({
-        path: "../wit/v0.4",
-        world: "source",
-    });
-}
-
-/// The `source` world of contract 0.5, still linked.
-pub(crate) mod v0_5 {
-    wasmtime::component::bindgen!({
-        path: "../wit/v0.5",
-        world: "source",
-    });
-}
-
-/// The `source` world of contract 0.6, still linked.
-pub(crate) mod v0_6 {
-    wasmtime::component::bindgen!({
-        path: "../wit/v0.6",
-        world: "source",
-    });
-}
-
-/// The `source` world of contract 0.7, still linked.
-pub(crate) mod v0_7 {
-    wasmtime::component::bindgen!({
-        path: "../wit/v0.7",
-        world: "source",
-    });
-}
-
-/// The `mailbox` world of contract 0.5, which shares `fetch` with its `source`.
-pub(crate) mod mailbox_v0_5 {
-    wasmtime::component::bindgen!({
-        path: "../wit/v0.5",
-        world: "mailbox",
-        with: {
-            "suzatary:plugin/fetch@0.5.0": crate::call::v0_5::suzatary::plugin::fetch,
-        },
-    });
-}
-
-/// The `mailbox` world of contract 0.6, which shares `fetch` with its `source`.
-pub(crate) mod mailbox_v0_6 {
-    wasmtime::component::bindgen!({
-        path: "../wit/v0.6",
-        world: "mailbox",
-        with: {
-            "suzatary:plugin/fetch@0.6.0": crate::call::v0_6::suzatary::plugin::fetch,
-        },
-    });
-}
-
-/// The `mailbox` world of contract 0.7, which shares `fetch` with its `source`.
-pub(crate) mod mailbox_v0_7 {
-    wasmtime::component::bindgen!({
-        path: "../wit/v0.7",
-        world: "mailbox",
-        with: {
-            "suzatary:plugin/fetch@0.7.0": crate::call::v0_7::suzatary::plugin::fetch,
-        },
-    });
-}
-
-/// The `sink` world of contract 0.7, still linked.
-pub(crate) mod sink_v0_7 {
-    wasmtime::component::bindgen!({
-        path: "../wit/v0.7",
-        world: "sink",
-    });
-}
-
-/// The current contract's `source` world.
-pub(crate) mod v0_8 {
+/// The `source` world of the contract.
+pub(crate) mod source {
     wasmtime::component::bindgen!({
         path: "../wit",
         world: "source",
     });
 }
 
-/// The current contract's `mailbox` world, which shares `fetch` with its `source`.
-pub(crate) mod mailbox_v0_8 {
+/// The `mailbox` world, which shares `fetch` with the `source`.
+pub(crate) mod mailbox {
     wasmtime::component::bindgen!({
         path: "../wit",
         world: "mailbox",
         with: {
-            "suzatary:plugin/fetch@0.8.0": crate::call::v0_8::suzatary::plugin::fetch,
+            "suzatary:plugin/fetch@0.8.0": crate::call::source::suzatary::plugin::fetch,
         },
     });
 }
 
-/// The current contract's `sink` world.
-pub(crate) mod sink_v0_8 {
+/// The `sink` world of the contract.
+pub(crate) mod sink {
     wasmtime::component::bindgen!({
         path: "../wit",
         world: "sink",
@@ -302,92 +229,41 @@ impl Call {
     }
 }
 
-/// A version before 0.6 sends no header and names no grant, so its `fetch` is a target alone.
-macro_rules! fetch_of_a_target {
-    ($version:ident) => {
-        impl $version::suzatary::plugin::fetch::Host for Call {
-            fn fetch(
-                &mut self,
-                target: $version::suzatary::plugin::fetch::Target,
-            ) -> Result<$version::suzatary::plugin::fetch::Response, String> {
-                use $version::suzatary::plugin::fetch::{Response, Target as Wire};
-                let (status, body) = self.fetched(Request {
-                    target: match target {
-                        Wire::Url(url) => Target::Url(url),
-                        Wire::Credential(name) => Target::Credential(name),
-                    },
-                    headers: Vec::new(),
-                })?;
-                Ok(Response { status, body })
-            }
-        }
-    };
+impl source::suzatary::plugin::fetch::Host for Call {
+    fn fetch(
+        &mut self,
+        request: source::suzatary::plugin::fetch::Request,
+    ) -> Result<source::suzatary::plugin::fetch::Response, String> {
+        use source::suzatary::plugin::fetch::{Response, Target as Wire};
+        let (status, body) = self.fetched(Request {
+            target: match request.target {
+                Wire::Url(url) => Target::Url(url),
+                Wire::Credential(name) => Target::Credential(name),
+                Wire::Granted(granted) => Target::Granted {
+                    url: granted.url,
+                    grant: granted.grant,
+                },
+            },
+            headers: request
+                .headers
+                .into_iter()
+                .map(|header| (header.name, header.value))
+                .collect(),
+        })?;
+        Ok(Response { status, body })
+    }
 }
 
-/// From 0.6 a request holds a target and headers, and a target may name a grant.
-macro_rules! fetch_of_a_request {
-    ($version:ident) => {
-        impl $version::suzatary::plugin::fetch::Host for Call {
-            fn fetch(
-                &mut self,
-                request: $version::suzatary::plugin::fetch::Request,
-            ) -> Result<$version::suzatary::plugin::fetch::Response, String> {
-                use $version::suzatary::plugin::fetch::{Response, Target as Wire};
-                let (status, body) = self.fetched(Request {
-                    target: match request.target {
-                        Wire::Url(url) => Target::Url(url),
-                        Wire::Credential(name) => Target::Credential(name),
-                        Wire::Granted(granted) => Target::Granted {
-                            url: granted.url,
-                            grant: granted.grant,
-                        },
-                    },
-                    headers: request
-                        .headers
-                        .into_iter()
-                        .map(|header| (header.name, header.value))
-                        .collect(),
-                })?;
-                Ok(Response { status, body })
-            }
-        }
-    };
-}
-
-fetch_of_a_target!(v0_4);
-fetch_of_a_target!(v0_5);
-fetch_of_a_request!(v0_6);
-fetch_of_a_request!(v0_7);
-fetch_of_a_request!(v0_8);
-
-/// The imports a `source` of any contract version holds, and WASI.
+/// The imports a `source` holds, and WASI.
 pub(crate) fn sources(linker: &mut Linker<Call>) -> wasmtime::Result<()> {
-    v0_4::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
-    v0_5::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
-    v0_6::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
-    v0_7::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
-    v0_8::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
+    source::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
     wasi(linker)
 }
 
-/// The imports a `mailbox` of either version holds, and WASI. Its `fetch` is a `source`'s.
+/// The imports a `mailbox` holds, and WASI. Its `fetch` is a `source`'s.
 pub(crate) fn mailboxes(linker: &mut Linker<Call>) -> wasmtime::Result<()> {
-    v0_5::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
-    v0_6::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
-    v0_7::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
-    v0_8::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
-    mailbox_v0_5::suzatary::plugin::imap::add_to_linker::<Call, HasSelf<Call>>(linker, |call| {
-        call
-    })?;
-    mailbox_v0_6::suzatary::plugin::imap::add_to_linker::<Call, HasSelf<Call>>(linker, |call| {
-        call
-    })?;
-    mailbox_v0_7::suzatary::plugin::imap::add_to_linker::<Call, HasSelf<Call>>(linker, |call| {
-        call
-    })?;
-    mailbox_v0_8::suzatary::plugin::imap::add_to_linker::<Call, HasSelf<Call>>(linker, |call| {
-        call
-    })?;
+    source::suzatary::plugin::fetch::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
+    mailbox::suzatary::plugin::imap::add_to_linker::<Call, HasSelf<Call>>(linker, |call| call)?;
     wasi(linker)
 }
 

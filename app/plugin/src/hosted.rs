@@ -24,14 +24,4 @@ impl Hosted {
             Hosted::Sink(_) => World::Sink,
         }
     }
-
-    /// The version of the contract it is linked at.
-    #[must_use]
-    pub fn contract(&self) -> &'static str {
-        match self {
-            Hosted::Source(source) => source.contract(),
-            Hosted::Mailbox(mail) => mail.contract(),
-            Hosted::Sink(sink) => sink.contract(),
-        }
-    }
 }

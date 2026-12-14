@@ -4,24 +4,10 @@
 // handed out, which this lint cannot see.
 #[allow(clippy::same_length_and_capacity)]
 mod bindings {
-    #[cfg(not(any(feature = "escapee", feature = "old", feature = "previous")))]
+    #[cfg(not(feature = "escapee"))]
     wit_bindgen::generate!({
         path: ["../wit", "wit"],
         world: "suzatary:fence/fence",
-        generate_all,
-    });
-
-    #[cfg(feature = "previous")]
-    wit_bindgen::generate!({
-        path: ["../wit/v0.5", "wit-previous"],
-        world: "suzatary:previous/previous",
-        generate_all,
-    });
-
-    #[cfg(feature = "old")]
-    wit_bindgen::generate!({
-        path: ["../wit/v0.4", "wit-old"],
-        world: "suzatary:old/old",
         generate_all,
     });
 
@@ -42,7 +28,7 @@ impl Guest for Fence {
     fn sync(
         cursor: Option<Vec<u8>>,
         credentials: Vec<String>,
-        #[cfg(not(any(feature = "old", feature = "previous")))] table: String,
+        table: String,
     ) -> Result<Synced, String> {
         let cursor = String::from_utf8(cursor.unwrap_or_else(|| b"emit".to_vec()))
             .map_err(|_| "not text")?;
@@ -87,14 +73,12 @@ impl Guest for Fence {
                 })
             }
             // One header, `<name>=<value>`, sent with a request to the URL after it.
-            #[cfg(not(any(feature = "old", feature = "previous")))]
             "header" => {
                 let (header, url) = argument.split_once(' ').ok_or("no URL")?;
                 let (name, value) = header.split_once('=').ok_or("no header")?;
                 lines(&send(Target::Url(url.to_owned()), &[(name, value)])?)
             }
             // A request to the URL after the grant's name, with that grant's token.
-            #[cfg(not(any(feature = "old", feature = "previous")))]
             "granted" => {
                 let (grant, url) = argument.split_once(' ').ok_or("no URL")?;
                 let granted = fetch::Granted {
@@ -104,7 +88,6 @@ impl Guest for Fence {
                 lines(&send(Target::Granted(granted), &[])?)
             }
             // A sleep the clock would end after every budget.
-            #[cfg(not(feature = "old"))]
             "sleep" => {
                 bindings::wasi::clocks::monotonic_clock::subscribe_duration(u64::MAX).block();
                 Err("woke".to_owned())
@@ -118,7 +101,6 @@ impl Guest for Fence {
                 cursor: b"done".to_vec(),
             }),
             // One item written as the table the host says this instance runs as.
-            #[cfg(not(any(feature = "old", feature = "previous")))]
             "named" => Ok(Synced {
                 items: vec![
                     format!("Said(line='a', at=datetime(2026, 10, 5, 10, 0, 0), actor='{table}')")
@@ -135,17 +117,10 @@ impl Guest for Fence {
 
 bindings::export!(Fence with_types_in bindings);
 
-#[cfg(any(feature = "old", feature = "previous"))]
-fn get(target: Target) -> Result<Response, String> {
-    fetch::fetch(&target)
-}
-
-#[cfg(not(any(feature = "old", feature = "previous")))]
 fn get(target: Target) -> Result<Response, String> {
     send(target, &[])
 }
 
-#[cfg(not(any(feature = "old", feature = "previous")))]
 fn send(target: Target, headers: &[(&str, &str)]) -> Result<Response, String> {
     let headers = headers
         .iter()

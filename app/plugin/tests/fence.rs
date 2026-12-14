@@ -877,19 +877,11 @@ fn a_session_opens_only_under_a_declared_grant_that_admits_a_read() {
     );
 }
 
-/// The host links every contract version: a source built at an earlier one loads and runs, a
-/// mailbox of 0.5 or 0.7 loads as one, a mailbox does not load as a source, and a source does not
-/// load as a mailbox.
+/// A mailbox loads as a mailbox and not as a source, and a source loads as a source and not as a
+/// mailbox: each world links only its own imports.
 #[test]
-fn each_contract_version_is_linked_and_each_world_has_only_its_own_imports() {
+fn each_world_has_only_its_own_imports() {
     let server = Server::start();
-    let secrets = Arc::new(Secrets {
-        values: BTreeMap::from([(
-            "PLUGIN_FENCE_FEED".to_owned(),
-            format!("{}/secret/s3cret", server.origin),
-        )]),
-        asked: Mutex::new(Vec::new()),
-    });
     let load = |name: &str| {
         host().load(
             manifest("fence", &server.origin, &FENCE),
@@ -897,30 +889,19 @@ fn each_contract_version_is_linked_and_each_world_has_only_its_own_imports() {
             FENCE_SCHEMA,
         )
     };
-    for (name, version) in [
-        ("old.wasm", "0.4.0"),
-        ("previous.wasm", "0.5.0"),
-        ("fence.wasm", "0.8.0"),
-    ] {
-        let source = load(name).expect("a hosted version");
-        assert_eq!(source.contract(), version);
-        let run = source.sync(&effects(&secrets), None);
-        assert_eq!(run.result.map(|synced| synced.items.len()), Ok(1), "{name}");
-    }
+    assert!(load("fence.wasm").is_ok());
     assert!(matches!(
         load("mailbox.wasm"),
         Err(LoadError::NotASource(_))
     ));
-    for name in ["previous-mailbox.wasm", "mailbox.wasm"] {
-        let mailbox = host().load_mailbox(
-            mail_allowed(&server.origin, "read"),
-            &read("SUZATARY_FENCE_PLUGINS", name),
-        );
-        assert!(mailbox.is_ok(), "{name}");
-    }
+    let mailbox = host().load_mailbox(
+        mail_allowed(&server.origin, "read"),
+        &read("SUZATARY_FENCE_PLUGINS", "mailbox.wasm"),
+    );
+    assert!(mailbox.is_ok());
     let as_mailbox = host().load_mailbox(
         mail_allowed(&server.origin, "read"),
-        &read("SUZATARY_FENCE_PLUGINS", "old.wasm"),
+        &read("SUZATARY_FENCE_PLUGINS", "fence.wasm"),
     );
     assert!(matches!(as_mailbox, Err(LoadError::NotASource(_))));
 }
@@ -940,7 +921,7 @@ fn reaching(origin: &str, flow: Flow) -> Allowed {
         .expect("a manifest of headers and a reach")
 }
 
-/// What `fetch` permits since contract 0.6, through the host: a header the manifest declares reaches
+/// What `fetch` permits, through the host: a header the manifest declares reaches
 /// the server and one it does not never does, a path outside the declared prefixes is never sent,
 /// and a grant the manifest does not declare, or whose flow gives no bearer, sends nothing.
 #[test]
@@ -1101,7 +1082,6 @@ fn a_sink_renders_requests_that_the_manifest_then_admits_or_refuses() {
             "",
         )
         .expect("a sink loads");
-    assert_eq!(hosted.contract(), "0.8.0");
     let Hosted::Sink(sink) = hosted else {
         panic!("a sink exports render")
     };

@@ -130,34 +130,34 @@ mod tests {
         let pinned = pin();
         let repin = |live: Option<&'static str>, found| super::repin(&pinned, || live, &found);
         assert_eq!(
-            repin(None, found(b"component", b"schema", "0.5")),
+            repin(None, found(b"component", b"schema", "0.8")),
             Repin::Same
         );
         assert_eq!(
-            repin(Some("0.5"), found(b"rebuilt", b"schema", "0.5")),
+            repin(Some("0.8"), found(b"rebuilt", b"schema", "0.8")),
             Repin::Component {
                 from: Digest::of(b"component"),
                 to: Digest::of(b"rebuilt"),
             }
         );
         assert_eq!(
-            repin(Some("0.5"), found(b"rebuilt", b"another", "0.5")),
+            repin(Some("0.8"), found(b"rebuilt", b"another", "0.8")),
             Repin::Refused(Refusal::Schema {
                 pinned: Digest::of(b"schema"),
                 found: Digest::of(b"another"),
             })
         );
         assert_eq!(
-            repin(Some("0.4"), found(b"rebuilt", b"schema", "0.5")),
+            repin(Some("0.7"), found(b"rebuilt", b"schema", "0.8")),
             Repin::Refused(Refusal::Contract {
                 pinned: Digest::of(b"component"),
                 found: Digest::of(b"rebuilt"),
-                live: "0.4".to_owned(),
-                linked: "0.5".to_owned(),
+                live: "0.7".to_owned(),
+                linked: "0.8".to_owned(),
             })
         );
         assert_eq!(
-            repin(None, found(b"rebuilt", b"schema", "0.5")),
+            repin(None, found(b"rebuilt", b"schema", "0.8")),
             Repin::Refused(Refusal::NoLive {
                 pinned: Digest::of(b"component"),
                 found: Digest::of(b"rebuilt"),
