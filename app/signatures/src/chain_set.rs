@@ -367,18 +367,52 @@ impl<'a> ChainSet<'a> {
         let home = home_of(self.held(name)?.dag);
         let stores = self.stores_of(name);
         Ok(rows.iter().fold(stamped, |first, row| {
-            node_of(&stores, row, home.as_ref())
-                .map(|(_, member)| {
-                    observe::linked_next_change(row.linked(), now, &member.env, observation)
-                })
-                .map_or(first, |next| sooner(first, next))
+            let Some((_, member)) = node_of(&stores, row, home.as_ref()) else {
+                return first;
+            };
+            if cannot_improve(first, row.linked(), now, &member.env, observation) {
+                return first;
+            }
+            sooner(
+                first,
+                observe::linked_next_change(row.linked(), now, &member.env, observation),
+            )
         }))
     }
 }
 
+/// Whether `sooner(first, answer)` is `first` for the answer of `linked`, known without asking
+/// it. Nothing answers before the microsecond after `now`. A row whose stretch at `now` the exact
+/// fragment does not cover, with no knot up to that microsecond, answers a bound, which is never exact, and the bound search is the
+/// slow part of a fold; where `first` already stands at that microsecond it can neither move
+/// `first.at` nor make it exact.
+fn cannot_improve(
+    first: NextChange,
+    linked: &fpl::Linked,
+    now: Instant,
+    env: &fpl::Env,
+    observation: Observation,
+) -> bool {
+    let Some(at) = first.at else {
+        return false;
+    };
+    let least = now + chrono::Duration::microseconds(1);
+    if at > least {
+        return false;
+    }
+    first.exact
+        || (linked
+            .schedule()
+            .knots()
+            .iter()
+            .all(|(knot, _)| *knot <= now || *knot > least)
+            && matches!(linked.at(now), fpl::Standing::Term(closed)
+                if observe::observed(closed, now, env, observation).is_none()))
+}
+
 /// The earlier of two answers, exact at a tie where either is; never-and-exact is the identity.
 #[must_use]
-pub(crate) fn sooner(a: NextChange, b: NextChange) -> NextChange {
+pub fn sooner(a: NextChange, b: NextChange) -> NextChange {
     match (a.at, b.at) {
         (Some(x), Some(y)) if x < y => a,
         (Some(x), Some(y)) if y < x => b,
