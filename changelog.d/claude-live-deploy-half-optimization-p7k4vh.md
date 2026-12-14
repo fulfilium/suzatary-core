@@ -1,0 +1,3 @@
+### Changed
+- The live half's pages scene is its own step, `pages-live`, in the quiet lane: it runs after every other step of the half and alone, so its waits are judged at the box's own load and not beside a compile. Before, it ran inside `web-live`, beside three cargo lanes, and three releases went red on its timeouts. No timeout changed.
+- The live half no longer runs the three guards a runner has already run on the same commit: the public tree is its own fixpoint, the gate's private-history key, and the list of box-only guards. The guards that read the box's term lists, shell or git configuration stay.
