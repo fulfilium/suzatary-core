@@ -59,8 +59,7 @@ impl Proposer {
                     | Act::Erase { .. }
                     | Act::Retract { .. }
                     | Act::Afresh { .. }
-                    | Act::GoogleClient { .. }
-                    | Act::GoogleSignIn { .. }
+                    | Act::Retired(_)
                     | Act::AuthCode { .. }
                     | Act::CalendarEvent { .. }
                     | Act::Noise { .. }

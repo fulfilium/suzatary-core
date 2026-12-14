@@ -674,12 +674,7 @@ impl<'p, 'c> Prepared<'p, 'c> {
                     turn: *turn,
                 }
             }
-            Act::GoogleClient { .. } | Act::GoogleSignIn { .. } => {
-                return Err(Refusal::conflict(
-                    "this card is of a kind the box no longer performs: an account signs in from \
-                     its plugin table's card",
-                ));
-            }
+            Act::Retired(_) => return Err(suzatary_inbox::secretary::retired::Retired::refusal()),
             Act::AuthCode { grant, account } => {
                 answer.plain()?;
                 Prepared::AuthCode { grant, account }
@@ -1370,8 +1365,7 @@ pub fn ask_trust(caps: &Server<'_>, actor: &Actor, key: &PublicKey) -> Answered<
                 | Act::Erase { .. }
                 | Act::Retract { .. }
                 | Act::Afresh { .. }
-                | Act::GoogleClient { .. }
-                | Act::GoogleSignIn { .. }
+                | Act::Retired(_)
                 | Act::AuthCode { .. }
                 | Act::CalendarEvent { .. }
                 | Act::Noise { .. }

@@ -65,7 +65,6 @@ impl Proposal {
             self,
             Proposal::Act(
                 crate::secretary::acts::Act::Consent { .. }
-                    | crate::secretary::acts::Act::GoogleSignIn { .. }
                     | crate::secretary::acts::Act::AuthCode { .. }
                     | crate::secretary::acts::Act::Grant { .. }
                     | crate::secretary::acts::Act::Secret { .. }
@@ -97,10 +96,8 @@ impl Proposal {
                 | Act::Connect { .. }
                 | Act::Disconnect { .. }
                 | Act::Grant { .. }
-                // A client kept and lost was asked again, and a sign-in with Google lapses: the
-                // retired kinds keep the answer they had when they were filed.
-                | Act::GoogleClient { .. }
-                | Act::GoogleSignIn { .. }
+                // A retired kind keeps the answer it had when it was filed: it was asked again.
+                | Act::Retired(_)
                 | Act::AuthCode { .. } => true,
                 // One key is one registration, however often it asks; one link is one sign-in.
                 Act::Patch { .. }

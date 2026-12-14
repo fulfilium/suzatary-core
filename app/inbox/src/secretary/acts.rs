@@ -19,6 +19,8 @@ use suzatary_memory::secretary::locked_text;
 use suzatary_memory::secretary::memory;
 use suzatary_services::plugin::Release;
 
+use crate::secretary::retired::Retired;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Act {
     /// No `value` field on purpose: the value travels only in the tap's body, never stored.
@@ -82,14 +84,9 @@ pub enum Act {
         plugin: suzatary_health::health::plugin::PluginName,
         origin: suzatary_health::health::plugin::Origin,
     },
-    /// Retired: a card of this kind that a chain holds is read, printed and drawn as stored, and
-    /// nothing performs it. It kept the box's Google Cloud client.
-    GoogleClient { redirect: String },
-    /// Retired as [`Act::GoogleClient`] is. It signed a Google account in with Google.
-    GoogleSignIn {
-        account: EmailAddress,
-        scopes: suzatary_google::google::Scopes,
-    },
+    /// `GoogleClient` and `GoogleSignIn`, which an earlier box stored: read, printed and drawn as
+    /// stored, and performed by nothing.
+    Retired(Retired),
     /// Sign an account in to the authorization-code grant its table declares, bound to the
     /// tapping owner. The grant is named as the table declares it, and the tap looks it up
     /// there, so a card cannot outlive its table.
@@ -158,8 +155,7 @@ impl Act {
             Act::Connect { .. } => "connect",
             Act::Disconnect { .. } => "disconnect",
             Act::Grant { .. } => "grant",
-            Act::GoogleClient { .. } => "google_client",
-            Act::GoogleSignIn { .. } => "google_sign_in",
+            Act::Retired(_) => "retired",
             Act::AuthCode { .. } => "auth_code",
             Act::CalendarEvent { .. } => "calendar_event",
             Act::Erase { .. } => "erase",
@@ -238,14 +234,7 @@ impl Act {
                 "let {} reach {origin}",
                 suzatary_connect::connect::plugin_called(plugin.as_str(), release)
             ),
-            Act::GoogleClient { redirect } => format!(
-                "a retired card that kept the box's Google Cloud client, a web application client \
-                 listing {redirect} as its redirect URI"
-            ),
-            Act::GoogleSignIn { account, scopes } => format!(
-                "a retired card that signed {account} in with Google, granting {}",
-                scopes.sentence()
-            ),
+            Act::Retired(retired) => retired.sentence(),
             Act::AuthCode { account, .. } => format!(
                 "sign {account} in to its provider: the box opens the provider's consent page, \
                  and the provider sends you back here"
@@ -392,10 +381,7 @@ impl Literal for Act {
             Act::Grant { plugin, origin } => {
                 record(GRANT, vec![plugin.to_value(), origin.to_value()])
             }
-            Act::GoogleClient { redirect } => record(GOOGLE_CLIENT, vec![redirect.to_value()]),
-            Act::GoogleSignIn { account, scopes } => {
-                record(GOOGLE_SIGN_IN, vec![account.to_value(), scopes.to_value()])
-            }
+            Act::Retired(retired) => retired.to_value(),
             Act::AuthCode { grant, account } => {
                 record(AUTH_CODE, vec![Value::str(grant), account.to_value()])
             }
@@ -517,12 +503,10 @@ impl Literal for Act {
                     origin: fields.get("origin")?,
                 }
             }
-            arm @ ("GoogleClient"
-            | "GoogleSignIn"
-            | "AuthCode"
-            | "CalendarEvent"
-            | "CalendarInvite"
-            | "MicrosoftCalendarEvent") => google(value, arm)?,
+            "GoogleClient" | "GoogleSignIn" => Act::Retired(Retired::of(value)?),
+            arm @ ("AuthCode" | "CalendarEvent" | "CalendarInvite" | "MicrosoftCalendarEvent") => {
+                google(value, arm)?
+            }
             "Erase" => {
                 let fields = Fields::of(value, ERASE)?;
                 Act::Erase {
@@ -575,16 +559,6 @@ fn noise(value: &Value) -> Result<Act, ProdromeError> {
 
 fn google(value: &Value, arm: &str) -> Result<Act, ProdromeError> {
     Ok(match arm {
-        "GoogleClient" => Act::GoogleClient {
-            redirect: Fields::of(value, GOOGLE_CLIENT)?.get("redirect")?,
-        },
-        "GoogleSignIn" => {
-            let fields = Fields::of(value, GOOGLE_SIGN_IN)?;
-            Act::GoogleSignIn {
-                account: fields.get("account")?,
-                scopes: fields.get("scopes")?,
-            }
-        }
         "AuthCode" => {
             let fields = Fields::of(value, AUTH_CODE)?;
             Act::AuthCode {
@@ -711,35 +685,23 @@ mod tests {
         assert!(Act::from_value(&a_todo).is_err(), "a todo is no card");
     }
 
-    /// The retired Google acts read back as they were stored, as literals, and a stored
-    /// event no constructor admits is refused.
+    /// A stored Microsoft event reads back as stored, and a stored event no constructor admits is
+    /// refused.
     #[test]
-    fn the_google_acts_round_trip() {
+    fn a_stored_event_reads_back_and_an_untitled_one_is_refused() {
         let account = EmailAddress::new("ada@example.test").expect("an address");
-        for act in [
-            Act::GoogleClient {
-                redirect: "https://box.example.test/api/oauth/google/callback".to_owned(),
-            },
-            Act::GoogleSignIn {
-                account: account.clone(),
-                scopes: suzatary_google::google::Scopes::all(),
-            },
-            Act::CalendarEvent {
-                account: account.clone(),
-                provider: Provider::Microsoft,
-                event: suzatary_google::calendar::NewEvent::new(
-                    "Dentist",
-                    suzatary_google::calendar::When::parse(
-                        "2026-10-20T14:00:00Z/2026-10-20T14:45:00Z",
-                    )
+        let act = Act::CalendarEvent {
+            account: account.clone(),
+            provider: Provider::Microsoft,
+            event: suzatary_google::calendar::NewEvent::new(
+                "Dentist",
+                suzatary_google::calendar::When::parse("2026-10-20T14:00:00Z/2026-10-20T14:45:00Z")
                     .expect("a span"),
-                    "Main St 4",
-                )
-                .expect("an event"),
-            },
-        ] {
-            assert_eq!(Act::from_value(&act.to_value()).as_ref(), Ok(&act));
-        }
+                "Main St 4",
+            )
+            .expect("an event"),
+        };
+        assert_eq!(Act::from_value(&act.to_value()).as_ref(), Ok(&act));
         let untitled = record(
             CALENDAR_EVENT,
             vec![
@@ -750,6 +712,32 @@ mod tests {
             ],
         );
         assert!(Act::from_value(&untitled).is_err());
+    }
+
+    /// The acts of the retired Google sign-in, which earlier boxes stored, read and print back as
+    /// stored, and are the one `Retired` act.
+    #[test]
+    fn the_retired_google_acts_print_back_as_stored() {
+        let account = EmailAddress::new("ada@example.test").expect("an address");
+        for stored in [
+            record(
+                GOOGLE_CLIENT,
+                vec![Value::str(
+                    "https://box.example.test/api/oauth/google/callback",
+                )],
+            ),
+            record(
+                GOOGLE_SIGN_IN,
+                vec![
+                    account.to_value(),
+                    suzatary_google::google::Scopes::all().to_value(),
+                ],
+            ),
+        ] {
+            let act = Act::from_value(&stored).expect("reads");
+            assert!(matches!(act, Act::Retired(_)), "{act:?}");
+            assert_eq!(act.to_value(), stored);
+        }
     }
 
     /// A stored format: the act of a table's sign-in reads back as printed, and its stored name is
