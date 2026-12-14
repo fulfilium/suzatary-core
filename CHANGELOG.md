@@ -8,6 +8,20 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.474] - 2026-12-14
+
+- Completes `todospagefix`: The Todos page's rows read right on a phone: the title has the row's width, what it moves is a second line of situation titles, the order is the fold's, an action with no move sorts last, and no clipped text shows
+
+### Removed
+- `suzatary todo regroup`, the one-shot that wrote each open `Conj` parent as the `Mean` that reads the same. Every store has run it and the deployed release found none left.
+
+### Fixed
+- On the Todos page of a store that prices, a row's title takes the whole width and wraps to two lines; what the row moves stands on a small line under it, in the situations' titles rather than their ids. The todo page says its moves the same way.
+- The page orders a priced store's rows by their exact price, the order of `suzatary todos open`, where it ordered by a whole percent and so swapped rows whose gains differ by a few thousandths.
+- An action that moves no situation shows "—" and "moves no situation" and stands below every priced row, where it showed its own fulfillment and stood among them. A missed action says "missed".
+- A row's title no longer shows the tops of a third line under it.
+- A zone's offset change is now found to the exact minute. Before, an instant in the seconds after a change could read at the old offset, so the stale banner could name the wrong hour.
+
 ## [2.1.473] - 2026-12-14
 
 ### Added
