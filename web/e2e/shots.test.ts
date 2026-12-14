@@ -26,6 +26,7 @@ const STREAM_READY = `document.querySelector(".column.secretarystream:not(.pagew
 /** The post a row's Done makes, held while its picture is taken; each run marks a todo of its own done. */
 let sendingRun = 0;
 let releaseSending: () => Promise<void> = async () => {};
+let releaseOffline: () => Promise<void> = async () => {};
 
 interface Shot {
   readonly name: string;
@@ -369,6 +370,24 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
     },
   },
+  // A question sent while the box does not answer its post: first as it reads before the shell calls it late (what the
+  // page read for ever before the held lines joined the outbox), then once it has waited for the connection.
+  ...(["sending", "waits"] as const).map((stage): Shot => ({
+    name: `conversation-offline-${stage}`,
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
+      await ask(page, "give me a rendered answer");
+      await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…"`, { timeout: 8000 });
+      if (stage === "waits") await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent?.endsWith("It goes through once the connection is back.") === true`, { timeout: 20000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await releaseOffline();
+      await page.waitFor(`document.querySelector(".turn-person .turnwaits") === null`, { timeout: 20000 });
+    },
+  })),
   // An answer at rest, then its menu open.
   {
     name: "answer-menu",
