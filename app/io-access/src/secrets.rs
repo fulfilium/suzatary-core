@@ -7,7 +7,7 @@ use std::env;
 use std::fs::{File, OpenOptions, TryLockError};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, PoisonError, RwLock};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use suzatary_base::capability::Secret;
@@ -15,6 +15,9 @@ use suzatary_connect::secrets::{Answer, SecretState, Snapshot};
 use suzatary_connect::settings::{Settable, Settables};
 
 use crate::run::{Cmd, Ran, RunError, run, zero};
+
+mod kept;
+use kept::{Fingerprint, Kept};
 
 /// What the secret store's providers read of the environment beyond [`crate::run::BASE`]. Any
 /// child that reaches the store (mbsync's `PassCmd`) passes these too.
@@ -60,6 +63,10 @@ pub struct Secretspec {
     program: PathBuf,
     spec: Spec,
     timeout: Duration,
+    /// The `pass` store's directory, which decides what a `pass` provider answers.
+    pass_dir: PathBuf,
+    /// Shared by clones, so every reader of one store keeps one set of answers.
+    kept: Arc<Mutex<Kept>>,
 }
 
 #[derive(Debug, Clone)]
@@ -80,6 +87,15 @@ impl Secretspec {
             program: PathBuf::from("secretspec"),
             spec: Spec::File(spec.into()),
             timeout,
+            pass_dir: env::var_os("PASSWORD_STORE_DIR").map_or_else(
+                || {
+                    env::var_os("HOME")
+                        .map_or_else(PathBuf::new, PathBuf::from)
+                        .join(".password-store")
+                },
+                PathBuf::from,
+            ),
+            kept: Arc::default(),
         }
     }
 
@@ -100,6 +116,10 @@ impl Secretspec {
         subprocess()
     }
 
+    fn remembered(&self) -> std::sync::MutexGuard<'_, Kept> {
+        self.kept.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// `names` as [`Secretspec::get`] reads each, in one `secretspec check`.
     #[must_use]
     pub fn snapshot(&self, names: &[Settable], reason: &str) -> Snapshot {
@@ -113,16 +133,42 @@ impl Secretspec {
             .into_iter()
             .map(|name| (name.clone(), Answer::Set))
             .collect();
-        if asking.is_empty() {
+        let now = self
+            .configured("every declared name")
+            .ok()
+            .and_then(|spec| Fingerprint::of(&self.pass_dir, &spec));
+        let held = self.remembered().recall(now.as_ref()).clone();
+        let (known, unknown): (Vec<&Settable>, Vec<&Settable>) = asking
+            .into_iter()
+            .partition(|name| held.contains_key(name.name()));
+        answers.extend(
+            known
+                .into_iter()
+                .map(|name| (name.clone(), held[name.name()])),
+        );
+        if unknown.is_empty() {
             return Snapshot::of(Ok(answers));
         }
-        let asked = match part("store", || self.checked(reason, asking.len())) {
-            Ok(report) => Ok(asking
-                .into_iter()
-                .map(|name| (name.clone(), report.answer(name.name())))
-                .collect::<Vec<_>>()),
+        let asked = match part("store", || self.checked(reason, unknown.len())) {
+            Ok(report) => {
+                let said: Vec<(Settable, Answer)> = unknown
+                    .into_iter()
+                    .map(|name| (name.clone(), report.answer(name.name())))
+                    .collect();
+                if let (Provider::Pass, Some(at)) = (report.provider, &now) {
+                    let reported = report
+                        .secrets
+                        .iter()
+                        .map(|one| (one.name.clone(), one.answer()));
+                    let asked = said
+                        .iter()
+                        .map(|(name, answer)| (name.name().to_owned(), *answer));
+                    self.remembered().keep(at, reported.chain(asked));
+                }
+                Ok(said)
+            }
             Err(failed) => Answer::of(failed.state()).map(|answer| {
-                asking
+                unknown
                     .into_iter()
                     .map(|name| (name.clone(), answer))
                     .collect()
@@ -327,13 +373,35 @@ fn given(env_value: Option<&str>) -> Option<&str> {
 /// `secretspec check --json`'s report: each declared name's status, never a value.
 #[derive(Debug, serde::Deserialize)]
 struct Report {
+    #[serde(default)]
+    provider: Provider,
     secrets: Vec<Reported>,
+}
+
+/// Which provider answered. Only `pass` keeps its names in files that [`Fingerprint`] can watch.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Provider {
+    Pass,
+    #[default]
+    #[serde(other)]
+    Other,
 }
 
 #[derive(Debug, serde::Deserialize)]
 struct Reported {
     name: String,
     status: Status,
+}
+
+impl Reported {
+    fn answer(&self) -> Answer {
+        match self.status {
+            Status::Resolved => Answer::Set,
+            Status::MissingOptional | Status::MissingRequired => Answer::Missing,
+            Status::Unknown => Answer::Failed,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, serde::Deserialize)]
@@ -363,11 +431,7 @@ impl Report {
         self.secrets
             .iter()
             .find(|reported| reported.name == name)
-            .map_or(Answer::Missing, |reported| match reported.status {
-                Status::Resolved => Answer::Set,
-                Status::MissingOptional | Status::MissingRequired => Answer::Missing,
-                Status::Unknown => Answer::Failed,
-            })
+            .map_or(Answer::Missing, Reported::answer)
     }
 }
 
@@ -1169,6 +1233,36 @@ mod tests {
                 suzatary_connect::secrets::Snapshot::of(Ok(std::collections::BTreeMap::new()))
             );
             assert_eq!(runs() - before, 1, "{store}: no run for no name");
+        }
+    }
+
+    /// Law (the overview's cost rests on it): a `pass` store is run once for as long as its files
+    /// stand, a write to them runs it again and reads what the write changed, and a store of
+    /// another provider is run every time.
+    #[test]
+    fn a_pass_store_is_run_once_until_its_files_change() {
+        const NAME: &str = "PLUGIN_ICS_TEST_KEPT";
+        let names = [Settable::mint(&derived(&[NAME]), NAME).expect("declared")];
+        for (provider, runs_after_two_reads) in [("pass", 1), ("dotenv", 2)] {
+            let script = format!(
+                "echo run >> \"$(dirname \"$0\")/runs\"\n\
+                 if [ -e \"$(dirname \"$0\")/store/{NAME}.gpg\" ]; then s=resolved; else s=missing_optional; fi\n\
+                 printf '{{\"provider\": \"{provider}\", \"secrets\": [{{\"name\": \"{NAME}\", \"status\": \"%s\"}}]}}' \"$s\""
+            );
+            let (dir, mut spec) = fake(&script, Duration::from_secs(5));
+            std::fs::create_dir(dir.path().join("store")).expect("a store");
+            spec.pass_dir = dir.path().join("store");
+            let runs = || {
+                std::fs::read_to_string(dir.path().join("runs"))
+                    .map_or(0, |runs| runs.lines().count())
+            };
+            let said = || spec.snapshot(&names, "test").state(&names[0]);
+            assert_eq!(said(), SecretState::Missing, "{provider}");
+            assert_eq!(said(), SecretState::Missing, "{provider}");
+            assert_eq!(runs(), runs_after_two_reads, "{provider}: two reads");
+            std::fs::write(dir.path().join("store").join(format!("{NAME}.gpg")), "x")
+                .expect("a write");
+            assert_eq!(said(), SecretState::Set, "{provider}: after the write");
         }
     }
 
