@@ -762,6 +762,7 @@
 
         # The merge gate's `nix-module` step builds it; the application's suites are its cargo steps.
         checks = {
+          apk-profile = import ./nix/apk-profile-check.nix { inherit nixpkgs system; };
           suzatary-module = import ./nix/module-check.nix {
             inherit nixpkgs system;
             module = self.nixosModules.default;
@@ -771,6 +772,11 @@
             anAppBuild = suzatary-junk-seed;
           };
         };
+
+        # A person's user repository builds its own APK from the profile it holds:
+        # `inputs.suzatary.lib.<system>.apk { profile = ./apk.toml; }` is the unsigned APK, which that
+        # repository's workflow signs with its own key (`apps.apk-sign`).
+        lib.apk = { profile }: apk.unsigned (apkProfile profile);
 
         apps.apk-sign = {
           type = "app";
