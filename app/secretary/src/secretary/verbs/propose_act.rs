@@ -164,8 +164,7 @@ fn other(call: &Call<'_>, args: &ProposeActArgs, reasons: &Reasons) -> Result<Ac
     }
     Ok(match args.act.as_str() {
         "secret" => {
-            // A name its own card asks for (the Google client, a sign-in with Google)
-            // is no Secret card's.
+            // A name its own card asks for (the model's credential) is no Secret card's.
             let settables = &call.settables.restricted(|by| !by.own_card());
             let name_text = args
                 .name

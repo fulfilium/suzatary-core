@@ -238,7 +238,7 @@ impl Connection {
             .collect()
     }
 
-    /// The secret-store names that go with it when it is removed, the Google grant included.
+    /// The secret-store names that go with it when it is removed.
     #[must_use]
     pub fn kept(&self) -> Vec<String> {
         self.steps()
