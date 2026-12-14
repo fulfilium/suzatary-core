@@ -3,9 +3,10 @@
 use prodrome_data::event::TodoId;
 use prodrome_fpl::fpl;
 use prodrome_reading::groups::Groups;
+use prodrome_todo::group::Referent;
 use prodrome_todo::payload::Payload as _;
 use serde_json::{Value, json};
-use suzatary_record::group::walked;
+use suzatary_record::group::{self, walked};
 use suzatary_record::moves::{in_force, shown as moves_shown};
 use suzatary_record::record::{ChainEvent, TodoEvent};
 use suzatary_record::role::SITUATION;
@@ -35,7 +36,10 @@ pub(crate) fn list_open_todos(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<V
                 json!({
                     "id": t.id.as_str(),
                     "kind": t.kind,
-                    "groups": groups.groups_of(&t.id).map(TodoId::as_str).collect::<Vec<_>>(),
+                    "groups": groups
+                        .groups_of(&group::at(&t.id))
+                        .map(|(_, above)| above.as_str())
+                        .collect::<Vec<_>>(),
                     "priority": t.priority,
                     // What doing the todo moves: one list of lines, several in a conflict.
                     "moves": moves.get(&t.id).map_or_else(Vec::new, |held| moves_shown(held)),
@@ -52,7 +56,7 @@ pub(crate) fn list_open_todos(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<V
 
 fn open(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<(Vec<OpenTodo>, Groups), Refusal> {
     let open = todos::open_todos(&*caps.chain.sides()?, caps.clock.now(), &chain.untrusted)?;
-    let groups = Groups::of(
+    let groups = group::of_one_store(
         open.iter()
             .filter_map(|todo| Some((todo.id.clone(), todo.spec.as_ref()?))),
     );
@@ -83,12 +87,15 @@ pub(crate) fn open_groups(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<Vec<S
         .filter_map(find)
         .flat_map(|component| {
             let held = groups
-                .group(&component.id)
+                .group(&group::at(&component.id))
                 .map(prodrome_todo::group::Group::edges);
             std::iter::once(format!("{}: {}", component.id.as_str(), component.body)).chain(
                 held.into_iter()
                     .flatten()
-                    .filter_map(|edge| situation(&edge.member)),
+                    .filter_map(|edge| match &edge.member {
+                        Referent::Here(todo) => situation(todo),
+                        Referent::In { .. } => None,
+                    }),
             )
         })
         .collect())

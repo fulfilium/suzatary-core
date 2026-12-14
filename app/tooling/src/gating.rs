@@ -15,13 +15,6 @@ pub enum Steps {
     Named(&'static str),
 }
 
-/// One run of `merge-gate.sh` for a half, and the other half's step that ends before it starts.
-#[derive(Clone, PartialEq, Eq, Debug)]
-pub struct Step {
-    pub steps: Steps,
-    pub after: Option<usize>,
-}
-
 /// What a half's red step does.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum OnRed {
@@ -36,26 +29,20 @@ pub enum OnRed {
 pub struct Plan {
     /// The commit gated, named in what the run says.
     pub commit: Oid,
-    pub tree: Vec<Step>,
-    pub live: Vec<Step>,
+    pub tree: Vec<Steps>,
+    pub live: Vec<Steps>,
     pub on_red: OnRed,
 }
 
-fn now(steps: Steps) -> Step {
-    Step { steps, after: None }
-}
-
 impl Plan {
-    /// Both halves on the box, the live half after the tree half (the nightly).
+    /// The live half on the box, every step, whatever one finds (the nightly). Its tree half runs on
+    /// GitHub (`.github/workflows/gate.yml`, on a schedule).
     #[must_use]
     pub fn nightly(commit: Oid) -> Plan {
         Plan {
             commit,
-            tree: vec![now(Steps::All)],
-            live: vec![Step {
-                steps: Steps::All,
-                after: Some(0),
-            }],
+            tree: Vec::new(),
+            live: vec![Steps::All],
             on_red: OnRed::GoOn,
         }
     }
@@ -67,12 +54,12 @@ impl Plan {
         Plan {
             commit,
             tree: Vec::new(),
-            live: vec![now(Steps::Named(LIVE_EARLY)), now(Steps::Named(LIVE_AFTER))],
+            live: vec![Steps::Named(LIVE_EARLY), Steps::Named(LIVE_AFTER)],
             on_red: OnRed::Stop,
         }
     }
 
-    fn steps(&self, half: Half) -> &[Step] {
+    fn steps(&self, half: Half) -> &[Steps] {
         match half {
             Half::Tree => &self.tree,
             Half::Live => &self.live,
@@ -141,13 +128,6 @@ fn ix(half: Half) -> usize {
     match half {
         Half::Tree => 0,
         Half::Live => 1,
-    }
-}
-
-fn other(half: Half) -> Half {
-    match half {
-        Half::Tree => Half::Live,
-        Half::Live => Half::Tree,
     }
 }
 
@@ -297,34 +277,19 @@ impl Run {
         }
     }
 
-    /// Starts each half's next step whose wait is met, until none can.
+    /// Starts each half's next step, or ends a half with none left.
     fn advance(&mut self, fx: &mut Vec<Effect>) {
-        let mut moved = true;
-        while moved {
-            moved = false;
-            for half in Half::BOTH {
-                let At::Pending(at) = *self.at(half) else {
-                    continue;
-                };
-                match self.plan.steps(half).get(at).cloned() {
-                    None => self.end(half, self.fold[ix(half)], fx),
-                    Some(step) if self.passed(other(half), step.after) => {
-                        fx.push(Effect::Start(half, step.steps));
-                        *self.at(half) = At::Running(at);
-                    }
-                    Some(_) => continue,
+        for half in Half::BOTH {
+            let At::Pending(at) = *self.at(half) else {
+                continue;
+            };
+            match self.plan.steps(half).get(at).copied() {
+                None => self.end(half, self.fold[ix(half)], fx),
+                Some(steps) => {
+                    fx.push(Effect::Start(half, steps));
+                    *self.at(half) = At::Running(at);
                 }
-                moved = true;
             }
         }
-    }
-
-    /// Whether `half` has ended its step `after`.
-    fn passed(&self, half: Half, after: Option<usize>) -> bool {
-        after.is_none_or(|step| match &self.at[ix(half)] {
-            At::Pending(at) | At::Running(at) => *at > step,
-            At::Stopping => false,
-            At::Ended(_) => true,
-        })
     }
 }
