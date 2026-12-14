@@ -3,6 +3,9 @@
 
 use serde::{Deserialize, Serialize};
 
+/// The actor a measured level is written as.
+pub const ACTOR: &str = "measure";
+
 /// One reading of the contribution component, as a declaration names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Source {

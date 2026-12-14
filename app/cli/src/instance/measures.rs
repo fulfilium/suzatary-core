@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use serde::{Deserialize, Serialize};
 use suzatary_base::chains::ChainName;
 use suzatary_base::repo_ids::RepoName;
-use suzatary_plan::measured::Source;
+use suzatary_plan::measured::{ACTOR, Source};
 
 /// One `[[measures]]` entry as the file spells it.
 #[derive(Debug, Deserialize, Serialize)]
@@ -95,9 +95,6 @@ impl Entry {
     }
 }
 
-/// The actor a measured level is written as.
-pub(crate) const ACTOR: &str = "measure";
-
 impl super::file::File {
     /// Puts [`ACTOR`] on the roster of each chain a `[[measures]]` entry names, so a store's
     /// roster, and the writers of a public store's door 1 read from it, need not list it.
@@ -112,8 +109,9 @@ impl super::file::File {
             }
             anyhow::ensure!(
                 !chain.untrusted.contains(&actor),
-                "chain {:?} calls {ACTOR:?} untrusted, and its levels are measured",
-                chain.name.as_str()
+                "chain {:?} calls {:?} untrusted, and its levels are measured",
+                chain.name.as_str(),
+                ACTOR
             );
             if !chain.actors.contains(&actor) {
                 chain.actors.push(actor.clone());

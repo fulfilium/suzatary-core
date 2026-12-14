@@ -17,8 +17,8 @@ use suzatary_record::todo::TodoFields;
 use suzatary_signatures::believed::ChainSides as _;
 
 use super::todo::{Added, filed_on_upkeep, named, written_by};
-use crate::instance::measures::ACTOR;
 use crate::instance::{Instance, Measure, Reads};
+use suzatary_plan::measured::ACTOR;
 
 /// The secret that reads GitHub, resolved by its name.
 const TOKEN: &str = "SUZATARY_MEASURE_TOKEN";
