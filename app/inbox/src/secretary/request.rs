@@ -104,11 +104,7 @@ impl Act {
                     },
                 }
             }
-            Act::Reprice {
-                todo,
-                priority: _,
-                rationale: _,
-            } => Request::Reprice { todo },
+            Act::Reprice { todo, .. } => Request::Reprice { todo },
             Act::Complete { .. }
             | Act::Cancel { .. }
             | Act::Reopen { .. }
@@ -116,7 +112,8 @@ impl Act {
             | Act::Situation { .. }
             | Act::Moves { .. }
             | Act::Members { .. }
-            | Act::Note { .. } => Request::Unpriced(self),
+            | Act::Note { .. }
+            | Act::Retired { .. } => Request::Unpriced(self),
         }
     }
 }

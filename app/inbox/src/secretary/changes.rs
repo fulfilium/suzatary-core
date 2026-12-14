@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::priced::Priced;
-use crate::secretary::repriced::Repriced;
+use crate::secretary::retired::Retired;
 use crate::secretary::saying::{Said, Saying};
 use crate::situations::{self, Ending};
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, arm, no_arm, record};
@@ -26,6 +26,7 @@ use suzatary_record::level::Level;
 use suzatary_record::moves::{Moving, text};
 use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
 use suzatary_record::role::Role;
+use suzatary_record::todo::price::FLAT_PRICE;
 use suzatary_record::todo::{Patch, Price, Slot, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
@@ -75,9 +76,12 @@ pub enum Act {
     /// Set a situation's level, with a fresh reason for it.
     Reprice {
         todo: String,
-        priority: Repriced,
+        /// A whole percentage, stored as the `FlatPrice` it always was.
+        level: u32,
         rationale: String,
     },
+    /// A reprice card stored with a price this box does not read; a tap refuses it.
+    Retired { todo: String, retired: Retired },
     /// Declare a situation at a level, and name it as a member of its component, in one act.
     Situation {
         #[serde(rename = "todo")]
@@ -270,6 +274,7 @@ impl Act {
             | Act::Reopen { todo, .. }
             | Act::Tend { todo, .. }
             | Act::Reprice { todo, .. }
+            | Act::Retired { todo, .. }
             | Act::Situation {
                 situation: todo, ..
             }
@@ -290,6 +295,7 @@ impl Act {
             Act::Reopen { .. } => "reopen",
             Act::Tend { .. } => "tend",
             Act::Reprice { .. } => "reprice",
+            Act::Retired { .. } => "retired",
             Act::Situation { .. } => "situation",
             Act::Moves { .. } => "moves",
             Act::Members { .. } => "members",
@@ -325,9 +331,7 @@ impl Act {
                 let Repricing { level, rationale } = crate::verb::parse(fields)?;
                 Ok(Act::Reprice {
                     todo,
-                    priority: Repriced::Level {
-                        percent: crate::priced::percent(&level, "level")?,
-                    },
+                    level: crate::priced::percent(&level, "level")?,
                     rationale,
                 })
             }
@@ -398,7 +402,7 @@ impl Act {
             }
             Act::Reprice {
                 todo,
-                priority,
+                level,
                 rationale,
             } => {
                 let before = existing(nodes, at, todo)?;
@@ -408,8 +412,12 @@ impl Act {
                         quoted(todo)
                     )));
                 }
-                levelled(&before, priority, rationale, chain, sides, building)
+                levelled(&before, *level, rationale, chain, sides, building)
             }
+            Act::Retired {
+                retired: _,
+                todo: _,
+            } => Err(Retired::refusal()),
             Act::Situation {
                 situation,
                 title,
@@ -651,21 +659,15 @@ fn declared(
 /// The situation `before` at the level `reprice` names, for the reason `why`.
 fn levelled(
     before: &suzatary_record::record::Authored,
-    reprice: &Repriced,
+    level: u32,
     why: &str,
     chain: &str,
     sides: &Sides,
     building: &Building<'_>,
 ) -> Result<Vec<TodoEvent>, Refusal> {
-    let Repriced::Level { percent } = reprice else {
-        return Err(Refusal::bad_request(format!(
-            "{} is a situation: its reprice is a level, a whole percentage like '35%'",
-            quoted(before.todo.as_str())
-        )));
-    };
     situations::set_level(
         before,
-        level_of(*percent)?,
+        level_of(level)?,
         why,
         building.now,
         building.by.actor(),
@@ -974,6 +976,29 @@ fn updated(fields: Fields<'_>) -> Result<Act, ProdromeError> {
     })
 }
 
+/// A stored reprice: a level when its price is the `FlatPrice` that records one, else retired.
+fn reprice(value: &LiteralValue) -> Result<Act, ProdromeError> {
+    let fields = Fields::of(value, REPRICE)?;
+    let todo = fields.get("todo")?;
+    let price = fields
+        .call()
+        .fields
+        .iter()
+        .find_map(|(name, price)| (name == "priority").then_some(price))
+        .ok_or_else(|| ProdromeError::invalid("priority: absent"))?;
+    if arm(price) != Ok("FlatPrice") {
+        return Ok(Act::Retired {
+            todo,
+            retired: Retired::of(value)?,
+        });
+    }
+    Ok(Act::Reprice {
+        todo,
+        level: Fields::of(price, FLAT_PRICE)?.get("percent")?,
+        rationale: fields.get("rationale")?,
+    })
+}
+
 // By hand: its reads refuse as `Fields` does.
 impl Literal for Act {
     fn to_value(&self) -> LiteralValue {
@@ -1025,12 +1050,17 @@ impl Literal for Act {
             Act::Tend { todo, note } => noted(TEND, todo, note),
             Act::Reprice {
                 todo,
-                priority,
+                level,
                 rationale,
             } => record(
                 REPRICE,
-                vec![todo.to_value(), priority.to_value(), rationale.to_value()],
+                vec![
+                    todo.to_value(),
+                    record(FLAT_PRICE, vec![level.to_value()]),
+                    rationale.to_value(),
+                ],
             ),
+            Act::Retired { retired, .. } => retired.to_value(),
             Act::Situation {
                 situation,
                 title,
@@ -1117,14 +1147,7 @@ impl Literal for Act {
                 let (todo, note) = noted(TEND)?;
                 Act::Tend { todo, note }
             }
-            "Reprice" => {
-                let fields = Fields::of(value, REPRICE)?;
-                Act::Reprice {
-                    todo: fields.get("todo")?,
-                    priority: fields.get("priority")?,
-                    rationale: fields.get("rationale")?,
-                }
-            }
+            "Reprice" => reprice(value)?,
             "Situation" => {
                 let fields = Fields::of(value, SITUATION)?;
                 Act::Situation {
