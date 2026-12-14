@@ -531,8 +531,8 @@ fn again(mut sent: Conversation, malformed: &Malformed) -> Conversation {
         calls: Vec::new(),
     });
     sent.context.rest.push(format!(
-        "# Your last reply could not be read\n\nIt holds an object with `say` or `calls` that is \
-         not the envelope: {}. Nothing of it was run or shown to the owner. Answer again with ONE \
+        "# Your last reply could not be read\n\nIt is not the envelope: {}. Nothing of it was run \
+         or shown to the owner. Answer again with ONE \
          JSON object and nothing else: {{\"say\": \"...\", \"calls\": [{{\"verb\": \"...\", \
          \"args\": {{...}}}}]}}.\n\n",
         malformed.error
