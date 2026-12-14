@@ -6581,7 +6581,7 @@
               ],
               "kind": "group",
               "label": "unattached",
-              "term": "Conj(terms=(Ref(todo='book-flight'), Ref(todo='email-harrow'), Ref(todo='file-permit'), Ref(todo='pack-bags'), Ref(todo='water-plants')), p=-4.0)",
+              "term": "Mean(members=(Member(weight=1.0, term=Ref(todo='book-flight')), Member(weight=1.0, term=Ref(todo='email-harrow')), Member(weight=1.0, term=Ref(todo='file-permit')), Member(weight=1.0, term=Ref(todo='pack-bags')), Member(weight=1.0, term=Ref(todo='water-plants'))), p=-4.0)",
               "worth": {
                 "value": 0.1920013296054453
               }
@@ -6589,7 +6589,7 @@
           ],
           "kind": "group",
           "label": "",
-          "term": "Conj(terms=(Ref(todo='book-flight'), Ref(todo='email-harrow'), Ref(todo='file-permit'), Ref(todo='pack-bags'), Ref(todo='water-plants')), p=-4.0)",
+          "term": "Mean(members=(Member(weight=1.0, term=Ref(todo='book-flight')), Member(weight=1.0, term=Ref(todo='email-harrow')), Member(weight=1.0, term=Ref(todo='file-permit')), Member(weight=1.0, term=Ref(todo='pack-bags')), Member(weight=1.0, term=Ref(todo='water-plants'))), p=-4.0)",
           "worth": {
             "value": 0.1920013296054453
           }
@@ -6651,7 +6651,7 @@
               ],
               "kind": "group",
               "label": "Watch",
-              "term": "Conj(terms=(Ref(todo='book-flight'), Ref(todo='email-harrow')), p=-4.0)",
+              "term": "Mean(members=(Member(weight=1.0, term=Ref(todo='book-flight')), Member(weight=1.0, term=Ref(todo='email-harrow'))), p=-4.0)",
               "worth": {
                 "value": 0.592774615614807
               }
@@ -6682,7 +6682,7 @@
               ],
               "kind": "group",
               "label": "Fine",
-              "term": "Conj(terms=(Ref(todo='pack-bags'), Ref(todo='water-plants')), p=-4.0)",
+              "term": "Mean(members=(Member(weight=1.0, term=Ref(todo='pack-bags')), Member(weight=1.0, term=Ref(todo='water-plants'))), p=-4.0)",
               "worth": {
                 "value": 0.8697127480238617
               }
@@ -6690,7 +6690,7 @@
           ],
           "kind": "group",
           "label": "",
-          "term": "Conj(terms=(Ref(todo='file-permit'), Conj(terms=(Ref(todo='book-flight'), Ref(todo='email-harrow')), p=-4.0), Conj(terms=(Ref(todo='pack-bags'), Ref(todo='water-plants')), p=-4.0)), p=-4.0)",
+          "term": "Mean(members=(Member(weight=1.0, term=Ref(todo='file-permit')), Member(weight=1.0, term=Mean(members=(Member(weight=1.0, term=Ref(todo='book-flight')), Member(weight=1.0, term=Ref(todo='email-harrow'))), p=-4.0)), Member(weight=1.0, term=Mean(members=(Member(weight=1.0, term=Ref(todo='pack-bags')), Member(weight=1.0, term=Ref(todo='water-plants'))), p=-4.0))), p=-4.0)",
           "worth": {
             "value": 0.16909587953174335
           }
@@ -6758,7 +6758,7 @@
           ],
           "kind": "group",
           "label": "",
-          "term": "Conj(terms=(Ref(todo='book-flight'), Ref(todo='email-harrow'), Ref(todo='file-permit'), Ref(todo='pack-bags'), Ref(todo='water-plants')), p=-4.0)",
+          "term": "Mean(members=(Member(weight=1.0, term=Ref(todo='book-flight')), Member(weight=1.0, term=Ref(todo='email-harrow')), Member(weight=1.0, term=Ref(todo='file-permit')), Member(weight=1.0, term=Ref(todo='pack-bags')), Member(weight=1.0, term=Ref(todo='water-plants'))), p=-4.0)",
           "worth": {
             "value": 0.1920013296054453
           }

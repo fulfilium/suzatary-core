@@ -741,7 +741,7 @@ pub fn explain(entry: &Entry, now: Datetime, env: &Env) -> Option<fpl::Explanati
 #[derive(Debug, Clone, PartialEq)]
 pub struct Row {
     pub place: Place,
-    /// Its term: `Ref(todo)`, or the `Conj` of its children.
+    /// Its term: `Ref(todo)`, or the `Mean` of its children.
     pub term: Term,
     /// A todo's own standing; a group's term linked as no todo's function, which is on no loop.
     pub worth: Standing,
