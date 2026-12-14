@@ -9,6 +9,7 @@ pub(crate) mod calendar_sink;
 pub mod check;
 pub mod compare;
 pub mod mailboxes;
+mod share_client;
 mod unowned;
 
 use std::path::{Path, PathBuf};
@@ -64,6 +65,10 @@ enum Command {
     /// Remove from the source-health register each entry of the retired Google calendar reader,
     /// which the register no longer parses. Run once on each deployment, then delete.
     DropCalendarHealth,
+    /// Respell, in the instance file, each client name that a table spells in its own namespace
+    /// while its bundle is another plugin, and copy its secret to the bundle's name where that
+    /// name is unset. Run once on each deployment, then delete.
+    ShareClient,
     /// Print, one a line, each bundle of the public plugins repository the instance names, as
     /// `<link> <flake output>`: what a deploy and the timer fetch from the binary cache.
     Fetches,
@@ -132,6 +137,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
             println!("plugin: dropped {dropped} health entries of the retired calendar reader");
             Ok(())
         }
+        Command::ShareClient => share_client::share(path),
         Command::Fetches => admit::fetches(path),
         Command::Admit(args) => admit::admit(path, args),
     }
