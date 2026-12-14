@@ -178,8 +178,14 @@ pub enum After {
 }
 
 impl After {
+    /// A card's `done` words may start without a capital; the toast is a sentence.
     fn toast(done: impl Into<String>) -> Self {
-        After::Toast { done: done.into() }
+        let done = done.into();
+        let mut chars = done.chars();
+        let done = chars.next().map_or_else(String::new, |first| {
+            first.to_uppercase().chain(chars).collect()
+        });
+        After::Toast { done }
     }
 
     fn out(&self) -> Out {
@@ -460,13 +466,6 @@ impl Cards {
             Wants::Answer(answer, after, secret) => {
                 self.entries.remove(key);
                 let yes = matches!(answer, Answering::Tap { .. });
-                // A tap the tab seals is kept, not done: what it did is the card's own reading. A fix
-                // goes on to the place it continues on.
-                let after = if matches!(answer, Answering::Fix) {
-                    after
-                } else {
-                    After::toast("Tapped")
-                };
                 let at = asked(key, row);
                 self.sealing.insert(key.clone());
                 if matches!(answer, Answering::Fix) {

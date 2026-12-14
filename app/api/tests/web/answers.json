@@ -701,7 +701,7 @@
               "answers": [
                 {
                   "asks": "confirm",
-                  "done": "sent to counsel@example.test",
+                  "done": "sending to counsel@example.test",
                   "label": "Send",
                   "question": "Send to counsel@example.test?",
                   "verb": "send",
@@ -866,7 +866,7 @@
               "answers": [
                 {
                   "asks": "confirm",
-                  "done": "sent to counsel@example.test",
+                  "done": "sending to counsel@example.test",
                   "label": "Send",
                   "question": "Send to counsel@example.test?",
                   "verb": "send",
@@ -1103,7 +1103,7 @@
               "answers": [
                 {
                   "asks": "confirm",
-                  "done": "sent to counsel@example.test",
+                  "done": "sending to counsel@example.test",
                   "label": "Try again",
                   "question": "Send to counsel@example.test?",
                   "verb": "send",
@@ -1639,7 +1639,7 @@
               "answers": [
                 {
                   "asks": "confirm",
-                  "done": "sent to counsel@example.test",
+                  "done": "sending to counsel@example.test",
                   "label": "Send",
                   "question": "Send to counsel@example.test?",
                   "verb": "send",
@@ -1928,7 +1928,7 @@
               "answers": [
                 {
                   "asks": "confirm",
-                  "done": "sent to counsel@example.test",
+                  "done": "sending to counsel@example.test",
                   "label": "Try again",
                   "question": "Send to counsel@example.test?",
                   "verb": "send",
@@ -2706,7 +2706,7 @@
               "answers": [
                 {
                   "asks": "confirm",
-                  "done": "sent to counsel@example.test",
+                  "done": "sending to counsel@example.test",
                   "label": "Send",
                   "question": "Send to counsel@example.test?",
                   "verb": "send",
@@ -2943,7 +2943,7 @@
               "answers": [
                 {
                   "asks": "confirm",
-                  "done": "sent to counsel@example.test",
+                  "done": "sending to counsel@example.test",
                   "label": "Try again",
                   "question": "Send to counsel@example.test?",
                   "verb": "send",

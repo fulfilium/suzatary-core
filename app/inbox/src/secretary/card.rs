@@ -787,7 +787,7 @@ fn email(
     Card {
         body: body.to_owned(),
         answers: vec![CardAnswer {
-            done: format!("sent to {to}"),
+            done: format!("sending to {to}"),
             asks: Asks::Confirm {
                 question: format!("Send to {}{carrying}?", envelope.named()),
                 yes: "Yes, send it".to_owned(),
@@ -827,7 +827,7 @@ fn forward(
         title: "Proposed forward".to_owned(),
         files: files.to_vec(),
         answers: vec![CardAnswer {
-            done: format!("forwarded to {}", envelope.to.join(", ")),
+            done: format!("forwarding to {}", envelope.to.join(", ")),
             asks: Asks::Confirm {
                 question: format!("Forward {original} to {}?{holding}", envelope.named()),
                 yes: "Yes, forward it".to_owned(),
