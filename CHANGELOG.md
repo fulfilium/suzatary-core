@@ -8,6 +8,20 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.467] - 2026-12-14
+
+### Added
+- `suzatary todos open --objective <ref>` prices the actions of every store the deployment reads under one todo, `todo:<chain>/<id>` or `todo:+<genesis>/<id>`. Each row also shows its price under the root of its own store, `(own root 63.05%)`, and `--json` carries both as `reading` and `own_root`. A row whose store the objective does not reach reads "outside this objective" and stands last.
+- `suzatary measure` writes the level of each situation that `[[measures]]` in the instance file declares, as the actor `measure`. It reads the source the declaration names (GitHub's merged pull requests and workflow runs, the reviewer's log or the deploy log), turns the reading into a level with the anchors in the reason now in force, and writes a reason that keeps those anchors. A key that is not a situation of the store, a reason with no anchors line or a reading a source cannot give writes nothing and files a todo on the upkeep chain. The actor `measure` stands on the roster of each declared store, and among the writers of a public store's door 1. A daily timer runs it at the lowest priority, and its GitHub token is the declared secret `SUZATARY_MEASURE_TOKEN`. The Todos page marks such a level "measured".
+
+### Changed
+- The nightly gate's tree half runs on GitHub: `gate.yml` has a daily `schedule` (03:27 UTC) and a `workflow_dispatch`, and runs every lane full on master. The box's `scripts/train.sh nightly` runs the live half alone, and a red live half still files a todo on the upkeep chain. The record of a red tree half is the scheduled run (`gh run list --workflow gate.yml --event schedule`).
+- The price of a store's actions is one function over the set of stores and an objective; the list without `--objective` calls it with each store's own root.
+
+### Removed
+- The retired kinds of a conversation line (the memory seen, a session, an unheard turn, a coding session fired before links) no longer read as kinds of their own: every one reads as one retired line that holds only its instant, and the digest labels and words that told them apart are gone. The stored lines still parse, since later lines rest on them.
+- The `gate/nightly-*` branch case of `gate.yml`, and the train's wait of one half for a step of the other (`Step.after`), which no plan used any more.
+
 ## [2.1.466] - 2026-12-14
 
 - Completes `livehalfcheap`: The live half of a deploy is cheap: it runs against the live box only what the runner has not already proved, and it does not go red on the box's load.
