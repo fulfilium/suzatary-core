@@ -1,9 +1,13 @@
 //! The operator's tap at the box's terminal performs every card but the ones that send mail or
 //! grant a way to, over one proposal of every kind; the device's tap performs them all.
 
+use prodrome_data::event::EventVocabulary;
+use prodrome_data::literal::codec::Literal as _;
+use prodrome_data::literal::parse_literal;
 use suzatary_google::calendar::NewEvent;
 use suzatary_google::calendar::When;
 use suzatary_inbox::secretary::acts::Act;
+use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::sending::Sending;
 use suzatary_mail::mail::address::EmailAddress;
@@ -12,50 +16,55 @@ use suzatary_signatures::signatures::Seat;
 
 const SHA: &str = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
 
-fn read(json: &str) -> Proposal {
-    serde_json::from_str(json).unwrap_or_else(|failed| panic!("{json}: {failed}"))
+/// A proposal as the inbox stores it.
+fn read(stored: &str) -> Proposal {
+    let words = EventVocabulary::<InboxEvent>::new(&InboxVocabulary);
+    let value = parse_literal(stored, &words).unwrap_or_else(|failed| panic!("{stored}: {failed}"));
+    Proposal::from_value(&value).unwrap_or_else(|failed| panic!("{stored}: {failed}"))
 }
 
 /// One proposal of every kind, each act's arm among them.
 fn every_kind() -> Vec<Proposal> {
     let day = |d| chrono::NaiveDate::from_ymd_opt(2026, 11, d).expect("a day");
     let mut every: Vec<Proposal> = [
-        r#"{"act":"email","account":"her@example.test","to":["counsel@example.test"],"cc":[],"subject":"Thursday","body":"Thursday works."}"#.to_owned(),
+        "Email(account='her@example.test', to=('counsel@example.test',), cc=(), subject='Thursday', body='Thursday works.', attachments=())".to_owned(),
         format!(
-            r#"{{"act":"forward","account":"her@example.test","to":["counsel@example.test"],"cc":[],"subject":"Fwd: Notice","note":"","message":{{"file":{{"id":"m1@example.test","size":4096,"sha256":"{SHA}","held":[],"parts":[]}},"style":"attached","from":"notices@example.test","subject":"Notice","date":null}}}}"#
+            "Forward(account='her@example.test', to=('counsel@example.test',), cc=(), subject='Fwd: Notice', note='', message=Forwarded(file=StoredMessage(id='m1@example.test', size=4096, sha256='{SHA}', held=(), parts=()), style='attached', from='notices@example.test', subject='Notice', date=None))"
         ),
-        r#"{"act":"changes","chain":"life","acts":[{"act":"complete","todo":"lease","note":"signed"}]}"#.to_owned(),
-        format!(r#"{{"act":"remember","text":"{SHA}","kind":"person","replaces":"nothing"}}"#),
-        r#"{"act":"decide","id":"operatortaps","title":"The operator taps","body":"Not sends.","rationale":"testing","supersedes":[]}"#.to_owned(),
-        r#"{"act":"act","kind":"auth","account":"her@example.test"}"#.to_owned(),
-        r#"{"act":"act","kind":"auth_send","account":"her@example.test"}"#.to_owned(),
-        r#"{"act":"act","kind":"auth_calendar","account":"her@example.test"}"#.to_owned(),
-        r#"{"act":"act","kind":"secret","name":"PLUGIN_FCM_GOOGLE","why":"a channel"}"#.to_owned(),
-        r#"{"act":"act","kind":"web","request":{"kind":"search","query":"train times"}}"#.to_owned(),
+        "Changes(chain='life', acts=(Complete(todo='lease', note='signed'),))".to_owned(),
+        format!("Remember(text='{SHA}', kind='person')"),
+        "Decide(id='operatortaps', title='The operator taps', body='Not sends.', rationale='testing', supersedes=())".to_owned(),
+        "Auth(account='her@example.test')".to_owned(),
+        "AuthSend(account='her@example.test')".to_owned(),
+        "AuthCalendar(account='her@example.test')".to_owned(),
+        "Secret(name='PLUGIN_FCM_GOOGLE', why='a channel')".to_owned(),
+        "Web(request=Search(query='train times'), rule=None)".to_owned(),
         format!(
-            r#"{{"act":"act","kind":"patch","repo":"ada/notes","visibility":"private","base":"{}","patch":"--- a/R\n+++ b/R\n@@ -1 +1 @@\n-a\n+b\n","message":"Fix"}}"#,
+            "Patch(repo='ada/notes', visibility='private', base='{}', patch='--- a/R\\n+++ b/R\\n@@ -1 +1 @@\\n-a\\n+b\\n', message='Fix')",
             "0".repeat(40)
         ),
-        r#"{"act":"act","kind":"drive_read","path":"/my-files/Taxes/return.pdf"}"#.to_owned(),
-        r#"{"act":"act","kind":"coding_session","task":"Run the gates."}"#.to_owned(),
-        format!(r#"{{"act":"act","kind":"device","actor":"ada","key":"{}"}}"#, "1".repeat(64)),
-        r#"{"act":"act","kind":"sign_in"}"#.to_owned(),
-        r#"{"act":"act","kind":"sign_in_code","url":"https://claude.ai/oauth/authorize"}"#.to_owned(),
-        r#"{"act":"act","kind":"unlock_store"}"#.to_owned(),
-        r#"{"act":"act","kind":"connect","connection":{"template":"ics","params":["WORK"]}}"#.to_owned(),
-        r#"{"act":"act","kind":"disconnect","connection":{"template":"bridge","params":["ada@example.test"]}}"#.to_owned(),
-        r#"{"act":"act","kind":"grant","plugin":"ics","origin":"https://cal.example.test"}"#.to_owned(),
-        r#"{"act":"act","kind":"google_client","redirect":"https://box.example.test/api/oauth/google/callback"}"#.to_owned(),
-        r#"{"act":"act","kind":"google_sign_in","account":"her@example.test","scopes":["mail"]}"#.to_owned(),
-        r#"{"act":"act","kind":"auth_code","grant":"PLUGIN_GMAIL_ACCOUNT","account":"her@example.test"}"#.to_owned(),
-        r#"{"act":"act","kind":"erase","fact":3,"keys":[]}"#.to_owned(),
-        r#"{"act":"act","kind":"afresh","conversation":"default","turn":0}"#.to_owned(),
-        format!(r#"{{"act":"act","kind":"retract","node":"{SHA}"}}"#),
-        format!(r#"{{"act":"act","kind":"noise","sender":"alerts@example.test","message":"{SHA}"}}"#),
+        "DriveRead(path='/my-files/Taxes/return.pdf', size=None)".to_owned(),
+        "CodingSession(task='Run the gates.')".to_owned(),
+        format!("Device(actor='ada', key='{}')", "1".repeat(64)),
+        "SignIn(since=None)".to_owned(),
+        "SignInCode(url='https://claude.ai/oauth/authorize')".to_owned(),
+        "UnlockStore(after=None)".to_owned(),
+        "Connect(connection=Connection(template='ics', params=('WORK',)))".to_owned(),
+        "Disconnect(connection=Connection(template='bridge', params=('ada@example.test',)))".to_owned(),
+        "Grant(plugin='ics', origin='https://cal.example.test')".to_owned(),
+        "GoogleClient(redirect='https://box.example.test/api/oauth/google/callback')".to_owned(),
+        "Erase(fact=3, keys=())".to_owned(),
+        "Afresh(conversation='default', turn=0)".to_owned(),
+        format!("Retract(node='{SHA}')"),
+        format!("Noise(sender='alerts@example.test', message='{SHA}')"),
     ]
     .iter()
-    .map(|json| read(json))
+    .map(|stored| read(stored))
     .collect();
+    every.push(Proposal::Act(Act::AuthCode {
+        grant: "PLUGIN_GMAIL_ACCOUNT".to_owned(),
+        account: EmailAddress::new("her@example.test").expect("an address"),
+    }));
     every.push(Proposal::Act(Act::CalendarEvent {
         account: EmailAddress::new("her@example.test").expect("an address"),
         provider: suzatary_google::calendar::Provider::Google,
@@ -99,9 +108,7 @@ fn sends(proposal: &Proposal) -> bool {
             | Act::Disconnect { .. }
             | Act::Grant { .. }
             | Act::Retract { .. }
-            | Act::GoogleClient { .. }
-            // Retired: a tap performs nothing of it.
-            | Act::GoogleSignIn { .. }
+            | Act::Retired(_)
             | Act::CalendarEvent { .. }
             | Act::Erase { .. }
             | Act::Afresh { .. }

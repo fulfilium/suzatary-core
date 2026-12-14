@@ -674,12 +674,7 @@ impl<'p, 'c> Prepared<'p, 'c> {
                     turn: *turn,
                 }
             }
-            Act::GoogleClient { .. } | Act::GoogleSignIn { .. } => {
-                return Err(Refusal::conflict(
-                    "this card is of a kind the box no longer performs: an account signs in from \
-                     its plugin table's card",
-                ));
-            }
+            Act::Retired(_) => return Err(suzatary_inbox::secretary::retired::Retired::refusal()),
             Act::AuthCode { grant, account } => {
                 answer.plain()?;
                 Prepared::AuthCode { grant, account }
@@ -927,8 +922,12 @@ pub fn fix(
         .filter(|_| lacked.reading.performs())
         .and_then(|answer| answer.response.lacking())
         .ok_or_else(|| Refusal::conflict("this card lacks nothing a tap connects now"))?;
-    let fix = suzatary_inbox::secretary::fix::of(lacking)
-        .map_err(|unfixable| Refusal::conflict(unfixable.to_string()))?;
+    let fix = suzatary_inbox::secretary::fix::of(lacking).ok_or_else(|| {
+        Refusal::conflict(
+            "this card lacks a sign-in with Google, which no card asks for: the account's \
+             plugin table holds its sign-in",
+        )
+    })?;
     let now = caps.secretary.clock.now();
     let filed = suzatary_cards::secretary::noticed::Owed::one(Proposal::Act(fix.act()), FIXING)
         .about(&[card.clone().into()])
@@ -1370,8 +1369,7 @@ pub fn ask_trust(caps: &Server<'_>, actor: &Actor, key: &PublicKey) -> Answered<
                 | Act::Erase { .. }
                 | Act::Retract { .. }
                 | Act::Afresh { .. }
-                | Act::GoogleClient { .. }
-                | Act::GoogleSignIn { .. }
+                | Act::Retired(_)
                 | Act::AuthCode { .. }
                 | Act::CalendarEvent { .. }
                 | Act::Noise { .. }

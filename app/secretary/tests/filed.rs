@@ -89,7 +89,7 @@ fn priced(
         },
         _ => ChainAct::Reprice {
             todo: todo.to_owned(),
-            priority: suzatary_inbox::secretary::repriced::Repriced::Level { percent },
+            level: percent,
             rationale,
         },
     }

@@ -12,7 +12,7 @@ use proptest::prelude::*;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_conversations::secretary::model::{ToolCall, Turn};
 use suzatary_conversations::secretary::queue;
-use suzatary_conversations::secretary::store::{Entry, Folded, Retired, Rewind, Scope, Stored};
+use suzatary_conversations::secretary::store::{Entry, Folded, Rewind, Scope, Stored};
 use suzatary_conversations::secretary::taint;
 use suzatary_conversations::secretary::taint::Taint;
 
@@ -643,7 +643,7 @@ proptest! {
                     conversation.answer(n, inner, Asking::Digest, Written::Now)?;
                 }
                 Step::Retired => conversation.plain(
-                    Entry::Retired { at: at(), retired: Retired::Session },
+                    Entry::Retired { at: at() },
                     false,
                 )?,
             }

@@ -127,8 +127,7 @@ fn unmet(
             .then(|| Owed::one(proposal.clone(), connecting(connection))),
         Proposal::Act(
             Act::Secret { .. }
-            | Act::GoogleClient { .. }
-            | Act::GoogleSignIn { .. }
+            | Act::Retired(_)
             | Act::Web { .. }
             | Act::Patch { .. }
             | Act::DriveRead { .. }

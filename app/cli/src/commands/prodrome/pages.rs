@@ -101,7 +101,7 @@ fn site(
     let at = in_words(at);
     let records = suzatary_record::decoration::records_of(&held.sides.0);
     let prices = match set.env(&name).context("reading the store's bindings")? {
-        Some(env) => priced::prices(&entries, &records, &env, set.instant()),
+        Some(env) => priced::prices(&priced::Rows::new(&entries, &records, &env), set.instant()),
         None => BTreeMap::new(),
     };
     let rows = by_price(open_rows(&entries, &records), &prices);

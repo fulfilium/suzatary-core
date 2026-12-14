@@ -38,6 +38,9 @@ pub(crate) struct File {
     /// The stores this deployment reads and never writes.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) follows: Vec<super::followed::Follow>,
+    /// The situations the daily measuring job writes the levels of.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) measures: Vec<super::measures::Entry>,
     pub(crate) web: Web,
     pub(crate) mail: Mail,
     #[serde(default)]
