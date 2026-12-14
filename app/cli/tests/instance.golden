@@ -46,7 +46,7 @@ mail.account.private@example.test = MailAccount { email: "private@example.test",
 mail.junk = ChurnList { domains: {Domain("offers.example.net"): Ours}, keep: KeepList({Domain("deals.offers.example.net")}), seed: None }
 persona = Persona { name: "Ada", city: "London", zone: Zone(Europe/London), prose: Prose { news_filter: [], email_voice: [], anchors: [] } }
 local = /srv/data/local
-portal = Fcm(Sender("100000000000"))
+fcm_sender = Some(Sender("100000000000"))
 
 # refused
 ## not toml

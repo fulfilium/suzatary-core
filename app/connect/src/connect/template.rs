@@ -126,7 +126,7 @@ impl Template {
             Table::Link(fragment) | Table::Plugin(fragment, _) => {
                 fragment.reaches == Reaches::Others
             }
-            Table::Always | Table::Model | Table::Proton | Table::Folder => false,
+            Table::Always | Table::Model | Table::Proton | Table::Folder | Table::Sender => false,
         }
     }
 
@@ -176,6 +176,8 @@ pub enum Table {
     Plugin(Fragment, Account),
     /// A folder in `[secretary] drive_allow`.
     Folder,
+    /// `[notify] fcm_sender`, the Firebase project the Android portal registers with.
+    Sender,
 }
 
 impl Table {
@@ -187,6 +189,7 @@ impl Table {
             Table::Plugin(_, account) if account.choice.is_some() => Shape::Plugin,
             Table::Proton | Table::Plugin(..) => Shape::Address,
             Table::Folder => Shape::Folder,
+            Table::Sender => Shape::Sender,
         }
     }
 }
@@ -321,16 +324,18 @@ pub enum TemplateId {
     DriveCli,
     Proton,
     Model,
+    FcmSender,
     Bundle(PluginName),
 }
 
 impl TemplateId {
     /// Every catalog template, in [`super::CATALOG`]'s order.
-    pub const CATALOG: [TemplateId; 4] = [
+    pub const CATALOG: [TemplateId; 5] = [
         TemplateId::GitRemote,
         TemplateId::DriveCli,
         TemplateId::Proton,
         TemplateId::Model,
+        TemplateId::FcmSender,
     ];
 
     /// The name a stored act spells.
@@ -341,6 +346,7 @@ impl TemplateId {
             TemplateId::DriveCli => "drive-cli",
             TemplateId::Proton => "bridge",
             TemplateId::Model => "model",
+            TemplateId::FcmSender => "fcm-sender",
             TemplateId::Bundle(name) => name.as_str(),
         }
     }

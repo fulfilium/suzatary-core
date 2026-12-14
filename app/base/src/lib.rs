@@ -31,6 +31,7 @@ pub mod reference;
 pub mod refusal;
 pub mod repo_ids;
 pub mod rule_version;
+pub mod sender;
 pub mod spelling;
 pub mod stamp;
 pub mod table;

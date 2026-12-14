@@ -150,7 +150,6 @@ pub async fn listen(
     .with_reach(instance.reach())
     .with_projects(projects(instance.mounts()))
     .with_repos(instance.repos.clone())
-    .with_portal(instance.portal.clone())
     .with_reveal(Arc::new(crate::commands::mail::notmuch(instance)))
     .with_checks(Arc::new(checks::Synced::of(instance)))
     .with_answered(Arc::new(serving.answered))
@@ -617,6 +616,7 @@ fn live_of(instance: &Instance) -> Live {
         settables: instance.settables.clone(),
         accounts: instance.mail.accounts.clone(),
         plugins: instance.plugins.manifests.clone(),
+        sender: instance.sender.clone(),
     }
 }
 

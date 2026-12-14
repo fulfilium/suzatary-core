@@ -86,7 +86,7 @@ impl StepShape {
     pub fn fill(&self, plugin: Option<&PluginName>, params: &Params) -> Option<Step> {
         let email = match params {
             Params::Address(email) | Params::Plugin { email, .. } => Some(email),
-            Params::Nothing | Params::Label(_) | Params::Folder(_) => None,
+            Params::Nothing | Params::Label(_) | Params::Folder(_) | Params::Sender(_) => None,
         };
         Some(match self.clone() {
             StepShape::Secret {

@@ -3,6 +3,7 @@
 
 use std::sync::{Arc, RwLock};
 
+use suzatary_base::sender::Sender;
 use suzatary_connect::settings::Settables;
 use suzatary_mail::mail::account::Roster;
 use suzatary_services::plugin::Manifest;
@@ -15,6 +16,8 @@ pub struct Live {
     pub accounts: Roster,
     /// `[[plugins]]`, each name once.
     pub plugins: Vec<Manifest>,
+    /// `[notify] fcm_sender`.
+    pub sender: Option<Sender>,
 }
 
 /// The one lock over [`Live`], shared by the routes and the compactor.

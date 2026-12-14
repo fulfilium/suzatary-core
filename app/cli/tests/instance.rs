@@ -254,7 +254,7 @@ fn printed(instance: &Instance) -> String {
     line("mail.junk", format!("{:?}", instance.mail.junk));
     line("persona", format!("{:?}", instance.persona));
     line("local", path(instance.local.path()));
-    line("portal", format!("{:?}", instance.portal));
+    line("fcm_sender", format!("{:?}", instance.sender));
     out
 }
 

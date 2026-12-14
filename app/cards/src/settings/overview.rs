@@ -173,6 +173,8 @@ pub struct Declared<'a> {
     pub plugins: &'a [Manifest],
     /// `[secretary] drive_allow`.
     pub drive: &'a [suzatary_base::drive_path::DrivePath],
+    /// `[notify] fcm_sender`.
+    pub sender: Option<&'a suzatary_base::sender::Sender>,
     pub storage: &'a Storage,
     pub build: &'a Build,
     /// How a command is spelled at a terminal.
@@ -520,6 +522,7 @@ pub fn overview(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
         accounts: declared.accounts.to_vec(),
         plugins: declared.plugins.to_vec(),
         drive: declared.drive.to_vec(),
+        sender: declared.sender.cloned(),
         release: declared.release.clone(),
     }
     .connections();
