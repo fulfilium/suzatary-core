@@ -42,6 +42,15 @@ interface Shot {
   readonly undo?: (page: Page) => Promise<void>;
 }
 
+/** The fixture by the DNS name `gate::fixture_name` answers to, which `web/e2e/cdp.ts` maps to the writer's server. */
+const NAMED_BASE = "https://box.example.test";
+
+/** The device reading is asked again as the page settles, so the last line is scrolled to once it has. */
+const lastLine = async (page: Page): Promise<void> => {
+  await page.evaluate(`new Promise((done) => setTimeout(done, 1500)).then(() => document.querySelector(".settingskey").scrollIntoView({ block: "end" }))`);
+  await page.scrollSettled();
+};
+
 /** The store of situations, whose todos are priced by what they move. */
 const PLANNED = required("E2E_BASE_PLANNED");
 
@@ -259,6 +268,22 @@ const SHOTS: readonly Shot[] = [
     hash: "#/settings",
     ready: `document.querySelector(".settingsline") !== null && document.querySelector(".settingshere h2") !== null`,
     base: WRITE_BASE,
+  },
+  // The device section a link to `Device` brings into view, on the fixture's IP address: no pairing code.
+  {
+    name: "settings-device",
+    hash: "#/settings?at=device",
+    ready: `document.querySelector(".settingsdevice") !== null`,
+    base: WRITE_BASE,
+    act: lastLine,
+  },
+  // The same section where the box has a DNS name and no port, as a real box does: the pairing code is drawn.
+  {
+    name: "settings-paired",
+    hash: "#/settings?at=device",
+    ready: `document.querySelector(".settingspair") !== null`,
+    base: NAMED_BASE,
+    act: lastLine,
   },
   // The stream on the deployment that holds conversations, and the default conversation itself.
   {

@@ -71,9 +71,21 @@ impl Door {
     /// Was a request naming `named` addressed here: this host exactly, case aside, at this port?
     #[must_use]
     fn answers(&self, named: Named<'_>) -> bool {
-        named.host.eq_ignore_ascii_case(&self.host)
-            && named.port.unwrap_or(self.unwritten) == self.port
+        (named.host.eq_ignore_ascii_case(&self.host)
+            && named.port.unwrap_or(self.unwritten) == self.port)
+            || fixture_name(named)
     }
+}
+
+/// The name a browser test reaches the fixture by, so a page there has a DNS name and no port.
+#[cfg(feature = "fixture")]
+fn fixture_name(named: Named<'_>) -> bool {
+    named.host == "box.example.test" && named.port.is_none()
+}
+
+#[cfg(not(feature = "fixture"))]
+const fn fixture_name(_: Named<'_>) -> bool {
+    false
 }
 
 impl std::fmt::Display for Door {
