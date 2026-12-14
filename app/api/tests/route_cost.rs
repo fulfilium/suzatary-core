@@ -26,6 +26,7 @@ use suzatary_base::chains::ChainName;
 use suzatary_base::escape::Escaped;
 use suzatary_lines::parts::scoped;
 use suzatary_plan::listed::{Store, listed};
+use suzatary_plan::priced::Objective;
 use suzatary_plan::wait::Kept;
 use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
 use suzatary_signatures::believed::Preview;
@@ -261,7 +262,9 @@ fn measure_the_read_routes_over_a_store_of_the_live_shape() {
             routes::prices(&chains[0], &set).map(|p| p.prices.len())
         })
         .expect("prices");
-        timed("the one list", || listed(&set, &stores).rows.len());
+        timed("the one list", || {
+            listed(&set, &stores, &Objective::Own).rows.len()
+        });
         eprintln!("  {PROPOSALS} served proposals   {:?}", served(&set));
     }
 }

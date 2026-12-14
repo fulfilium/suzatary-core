@@ -337,14 +337,16 @@ pub fn tree(
         wire::TreeBy::Flat => Classifier::empty(),
     }
     .combine(Classifier::by(By::Ancestry));
-    let prices: BTreeMap<TodoId, f64> =
-        priced::prices(&rows, &records_of(&sides.0), &env, set.instant())
-            .into_iter()
-            .filter_map(|(todo, priced)| match priced.price {
-                priced::Price::Open(price) => Some((todo, price)),
-                priced::Price::Missed => None,
-            })
-            .collect();
+    let prices: BTreeMap<TodoId, f64> = priced::prices(
+        &priced::Rows::new(&rows, &records_of(&sides.0), &env),
+        set.instant(),
+    )
+    .into_iter()
+    .filter_map(|(todo, priced)| match priced.price {
+        priced::Price::Open(price) => Some((todo, price)),
+        priced::Price::Missed => None,
+    })
+    .collect();
     Ok(wire::TreePayload {
         at: fpl::iso(fpl::instant_of(at)),
         by,
@@ -1848,7 +1850,10 @@ pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayl
     let entries = set.entries(name).map_err(not_a_member)?;
     let now = set.instant();
     let priced = match set.env(name).map_err(not_a_member)? {
-        Some(env) => priced::prices(&entries, &records_of(&held.sides.0), &env, now),
+        Some(env) => priced::prices(
+            &priced::Rows::new(&entries, &records_of(&held.sides.0), &env),
+            now,
+        ),
         None => BTreeMap::new(),
     };
     Ok(wire::PricesPayload {

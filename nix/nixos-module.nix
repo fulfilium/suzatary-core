@@ -183,9 +183,9 @@ in
       example = "/home/ada/src/suzatary";
       description = ''
         The code checkout where `scripts/train.sh nightly` runs each night: a clone
-        of the public repository, whose `origin/master` it gates in both halves and
-        whose red files a todo on the upkeep chain. With no remote named `core`, both
-        halves run on this machine. Null runs no nightly gate.
+        of the public repository, whose `origin/master` it gates in the live half
+        alone (the tree half runs on GitHub, on a schedule) and whose red files a
+        todo on the upkeep chain. Null runs no nightly gate.
       '';
     };
   };
@@ -387,7 +387,7 @@ in
     # No baseUnit: the train refuses an inherited variable the gate reads, so this sets the
     # instance alone, never SUZATARY_ROOTS.
     systemd.user.services.suzatary-nightly-gate = lib.mkIf (cfg.nightlyGate.checkout != null) {
-      description = "Suzatary nightly gate: both halves, full, on origin/master";
+      description = "Suzatary nightly gate: the live half, full, on origin/master";
       unitConfig.ConditionUser = cfg.user;
       path = [ config.nix.package pkgs.git pkgs.bash pkgs.coreutils pkgs.util-linux pkgs.openssh pkgs.secretspec ];
       environment.SUZATARY_INSTANCE = "${cfg.userRepo}/instance.toml";
@@ -395,8 +395,8 @@ in
         Type = "oneshot";
         WorkingDirectory = cfg.nightlyGate.checkout;
         ExecStart = "${config.nix.package}/bin/nix develop .#triage --command scripts/train.sh nightly";
-        # A night's gate, and the wait for a train before it, ends by morning.
-        TimeoutStartSec = "8h";
+        # The live half, and the wait for a train before it, ends within hours.
+        TimeoutStartSec = "3h";
         PrivateTmp = true;
         UMask = "0077";
       };

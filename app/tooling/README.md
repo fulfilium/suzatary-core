@@ -6,8 +6,9 @@ gate, the poller of core's merge queue, the lock, and the one door a status leav
 
 ## Use
 
-- `train nightly` gates origin's master in both halves, full, in one worktree under `.git/train`.
-  A red half does not stop the other. HUP, INT or TERM stop every half before anything waits, write
+- `train nightly` gates origin's master in the live half, full, in one worktree under `.git/train`,
+  and runs every step whatever one finds. The tree half runs on GitHub (`.github/workflows/gate.yml`,
+  on a schedule). HUP, INT or TERM stop the run before anything waits, write
   no row and exit 128 plus the signal. It waits for a running train's lock. A red night files one
   todo on the instance's `[upkeep]` chain, once per tree, naming the failing steps and their logs.
 - `train live [--dry] [--watch]` polls core's merge queue and judges the head that `poll::step`

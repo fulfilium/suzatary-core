@@ -16,8 +16,10 @@ Every job runs on `ubuntu-24.04-arm`: the box is aarch64, and no step needs
 x86_64.
 
 The box runs what only it can: the live half, which reads the owner's stores.
-`scripts/train.sh nightly` runs both halves on origin's master every night, and
-a red one files a todo on the upkeep chain. `scripts/train.sh live` polls core's
+`scripts/train.sh nightly` runs the live half on origin's master every night, in the background
+class, and a red one files a todo on the upkeep chain. The tree half runs full on master every night
+on GitHub (`gate.yml`'s `schedule`, also `workflow_dispatch`): its record of red is the scheduled run,
+read with `gh run list --workflow gate.yml --event schedule`. `scripts/train.sh live` polls core's
 merge queue and posts the status `live` on a queue head (`app/tooling/README.md`).
 
 The deploy's builds (`.#suzatary`, `.#suzatary-web`, `.#suzatary-plugins`) are
