@@ -428,9 +428,8 @@
 
         # THE PLUGIN HOST'S ADVERSARY: `app/plugin-fence`, each mode trying one of the host's
         # fences (`app/plugin/tests/fence.rs`); `escapee.wasm` also imports a filesystem and a
-        # network, which the host must refuse, `old.wasm` and `previous.wasm` are the source at the
-        # contract versions 0.4 and 0.5, `mailbox.wasm` a mailbox, `previous-mailbox.wasm` one at 0.5 and `sink.wasm` a sink. Built for wasm32-unknown-unknown and wrapped by
-        # `wasm-tools component new`, so no WASI is linked. A test fixture, never loaded.
+        # network, which the host must refuse, `mailbox.wasm` a mailbox and `sink.wasm` a sink. Built for
+        # wasm32-unknown-unknown and wrapped by `wasm-tools component new`, so no WASI is linked. A test fixture, never loaded.
         suzatary-plugin-fence = craneLib.mkCargoDerivation (commonArgs // {
           pname = "suzatary-plugin-fence";
           src = lib.fileset.toSource {
@@ -453,13 +452,7 @@
             cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
               -p suzatary-plugin-fence --crate-type cdylib --features escapee --target-dir target/escapee
             cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
-              -p suzatary-plugin-fence --crate-type cdylib --features old --target-dir target/old
-            cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
               -p suzatary-plugin-fence --crate-type cdylib --features mailbox --target-dir target/mailbox
-            cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
-              -p suzatary-plugin-fence --crate-type cdylib --features previous --target-dir target/previous
-            cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
-              -p suzatary-plugin-fence --crate-type cdylib --features "previous mailbox" --target-dir target/previous-mailbox
             cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
               -p suzatary-plugin-fence --crate-type cdylib --features sink --target-dir target/sink
           '';
@@ -467,10 +460,7 @@
             mkdir -p "$out"
             wasm-tools component new target/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/fence.wasm"
             wasm-tools component new target/escapee/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/escapee.wasm"
-            wasm-tools component new target/old/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/old.wasm"
             wasm-tools component new target/mailbox/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/mailbox.wasm"
-            wasm-tools component new target/previous/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/previous.wasm"
-            wasm-tools component new target/previous-mailbox/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/previous-mailbox.wasm"
             wasm-tools component new target/sink/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/sink.wasm"
             # Its `emit` mode stands in for a calendar: `calendar/` is that bundle, with no tape,
             # which an instance's table pins by digest.
@@ -480,7 +470,7 @@
             cp "$out/calendar.schema" "$out/calendar/calendar.schema"
             printf 'name = "calendar"\ncomponent = "fence.wasm"\nschema = "calendar.schema"\n' >"$out/calendar/plugin.toml"
           '';
-          meta.description = "The plugin host's fence tests' adversary: seven components, never loaded by the app";
+          meta.description = "The plugin host's fence tests' adversary: four components, never loaded by the app";
         });
 
         # THE APP'S REFERENCE PLUGINS: `ics.wasm`, the calendar's source, built for wasm32-wasip2;
