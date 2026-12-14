@@ -61,9 +61,6 @@ enum Command {
     /// how many messages the answer and the account's maildir share and hold alone, by canonical
     /// hash; exits non-zero when they differ. Lands and keeps nothing.
     Compare(CompareArgs),
-    /// Remove from the source-health register each entry of the retired Google calendar reader,
-    /// which the register no longer parses. Run once on each deployment, then delete.
-    DropCalendarHealth,
     /// Print, one a line, each bundle of the public plugins repository the instance names, as
     /// `<link> <flake output>`: what a deploy and the timer fetch from the binary cache.
     Fetches,
@@ -125,13 +122,6 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         Command::Sync(args) => sync_all(path, args),
         Command::Check(args) => check::check(&args.bundle),
         Command::Compare(args) => compare::compare(path, &args.account),
-        Command::DropCalendarHealth => {
-            let instance = Instance::open(path)?;
-            let dropped =
-                suzatary_io_local::source_health::drop_retired_calendars(&instance.mail.heartbeat)?;
-            println!("plugin: dropped {dropped} health entries of the retired calendar reader");
-            Ok(())
-        }
         Command::Fetches => admit::fetches(path),
         Command::Admit(args) => admit::admit(path, args),
     }

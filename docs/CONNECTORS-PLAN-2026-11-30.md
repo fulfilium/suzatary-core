@@ -869,8 +869,8 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   `CalendarEvent` act match on Microsoft. `app/google` stays as the calendar's vocabulary
   (`CalendarName`, `When`, `Occurrence`, `NewEvent`, `window`, `learn_kept`, the schema, the card
   and read-back types) and the classifier of a pasted Google calendar link. The register that
-  held `google-calendar:` keys no longer parses them: `suzatary plugin drop-calendar-health`
-  removes them, to run once on the deployment and then delete with its function.
+  held `google-calendar:` keys no longer parses them; `suzatary plugin drop-calendar-health` removed
+  them on the deployment, ran once, and was deleted with its function.
 - Left for stage 6: items 4 and 5 only, and neither is moot. The deletions of item 3 leave the
   client's words and the `suzatary auth` verb as they were.
   4. The bundle's words for the client (`Step::Client`'s help) reach the two secret cards only for

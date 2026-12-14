@@ -11,7 +11,7 @@ PATCH the releases since MINOR moved.
 ## [2.1.475] - 2026-12-14
 
 ### Changed
-- The source-health register no longer parses `google-calendar:<account>` keys. Run `suzatary plugin drop-calendar-health` once on each deployment, to remove them; the command and its function are deleted afterwards.
+- The source-health register no longer parses `google-calendar:<account>` keys. `suzatary plugin drop-calendar-health` removed them from the deployment, ran once, and was deleted afterwards.
 
 ### Removed
 - The core's own Google calendar reader, and every name it read. A `googlecalendar` table reads each Google account's calendars, so `suzatary plugin sync` no longer prints a line for each account naming its reader, no longer removes an account's old calendar store, and the `google-calendar:<account>` health key, `suzatary plugin compare-calendars`, `FixThen::Leave`, and the settable secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_GRANT_<ACCOUNT>` are gone. The stored grants, client secrets and token files stay in the owner's store, and nothing reads them. The sweep that offered the removal of a pasted Google calendar link once an account's Google grant read its calendars is gone with them; a link pasted now is still refused when it is stored.
