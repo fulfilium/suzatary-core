@@ -922,8 +922,12 @@ pub fn fix(
         .filter(|_| lacked.reading.performs())
         .and_then(|answer| answer.response.lacking())
         .ok_or_else(|| Refusal::conflict("this card lacks nothing a tap connects now"))?;
-    let fix = suzatary_inbox::secretary::fix::of(lacking)
-        .map_err(|unfixable| Refusal::conflict(unfixable.to_string()))?;
+    let fix = suzatary_inbox::secretary::fix::of(lacking).ok_or_else(|| {
+        Refusal::conflict(
+            "this card lacks a sign-in with Google, which no card asks for: the account's \
+             plugin table holds its sign-in",
+        )
+    })?;
     let now = caps.secretary.clock.now();
     let filed = suzatary_cards::secretary::noticed::Owed::one(Proposal::Act(fix.act()), FIXING)
         .about(&[card.clone().into()])
