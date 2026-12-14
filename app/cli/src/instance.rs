@@ -17,6 +17,7 @@ mod edits;
 mod file;
 mod followed;
 mod local;
+pub(crate) mod measures;
 pub(crate) mod project;
 pub(crate) mod repin;
 mod roots;
@@ -28,6 +29,7 @@ pub(crate) use file::{Chain, File, Upkeep, Web};
 pub use file::{Mail, Secretary, Serving, Triage};
 pub use followed::{Copied, Followed, Since, Tree};
 pub use local::Local;
+pub use measures::{Log, Measure};
 pub use project::{Mounts, Project};
 use roots::resolve_under;
 pub use roots::{CodeRoot, DataRoot, Roots};
@@ -92,6 +94,8 @@ pub struct Instance {
     pub chains: ChainDirs,
     /// Every store it reads and never writes, in the file's order.
     pub follows: Vec<Followed>,
+    /// The situations whose levels `suzatary measure` writes, checked against the chains.
+    pub measures: Vec<Measure>,
     pub deployment: Deployment,
     pub serving: Serving,
     pub secretary: Secretary,
@@ -539,6 +543,12 @@ impl Instance {
         };
         let portal = Portal::of(&plugins.manifests, sender);
         let follows = Followed::of(path, &plugins.cache, file.follows, &chains)?;
+        let measures = file
+            .measures
+            .into_iter()
+            .map(|entry| entry.checked(|store| policies.get(store.as_str()).is_some()))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         let secretary = file.secretary.rooted(&code, &data);
         let repos = match &coding {
             Some(coding) => secretary.repos.clone().with(coding.repo.clone()),
@@ -587,6 +597,7 @@ impl Instance {
             path: path.to_path_buf(),
             chains,
             follows,
+            measures,
             paths,
             secretary,
             agent: file.agent,

@@ -6,6 +6,7 @@
 
 pub mod grouped;
 pub mod listed;
+pub mod measured;
 pub mod priced;
 pub mod wait;
 pub mod waits;
