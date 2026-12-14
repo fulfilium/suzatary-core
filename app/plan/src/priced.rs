@@ -8,8 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::instant_of;
 use prodrome_fpl::fpl::{Env, Instant};
-use prodrome_fpl::plan::Against;
-use prodrome_reading::groups::{Moves, Plan};
+use prodrome_reading::groups::Plan;
 use prodrome_todo::event::Effects;
 use suzatary_record::record::{Authored, Entry};
 use suzatary_record::role::Role;
@@ -52,13 +51,7 @@ pub fn prices(
         .map(|entry| entry.key.clone())
         .collect();
     // The groups are built from terms that `Group::new` checked, so the library refuses no store.
-    let Ok(plan) = Plan::read(
-        entries,
-        env,
-        now,
-        &Moves::Stated(situations),
-        Against::ThePlan,
-    ) else {
+    let Ok(plan) = Plan::read(entries, env, now, &situations) else {
         return BTreeMap::new();
     };
     entries
