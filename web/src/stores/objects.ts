@@ -18,30 +18,19 @@ const UPLOADS_NAME = "uploads"
 const keyFor = (name: string): string => `objects:${name}`
 
 /**
- * The device keeps no format but this build's: a store this build does not read is taken again from the box. A device
- * before version 8 keeps nothing; from 8 the rows' store is kept, its rows that are no chain's deleted, and every other
- * store made anew; 13 adds the rendered blocks; 15 adds the uploads (`uploads`).
+ * The device keeps no format but this build's: a database an older build left is emptied and made again, and the box
+ * fills it by a cold sync.
  */
 const DB: idb.Db = {
   name: DB_NAME,
   version: 15,
   store: STORE_NAME,
-  upgrade: (db, tx, from) => {
-    const blocks = (): void => void db.createObjectStore(BLOCKS_NAME, { keyPath: "key" }).createIndex("used", "used")
-    if (from < 12) {
-      const kept = from >= 8 && db.objectStoreNames.contains(STORE_NAME)
-      for (const name of Array.from(db.objectStoreNames)) if (!(kept && name === STORE_NAME)) db.deleteObjectStore(name)
-      if (kept) for (const prefix of OTHERS) tx.objectStore(STORE_NAME).delete(under(keyFor(prefix)))
-      else db.createObjectStore(STORE_NAME)
-      for (const name of [CONTENT_NAME, REPLICA_NAME]) db.createObjectStore(name)
-    }
-    if (from < 13) blocks()
-    if (from < 15) db.createObjectStore(UPLOADS_NAME)
+  upgrade: db => {
+    for (const name of Array.from(db.objectStoreNames)) db.deleteObjectStore(name)
+    for (const name of [STORE_NAME, CONTENT_NAME, REPLICA_NAME, UPLOADS_NAME]) db.createObjectStore(name)
+    db.createObjectStore(BLOCKS_NAME, { keyPath: "key" }).createIndex("used", "used")
   },
 }
-
-/** The prefixes of the rows of the rows' store that are no chain's: every row a build before version 8 kept beside them. */
-const OTHERS = ["store/", "pages/"]
 
 /** The device's content by name: one literal per object name, written once and never rewritten. */
 export const CONTENT: idb.Db = { ...DB, store: CONTENT_NAME }
@@ -131,5 +120,3 @@ export const alterRow = <A>(rows: Pick<Rows<A>, "parse" | "print">, name: string
       return lo.val(null)
     })
     .catch((error: unknown) => lo.error(lo.reason(error)))
-
-const under = (prefix: string): IDBKeyRange => IDBKeyRange.bound(prefix, `${prefix}￿`)

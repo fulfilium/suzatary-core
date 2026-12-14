@@ -14,11 +14,11 @@ import signer from "../src/stores/signer"
 const created = (): Set<string> => {
   const stores = new Set<string>()
   const db = {
-    objectStoreNames: { contains: (n: string) => stores.has(n) },
+    objectStoreNames: [] as string[],
     createObjectStore: (n: string) => (stores.add(n), { createIndex: () => {} }),
     deleteObjectStore: (n: string) => void stores.delete(n),
   }
-  REPLICA.upgrade(db as unknown as IDBDatabase, {} as IDBTransaction, 0)
+  REPLICA.upgrade(db as unknown as IDBDatabase)
   return stores
 }
 
