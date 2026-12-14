@@ -6,7 +6,9 @@
  */
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { notInTheClear, suite, trustThisDevice, converse, unfolded } from "./harness";
 
@@ -103,4 +105,65 @@ app.scene("asked to add a calendar, the secretary files a Connect card whose tap
     .some(card => (card.textContent ?? '').includes("your Family calendar's secret link"))`;
   await openSetup();
   await app.page.waitFor(asked, { timeout: 20000 });
+});
+
+const SENDER = "100000000000";
+
+/** A phone-width picture of one state of connecting the Firebase sender, taken for the gallery (`phone-*` is uploaded). */
+const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
+const shoot = async (state: string): Promise<void> => {
+  mkdirSync(SHOTS, { recursive: true });
+  await app.page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 400))))`);
+  await app.page.screenshot(join(SHOTS, `phone-light-sender-${state}.png`));
+};
+
+/** A reply typed in the open conversation and sent. */
+const reply = async (text: string): Promise<void> => {
+  await app.page.type("#compose", text);
+  await app.page.click(".composesend");
+};
+
+// The tap on the offer asks for the number in a conversation, a reply that is no number is refused in words, and a
+// number files a Connect card whose tap writes `[notify] fcm_sender`; Settings then draws the sender.
+app.scene("the Firebase sender is asked for, refused when it is no number, connected by a tap, and drawn", async () => {
+  await trustThisDevice(app.page, CONNECT, INSTANCE);
+  await app.page.colorScheme("light");
+  await app.page.navigate(`${CONNECT}/#/settings`);
+  const offer = '.settingsoffered .settingsoffers[data-group="notifications"] .settingsoffer-fcm-sender';
+  await app.page.waitFor(`document.querySelector('${offer}') !== null`, { timeout: 20000 });
+  await app.page.click(offer);
+  await app.page.waitFor(`location.hash.startsWith("#/secretary/") && !location.hash.startsWith("#/secretary/setup")`, { timeout: 15000 });
+  const opening = "Connect the Firebase sender the Android app registers with.";
+  await app.page.waitFor(`document.body.textContent.includes(${JSON.stringify(opening)})`, { timeout: 15000 });
+  await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
+  const id = await app.page.evaluate<string>(`location.hash.slice("#/secretary/".length).split("?")[0]`);
+  await shoot("asked");
+
+  await reply("the Firebase number is 12a");
+  await app.page.waitFor(`document.body.textContent.includes("That is not a Firebase project number")`, { timeout: 20000 });
+  assert.equal(instance().includes("fcm_sender"), false, "a refused number writes nothing");
+  await shoot("refused");
+
+  await reply(`the Firebase number is ${SENDER}`);
+  const card = `.proposal.proposal-act-connect[data-conversation="${id}"]`;
+  await app.page.waitFor(`document.querySelector('${card} .act-connect') !== null`, { timeout: 20000 });
+  assert.equal(instance().includes("fcm_sender"), false, "nothing is written before the tap");
+  await shoot("card");
+
+  await app.page.click(`${card} .act-connect`);
+  await app.page.click(`${card} .act-connect.confirming`);
+  await app.page.waitFor(`document.querySelector('.proposal.proposal-acted.proposal-act-connect[data-conversation="${id}"]') !== null`, { timeout: 20000 });
+  assert.match(instance(), new RegExp(`fcm_sender = "${SENDER}"`), "the tap wrote the sender");
+
+  await app.page.navigate(`${CONNECT}/#/settings`);
+  await app.page.reload();
+  const line = `[...document.querySelectorAll('.settingsgroup[data-group="notifications"] .settingsline')].some((l) => l.textContent.includes("${SENDER}"))`;
+  await app.page.waitFor(line, { timeout: 20000 });
+  await app.page.evaluate(`document.querySelector('.settingsgroup[data-group="notifications"]').scrollIntoView({ block: "start" })`);
+  await shoot("done");
+  assert.equal(
+    await app.page.evaluate<boolean>(`!!document.querySelector('.settingsoffers[data-group="notifications"]')`),
+    false,
+    "a connected sender is no longer offered",
+  );
 });
