@@ -760,8 +760,11 @@ proptest! {
     #[test]
     fn a_group_line_shows_its_rule(entry in list_entry("c", &[])) {
         use prodrome_term::term::{KernelF, Term, TermF};
-        let member = |entity: &str| Term::new(TermF::Ref { store: None, entity: entity.to_owned() });
-        let term = Term::new(TermF::Kernel(KernelF::Conj { terms: vec![member("a"), member("b")], p: -4.0 }));
+        let member = |entity: &str| prodrome_term::term::Member {
+            weight: 1.0,
+            term: Term::new(TermF::Ref { store: None, entity: entity.to_owned() }),
+        };
+        let term = Term::new(TermF::Kernel(KernelF::Mean { members: vec![member("a"), member("b")], p: -4.0 }));
         let rule = suzatary_record::group::Group::of(&term).expect("a group").rule();
         let mut entry = entry;
         entry["state"] = json!("open");

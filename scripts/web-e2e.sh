@@ -597,14 +597,22 @@ mkdir -p "$tls"
   cat leaf.pem ca.pem >cert.pem
 )
 spki="$(openssl x509 -in "$tls/leaf.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)"
-start read --login e2e-reader@example.invalid --settings
-start proposed --login e2e-reader@example.invalid --propose --reviewed
+# $SUZATARY_E2E_FIXTURES names the servers a run starts (scripts/look.sh needs two); empty, all.
+# `read` always starts: it is E2E_BASE.
+wanted() { [[ -z "${SUZATARY_E2E_FIXTURES:-}" || "$1" == read || " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]; }
+fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned shell)
+chosen=()
+for name in "${fixtures[@]}"; do if wanted "$name"; then chosen+=("$name"); fi; done
+fixtures=("${chosen[@]}")
+begin() { [[ " ${fixtures[*]} " == *" $1 "* ]]; }
+begin read && start read --login e2e-reader@example.invalid --settings
+begin proposed && start proposed --login e2e-reader@example.invalid --propose --reviewed
 # Its model's last call failed, so the box files the card that connects a model.
-start bootstrap --settings --model unanswered
-start connect --settings --connected calendar
+begin bootstrap && start bootstrap --settings --model unanswered
+begin connect && start connect --settings --connected calendar
 # web/e2e/links.test.ts: an unstored calendar link.
-start links --settings
-start epoch
+begin links && start links --settings
+begin epoch && start epoch
 lines_shape=(
   --lines "${SUZATARY_E2E_LINES:-13000}"
   --conversations "${SUZATARY_E2E_CONVERSATIONS:-100}"
@@ -613,30 +621,31 @@ lines_shape=(
   --topics "${SUZATARY_E2E_TOPICS:-900}"
   --todos "${SUZATARY_E2E_TODOS:-600}"
 )
-start lines "${lines_shape[@]}"
-start rescrub --lines "${SUZATARY_E2E_RESCRUB_LINES:-500}" --conversations "${SUZATARY_E2E_RESCRUB_CONVERSATIONS:-30}" --sealed unversioned
-start wide --wide 400
+begin lines && start lines "${lines_shape[@]}"
+begin rescrub && start rescrub --lines "${SUZATARY_E2E_RESCRUB_LINES:-500}" --conversations "${SUZATARY_E2E_RESCRUB_CONVERSATIONS:-30}" --sealed unversioned
+begin wide && start wide --wide 400
 # web/e2e/pages.test.ts: the Todos page over each state a store can be in that the cast never shows.
-start calm --stock calm
-start lone --stock lone
-start settled --stock settled
+begin calm && start calm --stock calm
+begin lone && start lone --stock lone
+begin settled && start settled --stock settled
 # web/e2e/pages.test.ts and the gallery: a store of situations, each todo priced by what it moves.
-start planned --stock planned
+begin planned && start planned --stock planned
 # The service worker's server: its build is read from a file per request, so a scene can deploy
 # under a running tab. Its own, or its worker would serve other files' scenes from cache.
 shell_build="$work/shell-build"
 echo "e2e-1" >"$shell_build"
 shell_dist="$work/shell-dist"
-cp -r web/dist "$shell_dist"
-start shell -- --build-fixture "$shell_build" --dist "$shell_dist"
+if begin shell; then
+  cp -r web/dist "$shell_dist"
+  start shell -- --build-fixture "$shell_build" --dist "$shell_dist"
+fi
 # `read` is E2E_BASE, every other E2E_BASE_<NAME> beside E2E_<NAME>_INSTANCE.
-fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned shell)
 for name in "${fixtures[@]}"; do
   up "$name" warm
 done
 echo "    reads    $(base read) (a viewer, never an actor — its chain cannot move)"
-echo "    proposed $(base proposed) (the same viewer, with a card waiting)"
-echo "    shell    $(base shell) (a writer, its build read from $shell_build)"
+! begin proposed || echo "    proposed $(base proposed) (the same viewer, with a card waiting)"
+! begin shell || echo "    shell    $(base shell) (a writer, its build read from $shell_build)"
 
 e2e_env=(
   "E2E_BASE=$(base read)"

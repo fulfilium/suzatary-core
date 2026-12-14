@@ -30,8 +30,6 @@ sha2.workspace = true
 hex.workspace = true
 # The system's random generator (`secrets`).
 ring.workspace = true
-# The secret store's one lock (`secrets::CALLS`), whose wait a call's timeout bounds.
-parking_lot = "0.12"
 # A child's whole process group killed on a timeout or a halt (`run`), safely.
 rustix = { version = "1", features = ["process"] }
 # The secret file `secrets` writes: an unpredictable name, created exclusively, private.

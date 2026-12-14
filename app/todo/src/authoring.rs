@@ -512,9 +512,9 @@ pub fn update_todo(
     .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// A spec as a parent reads it: `Conj[own, Ref(c1), …, Ref(cn)]` at `p`, `own` FPL's `Absent`,
-/// left out, for a parent of subtodos alone; any other shape is all `own`, at p = −4. A weight
-/// above 1 without an `own` is written as a `Mean`.
+/// A spec as a parent reads it: `Mean[own, Ref(c1) × w1, …, Ref(cn) × wn]` at `p`. `own` is a
+/// member of weight 1 that stands first, and FPL's `Absent` is left out; a parent of subtodos alone
+/// has no `own`. Any other shape is all `own`, at p = −4.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Composed {
     pub own: Term,
@@ -532,58 +532,37 @@ impl Composed {
             p: fpl::PRIORITY_POWER,
         };
         match spec.out() {
-            TermF::Kernel(KernelF::Conj { terms, p }) => Self::conj(terms, *p).unwrap_or(whole),
-            TermF::Kernel(KernelF::Mean { .. }) => Self::mean(spec).unwrap_or(whole),
+            TermF::Kernel(KernelF::Mean { members, p }) => {
+                Self::mean(spec, members, *p).unwrap_or(whole)
+            }
             _ => whole,
         }
     }
 
-    fn conj(terms: &[Term], p: f64) -> Option<Composed> {
-        let first_ref = terms
+    /// An optional own term of weight 1, then bare references with whole weights, each named once.
+    /// A group with offsets is no such parent.
+    fn mean(spec: &Term, members: &[Member<Term>], p: f64) -> Option<Composed> {
+        let first_ref = members
             .iter()
-            .position(|t| matches!(t.out(), TermF::Ref { .. }))
-            .unwrap_or(terms.len());
-        let (own, refs) = terms.split_at(first_ref);
+            .position(|member| local(&member.term).is_some())
+            .unwrap_or(members.len());
+        let (own, refs) = members.split_at(first_ref);
         let mut children: Vec<(String, u32)> = Vec::new();
-        for term in refs {
-            let TermF::Ref {
-                store: None,
-                entity,
-            } = term.out()
-            else {
+        for member in refs {
+            let entity = local(&member.term)?;
+            if children.iter().any(|(held, _)| held == entity) {
                 return None;
-            };
-            match children.iter_mut().find(|(held, _)| held == entity) {
-                Some((_, weight)) => *weight += 1,
-                None => children.push((entity.clone(), 1)),
             }
+            children.push((entity.to_owned(), whole_weight(member.weight)?));
         }
-        match own {
-            [] | [_] if !children.is_empty() => Some(Composed {
-                own: own.first().cloned().unwrap_or_else(fpl::mk_absent),
-                children,
-                p,
-            }),
-            _ => None,
-        }
-    }
-
-    /// A `Mean` of bare references with whole weights.
-    fn mean(spec: &Term) -> Option<Composed> {
-        let group = Group::of(spec)?;
-        let children = group
-            .members
-            .iter()
-            .map(|member| match member.offset {
-                None => Some((member.id.to_owned(), whole_weight(member.weight)?)),
-                Some(_) => None,
-            })
-            .collect::<Option<Vec<_>>>()?;
-        Some(Composed {
-            own: fpl::mk_absent(),
-            children,
-            p: group.exponent,
-        })
+        let own = match own {
+            [] => fpl::mk_absent(),
+            [only] if only.weight.total_cmp(&1.0).is_eq() && Group::of(spec).is_none() => {
+                only.term.clone()
+            }
+            _ => return None,
+        };
+        (!children.is_empty()).then_some(Composed { own, children, p })
     }
 
     #[must_use]
@@ -591,36 +570,21 @@ impl Composed {
         if self.children.is_empty() {
             return self.own;
         }
-        let reference = |entity: String| {
-            Term::new(TermF::Ref {
+        let own = (!is_absent(&self.own)).then_some(Member {
+            weight: 1.0,
+            term: self.own,
+        });
+        let children = self.children.into_iter().map(|(entity, weight)| Member {
+            weight: f64::from(weight),
+            term: Term::new(TermF::Ref {
                 store: None,
                 entity,
-            })
-        };
-        let own = (!is_absent(&self.own)).then_some(self.own);
-        let weighted = self.children.iter().any(|(_, weight)| *weight > 1);
-        match own {
-            None if weighted => Term::new(TermF::Kernel(KernelF::Mean {
-                members: self
-                    .children
-                    .into_iter()
-                    .map(|(entity, weight)| Member {
-                        weight: f64::from(weight),
-                        term: reference(entity),
-                    })
-                    .collect(),
-                p: self.p,
-            })),
-            own => Term::new(TermF::Kernel(KernelF::Conj {
-                terms: own
-                    .into_iter()
-                    .chain(self.children.into_iter().flat_map(|(entity, weight)| {
-                        (0..weight).map(move |_| reference(entity.clone()))
-                    }))
-                    .collect(),
-                p: self.p,
-            })),
-        }
+            }),
+        });
+        Term::new(TermF::Kernel(KernelF::Mean {
+            members: own.into_iter().chain(children).collect(),
+            p: self.p,
+        }))
     }
 
     pub(crate) fn holds(&self, todo: &str) -> bool {
@@ -644,6 +608,17 @@ impl Composed {
             }
         }
         true
+    }
+}
+
+/// The todo of this store a bare reference names.
+fn local(term: &Term) -> Option<&str> {
+    match term.out() {
+        TermF::Ref {
+            store: None,
+            entity,
+        } => Some(entity.as_str()),
+        _ => None,
     }
 }
 
@@ -1934,17 +1909,43 @@ mod tests {
     #[test]
     fn a_spec_reads_back_as_itself() {
         let own = fpl::mk_flat(0.4).expect("a flat");
-        let conj = |terms: Vec<Term>| fpl::mk_conj(terms, fpl::PRIORITY_POWER).expect("a conj");
+        let mean = |members: Vec<(f64, Term)>, p: f64| {
+            let members = members
+                .into_iter()
+                .map(|(weight, term)| Member { weight, term })
+                .collect();
+            fpl::mk_mean(members, p).expect("a mean")
+        };
         for spec in [
             fpl::mk_absent(),
             own.clone(),
-            conj(vec![own.clone(), reference("aaa")]),
-            conj(vec![reference("aaa"), reference("bbb")]),
-            conj(vec![own.clone(), own.clone(), reference("aaa")]),
-            conj(vec![reference("aaa"), own.clone()]),
-            fpl::mk_conj(vec![own.clone(), reference("aaa")], 0.0).expect("a conj"),
+            mean(
+                vec![(1.0, own.clone()), (1.0, reference("aaa"))],
+                fpl::PRIORITY_POWER,
+            ),
+            mean(
+                vec![(1.0, reference("aaa")), (1.0, reference("bbb"))],
+                fpl::PRIORITY_POWER,
+            ),
+            mean(
+                vec![
+                    (1.0, own.clone()),
+                    (1.0, own.clone()),
+                    (1.0, reference("aaa")),
+                ],
+                fpl::PRIORITY_POWER,
+            ),
+            mean(
+                vec![(1.0, reference("aaa")), (1.0, own.clone())],
+                fpl::PRIORITY_POWER,
+            ),
+            mean(
+                vec![(2.0, own.clone()), (1.0, reference("aaa"))],
+                fpl::PRIORITY_POWER,
+            ),
+            mean(vec![(1.0, own.clone()), (1.0, reference("aaa"))], 0.0),
             Composed {
-                own: fpl::mk_absent(),
+                own: own.clone(),
                 children: vec![("aaa".to_owned(), 2), ("bbb".to_owned(), 1)],
                 p: 0.0,
             }

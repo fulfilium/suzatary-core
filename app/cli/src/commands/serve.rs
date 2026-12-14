@@ -161,12 +161,13 @@ pub async fn listen(
         Arc::new(frontiers::open(instance.paths.frontiers.clone())),
     )
     .with_sign_ins(serving.signing, serving.verify)
-    .with_entering(entering(instance));
+    .with_entering(entering(instance))
+    .with_noticing(noticing);
     serve::started_up(&first, &rest).await;
     // Its first round folds the conversations, which a start step would wait for.
     let state = compacting(state, instance, serving.compacting);
     files_watched(&state, instance, &serving.moved);
-    serve::after_started(&state, serving.moved, noticing);
+    serve::after_started(&state, serving.moved);
     watch_from_now_on(instance, stores, &state, &first, rest);
     // `scripts/e2e-servers.sh` reads this line.
     #[cfg(feature = "fixture")]

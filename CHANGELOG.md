@@ -8,6 +8,25 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.472] - 2026-12-14
+
+- Completes `lookcmd`: A session that changes a page draws it at phone width in under a minute with one command (scripts/look.sh), and the gate keeps the pictures of every pass
+
+### Added
+- `suzatary todo regroup [--dry-run]`, a one-shot that writes each open `Conj` parent of a chain as a `Mean`, prints how many it found, rewrote and left, and refuses a store the rewrite would leave with a second root.
+- `scripts/look.sh <page> [phone|wide] [light|dark]` draws one page of the test world and prints the PNG's path, in about ten seconds on a built tree, so a session can read what a page draws as it changes it. A gate run now uploads the gallery's phone pictures, as `gallery-<lane>`.
+
+### Changed
+- A parent of subtodos is always stored as a `Mean`, with its own price as a member of weight 1. A parent still stored as a `Conj` is no longer read as a group: run `suzatary todo regroup` on each store to write it again as the `Mean` that reads the same.
+
+### Fixed
+- A server started with `--no-noticing` now files no card of its own by any path. Before, only the hourly filing was skipped, so the patch sweep, a tap, a sign-in and an instance-file change still filed cards on the copy, and the live smoke's page check read one of them half filed. The patch sweep also closes no card on such a server.
+
+## [2.1.471] - 2026-12-14
+
+### Fixed
+- Two writers to one secret store, in different processes (the server, a CLI command, a terminal), no longer lose a write: every call takes a lock file beside the store's spec file, shared for a read and exclusive for a write, and waits for it at most the call's timeout.
+
 ## [2.1.470] - 2026-12-14
 
 ### Changed

@@ -117,7 +117,61 @@ fn owing_deployment(root: &Path) -> std::path::PathBuf {
     let text = std::fs::read_to_string(&instance).expect("the instance");
     let held = format!("\"{}/", root.join("box").display());
     std::fs::write(&instance, text.replace(&held, "\"")).expect("the instance is written");
+    lapsed_calendar_card(&instance);
     instance
+}
+
+/// A waiting calendar card whose event ended long ago, as a deployment holds one: the patch sweep
+/// closes it once a server runs.
+fn lapsed_calendar_card(instance: &Path) {
+    use chrono::NaiveDate;
+    use suzatary_base::capability::Datetime;
+    use suzatary_base::conversation_id::ConversationId;
+    use suzatary_base::reference::ProposalRef;
+    use suzatary_google::calendar::{NewEvent, Provider, When};
+    use suzatary_inbox::secretary::acts::Act;
+    use suzatary_inbox::secretary::inbox::{self, Asked, Price};
+    use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
+    use suzatary_inbox::secretary::proposer::Proposer;
+
+    let day = |d| NaiveDate::from_ymd_opt(2026, 1, d).expect("a day");
+    let when = When::timed(
+        day(5).and_hms_opt(9, 0, 0).expect("a time"),
+        day(5).and_hms_opt(10, 0, 0).expect("a time"),
+    )
+    .expect("an interval");
+    let event = NewEvent::new("Dentist", when, "").expect("an event");
+    let home = instance.parent().expect("a data root");
+    let read = suzatary_cli::instance::Instance::read(
+        instance,
+        &suzatary_cli::paths::Env::under(home, home),
+    )
+    .expect("the instance reads");
+    inbox::ask(
+        &read.inbox_store(),
+        Asked {
+            proposer: Proposer::Secretary,
+            proposal: Proposal::Act(Act::CalendarEvent {
+                account: suzatary_mail::mail::address::EmailAddress::new("ada@example.test")
+                    .expect("an address"),
+                provider: Provider::Google,
+                event,
+            }),
+            reasons: Reasons::new(
+                "the owner asked",
+                vec!["briefing:2026-01-04".parse().expect("a reference")],
+            )
+            .expect("reasons"),
+            asked: ProposalRef {
+                conversation: ConversationId::new("default").expect("a slug"),
+                index: 0,
+            },
+            price: Price::unpriced(),
+        },
+        &suzatary_lines::secretary::transcript::writer(),
+        Datetime::new(2026, 1, 4, 9, 0, 0, 0).expect("an instant"),
+    )
+    .expect("filed");
 }
 
 /// A server over `copy` as the live smoke runs one: no key resolves, and every secret is missing.
@@ -152,7 +206,7 @@ fn held(copy: &Path) -> usize {
     std::fs::read_dir(copy.join("inbox/objects")).map_or(0, std::iter::Iterator::count)
 }
 
-/// The page check over a copy that owes setup cards read a card its own server filed while the
+/// The page check over a copy that owes setup cards and holds a lapsed calendar card read a card its own server filed while the
 /// page drew (`web/e2e/pages.test.ts`, over `SUZATARY_E2E_LIVE`): a copy has no secret the
 /// deployment has, so its server owes cards the deployment does not.
 #[test]
