@@ -12,7 +12,6 @@ use suzatary_base::capability::Clock as _;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_plan::measured::{self, Reading, Unanchored, Unread, Window};
 use suzatary_record::level::Level;
-use suzatary_record::role::Role;
 use suzatary_record::todo::TodoFields;
 use suzatary_signatures::believed::ChainSides as _;
 
@@ -76,7 +75,7 @@ fn set(
         .context("reading the chain")?;
     let Some(before) =
         suzatary_todo::todos::current(&sides.0, SystemClock.now(), &measure.situation)
-            .filter(|before| before.payload.role() == Role::Situation)
+            .filter(|before| before.payload.is_situation())
     else {
         return Ok(Err(Unset::NotASituation));
     };

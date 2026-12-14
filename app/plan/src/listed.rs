@@ -14,7 +14,7 @@ use prodrome_data::policy::Standing;
 use prodrome_data::schema::Schema;
 use prodrome_fpl::fpl::{self, Instant, Stores};
 use prodrome_reading::groups::{Groups, Located, Plan, Root, located};
-use prodrome_todo::payload::Payload;
+use prodrome_term::term::Term;
 use serde::Serialize;
 use suzatary_base::chains::ChainName;
 use suzatary_base::escape::string_text;
@@ -235,7 +235,7 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>], objective: &Objective) -
                             prodrome,
                             entry,
                             record,
-                            role: record.payload.role(),
+                            role: Role::of(record.payload.kind.as_str(), group::in_force(entry)),
                             confirmed,
                             calibration: calibrated
                                 .get(entry.key.as_str())
@@ -414,7 +414,7 @@ fn ordered(
                         .map_or_else(Vec::new, |priced| {
                             priced.moves.iter().map(|s| s.as_str().to_owned()).collect()
                         }),
-                    composition: composition(role, record),
+                    composition: composition(role, group::in_force(entry)),
                     calibration,
                 },
             )
@@ -448,7 +448,7 @@ fn groups_by_store(open_tasks: &[OpenTask<'_>]) -> BTreeMap<usize, Groups> {
         .map(|(place, open)| {
             let terms = open
                 .iter()
-                .filter_map(|(entry, record)| Some((entry.key.clone(), record.payload.spec()?)));
+                .map(|(entry, _)| (entry.key.clone(), group::in_force(entry)));
             (place, group::of_one_store(terms))
         })
         .collect()
@@ -505,20 +505,18 @@ fn spelled<S: serde::Serializer>(name: &GlobalTodo, to: S) -> Result<S::Ok, S::E
     to.collect_str(name)
 }
 
-fn composition(role: Role, record: &Authored) -> Composition {
+fn composition(role: Role, term: &Term) -> Composition {
     match role {
         Role::Situation => Composition::Situation,
         Role::Action => Composition::Leaf,
-        Role::Component => {
-            Group::of(&record.payload.spec).map_or(Composition::Leaf, |group| Composition::Group {
-                rule: group.line(),
-                members: group
-                    .members
-                    .iter()
-                    .map(|member| member.id.to_owned())
-                    .collect(),
-            })
-        }
+        Role::Component => Group::of(term).map_or(Composition::Leaf, |group| Composition::Group {
+            rule: group.line(),
+            members: group
+                .members
+                .iter()
+                .map(|member| member.id.to_owned())
+                .collect(),
+        }),
     }
 }
 

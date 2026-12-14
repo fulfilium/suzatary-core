@@ -34,7 +34,6 @@ use suzatary_inbox::secretary::changes::Act;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_record::level::Level;
 use suzatary_record::record::TodoEvent;
-use suzatary_record::role::Role;
 use suzatary_signatures::believed::one_outcome;
 
 /// At most this many candidates per todo, in [`Match`] rank order then newest first.
@@ -290,16 +289,17 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<Bounded,
             zone.start(instant_of(record.payload.created).date()),
         )
         .map_err(|failed| Refusal::internal(failed.to_string()))?;
-        let (subject, since) = match record.payload.role() {
-            Role::Situation => match Level::words(&record.payload.spec) {
+        let (subject, since) = if record.payload.is_situation() {
+            match Level::words(&record.payload.spec) {
                 Some(level) => (Subject::Situation { level }, record.at),
                 // A level a measure writes is the measure's, not the mail's.
                 None => continue,
-            },
-            Role::Component | Role::Action => (
+            }
+        } else {
+            (
                 Subject::Todo,
                 since(&events, &entry.key, created, &chain.policy.untrusted),
-            ),
+            )
         };
         open.push(OpenTodo {
             id: entry.key.clone(),
