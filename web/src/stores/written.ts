@@ -30,6 +30,9 @@ export namespace written {
     readonly told?: { readonly seen: (literals: readonly string[]) => Promise<void>; readonly told: () => Promise<ReadonlySet<string>> }
   }
 
+  // Whether a hand-over posted every piece, or stopped at one the box did not take for now.
+  type Ended = "Whole" | "Stopped"
+
   export type Signing = "Signs" | "Unsigned" | "Unknown"
 
   // A store of objects: the changes events make, unkept, and the frame writing literals as the tab's own.
@@ -41,8 +44,8 @@ export namespace written {
     // `events` written into `name` as this tab's own and kept in one frame with their signatures, so no reading holds
     // them unsigned; throws, nothing held, where the frame was not kept.
     readonly own: (name: N, store: Appends, events: readonly string[], kept: (frame: Uint8Array) => Promise<void>) => Promise<Signed<string>>
-    // How many objects `name` holds that the box has not taken.
-    readonly owed: (name: N) => number
+    // The objects `name` holds that the box has not taken, by name.
+    readonly held: (name: N) => readonly string[]
     // What `name` holds unsent, signed and posted; an answer kept, a refusal said.
     readonly handOver: (name: N) => Promise<void>
     // A move of `name` the caller made, kept; each newly refused write said once, in the box's words.
@@ -75,13 +78,17 @@ export namespace written {
 
   export const of = <N extends string>(core: Core, entry: (name: N) => Entry, say: (why: string) => void, timers: clock.Timers = TIMERS): T<N> => {
     // One wake per store, armed again after each hand-over and load: its lines dated ahead are posted again when the box
-    // may take them.
+    // may take them, and a hand-over that stopped is posted again at the pacer's growing pace (a second, doubling to a
+    // minute), so what was written offline goes by itself once the box answers.
     const wakes = new Map<N, (n: clock.Next, k: () => void) => void>()
-    const retried = (name: N): void => {
+    const ends = new Map<N, Ended>()
+    const retried = (name: N, ended: Ended = ends.get(name) ?? "Whole"): void => {
+      ends.set(name, ended)
       const wake = wakes.get(name) ?? clock.pacer(timers)
       wakes.set(name, wake)
       const on = entry(name).store.due(http.ahead() ?? undefined, timers.now())
-      wake(on === undefined ? clock.never : clock.at(on), () => void handOver(name).catch(() => {}))
+      const next = ended === "Stopped" ? clock.at(timers.now(), false) : on === undefined ? clock.never : clock.at(on)
+      wake(next, () => void handOver(name).catch(() => {}))
     }
 
     const telling = new core.Telling()
@@ -151,15 +158,21 @@ export namespace written {
     // a reset dropped meanwhile names nothing the store holds and is passed over.
     const lanes = new Map<N, Promise<void>>()
     const handOver = (name: N): Promise<void> => {
-      const next = (lanes.get(name) ?? Promise.resolve()).then(() => posted(name)).finally(() => retried(name))
+      const next = (lanes.get(name) ?? Promise.resolve()).then(() => posted(name)).then(
+        ended => retried(name, ended),
+        (x: unknown) => {
+          retried(name, "Whole")
+          throw x
+        },
+      )
       lanes.set(name, next.catch(() => {}))
       return next
     }
     // Nothing is posted before the box has said whether the store's writes are signed: one posted unsigned under a root
     // it had not named yet would be refused.
-    const posted = async (name: N): Promise<void> => {
+    const posted = async (name: N): Promise<Ended> => {
       const e = entry(name)
-      if (e.signs() === "Unknown") return
+      if (e.signs() === "Unknown") return "Whole"
       const postings = await e.exclusive(async () => {
         await signIn(name)
         return read("unsent", Unsent(e.store.unsent()))
@@ -185,16 +198,17 @@ export namespace written {
           switch (then.type) {
             case "Stop":
               for (const sentence of then.said) say(sentence)
-              return
+              return "Stopped"
             case "Refuse":
               await e.exclusive(() => settled(e, () => e.store.refuse(JSON.stringify(posting.map(o => o.hash)), why)))
               break
           }
         }
       }
+      return "Whole"
     }
 
-    return { signatures, own, owed: name => read("unsent", Unsent(entry(name).store.unsent())).flat().length, handOver, settled: (name, step) => entry(name).exclusive(() => settled(entry(name), step)), said }
+    return { signatures, own, held: name => read("unsent", Unsent(entry(name).store.unsent())).flat().map(o => o.hash), handOver, settled: (name, step) => entry(name).exclusive(() => settled(entry(name), step)), said }
   }
 }
 export default written

@@ -67,7 +67,12 @@ pub struct SignIn {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum How {
     DeviceCode(Slot),
-    AuthCode { client: Asked },
+    /// `names` are the client's id and secret, in the bundle's namespace: every table of the
+    /// bundle signs in as the one client.
+    AuthCode {
+        client: Asked,
+        names: [CredentialName; 2],
+    },
 }
 
 impl SignIn {
@@ -95,11 +100,21 @@ impl Account {
             plugin.credential_prefix(),
         );
         let table = self.spelled(plugin, (pin, origins), option)?;
+        let clients: Vec<&str> = self.clients().map(CredentialName::as_str).collect();
         Some(
             (table.into_iter())
-                .map(|(key, value)| (key, renamed(value, (&from, &to))))
+                .map(|(key, value)| (key, renamed(value, (&from, &to), &clients)))
                 .collect(),
         )
+    }
+
+    /// The names of the client's id and secret of each authorization-code grant: the bundle's,
+    /// which no table's namespace renames.
+    pub fn clients(&self) -> impl Iterator<Item = &CredentialName> {
+        self.consents.iter().flat_map(|consent| match &consent.how {
+            How::DeviceCode(_) => &[][..],
+            How::AuthCode { names, .. } => &names[..],
+        })
     }
 
     fn spelled(
@@ -176,21 +191,22 @@ impl Account {
     }
 }
 
-/// `value` with each text in the namespace `from` moved to the namespace `to`.
-fn renamed(value: Value, (from, to): (&str, &str)) -> Value {
+/// `value` with each text in the namespace `from` moved to the namespace `to`, except the texts
+/// in `kept`.
+fn renamed(value: Value, (from, to): (&str, &str), kept: &[&str]) -> Value {
     match value {
         Value::String(text) => Value::String(match text.strip_prefix(from) {
-            Some(rest) => format!("{to}{rest}"),
-            None => text,
+            Some(rest) if !kept.contains(&text.as_str()) => format!("{to}{rest}"),
+            _ => text,
         }),
         Value::Array(values) => Value::Array(
             (values.into_iter())
-                .map(|value| renamed(value, (from, to)))
+                .map(|value| renamed(value, (from, to), kept))
                 .collect(),
         ),
         Value::Table(table) => Value::Table(
             (table.into_iter())
-                .map(|(key, value)| (key, renamed(value, (from, to))))
+                .map(|(key, value)| (key, renamed(value, (from, to), kept)))
                 .collect(),
         ),
         held @ (Value::Integer(_) | Value::Float(_) | Value::Boolean(_) | Value::Datetime(_)) => {
@@ -525,7 +541,7 @@ fn steps(
             (None, Some(_)) => Err(ManifestError::SetupKey("kept".to_owned())),
             (None, None) => link(parsed).map(Steps::Link),
         },
-        Params::Account(choice) => account(parsed, choice, (account_rest, kept)),
+        Params::Account(choice) => account(plugin, parsed, choice, (account_rest, kept)),
     }
 }
 
@@ -553,6 +569,7 @@ fn link(parsed: Vec<Step>) -> Result<Asked, ManifestError> {
 }
 
 fn account(
+    plugin: &PluginName,
     parsed: Vec<Step>,
     choice: Option<(String, Vec<String>)>,
     (rest, kept): (Vec<(&'static str, Value)>, Option<Value>),
@@ -580,7 +597,7 @@ fn account(
     if consents.is_empty() {
         return Err(ManifestError::SetupMissing("consent step"));
     }
-    let consents = signed_in(consents, clients)?;
+    let consents = signed_in(plugin, consents, clients)?;
     let rest = rest
         .into_iter()
         .map(|(key, value)| Spelling::parse(value).map(|value| (key.to_owned(), value)))
@@ -598,6 +615,7 @@ fn account(
 /// Each consent as the sign-in its flow makes it: a slot is taken once, an authorization-code
 /// grant has the one client step that names it, and no client step names anything else.
 fn signed_in(
+    plugin: &PluginName,
     consents: Vec<Consent>,
     mut clients: Vec<(CredentialName, Asked)>,
 ) -> Result<Vec<SignIn>, ManifestError> {
@@ -616,6 +634,7 @@ fn signed_in(
                     .ok_or(ManifestError::SetupMissing("oauth-client step"))?;
                 How::AuthCode {
                     client: clients.remove(at).1,
+                    names: client_names(plugin, &declares)?,
                 }
             }
         };
@@ -727,6 +746,25 @@ fn kind_of(declares: &BTreeMap<String, Spelling>) -> Option<&str> {
         },
         Some(Spelling::Text(_) | Spelling::List(_)) | None => None,
     }
+}
+
+/// The client's id and secret an authorization-code `flow` spells, in `plugin`'s namespace.
+fn client_names(
+    plugin: &PluginName,
+    declares: &BTreeMap<String, Spelling>,
+) -> Result<[CredentialName; 2], ManifestError> {
+    let name = |key: &'static str| match declares.get("flow") {
+        Some(Spelling::Map(flow)) => match flow.get(key) {
+            Some(Spelling::Text(name)) => CredentialName::parse(plugin, name),
+            Some(Spelling::List(_) | Spelling::Map(_)) | None => {
+                Err(ManifestError::SetupMissing("a client name in the flow"))
+            }
+        },
+        Some(Spelling::Text(_) | Spelling::List(_)) | None => {
+            Err(ManifestError::SetupMissing("a flow table"))
+        }
+    };
+    Ok([name("client-id")?, name("client-secret")?])
 }
 
 /// An `oauth-client` step: the authorization-code grant whose client the owner makes.
@@ -1027,7 +1065,8 @@ mod tests {
     }
 
     /// A security boundary: an authorization-code sign-in writes under the one grant its table
-    /// declares, in the table's namespace, with the client's secrets named by the grant's flow;
+    /// declares, in the table's namespace, with the client's secrets named by the grant's flow in
+    /// the bundle's, so two tables of one bundle sign in as one client;
     /// the client step is the grant's own, and an account with no choice takes no option.
     #[test]
     fn an_authorization_code_account_signs_in_under_its_tables_grant() {
@@ -1042,10 +1081,14 @@ mod tests {
         };
         assert_eq!(grant.grant.as_str(), "PLUGIN_GMAIL_ACCOUNT");
         assert_eq!(grant.slot(), None);
-        let How::AuthCode { client } = &grant.how else {
+        let How::AuthCode { client, names } = &grant.how else {
             panic!("an authorization code");
         };
         assert_eq!(client.label(), "l");
+        assert_eq!(
+            names.each_ref().map(CredentialName::as_str),
+            ["PLUGIN_GMAIL_CLIENT_ID", "PLUGIN_GMAIL_CLIENT_SECRET"]
+        );
         let pin = Pin {
             from: Whence::Release(plugin.clone()),
             component: Digest::of(b""),
@@ -1067,7 +1110,7 @@ mod tests {
         let (id, secret) = flow.client();
         assert_eq!(
             (id.as_str(), secret.as_str()),
-            ("PLUGIN_GMAIL2_CLIENT_ID", "PLUGIN_GMAIL2_CLIENT_SECRET")
+            ("PLUGIN_GMAIL_CLIENT_ID", "PLUGIN_GMAIL_CLIENT_SECRET")
         );
     }
 

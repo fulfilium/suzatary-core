@@ -505,7 +505,10 @@ process.stdin.on("end", () => {
 # A file's own writer server, over a chain no other file has written, stopped after the file.
 own_writer() { # file stem
   local name="write-$1" started=$SECONDS sent="$work/write-$1.sent.jsonl"
-  start "$name" --propose --settings
+  # The gallery's writer also has two Gmail tables of one bundle, so it draws the client's cards.
+  local connected=()
+  if [[ "$1" == shots ]]; then connected=(--connected gmail); fi
+  start "$name" --propose --settings "${connected[@]}"
   up "$name" warm
   echo "==> $name: up in $((SECONDS - started)) s"
   writer_env=(

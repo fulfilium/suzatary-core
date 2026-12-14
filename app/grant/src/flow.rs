@@ -114,6 +114,11 @@ impl RawFlow {
         }
     }
 
+    /// The flow of the grant `grant`; an authorization code's client is named in `plugin`'s
+    /// namespace.
+    ///
+    /// # Errors
+    /// A [`ManifestError`] the flow's kind refuses it with.
     pub fn declare(self, plugin: &PluginName, grant: &str) -> Result<Flow, ManifestError> {
         match self {
             RawFlow::Word(word) => Flow::parse(&word),

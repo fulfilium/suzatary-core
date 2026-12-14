@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { CHAIN_LITERALS, INBOX_HELD, WRITE_BASE, addTodo, atTheTerminal, doneFromList, everyTodo, fold, openInPlace, openTodo, row, suite, untilReplica } from "./harness";
+import { CHAIN_LITERALS, INBOX_HELD, WRITE_BASE, addTodo, atTheTerminal, doneFromList, everyTodo, fold, openInPlace, openTodo, reveal, row, suite, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -229,6 +229,8 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
   // The row's HTML is the box's, carried by its fold: rendered when the box adopted the object, read on the next fetch.
   await app.page.click(".tilelines .crumbs .back");
   await app.page.reload();
+  await app.page.waitFor(`document.querySelector(".tree section.group") !== null`, { timeout: 20000 });
+  await reveal(app.page, id);
   await app.page.waitFor(`document.querySelector('${row(id)} .rowtitle strong')?.textContent === "passport"`, { timeout: 20000 });
 
   await app.page.navigate(`${WRITE_BASE}/#/typst`);

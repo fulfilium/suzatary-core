@@ -144,6 +144,8 @@ export namespace questions {
     Reset: { q: { readonly store: stores.Name }; a: readonly string[] }
     // Says what it was priced without as the inbox's reader.
     Proposals: { q: { readonly at: string; readonly memory: MemoryPayload | null }; a: text.Text<{ readonly payload: InboxProposalsPayload; readonly held: readonly string[] }> }
+    // Cards the box drew, each with its tap as this tab's inbox holds it: the box knows only the taps it holds.
+    Taps: { q: { readonly rows: readonly ProposalRow[] }; a: text.Text<readonly ProposalRow[]> }
     // Every conversation the skeleton holds, each row as far as the device holds its words, asked for behind it.
     Conversations: { q: Record<never, never>; a: ConversationsPayload }
     Conversation: { q: { readonly id: string; readonly window: Window; readonly memory: MemoryPayload | null }; a: One }
@@ -164,6 +166,8 @@ export namespace questions {
     Told: { q: { readonly reader: string; readonly left: excluded.Told }; a: null }
     // What this device holds that the box has not taken, over every chain, topic store and own line.
     Owed: { q: Record<never, never>; a: number }
+    // The own lines the box has not taken.
+    HeldLines: { q: Record<never, never>; a: readonly string[] }
     // The device's rendered blocks: the worker alone reads and writes them.
     Blocks: { q: { readonly keys: readonly string[] }; a: (string | null)[] }
     KeepBlocks: { q: { readonly copies: readonly rendered.Copy[] }; a: string[] }
@@ -524,6 +528,8 @@ export namespace questions {
             Promise.all(chains.held().map(c => chains.ready(c.name))).then(cs => cs.reduce((n, c) => n + unsentIn(c.store).losses.length, 0)),
             stores.owed(),
           ]).then(([a, b]) => a + b)
+        case "HeldLines":
+          return stores.heldLines()
         case "Blocks":
           return blocks.get(q.keys)
         case "KeepBlocks":
@@ -557,6 +563,8 @@ export namespace questions {
           return stores.seal(q.line, q.at, q.actor)
         case "Acted":
           return stores.acted(q.lines).then(() => null)
+        case "Taps":
+          return text.said<readonly ProposalRow[]>(proposals().taps(JSON.stringify(q.rows)))
         case "Tap":
           return stores.tap(q.proposal, q.tap, q.at, q.actor).then(() => null)
         case "Ask":

@@ -45,7 +45,7 @@ import { hearTheme, restoreTheme, theme } from "./app/theme";
 import { banner, store, wake } from "./app/store";
 import type { DeskSay, Here, Login, OutboxStepped, ShellHeader, StreamLink, Talk, UnsentOutbox } from "./wire/generated/pages";
 import desk from "./shell/desk";
-import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, keepObjects, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, signingHere, owed, sync, unsent, watchReplica, watchUnsent } from "./stores/sync";
+import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, keepObjects, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldLinesRead, saidLate, watchHeldLines, signingHere, owed, sync, unsent, watchReplica, watchUnsent } from "./stores/sync";
 import signer from "./stores/signer";
 import http from "./wire/http";
 import * as box from "./wire/box";
@@ -487,10 +487,13 @@ app.tab.subscribe(draw);
 store.subscribe(() => repaint(app.now()));
 let told: UnsentOutbox = { since: {}, told: {} };
 let telling = 0;
+// An act of the open chain and an own line wait in one outbox, so one limit and one toast speak for both.
 const tell = (): void => {
   if (glue === null) return;
-  const { outbox, said: line, next } = desk.ask<OutboxStepped>(glue, { type: "Outbox", outbox: told, unsent: unsent().todos, now: Date.now() });
+  const waiting = { ...Object.fromEntries(heldLinesRead().map((l): [string, "Sending"] => [l, "Sending"])), ...unsent().todos };
+  const { outbox, said: line, next, late } = desk.ask<OutboxStepped>(glue, { type: "Outbox", outbox: told, unsent: waiting, now: Date.now() });
   told = outbox;
+  saidLate(late);
   if (line.type === "Said") {
     const about = line.about;
     toast(line.text, about.type === "Refused" ? { label: "Open", onClick: () => address.go({ type: "todo", id: about.todo }) } : undefined);
@@ -503,6 +506,7 @@ watchReplica(() => {
   keyed();
 });
 watchUnsent(tell);
+watchHeldLines(tell);
 readings.watch(() => repaint(app.now()));
 hearTheme(() => repaint(app.now()));
 // The fold is read again when what it shows next moves (`wake`); a read that moved nothing waits longer each time.
