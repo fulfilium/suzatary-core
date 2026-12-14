@@ -138,6 +138,8 @@ hex = "0.4"
 # The system's random generator, already in the tree under `rustls`.
 ring = "0.17"
 base64 = "0.22"
+# The QR code of the pairing link in Settings; no image or svg feature, the tab paints the cells.
+qrcode = { version = "0.14", default-features = false }
 # THE ONE AEAD (`secretary::locked_text`), pure Rust: the box and the tab open with one function;
 # a key is drawn through `Entropy`.
 chacha20poly1305 = { version = "0.10", default-features = false, features = ["alloc"] }

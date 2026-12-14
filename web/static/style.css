@@ -6104,3 +6104,17 @@ h1[tabindex="-1"]:focus {
 .rowrule p {
   margin: 0;
 }
+
+/* THE PAIRING CODE (web/src/view/qr.ts): dark modules on a light ground whatever the theme, since a camera reads
+   contrast, and a quiet zone of four modules round it. */
+.settingspair {
+  margin-block: 0.75rem;
+}
+
+.pairqr {
+  display: block;
+  width: min(14rem, 100%);
+  height: auto;
+  background: #fff;
+  color: #000;
+}

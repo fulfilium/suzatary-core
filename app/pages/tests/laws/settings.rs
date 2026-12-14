@@ -39,11 +39,11 @@ fn overview() -> impl Strategy<Value = Value> {
 fn device() -> impl Strategy<Value = Value> {
     prop::sample::select(vec![
         json!(null),
-        json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6,
+        json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6, "host": "box.example.ts.net",
             "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "untrusted"}}),
-        json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6,
+        json!({"persist": {"type": "Granted"}, "usage": {"bytes": 1024.0, "count": 1}, "budget": 1e6, "host": "box.example.ts.net",
             "signing": {"type": "Keyed", "key": "ab".repeat(32), "standing": "trusted"}}),
-        json!({"persist": {"type": "Denied"}, "usage": {"bytes": 0.0, "count": 0}, "budget": 1e6,
+        json!({"persist": {"type": "Denied"}, "usage": {"bytes": 0.0, "count": 0}, "budget": 1e6, "host": "box.example.ts.net",
             "signing": {"type": "Unreadable", "e": "it does not read"}}),
     ])
 }

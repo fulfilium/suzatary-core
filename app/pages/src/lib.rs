@@ -43,6 +43,7 @@ mod needs;
 pub mod needsyou;
 mod onscreen;
 mod outbox;
+mod pairlink;
 pub mod palette;
 pub mod part;
 pub mod pending;

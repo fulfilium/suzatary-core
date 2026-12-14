@@ -223,6 +223,18 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector(".settingsline") !== null && document.querySelector(".settingshere h2") !== null`,
     base: WRITE_BASE,
   },
+  // The device section a link to `Device` brings into view: the pairing code is drawn when the box has a DNS name.
+  {
+    name: "settings-device",
+    hash: "#/settings?at=device",
+    ready: `document.querySelector(".settingsdevice") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      // The device reading is asked again as the page settles, so the last line is scrolled to once it has.
+      await page.evaluate(`new Promise((done) => setTimeout(done, 1500)).then(() => document.querySelector(".settingskey").scrollIntoView({ block: "end" }))`);
+      await page.scrollSettled();
+    },
+  },
   // The stream on the deployment that holds conversations, and the default conversation itself.
   {
     name: "secretary",

@@ -51,6 +51,10 @@ pub enum Part {
     TypstView {
         state: crate::typstlist::State,
     },
+    /// A square QR code, row by row, dark where true.
+    Qr {
+        dark: Vec<bool>,
+    },
 }
 
 /// What a pie's share is: a judgement wears the fulfillment colours at its own value, and a progress
