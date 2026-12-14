@@ -1,5 +1,5 @@
 use super::found::{Carried, Found};
-use super::host::{git, resolved};
+use super::host::git;
 use super::revision::Revision;
 use super::{Deploy, Worktree, io, refused, say, unlink};
 use crate::Error;
@@ -100,7 +100,6 @@ impl Deploy {
             self.short(),
             checked.shown.display()
         ));
-        self.migrated(&checked)?;
 
         // Read by the binary just built: the deployed one may not have the verb yet.
         let url = match &self.environment.app_url {
@@ -234,28 +233,6 @@ impl Deploy {
             say("the instance is carried with the components re-pinned above");
         }
         Ok(())
-    }
-
-    /// The new binary's check of every store's `.gitignore`: the library's `verify` reports one
-    /// that does not name `.writes` only once a hold has written `.writes`, so before the first
-    /// hold of the new pin it passes whatever the files say. Asked again once the timers stop,
-    /// since a run of the older app can begin a store until then.
-    pub(super) fn migrated(&self, checked: &Checked) -> Result<(), Error> {
-        let (status, said) = self
-            .host
-            .said(&mut checked.cmd(&["migrate-ignores", "--check"]))?;
-        if status.success() {
-            return Ok(());
-        }
-        refused(format!(
-            "a store's .gitignore is not in its present form, in {}'s words:\n{said}\nNothing \
-             moved. Bring them first: SUZATARY_REPO={} {}/bin/suzatary --instance {} \
-             migrate-ignores",
-            self.short(),
-            checked.app.display(),
-            resolved(&checked.roots.join("deploy-bin")).display(),
-            checked.shown.display()
-        ))
     }
 }
 

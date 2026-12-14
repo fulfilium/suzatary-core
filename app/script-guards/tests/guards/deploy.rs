@@ -306,8 +306,8 @@ echo "https://github.test/runs/7 $answer"
 /// What [`GIT`] logs when the lock the path unit watches changed to a state no commit holds.
 const UNCOMMITTED: &str = "the lock holds a state no commit holds";
 
-/// The new app's binary: `instance get web.app_url` answers the file's; `migrate-ignores --check`
-/// fails while `unmigrated` is present, and `prodrome record` while `record-fails` is; `plugin
+/// The new app's binary: `instance get web.app_url` answers the file's; `prodrome record`
+/// fails while `record-fails` is present; `plugin
 /// fetches` names the plugins repository's `ics` bundle while `plugin-fetched` is, else none, and
 /// `plugin admit` refuses one while `plugin-refused` is; and
 /// `--instance <file> verify` reads the instance as the real one does; every verb refuses, in its
@@ -322,14 +322,6 @@ if grep -q 'world = "source@0.2.0"' "$2"; then
 fi
 if [ "$1 $3 $4 $5" = "--instance instance get web.app_url" ]; then
   sed -n 's/^app_url = "\(.*\)"$/\1/p' "$2"
-  exit 0
-fi
-if [ "$1 $3 $4" = "--instance migrate-ignores --check" ]; then
-  if [ -f "$DEPLOY_STATE/unmigrated" ]; then
-    echo "events chain: lacks /.writes"
-    exit 1
-  fi
-  echo "events chain: names every local file"
   exit 0
 fi
 if [ "$1 $3 $4" = "--instance prodrome record" ]; then
@@ -713,7 +705,7 @@ struct Stopped {
     says: &'static [&'static str],
 }
 
-const STOPPED: [Stopped; 11] = [
+const STOPPED: [Stopped; 10] = [
     Stopped {
         name: "live-half-red",
         setup: |d| d.set("live-half", "1"),
@@ -752,12 +744,6 @@ const STOPPED: [Stopped; 11] = [
         setup: |_| {},
         carried: Some(WORLD_BEHIND),
         says: &["refuses the carried instance"],
-    },
-    Stopped {
-        name: "ignores-unmigrated",
-        setup: |d| d.set("unmigrated", ""),
-        carried: None,
-        says: &["lacks /.writes", "migrate-ignores"],
     },
     Stopped {
         name: "plugin-bundle-not-admitted",

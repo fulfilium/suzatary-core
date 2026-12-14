@@ -50,12 +50,7 @@ export namespace local {
     return () => unhear.forEach(u => u())
   })
 
-  // The copies kept from before the last change of form, said where the device's copies are listed.
-  const earlier = reading.againOn(asked.question(() => storesync.earlier().catch((): readonly string[] => [])), storesync.watch)
-
-  const here = reading.map(reading.both(reading.both(kept, signing), earlier), ([[k, s], e]) =>
-    k === null ? null : { ...k, signing: s, earlier: e },
-  )
+  const here = reading.map(reading.both(kept, signing), ([k, s]) => (k === null ? null : { ...k, signing: s }))
 
   // The worker says what it was priced without as the inbox's reader.
   const proposals = reading.againOn(

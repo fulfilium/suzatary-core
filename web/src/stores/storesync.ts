@@ -134,9 +134,6 @@ export namespace storesync {
   export const acted = (lines: readonly string[]): Promise<void> => inflight.held(remote.ask({ type: "Acted", lines }, "Page")).then(() => undefined)
 
 
-  // The copies this device keeps from before the last change of form, by store or chain.
-  export const earlier = (): Promise<readonly string[]> => remote.ask({ type: "Earlier" }, "Page")
-
   // One conversation over its own lines, read as the whole store reads it; absent where they hold none of it.
   export type One = questions.One
 

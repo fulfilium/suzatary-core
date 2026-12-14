@@ -53,7 +53,6 @@ fn resolved(instance: &Instance) -> Vec<(&'static str, &Path)> {
     let paths = &instance.paths;
     vec![
         ("secretspec", &paths.secretspec),
-        ("oauth", &paths.oauth),
         ("imap_state", &paths.imap_state),
         ("mail_hashes", &paths.mail_hashes),
         ("devices", &paths.devices),

@@ -1,14 +1,13 @@
 // A chain as the core's worker holds it (`chainsync`), against a fake box that takes what a tab posts and the fake
 // IndexedDB. Every act a tab seals, online or not, reaches the box once and is never sealed twice, through any
 // interleaving of two tabs' acts, exchanges, hides and reloads, offline and on; once both have exchanged online, each
-// reads what a cold core reads of the box. An act an earlier build kept unsent is posted after the update, once, with
-// its signature, and only once the box has named the chain's root. A reset lets go only what the reader was shown, and
+// reads what a cold core reads of the box. A reset lets go only what the reader was shown, and
 // a pull asked before it adds nothing to it. A device whose log was emptied under a running tab reads the box whole
 // again.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
-import { createHash, generateKeyPairSync, sign } from "node:crypto"
+import { createHash } from "node:crypto"
 import { createRequire } from "node:module"
 
 import type { Core } from "../src/stores/core"
@@ -16,9 +15,6 @@ import { entriesOf, objectsOf } from "../src/stores/core"
 import questions from "../src/stores/questions"
 import type { PostedObjects, ReceiptPayload, StoredObject } from "../src/wire/generated/wire"
 import { fakeIndexedDB } from "./fakeidb"
-import idb from "../src/app/idb"
-import { EARLIER_CHAIN } from "./earlierchain"
-import { REPLICA } from "../src/stores/objects"
 import { forAllAsync } from "./gen"
 import { notice } from "../src/view/toast"
 import heads from "../src/prodrome/heads"
@@ -263,45 +259,6 @@ test("law: a tab's own write is never announced back to it and another's is anno
     }
 })
 
-// An earlier build's device: version 13, its chain's row holding what it pulled and what the box has not taken.
-const earlier = async (...unsent: readonly StoredObject[]): Promise<void> => {
-  await new Promise<void>((done, failed) => {
-    const open = indexedDB.open("suzatary", 13)
-    open.onupgradeneeded = () => {
-      for (const name of ["chain", "content", "replica"]) open.result.createObjectStore(name)
-      open.result.createObjectStore("blocks", { keyPath: "key" }).createIndex("used", "used")
-      const row = { generation: 0, objects: [...held, ...unsent], synced: held.map(o => o.hash), refused: [], words: [], frontier: { type: "Nothing" } }
-      open.transaction?.objectStore("chain").put(row, "objects:life")
-    }
-    open.onsuccess = () => done()
-    open.onerror = () => failed(new Error("the earlier build's device did not open"))
-  })
-}
-
-test("an act an earlier build kept unsent is posted after the update once, and a second start carries nothing", async () => {
-  const device = fakeIndexedDB()
-  held = [...start]
-  down = false
-  const todos = new core.Todos(objectsOf(held))
-  const written = JSON.parse(todos.append(act(9_000), null)) as { objects: { hash: string; text: string }[] }
-  todos.free()
-  const unsent = written.objects.map(o => ({ hash: o.hash, literal: o.text }))[0]!
-  await earlier(unsent)
-  // Offline first: the act is the core's at once, and shown.
-  down = true
-  const first = await tab()
-  assert.deepEqual((await first.ask({ type: "Unsent", chain: "life" })).losses, [unsent.hash], "carried as this tab's own")
-  assert.equal(device.rows("suzatary", "chain").has("carry:life"), false, "the carried row is gone")
-  down = false
-  await first.ask({ type: "Exchange", chain: "life" })
-  assert.equal(sealings(9_000), 1, "taken once")
-  const second = await tab()
-  await second.ask({ type: "Exchange", chain: "life" })
-  assert.deepEqual((await second.ask({ type: "Unsent", chain: "life" })).losses, [], "the next start carries nothing")
-  assert.equal(sealings(9_000), 1, "and posts nothing twice")
-  await settled()
-})
-
 test("a reset lets go only what the reader was shown: an act sealed since stops it, and once shown both are let go everywhere", async () => {
   fakeIndexedDB()
   held = [...start]
@@ -325,42 +282,6 @@ test("a reset lets go only what the reader was shown: an act sealed since stops 
   await one.ask({ type: "Exchange", chain: "life" })
   await other.ask({ type: "Exchange", chain: "life" })
   assert.deepEqual([sealings(9_001), sealings(9_002)], [0, 0], "an act let go in another tab is never posted")
-  await settled()
-})
-
-// A device key's signature of `object`, as the core prints it: what an earlier build sealed beside an act under a root.
-const signedBy = (object: string): StoredObject => {
-  const { publicKey, privateKey } = generateKeyPairSync("ed25519")
-  const raw = publicKey.export({ format: "der", type: "spki" }).subarray(-32)
-  const signature = sign(null, new TextEncoder().encode(`prodrome object ${object}`), privateKey)
-  const hex = (bytes: Uint8Array): string => Array.from(bytes, b => b.toString(16).padStart(2, "0")).join("")
-  const s = JSON.parse(core.signed(object, hex(raw), hex(signature))) as { hash: string; text: string }
-  return { hash: s.hash, literal: s.text }
-}
-
-test("an act an earlier build kept is posted with its signature only once the box names the root, and one the box refuses stays named", async () => {
-  fakeIndexedDB()
-  held = [...start]
-  down = false
-  root = "c".repeat(64)
-  asked = []
-  const sealed = (note: string): StoredObject => {
-    const todos = new core.Todos(objectsOf(held))
-    const written = JSON.parse(todos.append(core.lifecycle("Completed", "pack-bags", AT, "owner", note), null)) as { objects: { hash: string; text: string }[] }
-    todos.free()
-    return written.objects.map(o => ({ hash: o.hash, literal: o.text }))[0]!
-  }
-  const kept = sealed("act 9100")
-  const refused = sealed("refuse me")
-  await earlier(kept, signedBy(kept.hash), refused)
-  const t = await tab()
-  await t.ask({ type: "Exchange", chain: "life" })
-  assert.ok(asked.indexOf("GET") < asked.indexOf("POST"), `nothing is posted before the box names the root: ${asked.join(" ")}`)
-  assert.equal(sealings(9100), 1, "the act is taken once")
-  assert.equal(held.filter(o => o.literal.startsWith("Signed(") && o.literal.includes(kept.hash)).length, 1, "with its signature")
-  const unsent = await t.ask({ type: "Unsent", chain: "life" })
-  assert.deepEqual([unsent.losses, unsent.refused], [[refused.hash], ["not this one"]], "the refused one stays, named")
-  root = null
   await settled()
 })
 
@@ -544,62 +465,5 @@ test("a box whose own copy is not closed is held as it came, said once, and neve
   assert.ok(told.length >= 1 && told.length <= 2, `said once a tab (${told.length})`)
   assert.equal((await one.ask({ type: "List", chain: "life", at: null })).type, "Read", "and read as it came")
   lacking = 0
-  await settled()
-})
-
-test("a frame of an earlier build's form is kept aside on a chain, listed as a copy from before the update, and named nowhere else", async () => {
-  fakeIndexedDB()
-  held = [...start]
-  down = false
-  const rows: unknown[] = []
-  const t = await tab(s => {
-    if (s.type === "Left" && s.left.rows.length > 0) rows.push(s)
-  })
-  await t.ask({ type: "Exchange", chain: "life" })
-  // A frame of this build, its form's four bytes changed: an earlier build's frame, as an update leaves it.
-  await new Promise<void>((done, failed) => {
-    const open = indexedDB.open("suzatary")
-    open.onsuccess = () => {
-      const store = open.result.transaction("replica", "readwrite").objectStore("replica")
-      const keys = store.getAllKeys(IDBKeyRange.bound("chain/life/log/", "chain/life/log/\uffff"))
-      keys.onsuccess = () => {
-        const last = String(keys.result.at(-1))
-        const get = store.get(last)
-        get.onsuccess = () => {
-          const bytes = new Uint8Array(get.result as Uint8Array)
-          bytes[0] = (bytes[0] ?? 0) ^ 0x7f
-          const put = store.put(bytes, "chain/life/log/000000099999")
-          put.onsuccess = () => done()
-        }
-      }
-    }
-    open.onerror = () => failed(new Error("not opened"))
-  })
-  const reloaded = await tab(s => {
-    if (s.type === "Left" && s.left.rows.length > 0) rows.push(s)
-  })
-  await reloaded.ask({ type: "Exchange", chain: "life" })
-  assert.deepEqual(await reloaded.ask({ type: "Earlier" }), ["chain/life"], "listed where the device's copies are")
-  assert.deepEqual(rows, [], "and named in no row that asks for the owner")
-  assert.equal(await read(reloaded), cold(), "the chain reads the box")
-  await settled()
-})
-
-test("a device holding the chain in the form before the skeleton loses no act: the unsent one is posted once, the refused one stays named, and the copy is let go", async () => {
-  fakeIndexedDB()
-  held = [...start]
-  down = false
-  await idb.within(REPLICA, "readwrite", store => idb.done(store.put({ through: 1, bytes: EARLIER_CHAIN }, "chain/life/snapshot")))
-  const t = await tab()
-  assert.equal(await t.ask({ type: "Exchange", chain: "life" }), true)
-  assert.equal(sealings(1), 1, "the act the box had not taken is posted, once")
-  assert.equal(sealings(2), 0, "the act the box refused is not posted again")
-  const unsent = await t.ask({ type: "Unsent", chain: "life" })
-  assert.deepEqual(unsent.refused, ["no"], "and it is named in the box's words")
-  assert.equal(unsent.losses.length, 1, "the refused act is what a reset would lose; the posted one is the box's")
-  assert.deepEqual(await t.ask({ type: "Earlier" }), [], "the earlier copy is let go once nothing in it waits to be posted")
-  const again = await tab()
-  await again.ask({ type: "Exchange", chain: "life" })
-  assert.equal(sealings(1), 1, "a second start posts nothing again")
   await settled()
 })

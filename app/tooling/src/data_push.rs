@@ -255,7 +255,7 @@ impl<'a> Run<'a> {
                 } else {
                     Err(Error::Said(
                         "verify found the above, so nothing is committed; a .gitignore that does not \
-                         name .writes is brought by: scripts/app-bin.sh --deployed migrate-ignores; a \
+                         name /.writes needs the line /.writes added at its end, by hand; a \
                          record of heads older than its objects (a pull, a copy or a restore) by: \
                          scripts/app-bin.sh --deployed prodrome record"
                             .to_owned(),
@@ -366,7 +366,7 @@ impl<'a> Run<'a> {
             if !content.is_some_and(|content| own_ignore(&content)) {
                 return Err(Error::Said(format!(
                     "{name} is not the store's own `/.heads` and `/.writes`, so nothing is committed; \
-                     scripts/app-bin.sh --deployed migrate-ignores --check says what each store lacks"
+                     a store's .gitignore holds those two lines, one each, and nothing else"
                 )));
             }
         }

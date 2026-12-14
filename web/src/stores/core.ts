@@ -40,7 +40,6 @@ export interface Core {
   TopicAliases: new () => TopicStore;
   Asks: new () => AskStore;
   Chain: new () => ChainStore;
-  EarlierChain: new () => EarlierChain;
   TopicReading: new (memberships: ObjectStore, aliases: ObjectStore) => TopicReading;
   Chains: new () => Chains;
   Readings: new () => Readings;
@@ -206,8 +205,6 @@ export interface ObjectStore extends Replicated {
 
 /** A todo chain the core holds (`chain::Chain`), under the policy the box serves it with. */
 export interface ChainStore extends Replicated, Written, Literals {
-  /** The frame of the writes `own` (`[{hash, literal, answer}]`, as `EarlierChain.own_writes` gives them), taken once kept. */
-  carry: (own: string) => Uint8Array;
   /** `{untrusted, root}`, or `null` before the box spoke. */
   policy: () => string;
   /** Whether the box holds all of it, and it all the box said it holds. */
@@ -240,14 +237,6 @@ export interface Literals {
   named: () => string;
   /** `{first, rest}`, each `[{hash, size}]`: the objects a reading reads that are not held, those it reads first first. */
   lacking: () => string;
-}
-
-/** A chain as an earlier build kept it, whole: read for the writes it carries. */
-export interface EarlierChain {
-  load: (bytes: Uint8Array | undefined, frames: Uint8Array) => void;
-  /** `[{hash, literal, answer}]`: every write this tab made, with the box's answer to it. */
-  own_writes: () => string;
-  free: () => void;
 }
 
 /** The inbox the core holds (`inbox_rows::Proposals`): the box's skeleton of it, the literals fetched by name and the
