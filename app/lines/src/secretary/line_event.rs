@@ -1579,7 +1579,7 @@ mod tests {
 
     /// THE CODING LINE'S MIGRATION: a fired line stores its session's link under the word
     /// `started` and reads back as itself; a line stored as `fired` before a fire drew a link
-    /// reads, from its stored bytes, as [`Retired::Unlinked`], so its session leaves the fold.
+    /// reads, from its stored bytes, as a retired session line, so its session leaves the fold.
     #[test]
     fn a_fired_line_carries_its_link_and_an_unlinked_one_reads_as_retired() {
         use crate::secretary::line_shape::CodingShape;
@@ -1628,7 +1628,7 @@ mod tests {
             old.entry(&opened_by(&[])),
             Entry::Retired {
                 at: at(),
-                retired: Retired::Unlinked,
+                retired: Retired::Session,
             }
         );
     }

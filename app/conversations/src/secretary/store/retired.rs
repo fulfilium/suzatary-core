@@ -12,6 +12,4 @@ pub enum Retired {
     Session,
     /// `model` said a turn the session never heard.
     Unheard { model: String },
-    /// A coding session fired with no link.
-    Unlinked,
 }
