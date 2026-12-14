@@ -708,9 +708,7 @@ const fn tap(note: String, always: bool) -> Answering {
 fn asked_line<M>(shown: &Pending) -> Option<Node<M>> {
     match shown {
         Pending::Quiet => None,
-        Pending::Waiting => Some(
-            view! { Span "proposaltapped" [crate::chrome::inline_wait(), " Keeping your answer on this device"] },
-        ),
+        Pending::Waiting => Some(crate::chrome::inline_wait()),
         Pending::Refused { e } => Some(view! { Span "problem" [e.as_str()] }),
     }
 }
