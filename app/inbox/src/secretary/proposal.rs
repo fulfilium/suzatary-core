@@ -11,15 +11,13 @@ pub use draft::Draft;
 pub use forward::{EML, Forward, Forwarded, Style};
 pub use reasons::{NoReasons, Reasons};
 
-use serde::{Deserialize, Serialize};
 use suzatary_memory::secretary::memory;
 use suzatary_memory::secretary::memory::Replaces;
 use suzatary_memory::secretary::salted_text;
 
 /// One tap answers an email, a changeset and a credential-shaped
 /// [`Act`](crate::secretary::acts::Act) alike, because a `Tap` witnesses only that the owner asked.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "act", rename_all = "lowercase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Proposal {
     /// Mail to send — the whole message, so the text shown is the text sent.
     Email(Draft),

@@ -4,7 +4,6 @@
 //! its plugin's table, so a leaked read token still cannot send.
 
 use prodrome_data::literal::{ProdromeError, Value};
-use serde::{Deserialize, Serialize};
 use suzatary_base::drive_path::DrivePath;
 use suzatary_signatures::signatures::Enrolment;
 
@@ -20,8 +19,7 @@ use suzatary_memory::secretary::locked_text;
 use suzatary_memory::secretary::memory;
 use suzatary_services::plugin::Release;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(tag = "kind", rename_all = "lowercase")]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Act {
     /// No `value` field on purpose: the value travels only in the tap's body, never stored.
     Secret {
@@ -34,7 +32,6 @@ pub enum Act {
     Web {
         request: suzatary_services::web::WebRequest,
         /// The rule the secretary drafted for "Always allow", if any.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         rule: Option<suzatary_services::web::AllowRule>,
     },
     /// Propose this diff against this commit as a pull request; a person merges it.
@@ -47,15 +44,12 @@ pub enum Act {
         message: String,
     },
     /// Read one of the owner's documents in a folder no `drive_allow` entry covers, redacted.
-    #[serde(rename = "drive_read")]
     DriveRead {
         path: DrivePath,
         /// Its size in bytes as listed when asked, for the card.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         size: Option<u64>,
     },
     /// Start a cloud coding session with this task; it spends the owner's usage, so only the owner acts.
-    #[serde(rename = "coding_session")]
     CodingSession {
         /// What the session is asked to do, as the fire sends it.
         task: crate::coding::Task,
@@ -63,25 +57,20 @@ pub enum Act {
     /// Trust a new device's key (SPEC law 42), on a tap a trusted device endorses.
     Device(Enrolment),
     /// Sign the model in: the tap runs the sign-in on the box, which files the code's card.
-    #[serde(rename = "sign_in")]
     SignIn {
         /// The episode in the box's words, when a model last answered; `None` before any has.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         since: Option<String>,
     },
     /// No `code` field on purpose: the code travels only in the tap's body, and its token only
     /// into the secret store.
-    #[serde(rename = "sign_in_code")]
     SignInCode {
         url: crate::secretary::sign_in::SignInUrl,
     },
     /// Ask the secret store again, which could not answer for a declared name; the passphrase is
     /// typed at the box.
-    #[serde(rename = "unlock_store")]
     UnlockStore {
         /// Where the last unlock card not answered no was asked, so a store that answers and
         /// locks again is a new card.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         after: Option<ProposalRef>,
     },
     /// Write a connection's table into the instance file.
@@ -95,10 +84,8 @@ pub enum Act {
     },
     /// Retired: a card of this kind that a chain holds is read, printed and drawn as stored, and
     /// nothing performs it. It kept the box's Google Cloud client.
-    #[serde(rename = "google_client")]
     GoogleClient { redirect: String },
     /// Retired as [`Act::GoogleClient`] is. It signed a Google account in with Google.
-    #[serde(rename = "google_sign_in")]
     GoogleSignIn {
         account: EmailAddress,
         scopes: suzatary_google::google::Scopes,
@@ -106,21 +93,15 @@ pub enum Act {
     /// Sign an account in to the authorization-code grant its table declares, bound to the
     /// tapping owner. The grant is named as the table declares it, and the tap looks it up
     /// there, so a card cannot outlive its table.
-    #[serde(rename = "auth_code")]
     AuthCode {
         grant: String,
         account: EmailAddress,
     },
     /// Write one event into the account's own calendar at `provider`, as the card shows it.
-    #[serde(rename = "calendar_event")]
     CalendarEvent {
         account: EmailAddress,
         /// Whose calendar of the account: an address may keep calendars at both. An act stored
         /// before the field existed is a Google one, and prints back as it was.
-        #[serde(
-            default = "Provider::google",
-            skip_serializing_if = "Provider::is_google"
-        )]
         provider: Provider,
         event: NewEvent,
     },
@@ -130,10 +111,7 @@ pub enum Act {
         keys: std::collections::BTreeSet<locked_text::KeyName>,
     },
     /// Retract the summary `node` shows, as the memory page's Wrong does.
-    Retract {
-        #[serde(with = "node_text")]
-        node: prodrome_data::event::Hash,
-    },
+    Retract { node: prodrome_data::event::Hash },
     /// Ask the owner's request again in a fresh topic, copying turn `turn` only while it is the owner's
     /// own clean words (`suzatary_cards::secretary::afresh::Request::at_tap`).
     Afresh {
@@ -155,9 +133,7 @@ pub enum Act {
     /// Authorise a Microsoft account for one slot's grant of its plugin table, by the device-code
     /// flow.
     /// A slot is a grant of its own: reading, sending and calendars never share a token.
-    #[serde(untagged)]
     Consent {
-        #[serde(rename = "kind")]
         slot: Slot,
         /// The account to authorise.
         account: EmailAddress,
@@ -597,20 +573,6 @@ fn noise(value: &Value) -> Result<Act, ProdromeError> {
     })
 }
 
-/// A node's content name as its text, as serde spells it.
-mod node_text {
-    use prodrome_data::event::Hash;
-    use serde::{Deserialize, Deserializer, Serializer};
-
-    pub fn serialize<S: Serializer>(node: &Hash, to: S) -> Result<S::Ok, S::Error> {
-        to.serialize_str(&node.to_hex())
-    }
-
-    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Hash, D::Error> {
-        Hash::new(&String::deserialize(from)?).map_err(serde::de::Error::custom)
-    }
-}
-
 fn google(value: &Value, arm: &str) -> Result<Act, ProdromeError> {
     Ok(match arm {
         "GoogleClient" => Act::GoogleClient {
@@ -664,13 +626,6 @@ fn google(value: &Value, arm: &str) -> Result<Act, ProdromeError> {
 mod tests {
     use super::*;
     use suzatary_mail::mail::address::EmailAddress;
-
-    fn auth() -> Act {
-        Act::Consent {
-            slot: Slot::Imap,
-            account: EmailAddress::new("ada@example.com").expect("a shaped address"),
-        }
-    }
 
     /// Each slot's consent prints as the constructor a shipped store holds, and reads back.
     #[test]
@@ -756,7 +711,7 @@ mod tests {
         assert!(Act::from_value(&a_todo).is_err(), "a todo is no card");
     }
 
-    /// The retired Google acts read back as they were stored, as literals and as JSON, and a stored
+    /// The retired Google acts read back as they were stored, as literals, and a stored
     /// event no constructor admits is refused.
     #[test]
     fn the_google_acts_round_trip() {
@@ -784,11 +739,6 @@ mod tests {
             },
         ] {
             assert_eq!(Act::from_value(&act.to_value()).as_ref(), Ok(&act));
-            let printed = serde_json::to_string(&act).expect("serialises");
-            assert_eq!(
-                serde_json::from_str::<Act>(&printed).expect("reads back"),
-                act
-            );
         }
         let untitled = record(
             CALENDAR_EVENT,
@@ -802,41 +752,23 @@ mod tests {
         assert!(Act::from_value(&untitled).is_err());
     }
 
-    /// A stored format: the act of a table's sign-in reads back as printed, as a literal and as
-    /// JSON, and its stored name is the one the box has printed since it was added.
+    /// A stored format: the act of a table's sign-in reads back as printed, and its stored name is
+    /// the one the box has printed since it was added.
     #[test]
-    fn an_auth_code_act_round_trips_as_a_literal_and_as_json() {
+    fn an_auth_code_act_round_trips_as_a_literal() {
         let act = Act::AuthCode {
             grant: "PLUGIN_GMAIL_ACCOUNT".to_owned(),
             account: EmailAddress::new("ada@example.test").expect("an address"),
         };
         assert_eq!(Act::from_value(&act.to_value()).as_ref(), Ok(&act));
-        let printed = serde_json::to_string(&act).expect("serialises");
         assert_eq!(
-            printed,
-            r#"{"kind":"auth_code","grant":"PLUGIN_GMAIL_ACCOUNT","account":"ada@example.test"}"#
+            prodrome_data::literal::print_literal(&act.to_value()),
+            "AuthCode(grant='PLUGIN_GMAIL_ACCOUNT', account='ada@example.test')"
         );
-        assert_eq!(
-            serde_json::from_str::<Act>(&printed).expect("reads back"),
-            act
-        );
-    }
-
-    #[test]
-    fn an_act_round_trips_and_names_itself() {
-        let act = auth();
-        let printed = serde_json::to_string(&act).expect("an act serialises");
-        assert!(printed.contains(r#""kind":"auth""#), "{printed}");
-        assert!(
-            printed.contains(r#""account":"ada@example.com""#),
-            "{printed}"
-        );
-        let read: Act = serde_json::from_str(&printed).expect("and reads back");
-        assert_eq!(read, act);
     }
 
     /// An act stored before it named a provider was Google's: its bytes read as Google's and print
-    /// back unchanged, as a literal and as JSON.
+    /// back unchanged.
     #[test]
     fn a_calendar_event_stored_before_the_provider_reads_as_google_and_prints_back() {
         let old = "CalendarEvent(account='ada@example.com', title='Dentist', \
@@ -862,26 +794,23 @@ mod tests {
             "add “Dentist”, 2026-10-20 14:00 to 14:45 UTC, at Main St 4 to ada@example.com's \
              Google calendar"
         );
-        let json = r#"{"kind":"calendar_event","account":"ada@example.com","event":{"title":"Dentist","when":"2026-10-20T14:00:00Z/2026-10-20T14:45:00Z","place":"Main St 4"}}"#;
-        let read: Act = serde_json::from_str(json).expect("reads");
-        assert_eq!(read, act);
-        assert_eq!(serde_json::to_string(&read).expect("prints"), json);
     }
 
-    /// An event with attendees is stored as `CalendarInvite`, as a literal and as JSON; one
-    /// without keeps its old bytes (the test above).
+    /// An event with attendees is stored as `CalendarInvite`; one without keeps its old
+    /// bytes (the test above).
     #[test]
     fn a_calendar_event_with_attendees_is_stored_as_an_invite_and_reads_back() {
         let stored = "CalendarInvite(account='ada@example.com', title='Dentist', \
                       when='2026-10-20T14:00:00Z/2026-10-20T14:45:00Z', place='', \
                       attendees=('bea@example.test', 'cy@example.test'))";
-        let json = r#"{"kind":"calendar_event","account":"ada@example.com","event":{"title":"Dentist","when":"2026-10-20T14:00:00Z/2026-10-20T14:45:00Z","place":"","attendees":["bea@example.test","cy@example.test"]}}"#;
-        let act: Act = serde_json::from_str(json).expect("reads");
+        let words = prodrome_data::event::EventVocabulary::<
+            crate::secretary::inbox_event::InboxEvent,
+        >::new(&crate::secretary::inbox_event::InboxVocabulary);
+        let value = prodrome_data::literal::parse_literal(stored, &words).expect("parses");
+        let act = Act::from_value(&value).expect("reads");
         assert_eq!(
             prodrome_data::literal::print_literal(&act.to_value()),
             stored
         );
-        assert_eq!(Act::from_value(&act.to_value()).expect("reads"), act);
-        assert_eq!(serde_json::to_string(&act).expect("prints"), json);
     }
 }

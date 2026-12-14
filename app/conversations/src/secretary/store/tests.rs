@@ -73,17 +73,6 @@ fn inbox_of(responses: &[Responded]) -> suzatary_inbox::secretary::inbox::Fold {
     suzatary_inbox::secretary::inbox::Fold::of_chain(&events)
 }
 
-fn changeset() -> suzatary_inbox::secretary::changes::Changeset {
-    suzatary_inbox::secretary::changes::Changeset::new(
-        "life",
-        vec![suzatary_inbox::secretary::changes::Act::Complete {
-            todo: "permitfiling".to_owned(),
-            note: "filed".to_owned(),
-        }],
-    )
-    .expect("one act")
-}
-
 fn opened() -> Entry {
     Entry::Opened {
         at: suzatary_base::capability::Datetime::new(2026, 9, 9, 9, 0, 0, 0).expect("an instant"),
@@ -96,14 +85,6 @@ fn opened() -> Entry {
 /// Some instant on the same morning as [`opened`].
 fn now() -> Datetime {
     Datetime::new(2026, 9, 9, 9, 5, 0, 0).expect("a real instant")
-}
-
-fn act() -> suzatary_inbox::secretary::acts::Act {
-    suzatary_inbox::secretary::acts::Act::Consent {
-        slot: suzatary_mail::mail::slot::Slot::Imap,
-        account: suzatary_mail::mail::address::EmailAddress::new("ada@example.com")
-            .expect("a shaped address"),
-    }
 }
 
 fn fired(id: &str) -> suzatary_inbox::coding::Session {
@@ -193,36 +174,9 @@ fn a_conversation_without_an_opening_line_is_refused() {
     );
 }
 
-/// Each proposal is stored under its own `act` word and reads back as itself.
+/// A proposal's reasons serialise with their sources.
 #[test]
-fn a_proposal_round_trips_and_names_itself() {
-    let cases = [
-        (Proposal::Email(draft()), vec![r#""act":"email""#]),
-        (
-            Proposal::Changes(changeset()),
-            vec![
-                r#""act":"changes""#,
-                r#""chain":"life""#,
-                r#""act":"complete""#,
-            ],
-        ),
-        (
-            Proposal::Act(act()),
-            vec![
-                r#""act":"act""#,
-                r#""kind":"auth""#,
-                r#""account":"ada@example.com""#,
-            ],
-        ),
-    ];
-    for (proposal, words) in cases {
-        let printed = serde_json::to_string(&proposal).expect("serialises");
-        for word in words {
-            assert!(printed.contains(word), "{printed}");
-        }
-        let read: Proposal = serde_json::from_str(&printed).expect("and reads back");
-        assert_eq!(read, proposal);
-    }
+fn reasons_serialise_with_their_sources() {
     let printed = serde_json::to_string(&reasons()).expect("serialises");
     assert!(printed.contains(r#""sources":["mail:a1b2c3d4e5f6","todo:life/permitfiling"]"#));
 }

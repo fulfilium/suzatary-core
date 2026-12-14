@@ -32,8 +32,9 @@ use suzatary_todo::authoring::{self, NewTodo};
 use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
 
-/// One chain act; no `Undo`, since the last event may be the owner's.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// One chain act; no `Undo`, since the last event may be the owner's. It serialises as the JSON a
+/// model is shown, and never reads from it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "act", rename_all = "lowercase")]
 pub enum Act {
     Add {
@@ -107,11 +108,7 @@ pub enum Act {
     },
     /// Record a note, a decision or a rule on a todo, which reaches the todos below it, or revise
     /// or retire one of its entries.
-    Note {
-        todo: String,
-        #[serde(flatten)]
-        saying: Saying,
-    },
+    Note { todo: String, saying: Saying },
 }
 
 /// What an added todo carries beyond its fields; every part is optional data, and the default
@@ -752,18 +749,10 @@ fn lifecycle(
         .map_err(|failed| Refusal::bad_request(failed.to_string()))
 }
 
-/// The acts in order, never empty, deserialisation included.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Literal)]
+/// The acts in order, never empty.
+#[derive(Debug, Clone, PartialEq, Eq, Literal)]
 #[literal(crate = prodrome_data, rename = "Changes", new = Changeset::stored)]
-#[serde(try_from = "RawChangeset", into = "RawChangeset")]
 pub struct Changeset {
-    chain: String,
-    acts: Vec<Act>,
-}
-
-/// The shape on a stored line, and the only thing [`Changeset`] parses from.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct RawChangeset {
     chain: String,
     acts: Vec<Act>,
 }
@@ -799,22 +788,6 @@ impl Changeset {
     #[must_use]
     pub fn acts(&self) -> &[Act] {
         &self.acts
-    }
-}
-
-impl TryFrom<RawChangeset> for Changeset {
-    type Error = NoActs;
-    fn try_from(raw: RawChangeset) -> Result<Self, NoActs> {
-        Self::new(raw.chain, raw.acts)
-    }
-}
-
-impl From<Changeset> for RawChangeset {
-    fn from(changeset: Changeset) -> RawChangeset {
-        RawChangeset {
-            chain: changeset.chain,
-            acts: changeset.acts,
-        }
     }
 }
 
@@ -1198,32 +1171,14 @@ mod tests {
     }
 
     #[test]
-    fn an_act_round_trips_and_names_itself() {
-        let act = Act::Add {
-            todo: "permitfiling".to_owned(),
-            fields: TodoFields {
-                body: "File the permit renewal".to_owned(),
-                rationale: "A real consequence within weeks.".to_owned(),
-                kind: "todo".to_owned(),
-                category: String::new(),
-                price: None,
-                detail: String::new(),
-                waiting_on: String::new(),
-            },
-            from: Provenance::default(),
-        };
-        let printed = serde_json::to_string(&act).expect("an act serialises");
-        assert!(printed.contains(r#""act":"add""#), "{printed}");
-        let read: Act = serde_json::from_str(&printed).expect("and reads back");
-        assert_eq!(read, act);
-    }
-
-    #[test]
-    fn a_changeset_with_no_acts_is_refused_everywhere() {
+    fn a_changeset_with_no_acts_is_refused() {
         assert_eq!(Changeset::new("life", Vec::new()).unwrap_err(), NoActs);
-        assert!(serde_json::from_str::<Changeset>(r#"{"chain":"life","acts":[]}"#).is_err());
-        let one: Changeset = serde_json::from_str(
-            r#"{"chain":"life","acts":[{"act":"complete","todo":"x","note":""}]}"#,
+        let one = Changeset::new(
+            "life",
+            vec![Act::Complete {
+                todo: "x".to_owned(),
+                note: String::new(),
+            }],
         )
         .expect("one act");
         assert_eq!(one.chain(), "life");
