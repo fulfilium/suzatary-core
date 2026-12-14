@@ -13,7 +13,7 @@ use suzatary_skeleton::prints::Prints;
 use suzatary_skeleton::replica::Skeletal;
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::objects::Printed;
-use suzatary_store::replica::objects::{self, Move, Object, Objects, Policy};
+use suzatary_store::replica::objects::{self, Move, Object, Objects};
 use suzatary_store::replica::writes::{Answer, Refusal};
 use suzatary_store::snapshot;
 use suzatary_stores::asks::{AskEvent, AskVocabulary};
@@ -427,9 +427,9 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     /// `f` done to the store; a move of the standing objects, of the literals held or of the
     /// policy is a new version.
     fn changing<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        let read = |this: &Self| -> (Vec<(Hash, Option<String>)>, Option<Policy>, u32) {
+        let read = |this: &Self| {
             let landed = this.replica.rows().landed().replica().read();
-            let names = landed
+            let names: Vec<_> = landed
                 .nodes()
                 .filter(|n| n.reads(SIGNATURES))
                 .map(|n| (*n.name(), None))
