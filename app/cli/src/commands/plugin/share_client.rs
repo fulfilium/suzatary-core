@@ -5,7 +5,6 @@
 
 use std::path::Path;
 
-use anyhow::Context;
 use suzatary_base::capability::Secret;
 use suzatary_connect::settings::{Declaration, Declares as _, Settables};
 use suzatary_health::health::plugin::PluginName;
@@ -38,7 +37,7 @@ pub enum Moved {
 /// # Errors
 /// A text that is no TOML, or a table whose `from` does not read.
 pub fn found(text: &str) -> anyhow::Result<Vec<Respelled>> {
-    let document: toml::Table = text.parse().context("the instance file does not read")?;
+    let document: toml::Table = text.parse()?;
     let tables = document
         .get("plugins")
         .and_then(Value::as_array)
@@ -87,65 +86,73 @@ pub fn respelled(text: &str, names: &[Respelled]) -> String {
     })
 }
 
-/// Copy the value of `name.from` to `name.to`, unless `name.to` holds one.
-pub fn copy(
+/// Copy the value of `name.from` to `name.to`, unless `name.to` holds one. A failed read or write
+/// is an error, never a missing value.
+pub fn copy<E>(
     name: &Respelled,
-    get: &impl Fn(&str) -> Option<Secret>,
-    set: &mut impl FnMut(&str, &Secret),
-) -> Moved {
-    match (get(&name.to), get(&name.from)) {
-        (Some(_), _) => Moved::Kept,
-        (None, None) => Moved::Unset,
-        (None, Some(value)) => {
-            set(&name.to, &value);
-            Moved::Copied
+    get: &impl Fn(&str) -> Result<Option<Secret>, E>,
+    set: &mut impl FnMut(&str, &Secret) -> Result<(), E>,
+) -> Result<Moved, E> {
+    if get(&name.to)?.is_some() {
+        return Ok(Moved::Kept);
+    }
+    match get(&name.from)? {
+        None => Ok(Moved::Unset),
+        Some(value) => {
+            set(&name.to, &value)?;
+            Ok(Moved::Copied)
         }
     }
 }
 
-/// Respell the instance file, then copy each secret; prints names and counts, never a value.
+/// Run `body` with the instance file respelled. If `body` fails, the original text goes back, so
+/// a second run does the whole move.
+fn respelling<T>(
+    path: &Path,
+    text: &str,
+    names: &[Respelled],
+    body: impl FnOnce() -> anyhow::Result<T>,
+) -> anyhow::Result<T> {
+    std::fs::write(path, respelled(text, names))?;
+    let done = body();
+    if done.is_err() {
+        std::fs::write(path, text)?;
+    }
+    done
+}
+
+/// Respell the instance file, then copy each secret; prints names and outcomes, never a value.
 pub fn share(path: &Path) -> anyhow::Result<()> {
-    let text = std::fs::read_to_string(path)
-        .with_context(|| format!("the instance file {} does not read", path.display()))?;
+    let text = std::fs::read_to_string(path)?;
     let names = found(&text)?;
     if names.is_empty() {
         println!("plugin: no table spells a client outside its bundle's namespace");
         return Ok(());
     }
-    std::fs::write(path, respelled(&text, &names))
-        .with_context(|| format!("the instance file {} was not written", path.display()))?;
-    let instance = Instance::open(path)?;
-    let old = names.iter().fold(Settables::default(), |held, name| {
-        held.join(Settables::declared(
-            &name.from,
-            Declaration::Plugin(name.table.clone()),
-        ))
-    });
-    instance
-        .declarations
-        .declare(&old)
-        .map_err(anyhow::Error::msg)?;
-    let secrets = instance.secrets();
-    let reason = "share a bundle's client";
-    let get = |name: &str| secrets.get(name, reason).ok().flatten();
-    let mut failed = Vec::new();
-    let mut set = |name: &str, value: &Secret| {
-        if secrets.set(name, value, reason).is_err() {
-            failed.push(name.to_owned());
-        }
-    };
-    let moved: Vec<(Moved, &Respelled)> = names
-        .iter()
-        .map(|name| (copy(name, &get, &mut set), name))
-        .collect();
-    for (moved, name) in &moved {
+    let moved = respelling(path, &text, &names, || {
+        let instance = Instance::open(path)?;
+        let old = names.iter().fold(Settables::default(), |held, name| {
+            held.join(Settables::declared(
+                &name.from,
+                Declaration::Plugin(name.table.clone()),
+            ))
+        });
+        instance
+            .declarations
+            .declare(&old)
+            .map_err(anyhow::Error::msg)?;
+        let secrets = instance.secrets();
+        let reason = "share a bundle's client";
+        let get = |name: &str| secrets.get(name, reason);
+        let mut set = |name: &str, value: &Secret| secrets.set(name, value, reason);
+        names
+            .iter()
+            .map(|name| Ok(copy(name, &get, &mut set)?))
+            .collect::<anyhow::Result<Vec<Moved>>>()
+    })?;
+    for (moved, name) in moved.iter().zip(&names) {
         println!("plugin: {} -> {}: {moved:?}", name.from, name.to);
     }
-    anyhow::ensure!(
-        failed.is_empty(),
-        "the secret store did not take {}",
-        failed.join(", ")
-    );
     Ok(())
 }
 
@@ -162,20 +169,23 @@ mod tests {
         [[plugins.grants]]\nname = \"PLUGIN_GMAIL2_ACCOUNT\"\n\
         flow = { kind = \"auth-code\", client-id = \"PLUGIN_GMAIL2_CLIENT_ID\", client-secret = \"PLUGIN_GMAIL2_CLIENT_SECRET\" }\n";
 
-    /// A migration: a second table's client moves to the bundle's names, a name already set
-    /// is kept, and the table that is its bundle moves nothing.
+    /// A migration: a second table's client moves to the bundle's names, a name already set is
+    /// kept, a failed read is an error and leaves the instance file as it was, and the table that
+    /// is its bundle moves nothing.
     #[test]
-    fn a_tables_client_moves_to_its_bundles_names_and_a_set_name_is_kept() {
+    fn a_tables_client_moves_to_its_bundles_names_and_a_failure_changes_nothing() {
         let names = found(TABLES).expect("tables");
-        let wanted = [
-            ("PLUGIN_GMAIL2_CLIENT_ID", "PLUGIN_GMAIL_CLIENT_ID"),
-            ("PLUGIN_GMAIL2_CLIENT_SECRET", "PLUGIN_GMAIL_CLIENT_SECRET"),
-        ];
         let spelled: Vec<(&str, &str)> = names
             .iter()
             .map(|name| (name.from.as_str(), name.to.as_str()))
             .collect();
-        assert_eq!(spelled, wanted);
+        assert_eq!(
+            spelled,
+            [
+                ("PLUGIN_GMAIL2_CLIENT_ID", "PLUGIN_GMAIL_CLIENT_ID"),
+                ("PLUGIN_GMAIL2_CLIENT_SECRET", "PLUGIN_GMAIL_CLIENT_SECRET"),
+            ]
+        );
         assert!(!respelled(TABLES, &names).contains("GMAIL2_CLIENT"));
         let store: RefCell<BTreeMap<String, String>> = RefCell::new(
             [
@@ -186,24 +196,45 @@ mod tests {
             .map(|(name, value)| (name.to_owned(), value.to_owned()))
             .into(),
         );
-        let get = |name: &str| {
-            store
-                .borrow()
-                .get(name)
-                .map(|value| Secret::new(value.clone()))
+        let get = |name: &str| -> Result<Option<Secret>, &'static str> {
+            match name {
+                "locked" => Err("locked"),
+                _ => Ok(store
+                    .borrow()
+                    .get(name)
+                    .map(|value| Secret::new(value.clone()))),
+            }
         };
         let mut set = |name: &str, value: &Secret| {
             store
                 .borrow_mut()
                 .insert(name.to_owned(), value.expose().to_owned());
+            Ok(())
         };
-        let moved: Vec<Moved> = names
+        let moved: Result<Vec<Moved>, _> = names
             .iter()
             .map(|name| copy(name, &get, &mut set))
             .collect();
-        assert_eq!(moved, [Moved::Copied, Moved::Kept]);
-        let held = store.borrow();
-        assert_eq!(held["PLUGIN_GMAIL_CLIENT_ID"], "second-id");
-        assert_eq!(held["PLUGIN_GMAIL_CLIENT_SECRET"], "first-secret");
+        assert_eq!(moved, Ok(vec![Moved::Copied, Moved::Kept]));
+        assert_eq!(store.borrow()["PLUGIN_GMAIL_CLIENT_ID"], "second-id");
+        assert_eq!(store.borrow()["PLUGIN_GMAIL_CLIENT_SECRET"], "first-secret");
+        let locked = Respelled {
+            from: "locked".to_owned(),
+            to: "PLUGIN_GMAIL_NOT_SET".to_owned(),
+            ..names[0].clone()
+        };
+        assert_eq!(copy(&locked, &get, &mut set), Err("locked"));
+        let scratch = suzatary_testkit::scratch("share-client");
+        let path = scratch.path().join("instance.toml");
+        std::fs::write(&path, TABLES).expect("an instance file");
+        let failed = respelling(&path, TABLES, &names, || anyhow::bail!("a copy failed"))
+            as anyhow::Result<()>;
+        assert!(failed.is_err());
+        assert_eq!(std::fs::read_to_string(&path).expect("read"), TABLES);
+        respelling(&path, TABLES, &names, || Ok(())).expect("a move");
+        assert_eq!(
+            std::fs::read_to_string(&path).expect("read"),
+            respelled(TABLES, &names)
+        );
     }
 }
