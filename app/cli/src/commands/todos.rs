@@ -9,14 +9,14 @@ use clap::Subcommand;
 use prodrome_data::literal::Datetime;
 use suzatary_base::chains::ChainName;
 use suzatary_base::reference::GlobalTodo;
-use suzatary_plan::grouped::grouped;
+use suzatary_plan::grouped::{Placed, grouped};
 use suzatary_plan::listed::{
     Calibration, Composition, ListRow, Store, Unresolved, Urgency, listed, todos,
 };
 use suzatary_plan::wait::{Held, Kept, Missing};
 use suzatary_signatures::chain_set::{ChainSet, home};
 use suzatary_signatures::chain_set::{NotAMember, Read};
-use suzatary_todo::shown::Priority;
+use suzatary_todo::shown::{Priority, gain};
 
 use super::at::At;
 use super::store_at::StoreAt;
@@ -37,16 +37,13 @@ pub struct Args {
 
 #[derive(Debug, Subcommand)]
 pub enum Action {
-    /// Every open todo that is no group, ascending in its reading under the waits — LOW MEANS
-    /// URGENT.
+    /// The open todos by what they move: each group with the situations it names, each situation
+    /// with the todos that move it, a todo that moves two under both, and last the todos that move
+    /// no situation. A todo prints the gain of doing it; under a situation the highest gain stands first.
     Open {
         /// Print the rows as JSON instead of as a list.
-        #[arg(long, conflicts_with = "grouped")]
-        json: bool,
-        /// Print the rows as the tree of their groups: each group with its reading and its rule,
-        /// its members beneath it in price order. The default is the flat list of todos by price.
         #[arg(long)]
-        grouped: bool,
+        json: bool,
     },
 }
 
@@ -88,12 +85,8 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         );
     }
     match args.action {
-        Action::Open { json, grouped } => {
-            let shape = match (json, grouped) {
-                (true, _) => Shape::Json,
-                (false, true) => Shape::Grouped,
-                (false, false) => Shape::Flat,
-            };
+        Action::Open { json } => {
+            let shape = if json { Shape::Json } else { Shape::Grouped };
             open_todos(&read, args.chain.as_deref(), args.at.or_now(), shape)
         }
     }
@@ -103,7 +96,6 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
 #[derive(Clone, Copy)]
 enum Shape {
     Json,
-    Flat,
     Grouped,
 }
 
@@ -199,19 +191,14 @@ fn open_todos(
         }
         match shape {
             Shape::Grouped => {
-                for placed in grouped(&rows) {
-                    let indent = "  ".repeat(placed.depth);
-                    println!("{indent}{}", line(placed.row));
-                    if let Composition::Group { rule, .. } = &placed.row.composition {
-                        println!("{indent}        rule: {rule}");
-                    }
+                let list = grouped(&rows);
+                print_placed(&list.sections);
+                if !list.moves_no_situation.is_empty() {
+                    println!("Moves no situation");
+                    print_placed(&list.moves_no_situation);
                 }
             }
-            Shape::Flat | Shape::Json => {
-                for row in todos(&rows) {
-                    println!("{}", line(row));
-                }
-            }
+            Shape::Json => {}
         }
     }
     match only {
@@ -228,6 +215,17 @@ fn open_todos(
         }
     }
     Ok(())
+}
+
+/// The rows of one part of the list, each indented by how far down it stands.
+fn print_placed(placed: &[Placed<'_>]) {
+    for placed in placed {
+        let indent = "  ".repeat(placed.depth);
+        println!("{indent}{}", line(placed.row));
+        if let Composition::Group { rule, .. } = &placed.row.composition {
+            println!("{indent}        rule: {rule}");
+        }
+    }
 }
 
 /// A followed store's copy, in words.
@@ -299,7 +297,7 @@ fn line(row: &ListRow) -> String {
         Priority::TooDeep => "— nests too deep".to_owned(),
     };
     let (price, raised) = match &row.reading {
-        Urgency::Priced { percent } => (percent.clone(), String::new()),
+        Urgency::Priced { price } => (gain(*price), String::new()),
         Urgency::Missed => ("missed".to_owned(), String::new()),
         Urgency::Unpriced => (
             "—".to_owned(),
@@ -308,9 +306,7 @@ fn line(row: &ListRow) -> String {
                 Composition::Situation | Composition::Group { .. } => String::new(),
             },
         ),
-        Urgency::Raised { percent, by } => {
-            (percent.clone(), format!("  (own {own}; {by} waits on it)"))
-        }
+        Urgency::Raised { price, by } => (gain(*price), format!("  (own {own}; {by} waits on it)")),
         Urgency::Level { level } => (
             "—".to_owned(),
             format!("  (situation; level {})", level.as_deref().unwrap_or("∅")),

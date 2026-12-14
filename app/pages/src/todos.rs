@@ -20,6 +20,7 @@ use suzatary_base::opaque::{self, Opaque};
 use suzatary_base::tree::Tree;
 use suzatary_cards::wire::cards::Overview;
 use suzatary_record::todo::{Price, TodoFields};
+use suzatary_todo::shown::gain;
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use ts_rs::TS;
 use viewtree::Attr::{
@@ -493,7 +494,7 @@ fn label(p: &Place) -> String {
     match p {
         Place::All | Place::Sections => "Everything".to_owned(),
         Place::Root(_) => "Overall".to_owned(),
-        Place::Unattached => "Todos".to_owned(),
+        Place::Unattached => "Moves no situation".to_owned(),
         Place::Band(b) => b.label().to_owned(),
         Place::Todo(t) | Place::Situation(t) => t.clone(),
     }
@@ -971,6 +972,10 @@ impl Model {
                         Standing::Unlinked(_) => PlacedWorth::Unlinked,
                     },
                     specs,
+                    moves: self
+                        .fold
+                        .as_ref()
+                        .map_or_else(Vec::new, |f| f.needs(&self.chain).moves(&e.todo).to_vec()),
                 })
             })
             .collect()
@@ -2019,13 +2024,13 @@ fn peek(t: &Tree<Line>) -> Option<&Line> {
 /// situations it moves.
 fn shifted_chip(shifted: &Shifted, e: &Entry, id: &str) -> Node<Msg> {
     let own = worded(Standing::of_entry(e));
-    let at = percent(whole(shifted.value));
+    let at = gain(shifted.value);
     match &shifted.why {
         Why::Raised { by } => {
-            view! { Span "chip raised" {Title => format!("{id} is shown at {at}. Its own price is {own}.")} [format!("raised by {by}")] }
+            view! { Span "chip raised" {Title => format!("{id} gains {at} when done. Its own price is {own}.")} [format!("raised by {by}")] }
         }
         Why::Priced { moves } => {
-            view! { Span "chip raised" {Title => format!("{id} is shown at {at}.")} [format!("moves {}", moves.join(", "))] }
+            view! { Span "chip raised" {Title => format!("{id} gains {at} when done.")} [format!("moves {}", moves.join(", "))] }
         }
     }
 }
@@ -2074,7 +2079,10 @@ impl Model {
             view! { Span "rowgap" }
         };
         let main = view! { Button "rowmain" {Type => "button", Data("key") => l.key.clone(), Data("field") => l.key.clone(), AriaExpanded => expanded(opened)} @click(Msg::Tap(id.to_owned(), l.key.clone())) [
-            value(l.worth.standing(), PieKind::Judgement),
+            match &l.shifted {
+                Some(shifted) => view! { Span "mark" [view! { Span "markpct" [gain(shifted.value)] }] },
+                None => value(l.worth.standing(), PieKind::Judgement),
+            },
             title(e, id),
             match l.place {
                 Place::Situation(_) => Some(chip("situation", "")),

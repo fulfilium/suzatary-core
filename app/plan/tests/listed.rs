@@ -593,7 +593,7 @@ proptest! {
         let own_rows = the_list(&read(&unwaited, &all()), PRIVATE);
         let own_rows = by_key(&own_rows);
         let own = |(store, task): (usize, usize)| match &own_rows[&(name(store), format!("t{task}"))].reading {
-            Urgency::Priced { percent } => percent.trim_end_matches('%').parse::<f64>().ok().map(|p| p / 100.0),
+            Urgency::Priced { price } => Some(*price),
             _ => None,
         };
         let listed = the_named_list(&read(&generated, &all()), audiences, &STORES);
@@ -637,8 +637,8 @@ proptest! {
                 let row = rows.get(&(name(store), format!("t{task}")));
                 prop_assert!(row.is_some(), "{} t{} is open", label, task);
                 let read = row.map(|row| match &row.reading {
-                    Urgency::Raised { percent, .. } | Urgency::Priced { percent } => {
-                        Some(percent.clone())
+                    Urgency::Raised { price, .. } | Urgency::Priced { price } => {
+                        Some(percent(*price))
                     }
                     Urgency::Level { level } => level.clone(),
                     Urgency::Missed | Urgency::Unpriced => None,
@@ -702,8 +702,8 @@ proptest! {
                         | Urgency::Missed
                         | Urgency::Unpriced
                         | Urgency::Level { .. } => None,
-                        Urgency::Raised { percent, by } => {
-                            Some((percent.clone(), place(&by.chain), by.id.clone()))
+                        Urgency::Raised { price, by } => {
+                            Some((price.to_bits(), place(&by.chain), by.id.clone()))
                         }
                     };
                     (place(&row.chain), row.row.id.clone(), row.name.clone(), by)

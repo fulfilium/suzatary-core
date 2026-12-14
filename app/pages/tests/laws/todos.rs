@@ -445,9 +445,20 @@ fn the_keys_are_a_source_that_moves_with_the_cursor() {
     assert!(!has_escape(&page), "closed again");
 }
 
+/// A node of the worker's tree, standing for `c`.
+fn tree_node(place: &Value, priced: &Value, children: &[Value]) -> Value {
+    json!({"place": place, "term": {"kind": "ref", "todo": "c"}, "rule": [], "priced": priced, "children": children})
+}
+
 /// The list drawn for one open, unconfirmed todo `c` that the worker priced at `priced` and
 /// placed at `place`, as the DOM shows it.
-fn drawn_row(mut entry: Value, priced: &Value, place: Value) -> Vec<viewtree::dom::Seen> {
+fn drawn_row(entry: Value, priced: &Value, place: &Value) -> Vec<viewtree::dom::Seen> {
+    drawn_tree(entry, priced, &[tree_node(place, priced, &[])])
+}
+
+/// The list drawn for `c` as above, the worker's tree holding `tops` under the todos that no
+/// situation is moved by.
+fn drawn_tree(mut entry: Value, priced: &Value, tops: &[Value]) -> Vec<viewtree::dom::Seen> {
     entry["state"] = json!("open");
     entry["states"] = json!(["open"]);
     // Shown as source, so the line's title is its text.
@@ -465,7 +476,7 @@ fn drawn_row(mut entry: Value, priced: &Value, place: Value) -> Vec<viewtree::do
             reading: Reading::Val {
                 v: Answer::Done {
                     body: Text::printed(&json!({"at": "2026-08-29T10:00:00", "prices": [
-                        {"todo": "c", "price": price, "moves": ["calm"]}]})),
+                        {"todo": "c", "price": {"type": "Open", "price": price}, "moves": ["calm"]}]})),
                 },
             },
             behind: None,
@@ -490,13 +501,10 @@ fn drawn_row(mut entry: Value, priced: &Value, place: Value) -> Vec<viewtree::do
             _ => None,
         })
         .expect("the page asks for its tree");
-    let node = |place: Value, children: Vec<Value>| json!({"place": place, "term": {"kind": "ref", "todo": "c"}, "rule": [], "priced": priced.clone(), "children": children});
-    let tree = node(
-        json!({"type": "All"}),
-        vec![node(
-            json!({"type": "Unattached"}),
-            vec![node(place, Vec::new())],
-        )],
+    let tree = tree_node(
+        &json!({"type": "All"}),
+        priced,
+        &[tree_node(&json!({"type": "Unattached"}), priced, tops)],
     );
     page.step(todos::Msg::Host(Box::new(Input::Answered {
         ask: todos::Ask::Tree { n },
@@ -526,24 +534,42 @@ proptest! {
         let mut entry = entry;
         entry["value"] = json!("absent");
         entry["loop"] = printed(&on_loop);
-        let seen = drawn_row(entry, &priced, json!({"type": "Todo", "v": "c"}));
+        let seen = drawn_row(entry, &priced, &json!({"type": "Todo", "v": "c"}));
         let line = line_of(&seen, "on a loopDo c").expect("the line is drawn");
         let marks = marks(std::slice::from_ref(line));
         prop_assert!(marks.iter().any(|(class, title)| class.contains("onloop") && title.as_deref() == Some(on_loop.text.as_str())), "{:?}", marks);
         prop_assert!(!marks.iter().any(|(class, _)| class.split(' ').any(|w| w == "pie")), "{:?}", marks);
     }
 
-    /// Law: a priced todo draws its line with its pie and its whole percent beside it, since a
-    /// number kept in a hover title never reaches a phone.
+    /// Law: a priced todo draws its line with the gain of doing it in thousandths, not a pie and a
+    /// percent, since a number kept in a hover title never reaches a phone.
     #[test]
-    fn a_priced_line_draws_its_number(entry in list_entry("c", &[]), percent in 0u32..=100) {
+    fn a_priced_line_draws_its_gain(entry in list_entry("c", &[]), percent in 0u32..=100) {
         let share = f64::from(percent) / 100.0;
         let mut entry = entry;
         entry["value"] = json!(share);
         entry["loop"] = Value::Null;
         entry["unlinked"] = json!("");
-        let seen = drawn_row(entry, &json!({"type": "Value", "v": share}), json!({"type": "Todo", "v": "c"}));
-        prop_assert!(line_of(&seen, &format!("{percent}%Do c")).is_some(), "{:?}", text_of(&seen));
+        let seen = drawn_row(entry, &json!({"type": "Value", "v": share}), &json!({"type": "Todo", "v": "c"}));
+        prop_assert!(line_of(&seen, &format!("{}Do c", suzatary_todo::shown::gain(share))).is_some(), "{:?}", text_of(&seen));
+    }
+
+    /// Law: a todo that moves two situations is drawn under each, in the last section, which says
+    /// it moves no situation. A situation under Fine is folded, so the levels stay below it.
+    #[test]
+    fn a_todo_is_drawn_under_each_situation_it_moves(entry in list_entry("c", &[]), percent in 0u32..70) {
+        let share = f64::from(percent) / 100.0;
+        let mut entry = entry;
+        entry["loop"] = Value::Null;
+        let priced = json!({"type": "Value", "v": share});
+        let under = |situation: &str| tree_node(
+            &json!({"type": "Situation", "v": situation}),
+            &priced,
+            &[tree_node(&json!({"type": "Todo", "v": "c"}), &priced, &[])],
+        );
+        let seen = drawn_tree(entry, &priced, &[under("calm"), under("quiet")]);
+        prop_assert_eq!(rows_of(&seen, "c"), 2, "{:?}", text_of(&seen));
+        prop_assert!(line_of(&seen, "Moves no situation").is_some(), "{:?}", text_of(&seen));
     }
 
     /// Law: a situation draws its level as its pie and whole percent, with the mark "situation",
@@ -555,7 +581,7 @@ proptest! {
         entry["value"] = json!(share);
         entry["loop"] = Value::Null;
         entry["unlinked"] = json!("");
-        let seen = drawn_row(entry, &json!({"type": "Value", "v": share}), json!({"type": "Situation", "v": "c"}));
+        let seen = drawn_row(entry, &json!({"type": "Value", "v": share}), &json!({"type": "Situation", "v": "c"}));
         prop_assert!(line_of(&seen, &format!("{percent}%Do csituation")).is_some(), "{:?}", text_of(&seen));
         prop_assert!(!marks(&seen).iter().any(|(class, _)| class.split(' ').any(|w| w == "raised")));
     }
@@ -686,4 +712,16 @@ proptest! {
             prop_assert!(shown.contains(line.as_str()), "{} in {}", line, shown);
         }
     }
+}
+
+/// How many rows of the list stand for `todo`.
+fn rows_of(seen: &[viewtree::dom::Seen], todo: &str) -> usize {
+    seen.iter()
+        .map(|node| match node {
+            viewtree::dom::Seen::Element { attrs, kids, .. } => {
+                usize::from(attrs.get("data-todo").is_some_and(|t| t == todo)) + rows_of(kids, todo)
+            }
+            _ => 0,
+        })
+        .sum()
 }

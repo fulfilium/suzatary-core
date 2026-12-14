@@ -31,7 +31,7 @@ use suzatary_todo::shown::{OpenRow, open, open_row, percent};
 use suzatary_todo::view::recalibrated;
 
 /// One open task of the one list.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ListRow {
     /// The store it lives in, by the name this deployment gives it.
     pub chain: ChainName,
@@ -41,6 +41,8 @@ pub struct ListRow {
     #[serde(flatten)]
     pub row: OpenRow,
     pub reading: Urgency,
+    /// The situations of its store that it moves, in id order; none for a situation or a group.
+    pub moves: Vec<String>,
     pub composition: Composition,
     pub calibration: Calibration,
 }
@@ -77,18 +79,18 @@ pub enum Calibration {
 }
 
 /// A row's reading, as the list prints it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(tag = "type")]
 pub enum Urgency {
     /// Its price against the plan orders it: the situations it moves are what it gains.
-    Priced { percent: String },
+    Priced { price: f64 },
     /// Its deadline has passed, so no plan can do it and no price orders it. It stands below the
     /// numbered rows.
     Missed,
     /// It moves no situation, so it has no price. It stands below the numbered rows.
     Unpriced,
     /// A task that waits on it is more urgent, and its price orders this row.
-    Raised { percent: String, by: TodoRef },
+    Raised { price: f64, by: TodoRef },
     /// A situation has no price: this is its level now (`None` where its term reads `∅`), and it
     /// stands below the numbered rows.
     Level { level: Option<String> },
@@ -205,7 +207,7 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
     let (edges, unresolved) = followed(&open_tasks, &refs, &holding);
     let readings = waits::readings(&own, &edges);
     Listed {
-        rows: ordered(open_tasks, &bases, readings, &refs),
+        rows: ordered(open_tasks, &bases, readings, &refs, &prices),
         failed,
         unresolved,
     }
@@ -236,6 +238,7 @@ fn ordered(
     bases: &[Basis],
     readings: Vec<Reading>,
     refs: &[TodoRef],
+    prices: &BTreeMap<usize, BTreeMap<TodoId, Priced>>,
 ) -> Vec<ListRow> {
     let groups = groups_by_store(&open_tasks);
     let mut rows: Vec<(Option<f64>, usize, &Entry, ListRow)> = open_tasks
@@ -266,6 +269,12 @@ fn ordered(
                     },
                     row,
                     reading: urgency(reading, *basis, refs),
+                    moves: prices
+                        .get(&place)
+                        .and_then(|prices| prices.get(&entry.key))
+                        .map_or_else(Vec::new, |priced| {
+                            priced.moves.iter().map(|s| s.as_str().to_owned()).collect()
+                        }),
                     composition: composition(role, record),
                     calibration,
                 },
@@ -380,12 +389,10 @@ fn urgency(reading: Reading, basis: Basis, refs: &[TodoRef]) -> Urgency {
             level: level.map(percent),
         },
         (Reading::Own, Basis::Unpriced) => Urgency::Unpriced,
-        (Reading::Own, Basis::Priced(Price::Open(price))) => Urgency::Priced {
-            percent: percent(price),
-        },
+        (Reading::Own, Basis::Priced(Price::Open(price))) => Urgency::Priced { price },
         (Reading::Own, Basis::Priced(Price::Missed)) => Urgency::Missed,
         (Reading::Raised { value, by }, _) => Urgency::Raised {
-            percent: percent(value),
+            price: value,
             by: refs[by].clone(),
         },
     }

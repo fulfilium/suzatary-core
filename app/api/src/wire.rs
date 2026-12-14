@@ -158,9 +158,18 @@ pub struct PricesPayload {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, FromJson, TS)]
 pub struct Priced {
     pub todo: String,
-    /// Low is urgent.
-    pub price: f64,
+    pub price: Price,
     pub moves: Vec<String>,
+}
+
+/// What doing a todo gains.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, FromJson, TS)]
+#[serde(tag = "type")]
+pub enum Price {
+    /// Low is urgent.
+    Open { price: f64 },
+    /// Its deadline has passed, so no plan can do it and no price orders it.
+    Missed,
 }
 
 /// `GET /api/tip`: the box's heads alone, what a phone polls.
