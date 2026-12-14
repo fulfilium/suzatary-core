@@ -177,7 +177,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       await page.click(".inboxpage .setupgroup .fold");
       await page.waitFor(`document.querySelector(".inboxpage .setupgroup .fold").getAttribute("aria-expanded") === "true"`);
-      await page.evaluate(`[...document.querySelectorAll(".inboxpage .setupgroup .proposal")].find((card) => (card.textContent ?? "").includes("Client ${part} of"))?.scrollIntoView({ block: "start" })`);
+      await page.evaluate(`[...document.querySelectorAll(".inboxpage .setupgroup .proposal")].find((card) => (card.textContent ?? "").includes("client ${part} of"))?.scrollIntoView({ block: "center" })`);
     },
     undo: async (page: Page): Promise<void> => {
       await page.click(".inboxpage .setupgroup .fold");
