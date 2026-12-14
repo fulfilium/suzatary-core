@@ -491,7 +491,7 @@ let lines: readonly string[] = [];
 // An act of the open chain and an own line wait in one outbox, so one limit and one toast speak for both.
 const tell = (): void => {
   if (glue === null) return;
-  const waiting = { ...Object.fromEntries(lines.map((l) => [l, "Sending" as const])), ...unsent().todos };
+  const waiting = { ...Object.fromEntries(lines.map((l): [string, "Sending"] => [l, "Sending"])), ...unsent().todos };
   const { outbox, said: line, next, late } = desk.ask<OutboxStepped>(glue, { type: "Outbox", outbox: told, unsent: waiting, now: Date.now() });
   told = outbox;
   saidLate(late);
