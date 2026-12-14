@@ -319,3 +319,95 @@ app.scene("a triage card and a changeset open on their summary, and a tap perfor
 
   // Nothing of this scene is left standing for a later file.
 });
+
+/** What a person can see of a card: the words and controls of its act row and its field, its outcome, and the toasts. */
+const seen = (key: string): Promise<string> =>
+  app.page.evaluate<string>(`(() => {
+    const card = document.querySelector('.inboxpage .proposal[data-key="${key}"]');
+    const toasts = document.querySelector("#toast:not([hidden])")?.textContent ?? "";
+    if (card === null) return "gone · " + toasts;
+    const row = card.querySelector(".proposalact-row");
+    const controls = [...(row?.querySelectorAll("button") ?? [])].map((b) => b.className).join(",");
+    return [row?.innerText, controls, card.querySelector(".proposalask:not([hidden])")?.innerText, card.querySelector(".proposaloutcome")?.textContent, toasts].join(" · ");
+  })()`);
+
+/** `seen` once it differs from `before`, or the failure that a tap ended with nothing seen in `ms`. */
+async function changedFrom(key: string, before: string, what: string, ms = 5000): Promise<string> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const now = await seen(key);
+    if (now !== before) return now;
+    assert.ok(Date.now() < until, `${what}: nothing on the card changed and nothing was said in ${ms} ms (${before})`);
+    await new Promise((done) => setTimeout(done, 100));
+  }
+}
+
+const OFFLINE = { offline: true, latency: 0, downloadThroughput: -1, uploadThroughput: -1 } as const;
+
+// Every card kind the writer's Inbox draws, each of its acts pressed as a person presses it. Each press ends in a change
+// the card shows or in words, within a bound. The last press of an answer is made while the box cannot be reached, so
+// the card must say that this device holds the tap and the box does not yet have it.
+app.scene("every act of every card kind ends in something seen, the box reached or not", async () => {
+  const journal = await app.journal();
+  // The press goes out once no read is on its way: a read sent before the box went out of reach waits out its bound.
+  const quiet = async (): Promise<void> => {
+    const until = Date.now() + 10000;
+    while (journal.inFlight().some((url) => !url.includes("events")) && Date.now() < until) await new Promise((done) => setTimeout(done, 100));
+  };
+  rerunTriage("--hold", "e2eeveryact");
+  for (const said of ["propose an act", "connect my Family calendar", "put the dentist in my calendar", "propose a test changeset", "propose the harrow reply"]) {
+    await converse(app.page, WRITE_BASE, said);
+  }
+  const shown = async (): Promise<void> => {
+    await openInbox(WRITE_BASE);
+    await app.page.evaluate(`[...document.querySelectorAll('.inboxpage .setupgroup .fold[aria-expanded="false"]')].forEach((f) => f.click())`);
+  };
+  await shown();
+  const KINDS = ["changes", "email", "auth", "connect", "calendar_event", "secret", "disconnect"];
+  await app.page.waitFor(`${JSON.stringify(KINDS)}.every((k) => document.querySelector(".inboxpage .proposal-standing.proposal-act-" + k + " .proposalact-row button") !== null)`, { timeout: 20000 });
+  const cards = await app.page.evaluate<{ key: string; kind: string; acts: string[] }[]>(
+    `[...document.querySelectorAll(".inboxpage .proposal.proposal-standing")].map((card) => ({ key: card.dataset.key, kind: [...card.classList].find((c) => c.startsWith("proposal-act-")), acts: [...card.querySelectorAll(".proposalact-row button, .proposalask button")].map((b) => [...b.classList].find((c) => c.startsWith("act-"))).filter((act) => act !== "act-replyto") }))`,
+  );
+  for (const { key, acts } of cards) {
+    await shown();
+    const card = `.inboxpage .proposal[data-key="${key}"]`;
+    const press = async (selector: string, what: string): Promise<string> => {
+      const before = await seen(key);
+      await app.page.click(selector);
+      return changedFrom(key, before, `${key}: ${what}`);
+    };
+    // The box is out of reach for every press: one that answers must say this device holds the tap and the box does not.
+    const heldHere = async (act: string): Promise<void> =>
+      app.page.waitFor(`(document.querySelector('${card} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 5000 }).catch(async () => {
+        assert.fail(`${key} ${act}: the card does not say the box has not taken the tap (${await seen(key)})`);
+      });
+    await quiet();
+    await app.page.network(OFFLINE);
+    try {
+      // Every act's first press, and every way back from its question; an act that asks nothing answers at once.
+      let answered = false;
+      for (const act of acts) {
+        await press(`${card} .${act}`, act);
+        if (act === "act-dismiss") {
+          assert.match(await press(`${card} .act-dismiss.confirming`, "a dismissal with no reason"), /Say why first/);
+          await press(`${card} .act-canceldismiss`, "keeping the card");
+        } else if (await app.page.evaluate<boolean>(`document.querySelector('${card} .act-cancelsend') !== null`)) {
+          await press(`${card} .act-cancelsend`, `no to ${act}`);
+        } else if (!(await app.page.evaluate<boolean>(`document.querySelector('${card} .${act}') !== null`))) {
+          await heldHere(act);
+          answered = true;
+          break;
+        }
+      }
+      if (!answered) {
+        const act = acts.find((a) => a !== "act-dismiss" && a !== "act-store") ?? "act-dismiss";
+        await press(`${card} .${act}`, act);
+        if (act === "act-dismiss") await app.page.type(`${card} [data-field^=reason]`, "e2e every act");
+        await press(`${card} .${act}.confirming`, `${act}, answered`);
+        await heldHere(act);
+      }
+    } finally {
+      await app.page.network(null);
+    }
+  }
+});
