@@ -72,11 +72,17 @@ impl Declared {
     /// # Errors
     /// The first [`ManifestError`] a table is refused with.
     pub fn allowed(self, name: &str) -> Result<Allowed, ManifestError> {
-        self.unshared(name)?.sharing(&Shared::Replayed)
+        self.unshared(name, &PluginName::parse(name)?)?
+            .sharing(&Shared::Replayed)
     }
 
-    /// The plugin `name` with every table applied but those naming another plugin's grant.
-    pub(crate) fn unshared(self, name: &str) -> Result<Unshared, ManifestError> {
+    /// The plugin `name` of the bundle `bundle`, with every table applied but those naming another
+    /// plugin's grant. The client of an authorization-code grant is named in the bundle's namespace.
+    pub(crate) fn unshared(
+        self,
+        name: &str,
+        bundle: &PluginName,
+    ) -> Result<Unshared, ManifestError> {
         let origins: Vec<&str> = self.origins.iter().map(String::as_str).collect();
         let allowed = Allowed::new(name, &origins)?.reaching(self.reaches);
         let allowed = self.reach.iter().try_fold(allowed, |allowed, reach| {
@@ -99,7 +105,7 @@ impl Declared {
         for mut grant in self.grants {
             match grant.flow.take() {
                 Some(flow) => {
-                    let flow = flow.declare(allowed.name(), &grant.name)?;
+                    let flow = flow.declare(bundle, &grant.name)?;
                     let places = grant.places()?;
                     allowed = allowed.with_grant(
                         &grant.name,

@@ -9,6 +9,7 @@ pub(crate) mod calendar_sink;
 pub mod check;
 pub mod compare;
 pub mod mailboxes;
+mod share_client;
 mod unowned;
 
 use std::path::{Path, PathBuf};
@@ -61,6 +62,10 @@ enum Command {
     /// how many messages the answer and the account's maildir share and hold alone, by canonical
     /// hash; exits non-zero when they differ. Lands and keeps nothing.
     Compare(CompareArgs),
+    /// Respell, in the instance file, each client name that a table spells in its own namespace
+    /// while its bundle is another plugin, and copy its secret to the bundle's name where that
+    /// name is unset. Run once on each deployment, then delete.
+    ShareClient,
     /// Print, one a line, each bundle of the public plugins repository the instance names, as
     /// `<link> <flake output>`: what a deploy and the timer fetch from the binary cache.
     Fetches,
@@ -122,6 +127,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         Command::Sync(args) => sync_all(path, args),
         Command::Check(args) => check::check(&args.bundle),
         Command::Compare(args) => compare::compare(path, &args.account),
+        Command::ShareClient => share_client::share(path),
         Command::Fetches => admit::fetches(path),
         Command::Admit(args) => admit::admit(path, args),
     }
