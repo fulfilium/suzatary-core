@@ -20,7 +20,6 @@ use suzatary_base::opaque::{self, Opaque};
 use suzatary_base::tree::Tree;
 use suzatary_cards::wire::cards::Overview;
 use suzatary_record::todo::{Price, TodoFields};
-use suzatary_todo::shown::gain;
 use suzatary_todo::wire::todo::{Entry, Fulfillment};
 use ts_rs::TS;
 use viewtree::Attr::{
@@ -35,7 +34,7 @@ use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, per
 
 use crate::form::{self, Markup, PriceMsg, Pricing};
 use crate::held::{Folded, Own, Prices, Unsent, Unsents};
-use crate::needs::{Needs, Shifted, Why};
+use crate::needs::{Listed, Needs};
 use crate::needsyou::Route;
 use crate::places::{Place as To, Question};
 use crate::runtime::{
@@ -44,8 +43,8 @@ use crate::runtime::{
 };
 use crate::settings::Section;
 use crate::todoparts::{
-    Acting, Standing, Verb, applicable, begin, conflicts, finish, headline, is_open, kind, said,
-    title, worded,
+    Acting, Standing, Verb, applicable, begin, conflicts, finish, gained, headline, is_open, kind,
+    moving, said, title,
 };
 use crate::zone::{day_ms, ms as ms_of};
 use prosopon::{Slot, answered, hold, keys, read, watch};
@@ -360,6 +359,8 @@ pub(crate) enum Worth {
     NotYet(String),
     OnLoop(String),
     Unlinked(String),
+    /// An open action of a store that prices, as `suzatary todos open` reads it.
+    Listed(Listed),
 }
 
 impl Worth {
@@ -375,25 +376,34 @@ impl Worth {
         }
     }
 
-    pub(crate) fn standing(&self) -> Standing<'_> {
-        match self {
+    /// Its mark at the head of a line: a listed action's gain, else its value's pie and percent.
+    fn mark<M>(&self) -> Node<M> {
+        let standing = match self {
             Worth::Value(v) => Standing::Value(*v),
             Worth::Absent => Standing::Absent,
             Worth::NotYet(chain) => Standing::NotYet(chain),
             Worth::OnLoop(text) => Standing::OnLoop(text),
             Worth::Unlinked(why) => Standing::Unlinked(why),
-        }
+            Worth::Listed(listed) => {
+                let (said, title) = gained(listed);
+                return view! { Span "mark" {Title => title} [view! { Span "markpct" [said] }] };
+            }
+        };
+        value(standing, PieKind::Judgement)
     }
 
-    /// The list's order, most urgent first: a total order over every worth.
+    /// The list's order, most urgent first: a total order over every worth. A listed action stands
+    /// at its exact price, the number `suzatary todos open` orders by, never a rounding of it.
     pub(crate) fn by_urgency(&self, other: &Worth) -> std::cmp::Ordering {
         self.urgency().total_cmp(&other.urgency())
     }
 
-    /// A loop and unlinked sort first; `∅` after every value, and one not yet priced after that.
+    /// A loop and unlinked sort first; `∅` and an action with no price after every value, and
+    /// one not yet priced after that.
     fn urgency(&self) -> f64 {
         match self {
             Worth::Value(v) => *v,
+            Worth::Listed(listed) => listed.price().unwrap_or(f64::MAX),
             Worth::Absent => f64::MAX,
             Worth::NotYet(_) => f64::INFINITY,
             Worth::OnLoop(_) | Worth::Unlinked(_) => -1.0,
@@ -403,6 +413,7 @@ impl Worth {
     fn band(&self) -> Band {
         match self {
             Worth::Value(v) => Band::of(*v),
+            Worth::Listed(listed) => listed.price().map_or(Band::Unpriced, Band::of),
             Worth::Absent | Worth::NotYet(_) => Band::Unpriced,
             Worth::OnLoop(_) | Worth::Unlinked(_) => Band::Problem,
         }
@@ -411,6 +422,7 @@ impl Worth {
     fn number(&self) -> Option<f64> {
         match self {
             Worth::Value(v) => Some(*v),
+            Worth::Listed(listed) => listed.price(),
             Worth::Absent | Worth::NotYet(_) | Worth::OnLoop(_) | Worth::Unlinked(_) => None,
         }
     }
@@ -426,8 +438,6 @@ pub(crate) fn whole(v: f64) -> f64 {
 struct Line {
     place: Place,
     worth: Worth,
-    /// Set where a todo is shown at a price that is not its own fulfillment: `worth` is that price.
-    shifted: Option<Shifted>,
     /// The rule of a todo that is a group, in the core's words; empty for any other node.
     rule: Vec<String>,
 }
@@ -1015,8 +1025,8 @@ impl Model {
             .and_then(|todo| self.entry(todo))
             .and_then(|e| e.on_loop.as_ref());
         // A situation has a level and no price, so no wait raises it.
-        let shifted = match &g.place {
-            Place::Todo(todo) => needs.shifted(todo).cloned(),
+        let listed = match &g.place {
+            Place::Todo(todo) => needs.listed(todo).cloned(),
             Place::All
             | Place::Sections
             | Place::Root(_)
@@ -1024,8 +1034,8 @@ impl Model {
             | Place::Band(_)
             | Place::Situation(_) => None,
         };
-        let worth = match (&shifted, on_loop) {
-            (Some(shifted), _) => shifted.worth(),
+        let worth = match (listed, on_loop) {
+            (Some(listed), _) => Worth::Listed(listed),
             (None, Some(on_loop)) => Worth::OnLoop(on_loop.text.clone()),
             (None, None) => self.worth(g.priced, &g.term),
         };
@@ -1042,7 +1052,6 @@ impl Model {
             node: Line {
                 place: g.place,
                 worth,
-                shifted,
                 rule: g.rule,
             },
             children,
@@ -1890,7 +1899,6 @@ enum Face {
 struct Shown {
     place: Place,
     worth: Worth,
-    shifted: Option<Shifted>,
     rule: Vec<String>,
     depth: usize,
     key: String,
@@ -1995,7 +2003,6 @@ fn visible(
         out.push(Shown {
             place: k.node.place.clone(),
             worth: k.node.worth.clone(),
-            shifted: k.node.shifted.clone(),
             rule: k.node.rule.clone(),
             depth,
             key: at.clone(),
@@ -2018,21 +2025,6 @@ fn peek(t: &Tree<Line>) -> Option<&Line> {
             Some(b) if b.worth.urgency() <= n.worth.urgency() => Some(b),
             Some(_) | None => Some(n),
         })
-}
-
-/// The note on a line shown at a price it does not own: the todo that waits on it, or the
-/// situations it moves.
-fn shifted_chip(shifted: &Shifted, e: &Entry, id: &str) -> Node<Msg> {
-    let own = worded(Standing::of_entry(e));
-    let at = gain(shifted.value);
-    match &shifted.why {
-        Why::Raised { by } => {
-            view! { Span "chip raised" {Title => format!("{id} gains {at} when done. Its own price is {own}.")} [format!("raised by {by}")] }
-        }
-        Why::Priced { moves } => {
-            view! { Span "chip raised" {Title => format!("{id} gains {at} when done.")} [format!("moves {}", moves.join(", "))] }
-        }
-    }
 }
 
 impl Model {
@@ -2078,22 +2070,36 @@ impl Model {
         } else {
             view! { Span "rowgap" }
         };
-        let main = view! { Button "rowmain" {Type => "button", Data("key") => l.key.clone(), Data("field") => l.key.clone(), AriaExpanded => expanded(opened)} @click(Msg::Tap(id.to_owned(), l.key.clone())) [
-            match &l.shifted {
-                Some(shifted) => view! { Span "mark" [view! { Span "markpct" [gain(shifted.value)] }] },
-                None => value(l.worth.standing(), PieKind::Judgement),
-            },
-            title(e, id),
+        let moved = match &l.worth {
+            Worth::Listed(listed) => Some(moving(listed, &|todo| {
+                self.entry(todo).map_or_else(|| todo.to_owned(), headline)
+            })),
+            Worth::Value(_)
+            | Worth::Absent
+            | Worth::NotYet(_)
+            | Worth::OnLoop(_)
+            | Worth::Unlinked(_) => None,
+        };
+        let chips: Vec<Node<Msg>> = [
             match l.place {
                 Place::Situation(_) => Some(chip("situation", "")),
                 Place::Todo(_) | Place::All | Place::Sections | Place::Root(_) | Place::Unattached | Place::Band(_) => None,
             },
             e.and_then(measured_chip),
-            l.shifted.as_ref().zip(e).map(|(r, e)| shifted_chip(r, e, id)),
             self.waits(id).then(|| chip("waiting", "")),
             e.filter(|e| e.unconfirmed).map(|_| view! { Span "chip prov" {Title => "Not confirmed yet. The list shows its words; open it to read what was written and confirm it."} ["unconfirmed"] }),
             e.filter(|e| !conflicts(e).is_empty()).map(|_| chip("conflict", "prov")),
             pending.map(|u| chip(Self::said(u, e), "queuedmark")),
+        ]
+        .into_iter()
+        .flatten()
+        .collect();
+        // The title takes the whole width; what the line moves and its chips stand under it.
+        let under =
+            (moved.is_some() || !chips.is_empty()).then(|| view! { Span "rowsub" [moved, chips] });
+        let main = view! { Button "rowmain" {Type => "button", Data("key") => l.key.clone(), Data("field") => l.key.clone(), AriaExpanded => expanded(opened)} @click(Msg::Tap(id.to_owned(), l.key.clone())) [
+            l.worth.mark(),
+            view! { Span "rowtext" [title(e, id), under] },
             (below > 0).then(|| view! { Span "rowcount" {Title => format!("{below} below")} [below.to_string()] }),
         ] };
         let row = view! { Div {Class => class, Data("depth") => l.depth.to_string(), Data("todo") => id.to_owned(), Data("key") => l.key.clone(), Data("worth") => l.worth.number().map_or_else(|| "null".to_owned(), |v| v.to_string()), AriaCurrent => selected.then_some("true")} [fold, main] };
@@ -2151,7 +2157,7 @@ impl Model {
             peek(c.tree)
                 .map(|p| {
                     let id = todo_of(&p.place).unwrap_or_default();
-                    (format!("{}#peek", c.key), view! { Div "peek" {Data("todo") => id.to_owned()} [value(p.worth.standing(), PieKind::Judgement), title(self.entry(id), id)] })
+                    (format!("{}#peek", c.key), view! { Div "peek" {Data("todo") => id.to_owned()} [p.worth.mark(), title(self.entry(id), id)] })
                 })
                 .into_iter()
                 .collect()
@@ -2178,7 +2184,7 @@ impl Model {
                             Some(id) => title(self.entry(id), id),
                             None => viewtree::node::text(label(&n.place)),
                         }] },
-                        value(n.worth.standing(), PieKind::Judgement),
+                        n.worth.mark(),
                         view! { Span "groupcount" [format!("{count} open")] },
                     ],
                 );

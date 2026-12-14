@@ -422,16 +422,23 @@ fn ordered(
         .collect();
     // Restricted to one store whose readings are all its own, this order is `view::list_order`.
     rows.sort_by(|(x, a, left, _), (y, b, right, _)| {
-        match (x, y) {
-            (Some(x), Some(y)) => x.total_cmp(y),
-            (Some(_), None) => Ordering::Less,
-            (None, Some(_)) => Ordering::Greater,
-            (None, None) => Ordering::Equal,
-        }
-        .then_with(|| a.cmp(b))
-        .then_with(|| (&left.genesis, &left.key).cmp(&(&right.genesis, &right.key)))
+        by_number(*x, *y)
+            .then_with(|| a.cmp(b))
+            .then_with(|| (&left.genesis, &left.key).cmp(&(&right.genesis, &right.key)))
     });
     rows.into_iter().map(|(.., row)| row).collect()
+}
+
+/// The one list's order of two rows by the numbers their readings order by: the lower first,
+/// and a row with no number below every row that has one.
+#[must_use]
+pub fn by_number(left: Option<f64>, right: Option<f64>) -> Ordering {
+    match (left, right) {
+        (Some(x), Some(y)) => x.total_cmp(&y),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => Ordering::Equal,
+    }
 }
 
 /// The groups of each store, by its place in the list.

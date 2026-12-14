@@ -50,7 +50,7 @@ impl Folded {
     #[must_use]
     pub(crate) fn needs(&self, chain: &str) -> &Needs {
         self.needs
-            .get_or_init(|| Needs::of(chain, &self.entries, &self.prices))
+            .get_or_init(|| Needs::of(chain, &self.entries, self.groups(), &self.prices))
     }
 
     /// The open groups of this fold, read once.
