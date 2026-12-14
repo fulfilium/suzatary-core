@@ -304,7 +304,7 @@ impl Round {
     }
 
     fn run(&mut self, rules: &Rules<'_>, at: &Transcript<'_>, run: &RunId) -> Result<Ran, Why> {
-        let tools = rules.verbs.tools();
+        let tools = rules.verbs.listed();
         loop {
             // A turn said since the last ask joins the round before the model reads it.
             transcript::join(at.conversations, at.id, run, at.clock.now(), rules.confirms)
