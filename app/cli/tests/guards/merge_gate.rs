@@ -238,11 +238,11 @@ fn merge_gate_live_half_runs_the_candidates_verify_pins() {
 }
 
 /// The live half reads the owner's data tree, which no name of the tree covers, so none of its
-/// steps is kept but the live pins and modules and the web's live run, kept by the code they read.
+/// steps is kept but the live pins and modules and the web's live runs, kept by the code they read.
 #[test]
 fn merge_gate_keeps_no_live_step() {
     for step in STEPS.iter().filter(|s| s.half == Half::Live) {
-        if !["live", "live-all", "web-live"].contains(&step.name) {
+        if !["live", "live-all", "web-live", "pages-live"].contains(&step.name) {
             assert_eq!(
                 step.reads,
                 Reads::Unkept,

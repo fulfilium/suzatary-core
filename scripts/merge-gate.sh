@@ -215,17 +215,22 @@ public_fixture() {
       missed "$tree#suzatary-fixture")" &&
     export SUZATARY_FIXTURE
 }
+# The unit tests that read the live chain; the nightly runs the whole web suite.
 # shellcheck disable=SC1091,SC2329
 web_live() (
-  instance="${SUZATARY_INSTANCE:-$root/instance.toml}"
   web_outputs && . scripts/web-inputs.sh || exit
   if ((nightly)); then
-    scripts/web-test.sh || exit
+    scripts/web-test.sh
   else
-    SUZATARY_GATE_UNITS="${live_web_units[*]}" web_units || exit
+    SUZATARY_GATE_UNITS="${live_web_units[*]}" web_units
   fi
-  [[ -f "$instance" ]] || { echo "web-live: the scenes skipped: no instance file at $instance"; exit 0; }
-  public_fixture || exit
+)
+# The scenes over a copy of the data tree, in the quiet lane: nothing else of the gate runs beside it.
+# shellcheck disable=SC1091,SC2329
+pages_live() (
+  instance="${SUZATARY_INSTANCE:-$root/instance.toml}"
+  [[ -f "$instance" ]] || { echo "pages-live: the scenes skipped: no instance file at $instance"; exit 0; }
+  web_outputs && . scripts/web-inputs.sh && public_fixture || exit
   scripts/build-web.sh >/dev/null && SUZATARY_E2E_TRACE_REQUESTS=1 SUZATARY_E2E_LIVE="$instance" scripts/web-e2e.sh "${live_scenes[@]}"
 )
 # push-dry and public-check run $SUZATARY_DEPLOY_BIN in a subshell, so a missing binary fails the

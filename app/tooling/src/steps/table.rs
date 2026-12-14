@@ -176,7 +176,7 @@ pub const TOGETHER: &[&[&str]] = &[&["fence-plugin", "plugin-fence", "plugin-syn
 /// lane first. Two builds side by side ran the box (11 GB) out of memory.
 #[rustfmt::skip]
 pub const HEAVY: &[&str] = &[
-    "build", "web-inputs", "public-tree", "clippy", "clippy-fixture", "doc", "web-live", "deploy-build",
+    "build", "web-inputs", "public-tree", "clippy", "clippy-fixture", "doc", "deploy-build",
 ];
 
 /// The steps whose red ends their half: the run's other steps do not start, and the running ones
@@ -260,4 +260,6 @@ pub const STEPS: &[Step] = &[
     // The deploy's build, so the deploy of this commit finds every output in the store.
     live(Lane::Deploy, "deploy-build", Reads::Unkept, RUNNERS, Command::Words(&["public_tree"])),
     live(Lane::Deploy, "push-dry", Reads::Unkept, STORES, Command::Words(&["on_instance", "push_dry"])),
+    // The pages over a copy of the owner's data tree, after every other step of the half and alone: its waits are budgets judged at the box's own load, not beside a compile.
+    live(Lane::Quiet, "pages-live", Reads::Paths(WEB_LIVE), &[Beside::Stores, Beside::Runners], Command::Words(&["pages_live"])),
 ];
