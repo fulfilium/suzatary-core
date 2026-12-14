@@ -7,7 +7,7 @@ use prodrome_data::instant::FplError;
 use prodrome_data::level::{Level as DataLevel, Likelihood};
 use prodrome_data::moves::{Bound, Move, mk_outcome};
 use prodrome_data::policy::Untrusted;
-use prodrome_todo::group::Edge;
+use prodrome_todo::group::{Edge, Referent};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::day::parse_day;
 use suzatary_base::refusal::{Refusal, shown};
@@ -471,7 +471,7 @@ pub fn regroup(
     let member = TodoId::new(todo_id(member)?).map_err(|e| Refusal::bad_request(e.to_string()))?;
     let (add, remove) = match how {
         Attachment::Attach => (vec![Edge::to(member)], Vec::new()),
-        Attachment::Detach => (Vec::new(), vec![member.as_str().to_owned()]),
+        Attachment::Detach => (Vec::new(), vec![Referent::Here(member)]),
     };
     let event = recomposed(sides, &group, &add, &remove, at, actor, writing)?;
     Ok(Written {
@@ -487,7 +487,7 @@ fn recomposed(
     sides: &Sides,
     group: &str,
     add: &[Edge],
-    remove: &[String],
+    remove: &[Referent],
     at: Datetime,
     actor: &str,
     writing: Writing<'_>,

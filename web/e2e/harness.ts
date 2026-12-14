@@ -383,10 +383,8 @@ export type Reach = "Reads" | "Writes"
 export const SETTLED = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0))))`;
 
 /**
- * What a failed scene's page says of its own timeline, written into the trace beside the requests: whether a frame still
- * comes, which Web Locks are held and awaited, and the last moves the page heard (`moved:batched`, `came:batched`,
- * `page:heard`, `page:draw`), on the clock the trace's `fetches` use. A page left on an empty transcript while every
- * request had ended is told apart by it: no frame, a held lock, or no move heard after the page was drawn.
+ * What a failed scene's page says of its own timeline, written into the trace beside the requests: whether a frame
+ * comes, the Web Locks held and awaited, the last moves the page heard, and each window that reached it with its size.
  */
 const TIMELINE = `(async () => {
   const frame = await Promise.race([
@@ -394,7 +392,7 @@ const TIMELINE = `(async () => {
     new Promise((r) => setTimeout(() => r("none in 1.5 s"), 1500)),
   ]);
   const locks = await navigator.locks.query();
-  const kept = (e) => e.name + "@" + Math.round(e.startTime + e.duration);
+  const kept = (e) => e.name + "@" + Math.round(e.startTime + e.duration) + (e.detail?.bytes === undefined ? "" : "/" + e.detail.bytes + "B");
   return {
     now: Math.round(performance.now()),
     visibility: document.visibilityState,
@@ -402,6 +400,7 @@ const TIMELINE = `(async () => {
     locksHeld: locks.held.map((l) => l.name),
     locksPending: locks.pending.map((l) => l.name),
     heard: performance.getEntriesByType("measure").filter((m) => /^(page|moved|came):/.test(m.name)).slice(-40).map(kept),
+    windows: performance.getEntriesByName("read:Window", "measure").slice(-20).map(kept),
   };
 })()`;
 

@@ -24,8 +24,8 @@ export namespace dressed {
   const undecided = new Map<string, number>()
   const due = (b: AnsweredBlock): boolean => (undecided.get(b.key) ?? 0) <= Date.now()
 
-  // Each block the device lacks, from the box, kept on the device, so the next reading holds it. A block the box
-  // refused is told to the worker, which draws its source and says it could not be drawn; the page does not ask again.
+  // Each block the device lacks, from the box, kept on the device. A block the box refused is told to the worker, which
+  // draws its source; the page does not ask again.
   const fetched = async (missing: readonly AnsweredBlock[]): Promise<void> => {
     if (missing.length === 0) return
     const asked = await rendered.throughAll(
@@ -90,9 +90,7 @@ export namespace dressed {
     return dressedBy(await ask(all), ask, needs, drawBy, new Set([...tried, ...missing.map(b => b.key), ...drawing.map(rowKey)]), all)
   }
 
-  // The memory as the box holds it, asked once for a page and once for each move of the box: the replicas move many times
-  // as a page loads and each move reads the page's proposals again, but not what the box said of the memory. A forget,
-  // a remember or a tap is the box's act and moves one of its stores, which is heard here.
+  // The memory as the box holds it, asked again after each move of the box (a forget, a remember or a tap), not of the replicas.
   let memory: Promise<MemoryPayload | null> | null = null
   const forget = (): void => void (memory = null)
   box.hearMoves(forget)
@@ -115,6 +113,13 @@ export namespace dressed {
   }
 
   export const window = async (id: string, w: AskedWindow, offsets: readonly Offset[], lane: lanes.Lane): Promise<text.Text<Windowed>> => {
+    const start = performance.now()
+    const answer = await dressedWindow(id, w, offsets, lane)
+    measure("read:Window", start, { bytes: answer.bytes.length })
+    return answer
+  }
+
+  const dressedWindow = async (id: string, w: AskedWindow, offsets: readonly Offset[], lane: lanes.Lane): Promise<text.Text<Windowed>> => {
     type At = Exclude<questions.Grouped, { readonly type: "Absent" }>
     const at = (m: MemoryPayload | null, drawn: readonly questions.Drawn[] = drawnOf(id)): Promise<At> =>
       storesync.window(id, w, m, drawn, offsets, lane).then((one): At => (one.type === "Absent" ? storesync.absent(id) : one))
