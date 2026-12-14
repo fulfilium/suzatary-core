@@ -1,5 +1,5 @@
-//! A todo's moves as typed: the situations picked, a done level for each, and a missed level for
-//! each once the todo has a date. What is typed is read when the form is sent.
+// A todo's moves as typed: the situations picked, a done level for each, and a missed level for
+// each once the todo has a date. What is typed is read when the form is sent.
 
 use std::collections::BTreeMap;
 
@@ -29,17 +29,8 @@ struct Levels {
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Giving {
     rows: BTreeMap<String, Levels>,
-    due: String,
+    pub(crate) due: String,
     pub(crate) said: Option<String>,
-}
-
-#[derive(Debug, Clone)]
-pub enum GivingMsg {
-    /// A situation picked, or taken off again.
-    Pick(String),
-    Done(String, String),
-    Missed(String, String),
-    Due(String),
 }
 
 /// The open situations whose level a person judged: the ones a move may name.
@@ -61,21 +52,19 @@ pub(crate) fn situations(entries: &[Entry]) -> Vec<String> {
 }
 
 impl Giving {
-    pub(crate) fn update(&mut self, msg: GivingMsg) {
-        match msg {
-            GivingMsg::Pick(situation) => {
-                if self.rows.remove(&situation).is_none() {
-                    self.rows.insert(situation, Levels::default());
-                }
-            }
-            GivingMsg::Done(situation, done) => {
-                self.rows.entry(situation).or_default().done = done;
-            }
-            GivingMsg::Missed(situation, missed) => {
-                self.rows.entry(situation).or_default().missed = missed;
-            }
-            GivingMsg::Due(due) => self.due = due,
+    /// A situation picked, or taken off again.
+    pub(crate) fn pick(&mut self, situation: String) {
+        if self.rows.remove(&situation).is_none() {
+            self.rows.insert(situation, Levels::default());
         }
+    }
+
+    pub(crate) fn done(&mut self, situation: String, done: String) {
+        self.rows.entry(situation).or_default().done = done;
+    }
+
+    pub(crate) fn missed(&mut self, situation: String, missed: String) {
+        self.rows.entry(situation).or_default().missed = missed;
     }
 
     /// The day typed, where it is one: the todo has a date.
@@ -124,7 +113,7 @@ impl Giving {
             let id = situation.clone();
             let on = Switch::from(self.rows.contains_key(situation));
             Toggle::view(&(), &Toggle::new(Role::Switch, situation.as_str(), on))
-                .map(move |Press| Msg::Moves(MovesMsg::Typed(GivingMsg::Pick(id.clone()))))
+                .map(move |Press| Msg::Moves(MovesMsg::Pick(id.clone())))
         };
         let levels = |situation: &String, levels: &Levels| {
             let (done, missed) = (situation.clone(), situation.clone());
@@ -135,14 +124,14 @@ impl Giving {
                     &format!("Done level of {situation}, a whole percent"),
                     "done level",
                     &levels.done,
-                    move |t| Msg::Moves(MovesMsg::Typed(GivingMsg::Done(done.clone(), t))),
+                    move |t| Msg::Moves(MovesMsg::Done(done.clone(), t)),
                 ),
                 self.dated().map(|_| typed(
                     &format!("give-missed-{situation}"),
                     &format!("Missed level of {situation}, a whole percent"),
                     "missed level",
                     &levels.missed,
-                    move |t| Msg::Moves(MovesMsg::Typed(GivingMsg::Missed(missed.clone(), t))),
+                    move |t| Msg::Moves(MovesMsg::Missed(missed.clone(), t)),
                 )),
             ] }
         };
@@ -153,7 +142,7 @@ impl Giving {
                 view! { Div "chiprow" [situations.iter().map(pick).collect::<Vec<_>>()] },
             ] }),
             self.rows.iter().map(|(situation, l)| levels(situation, l)).collect::<Vec<_>>(),
-            form::day("give-due", "Date", Some(today), &self.due, None, |d| Msg::Moves(MovesMsg::Typed(GivingMsg::Due(d)))),
+            form::day("give-due", "Date", Some(today), &self.due, None, |d| Msg::Moves(MovesMsg::Due(d))),
             view! { Button "addbtn" {Type => "button", Disabled => saving} @click(Msg::Moves(MovesMsg::Send)) ["Set moves"] },
             form::refusal(self.said.as_deref()),
         ] }

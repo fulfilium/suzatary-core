@@ -34,7 +34,7 @@ use crate::chrome::{
 };
 
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
-use crate::gives::{Giving, GivingMsg, situations};
+use crate::gives::{Giving, situations};
 use crate::groups::Chip;
 use crate::held::{Folded, Prices, Unsents};
 use crate::pending::{Asks, Heard, Pending};
@@ -81,7 +81,6 @@ pub enum Hold {
 
 viewtree::kinded!(Hold: Page, Fold, Unsent, Proposals, Asks, Prices, Shelf, Rested);
 
-/// A write the page asks for, one at a time of each.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Write {
     Act { acting: Acting },
@@ -93,7 +92,6 @@ pub enum Write {
     Moves,
 }
 
-/// What the page asks once.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Written { write: Write },
@@ -218,15 +216,12 @@ pub struct Model {
     today: NaiveDate,
     page: Held<TodoPayload>,
     fold: Reading<Option<Folded>>,
-    /// The box's last prices, kept for each fold that arrives after them.
     prices: Prices,
     unsent: Reading<Unsents>,
     proposed: usize,
     asks: Heard,
-    /// The build this page asked for, which it goes on from once the box has filed its card.
     building: bool,
     thirty: Thirty,
-    /// The instant the thirty days were last asked at, so a fold that moves asks again.
     sampled: Option<i64>,
     running: BTreeSet<Write>,
     note: String,
@@ -263,7 +258,10 @@ pub enum DeferMsg {
 #[derive(Debug, Clone)]
 pub enum MovesMsg {
     Toggle(bool),
-    Typed(GivingMsg),
+    Pick(String),
+    Done(String, String),
+    Missed(String, String),
+    Due(String),
     Send,
 }
 
@@ -687,8 +685,20 @@ impl Model {
                 self.moving = Moving::Shut;
                 Vec::new()
             }
-            MovesMsg::Typed(typed) => {
-                giving.update(typed);
+            MovesMsg::Pick(situation) => {
+                giving.pick(situation);
+                Vec::new()
+            }
+            MovesMsg::Done(situation, done) => {
+                giving.done(situation, done);
+                Vec::new()
+            }
+            MovesMsg::Missed(situation, missed) => {
+                giving.missed(situation, missed);
+                Vec::new()
+            }
+            MovesMsg::Due(due) => {
+                giving.due = due;
                 Vec::new()
             }
             MovesMsg::Send => match giving.read() {
