@@ -1,2 +1,2 @@
 ### Fixed
-- A todo written again with no term keeps the group term it had, and every list now reads that term. `todos open` and the plan used to disagree: the list called such a todo an action while the plan still read a group. A group left with no member is still a group until a priced term is written over it.
+- A group whose last member is removed now reads as a fulfilled action (`Flat(1.0)`), and dropping it from its parent leaves the store one root. A todo written again with no term keeps the group term it had, and `todos open` and the plan both read that term.

@@ -17,7 +17,7 @@ use prodrome_term::term::Term;
 use prodrome_todo::event::{Effects, mk_completed, mk_effects_revised};
 use prodrome_todo::group::{Edge, Group};
 use suzatary_base::chains::ChainName;
-use suzatary_plan::listed::{Composition, Store, Urgency, listed};
+use suzatary_plan::listed::{Composition, Listed, Store, Urgency, listed};
 use suzatary_plan::priced::{self, Objective, Price};
 use suzatary_plan::wait::Kept;
 use suzatary_record::decoration::records_of;
@@ -264,10 +264,11 @@ proptest::proptest! {
 }
 
 /// A group written with no term keeps the term it had, because a record with no term adds no
-/// piece to the function. The list and the plan both read it as the group, so the store keeps no
-/// group that its rows call an action.
+/// piece to the function, so the list and the plan read it as a group. A group emptied of its
+/// members is written `Flat(1.0)` instead, and once the root drops it, it is an action to both and
+/// the store keeps its one root.
 #[test]
-fn a_group_rewritten_with_no_term_is_a_group_to_the_list_and_the_plan() {
+fn a_group_emptied_and_dropped_is_an_action_to_the_list_and_the_plan() {
     let begun = Envelope::Genesis(mk_genesis("todos", &format!("{:032x}", 9)).expect("a genesis"));
     let home = seal_hash(&begun);
     let mut preview = Preview::of(vec![(home, begun)]).expect("a history");
@@ -296,20 +297,52 @@ fn a_group_rewritten_with_no_term_is_a_group_to_the_list_and_the_plan() {
         chain: &chain,
         kept: Kept::Public,
     }];
-    let listed = listed(&read.set(at(5)), &stores, &Objective::Own);
-    let values = &listed.values[0];
-    let component = |name: &str| values.components.iter().any(|value| value.id == name);
-    let row = |name: &str| {
+    let after_absent = listed(&read.set(at(5)), &stores, &Objective::Own);
+    let component = |name: &str| {
+        after_absent.values[0]
+            .components
+            .iter()
+            .any(|value| value.id == name)
+    };
+    let shown = |listed: &Listed, name: &str| {
         listed
             .rows
             .iter()
             .find(|row| row.row.id == name)
             .expect("a row")
+            .composition
+            .clone()
     };
     assert!(component("child"), "the plan reads the child as a group");
     assert!(matches!(
-        row("child").composition,
+        shown(&after_absent, "child"),
         Composition::Group { .. }
     ));
-    assert_ne!(row("a").reading, Urgency::Unpriced);
+
+    for event in [
+        record_at("todo", "child", fpl::mk_flat(1.0).expect("a flat"), 4),
+        record_at(
+            "todo",
+            "root",
+            Group::new(-4.0, vec![Edge::to(id("backlog"))])
+                .expect("a group")
+                .term()
+                .clone(),
+            5,
+        ),
+    ] {
+        preview.ahead(event).expect("written ahead");
+    }
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), preview.objects().to_vec())]);
+    let done = listed(&read.set(at(6)), &stores, &Objective::Own);
+    let root = done.values[0].root.as_ref().map(|root| root.id.as_str());
+    assert_eq!(root, Some("root"));
+    assert!(done.values[0].components.is_empty());
+    assert_eq!(shown(&done, "child"), Composition::Leaf);
+    let a = done
+        .rows
+        .iter()
+        .find(|row| row.row.id == "a")
+        .expect("a row");
+    assert_ne!(a.reading, Urgency::Unpriced);
 }
