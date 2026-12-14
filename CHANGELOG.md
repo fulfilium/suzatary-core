@@ -8,6 +8,18 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.477] - 2026-12-14
+
+### Added
+- The flake exports `lib.<system>.apk { profile; }`, the unsigned APK of a profile a user repository holds, and an APK profile may name `package`, `icon` and `label`. A profile that names none of them builds the same APK as before.
+- A `journeys` lane runs on every pull request: five whole workflows tapped by a finger at phone width on the optimised build (add a todo and mark it done, ask the secretary, edit a todo's text and date, set a situation's level and a todo's move, and a tap on a page of the release before after a deploy). Each result is read back from the box, and each tap must show its answer within about a second.
+
+### Removed
+- `suzatary plugin drop-calendar-health`, the one-shot migration that removed the retired `google-calendar:<account>` keys from the source-health register. It ran on the deployment and is deleted with its function.
+
+### Fixed
+- A browser scene that opens a card's Details no longer presses the fold twice while the page is still drawing the first press, which shut the fold again and left the pairing scene waiting for a key inside it.
+
 ## [2.1.476] - 2026-12-14
 
 - Completes `layoutlaws`: A broken row layout at phone width fails the gate on every list page: no title cut beside a wider element, no text clipped by its row, rows in the fold's order
