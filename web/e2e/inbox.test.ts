@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { atTheTerminal, fold, INBOX_HELD, PROPOSED_BASE, SIGNED_POST, suite, WRITE_BASE, converse } from "./harness";
+import { atTheTerminal, fold, INBOX_HELD, PHONE, PROPOSED_BASE, SIGNED_POST, suite, tapAtTheFoot, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -145,6 +145,35 @@ app.scene("a card is drawn closed, and asking Send opens it whole before the que
   await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') === null`, { timeout: 4000 });
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`), true, "No leaves it as it was");
   await dismissed(card, "e2e cleanup");
+});
+
+// The question that asks for the second tap stands in the window, clear of the composer, however far the opened details
+// pushed it down: it is the one act the app asks to confirm, and a phone's screen shows little at once.
+const IN_VIEW = (card: string): string =>
+  `(() => { const q = document.querySelector('${card} .proposalconfirm').getBoundingClientRect(); const yes = document.querySelector('${card} .act-send.confirming').getBoundingClientRect(); const c = document.querySelector(".compose")?.getBoundingClientRect(); return q.top >= 0 && yes.bottom <= (c?.top ?? window.innerHeight); })()`;
+
+app.scene("the first tap on Send brings its question into view, in the Inbox and in the conversation, at 360 and 412 px", async () => {
+  const id = await propose(WRITE_BASE, "propose the reply seen on a phone", 0);
+  const inboxCard = `.inboxpage .proposal[data-conversation="${id}"]`;
+  for (const width of [360, 412]) {
+    await app.resize([width, 800]);
+    for (const [where, card] of [[`${WRITE_BASE}/#/inbox`, inboxCard], [`${WRITE_BASE}/#/secretary/${id}`, ".proposal"]] as const) {
+      await app.page.navigate(where);
+      await app.page.reload();
+      await app.page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 15000 });
+      await tapAtTheFoot(app.page, `${card} .act-send`);
+      await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
+      await app.page.waitFor(IN_VIEW(card), { timeout: 4000 });
+      // Back to a closed card, so the next tap opens the details again.
+      await app.page.click(`${card} .act-cancelsend`);
+      await app.page.click(`${card} .proposaldetails .fold`);
+      await app.page.waitFor(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "false"`, { timeout: 4000 });
+    }
+  }
+  await app.resize(PHONE);
+  await app.page.navigate(`${WRITE_BASE}/#/inbox`);
+  await app.page.waitFor(`document.querySelector('${inboxCard}') !== null`, { timeout: 15000 });
+  await dismissed(inboxCard, "e2e cleanup");
 });
 
 // A changeset, not an email, so it never touches `$SUZATARY_E2E_SENT`, whose exact count `secretary.test.ts` asserts.
