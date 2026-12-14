@@ -135,32 +135,6 @@ impl Instance {
         )
     }
 
-    /// Where an account's calendars are kept, in the cache tier, whichever provider reads them.
-    #[must_use]
-    pub fn google_calendar(&self, account: &suzatary_mail::mail::account::MailAccount) -> PathBuf {
-        self.google_calendars().join(&account.subdir).join("store")
-    }
-
-    /// The directory of every account's calendar store, one directory each.
-    #[must_use]
-    pub fn google_calendars(&self) -> PathBuf {
-        self.plugins.cache.join("google")
-    }
-
-    /// Every store the calendar reads: each declared plugin's, and each account's calendars'.
-    #[must_use]
-    pub fn calendar_stores(&self) -> Vec<PathBuf> {
-        let google = self
-            .mail
-            .accounts
-            .accounts()
-            .iter()
-            // An account's store is written only once a grant holding its calendars has read
-            // it, and an unwritten store reads as no occurrences.
-            .map(|account| self.google_calendar(account));
-        self.plugins.stores().into_iter().chain(google).collect()
-    }
-
     /// The weather, read from every declared plugin's store that holds it.
     #[must_use]
     pub fn weather(&self) -> suzatary_io_chains::weather::Stored {
@@ -325,8 +299,6 @@ impl Instance {
             Kind::Topics => once(secretary.topics.memberships.clone()),
             Kind::TopicAliases => once(secretary.topics.aliases.clone()),
             Kind::Asks => once(self.asks()),
-            // Each declared plugin's store, and each mail account's calendars, which are
-            // learned as a plugin's are (`suzatary_io_mail::calendar::learn`).
             Kind::Plugin => self
                 .plugins
                 .manifests
@@ -335,10 +307,6 @@ impl Instance {
                     let name = format!("{} {}", kind.name(), manifest.name());
                     (name, self.plugins.store(manifest.name()))
                 })
-                .chain(self.mail.accounts.accounts().iter().map(|account| {
-                    let name = format!("{} google {}", kind.name(), account.subdir);
-                    (name, self.google_calendar(account))
-                }))
                 .collect(),
             Kind::Triage => once(self.mail.state.clone()),
             Kind::Local => once(self.local.path().to_path_buf()),
@@ -573,7 +541,7 @@ impl Instance {
         let settables = Settables::of_deployment(
             suzatary_io_model::model::TOKEN,
             coding.as_ref(),
-            (&plugins.manifests, mail.accounts.accounts()),
+            &plugins.manifests,
             &repos,
         );
         let deployment = Deployment {

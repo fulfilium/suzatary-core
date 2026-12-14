@@ -9,7 +9,7 @@ use chrono::{Duration, SecondsFormat, Utc};
 use serde_json::json;
 
 use super::todos::{a_chain, an_instance, scratch};
-use crate::common::fake_google::{read, respond};
+use crate::common::fake_http::{read, respond};
 
 /// `hours` before now, as GitHub and the logs spell an instant.
 fn ago(hours: i64) -> String {

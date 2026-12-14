@@ -1111,12 +1111,6 @@ mod tests {
         ) -> suzatary_connect::secrets::MailGrants {
             suzatary_connect::secrets::MailGrants::default()
         }
-        fn google_grant(
-            &self,
-            _: &suzatary_mail::mail::address::EmailAddress,
-        ) -> suzatary_google::google::Held {
-            suzatary_google::google::Held::NotSignedIn
-        }
     }
 
     /// Law (which cards are filed rests on it): one `check --json` reads every name as `get`
@@ -1491,7 +1485,7 @@ PROTON_BRIDGE_PASSWORD = { description = "the bridge", required = true }
         Settables::of_deployment(
             "CLAUDE_CODE_OAUTH_TOKEN",
             None,
-            (&[manifest], &[]),
+            &[manifest],
             &suzatary_services::repos::Declared::default(),
         )
     }

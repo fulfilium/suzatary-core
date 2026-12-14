@@ -1,7 +1,7 @@
 //! The shared test harness: fakes, a real server per test over a real socket and a six-todo
 //! chain; the gate caches a whois answer per loopback address process-wide.
 
-pub mod fake_google;
+pub mod fake_http;
 pub mod scene;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -1467,7 +1467,6 @@ impl suzatary_connect::settings::Checks for CheckRecorder {
             suzatary_health::health::SourceKey::Plugin(plugin) => plugin.as_str().to_owned(),
             suzatary_health::health::SourceKey::Mail(_)
             | suzatary_health::health::SourceKey::Link { .. }
-            | suzatary_health::health::SourceKey::GoogleCalendar(_)
             | suzatary_health::health::SourceKey::Drive => source.to_string(),
         });
     }
@@ -1535,20 +1534,6 @@ impl suzatary_connect::secrets::Secrets for SecretRecorder {
         _account: &suzatary_mail::mail::account::MailAccount,
     ) -> suzatary_connect::secrets::MailGrants {
         suzatary_connect::secrets::MailGrants::default()
-    }
-
-    fn google_grant(
-        &self,
-        account: &suzatary_mail::mail::address::EmailAddress,
-    ) -> suzatary_google::google::Held {
-        use suzatary_io_access::secrets::Resolves as _;
-        match self.get(&suzatary_google::google::grant_name(account), "a scene") {
-            Ok(Some(kept)) => suzatary_google::google::KeptGrant::parse(kept.expose())
-                .map_or(suzatary_google::google::Held::NotSignedIn, |kept| {
-                    suzatary_google::google::Held::Signed(kept.parts)
-                }),
-            Ok(None) | Err(_) => suzatary_google::google::Held::NotSignedIn,
-        }
     }
 }
 
@@ -2902,34 +2887,8 @@ pub struct Server {
     models: Reaching,
     checks: Option<Arc<CheckRecorder>>,
     watching: Option<PathBuf>,
-    google: Googled,
     reveal: Option<Arc<dyn suzatary_held::held_value::Reveal + Send + Sync>>,
     mounts: suzatary_cli::instance::Mounts,
-}
-
-/// Where a test server asks Google and keeps what a sign-in with Google keeps: Google's own and
-/// a store holding nothing, so nothing is ever asked, unless a scene gives it a fake.
-pub struct Googled {
-    pub endpoints: suzatary_google::google::Endpoints,
-    pub store: Arc<dyn suzatary_io_access::secrets::Resolves + Send + Sync>,
-}
-
-impl Default for Googled {
-    fn default() -> Self {
-        Self {
-            endpoints: suzatary_google::google::Endpoints::google(),
-            store: Arc::new(serve::Unresolved),
-        }
-    }
-}
-
-impl Googled {
-    fn grants(&self) -> suzatary_io_mail::google::Grants {
-        suzatary_io_mail::google::Grants::new(
-            suzatary_io_mail::google::Google::new(self.endpoints.clone()),
-            Arc::clone(&self.store),
-        )
-    }
 }
 
 pub struct Reaching {
@@ -3039,7 +2998,6 @@ impl Server {
             models: Reaching::default(),
             checks: None,
             watching: None,
-            google: Googled::default(),
             reveal: None,
         }
     }
@@ -3061,17 +3019,6 @@ impl Server {
     pub fn checks(self, checks: Arc<CheckRecorder>) -> Self {
         Self {
             checks: Some(checks),
-            ..self
-        }
-    }
-
-    pub fn google(
-        self,
-        endpoints: suzatary_google::google::Endpoints,
-        store: Arc<dyn suzatary_io_access::secrets::Resolves + Send + Sync>,
-    ) -> Self {
-        Self {
-            google: Googled { endpoints, store },
             ..self
         }
     }
@@ -3259,7 +3206,6 @@ impl Server {
             ),
             self.firing
                 .unwrap_or(suzatary_cli::commands::coding::Firing::Undeclared),
-            Arc::new(self.google.grants()),
         );
         let entering = serve::oauth::Entering::new(
             Arc::clone(&self.settings.edits) as _,
@@ -3405,7 +3351,6 @@ fn performer(
         Arc<dyn suzatary_connect::settings::Edits + Send + Sync>,
     ),
     firing: suzatary_cli::commands::coding::Firing,
-    google: Arc<suzatary_io_mail::google::Grants>,
 ) -> Arc<dyn suzatary_server::secretary::routes::Perform + Send + Sync> {
     use suzatary_cli::commands::coding::Coder;
     use suzatary_cli::commands::secretary::Acting;
@@ -3430,7 +3375,6 @@ fn performer(
                 drive,
                 kept: kept_store(&caps.root),
                 signing,
-                google,
                 ledger: Arc::new(test_ledger(&caps.root)),
             })
         }
@@ -3487,7 +3431,6 @@ fn performer(
                 drive,
                 kept: kept_store(&caps.root),
                 signing,
-                google,
                 // A test server runs no filing task to ring.
                 ended: Arc::new(|| {}),
                 ledger: Arc::new(test_ledger(&caps.root)),
