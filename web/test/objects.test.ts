@@ -1,6 +1,5 @@
 // The device's rows are shared by every tab of one origin, and each only climbs: two tabs keeping at once both keep
-// what they wrote, whichever saves last; and the upgrade that moved the chains into the core keeps each chain's row for
-// the worker to carry, as it was, and every own row.
+// what they wrote, whichever saves last.
 
 import { test } from "node:test"
 import assert from "node:assert/strict"
@@ -155,27 +154,11 @@ test("a row that does not read is said, and never written over by a save", async
   assert.equal((await heldRow(NAMES, "own/test")).type, "Unreadable", "the unread row is still what is kept")
 })
 
-// What the device's rows' store holds under `key`, as it was written.
-const rawOf = (key: string): Promise<unknown> =>
-  new Promise(done => {
-    const db = (globalThis as unknown as { indexedDB: { open: (n: string) => { result: { transaction: (n: string) => { objectStore: () => { get: (k: string) => { result: unknown; onsuccess: (() => void) | null } } } } } } }).indexedDB.open("suzatary").result
-    const r = db.transaction("chain").objectStore().get(key)
-    r.onsuccess = () => done(r.result)
-  })
-
-test("a device before version 8 keeps no row", async () => {
-  for (const from of [1, 2, 3, 5, 7]) {
-    Object.assign(globalThis, { indexedDB: fakeIndexedDB(from, { "objects:life": { objects: [] }, "objects:own/lines": { records: [] } }) })
-    assert.equal((await heldRow(NAMES, "life")).type, "Absent", `from ${from}`)
-    assert.equal(await rawOf("objects:own/lines"), undefined)
-  }
-})
-
-// This tab's own lines (`ownlines`): a row of the rows' store that only climbs, kept by every upgrade from version 8.
+// This tab's own lines (`ownlines`): a row of the rows' store that only climbs, kept across a reload.
 const ANSWERS: readonly unknown[] = ["Unsent", { Refused: { kind: "Trust", reason: "a key" } }, { Refused: { kind: "Outdated", reason: "reload" } }, "Taken"]
-test("law: no own line is dropped, and each holds its furthest answer, whatever order and upgrade", async () => {
+test("law: no own line is dropped, and each holds its furthest answer, whatever order", async () => {
   await forAllAsync(40, async r => {
-    Object.assign(globalThis, { indexedDB: fakeIndexedDB(r.pick([8, 11, 12, 13])) })
+    Object.assign(globalThis, { indexedDB: fakeIndexedDB(15) })
     const furthest = new Map<string, number>()
     const moves = Array.from({ length: 1 + r.int(6) }, () =>
       Array.from({ length: 1 + r.int(3) }, () => {
@@ -209,7 +192,7 @@ test("two tabs keeping two answers to one line in either order keep the same row
   ] as const) {
     const rows = []
     for (const order of [[a, b], [b, a]]) {
-      Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
+      Object.assign(globalThis, { indexedDB: fakeIndexedDB(15) })
       for (const answer of order) assert.equal((await ownlines.keep(rules, line(answer))).type, "Val")
       rows.push(await ownlines.kept())
     }
@@ -217,16 +200,8 @@ test("two tabs keeping two answers to one line in either order keep the same row
   }
 })
 
-test("a device from version 8 keeps this tab's own lines through the upgrade", async () => {
-  const own = { records: [{ literal: "Opened(…)", keys: { [name("1")]: name("2") }, answer: "Unsent" }] }
-  for (const from of [8, 11, 12, 13]) {
-    Object.assign(globalThis, { indexedDB: fakeIndexedDB(from, { "objects:own/lines": own }) })
-    assert.deepEqual(await ownlines.kept(), { type: "Val", v: own.records }, `from ${from}`)
-  }
-})
-
 test("a load lets go of exactly the own records the core names, and two tabs acting on one refusal act once", async () => {
-  Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
+  Object.assign(globalThis, { indexedDB: fakeIndexedDB(15) })
   const records = ANSWERS.map((answer, n) => ({ literal: `Titled(… ${n})`, keys: {}, answer }))
   assert.equal((await ownlines.keep(rules, records)).type, "Val")
   const answers = async (): Promise<unknown> => {
@@ -244,7 +219,7 @@ test("a load lets go of exactly the own records the core names, and two tabs act
 })
 
 test("a load keeps a taken own line whose keys the landed rows do not hold yet", async () => {
-  Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
+  Object.assign(globalThis, { indexedDB: fakeIndexedDB(15) })
   const records = ANSWERS.map((answer, n) => ({ literal: `Titled(… ${n})`, keys: {}, answer }))
   assert.equal((await ownlines.keep(rules, records)).type, "Val")
   assert.equal((await ownlines.settled(rules, new Set())).type, "Val")
@@ -253,7 +228,7 @@ test("a load keeps a taken own line whose keys the landed rows do not hold yet",
 })
 
 test("the other tabs are woken only when a keep moved the row", async () => {
-  Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
+  Object.assign(globalThis, { indexedDB: fakeIndexedDB(15) })
   const heard: number[] = []
   const listener = new BroadcastChannel("rows/own/lines")
   listener.onmessage = () => heard.push(1)
@@ -313,7 +288,7 @@ const tab = (log: string[] = []) => {
 }
 
 test("law: a line one tab keeps between another tab's landing and its settle is never orphaned", async () => {
-  Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
+  Object.assign(globalThis, { indexedDB: fakeIndexedDB(15) })
   const parent = { literal: name("3"), keys: {}, answer: NEVER }
   assert.equal((await ownlines.keep(rules, [parent])).type, "Val")
   assert.equal((await ownlines.acted(rules, [parent.literal])).type, "Val")
@@ -331,7 +306,7 @@ test("law: a line one tab keeps between another tab's landing and its settle is 
 })
 
 test("a settle reads the records and the acts before it decides, and answers its reading after the removal", async () => {
-  Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
+  Object.assign(globalThis, { indexedDB: fakeIndexedDB(15) })
   const refused = { literal: "Said(… dismissed)", keys: {}, answer: NEVER }
   assert.equal((await ownlines.keep(rules, [refused])).type, "Val")
   assert.equal((await ownlines.acted(rules, [refused.literal])).type, "Val")
@@ -346,7 +321,7 @@ test("a settle reads the records and the acts before it decides, and answers its
 
 test("two rows read in one transaction say each what a read of it alone says", async () => {
   const parse = (raw: unknown) => (typeof raw === "string" ? { type: "Val" as const, v: raw } : { type: "Error" as const, e: "not a string" })
-  Object.assign(globalThis, { indexedDB: fakeIndexedDB(13, { "objects:own/a": "held", "objects:own/b": 7 }) })
+  Object.assign(globalThis, { indexedDB: fakeIndexedDB(15, { "objects:own/a": "held", "objects:own/b": 7 }) })
   const [a, b] = await heldRows({ rows: { parse }, name: "own/a" }, { rows: { parse }, name: "own/b" })
   assert.deepEqual([a, b], [await heldRow({ parse }, "own/a"), await heldRow({ parse }, "own/b")])
   assert.deepEqual([a.type, b.type], ["Held", "Unreadable"])
@@ -355,7 +330,7 @@ test("two rows read in one transaction say each what a read of it alone says", a
 })
 
 test("a settle whose cleanup fails answers its reading all the same, and why the cleanup failed", async () => {
-  Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
+  Object.assign(globalThis, { indexedDB: fakeIndexedDB(15) })
   const refused = { literal: "Said(… dismissed)", keys: {}, answer: NEVER }
   assert.equal((await ownlines.keep(rules, [refused])).type, "Val")
   assert.equal((await ownlines.acted(rules, [refused.literal])).type, "Val")
@@ -369,7 +344,7 @@ test("a settle whose cleanup fails answers its reading all the same, and why the
 })
 
 test("a settle keeps the names it lets go as refused as acted on, and writes nothing where it lets nothing go", async () => {
-  Object.assign(globalThis, { indexedDB: fakeIndexedDB(13) })
+  Object.assign(globalThis, { indexedDB: fakeIndexedDB(15) })
   const wordless = { literal: "Opened(… untitled)", keys: {}, answer: NEVER }
   assert.equal((await ownlines.keep(rules, [wordless])).type, "Val")
   const telling = tab()
@@ -383,7 +358,7 @@ test("a settle keeps the names it lets go as refused as acted on, and writes not
 })
 
 test("an acts' row that does not read is said by the reading, and taken as no act", async () => {
-  Object.assign(globalThis, { indexedDB: fakeIndexedDB(13, { "objects:own/acted": 7 }) })
+  Object.assign(globalThis, { indexedDB: fakeIndexedDB(15, { "objects:own/acted": 7 }) })
   const reading = await ownlines.read(tab().core)
   assert.equal(reading.type, "Val")
   if (reading.type !== "Val") return
