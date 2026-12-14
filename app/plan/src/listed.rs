@@ -12,7 +12,7 @@ use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::policy::Standing;
 use prodrome_data::schema::Schema;
 use prodrome_fpl::fpl;
-use prodrome_reading::groups::{Groups, Plan, Root};
+use prodrome_reading::groups::{Groups, Plan, Root, located};
 use prodrome_todo::payload::Payload;
 use serde::Serialize;
 use suzatary_base::chains::ChainName;
@@ -25,7 +25,7 @@ use suzatary_signatures::chain_set::{ChainSet, NotAMember, home};
 use crate::priced::{self, Price, Priced};
 use crate::wait::{self, Held, Kept, Missing, Wait};
 use crate::waits::{self, Reading};
-use suzatary_record::group::Group;
+use suzatary_record::group::{self, Group};
 use suzatary_record::role::Role;
 use suzatary_todo::shown::{OpenRow, open, open_row, percent};
 use suzatary_todo::view::recalibrated;
@@ -140,23 +140,31 @@ pub struct Value {
 
 impl Values {
     fn of(chain: ChainName, plan: &Plan, entries: &[Entry]) -> Values {
-        let root = match plan.root() {
+        let Some(first) = entries.first() else {
+            return Values {
+                chain,
+                root: None,
+                components: Vec::new(),
+            };
+        };
+        let (home, _) = located(first);
+        let root = match plan.root(&home) {
             Root::One(id) => Some(id),
             Root::Missing | Root::Several(_) => None,
         };
         let value = |id: &TodoId| Value {
             id: id.as_str().to_owned(),
-            reading: plan.reading(id),
+            reading: plan.reading(&(home.clone(), id.clone())),
         };
         Values {
             chain,
-            root: root.map(value),
             components: entries
                 .iter()
-                .filter(|entry| entry.is_open() && plan.group(&entry.key).is_some())
-                .filter(|entry| root != Some(&entry.key))
+                .filter(|entry| entry.is_open() && plan.group(&located(entry)).is_some())
+                .filter(|entry| root.as_ref() != Some(&entry.key))
                 .map(|entry| value(&entry.key))
                 .collect(),
+            root: root.as_ref().map(value),
         }
     }
 }
@@ -358,7 +366,7 @@ fn groups_by_store(open_tasks: &[OpenTask<'_>]) -> BTreeMap<usize, Groups> {
             let terms = open
                 .iter()
                 .filter_map(|(entry, record)| Some((entry.key.clone(), record.payload.spec()?)));
-            (place, Groups::of(terms))
+            (place, group::of_one_store(terms))
         })
         .collect()
 }
