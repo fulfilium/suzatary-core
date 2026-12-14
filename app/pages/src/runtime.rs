@@ -607,6 +607,16 @@ pub(crate) enum Act {
         chain: String,
         membership: Box<suzatary_api::wire::Membership>,
     },
+    /// A situation's level, spelled and sealed likewise.
+    Level {
+        chain: String,
+        level: Box<suzatary_api::wire::Levelled>,
+    },
+    /// A todo's moves, spelled and sealed likewise.
+    Moves {
+        chain: String,
+        moves: Box<suzatary_api::wire::Moved>,
+    },
     /// A todo's lifecycle event, spelled by the tab's core and sealed onto the chain's replica.
     Lifecycle {
         chain: String,

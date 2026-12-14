@@ -403,6 +403,18 @@ impl FromJson for Membership {
     }
 }
 
+impl FromJson for Levelled {
+    fn read(at: prodrome_json::At<'_>) -> Result<Self, prodrome_json::Refused> {
+        through_serde(at)
+    }
+}
+
+impl FromJson for Moved {
+    fn read(at: prodrome_json::At<'_>) -> Result<Self, prodrome_json::Refused> {
+        through_serde(at)
+    }
+}
+
 fn through_serde<T: serde::de::DeserializeOwned>(
     at: prodrome_json::At<'_>,
 ) -> Result<T, prodrome_json::Refused> {
@@ -425,6 +437,41 @@ pub struct Membership {
     pub group: String,
     pub member: String,
     pub how: Attachment,
+}
+
+/// A situation's level as a person sets it, with the reason: `situation set <id> <level> --why`
+/// in whole percents.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct Levelled {
+    pub situation: String,
+    pub percent: u8,
+    pub why: String,
+}
+
+/// The move a person gives one situation: it holds the situation at or above `done` once the todo
+/// is done, and where the todo has a deadline, at `missed` once the deadline has passed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct Gives {
+    pub situation: String,
+    pub done: u8,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub missed: Option<u8>,
+}
+
+/// A todo's moves as a person edits them: `todo update <id> --moves --due`. Each give replaces
+/// the move its situation has, and the moves left out are kept.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct Moved {
+    pub todo: String,
+    pub gives: Vec<Gives>,
+    /// A day; absent keeps the todo's date.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
+    pub due: Option<String>,
 }
 
 /// A change to a todo as a person typed it.

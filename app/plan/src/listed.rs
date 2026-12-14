@@ -12,7 +12,7 @@ use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::policy::Standing;
 use prodrome_data::schema::Schema;
 use prodrome_fpl::fpl;
-use prodrome_reading::groups::Groups;
+use prodrome_reading::groups::{Groups, Plan, Root, located};
 use prodrome_todo::payload::Payload;
 use serde::Serialize;
 use suzatary_base::chains::ChainName;
@@ -111,12 +111,62 @@ pub struct Unresolved {
     pub missing: Missing,
 }
 
-/// The one list, every store that did not read and why, and every wait it could not follow.
+/// The one list, the values of the groups of each store that has a plan, every store that did not
+/// read and why, and every wait it could not follow.
 #[derive(Debug, Clone)]
 pub struct Listed {
     pub rows: Vec<ListRow>,
+    pub values: Vec<Values>,
     pub failed: Vec<NotAMember>,
     pub unresolved: Vec<Unresolved>,
+}
+
+/// The values of one store's groups, read from its plan.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Values {
+    pub chain: ChainName,
+    /// The group that no group names; none where the store has no one such group.
+    pub root: Option<Value>,
+    /// Every other group.
+    pub components: Vec<Value>,
+}
+
+/// A group's reading: `None` where no member counts.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Value {
+    pub id: String,
+    pub reading: Option<f64>,
+}
+
+impl Values {
+    fn of(chain: ChainName, plan: &Plan, entries: &[Entry]) -> Values {
+        let Some(first) = entries.first() else {
+            return Values {
+                chain,
+                root: None,
+                components: Vec::new(),
+            };
+        };
+        let (home, _) = located(first);
+        let root = match plan.root(&home) {
+            Root::One(id) => Some(id),
+            Root::Missing | Root::Several(_) => None,
+        };
+        let value = |id: &TodoId| Value {
+            id: id.as_str().to_owned(),
+            reading: plan.reading(&(home.clone(), id.clone())),
+        };
+        Values {
+            chain,
+            components: entries
+                .iter()
+                .filter(|entry| entry.is_open() && plan.group(&located(entry)).is_some())
+                .filter(|entry| root.as_ref() != Some(&entry.key))
+                .map(|entry| value(&entry.key))
+                .collect(),
+            root: root.as_ref().map(value),
+        }
+    }
 }
 
 /// The one list of `stores`, in their order, read through `set`. A store absent from the set
@@ -196,18 +246,24 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>]) -> Listed {
             id: open.entry.key.clone(),
         })
         .collect();
-    let prices: BTreeMap<usize, BTreeMap<TodoId, Priced>> = read_stores
-        .iter()
-        .filter_map(|(place, _, records, entries, _, _, _, env, _)| {
-            Some((*place, priced::prices(entries, records, env.as_ref()?, now)))
-        })
-        .collect();
+    let mut values = Vec::new();
+    let mut prices: BTreeMap<usize, BTreeMap<TodoId, Priced>> = BTreeMap::new();
+    for (place, store, records, entries, _, _, _, env, _) in &read_stores {
+        if let Some(plan) = env
+            .as_ref()
+            .and_then(|env| priced::plan(entries, records, env, now))
+        {
+            prices.insert(*place, priced::priced(entries, &plan, now));
+            values.push(Values::of(store.chain.clone(), &plan, entries));
+        }
+    }
     let bases = bases(&open_tasks, &prices);
     let own: Vec<Option<f64>> = bases.iter().map(Basis::value).collect();
     let (edges, unresolved) = followed(&open_tasks, &refs, &holding);
     let readings = waits::readings(&own, &edges);
     Listed {
         rows: ordered(open_tasks, &bases, readings, &refs, &prices),
+        values,
         failed,
         unresolved,
     }
