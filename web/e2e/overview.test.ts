@@ -51,8 +51,8 @@ app.scene("only what is connected is drawn, grouped, and no line names a key", a
   );
   assert.deepEqual(
     await app.page.evaluate<string[]>(`[...document.querySelectorAll(".settingsoffers h3")].map((h) => h.textContent)`),
-    ["Mail", "Calendar", "Drive"],
-    "every group the box can add to is offered, in the overview's order",
+    ["Mail", "Calendar", "Drive", "Notifications"],
+    "every group the box can add to is offered, in the overview's order; Notifications because the fixture declares an fcm table",
   );
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector('${calendarLine} h3').textContent`),
