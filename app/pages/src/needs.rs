@@ -1,7 +1,8 @@
-//! What a chain's open todos wait on, read once from a fold: the todos shown at a price other
-//! than their own fulfillment, and the todos that wait. A todo of a store that declares
-//! objectives has the price the box read it at under them. The waits are
-//! `suzatary_plan::waits::readings`, the one owner the box's list also uses.
+//! What a chain's open todos wait on, read once from a fold, and how a store that prices lists
+//! each open action: at its price, at the price of a todo that waits on it, missed, or at no price.
+//! It is the reading `suzatary_plan::listed` gives each row of `suzatary todos open`, so the page
+//! and the terminal order one list by one number. The waits are `suzatary_plan::waits::readings`,
+//! the one owner the box's list also uses.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -9,51 +10,50 @@ use suzatary_api::wire::{Price, Priced};
 use suzatary_base::escape::string_text;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_plan::waits::{Reading, readings};
+use suzatary_record::role::SITUATION;
 use suzatary_todo::wire::todo::Entry;
 
+use crate::groups::Groups;
 use crate::todoparts::{is_open, kind};
-use crate::todos::{Worth, whole};
 
-/// A todo shown at a price other than its own fulfillment.
+/// How a store that prices lists one open action (`suzatary_plan::listed::Urgency`).
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Shifted {
-    pub(crate) value: f64,
-    pub(crate) why: Why,
+pub(crate) enum Listed {
+    /// Its price against its store's plan, and the situations it moves, in id order.
+    Priced { price: f64, moves: Vec<String> },
+    /// The own price of `by`, an open todo upstream of it by waits that is more urgent.
+    Raised { price: f64, by: String },
+    /// Its deadline has passed, so no plan can do it and no price orders it.
+    Missed { moves: Vec<String> },
+    /// It moves no situation, so it has no price.
+    Unpriced,
 }
 
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Why {
-    /// The price of an open todo upstream of it by waits.
-    Raised {
-        /// The todo whose own price it takes.
-        by: String,
-    },
-    /// Its price against its store's plan, and the situations it moves.
-    Priced { moves: Vec<String> },
-}
-
-impl Shifted {
-    /// The worth the list shows and orders by.
-    pub(crate) fn worth(&self) -> Worth {
-        Worth::Value(whole(self.value))
+impl Listed {
+    /// The number the list shows and orders by; none stands below every number.
+    pub(crate) fn price(&self) -> Option<f64> {
+        match self {
+            Listed::Priced { price, .. } | Listed::Raised { price, .. } => Some(*price),
+            Listed::Missed { .. } | Listed::Unpriced => None,
+        }
     }
 }
 
 /// The waits among a chain's open todos, as the shown price reads them.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Needs {
-    shifted: BTreeMap<String, Shifted>,
+    listed: BTreeMap<String, Listed>,
     /// The situations each priced todo moves, a missed todo's included.
     moves: BTreeMap<String, Vec<String>>,
     waiting: BTreeSet<String>,
 }
 
 impl Needs {
-    /// The needs of `entries`, the todos of the chain `chain`, each open todo in `prices` taken at
-    /// its price. A need is a `todo:` reference to an
+    /// The needs of `entries`, the todos of the chain `chain` whose open groups are `groups`, each
+    /// open todo in `prices` taken at its price. A need is a `todo:` reference to an
     /// open todo of that chain in the words a trusted record of the waiter holds: a todo named by
     /// its genesis is not read, since the tab holds no store's genesis.
-    pub(crate) fn of(chain: &str, entries: &[Entry], prices: &[Priced]) -> Needs {
+    pub(crate) fn of(chain: &str, entries: &[Entry], groups: &Groups, prices: &[Priced]) -> Needs {
         let open: Vec<&Entry> = entries
             .iter()
             .filter(|e| is_open(e) && e.authored.as_ref().is_some_and(|a| kind(a) != "decision"))
@@ -98,35 +98,38 @@ impl Needs {
                     .collect::<Vec<_>>()
             })
             .collect();
-        let shifted = readings(&own, &waits)
-            .into_iter()
-            .zip(open.iter().zip(&stated))
-            .filter_map(|(reading, (e, stated))| {
-                let shift = match (reading, stated) {
-                    (Reading::Raised { value, by }, _) => Shifted {
-                        value,
-                        why: Why::Raised {
+        // A store that sends no price has no plan, and its todos stand at their own fulfillment.
+        let listed = if prices.is_empty() {
+            BTreeMap::new()
+        } else {
+            readings(&own, &waits)
+                .into_iter()
+                .zip(open.iter().zip(&stated))
+                .filter(|(_, (e, _))| {
+                    !groups.holds(&e.todo)
+                        && e.authored.as_ref().is_some_and(|a| kind(a) != SITUATION)
+                })
+                .map(|(reading, (e, stated))| {
+                    let listed = match (reading, stated) {
+                        (Reading::Raised { value, by }, _) => Listed::Raised {
+                            price: value,
                             by: open[by].todo.clone(),
                         },
-                    },
-                    (
-                        Reading::Own,
-                        Some(Priced {
-                            price: Price::Open { price },
-                            moves,
-                            ..
-                        }),
-                    ) => Shifted {
-                        value: *price,
-                        why: Why::Priced {
-                            moves: moves.clone(),
+                        (Reading::Own, Some(Priced { price, moves, .. })) => match price {
+                            Price::Open { price } => Listed::Priced {
+                                price: *price,
+                                moves: moves.clone(),
+                            },
+                            Price::Missed => Listed::Missed {
+                                moves: moves.clone(),
+                            },
                         },
-                    },
-                    (Reading::Own, _) => return None,
-                };
-                Some((e.todo.clone(), shift))
-            })
-            .collect();
+                        (Reading::Own, None) => Listed::Unpriced,
+                    };
+                    (e.todo.clone(), listed)
+                })
+                .collect()
+        };
         let waiting = waits
             .iter()
             .map(|(waiter, _)| open[*waiter].todo.clone())
@@ -136,15 +139,16 @@ impl Needs {
             .map(|p| (p.todo.clone(), p.moves.clone()))
             .collect();
         Needs {
-            shifted,
+            listed,
             moves,
             waiting,
         }
     }
 
-    /// The price `todo` is shown at where it is not its own fulfillment.
-    pub(crate) fn shifted(&self, todo: &str) -> Option<&Shifted> {
-        self.shifted.get(todo)
+    /// How the list reads `todo`, an open action of a store that prices; none in a store that
+    /// does not, where a todo stands at its own fulfillment, and none for a situation or a group.
+    pub(crate) fn listed(&self, todo: &str) -> Option<&Listed> {
+        self.listed.get(todo)
     }
 
     /// The situations `todo` moves, which none where it moves nothing.
