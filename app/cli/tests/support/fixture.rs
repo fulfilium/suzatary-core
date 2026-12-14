@@ -75,6 +75,17 @@ fn settings_calendar() -> String {
     )
 }
 
+/// The `fcm` sink's table `--settings` appends, so that Settings offers the Firebase sender: the
+/// offer asks for a table of that name and nothing the table holds.
+fn settings_fcm() -> String {
+    format!(
+        "\n[[plugins]]\nname = \"fcm\"\nfrom = \"data:plugins/fcm\"\ncomponent = \"sha256:{}\"\n\
+         schema = \"sha256:{}\"\norigins = [\"https://fcm.example.test\"]\n",
+        "0".repeat(64),
+        "1".repeat(64)
+    )
+}
+
 fn ics() -> suzatary_health::health::plugin::PluginName {
     suzatary_health::health::plugin::PluginName::known("ics")
 }
@@ -153,6 +164,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
             .append(true)
             .open(root.join("instance.toml"))?;
         std::io::Write::write_all(&mut file, settings_calendar().as_bytes())?;
+        std::io::Write::write_all(&mut file, settings_fcm().as_bytes())?;
         secretspec(root)?;
     }
     standing_cards(root, *connected)?;
