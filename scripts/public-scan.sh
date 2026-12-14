@@ -3,7 +3,10 @@
 # public repository, its messages and the pull request's text. Prints where a hit is, never
 # what it holds.
 #
-#   scripts/public-scan.sh [--tag <name>] [--admit <path>]... <repo> <range> [<pr>]
+#   scripts/public-scan.sh [--tag <name>] [--store <directory>] [--admit <path>]... <repo> <range> [<pr>]
+#
+# `--store <directory>` names where the repository holds its public store (`.`, the root, where
+# absent): a store elsewhere is read as plain files, and so is not read as a store.
 #
 # `--tag <name>` also reads that annotated tag's text, its tagger line and message, as a text of
 # its own (`tag`); a tag that is not annotated is a scan that did not run.
@@ -20,15 +23,23 @@ set -Eeuo pipefail
 trap 'exit 2' ERR
 
 usage() {
-  echo "usage: public-scan.sh [--tag <name>] [--admit <path>]... <repo> <range> [<pr>]" >&2
+  echo "usage: public-scan.sh [--tag <name>] [--store <directory>] [--admit <path>]... <repo> <range> [<pr>]" >&2
   exit 2
 }
 admits=()
 tag=""
-while [[ "${1:-}" == --admit || "${1:-}" == --tag ]]; do
+# The store's directory within the tree, with its trailing `/`; empty for the root.
+prefix=""
+while [[ "${1:-}" == --admit || "${1:-}" == --tag || "${1:-}" == --store ]]; do
   if [[ "$1" == --tag ]]; then
     (($# >= 2)) || usage
     tag="$2"
+    shift 2
+    continue
+  fi
+  if [[ "$1" == --store ]]; then
+    (($# >= 2)) || usage
+    [[ "$2" == . ]] || prefix="${2%/}/"
     shift 2
     continue
   fi
@@ -89,7 +100,7 @@ while IFS= read -r commit; do
   : >"$scan/linked/$n-${commit:0:12}"
   : >"$scan/undrawn/$n-${commit:0:12}"
   chartered=""
-  if git -C "$repo" cat-file -e "$commit:charter.toml" 2>/dev/null; then
+  if git -C "$repo" cat-file -e "$commit:${prefix}charter.toml" 2>/dev/null; then
     chartered=yes
     store="$scan/store/$n"
     mkdir -p "$store"
@@ -111,9 +122,10 @@ while IFS= read -r commit; do
           ;;
       esac
       case "$path" in
-        charter.toml | objects/*)
-          mkdir -p "$store/$(dirname "$path")"
-          git -C "$repo" cat-file blob "$oid" >"$store/$path" || {
+        "$prefix"charter.toml | "$prefix"objects/*)
+          within="${path#"$prefix"}"
+          mkdir -p "$store/$(dirname "$within")"
+          git -C "$repo" cat-file blob "$oid" >"$store/$within" || {
             echo "public-scan: could not write $(printf '%q' "$path") at ${commit:0:12} out" >&2
             exit 2
           }
@@ -125,6 +137,8 @@ while IFS= read -r commit; do
       exit 2
     }
     rm -rf "$store"
+    # The binary names each picture within the store; the tree holds it under the directory.
+    sed -i "s#^\([0-9a-f]*  \)#\1$prefix#" "$scan/drawn/$n-${commit:0:12}"
     while IFS= read -r line; do
       path="${line#*  }"
       if git -C "$repo" cat-file -e "$commit:$path" 2>/dev/null; then
@@ -140,8 +154,8 @@ while IFS= read -r commit; do
       exit 2
     }
     case "$path" in
-      objects/*/*) ;;
-      objects/*.py) [ -z "$chartered" ] || objects+=("$tree/$path") ;;
+      "$prefix"objects/*/*) ;;
+      "$prefix"objects/*.py) [ -z "$chartered" ] || objects+=("$tree/$path") ;;
     esac
   done <"$scan/paths"
   # Door 1's reading of each object, the same function over the same bytes: an object another
