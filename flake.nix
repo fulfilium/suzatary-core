@@ -9,7 +9,7 @@
     #
     # PINNED TO THE COMMIT `app/Cargo.toml` names, as two shas would be two readings of one spec:
     # move this url (with `flake.lock`), the `rev`s in `app/Cargo.toml` and `app/Cargo.lock` together.
-    prodrome.url = "github:fulfilium/prodrome/3b56813c6a53606b7d2a02ff0fa9f07b9ee414b2";
+    prodrome.url = "github:fulfilium/prodrome/099331d2485071ba453422d8d9c5092af4e69e0e";
     # One nixpkgs in the closure: this pin carries what the Prodrome's build needs, `cargo`/`rustc`
     # and `wasm-bindgen-cli_0_2_127` (in lockstep with the `=0.2.127` crate).
     prodrome.inputs.nixpkgs.follows = "nixpkgs";

@@ -7,7 +7,7 @@ use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
 use prodrome_reading::view::Standing;
 use prodrome_term::term::Term;
-use prodrome_todo::group::{ALL_OF, Edge, Group};
+use prodrome_todo::group::{ALL_OF, Edge, Group, Referent};
 use suzatary_record::group::Group as Read;
 use suzatary_record::record::{Authored, MarkupSource, TodoEvent, mk_authored};
 use suzatary_record::todo::Patch;
@@ -47,7 +47,7 @@ fn authored(id: &str, spec: Term) -> Authored {
 
 fn edge(member: &str, weight: f64, offset: f64) -> Edge {
     Edge {
-        member: TodoId::new(member).expect("an id"),
+        member: Referent::Here(TodoId::new(member).expect("an id")),
         weight,
         offset,
     }

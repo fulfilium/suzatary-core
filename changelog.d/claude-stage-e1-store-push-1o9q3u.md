@@ -1,2 +1,0 @@
-### Changed
-- The public-store push carries a store that is a directory of a branch other than `master`. `suzatary instance public` prints each public chain's clone, branch and directory, tab-separated, and `scripts/roadmap-push.sh` takes them: it joins the clone's `origin/<branch>`, carries the store's directory and pushes to that branch. `scripts/public-scan.sh` takes `--store <directory>` so door 2 reads a store under a directory as a store. The roadmap is the branch `master` and the directory `.`.

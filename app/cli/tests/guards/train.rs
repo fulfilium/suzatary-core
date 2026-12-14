@@ -747,7 +747,7 @@ fn a_night(name: &str) -> (Night, PathBuf, Vec<(&'static str, String)>) {
     (night, data, env)
 }
 
-/// THE NIGHTLY GATE gates origin/master in both halves, full, and a green night files nothing.
+/// THE NIGHTLY GATE gates origin/master's live half alone, full, and a green night files nothing.
 #[test]
 fn nightly_gates_master_whole_and_files_nothing_when_green() {
     let (night, data, env) = a_night("green");
@@ -758,29 +758,26 @@ fn nightly_gates_master_whole_and_files_nothing_when_green() {
     assert!(out.status.success(), "{}", text(&out.stderr));
     assert_eq!(
         night.runs(),
-        [
-            format!("--nightly --no-live {master}"),
-            format!("--nightly --only-live {master}")
-        ],
-        "both halves of master, nightly"
+        [format!("--nightly --only-live {master}")],
+        "the live half of master, nightly; the tree half runs on GitHub"
     );
     assert!(nightly_todos_in(&data, "events-ops").is_empty());
 }
 
-/// A red night runs both halves whatever the first says, files one todo naming the failing steps on
+/// A red night files one todo naming the failing steps on
 /// the upkeep chain and on no other (THE ROUTING BOUNDARY), and files it once however many nights
 /// find it red.
 #[test]
 fn nightly_red_files_one_todo_naming_the_failing_steps() {
     let (night, data, env) = a_night("red");
     let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
-    night.master_moves(&[("broken", "x\n"), ("broken-live", "x\n")]);
+    night.master_moves(&[("broken", "x\n"), ("broken-live", "x\n")]); // the tree half never reads `broken`
     let out = night.train(&["nightly"], &env);
     assert!(!out.status.success(), "a red night fails");
     assert_eq!(
         night.runs().len(),
-        2,
-        "the live half ran beside a red tree half"
+        1,
+        "the live half ran, and the tree half did not"
     );
     let tree = night.git(&["rev-parse", "--short=8", "origin/master^{tree}"]);
     let filed = nightly_todos_in(&data, "events-ops");
@@ -825,7 +822,7 @@ fn nightly_files_nothing_without_an_upkeep_chain() {
     let instance = data.join("instance.toml");
     let file = std::fs::read_to_string(&instance).expect("the instance");
     std::fs::write(&instance, file.replace("[upkeep]\nchain = \"ops\"\n", "")).expect("rewritten");
-    night.master_moves(&[("broken", "x\n")]);
+    night.master_moves(&[("broken-live", "x\n")]);
     let unfiled = night.train(&["nightly"], &env);
     assert!(
         !unfiled.status.success(),
@@ -894,7 +891,7 @@ fn nightly_waits_for_a_running_train() {
     std::io::Read::read_to_string(&mut stderr, &mut printed).expect("stderr reads");
     let out = nightly.wait().expect("the nightly ends");
     assert!(out.success(), "{printed}");
-    assert_eq!(night.runs().len(), 2);
+    assert_eq!(night.runs().len(), 1);
 }
 
 /// The release plan beside the store, changed, is a push of its own: `releases.toml` reaches origin

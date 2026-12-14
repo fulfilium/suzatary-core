@@ -4,7 +4,7 @@
 use prodrome_data::event::TodoId;
 use prodrome_fpl::fpl;
 use prodrome_term::term::Term;
-use prodrome_todo::group::{Edge, Group};
+use prodrome_todo::group::{Edge, Group, Referent};
 use suzatary_base::capability::Datetime;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_record::group::Group as Read;
@@ -39,7 +39,7 @@ impl Parent {
 fn edge(member: &str, weight: f64, offset: f64) -> Result<Edge, Refusal> {
     let member = TodoId::new(member).map_err(|e| Refusal::bad_request(e.to_string()))?;
     Ok(Edge {
-        member,
+        member: Referent::Here(member),
         weight,
         offset,
     })
@@ -107,7 +107,10 @@ fn regroup(
     mean: &Patch<f64>,
 ) -> Result<Term, Refusal> {
     for member in remove {
-        let Some(at) = edges.iter().position(|held| held.member.as_str() == member) else {
+        let Some(at) = edges
+            .iter()
+            .position(|held| held.member.todo().as_str() == member)
+        else {
             return Err(Refusal::conflict(format!(
                 "{} is not a subtodo of {}",
                 shown(member),
@@ -130,7 +133,7 @@ fn regroup(
         if edges.contains(new) {
             return Err(Refusal::conflict(format!(
                 "{} is already a subtodo of {} at offset {}",
-                shown(new.member.as_str()),
+                shown(new.member.todo().as_str()),
                 shown(parent_id),
                 new.offset
             )));
@@ -171,8 +174,8 @@ fn beside_price(
         }
     }
     for new in add {
-        let member = new.member.as_str();
-        if *new != Edge::to(new.member.clone()) {
+        let member = new.member.todo().as_str();
+        if *new != Edge::to(new.member.todo().clone()) {
             return Err(Refusal::bad_request(format!(
                 "{} has a price of its own, so its members have no offset: \
                  give --mean to make it a group",

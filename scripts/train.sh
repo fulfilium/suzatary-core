@@ -2,7 +2,7 @@
 # The box's gates on core's master: the nightly gate, and the live half of the merge queue's heads.
 #
 #   nightly [--instance <file>]
-#                    both halves, full, on origin/master; a red one files a todo
+#                    the live half, full, on origin/master; a red one files a todo
 #   live [--dry] [--watch] [--instance <file>]
 #                    core's merge queue polled: the live half of the head the poller names, and a
 #                    status `live` on each head; no lock but while it judges (the tool's `live`)

@@ -400,8 +400,8 @@ Threat model: an injected email can at worst mis-triage or write bad todo text
 - **Deploy is a commit to the user repository, by `scripts/deploy.sh`, and
   nothing else.** It first runs the live half at exactly the revision it pins,
   against the served stores, and a red live half or one with no verdict moves
-  nothing. The nightly gate runs both halves on master and files a todo on
-  red. A rollback is a deploy of an earlier rev; committing or
+  nothing. The nightly gate runs the live half on master and files a todo on
+  red; its tree half runs full on GitHub on a schedule (`gate.yml`), where the run is the record. A rollback is a deploy of an earlier rev; committing or
   pushing in a dev checkout deploys nothing. Never hand-roll the deploy's wait
   for a `suzatary-roots` run's `Result=success` (→
   `deploy`).
