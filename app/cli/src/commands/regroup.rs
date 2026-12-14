@@ -6,12 +6,12 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context as _, bail};
 use prodrome_data::event::TodoId;
-use prodrome_reading::groups::{Groups, Root};
+use prodrome_reading::groups::Root;
 use prodrome_term::fpl::mk_mean;
 use prodrome_term::term::{KernelF, Member, Term, TermF};
 use suzatary_base::capability::Clock as _;
 use suzatary_io_local::clock::SystemClock;
-use suzatary_record::group::reference;
+use suzatary_record::group::{HOME, of_one_store, reference};
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::signatures::Signers;
 use suzatary_store::store::{Prodrome as _, Reads as _};
@@ -74,13 +74,13 @@ fn mean_of(own: &[Term], subtodos: &[Term], p: f64) -> Option<Term> {
 
 /// The groups that no group names, after `replaced` stand in the place of the specs they replace.
 fn roots(open: &[OpenTodo], replaced: &BTreeMap<TodoId, Term>) -> Vec<TodoId> {
-    let groups = Groups::of(open.iter().filter_map(|todo| {
+    let groups = of_one_store(open.iter().filter_map(|todo| {
         Some((
             todo.id.clone(),
             replaced.get(&todo.id).or(todo.spec.as_ref())?,
         ))
     }));
-    match groups.root() {
+    match groups.root(&HOME) {
         Root::Missing => Vec::new(),
         Root::One(root) => vec![root.clone()],
         Root::Several(roots) => roots.clone(),
