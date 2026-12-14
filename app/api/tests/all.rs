@@ -39,6 +39,8 @@ mod loops;
 mod own_lines;
 #[path = "pieces.rs"]
 mod pieces;
+#[path = "route_cost.rs"]
+mod route_cost;
 #[path = "scene.rs"]
 mod scene;
 #[path = "sealed_decision.rs"]
