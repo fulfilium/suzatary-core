@@ -143,8 +143,7 @@ impl Verb for ProposeAct {
             | Act::UnlockStore { .. }
             | Act::Disconnect { .. }
             | Act::Grant { .. }
-            | Act::GoogleClient { .. }
-            | Act::GoogleSignIn { .. }
+            | Act::Retired(_)
             | Act::AuthCode { .. }
             | Act::Erase { .. }
             | Act::Afresh { .. }

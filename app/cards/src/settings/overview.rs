@@ -79,8 +79,7 @@ impl Asking {
                     // No line draws these.
                     Proposal::Act(
                         Act::Connect { .. }
-                        | Act::GoogleClient { .. }
-                        | Act::GoogleSignIn { .. }
+                        | Act::Retired(_)
                         | Act::UnlockStore { .. }
                         | Act::Web { .. }
                         | Act::Patch { .. }
