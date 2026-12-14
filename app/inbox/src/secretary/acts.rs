@@ -730,7 +730,7 @@ mod tests {
                 GOOGLE_SIGN_IN,
                 vec![
                     account.to_value(),
-                    suzatary_google::google::Scopes::all().to_value(),
+                    vec!["mail".to_owned(), "calendar".to_owned()].to_value(),
                 ],
             ),
         ] {

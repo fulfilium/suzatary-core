@@ -25,7 +25,7 @@ use suzatary_connect::settings::{Edits, Settable, Settables, Writes};
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_conversations::secretary::store::Lines;
 use suzatary_digest::secretary::memories::{Held, Memories};
-use suzatary_google::google::ical::Linked;
+use suzatary_google::calendar::ical::Linked;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_held::held_value::Reopened;
 use suzatary_held::held_value::{self, Filled, Reveal};
@@ -1120,7 +1120,7 @@ fn linked((edits, settables): (&dyn Edits, &Settables), name: &Settable, value: 
             "nothing was stored: that is not an http(s) link the {} plugin can fetch",
             manifest.name()
         )),
-        Some(url) if let Some(calendar) = suzatary_google::google::ical::linked(&url) => {
+        Some(url) if let Some(calendar) = suzatary_google::calendar::ical::linked(&url) => {
             google_calendar(&declared, name.name(), calendar)
         }
         // The plugin's fetch sends a secret link over TLS or loopback alone, so a grant for any
@@ -1257,8 +1257,7 @@ fn disconnected(
                 &before.plugins,
             )
         })
-        .unwrap_or_default()
-        .join(Settables::google(&before.accounts));
+        .unwrap_or_default();
     let owned: Vec<Settable> = connection
         .kept()
         .iter()

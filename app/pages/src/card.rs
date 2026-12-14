@@ -173,8 +173,6 @@ pub enum After {
     Toast { done: String },
     /// Goes to the place of the app a fix continues on.
     Go { href: String },
-    /// Leaves the app for the path the box serves a fix's next step on.
-    Leave { href: String },
 }
 
 impl After {
@@ -186,7 +184,6 @@ impl After {
         match self {
             After::Toast { done } => Out::Toast(ToastKind::Info, done.clone()),
             After::Go { href } => Out::Go(href.clone()),
-            After::Leave { href } => Out::Leave(href.clone()),
         }
     }
 }
@@ -201,7 +198,6 @@ pub(crate) enum Out {
     Focus(String),
     Toast(ToastKind, String),
     Go(String),
-    Leave(String),
 }
 
 #[derive(Debug, Clone, Default)]
@@ -627,7 +623,6 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
                 Answering::Fix,
                 match then {
                     FixThen::Place { href } => After::Go { href: href.clone() },
-                    FixThen::Leave { href } => After::Leave { href: href.clone() },
                 },
                 Secret::None,
             ),
@@ -1375,7 +1370,6 @@ pub(crate) fn effects<A>(
             Out::Focus(field) => effects.push(Effect::Focus { field }),
             Out::Toast(kind, words) => effects.push(Effect::Toast { words, kind }),
             Out::Go(href) => effects.push(Effect::Go { href }),
-            Out::Leave(href) => effects.push(Effect::Leave { href }),
         }
     }
     (effects, replies)

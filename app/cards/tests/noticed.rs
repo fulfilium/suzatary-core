@@ -1,7 +1,7 @@
 //! The noticed secrets' rule, over the stores held in core's memory.
 
 use suzatary_base::conversation_id::ConversationId;
-use suzatary_base::reference::{ProposalRef, Reference};
+use suzatary_base::reference::ProposalRef;
 use suzatary_cards::secretary::noticed::owing::{Store, at, owed, secret};
 use suzatary_cards::secretary::noticed::*;
 use suzatary_inbox::secretary::inbox;
@@ -445,107 +445,6 @@ fn a_failing_link_whose_secret_is_lost_is_asked_for_once() {
         );
     }
     assert_eq!(asking(), 1, "one card asks for the link");
-}
-
-/// A link a Google account's calendar was pasted as is asked for until that account reads its
-/// calendars; then its removal is asked for instead, and its link no longer is, while a link
-/// nothing tied to the account is still asked for.
-#[test]
-fn a_link_pasted_as_a_google_calendar_is_retired_once_the_account_reads_its_calendars() {
-    use suzatary_inbox::secretary::acts::Act;
-    let calendar = |label: &str| {
-        suzatary_connect::connect::Connection::parse("ics", &[label.to_owned()])
-            .expect("a calendar")
-    };
-    let (work, home) = (calendar("Work"), calendar("Home"));
-    let ada =
-        suzatary_connect::connect::Connection::parse("bridge", &["ada@example.test".to_owned()])
-            .expect("an account");
-    let declared = [&work, &home, &ada]
-        .into_iter()
-        .try_fold(
-            suzatary_connect::connect::Declared::shipping_the_calendar(),
-            |declared, connection| declared.with(connection),
-        )
-        .expect("declared");
-    let settables = suzatary_connect::settings::Settables::derive(
-        suzatary_connect::settings::MODEL_TOKEN,
-        None,
-        &declared.plugins,
-    );
-    let conversations = suzatary_stores::stores::conversations::InMemory::default();
-    let inbox_store = InMemory::<InboxEvent>::default();
-    let notice_at = |store: &Store, minute: u32| {
-        let seen = Seen {
-            settables: &settables,
-            secrets: store,
-            model: "a-cli/large",
-            answered: &suzatary_health::health::Healths::default(),
-            open: &[],
-            declared: Some(&declared),
-            health: Some(&suzatary_health::health::Healths::default()),
-            heard: Some(&std::collections::BTreeSet::new()),
-            pushed: &suzatary_connect::settings::remote::Pushed::Nowhere,
-            now: prodrome_data::instant::instant_of(at(minute)),
-        };
-        notice(
-            &seen,
-            conversations.conversations(),
-            &inbox_store,
-            at(minute),
-        )
-        .expect("filed")
-    };
-    let link = |connection: &suzatary_connect::connect::Connection| connection.secrets().remove(0);
-    let asks = |wanted: &str| {
-        open(&inbox_store)
-            .iter()
-            .any(|act| matches!(act, Act::Secret { name, .. } if name == wanted))
-    };
-    let removes = |link: &suzatary_connect::connect::Connection| {
-        open(&inbox_store)
-            .iter()
-            .any(|act| matches!(act, Act::Disconnect { connection } if connection == link))
-    };
-    let unsigned = Store::default();
-    notice_at(&unsigned, 0);
-    assert!(asks(&link(&work)) && asks(&link(&home)));
-    let pasted = inbox::fold(&inbox_store)
-        .expect("reads")
-        .objects()
-        .find(|object| {
-            matches!(&object.asked.proposal, Proposal::Act(Act::Secret { name, .. }) if *name == link(&work))
-        })
-        .map(|object| Reference::Proposal(object.asked.asked.clone()))
-        .expect("the Work calendar's card");
-    // What a tap of that card with a link to one of ada's calendars files.
-    Owed::one(Proposal::Act(Act::Connect { connection: ada }), "pasted")
-        .about(&[pasted])
-        .since(at(1))
-        .holding()
-        .file(conversations.conversations(), &inbox_store, at(1))
-        .expect("filed");
-    notice_at(&unsigned, 2);
-    assert!(
-        asks(&link(&work)),
-        "the account does not read its calendars yet"
-    );
-    assert!(!removes(&work));
-
-    let signed = Store {
-        granted: Some(suzatary_google::google::Scopes::all()),
-        ..Store::default()
-    };
-    notice_at(&signed, 3);
-    assert!(!asks(&link(&work)), "its link is no longer asked for");
-    assert!(removes(&work), "its removal is asked for");
-    assert!(
-        asks(&link(&home)) && !removes(&home),
-        "the other calendar is still asked for"
-    );
-    let settled = open(&inbox_store);
-    notice_at(&signed, 4);
-    assert_eq!(open(&inbox_store), settled, "filing again changes nothing");
 }
 
 /// A locked answer is the store's: the box asks once and files the unlock card, and never

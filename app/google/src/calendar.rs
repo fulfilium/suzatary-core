@@ -13,6 +13,7 @@ pub(crate) mod bounds;
 mod content;
 pub mod effect;
 mod event;
+pub mod ical;
 mod kept;
 mod listing;
 mod name;
@@ -25,7 +26,7 @@ mod reading;
 mod when;
 
 pub use attendees::{Attendees, MAX_ATTENDEES};
-pub use bounds::{CALENDARS, EVENTS, MAX_ANSWER, Unread, window};
+pub use bounds::window;
 pub(crate) use content::NotAnOccurrence;
 pub use content::{Content, MAX_TEXT, Status};
 pub use event::{EventTitle, NewEvent, SINK_SCHEMA};
