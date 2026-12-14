@@ -110,6 +110,29 @@ function sendInConversation(width: number): Shot {
   };
 }
 
+/** The email sent from its conversation: the words that follow "Yes, send it". Each run sends an email of its own. */
+let sentRun = 0;
+
+function sendingToast(width: number): Shot {
+  return {
+    name: `conversation-sending-${width}`,
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    width,
+    act: async (page: Page): Promise<void> => {
+      const word = ["first", "second"][sentRun] ?? `more${sentRun}`;
+      sentRun += 1;
+      await converse(page, WRITE_BASE, `propose the ${word} reply sent from a phone`);
+      await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
+      await tapAtTheFoot(page, ".proposal .act-send");
+      await page.waitFor(`document.querySelector(".proposal .act-send.confirming") !== null`, { timeout: 4000 });
+      await page.click(".proposal .act-send.confirming");
+      await page.waitFor(`(document.querySelector("#toast")?.textContent ?? "") !== ""`, { timeout: 8000 });
+    },
+  };
+}
+
 /** The same card in the Inbox. */
 function sendInInbox(width: number): Shot {
   return {
@@ -559,6 +582,7 @@ const SHOTS: readonly Shot[] = [
   // Send tapped once, at the two phone widths the audits read: the question that asks for the second tap, in a conversation
   // and in the Inbox.
   ...[360, 412].flatMap((width) => [sendInConversation(width), sendInInbox(width)]),
+  sendingToast(360),
   /** The second chain's list, reached by the chain picker in More. */
   {
     name: "otherchain",
