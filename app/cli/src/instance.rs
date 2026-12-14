@@ -29,7 +29,7 @@ pub(crate) use file::{Chain, File, Upkeep, Web};
 pub use file::{Mail, Secretary, Serving, Triage};
 pub use followed::{Copied, Followed, Since, Tree};
 pub use local::Local;
-pub use measures::{Log, Measure};
+pub use measures::{Measure, Reads};
 pub use project::{Mounts, Project};
 use roots::resolve_under;
 pub use roots::{CodeRoot, DataRoot, Roots};
@@ -512,7 +512,9 @@ impl Instance {
     }
 
     /// The file's sections checked against each other and rooted.
-    pub(crate) fn of(path: &Path, file: File, env: &Env) -> anyhow::Result<Instance> {
+    pub(crate) fn of(path: &Path, mut file: File, env: &Env) -> anyhow::Result<Instance> {
+        file.rostering_the_measure()
+            .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         let code = CodeRoot(Self::code_root_in(
             Self::repo_beside(path, &file.repo),
             env.code(),

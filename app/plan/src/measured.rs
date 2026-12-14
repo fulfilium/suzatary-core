@@ -23,26 +23,6 @@ pub enum Source {
     RedsFromChange,
 }
 
-/// What a source reads beside the repository's GitHub API.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Logs {
-    None,
-    Reviewer,
-    Deploy,
-}
-
-impl Logs {
-    /// The declaration field that names the log.
-    #[must_use]
-    pub fn field(self) -> &'static str {
-        match self {
-            Logs::None => "no log",
-            Logs::Reviewer => "reviewer_log",
-            Logs::Deploy => "deploy_log",
-        }
-    }
-}
-
 impl Source {
     /// The name a declaration and a reason give it.
     #[must_use]
@@ -56,13 +36,13 @@ impl Source {
         }
     }
 
-    /// The log this source reads, if any.
+    /// The declaration field that names the log this source reads, or "no log".
     #[must_use]
-    pub fn logs(self) -> Logs {
+    pub fn log_field(self) -> &'static str {
         match self {
-            Source::MergedPerDay | Source::RedsFromChange => Logs::None,
-            Source::LaunchToMerge | Source::NoSendBack => Logs::Reviewer,
-            Source::MergeToLive => Logs::Deploy,
+            Source::MergedPerDay | Source::RedsFromChange => "no log",
+            Source::LaunchToMerge | Source::NoSendBack => "reviewer_log",
+            Source::MergeToLive => "deploy_log",
         }
     }
 }
