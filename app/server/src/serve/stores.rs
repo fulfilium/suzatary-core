@@ -7,6 +7,7 @@ use axum::response::{IntoResponse as _, Response};
 use suzatary_api::wire::{StoreName, WrittenName};
 use suzatary_api::{query, routes, wire};
 use suzatary_base::refusal::Refusal;
+use suzatary_lines::parts::part;
 use suzatary_lines::secretary::lines_rule::SlotKeys;
 use suzatary_lines::wire::lines::ReceiptPayload;
 use suzatary_store::admission::Beside;
@@ -462,9 +463,11 @@ pub(crate) fn content(call: &Call<Reader, Wanted, ()>) -> Result<Response, Refus
 /// `GET /api/waiting`: the Inbox badge's count, without pulling the conversations.
 pub(crate) fn waiting(call: &Call<Reader, (), ()>) -> Result<Json<wire::WaitingPayload>, Refusal> {
     let caps = call.state.first.caps;
-    let inbox = suzatary_inbox::secretary::inbox::fold(caps.secretary.inbox)?;
-    let read = call.state.chains_read();
-    let set = read.set(caps.secretary.clock.now());
+    let inbox = part("inbox", || {
+        suzatary_inbox::secretary::inbox::fold(caps.secretary.inbox)
+    })?;
+    let read = part("read", || call.state.chains_read());
+    let set = part("set", || read.set(caps.secretary.clock.now()));
     let chains: Vec<_> = call
         .state
         .chains

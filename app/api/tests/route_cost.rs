@@ -24,6 +24,7 @@ use suzatary_api::routes;
 use suzatary_base::capability::{Rejected, RenderError, Typeset};
 use suzatary_base::chains::ChainName;
 use suzatary_base::escape::Escaped;
+use suzatary_lines::parts::scoped;
 use suzatary_plan::listed::{Store, listed};
 use suzatary_plan::wait::Kept;
 use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
@@ -205,8 +206,11 @@ fn name(text: &str) -> ChainName {
 
 fn timed<T>(what: &str, run: impl FnOnce() -> T) -> T {
     let started = Instant::now();
-    let out = run();
+    let (out, parts) = scoped(run);
     eprintln!("  {what:<28} {:?}", started.elapsed());
+    if !parts.each().is_empty() {
+        eprintln!("    stages {}", parts.line(""));
+    }
     out
 }
 

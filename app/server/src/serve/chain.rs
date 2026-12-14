@@ -8,6 +8,7 @@ use suzatary_base::capability::Datetime;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::reference::TodoRef;
 use suzatary_base::refusal::{Refusal, Status};
+use suzatary_lines::parts::part;
 use suzatary_lines::secretary::act_lines;
 use suzatary_lines::secretary::act_lines::ActLine;
 use suzatary_signatures::signatures::Seat;
@@ -181,11 +182,13 @@ pub(crate) fn tip(call: &Call<Reader, (), ()>) -> Result<Json<wire::TipPayload>,
 /// `GET …/fold`: every todo as the folds see it at `?t=`.
 pub(crate) fn fold(call: &Call<Reader, Folding, ()>) -> Result<Json<wire::FoldPayload>, Refusal> {
     let caps = call.chain.caps;
+    let read = part("read", || call.state.chains_read());
+    let set = part("set", || read.set(call.params.at));
     routes::fold(
         caps.secretary.render,
         &call.chain.policy.name,
         &call.chain.policy.untrusted,
-        &call.state.chains_read().set(call.params.at),
+        &set,
         call.params.limit,
     )
     .map(Json)
