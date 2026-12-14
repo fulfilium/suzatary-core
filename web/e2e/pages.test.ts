@@ -181,9 +181,9 @@ async function pagesOver(state: State): Promise<void> {
 }
 
 /**
- * moves stands under it, each situation's title on a line of its own. The owner saw the title cut to three words by
- * moves stands on a line of its own under it, in the situations' titles. The owner saw the title cut to three words by
- * a label of ids beside it.
+ * A row of a store that prices, at phone width: its title takes the whole row and wraps to two lines, uncut, and what it
+ * moves stands under it, each situation's title on a line of its own. The owner saw the title cut to three words by a
+ * label of ids beside it.
  */
 app.scene("a priced row's title wraps uncut at phone width, and its moves stand under it by title", async () => {
   if (LIVE) return;
