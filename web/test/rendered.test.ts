@@ -119,9 +119,10 @@ test("a join writes only the copies the core records, takes the log first where 
   // A block joined again as a copy of another slot records both: it goes once neither is held.
   await store.join([[both, "<p>both</p>", slots("live")]])
   await store.join([[both, "<p>both</p>", slots("other")]])
-  // A row an earlier build kept records no key.
+  // A row that records no key reads as none.
   await idb.within(BLOCKS, "readwrite", s => idb.done(s.put({ key: answerKey("older"), html: "<p>older</p>", bytes: 1, used: 1 })))
-  assert.deepEqual((await swept(store)).sort(), [answerKey("older")], "a sweep takes a row with no record")
+  assert.deepEqual(await store.get([answerKey("older")]), [null], "a row with no record is a miss")
+  assert.deepEqual(await swept(store), [], "and no sweep takes it")
   held.delete("other")
   assert.deepEqual(await swept(store), [], "a row stays while one key its record names is held")
   held.delete("live")

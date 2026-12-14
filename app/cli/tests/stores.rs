@@ -35,15 +35,6 @@ fn objects(live: &Live, store: &str, since: &str) -> Value {
     live.get(store, &path).expect(200, &[]).body
 }
 
-/// A page from before the lines is told to load the new version rather than answered that
-/// nothing is there.
-#[test]
-fn a_page_asking_for_the_retired_store_is_told_to_reload() {
-    let live = writing("stores-retired");
-    live.get("retired", "/api/stores/conversations/objects")
-        .expect(426, &[]);
-}
-
 /// What only the box can give is asked by content: a stored answer's block by its sha, and a
 /// proposal's drawing by its index.
 #[test]

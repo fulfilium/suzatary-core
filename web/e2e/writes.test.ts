@@ -514,3 +514,48 @@ app.scene("A rule on a group shows under its heading and on the page of a todo i
   await app.page.waitFor(said(".todocontext li"), { timeout: 15000 });
   await app.page.waitFor(`[...document.querySelectorAll(".todocontext li .chip.cat")].some((c) => c.textContent.trim() === ${JSON.stringify(group)})`, { timeout: 15000 });
 });
+
+/** A level and a move are written by the phone's own acts, which the box takes and a reload still reads. */
+app.scene("A situation's level is set from its page and a todo is given a move over it, both read after a reload", async () => {
+  await app.open(WRITE_BASE);
+  await untilReplica(app.page);
+  const todo = await addTodo(app.page, "Give me a move");
+  const situation = "steadiness";
+  atTheTerminal(["situation", "add", situation, "--body", "Steadiness", "--level", "0.6", "--why", "Declared by the scene."]);
+  const fill = (id: string, text: string): Promise<boolean> =>
+    app.page.evaluate<boolean>(`(() => {
+      const node = document.getElementById(${JSON.stringify(id)});
+      node.value = ${JSON.stringify(text)};
+      node.dispatchEvent(new Event("input", { bubbles: true }));
+      return true;
+    })()`);
+  const levelled = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${situation}")?.value === 0.3)`;
+  const moved = `fetch("/api/todo/${todo}").then((r) => r.json()).then((b) => b.moves.flat().some((line) => line.includes("${situation}: at least 0.8")))`;
+
+  await app.page.navigate(`${WRITE_BASE}/#/todo/${situation}`);
+  await app.page.reload();
+  await untilReplica(app.page);
+  await app.page.waitFor(`document.querySelector(".levelbox .fold") !== null`, { timeout: 15000 });
+  await app.page.click(".levelbox .fold");
+  await app.page.waitFor(`document.getElementById("level-percent")?.value === "60"`, { timeout: 4000 });
+  await fill("level-percent", "30");
+  await fill("level-why", "The scene found it worse.");
+  await app.page.click(".levelbox .addbtn");
+  await app.page.waitFor(levelled, { timeout: 15000 });
+
+  await app.page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
+  await app.page.reload();
+  await untilReplica(app.page);
+  await app.page.waitFor(`document.querySelector(".movesbox .fold") !== null`, { timeout: 15000 });
+  await app.page.click(".movesbox .fold");
+  await app.page.clickText(".movesbox [role=switch]", situation);
+  await app.page.waitFor(`document.getElementById("give-done-${situation}") !== null`, { timeout: 4000 });
+  await fill(`give-done-${situation}`, "80");
+  await app.page.click(".movesbox .addbtn");
+  await app.page.waitFor(moved, { timeout: 15000 });
+
+  await app.page.reload();
+  await untilReplica(app.page);
+  assert.equal(await app.page.evaluate<boolean>(levelled), true);
+  assert.equal(await app.page.evaluate<boolean>(moved), true);
+});

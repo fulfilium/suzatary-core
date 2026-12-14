@@ -19,6 +19,7 @@ mod followed;
 mod local;
 pub(crate) mod measures;
 pub(crate) mod project;
+mod pushed;
 pub(crate) mod repin;
 mod roots;
 
@@ -31,6 +32,7 @@ pub use followed::{Copied, Followed, Since, Tree};
 pub use local::Local;
 pub use measures::{Measure, Reads};
 pub use project::{Mounts, Project};
+pub use pushed::Pushed;
 use roots::resolve_under;
 pub use roots::{CodeRoot, DataRoot, Roots};
 

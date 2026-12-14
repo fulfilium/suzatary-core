@@ -8,8 +8,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::instant_of;
 use prodrome_fpl::fpl::{Env, Instant};
-use prodrome_fpl::plan::Against;
-use prodrome_reading::groups::{Moves, Plan};
+use prodrome_reading::groups::Plan;
 use prodrome_todo::event::Effects;
 use suzatary_record::record::{Authored, Entry};
 use suzatary_record::role::Role;
@@ -31,15 +30,16 @@ pub enum Price {
     Missed,
 }
 
-/// The price of each open todo of `entries` that moves a situation, read at `now` against `env`.
-/// A todo whose effects name no situation has no entry, and a store without a root has none.
+/// The plan of `entries`, read at `now` against `env`, with the situations the todos' records name
+/// as the moves' targets. A store the library refuses has none; its groups are built from terms
+/// that `Group::new` checked, so none does.
 #[must_use]
-pub fn prices(
+pub fn plan(
     entries: &[Entry],
     records: &BTreeMap<Hash, &Authored>,
     env: &Env,
     now: Instant,
-) -> BTreeMap<TodoId, Priced> {
+) -> Option<Plan> {
     let situations: BTreeSet<TodoId> = entries
         .iter()
         .filter(|entry| {
@@ -51,16 +51,24 @@ pub fn prices(
         })
         .map(|entry| entry.key.clone())
         .collect();
-    // The groups are built from terms that `Group::new` checked, so the library refuses no store.
-    let Ok(plan) = Plan::read(
-        entries,
-        env,
-        now,
-        &Moves::Stated(situations),
-        Against::ThePlan,
-    ) else {
-        return BTreeMap::new();
-    };
+    Plan::read(entries, env, now, &situations).ok()
+}
+
+/// The price of each open todo of `entries` that moves a situation, read at `now` against `env`.
+/// A todo whose effects name no situation has no entry, and a store without a root has none.
+#[must_use]
+pub fn prices(
+    entries: &[Entry],
+    records: &BTreeMap<Hash, &Authored>,
+    env: &Env,
+    now: Instant,
+) -> BTreeMap<TodoId, Priced> {
+    plan(entries, records, env, now).map_or_else(BTreeMap::new, |plan| priced(entries, &plan, now))
+}
+
+/// The price of each open todo of `entries` that moves a situation, against `plan`.
+#[must_use]
+pub fn priced(entries: &[Entry], plan: &Plan, now: Instant) -> BTreeMap<TodoId, Priced> {
     entries
         .iter()
         .filter(|entry| entry.is_open())

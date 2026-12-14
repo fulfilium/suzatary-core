@@ -3,7 +3,11 @@
 # again, every commit origin lacks read by door 2 (`public-scan.sh`), then pushed; a range the
 # scan refuses is never pushed.
 #
-#   scripts/roadmap-push.sh <clone> [<subject> [<trailer>...]]
+#   scripts/roadmap-push.sh <clone> <branch> <directory> [<subject> [<trailer>...]]
+#
+# The store is <directory> of the clone (`.` where the clone is the store), and the clone follows
+# <branch> of its `origin`, as `suzatary instance public` prints them. The push joins
+# origin/<branch> and pushes to it.
 #
 # Without a subject the commit is the box's ordinary writes, under a fixed subject of its own: a
 # public commit's message holds nothing a private caller wrote. Commits as a fixed identity, never
@@ -18,10 +22,12 @@ die() {
   say "$1"
   exit "${2:-2}"
 }
-(($# >= 1)) || die "usage: roadmap-push.sh <clone> [<subject> [<trailer>...]]" 64
-clone="$1" subject="The box's writes"
-(($# < 2)) || subject="$2"
-shift $(($# >= 2 ? 2 : 1))
+(($# >= 3)) || die "usage: roadmap-push.sh <clone> <branch> <directory> [<subject> [<trailer>...]]" 64
+clone="$1" branch="$2" directory="$3" subject="The box's writes"
+(($# < 4)) || subject="$4"
+shift $(($# >= 4 ? 4 : 3))
+store="$clone/$directory"
+upstream="origin/$branch"
 scripts="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 bin="${SUZATARY_BIN:-}"
 [[ -n "$bin" ]] || bin="$("$scripts/app-bin.sh" --deployed)/bin/suzatary" \
@@ -30,6 +36,8 @@ bin="${SUZATARY_BIN:-}"
 source "$scripts/public-identity.sh"
 export "${public_identity[@]}"
 git=(git -C "$clone")
+# The same repository, its paths read from the store's directory.
+tree=(git -C "$store")
 
 # The paths a push carries: the objects, the pinned lock and the release plan the binary reads
 # beside a store (`releases.toml`). `.gitignore` is `ignore()`'s.
@@ -40,15 +48,15 @@ exec 9>"$("${git[@]}" rev-parse --path-format=absolute --git-dir)/suzatary-push.
 flock 9
 
 draw() {
-  "$bin" prodrome draw --store "$clone" >/dev/null || die "the store did not draw (above)."
-  "${git[@]}" add -- roadmap.svg roadmap-dark.svg
+  "$bin" prodrome draw --store "$store" >/dev/null || die "the store did not draw (above)."
+  "${tree[@]}" add -- roadmap.svg roadmap-dark.svg
 }
 
 # The store's own `.gitignore`, staged where it changed: a public charter's, and nothing else.
 ignore() {
-  "${git[@]}" diff --quiet -- .gitignore && return 0
-  case "$(cat "$clone/.gitignore")" in
-    $'/.heads\n/.lock\n/_site\n/.writes') "${git[@]}" add -- .gitignore ;;
+  "${tree[@]}" diff --quiet -- .gitignore && return 0
+  case "$(cat "$store/.gitignore")" in
+    $'/.heads\n/.lock\n/_site\n/.writes') "${tree[@]}" add -- .gitignore ;;
     *) die "the clone's .gitignore is not a public store's own, so nothing is committed: look at it." ;;
   esac
 }
@@ -56,7 +64,7 @@ ignore() {
 commit() {
   local path
   for path in "${carried[@]}"; do
-    [[ ! -e "$clone/$path" ]] || "${git[@]}" add -- "$path"
+    [[ ! -e "$store/$path" ]] || "${tree[@]}" add -- "$path"
   done
   ignore
   "${git[@]}" diff --cached --quiet && return 0
@@ -71,7 +79,7 @@ commit() {
 # the merge committed, and the next pass records first, before it can find nothing to push.
 owed="$("${git[@]}" rev-parse --path-format=absolute --git-path suzatary-record-owed)"
 record() {
-  "$bin" prodrome record --store "$clone" >/dev/null \
+  "$bin" prodrome record --store "$store" >/dev/null \
     || die "the joined store's heads were not recorded (above); the next pass records them."
   rm -f "$owed"
 }
@@ -79,26 +87,27 @@ record() {
 # Origin's commits joined in: objects only ever add, so only the pictures can conflict, and the
 # draw of the joined store settles them.
 join() {
-  "${git[@]}" merge-base --is-ancestor origin/master HEAD && return 0
+  "${git[@]}" merge-base --is-ancestor "$upstream" HEAD && return 0
   : >"$owed"
-  if ! "${git[@]}" merge --quiet --no-edit origin/master >/dev/null 2>&1; then
-    local conflicted
-    conflicted="$("${git[@]}" diff --name-only --diff-filter=U | grep -vxE 'roadmap(-dark)?\.svg' || true)"
+  if ! "${git[@]}" merge --quiet --no-edit "$upstream" >/dev/null 2>&1; then
+    local here conflicted
+    here="$("${tree[@]}" rev-parse --show-prefix)"
+    conflicted="$("${git[@]}" diff --name-only --diff-filter=U | grep -vxF -e "${here}roadmap.svg" -e "${here}roadmap-dark.svg" || true)"
     if [[ -n "$conflicted" ]]; then
       "${git[@]}" merge --abort
-      die "origin's roadmap conflicts with the clone in $(paste -sd' ' <<<"$conflicted"), which a store never does: look at the clone."
+      die "$upstream conflicts with the clone in $(paste -sd' ' <<<"$conflicted"), which a store never does: look at the clone."
     fi
   fi
   record
   draw
   "${git[@]}" diff --cached --quiet && [[ ! -e "$("${git[@]}" rev-parse --git-path MERGE_HEAD)" ]] && return 0
-  "${git[@]}" commit --quiet --no-edit -m "Join origin's roadmap" || die "the join did not commit."
+  "${git[@]}" commit --quiet --no-edit -m "Join $upstream" || die "the join did not commit."
 }
 
 [[ ! -e "$owed" ]] || record
-# Read against the local origin/master, so a quiet pass reaches no remote and draws nothing.
-if [[ -z "$("${git[@]}" status --porcelain --untracked-files=all -- "${carried[@]}" .gitignore)" &&
-  -z "$("${git[@]}" rev-list origin/master..HEAD)" ]]; then
+# Read against the local $upstream, so a quiet pass reaches no remote and draws nothing.
+if [[ -z "$("${tree[@]}" status --porcelain --untracked-files=all -- "${carried[@]}" .gitignore)" &&
+  -z "$("${git[@]}" rev-list "$upstream"..HEAD)" ]]; then
   say "nothing to push"
   exit 0
 fi
@@ -111,36 +120,36 @@ refused() {
   [[ -n "$upkeep" ]] || die "door 2 refused, and the instance names no [upkeep] chain to say so on."
   id="doortwo$(printf '%s\n' "$hits" | sha256sum | cut -c1-8)"
   if "$bin" todo show --chain "$upkeep" "$id" >/dev/null 2>&1; then
-    die "door 2 still refuses origin/master..HEAD; todo:$upkeep/$id says where." 1
+    die "door 2 still refuses $upstream..HEAD; todo:$upkeep/$id says where." 1
   fi
   "$bin" todo add --chain "$upkeep" --actor assistant "$id" \
     --body "Door 2 refused the push of a public store's clone." \
     --detail "The clone at \`$clone\` holds commits its origin lacks, and door 2 refused them at $(sed 's/.*/`&`/' <<<"$hits" | paste -sd, - | sed 's/,/, /g'). Nothing is pushed from it until they are mended there." \
     --rationale "A public store that cannot be pushed goes stale: what a visitor reads stops being true." >&2 ||
     die "door 2 refused, and its todo could not be filed (above)."
-  die "door 2 refused a commit of origin/master..HEAD (above), so nothing is pushed; filed todo:$upkeep/$id." 1
+  die "door 2 refused a commit of $upstream..HEAD (above), so nothing is pushed; filed todo:$upkeep/$id." 1
 }
 
-"${git[@]}" fetch --quiet origin master || die "the roadmap's origin could not be fetched."
+"${git[@]}" fetch --quiet origin "$branch" || die "the store's origin could not be fetched."
 commit "$@"
 said="$(mktemp)"
 trap 'rm -f "$said"' EXIT
 for _ in 1 2 3; do
   join
-  [[ "$("${git[@]}" rev-parse HEAD)" != "$("${git[@]}" rev-parse origin/master)" ]] \
+  [[ "$("${git[@]}" rev-parse HEAD)" != "$("${git[@]}" rev-parse "$upstream")" ]] \
     || { say "nothing to push"; exit 0; }
   code=0
-  SUZATARY_BIN="$bin" "$scripts/public-scan.sh" "$clone" origin/master..HEAD 2>"$said" || code=$?
+  SUZATARY_BIN="$bin" "$scripts/public-scan.sh" --store "$directory" "$clone" "$upstream"..HEAD 2>"$said" || code=$?
   cat "$said" >&2
   case "$code" in
     0) ;;
     1) refused "$said" ;;
-    *) die "door 2 could not read origin/master..HEAD (above), so nothing is pushed." ;;
+    *) die "door 2 could not read $upstream..HEAD (above), so nothing is pushed." ;;
   esac
-  if "${git[@]}" push --quiet origin HEAD:master; then
+  if "${git[@]}" push --quiet origin HEAD:"$branch"; then
     say "pushed $("${git[@]}" rev-parse --short HEAD)"
     exit 0
   fi
-  "${git[@]}" fetch --quiet origin master || die "the roadmap's origin could not be fetched after a refused push."
+  "${git[@]}" fetch --quiet origin "$branch" || die "the store's origin could not be fetched after a refused push."
 done
 die "origin moved under three pushes in a row; push again."

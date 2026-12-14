@@ -354,6 +354,7 @@ fn roadmap_push_refuses_a_range_door_2_refuses() {
     let push = || {
         isolated(Command::new(repo().join("scripts/roadmap-push.sh")))
             .arg(&roadmap)
+            .args(["master", "."])
             .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
             .env("SUZATARY_BIN", drawing(&data))
             .output()
@@ -433,8 +434,8 @@ fn owed_record(roadmap: &Path) -> PathBuf {
 }
 
 /// A push that joins origin's commits records the clone's heads after the merge, a record left owed
-/// is done by the next pass, and the push commits the store's `.gitignore` only in the form
-/// `suzatary migrate-ignores` writes.
+/// is done by the next pass, and the push commits the store's `.gitignore` only in the present
+/// form (`suzatary_io_chains::ignores`).
 #[test]
 fn roadmap_push_records_a_join_and_commits_the_store_s_own_gitignore() {
     let scratch = Scratch::new("train-roadmap-push-join");
@@ -462,21 +463,15 @@ fn roadmap_push_records_a_join_and_commits_the_store_s_own_gitignore() {
     );
     run_git(&elsewhere, &["commit", "-q", "-m", "elsewhere"]);
     run_git(&elsewhere, &["push", "-q", "origin", "HEAD:master"]);
-    let migrate = |args: &[&str]| {
-        crate::binary::keyed()
-            .arg("migrate-ignores")
-            .args(args)
-            .args(["--store", &roadmap.to_string_lossy()])
-            .output()
-            .expect("the binary runs")
-    };
-    assert!(!migrate(&["--check"]).status.success(), "it lacks the line");
-    let brought = migrate(&[]);
-    assert!(brought.status.success(), "{}", text(&brought.stderr));
-    assert!(migrate(&["--check"]).status.success(), "settled");
+    write(
+        &roadmap,
+        ".gitignore",
+        suzatary_io_chains::ignores::PUBLIC_CHARTER,
+    );
     let push = || {
         isolated(Command::new(repo().join("scripts/roadmap-push.sh")))
             .arg(&roadmap)
+            .args(["master", "."])
             .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
             .env("SUZATARY_BIN", drawing(&data))
             .output()
@@ -515,16 +510,6 @@ fn roadmap_push_records_a_join_and_commits_the_store_s_own_gitignore() {
         ".gitignore",
         "/.heads\n/.lock\n/_site\n/.writes\n/notes.md\n",
     );
-    let left = migrate(&[]);
-    assert!(
-        !left.status.success(),
-        "a form no push commits is no settled store"
-    );
-    assert!(
-        text(&left.stdout).contains("left alone"),
-        "{}",
-        text(&left.stdout)
-    );
     let refused = push();
     assert_ne!(refused.status.code(), Some(0));
     assert!(
@@ -552,6 +537,7 @@ fn roadmap_push_with_nothing_new_reaches_no_remote() {
     run_git(&roadmap, &["checkout", "-q", "--", "roadmap.svg"]);
     let out = isolated(Command::new(repo().join("scripts/roadmap-push.sh")))
         .arg(&roadmap)
+        .args(["master", "."])
         .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
         .env("SUZATARY_BIN", "/nonexistent/suzatary")
         .output()
@@ -925,6 +911,7 @@ fn roadmap_push_carries_the_plan_beside_the_store() {
     write(&roadmap, "releases.toml", &format!("{releases}# edited\n"));
     let out = isolated(Command::new(repo().join("scripts/roadmap-push.sh")))
         .arg(&roadmap)
+        .args(["master", "."])
         .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
         .env("SUZATARY_BIN", drawing(&data))
         .output()
@@ -933,5 +920,75 @@ fn roadmap_push_carries_the_plan_beside_the_store() {
     assert!(
         roadmap_origin(&data, &["show", "master:releases.toml"]).ends_with("# edited"),
         "the plan's edit is pushed"
+    );
+}
+
+/// A store that lives in a directory of a branch other than `master` is joined and pushed there:
+/// its objects and pictures reach that branch under the directory, and nothing reaches `master`.
+#[test]
+fn roadmap_push_carries_a_store_in_a_directory_of_another_branch() {
+    let scratch = Scratch::new("train-roadmap-push-branch");
+    let data = scratch.join("data");
+    std::fs::create_dir_all(&data).expect("a data root");
+    let instance = a_release_deployment(&data);
+    let env = release_env(&instance);
+    let library = data.join("library");
+    run_git(
+        &data,
+        &["init", "-q", "--bare", "-b", "roadmap-data", "library.git"],
+    );
+    run_git(&data, &["clone", "-q", "library.git", "library"]);
+    run_git(&library, &["checkout", "-q", "-B", "roadmap-data"]);
+    std::fs::create_dir_all(library.join("roadmap")).expect("the store's directory");
+    let unpacked = Command::new("sh")
+        .args(["-c", "git -C \"$1\" archive HEAD | tar -x -C \"$2\"", "sh"])
+        .arg(data.join("roadmap"))
+        .arg(library.join("roadmap"))
+        .output()
+        .expect("tar runs");
+    assert!(unpacked.status.success(), "{}", text(&unpacked.stderr));
+    run_git(&library, &["add", "-A"]);
+    run_git(
+        &library,
+        &["commit", "-q", "-m", "The library's roadmap begins"],
+    );
+    run_git(&library, &["push", "-q", "-u", "origin", "roadmap-data"]);
+    let store = library.join("roadmap");
+    let recorded = Command::new(drawing(&data))
+        .args(["prodrome", "record", "--store"])
+        .arg(&store)
+        .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
+        .output()
+        .expect("the binary runs");
+    assert!(recorded.status.success(), "{}", text(&recorded.stderr));
+    let at = prodrome_data::literal::Datetime::new(2026, 9, 2, 9, 0, 0, 0).expect("an instant");
+    suzatary_record::record::open(&store, prodrome_data::policy::Untrusted::none())
+        .append(suzatary_record::record::stored(
+            prodrome_todo::event::mk_completed("bravo", at, "ada", "").expect("an event"),
+        ))
+        .expect("appended in the directory");
+    let held = |at: &str| run_git(&data.join("library.git"), &["ls-tree", "--name-only", at]);
+    let before = held("roadmap-data:roadmap/objects").lines().count();
+    let out = isolated(Command::new(repo().join("scripts/roadmap-push.sh")))
+        .arg(&library)
+        .args(["roadmap-data", "roadmap"])
+        .envs(env.iter().map(|(k, v)| (*k, v.as_str())))
+        .env("SUZATARY_BIN", drawing(&data))
+        .output()
+        .expect("roadmap-push.sh runs");
+    assert!(out.status.success(), "{}", text(&out.stderr));
+    assert_eq!(
+        held("roadmap-data:roadmap/objects").lines().count(),
+        before + 1,
+        "the new object reaches the branch under the directory"
+    );
+    assert_eq!(held("roadmap-data"), "roadmap", "nothing lands beside it");
+    assert_eq!(
+        run_git(
+            &data.join("library.git"),
+            &["for-each-ref", "--format=%(refname:short)"]
+        ),
+        "roadmap-data",
+        "no other branch is made"
     );
 }

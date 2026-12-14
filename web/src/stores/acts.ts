@@ -42,6 +42,8 @@ export namespace acts {
         return writeAct(a)
       case "Update":
       case "Membership":
+      case "Level":
+      case "Moves":
         return void (await writeAct(a))
       case "Lifecycle":
         return a.kind === "Completed" || a.kind === "Cancelled"

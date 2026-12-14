@@ -66,8 +66,7 @@ impl Deploy {
             checked,
             "after the stop",
             "Nothing moved; the paused units start again.",
-        )?;
-        self.migrated(checked)
+        )
     }
 
     /// Once no run of another app is under way, within the bound; else the deploy ends, saying

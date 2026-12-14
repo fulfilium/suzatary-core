@@ -95,8 +95,6 @@ export namespace storeset {
     readonly acted: (lines: readonly string[]) => Promise<void>
     // How many objects the topic stores and the own lines hold that the box has not taken, each restored first.
     readonly owed: () => Promise<number>
-    // The stores this device writes of which it keeps an earlier build's copy aside.
-    readonly earlier: () => Promise<readonly stores.Written[]>
   }
 
   const LINE = "line"
@@ -485,15 +483,6 @@ export namespace storeset {
         await inbox.engine.sync.restored.get()
         const names: readonly stores.Written[] = [...WRITTEN, "asks", "lines", "inbox"]
         return names.reduce((n, name) => n + writes.owed(name), 0)
-      },
-      earlier: async () => {
-        const kept = await Promise.all([
-          lines.earlier().then((e): stores.Written[] => (e ? ["lines"] : [])),
-          inbox.engine.earlier().then((e): stores.Written[] => (e ? ["inbox"] : [])),
-          asks.sync.earlier().then((e): stores.Written[] => (e ? ["asks"] : [])),
-          ...WRITTEN.map(name => topicStores[name].sync.earlier().then(e => (e ? [name] : []))),
-        ])
-        return kept.flat()
       },
     }
   }
