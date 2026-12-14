@@ -14,6 +14,7 @@ import { basename, join, normalize } from "node:path";
 
 import type { Browser, Conditions, Journal, Page } from "./cdp";
 import { WAIT_MS, launch } from "./cdp";
+import { BASELINE_MS } from "./budget";
 import type { Fulfillment } from "../src/wire/generated/wire";
 import * as box from "../src/wire/box";
 import http from "../src/wire/http";
@@ -518,6 +519,45 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
       await page.evaluate(SETTLED);
     },
   };
+}
+
+/** How long a press may take to show its answer: a second, stretched as every wait is on a loaded machine. */
+export const TAP_MS = Math.round((1000 * WAIT_MS) / BASELINE_MS);
+
+/** What a reader sees of the page: where it is, its words, and what stands open, pressed or busy. Focus is left out:
+ * a tap focuses the button it lands on whatever the act does. */
+const SEEN = `[
+  location.hash,
+  document.body.innerText,
+  [...document.querySelectorAll('[aria-expanded="true"], [aria-pressed="true"], [aria-checked="true"], [aria-busy="true"], .open, :disabled')].length,
+].join("\\u0001")`;
+
+/**
+ * A press the page answers. Within `TAP_MS` of `press` the page shows something it did not show before it, a change or
+ * a refusal in words, and for `TAP_MS` more it does not fall back to what it showed before: a page that flashes a mark
+ * and returns to its buttons did nothing a reader can see. `what` names the press in the failure. Waiting only for an
+ * act's end state misses both, because the end state can come long after the press.
+ */
+export async function answered(page: Page, what: string, press: () => Promise<void>): Promise<void> {
+  const seen = (): Promise<string | null> => page.evaluate<string>(SEEN).catch(() => null);
+  const before = await seen();
+  await press();
+  const pressed = Date.now();
+  let now = await seen();
+  while (now === before) {
+    if (Date.now() - pressed > TAP_MS) {
+      assert.fail(`the tap on ${what} showed nothing new within ${TAP_MS} ms: the page read as it did before the tap`);
+    }
+    await new Promise((done) => setTimeout(done, 25));
+    now = await seen();
+  }
+  const changed = Date.now();
+  while (Date.now() - changed < TAP_MS) {
+    await new Promise((done) => setTimeout(done, 25));
+    if ((await seen()) === before) {
+      assert.fail(`the tap on ${what} showed a change and fell back to what the page showed before the tap, within ${TAP_MS} ms`);
+    }
+  }
 }
 
 /** Adds a todo through the sheet. A todo has no term of its own unless it has a cycle, and only a term can be deferred, so a todo to defer is added "after a pass". */
