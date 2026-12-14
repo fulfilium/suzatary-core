@@ -32,6 +32,7 @@ pub(crate) mod pins;
 pub mod plugin;
 pub mod prodrome;
 pub mod ran;
+pub mod regroup;
 pub mod release;
 pub mod secretary;
 pub mod secretspec;
