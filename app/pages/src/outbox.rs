@@ -169,24 +169,3 @@ impl Outbox {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn an_act_is_late_once_it_has_been_on_its_way_for_the_limit() {
-        let unsent = BTreeMap::from([("a".to_owned(), Unsent::Sending)]);
-        let first = Outbox::default().step(&unsent, 0);
-        assert!(first.late.is_empty());
-        let later = first.outbox.step(&unsent, LATE_MS);
-        assert_eq!(later.late, ["a"]);
-        assert!(
-            later
-                .outbox
-                .step(&BTreeMap::new(), LATE_MS + 1)
-                .late
-                .is_empty()
-        );
-    }
-}

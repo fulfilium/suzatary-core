@@ -530,7 +530,11 @@ const SHOTS: readonly Shot[] = [
       await page.type("#compose", "give me a rendered answer");
       await page.click(".composesend");
       await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…"`, { timeout: 8000 });
-      if (stage === "waits") await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent?.endsWith("It goes through once the connection is back.") === true`, { timeout: 20000 });
+      // One question is one change: the toast counts what the person did, not the objects it wrote.
+      if (stage === "waits") {
+        await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent?.endsWith("It goes through once the connection is back.") === true`, { timeout: 20000 });
+        await page.waitFor(`document.getElementById("toast")?.textContent === "A change is still on its way. It goes through once the connection is back."`, { timeout: 8000 });
+      }
     },
     undo: async (page: Page): Promise<void> => {
       await releaseOffline();
