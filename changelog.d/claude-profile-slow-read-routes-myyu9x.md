@@ -1,2 +1,0 @@
-### Changed
-- The request log splits a route's `perform` stage into the parts the handler names: `read`, `set`, `rows`, `noted`, `next`, `entries`, `render`, `inbox`, `proposals` and `json`, with the time no part took left as `perform`. The live half's `box requests` line for `/api/life/fold`, `/api/waiting` and `/api/overview` now says where each spent its time. `route_cost` prints the same parts.
