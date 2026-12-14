@@ -107,8 +107,6 @@ pub struct Paths {
     pub claude_config: PathBuf,
     /// The development build's roots, beside the units' roots.
     pub roots_dev: PathBuf,
-    /// The Microsoft grants, one file per account.
-    pub oauth: PathBuf,
     /// The IMAP sync state, one file per account and folder.
     pub imap_state: PathBuf,
     /// Where each listed message lives, by canonical hash; rebuilt by `suzatary locate-mail`.
@@ -161,7 +159,6 @@ impl Paths {
             secretspec: state.join("secretspec").join(instance_key(data)),
             claude_config: env.claude.clone(),
             roots_dev: state.join("roots-dev"),
-            oauth: state.join("oauth"),
             imap_state: state.join("imap"),
             mail_hashes: state.join("mail-hashes").join(instance_key(data)),
             devices: state.join("devices"),

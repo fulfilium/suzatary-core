@@ -19,7 +19,6 @@ use suzatary_held::message_part::Attachment;
 use suzatary_io_mail::corpus::Operator;
 use suzatary_io_mail::mail_sync::{TRIAGE_UNIT, Timer};
 use suzatary_io_mail::mailbox::Notmuch;
-use suzatary_io_mail::move_grants::TokenFiles;
 use suzatary_io_mail::signing::{Signing, microsoft_table};
 use suzatary_io_mail::smtp::{self, Identity, Submit};
 use suzatary_io_mail::sync::Syncer;
@@ -41,12 +40,6 @@ use crate::instance::Instance;
 fn emit<T: serde::Serialize>(value: &T) -> anyhow::Result<()> {
     println!("{}", serde_json::to_string_pretty(value)?);
     Ok(())
-}
-
-/// The token store's files, which only `suzatary mail move-grants` reads.
-#[must_use]
-pub fn token_files(instance: &Instance) -> TokenFiles {
-    TokenFiles::at(&instance.paths.oauth)
 }
 
 /// The triage's bookkeeping: `state.json`, pushed, and the box-local rest, joined by the key
@@ -528,29 +521,12 @@ pub enum MailAction {
     /// Watch every IMAP account's inbox and trigger the triage pipeline on
     /// new mail, instead of waiting out the 5-minute timer. Never returns.
     Idle,
-    /// Move the stored device-code grants of each account on `sync = "plugin"` to the names its
-    /// table declares. Prints names and counts, and a second run writes nothing.
-    MoveGrants,
 }
 
 pub fn mail_command(path: &Path, args: &MailArgs) -> anyhow::Result<()> {
     match args.action {
         MailAction::Idle => idle_run(&Instance::open(path)?),
-        MailAction::MoveGrants => move_grants(&Instance::open(path)?),
     }
-}
-
-fn move_grants(instance: &Instance) -> anyhow::Result<()> {
-    use suzatary_io_mail::move_grants::Moves;
-    let planned = Moves::plan(
-        &instance.mail.accounts,
-        &super::plugin::tables(instance),
-        &token_files(instance),
-    )?;
-    for line in planned.perform(&instance.secrets())?.lines() {
-        println!("{line}");
-    }
-    Ok(())
 }
 
 /// The accounts `suzatary mail idle` would watch: those a plugin reads, since Gmail and Proton do
