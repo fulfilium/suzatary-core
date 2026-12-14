@@ -2,7 +2,7 @@
  * The gallery: every destination at each width and theme, photographed for the eye, never a substitute for a scene's
  * assertion; it asserts only that each page drew its own landmark rather than "No such page". A hash this build does not
  * route is skipped by name rather than shot as a 404, so the same file takes the before picture. The pictures go to
- * `$SUZATARY_SHOTS`, or else a temp directory.
+ * `$SUZATARY_SHOTS`, or else a temp directory. `$SUZATARY_SHOTS_ONLY` names the one shot to take (`scripts/look.sh`).
  */
 
 import assert from "node:assert/strict";
@@ -18,6 +18,8 @@ const { todos } = cast.world;
 
 const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
 mkdirSync(OUT, { recursive: true });
+
+const ONLY = process.env["SUZATARY_SHOTS_ONLY"];
 
 const STREAM_READY = `document.querySelector(".column.secretarystream:not(.pagewaiting) .streamrounds") !== null`;
 
@@ -524,10 +526,15 @@ for (const [size, label] of [
 ] as const) {
   for (const theme of ["light", "dark"] as const) {
     app.scene(`${label}, ${theme}`, async () => {
+      assert.ok(
+        ONLY === undefined || SHOTS.some((shot) => shot.name === ONLY),
+        `no page named "${ONLY}"; the pages are ${SHOTS.map((shot) => shot.name).join(", ")}`,
+      );
       await app.resize(size);
       await app.page.colorScheme(theme);
       let taken = 0;
       for (const shot of SHOTS) {
+        if (ONLY !== undefined && shot.name !== ONLY) continue;
         if (shot.phoneOnly === true && label !== "phone") continue;
         if (shot.base === WRITE_BASE) await app.trust();
         await app.page.navigate(`${shot.base ?? BASE}/${shot.hash}`);
@@ -549,7 +556,7 @@ for (const [size, label] of [
         }
         taken += 1;
       }
-      assert.ok(taken > 0, "the gallery is empty — nothing this suite asked for was routed");
+      assert.ok(taken > 0, "the gallery is empty — nothing this suite asked for was routed (a phoneOnly page has no picture at other widths)");
       assert.equal(await app.page.evaluate<boolean>(LOST), false);
     });
   }
