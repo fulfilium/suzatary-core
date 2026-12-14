@@ -643,8 +643,8 @@ again in a store that had none. A move of the box does ask again (`web/src/app/a
 
 The fix: the moves of a todo are a fact of its record (`moves::moves_of(entry)` reads them from the
 entry's effects), not of its price. The list should read them from the fold, and keep the price for
-the order alone; the section that holds the todos with no price but with moves is "Unpriced", not
-"Moves no situation". Row W12.
+the order alone; a todo with moves and no price stands under each of its situations, after the priced
+todos, and "Moves no situation" holds only todos with no move. Row W12.
 
 ## 7. The general fix
 

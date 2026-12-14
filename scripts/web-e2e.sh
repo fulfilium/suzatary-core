@@ -615,7 +615,7 @@ spki="$(openssl x509 -in "$tls/leaf.pem" -pubkey -noout | openssl pkey -pubin -o
 # $SUZATARY_E2E_FIXTURES names the servers a run starts (scripts/look.sh needs three); empty, all.
 # `read` always starts: it is E2E_BASE.
 wanted() { [[ -z "${SUZATARY_E2E_FIXTURES:-}" || "$1" == read || " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]; }
-fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned shell)
+fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted shell)
 # Journey 6's server needs the newest release's bundle, so only a run of web/e2e/journeys.test.ts starts it.
 if [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(before); fi
 chosen=()
@@ -646,7 +646,9 @@ begin calm && start calm --stock calm
 begin lone && start lone --stock lone
 begin settled && start settled --stock settled
 # web/e2e/pages.test.ts and the gallery: a store of situations, each todo priced by what it moves.
+# Its situations under no group: no root, so the box sends no price.
 begin planned && start planned --stock planned
+begin unrooted && start unrooted --stock unrooted
 # The service worker's server: its build is read from a file per request, so a scene can deploy
 # under a running tab. Its own, or its worker would serve other files' scenes from cache.
 shell_build="$work/shell-build"

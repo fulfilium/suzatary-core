@@ -941,8 +941,8 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
         Ok(())
     };
 
-    if stock == Stock::Planned {
-        write_plan(&write, now, born_at, made_at)?;
+    if stock.plans() {
+        write_plan(&write, stock, now, born_at, made_at)?;
     }
     for todo in stock.kept(todos) {
         write(mk_created(todo.id, born_at, owner, todo.created, "")?)?;
@@ -1071,6 +1071,7 @@ const ACTIONS: [Action; 9] = [
 /// prices each action by the situations it moves, and nine actions.
 fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
     write: &impl Fn(suzatary_record::record::TodoEvent) -> Result<Hash, E>,
+    stock: Stock,
     now: fpl::Instant,
     born_at: prodrome_data::literal::Datetime,
     made_at: prodrome_data::literal::Datetime,
@@ -1104,15 +1105,21 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
         record(id, suzatary_record::role::SITUATION, title, mk_flat(level)?)?;
     }
     let to = |id: &str| -> anyhow::Result<Edge> { Ok(Edge::to(TodoId::new(id)?)) };
-    for (id, title, members) in [
-        (
-            "household",
-            "The household",
-            vec![to("home")?, to("garden")?],
-        ),
-        ("records", "The records", vec![to("papers")?]),
-        ("plan", "The plan", vec![to("household")?, to("records")?]),
-    ] {
+    // The unrooted stock has no group over its situations, so the box finds no single root and
+    // sends no price.
+    let components = match stock {
+        Stock::Planned => vec![
+            (
+                "household",
+                "The household",
+                vec![to("home")?, to("garden")?],
+            ),
+            ("records", "The records", vec![to("papers")?]),
+            ("plan", "The plan", vec![to("household")?, to("records")?]),
+        ],
+        Stock::Unrooted | Stock::Cast | Stock::Calm | Stock::Settled | Stock::Lone => Vec::new(),
+    };
+    for (id, title, members) in components {
         record(
             id,
             "todo",
@@ -2033,6 +2040,8 @@ pub enum Stock {
     /// No todo of the cast: a store of situations and the actions that move them, so the box
     /// prices each action under its root.
     Planned,
+    /// The planned stock's situations and actions under no group, so no root and no price.
+    Unrooted,
 }
 
 impl Stock {
@@ -2043,15 +2052,20 @@ impl Stock {
             Stock::Calm => vec![&todos.flat, &todos.checklist, &todos.high],
             Stock::Settled => vec![&todos.resolved],
             Stock::Lone => vec![&todos.flat],
-            Stock::Planned => Vec::new(),
+            Stock::Planned | Stock::Unrooted => Vec::new(),
         }
+    }
+
+    /// Whether it writes the situations and actions of the plan.
+    fn plans(self) -> bool {
+        matches!(self, Stock::Planned | Stock::Unrooted)
     }
 }
 
 impl Stock {
     /// The ids of the todos this stock leaves open, and of those it leaves done.
     fn stands(self) -> (Vec<&'static str>, Vec<&'static str>) {
-        if self == Stock::Planned {
+        if self.plans() {
             return (ACTIONS.iter().map(|action| action.id).collect(), Vec::new());
         }
         let (done, open) = self
