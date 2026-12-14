@@ -560,7 +560,7 @@ export namespace questions {
         case "Acted":
           return stores.acted(q.lines).then(() => null)
         case "Taps":
-          return ready("Inbox", turn).then(() => text.said<readonly ProposalRow[]>(proposals().taps(JSON.stringify(q.rows))))
+          return text.said<readonly ProposalRow[]>(proposals().taps(JSON.stringify(q.rows)))
         case "Tap":
           return stores.tap(q.proposal, q.tap, q.at, q.actor).then(() => null)
         case "Ask":

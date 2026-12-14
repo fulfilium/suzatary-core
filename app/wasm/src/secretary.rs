@@ -121,10 +121,14 @@ impl Proposals {
     }
 
     /// `rows` (`[ProposalRow]`, as the box drew them) with each tap as this device holds it
-    /// (`tap_drawn::over`).
+    /// (`tap_drawn::over`). Answered at once: an inbox this device cannot read yet adds nothing,
+    /// and the box's word stands until it can.
     pub fn taps(&self, rows: &str) -> Result<String, JsError> {
         let rows: Vec<ProposalRow> = parsed("rows", rows)?;
-        json(&tap_drawn::over(rows, &self.fold()?, &self.here()))
+        match self.fold() {
+            Ok(fold) => json(&tap_drawn::over(rows, &fold, &self.here())),
+            Err(_) => json(&rows),
+        }
     }
 }
 
