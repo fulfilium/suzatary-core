@@ -19,7 +19,7 @@ use prodrome_reading::sides::Sided as _;
 use suzatary_base::capability::{RenderError, Typeset};
 use suzatary_base::chains::ChainName;
 use suzatary_base::chains::ChainPolicy;
-use suzatary_base::reference::{Found, GenesisPrefix, GlobalTodo, Reference, mentioned, mentions};
+use suzatary_base::reference::{Found, GenesisPrefix, Reference, mentioned, mentions};
 use suzatary_held::leak::{Matcher, Opaque, Scope};
 use suzatary_plan::wait::{Audience, Kept};
 use suzatary_record::record::{ChainEvent, TodoEvent};
@@ -280,7 +280,7 @@ impl Door {
 }
 
 /// What a store of the deployment begins, as door 1 reads it.
-enum Home {
+pub enum Home {
     Begun(Hash),
     /// It holds no object yet, or it is a followed store no fetch has confirmed.
     NotBegun,
@@ -288,99 +288,186 @@ enum Home {
 }
 
 /// The deployment's stores as door 1 reads them, or why they cannot be read.
-type Stores = Result<Vec<(ChainName, Home, Kept)>, String>;
+pub type Stores = Result<Vec<(ChainName, Home, Kept)>, String>;
 
-impl Door {
-    /// A public store names a todo by its store's genesis, never by a chain name of this
-    /// deployment, which means nothing to its readers and is the deployment's own word, and never
-    /// a task of a private chain, by either name.
-    fn names_no_chain(&self, event: &TodoEvent, stores: &OnceCell<Stores>) -> Result<(), Shut> {
-        let named: Vec<(String, Reference)> = published(event)
+/// A name of a todo in a write that door 1 judges.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Named {
+    /// A mention in a text.
+    Mention(Reference),
+    /// A qualified member of a term, `RefIn(store, entity)`, read as the mention
+    /// `todo:+<store>/<entity>`. A store that is no whole genesis is a name.
+    RefIn { store: String, entity: String },
+}
+
+/// Each name of `event` that door 1 judges, beside its field's path.
+#[must_use]
+pub fn names_in(event: &TodoEvent) -> Vec<(String, Named)> {
+    let mentioned = published(event).into_iter().flat_map(|(path, text)| {
+        mentions(&text)
             .into_iter()
-            .flat_map(|(path, text)| {
-                mentions(&text)
-                    .into_iter()
-                    .map(move |mention| (path.clone(), mention))
-            })
-            .filter(|(_, mention)| {
+            .filter(|mention| {
                 matches!(
                     mention,
                     Reference::Todo(_) | Reference::Global(_) | Reference::Batch { .. }
                 )
             })
-            .collect();
-        if named.is_empty() {
-            return Ok(());
+            .map(move |mention| (path.clone(), Named::Mention(mention)))
+    });
+    let mut qualified = Vec::new();
+    ref_ins("", &event.to_value(), &mut qualified);
+    mentioned.chain(qualified).collect()
+}
+
+/// Each `RefIn` in `value`, beside its field's path.
+fn ref_ins(at: &str, value: &Value, out: &mut Vec<(String, Named)>) {
+    match value {
+        Value::Tuple(items) => {
+            for (i, item) in items.iter().enumerate() {
+                ref_ins(&format!("{at}[{i}]"), item, out);
+            }
         }
-        let stores = stores
-            .get_or_init(|| self.lists.stores())
-            .as_ref()
-            .map_err(|why| unjudged(why))?;
-        // A chain of this deployment that does not read could be the one a name points into.
-        if let Some((name, why)) = stores.iter().find_map(|(name, home, kept)| match home {
-            Home::Unread(why) if kept.own() => Some((name, why)),
+        Value::Call(call) => {
+            if call.name == "RefIn"
+                && let (Some(store), Some(entity)) = (
+                    call.field("store").and_then(Value::as_str),
+                    call.field("entity").and_then(Value::as_str),
+                )
+            {
+                out.push((
+                    at.to_owned(),
+                    Named::RefIn {
+                        store: store.to_owned(),
+                        entity: entity.to_owned(),
+                    },
+                ));
+            }
+            for (name, field) in &call.fields {
+                let path = if at.is_empty() {
+                    name.clone()
+                } else {
+                    format!("{at}.{name}")
+                };
+                ref_ins(&path, field, out);
+            }
+        }
+        Value::None
+        | Value::Bool(_)
+        | Value::Int(_)
+        | Value::Float(_)
+        | Value::Str(_)
+        | Value::Datetime(_)
+        | Value::Timedelta(_) => {}
+    }
+}
+
+/// Why a public store refuses a write that holds `names`, or `Ok` where none names a chain, by
+/// its name or by a private chain's genesis. A public store names a todo by its store's genesis,
+/// never by a chain name of this deployment, which means nothing to its readers and is the
+/// deployment's own word, and never a task of a private chain, by either name.
+///
+/// # Errors
+/// The first name refused, in the order given, or that a chain of this deployment does not read.
+pub fn judged(stores: &Stores, names: &[(String, Named)]) -> Result<(), Shut> {
+    if names.is_empty() {
+        return Ok(());
+    }
+    let stores = stores.as_ref().map_err(|why| unjudged(why))?;
+    // A chain of this deployment that does not read could be the one a name points into.
+    if let Some((name, why)) = stores.iter().find_map(|(name, home, kept)| match home {
+        Home::Unread(why) if kept.own() => Some((name, why)),
+        Home::Begun(_) | Home::NotBegun | Home::Unread(_) => None,
+    }) {
+        return Err(unjudged(&format!(
+            "the chain {name} does not read ({why}), so it cannot tell whether a todo this \
+             write names is one of it"
+        )));
+    }
+    let private = |genesis: &GenesisPrefix| {
+        let homes = stores
+            .iter()
+            .filter_map(|(_, home, kept)| match (home, kept) {
+                (Home::Begun(home), Kept::Private) => Some(home),
+                (Home::Begun(_) | Home::NotBegun | Home::Unread(_), _) => None,
+            });
+        !matches!(genesis.among(homes), Found::Unheld)
+    };
+    let rewrite = "a revision restates every field, so rewrite the field that holds it";
+    // A store of this deployment that anyone reads, begun, by the name `chain`, and the whole
+    // genesis a reader of a public store holds for it.
+    let readable = |chain: &str| {
+        stores.iter().find_map(|(name, home, kept)| match home {
+            Home::Begun(home)
+                if name.as_str() == chain
+                    && kept.audience() == Audience::Anyone
+                    && !private(&GenesisPrefix::whole(home)) =>
+            {
+                Some(GenesisPrefix::whole(home))
+            }
             Home::Begun(_) | Home::NotBegun | Home::Unread(_) => None,
-        }) {
-            return Err(unjudged(&format!(
-                "the chain {name} does not read ({why}), so it cannot tell whether a todo this \
-                 write names is one of it"
-            )));
+        })
+    };
+    let by_name = |path: &str, chain: &str, entity: &str, shown: &dyn std::fmt::Display| {
+        match readable(chain) {
+            Some(genesis) => format!(
+                "field {path} names {shown} by this deployment's name for its store, which a \
+                 public store's readers do not hold: write todo:+{}/{entity} instead; {rewrite}",
+                genesis.as_str()
+            ),
+            None => format!(
+                "field {path} names {shown}, a todo of a store this deployment names, and a \
+                 public store names no task of a private chain; {rewrite}"
+            ),
         }
-        let private = |genesis: &GenesisPrefix| {
-            let homes = stores
-                .iter()
-                .filter_map(|(_, home, kept)| match (home, kept) {
-                    (Home::Begun(home), Kept::Private) => Some(home),
-                    (Home::Begun(_) | Home::NotBegun | Home::Unread(_), _) => None,
-                });
-            !matches!(genesis.among(homes), Found::Unheld)
-        };
-        let rewrite = "a revision restates every field, so rewrite the field that holds it";
-        for (path, mention) in named {
-            let refused = match &mention {
-                Reference::Todo(local) => {
-                    let shared = stores.iter().find_map(|(name, home, kept)| match home {
-                        Home::Begun(home)
-                            if *name == local.chain && kept.audience() == Audience::Anyone =>
-                        {
-                            Some(home)
-                        }
-                        Home::Begun(_) | Home::NotBegun | Home::Unread(_) => None,
-                    });
-                    match shared.filter(|home| !private(&GenesisPrefix::whole(home))) {
-                        Some(home) => format!(
-                            "field {path} names {local} by this deployment's name for its store, \
-                             which a public store's readers do not hold: write {} instead; \
-                             {rewrite}",
-                            GlobalTodo {
-                                genesis: GenesisPrefix::whole(home),
-                                id: local.id.clone(),
-                            }
-                        ),
-                        None => format!(
-                            "field {path} names {local}, a todo of a chain of this deployment, \
-                             and a public store names no task of a private chain; {rewrite}"
-                        ),
-                    }
-                }
-                Reference::Global(global) if private(&global.genesis) => format!(
-                    "field {path} names {global}, and its genesis begins a private chain of this \
-                     deployment: a public store names no task of a private chain; {rewrite}"
+    };
+    for (path, named) in names {
+        let refused = match named {
+            Named::Mention(Reference::Todo(local)) => {
+                by_name(path, local.chain.as_str(), local.id.as_str(), local)
+            }
+            Named::Mention(Reference::Global(global)) if private(&global.genesis) => format!(
+                "field {path} names {global}, and its genesis begins a private chain of this \
+                 deployment: a public store names no task of a private chain; {rewrite}"
+            ),
+            Named::Mention(Reference::Batch { chain, .. }) => format!(
+                "field {path} names a held batch of the chain {chain}, this deployment's \
+                 name, and a public store publishes its words; {rewrite}"
+            ),
+            Named::RefIn { store, entity } => match Hash::new(store.clone()) {
+                Ok(genesis) if private(&GenesisPrefix::whole(&genesis)) => format!(
+                    "field {path} names todo:+{store}/{entity}, and its genesis begins a private \
+                     chain of this deployment: a public store names no task of a private chain; \
+                     {rewrite}"
                 ),
-                Reference::Batch { chain, .. } => format!(
-                    "field {path} names a held batch of the chain {chain}, this deployment's \
-                     name, and a public store publishes its words; {rewrite}"
+                Ok(_) => continue,
+                Err(_) => by_name(
+                    path,
+                    store,
+                    entity,
+                    &format_args!("{entity} of the store {store}"),
                 ),
+            },
+            Named::Mention(
                 Reference::Global(_)
                 | Reference::Mail { .. }
                 | Reference::Thread { .. }
                 | Reference::Briefing { .. }
                 | Reference::Proposal(_)
-                | Reference::Target(_) => continue,
-            };
-            return Err(Shut::Refused(refused));
+                | Reference::Target(_),
+            ) => continue,
+        };
+        return Err(Shut::Refused(refused));
+    }
+    Ok(())
+}
+
+impl Door {
+    fn names_no_chain(&self, event: &TodoEvent, stores: &OnceCell<Stores>) -> Result<(), Shut> {
+        let named = names_in(event);
+        if named.is_empty() {
+            return Ok(());
         }
-        Ok(())
+        judged(stores.get_or_init(|| self.lists.stores()), &named)
     }
 }
 

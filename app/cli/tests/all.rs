@@ -40,6 +40,8 @@ mod decision_tap;
 mod decisions;
 #[path = "default_conversation.rs"]
 mod default_conversation;
+#[path = "door.rs"]
+mod door;
 #[path = "drive.rs"]
 mod drive;
 #[path = "erase.rs"]
