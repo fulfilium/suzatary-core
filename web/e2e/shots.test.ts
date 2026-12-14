@@ -168,6 +168,22 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".inboxpage .setupgroup .fold").getAttribute("aria-expanded") === "false"`);
     },
   },
+  // The client of a bundle's two Gmail tables is asked for once, in the bundle's words: each of its two secrets.
+  ...(["id", "secret"] as const).map((part): Shot => ({
+    name: `inbox-client-${part}`,
+    hash: "#/inbox",
+    ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"] .setupgroup') !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await page.click(".inboxpage .setupgroup .fold");
+      await page.waitFor(`document.querySelector(".inboxpage .setupgroup .fold").getAttribute("aria-expanded") === "true"`);
+      await page.evaluate(`[...document.querySelectorAll(".inboxpage .setupgroup .proposal")].find((card) => (card.textContent ?? "").includes("Client ${part} of"))?.scrollIntoView({ block: "start" })`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.click(".inboxpage .setupgroup .fold");
+      await page.waitFor(`document.querySelector(".inboxpage .setupgroup .fold").getAttribute("aria-expanded") === "false"`);
+    },
+  })),
   {
     name: "inbox-card-open",
     hash: "#/inbox",

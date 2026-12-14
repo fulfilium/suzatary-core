@@ -79,6 +79,45 @@ fn ics() -> suzatary_health::health::plugin::PluginName {
     suzatary_health::health::plugin::PluginName::known("ics")
 }
 
+fn gmail() -> suzatary_health::health::plugin::PluginName {
+    suzatary_health::health::plugin::PluginName::known("gmail")
+}
+
+/// A bundle whose setup declares an authorization-code client, as the Google bundle does.
+const GMAIL_BUNDLE: &str = r#"
+name = "gmail"
+component = "gmail.wasm"
+schema = "gmail.schema"
+
+[setup]
+group = "mail"
+title = "a Gmail account"
+origins = ["https://api.example.test"]
+params = [{ name = "address", kind = "address" }]
+steps = [
+  { consent = "PLUGIN_GMAIL_ACCOUNT", flow = { kind = "auth-code", authorize = "https://auth.example.test/authorize", token = "https://auth.example.test/token", client-id = "PLUGIN_GMAIL_CLIENT_ID", client-secret = "PLUGIN_GMAIL_CLIENT_SECRET", parts = [{ name = "mail", sentence = "its mail", scopes = ["https://api.example.test/mail"] }] }, purpose = ["read", "send"], parts = ["mail"], origin = "https://api.example.test", paths = ["/mail/v1/"], label = "sign in", text = "Sign in." },
+  { oauth-client = "PLUGIN_GMAIL_ACCOUNT", label = "the Gmail OAuth client", text = "In the provider's console, make a web client and paste its id and its secret into the two cards." },
+]
+"#;
+
+/// The two Gmail tables `--connected gmail` appends: one named as its bundle and one named
+/// otherwise, both signing in as the bundle's one client.
+fn gmail_tables() -> String {
+    let pin = Pin::of_nothing(Whence::Release(gmail()));
+    ["gmail", "gmail2"]
+        .map(|name| {
+            let grant = name.to_ascii_uppercase();
+            format!(
+                "\n[[plugins]]\nname = \"{name}\"\nfrom = \"{}\"\ncomponent = \"{}\"\nschema = \"{}\"\n\
+                 origins = [\"https://api.example.test\"]\n\n[[plugins.grants]]\nname = \"PLUGIN_{grant}_ACCOUNT\"\n\
+                 flow = {{ kind = \"auth-code\", authorize = \"https://auth.example.test/authorize\", token = \"https://auth.example.test/token\", client-id = \"PLUGIN_GMAIL_CLIENT_ID\", client-secret = \"PLUGIN_GMAIL_CLIENT_SECRET\", parts = [{{ name = \"mail\", sentence = \"its mail\", scopes = [\"https://api.example.test/mail\"] }}] }}\n\
+                 purpose = [\"read\", \"send\"]\nparts = [\"mail\"]\norigin = \"https://api.example.test\"\npaths = [\"/mail/v1/\"]\n",
+                pin.from, pin.component, pin.schema
+            )
+        })
+        .concat()
+}
+
 fn fixture_release() -> Release {
     let bundle: suzatary_services::plugin::Bundle =
         toml::from_str(include_str!("../../../plugin-ics/plugin.toml")).expect("the ics bundle");
@@ -86,7 +125,13 @@ fn fixture_release() -> Release {
         pin: calendar_pin(),
         setup: bundle.setup().cloned(),
     };
-    Release::new([(ics(), shipped)].into())
+    let gmail_bundle: suzatary_services::plugin::Bundle =
+        toml::from_str(GMAIL_BUNDLE).expect("the gmail bundle");
+    let gmail_shipped = suzatary_services::plugin::Shipped {
+        pin: Pin::of_nothing(Whence::Release(gmail())),
+        setup: gmail_bundle.setup().cloned(),
+    };
+    Release::new([(ics(), shipped), (gmail(), gmail_shipped)].into())
 }
 
 /// The release a fixture box finds: `found`, and the calendar's bundle when `found` ships none,
@@ -518,6 +563,15 @@ fn standing_cards(root: &Path, connected: Connected) -> anyhow::Result<()> {
     match connected {
         Connected::Nothing => Ok(()),
         Connected::Calendar => a_connected_calendar(root),
+        Connected::Gmail => {
+            let mut file = std::fs::OpenOptions::new()
+                .append(true)
+                .open(root.join("instance.toml"))?;
+            Ok(std::io::Write::write_all(
+                &mut file,
+                gmail_tables().as_bytes(),
+            )?)
+        }
     }
 }
 
@@ -1961,6 +2015,8 @@ pub enum Connected {
     Nothing,
     /// A calendar whose link is not set, and its removal standing.
     Calendar,
+    /// Two Gmail tables of one bundle, whose one client the box asks for.
+    Gmail,
 }
 
 /// Which of the cast's todos the life chain holds.
