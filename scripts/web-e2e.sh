@@ -257,6 +257,18 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply opened by its question\", \"body\": \"This card opens when Send asks its question.\", \"why\": \"Testing that a card asks its yes with every field on screen.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
+    "when": "propose the reply seen on a phone",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply seen on a phone\", \"body\": \"This card is tapped near the foot of a phone, where opening its details pushes the question that asks for the second tap below the screen.\", \"why\": \"Testing that the question is brought into view.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose the first reply sent from a phone",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The first reply sent from a phone\", \"body\": \"This one is sent, so the toast that follows the second tap can be seen.\", \"why\": \"Testing the words after the second tap.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose the second reply sent from a phone",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The second reply sent from a phone\", \"body\": \"This one is sent too, in the gallery's other theme.\", \"why\": \"Testing the words after the second tap.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
     "when": "propose the reply to dismiss",
     "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply to dismiss\", \"body\": \"This one is dismissed with a reason.\", \"why\": \"Testing that a dismissal leaves the Inbox and shows the reason.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
