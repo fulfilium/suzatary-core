@@ -46,8 +46,8 @@ const SCAN: &str =
 
 /// The roadmap's push: one commit of the clone's changes, with the trailers it is given.
 const PUSH: &str = r#"#!/bin/sh
-clone="$1" subject="$2"
-shift 2
+clone="$1" subject="$4"
+shift 4
 cd "$clone" || exit 2
 git add -A
 git -c user.name=Box -c user.email=box@example.test commit -q --allow-empty -m "$subject" -m "$(printf '%s\n' "$@")" || exit 2

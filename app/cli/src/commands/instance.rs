@@ -41,8 +41,8 @@ enum Action {
     /// Print this deployment's own words, one per line: the words the leak guard and door 1
     /// refuse beside the term lists. Read from the file as written, as `get` reads it.
     Words,
-    /// Print the store directory of each chain whose charter is public, one per line: the clones
-    /// `train data-push` pushes through `scripts/roadmap-push.sh`.
+    /// Print each chain whose charter is public as one line, its clone, branch and directory
+    /// separated by tabs: the pushes `train data-push` makes through `scripts/roadmap-push.sh`.
     Public,
 }
 
@@ -100,7 +100,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         Action::Public => {
             for chain in &crate::instance::Instance::open(path)?.chains {
                 if let crate::instance::Charted::Public(_) = chain.charter {
-                    println!("{}", chain.events.display());
+                    println!("{}", crate::instance::Pushed::of(&chain.events)?);
                 }
             }
             Ok(())
