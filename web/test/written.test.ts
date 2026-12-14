@@ -13,11 +13,16 @@ import signer from "../src/stores/signer"
 import uploads from "../src/stores/uploads"
 import { fakeIndexedDB } from "./fakeidb"
 import { rng } from "./gen"
+import clock from "../src/algebra/clock"
 
 // The real core: the table of what an answer that is no receipt means is its own (`receipt::Unreceipted`).
 const built = process.env["SUZATARY_PRODROME_WASM"]
 if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
 const core = createRequire(import.meta.url)(`${built}/nodejs/prodrome.js`) as Core
+
+// A stopped hand-over arms a wake that goes on while posts fail; these never fire, so no test leaves a timer for node to wait on.
+const INERT: clock.Timers = { now: () => Date.now(), set: () => 0, clear: () => {} }
+const inert = <N extends string>(c: Core, entry: (name: N) => written.Entry, say: (why: string) => void, timers: clock.Timers = INERT): written.T<N> => written.of<N>(c, entry, say, timers)
 
 type Fake = { readonly store: Written; readonly calls: string[] }
 
@@ -51,7 +56,7 @@ test("an answer for later leaves every line unsent, refuses nothing, stops the h
     Object.assign(globalThis, { fetch: async () => (posts++, new Response(JSON.stringify({ error: `not yet (${status})` }), { status })) })
     const { store, calls } = fake([], 2)
     const said: string[] = []
-    const writes = written.of(core, lines({ noun: "line", store, stepped: async () => {} }), why => void said.push(why))
+    const writes = inert(core, lines({ noun: "line", store, stepped: async () => {} }), why => void said.push(why))
     await writes.handOver("lines")
     await writes.handOver("lines")
     assert.deepEqual(calls, [], `${status}: nothing answered, nothing refused`)
@@ -65,7 +70,7 @@ test("a refusal of the post itself refuses its lines for good, as the rule's doe
     let posts = 0
     Object.assign(globalThis, { fetch: async () => (posts++, new Response(JSON.stringify({ error: `never (${status})` }), { status })) })
     const { store, calls } = fake([], 2)
-    const writes = written.of(core, lines({ noun: "line", store, stepped: async () => {} }), () => {})
+    const writes = inert(core, lines({ noun: "line", store, stepped: async () => {} }), () => {})
     await writes.handOver("lines")
     assert.deepEqual(calls, [`refuse:never (${status})`, `refuse:never (${status})`], `${status}: each piece refused`)
     assert.equal(posts, 2, `${status}: no piece holds back the next`)
@@ -76,7 +81,7 @@ test("an answer that is no HTTP answer at all is no answer: nothing refused, not
   Object.assign(globalThis, { fetch: async () => Promise.reject(new TypeError("offline")) })
   const { store, calls } = fake([], 2)
   const said: string[] = []
-  await written.of(core, lines({ noun: "line", store, stepped: async () => {} }), why => void said.push(why)).handOver("lines")
+  await inert(core, lines({ noun: "line", store, stepped: async () => {} }), why => void said.push(why)).handOver("lines")
   assert.deepEqual(calls, [])
   assert.deepEqual(said, [])
 })
@@ -101,7 +106,7 @@ test("a refusal a load finds is said with the person's words, once, and marked s
   const seen: string[][] = []
   let told = new Set<string>()
   const said: string[] = []
-  const writes = written.of(
+  const writes = inert(
     core,
     lines({
       noun: "line",
@@ -125,7 +130,7 @@ test("a post the box did not answer leaves every line unsent and says nothing: t
     Object.assign(globalThis, { fetch: async () => new Response("", { status }) })
     const { store, calls } = fake()
     const said: string[] = []
-    const writes = written.of(core, lines({ noun: "line", store, stepped: async () => {} }), why => void said.push(why))
+    const writes = inert(core, lines({ noun: "line", store, stepped: async () => {} }), why => void said.push(why))
     await writes.handOver("lines")
     assert.deepEqual(calls, [], `${status}: nothing answered, nothing refused`)
     assert.deepEqual(said, [], `${status}: nothing said`)
@@ -138,7 +143,7 @@ test("a line the box has not taken yet is said once in its rule's words, and tol
   const seen: string[] = []
   let told = new Set<string>()
   const said: string[] = []
-  const writes = written.of(
+  const writes = inert(
     core,
     lines({
       noun: "line",
@@ -166,7 +171,7 @@ test("a signature refused or waiting with what it signs says nothing of its own:
   const { store } = fake([line, signed], 1, [waits, waitsSigned])
   const seen: string[] = []
   const said: string[] = []
-  const writes = written.of(
+  const writes = inert(
     core,
     lines({
       noun: "line",
@@ -225,7 +230,7 @@ test("an own write keeps its changes with every signature made before a failing 
   for (const ok of [0, 1, 2]) {
     const { store, kept, signedLater } = objects()
     const said: string[] = []
-    const writes = written.of(printing, entryOf(store), why => void said.push(why))
+    const writes = inert(printing, entryOf(store), why => void said.push(why))
     const restore = signingOnly(ok)
     const signed = await writes.own("topics", store, ["Added(a)", "Added(b)"], async frame => void kept.push(...(JSON.parse(new TextDecoder().decode(frame)) as string[])))
     restore()
@@ -241,7 +246,7 @@ test("an own write whose frame the device does not keep throws, and holds nothin
   fakeIndexedDB()
   await signer.renew()
   const { store } = objects()
-  const writes = written.of(printing, entryOf(store), () => {})
+  const writes = inert(printing, entryOf(store), () => {})
   await assert.rejects(writes.own("topics", store, ["Added(a)"], async () => Promise.reject(new Error("the disk is full"))), /the disk is full/)
 })
 
@@ -261,7 +266,7 @@ test("signing what the core holds never throws: a store or a key that throws at 
         return { delta: new Uint8Array(), moved: "[]", free: () => {} }
       },
     } as unknown as Written
-    const writes = written.of(printing, entryOf(store), () => {})
+    const writes = inert(printing, entryOf(store), () => {})
     const restore = signingOnly(at === "sign" ? 1 : 2)
     const signed = await writes.signatures("topics")
     restore()
@@ -448,7 +453,7 @@ test("a line naming files reaches the box only after their puts, and a withheld 
         return {} as never
       },
     })
-    const writes = written.of(core, entry, () => {})
+    const writes = inert(core, entry, () => {})
     await writes.handOver("lines")
     reachable = true
     await writes.handOver("lines")
@@ -459,5 +464,44 @@ test("a line naming files reaches the box only after their puts, and a withheld 
       assert.equal(posted.includes(line.hash), !withheld, `${at}: a line is posted unless a file it names is withheld`)
       assert.equal(refused.includes(line.hash), withheld, `${at}: a line naming a withheld file is refused, never posted`)
     }
+  }
+})
+
+test("a hand-over the box did not answer is posted again by itself, for every store, at a growing pace", async () => {
+  type Task = { at: number; k: () => void }
+  let now = 1_000_000
+  const tasks = new Map<number, Task>()
+  let made = 0
+  const timers: clock.Timers = {
+    now: () => now,
+    set: (k, ms) => (tasks.set(++made, { at: now + ms, k }), made),
+    clear: h => void tasks.delete(h),
+  }
+  // The clock moves to the soonest wake and runs it, then the promises it started.
+  const next = async (): Promise<number> => {
+    const [id, soonest] = [...tasks].sort(([, a], [, b]) => a.at - b.at)[0] ?? []
+    assert.ok(id !== undefined && soonest !== undefined, "a wake is armed")
+    const waited = Math.max(0, soonest.at - now)
+    now = Math.max(now, soonest.at)
+    tasks.delete(id)
+    soonest.k()
+    for (let i = 0; i < 50; i++) await Promise.resolve()
+    return waited
+  }
+  const real = globalThis.fetch
+  const posted: string[] = []
+  Object.assign(globalThis, { fetch: async (url: string) => (posted.push(url), Promise.reject(new TypeError("offline"))) })
+  try {
+    const entry = lines({ noun: "line", store: fake().store, stepped: async () => {} })
+    const writes = written.of<"lines" | "asks">(core, () => entry("lines"), () => {}, timers)
+    for (const name of ["lines", "asks"] as const) await writes.handOver(name)
+    assert.equal(posted.length, 2, "one post for each store")
+    const waits: number[] = []
+    for (let round = 0; round < 4; round++) waits.push(await next())
+    assert.ok(posted.length >= 6, `the stores are posted again with no hand-over asked for: ${posted.length}`)
+    const sorted = [...waits].sort((a, b) => a - b)
+    assert.ok(sorted.at(-1)! > sorted[0]!, `the wait grows: ${waits.join(",")}`)
+  } finally {
+    Object.assign(globalThis, { fetch: real })
   }
 })

@@ -26,6 +26,7 @@ const STREAM_READY = `document.querySelector(".column.secretarystream:not(.pagew
 /** The post a row's Done makes, held while its picture is taken; each run marks a todo of its own done. */
 let sendingRun = 0;
 let releaseSending: () => Promise<void> = async () => {};
+let releaseOffline: () => Promise<void> = async () => {};
 
 interface Shot {
   readonly name: string;
@@ -561,6 +562,33 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
     },
   },
+  // A question sent while the box does not answer its post: first as it reads before the shell calls it late (what the
+  // page read for ever before the held lines joined the outbox), then once it has waited for the connection.
+  ...(["sending", "waits"] as const).map((stage): Shot => ({
+    name: `conversation-offline-${stage}`,
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      const id = await page.evaluate<string>(opened("Gallery offline"));
+      await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+      await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
+      // Held after the conversation is opened, which the box must take first.
+      releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
+      await page.type("#compose", "give me a rendered answer");
+      await page.click(".composesend");
+      await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…"`, { timeout: 8000 });
+      // One question is one change: the toast counts what the person did, not the objects it wrote.
+      if (stage === "waits") {
+        await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent?.endsWith("It goes through once the connection is back.") === true`, { timeout: 20000 });
+        await page.waitFor(`document.getElementById("toast")?.textContent === "A change is still on its way. It goes through once the connection is back."`, { timeout: 8000 });
+      }
+    },
+    undo: async (page: Page): Promise<void> => {
+      await releaseOffline();
+      await page.waitFor(`document.querySelector(".turn-person .turnwaits") === null`, { timeout: 20000 });
+    },
+  })),
   // An answer at rest, then its menu open.
   {
     name: "answer-menu",
