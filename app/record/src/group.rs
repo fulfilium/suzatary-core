@@ -246,10 +246,10 @@ pub fn sections_of(groups: &Groups) -> Sections {
                 .group(&at(&root))
                 .map_or(&[][..], |group| group.edges());
             for edge in edges {
-                if let Referent::Here(todo) = &edge.member {
-                    if !order.contains(todo) {
-                        order.push(todo.clone());
-                    }
+                if let Referent::Here(todo) = &edge.member
+                    && !order.contains(todo)
+                {
+                    order.push(todo.clone());
                 }
             }
             Sections::One { root, order }

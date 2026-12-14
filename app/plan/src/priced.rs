@@ -1,7 +1,7 @@
 //! The price of each open todo of a store: the Prodrome's `groups::Plan` read with the moves that
 //! the todos state and against the plan as it is (`docs/SITUATIONS-PLAN-2026-12-12.md`, section 4).
 //! The situations are the todos whose record's role says so; every other open todo is an action,
-//! priced by the situations it moves. This module builds the choice of reading and nothing else.
+//! priced by the situations it moves.
 
 use std::collections::{BTreeMap, BTreeSet};
 
