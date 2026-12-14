@@ -8,6 +8,18 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.473] - 2026-12-14
+
+### Added
+- `suzatary todo update --members` takes `todo:<chain>/<id>` and `todo:+<genesis>/<id>` beside a bare id, to attach or detach a todo of another store. The group stores `RefIn(<whole genesis>, <id>)`: the chain's name or the genesis prefix is read once, here, and never stored. A todo with a price of its own still takes members of its own store alone.
+
+### Changed
+- A failed browser scene's trace lists the conversation windows that reached the page, with their sizes.
+- Door 1 judges each `RefIn` of a write to a public store as it judges a mention: it refuses one whose store is a private chain's genesis, and one that names its store by a name, which a public store's readers do not hold.
+
+### Fixed
+- A group whose last member is removed now reads as a fulfilled action (`Flat(1.0)`), and dropping it from its parent leaves the store one root. A todo written again with no term keeps the group term it had, and `todos open` and the plan both read that term.
+
 ## [2.1.472] - 2026-12-14
 
 - Completes `lookcmd`: A session that changes a page draws it at phone width in under a minute with one command (scripts/look.sh), and the gate keeps the pictures of every pass
