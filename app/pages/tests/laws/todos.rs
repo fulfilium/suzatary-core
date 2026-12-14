@@ -463,20 +463,36 @@ fn drawn_tree(mut entry: Value, priced: &Value, tops: &[Value]) -> Vec<viewtree:
     entry["states"] = json!(["open"]);
     // Shown as source, so the line's title is its text.
     entry["unconfirmed"] = json!(true);
+    // A todo has a price where the box says what it moves; its own term orders nothing.
+    let prices = match (priced["v"].as_f64(), entry["loop"].is_null()) {
+        (Some(price), true) => {
+            vec![json!({"todo": "c", "price": {"type": "Open", "price": price}, "moves": ["calm"]})]
+        }
+        (Some(_) | None, _) => Vec::new(),
+    };
+    drawn_list(vec![entry], &prices, priced, tops)
+}
+
+/// The list drawn for `entries`, the box's `prices` for them, and the worker's tree holding
+/// `tops` under the todos that no situation is moved by, each group node at `priced`.
+fn drawn_list(
+    entries: Vec<Value>,
+    prices: &[Value],
+    priced: &Value,
+    tops: &[Value],
+) -> Vec<viewtree::dom::Seen> {
     let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
         context: context(true),
         chain: "life".to_owned(),
         served: Vec::new(),
         now: 1_788_000_000_000,
     });
-    // A todo has a price where the box says what it moves; its own term orders nothing.
-    if let (Some(price), true) = (priced["v"].as_f64(), entry["loop"].is_null()) {
+    if !prices.is_empty() {
         page.step(todos::Msg::Host(Box::new(Input::Held {
             ask: todos::Hold::Prices,
             reading: Reading::Val {
                 v: Answer::Done {
-                    body: Text::printed(&json!({"at": "2026-08-29T10:00:00", "prices": [
-                        {"todo": "c", "price": {"type": "Open", "price": price}, "moves": ["calm"]}]})),
+                    body: Text::printed(&json!({"at": "2026-08-29T10:00:00", "prices": prices})),
                 },
             },
             behind: None,
@@ -486,7 +502,7 @@ fn drawn_tree(mut entry: Value, priced: &Value, tops: &[Value]) -> Vec<viewtree:
         ask: todos::Hold::Fold,
         reading: Reading::Val {
             v: Answer::Done {
-                body: Text::printed(&json!({"entries": [entry], "at": "2026-08-29T10:00:00"})),
+                body: Text::printed(&json!({"entries": entries, "at": "2026-08-29T10:00:00"})),
             },
         },
         behind: None,
@@ -584,6 +600,83 @@ proptest! {
         let seen = drawn_row(entry, &json!({"type": "Value", "v": share}), &json!({"type": "Situation", "v": "c"}));
         prop_assert!(line_of(&seen, &format!("{percent}%Do csituation")).is_some(), "{:?}", text_of(&seen));
         prop_assert!(!marks(&seen).iter().any(|(class, _)| class.split(' ').any(|w| w == "raised")));
+    }
+}
+
+/// An open action `id` at the own fulfillment `value`, shown as its source.
+fn action(id: &str, value: f64) -> Value {
+    json!({
+        "todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "", "value": value,
+        "loop": Value::Null, "unlinked": "", "recurring": false, "noted": [], "unconfirmed": true, "conflicts": {},
+        "authored": {
+            "rich": {"body": Value::Null, "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null,
+                "keys": {"body": Value::Null, "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null}},
+            "block": {"kind": "todo", "name": "todo"}, "created": "2026-08-01", "body": format!("Do {id}"), "text": format!("Do {id}"),
+            "detail": "", "waiting_on": "", "rationale": [], "spec": {"kind": "flat", "value": value},
+            "actor": "ada", "at": "2026-08-01T09:00:00", "source": Value::Null, "subtodos": [],
+        },
+        "candidates": [], "stream": [],
+    })
+}
+
+/// The todos of the list's rows, in the order they are drawn.
+fn row_order(seen: &[viewtree::dom::Seen]) -> Vec<String> {
+    seen.iter()
+        .flat_map(|node| match node {
+            viewtree::dom::Seen::Element { attrs, kids, .. } => {
+                let is_row = attrs
+                    .get("class")
+                    .is_some_and(|c| c.split(' ').any(|w| w == "row"));
+                attrs
+                    .get("data-todo")
+                    .filter(|_| is_row)
+                    .cloned()
+                    .into_iter()
+                    .chain(row_order(kids))
+                    .collect()
+            }
+            _ => Vec::new(),
+        })
+        .collect()
+}
+
+proptest! {
+    /// Law (the owner's list on the phone rests on it): in a store that prices, the page draws its
+    /// rows in the order of `todos open`, `suzatary_plan::listed::by_number` over each row's price:
+    /// two prices one whole percent cannot tell apart stand in price order, and an action that moves
+    /// no situation stands below every price whatever its own fulfillment.
+    #[test]
+    fn a_priced_list_stands_in_the_order_of_todos_open(
+        prices in proptest::collection::btree_set(9500u32..10000, 2..7),
+        own in 0u32..100,
+        reversed in any::<bool>(),
+    ) {
+        let priced: Vec<(String, Option<f64>)> = prices
+            .iter()
+            .enumerate()
+            .map(|(at, p)| (format!("t{at}"), Some(f64::from(*p) / 10000.0)))
+            .chain([("n".to_owned(), None)])
+            .collect();
+        let entries = priced
+            .iter()
+            .map(|(id, _)| action(id, f64::from(own) / 100.0))
+            .collect();
+        let wire: Vec<Value> = priced
+            .iter()
+            .filter_map(|(id, price)| Some(json!({"todo": id, "price": {"type": "Open", "price": (*price)?}, "moves": ["calm"]})))
+            .collect();
+        let mut tops: Vec<Value> = priced
+            .iter()
+            .map(|(id, _)| tree_node(&json!({"type": "Todo", "v": id}), &json!({"type": "Value", "v": 0.5}), &[]))
+            .collect();
+        if reversed {
+            tops.reverse();
+        }
+        let seen = drawn_list(entries, &wire, &json!({"type": "Value", "v": null}), &tops);
+        let mut want = priced.clone();
+        want.sort_by(|(_, a), (_, b)| suzatary_plan::listed::by_number(*a, *b));
+        let want: Vec<String> = want.into_iter().map(|(id, _)| id).collect();
+        prop_assert_eq!(row_order(&seen), want);
     }
 }
 

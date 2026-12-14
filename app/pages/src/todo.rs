@@ -1,6 +1,6 @@
 //! One todo as a page: a tile beside the list it is opened from, or over it on a phone.
 
-use crate::needs::{Shifted, Why};
+use crate::needs::Listed;
 use crate::part::{Mark, PieKind};
 use prosopon::ToastKind;
 use std::collections::BTreeSet;
@@ -16,7 +16,6 @@ use suzatary_base::reference::TodoRef;
 use suzatary_base::thirty::{Span, Thirty as Sampled};
 use suzatary_record::todo::{Cycle, Patch, TodoPatch};
 use suzatary_record::wire::record::SubTodo;
-use suzatary_todo::shown::gain;
 use suzatary_todo::wire::todo::{
     Authored, AuthoredSource, Calibrated, Entry, FieldChange, Fulfillment, Holds, Link, Neighbour,
     Reverses,
@@ -44,8 +43,8 @@ use crate::runtime::{
     self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret, alert,
 };
 use crate::todoparts::{
-    Acting, Standing, Verb, applicable, begin, chips, conflicts, is_open, kind, markup, said,
-    worded,
+    Acting, Standing, Verb, applicable, begin, chips, conflicts, gained, headline, is_open, kind,
+    markup, moving, said, worded,
 };
 use crate::waiting::InboxRead;
 use crate::zone::{Offset, day_ms, minute, next_day_ms};
@@ -1181,22 +1180,21 @@ impl Model {
         let waiting = needs
             .is_some_and(|n| n.waits(&e.todo))
             .then(|| chip("waiting", ""));
-        match needs.and_then(|n| n.shifted(&e.todo)) {
+        let titled = |todo: &str| {
+            let fold = match &self.fold {
+                Reading::Val { v: Some(f) } => f.entry(todo),
+                Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => None,
+            };
+            fold.map_or_else(|| todo.to_owned(), headline)
+        };
+        match needs.and_then(|n| n.listed(&e.todo)) {
             None => view! { Div "todofulfil" [view! { Span "todopct" [own] }, waiting] },
-            Some(Shifted {
-                value,
-                why: Why::Raised { by },
-            }) => view! { Div "todofulfil" [
-                view! { Span "todopct" [gain(*value)] },
-                view! { Span "todoraised" ["raised by ", view! { A {Href => Place::Todo(by).href()} [by.as_str()] }, format!(" · own price {own}")] },
-                waiting,
-            ] },
-            Some(Shifted {
-                value,
-                why: Why::Priced { moves },
-            }) => view! { Div "todofulfil" [
-                view! { Span "todopct" [gain(*value)] },
-                view! { Span "todoraised" [format!("moves {}", moves.join(", "))] },
+            Some(listed) => view! { Div "todofulfil" [
+                view! { Span "todopct" {Title => gained(listed).1} [gained(listed).0] },
+                match listed {
+                    Listed::Raised { by, .. } => view! { Span "todoraised" ["raised by ", view! { A {Href => Place::Todo(by).href()} [titled(by)] }, format!(" · own price {own}")] },
+                    Listed::Priced { .. } | Listed::Missed { .. } | Listed::Unpriced => view! { Span "todoraised" [moving(listed, &titled)] },
+                },
                 waiting,
             ] },
         }

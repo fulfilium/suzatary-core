@@ -4,13 +4,15 @@ use components::{Disclosure, Fold};
 use prosopon::ToastKind;
 use suzatary_record::context::{EntryStanding, Kind as EntryKind, Reaching};
 use suzatary_todo::wire::todo::{Authored, Block, Entry, EntryState, Fulfillment, Loop, Neighbour};
-use viewtree::Attr::{Class, Href};
+use viewtree::Attr::{Class, Href, Title};
 use viewtree::{Node, view};
 
 use crate::chrome::{chip, pct};
+use crate::needs::Listed;
 use crate::places::Place;
 use crate::runtime::{AppEffect, Effect, Kept, Lifecycle};
 use prosopon::answered;
+use suzatary_todo::shown::gain;
 
 /// An act on a todo: a lifecycle event this tab's core spells, or a confirmation the box prints.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -243,6 +245,38 @@ pub(crate) fn chips<M>(e: &Entry) -> Node<M> {
         (!conflicts(e).is_empty()).then(|| chip("conflict", "prov")),
         subtodos(e).map(|s| chip(&s, "")),
     ] }
+}
+
+/// A listed action's number as the list prints it, the gain of doing it, and what it means.
+pub(crate) fn gained(listed: &Listed) -> (String, &'static str) {
+    match listed {
+        Listed::Priced { price, .. } | Listed::Raised { price, .. } => {
+            (gain(*price), "What doing it gains.")
+        }
+        Listed::Missed { .. } => ("missed".to_owned(), "Its deadline has passed."),
+        Listed::Unpriced => ("—".to_owned(), "No gain: it moves no situation."),
+    }
+}
+
+/// What doing a listed action moves, said by the titles `titled` gives the todos it names: the
+/// situations it moves, the todo whose price it takes, or that it moves none. Each title is
+/// its own box, so the layout shortens each one where the line does not fit.
+pub(crate) fn moving<M>(listed: &Listed, titled: &dyn Fn(&str) -> String) -> Node<M> {
+    let named = |said: &str, ids: &[String]| {
+        let mut parts = vec![view! { Span "rowsaid" [said.to_owned()] }];
+        for (at, id) in ids.iter().enumerate() {
+            if at > 0 {
+                parts.push(view! { Span "rowsaid" [" · "] });
+            }
+            parts.push(view! { Span "rowmove" {Title => titled(id)} [titled(id)] });
+        }
+        view! { Span "rowmoves" [parts] }
+    };
+    match listed {
+        Listed::Priced { moves, .. } | Listed::Missed { moves } => named("moves ", moves),
+        Listed::Raised { by, .. } => named("raised by ", std::slice::from_ref(by)),
+        Listed::Unpriced => named("moves no situation", &[]),
+    }
 }
 
 /// Its title: the box's block once the row carries the HTML, so one reading draws one list; else
