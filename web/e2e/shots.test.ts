@@ -204,8 +204,11 @@ const SHOTS: readonly Shot[] = [
       }
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
     },
+    // The box takes the dismissal before the next shot, whose page a move of the stores would draw again under it.
     undo: async (page: Page): Promise<void> => {
       await page.block([]);
+      await page.reload();
+      await page.waitFor(`document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null && ![...document.querySelectorAll(".inboxpage .proposalact-row")].some((r) => r.textContent.includes("not at the box yet"))`, { timeout: 15000 });
     },
   },
   // A dismissal pressed with no reason: the card keeps its question, and the toast says what it lacks.
