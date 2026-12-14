@@ -16,7 +16,7 @@ use suzatary_record::moves::Due;
 use suzatary_record::todo::TodoFields;
 use suzatary_services::plugin::Manifest;
 
-use crate::commands::todo::{Added, Authoring};
+use crate::commands::todo::{Added, filed_on_upkeep};
 use crate::instance::Instance;
 
 /// A performed calendar card, as the read-back judges it.
@@ -155,48 +155,28 @@ pub(crate) fn read_back(
 
 /// File the todo for `card` on the upkeep chain; a todo filed by an earlier read stands.
 fn file(instance: &Instance, card: &Card) -> Result<(), String> {
-    let Some(upkeep) = &instance.deployment.upkeep else {
-        return Err(format!(
-            "{} is missing from the calendar, and no [upkeep] chain files it",
-            card.asked
-        ));
-    };
     let (id, fields, day) = filing(card);
-    let authoring = Authoring {
-        id: id.clone(),
-        body: fields.body,
-        rationale: fields.rationale,
-        kind: fields.kind,
-        price: fields.price,
-        detail: fields.detail,
-        waiting_on: fields.waiting_on,
-        actor: suzatary_secretary::secretary::WRITES_AS.actor().to_owned(),
-    };
     // The date goes in the todo's moves, once, with the todo; a todo filed before keeps its own.
-    let ended = instance.chain(Some(upkeep.as_str())).and_then(|chain| {
-        let keys = &instance.signers();
-        let added = crate::commands::todo::added(instance, chain, keys, &authoring)?;
+    let ended = filed_on_upkeep(instance, id.clone(), fields).and_then(|(chain, added)| {
         if let Added::Filed = added {
-            let actor = &authoring.actor;
             crate::commands::moves::moved(
                 instance,
                 chain,
-                keys,
-                actor,
+                &instance.signers(),
+                suzatary_secretary::secretary::WRITES_AS.actor(),
                 id,
                 Vec::new(),
                 Some(Due::Day(day)),
             )?;
         }
-        Ok(added)
+        Ok(())
     });
-    match ended {
-        Ok(Added::Filed | Added::Taken(_)) => Ok(()),
-        Err(unfiled) => Err(format!(
+    ended.map_err(|unfiled| {
+        format!(
             "{} is missing, and its todo was not filed: {unfiled}",
             card.asked
-        )),
-    }
+        )
+    })
 }
 
 #[cfg(test)]

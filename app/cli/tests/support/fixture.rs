@@ -1139,6 +1139,7 @@ fn instance_file(
             chain("roadmap", PUBLIC_EVENTS),
         ],
         follows: Vec::new(),
+        measures: Vec::new(),
         web,
         mail,
         secretary: Secretary {

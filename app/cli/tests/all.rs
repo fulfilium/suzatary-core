@@ -77,6 +77,9 @@ mod mail;
 mod markup;
 #[path = "mcp.rs"]
 mod mcp;
+#[cfg(feature = "fixture")]
+#[path = "measure.rs"]
+mod measure;
 #[path = "memory.rs"]
 mod memory;
 #[cfg(feature = "fixture")]

@@ -25,6 +25,7 @@ pub mod instance;
 pub mod leaks;
 pub mod mail;
 pub mod mcp;
+pub mod measure;
 pub mod migrate_ignores;
 pub mod moves;
 pub mod notify;
