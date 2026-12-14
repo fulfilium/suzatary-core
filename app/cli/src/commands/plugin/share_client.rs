@@ -121,6 +121,17 @@ fn respelling<T>(
     done
 }
 
+/// The instance's own names with each table's old name, so that `copy` reads both the old name and
+/// the bundle's.
+fn readable(own: &Settables, names: &[Respelled]) -> Settables {
+    names.iter().fold(own.clone(), |held, name| {
+        held.join(Settables::declared(
+            &name.from,
+            Declaration::Plugin(name.table.clone()),
+        ))
+    })
+}
+
 /// Respell the instance file, then copy each secret; prints names and outcomes, never a value.
 pub fn share(path: &Path) -> anyhow::Result<()> {
     let text = std::fs::read_to_string(path)?;
@@ -131,15 +142,9 @@ pub fn share(path: &Path) -> anyhow::Result<()> {
     }
     let moved = respelling(path, &text, &names, || {
         let instance = Instance::open(path)?;
-        let old = names.iter().fold(Settables::default(), |held, name| {
-            held.join(Settables::declared(
-                &name.from,
-                Declaration::Plugin(name.table.clone()),
-            ))
-        });
         instance
             .declarations
-            .declare(&old)
+            .declare(&readable(&instance.settables, &names))
             .map_err(anyhow::Error::msg)?;
         let secrets = instance.secrets();
         let reason = "share a bundle's client";
@@ -224,6 +229,14 @@ mod tests {
             ..names[0].clone()
         };
         assert_eq!(copy(&locked, &get, &mut set), Err("locked"));
+        let own = Settables::declared(
+            "PLUGIN_GMAIL_CLIENT_ID",
+            Declaration::Plugin(names[0].table.clone()),
+        );
+        let held = readable(&own, &names);
+        for name in ["PLUGIN_GMAIL2_CLIENT_ID", "PLUGIN_GMAIL_CLIENT_ID"] {
+            assert!(held.names().contains(&name), "{name} is read");
+        }
         let scratch = suzatary_testkit::scratch("share-client");
         let path = scratch.path().join("instance.toml");
         std::fs::write(&path, TABLES).expect("an instance file");
