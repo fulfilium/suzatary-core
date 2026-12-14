@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use suzatary_api::wire::Priced;
+use suzatary_api::wire::{Price, Priced};
 use suzatary_base::escape::string_text;
 use suzatary_base::reference::{Reference, mentions};
 use suzatary_plan::waits::{Reading, readings};
@@ -43,6 +43,8 @@ impl Shifted {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Needs {
     shifted: BTreeMap<String, Shifted>,
+    /// The situations each priced todo moves, a missed todo's included.
+    moves: BTreeMap<String, Vec<String>>,
     waiting: BTreeSet<String>,
 }
 
@@ -63,9 +65,16 @@ impl Needs {
             .collect();
         let at_price: BTreeMap<&str, &Priced> =
             prices.iter().map(|p| (p.todo.as_str(), p)).collect();
-        let own: Vec<Option<f64>> = open
+        let stated: Vec<Option<&Priced>> = open
             .iter()
-            .map(|e| at_price.get(e.todo.as_str()).map(|p| p.price))
+            .map(|e| at_price.get(e.todo.as_str()).copied())
+            .collect();
+        let own: Vec<Option<f64>> = stated
+            .iter()
+            .map(|p| match (*p)?.price {
+                Price::Open { price } => Some(price),
+                Price::Missed => None,
+            })
             .collect();
         let waits: Vec<(usize, usize)> = open
             .iter()
@@ -91,22 +100,29 @@ impl Needs {
             .collect();
         let shifted = readings(&own, &waits)
             .into_iter()
-            .zip(&open)
-            .filter_map(|(reading, e)| {
-                let shift = match (reading, at_price.get(e.todo.as_str())) {
+            .zip(open.iter().zip(&stated))
+            .filter_map(|(reading, (e, stated))| {
+                let shift = match (reading, stated) {
                     (Reading::Raised { value, by }, _) => Shifted {
                         value,
                         why: Why::Raised {
                             by: open[by].todo.clone(),
                         },
                     },
-                    (Reading::Own, Some(p)) => Shifted {
-                        value: p.price,
+                    (
+                        Reading::Own,
+                        Some(Priced {
+                            price: Price::Open { price },
+                            moves,
+                            ..
+                        }),
+                    ) => Shifted {
+                        value: *price,
                         why: Why::Priced {
-                            moves: p.moves.clone(),
+                            moves: moves.clone(),
                         },
                     },
-                    (Reading::Own, None) => return None,
+                    (Reading::Own, _) => return None,
                 };
                 Some((e.todo.clone(), shift))
             })
@@ -115,12 +131,25 @@ impl Needs {
             .iter()
             .map(|(waiter, _)| open[*waiter].todo.clone())
             .collect();
-        Needs { shifted, waiting }
+        let moves = prices
+            .iter()
+            .map(|p| (p.todo.clone(), p.moves.clone()))
+            .collect();
+        Needs {
+            shifted,
+            moves,
+            waiting,
+        }
     }
 
     /// The price `todo` is shown at where it is not its own fulfillment.
     pub(crate) fn shifted(&self, todo: &str) -> Option<&Shifted> {
         self.shifted.get(todo)
+    }
+
+    /// The situations `todo` moves, which none where it moves nothing.
+    pub(crate) fn moves(&self, todo: &str) -> &[String] {
+        self.moves.get(todo).map_or(&[], Vec::as_slice)
     }
 
     /// Whether `todo` has a need that is open.

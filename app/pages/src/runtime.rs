@@ -324,6 +324,8 @@ pub(crate) struct Placed {
     /// Its candidate specs, as the wire prints a term.
     #[ts(type = "Array<unknown>")]
     pub(crate) specs: Vec<serde_json::Value>,
+    /// The situations it moves, which the tree stands it under.
+    pub(crate) moves: Vec<String>,
 }
 
 /// A placed todo's own standing: a number or `∅` (`None`), on a loop, or a function that does

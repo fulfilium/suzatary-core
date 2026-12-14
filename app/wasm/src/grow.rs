@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use suzatary_base::term_json;
 use suzatary_base::tree::{
-    self, Band, By, Classifier, Member, Members, Monoid, Place, Segment, Tree,
+    self, Above, Band, By, Classifier, Kind, Member, Members, Monoid, Place, Segment, Tree,
 };
 use suzatary_record::group::{self, Group};
 use suzatary_record::role::Role;
@@ -30,6 +30,8 @@ struct Placed {
     worth: Worth,
     /// Its candidate specs, as the wire prints a term.
     specs: Vec<Value>,
+    /// The situations it moves.
+    moves: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -73,7 +75,6 @@ pub(crate) fn grow(
     price: &mut impl FnMut(&Term) -> Priced,
 ) -> Result<Line, JsError> {
     let placed: Vec<Placed> = parsed("members", members)?;
-    let ids: BTreeSet<&str> = placed.iter().map(|p| p.todo.as_str()).collect();
     let specs: Vec<Vec<Term>> = placed
         .iter()
         .map(|p| {
@@ -111,20 +112,19 @@ pub(crate) fn grow(
             _ => None,
         },
     )));
-    let mut parents: BTreeMap<String, BTreeSet<TodoId>> = BTreeMap::new();
-    for (p, specs) in placed.iter().zip(specs) {
-        let Ok(parent) = TodoId::new(p.todo.clone()) else {
-            continue;
-        };
-        for spec in specs {
-            for child in tree::refs(&spec).into_iter().filter(|c| ids.contains(c)) {
-                parents
-                    .entry(child.to_owned())
-                    .or_default()
-                    .insert(parent.clone());
-            }
-        }
-    }
+    let named: Vec<(TodoId, &Vec<Term>, Vec<TodoId>)> = placed
+        .iter()
+        .zip(&specs)
+        .filter_map(|(p, specs)| {
+            let moves = p.moves.iter().filter_map(|m| TodoId::new(m.clone()).ok());
+            Some((TodoId::new(p.todo.clone()).ok()?, specs, moves.collect()))
+        })
+        .collect();
+    let mut parents = tree::parents(named.iter().map(|(todo, specs, moves)| Above {
+        todo,
+        specs: specs.iter().collect(),
+        moves: moves.iter().collect(),
+    }));
     let members: Members = placed
         .into_iter()
         .filter_map(|p| {
@@ -132,29 +132,42 @@ pub(crate) fn grow(
                 Worth::Value { v } => Band::of(v),
                 Worth::OnLoop | Worth::Unlinked => Band::Problem,
             };
+            let todo = TodoId::new(p.todo.clone()).ok()?;
             let member = Member {
                 title: p.title,
                 band,
-                parents: parents.remove(&p.todo).unwrap_or_default(),
+                kind: if situations.contains(&p.todo) {
+                    Kind::Situation
+                } else {
+                    Kind::Todo
+                },
+                parents: parents.remove(&todo).unwrap_or_default(),
             };
-            Some((TodoId::new(p.todo).ok()?, member))
+            Some((todo, member))
         })
         .collect();
     let (members, classifier) = match by {
         "groups" => (members, Classifier::by(By::Attachment(sections))),
         "urgency" => (members, Classifier::by(By::Urgency)),
-        "flat" => (tree::without(members, &groups(&rules)), Classifier::empty()),
+        "flat" => (
+            tree::without(members, &not_actions(&rules, &situations)),
+            Classifier::empty(),
+        ),
         other => return Err(refused(format!("no grouping {other}"))),
     };
     let classifier = classifier.combine(Classifier::by(By::Ancestry));
     let grown = classifier.grow(&members).scan(&mut tree::term);
-    Ok(line(grown, &rules, &situations, price))
+    Ok(line(grown, &rules, price))
 }
 
-/// The todos that have a rule: the groups, which a flat list leaves out.
-fn groups(rules: &BTreeMap<String, Vec<String>>) -> BTreeSet<TodoId> {
+/// The todos that have a rule, the groups, and the situations: what a flat list leaves out.
+fn not_actions(
+    rules: &BTreeMap<String, Vec<String>>,
+    situations: &BTreeSet<String>,
+) -> BTreeSet<TodoId> {
     rules
         .keys()
+        .chain(situations)
         .filter_map(|todo| TodoId::new(todo.clone()).ok())
         .collect()
 }
@@ -162,7 +175,6 @@ fn groups(rules: &BTreeMap<String, Vec<String>>) -> BTreeSet<TodoId> {
 fn line(
     t: Tree<(Place, Term)>,
     rules: &BTreeMap<String, Vec<String>>,
-    situations: &BTreeSet<String>,
     price: &mut impl FnMut(&Term) -> Priced,
 ) -> Line {
     let (place, term) = t.node;
@@ -172,9 +184,7 @@ fn line(
         Place::Root(id) => Spot::Root(id.as_str().to_owned()),
         Place::At(Segment::Unattached) => Spot::Unattached,
         Place::At(Segment::Band(b)) => Spot::Band(b.label()),
-        Place::At(Segment::Todo(id)) if situations.contains(id.as_str()) => {
-            Spot::Situation(id.as_str().to_owned())
-        }
+        Place::At(Segment::Situation(id)) => Spot::Situation(id.as_str().to_owned()),
         Place::At(Segment::Todo(id)) => Spot::Todo(id.as_str().to_owned()),
     };
     let rule = match &place {
@@ -194,7 +204,7 @@ fn line(
         children: t
             .children
             .into_iter()
-            .map(|c| line(c, rules, situations, price))
+            .map(|c| line(c, rules, price))
             .collect(),
     }
 }

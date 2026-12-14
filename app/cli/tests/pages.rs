@@ -328,7 +328,8 @@ proptest::proptest! {
                 // A row raised by a wait is read at another todo's price: the page does not follow waits.
                 let drawn = match row["reading"]["type"].as_str().expect("a reading") {
                     "Priced" => serde_json::json!({
-                        "type": "Percent", "percent": row["reading"]["percent"]
+                        "type": "Percent",
+                        "percent": suzatary_todo::shown::percent(row["reading"]["price"].as_f64().expect("a price"))
                     }),
                     "Raised" => serde_json::Value::Null,
                     _ => serde_json::json!({ "type": "Absent" }),

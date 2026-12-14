@@ -358,7 +358,9 @@ impl Release {
         }
         let advances = trailer_of(rev, "Advances")?;
         let mut push = self.script("roadmap-push.sh");
+        // The roadmap is the clone's own root on `master`.
         push.arg(&self.roadmap)
+            .args(["master", "."])
             .arg(format!("Ship {version}"))
             .arg(format!("Release: {version}"))
             .arg(format!("Shipped: {rev}"));

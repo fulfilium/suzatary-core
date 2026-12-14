@@ -17,7 +17,7 @@ const { todos } = cast.world;
 const app = await suite("list");
 
 interface Node {
-  kind: "group" | "todo";
+  kind: "group" | "situation" | "todo";
   label?: string;
   todo?: string;
   worth: Worth;

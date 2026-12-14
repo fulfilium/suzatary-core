@@ -390,21 +390,27 @@ impl<'a> Run<'a> {
         }
     }
 
-    /// Each public store's clone, pushed behind door 2 under `roadmap-push.sh`'s own subject: the
-    /// data push's message is private, and none of it reaches a public commit.
+    /// Each public store, pushed behind door 2 under `roadmap-push.sh`'s own subject: the data
+    /// push's message is private, and none of it reaches a public commit. `instance public` names
+    /// each store by its clone, branch and directory, tab-separated.
     fn public(&self) -> Result<(), Error> {
-        let clones = process::out(&mut self.command(&["instance", "public"]))?;
+        let stores = process::out(&mut self.command(&["instance", "public"]))?;
         let mut stopped = Ok(());
-        for clone in clones.lines().filter(|clone| !clone.is_empty()) {
+        for line in stores.lines().filter(|line| !line.is_empty()) {
+            let [clone, branch, directory] = line.split('\t').collect::<Vec<_>>()[..] else {
+                return Err(Error::Said(format!(
+                    "`instance public` printed {line:?}, not a clone, a branch and a directory"
+                )));
+            };
             match self.mode {
                 Mode::Dry { .. } => {
                     say(&format!(
-                        "dry run; would push {clone} through roadmap-push.sh"
+                        "dry run; would push {directory} of {clone} to {branch} through roadmap-push.sh"
                     ));
                 }
                 Mode::Commit { .. } => {
                     let mut push = Command::new(self.repo.join("scripts").join("roadmap-push.sh"));
-                    push.arg(clone).stdin(Stdio::null());
+                    push.args([clone, branch, directory]).stdin(Stdio::null());
                     // 1: door 2 refused, and roadmap-push.sh filed it on the upkeep chain, once.
                     if !matches!(process::status(&mut push)?.code(), Some(0 | 1)) {
                         stopped = Err(Error::Said(format!("roadmap-push.sh stopped on {clone}")));

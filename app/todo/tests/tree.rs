@@ -5,19 +5,21 @@
 use std::collections::BTreeMap;
 
 use prodrome_data::event::TodoId;
+use prodrome_data::level::{Level, Likelihood};
 use prodrome_data::literal::Datetime;
+use prodrome_data::moves::{Bound, Move};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
 use prodrome_reading::view::Standing;
 use prodrome_term::fpl::PRIORITY_POWER;
-use prodrome_todo::event::mk_completed;
+use prodrome_todo::event::{Effects, mk_completed, mk_effects_revised};
 use prodrome_todo::group::{Edge, Group};
 
 use prodrome_term::term::Term;
 use suzatary_record::record::Entry;
 
 use suzatary_base::tree::{By, Classifier, Members, Monoid, Place, Sections, Segment, Tree};
-use suzatary_record::record::{TodoEvent, mk_authored};
+use suzatary_record::record::{Record, TodoEvent, mk_authored};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::view::{self, Row};
 
@@ -44,11 +46,15 @@ fn todo(id: &str, spec: Term) -> TodoEvent {
 }
 
 fn todo_at(id: &str, spec: Term, moment: Datetime) -> TodoEvent {
+    of_kind("todo", id, spec, moment)
+}
+
+fn of_kind(kind: &str, id: &str, spec: Term, moment: Datetime) -> TodoEvent {
     mk_authored(
         id,
         moment,
         "ada",
-        "todo",
+        kind,
         moment,
         suzatary_record::record::MarkupSource::escaped(&format!("Do {id}")),
         spec,
@@ -101,6 +107,7 @@ impl Folded {
             &self.entries,
             &self.members,
             classifier,
+            &BTreeMap::new(),
             self.now,
             &self.env,
         )
@@ -408,4 +415,82 @@ fn a_store_with_two_groups_and_no_root_has_two_sections_and_the_rest_is_not_atta
         tree.children[2].children[0].node.place,
         Place::At(Segment::Todo(id("taxes")))
     );
+}
+
+fn situation(id: &str, level: f64) -> TodoEvent {
+    of_kind("situation", id, flat(level), at(1))
+}
+
+/// `todo` moves each of `situations` to 0.9.
+fn moves(todo: &str, situations: &[&str]) -> TodoEvent {
+    let gain = Move {
+        bound: Bound::AtLeast {
+            level: Level::new(0.9).expect("a level"),
+        },
+        likelihood: Likelihood::CERTAIN,
+    };
+    let effects = Effects::Open {
+        moves: situations.iter().map(|s| (id(s), gain)).collect(),
+    };
+    mk_effects_revised::<Record>(todo, at(2), "ada", effects, "moves").expect("effects")
+}
+
+/// Every route from the top of `tree` down to a node for `wanted`, each step `t:` for a todo,
+/// `s:` for a situation, or `unattached`.
+fn routes_to(tree: &Tree<Row>, wanted: &str) -> Vec<Vec<String>> {
+    fn walk(node: &Tree<Row>, wanted: &str, above: &mut Vec<String>, out: &mut Vec<Vec<String>>) {
+        let step = match &node.node.place {
+            Place::At(Segment::Todo(todo)) => Some((format!("t:{todo}"), todo.as_str())),
+            Place::At(Segment::Situation(todo)) => Some((format!("s:{todo}"), todo.as_str())),
+            Place::At(Segment::Unattached) => Some(("unattached".to_owned(), "")),
+            Place::All | Place::Sections | Place::Root(_) | Place::At(Segment::Band(_)) => None,
+        };
+        let named = step.as_ref().map(|(_, todo)| *todo);
+        above.extend(step.as_ref().map(|(step, _)| step.clone()));
+        if named == Some(wanted) {
+            out.push(above.clone());
+        }
+        for child in &node.children {
+            walk(child, wanted, above, out);
+        }
+        if step.is_some() {
+            above.pop();
+        }
+    }
+    let mut out = Vec::new();
+    walk(tree, wanted, &mut Vec::new(), &mut out);
+    out.sort();
+    out
+}
+
+/// A root over `system` (the backlog and the gate) and `paperwork` (the gate and the filing): the
+/// gate is shared. `fix` moves the backlog and the gate, and `idle` moves nothing.
+#[test]
+fn a_todo_stands_under_each_situation_it_moves_and_one_that_moves_none_stands_last() {
+    let store = folded(&[
+        situation("backlog", 0.5),
+        situation("gate", 0.8),
+        situation("filing", 0.6),
+        todo("system", group(&["backlog", "gate"])),
+        todo("paperwork", group(&["gate", "filing"])),
+        todo("plan", group(&["system", "paperwork"])),
+        todo("fix", fpl::mk_absent()),
+        todo("idle", fpl::mk_absent()),
+        moves("fix", &["backlog", "gate"]),
+    ]);
+    let tree = store.tree(&by(&[By::Attachment(store.sections.clone()), By::Ancestry]));
+    let routes = |name: &str| routes_to(&tree, name);
+    assert_eq!(
+        routes("gate"),
+        [["t:paperwork", "s:gate"], ["t:system", "s:gate"]]
+    );
+    assert_eq!(
+        routes("fix"),
+        [
+            ["t:paperwork", "s:gate", "t:fix"],
+            ["t:system", "s:backlog", "t:fix"],
+            ["t:system", "s:gate", "t:fix"],
+        ]
+    );
+    assert_eq!(routes("idle"), [["unattached", "t:idle"]]);
 }
