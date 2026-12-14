@@ -8,7 +8,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { atTheTerminal, fold, INBOX_HELD, PROPOSED_BASE, SIGNED_POST, suite, WRITE_BASE, converse } from "./harness";
+import { atTheTerminal, fold, INBOX_HELD, PHONE, PROPOSED_BASE, SIGNED_POST, suite, tapAtTheFoot, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -145,6 +145,35 @@ app.scene("a card is drawn closed, and asking Send opens it whole before the que
   await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') === null`, { timeout: 4000 });
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`), true, "No leaves it as it was");
   await dismissed(card, "e2e cleanup");
+});
+
+// The question that asks for the second tap stands in the window, clear of the composer, however far the opened details
+// pushed it down: it is the one act the app asks to confirm, and a phone's screen shows little at once.
+const IN_VIEW = (card: string): string =>
+  `(() => { const q = document.querySelector('${card} .proposalconfirm').getBoundingClientRect(); const yes = document.querySelector('${card} .act-send.confirming').getBoundingClientRect(); const c = document.querySelector(".compose")?.getBoundingClientRect(); return q.top >= 0 && yes.bottom <= (c?.top ?? window.innerHeight); })()`;
+
+app.scene("the first tap on Send brings its question into view, in the Inbox and in the conversation, at 360 and 412 px", async () => {
+  const id = await propose(WRITE_BASE, "propose the reply seen on a phone", 0);
+  const inboxCard = `.inboxpage .proposal[data-conversation="${id}"]`;
+  for (const width of [360, 412]) {
+    await app.resize([width, 800]);
+    for (const [where, card] of [[`${WRITE_BASE}/#/inbox`, inboxCard], [`${WRITE_BASE}/#/secretary/${id}`, ".proposal"]] as const) {
+      await app.page.navigate(where);
+      await app.page.reload();
+      await app.page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 15000 });
+      await tapAtTheFoot(app.page, `${card} .act-send`);
+      await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
+      await app.page.waitFor(IN_VIEW(card), { timeout: 4000 });
+      // Back to a closed card, so the next tap opens the details again.
+      await app.page.click(`${card} .act-cancelsend`);
+      await app.page.click(`${card} .proposaldetails .fold`);
+      await app.page.waitFor(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "false"`, { timeout: 4000 });
+    }
+  }
+  await app.resize(PHONE);
+  await app.page.navigate(`${WRITE_BASE}/#/inbox`);
+  await app.page.waitFor(`document.querySelector('${inboxCard}') !== null`, { timeout: 15000 });
+  await dismissed(inboxCard, "e2e cleanup");
 });
 
 // A changeset, not an email, so it never touches `$SUZATARY_E2E_SENT`, whose exact count `secretary.test.ts` asserts.
@@ -318,4 +347,96 @@ app.scene("a triage card and a changeset open on their summary, and a tap perfor
   assert.equal(entries.find((entry) => entry.todo === HELD)?.state, "completed", "both acts are on the chain");
 
   // Nothing of this scene is left standing for a later file.
+});
+
+/** What a person can see of a card: the words and controls of its act row and its field, its outcome, and the toasts. */
+const seen = (key: string): Promise<string> =>
+  app.page.evaluate<string>(`(() => {
+    const card = document.querySelector('.inboxpage .proposal[data-key="${key}"]');
+    const toasts = document.querySelector("#toast:not([hidden])")?.textContent ?? "";
+    if (card === null) return "gone · " + toasts;
+    const row = card.querySelector(".proposalact-row");
+    const controls = [...(row?.querySelectorAll("button") ?? [])].map((b) => b.className).join(",");
+    return [row?.innerText, controls, card.querySelector(".proposalask:not([hidden])")?.innerText, card.querySelector(".proposaloutcome")?.textContent, toasts].join(" · ");
+  })()`);
+
+/** `seen` once it differs from `before`, or the failure that a tap ended with nothing seen in `ms`. */
+async function changedFrom(key: string, before: string, what: string, ms = 5000): Promise<string> {
+  const until = Date.now() + ms;
+  for (;;) {
+    const now = await seen(key);
+    if (now !== before) return now;
+    assert.ok(Date.now() < until, `${what}: nothing on the card changed and nothing was said in ${ms} ms (${before})`);
+    await new Promise((done) => setTimeout(done, 100));
+  }
+}
+
+// Every card kind the writer's Inbox draws, each of its acts pressed as a person presses it. Each press ends in a change
+// the card shows or in words, within a bound. Every press is made while the hand-over to the box fails, so an answer
+// must say that this device holds the tap and the box does not yet have it.
+app.scene("every act of every card kind ends in something seen, also while the box has not taken the tap", async () => {
+  await app.page.attachWorkers();
+  rerunTriage("--hold", "e2eeveryact");
+  for (const said of ["propose an act", "connect my Family calendar", "put the dentist in my calendar", "propose a test changeset", "propose the harrow reply"]) {
+    await converse(app.page, WRITE_BASE, said);
+  }
+  const shown = async (): Promise<void> => {
+    await openInbox(WRITE_BASE);
+    await app.page.evaluate(`[...document.querySelectorAll('.inboxpage .setupgroup .fold[aria-expanded="false"]')].forEach((f) => f.click())`);
+  };
+  await shown();
+  const KINDS = ["changes", "email", "auth", "connect", "calendar_event", "secret", "disconnect"];
+  await app.page.waitFor(`${JSON.stringify(KINDS)}.every((k) => document.querySelector(".inboxpage .proposal-standing.proposal-act-" + k + " .proposalact-row button") !== null)`, { timeout: 20000 });
+  const pressed = new Set<string>();
+  const keys = await app.page.evaluate<string[]>(`[...document.querySelectorAll(".inboxpage .proposal.proposal-standing")].map((card) => card.dataset.key)`);
+  for (const key of keys) {
+    await shown();
+    const card = `.inboxpage .proposal[data-key="${key}"]`;
+    // Read for each card as it stands now: an answer to one card can move another (a removal files its next step).
+    // A card the box settled meanwhile is not drawn again; the closing check names a kind no card of was pressed.
+    await app.page.waitFor(`document.querySelector('${card} .proposalact-row') !== null`, { timeout: 30000 }).catch(() => undefined);
+    const acts = await app.page.evaluate<string[]>(
+      `[...document.querySelectorAll('${card}.proposal-standing .proposalact-row button, ${card}.proposal-standing .proposalask:not([hidden]) button')].map((b) => [...b.classList].find((c) => c.startsWith("act-"))).filter((act) => act !== "act-replyto")`,
+    );
+    if (acts.length === 0) continue;
+    pressed.add(await app.page.evaluate<string>(`[...document.querySelector('${card}').classList].find((c) => c.startsWith("proposal-act-")) ?? ""`));
+    const press = async (selector: string, what: string): Promise<string> => {
+      const before = await seen(key);
+      await app.page.click(selector);
+      return changedFrom(key, before, `${key}: ${what}`);
+    };
+    // The hand-over fails for every press: one that answers must say this device holds the tap and the box does not.
+    const heldHere = async (act: string): Promise<void> =>
+      app.page.waitFor(`(document.querySelector('${card} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 5000 }).catch(async () => {
+        assert.fail(`${key} ${act}: the card does not say the box has not taken the tap (${await seen(key)})`);
+      });
+    await app.page.block(["*/api/stores/inbox/objects*"]);
+    try {
+      // Every act's first press, and every way back from its question; an act that asks nothing answers at once.
+      let answered = false;
+      for (const act of acts) {
+        await press(`${card} .${act}`, act);
+        if (act === "act-dismiss") {
+          assert.match(await press(`${card} .act-dismiss.confirming`, "a dismissal with no reason"), /Say why first/);
+          await press(`${card} .act-canceldismiss`, "keeping the card");
+        } else if (await app.page.evaluate<boolean>(`document.querySelector('${card} .act-cancelsend') !== null`)) {
+          await press(`${card} .act-cancelsend`, `no to ${act}`);
+        } else if (!(await app.page.evaluate<boolean>(`document.querySelector('${card} .${act}') !== null`))) {
+          await heldHere(act);
+          answered = true;
+          break;
+        }
+      }
+      if (!answered) {
+        const act = acts.find((a) => a !== "act-dismiss" && a !== "act-store") ?? "act-dismiss";
+        await press(`${card} .${act}`, act);
+        if (act === "act-dismiss") await app.page.type(`${card} [data-field^=reason]`, "e2e every act");
+        await press(`${card} .${act}.confirming`, `${act}, answered`);
+        await heldHere(act);
+      }
+    } finally {
+      await app.page.block([]);
+    }
+  }
+  assert.deepEqual([...pressed].sort(), KINDS.map((k) => `proposal-act-${k}`).sort(), "every card kind was pressed");
 });

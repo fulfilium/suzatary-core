@@ -59,6 +59,8 @@ export namespace storeset {
   type Kept = { readonly write: topics.Write; readonly at: string; readonly actor: string; readonly names: readonly string[] }
   const Unsent = d.json(d.arr(d.arr(d.obj<{ hash: string; literal: string; keys: readonly string[] }>({ hash: d.str, literal: d.str, keys: d.arr(d.str) }))))
 
+  const LinePosts = d.json(d.arr(d.arr(d.obj<{ hash: string; line: boolean }>({ hash: d.str, line: d.bool }))))
+
   // The core's two topic stores and their one reading, made once per move of either.
   export type Topics = { readonly replicas: { readonly [N in topics.Store]: TopicStore }; readonly reading: TopicReading }
 
@@ -95,6 +97,8 @@ export namespace storeset {
     readonly acted: (lines: readonly string[]) => Promise<void>
     // How many objects the topic stores and the own lines hold that the box has not taken, each restored first.
     readonly owed: () => Promise<number>
+    // The names of the own lines the box has not taken, restored first.
+    readonly heldLines: () => Promise<readonly string[]>
   }
 
   const LINE = "line"
@@ -482,7 +486,14 @@ export namespace storeset {
         await lines.ownHeard()
         await inbox.engine.sync.restored.get()
         const names: readonly stores.Written[] = [...WRITTEN, "asks", "lines", "inbox"]
-        return names.reduce((n, name) => n + writes.owed(name), 0)
+        return names.reduce((n, name) => n + writes.held(name).length, 0)
+      },
+      // The lines a person wrote, not their signatures: one question is one.
+      heldLines: async () => {
+        await lines.ownHeard()
+        const posts = LinePosts(held.unsent())
+        if (posts.type === "Error") throw new CoreError(`the lines' unsent objects: unexpected shape (${posts.e})`)
+        return posts.v.flatMap(piece => piece.filter(o => o.line).map(o => o.hash))
       },
     }
   }

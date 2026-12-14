@@ -8,6 +8,20 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.479] - 2026-12-14
+
+### Fixed
+- A card in the Inbox no longer goes back to its buttons after a tap the box has not taken yet. The box draws each card, and it knows only the taps it holds, so a tap this device kept and had not handed over looked like no tap at all. The tab now adds what only it knows: the card says "Tapped … · not at the box yet", or the box's refusal. A dismissal with no reason now asks for one.
+
+## [2.1.478] - 2026-12-14
+
+### Changed
+- The Inbox overview no longer decrypts every stored secret each time it runs. The box keeps what `secretspec check` said about a `pass` store until one of the store's files or the spec file changes, so the "secrets" part of the overview falls from about one second per fifteen stored names to a stat of the store's files. A store of another provider is read each time, as before.
+
+### Fixed
+- Tapping Send on a phone brings the question "Send to …?" and its Yes and No into the middle of the window, clear of the composer, instead of leaving them below the opened details. The same holds for every card's confirming step, in a conversation and in the Inbox.
+- After a tap, the toast says what the tap set going ("Sending to …", "Forwarding to …") and no longer "Tapped".
+
 ## [2.1.477] - 2026-12-14
 
 ### Added

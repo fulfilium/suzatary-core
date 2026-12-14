@@ -176,8 +176,14 @@ pub enum After {
 }
 
 impl After {
+    /// A card's `done` words may start without a capital; the toast is a sentence.
     fn toast(done: impl Into<String>) -> Self {
-        After::Toast { done: done.into() }
+        let done = done.into();
+        let mut chars = done.chars();
+        let done = chars.next().map_or_else(String::new, |first| {
+            first.to_uppercase().chain(chars).collect()
+        });
+        After::Toast { done }
     }
 
     fn out(&self) -> Out {
@@ -196,6 +202,8 @@ pub(crate) enum Out {
     Endorse(Key, String, String, Then, String, Asked),
     Reply(Key),
     Focus(String),
+    /// Brings the element marked `data-field` into the middle of the window.
+    Reveal(String),
     Toast(ToastKind, String),
     Go(String),
 }
@@ -452,17 +460,10 @@ impl Cards {
         let rest = Ui::default();
         let (ui, out) = match wants(key, row, &was, ev) {
             Wants::Ui(ui) => (ui, Vec::new()),
-            Wants::Out(o) => (was.clone(), vec![o]),
+            Wants::Out(o) => (was.clone(), o),
             Wants::Answer(answer, after, secret) => {
                 self.entries.remove(key);
                 let yes = matches!(answer, Answering::Tap { .. });
-                // A tap the tab seals is kept, not done: what it did is the card's own reading. A fix
-                // goes on to the place it continues on.
-                let after = if matches!(answer, Answering::Fix) {
-                    after
-                } else {
-                    After::toast("Tapped")
-                };
                 let at = asked(key, row);
                 self.sealing.insert(key.clone());
                 if matches!(answer, Answering::Fix) {
@@ -488,8 +489,13 @@ impl Cards {
             Wants::Endorse(o) => (rest, vec![o]),
         };
         let mut out = out;
-        if was.step != ui.step && matches!(ui.step, Step::Saying { .. }) {
-            out.push(Out::Focus(key.field("reason")));
+        if was.step != ui.step {
+            match ui.step {
+                Step::Saying { .. } => out.push(Out::Focus(key.field("reason"))),
+                // The question sits below the details this step opens, and a composer can cover it.
+                Step::Confirming { .. } => out.push(Out::Reveal(key.field("act"))),
+                Step::Idle => {}
+            }
         }
         if ui != was {
             out.push(Out::Keep(
@@ -577,10 +583,13 @@ impl Cards {
 
 enum Wants {
     Ui(Ui),
-    Out(Out),
+    Out(Vec<Out>),
     Answer(Answering, After, Secret),
     Endorse(Out),
 }
+
+/// What a dismissal or a drop with no reason says: it is not sent, and the field asks for one.
+const WHY_FIRST: &str = "Say why first: the reason goes with your answer.";
 
 fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
     let performing: &[CardAnswer] = if row.card.problem.is_empty() {
@@ -592,7 +601,10 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
     let reason = |answer: fn(String) -> Answering, done: &str| {
         let r = note();
         if r.is_empty() {
-            Wants::Out(Out::Focus(key.field("reason")))
+            Wants::Out(vec![
+                Out::Focus(key.field("reason")),
+                Out::Toast(ToastKind::Error, WHY_FIRST.to_owned()),
+            ])
         } else {
             Wants::Answer(answer(r), After::toast(done), Secret::None)
         }
@@ -611,7 +623,7 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
         },
         Ev::Dismiss => reason(|reason| Answering::Dismiss { reason }, "dismissed"),
         Ev::Drop => reason(|reason| Answering::Drop { reason }, "Dropped"),
-        Ev::Reply => Wants::Out(Out::Reply(key.clone())),
+        Ev::Reply => Wants::Out(vec![Out::Reply(key.clone())]),
         Ev::Fix => match &row.card.link {
             Some(CardLink::Fix { then, .. }) => Wants::Answer(
                 Answering::Fix,
@@ -1097,7 +1109,7 @@ fn acts(
             idle(performing, key, entry, shown, reply)
         }
     };
-    Some(view! { Div "proposalact-row" [parts] })
+    Some(view! { Div {Class => "proposalact-row", Data("field") => key.field("act")} [parts] })
 }
 
 /// At most `fit` of `parties`; past it, all but one fewer, and how many more.
@@ -1360,6 +1372,9 @@ pub(crate) fn effects<A>(
             }
             Out::Reply(key) => replies.push(key),
             Out::Focus(field) => effects.push(Effect::Focus { field }),
+            Out::Reveal(field) => effects.push(Effect::Scroll {
+                to: viewtree::Scroll::Into { field },
+            }),
             Out::Toast(kind, words) => effects.push(Effect::Toast { words, kind }),
             Out::Go(href) => effects.push(Effect::Go { href }),
         }

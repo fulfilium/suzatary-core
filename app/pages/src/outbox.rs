@@ -9,6 +9,10 @@ use crate::onscreen::Wake;
 /// How long an act may be on its way before the shell says so.
 const LATE_MS: i64 = 5000;
 
+/// What an act held for the connection says of its wait; the shell's toast and a question's turn
+/// end on these words.
+pub(crate) const GOES_WHEN_BACK: &str = "It goes through once the connection is back.";
+
 /// When each act on its way was first seen, and what was last said about each todo.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[ts(rename = "UnsentOutbox")]
@@ -43,6 +47,9 @@ pub(crate) struct Stepped {
     outbox: Outbox,
     said: Said,
     next: Wake,
+    /// The acts on their way for `LATE_MS` or more: the ones the toast speaks of, and a question's
+    /// turn reads the same set.
+    late: Vec<String>,
 }
 
 fn plural(n: usize, one: &str, many: &str) -> String {
@@ -54,6 +61,7 @@ fn plural(n: usize, one: &str, many: &str) -> String {
 }
 
 fn sentence(refused: usize, trust: usize, late: usize) -> String {
+    let late_one = format!("A change is still on its way. {GOES_WHEN_BACK}");
     [
         (
             refused,
@@ -67,7 +75,7 @@ fn sentence(refused: usize, trust: usize, late: usize) -> String {
         ),
         (
             late,
-            "A change is still on its way. It goes through once the connection is back.",
+            &late_one,
             "# changes are still on their way. They go through once the connection is back.",
         ),
     ]
@@ -148,10 +156,16 @@ impl Outbox {
             .map(|(_, at)| at + LATE_MS)
             .min()
             .map_or(Wake::Never, |ms| Wake::At { ms, exact: true });
+        let late = told
+            .iter()
+            .filter(|(_, u)| **u == Unsent::Sending)
+            .map(|(k, _)| k.clone())
+            .collect();
         Stepped {
             outbox: Outbox { since, told },
             said,
             next,
+            late,
         }
     }
 }
