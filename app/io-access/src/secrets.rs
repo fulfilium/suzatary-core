@@ -245,12 +245,21 @@ impl Secretspec {
 }
 
 impl Secretspec {
-    /// The store's identity: its file, or for a declared store the code root's file that each
-    /// declared file extends (a widened declaration is a new file of the same store).
-    fn store(&self) -> &Path {
+    /// The store's lock file. A fixed spec file has it beside it. A declared store is the code
+    /// root's file that each declared file extends (a widened declaration is a new file of the
+    /// same store), and the code root may be read-only, so its lock file is in the declarations'
+    /// own directory, named by the digest of that file's path.
+    fn lock_path(&self) -> PathBuf {
         match &self.spec {
-            Spec::File(file) => file,
-            Spec::Declared(declarations) => &declarations.base,
+            Spec::File(file) => {
+                let mut path = file.as_os_str().to_owned();
+                path.push(".lock");
+                PathBuf::from(path)
+            }
+            Spec::Declared(declarations) => declarations.dir.join(format!(
+                "{}.lock",
+                digest(&declarations.base.to_string_lossy())
+            )),
         }
     }
 
@@ -267,9 +276,7 @@ impl Secretspec {
             program: program(),
             source,
         };
-        let mut store = self.store().as_os_str().to_owned();
-        store.push(".lock");
-        let lock = open_lock(Path::new(&store)).map_err(lost)?;
+        let lock = open_lock(&self.lock_path()).map_err(lost)?;
         let give_up = Instant::now().checked_add(after);
         loop {
             let taken = match verb {
@@ -301,7 +308,7 @@ impl Secretspec {
 const LOCK_POLL: Duration = Duration::from_millis(10);
 
 /// The lock file, created if it is missing with its directory's permissions less the execute
-/// bits, so whoever may write the store may lock it. It holds nothing.
+/// bits, so whoever may write beside it may lock it. It holds nothing.
 fn open_lock(path: &Path) -> std::io::Result<File> {
     let beside = path.parent().map_or_else(|| Path::new("."), |dir| dir);
     let mode = std::fs::metadata(beside)?.permissions().mode() & 0o666;
