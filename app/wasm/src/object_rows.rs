@@ -156,8 +156,8 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     }
 
     /// The frame of `literals`, a JSON array, written as the tab's own, made and not taken, as
-    /// [`Store::let_go`]'s is: what an earlier build kept unsent, or what [`Store::append`] made
-    /// beside its signatures. What this replica already wrote is written once: its answer stands.
+    /// [`Store::let_go`]'s is: what [`Store::append`] made beside its signatures. What this replica already wrote
+    /// is written once: its answer stands.
     pub fn writing(&self, literals: &str) -> Result<Vec<u8>, JsError> {
         let literals: Vec<String> = parsed("literals", literals)?;
         let schema = E::vocabulary();

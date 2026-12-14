@@ -1,8 +1,7 @@
 // A chain as the core's worker holds it (`chainsync`), against a fake box that takes what a tab posts and the fake
 // IndexedDB. Every act a tab seals, online or not, reaches the box once and is never sealed twice, through any
 // interleaving of two tabs' acts, exchanges, hides and reloads, offline and on; once both have exchanged online, each
-// reads what a cold core reads of the box. An act an earlier build kept unsent is posted after the update, once, with
-// its signature, and only once the box has named the chain's root. A reset lets go only what the reader was shown, and
+// reads what a cold core reads of the box. A reset lets go only what the reader was shown, and
 // a pull asked before it adds nothing to it. A device whose log was emptied under a running tab reads the box whole
 // again.
 
@@ -16,9 +15,6 @@ import { entriesOf, objectsOf } from "../src/stores/core"
 import questions from "../src/stores/questions"
 import type { PostedObjects, ReceiptPayload, StoredObject } from "../src/wire/generated/wire"
 import { fakeIndexedDB } from "./fakeidb"
-import idb from "../src/app/idb"
-import { EARLIER_CHAIN } from "./earlierchain"
-import { REPLICA } from "../src/stores/objects"
 import { forAllAsync } from "./gen"
 import { notice } from "../src/view/toast"
 import heads from "../src/prodrome/heads"
@@ -469,62 +465,5 @@ test("a box whose own copy is not closed is held as it came, said once, and neve
   assert.ok(told.length >= 1 && told.length <= 2, `said once a tab (${told.length})`)
   assert.equal((await one.ask({ type: "List", chain: "life", at: null })).type, "Read", "and read as it came")
   lacking = 0
-  await settled()
-})
-
-test("a frame of an earlier build's form is kept aside on a chain, listed as a copy from before the update, and named nowhere else", async () => {
-  fakeIndexedDB()
-  held = [...start]
-  down = false
-  const rows: unknown[] = []
-  const t = await tab(s => {
-    if (s.type === "Left" && s.left.rows.length > 0) rows.push(s)
-  })
-  await t.ask({ type: "Exchange", chain: "life" })
-  // A frame of this build, its form's four bytes changed: an earlier build's frame, as an update leaves it.
-  await new Promise<void>((done, failed) => {
-    const open = indexedDB.open("suzatary")
-    open.onsuccess = () => {
-      const store = open.result.transaction("replica", "readwrite").objectStore("replica")
-      const keys = store.getAllKeys(IDBKeyRange.bound("chain/life/log/", "chain/life/log/\uffff"))
-      keys.onsuccess = () => {
-        const last = String(keys.result.at(-1))
-        const get = store.get(last)
-        get.onsuccess = () => {
-          const bytes = new Uint8Array(get.result as Uint8Array)
-          bytes[0] = (bytes[0] ?? 0) ^ 0x7f
-          const put = store.put(bytes, "chain/life/log/000000099999")
-          put.onsuccess = () => done()
-        }
-      }
-    }
-    open.onerror = () => failed(new Error("not opened"))
-  })
-  const reloaded = await tab(s => {
-    if (s.type === "Left" && s.left.rows.length > 0) rows.push(s)
-  })
-  await reloaded.ask({ type: "Exchange", chain: "life" })
-  assert.deepEqual(await reloaded.ask({ type: "Earlier" }), ["chain/life"], "listed where the device's copies are")
-  assert.deepEqual(rows, [], "and named in no row that asks for the owner")
-  assert.equal(await read(reloaded), cold(), "the chain reads the box")
-  await settled()
-})
-
-test("a device holding the chain in the form before the skeleton loses no act: the unsent one is posted once, the refused one stays named, and the copy is let go", async () => {
-  fakeIndexedDB()
-  held = [...start]
-  down = false
-  await idb.within(REPLICA, "readwrite", store => idb.done(store.put({ through: 1, bytes: EARLIER_CHAIN }, "chain/life/snapshot")))
-  const t = await tab()
-  assert.equal(await t.ask({ type: "Exchange", chain: "life" }), true)
-  assert.equal(sealings(1), 1, "the act the box had not taken is posted, once")
-  assert.equal(sealings(2), 0, "the act the box refused is not posted again")
-  const unsent = await t.ask({ type: "Unsent", chain: "life" })
-  assert.deepEqual(unsent.refused, ["no"], "and it is named in the box's words")
-  assert.equal(unsent.losses.length, 1, "the refused act is what a reset would lose; the posted one is the box's")
-  assert.deepEqual(await t.ask({ type: "Earlier" }), [], "the earlier copy is let go once nothing in it waits to be posted")
-  const again = await tab()
-  await again.ask({ type: "Exchange", chain: "life" })
-  assert.equal(sealings(1), 1, "a second start posts nothing again")
   await settled()
 })

@@ -1,6 +1,5 @@
-// What a store's log does with what does not read (`replicalog.take`): an earlier build's copy goes without a word where
-// the box alone writes the store, and is kept aside, one copy, where this device writes it; a part that does not read
-// in this build's form, or a row that is no part, is kept aside and named. Each part set aside has a key of its own, the
+// What a store's log does with what does not read (`replicalog.take`): an earlier build's copy goes without a word; a part
+// that does not read in this build's form, or a row that is no part, is kept aside and named where this device writes the store. Each part set aside has a key of its own, the
 // floor is raised first so no place is given again, and a reset whose snapshot does not print deletes nothing.
 //
 // The reader stands in for the core: a part's first byte is its form (9 an earlier build's, anything else this build's),
@@ -61,36 +60,21 @@ const read = async (log: replicalog.T, r: replicalog.Reader): Promise<replicalog
   return took.v
 }
 
-test("an earlier build's frames and snapshot go without a word where the box alone writes the store", async () => {
-  fakeIndexedDB()
-  const log = replicalog.of("inbox", DEVICE, "BoxAlone")
-  await log.append(part(READS, 1))
-  await log.append(part(EARLIER, 2))
-  await put("inbox/snapshot", { through: 0, bytes: part(EARLIER, 3) })
-  const r = reader()
-  const took = await read(log, r)
-  assert.deepEqual(took, { taken: true, unread: null }, "nothing is named")
-  assert.deepEqual(r.applied, [1], "what reads is held")
-  const all = await rows()
-  assert.deepEqual(under(all, "aside/"), [], "nothing is kept aside")
-  assert.deepEqual(under(all, "inbox/"), ["inbox/log/000000000001"], "the earlier build's parts are gone")
-})
-
-test("an earlier build's copy is kept aside, one copy, where this device writes the store, and nothing is named", async () => {
-  fakeIndexedDB()
-  const log = replicalog.of("topics", DEVICE, "OwnWrites")
-  await log.append(part(EARLIER, 1))
-  await log.append(part(READS, 2))
-  await put("topics/snapshot", { through: 0, bytes: part(EARLIER, 3) })
-  const took = await read(log, reader())
-  assert.equal(took.unread, null, "an earlier build's copy asks nothing of the owner")
-  assert.equal(under(await rows(), "aside/topics/earlier/").length, 2, "the snapshot and the frame, each under a key of its own")
-  assert.deepEqual(await log.aside(), { type: "Val", v: { earlier: true, unread: false } })
-  // Another earlier copy, as at the next change of form: the older one goes as it is kept.
-  await log.append(part(EARLIER, 4))
-  await read(log, reader())
-  assert.equal(under(await rows(), "aside/topics/earlier/").length, 1, "one copy from before the last change of form")
-})
+for (const holds of ["BoxAlone", "OwnWrites"] as const)
+  test(`an earlier build's frames and snapshot go without a word where the store holds ${holds}`, async () => {
+    fakeIndexedDB()
+    const log = replicalog.of("inbox", DEVICE, holds)
+    await log.append(part(READS, 1))
+    await log.append(part(EARLIER, 2))
+    await put("inbox/snapshot", { through: 0, bytes: part(EARLIER, 3) })
+    const r = reader()
+    const took = await read(log, r)
+    assert.deepEqual(took, { taken: true, unread: null }, "nothing is named")
+    assert.deepEqual(r.applied, [1], "what reads is held")
+    const all = await rows()
+    assert.deepEqual(under(all, "aside/"), [], "nothing is kept aside")
+    assert.deepEqual(under(all, "inbox/"), ["inbox/log/000000000001"], "the earlier build's parts are gone")
+  })
 
 test("a part of this build's form that does not read, and a row that is no part, are kept aside, named, each under its own key", async () => {
   fakeIndexedDB()
@@ -249,7 +233,7 @@ test("the first restore of a store folds a part set aside as unread that now rea
     { name: "topics", held, ask: () => Promise.resolve(""), form: bytes => (bytes[0] === EARLIER ? "Other" : "This"), holds: "OwnWrites", device: DEVICE, now: () => 0 },
     { told: none, bars: none, moved: none, replaced: none, unread: none },
   )
-  await engine.earlier()
+  await engine.sync.restored.get()
   assert.deepEqual(applied, [2], "the part is read at the first restore")
   assert.deepEqual(under(await rows(), "aside/topics/unread/"), [], "and its key is gone")
 })
