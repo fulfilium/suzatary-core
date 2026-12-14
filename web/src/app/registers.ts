@@ -16,7 +16,7 @@ export namespace registers {
   export const presses = ui.kind<Record<string, DockPress>>({ name: "presses", tier: "Tab", initial: {} })
 
   // By conversation: the owner's question as written so far (`chat/question.ts`), so it follows the owner.
-  export const draft = ui.kind<question.T>({ name: "draft", tier: "Owner", initial: question.empty, value: question.stored })
+  export const draft = ui.kind<question.T>({ name: "draft", tier: "Owner", initial: question.empty, value: question.decode })
 
   // What a Rust page keeps across its draws (a card's step and words), by the page's key.
   export const page = ui.kind<unknown>({ name: "page", tier: "Tab", initial: null })
