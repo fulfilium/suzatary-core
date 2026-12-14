@@ -1461,9 +1461,10 @@ fn ruling<'m>(m: &'m Model, t: &TurnRow) -> Option<&'m Ruling> {
 fn own_words(ruling: &Ruling, connection: Connection) -> Option<String> {
     match (ruling, connection) {
         (Ruling::Unsent, Connection::Reaching) => Some("Sending…".to_owned()),
-        (Ruling::Unsent, Connection::Lost) => {
-            Some("Not sent: the box cannot be reached. It goes when it can.".to_owned())
-        }
+        (Ruling::Unsent, Connection::Lost) => Some(format!(
+            "Not sent: the box cannot be reached. {}",
+            crate::outbox::GOES_WHEN_BACK
+        )),
         (Ruling::Trust, _) => Some(
             "Not sent: this device waits to be trusted. Tap its card on a trusted device."
                 .to_owned(),

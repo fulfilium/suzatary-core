@@ -461,3 +461,36 @@ test("a line naming files reaches the box only after their puts, and a withheld 
     }
   }
 })
+
+test("a hand-over the box did not answer is posted again by itself, for every store, at a growing pace", async () => {
+  type Task = { at: number; k: () => void }
+  let now = 1_000_000
+  let tasks: Task[] = []
+  const timers = {
+    now: () => now,
+    set: (k: () => void, ms: number) => (tasks.push({ at: now + ms, k }), tasks.length),
+    clear: (h: number) => void (tasks[h - 1] = { at: Infinity, k: () => {} }),
+  }
+  // The clock moves to the soonest wake and runs it, then the promises it started.
+  const next = async (): Promise<number> => {
+    const [soonest] = tasks.filter(t => t.at < Infinity).sort((a, b) => a.at - b.at)
+    assert.ok(soonest, "a wake is armed")
+    const waited = Math.max(0, soonest.at - now)
+    now = Math.max(now, soonest.at)
+    tasks = tasks.filter(t => t !== soonest)
+    soonest.k()
+    for (let i = 0; i < 50; i++) await Promise.resolve()
+    return waited
+  }
+  const posted: string[] = []
+  Object.assign(globalThis, { fetch: async (url: string) => (posted.push(url), Promise.reject(new TypeError("offline"))) })
+  const entry = lines({ noun: "line", store: fake().store, stepped: async () => {} })
+  const writes = written.of<"lines" | "asks">(core, () => entry("lines"), () => {}, timers)
+  for (const name of ["lines", "asks"] as const) await writes.handOver(name)
+  assert.equal(posted.length, 2, "one post for each store")
+  const waits: number[] = []
+  for (let round = 0; round < 4; round++) waits.push(await next())
+  assert.ok(posted.length >= 6, `the stores are posted again with no hand-over asked for: ${posted.length}`)
+  const sorted = [...waits].sort((a, b) => a - b)
+  assert.ok(sorted.at(-1)! > sorted[0]!, `the wait grows: ${waits.join(",")}`)
+})
