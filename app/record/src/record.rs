@@ -549,10 +549,10 @@ impl Record {
         self.kind.as_str() == "decision"
     }
 
-    /// What the entity is, from its kind and its term. The one place a record's role is read.
+    /// Whether the record is a situation: its kind says so, whatever its term.
     #[must_use]
-    pub fn role(&self) -> crate::role::Role {
-        crate::role::Role::of(self.kind.as_str(), &self.spec)
+    pub fn is_situation(&self) -> bool {
+        self.kind.as_str() == crate::role::SITUATION
     }
 
     /// Every field held as markup, by its stored name: what a renderer evaluates in the closed

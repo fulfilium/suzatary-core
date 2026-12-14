@@ -57,7 +57,6 @@ prodrome_tags.workspace = true
 prodrome_reading.workspace = true
 suzatary-health.workspace = true
 suzatary-services.workspace = true
-suzatary-google.workspace = true
 suzatary-stores = { workspace = true, features = ["nothing"] }
 suzatary-cards = { workspace = true, features = ["nothing"] }
 suzatary-testkit = { path = "../testkit" }

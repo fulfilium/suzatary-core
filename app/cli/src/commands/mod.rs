@@ -11,7 +11,6 @@ pub mod doctor;
 pub mod door;
 pub mod follow;
 // The browser suite's fixtures, test support.
-pub mod calendars;
 #[cfg(feature = "fixture")]
 #[path = "../../tests/support/fixture.rs"]
 pub mod fixture;
@@ -33,7 +32,6 @@ pub(crate) mod pins;
 pub mod plugin;
 pub mod prodrome;
 pub mod ran;
-pub mod regroup;
 pub mod release;
 pub mod secretary;
 pub mod secretspec;

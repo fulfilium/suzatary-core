@@ -14,10 +14,10 @@ use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::Prodrome;
 use prodrome_term::fpl;
 use prodrome_term::term::Term;
-use prodrome_todo::event::{Effects, mk_effects_revised};
+use prodrome_todo::event::{Effects, mk_completed, mk_effects_revised};
 use prodrome_todo::group::{Edge, Group};
 use suzatary_base::chains::ChainName;
-use suzatary_plan::listed::{Composition, Store, Urgency, listed};
+use suzatary_plan::listed::{Composition, Listed, Store, Urgency, listed};
 use suzatary_plan::priced::{self, Objective, Price};
 use suzatary_plan::wait::Kept;
 use suzatary_record::decoration::records_of;
@@ -30,9 +30,14 @@ fn at(day: u32) -> Datetime {
 }
 
 fn record(kind: &str, id: &str, spec: Term) -> TodoEvent {
+    record_at(kind, id, spec, 1)
+}
+
+/// The record of `id` as written on `day`.
+fn record_at(kind: &str, id: &str, spec: Term, day: u32) -> TodoEvent {
     mk_authored(
         id,
-        at(1),
+        at(day),
         "ada",
         kind,
         at(1),
@@ -256,4 +261,88 @@ proptest::proptest! {
             }
         }
     }
+}
+
+/// A group written with no term keeps the term it had, because a record with no term adds no
+/// piece to the function, so the list and the plan read it as a group. A group emptied of its
+/// members is written `Flat(1.0)` instead, and once the root drops it, it is an action to both and
+/// the store keeps its one root.
+#[test]
+fn a_group_emptied_and_dropped_is_an_action_to_the_list_and_the_plan() {
+    let begun = Envelope::Genesis(mk_genesis("todos", &format!("{:032x}", 9)).expect("a genesis"));
+    let home = seal_hash(&begun);
+    let mut preview = Preview::of(vec![(home, begun)]).expect("a history");
+    let writes = [
+        situation("backlog", 0.5),
+        record("todo", "a", fpl::mk_absent()),
+        record("todo", "m1", fpl::mk_absent()),
+        record("todo", "m2", fpl::mk_absent()),
+        component("child", -4.0, vec![Edge::to(id("m1")), Edge::to(id("m2"))]),
+        component(
+            "root",
+            -4.0,
+            vec![Edge::to(id("child")), Edge::to(id("backlog"))],
+        ),
+        effects("a", open_moves(vec![("backlog", gain(0.9))])),
+        mk_completed::<Record>("m1", at(2), "ada", "").expect("completed"),
+        mk_completed::<Record>("m2", at(2), "ada", "").expect("completed"),
+        record_at("todo", "child", fpl::mk_absent(), 3),
+    ];
+    for event in writes {
+        preview.ahead(event).expect("written ahead");
+    }
+    let chain = chain();
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), preview.objects().to_vec())]);
+    let stores = [Store {
+        chain: &chain,
+        kept: Kept::Public,
+    }];
+    let after_absent = listed(&read.set(at(5)), &stores, &Objective::Own);
+    let component = |name: &str| {
+        after_absent.values[0]
+            .components
+            .iter()
+            .any(|value| value.id == name)
+    };
+    let shown = |listed: &Listed, name: &str| {
+        listed
+            .rows
+            .iter()
+            .find(|row| row.row.id == name)
+            .expect("a row")
+            .composition
+            .clone()
+    };
+    assert!(component("child"), "the plan reads the child as a group");
+    assert!(matches!(
+        shown(&after_absent, "child"),
+        Composition::Group { .. }
+    ));
+
+    for event in [
+        record_at("todo", "child", fpl::mk_flat(1.0).expect("a flat"), 4),
+        record_at(
+            "todo",
+            "root",
+            Group::new(-4.0, vec![Edge::to(id("backlog"))])
+                .expect("a group")
+                .term()
+                .clone(),
+            5,
+        ),
+    ] {
+        preview.ahead(event).expect("written ahead");
+    }
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), preview.objects().to_vec())]);
+    let done = listed(&read.set(at(6)), &stores, &Objective::Own);
+    let root = done.values[0].root.as_ref().map(|root| root.id.as_str());
+    assert_eq!(root, Some("root"));
+    assert!(done.values[0].components.is_empty());
+    assert_eq!(shown(&done, "child"), Composition::Leaf);
+    let a = done
+        .rows
+        .iter()
+        .find(|row| row.row.id == "a")
+        .expect("a row");
+    assert_ne!(a.reading, Urgency::Unpriced);
 }

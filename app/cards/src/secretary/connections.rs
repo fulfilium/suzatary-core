@@ -6,10 +6,8 @@ use suzatary_base::capability::Clock;
 use suzatary_base::capability::Datetime;
 use suzatary_base::reference::{ProposalRef, Reference};
 use suzatary_base::refusal::Refusal;
-use suzatary_connect::connect::{Checked, Connection, Declared, Group, Params, Seen, Step, Table};
+use suzatary_connect::connect::{Checked, Connection, Declared, Group, Seen, Step, Table};
 use suzatary_connect::secrets::{SecretState, Secrets};
-use suzatary_google::calendar::Provider;
-use suzatary_google::google::{Held, Scope};
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::inbox;
@@ -88,10 +86,7 @@ pub fn owed(declared: &Declared, secrets: &dyn Secrets, inbox: &inbox::Fold) -> 
                 &object.asked.reasons,
             )
         });
-    signins
-        .chain(tapped)
-        .chain(read_through(declared, secrets, inbox))
-        .fold(Owed::default(), Owed::join)
+    signins.chain(tapped).fold(Owed::default(), Owed::join)
 }
 
 /// A card of the box's that a tap asked for, owed while what it asks is unmet.
@@ -149,36 +144,6 @@ fn unmet(
         | Proposal::Remember { .. }
         | Proposal::Decide(_) => None,
     }
-}
-
-/// The removal of every pasted link of an account that reads its calendars with Google.
-fn read_through<'a>(
-    declared: &'a Declared,
-    secrets: &'a dyn Secrets,
-    inbox: &'a inbox::Fold,
-) -> impl Iterator<Item = Owed> + 'a {
-    inbox
-        .objects()
-        .filter(|object| object.asked.proposer == Proposer::Box)
-        .filter_map(move |object| {
-            let Proposal::Act(Act::Connect { connection }) = &object.asked.proposal else {
-                return None;
-            };
-            let Params::Address(account) = connection.params() else {
-                return None;
-            };
-            let (link, card) = pasted(declared, inbox, &object.asked.reasons)?;
-            reads_calendars(declared, secrets, account).then(|| retiring(link, card))
-        })
-}
-
-/// Whether the box reads `account`'s calendars through a Google grant that holds them.
-fn reads_calendars(declared: &Declared, secrets: &dyn Secrets, account: &EmailAddress) -> bool {
-    let held = secrets.google_grant(account);
-    declared.accounts.iter().any(|declared| {
-        declared.email.as_str() == account.as_str()
-            && Provider::held(&held, false).contains(&Provider::Google)
-    }) && matches!(held, Held::Signed(parts) if parts.contains(Scope::Calendar))
 }
 
 /// The declared link a card of the box's rests on, and the card its sources name for it.
@@ -340,7 +305,7 @@ pub fn grant(
     )
 }
 
-/// File the box's card asking to remove `link`, pasted for an account signed in with Google.
+/// File the box's card asking to remove `link`, a Google calendar's link.
 pub fn retire(to: Filer<'_>, link: Connection, pasted: &ProposalRef) -> Result<(), Refusal> {
     tapped(to, retiring(link, pasted.clone()))
 }

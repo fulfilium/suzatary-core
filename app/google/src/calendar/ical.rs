@@ -1,5 +1,5 @@
 //! A Google calendar's secret iCal link, which the box never fetches: a Google account's
-//! calendars are read through Google's own API once the account is connected. The link's path
+//! calendars are read by its `googlecalendar` table. The link's path
 //! names its calendar (`/calendar/ical/<id>/private-<key>/basic.ics`), and an account's own
 //! calendar has the account's address for its id.
 

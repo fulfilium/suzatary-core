@@ -146,13 +146,6 @@ impl suzatary_connect::secrets::Secrets for GitHubHeld {
     ) -> suzatary_connect::secrets::MailGrants {
         suzatary_connect::secrets::MailGrants::default()
     }
-
-    fn google_grant(
-        &self,
-        _: &suzatary_mail::mail::address::EmailAddress,
-    ) -> suzatary_google::google::Held {
-        suzatary_google::google::Held::NotSignedIn
-    }
 }
 
 impl Scene {
@@ -640,7 +633,7 @@ fn pushing(tag: &str, origin: Option<&'static str>) -> Scene {
                 suzatary_connect::settings::Settables::of_deployment(
                     suzatary_io_model::model::TOKEN,
                     None,
-                    (&[], &[]),
+                    &[],
                     &suzatary_services::repos::Declared::default(),
                 ),
             )

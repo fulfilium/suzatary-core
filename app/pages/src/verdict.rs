@@ -8,7 +8,7 @@ use viewtree::{Owing, Verdicts};
 
 use crate::runtime::{AppEffect, Effect};
 
-/// An effect without its fields: one of the framework's, or one case for each case of [`AppEffect`].
+/// An effect without its fields.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Framework(prosopon::verdict::Kind),

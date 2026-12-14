@@ -13,7 +13,7 @@ use suzatary_base::zone::Moment;
 use suzatary_record::level::Level;
 use suzatary_record::moves::{Unfit, in_force};
 use suzatary_record::record::{Authored, Sides, TodoEvent};
-use suzatary_record::role::{Role, SITUATION};
+use suzatary_record::role::SITUATION;
 use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 
 use suzatary_signatures::believed::records;
@@ -73,7 +73,7 @@ pub fn set_level(
     waits: &Waits,
     typeset: &dyn Typeset,
 ) -> Result<TodoEvent, Refusal> {
-    if before.payload.role() != Role::Situation {
+    if !before.payload.is_situation() {
         return Err(Refusal::bad_request(format!(
             "{} is not a situation, so it has no level to set",
             shown(before.todo.as_str())

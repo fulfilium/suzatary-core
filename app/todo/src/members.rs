@@ -91,7 +91,7 @@ pub fn recompose(
 }
 
 /// The group over `edges` at `exponent` once `remove` is gone and `add` is in, in the order the
-/// members were added. A member already held keeps its weight and takes the new offset. A group left with no member is no price at all, unless a mean was asked.
+/// members were added. A member already held keeps its weight and takes the new offset. A group left with no member is fulfilled, `Flat(1.0)`: an absent term would leave its old group term in force.
 fn regroup(
     parent_id: &str,
     exponent: f64,
@@ -137,7 +137,7 @@ fn regroup(
                     "{} has no member to take a mean over",
                     shown(parent_id)
                 ))),
-                Patch::Keep => Ok(fpl::mk_absent()),
+                Patch::Keep => fpl::mk_flat(1.0).map_err(|e| Refusal::bad_request(e.to_string())),
             };
         }
         (true, false) => Group::new(exponent, add),

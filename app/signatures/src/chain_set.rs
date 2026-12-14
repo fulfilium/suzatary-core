@@ -367,32 +367,50 @@ impl<'a> ChainSet<'a> {
         let home = home_of(self.held(name)?.dag);
         let stores = self.stores_of(name);
         Ok(rows.iter().fold(stamped, |first, row| {
-            node_of(&stores, row, home.as_ref())
-                .map(|(_, member)| {
-                    observe::linked_next_change(row.linked(), now, &member.env, observation)
-                })
-                .map_or(first, |next| sooner(first, next))
+            let Some((_, member)) = node_of(&stores, row, home.as_ref()) else {
+                return first;
+            };
+            if cannot_improve(first, row.linked(), now, &member.env, observation) {
+                return first;
+            }
+            first.sooner(observe::linked_next_change_before(
+                row.linked(),
+                now,
+                &member.env,
+                observation,
+                first.at,
+            ))
         }))
     }
 }
 
-/// The earlier of two answers, exact at a tie where either is; never-and-exact is the identity.
-#[must_use]
-pub(crate) fn sooner(a: NextChange, b: NextChange) -> NextChange {
-    match (a.at, b.at) {
-        (Some(x), Some(y)) if x < y => a,
-        (Some(x), Some(y)) if y < x => b,
-        (Some(x), Some(_)) => NextChange {
-            at: Some(x),
-            exact: a.exact || b.exact,
-        },
-        (Some(_), None) => a,
-        (None, Some(_)) => b,
-        (None, None) => NextChange {
-            at: None,
-            exact: a.exact && b.exact,
-        },
+/// Whether `first.sooner(answer)` is `first` for the answer of `linked`, known without asking
+/// it. Nothing answers before the microsecond after `now`. A row whose stretch at `now` the exact
+/// fragment does not cover, with no knot up to that microsecond, answers a bound, which is never exact, and the bound search is the
+/// slow part of a fold; where `first` already stands at that microsecond it can neither move
+/// `first.at` nor make it exact.
+fn cannot_improve(
+    first: NextChange,
+    linked: &fpl::Linked,
+    now: Instant,
+    env: &fpl::Env,
+    observation: Observation,
+) -> bool {
+    let Some(at) = first.at else {
+        return false;
+    };
+    let least = now + chrono::Duration::microseconds(1);
+    if at > least {
+        return false;
     }
+    first.exact
+        || (linked
+            .schedule()
+            .knots()
+            .iter()
+            .all(|(knot, _)| *knot <= now || *knot > least)
+            && matches!(linked.at(now), fpl::Standing::Term(closed)
+                if observe::observed(closed, now, env, observation).is_none()))
 }
 
 #[cfg(test)]
@@ -413,16 +431,16 @@ mod tests {
     proptest::proptest! {
         #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
 
-        /// `sooner` is a meet with never-and-exact as identity, answering the earliest instant.
+        /// `NextChange::sooner` is a meet, never-and-exact its identity, answering the earliest instant.
         #[test]
         fn sooner_is_a_meet(a in an_answer(), b in an_answer(), c in an_answer()) {
             let never = NextChange { at: None, exact: true };
-            proptest::prop_assert_eq!(sooner(a, sooner(b, c)), sooner(sooner(a, b), c));
-            proptest::prop_assert_eq!(sooner(a, b), sooner(b, a));
-            proptest::prop_assert_eq!(sooner(a, a), a);
-            proptest::prop_assert_eq!(sooner(a, never), a);
+            proptest::prop_assert_eq!(a.sooner(b.sooner(c)), a.sooner(b).sooner(c));
+            proptest::prop_assert_eq!(a.sooner(b), b.sooner(a));
+            proptest::prop_assert_eq!(a.sooner(a), a);
+            proptest::prop_assert_eq!(a.sooner(never), a);
             let first = [a.at, b.at].into_iter().flatten().min();
-            proptest::prop_assert_eq!(sooner(a, b).at, first);
+            proptest::prop_assert_eq!(a.sooner(b).at, first);
         }
     }
 }
