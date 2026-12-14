@@ -1,0 +1,2 @@
+### Added
+- A `journeys` lane runs on every pull request: five whole workflows tapped by a finger at phone width on the optimised build (add a todo and mark it done, ask the secretary, edit a todo's text and date, set a situation's level and a todo's move, and a tap on a page of the release before after a deploy). Each result is read back from the box, and each tap must show its answer within about a second.

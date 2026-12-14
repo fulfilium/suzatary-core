@@ -591,7 +591,7 @@ mkdir -p "$tls"
     -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" 2>/dev/null
   openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
     -subj "/CN=127.0.0.1" -keyout key.pem -out leaf.csr 2>/dev/null
-  printf 'subjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n' >leaf.ext
+  printf 'subjectAltName=IP:127.0.0.1,DNS:box.example.test\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n' >leaf.ext
   openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -set_serial 1 -days 2 \
     -extfile leaf.ext -out leaf.pem 2>/dev/null
   cat leaf.pem ca.pem >cert.pem
@@ -601,6 +601,8 @@ spki="$(openssl x509 -in "$tls/leaf.pem" -pubkey -noout | openssl pkey -pubin -o
 # `read` always starts: it is E2E_BASE.
 wanted() { [[ -z "${SUZATARY_E2E_FIXTURES:-}" || "$1" == read || " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]; }
 fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned shell)
+# Journey 6's server needs the newest release's bundle, so only a run of web/e2e/journeys.test.ts starts it.
+if [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(before); fi
 chosen=()
 for name in "${fixtures[@]}"; do if wanted "$name"; then chosen+=("$name"); fi; done
 fixtures=("${chosen[@]}")
@@ -639,6 +641,18 @@ if begin shell; then
   cp -r web/dist "$shell_dist"
   start shell -- --build-fixture "$shell_build" --dist "$shell_dist"
 fi
+# Journey 6 (web/e2e/journeys.test.ts): a page loaded from the newest release's bundle
+# ($SUZATARY_E2E_BEFORE, else scripts/before-web.sh builds it), then this tree's deployed under it.
+# Its build is read from a file per request, as the shell server's.
+before_build="$work/before-build"
+before_dist="$work/before-dist"
+if begin before; then
+  before_web="${SUZATARY_E2E_BEFORE:-$(scripts/before-web.sh)}"
+  cp -rL "$before_web" "$before_dist"
+  chmod -R u+w "$before_dist"
+  echo "e2e-before" >"$before_build"
+  start before -- --build-fixture "$before_build" --dist "$before_dist"
+fi
 # `read` is E2E_BASE, every other E2E_BASE_<NAME> beside E2E_<NAME>_INSTANCE.
 for name in "${fixtures[@]}"; do
   up "$name" warm
@@ -651,6 +665,8 @@ e2e_env=(
   "E2E_BASE=$(base read)"
   "E2E_SHELL_BUILD=$shell_build"
   "E2E_SHELL_DIST=$shell_dist"
+  "E2E_BEFORE_BUILD=$before_build"
+  "E2E_BEFORE_DIST=$before_dist"
   "E2E_TRIAGE_BIN=$fixture_bin"
   "E2E_SETTINGS_KEY=SUZATARY_ROUTINE_TOKEN"
   "E2E_MODEL_RELEASE=$release"

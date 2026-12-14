@@ -47,6 +47,7 @@ const device = (r: Rng): Device => ({
   persist: r.pick([{ type: "Unsupported" }, { type: "Granted" }, { type: "Denied" }] as const),
   usage: { bytes: r.int(10_000_000), count: r.int(3) },
   budget: 50_000_000,
+  host: r.pick(["box.example.ts.net", "127.0.0.1:8787"] as const),
   signing: r.pick([
     { type: "Unheard" },
     { type: "Reads" },

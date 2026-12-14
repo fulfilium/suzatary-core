@@ -19,6 +19,10 @@ final class Box {
     final String sender;
 
     static final String PREFS = "box";
+
+    /** The authority of the link Settings shows as a QR code: `suzatary://box/<host>`. */
+    static final String AUTHORITY = "box";
+
     private static final String KEY_HOST = "host";
     private static final String KEY_SENDER = "sender";
 
@@ -61,6 +65,15 @@ final class Box {
             edit.putString(KEY_SENDER, box.sender);
         }
         edit.commit();
+    }
+
+    /** The box a `suzatary://box/<host>` link names, or null for any other link or a host that is no DNS name. */
+    static String hostIn(Uri link) {
+        if (link == null || !"suzatary".equals(link.getScheme()) || !AUTHORITY.equals(link.getAuthority())) {
+            return null;
+        }
+        java.util.List<String> parts = link.getPathSegments();
+        return parts.size() == 1 ? hostOf(parts.get(0)) : null;
     }
 
     /** The host a person typed, lower case and trimmed, or null when it is no DNS name. */

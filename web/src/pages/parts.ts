@@ -10,6 +10,7 @@ import app from "../app/app"
 import time from "../app/time"
 import { percent } from "../view/format"
 import pie from "../view/pie"
+import qr from "../view/qr"
 import settled from "../view/settled"
 import { richOrText } from "../rich"
 import { referenceRun, urlRun } from "../chat/refs"
@@ -118,6 +119,8 @@ export namespace parts {
         stops.set(el, () => settled.release(el))
         return el
       }
+      case "Qr":
+        return qr.view(p.dark)
       case "Rich":
         return richOrText(p.html, p.text, p.kind === null ? { class: p.class } : { class: p.class, "data-kind": p.kind })
       // A stranger's or a model's words, in the runs the Rust read: text nodes, built links and held values' chips only.

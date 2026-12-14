@@ -33,6 +33,7 @@ suzatary-topics.workspace = true
 suzatary-cards.workspace = true
 suzatary-inbox.workspace = true
 suzatary-api.workspace = true
+qrcode.workspace = true
 prodrome_data.workspace = true
 prodrome_json.workspace = true
 viewtree = { workspace = true, features = ["host"] }
