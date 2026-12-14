@@ -287,6 +287,25 @@ export async function converse(page: Page, base: string, said: string, title = "
   return id;
 }
 
+/**
+ * A press on `selector` where a thumb meets it on a phone: the page is scrolled so the control's lower edge stands just
+ * above the composer or the tab bar, and it is pressed there. `Page.click` centres the control first, which hides every
+ * question a tap leaves below the screen.
+ */
+export async function tapAtTheFoot(page: Page, selector: string): Promise<void> {
+  const [x, y] = await page.evaluate<[number, number]>(`(() => {
+    const node = document.querySelector(${JSON.stringify(selector)});
+    const floor = (document.querySelector(".compose") ?? document.querySelector(".tabbar"))?.getBoundingClientRect().top ?? innerHeight;
+    let scroller = node.parentElement;
+    while (scroller !== null && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
+    (scroller ?? document.scrollingElement).scrollTop += node.getBoundingClientRect().bottom - (floor - 12);
+    const box = node.getBoundingClientRect();
+    return [box.left + box.width / 2, box.top + box.height / 2];
+  })()`);
+  await page.pointer("Down", [x, y], "Mouse");
+  await page.pointer("Up", [x, y], "Mouse");
+}
+
 /** The rounds the topic scenes and shots read, each given its topics by the scripted model's `add_topics`. */
 export const TOPIC_ROUNDS: readonly (readonly [string, readonly string[]])[] = [
   ["tag the garden invoices", ["garden", "invoices"]],

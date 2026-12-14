@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, opened } from "./harness";
+import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, opened, tapAtTheFoot } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
 
@@ -20,6 +20,9 @@ const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
 mkdirSync(OUT, { recursive: true });
 
 const ONLY = process.env["SUZATARY_SHOTS_ONLY"];
+
+/** `SUZATARY_SHOTS_PHONE=360x800` draws the phone pictures at that size, as the audits read a page at 360 and 412 px. */
+const PHONE_SIZE: readonly [number, number] = (process.env["SUZATARY_SHOTS_PHONE"] ?? `${PHONE[0]}x${PHONE[1]}`).split("x").map(Number) as [number, number];
 
 const STREAM_READY = `document.querySelector(".column.secretarystream:not(.pagewaiting) .streamrounds") !== null`;
 
@@ -435,6 +438,43 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
     },
   },
+  // Send tapped once: the question that asks for the second tap, and what stands beside it. The same card in a conversation
+  // and in the Inbox.
+  {
+    name: "conversation-send",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await converse(page, WRITE_BASE, "propose the reply seen on a phone");
+      await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
+      await tapAtTheFoot(page, ".proposal .act-send");
+      await page.waitFor(`document.querySelector(".proposalconfirm") !== null`, { timeout: 4000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.click(".proposal .act-cancelsend");
+      await page.waitFor(`document.querySelector(".proposalconfirm") === null`, { timeout: 4000 });
+    },
+  },
+  {
+    name: "inbox-send",
+    hash: "#/inbox",
+    ready: `document.querySelector("#view h1") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      const id = await converse(page, WRITE_BASE, "propose the reply seen on a phone");
+      await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
+      await page.navigate(`${WRITE_BASE}/#/inbox`);
+      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+      await page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 20000 });
+      await tapAtTheFoot(page, `${card} .act-send`);
+      await page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.click(".inboxpage .act-cancelsend");
+      await page.waitFor(`document.querySelector(".inboxpage .proposalconfirm") === null`, { timeout: 4000 });
+    },
+  },
   /** The second chain's list, reached by the chain picker in More. */
   {
     name: "otherchain",
@@ -520,7 +560,7 @@ app.page.endWaitsWhen({
 
 // The widths the audit reads a page at: a phone, a small laptop and a wide window.
 for (const [size, label] of [
-  [PHONE, "phone"],
+  [PHONE_SIZE, "phone"],
   [MIDDLE, "middle"],
   [WIDE, "wide"],
 ] as const) {

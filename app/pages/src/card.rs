@@ -205,6 +205,8 @@ pub(crate) enum Out {
     Endorse(Key, String, String, Then, String, Asked),
     Reply(Key),
     Focus(String),
+    /// Brings the element marked `data-field` into the middle of the window.
+    Reveal(String),
     Toast(ToastKind, String),
     Go(String),
     Leave(String),
@@ -491,8 +493,13 @@ impl Cards {
             Wants::Endorse(o) => (rest, vec![o]),
         };
         let mut out = out;
-        if was.step != ui.step && matches!(ui.step, Step::Saying { .. }) {
-            out.push(Out::Focus(key.field("reason")));
+        if was.step != ui.step {
+            match ui.step {
+                Step::Saying { .. } => out.push(Out::Focus(key.field("reason"))),
+                // The question sits below the details this step opens, and a composer can cover it.
+                Step::Confirming { .. } => out.push(Out::Reveal(key.field("act"))),
+                Step::Idle => {}
+            }
         }
         if ui != was {
             out.push(Out::Keep(
@@ -1101,7 +1108,7 @@ fn acts(
             idle(performing, key, entry, shown, reply)
         }
     };
-    Some(view! { Div "proposalact-row" [parts] })
+    Some(view! { Div {Class => "proposalact-row", Data("field") => key.field("act")} [parts] })
 }
 
 /// At most `fit` of `parties`; past it, all but one fewer, and how many more.
@@ -1364,6 +1371,9 @@ pub(crate) fn effects<A>(
             }
             Out::Reply(key) => replies.push(key),
             Out::Focus(field) => effects.push(Effect::Focus { field }),
+            Out::Reveal(field) => effects.push(Effect::Scroll {
+                to: viewtree::Scroll::Into { field },
+            }),
             Out::Toast(kind, words) => effects.push(Effect::Toast { words, kind }),
             Out::Go(href) => effects.push(Effect::Go { href }),
             Out::Leave(href) => effects.push(Effect::Leave { href }),
