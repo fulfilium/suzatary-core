@@ -8,7 +8,7 @@
 use prodrome_digest::Measure;
 
 use suzatary_conversations::secretary::model::Turn;
-use suzatary_conversations::secretary::store::{Entry, Retired};
+use suzatary_conversations::secretary::store::Entry;
 use suzatary_conversations::secretary::taint::Taint;
 use suzatary_conversations::secretary::turn_shape::TurnShape;
 use suzatary_inbox::secretary::stamp::Stamp;
@@ -37,7 +37,6 @@ pub enum Kind {
     ReviewFailed,
     Stopped,
     Rewound,
-    MemorySeen,
     /// A line of the box's bookkeeping: a round's claim, a scope, a reseal, a retired line.
     Session,
     Coding,
@@ -46,7 +45,7 @@ pub enum Kind {
 }
 
 impl Kind {
-    pub const ALL: [Kind; 16] = [
+    pub const ALL: [Kind; 15] = [
         Kind::Opened,
         Kind::Titled,
         Kind::Person,
@@ -59,7 +58,6 @@ impl Kind {
         Kind::ReviewFailed,
         Kind::Stopped,
         Kind::Rewound,
-        Kind::MemorySeen,
         Kind::Session,
         Kind::Coding,
         Kind::Erased,
@@ -87,14 +85,7 @@ impl Kind {
             Entry::ReviewFailed { .. } => Kind::ReviewFailed,
             Entry::Stopped { .. } => Kind::Stopped,
             Entry::Rewound { .. } | Entry::Again { .. } => Kind::Rewound,
-            Entry::Retired {
-                retired: Retired::MemorySeen,
-                ..
-            } => Kind::MemorySeen,
-            Entry::Retired {
-                retired: Retired::Session | Retired::Unheard { .. },
-                ..
-            }
+            Entry::Retired { .. }
             | Entry::Scoped { .. }
             | Entry::Resealed { .. }
             | Entry::Began { .. } => Kind::Session,

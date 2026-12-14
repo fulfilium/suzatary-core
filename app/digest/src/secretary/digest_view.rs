@@ -12,7 +12,7 @@ use crate::secretary::digest_label::{Kind, Label};
 use crate::secretary::digest_line::Line;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::outcome::Outcome;
-use suzatary_conversations::secretary::store::{Entry, Retired};
+use suzatary_conversations::secretary::store::Entry;
 use suzatary_conversations::secretary::tool_name::ToolName;
 use suzatary_conversations::secretary::turn_shape::TurnShape;
 use suzatary_inbox::secretary::stamp::Stamp;
@@ -239,7 +239,6 @@ pub fn word(kind: Kind) -> &'static str {
         Kind::ReviewFailed => "failed reviews",
         Kind::Stopped => "stops",
         Kind::Rewound => "retries",
-        Kind::MemorySeen => "retired notes",
         Kind::Session => "the box's bookkeeping",
         Kind::Coding => "coding sessions",
         Kind::Erased => "erased words",
@@ -279,15 +278,8 @@ pub fn whole(entry: &Entry) -> String {
         Entry::ReviewFailed { reason, .. } => format!("A review could not run: {reason}"),
         Entry::Stopped { .. } => "The owner stopped the answer.".to_owned(),
         Entry::Rewound { .. } | Entry::Again { .. } => "The owner asked again.".to_owned(),
-        Entry::Retired {
-            retired: Retired::MemorySeen | Retired::Session,
-            ..
-        } => "A line of retired bookkeeping.".to_owned(),
+        Entry::Retired { .. } => "A line of retired bookkeeping.".to_owned(),
         Entry::Scoped { scope, .. } => format!("The model is asked over its {}.", scope.as_str()),
-        Entry::Retired {
-            retired: Retired::Unheard { model },
-            ..
-        } => format!("A line of retired bookkeeping about a turn {model} said."),
         Entry::Coding { .. } => "A coding session moved on.".to_owned(),
         Entry::Began { covers, .. } => format!(
             "The secretary began answering {} turn{}.",

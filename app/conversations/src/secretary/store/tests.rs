@@ -241,17 +241,7 @@ fn a_retired_line_folds_to_nothing() {
         },
         by: Some("ada".into()),
     };
-    let retired = [
-        super::Retired::MemorySeen,
-        super::Retired::Session,
-        super::Retired::Unheard {
-            model: "a-cli/small".to_owned(),
-        },
-    ]
-    .map(|retired| Entry::Retired {
-        at: instant("t2"),
-        retired,
-    });
+    let retired = [Entry::Retired { at: instant("t2") }];
     let without = Stored::of(&id(), &[opened(), asked.clone()]).expect("a conversation");
     let with: Vec<Entry> = [opened(), asked].into_iter().chain(retired).collect();
     assert_eq!(Stored::of(&id(), &with).expect("a conversation"), without);

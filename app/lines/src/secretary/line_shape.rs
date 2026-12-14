@@ -15,7 +15,7 @@ pub use suzatary_connect::connect::TemplateId;
 use suzatary_conversations::secretary::model::SessionId;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{
-    Covered, Decision, Entry, Kind, Namer, Retired, RunId, Scope,
+    Covered, Decision, Entry, Kind, Namer, RunId, Scope,
 };
 use suzatary_conversations::secretary::turn_shape;
 use suzatary_conversations::secretary::turn_shape::TurnShape;
@@ -494,18 +494,10 @@ pub fn join(
         },
         LineShape::Stopped { by } => Entry::Stopped { at, by },
         LineShape::Rewound { to, by } => Entry::Rewound { to, at, by },
-        LineShape::MemorySeen { .. } => Entry::Retired {
-            at,
-            retired: Retired::MemorySeen,
-        },
-        LineShape::Session { .. } | LineShape::Kept { .. } => Entry::Retired {
-            at,
-            retired: Retired::Session,
-        },
-        LineShape::Unheard { model, .. } => Entry::Retired {
-            at,
-            retired: Retired::Unheard { model },
-        },
+        LineShape::MemorySeen { .. }
+        | LineShape::Session { .. }
+        | LineShape::Kept { .. }
+        | LineShape::Unheard { .. } => Entry::Retired { at },
         LineShape::Scoped { scope } => Entry::Scoped { at, scope },
         LineShape::Coding { proposal, session } => {
             let coding = |session| Entry::Coding {
@@ -514,10 +506,7 @@ pub fn join(
                 session,
             };
             match session {
-                CodingShape::Unlinked {} => Entry::Retired {
-                    at,
-                    retired: Retired::Session,
-                },
+                CodingShape::Unlinked {} => Entry::Retired { at },
                 CodingShape::Fired {
                     id,
                     url,
