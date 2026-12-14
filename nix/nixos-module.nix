@@ -313,6 +313,24 @@ in
       };
     };
 
+    # A measure sets only the situations `[[measures]]` names, each from its own reading, so it needs no ordering with anything here.
+    systemd.user.services.suzatary-measure = baseUnit
+      "Suzatary measuring job (the levels of measured situations, daily)"
+      {
+        Type = "oneshot";
+        ExecStart = "${services.measure}/bin/suzatary-measure";
+      };
+
+    systemd.user.timers.suzatary-measure = {
+      description = "Measure Suzatary's declared situations once a day";
+      wantedBy = [ "timers.target" ];
+      timerConfig = {
+        # Once a day, because every reading covers a window of days; an odd minute, off the triage ticks and the vault's 04:17.
+        OnCalendar = "*-*-* 03:29:00";
+        Persistent = true;
+      };
+    };
+
     # IMAP IDLE for each Microsoft account, starting the triage on a debounced wake; it never syncs.
     # A watch that ends fails and restarts; a roster with no such account exits 0 and stays down.
     systemd.user.services.suzatary-mail-idle = servingUnit
