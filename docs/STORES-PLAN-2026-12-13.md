@@ -224,8 +224,10 @@ level(r) = clamp₀¹(0.1 + 0.8 · (r − r₁) / (r₉ − r₁))        r₁ �
 ```
 
 which also holds when a lower reading is better. The situation's reason carries its anchors on one
-line, `anchors: 0.1 at <r₁>, 0.9 at <r₉>`, so the level and the rule that gave it are one fact in
-the store. Two writers set a measured level:
+line in the form that the store already writes, `anchors <r₁> = 0.1, <r₉> = 0.9`, so the level and
+the rule that gave it are one fact in the store. *Decided here: the plan adopts the store's form.*
+Reason: the roadmap's reasons already hold it, so the parser reads one form and no store is
+rewritten. Two writers set a measured level:
 
 - **The measuring job** (stage M), for each situation that its declaration names. This is the
   first need of a job that writes levels, so this plan builds one (section 10).
@@ -234,8 +236,7 @@ the store. Two writers set a measured level:
   and the revision, and keeps the anchors line.
 
 A situation whose reading is not yet measured is written at 0.5, a judged level, with the reason
-"not yet measured" and its anchors line. The reviewer takes the first readings of the
-contribution component by hand, and the job takes over from then on.
+"not yet measured" and its anchors line.
 
 **The measuring job.** One job, the same for every store:
 
@@ -248,7 +249,7 @@ contribution component by hand, and the job takes over from then on.
   ```toml
   [[measures]]
   store = "prodrome"            # a chain of this instance
-  situation = "mergesday"       # a key of that store
+  situation = "prsperday"       # a key of that store
   source = "github.merged_per_day"
   repository = "fulfilium/prodrome"
   window_days = 14
@@ -265,7 +266,7 @@ contribution component by hand, and the job takes over from then on.
   L5 is untouched: the job writes levels, and a level is a register of its own store.
 - **What it writes.** One level per declared situation per run, through `authored`, as a level set
   writes it today: `Flat(level(r))` with the reason `measured: <reading> over <n> days from
-  <source>; anchors: 0.1 at <r₁>, 0.9 at <r₉>`. It reads the anchors from the reason in force, and
+  <source>; anchors <r₁> = 0.1, <r₉> = 0.9`. It reads the anchors from the reason in force, and
   refuses a situation whose reason holds no anchors line, filed as above. A reading that a source
   cannot give (a log absent, a refused API call) writes nothing for that situation and is filed:
   a missing reading is never written as a number.
@@ -278,36 +279,42 @@ contribution component by hand, and the job takes over from then on.
 
 **The project's own contribution component.** Each project store (the application's roadmap, the
 library's and the framework's) has one more member of its root: `contribution`, "the work itself
-goes well", "all of", with two sub-components of measured situations. Each is read for that
-project's repository over a rolling 14 days. The readings below are the same in each store's tree;
-only the application has `mergetolive`, and each store has its own anchors where its pace differs.
+goes well", "all of" (`--mean -4`), at the offset 0.3 in the root. Reason for the offset: the
+process is a means to the other objectives, so it cannot pull the root as far as they can. It has
+two sub-components of measured situations, each read for that project's repository over a
+rolling 14 days. The keys are the roadmap's and are the same in the library's and the framework's
+trees; only the application has `mergetolive`. Each store writes its own anchors in each reason.
 
-| sub-component | situation | reading over 14 days | source | r₁ (0.1) | r₉ (0.9) |
-|---|---|---|---|---|---|
-| `speed`: contribution is fast | `mergesday` | merged pull requests a day | GitHub | app 2, library and framework 0.3 | app 30, library and framework 5 |
-| | `launchtomerge` | median hours from a session's launch to its merge | reviewer's log, GitHub | 72 | 4 |
-| | `mergetolive` | median hours from merge to live (application only) | GitHub, deploy log | 72 | 2 |
-| | `idlehours` | share of hours in which fewer than 3 sessions worked while a ready row existed | reviewer's log, the store | 0.6 | 0.05 |
-| | `needlesswait` | hours a row waited on another row or on a person when the wait was not needed: after its blocker closed, or with green checks and no review | the store, reviewer's log, GitHub | 200 | 0 |
-| `quality`: contribution is sound | `firsttime` | share of pull requests merged without a send-back | GitHub review comments, reviewer's log | 0.3 | 0.9 |
-| | `fixedlater` | share of pull requests that needed a fix or a revert within 7 days | GitHub | 0.3 | 0.02 |
-| | `flakereds` | share of gate reds that a flake caused, not the pull request | GitHub check runs, reviewer's log | 0.5 | 0 |
-| | `aftership` | defects found only after deploy (application) or release (library, framework): a red live gate, a go-back, a report from a user | deploy log, reviewer's log, GitHub issues | 5 | 0 |
-| | `proofkept` | share of rows closed with their stated proof | the store, GitHub | 0.5 | 1.0 |
-
-Every reading starts at 0.5, "not yet measured", except one: the application's `mergesday`. The
-GitHub API lists 294 pull requests of this repository merged from 2026-12-01 (its first merge) to
-2026-12-12, about 24.5 a day, so its level would be 0.74. The reviewer confirms it with the first
-readings by hand. The library's and the framework's trees below add this component.
-
-**The roadmap's addition.** The roadmap's root gains `contribution` beside its five objectives,
-read for this repository:
-
-| situation | reading now | r₁ (0.1) | r₉ (0.9) | level now |
+| sub-component | situation | reading over 14 days | higher is | source |
 |---|---|---|---|---|
-| `mergesday` | 24.5 a day (294 from 2026-12-01 to 2026-12-12) | 2 | 30 | 0.74, to confirm |
-| `launchtomerge`, `mergetolive`, `idlehours`, `needlesswait` | not yet measured | as above | as above | 0.5 |
-| `firsttime`, `fixedlater`, `flakereds`, `aftership`, `proofkept` | not yet measured | as above | as above | 0.5 |
+| `speed` | `prsperday` | merged pull requests a day | better | GitHub |
+| | `launchtomerge` | median hours from a session's launch to its merge | worse | reviewer's log, GitHub |
+| | `mergetolive` | median hours from merge to live (application only) | worse | GitHub, deploy log |
+| | `noidlewithwork` | share of checks at which 3 or more sessions worked while a ready row existed | better | reviewer's log, the store |
+| | `noneedlesswait` | hours a row waited on another row or on a person when the wait was not needed: after its blocker closed, or with green checks and no review | worse | the store, reviewer's log, GitHub |
+| `quality` | `nosendback` | share of pull requests merged without a send-back | better | GitHub review comments, reviewer's log |
+| | `nolaterfix` | share of pull requests that needed no fix or revert within 7 days | better | GitHub |
+| | `redsfromchange` | share of red gate runs that stayed red until a new push, so the change caused them and not a flake | better | GitHub check runs |
+| | `fewpostdeploy` | defects found only after deploy (application) or release (library, framework) per live release: a red live gate, a go-back, a report from a user | worse | deploy log, reviewer's log, GitHub issues |
+| | `closedwithproof` | share of rows closed with their stated proof | better | the store, GitHub |
+
+**The roadmap's readings**, as the store holds them on 2026-12-13:
+
+| situation | reading | r₁ (0.1) | r₉ (0.9) | level |
+|---|---|---|---|---|
+| `prsperday` | 24.6 a day (318 merged from 12-01 to 12-13) | 5 | 30 | 0.73 |
+| `launchtomerge` | median 1.4 h from first commit to merge over the last 40; a proxy, because the time before the first commit is not counted | 24 h | 2 h | 0.92 |
+| `mergetolive` | median 1.4 h over 295 merges | 24 h | 1 h | 0.89 |
+| `noidlewithwork` | 7 of 10 checks had fewer than 3 sessions | the store's | the store's | 0.37 |
+| `noneedlesswait` | judged | | | 0.4 |
+| `nosendback` | 189 of 318 | 0.3 | 0.9 | 0.49 |
+| `nolaterfix` | not yet measured | | | 0.5 |
+| `redsfromchange` | 113 of 160 reds | 0.5 | 1.0 | 0.44 |
+| `fewpostdeploy` | 16 red live gates per 90 live releases | 0.3 | 0 | 0.5 |
+| `closedwithproof` | not yet measured | | | 0.5 |
+
+The library's and the framework's trees below add this component with the same keys, every
+reading "not yet measured" at 0.5 until stage M or the main session reads it.
 
 **The Prodrome's tree.** The root is `library`, "all of" (p = −4), over the components below and
 `contribution`. Each component is "all of" its situations. The readings are at `3b56813`.
