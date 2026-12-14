@@ -27,17 +27,6 @@ impl Provider {
         }
     }
 
-    /// The provider of an act stored before acts named one.
-    #[must_use]
-    pub const fn google() -> Self {
-        Provider::Google
-    }
-
-    #[must_use]
-    pub const fn is_google(&self) -> bool {
-        matches!(self, Provider::Google)
-    }
-
     /// What the owner calls it.
     #[must_use]
     pub const fn label(self) -> &'static str {

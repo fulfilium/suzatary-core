@@ -176,6 +176,13 @@ rec {
     args = [ "--deployed" "follow" "fetch" ];
   };
 
+  # Waits for the network: it reads GitHub, and a run before it is up would file every situation as unread.
+  measure = appService {
+    name = "suzatary-measure";
+    script = "scripts/app-bin.sh";
+    args = [ "--deployed" "measure" ];
+  };
+
   web = appService {
     name = "suzatary-web";
     script = "scripts/serve-web.sh";

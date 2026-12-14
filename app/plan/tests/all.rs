@@ -2,6 +2,8 @@
 
 #[path = "listed.rs"]
 mod listed;
+#[path = "measured.rs"]
+mod measured;
 #[path = "situations.rs"]
 mod situations;
 #[path = "wait.rs"]

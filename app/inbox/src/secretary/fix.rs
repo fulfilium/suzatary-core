@@ -5,15 +5,6 @@ use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::lacking::{Grant, Lacking};
 use suzatary_mail::mail::slot::Slot;
 
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unfixable {
-    #[error(
-        "this card lacks a sign-in with Google, which no card asks for: the account's plugin \
-         table holds its sign-in"
-    )]
-    Retired,
-}
-
 /// The device-code consent of one slot, whose card shows a code.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Fix {
@@ -31,16 +22,15 @@ impl Fix {
     }
 }
 
-/// The step that gives what `lacking` names.
-///
-/// # Errors
-/// [`Unfixable::Retired`] for a lack of the sign-in with Google, which an earlier box stored.
-pub fn of(lacking: &Lacking) -> Result<Fix, Unfixable> {
+/// The step that gives what `lacking` names; a lack of a sign-in with Google, which an earlier box
+/// stored, has none.
+#[must_use]
+pub fn of(lacking: &Lacking) -> Option<Fix> {
     match lacking {
         Lacking::Grant {
             account,
             grant: Grant::Microsoft(slot),
-        } => Ok(Fix {
+        } => Some(Fix {
             slot: *slot,
             account: account.clone(),
         }),
@@ -48,7 +38,7 @@ pub fn of(lacking: &Lacking) -> Result<Fix, Unfixable> {
             grant: Grant::GoogleCalendar | Grant::GoogleSend,
             ..
         }
-        | Lacking::GoogleClient => Err(Unfixable::Retired),
+        | Lacking::GoogleClient => None,
     }
 }
 
@@ -78,7 +68,7 @@ mod tests {
         };
         assert_eq!(
             of(&lacks(Grant::Microsoft(Slot::Smtp))),
-            Ok(Fix {
+            Some(Fix {
                 slot: Slot::Smtp,
                 account: ada()
             })
@@ -88,7 +78,7 @@ mod tests {
             lacks(Grant::GoogleSend),
             Lacking::GoogleClient,
         ] {
-            assert_eq!(of(&retired), Err(Unfixable::Retired), "{retired}");
+            assert_eq!(of(&retired), None, "{retired}");
         }
     }
 }

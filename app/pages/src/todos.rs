@@ -500,6 +500,14 @@ fn label(p: &Place) -> String {
     }
 }
 
+/// "measured" on a level the measuring job wrote, with its reason (the reading, its window and its
+/// anchors) and its time as the title.
+fn measured_chip(e: &Entry) -> Option<Node<Msg>> {
+    let level = (e.authored.as_ref()).filter(|a| a.actor == suzatary_plan::measured::ACTOR)?;
+    let title = format!("{} ({})", level.rationale.join(" "), level.at);
+    Some(view! { Span "chip" {Title => title} ["measured"] })
+}
+
 /// A group's rule under its line: a line for each member the rule calls out. The first line of
 /// `Group::rule` lists every member by id, and the heading already stands over them.
 fn rule_lines(lines: &[String], depth: usize) -> Node<Msg> {
@@ -2080,6 +2088,7 @@ impl Model {
                 Place::Situation(_) => Some(chip("situation", "")),
                 Place::Todo(_) | Place::All | Place::Sections | Place::Root(_) | Place::Unattached | Place::Band(_) => None,
             },
+            e.and_then(measured_chip),
             l.shifted.as_ref().zip(e).map(|(r, e)| shifted_chip(r, e, id)),
             self.waits(id).then(|| chip("waiting", "")),
             e.filter(|e| e.unconfirmed).map(|_| view! { Span "chip prov" {Title => "Not confirmed yet. The list shows its words; open it to read what was written and confirm it."} ["unconfirmed"] }),

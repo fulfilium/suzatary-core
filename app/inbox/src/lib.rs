@@ -29,9 +29,9 @@ pub mod secretary {
     pub mod phase;
     pub mod proposal;
     pub mod proposer;
-    pub mod repriced;
     pub mod request;
     pub mod responded;
+    pub mod retired;
     pub mod saying;
     pub mod sealed_value;
     pub mod sending;

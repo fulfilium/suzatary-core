@@ -112,7 +112,7 @@ pub fn try_map_turn<T, U, E>(
         ReviewFailed { at, reason, standing },
         Stopped { at, by },
         Rewound { to, at, by },
-        Retired { at, retired },
+        Retired { at },
         Scoped { at, scope },
         Coding { at, proposal, session },
         Erased { at, keys, erasure },

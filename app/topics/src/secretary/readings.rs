@@ -994,8 +994,8 @@ fn act_on_wire(act: &Act, running: Option<&str>, draws: &dyn Draw) -> ProposedAc
             origin: origin.to_string(),
             sentence: act.sentence(draws.release()),
         },
-        Act::GoogleClient { .. } | Act::GoogleSignIn { .. } => ProposedAct::Retired {
-            sentence: act.sentence(draws.release()),
+        Act::Retired(retired) => ProposedAct::Retired {
+            sentence: retired.sentence(),
         },
         Act::AuthCode { account, .. } => ProposedAct::AuthCode {
             account: account.to_string(),
