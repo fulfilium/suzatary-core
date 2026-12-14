@@ -6,6 +6,7 @@ use prodrome_data::event::EventVocabulary;
 use prodrome_data::literal::codec::Literal;
 use prodrome_data::literal::{Table, Vocabulary as _, parse_literal, print_literal};
 use suzatary_inbox::secretary::act_vocabulary::SIGNATURES;
+use suzatary_inbox::secretary::changes::Act;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
 use suzatary_inbox::secretary::proposal::Proposal;
 
@@ -18,6 +19,15 @@ fn every_stored_act_reads_back_and_prints_as_stored() {
         let proposal =
             Proposal::from_value(&value).unwrap_or_else(|failed| panic!("{line}: {failed}"));
         assert_eq!(print_literal(&proposal.to_value()), line);
+        if line.contains("priority=DeadlinePrice") {
+            let Proposal::Changes(changeset) = &proposal else {
+                panic!("{line}");
+            };
+            assert!(
+                matches!(changeset.acts(), [Act::Retired { .. }]),
+                "a reprice of another price reads as retired: {line}"
+            );
+        }
     }
 }
 
