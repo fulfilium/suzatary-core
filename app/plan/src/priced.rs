@@ -11,6 +11,7 @@ use prodrome_data::instant::instant_of;
 use prodrome_fpl::fpl::{Env, Instant, Member, Prodrome, Stores};
 use prodrome_reading::groups::{Groups, Located, Moves, Plan, Root, Shape, located};
 use prodrome_todo::event::Effects;
+use suzatary_record::moves::moves_of;
 use suzatary_record::record::{Authored, Entry};
 
 /// An open todo that moves a situation: what it costs, and the situations its effects name, in id
@@ -154,18 +155,6 @@ fn named_in(shape: &Shape, stores: &mut BTreeSet<Prodrome>) {
 pub fn prices(rows: &Rows<'_>, now: Instant) -> BTreeMap<TodoId, Priced> {
     rows.own(now)
         .map_or_else(BTreeMap::new, |plan| priced(rows.entries, &plan, now))
-}
-
-/// The situations that an open todo's effects name, in id order.
-#[must_use]
-pub fn moves_of(entry: &Entry) -> BTreeSet<TodoId> {
-    entry
-        .reading
-        .effects
-        .iter()
-        .flat_map(Effects::situations)
-        .cloned()
-        .collect()
 }
 
 /// The price of each open todo of `entries` that moves a situation, against `plan`.
