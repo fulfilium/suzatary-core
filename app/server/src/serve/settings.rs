@@ -38,6 +38,7 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
         settables,
         accounts,
         plugins,
+        sender,
     } = state.live();
     let health = timed(part(Part::Sources), || {
         caps.secretary
@@ -83,6 +84,7 @@ fn drawn(call: &Call<Reader, (), ()>) -> Result<Json<wire::Overview>, Refusal> {
         jobs: &jobs,
         plugins: &plugins,
         drive: &drive,
+        sender: sender.as_ref(),
         storage: &storage,
         build: &build,
         reach: &state.reach,

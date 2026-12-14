@@ -139,6 +139,7 @@ impl World {
             jobs: &self.jobs,
             plugins: &self.plugins,
             drive: &self.drive,
+            sender: None,
             storage: &Storage {
                 root: "/srv/data".to_owned(),
                 pushed: self.pushed.clone(),

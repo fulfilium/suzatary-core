@@ -23,7 +23,7 @@ use suzatary_store::store::Log;
 pub use suzatary_services::plugin::NTFY;
 
 /// The name of the `[[plugins]]` table whose sink wakes a phone through Firebase.
-pub const FCM: &str = "fcm";
+pub use suzatary_services::plugin::FCM;
 
 /// The sinks of a deployment, by the name of the `[[plugins]]` table that declares each.
 pub trait Sinks: Send + Sync {
