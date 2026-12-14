@@ -853,14 +853,26 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   The plugins repository follows after a core release: it moves its pin to 0.8, and
   `googlecalendar`, `graphcalendar` and `ics` take their `PLUGIN_<TABLE>_` namespace from `table`.
   After that the core drops 0.7 (stage 9).
-- Left for stage 6, in this order:
-  1. The scratch compare: a second Gmail table signed in by this route against the box's Google
-     sign-in of the same account, mail and calendars read the same, before anything is deleted.
-  2. The live switch: each Google account moves by `suzatary mail move-grants` and a sign-in by
-     the new card; the client the owner pastes must list `/api/oauth/callback`.
-  3. The deletions: piece g did the mail. What is left is the calendars' half, after the live
-     switch: `app/google`'s reader and `Provider`, `io-mail/src/google.rs`'s calendar half, the old
-     names and `FixThen::Leave`. The Google event insert went with stage 7, piece d2.
+- Done (piece i, the calendars' reader deleted): the four `googlecalendar` tables read every Google
+  account, so the core's own reader read nothing and went. Deleted: `app/google`'s Calendar API
+  reader and its Google grant types (`Held`, `Scope`, `Scopes`, `KeptGrant`, `Endpoints`, the
+  client names and `grant.toml`); `io-mail`'s `google.rs` and `calendar.rs`; the CLI's
+  `commands/calendars.rs` (the sync over `Provider`, the line for each account naming its reader,
+  the skip of an account a table reads) and `suzatary plugin compare-calendars`;
+  `SourceKey::GoogleCalendar` (`google-calendar:<account>`) with its check in `serve/checks.rs`;
+  `GOOGLE_GRANT_<ACCOUNT>`, `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as declared secrets, their
+  help words and `Secrets::google_grant`; `Provider::held` and `reads_google`; the sweep that
+  retired a pasted Google calendar link once an account's grant read its calendars; `FixThen::Leave`
+  with `After::Leave`, which only it built. The stored values (grants, client secrets, token files)
+  stay in the owner's store, and no code reads them. About 2,870 lines left `app/`, and about 250
+  came in. `Provider` stays with both arms: the table finders, the insert sinks and the stored
+  `CalendarEvent` act match on Microsoft. `app/google` stays as the calendar's vocabulary
+  (`CalendarName`, `When`, `Occurrence`, `NewEvent`, `window`, `learn_kept`, the schema, the card
+  and read-back types) and the classifier of a pasted Google calendar link. The register that
+  held `google-calendar:` keys no longer parses them: `suzatary plugin drop-calendar-health`
+  removes them, to run once on the deployment and then delete with its function.
+- Left for stage 6: items 4 and 5 only, and neither is moot. The deletions of item 3 leave the
+  client's words and the `suzatary auth` verb as they were.
   4. The bundle's words for the client (`Step::Client`'s help) reach the two secret cards only for
      a table named as its bundle; a second table asks with the generic words. A table's client
      secrets are in the table's namespace, so a second Gmail account asks for the client again;
@@ -868,16 +880,6 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
      outside the table's rename.
   5. `suzatary auth` has no verb for a table's auth-code grant: the sign-in is the tap, and
      there is no CLI twin of the tap.
-- Done (move-grants): `suzatary mail move-grants` moves a Google account the way it moves a
-  Microsoft one. A move is a stored value (`Was::Slot` of the token file, or `Was::Name` of the
-  secret store) and the table grant that takes it. For a plugin account whose table declares an
-  authorization-code grant, `GOOGLE_GRANT_<ACCOUNT>` moves to that grant's name, and
-  `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` move to the client names the grant declares. The
-  rules are those of stage 5: a set name is never overwritten, the report holds names and counts,
-  and the old values stay until the deletions. The stored grant keeps its printed form, which the
-  host reads as it read the old one. `Provider::bundles` names the directories `googlecalendar`
-  and `graphcalendar`. The Settings setup of a new Google plugin account and the deletions below
-  stay.
 - The `google` bundle holds:
   - a `gmail` mailbox over `fetch` (history, `format=raw`, search);
   - a `googlecalendar` source;
@@ -888,8 +890,8 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
 - **Deleted:** `Sync` (its last arms), `Sender`, `Provider`, `app/google` (3,714 lines;
   what is general already left in stage 4), `app/io-mail/src/{gmail,google,pullers,older}.rs`,
   the `GMAIL` and `GOOGLE` templates, and the `google_client` and `google_sign_in` acts. Piece g
-  deleted what is mail; `Provider`, `app/google`'s calendar reader and `io-mail/src/google.rs`'s
-  calendar half go with the calendars' move. These
+  deleted what is mail; piece i deleted the calendar reader and `io-mail/src/google.rs`. `Provider`
+  and `app/google` stay for what the table finders, the stored act and the cards match on. These
   acts become the generic `oauth-client` and `auth-code` acts over a grant.
 - **Risk:** `gmi sync` is two-way and pushes changed notmuch tags back to Gmail as labels. The
   plugin pushes nothing. This stage measures what the box pushes today and says in its

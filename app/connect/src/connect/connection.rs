@@ -156,18 +156,9 @@ impl Connection {
     #[must_use]
     pub fn sources(&self) -> Vec<SourceKey> {
         match (&self.template.table, &self.params) {
-            (Table::Proton, Params::Address(email)) => {
+            (Table::Proton | Table::Plugin(..), Params::Address(email))
+            | (Table::Plugin(..), Params::Plugin { email, .. }) => {
                 vec![SourceKey::Mail(AccountEmail::folded(email))]
-            }
-            (Table::Plugin(_, account), Params::Plugin { email, .. } | Params::Address(email)) => {
-                let email = AccountEmail::folded(email);
-                let mut sources = vec![SourceKey::Mail(email.clone())];
-                if account.consents.iter().any(|consent| {
-                    consent.slot() == Some(suzatary_mail::mail::slot::Slot::Calendar)
-                }) {
-                    sources.push(SourceKey::GoogleCalendar(email));
-                }
-                sources
             }
             (Table::Link(fragment), Params::Label(label)) => vec![SourceKey::Link {
                 plugin: fragment.plugin.clone(),
@@ -247,7 +238,7 @@ impl Connection {
             .collect()
     }
 
-    /// The secret-store names that go with it when it is removed, the Google grant included.
+    /// The secret-store names that go with it when it is removed.
     #[must_use]
     pub fn kept(&self) -> Vec<String> {
         self.steps()

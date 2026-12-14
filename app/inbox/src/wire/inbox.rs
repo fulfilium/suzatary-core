@@ -488,8 +488,6 @@ pub enum CardLink {
 pub enum FixThen {
     /// A place of the app, as `#/settings`.
     Place { href: String },
-    /// A path the box serves outside the app, loaded as a document (Google's consent).
-    Leave { href: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]

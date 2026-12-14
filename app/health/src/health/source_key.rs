@@ -9,8 +9,7 @@ use crate::health::plugin::{CredentialName, PluginName};
 use suzatary_mail::mail::account_email::AccountEmail;
 
 /// A source the box reads from. Its print is its name in the health register and parses back to
-/// it: `mail:ada@example.test`, `plugin:ics`, `link:ics/PLUGIN_ICS_WORK`,
-/// `google-calendar:ada@example.test`, `drive`.
+/// it: `mail:ada@example.test`, `plugin:ics`, `link:ics/PLUGIN_ICS_WORK`, `drive`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum SourceKey {
@@ -25,9 +24,6 @@ pub enum SourceKey {
         /// The credential, in the plugin's namespace.
         credential: CredentialName,
     },
-    /// An account's calendars, read through its provider's API: Google's Calendar API or
-    /// Microsoft Graph. Its print keeps its first word, since stored registers name it.
-    GoogleCalendar(AccountEmail),
     /// The Drive folders the secretary may read, listed together.
     Drive,
 }
@@ -43,9 +39,6 @@ impl SourceKey {
         let parsed = match text.split_once(':') {
             None if text == "drive" => Some(Self::Drive),
             Some(("mail", rest)) => AccountEmail::new(rest).ok().map(Self::Mail),
-            Some(("google-calendar", rest)) => {
-                AccountEmail::new(rest).ok().map(Self::GoogleCalendar)
-            }
             Some(("plugin", rest)) => PluginName::parse(rest).ok().map(Self::Plugin),
             Some(("link", rest)) => rest.split_once('/').and_then(|(plugin, credential)| {
                 let plugin = PluginName::parse(plugin).ok()?;
@@ -64,7 +57,6 @@ impl fmt::Display for SourceKey {
             Self::Mail(email) => write!(f, "mail:{email}"),
             Self::Plugin(plugin) => write!(f, "plugin:{plugin}"),
             Self::Link { plugin, credential } => write!(f, "link:{plugin}/{credential}"),
-            Self::GoogleCalendar(email) => write!(f, "google-calendar:{email}"),
             Self::Drive => f.write_str("drive"),
         }
     }
@@ -101,8 +93,7 @@ mod tests {
             SourceKey::Link { plugin, credential }
         });
         prop_oneof![
-            email.clone().prop_map(SourceKey::Mail),
-            email.prop_map(SourceKey::GoogleCalendar),
+            email.prop_map(SourceKey::Mail),
             plugin.prop_map(SourceKey::Plugin),
             link,
             Just(SourceKey::Drive),

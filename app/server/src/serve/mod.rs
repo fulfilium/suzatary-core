@@ -653,7 +653,7 @@ impl State {
             settables: Settables::of_deployment(
                 suzatary_io_model::model::TOKEN,
                 self.deployment.coding.as_ref(),
-                (&declared.plugins, &declared.accounts),
+                &declared.plugins,
                 &self.repos,
             ),
             accounts,

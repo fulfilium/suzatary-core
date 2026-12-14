@@ -1,6 +1,6 @@
 [package]
 name = "suzatary-google"
-description = "Suzatary's Google: the sign-in, and the calendar as a source"
+description = "Suzatary's calendar vocabulary: the occurrences a calendar source learned, and the events to insert"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -18,12 +18,10 @@ suzatary-store.workspace = true
 suzatary-todo.workspace = true
 suzatary-mail.workspace = true
 suzatary-address.workspace = true
-suzatary-grant.workspace = true
 suzatary-services.workspace = true
 suzatary-health.workspace = true
 thiserror.workspace = true
 serde.workspace = true
-serde_json.workspace = true
 chrono.workspace = true
 sha2.workspace = true
 hex.workspace = true

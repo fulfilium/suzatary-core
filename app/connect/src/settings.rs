@@ -44,12 +44,10 @@ impl Settables {
     pub fn of_deployment(
         model: &str,
         coding: Option<&connect::Coding>,
-        (plugins, accounts): (&[Manifest], &[suzatary_mail::mail::account::MailAccount]),
+        plugins: &[Manifest],
         repos: &Declared,
     ) -> Self {
-        Self::derive(model, coding, plugins)
-            .join(Self::github(repos))
-            .join(Self::google(accounts))
+        Self::derive(model, coding, plugins).join(Self::github(repos))
     }
 
     /// A manifest declares its credentials and its grants, only in its own `PLUGIN_<NAME>_`
@@ -98,35 +96,6 @@ impl Settables {
             .chain(topics)
             .chain(credentials)
             .map(|(name, by)| Self::declared(&name, by))
-            .fold(Self::default(), Self::join)
-    }
-
-    /// Any account may hold a grant for its Google calendar, however its mail is read.
-    #[must_use]
-    pub fn google(accounts: &[suzatary_mail::mail::account::MailAccount]) -> Self {
-        let addresses: Vec<&suzatary_mail::mail::address::EmailAddress> = accounts
-            .iter()
-            .map(|account| account.email.address())
-            .collect();
-        let client = addresses.first().map(|_| {
-            Self::declared(
-                suzatary_google::google::CLIENT_ID,
-                Declaration::GoogleClient,
-            )
-            .join(Self::declared(
-                suzatary_google::google::CLIENT_SECRET,
-                Declaration::GoogleClient,
-            ))
-        });
-        addresses
-            .iter()
-            .map(|account| {
-                Self::declared(
-                    &suzatary_google::google::grant_name(account),
-                    Declaration::GoogleGrant(account.as_str().to_owned()),
-                )
-            })
-            .chain(client)
             .fold(Self::default(), Self::join)
     }
 
@@ -412,7 +381,11 @@ mod tests {
         use proptest::prelude::*;
         let declaration = prop_oneof![
             Just(Declaration::Coding),
-            "[a-c]".prop_map(Declaration::GoogleGrant),
+            "[a-c]".prop_map(|name| {
+                Declaration::Plugin(
+                    suzatary_health::health::plugin::PluginName::parse(&name).expect("a name"),
+                )
+            }),
         ];
         proptest::collection::vec(("[A-C]", declaration), 0..6).prop_map(|pairs| {
             pairs
@@ -431,13 +404,11 @@ mod tests {
             keep in proptest::sample::subsequence(vec!["a", "b", "c"], 0..=3),
         ) {
             let k = |by: &Declaration| match by {
-                Declaration::GoogleGrant(name) => keep.contains(&name.as_str()),
+                Declaration::Plugin(name) => keep.contains(&name.as_str()),
                 Declaration::Model
                 | Declaration::Coding
                 | Declaration::DataPush
-                | Declaration::Repos
-                | Declaration::Plugin(_)
-                | Declaration::GoogleClient => true,
+                | Declaration::Repos => true,
             };
             proptest::prop_assert_eq!(
                 a.clone().join(b.clone()).restricted(k),
