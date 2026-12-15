@@ -80,6 +80,7 @@ pub(crate) enum Freshness {
 #[ts(rename = "OnscreenEvent")]
 pub(crate) enum Event {
     Box {
+        chain: String,
         payload: FoldPayload,
         #[serde(rename = "fetchedAt")]
         #[ts(type = "number")]
@@ -151,20 +152,24 @@ impl Machine for Fold {
     fn step(&self, e: Event) -> Option<Fold> {
         match e {
             Event::Box {
+                chain,
                 payload,
                 fetched_at,
                 order,
-            } => self.show(
-                payload.entries,
-                payload.at,
-                Now {
-                    reader: Reader::Box { fetched_at },
-                    heads: payload.heads.into_iter().collect(),
-                    next: payload.next,
-                    fresh: Freshness::Fresh,
-                },
-                order,
-            ),
+            } => {
+                let heads = payload.heads_of(&chain);
+                self.show(
+                    payload.entries,
+                    payload.at,
+                    Now {
+                        reader: Reader::Box { fetched_at },
+                        heads,
+                        next: payload.next,
+                        fresh: Freshness::Fresh,
+                    },
+                    order,
+                )
+            }
             Event::Local {
                 entries,
                 at,
@@ -396,6 +401,8 @@ mod tests {
         }
     }
 
+    const CHAIN: &str = "life";
+
     fn heads(cs: &str) -> BTreeSet<String> {
         cs.chars().map(name).collect()
     }
@@ -448,10 +455,10 @@ mod tests {
             |h: &str| about_now(f).map_or(Order::Unknown, |was| order(&heads(h), &was.heads));
         match a.clone() {
             Act::Box(h, entries, fetched_at) => Event::Box {
+                chain: CHAIN.to_owned(),
                 payload: FoldPayload {
                     at: "2026-09-16T09:00:00".to_owned(),
-                    heads: heads(h).into_iter().collect(),
-                    read: std::collections::BTreeMap::new(),
+                    read: [(CHAIN.to_owned(), heads(h).into_iter().collect())].into(),
                     entries,
                     failed: vec![],
                     next: None,

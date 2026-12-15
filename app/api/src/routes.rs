@@ -128,10 +128,8 @@ pub fn fold(
             })
             .collect()
     });
-    let heads = set.held(name).map_err(not_a_member)?.dag.tips();
     Ok(wire::FoldPayload {
         at: fpl::iso(fpl::instant_of(at)),
-        heads: names(&heads),
         read: set
             .read_heads()
             .map(|(chain, tips)| (chain.to_string(), names(&tips)))

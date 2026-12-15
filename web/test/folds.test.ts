@@ -9,9 +9,8 @@ import type { FoldPayload } from "../src/wire/generated/wire"
 import { forAllAsync } from "./gen"
 
 // The answer of a box that read `read` when it folded.
-const payload = (chain: string, next: string | null, read: folds.Known): FoldPayload => ({
+const payload = (next: string | null, read: folds.Known): FoldPayload => ({
   at: "2026-09-02T12:00:00",
-  heads: [chain],
   read: Object.fromEntries([...read].map(([name, h]) => [name, [...(h ?? [])]])),
   entries: [],
   failed: [],
@@ -27,7 +26,7 @@ const until: folds.Until = at => Date.parse(`${at}Z`)
 // A box whose heads are `box()` at the moment each ask reaches it.
 const fetching = (box: () => folds.Known) => {
   const asked: string[] = []
-  return { asked, ask: (chain: string) => (asked.push(chain), Promise.resolve(payload(chain, null, box()))) }
+  return { asked, ask: (chain: string) => (asked.push(chain), Promise.resolve(payload(null, box()))) }
 }
 
 test("law: one fetch per chain per heads, however many visits and in whatever order", async () => {
@@ -64,7 +63,7 @@ test("a fold is asked again once the instant its numbers next move has come", as
   let now = 0
   const at = Date.UTC(2026, 8, 3) // the fold's next change, 2026-09-03T00:00:00
   const known: folds.Known = new Map([["life", ["a"]]])
-  const c = folds.cache(() => known, key, until, chain => (asked.push(chain), Promise.resolve(payload(chain, "2026-09-03T00:00:00", known))), () => now)
+  const c = folds.cache(() => known, key, until, chain => (asked.push(chain), Promise.resolve(payload("2026-09-03T00:00:00", known))), () => now)
   await c.of("life")
   now = at - 1
   await c.of("life")
@@ -121,7 +120,7 @@ test("a fold is kept under the heads known when it was asked: heads that moved w
 test("a failed fetch is not kept", async () => {
   let n = 0
   const known: folds.Known = new Map([["life", ["a"]]])
-  const c = folds.cache(() => known, key, until, () => ((n += 1), n === 1 ? Promise.reject(new Error("offline")) : Promise.resolve(payload("life", null, known))), () => 0)
+  const c = folds.cache(() => known, key, until, () => ((n += 1), n === 1 ? Promise.reject(new Error("offline")) : Promise.resolve(payload(null, known))), () => 0)
   await assert.rejects(c.of("life"))
   await c.of("life")
   assert.equal(n, 2)

@@ -50,9 +50,8 @@ pub struct ChainPayload {
 pub struct FoldPayload {
     /// ISO 8601.
     pub at: String,
-    /// Sorted: a tab keeps whichever of two folds read more.
-    pub heads: Vec<String>,
-    /// The heads of every chain the box read to price this fold, each sorted: what a tab keys the fold by.
+    /// The heads of every chain the box read to price this fold, each sorted: what a tab keys the fold by,
+    /// and, at the folded chain's name, which of two folds read more.
     #[ts(type = "Record<string, Array<string>>")]
     pub read: BTreeMap<String, Vec<String>>,
     /// By id.
@@ -69,6 +68,19 @@ pub struct NextChange {
     /// ISO 8601.
     pub at: String,
     pub exact: bool,
+}
+
+impl FoldPayload {
+    /// The heads of `chain` as this fold read them; a fold of `chain` always read `chain`.
+    #[must_use]
+    pub fn heads_of(&self, chain: &str) -> std::collections::BTreeSet<String> {
+        self.read
+            .get(chain)
+            .into_iter()
+            .flatten()
+            .cloned()
+            .collect()
+    }
 }
 
 impl NextChange {
