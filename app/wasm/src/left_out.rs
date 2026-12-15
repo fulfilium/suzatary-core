@@ -24,8 +24,8 @@ pub(crate) fn refused_rows(rows: &str) -> Result<BTreeSet<String>, String> {
         .collect())
 }
 
-/// A reading's `tips` with each name it leaves out given its cure: `Reset` for a name in
-/// `refused`, which the box refused and a reset lets go of, else `None`.
+/// A reading's `tips` with the cure `Reset` on each name it leaves out that is in `refused`, which
+/// the box refused and a reset lets go of.
 pub(crate) fn cured(tips: &str, refused: &BTreeSet<String>) -> Result<String, String> {
     let mut read: serde_json::Value = serde_json::from_str(tips).map_err(|e| e.to_string())?;
     if let Some(left) = read
@@ -33,11 +33,11 @@ pub(crate) fn cured(tips: &str, refused: &BTreeSet<String>) -> Result<String, St
         .and_then(serde_json::Value::as_array_mut)
     {
         for out in left {
-            let cure = match out.get("name").and_then(serde_json::Value::as_str) {
-                Some(name) if refused.contains(name) => Cure::Reset,
-                Some(_) | None => Cure::Word,
-            };
-            out["cure"] = serde_json::to_value(cure).map_err(|e| e.to_string())?;
+            if let Some(name) = out.get("name").and_then(serde_json::Value::as_str)
+                && refused.contains(name)
+            {
+                out["cure"] = serde_json::to_value(Cure::Reset).map_err(|e| e.to_string())?;
+            }
         }
     }
     Ok(read.to_string())
@@ -131,7 +131,9 @@ struct ToldObject {
     name: String,
     why: String,
     resting: BTreeSet<String>,
-    cure: Cure,
+    /// Said only where a reset lets go of the object; a reading that cannot refuse says nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cure: Option<Cure>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -258,7 +260,7 @@ impl From<Told> for Left {
                     Object {
                         why: o.why,
                         resting: o.resting,
-                        cure: o.cure,
+                        cure: o.cure.unwrap_or(Cure::Word),
                     },
                 )]),
                 ..Left::default()
@@ -285,7 +287,7 @@ impl From<Left> for Printed {
                     name,
                     why: o.why,
                     resting: o.resting,
-                    cure: o.cure,
+                    cure: (o.cure == Cure::Reset).then_some(Cure::Reset),
                 })
                 .collect(),
             chains: left
@@ -364,7 +366,7 @@ mod tests {
             pick(&NAMES),
             pick(&WHYS),
             prop::collection::btree_set(pick(&NAMES), 0..3),
-            prop::sample::select(vec![Cure::Word, Cure::Reset]),
+            prop::sample::select(vec![None, Some(Cure::Reset)]),
         )
             .prop_map(|(name, why, resting, cure)| ToldObject {
                 name,
@@ -445,13 +447,13 @@ mod tests {
         assert_eq!(said(empty), "");
         assert_eq!(
             said(
-                r#"{"objects":[{"name":"a1","why":"w","resting":["b2","c3"],"cure":"None"}],"chains":[],"rows":[]}"#
+                r#"{"objects":[{"name":"a1","why":"w","resting":["b2","c3"]}],"chains":[],"rows":[]}"#
             ),
             "1 object on this device was left out (2 resting on it)"
         );
         assert_eq!(
             said(
-                r#"{"objects":[{"name":"a1","why":"w","resting":[],"cure":"None"},{"name":"b2","why":"w","resting":["c3"],"cure":"None"}],"chains":[{"chain":"x","why":"w"},{"chain":"y","why":"w"}],"rows":[]}"#
+                r#"{"objects":[{"name":"a1","why":"w","resting":[]},{"name":"b2","why":"w","resting":["c3"]}],"chains":[{"chain":"x","why":"w"},{"chain":"y","why":"w"}],"rows":[]}"#
             ),
             "2 objects on this device were left out (1 resting on them); 2 chains could not be read, so what refers into them is unpriced until they read"
         );

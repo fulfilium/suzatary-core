@@ -7,7 +7,7 @@ import d from "../wire/decoder"
 
 export namespace excluded {
   // `cure`: "Reset" where a reset from the box lets go of the object, as of one the box refused.
-  export type Excluded = { readonly name: string; readonly why: string; readonly resting: readonly string[]; readonly cure: "Reset" | "None" }
+  export type Excluded = { readonly name: string; readonly why: string; readonly resting: readonly string[]; readonly cure: "Reset" | null }
   export type T = readonly Excluded[]
   export type Chain = { readonly chain: string; readonly why: string }
   // What a reader says of a copy this device keeps; the core finds the sentence and whether a reset cures it.
@@ -33,7 +33,7 @@ export namespace excluded {
   // A copy the box answered for with an earlier epoch than one this device holds, if it did.
   export const behind = (chain: string, back: boolean): Told => told(NONE, [], back ? [{ type: "Behind", chain }] : [])
 
-  export const decoder: d.Decoder<T> = d.arr(d.obj<Excluded>({ name: d.str, why: d.str, resting: d.arr(d.str), cure: d.alt(d.lit("Reset"), d.lit("None")) }))
+  export const decoder: d.Decoder<T> = d.arr(d.obj<Excluded>({ name: d.str, why: d.str, resting: d.arr(d.str), cure: d.optional(d.lit("Reset")) }))
   export const leftDecoder: d.Decoder<Left> = d.obj<Left>({
     objects: decoder,
     chains: d.arr(d.obj<Chain>({ chain: d.str, why: d.str })),
