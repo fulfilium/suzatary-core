@@ -25,7 +25,6 @@ crate::object_rows::objects_store!(Chain = Event, chain);
 enum Unsent {
     Sending,
     AwaitingTrust,
-    Refused,
 }
 
 #[wasm_bindgen]
@@ -35,11 +34,11 @@ impl Chain {
         Todos::new(&self.0.standing().map_err(refused)?)
     }
 
-    /// `{todos, acts, refused, blocked, stranded, losses, waiting}`: per todo where its unsent
-    /// acts stand; each unsent act's todo, object name and instant (naive UTC to the microsecond); the box's sentences for what it refused for good; how many writes those refusals
-    /// hold back; how many rest in a prodrome the box no longer serves; every write a reset would
-    /// lose, by name; and how many wait for this device to be trusted. A signature is counted
-    /// with what it signs, never beside it.
+    /// `{todos, acts, refused, stranded, losses, waiting}`: per todo where its unsent acts stand, none for
+    /// an act the box refused, which the reading leaves out; each other unsent act's todo, object
+    /// name and instant (naive UTC to the microsecond); how many rest in a prodrome the box no
+    /// longer serves; every write a reset would lose, by name; and how many wait for this device
+    /// to be trusted. A signature is counted with what it signs, never beside it.
     pub fn unsent_reading(&self) -> Result<String, JsError> {
         let replica = self.0.replica();
         let untaken: Vec<&Object> = replica
@@ -77,14 +76,15 @@ impl Chain {
             else {
                 continue;
             };
+            if held_back.contains(o.name()) {
+                continue;
+            }
             acts.push(serde_json::json!({
                 "todo": todo,
                 "name": o.name().to_hex(),
                 "at": at.format("%Y-%m-%dT%H:%M:%S%.6f").to_string(),
             }));
-            let now = if held_back.contains(o.name()) {
-                Unsent::Refused
-            } else if trusting.contains(o.name()) {
+            let now = if trusting.contains(o.name()) {
                 Unsent::AwaitingTrust
             } else {
                 Unsent::Sending
@@ -92,23 +92,42 @@ impl Chain {
             let was = todos.entry(todo).or_insert(now);
             *was = (*was).max(now);
         }
-        // Each refusal for good and each write it or a let-go holds back, derived as they stand now, one sentence per
-        // write and none for a signature.
-        let refusals: Vec<String> = replica
-            .refusals()
+        // What the person did, for each act the box refused: the reading leaves it out, and its line names it.
+        let refused_acts: Vec<serde_json::Value> = replica
+            .untaken()
             .into_iter()
-            .filter(|(o, ..)| !o.is_signature())
-            .map(|(_, _, reason)| reason)
+            .filter(|own| own.answer.refusal().is_some() && !own.node.is_signature())
+            .filter_map(|own| {
+                let words = parse_envelope::<Event>(&schema, own.node.literal())
+                    .ok()
+                    .and_then(|e| todo_event(&e).map(act_words))?;
+                Some(serde_json::json!({ "name": own.node.name().to_hex(), "words": words }))
+            })
             .collect();
         json(&serde_json::json!({
             "todos": todos,
             "acts": acts,
-            "refused": refusals,
-            "blocked": untaken.iter().filter(|o| held_back.contains(o.name())).count(),
+            "refused": refused_acts,
             "stranded": replica.stranded().into_iter().filter(|o| !o.is_signature()).count(),
             "losses": untaken.iter().map(|o| o.name().to_hex()).collect::<Vec<_>>(),
             "waiting": untaken.iter().filter(|o| trusting.contains(o.name())).count(),
         }))
+    }
+}
+
+/// What an act did, as a person says it, with the todo it was about.
+fn act_words(event: &suzatary_record::record::TodoEvent) -> String {
+    use suzatary_record::record::TodoEvent as E;
+    let todo = event.todo().as_str();
+    match event {
+        E::Created(_) => format!("Add “{todo}”"),
+        E::Completed(_) => format!("Done on “{todo}”"),
+        E::Cancelled(_) => format!("Cancel on “{todo}”"),
+        E::Reopened(_) => format!("Reopen on “{todo}”"),
+        E::Tended(_) => format!("A pass on “{todo}”"),
+        E::SpecRevised(_) | E::EffectsRevised(_) | E::EntryRevised(_) | E::Authored(_) => {
+            format!("Edit on “{todo}”")
+        }
     }
 }
 
@@ -219,6 +238,9 @@ impl Chain {
         let (a, b) = (hashes(a, "a")?, hashes(b, "b")?);
         let replica = self.0.replica();
         let landed = replica.rows().landed().replica().read();
+        // What the box refused, and what rests on it, is no object of the reading, so a set naming one
+        // is unknown to every other: a fold that rolls a refused act back is not an older fold.
+        let refused: BTreeSet<&Hash> = replica.refusals().iter().map(|(o, ..)| o.name()).collect();
         let by: BTreeMap<&Hash, &[Hash]> = landed
             .nodes()
             .map(|n| (n.name(), n.rests_on()))
@@ -226,7 +248,8 @@ impl Chain {
                 replica
                     .standing_own()
                     .into_iter()
-                    .map(|o| (o.name(), o.rests_on())),
+                    .filter(|o| !refused.contains(o.node.name()))
+                    .map(|o| (o.node.name(), o.node.rests_on())),
             )
             .collect();
         let under = |names: &BTreeSet<Hash>| -> Option<BTreeSet<Hash>> {
@@ -338,8 +361,9 @@ mod tests {
     }
 
     /// Each todo says where its acts stand, the worst of them: one on its way, one waiting for
-    /// this device's key, one refused for good with the act resting on it held back and named; a
-    /// write let go is no loss and names no todo; every act is listed with its instant.
+    /// this device's key; the acts the box refused for good stand in no todo, and a reset still
+    /// loses them; a write let go is no loss and names no todo; every other act is listed with
+    /// its instant.
     #[test]
     fn the_unsent_reading_says_where_each_act_stands() {
         let mut chain = begun();
@@ -360,34 +384,15 @@ mod tests {
             .let_go(&serde_json::json!(named(&chain, "delta")).to_string())
             .expect("planned");
         chain.apply(&frame).expect("kept");
+        let gamma = named(&chain, "gamma");
         chain
             .refuse(&serde_json::json!(first).to_string(), "no")
             .expect("refused");
         let read = reading(&chain);
         assert_eq!(
             read["todos"],
-            serde_json::json!({ "alpha": "Sending", "beta": "AwaitingTrust", "gamma": "Refused" })
-        );
-        let refused: Vec<&str> = read["refused"]
-            .as_array()
-            .expect("refused")
-            .iter()
-            .filter_map(serde_json::Value::as_str)
-            .collect();
-        assert_eq!(
-            refused.len(),
-            2,
-            "the refused act and the one resting on it, each named"
-        );
-        assert!(refused.contains(&"no"));
-        assert!(
-            refused
-                .iter()
-                .any(|r| r.starts_with("it rests on ") && r.ends_with("which the box refused: no"))
-        );
-        assert_eq!(
-            read["blocked"], 2,
-            "the second of gamma's acts rests on the first"
+            serde_json::json!({ "alpha": "Sending", "beta": "AwaitingTrust" }),
+            "gamma names no todo: the reading leaves its refused acts out"
         );
         assert_eq!(read["waiting"], 1);
         assert_eq!(read["stranded"], 0);
@@ -397,9 +402,10 @@ mod tests {
             .iter()
             .map(|l| l.as_str().expect("a name").to_owned())
             .collect();
-        let expected: std::collections::BTreeSet<String> = ["alpha", "beta", "gamma"]
+        let expected: std::collections::BTreeSet<String> = ["alpha", "beta"]
             .iter()
             .flat_map(|t| named(&chain, t))
+            .chain(gamma)
             .collect();
         assert_eq!(losses.len(), 4);
         assert_eq!(losses, expected, "a write let go is no loss");
@@ -410,6 +416,34 @@ mod tests {
                 .iter()
                 .all(|a| { a["at"] == "2026-11-20T09:00:00.000000" && a["todo"] != "delta" })
         );
+    }
+
+    /// The journey of a write the box refuses: the act stands in the rows with the box's words, the
+    /// reading leaves it out and names it once, and the todo reads as before the tap.
+    #[test]
+    fn an_act_the_box_refuses_comes_back_and_is_named_once() {
+        let mut chain = begun();
+        act(&mut chain, "alpha", "a");
+        let sent = named(&chain, "alpha");
+        let read = |chain: &Chain| -> serde_json::Value {
+            serde_json::from_str(&chain.0.tips().expect("tips")).expect("json")
+        };
+        assert_eq!(read(&chain)["excluded"], serde_json::json!([]));
+        chain
+            .refuse(&serde_json::json!(sent).to_string(), "no")
+            .expect("refused");
+        let rows: Vec<serde_json::Value> =
+            serde_json::from_str(&chain.0.standing().expect("rows")).expect("json");
+        let marked: Vec<&serde_json::Value> =
+            rows.iter().filter(|r| r["refused"].is_string()).collect();
+        assert_eq!(marked.len(), 1, "the act stands, marked");
+        assert_eq!(marked[0]["hash"], sent[0].as_str());
+        assert_eq!(marked[0]["refused"], "no");
+        let excluded = read(&chain)["excluded"].clone();
+        assert_eq!(excluded.as_array().map(Vec::len), Some(1), "named once");
+        assert_eq!(excluded[0]["name"], sent[0].as_str());
+        assert_eq!(excluded[0]["why"], "was refused by the remote: no");
+        assert_eq!(excluded[0]["cure"], "Reset", "a reset lets go of it");
     }
 
     /// Under no root an act goes unsigned; a signature is this tab's when the change it signs

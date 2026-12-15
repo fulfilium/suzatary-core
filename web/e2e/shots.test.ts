@@ -30,6 +30,38 @@ let sendingRun = 0;
 let releaseSending: () => Promise<void> = async () => {};
 let releaseOffline: () => Promise<void> = async () => {};
 
+/** A todo added and marked done while the box refuses every object for good; resolves once the line names the refusal. */
+let refusedRun = 0;
+async function doneThenRefused(page: Page): Promise<string> {
+  const word = ["one", "two", "three", "four", "five", "six"][refusedRun] ?? `more${refusedRun}`;
+  refusedRun += 1;
+  const id = `refuseddemo${word}`;
+  await page.click(".picker .pickerhandle");
+  await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
+  await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
+  await page.type(".draftbody", `Refused demo ${word}`);
+  await page.click(".addbtn");
+  await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
+  // The add reaches the box first, whole, so only the Done is refused.
+  await page.waitFor(`document.querySelector('${row(id)}') !== null && document.querySelector(".tree .row.pending") === null`, { timeout: 15000 });
+  await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}"))`, { timeout: 15000 });
+  await page.refuseObjects(["/objects"], "this device may not complete todos here");
+  if (await page.evaluate<boolean>(`window.innerWidth < 992`)) await doneFromList(page, id);
+  else {
+    await page.click(`${row(id)} .rowmain`);
+    await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
+    await page.click(".actrow .act-done");
+  }
+  await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("was refused by the remote: this device may not complete todos here")`, { timeout: 15000 });
+  await page.waitFor(`document.querySelector('${row(id)}') !== null && document.querySelector('${row(id)} .queuedmark') === null`, { timeout: 8000 });
+  // The line's open state is kept across pages, so it is set, not toggled.
+  await page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.open = true; return true; })()`);
+  await page.waitFor(`document.querySelector("#excluded details")?.open === true`, { timeout: 4000 });
+  // The picture is of the line: its words and its button, above the toast the box's refusal raised.
+  await page.evaluate(`(() => { document.getElementById("excluded").scrollIntoView({ block: "center" }); return true; })()`);
+  return id;
+}
+
 interface Shot {
   readonly name: string;
   readonly hash: string;
@@ -426,6 +458,53 @@ const SHOTS: readonly Shot[] = [
     undo: async (page: Page): Promise<void> => {
       await releaseSending();
       await page.waitFor(`document.querySelector(".tree .row.pending") === null`, { timeout: 15000 });
+    },
+  },
+  // Done, refused for good: the row is open again, and the left-out line names the refusal once, in the box's words.
+  {
+    name: "todos-refused",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => void (await doneThenRefused(page)),
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await page.click("#excluded .sincedismiss");
+      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+    },
+  },
+  // The same refusal, the todo's own row: open again, with no mark that it was sent, while the line still stands above.
+  {
+    name: "todos-refused-row",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const id = await doneThenRefused(page);
+      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+      await page.evaluate(`(() => { document.querySelector('${row(id)}').scrollIntoView({ block: "center" }); return true; })()`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await page.click("#excluded .sincedismiss");
+      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+    },
+  },
+  // The same refusal after the reader let go of it: the line is gone and the todo reads as it did before the tap.
+  {
+    name: "todos-refused-reset",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      const id = await doneThenRefused(page);
+      await page.resumeRequests();
+      await page.click("#excluded .sincedismiss");
+      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+      // The toast of the refusal goes first, then the picture is of the todo as it was before the tap.
+      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+      await page.evaluate(`(() => { document.querySelector('${row(id)}').scrollIntoView({ block: "center" }); return true; })()`);
     },
   },
   {

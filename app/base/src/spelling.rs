@@ -31,6 +31,17 @@ pub fn plural<'a, N: Copy + PartialEq + From<u8>>(n: N, one: &'a str, many: &'a 
     if n == N::from(1) { one } else { many }
 }
 
+/// `noun` with its indefinite article: "an act", "a line".
+#[must_use]
+pub fn with_article(noun: &str) -> String {
+    let article = if noun.starts_with(['a', 'e', 'i', 'o', 'u']) {
+        "an"
+    } else {
+        "a"
+    };
+    format!("{article} {noun}")
+}
+
 /// `text` cut to at most `chars` characters, on a char boundary, never panicking.
 #[must_use]
 pub fn shorten(text: &str, chars: usize) -> &str {

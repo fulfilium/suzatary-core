@@ -13,7 +13,7 @@ use suzatary_skeleton::prints::Prints;
 use suzatary_skeleton::replica::Skeletal;
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::objects::Printed;
-use suzatary_store::replica::objects::{self, Move, Object, Objects, Policy};
+use suzatary_store::replica::objects::{self, Move, Object, Objects};
 use suzatary_store::replica::writes::{Answer, Refusal};
 use suzatary_store::snapshot;
 use suzatary_stores::asks::{AskEvent, AskVocabulary};
@@ -371,7 +371,18 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
 
     /// `{excluded}`: what the reading leaves out.
     pub fn tips(&self) -> Result<String, JsError> {
-        prodrome_wasm_exports::tips(self.reading()?).map_err(refused)
+        let tips = prodrome_wasm_exports::tips(self.reading()?).map_err(refused)?;
+        let mut marks = crate::left_out::Marks::default();
+        for own in self.replica.standing_own() {
+            let name = own.node.name().to_hex();
+            if own.node.is_signature() {
+                marks.signatures.insert(name.clone());
+            }
+            if own.answer.refusal().is_some() {
+                marks.refused.insert(name);
+            }
+        }
+        crate::left_out::cured(&tips, &marks).map_err(refused)
     }
 
     /// The read objects as the Prodrome's replica reads them, `[{hash, text}]`; refused while a
@@ -385,19 +396,18 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
                     lacking.len()
                 )
             })?;
-        let mine = self
-            .replica
-            .standing_own()
+        let theirs = theirs
             .into_iter()
-            .map(|o| (o.name(), o.literal()));
-        serde_json::to_string(
-            &theirs
-                .into_iter()
-                .chain(mine)
-                .map(|(name, text)| serde_json::json!({ "hash": name.to_hex(), "text": text }))
-                .collect::<Vec<_>>(),
-        )
-        .map_err(|e| format!("could not print the objects: {e}"))
+            .map(|(name, text)| serde_json::json!({ "hash": name.to_hex(), "text": text }));
+        let mine = self.replica.standing_own().into_iter().map(|own| {
+            let (name, text) = (own.node.name().to_hex(), own.node.literal());
+            match own.answer.refusal() {
+                Some(words) => serde_json::json!({ "hash": name, "text": text, "refused": words }),
+                None => serde_json::json!({ "hash": name, "text": text }),
+            }
+        });
+        serde_json::to_string(&theirs.chain(mine).collect::<Vec<_>>())
+            .map_err(|e| format!("could not print the objects: {e}"))
     }
 
     fn moved_step(&mut self, f: impl FnOnce(&mut Objects<N>) -> Move<N>) -> Stepped {
@@ -428,13 +438,18 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     /// `f` done to the store; a move of the standing objects, of the literals held or of the
     /// policy is a new version.
     fn changing<T>(&mut self, f: impl FnOnce(&mut Self) -> T) -> T {
-        let read = |this: &Self| -> (Vec<Hash>, Option<Policy>, u32) {
+        let read = |this: &Self| {
             let landed = this.replica.rows().landed().replica().read();
-            let names = landed
+            let names: Vec<_> = landed
                 .nodes()
                 .filter(|n| n.reads(SIGNATURES))
-                .map(|n| *n.name())
-                .chain(this.replica.standing_own().into_iter().map(|o| *o.name()))
+                .map(|n| (*n.name(), None))
+                .chain(
+                    this.replica
+                        .standing_own()
+                        .into_iter()
+                        .map(|o| (*o.node.name(), o.answer.refusal().map(str::to_owned))),
+                )
                 .collect();
             (names, this.replica.policy().cloned(), this.prints.moves())
         };

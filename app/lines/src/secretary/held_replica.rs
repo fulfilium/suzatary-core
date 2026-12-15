@@ -1207,7 +1207,7 @@ impl HeldReplica {
         let mut own: BTreeMap<&Hash, &Parsed> = BTreeMap::new();
         for line in self
             .own
-            .standing(|name| reading.holds(name), reading.gone())
+            .believed(|name| reading.holds(name), reading.gone())
         {
             if let OwnLine::Line { node, .. } = line {
                 own.insert(node.name(), node);

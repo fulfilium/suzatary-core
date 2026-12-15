@@ -5,6 +5,7 @@
  * assertions are the tests'.
  */
 
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
@@ -260,9 +261,9 @@ export interface WaitOptions {
  * What the network does with an intercepted request: `lose` lets it reach the box and fails its answer; `stale` sends
  * the next one as an older build would, without its write contract, and lets the rest through; `refuse` answers it as
  * the box answers a request it decided no to, a 403 with its sentence; `unprocessable` answers a 422 with `refusal` and
- * counts each request it answered.
+ * counts each request it answered; `refuseObjects` takes a post and answers its receipt with every object in it refused for good, in `refusal`.
  */
-type Verdict = "fail" | "hold" | "continue" | "lose" | "stale" | "refuse" | "unprocessable";
+type Verdict = "fail" | "hold" | "continue" | "lose" | "stale" | "refuse" | "refuseObjects" | "unprocessable";
 type Stage = "Request" | "Response";
 
 /** A response's body as `captureNetwork` read it at its headers, or why it could not be read. */
@@ -297,6 +298,10 @@ export type Wired = {
   readonly bytes: number;
   readonly decoded: number;
 };
+
+/** Every change print a post's body carries: the strings that open as a constructor, a signature aside, which rests on its change. */
+const printsIn = (body: unknown): string[] =>
+  typeof body === "string" ? (/^(?!Signed\()[A-Z][A-Za-z]*\(/.test(body) ? [body] : []) : Array.isArray(body) ? body.flatMap(printsIn) : typeof body === "object" && body !== null ? Object.values(body).flatMap(printsIn) : [];
 
 export class Page {
   /** What to do with an intercepted request; null when nothing is. */
@@ -729,7 +734,7 @@ export class Page {
     }
   }
 
-  /** What `intercept`'s verdict does with a paused request it names; anything else goes on. */
+/** What `intercept`'s verdict does with a paused request it names; anything else goes on. */
   private decide(id: string, params: Record<string, unknown>, stage: Stage, url: string): void {
     const ours = this.paused !== null && this.paused.stage === stage && this.paused.fragments.some((f) => url.includes(f));
     const verdict = ours ? (this.answer ?? "continue") : "continue";
@@ -753,6 +758,10 @@ export class Page {
     }
     // A lost answer is a gateway's 502 in its place: the box acted, the page hears nothing usable.
     const refused = { responseCode: 403, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ error: this.refusal })) };
+    if (verdict === "refuseObjects" && posted) {
+      void this.refuseObjectsOf(id, params);
+      return;
+    }
     if (verdict === "unprocessable") this.unprocessed.push(url);
     const unprocessable = { responseCode: 422, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ error: this.refusal })) };
     const [method, args] =
@@ -766,6 +775,32 @@ export class Page {
               ? ["Fetch.fulfillRequest", unprocessable]
             : ["Fetch.continueRequest", {}];
     void this.command(method, { requestId: id, ...args }).catch(() => {
+      // A request whose page navigated away is no longer ours to answer.
+    });
+  }
+
+  /** Answer a post with a receipt that refuses for good every object in its body, in `refusal`. */
+  private async refuseObjectsOf(id: string, params: Record<string, unknown>): Promise<void> {
+    const sent = params["request"] as { postData?: string; hasPostData?: boolean } | undefined;
+    const asked: Record<string, unknown> =
+      (sent?.postData ?? "") !== ""
+        ? { postData: sent?.postData }
+        : await this.command("Network.getRequestPostData", { requestId: String(params["networkId"] ?? id) }).catch(() => ({}));
+    const body = typeof asked["postData"] === "string" ? asked["postData"] : "[]";
+    const receipt = {
+      heads: [],
+      adopted: [],
+      already: [],
+      refused: printsIn(JSON.parse(body)).map((print) => ({ hash: createHash("sha256").update(print, "utf8").digest("hex"), reason: this.refusal, kind: "final" })),
+      since: "Known",
+      frontier: { digest: "9".repeat(64), count: 1 },
+    };
+    await this.command("Fetch.fulfillRequest", {
+      requestId: id,
+      responseCode: 200,
+      responseHeaders: [{ name: "content-type", value: "application/json" }],
+      body: btoa(JSON.stringify(receipt)),
+    }).catch(() => {
       // A request whose page navigated away is no longer ours to answer.
     });
   }
@@ -794,6 +829,12 @@ export class Page {
   async refuseRequests(fragments: readonly string[], said: string): Promise<void> {
     this.refusal = said;
     await this.intercept(fragments, "refuse");
+  }
+
+  /** Answer every POST whose URL contains one of these as the box answers objects it refuses for good, in `said`. */
+  async refuseObjects(fragments: readonly string[], said: string): Promise<void> {
+    this.refusal = said;
+    await this.intercept(fragments, "refuseObjects");
   }
 
   /** Answer every request whose URL contains one of these with a 422 and `said`, as the box refuses a block it cannot draw. */
