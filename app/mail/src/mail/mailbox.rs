@@ -78,7 +78,8 @@ pub trait Mailbox: Sync {
 
     /// The row each name stands for, in the order asked: a message's own, or a conversation's oldest
     /// message. `None` where the corpus holds none, or a hash prefix names more than one. No body is
-    /// read, so a page of many labels costs one pass over the files, not one render each.
+    /// rendered. The hashes are read in one pass over the files; each conversation is one query of its
+    /// own, which reads every file of that conversation.
     fn rows_named(&self, names: &[Named]) -> Result<Vec<Option<crate::mail::MailRow>>, MailError>;
 
     /// Every attachment on one message, `id` resolved as [`Mailbox::message`] resolves it.

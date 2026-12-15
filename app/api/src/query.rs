@@ -1,7 +1,7 @@
 //! Parsing the query string, and every refusal it earns, as pure functions over `Option<&str>`.
 //!
 //! Capped work is the policy: asking for more than a cap gets the cap, not a slow answer that
-//! ties up the one process a phone is waiting on. An empty  is absent, not malformed,
+//! ties up the one process a phone is waiting on. An empty value is absent, not malformed,
 //! since a form sends `?t=` for a field nobody filled in.
 
 use std::collections::BTreeSet;
