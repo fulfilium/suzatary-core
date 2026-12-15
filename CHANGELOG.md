@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.499] - 2026-12-15
+
+### Fixed
+- On a phone, the Copy button of each answer block was drawn over the right end of the block's words. It now stands in a row of its own under the block.
+
 ## [2.1.498] - 2026-12-15
 
 ### Changed
