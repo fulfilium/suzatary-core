@@ -166,7 +166,8 @@ fn the_template_begins_a_deployment_whose_every_file_is_shipped_staged_or_ignore
 
 /// The template's `./suzatary` finds the app from `flake.lock` alone, read against a store that
 /// refuses every write, so running the app never copies the repository, data and all, into the
-/// world-readable Nix store; and its flake has no output that would.
+/// world-readable Nix store; and its flake's one output is the APK a CI runner builds, which
+/// the script never evaluates.
 #[test]
 fn the_template_runs_the_app_its_lock_names_without_copying_itself_anywhere() {
     let user = Scratch::new("user-template-script");
@@ -206,11 +207,17 @@ fn the_template_runs_the_app_its_lock_names_without_copying_itself_anywhere() {
         text.contains("--store dummy://"),
         "the lock is read against a store that writes"
     );
-    let flake = std::fs::read_to_string(user.join("flake.nix")).expect("reads");
     assert!(
-        flake.contains("outputs = _: { };"),
-        "the user flake grew an output, and evaluating it copies the repository"
+        !text.contains(".#"),
+        "the script evaluates the user flake, which copies the repository"
     );
+    let flake = std::fs::read_to_string(user.join("flake.nix")).expect("reads");
+    for other in ["apps =", "checks =", "devShells", "nixosModules", "lib ="] {
+        assert!(
+            !flake.contains(other),
+            "the user flake grew an output beyond the APK: {other}"
+        );
+    }
 }
 
 /// An environment beside the instance file at `path`, so a test reads none of this process's.
