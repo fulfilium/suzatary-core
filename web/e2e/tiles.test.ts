@@ -363,16 +363,18 @@ app.scene("a write in flight when its tile goes still lands, and says so", async
   await app.resize(PHONE);
 });
 
-// The place in the document of every row above `id`, so a notice that moved the content would show, whatever the scroll does.
+// The place in the document of every row above `id` in another group, so a notice that moved the content would show, whatever the scroll does.
+// The tapped todo's own group is left out: once the list has dropped the done todo, a group of Fine lines folds to a peek by its own rule.
 const ROWS_ABOVE = (id: string): string =>
-  `(() => { const at = document.querySelector('.tree .row[data-todo="${id}"], .rowopen[data-todo="${id}"]'); const top = at ? at.getBoundingClientRect().top : Infinity; return Object.fromEntries([...document.querySelectorAll(".tree .row[data-todo]")].filter((r) => r.getBoundingClientRect().top < top).map((r) => [r.dataset.todo, r.getBoundingClientRect().top + scrollY])); })()`;
+  `(() => { const at = document.querySelector('.tree .row[data-todo="${id}"], .rowopen[data-todo="${id}"]'); const top = at ? at.getBoundingClientRect().top : Infinity; const own = at?.closest("section.group"); return Object.fromEntries([...document.querySelectorAll(".tree .row[data-todo]")].filter((r) => r.getBoundingClientRect().top < top && r.closest("section.group") !== own).map((r) => [r.dataset.todo, r.getBoundingClientRect().top + scrollY])); })()`;
 const TOAST_UP = `document.getElementById("toast")?.hidden === false && document.querySelector("#toast .toastact") !== null`;
 
 async function rowsAboveHold(id: string, tap: () => Promise<void>): Promise<void> {
   const before = await app.page.evaluate<Record<string, number>>(ROWS_ABOVE(id));
   assert.ok(Object.keys(before).length > 0, "rows stand above the tapped one");
   await tap();
-  await app.page.waitFor(TOAST_UP, { timeout: 15000 });
+  // The notice and the list drawn without the todo: the reading that drops it can land before or after the notice.
+  await app.page.waitFor(`${TOAST_UP} && document.querySelector('[data-todo="${id}"]') === null`, { timeout: 15000 });
   const after = await app.page.evaluate<Record<string, number>>(`Object.fromEntries([...document.querySelectorAll(".tree .row[data-todo]")].map((r) => [r.dataset.todo, r.getBoundingClientRect().top + scrollY]))`);
   for (const [todo, y] of Object.entries(before)) assert.equal(after[todo], y, `the row ${todo} moved from ${y} to ${after[todo]} when the notice appeared`);
 }
