@@ -2161,6 +2161,10 @@ struct Line {
     /// the wait, so a scene's Stop always comes before the answer, which the box then drops.
     #[serde(default)]
     release: Option<PathBuf>,
+    /// Whether the reply goes to `on_delta` a line at a time, a pause after each, so a page draws
+    /// each fragment; else the model streams nothing.
+    #[serde(default)]
+    stream: bool,
 }
 
 impl Scripted {
@@ -2174,6 +2178,7 @@ impl Scripted {
                     when: (*when).to_owned(),
                     reply: reply.clone(),
                     release: None,
+                    stream: false,
                 })
                 .collect(),
             name: "scripted/fixture".to_owned(),
@@ -2255,10 +2260,11 @@ impl suzatary_conversations::secretary::model::Model for Scripted {
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
         }
-        // A line at a time with a pause between, so a page draws each fragment before the next.
-        for fragment in line.reply.split_inclusive('\n') {
-            on_delta(fragment);
-            std::thread::sleep(std::time::Duration::from_millis(40));
+        if line.stream {
+            for fragment in line.reply.split_inclusive('\n') {
+                on_delta(fragment);
+                std::thread::sleep(std::time::Duration::from_millis(40));
+            }
         }
         Ok(suzatary_conversations::secretary::model::Reply::parse(
             &line.reply,
@@ -2291,6 +2297,7 @@ mod tests {
                 when: String::new(),
                 reply: r#"{"say": "stopped before it landed"}"#.to_owned(),
                 release: Some(release.clone()),
+                stream: false,
             }],
             name: "scripted/test".to_owned(),
         };
