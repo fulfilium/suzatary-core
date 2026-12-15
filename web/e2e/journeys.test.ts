@@ -140,7 +140,7 @@ app.scene("journey 5: a situation's level and a todo's move over it are set from
   const situation = "steadiness";
   atTheTerminal(["situation", "add", situation, "--body", "Steadiness", "--level", "0.6", "--why", "Declared by the journey."]);
   const todo = await add("Give me a move");
-  const level = `document.querySelector('[data-todo="${situation}"][data-worth]')?.getAttribute("data-worth")`;
+  const level = `document.querySelector('[data-group="t:${situation}"][data-worth]')?.getAttribute("data-worth")`;
 
   await page.navigate(`${WRITE_BASE}/#/todo/${situation}`);
   await page.waitFor(`document.querySelector(".levelbox .fold") !== null`);
