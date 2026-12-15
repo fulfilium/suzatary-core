@@ -76,6 +76,15 @@ fn noun(store: &Store) -> String {
 }
 
 impl Held {
+    /// A refused act of a todo chain is said, with its way out, by the left-out panel: the mark
+    /// does not say it twice.
+    fn marked(&self) -> bool {
+        !matches!(
+            (&self.store, &self.standing),
+            (Store::Chain { .. }, Standing::Refused { .. })
+        )
+    }
+
     fn entry(&self) -> Entry {
         let (state, place) = match &self.standing {
             Standing::Sending => ("waiting for the box.".to_owned(), self.place()),
@@ -83,7 +92,10 @@ impl Held {
                 "waits until this device is trusted, in Settings.".to_owned(),
                 Place::Settings(Section::Device),
             ),
-            Standing::Refused { why } => (format!("the box refused it: {why}"), self.place()),
+            Standing::Refused { why } => (
+                format!("the box refused it: {}.", why.trim_end_matches('.')),
+                self.place(),
+            ),
         };
         Entry {
             words: format!("{}: {state}", noun(&self.store)),
@@ -100,6 +112,21 @@ impl Held {
             Store::Lines | Store::Topics | Store::TopicAliases => Place::Conversations,
         }
     }
+}
+
+/// A write still on its way or kept for trust is not sent yet; a refused one never will be.
+fn said(shown: &[&Held]) -> String {
+    let refused = shown
+        .iter()
+        .filter(|h| matches!(h.standing, Standing::Refused { .. }))
+        .count();
+    let waiting = shown.len() - refused;
+    [(waiting, "not sent yet"), (refused, "refused")]
+        .into_iter()
+        .filter(|(n, _)| *n > 0)
+        .map(|(n, what)| format!("{n} {what}"))
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 impl Outbox {
@@ -119,7 +146,7 @@ impl Outbox {
         let late_by = |h: &Held| since.get(&h.name).is_some_and(|at| now - at >= LATE_MS);
         let shown: Vec<&Held> = held
             .iter()
-            .filter(|h| h.standing != Standing::Sending || late_by(h))
+            .filter(|h| h.marked() && (h.standing != Standing::Sending || late_by(h)))
             .collect();
         let late = shown
             .iter()
@@ -136,7 +163,7 @@ impl Outbox {
             Mark::Clear
         } else {
             Mark::Held {
-                said: format!("{} not sent yet", shown.len()),
+                said: said(&shown),
                 entries: shown.iter().map(|h| h.entry()).collect(),
             }
         };

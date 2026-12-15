@@ -117,10 +117,13 @@ test("law: the outbox marks a write on its way once it is late and any other at 
       for (const k of [...first.keys()]) if (!held.some(h => h.name === k && h.standing.type === "Sending")) first.delete(k)
       for (const h of held) if (h.standing.type === "Sending" && !first.has(h.name)) first.set(h.name, at)
       const out = askOutbox(state, held, at)
-      const shown = held.filter(h => h.standing.type !== "Sending" || at - (first.get(h.name) ?? at) >= LATE_MS)
+      const marked = held.filter(h => !(h.store.type === "Chain" && h.standing.type === "Refused"))
+      const shown = marked.filter(h => h.standing.type !== "Sending" || at - (first.get(h.name) ?? at) >= LATE_MS)
       assert.equal(out.mark.type === "Clear", shown.length === 0, `mark at ${at}`)
       if (out.mark.type === "Held") {
-        assert.equal(out.mark.said, `${shown.length} not sent yet`)
+        const refused = shown.filter(h => h.standing.type === "Refused").length
+        const said = [[shown.length - refused, "not sent yet"], [refused, "refused"]].filter(([n]) => n !== 0).map(([n, w]) => `${n} ${w}`).join(", ")
+        assert.equal(out.mark.said, said)
         assert.equal(out.mark.entries.length, shown.length)
       }
       assert.deepEqual(out.late, shown.filter(h => h.standing.type === "Sending").map(h => h.name))
@@ -140,10 +143,12 @@ test("a write on its way is marked only once it is late, and one the box takes b
   assert.equal(late.mark.type === "Held" ? late.mark.said : "", "1 not sent yet")
 })
 
-test("a refused write is marked at once, in the box's words, with where to open it", () => {
-  const refused: Held[] = [{ store: { type: "Chain", todo: "pack-bags" }, name: "a", standing: { type: "Refused", why: "no" } }]
+test("a refused write is marked at once as refused, in the box's words; a refused todo act is left to the left-out panel", () => {
+  const refused: Held[] = [{ store: { type: "Inbox" }, name: "a", standing: { type: "Refused", why: "no" } }]
   const out = askOutbox(EMPTY, refused, 0)
-  assert.deepEqual(out.mark, { type: "Held", said: "1 not sent yet", entries: [{ words: "A change to “pack-bags”: the box refused it: no", href: "#/todo/pack-bags" }] })
+  assert.deepEqual(out.mark, { type: "Held", said: "1 refused", entries: [{ words: "Your answer to a card: the box refused it: no.", href: "#/inbox" }] })
+  const act: Held[] = [{ store: { type: "Chain", todo: "pack-bags" }, name: "b", standing: { type: "Refused", why: "no" } }]
+  assert.deepEqual(askOutbox(EMPTY, act, 0).mark, { type: "Clear" })
 })
 
 test("law: the live line says what it said, and the heads it names are the sentence's", () => {

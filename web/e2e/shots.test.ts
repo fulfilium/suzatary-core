@@ -491,24 +491,30 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
     },
   },
-  // The same refusal, as the shell's one mark names it: "1 not sent yet", and the list with the box's words and Open.
-  {
-    name: "outbox-refused",
-    hash: "#/",
-    ready: `document.querySelectorAll(".tree .row").length > 0`,
+  // A card answer the box takes but refuses, as the shell's one mark names it: "1 refused", then the list with the box's words
+  // and Open; and a card answer the box keeps until this device is trusted: "1 not sent yet" and the way to Settings.
+  ...(["refused", "trust"] as const).map((stage): Shot => ({
+    name: `outbox-${stage}`,
+    hash: "#/inbox",
+    ready: `document.querySelector("#view h1") !== null`,
     base: WRITE_BASE,
-    phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      await doneThenRefused(page);
-      await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
-      await page.evaluate(`(() => { const d = document.querySelector("#outbox details"); d.open = true; document.getElementById("outbox").scrollIntoView({ block: "center" }); return true; })()`);
+      const id = await proposedSend(page);
+      await page.navigate(`${WRITE_BASE}/#/inbox`);
+      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+      await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 20000 });
+      await page.refuseObjects(["/api/stores/inbox/objects"], stage === "refused" ? "this device may not answer cards here" : "this device is not trusted yet", stage === "refused" ? "final" : "trust");
+      await tapped(page, `${card} .act-dismiss`);
+      await page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
+      await page.type(`${card} [data-field^=reason]`, "not wanted");
+      await tapped(page, `${card} .act-dismiss.confirming`);
+      await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "${stage === "refused" ? "1 refused" : "1 not sent yet"}"`, { timeout: 15000 });
+      await page.evaluate(`new Promise((done) => setTimeout(done, 1000)).then(() => { document.querySelector("#outbox details").open = true; window.scrollTo(0, 0); return true; })`);
     },
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();
-      await page.click("#excluded .sincedismiss");
-      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
     },
-  },
+  })),
   // The same refusal after the reader let go of it: the line is gone and the todo reads as it did before the tap.
   {
     name: "todos-refused-reset",
