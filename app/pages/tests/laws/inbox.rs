@@ -9,8 +9,8 @@ fn inbox_msg() -> impl Strategy<Value = inbox::Msg> {
         watched().prop_flat_map(move |(w, v)| held(inbox::Hold::Rows(w), Just(v))).prop_map(host),
         held(inbox::Hold::Rows(Watched::Decisions("life".to_owned())), Just(json!({"at": "2026-10-05T04:00:00", "heads": [], "read": {}, "entries": [], "failed": [], "next": null}))).prop_map(host),
         card_ev().prop_map(|(k, ev)| inbox::Msg::Card(k, ev)),
-        Just(inbox::Msg::Flip(inbox::Group::Setup)),
-        Just(inbox::Msg::Flip(inbox::Group::Settled)),
+        Just(inbox::Msg::Fold(inbox::Group::Setup, components::Fold::Open)),
+        Just(inbox::Msg::Fold(inbox::Group::Settled, components::Fold::Open)),
         any::<bool>().prop_map(move |w| host(Input::Context(context(w)))),
     ]
 }
@@ -158,7 +158,10 @@ fn a_failed_ask_keeps_the_cards_that_stood() {
             e: "the box did not answer".to_owned(),
         }),
     );
-    inbox::Inbox::update(&mut m, inbox::Msg::Flip(inbox::Group::Setup));
+    inbox::Inbox::update(
+        &mut m,
+        inbox::Msg::Fold(inbox::Group::Setup, components::Fold::Open),
+    );
     let drawn = format!("{:?}", viewtree::dom::fresh(&inbox::Inbox::view(&m)));
     assert!(
         drawn.contains("card/"),
@@ -218,7 +221,7 @@ fn standing() -> impl Strategy<Value = Standing> {
             })),
             Just(card::Ev::Close),
             Just(card::Ev::Typed("not yet".to_owned())),
-            Just(card::Ev::Details),
+            Just(card::Ev::Details(components::Fold::Open)),
             Just(card::Ev::Yes(0)),
             Just(card::Ev::Dismiss),
         ]
@@ -400,6 +403,10 @@ fn nothing_is_drawn_until_every_card_is_read() {
         ),
     );
     inbox::Inbox::update(&mut m, cards("a"));
+    inbox::Inbox::update(
+        &mut m,
+        inbox::Msg::Fold(inbox::Group::Setup, components::Fold::Open),
+    );
     let drawn = |m: &inbox::Model| format!("{:?}", viewtree::dom::fresh(&inbox::Inbox::view(m)));
     let asking = drawn(&m);
     assert!(asking.contains("Asking"), "one card is still out: {asking}");
@@ -407,7 +414,10 @@ fn nothing_is_drawn_until_every_card_is_read() {
         !asking.contains("card/"),
         "no card is drawn before the last arrives: {asking}"
     );
-    inbox::Inbox::update(&mut m, inbox::Msg::Flip(inbox::Group::Setup));
+    inbox::Inbox::update(
+        &mut m,
+        inbox::Msg::Fold(inbox::Group::Setup, components::Fold::Open),
+    );
     inbox::Inbox::update(&mut m, cards("b"));
     let answered = drawn(&m);
     assert!(
@@ -428,4 +438,53 @@ pub(crate) fn read_chains(m: &mut inbox::Model) {
             ),
         );
     }
+}
+
+/// Law: a fold event names the fold it asks for, so a press delivered twice leaves the fold as
+/// one delivery did.
+#[test]
+fn a_fold_press_delivered_twice_leaves_the_fold_open() {
+    use proptest::strategy::ValueTree as _;
+    use viewtree::Program;
+    let row = proposal(2)
+        .new_tree(&mut proptest::test_runner::TestRunner::deterministic())
+        .expect("a row")
+        .current();
+    let (mut m, _) = inbox::Inbox::init(inbox::Flags {
+        context: context(true),
+        open: String::new(),
+        now: 1_790_000_000_000,
+    });
+    read_chains(&mut m);
+    inbox::Inbox::update(
+        &mut m,
+        answered(
+            inbox::Hold::Rows(Watched::Proposals),
+            &rows_of([("a", 2, json!({"kind": "open"}))]),
+        ),
+    );
+    inbox::Inbox::update(
+        &mut m,
+        answered(
+            inbox::Hold::Rows(Watched::Cards("a".to_owned())),
+            &json!({"title": "A", "proposals": [row]}),
+        ),
+    );
+    inbox::Inbox::update(
+        &mut m,
+        inbox::Msg::Fold(inbox::Group::Setup, components::Fold::Open),
+    );
+    let drawn = |m: &inbox::Model| format!("{:?}", viewtree::dom::fresh(&inbox::Inbox::view(m)));
+    let key = card::Key {
+        conversation: "a".to_owned(),
+        index: 2,
+    };
+    let press = || inbox::Msg::Card(key.clone(), card::Ev::Details(components::Fold::Open));
+    let shut = drawn(&m);
+    assert!(shut.contains("card/"), "the card is drawn: {shut}");
+    inbox::Inbox::update(&mut m, press());
+    let once = drawn(&m);
+    inbox::Inbox::update(&mut m, press());
+    assert_ne!(shut, once, "the press opens the details");
+    assert_eq!(once, drawn(&m), "the same press again changes nothing");
 }

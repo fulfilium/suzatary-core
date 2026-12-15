@@ -109,7 +109,7 @@ pub(crate) fn card_ev() -> impl Strategy<Value = (card::Key, card::Ev)> {
             })),
             prop::sample::select(vec!["", "not yet"]).prop_map(|t| card::Ev::Typed(t.to_owned())),
             Just(card::Ev::Close),
-            Just(card::Ev::Details),
+            Just(card::Ev::Details(components::Fold::Open)),
             (0usize..2).prop_map(card::Ev::Yes),
             Just(card::Ev::Dismiss),
             Just(card::Ev::Reply),
