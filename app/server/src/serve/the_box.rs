@@ -11,6 +11,7 @@ use super::call::Call;
 use super::guard::{Mapped, Reader, Reporter};
 use super::params::{Asked, Params};
 use super::{Chained, State};
+use crate::portal::Portal;
 
 /// The day a path names, `YYYY-MM-DD`.
 pub(crate) struct Day(chrono::NaiveDate);
@@ -113,7 +114,11 @@ pub(crate) fn about(
 
 /// `GET /api/portal`: how this box wakes the Android portal.
 pub(crate) fn portal(call: &Call<Reader, (), ()>) -> Json<wire::PortalPayload> {
-    Json(wire::PortalPayload::from(call.state.portal.as_ref()))
+    let live = call.state.live();
+    Json(wire::PortalPayload::from(&Portal::of(
+        &live.plugins,
+        live.sender,
+    )))
 }
 
 /// `GET /api/releases`: the releases the plan store's plan declares.

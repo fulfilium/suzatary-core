@@ -93,7 +93,8 @@ fcm_sender = "<the Firebase project number>"
 
 `Portal::of` answers `fcm` only when `channels` holds `fcm` and
 `fcm_sender` is set. A sender the box does not push as would register a
-phone that is never woken. The server reads the answer when it starts.
+phone that is never woken. The server reads the answer from the instance
+file's declarations as they stand, so a tapped card takes effect at once.
 
 The sender moves from secretspec to the instance file, because it is not a
 secret and the box now hands it out. `FCM_SENDER_ID` leaves `secretspec.toml`
@@ -131,8 +132,9 @@ Stage 2 fixes it.
   `suzatary://box/<host>`. The phone's camera app opens it in the generic APK,
   which fills the pairing screen's field. The person still taps Connect, so a
   link from another app cannot choose the box.
-- **The FCM card asks for the sender.** The connection's template gains a
-  step that writes `[notify] fcm_sender` through the instance file's edits.
+- **The FCM card asks for the sender (done).** The catalog's `fcm-sender`
+  template, in Notifications, writes `[notify] fcm_sender` through the
+  instance file's edits and is offered while an `fcm` table is declared.
 
 ## Stage 3: a person's APK from their user repository
 

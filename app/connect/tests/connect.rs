@@ -2,6 +2,7 @@
 
 use prodrome_data::literal::codec::Literal as _;
 use proptest::prelude::*;
+use suzatary_base::sender::Sender;
 use suzatary_connect::connect::{
     CATALOG, Checked, Connection, Declared, PLAIN, Params, Seen, StepShape, Table, Template,
     TemplateId,
@@ -46,6 +47,10 @@ fn connection() -> impl Strategy<Value = Connection> {
         .expect("its shape")),
         email().prop_map(move |email| made(TemplateId::Proton, Params::Address(email))),
         Just(made(TemplateId::Model, Params::Nothing)),
+        "[0-9]{1,12}".prop_map(move |number| made(
+            TemplateId::FcmSender,
+            Params::Sender(Sender::try_from(number).expect("a number"))
+        )),
     ]
 }
 
@@ -101,6 +106,7 @@ fn reversed(declared: &Declared) -> Declared {
         accounts: flip(&declared.accounts),
         plugins: flip(&declared.plugins),
         drive: flip(&declared.drive),
+        sender: declared.sender.clone(),
         release: declared.release.clone(),
     }
 }
@@ -327,17 +333,30 @@ fn the_calendar_from_its_bundle_reads_as_the_catalog_s_did() {
 }
 
 /// Settings offers the calendar because the release ships a bundle whose manifest declares its
-/// setup, in the place the catalog's constant held; a release without it offers no calendar.
+/// setup, in the place the catalog's constant held; a release without it offers no calendar. The
+/// Firebase sender is offered only while the sink that wakes a phone through Firebase is declared.
 #[test]
 fn the_calendar_is_offered_from_the_release_alone() {
-    let offered = |release: &Release| -> Vec<String> {
-        suzatary_connect::connect::offered(release)
+    let offered = |release: &Release, plugins: &[Manifest]| -> Vec<String> {
+        suzatary_connect::connect::offered(release, plugins, None)
             .iter()
             .map(|template| template.id.as_str().to_owned())
             .collect()
     };
-    assert_eq!(offered(&release()), ["bridge", "ics", "drive-cli"]);
-    assert!(!offered(Release::none()).contains(&"ics".to_owned()));
+    let fcm = [Manifest::of_nothing("fcm", &[])];
+    assert_eq!(offered(&release(), &[]), ["bridge", "ics", "drive-cli"]);
+    assert_eq!(
+        offered(&release(), &fcm),
+        ["bridge", "ics", "drive-cli", "fcm-sender"]
+    );
+    assert!(!offered(Release::none(), &[]).contains(&"ics".to_owned()));
+    let held = Sender::try_from("100000000000".to_owned()).expect("a number");
+    assert!(
+        !suzatary_connect::connect::offered(&release(), &fcm, Some(&held))
+            .iter()
+            .any(|template| template.id.as_str() == "fcm-sender"),
+        "a second sender is refused, so none is offered"
+    );
     assert!(CATALOG.iter().all(|template| template.id.as_str() != "ics"));
     assert_eq!(
         suzatary_connect::connect::template(Release::none(), &calendar().id),

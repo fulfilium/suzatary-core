@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 
 use super::{Connection, Key, Params, Table, Template, TemplateId};
 use suzatary_base::drive_path::DrivePath;
+use suzatary_base::sender::Sender;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_health::health::{Label, Refused};
 use suzatary_mail::mail::account::{MailAccount, Roster, Sync};
@@ -20,6 +21,8 @@ pub struct Declared {
     pub plugins: Vec<Manifest>,
     /// `[secretary] drive_allow`.
     pub drive: Vec<DrivePath>,
+    /// `[notify] fcm_sender`.
+    pub sender: Option<Sender>,
     /// The bundles the box's release ships: which `[[plugins]]` tables are a template's links,
     /// and what a plugin's first table is pinned to.
     pub release: Release,
@@ -58,6 +61,12 @@ impl Declared {
             made(
                 TemplateId::DriveCli.template(),
                 Params::Folder(folder.clone()),
+            )
+        }));
+        connections.extend(self.sender.iter().map(|sender| {
+            made(
+                TemplateId::FcmSender.template(),
+                Params::Sender(sender.clone()),
             )
         }));
         connections.extend(
@@ -210,6 +219,7 @@ impl Declared {
                     .map_err(|refused| Refused::Roster(refused.to_string()))?;
             }
             (Table::Folder, Params::Folder(folder)) => next.drive.push(folder.clone()),
+            (Table::Sender, Params::Sender(sender)) => next.sender = Some(sender.clone()),
             (table, _) => return Err(unwritten(connection, table)),
         }
         Ok(next)
@@ -269,6 +279,7 @@ impl Declared {
                     .retain(|held| Some(held.name().as_str()) != read_by);
             }
             Table::Folder => next.drive.retain(|folder| folder.to_string() != key.name),
+            Table::Sender => next.sender = None,
             table @ (Table::Always | Table::Model) => {
                 return Err(unwritten(connection, table));
             }
@@ -308,7 +319,7 @@ fn unwritten(connection: &Connection, table: &Table) -> Refused {
         why: match table {
             Table::Always => "every deployment has exactly one data repository",
             Table::Model => "every deployment runs its model, and its sign-in is its own card",
-            Table::Link(_) | Table::Proton | Table::Plugin(..) | Table::Folder => {
+            Table::Link(_) | Table::Proton | Table::Plugin(..) | Table::Folder | Table::Sender => {
                 "its parameters are not of the shape its table reads"
             }
         },

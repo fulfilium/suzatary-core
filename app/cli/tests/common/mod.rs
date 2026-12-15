@@ -1791,6 +1791,7 @@ impl SettingsFixture {
                 accounts: suzatary_mail::mail::account::Roster::new(Vec::new())
                     .expect("an empty roster"),
                 plugins: Vec::new(),
+                sender: None,
             },
             models: Arc::new(serve::models::Models {
                 chat: suzatary_digest::model_name::ModelName::parse("claude-opus-5-5")

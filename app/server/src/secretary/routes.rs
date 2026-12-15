@@ -627,7 +627,11 @@ impl<'p, 'c> Prepared<'p, 'c> {
                     (Choice::Always, Table::Proton | Table::Plugin(..)) => KeptMail::Deleted,
                     (
                         Choice::Always,
-                        Table::Always | Table::Model | Table::Link(_) | Table::Folder,
+                        Table::Always
+                        | Table::Model
+                        | Table::Link(_)
+                        | Table::Folder
+                        | Table::Sender,
                     ) => return Err(Refusal::bad_request(ALWAYS_BELONGS)),
                 },
             },

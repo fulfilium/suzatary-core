@@ -345,8 +345,20 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Here is the event.\", \"calls\": [{\"verb\": \"propose_act\", \"args\": {\"act\": \"calendar_event\", \"account\": \"her@example.invalid\", \"title\": \"Dentist\", \"start\": \"2026-12-01T14:00:00Z\", \"end\": \"2026-12-01T14:45:00Z\", \"why\": \"Ada asked for it.\", \"sources\": \"briefing:2026-09-02\"}}]}"
   },
   {
+    "when": "the Firebase number is 12a",
+    "reply": "{\"say\": \"I will ask to set it.\", \"calls\": [{\"verb\": \"propose_act\", \"args\": {\"act\": \"connect\", \"template\": \"fcm-sender\", \"params\": [\"12a\"], \"why\": \"Ada asked to set the Firebase sender.\", \"sources\": \"\"}}]}"
+  },
+  {
+    "when": "the Firebase number is 100000000000",
+    "reply": "{\"say\": \"I will ask to set it.\", \"calls\": [{\"verb\": \"propose_act\", \"args\": {\"act\": \"connect\", \"template\": \"fcm-sender\", \"params\": [\"100000000000\"], \"why\": \"Ada asked to set the Firebase sender.\", \"sources\": \"\"}}]}"
+  },
+  {
+    "when": "is no Firebase sender",
+    "reply": "{\"say\": \"That is not a Firebase project number. It is the digits on the project's settings page, such as 123456789012. Send it again.\"}"
+  },
+  {
     "when": "propose_act",
-    "reply": "{\"say\": \"Proposed. Tap Run and the sign-in code will land here.\"}"
+    "reply": "{\"say\": \"Proposed. Tap its card to go ahead, or dismiss it.\"}"
   },
   {
     "when": "give me a link",

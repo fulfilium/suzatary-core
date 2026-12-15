@@ -72,7 +72,10 @@ pub(crate) fn add(
             &connection.key().name,
         )?,
         // The algebra refused these before any text was touched.
-        (Table::Always | Table::Model | Table::Plugin(..), _) => {}
+        (Table::Sender, Params::Sender(sender)) => {
+            table_mut(&mut doc, "notify")?.insert("fcm_sender", toml_edit::value(sender.as_str()));
+        }
+        (Table::Always | Table::Model | Table::Plugin(..) | Table::Sender, _) => {}
     }
     written(path, &doc, &expected)
 }
@@ -125,6 +128,13 @@ pub(crate) fn remove(
             held.parse::<suzatary_base::drive_path::DrivePath>()
                 .is_ok_and(|folder| folder.to_string() == key.name)
         })?,
+        Table::Sender => {
+            let notify = table_mut(&mut doc, "notify")?;
+            notify.remove("fcm_sender");
+            if notify.is_empty() {
+                doc.remove("notify");
+            }
+        }
         Table::Always | Table::Model => {}
     }
     written(path, &doc, &expected)
@@ -336,6 +346,7 @@ mod tests {
     use std::path::PathBuf;
 
     use proptest::prelude::*;
+    use suzatary_base::sender::Sender;
     use suzatary_connect::connect::{Connection, Params, TemplateId};
     use suzatary_health::health::Refused;
     use suzatary_mail::mail::address::EmailAddress;
@@ -456,6 +467,10 @@ inbox_folders = ["Inbox"]
                 Params::Label(suzatary_health::health::Label::parse(&label).expect("a label"))
             )),
             email().prop_map(move |email| made(TemplateId::Proton, Params::Address(email))),
+            "[0-9]{1,12}".prop_map(move |number| made(
+                TemplateId::FcmSender,
+                Params::Sender(Sender::try_from(number).expect("a number"))
+            )),
         ]
     }
 

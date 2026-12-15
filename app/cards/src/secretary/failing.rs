@@ -135,9 +135,12 @@ impl Failing {
     fn remedy(&self) -> Remedy {
         match self.connection.template().table {
             Table::Link(_) => Remedy::Secret,
-            Table::Always | Table::Model | Table::Proton | Table::Plugin(..) | Table::Folder => {
-                self.class.remedy()
-            }
+            Table::Always
+            | Table::Model
+            | Table::Proton
+            | Table::Plugin(..)
+            | Table::Folder
+            | Table::Sender => self.class.remedy(),
         }
     }
 }
@@ -276,7 +279,8 @@ fn quiet_calendar(
         | Table::Model
         | Table::Proton
         | Table::Plugin(..)
-        | Table::Folder => return None,
+        | Table::Folder
+        | Table::Sender => return None,
     }
     let name = connection.secrets().into_iter().next()?;
     let synced = (connection.sources().iter())

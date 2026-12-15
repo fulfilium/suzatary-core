@@ -1,7 +1,6 @@
 //! `suzatary serve`; `table` lists every route. It sends no CORS header, `gate` refuses any peer
 //! whois cannot name, and the only HTML it serves is `dist`'s files and typst's rendering.
 use crate::gate::{self, Door};
-use crate::portal::Portal;
 use crate::secretary::routes::{Cards, Perform, Post};
 use prodrome_memo::{Cache, Lru};
 use prodrome_store::store::frontier::Frontiers;
@@ -215,7 +214,6 @@ pub struct Inner {
     pub secrets_answered: Arc<Mutex<suzatary_connect::secrets::SecretAnswers>>,
     pub epochs: Arc<Epochs>,
     pub frontiers: Arc<Frontiers>,
-    pub portal: Arc<Portal>,
     pub projects: Projects,
 }
 
@@ -470,7 +468,6 @@ impl State {
             secrets_answered: Arc::default(),
             epochs: Arc::new(Epochs::remembered()),
             frontiers: Arc::new(Frontiers::remembered(prodrome_store::store::frontier::KEPT)),
-            portal: Arc::new(Portal::Quiet),
             projects: Arc::new(|| Ok(None)),
             models,
         }))
@@ -532,12 +529,6 @@ impl State {
     #[must_use]
     pub fn with_entering(mut self, entering: oauth::Entering) -> Self {
         self.building().entering = Arc::new(entering);
-        self
-    }
-
-    #[must_use]
-    pub fn with_portal(mut self, portal: Portal) -> Self {
-        self.building().portal = Arc::new(portal);
         self
     }
 
@@ -658,6 +649,7 @@ impl State {
             ),
             accounts,
             plugins: declared.plugins,
+            sender: declared.sender,
         };
         if let Err(failed) = self.declares.declare(&next.settables) {
             tracing::warn!("reconnected: declaring the secret names: {failed}");
@@ -745,6 +737,7 @@ impl State {
             settables,
             accounts: _,
             plugins: _,
+            sender: _,
         } = self.live();
         let answered = match part("models", || self.answered.healths()) {
             Ok(answered) => answered,
