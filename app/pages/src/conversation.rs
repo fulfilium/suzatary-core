@@ -1925,6 +1925,9 @@ fn sending(words: &str) -> Node<Msg> {
             view! { Div "turnwho" ["You"] },
             view! { Div "turntext" [words] },
             para("turnwaits", "Sending…"),
+            view! { Div "turncontrols" [
+                view! { Button "turnreply" {Type => "button"} @click(Msg::Quote(words.to_owned())) ["Reply"] },
+            ] },
         ] },
     ] }
 }
