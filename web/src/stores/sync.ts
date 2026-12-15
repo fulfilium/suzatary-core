@@ -263,6 +263,9 @@ export async function foldHeld(): Promise<boolean> {
   }
 }
 
+/** The heads of `chain` as its fold read them: a fold of a chain always read it. */
+const ownHeads = (fold: FoldPayload, chain: string): heads.Heads => heads.of(fold.read[chain] ?? [])
+
 /**
  * `next` dispatched with how the heads it names stand to those of the fold shown, asked of the worker. Asked again
  * when the fold shown moved while the worker answered, so the order read is the one between these two; and only once
@@ -284,7 +287,7 @@ async function showFold(listed: Extract<questions.Listed, { type: "Read" }>, cha
   // The core has no typst: what the box once rendered for the same source is read back from this device.
   const entries = await richkeep.fill(listed.fold.entries)
   if (app.now().chain !== chain) return false
-  const mine = heads.of(listed.fold.heads)
+  const mine = ownHeads(listed.fold, chain)
   // Fresh only with everything taken, the box's heads ours, and the live stream up: only the stream says the last contact is now.
   const fresh = listed.settled && app.live(app.now()) === "on"
   await ordered(chain, mine, order => ({ type: "Local", entries, at: listed.fold.at, next: listed.fold.next, heads: [...mine], fresh: fresh ? "Fresh" : "Stale", order }))
@@ -314,7 +317,7 @@ export function refetchFold(): Promise<void> {
       const fetchedAt = time.now()
       // The key is the views module's, so the fold is kept once that has loaded.
       await loaded.ready
-      await ordered(on, heads.of(payload.heads), order => ({ type: "Box", payload, fetchedAt, order }))
+      await ordered(on, ownHeads(payload, on), order => ({ type: "Box", chain: on, payload, fetchedAt, order }))
       // The box names the chains its fold was priced without; the tab's own readings say theirs through the set.
       void ask({ type: "Told", reader: `box/${on}`, left: excluded.told(excluded.NONE, payload.failed) }, "Shell")
       boxRead = true

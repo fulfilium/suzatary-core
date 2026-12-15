@@ -94,7 +94,7 @@ const link = (r: Rng): StreamLink =>
 const events = (r: Rng): readonly OnscreenEvent[] => {
   const local: OnscreenEvent = { type: "Local", entries: [], at: AT, next: null, heads: ["a1"], fresh: r.pick(["Fresh", "Stale"] as const), order: "Unknown" }
   const cached: OnscreenEvent = { type: "Cached", fold: { at: AT, fetchedAt: instant(r), entries: [] } }
-  const boxed: OnscreenEvent = { type: "Box", payload: { at: AT, heads: ["a1"], read: {}, entries: [], failed: [], next: null }, fetchedAt: instant(r), order: "Unknown" }
+  const boxed: OnscreenEvent = { type: "Box", chain: "life", payload: { at: AT, read: { life: ["a1"] }, entries: [], failed: [], next: null }, fetchedAt: instant(r), order: "Unknown" }
   return r.pick<readonly OnscreenEvent[]>([[], [local], [cached], [boxed], [boxed, { type: "Stale" }]])
 }
 const stepped = (events: readonly OnscreenEvent[]): { readonly machine: InstanceType<Views["Onscreen"]>; readonly fold: OnscreenFold } => {
