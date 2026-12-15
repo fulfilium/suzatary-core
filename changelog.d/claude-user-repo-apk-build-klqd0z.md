@@ -1,2 +1,0 @@
-### Added
-- The user repository template builds its owner's Android app. With `profile/apk.toml` committed, its flake has the output `packages.<system>.apk`, and `.github/workflows/apk.yml` builds it on a `v*` tag, signs it with the repository's own Actions secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD`, and attaches it to the tag's release. The app's flake gains the signing app `apk-sign-secrets` for that workflow.
