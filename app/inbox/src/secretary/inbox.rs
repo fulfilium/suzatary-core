@@ -31,6 +31,7 @@ use crate::secretary::tapped::Tapped;
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, Sum};
 use suzatary_base::reference::{ProposalRef, TodoRef};
 use suzatary_base::refusal::Refusal;
+use suzatary_base::tree::stores_named;
 use suzatary_health::health::plugin::PluginName;
 use suzatary_signatures::chain_set::ChainSet;
 use suzatary_store::store::Prodrome;
@@ -95,6 +96,15 @@ impl Price {
                 entity: id.as_str().to_owned(),
             }),
             Price::Own(spec) => spec.clone(),
+        }
+    }
+
+    /// The stores its term names: the chain of the todo it serves, or those its own spec refers to.
+    #[must_use]
+    pub fn stores(&self) -> BTreeSet<String> {
+        match self {
+            Price::Serves(TodoRef { chain, .. }) => BTreeSet::from([chain.as_str().to_owned()]),
+            Price::Own(spec) => stores_named(spec).into_iter().map(str::to_owned).collect(),
         }
     }
 
@@ -562,6 +572,15 @@ impl Fold {
 
     pub fn objects(&self) -> impl Iterator<Item = &Object> {
         self.objects.values()
+    }
+
+    /// The stores the prices of every proposal name.
+    #[must_use]
+    pub fn stores(&self) -> BTreeSet<String> {
+        self.objects
+            .values()
+            .flat_map(|object| object.asked.price.stores())
+            .collect()
     }
 
     /// Every proposal answered and never asked.

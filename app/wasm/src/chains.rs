@@ -18,7 +18,7 @@ use suzatary_signatures::chain_set::{self, ChainSet, Remembered};
 use suzatary_signatures::wire::signatures::FailedChain;
 use wasm_bindgen::prelude::*;
 
-use crate::{Event, json, printed, refused};
+use crate::{Event, json, parsed, printed, refused};
 
 /// One chain's replica, its todo side and policy, or why they did not read.
 type Held = Result<(SideReplica<Event>, Untrusted), String>;
@@ -86,6 +86,15 @@ impl Chains {
     /// Hold the chain `name` no more: every reference into it reads `∅`.
     pub fn drop(&mut self, name: &str) {
         self.0.retain(|(held, ..)| held.as_str() != name);
+    }
+
+    /// The chains a reading of the functions of `roots` (a JSON array of names or genesis) reads at `at` (ISO), as
+    /// `{chains, unheld}` ([`chain_set::ChainSet::reached`]).
+    pub fn reached(&self, roots: &str, at: &str) -> Result<String, JsError> {
+        let roots: Vec<String> = parsed("roots", roots)?;
+        let at = datetime_of(parse_instant("at", at).map_err(refused)?)
+            .map_err(|e| refused(format!("at: {e}")))?;
+        json(&self.set(at, None).reached(roots.iter().map(String::as_str)))
     }
 
     /// The set these chains make at `at` (ISO), to link every term of one reading in a chain

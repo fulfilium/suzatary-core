@@ -483,3 +483,35 @@ fn measure_next_per_row_shape() {
         );
     }
 }
+
+/// A reading that starts at one chain reaches the chains its functions refer to, and names a
+/// chain the set does not hold, so a caller waits for it before it draws.
+#[test]
+fn a_reading_reaches_the_chains_a_function_refers_to() {
+    let refers = fpl::mk_offset(
+        0.1,
+        mk_ref_in("suzatary".to_owned(), "alpha".to_owned()).expect("a ref"),
+    )
+    .expect("an offset");
+    let alone = read(
+        vec![
+            ("life", begun(vec![spec("permit", refers.clone(), 1)])),
+            ("upkeep", begun(vec![priced("beta", 0.5, 1)])),
+        ],
+        &Untrusted::none(),
+    );
+    let reached = alone.set(at(2)).reached(["life"]);
+    assert_eq!(reached.chains, [name("life")].into(), "life alone is held");
+    assert_eq!(reached.unheld, ["suzatary".to_owned()].into());
+    let both = read(
+        vec![
+            ("life", begun(vec![spec("permit", refers, 1)])),
+            ("suzatary", begun(vec![priced("alpha", 0.6, 1)])),
+            ("upkeep", begun(vec![priced("beta", 0.5, 1)])),
+        ],
+        &Untrusted::none(),
+    );
+    let reached = both.set(at(2)).reached(["life"]);
+    assert_eq!(reached.chains, [name("life"), name("suzatary")].into());
+    assert!(reached.unheld.is_empty(), "upkeep is not read");
+}

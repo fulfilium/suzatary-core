@@ -65,6 +65,7 @@ pub fn reading(held: Held<'_>, at: Datetime) -> Reading {
 }
 
 use suzatary_base::chains::ChainName;
+use suzatary_base::tree::stores_named;
 use suzatary_record::record::{ChainEvent, Entry, Sides};
 
 /// The todo chains read as one set at one instant.
@@ -292,6 +293,53 @@ impl<'a> ChainSet<'a> {
         Ok(home_of(self.held(name)?.dag))
     }
 
+    /// The chains a reading of the functions of `roots` reads: each root that names a member (by its chain name or
+    /// its genesis), and every member a function of one of them refers to with a qualified reference, to a fixpoint.
+    /// A qualifier that names no member of the set is `unheld`: the chain may be one not read yet.
+    #[must_use]
+    pub fn reached<'r>(&self, roots: impl IntoIterator<Item = &'r str>) -> Reached {
+        let mut reached = Reached::default();
+        let mut queue: Vec<String> = roots.into_iter().map(str::to_owned).collect();
+        while let Some(qualifier) = queue.pop() {
+            match self.member_named(&qualifier) {
+                None => {
+                    reached.unheld.insert(qualifier);
+                }
+                Some(chain) => {
+                    if reached.chains.insert(chain.clone()) {
+                        queue.extend(self.named_by(&chain));
+                    }
+                }
+            }
+        }
+        reached
+    }
+
+    fn member_named(&self, qualifier: &str) -> Option<ChainName> {
+        self.members
+            .keys()
+            .find(|name| name.as_str() == qualifier)
+            .cloned()
+            .or_else(|| self.owners.get(&Hash::new(qualifier).ok()?).cloned())
+    }
+
+    /// The qualifiers the functions of chain `name` name.
+    fn named_by(&self, name: &ChainName) -> Vec<String> {
+        let Some(home) = self.home(name).ok().flatten() else {
+            return Vec::new();
+        };
+        let stores = self.stores_of(name);
+        let Some(member) = stores.member(&Prodrome::Genesis(home)) else {
+            return Vec::new();
+        };
+        member
+            .specs
+            .values()
+            .flat_map(|spec| stores_named(spec))
+            .map(str::to_owned)
+            .collect()
+    }
+
     /// The chain's `view::entries`, each priced through the whole set; a failed chain keeps its
     /// own prices.
     pub fn entries(&self, name: &ChainName) -> Result<Vec<Entry>, NotAMember> {
@@ -451,4 +499,11 @@ mod tests {
             proptest::prop_assert_eq!(a.sooner(b).at, first);
         }
     }
+}
+
+/// What [`ChainSet::reached`] found.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize)]
+pub struct Reached {
+    pub chains: BTreeSet<ChainName>,
+    pub unheld: BTreeSet<String>,
 }

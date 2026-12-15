@@ -120,6 +120,12 @@ impl Proposals {
         read(&inbox, &inbox.failed)
     }
 
+    /// The stores the proposals' prices name, as a JSON array of chain names or genesis: the chains a reading of
+    /// them starts from.
+    pub fn stores(&self) -> Result<String, JsError> {
+        json(&self.fold()?.stores())
+    }
+
     /// `rows` (`[ProposalRow]`, as the box drew them) with each tap as this device holds it
     /// (`tap_drawn::over`). Answered at once: an inbox this device cannot read yet adds nothing,
     /// and the box's word stands until it can.

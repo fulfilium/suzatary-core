@@ -399,6 +399,22 @@ pub fn parents<'a>(
     out
 }
 
+/// The stores a term names with a qualified reference (`RefIn`), by the name or genesis it spells.
+#[must_use]
+pub fn stores_named(term: &Term) -> BTreeSet<&str> {
+    let mut out = BTreeSet::new();
+    if let TermF::Ref {
+        store: Some(store), ..
+    } = term.out()
+    {
+        out.insert(store.as_str());
+    }
+    for child in term.out().children() {
+        out.extend(stores_named(child));
+    }
+    out
+}
+
 #[must_use]
 pub fn refs(term: &Term) -> BTreeSet<&str> {
     let mut out = BTreeSet::new();
