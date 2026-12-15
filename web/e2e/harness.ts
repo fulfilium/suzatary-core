@@ -593,14 +593,17 @@ export async function answered(page: Page, what: string, press: () => Promise<vo
   }
 }
 
+/** A press of one control that the page must answer: `answered` over a click of `selector`. */
+export const tapped = (page: Page, selector: string): Promise<void> => answered(page, selector, () => page.click(selector));
+
 /** Adds a todo through the sheet. A todo has no term of its own unless it has a cycle, and only a term can be deferred, so a todo to defer is added "after a pass". */
 export async function addTodo(page: Page, body: string, cycle = false): Promise<string> {
-  await page.click(".picker .pickerhandle");
+  await tapped(page, ".picker .pickerhandle");
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
   await page.type(".draftbody", body);
   if (cycle) await page.clickText(".addsheet .choice > *", "After a pass");
-  await page.click(".addbtn");
+  await tapped(page, ".addbtn");
   const id = body.toLowerCase().replace(/[^a-z0-9]+/g, "");
   await page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
   await page.waitFor(`document.querySelector(".addsheet.open") === null`, { timeout: 2000 });
@@ -667,7 +670,7 @@ export async function openInPlace(page: Page, todo: string): Promise<void> {
 export async function doneFromList(page: Page, todo: string): Promise<void> {
   await openInPlace(page, todo);
   await page.waitFor(`document.querySelector('.rowopen[data-todo="${todo}"] .act-done') !== null`, { timeout: 8000 });
-  await page.click(`.rowopen[data-todo="${todo}"] .act-done`);
+  await tapped(page, `.rowopen[data-todo="${todo}"] .act-done`);
 }
 
 /** Go to a todo from the list the way a phone does: open it in place, then Open. */
