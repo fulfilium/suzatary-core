@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.488] - 2026-12-15
+
+### Added
+- The push of a public store also carries the objects of a `claims/` store beside it, through the same door-2 scan. Its lock, heads cache and every other file stay on the box.
+
+### Fixed
+- The Inbox browser scene "every act of every card kind" no longer fails by chance: it presses a card once the card offers an act, and a question is sent before the page is left.
+
 ## [2.1.487] - 2026-12-15
 
 - Completes `livejourneys`: After each deploy, the core journeys run against the deployed binary over a scratch store the run creates and deletes, and a red one rolls back to the previous live revision
