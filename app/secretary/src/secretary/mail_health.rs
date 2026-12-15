@@ -3,6 +3,7 @@
 //! asks for the same object, and a new failure after a success is a new act.
 
 use crate::secretary::{Bound, WRITES_AS};
+use std::collections::BTreeSet;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::escape::escape_markup;
 use suzatary_base::reference::Reference;
@@ -13,9 +14,15 @@ use suzatary_health::health::SourceKey;
 use suzatary_health::health::{Instant, Reading};
 use suzatary_inbox::secretary::changes;
 use suzatary_inbox::secretary::changes::{Act, Changeset};
+use suzatary_inbox::secretary::inbox;
+use suzatary_inbox::secretary::inbox_reading::Reading as InboxReading;
 use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
+use suzatary_inbox::secretary::responded::Withdrawal;
 use suzatary_record::todo::TodoFields;
 use suzatary_signatures::believed::ChainSides as _;
+
+/// What every todo of [`todo_of`] begins with.
+const TODO_PREFIX: &str = "mailsync";
 
 /// The todo an account's failure since `since` proposes: `mailsync` and a digest of the two,
 /// since a todo id is letters and digits and an address is not.
@@ -27,7 +34,7 @@ pub fn todo_of(account: &str, since: Instant) -> String {
         account.to_lowercase(),
         since.format("%Y-%m-%dT%H:%M:%S")
     ));
-    format!("mailsync{}", &hex::encode(digest)[..12])
+    format!("{TODO_PREFIX}{}", &hex::encode(digest)[..12])
 }
 
 /// An instant as the owner reads it, the owner's zone named: `2026-10-01 05:00 America/New_York`.
@@ -87,6 +94,7 @@ pub fn propose_persistent(
     let nodes = &sides.0;
     let held = suzatary_todo::view::events_of(nodes);
     let mut proposed = Vec::new();
+    let mut stalled = BTreeSet::new();
     for (source, reading) in healths.readings() {
         let (SourceKey::Mail(account), Reading::Failing { words, since, .. }) = (source, &reading)
         else {
@@ -97,6 +105,7 @@ pub fn propose_persistent(
             continue;
         }
         let todo = todo_of(account, *since);
+        stalled.insert(todo.clone());
         if held.iter().any(|event| event.todo().as_str() == todo) {
             continue;
         }
@@ -137,7 +146,47 @@ pub fn propose_persistent(
             None,
         )?);
     }
+    withdraw_ended(caps, &stalled, zone, now)?;
     Ok(proposed)
+}
+
+/// Withdraw each unanswered card for a todo that `stalled` no longer names: its account syncs
+/// again, or has begun a new failure.
+fn withdraw_ended(
+    caps: &crate::secretary::Secretary<'_>,
+    stalled: &BTreeSet<String>,
+    zone: Zone,
+    now: Instant,
+) -> Result<(), Refusal> {
+    let inbox = inbox::fold(caps.inbox)?;
+    for object in inbox.objects() {
+        let Proposal::Changes(changeset) = &object.asked.proposal else {
+            continue;
+        };
+        let [Act::Add { todo, .. }] = changeset.acts() else {
+            continue;
+        };
+        if !matches!(object.reading, InboxReading::Standing)
+            || !todo.starts_with(TODO_PREFIX)
+            || stalled.contains(todo)
+        {
+            continue;
+        }
+        let why = Withdrawal::NoLongerNeeded {
+            why: format!(
+                "The mail sync no longer fails as it did; checked {}.",
+                on_the_owners_clock(zone, now)
+            ),
+        };
+        inbox::withdraw(
+            caps.inbox,
+            &object.id,
+            &suzatary_lines::secretary::transcript::writer(),
+            caps.clock.now(),
+            why,
+        )?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -179,10 +228,39 @@ mod tests {
         }
     }
 
+    /// A register whose account failed 90 minutes ago and has synced since.
+    struct SyncsAgain;
+
+    impl suzatary_health::health::Register<SourceKey> for SyncsAgain {
+        fn healths(
+            &self,
+        ) -> Result<suzatary_health::health::Healths<SourceKey>, suzatary_store::store::StoreError>
+        {
+            use suzatary_base::capability::Clock as _;
+            let now = prodrome_data::instant::instant_of(suzatary_base::capability::Nothing.now());
+            let synced = suzatary_mail::outcome::Outcome::Succeeded;
+            let report = suzatary_mail::mail::sync_report::SyncReport {
+                unheld: None,
+                synced: vec![suzatary_mail::mail::sync_report::AccountSync {
+                    account: suzatary_mail::mail::account_email::AccountEmail::new(
+                        "ada@hotmail.test",
+                    )
+                    .expect("an address"),
+                    outcome: synced,
+                    tail: String::new(),
+                }],
+                notmuch: String::new(),
+            };
+            Ok(FailingFor(90)
+                .healths()?
+                .join(&suzatary_health::health::Healths::of_sync(&report, now)))
+        }
+    }
+
     /// What the rule proposes over two bound chains, `life` and `ops`, when `[upkeep]` names
     /// `upkeep`, and the chain each card in the inbox then writes to.
     fn proposed(
-        health: &FailingFor,
+        health: &dyn suzatary_health::health::Register<SourceKey>,
         stores: &Stores,
         upkeep: Option<&str>,
     ) -> (Vec<usize>, Vec<String>) {
@@ -259,5 +337,31 @@ mod tests {
         let nothing = (Vec::new(), Vec::new());
         assert_eq!(proposed(&FailingFor(30), &stores(), Some("ops")), nothing);
         assert_eq!(proposed(&FailingFor(90), &stores(), None), nothing);
+    }
+
+    /// A card stands while its account fails and is withdrawn at the next briefing once the account
+    /// syncs again; a card whose account still fails stays.
+    #[test]
+    fn a_card_is_withdrawn_once_its_account_syncs_again() {
+        let standing = |stores: &Stores| {
+            suzatary_inbox::secretary::inbox::fold(&stores.inbox)
+                .expect("reads")
+                .objects()
+                .filter(|object| {
+                    matches!(
+                        object.reading,
+                        suzatary_inbox::secretary::inbox_reading::Reading::Standing
+                    )
+                })
+                .count()
+        };
+        let (failing, recovered) = (stores(), stores());
+        proposed(&FailingFor(90), &failing, Some("ops"));
+        proposed(&FailingFor(90), &recovered, Some("ops"));
+        assert_eq!(standing(&failing), 1);
+        proposed(&FailingFor(90), &failing, Some("ops"));
+        assert_eq!(standing(&failing), 1, "still failing keeps it");
+        proposed(&SyncsAgain, &recovered, Some("ops"));
+        assert_eq!(standing(&recovered), 0, "synced again withdraws it");
     }
 }
