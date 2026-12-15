@@ -1,8 +1,8 @@
 //! A todo written from the fields a person typed, spelled by the one function a tab's worker and
 //! the box's tests both run. Nothing here appends; the caller seals what it spelled.
 
-use prodrome_data::event::TodoId;
 use prodrome_data::event::canonical;
+use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::FplError;
 use prodrome_data::level::{Level as DataLevel, Likelihood};
 use prodrome_data::moves::{Bound, Move, mk_outcome};
@@ -368,6 +368,8 @@ pub struct Close<'a> {
     pub todo: &'a str,
     pub how: Ending,
     pub note: &'a str,
+    /// The chain's home prodrome, as [`situations::Closing::home`] says.
+    pub home: Option<Hash>,
 }
 
 /// A todo ended: its completion or cancellation, then the levels its moves write
@@ -383,7 +385,12 @@ pub fn end(
     writing: Writing<'_>,
     typeset: &dyn Typeset,
 ) -> Result<Written, Refusal> {
-    let Close { todo, how, note } = *close;
+    let Close {
+        todo,
+        how,
+        note,
+        home,
+    } = *close;
     let id = todo_id(todo)?;
     if suzatary_todo::todos::current(&sides.0, at, id).is_none() {
         return Err(Refusal::not_found(format!(
@@ -405,6 +412,7 @@ pub fn end(
             actor,
             untrusted: writing.untrusted,
             typeset,
+            home,
         },
     )?;
     Ok(Written {

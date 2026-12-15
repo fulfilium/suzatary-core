@@ -1055,7 +1055,7 @@ fn end(
     how: Ending,
     event: &Lifecycle,
 ) -> anyhow::Result<()> {
-    lifecycle(chain, keys, kind, event, |sides, now, actor| {
+    lifecycle(chain, keys, kind, event, |sides, home, now, actor| {
         suzatary_inbox::situations::ended(
             sides,
             &event.id,
@@ -1070,6 +1070,7 @@ fn end(
                 actor,
                 untrusted: &chain.policy.untrusted,
                 typeset: &suzatary_io_typeset::typeset::Closed::this_binary(),
+                home,
             },
         )
         .map(|(ended, levels)| std::iter::once(ended).chain(levels).collect())
@@ -1085,7 +1086,7 @@ fn single(
     build: Build,
     event: &Lifecycle,
 ) -> anyhow::Result<()> {
-    lifecycle(chain, keys, kind, event, |_, now, actor| {
+    lifecycle(chain, keys, kind, event, |_, _, now, actor| {
         build(&event.id, now, actor, &event.note)
             .map(|event| vec![event])
             .map_err(|e| anyhow::anyhow!("{e}"))
@@ -1101,6 +1102,7 @@ fn lifecycle(
     event: &Lifecycle,
     events: impl FnOnce(
         &suzatary_record::record::Sides,
+        Option<prodrome_data::event::Hash>,
         prodrome_data::literal::Datetime,
         &str,
     ) -> anyhow::Result<Vec<suzatary_record::record::TodoEvent>>,
@@ -1112,6 +1114,9 @@ fn lifecycle(
     let _held = store.locked().context("taking the chain's write lock")?;
     let sides = store.sides().context("reading the chain")?;
     let nodes = &sides.0;
+    let home =
+        suzatary_signatures::chain_set::home(store.graph().context("reading the chain")?.dag())
+            .unwrap_or(None);
     if !view::events_of(nodes)
         .iter()
         .any(|e| e.todo().as_str() == id)
@@ -1119,7 +1124,7 @@ fn lifecycle(
         bail!("unknown todo id {id:?} — no event in the chain mentions it");
     }
     let mut digest = None;
-    for event in events(&sides, now, actor)? {
+    for event in events(&sides, home, now, actor)? {
         digest = Some(store.append(stored(event)).context("appending")?);
     }
     let digest = digest.context("a lifecycle act writes an event")?;

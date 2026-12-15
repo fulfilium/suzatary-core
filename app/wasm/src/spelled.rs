@@ -1,6 +1,7 @@
 //! A todo spelled in the tab by `suzatary_api::authored`, over the replica's nodes. The tab holds
 //! no compiler, so markup passes typst's parser here and the chain's door compiles it.
 
+use prodrome_data::event::Hash;
 use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::{parse_instant, parse_untrusted};
 use serde::Deserialize;
@@ -69,11 +70,13 @@ impl Todos {
         actor: &str,
         untrusted: &str,
     ) -> Result<String, JsError> {
+        let home = self.home()?;
         self.writing(setting, at, untrusted, |sides, at, writing| {
             let close = Close {
                 todo,
                 how: Ending::Completed,
                 note,
+                home,
             };
             authored::end(sides, &close, at, actor, writing, &Parsing)
         })
@@ -89,11 +92,13 @@ impl Todos {
         actor: &str,
         untrusted: &str,
     ) -> Result<String, JsError> {
+        let home = self.home()?;
         self.writing(setting, at, untrusted, |sides, at, writing| {
             let close = Close {
                 todo,
                 how: Ending::Cancelled,
                 note,
+                home,
             };
             authored::end(sides, &close, at, actor, writing, &Parsing)
         })
@@ -142,6 +147,12 @@ impl Todos {
         self.writing(setting, at, untrusted, |sides, at, writing| {
             authored::moves(sides, &moved, at, actor, writing)
         })
+    }
+
+    /// The prodrome the tab's chain is written to.
+    fn home(&self) -> Result<Option<Hash>, JsError> {
+        let (read, _) = self.0.read().map_err(refused)?;
+        Ok(suzatary_signatures::chain_set::home(read.dag).unwrap_or(None))
     }
 
     fn writing(
@@ -194,6 +205,11 @@ mod tests {
     const ZONES: [&str; 3] = ["UTC", "Europe/London", "Pacific/Chatham"];
 
     /// A chain of three todos, as the box's store holds it and as the tab's replica of it reads.
+    fn home_of(store: &InMemory<ChainEvent, Healthy>) -> Option<prodrome_data::event::Hash> {
+        suzatary_signatures::chain_set::home(store.graph().expect("the chain reads").dag())
+            .unwrap_or(None)
+    }
+
     fn a_chain() -> (InMemory<ChainEvent, Healthy>, Todos) {
         let store = InMemory::<ChainEvent, Healthy>::at(chain_vocabulary());
         let day = datetime_of(parse_instant("at", "2026-11-01T12:00:00").expect("an instant"))
@@ -453,7 +469,7 @@ mod tests {
                 let sides = store.sides().expect("the chain reads");
                 let written = authored::end(
                     &sides,
-                    &Close { todo, how, note: "done" },
+                    &Close { todo, how, note: "done", home: home_of(&store) },
                     at,
                     "ada",
                     Writing {
@@ -493,7 +509,7 @@ mod tests {
             let writing = || Writing { chain: "life", untrusted: &untrusted, zone: Zone::UTC };
             let end = |todo, how| {
                 let sides = store.sides().expect("the chain reads");
-                let written = authored::end(&sides, &Close { todo, how, note: "" }, at, "ada", writing(), &Parses);
+                let written = authored::end(&sides, &Close { todo, how, note: "", home: home_of(&store) }, at, "ada", writing(), &Parses);
                 if let Ok(written) = written {
                     for event in written.into_events() {
                         store.append(stored(event)).expect("appended");

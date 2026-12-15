@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use suzatary_record::record::stored;
 
-use prodrome_data::event::{Envelope, canonical_envelope, seal_hash};
+use prodrome_data::event::{Envelope, Hash, canonical_envelope, mk_sealed, seal_hash};
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_term::fpl;
@@ -799,7 +799,7 @@ fn a_public_store_takes_no_name_while_a_chain_of_the_deployment_does_not_read() 
     took("plain", &waiting(&instance, "zzplain", "Ada"));
 }
 
-fn appended(root: &Path, id: &str, kind: &str, level: f64) {
+fn authored_event(id: &str, kind: &str, level: f64) -> suzatary_record::record::ChainEvent {
     let day = Datetime::new(2026, 9, 1, 9, 0, 0, 0).expect("a real instant");
     let record = mk_authored(
         id,
@@ -818,8 +818,26 @@ fn appended(root: &Path, id: &str, kind: &str, level: f64) {
         "",
     )
     .expect("valid");
+    stored(record)
+}
+
+fn appended(root: &Path, id: &str, kind: &str, level: f64) {
     let events = open(root.join("events"), Untrusted::none());
-    append_to(&events, GENESIS, stored(record)).expect("appends");
+    append_to(&events, GENESIS, authored_event(id, kind, level)).expect("appends");
+}
+
+/// A legacy object: sealed after `prev`, in no genesis.
+fn sealed(root: &Path, prev: Option<Hash>, id: &str, kind: &str, level: f64) -> Hash {
+    let object: Envelope<suzatary_record::record::ChainEvent> =
+        mk_sealed(prev, authored_event(id, kind, level));
+    let name = seal_hash(&object);
+    std::fs::write(
+        root.join("events/objects")
+            .join(format!("{}.py", name.to_hex())),
+        canonical_envelope(&object),
+    )
+    .expect("an object");
+    name
 }
 
 /// Completing a todo that certainly moves a situation writes the level in a public store.
@@ -828,11 +846,28 @@ fn done_writes_the_level_it_moves_in_a_public_store() {
     let (root, instance) = a_box("door-done-level", true);
     appended(&root, "zzsituation", "situation", 0.3);
     appended(&root, "zzaction", "todo", 0.75);
+    done_moves_the_situation(&instance);
+}
+
+/// A legacy store holds no genesis among its nodes, so the todo is named by the chain's home, as
+/// `todo show` names it.
+#[test]
+fn done_writes_the_level_it_moves_in_a_legacy_store() {
+    let (root, instance) = a_box("door-done-legacy", true);
+    for name in held(&root) {
+        std::fs::remove_file(root.join("events/objects").join(name)).expect("an object goes");
+    }
+    let situation = sealed(&root, None, "zzsituation", "situation", 0.3);
+    sealed(&root, Some(situation), "zzaction", "todo", 0.75);
+    done_moves_the_situation(&instance);
+}
+
+fn done_moves_the_situation(instance: &Path) {
     let keys = [(suzatary_signatures::signatures::BOX_KEY, SEED.to_owned())];
-    let run = |args: &[&str]| took(args[1], &signing(&instance, args, &keys));
+    let run = |args: &[&str]| took(args[1], &signing(instance, args, &keys));
     run(&["todo", "update", "zzaction", "--moves", "+zzsituation=0.9"]);
     run(&["todo", "done", "zzaction"]);
-    let shown = signing(&instance, &["todo", "show", "zzsituation"], &keys);
+    let shown = signing(instance, &["todo", "show", "zzsituation"], &keys);
     took("show", &shown);
     let said = String::from_utf8_lossy(&shown.stdout);
     assert!(
