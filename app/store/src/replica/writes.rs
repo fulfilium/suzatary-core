@@ -115,15 +115,12 @@ impl Answer {
     }
 }
 
-/// Where a write the box has not settled stands, for the person.
+/// Where a held write stands; `Refused` is for good, in the box's words or those of what it rests on.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "type")]
 pub enum Standing {
-    /// On its way: not answered yet, or to be posted again.
     Sending,
-    /// Kept until its device is trusted.
     AwaitingTrust,
-    /// Held back for good, in the box's words, or because what it rests on is.
     Refused { why: String },
 }
 
@@ -274,9 +271,7 @@ impl<N: Node> Writes<N> {
             .filter(|own| matches!(own.answer, Answer::Unsent | Answer::Refused { .. }))
     }
 
-    /// THE HELD SET: each write the box has not taken and the owner has not let go (exactly
-    /// [`Writes::untaken`]), signatures included, with where it stands. A write is held for as long
-    /// as it is unsent or refused, whatever the schema.
+    /// THE HELD SET: exactly [`Writes::untaken`], each with where it stands.
     #[must_use]
     pub fn held(&self) -> Vec<(&N, Standing)> {
         let back: BTreeMap<&Hash, String> = self

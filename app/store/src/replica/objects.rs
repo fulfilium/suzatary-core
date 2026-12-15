@@ -271,8 +271,7 @@ impl<N: Node> Objects<N> {
             .collect()
     }
 
-    /// [`Writes::held`], less what the rows hold: the writes the box has not taken, signatures
-    /// included.
+    /// [`Writes::held`], less what the rows hold.
     #[must_use]
     pub fn held(&self) -> Vec<(&Object, Standing)> {
         let holding = self.rows.holding();
