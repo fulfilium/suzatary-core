@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.496] - 2026-12-15
+
+### Fixed
+- A question sent in a conversation the device was still pulling left the page empty until the pull ended, so the person saw only the box's short "Thinking" line come and go. The page now draws the sent question at once, marked "Sending…", until the conversation's own window holds it.
+
 ## [2.1.495] - 2026-12-15
 
 ### Fixed
