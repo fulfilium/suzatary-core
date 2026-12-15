@@ -14,7 +14,7 @@ use prodrome_todo::event::Effects;
 use suzatary_base::capability::Datetime;
 
 use crate::level::Level;
-use crate::record::{Authored, Node};
+use crate::record::{Authored, Entry, Node};
 use crate::role::Role;
 use crate::todo::Patch;
 
@@ -98,6 +98,18 @@ fn move_words(done: Move) -> String {
     } else {
         format!("{bound}, likelihood {}", done.likelihood.get())
     }
+}
+
+/// The situations that an open todo's effects name, in id order.
+#[must_use]
+pub fn moves_of(entry: &Entry) -> BTreeSet<TodoId> {
+    entry
+        .reading
+        .effects
+        .iter()
+        .flat_map(Effects::situations)
+        .cloned()
+        .collect()
 }
 
 /// Every todo's effects in force at `at`: one candidate, or the candidates of a conflict.

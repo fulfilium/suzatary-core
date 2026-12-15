@@ -321,7 +321,7 @@ pub(crate) fn list_entry(
             };
             json!({
                 "todo": id, "state": state, "states": [state], "at": "", "claimed": "", "value": value,
-                "loop": on_loop, "unlinked": unlinked, "recurring": false, "noted": [], "unconfirmed": unconfirmed, "conflicts": {},
+                "loop": on_loop, "unlinked": unlinked, "moves": [], "recurring": false, "noted": [], "unconfirmed": unconfirmed, "conflicts": {},
                 "authored": {
                     "rich": {"body": "<p>B</p>", "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null,
                         "keys": {"body": format!("k-{id}"), "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null}},

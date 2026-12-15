@@ -876,9 +876,8 @@ authorization-code and JWT-bearer flows. The code of `app/google/src/google/flow
   4. Done: the client's names are the bundle's (`How::AuthCode::names`), which `Account::table` does
      not rename and `AuthCode::declare` parses in the bundle's namespace, so every table of a bundle
      resolves one client and its two secret cards carry the bundle's words (`Words::of_client`).
-     `suzatary plugin share-client` respells a table's old names in the instance file and copies
-     each secret to the bundle's name where that is unset; run it once on each deployment, then
-     delete it with its function.
+     The one deployment that held old spellings was respelled on 2026-12-15, and the verb was
+     deleted.
   5. `suzatary auth` has no verb for a table's auth-code grant: the sign-in is the tap, and
      there is no CLI twin of the tap.
 - The `google` bundle holds:

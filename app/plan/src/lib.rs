@@ -5,11 +5,14 @@
 
 #![forbid(unsafe_code)]
 
+pub mod came_true;
 pub mod gapped;
 pub mod grouped;
+pub mod ledger;
 pub mod listed;
 pub mod measured;
 pub mod priced;
 pub mod replay;
+pub mod tally;
 pub mod wait;
 pub mod waits;

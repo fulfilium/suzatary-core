@@ -43,8 +43,6 @@ impl Listed {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Needs {
     listed: BTreeMap<String, Listed>,
-    /// The situations each priced todo moves, a missed todo's included.
-    moves: BTreeMap<String, Vec<String>>,
     waiting: BTreeSet<String>,
 }
 
@@ -134,26 +132,13 @@ impl Needs {
             .iter()
             .map(|(waiter, _)| open[*waiter].todo.clone())
             .collect();
-        let moves = prices
-            .iter()
-            .map(|p| (p.todo.clone(), p.moves.clone()))
-            .collect();
-        Needs {
-            listed,
-            moves,
-            waiting,
-        }
+        Needs { listed, waiting }
     }
 
     /// How the list reads `todo`, an open action of a store that prices; none in a store that
     /// does not, where a todo stands at its own fulfillment, and none for a situation or a group.
     pub(crate) fn listed(&self, todo: &str) -> Option<&Listed> {
         self.listed.get(todo)
-    }
-
-    /// The situations `todo` moves, which none where it moves nothing.
-    pub(crate) fn moves(&self, todo: &str) -> &[String] {
-        self.moves.get(todo).map_or(&[], Vec::as_slice)
     }
 
     /// Whether `todo` has a need that is open.

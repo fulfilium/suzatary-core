@@ -7,16 +7,22 @@ use std::path::Path;
 
 use anyhow::Context as _;
 use inputs::{Failed, Github};
+use prodrome_data::instant::Instant;
+use prodrome_data::policy::Untrusted;
 use suzatary_api::authored::{self, Levelling};
 use suzatary_base::capability::Clock as _;
+use suzatary_base::repo_ids::RepoName;
 use suzatary_io_local::clock::SystemClock;
+use suzatary_plan::came_true::{CameTrue, DEFAULT_AFTER, Window as Moves};
+use suzatary_plan::ledger::Ledger;
 use suzatary_plan::measured::{self, Reading, Unanchored, Unread, Window};
 use suzatary_record::level::Level;
+use suzatary_record::record::Node;
 use suzatary_record::todo::TodoFields;
 use suzatary_signatures::believed::ChainSides as _;
 
 use super::todo::{Added, filed_on_upkeep, named, written_by};
-use crate::instance::{Instance, Measure, Reads};
+use crate::instance::{Instance, Measure, Reads, Remote};
 use suzatary_plan::measured::ACTOR;
 
 /// The secret that reads GitHub, resolved by its name.
@@ -40,15 +46,10 @@ pub fn run(path: &Path) -> anyhow::Result<()> {
     if instance.measures.is_empty() {
         return Ok(());
     }
-    let token = (instance.secrets())
-        .get(TOKEN, "the daily measuring job reading GitHub")
-        .context("resolving the measuring job's GitHub token")?
-        .with_context(|| format!("{TOKEN} does not resolve on this box"))?;
-    let github = Github::new(token);
     let window_end = chrono::Utc::now().timestamp();
     for measure in &instance.measures {
         let at = format!("{}/{}", measure.store.as_str(), measure.situation);
-        match set(&instance, &github, measure, window_end)? {
+        match set(&instance, measure, window_end)? {
             Ok(reason) => println!("{at}: {reason}"),
             Err(unset) => {
                 println!("{at}: not set, {unset}");
@@ -63,7 +64,6 @@ pub fn run(path: &Path) -> anyhow::Result<()> {
 /// written.
 fn set(
     instance: &Instance,
-    github: &Github,
     measure: &Measure,
     window_end: i64,
 ) -> anyhow::Result<Result<String, Unset>> {
@@ -83,7 +83,7 @@ fn set(
         end: window_end,
         days: measure.window_days,
     };
-    let reading = match read(github, measure, window) {
+    let reading = match read(instance, &chain.policy.untrusted, &sides.0, measure, window)? {
         Ok(reading) => reading,
         Err(unset) => return Ok(Err(unset)),
     };
@@ -117,26 +117,72 @@ fn set(
 }
 
 /// The reading `measure` declares, from the inputs it names.
-fn read(github: &Github, measure: &Measure, window: Window) -> Result<Reading, Unset> {
-    let repo = &measure.repository;
+fn read(
+    instance: &Instance,
+    untrusted: &Untrusted,
+    nodes: &[Node],
+    measure: &Measure,
+    window: Window,
+) -> anyhow::Result<Result<Reading, Unset>> {
     Ok(match &measure.reads {
-        Reads::MergedPerDay => measured::merged_per_day(&github.merges(repo, window)?, window),
-        Reads::LaunchToMerge { reviewer_log } => measured::launch_to_merge(
-            &github.merges(repo, window)?,
+        Reads::Github { repository, reads } => {
+            let token = (instance.secrets())
+                .get(TOKEN, "the daily measuring job reading GitHub")
+                .context("resolving the measuring job's GitHub token")?
+                .with_context(|| format!("{TOKEN} does not resolve on this box"))?;
+            github(&Github::new(token), repository, reads, window)
+        }
+        Reads::MovesComeTrue => {
+            measured::moves_come_true(&moves(nodes, untrusted, window)).map_err(Unset::from)
+        }
+    })
+}
+
+/// The moves read in the `window.days` before `window.end`: those of actions closed in the days
+/// before that and a week more, read a week after each close.
+fn moves(nodes: &[Node], untrusted: &Untrusted, window: Window) -> CameTrue {
+    let until =
+        chrono::DateTime::from_timestamp(window.end, 0).map_or(Instant::MAX, |end| end.naive_utc());
+    let days = i64::from(window.days) + i64::from(DEFAULT_AFTER.get());
+    let moves = Moves {
+        from: until
+            .checked_sub_signed(chrono::Duration::days(days))
+            .unwrap_or(Instant::MIN),
+        until,
+        after: DEFAULT_AFTER,
+    };
+    CameTrue::of(&Ledger::of(nodes, until, untrusted), moves)
+}
+
+/// The reading of one source GitHub answers.
+fn github(
+    github: &Github,
+    repository: &RepoName,
+    reads: &Remote,
+    window: Window,
+) -> Result<Reading, Unset> {
+    Ok(match reads {
+        Remote::MergedPerDay => {
+            measured::merged_per_day(&github.merges(repository, window)?, window)
+        }
+        Remote::LaunchToMerge { reviewer_log } => measured::launch_to_merge(
+            &github.merges(repository, window)?,
             &inputs::log(reviewer_log, "launch")?,
             window,
         )?,
-        Reads::MergeToLive { deploy_log } => measured::merge_to_live(
-            &github.merges(repo, window)?,
+        Remote::MergeToLive { deploy_log } => measured::merge_to_live(
+            &github.merges(repository, window)?,
             &inputs::log(deploy_log, "live")?,
             window,
         )?,
-        Reads::NoSendBack { reviewer_log } => measured::no_send_back(
-            &github.merges(repo, window)?,
+        Remote::NoSendBack { reviewer_log } => measured::no_send_back(
+            &github.merges(repository, window)?,
             &inputs::log(reviewer_log, "sendback")?,
             window,
         )?,
-        Reads::RedsFromChange => measured::reds_from_change(&github.runs(repo, window)?, window)?,
+        Remote::RedsFromChange => {
+            measured::reds_from_change(&github.runs(repository, window)?, window)?
+        }
     })
 }
 

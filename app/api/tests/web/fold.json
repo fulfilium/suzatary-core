@@ -22,6 +22,7 @@
       "unlinked": "",
       "recurring": false,
       "unconfirmed": false,
+      "moves": [],
       "conflicts": {},
       "authored": {
         "rich": {
@@ -75,6 +76,7 @@
       "unlinked": "",
       "recurring": false,
       "unconfirmed": true,
+      "moves": [],
       "conflicts": {},
       "authored": {
         "rich": {
@@ -135,6 +137,7 @@
       "unlinked": "",
       "recurring": false,
       "unconfirmed": false,
+      "moves": [],
       "conflicts": {},
       "authored": {
         "rich": {
@@ -194,6 +197,7 @@
       "unlinked": "",
       "recurring": false,
       "unconfirmed": false,
+      "moves": [],
       "conflicts": {},
       "authored": {
         "rich": {
@@ -256,6 +260,7 @@
       "unlinked": "",
       "recurring": false,
       "unconfirmed": false,
+      "moves": [],
       "conflicts": {},
       "authored": {
         "rich": {
@@ -310,6 +315,7 @@
       "unlinked": "",
       "recurring": false,
       "unconfirmed": false,
+      "moves": [],
       "conflicts": {},
       "authored": {
         "rich": {

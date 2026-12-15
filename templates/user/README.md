@@ -58,6 +58,34 @@ address; it opens for the logins `instance.toml` names, and nothing makes it
 reachable from the internet. Do not put a public endpoint in front of it:
 the box holds your mail.
 
+## Your Android app
+
+The app's own Android build is generic: it asks for its box at first launch. To build
+your own, with your box and your icon, commit a profile:
+
+```toml
+# profile/apk.toml
+box = "ada-box.tailnet.ts.net"      # the box the app opens
+sender = "000000000000"             # its Firebase project number; leave out for no push
+package = "com.example.ada"         # the application id; an app installs under one id for good
+label = "Ada"                       # the name under the icon
+icon = "icon.png"                   # a PNG in profile/, beside apk.toml
+```
+
+Every field is optional, and a field the app does not know is refused. Without
+`profile/apk.toml` the flake has no APK output, and nothing builds a generic one here.
+
+Make a keystore once, as `scripts/sign-apk.sh` in the app describes, and keep it safe: Android
+refuses an update signed with another key. Add two Actions secrets to this repository:
+
+- `ANDROID_KEYSTORE_B64`: the keystore, base64 on one line
+- `ANDROID_KEYSTORE_PASSWORD`: its password
+
+Then push a tag, `git tag v1 && git push origin v1`. `.github/workflows/apk.yml` builds the
+APK, signs it with those secrets and attaches `app.apk` to that tag's release; point Obtainium
+at this repository. The version code is the release number of the app your lock pins, so
+a phone takes an APK as an update only after a deploy has moved the lock to a newer release.
+
 ## Updating
 
 A deploy is a commit here that moves the lock: from a checkout of the app,

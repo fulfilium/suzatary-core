@@ -29,6 +29,7 @@ use suzatary_base::tree::{
 };
 use suzatary_record::context::Reaching;
 use suzatary_record::group::{self, Change, Group};
+use suzatary_record::moves::moves_of;
 use suzatary_signatures::believed::one_outcome;
 
 /// Whether a row's content is still its untrusted writer's: authored by an actor the policy does
@@ -376,6 +377,10 @@ pub fn entry<R: Render + ?Sized>(
         unlinked: unlinked(entry, &home_of(entry, home)),
         recurring: recurs(entry.spec(), entry.key.as_str(), fpl::instant_of(now)),
         unconfirmed: entry.confidence.is_provisional(),
+        moves: moves_of(entry)
+            .iter()
+            .map(|situation| situation.as_str().to_owned())
+            .collect(),
         conflicts: entry
             .conflicts
             .iter()

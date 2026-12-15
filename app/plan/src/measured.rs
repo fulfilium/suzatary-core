@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::came_true::CameTrue;
+
 /// The actor a measured level is written as.
 pub const ACTOR: &str = "measure";
 
@@ -24,6 +26,9 @@ pub enum Source {
     /// Share of red gate runs that stayed red on their own commit.
     #[serde(rename = "github.reds_from_change")]
     RedsFromChange,
+    /// Share of the moves of actions closed in the window that came true, among those known.
+    #[serde(rename = "store.moves_come_true")]
+    MovesComeTrue,
 }
 
 impl Source {
@@ -36,6 +41,7 @@ impl Source {
             Source::MergeToLive => "deploy.merge_to_live",
             Source::NoSendBack => "reviewer.no_send_back",
             Source::RedsFromChange => "github.reds_from_change",
+            Source::MovesComeTrue => "store.moves_come_true",
         }
     }
 
@@ -43,7 +49,7 @@ impl Source {
     #[must_use]
     pub fn log_field(self) -> &'static str {
         match self {
-            Source::MergedPerDay | Source::RedsFromChange => "no log",
+            Source::MergedPerDay | Source::RedsFromChange | Source::MovesComeTrue => "no log",
             Source::LaunchToMerge | Source::NoSendBack => "reviewer_log",
             Source::MergeToLive => "deploy_log",
         }
@@ -78,6 +84,8 @@ pub enum Unread {
     NoneLive,
     #[error("no gate run was red in the window")]
     NoReds,
+    #[error("no move of an action closed in the window is known yet")]
+    NoMovesKnown,
 }
 
 /// The two readings that fix a level's scale: `r1` is the reading at the level 0.1, `r9` the
@@ -331,4 +339,16 @@ pub fn reds_from_change(runs: &[Run], window: Window) -> Result<Reading, Unread>
         })
         .count();
     Ok(Reading(count(stayed) / count(red.len())))
+}
+
+/// Share of the known moves, gains and costs together, that came true.
+///
+/// # Errors
+/// No move is known: none was made, or no level of its situation was written since.
+pub fn moves_come_true(came: &CameTrue) -> Result<Reading, Unread> {
+    came.overall()
+        .pooled()
+        .share()
+        .and_then(Reading::new)
+        .ok_or(Unread::NoMovesKnown)
 }

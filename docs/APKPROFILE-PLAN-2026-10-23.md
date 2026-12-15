@@ -140,9 +140,15 @@ Stage 2 fixes it.
 
 - **The export is done.** The flake exports `lib.<system>.apk { profile; }`
   (`profile` a path to the TOML file).
-- **Open: the user repository builds with it.** The user template's flake
-  builds the person's APK with the export, and a user repository's workflow
-  builds and signs it with that repository's own keystore secret.
+- **Done 2026-12-14: the user template builds with it.** The template's flake
+  has the output `packages.<system>.apk` when `profile/apk.toml` is committed,
+  through `lib.<system>.apk { profile; }`, and none without it. The template's
+  `.github/workflows/apk.yml` builds that APK on a `v*` tag, signs it with
+  `scripts/sign-apk-secrets.sh` (the flake's app `apk-sign-secrets`) from the
+  Actions secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD`, and
+  attaches it to the tag's release. Still to do, in order: the owner puts those
+  secrets and the owner's profile in the owner's own user repository and
+  installs the APK it builds; only then the last bullet below.
 - **The fields are done.** The profile gains `package`, `icon` (a PNG beside
   the profile) and `label`, each `null` where absent. The defaults are the
   generic APK's; `nix build .#checks.<system>.apk-profile` pins the parse. The owner's profile names `com.bmabsout.suzatary`, so the
