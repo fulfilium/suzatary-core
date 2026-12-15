@@ -84,8 +84,9 @@ function drawn(n: notice.Notice): (string | HTMLElement)[] {
 function anchored(box: HTMLElement, n: notice.Notice): void {
   const within = n.type === "Act" && n.within?.isConnected === true ? n.within : null;
   const tile = within?.getBoundingClientRect() ?? null;
-  // A notice no tile claimed (a refusal heard by the drain) clears the composer of the tile the person is working in.
-  const page = within ?? document.activeElement?.closest(".tile") ?? document.querySelector("#view:not(.tiled)");
+  // A notice no tile claimed (a refusal heard by the drain) clears the composer of the tile the person is working in,
+  // or, where focus is in none (Send is disabled once its line is kept), the composer of the page.
+  const page = within ?? document.activeElement?.closest(".tile") ?? document.getElementById("view");
   const composer = page?.querySelector(".compose")?.getBoundingClientRect() ?? null;
   const end = tile === null && composer === null ? null : Math.max(tile === null ? 0 : window.innerHeight - tile.bottom, composer === null ? 0 : window.innerHeight - composer.top);
   const props: Record<string, string | null> = {
