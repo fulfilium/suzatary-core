@@ -10,7 +10,7 @@
 
 mod read;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Mutex, PoisonError};
 
 use prodrome_dag::dag::Dag;
@@ -262,6 +262,13 @@ impl<'a> ChainSet<'a> {
             .ok_or_else(|| NotAMember::Absent(name.clone()))?
             .held()
             .map_err(Clone::clone)
+    }
+
+    /// The heads of each chain the set read, which a fold of any one of them priced through.
+    pub fn read_heads(&self) -> impl Iterator<Item = (&ChainName, BTreeSet<Hash>)> {
+        self.members
+            .iter()
+            .filter_map(|(name, member)| Some((name, member.held().ok()?.dag.tips())))
     }
 
     #[must_use]

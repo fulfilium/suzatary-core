@@ -451,6 +451,7 @@ mod tests {
                 payload: FoldPayload {
                     at: "2026-09-16T09:00:00".to_owned(),
                     heads: heads(h).into_iter().collect(),
+                    read: std::collections::BTreeMap::new(),
                     entries,
                     failed: vec![],
                     next: None,
