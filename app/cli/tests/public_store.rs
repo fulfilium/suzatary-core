@@ -11,9 +11,14 @@ use std::path::{Path, PathBuf};
 use suzatary_record::record::stored;
 
 use prodrome_data::event::{Envelope, canonical_envelope, seal_hash};
+use prodrome_data::literal::Datetime;
+use prodrome_data::policy::Untrusted;
+use prodrome_term::fpl;
 use prodrome_todo::event::mk_completed;
 use suzatary_cli::commands::door::{Door, Opened};
 use suzatary_cli::instance::Instance;
+use suzatary_record::record::{GENESIS, MarkupSource, mk_authored, open};
+use suzatary_store::store::append_to;
 use suzatary_store::store::{Prodrome as _, Shut};
 
 use crate::common::scene::{Want, has, lacks, refused, took};
@@ -408,9 +413,7 @@ fn a_public_store_reads_what_a_markup_field_draws() {
 /// the field draws only where it can see the page: each body (and detail) below builds a listed
 /// word from parts when it sees a heading, the heading counter, its place, the page's links, or a
 /// state or counter the other field sets. Door 1 reads each field alone, where it draws no such
-/// word, and takes it; `prodrome pages` then publishes no page that holds the word. (The page
-/// numbers no heading, so typst steps no heading counter there today; that case guards a page that
-/// would.)
+/// word, and takes it; `prodrome pages` then publishes no page that holds the word.
 #[test]
 fn a_page_publishes_of_a_field_only_what_door_1_read() {
     let word = r#"#("zz" + "per" + "son")"#;
@@ -447,7 +450,6 @@ fn a_page_publishes_of_a_field_only_what_door_1_read() {
                 "A plain reason",
             ],
         );
-        // Door 1 reads the field alone, where it draws no listed word.
         took(&id, &wrote);
     }
     let site = root.join("site");
@@ -795,4 +797,50 @@ fn a_public_store_takes_no_name_while_a_chain_of_the_deployment_does_not_read() 
     refused("named", &named, [has("the chain home does not read")]);
     unmoved(&root, &before);
     took("plain", &waiting(&instance, "zzplain", "Ada"));
+}
+
+fn appended(root: &Path, id: &str, kind: &str, level: f64) {
+    let day = Datetime::new(2026, 9, 1, 9, 0, 0, 0).expect("a real instant");
+    let record = mk_authored(
+        id,
+        day,
+        "ada",
+        kind,
+        day,
+        MarkupSource::escaped("A title"),
+        fpl::mk_flat(level).expect("a term"),
+        vec!["a reason".to_owned()],
+        "",
+        MarkupSource::empty(),
+        None,
+        Vec::new(),
+        Vec::new(),
+        "",
+    )
+    .expect("valid");
+    let events = open(root.join("events"), Untrusted::none());
+    append_to(&events, GENESIS, stored(record)).expect("appends");
+}
+
+/// Completing a todo that certainly moves a situation writes the level in a public store.
+#[test]
+fn done_writes_the_level_it_moves_in_a_public_store() {
+    let (root, instance) = a_box("door-done-level", true);
+    appended(&root, "zzsituation", "situation", 0.3);
+    appended(&root, "zzaction", "todo", 0.75);
+    let keys = [(suzatary_signatures::signatures::BOX_KEY, SEED.to_owned())];
+    let run = |args: &[&str]| took(args[1], &signing(&instance, args, &keys));
+    run(&["todo", "update", "zzaction", "--moves", "+zzsituation=0.9"]);
+    run(&["todo", "done", "zzaction"]);
+    let shown = signing(&instance, &["todo", "show", "zzsituation"], &keys);
+    took("show", &shown);
+    let said = String::from_utf8_lossy(&shown.stdout);
+    assert!(
+        said.contains(r#""reading":{"type":"Level","level":"90.00%"}"#),
+        "the level was not written: {said}"
+    );
+    assert!(
+        said.contains("todo:+") && said.contains("/zzaction"),
+        "{said}"
+    );
 }

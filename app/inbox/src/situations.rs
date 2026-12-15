@@ -8,6 +8,7 @@ use prodrome_data::policy::Untrusted;
 use prodrome_term::term::{KernelF, TermF};
 use prodrome_todo::event::{Effects, mk_cancelled, mk_completed};
 use suzatary_base::capability::{Datetime, Typeset};
+use suzatary_base::reference::{GenesisPrefix, GlobalTodo};
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::Moment;
 use suzatary_record::level::Level;
@@ -127,9 +128,10 @@ pub struct Closing<'a> {
 /// its deadline, completing writes the done level of each move (a gain above the level in force, a
 /// cost below it) and cancelling writes none. Past its deadline, either ending writes the missed
 /// level of each move where it is below the level in force, so ending a missed todo never raises a
-/// level. A level rests on its situation's heads and gives `done: todo:<chain>/<id>` or
-/// `cancelled: todo:<chain>/<id>` as its reason. Writes no level for a situation that is not a level
-/// a person judged, or whose register holds a conflict.
+/// level. A level rests on its situation's heads and gives `done: todo:+<genesis>/<id>` or
+/// `cancelled: todo:+<genesis>/<id>` as its reason: the todo by its store's genesis, the one name
+/// a public store takes. Writes no level for a situation that is not a level a person judged, or
+/// whose register holds a conflict.
 ///
 /// # Errors
 /// An id no event mentions, or a level the record's door refuses.
@@ -183,8 +185,14 @@ pub fn ended(
             .collect(),
         (Effects::Open { .. } | Effects::Due { .. }, Ending::Cancelled) => Vec::new(),
     };
+    if held.is_empty() {
+        return Ok((completion, Vec::new()));
+    }
     let waits = Waits::of(chain, sides, now.at, untrusted)?;
-    let why = format!("{}: todo:{chain}/{todo}", ending.word());
+    let genesis = (sides.0.iter().find_map(|node| node.genesis().as_ref()))
+        .map(GenesisPrefix::whole)
+        .ok_or_else(|| Refusal::internal("the chain holds no genesis to name a todo by"))?;
+    let why = format!("{}: {}", ending.word(), GlobalTodo { genesis, id });
     let mut levels = Vec::new();
     for (situation, likelihood, bound) in held {
         if likelihood != Likelihood::CERTAIN {
