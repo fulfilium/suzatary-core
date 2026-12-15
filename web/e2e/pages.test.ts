@@ -5,9 +5,10 @@
  */
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 
 import { OBSERVE } from "./longtasks";
-import { logSize, requestLines } from "./requesttimes";
+import { boxBusyMs, logSize, requestLines } from "./requesttimes";
 import { BASE, PHONE, required, reveal, row, suite } from "./harness";
 
 const app = await suite("pages", PHONE, "Reads");
@@ -30,26 +31,36 @@ const PAGES = [
 
 const TITLED = `document.querySelector("#view .pagetitle") !== null && document.querySelector("#view .pagewaiting") === null`;
 
-/** A store the scene runs over; `claim` is true on the Todos page of a fixture of it, and null for the live copy. */
+/** A store the scene runs over; `claim` is true on the Todos page of a fixture of it, and null for the live copy or the large store. */
 interface State {
   readonly name: string;
   readonly base: string;
   readonly claim: string | null;
+  /** The server's log of each request, where `SUZATARY_E2E_TRACE_REQUESTS=1` makes it hold them. */
+  readonly log: string | undefined;
 }
 
 const LIVE = process.env.SUZATARY_E2E_LIVE !== undefined && process.env.SUZATARY_E2E_LIVE !== "";
 
-/** The live copy's server log, when `SUZATARY_E2E_TRACE_REQUESTS=1` makes it hold each request's time; a fixture's is not read. */
-const REQUEST_LOG = process.env.SUZATARY_E2E_TRACE_REQUESTS === "1" ? process.env.E2E_LIVE_LOG : undefined;
+const TRACED = process.env.SUZATARY_E2E_TRACE_REQUESTS === "1";
+
+/**
+ * `SUZATARY_E2E_PAGES_LINES=1` runs the scene over the large store of the lines fixture alone, at the size
+ * `SUZATARY_E2E_TODOS_UPKEEP` and the other `SUZATARY_E2E_*` knobs of `scripts/web-e2e.sh` give it, to measure a load
+ * the live copy shows.
+ */
+const LARGE = process.env.SUZATARY_E2E_PAGES_LINES === "1";
 
 const STATES: readonly State[] = LIVE
-  ? [{ name: "the live copy", base: BASE, claim: null }]
-  : [
-      { name: "the cast", base: BASE, claim: null },
-      { name: "nothing needing attention", base: required("E2E_BASE_CALM"), claim: `document.querySelector("#view .needs").textContent.startsWith("Nothing needs attention")` },
-      { name: "one group", base: required("E2E_BASE_LONE"), claim: `document.querySelectorAll(".tree section.group").length === 1` },
-      { name: "no open todo", base: required("E2E_BASE_SETTLED"), claim: `document.querySelector("#view .empty").textContent.startsWith("Nothing is open")` },
-    ];
+  ? [{ name: "the live copy", base: BASE, claim: null, log: TRACED ? process.env.E2E_LIVE_LOG : undefined }]
+  : LARGE
+    ? [{ name: "the large store", base: required("E2E_BASE_LINES"), claim: null, log: TRACED ? required("E2E_LINES_LOG") : undefined }]
+    : [
+        { name: "the cast", base: BASE, claim: null, log: undefined },
+        { name: "nothing needing attention", base: required("E2E_BASE_CALM"), claim: `document.querySelector("#view .needs").textContent.startsWith("Nothing needs attention")`, log: undefined },
+        { name: "one group", base: required("E2E_BASE_LONE"), claim: `document.querySelectorAll(".tree section.group").length === 1`, log: undefined },
+        { name: "no open todo", base: required("E2E_BASE_SETTLED"), claim: `document.querySelector("#view .empty").textContent.startsWith("Nothing is open")`, log: undefined },
+      ];
 
 /** The Todos page has read once it shows a todo or says it holds none. */
 const READ = `document.querySelector(".tree [data-todo]") !== null || document.querySelector("#view .empty") !== null`;
@@ -113,23 +124,100 @@ const longSince = (startedAt: number): string => `(() => {
 })()`;
 
 /**
+ * Run in every worker before its own script: a timer every 10 ms that keeps how late each tick came as [epoch ms, ms
+ * late], so the late ticks sum to the time the worker's thread did not run its timers, whether it ran something else or
+ * the box gave it no core.
+ */
+const PROBE = `(() => {
+  self.__late = []
+  // A timer made before the worker's script runs never fires, so it is made when the first question comes.
+  self.addEventListener("message", function arm() {
+    self.removeEventListener("message", arm)
+    let last = Date.now()
+    setInterval(() => {
+      const now = Date.now()
+      if (now - last > 10) self.__late.push([now, now - last - 10])
+      last = now
+    }, 10)
+  })
+})()`;
+
+/** As a worker expression: the ms the probe kept as late from `since` to `until` (epoch ms). */
+const lateIn = (since: number, until: number): string =>
+  `(self.__late ?? []).filter(([at]) => at >= ${since} && at <= ${until}).reduce((n, [, ms]) => n + ms, 0)`;
+
+/** One answered question of the page's lane, in ms: its type, the time before it started, the time it waited for a turn, and how long after the draw it was answered, 0 if before. */
+interface Answered {
+  readonly type: string;
+  readonly total: number;
+  readonly queued: number;
+  readonly turned: number;
+  readonly after: number;
+}
+
+/** As a worker expression: the page-lane questions that came from `since` to `until` (epoch ms) and have been answered, and the slowest of them. */
+const questionsIn = (since: number, until: number): string => `(() => {
+  const origin = performance.timeOrigin
+  const kept = performance.getEntriesByName("question:Page").filter((m) => origin + m.startTime >= ${since} && origin + m.startTime <= ${until})
+  const slowest = kept.reduce((a, m) => (a === null || m.duration > a.duration ? m : a), null)
+  return {
+    count: kept.length,
+    slowest: slowest === null ? null : { type: slowest.detail.type, total: Math.round(slowest.duration), queued: Math.round(slowest.detail.queued), turned: Math.round(slowest.detail.turned), after: Math.max(0, Math.round(origin + slowest.startTime + slowest.duration - ${until})) },
+  }
+})()`;
+
+/** The box's 1-minute load average now. */
+const loadNow = (): string => (readFileSync("/proc/loadavg", "utf8").split(" ")[0] as string);
+
+/** The window of a route, in epoch ms, with where its box log stood and the load when it began. */
+interface Window {
+  readonly started: number;
+  readonly drew: number;
+  readonly logged: number;
+  readonly loadAtStart: string;
+}
+
+/**
+ * Two lines on where the time from the navigation to the draw went, for a slow page to be told from a busy box. The
+ * first: the page's slowest question in the worker, by the time it waited before it started, the time it waited for a
+ * turn after, and the time it ran. The second: the time the box was answering a request (a ceiling for the wait on it, as
+ * requests the page does not wait on count too), the time the worker's thread was late to its timers, and the box's load.
+ */
+async function timeline(state: State, hash: string, w: Window): Promise<void> {
+  const wall = w.drew - w.started;
+  const worker = <T>(expression: string): Promise<T | null> => app.page.inWorker<T>("prodromework", expression).catch(() => null);
+  const asked = await worker<{ count: number; slowest: Answered | null }>(questionsIn(w.started, w.drew));
+  const late = await worker<number>(lateIn(w.started, w.drew));
+  const slowest = asked?.slowest ?? null;
+  const question =
+    slowest === null
+      ? "no page question answered in the window"
+      : `${asked?.count} page questions, slowest ${slowest.type} ${slowest.total} ms: waited ${slowest.queued} ms to start, ${slowest.turned} ms for a turn, ran ${slowest.total - slowest.queued - slowest.turned} ms${slowest.after > 0 ? `, answered ${slowest.after} ms after the draw` : ""}`;
+  const box = state.log === undefined ? "not logged" : `${Math.round(boxBusyMs(state.log, w.logged, w.started, w.drew))} ms`;
+  console.log(`pages: ${hash} timeline of ${wall} ms: ${question}`);
+  console.log(`pages: ${hash} timeline box answering ${box}, worker thread late ${late === null ? "unknown" : Math.round(late)} ms, load 1m ${w.loadAtStart} at the start, ${loadNow()} at the end`);
+}
+
+/**
  * What the page at `hash` shows that says it failed: a problem drawn in the view, or an exception it threw. One line
  * says how long the page took from the navigation to its draw, so a slow run names its page.
  */
-async function failures(base: string, hash: string, thrown: () => string[], blocks: Blocks, drawn = TITLED): Promise<string[]> {
+async function failures(state: State, hash: string, thrown: () => string[], blocks: Blocks, drawn = TITLED): Promise<string[]> {
   const before = thrown().length;
   const askedBefore = blocks.asked();
   const answeredBefore = blocks.answered();
-  const logged = REQUEST_LOG === undefined ? 0 : logSize(REQUEST_LOG);
+  const logged = state.log === undefined ? 0 : logSize(state.log);
+  const loadAtStart = loadNow();
   const started = Date.now();
-  await app.page.navigate(`${base}/${hash}`);
+  await app.page.navigate(`${state.base}/${hash}`);
   try {
     await app.page.waitFor(drawn, { timeout: 60000 });
   } catch {
     console.log(`pages: ${hash} never drew in ${Date.now() - started} ms, ${blocks.asked() - askedBefore} block requests`);
     return [`${hash}: never drew`];
   }
-  console.log(`pages: ${hash} drew in ${Date.now() - started} ms, ${blocks.asked() - askedBefore} block requests`);
+  const drew = Date.now();
+  console.log(`pages: ${hash} drew in ${drew - started} ms, ${blocks.asked() - askedBefore} block requests`);
   const phases = await app.page.evaluate<string[]>(summed(started));
   const long = await app.page.evaluate<{ long: number; longMs: number }>(longSince(started));
   // A measurement only: a page whose core's worker is not running says so and is not failed for it.
@@ -139,7 +227,8 @@ async function failures(base: string, hash: string, thrown: () => string[], bloc
   console.log(`pages: ${hash} worker phases ${worker.join(", ") || "none"}`);
   const arrived = await blocksArrived(blocks, askedBefore, answeredBefore, started);
   console.log(`pages: ${hash} last block arrived after ${arrived ?? "more than " + BLOCKS_MS} ms, ${blocks.answered() - answeredBefore} of ${blocks.asked() - askedBefore} block requests answered`);
-  if (REQUEST_LOG !== undefined) for (const line of requestLines(REQUEST_LOG, logged)) console.log(`pages: ${hash} box requests ${line}`);
+  await timeline(state, hash, { started, drew, logged, loadAtStart });
+  if (state.log !== undefined) for (const line of requestLines(state.log, logged)) console.log(`pages: ${hash} box requests ${line}`);
   if (arrived === null) return [`${hash}: its blocks did not all arrive`];
   const problems = await app.page.evaluate<string[]>(
     `[...document.querySelectorAll("#view .problem")].filter((p) => !p.hidden && p.textContent.trim() !== "").map((p) => p.textContent.trim())`,
@@ -150,9 +239,11 @@ async function failures(base: string, hash: string, thrown: () => string[], bloc
 for (const state of STATES) {
   app.scene(`every page draws at phone width with no problem and no exception over ${state.name}`, async () => {
     const unobserve = await app.page.beforeEveryDocument(OBSERVE);
+    const unprobe = await app.page.beforeEveryWorker(PROBE);
     try {
       await pagesOver(state);
     } finally {
+      await unprobe();
       await unobserve();
     }
   });
@@ -166,7 +257,7 @@ async function pagesOver(state: State): Promise<void> {
     answered: () => journal.lines().filter((line) => /(\. done|! net::ERR_ABORTED, canceled, as Fetch) \/api\/secretary\/conversations\/[^/]+\/blocks\//.test(line)).length,
   };
   const failed: string[] = [];
-  for (const hash of PAGES) failed.push(...(await failures(state.base, hash, thrown, blocks)));
+  for (const hash of PAGES) failed.push(...(await failures(state, hash, thrown, blocks)));
   await app.page.navigate(`${state.base}/#/`);
   await app.page.waitFor(READ, { timeout: 60000 });
   if (state.claim !== null) assert.equal(await app.page.evaluate<boolean>(state.claim), true, `the fixture is not ${state.name}`);
@@ -175,7 +266,7 @@ async function pagesOver(state: State): Promise<void> {
     console.log(`pages: over ${state.name} there is no todo to open, so no todo page was opened; the other ${PAGES.length} pages were checked`);
   } else {
     // A todo at phone width is a pushed screen with no title of its own: its reading is what it draws.
-    failed.push(...(await failures(state.base, `#/todo/${encodeURIComponent(todo)}`, thrown, blocks, `document.querySelector(".todoview .whytree") !== null`)));
+    failed.push(...(await failures(state, `#/todo/${encodeURIComponent(todo)}`, thrown, blocks, `document.querySelector(".todoview .whytree") !== null`)));
   }
   assert.deepEqual(failed, []);
 }
@@ -186,7 +277,7 @@ async function pagesOver(state: State): Promise<void> {
  * label of ids beside it.
  */
 app.scene("a priced row's title wraps uncut at phone width, and its moves stand under it by title", async () => {
-  if (LIVE) return;
+  if (LIVE || LARGE) return;
   await app.page.navigate(`${required("E2E_BASE_PLANNED")}/#/`);
   await app.page.waitFor(`document.querySelector('${row("roof")} .rowmoves') !== null`, { timeout: 60000 });
   await reveal(app.page, "roof");
