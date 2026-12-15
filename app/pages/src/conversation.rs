@@ -1977,7 +1977,7 @@ fn transcript(m: &Model) -> Node<Msg> {
         view! { P "problem" {Hidden => problem.is_none()} [problem] },
         view! { P "nothere" {Hidden => nothere.is_none()} [nothere] },
         view! { Div "unplaced" [unplaced] },
-        earlier.then(|| view! { Button "earlierbtn" {Type => "button", Disabled => m.keep} @click(Msg::Earlier) [if m.keep { "Asking for earlier lines…" } else { "Earlier…" }] }),
+        earlier.then(|| view! { Button "earlierbtn" {Type => "button", Disabled => m.keep} @click(Msg::Earlier) ["Earlier…"] }),
         view! { Div "turns" [
             rounds_node.unwrap_or_else(|| view! { Div "rounds" }),
             refusals(m),

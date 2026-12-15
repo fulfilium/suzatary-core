@@ -899,7 +899,7 @@ fn topic_bar(topics: &[TopicInUse], chosen: &[String], writes: bool) -> Node<Msg
     }).collect::<Vec<_>>()] }
 }
 
-/// Earlier is shown while some rounds are not drawn, and waits while the box is asked for them.
+/// Earlier is shown while some rounds are not drawn, and is dimmed while the device reads them.
 fn said(s: &Stream, chosen: &[String], asking: bool) -> Option<Node<Msg>> {
     let shown = s.rounds.len();
     let more = shown < s.total;
@@ -930,7 +930,7 @@ fn said(s: &Stream, chosen: &[String], asking: bool) -> Option<Node<Msg>> {
     Some(view! { P "streamsaid legend" [
         more.then(|| vec![view! { Span {Title => format!("{shown} of {} rounds shown", s.total)} [pie(share, PieKind::Neutral, PieMotion::Follows)] }, viewtree::node::text(" ")]),
         words,
-        more.then(|| vec![viewtree::node::text(" "), view! { Button "act act-earlier" {Type => "button", Disabled => asking} @click(Msg::Earlier) [if asking { "Asking the box…" } else { "Earlier" }] }]),
+        more.then(|| vec![viewtree::node::text(" "), view! { Button "act act-earlier" {Type => "button", Disabled => asking} @click(Msg::Earlier) ["Earlier"] }]),
         (!chosen.is_empty()).then(|| vec![viewtree::node::text(" "), link("streamall", Place::Secretary(&[]), "All rounds")]),
     ] })
 }
