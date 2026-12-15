@@ -66,12 +66,14 @@ fn counts(tally: &Tally) -> String {
         })
     };
     format!(
-        "known {}, came true {}, unknown {}, share {}, gap {}, weighted gap {}",
+        "known {}, came true {}, unknown {}, share {}, gap {}, weighted gap {}, brier {}, base {}",
         tally.known,
         tally.came_true,
         tally.unknown,
         number(tally.share(), ""),
         number(tally.mean_gap(), "+"),
         number(tally.weighted_gap(), "+"),
+        number(tally.brier(), ""),
+        number(tally.share().map(|share| share * (1.0 - share)), ""),
     )
 }

@@ -142,12 +142,12 @@ fn moves_that_came_true_did_not_or_are_unknown_are_counted() {
         lines[1..],
         [
             "life",
-            "  all gains: known 2, came true 1, unknown 1, share 0.50, gap -0.25, weighted gap -0.33",
-            "  all costs: known 1, came true 1, unknown 0, share 1.00, gap -0.10, weighted gap -0.10",
-            "  calm gains: known 1, came true 0, unknown 0, share 0.00, gap -0.50, weighted gap -0.50",
-            "  damp costs: known 1, came true 1, unknown 0, share 1.00, gap -0.10, weighted gap -0.10",
-            "  quiet gains: known 1, came true 1, unknown 0, share 1.00, gap +0.00, weighted gap +0.00",
-            "  roof gains: known 0, came true 0, unknown 1, share -, gap -, weighted gap -",
+            "  all gains: known 2, came true 1, unknown 1, share 0.50, gap -0.25, weighted gap -0.33, brier 0.62, base 0.25",
+            "  all costs: known 1, came true 1, unknown 0, share 1.00, gap -0.10, weighted gap -0.10, brier 0.00, base 0.00",
+            "  calm gains: known 1, came true 0, unknown 0, share 0.00, gap -0.50, weighted gap -0.50, brier 1.00, base 0.00",
+            "  damp costs: known 1, came true 1, unknown 0, share 1.00, gap -0.10, weighted gap -0.10, brier 0.00, base 0.00",
+            "  quiet gains: known 1, came true 1, unknown 0, share 1.00, gap +0.00, weighted gap +0.00, brier 0.25, base 0.00",
+            "  roof gains: known 0, came true 0, unknown 1, share -, gap -, weighted gap -, brier -, base -",
         ]
     );
 }

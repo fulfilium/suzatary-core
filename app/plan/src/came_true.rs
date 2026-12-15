@@ -89,6 +89,12 @@ impl CameTrue {
 }
 
 impl Moved {
+    /// The gains and the costs as one tally.
+    #[must_use]
+    pub fn pooled(&self) -> Tally {
+        self.gains + self.costs
+    }
+
     /// Counts `made` as a gain or a cost, judged by the level `realized` after its close, if any
     /// was written.
     fn judge(&mut self, made: &Move, realized: Option<f64>) {
@@ -111,13 +117,5 @@ impl Moved {
                 likelihood: made.likelihood.get(),
             }),
         );
-    }
-}
-
-impl Moved {
-    /// The gains and the costs as one tally.
-    #[must_use]
-    pub fn pooled(&self) -> Tally {
-        self.gains + self.costs
     }
 }

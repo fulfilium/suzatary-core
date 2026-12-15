@@ -27,6 +27,7 @@ pub struct Tally {
     gap: f64,
     weighted_gap: f64,
     weight: f64,
+    miss: f64,
 }
 
 impl Tally {
@@ -44,6 +45,7 @@ impl Tally {
                 self.gap += gap;
                 self.weighted_gap += likelihood * gap;
                 self.weight += likelihood;
+                self.miss += (likelihood - f64::from(u8::from(came_true))).powi(2);
             }
         }
         self
@@ -59,6 +61,12 @@ impl Tally {
     #[must_use]
     pub fn mean_gap(&self) -> Option<f64> {
         (self.known > 0).then(|| self.gap / count(self.known))
+    }
+
+    /// The mean of (likelihood - came true)^2 over the known moves, a Brier number.
+    #[must_use]
+    pub fn brier(&self) -> Option<f64> {
+        (self.known > 0).then(|| self.miss / count(self.known))
     }
 
     /// The same mean, each gap weighted by its move's likelihood.
@@ -79,6 +87,7 @@ impl Add for Tally {
             gap: self.gap + other.gap,
             weighted_gap: self.weighted_gap + other.weighted_gap,
             weight: self.weight + other.weight,
+            miss: self.miss + other.miss,
         }
     }
 }
