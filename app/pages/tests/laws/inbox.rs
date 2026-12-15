@@ -7,7 +7,7 @@ fn inbox_msg() -> impl Strategy<Value = inbox::Msg> {
     let host = |i: Input<inbox::Hold, inbox::Ask>| inbox::Msg::Host(Box::new(i));
     prop_oneof![
         watched().prop_flat_map(move |(w, v)| held(inbox::Hold::Rows(w), Just(v))).prop_map(host),
-        held(inbox::Hold::Rows(Watched::Decisions("life".to_owned())), Just(json!({"at": "2026-10-05T04:00:00", "heads": [], "entries": [], "failed": [], "next": null}))).prop_map(host),
+        held(inbox::Hold::Rows(Watched::Decisions("life".to_owned())), Just(json!({"at": "2026-10-05T04:00:00", "heads": [], "read": {}, "entries": [], "failed": [], "next": null}))).prop_map(host),
         card_ev().prop_map(|(k, ev)| inbox::Msg::Card(k, ev)),
         Just(inbox::Msg::Flip(inbox::Group::Setup)),
         Just(inbox::Msg::Flip(inbox::Group::Settled)),
@@ -424,7 +424,7 @@ pub(crate) fn read_chains(m: &mut inbox::Model) {
             m,
             answered(
                 inbox::Hold::Rows(Watched::Decisions(chain.to_owned())),
-                &json!({"at": "2026-10-05T04:00:00", "heads": [], "entries": [], "failed": [], "next": null}),
+                &json!({"at": "2026-10-05T04:00:00", "heads": [], "read": {}, "entries": [], "failed": [], "next": null}),
             ),
         );
     }

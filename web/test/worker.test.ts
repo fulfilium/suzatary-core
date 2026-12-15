@@ -84,6 +84,8 @@ test("law: an answer by message is the in-thread core's answer, as the box's cha
   channel(core, r => {
     let grown = 0
     let otherGrown = 0
+    // The worker keeps a chain it has read though the box no longer lists it, and its fold names that chain's heads.
+    let remembered: readonly { name: string; objects: readonly Named[]; untrusted: readonly string[] }[] = []
     return forAllAsync(25, async rg => {
     grown = Math.min(ordered.length, grown + 1 + rg.int(Math.ceil(ordered.length / 8)))
     const life = ordered.slice(0, grown)
@@ -93,7 +95,8 @@ test("law: an answer by message is the in-thread core's answer, as the box's cha
     const held = [{ name: "life", objects: life, untrusted: chain.untrusted }, ...other]
     await serving(r, held)
     const at = instant(rg.int(24 * 40))
-    const set = holdAll(new core.Chains(), held.map(c => heldChain(core, c.name, c.objects, c.untrusted)))
+    if (other.length > 0) remembered = other
+    const set = holdAll(new core.Chains(), [...held, ...(other.length > 0 ? [] : remembered)].map(c => heldChain(core, c.name, c.objects, c.untrusted)))
     try {
       const listed = await r.ask({ type: "List", chain: "life", at }, "Page")
       assert.equal(listed.type, "Read")

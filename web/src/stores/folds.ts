@@ -22,17 +22,19 @@ export namespace folds {
 
   export const untilOf: Until = at => loaded.views().fold_until(at)
 
-  // An ask on its way, or an answer good until `until`, the instant the fold next moves, `null` for never.
-  type Standing = { readonly type: "Flying" } | { readonly type: "Landed"; readonly until: number | null }
-  type Kept = { readonly key: string | undefined; readonly standing: Standing; readonly payload: Promise<FoldPayload> }
+  // An ask on its way, found by the heads it was asked with, or an answer found by the heads it names: good until `until`,
+  // the instant the fold next moves, `null` for never.
+  type Standing =
+    | { readonly type: "Flying"; readonly asked: string | undefined }
+    | { readonly type: "Landed"; readonly named: string; readonly until: number | null }
+  type Kept = { readonly standing: Standing; readonly payload: Promise<FoldPayload> }
 
   const fits = (k: Kept, key: string | undefined, now: number): boolean => {
-    if (k.key !== key) return false
     switch (k.standing.type) {
       case "Flying":
-        return true
+        return k.standing.asked === key
       case "Landed":
-        return key !== undefined && (k.standing.until === null || now < k.standing.until)
+        return k.standing.named === key && (k.standing.until === null || now < k.standing.until)
     }
   }
 
@@ -42,25 +44,26 @@ export namespace folds {
 
   export const cache = (known: () => Known, key: Key, until: Until, ask: (chain: string) => Promise<FoldPayload>, now: () => number): Cache => {
     const kept = new Map<string, Kept>()
-    const keep = (chain: string, key: string | undefined, payload: Promise<FoldPayload>): void => {
-      kept.set(chain, { key, standing: { type: "Flying" }, payload })
+    const keep = (chain: string, asked: string | undefined, payload: Promise<FoldPayload>): void => {
+      kept.set(chain, { standing: { type: "Flying", asked }, payload })
       const still = (): boolean => kept.get(chain)?.payload === payload
       void payload.then(
         p => {
           if (!still()) return
-          if (key === undefined) kept.delete(chain)
-          else kept.set(chain, { key, standing: { type: "Landed", until: p.next === null ? null : until(p.next.at) }, payload })
+          const named = key(new Map(Object.entries(p.read)))
+          if (named === undefined) kept.delete(chain)
+          else kept.set(chain, { standing: { type: "Landed", named, until: p.next === null ? null : until(p.next.at) }, payload })
         },
         () => still() && kept.delete(chain),
       )
     }
     return {
       of: chain => {
-        const named = key(known())
+        const asked = key(known())
         const k = kept.get(chain)
-        if (k !== undefined && fits(k, named, now())) return k.payload
+        if (k !== undefined && fits(k, asked, now())) return k.payload
         const payload = ask(chain)
-        keep(chain, named, payload)
+        keep(chain, asked, payload)
         return payload
       },
     }
