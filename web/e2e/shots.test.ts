@@ -624,8 +624,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
       // A heading and a panel, so the picture shows what a rendered answer looks like.
       await page.type("#compose", "give me a rendered answer");
-      // Not `tapped`: the page shows the turn and, in about one run in three, reads as before the tap within a second.
-      await page.click(".composesend");
+      await tapped(page, ".composesend");
       await page.waitFor(`document.querySelectorAll(".turn-person").length > 0`, { timeout: 8000 });
       await page.waitFor(`document.querySelector(".answerblock.rich") !== null`, { timeout: 8000 });
     },

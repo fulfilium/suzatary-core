@@ -1916,6 +1916,19 @@ fn place(m: &Model) -> Node<Msg> {
     ] }
 }
 
+/// The question just sent, drawn from what the page itself sent while the window read has not
+/// landed (a conversation the device is still pulling): the person's turn is on the page from the
+/// tap, and the window's own turn takes its place.
+fn sending(words: &str) -> Node<Msg> {
+    view! { Div "rounds" [
+        view! { Div {Class => "turn turn-person", Data("who") => "person"} [
+            view! { Div "turnwho" ["You"] },
+            view! { Div "turntext" [words] },
+            para("turnwaits", "Sending…"),
+        ] },
+    ] }
+}
+
 fn transcript(m: &Model) -> Node<Msg> {
     type Parts = (
         Option<String>,
@@ -1925,7 +1938,13 @@ fn transcript(m: &Model) -> Node<Msg> {
         Option<Node<Msg>>,
     );
     let (problem, nothere, unplaced, earlier, rounds_node): Parts = match &m.held {
-        Held::Loading | Held::Unheard => (None, None, Vec::new(), false, None),
+        Held::Loading | Held::Unheard => (
+            None,
+            None,
+            Vec::new(),
+            false,
+            m.sent.as_deref().map(sending),
+        ),
         Held::Failed(e) => (Some(e.clone()), None, Vec::new(), false, None),
         Held::NotHere(lines, why) => (None, Some(not_here(*lines, why)), Vec::new(), false, None),
         Held::Refused(why) => (
@@ -1967,8 +1986,8 @@ fn transcript(m: &Model) -> Node<Msg> {
             )
         }
     };
-    let coming =
-        matches!(m.held, Held::Loading | Held::Unheard).then(|| chrome::placeholder(Shape::Turns));
+    let coming = (matches!(m.held, Held::Loading | Held::Unheard) && m.sent.is_none())
+        .then(|| chrome::placeholder(Shape::Turns));
     let held = matches!(m.anchor, Anchor::Question(_));
     view! { Div "transcriptcontent" [
         coming,
@@ -2483,6 +2502,19 @@ mod tests {
             );
         }
         out
+    }
+
+    /// A question sent while the window is still being read (a conversation the device is pulling)
+    /// is on the page at once, and stays until the window holds it.
+    #[test]
+    fn a_question_sent_before_the_window_lands_is_drawn() {
+        let mut rt = page();
+        rt.step(Msg::Composer(composer::Ev::Typed(
+            "Is the permit due?".to_owned(),
+        )));
+        let (drawn, _) = drawn_whole(&mut rt, Msg::Composer(composer::Ev::Send));
+        assert!(drawn.contains("Is the permit due?"), "{drawn}");
+        assert!(drawn.contains("Sending…"), "{drawn}");
     }
 
     fn page() -> Runtime<Conversation> {
