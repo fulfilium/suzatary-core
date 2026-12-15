@@ -773,8 +773,11 @@ esac
 #[test]
 fn merge_gate_two_worktrees_share_the_heavy_lock() {
     let gate = Gate::new();
-    gate.program("stub-holds", HOLDS);
-    let stub = gate.scratch.join("stub-holds");
+    // A stub keeps its passes under its own bytes (common dir `gate/other-<blob>`). Each gate gets
+    // different bytes, so neither reads the passes the other writes when it ends; the heavy lock
+    // is the same for both.
+    gate.program("stub-first", HOLDS);
+    gate.program("stub-second", &format!("{HOLDS}# the second gate\n"));
     let other = Scratch::new("merge-gate-worktree");
     let tree = other.join("tree");
     gate.git(&[
@@ -787,11 +790,11 @@ fn merge_gate_two_worktrees_share_the_heavy_lock() {
     ]);
     let heavy = tree_heavy_order().join(" ");
     let go = gate.scratch.join("go");
-    let spawn = |dir: &Path, probes: &Path, err: std::process::Stdio| {
+    let spawn = |dir: &Path, stub: &str, probes: &Path, err: std::process::Stdio| {
         Command::new(dir.join("scripts/merge-gate.sh"))
             .arg("--no-live")
             .current_dir(dir)
-            .env("SUZATARY_GATE_RUN", &stub)
+            .env("SUZATARY_GATE_RUN", gate.scratch.join(stub))
             .env("SUZATARY_GATE_TOOL", train_tool())
             .env("GATE_PROBES", probes)
             .env("GATE_HEAVY", &heavy)
@@ -804,7 +807,12 @@ fn merge_gate_two_worktrees_share_the_heavy_lock() {
     let read = |path: &Path| std::fs::read_to_string(path).unwrap_or_default();
 
     let first_probes = gate.scratch.join("probes-first");
-    let mut first = spawn(&gate.scratch, &first_probes, std::process::Stdio::null());
+    let mut first = spawn(
+        &gate.scratch,
+        "stub-first",
+        &first_probes,
+        std::process::Stdio::null(),
+    );
     let holding = tree_heavy_order().remove(0);
     until("the first gate's heavy step runs", &[first.id()], || {
         read(&first_probes).lines().any(|l| l == holding)
@@ -814,6 +822,7 @@ fn merge_gate_two_worktrees_share_the_heavy_lock() {
     let second_err = gate.scratch.join("probes-second.err");
     let mut second = spawn(
         &tree,
+        "stub-second",
         &second_probes,
         std::fs::File::create(&second_err).expect("its log").into(),
     );
