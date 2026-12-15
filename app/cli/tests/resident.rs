@@ -46,7 +46,7 @@ fn served(root: &Path) -> (Serving, String) {
         .args(["--reseals", &shape("RESEALS", 150)])
         .args(["--proposals", &shape("PROPOSALS", 40)])
         .args(["--topics", &shape("TOPICS", 90)])
-        .args(["--todos", &shape("TODOS", 60)])
+        .args(["--todos", &format!("life={}", shape("TODOS", 60))])
         .output()
         .expect("the fixture runs");
     assert!(
