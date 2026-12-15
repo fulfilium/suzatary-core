@@ -153,6 +153,7 @@ fn two_rounds_each_a_fresh_call() {
     let on_working = |verb: &str| working.lock().expect("not poisoned").push(verb.to_owned());
     let sink = Sink {
         on_delta: &on_delta,
+        on_again: &|| {},
         on_working: &on_working,
         halt: &Halt::new(),
     };

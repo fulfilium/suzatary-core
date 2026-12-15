@@ -745,6 +745,8 @@ pub enum Frame {
     Delta {
         text: String,
     },
+    /// The reply drawn so far did not read and the box asks the model again: draw nothing of it.
+    Again,
     /// Cards come only from the refetch.
     Turn,
     Working {

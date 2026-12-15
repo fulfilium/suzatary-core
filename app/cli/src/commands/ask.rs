@@ -115,6 +115,7 @@ pub fn ask(operator: &Operator, id: &ConversationId, text: &str) -> anyhow::Resu
                     | ConversationState::Answering,
             }
             | wire::Frame::Delta { .. }
+            | wire::Frame::Again
             | wire::Frame::Turn
             | wire::Frame::Working { .. }
             | wire::Frame::Block { .. } => {}

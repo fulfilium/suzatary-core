@@ -70,6 +70,7 @@ fn ask<'p>(
         &suzatary_secretary::secretary::surface::Subset::ALL,
         &Sink {
             on_delta: &|_| {},
+            on_again: &|| {},
             on_working: &|_| {},
             halt,
         },

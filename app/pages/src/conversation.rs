@@ -228,6 +228,7 @@ impl Landing {
                 Landing::Streaming(blocks, rest)
             }
             (Frame::Block { .. }, a) => a,
+            (Frame::Again, _) => Landing::Thinking,
             (Frame::Turn, _) => Landing::Done,
         }
     }
@@ -2048,6 +2049,7 @@ mod tests {
             Just(Frame::State {
                 state: ConversationState::Idle
             }),
+            Just(Frame::Again),
             Just(Frame::Turn),
         ]
     }

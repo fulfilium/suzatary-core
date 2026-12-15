@@ -76,6 +76,9 @@ pub const LOAD_NOTHING: &Load<'static> = &|| Ok(());
 pub struct Sink<'a> {
     /// Each fragment of the model's reply, verbatim, as it arrives.
     pub on_delta: &'a dyn Fn(&str),
+    /// The reply so far does not read and the model is asked again: what `on_delta` carried is
+    /// void, and the next fragments are the second reply's.
+    pub on_again: &'a dyn Fn(),
     /// A verb's name, just before it runs.
     pub on_working: &'a dyn Fn(&str),
     /// Pulled by `POST …/stop`: the model process ends and the round writes
@@ -87,8 +90,10 @@ impl<'a> Sink<'a> {
     #[must_use]
     pub fn quiet(halt: &'a Halt) -> Self {
         fn nothing(_: &str) {}
+        fn none() {}
         Self {
             on_delta: &nothing,
+            on_again: &none,
             on_working: &nothing,
             halt,
         }
@@ -333,6 +338,7 @@ impl Round {
             let (sent, envelope) = match asked.reply.said.answer() {
                 Ok(envelope) => (asked.sent, envelope),
                 Err(malformed) => {
+                    (rules.sink.on_again)();
                     let again = again(asked.sent, &malformed);
                     let asked = self.ask(rules, at, again, &tools, after.as_ref())?;
                     match asked.reply.said.answer() {
