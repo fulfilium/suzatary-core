@@ -666,7 +666,10 @@ lines_shape=(
   --reseals "${SUZATARY_E2E_RESEALS:-1500}"
   --proposals "${SUZATARY_E2E_PROPOSALS:-400}"
   --topics "${SUZATARY_E2E_TOPICS:-900}"
-  --todos "${SUZATARY_E2E_TODOS:-600}"
+  --todos "life=${SUZATARY_E2E_TODOS:-600}"
+  # The upkeep chain too, so the cold load reads more than one chain of the live size; the public roadmap chain
+  # takes no write from the fixture (door 1 reads its personal terms).
+  --todos "suzatary=${SUZATARY_E2E_TODOS_UPKEEP:-0}"
 )
 begin lines && start lines "${lines_shape[@]}"
 begin rescrub && start rescrub --lines "${SUZATARY_E2E_RESCRUB_LINES:-500}" --conversations "${SUZATARY_E2E_RESCRUB_CONVERSATIONS:-30}" --sealed unversioned
