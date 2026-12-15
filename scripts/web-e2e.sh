@@ -319,6 +319,10 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"I will propose adding a test todo.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2einboxtaptest\", \"body\": \"An inbox tap test todo\", \"rationale\": \"testing that a tap in the Inbox settles its decision\"}], \"why\": \"Testing that tapping a proposal in the Inbox drops the count.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
+    "when": "propose a pulled inbox tap changeset",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2epulledtap\", \"body\": \"A pulled tap todo\", \"rationale\": \"a tap after a refused post\"}], \"why\": \"A tap after a refused post.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
     "when": "propose a summary changeset",
     "reply": "{\"say\": \"I will propose two todos and close one of them.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2esummaryone\", \"body\": \"A summary test todo\", \"rationale\": \"testing a changeset's summary\"}, {\"act\": \"add\", \"todo\": \"e2esummarytwo\", \"body\": \"Another summary test todo\", \"rationale\": \"testing a changeset's summary\"}, {\"act\": \"complete\", \"todo\": \"e2esummaryone\", \"note\": \"done, testing\"}], \"why\": \"Testing that a changeset opens on its summary.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },

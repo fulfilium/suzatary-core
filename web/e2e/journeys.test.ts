@@ -23,11 +23,11 @@ const cold = async (base = WRITE_BASE): Promise<void> => {
   await untilReplica(page);
 };
 
-/** The events the box's chain holds for `todo` by this owner, as `Kind(todo='…'` names them, in no order. */
-const written = (todo: string): Promise<string[]> =>
+/** The events the box's chain holds for `todo` by `by` (this owner; a tapped card writes as another actor, so `null` for any), as `Kind(todo='…'` names them, in no order. */
+const written = (todo: string, by: string | null = owner.actor): Promise<string[]> =>
   page.evaluate<string[]>(`(async () => {${CHAIN_LITERALS}
     return literals.map((o) => o.literal ?? "")
-      .filter((l) => l.includes("(todo='${todo}'") && l.includes("actor='${owner.actor}'"))
+      .filter((l) => l.includes("(todo='${todo}'") && (${JSON.stringify(by)} === null || l.includes("actor='${by}'")))
       .map((l) => /event=([A-Za-z]+)\\(todo=/.exec(l)?.[1] ?? "");
   })()`);
 
@@ -255,7 +255,38 @@ app.scene("journey 2: a card's every act answers; a tap the box takes ends the c
   }
 });
 
-// Journey 7, an offline tap that lands once, waits on the offline resend's (#355).
+// Journey 7: the box is out of reach for one confirm. The page answers and the chain does not move; once the box
+// answers again the held tap lands once, and a reload does not send it a second time.
+app.scene("journey 7: a confirm tapped with the box out of reach is held, lands once when the box answers, and a reload does not send it again", async () => {
+  await page.viewport(PHONE[0], PHONE[1], "Finger");
+  await page.attachWorkers();
+  const closed = "e2eofflinetap";
+  rerunTriage("--hold", closed);
+  await openInbox(page, WRITE_BASE);
+  const confirmed = await triageCard(closed);
+  assert.deepEqual(await written(closed, null), [], "the chain holds nothing of the todo before the tap");
+  await page.block(THE_TAP);
+  try {
+    await answered(page, "Confirm", () => page.click(`${confirmed} .act-confirm`));
+    await page.waitFor(`document.querySelector('${confirmed} .proposalconfirm') !== null`);
+    await answered(page, "Confirm, asked", () => page.click(`${confirmed} .act-confirm.confirming`));
+    await page.waitFor(`(document.querySelector('${confirmed} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 5000 });
+    assert.deepEqual(await written(closed, null), [], "the box holds nothing while it takes no tap");
+  } finally {
+    await page.block([]);
+  }
+  // The held tap goes again by itself, at the pacer's pace: no reload, no second press.
+  await page.waitFor(`document.querySelector('${confirmed}') === null`, { timeout: 30000 });
+  await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${closed}" && e.state === "completed"))`);
+  const landed = (await written(closed, null)).sort();
+  assert.deepEqual(landed, ["Authored", "Completed"], "the tap landed once: one add and one done");
+
+  await page.reload();
+  await untilReplica(page);
+  // The pacer's first wake is a second after the page loads.
+  await new Promise((done) => setTimeout(done, 3000));
+  assert.deepEqual((await written(closed, null)).sort(), landed, "a reload sends the landed tap no second time");
+});
 
 /** A tag of a model's own call syntax, whole or with its opening cut. */
 const CALL_MARKUP = /<\/?(function_calls|invoke|parameter)\b|name="[a-z_]+">/;
