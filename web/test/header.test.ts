@@ -1,5 +1,5 @@
 // The header's rules are the views module's. Each is held to the TypeScript that decided it before, frozen here: the
-// stale banner, the unsent toast's step and the live line's words, over generated inputs, through the module the
+// stale banner and the live line's words, over generated inputs, through the module the
 // browser loads.
 
 import { test } from "node:test"
@@ -9,7 +9,7 @@ import { createRequire } from "node:module"
 import rehearsal from "../src/pages/rehearsal"
 import time from "../src/app/time"
 import { when } from "../src/view/format"
-import type { Bar, NavView, OnscreenEvent, OnscreenFold, OutboxStepped, ShellAsk, StaleBanner, StreamLink, Tab, Unsent, UnsentOutbox } from "../src/wire/generated/pages"
+import type { Bar, Held, NavView, OnscreenEvent, OnscreenFold, OutboxStepped, ShellAsk, StaleBanner, StreamLink, Tab, UnsentOutbox } from "../src/wire/generated/pages"
 import { forAll, type Rng } from "./gen"
 
 type Views = { readonly ask: (json: string) => string; readonly Onscreen: new () => { step: (e: string) => string | undefined; ask: (q: string) => string } }
@@ -57,27 +57,6 @@ const wasNav = (bar: Bar, waiting: number, open: boolean, picks: readonly { name
 }
 
 const LATE_MS = 5000
-type Was = { readonly since: ReadonlyMap<string, number>; readonly told: ReadonlyMap<string, Unsent> }
-type WasSaid = { readonly type: "Quiet" } | { readonly type: "Said"; readonly text: string }
-const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many.replace("#", String(n)))
-const sentence = (trust: number, late: number): string =>
-  [
-    trust === 0 ? "" : plural(trust, "A change waits for this device to be trusted, in Settings.", "# changes wait for this device to be trusted, in Settings."),
-    late === 0 ? "" : plural(late, "A change is still on its way. It goes through once the connection is back.", "# changes are still on their way. They go through once the connection is back."),
-  ].filter(s => s !== "").join(" ")
-const wasStep = (t: Was, unsent: ReadonlyMap<string, Unsent>, now: number): { t: Was; said: WasSaid; next: number } => {
-  const since = new Map([...unsent].filter(([, u]) => u === "Sending").map(([k]): [string, number] => [k, t.since.get(k) ?? now]))
-  const due = [...unsent].filter(([k, u]) => t.told.get(k) !== u && (u !== "Sending" || now - (since.get(k) ?? now) >= LATE_MS))
-  const told = new Map([...t.told].filter(([k, u]) => unsent.get(k) === u))
-  for (const [k, u] of due) told.set(k, u)
-  const count = (u: Unsent): number => due.filter(([, v]) => v === u).length
-  const said: WasSaid =
-    due.length === 0
-      ? { type: "Quiet" }
-      : { type: "Said", text: sentence(count("AwaitingTrust"), count("Sending")) }
-  const next = Math.min(...[...since].filter(([k]) => unsent.get(k) === "Sending" && told.get(k) !== "Sending").map(([, at]) => at + LATE_MS))
-  return { t: { since, told }, said, next }
-}
 
 // ---- generated inputs ----
 
@@ -107,12 +86,11 @@ const stepped = (events: readonly OnscreenEvent[]): { readonly machine: Instance
   return { machine, fold }
 }
 
-const STATES: readonly Unsent[] = ["Sending", "AwaitingTrust"]
-const TODOS = ["a", "b", "c"]
-const unsentOf = (r: Rng): Map<string, Unsent> => new Map(TODOS.filter(() => r.bool(0.7)).map((k): [string, Unsent] => [k, r.pick(STATES)]))
-const askOutbox = (outbox: UnsentOutbox, unsent: ReadonlyMap<string, Unsent>, now: number): OutboxStepped =>
-  ask({ type: "Outbox", outbox, unsent: Object.fromEntries(unsent), now })
-const EMPTY: UnsentOutbox = { since: {}, told: {} }
+const NAMES = ["a", "b", "c"]
+const STANDINGS: readonly Held["standing"][] = [{ type: "Sending" }, { type: "AwaitingTrust" }, { type: "Refused", why: "no" }]
+const heldOf = (r: Rng): Held[] => NAMES.filter(() => r.bool(0.7)).map((name): Held => ({ store: r.pick<Held["store"]>([{ type: "Lines" }, { type: "Inbox" }, { type: "Chain", todo: "x" }]), name, standing: r.pick(STANDINGS) }))
+const askOutbox = (outbox: UnsentOutbox, held: Held[], now: number): OutboxStepped => ask({ type: "Outbox", outbox, held, now })
+const EMPTY: UnsentOutbox = { since: {} }
 
 // The count the law runs at: the committed one is what the suite can afford; 20,000 was run once before this change
 // was ready, since a script of steps can pass thousands of cases and fail on an order it rarely draws.
@@ -129,51 +107,43 @@ test("law: the stale banner, in every zone, says what the TypeScript that decide
   })
 })
 
-test("law: the outbox's step says, remembers and wakes as the TypeScript did, whatever the walk", () => {
+test("law: the outbox marks a write on its way once it is late and any other at once, counting exactly what it marks", () => {
   forAll(CASES, r => {
-    let was: Was = { since: new Map(), told: new Map() }
-    let held = EMPTY
+    let state = EMPTY
+    const first = new Map<string, number>()
     for (let now = 0; now < 40; now += 1 + r.int(3)) {
-      const unsent = unsentOf(r)
+      const held = heldOf(r)
       const at = now * 1000 + r.int(1000)
-      const old = wasStep(was, unsent, at)
-      const out = askOutbox(held, unsent, at)
-      assert.deepEqual(out.said, old.said, `said at ${at}`)
-      assert.deepEqual(new Map(Object.entries(out.outbox.told)), old.t.told, "what was told")
-      assert.deepEqual(new Map(Object.entries(out.outbox.since)), old.t.since, "when each was first seen")
-      assert.deepEqual(out.next, Number.isFinite(old.next) ? { type: "At", ms: old.next, exact: true } : { type: "Never" }, "the next wake")
-      was = old.t
-      held = out.outbox
+      for (const k of [...first.keys()]) if (!held.some(h => h.name === k && h.standing.type === "Sending")) first.delete(k)
+      for (const h of held) if (h.standing.type === "Sending" && !first.has(h.name)) first.set(h.name, at)
+      const out = askOutbox(state, held, at)
+      const shown = held.filter(h => h.standing.type !== "Sending" || at - (first.get(h.name) ?? at) >= LATE_MS)
+      assert.equal(out.mark.type === "Clear", shown.length === 0, `mark at ${at}`)
+      if (out.mark.type === "Held") {
+        assert.equal(out.mark.said, `${shown.length} not sent yet`)
+        assert.equal(out.mark.entries.length, shown.length)
+      }
+      assert.deepEqual(out.late, shown.filter(h => h.standing.type === "Sending").map(h => h.name))
+      state = out.outbox
     }
   })
 })
 
-test("law: a todo is told of a state at most once while it stands in it, and no line names an object", () => {
-  forAll(CASES, r => {
-    let held = EMPTY
-    let was = new Map<string, Unsent>()
-    const told = new Map<string, number>()
-    for (let now = 0; now < 40; now += 1) {
-      const unsent = unsentOf(r)
-      for (const k of TODOS) if (unsent.get(k) !== was.get(k)) told.set(k, 0)
-      const out = askOutbox(held, unsent, now * 1000)
-      for (const [k, u] of Object.entries(out.outbox.told)) if (held.told[k] !== u) told.set(k, (told.get(k) ?? 0) + 1)
-      if (out.said.type === "Said") assert.ok(!/[0-9a-f]{8}/.test(out.said.text), out.said.text)
-      for (const [k, n] of told) assert.ok(n <= 1, `${k} told ${n} times`)
-      held = out.outbox
-      was = unsent
-    }
-  })
-})
-
-test("an act on its way is said only once it is late, and an act taken before then says nothing", () => {
-  const sending = new Map<string, Unsent>([["pack-bags", "Sending"]])
+test("a write on its way is marked only once it is late, and one the box takes before then says nothing", () => {
+  const sending: Held[] = [{ store: { type: "Lines" }, name: "a", standing: { type: "Sending" } }]
   const early = askOutbox(EMPTY, sending, 0)
-  assert.deepEqual(early.said, { type: "Quiet" })
+  assert.deepEqual(early.mark, { type: "Clear" })
   assert.deepEqual(early.next, { type: "At", ms: LATE_MS, exact: true })
-  assert.deepEqual(askOutbox(early.outbox, new Map(), 1000).said, { type: "Quiet" }, "taken in time")
+  assert.deepEqual(askOutbox(early.outbox, [], 1000).mark, { type: "Clear" }, "taken in time")
   const late = askOutbox(early.outbox, sending, LATE_MS)
-  assert.deepEqual(late.next, { type: "Never" }, "nothing left to wait for once said")
+  assert.deepEqual(late.next, { type: "Never" }, "nothing left to wait for once marked")
+  assert.equal(late.mark.type === "Held" ? late.mark.said : "", "1 not sent yet")
+})
+
+test("a refused write is marked at once, in the box's words, with where to open it", () => {
+  const refused: Held[] = [{ store: { type: "Chain", todo: "pack-bags" }, name: "a", standing: { type: "Refused", why: "no" } }]
+  const out = askOutbox(EMPTY, refused, 0)
+  assert.deepEqual(out.mark, { type: "Held", said: "1 not sent yet", entries: [{ words: "A change to “pack-bags”: the box refused it: no", href: "#/todo/pack-bags" }] })
 })
 
 test("law: the live line says what it said, and the heads it names are the sentence's", () => {

@@ -491,6 +491,24 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
     },
   },
+  // The same refusal, as the shell's one mark names it: "1 not sent yet", and the list with the box's words and Open.
+  {
+    name: "outbox-refused",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await doneThenRefused(page);
+      await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
+      await page.evaluate(`(() => { const d = document.querySelector("#outbox details"); d.open = true; document.getElementById("outbox").scrollIntoView({ block: "center" }); return true; })()`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await page.click("#excluded .sincedismiss");
+      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+    },
+  },
   // The same refusal after the reader let go of it: the line is gone and the todo reads as it did before the tap.
   {
     name: "todos-refused-reset",
@@ -765,7 +783,7 @@ const SHOTS: readonly Shot[] = [
   },
   // A question sent while the box does not answer its post: first as it reads before the shell calls it late (what the
   // page read for ever before the held lines joined the outbox), then once it has waited for the connection.
-  ...(["sending", "waits"] as const).map((stage): Shot => ({
+  ...(["sending", "waits", "list"] as const).map((stage): Shot => ({
     name: `conversation-offline-${stage}`,
     hash: "#/secretary/default",
     ready: `document.querySelector("#view .pagetitle") !== null`,
@@ -780,10 +798,12 @@ const SHOTS: readonly Shot[] = [
       await tapped(page, ".composesend");
       await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…"`, { timeout: 8000 });
       // One question is one change: the toast counts what the person did, not the objects it wrote.
-      if (stage === "waits") {
+      if (stage !== "sending") {
         await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent?.endsWith("It goes through once the connection is back.") === true`, { timeout: 20000 });
-        await page.waitFor(`document.getElementById("toast")?.textContent === "A change is still on its way. It goes through once the connection is back."`, { timeout: 8000 });
+        await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 8000 });
       }
+      if (stage === "list") await page.evaluate(`(() => { document.querySelector("#outbox details").open = true; return true; })()`);
+      if (stage !== "sending") await page.evaluate(`new Promise((done) => setTimeout(done, 1000)).then(() => { window.scrollTo(0, 0); return true; })`);
     },
     undo: async (page: Page): Promise<void> => {
       await releaseOffline();
