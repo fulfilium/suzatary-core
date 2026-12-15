@@ -23,7 +23,7 @@ use suzatary_todo::wire::todo::{
 use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Role, Title, Type};
+use viewtree::Attr::{AriaDisabled, AriaLabel, Class, Data, Disabled, Href, Role, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::node::text;
 use viewtree::{Node, Program, view};
@@ -1393,10 +1393,9 @@ impl Model {
             let done = if ticking { !s.done } else { s.done };
             let item = if self.writes() {
                 let tick = Tick::from(Switch::from(done));
-                vec![
-                    Checkbox::view(&(), &Checkbox::new(s.body.as_str(), tick))
-                        .map(move |Press| Msg::Tick(i)),
-                ]
+                let boxed = Checkbox::view(&(), &Checkbox::new(s.body.as_str(), tick))
+                    .map(move |Press| Msg::Tick(i));
+                vec![if ticking { aria_disabled(boxed) } else { boxed }]
             } else {
                 vec![
                     view! { Span "box" [if s.done { "✓" } else { "" }] },
@@ -1997,6 +1996,17 @@ fn priced(fold: Reading<Option<Folded>>, prices: &Prices) -> Reading<Option<Fold
             v: Some(prices.on(f)),
         },
         other @ (Reading::Val { v: None } | Reading::Loading | Reading::Error { .. }) => other,
+    }
+}
+
+/// A control whose own write is on its way: it is drawn `aria-disabled`, and a second press is taken and ignored.
+fn aria_disabled(node: Node<Msg>) -> Node<Msg> {
+    match node {
+        Node::Element(mut e) => {
+            e.attrs.push((AriaDisabled, "true".to_owned()));
+            Node::Element(e)
+        }
+        Node::Text(..) | Node::Foreign(..) | Node::Block(..) | Node::Lazy(_) => node,
     }
 }
 
