@@ -40,8 +40,10 @@ git=(git -C "$clone")
 tree=(git -C "$store")
 
 # The paths a push carries: the objects, the pinned lock and the release plan the binary reads
-# beside a store (`releases.toml`). `.gitignore` is `ignore()`'s.
-carried=(objects flake.lock releases.toml)
+# beside a store (`releases.toml`), and the objects of a dialectic store in `claims/` when the
+# directory exists. That store's lock and heads cache stay local, and no picture is drawn for it.
+# `.gitignore` is `ignore()`'s.
+carried=(objects flake.lock releases.toml claims/objects)
 
 # One pusher at a time per clone: the land and the data push both come here.
 exec 9>"$("${git[@]}" rev-parse --path-format=absolute --git-dir)/suzatary-push.lock"
