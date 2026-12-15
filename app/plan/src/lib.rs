@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod gapped;
 pub mod grouped;
 pub mod listed;
 pub mod measured;

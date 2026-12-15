@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::instant_of;
 use prodrome_fpl::fpl::{Env, Instant, Member, Prodrome, Stores};
-use prodrome_reading::groups::{Groups, Located, Moves, Plan, Root, Shape, located};
+use prodrome_reading::groups::{Gap, Groups, Located, Moves, Plan, Root, Shape, Step, located};
 use prodrome_todo::event::Effects;
 use suzatary_record::record::{Authored, Entry};
 
@@ -71,15 +71,30 @@ impl<'a> Rows<'a> {
         self.entries.first().map(|entry| located(entry).0)
     }
 
-    /// The plan of this store alone under its own root. A store with no one root has none.
-    #[must_use]
-    pub fn own(&self, now: Instant) -> Option<Plan> {
+    /// The prodrome of the store and its one root, the objective of its own plan. A store with no
+    /// rows or no one root has none.
+    fn own_root(&self, now: Instant) -> Option<(Stores, Located)> {
         let home = self.home()?;
         let stores = Stores::new().with(home.clone(), member(self.env));
         let Root::One(root) = Groups::read(self.entries, now, &stores).root(&home) else {
             return None;
         };
-        plan(&[*self], &stores, &(home, root), now)
+        Some((stores, (home, root)))
+    }
+
+    /// The plan of this store alone under its own root. A store with no one root has none.
+    #[must_use]
+    pub fn own(&self, now: Instant) -> Option<Plan> {
+        let (stores, root) = self.own_root(now)?;
+        plan(&[*self], &stores, &root, now)
+    }
+
+    /// The pull and the cover of each situation of this store under its own root, read from the
+    /// same rows and moves as [`Rows::own`]. A store with no one root has none.
+    #[must_use]
+    pub fn own_gaps(&self, now: Instant, step: Step) -> Option<BTreeMap<Located, Gap>> {
+        let (stores, root) = self.own_root(now)?;
+        gaps(&[*self], &stores, &root, now, step)
     }
 }
 
@@ -90,16 +105,8 @@ fn member(env: &Env) -> Member {
     }
 }
 
-/// The plan of `stores`, read at `now` against `against` under `objective`. The situations are the
-/// todos whose record's role says so. The library refuses a plan only for a term that
-/// `Group::new` did not check, which no store gives.
-#[must_use]
-pub fn plan(
-    stores: &[Rows<'_>],
-    against: &Stores,
-    objective: &Located,
-    now: Instant,
-) -> Option<Plan> {
+/// The rows of `stores` as one set, and the situations that their records name.
+fn read_of<'a>(stores: &'a [Rows<'_>]) -> (Cow<'a, [Entry]>, Moves) {
     let set: Cow<'_, [Entry]> = match stores {
         [one] => Cow::Borrowed(one.entries),
         many => Cow::Owned(many.iter().flat_map(|rows| rows.entries).cloned().collect()),
@@ -119,7 +126,35 @@ pub fn plan(
                 .map(located)
         })
         .collect();
+    (set, moves)
+}
+
+/// The plan of `stores`, read at `now` against `against` under `objective`. The situations are the
+/// todos whose record's role says so. The library refuses a plan only for a term that
+/// `Group::new` did not check, which no store gives.
+#[must_use]
+pub fn plan(
+    stores: &[Rows<'_>],
+    against: &Stores,
+    objective: &Located,
+    now: Instant,
+) -> Option<Plan> {
+    let (set, moves) = read_of(stores);
     Plan::read_with(&set, objective, now, &moves, against).ok()
+}
+
+/// The pull and the cover of each situation of `objective`, read as [`plan`] reads: the same rows,
+/// moves and stores.
+#[must_use]
+pub fn gaps(
+    stores: &[Rows<'_>],
+    against: &Stores,
+    objective: &Located,
+    now: Instant,
+    step: Step,
+) -> Option<BTreeMap<Located, Gap>> {
+    let (set, moves) = read_of(stores);
+    Plan::gaps_with(&set, objective, now, &moves, against, step).ok()
 }
 
 /// The stores that the tree below `objective` names, the objective's own among them.
