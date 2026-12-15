@@ -782,15 +782,16 @@ export class Page {
   /** Answer a post with a receipt that refuses for good every object in its body, in `refusal`. */
   private async refuseObjectsOf(id: string, params: Record<string, unknown>): Promise<void> {
     const sent = params["request"] as { postData?: string; hasPostData?: boolean } | undefined;
-    const body =
+    const asked: Record<string, unknown> =
       (sent?.postData ?? "") !== ""
-        ? String(sent?.postData)
-        : String((await this.command("Network.getRequestPostData", { requestId: String(params["networkId"] ?? id) }).catch(() => ({})))["postData"] ?? "");
+        ? { postData: sent?.postData }
+        : await this.command("Network.getRequestPostData", { requestId: String(params["networkId"] ?? id) }).catch(() => ({}));
+    const body = typeof asked["postData"] === "string" ? asked["postData"] : "[]";
     const receipt = {
       heads: [],
       adopted: [],
       already: [],
-      refused: printsIn(JSON.parse(body)).map((print) => ({ hash: createHash("sha256").update(print).digest("hex"), reason: this.refusal, kind: "final" })),
+      refused: printsIn(JSON.parse(body)).map((print) => ({ hash: createHash("sha256").update(print, "utf8").digest("hex"), reason: this.refusal, kind: "final" })),
       since: "Known",
       frontier: { digest: "9".repeat(64), count: 1 },
     };
