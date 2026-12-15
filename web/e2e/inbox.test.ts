@@ -449,3 +449,24 @@ app.scene("every act of every card kind ends in something seen, also while the b
   }
   assert.deepEqual([...pressed].sort(), KINDS.map((k) => `proposal-act-${k}`).sort(), "every card kind was pressed");
 });
+
+// A 403 is the box's word that it does not take the post for now, which is no verdict on the tap: the page keeps it
+// unsent and posts it again, so lifting the refusal is all it needs.
+app.scene("a tap the box refused for now is posted again and reaches the box", async () => {
+  await app.page.attachWorkers();
+  const id = await propose(WRITE_BASE, "propose a pulled inbox tap changeset", 0);
+  await openInbox(WRITE_BASE);
+  const row = `.inboxpage .proposal[data-conversation="${id}"]`;
+  await app.page.waitFor(`document.querySelector('${row} .act-confirm') !== null`, { timeout: 15000 });
+  await app.page.refuseRequests(["/api/stores/inbox/objects"], "the box is not taking posts");
+  try {
+    await app.page.click(`${row} .act-confirm`);
+    await app.page.waitFor(`document.querySelector(".inboxpage .proposalconfirm") !== null`, { timeout: 4000 });
+    await app.page.click(`${row} .act-confirm.confirming`);
+    await app.page.waitFor(`(document.querySelector('${row} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 5000 });
+  } finally {
+    await app.page.resumeRequests();
+  }
+  await app.page.waitFor(`document.querySelector('${row}') === null`, { timeout: 40000 });
+  assert.ok((await fold(app.page)).some((entry) => entry.todo === "e2epulledtap"), "the box performed the tap once it took posts again");
+});
