@@ -16,6 +16,8 @@ mod gate_cache;
 mod gate_runs;
 #[path = "support/process.rs"]
 mod process;
+#[path = "guards/roadmap_push.rs"]
+mod roadmap_push;
 #[path = "support/scratch.rs"]
 mod scratch;
 #[path = "guards/test_units.rs"]
