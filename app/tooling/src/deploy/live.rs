@@ -15,6 +15,18 @@ pub(super) fn unit_root(roots: &Path, unit: &str) -> PathBuf {
     ))
 }
 
+/// Refused where a unit would not restart onto `short`.
+fn unrestarted(short: &str, refusing: &[String]) -> Result<(), Error> {
+    match refusing.first() {
+        None => Ok(()),
+        Some(first) => refused(format!(
+            "{short} is built and linked, but {} would not restart, so it does not run {short}; \
+             see journalctl --user -u {first}.",
+            refusing.join(" ")
+        )),
+    }
+}
+
 impl Deploy {
     /// Once the roots run linked the new app: every running unit restarted onto it, each checked
     /// to run it, the stores' heads recorded and the deploy pushed.
@@ -44,7 +56,8 @@ impl Deploy {
             commit,
             way_back: way_back.to_owned(),
         };
-        self.restart(&found.units)?;
+        let refusing = self.restart(&found.units)?;
+        unrestarted(self.short(), &refusing)?;
         let mut wait = self.about(about, way_back)?;
 
         // The timers and the watcher start again before any push.
@@ -128,10 +141,10 @@ impl Deploy {
         Ok(())
     }
 
-    /// Try-restarts every running unit of the target but the paused ones; a stopped one stays
-    /// down. Every unit is tried before a refusal fails the deploy, so one refusal never leaves
-    /// the others on the old app.
-    fn restart(&mut self, units: &[String]) -> Result<(), Error> {
+    /// Try-restarts every running unit of `units` but the paused ones onto the app roots/app
+    /// names; a stopped one stays down. Every unit is tried, so one refusal never leaves the
+    /// others on another app; the units that would not restart.
+    pub(super) fn restart(&mut self, units: &[String]) -> Result<Vec<String>, Error> {
         let mut refusing = Vec::new();
         for unit in units {
             if self
@@ -147,7 +160,7 @@ impl Deploy {
             )?;
             if !matches!(state.as_str(), "active" | "activating" | "reloading") {
                 say(format!(
-                    "left {unit} {state}: it reads the new app when it next starts"
+                    "left {unit} {state}: it reads roots/app when it next starts"
                 ));
                 continue;
             }
@@ -159,18 +172,10 @@ impl Deploy {
                 self.restarted.push(unit.clone());
                 say(format!("restarted {unit}"));
             } else {
-                refusing.push(unit.as_str());
+                refusing.push(unit.clone());
             }
         }
-        match refusing.first() {
-            None => Ok(()),
-            Some(first) => refused(format!(
-                "{short} is built and linked, but {} would not restart, so it does not run \
-                 {short}; see journalctl --user -u {first}.",
-                refusing.join(" "),
-                short = self.short()
-            )),
-        }
+        Ok(refusing)
     }
 
     /// `/api/about` answering 200 within the units' bound; the wait, whose bound the units' links
