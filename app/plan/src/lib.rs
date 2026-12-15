@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 
 pub mod came_true;
+pub mod gapped;
 pub mod grouped;
 pub mod ledger;
 pub mod listed;
