@@ -542,6 +542,7 @@ impl Box_ {
             .env("SUZATARY_DEPLOY_TOOL", super::gate_runs::train_tool())
             .env("SUZATARY_DEPLOY_INTERVAL", "1")
             .env("SUZATARY_DEPLOY_CACHE_POLL", "1")
+            .env("SUZATARY_DEPLOY_JOURNEYS", "off")
             .env_remove("SUZATARY_APP_URL")
             .envs(env.iter().copied())
             .output()
