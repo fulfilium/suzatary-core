@@ -2,7 +2,7 @@
  * Measures a new device's first load of the conversations on the lines server's generated store over Lighthouse's
  * Fast 4G (`SUZATARY_COLDSYNC_NET=none` for the box's own speed): every request the page and its workers make, the
  * worker's measures and marks, and how many pulled bytes the first screen's conversations rest on, until the stream's
- * first round is drawn (or, with `SUZATARY_COLDSYNC_PAGE=conversations`, every row of the list shows its words) and
+ * first round is drawn (or, with `SUZATARY_COLDSYNC_PAGE=conversations`, every row of the list shows its words, or with `inbox`, the Inbox is drawn) and
  * until no read of the box's API is left open. No gate runs it: `SUZATARY_COLDSYNC=<file> scripts/web-e2e.sh coldsync`
  * does, by name, and writes each pass's record and table to `<file>`; `SUZATARY_LINES_RATE` slows the page's CPU, and
  * `SUZATARY_COLDSYNC_TABS=2` loads a second tab of the device beside the measured one, at the same instant.
@@ -25,14 +25,16 @@ const RATE = Number(process.env["SUZATARY_LINES_RATE"] ?? "1")
 // How many tabs of the device load at once; the first is measured.
 const TABS = Number(process.env["SUZATARY_COLDSYNC_TABS"] ?? "1")
 const NET: Conditions | null = process.env["SUZATARY_COLDSYNC_NET"] === "none" ? null : FAST_4G
-const PAGE = process.env["SUZATARY_COLDSYNC_PAGE"] === "conversations" ? "conversations" : "secretary"
+const PAGE = ((p: string | undefined): "conversations" | "inbox" | "secretary" => (p === "conversations" || p === "inbox" ? p : "secretary"))(process.env["SUZATARY_COLDSYNC_PAGE"])
 // What the page draws first: the stream's first round, or every row of the list with its words.
 const ROW = `document.querySelectorAll(".chatsections .chatrow")`
 const LIST = `(${ROW}.length > 1 && document.querySelector(".chatsections .chatrow.unheld") === null)`
 const SEARCH = process.env["SUZATARY_COLDSYNC_SEARCH"] ?? ""
 // A search's answer replaces the list: its first answer drawn, whatever it covered.
 const FOUND = `(document.querySelector(".chathit, .chatbody .chatsaid, .chatbody .empty") !== null)`
-const MEASURED = SEARCH !== "" ? FOUND : PAGE === "conversations" ? LIST : BULK
+// The Inbox is drawn once its title shows and nothing waits.
+const INBOX = `(document.querySelector("#view .pagetitle") !== null && document.querySelector("#view .pagewaiting") === null)`
+const MEASURED = SEARCH !== "" ? FOUND : PAGE === "conversations" ? LIST : PAGE === "inbox" ? INBOX : BULK
 
 const app = await suite("coldsync", PHONE)
 
