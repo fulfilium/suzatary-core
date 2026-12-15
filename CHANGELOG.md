@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.490] - 2026-12-15
+
+### Changed
+- The refusal box on a todo, the "refused: open it" mark on a list row and the "A change was refused" toast are gone. The line that says what was left out says it instead.
+
+### Fixed
+- A write the box refuses now comes back at once: the row is open again, the card is unanswered, the fact is as it was. The left-out line names each refusal once, in the box's words, and offers to let go of it.
+
 ## [2.1.489] - 2026-12-15
 
 - Completes `heavylockflake`: The script-guards test merge_gate_two_worktrees_share_the_heavy_lock passes every time: find why a gate sometimes does not run every step ("each gate ran every step") and fix the cause, without a retry
