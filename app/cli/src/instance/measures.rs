@@ -14,7 +14,7 @@ pub(crate) struct Entry {
     store: ChainName,
     situation: String,
     source: Source,
-    repository: RepoName,
+    repository: Option<RepoName>,
     window_days: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     reviewer_log: Option<PathBuf>,
@@ -22,9 +22,20 @@ pub(crate) struct Entry {
     deploy_log: Option<PathBuf>,
 }
 
-/// A source with the log it reads.
+/// A source with what it reads: a repository's GitHub answers and logs, or the store itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Reads {
+    Github {
+        repository: RepoName,
+        reads: Remote,
+    },
+    /// The moves of the declared store, checked against the levels it later held.
+    MovesComeTrue,
+}
+
+/// A source GitHub answers, with the log it reads.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Remote {
     MergedPerDay,
     LaunchToMerge { reviewer_log: PathBuf },
     MergeToLive { deploy_log: PathBuf },
@@ -36,11 +47,14 @@ impl Reads {
     #[must_use]
     pub fn source(&self) -> Source {
         match self {
-            Reads::MergedPerDay => Source::MergedPerDay,
-            Reads::LaunchToMerge { .. } => Source::LaunchToMerge,
-            Reads::MergeToLive { .. } => Source::MergeToLive,
-            Reads::NoSendBack { .. } => Source::NoSendBack,
-            Reads::RedsFromChange => Source::RedsFromChange,
+            Reads::Github { reads, .. } => match reads {
+                Remote::MergedPerDay => Source::MergedPerDay,
+                Remote::LaunchToMerge { .. } => Source::LaunchToMerge,
+                Remote::MergeToLive { .. } => Source::MergeToLive,
+                Remote::NoSendBack { .. } => Source::NoSendBack,
+                Remote::RedsFromChange => Source::RedsFromChange,
+            },
+            Reads::MovesComeTrue => Source::MovesComeTrue,
         }
     }
 }
@@ -51,7 +65,6 @@ impl Reads {
 pub struct Measure {
     pub store: ChainName,
     pub situation: String,
-    pub repository: RepoName,
     pub window_days: u32,
     pub reads: Reads,
 }
@@ -69,14 +82,34 @@ impl Entry {
         if self.window_days == 0 {
             return Err(format!("{at}: window_days is at least 1"));
         }
-        let reads = match (self.source, self.reviewer_log, self.deploy_log) {
-            (Source::MergedPerDay, None, None) => Reads::MergedPerDay,
-            (Source::LaunchToMerge, Some(reviewer_log), None) => {
-                Reads::LaunchToMerge { reviewer_log }
-            }
-            (Source::MergeToLive, None, Some(deploy_log)) => Reads::MergeToLive { deploy_log },
-            (Source::NoSendBack, Some(reviewer_log), None) => Reads::NoSendBack { reviewer_log },
-            (Source::RedsFromChange, None, None) => Reads::RedsFromChange,
+        let github = |reads| {
+            self.repository
+                .clone()
+                .map(|repository| Reads::Github { repository, reads })
+                .ok_or_else(|| {
+                    format!("{at}: the source {} reads a repository", self.source.name())
+                })
+        };
+        let reads = match (self.source, &self.reviewer_log, &self.deploy_log) {
+            (Source::MergedPerDay, None, None) => github(Remote::MergedPerDay)?,
+            (Source::LaunchToMerge, Some(reviewer_log), None) => github(Remote::LaunchToMerge {
+                reviewer_log: reviewer_log.clone(),
+            })?,
+            (Source::MergeToLive, None, Some(deploy_log)) => github(Remote::MergeToLive {
+                deploy_log: deploy_log.clone(),
+            })?,
+            (Source::NoSendBack, Some(reviewer_log), None) => github(Remote::NoSendBack {
+                reviewer_log: reviewer_log.clone(),
+            })?,
+            (Source::RedsFromChange, None, None) => github(Remote::RedsFromChange)?,
+            (Source::MovesComeTrue, None, None) => match self.repository {
+                None => Reads::MovesComeTrue,
+                Some(_) => {
+                    return Err(format!(
+                        "{at}: the source store.moves_come_true reads the store, not a repository"
+                    ));
+                }
+            },
             (source, ..) => {
                 return Err(format!(
                     "{at}: the source {} reads {} and no other log",
@@ -88,7 +121,6 @@ impl Entry {
         Ok(Measure {
             store: self.store,
             situation: self.situation,
-            repository: self.repository,
             window_days: self.window_days,
             reads,
         })

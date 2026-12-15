@@ -8,6 +8,20 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.486] - 2026-12-15
+
+### Removed
+- `suzatary plugin share-client`, the one-time respelling of an auth-code table's client names into its bundle's namespace. The deployment that needed it has run it.
+
+## [2.1.485] - 2026-12-15
+
+### Added
+- `suzatary todos replay --moves [--chain <name>] [--after <days>]` checks the moves of each action closed done against the levels its situations held later. A gain (a situation at or above a level) came true when the level written within `--after` days of the close (default 7) is at least that level less 0.05, and a cost (at or below) when it is at most the level plus 0.05. It prints, for each situation and overall, the moves known, came true and unknown, the share that came true, and the mean gap between realized and predicted level, plain and weighted by likelihood, and a Brier number beside the Brier number of always guessing the share. A move whose situation was written no level after the close is unknown, and only an action whose `--after` days have passed by `--at` is read. It prints counts and situation ids only, and writes nothing.
+- The measuring job reads a new source, `store.moves_come_true`: the share of the moves read in the declared `window_days` that came true. Its declaration names no repository and no log.
+
+### Fixed
+- A tab whose chain still waited for objects could throw "null pointer passed to rust" on its next reading: the cached reading was freed before its successor was made, and freed again when that failed. A reading is now freed only once its successor exists.
+
 ## [2.1.484] - 2026-12-15
 
 ### Fixed
