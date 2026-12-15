@@ -72,6 +72,8 @@ export namespace reading {
       if (moved !== undefined) {
         for (const [ear, unhear] of ears) (unhear(), ears.set(ear, moved.hear(ear)))
         current = moved
+        // `moved` may hold its answer already, and nothing later differs from it to wake them.
+        if (moved.now().type !== "Loading") for (const ear of [...ears.keys()]) ear()
       }
       current.again()
     }
