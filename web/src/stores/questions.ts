@@ -15,7 +15,7 @@ import type {
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
 import type { Basis, Dressed, Offset, Placed, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
-import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Setting, Standing, Todos, Window, Withheld, Spellable } from "./core"
+import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Proposals, Setting, Standing, Todos, Window, Withheld, Spellable } from "./core"
 import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
 import {
   barOf,
@@ -30,6 +30,8 @@ import {
   excludedOf,
   holdIn,
   inboxOf,
+  reachedIn,
+  storesOf,
   linesLeft,
   toldIn,
   listOf,
@@ -248,9 +250,27 @@ export namespace questions {
     const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() ? (policyOf(c.store)?.untrusted ?? null) : null)
     // Every chain held, restored, and readable where it can be, before the set is read: one the box cannot be asked the
     // rest of is held as a failure, so a reading of another chain still stands.
-    const allReadable = (): Promise<readonly chainsync.Chain[]> => Promise.all(chains.held().map(c => chains.readable(c.name).catch(() => chains.ready(c.name))))
-    const setNow = (): string => {
-      const held = chains.held()
+    const readableOrReady = (name: string): Promise<chainsync.Chain> => chains.readable(name).catch(() => chains.ready(name))
+    const allReadable = (): Promise<readonly chainsync.Chain[]> => Promise.all(chains.held().map(c => readableOrReady(c.name)))
+    // The chains a reading of the inbox reads, readable and held in the set: those its prices name, and each one a
+    // function of those refers to. A name no held chain bears may be the genesis of a chain not read yet, so it waits for
+    // every chain.
+    const reaching = async (of: Proposals, at: string): Promise<readonly chainsync.Chain[]> => {
+      const read = new Map<string, chainsync.Chain>()
+      let named = storesOf(of)
+      for (;;) {
+        const held = new Set(chains.held().map(c => c.name))
+        if (named.some(n => !held.has(n))) return allReadable()
+        const fresh = named.filter(n => !read.has(n))
+        if (fresh.length === 0) return [...read.values()]
+        for (const c of await Promise.all(fresh.map(readableOrReady))) read.set(c.name, c)
+        setOf([...read.values()])
+        const reached = reachedIn(set, [...read.keys()], at)
+        named = [...reached.chains, ...reached.unheld]
+      }
+    }
+    const setNow = (): string => setOf(chains.held())
+    const setOf = (held: readonly chainsync.Chain[]): string => {
       const { set: named, changed } = movedIn(session, held.map((c): readonly [string, number] => [c.name, c.store.version()]))
       for (const c of held) {
         if (!changed.includes(c.name)) continue
@@ -449,10 +469,11 @@ export namespace questions {
         case "Reset":
           return stores.reset(q.store)
         case "Proposals":
-          return Promise.all([ready("Inbox", turn), allReadable()]).then(() =>
+          return ready("Inbox", turn).then(() =>
             whole(async () => {
               const of = proposals()
-              const read = inbox({ version: of.version(), set: setNow(), memory: JSON.stringify(q.memory) }, () => inboxOf(of, q.at, q.memory, set))
+              const needed = await reaching(of, q.at)
+              const read = inbox({ version: of.version(), set: setOf(needed), memory: JSON.stringify(q.memory) }, () => inboxOf(of, q.at, q.memory, set))
               told("inbox", excluded.told(excluded.NONE, read.said))
               return text.object({ payload: read.text, held: text.printed(heldNames()) })
             }),

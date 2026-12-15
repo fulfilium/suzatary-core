@@ -244,6 +244,8 @@ export interface Literals {
 export interface Proposals extends Replicated, Written, Literals {
   readings: (at: string | null, untrusted: string) => string;
   inbox: (at: string, chains: Chains, memory?: string) => Printed;
+  /** `[<store>]`: the chains, by name or genesis, the proposals' prices name. */
+  stores: () => string;
   /** `rows` (`[ProposalRow]`, as the box drew them) with each tap as this tab holds it. */
   taps: (rows: string) => string;
 }
@@ -254,6 +256,8 @@ export interface Chains {
   drop: (name: string) => void;
   /** The set at `at`, read once, to link every term of one reading. */
   linker: (specs: string, at: string) => Linker;
+  /** `{chains, unheld}` ([`reached`]): what a reading of the functions of `roots` (a JSON array) reads at `at`. */
+  reached: (roots: string, at: string) => string;
   free: () => void;
 }
 
@@ -811,6 +815,14 @@ function said<T, S>(what: string, read: Printed, decoder: d.Decoder<S>): Beside<
     read.free();
   }
 }
+
+/** The chains a reading of the inbox starts from, by name or genesis. */
+export const storesOf = (proposals: Proposals): readonly string[] => checked("stores", proposals.stores(), arr(str));
+
+/** What a reading of the functions of `roots` reads: the chains it reaches, and the names it cannot place in the set. */
+export type Reached = { readonly chains: readonly string[]; readonly unheld: readonly string[] };
+export const reachedIn = (chains: Chains, roots: readonly string[], at: string): Reached =>
+  checked("reached", chains.reached(JSON.stringify(roots), at), obj<Reached>({ chains: arr(str), unheld: arr(str) }));
 
 /** Said beside it: the chains it was priced without. */
 export const inboxOf = (proposals: Proposals, at: string, memory: MemoryPayload | null, chains: Chains): Beside<InboxProposalsPayload, InboxProposalsPayload["failed"]> =>
