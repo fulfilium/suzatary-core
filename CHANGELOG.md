@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.497] - 2026-12-15
+
+### Fixed
+- A press on a card's Details, or on a group of the Inbox, now carries the fold it asks for, so a press delivered twice no longer opens the fold and shuts it again.
+
 ## [2.1.496] - 2026-12-15
 
 ### Fixed
