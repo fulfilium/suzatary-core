@@ -3084,39 +3084,30 @@ h1[tabindex="-1"]:focus {
   font-variant-numeric: tabular-nums;
 }
 
-/* COPY (§4.7): per answer, words or Typst; per block, on hover or focus. */
+/* COPY (§4.7): per answer, words or Typst; per block, in a row of its own under the block, so it never covers a word. */
 .answerblockwrap {
-  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
 }
 
 .copyblock {
-  position: absolute;
-  top: 0;
-  right: 0;
+  align-self: flex-end;
   min-height: var(--tap);
-  opacity: 0;
-  pointer-events: none;
   padding: 0 var(--s-2);
   border: 0;
   border-radius: var(--r-pill);
-  background: var(--sheet);
+  background: none;
   color: var(--ink-muted);
   font: inherit;
   font-size: var(--t-tiny);
   cursor: pointer;
 }
 
-.answerblockwrap:hover .copyblock,
+.copyblock:hover,
 .copyblock:focus-visible {
-  opacity: 1;
-  pointer-events: auto;
-}
-
-@media (hover: none) {
-  .copyblock {
-    opacity: 1;
-    pointer-events: auto;
-  }
+  color: var(--primary);
+  text-decoration: underline;
 }
 
 .copyanswer {
