@@ -1,10 +1,9 @@
 // The one stack of sheets (`app/pages/src/layers.rs`) and its edge in the browser. A sheet declares itself in the document
 // with `data-sheet` (its name) and `data-opener` (the `data-field` that had the focus before it, none for the page); the
-// stack orders the sheets, and this file does the three things the stack tells: Escape and a tap on the scrim ask the head to
-// shut itself, a sheet that has gone gives its focus back, and a field in a sheet that has the keyboard hides the tab bar.
+// stack orders the sheets, and this file does the two things the stack tells: Escape and a tap on the scrim ask the head to
+// shut itself, and a sheet that has gone gives its focus back.
 
 import loaded from "../pages/loaded"
-import sources from "../prosopon/sources"
 import { focusables } from "../view/focus"
 import type { Opening, Sheeted, StackEvent, StackReading, StackTold } from "../wire/generated/pages"
 
@@ -33,12 +32,6 @@ export namespace layers {
 
   const refocus = (opener: Opening): void => {
     if (opener.type === "Field" && stranded()) document.querySelector<HTMLElement>(`[data-field="${CSS.escape(opener.name)}"]`)?.focus()
-  }
-
-  const keyboard = (): void => {
-    const field = document.activeElement?.closest('[data-sheet]:not([data-sheet=""])') !== null && document.activeElement instanceof HTMLElement && document.activeElement.matches("input, textarea")
-    const up = sources.inset() > 0 && field
-    document.documentElement.toggleAttribute("data-keyboard", up)
   }
 
   export const install = (): void => {
@@ -70,7 +63,6 @@ export namespace layers {
             step({ type: "Closed", sheet })
           }
         }
-        keyboard()
       }
       new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-sheet"] })
       look()
@@ -98,9 +90,6 @@ export namespace layers {
         },
         true,
       )
-      document.addEventListener("focusin", keyboard)
-      document.addEventListener("focusout", () => queueMicrotask(keyboard))
-      sources.viewport(keyboard)
     })
   }
 

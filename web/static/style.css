@@ -1665,11 +1665,28 @@ dl.facts dd {
   --shown: 1;
 }
 
-/* A field of a sheet has the keyboard: the bar goes, so the sheet stands where the keyboard begins and no more. */
-@media (max-width: 61.99rem) {
-  html[data-keyboard] .tabbar,
-  html[data-keyboard] .picker {
-    display: none;
+/* In a window short enough for a keyboard to fill it, the bar and the docked handle are hidden, not removed, so no press
+   moves the page: while a text field or the composer has the focus, and while the modal add sheet is open. Send keeps
+   the focus in the composer when pressed (`main.ts`), so the press never brings the bar back over it. */
+@media (max-width: 61.99rem) and (max-height: 36rem) {
+  html:has(textarea:focus, [contenteditable="true"]:focus, input:focus:not([type="checkbox"], [type="radio"], [type="range"], [type="file"], [type="button"], [type="submit"]), .compose:focus-within, .addsheet.open) {
+    :is(.tabbar, .picker) {
+      visibility: hidden;
+    }
+
+    /* The page leaves no room for the bar, and the sticky composer rests on the window's foot. */
+    --foot-room: 0px;
+
+    :is(.conversation, .secretarystream) {
+      --covered: 0px;
+    }
+  }
+
+  /* The add sheet's button stays at the sheet's foot while the form scrolls under it. */
+  .pickerhead > .addbtn {
+    position: sticky;
+    bottom: var(--s-2);
+    box-shadow: 0 0 0 var(--s-2) var(--sheet);
   }
 }
 

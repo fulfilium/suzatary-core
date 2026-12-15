@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, opened, tapAtTheFoot } from "./harness";
+import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, tapAtTheFoot } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
 
@@ -41,6 +41,8 @@ interface Shot {
   readonly phoneOnly?: boolean;
   /** Phone only, drawn at this width in place of the phone's own. */
   readonly width?: number;
+  /** Phone only, drawn in a window this tall in place of the phone's own: a short window stands in for the keyboard. */
+  readonly height?: number;
   /** Something to press before the shutter: no hash opens a sheet. */
   readonly act?: (page: Page) => Promise<void>;
   /** Whatever `act` opened is still open when the next shot arrives on the same hash, which is no route change. */
@@ -228,6 +230,64 @@ const SHOTS: readonly Shot[] = [
     undo: async (page: Page): Promise<void> => {
       await page.evaluate(`document.querySelector(".scrim").click()`);
       await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+    },
+  },
+  {
+    name: "add-sheet-keyboard",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    width: 360,
+    height: 400,
+    act: async (page: Page): Promise<void> => {
+      await page.click(".picker .pickerhandle");
+      await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+      await page.type(".draftbody", "Renew the lease");
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+    },
+  },
+  {
+    name: "new-conversation-keyboard",
+    hash: "#/secretary/default",
+    ready: `document.querySelector(".pagetitle") !== null`,
+    base: WRITE_BASE,
+    width: 360,
+    height: 330,
+    act: async (page: Page): Promise<void> => {
+      const id = await freshConversation(page, WRITE_BASE);
+      await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+      await page.waitFor(`document.querySelector("#compose") !== null`);
+      await page.type("#compose", "Which bills fall due\nthis week?");
+    },
+  },
+  {
+    name: "answered-conversation-keyboard",
+    hash: "#/secretary/default",
+    ready: `document.querySelector(".pagetitle") !== null`,
+    base: WRITE_BASE,
+    width: 360,
+    height: 330,
+    act: async (page: Page): Promise<void> => {
+      await converse(page, WRITE_BASE, "give me a rendered answer");
+      await page.waitFor(`document.querySelector(".turnanswer") !== null`, { timeout: 20000 });
+      await page.evaluate(`document.querySelector("#compose").focus()`);
+    },
+  },
+  {
+    name: "new-conversation-sideways",
+    hash: "#/secretary/default",
+    ready: `document.querySelector(".pagetitle") !== null`,
+    base: WRITE_BASE,
+    width: 844,
+    height: 390,
+    act: async (page: Page): Promise<void> => {
+      const id = await freshConversation(page, WRITE_BASE);
+      await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+      await page.waitFor(`document.querySelector("#compose") !== null`);
+      await page.evaluate(`document.activeElement?.blur()`);
     },
   },
   {
@@ -823,8 +883,9 @@ for (const [size, label] of [
       for (const shot of SHOTS) {
         if (ONLY !== undefined && shot.name !== ONLY) continue;
         if (shot.phoneOnly === true && label !== "phone") continue;
-        if (shot.width !== undefined && label !== "phone") continue;
-        if (shot.width !== undefined) await app.resize([shot.width, size[1]]);
+        const resized = shot.width !== undefined || shot.height !== undefined;
+        if (resized && label !== "phone") continue;
+        if (resized) await app.resize([shot.width ?? size[0], shot.height ?? size[1]]);
         if (shot.base === WRITE_BASE) await app.trust();
         await app.page.navigate(`${shot.base ?? BASE}/${shot.hash}`);
         if (!(await routed(app.page, shot.ready))) {
@@ -842,7 +903,7 @@ for (const [size, label] of [
           // A shot that failed still lets its held requests through, so the next scene's pages can load.
           await held();
           held = async () => {};
-          if (shot.width !== undefined) await app.resize(size);
+          if (resized) await app.resize(size);
         }
         taken += 1;
       }
