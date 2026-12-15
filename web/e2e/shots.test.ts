@@ -42,6 +42,8 @@ async function doneThenRefused(page: Page): Promise<string> {
   await page.type(".draftbody", `Refused demo ${word}`);
   await page.click(".addbtn");
   await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
+  // The add reaches the box first, so only the Done is refused.
+  await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}"))`, { timeout: 15000 });
   await page.refuseObjects(["/objects"], "this device may not complete todos here");
   if (await page.evaluate<boolean>(`window.innerWidth < 992`)) await doneFromList(page, id);
   else {
@@ -50,6 +52,9 @@ async function doneThenRefused(page: Page): Promise<string> {
     await page.click(".actrow .act-done");
   }
   await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("was refused by the remote: this device may not complete todos here")`, { timeout: 15000 });
+  assert.equal(await page.evaluate<boolean>(`document.querySelector('${row(id)} .queuedmark') === null`), true, "the row is as before the tap");
+  await page.click("#excluded summary");
+  await page.waitFor(`document.querySelector("#excluded details")?.open === true`, { timeout: 4000 });
   return id;
 }
 

@@ -5,6 +5,7 @@
  * assertions are the tests'.
  */
 
+import { createHash } from "node:crypto";
 import { spawn } from "node:child_process";
 import type { ChildProcess } from "node:child_process";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, rmdirSync, writeFileSync } from "node:fs";
@@ -297,6 +298,10 @@ export type Wired = {
   readonly bytes: number;
   readonly decoded: number;
 };
+
+/** Every change print a post's body carries: the strings that open as a constructor, a signature aside, which rests on its change. */
+const printsIn = (body: unknown): string[] =>
+  typeof body === "string" ? (/^(?!Signed\()[A-Z][A-Za-z]*\(/.test(body) ? [body] : []) : Array.isArray(body) ? body.flatMap(printsIn) : typeof body === "object" && body !== null ? Object.values(body).flatMap(printsIn) : [];
 
 export class Page {
   /** What to do with an intercepted request; null when nothing is. */
@@ -729,7 +734,7 @@ export class Page {
     }
   }
 
-  /** What `intercept`'s verdict does with a paused request it names; anything else goes on. */
+/** What `intercept`'s verdict does with a paused request it names; anything else goes on. */
   private decide(id: string, params: Record<string, unknown>, stage: Stage, url: string): void {
     const ours = this.paused !== null && this.paused.stage === stage && this.paused.fragments.some((f) => url.includes(f));
     const verdict = ours ? (this.answer ?? "continue") : "continue";
@@ -753,17 +758,10 @@ export class Page {
     }
     // A lost answer is a gateway's 502 in its place: the box acted, the page hears nothing usable.
     const refused = { responseCode: 403, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ error: this.refusal })) };
-    const post = typeof sent === "object" && sent !== null && "postData" in sent ? String(sent.postData) : "";
-    const objects = [...post.matchAll(/"hash":"([0-9a-f]{64})"/g)].map((m) => ({ hash: m[1], reason: this.refusal, kind: "final" }));
-    const receipt = {
-      heads: [],
-      adopted: [],
-      already: [],
-      refused: objects,
-      since: "Known",
-      frontier: { digest: "9".repeat(64), count: 1 },
-    };
-    const refusedObjects = { responseCode: 200, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify(receipt)) };
+    if (verdict === "refuseObjects" && posted) {
+      void this.refuseObjectsOf(id, params);
+      return;
+    }
     if (verdict === "unprocessable") this.unprocessed.push(url);
     const unprocessable = { responseCode: 422, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ error: this.refusal })) };
     const [method, args] =
@@ -773,12 +771,35 @@ export class Page {
           ? ["Fetch.fulfillRequest", { responseCode: 502, body: "" }]
           : verdict === "refuse" && posted
             ? ["Fetch.fulfillRequest", refused]
-            : verdict === "refuseObjects" && posted
-              ? ["Fetch.fulfillRequest", refusedObjects]
             : verdict === "unprocessable"
               ? ["Fetch.fulfillRequest", unprocessable]
             : ["Fetch.continueRequest", {}];
     void this.command(method, { requestId: id, ...args }).catch(() => {
+      // A request whose page navigated away is no longer ours to answer.
+    });
+  }
+
+  /** Answer a post with a receipt that refuses for good every object in its body, in `refusal`. */
+  private async refuseObjectsOf(id: string, params: Record<string, unknown>): Promise<void> {
+    const sent = params["request"] as { postData?: string; hasPostData?: boolean } | undefined;
+    const body =
+      (sent?.postData ?? "") !== ""
+        ? String(sent?.postData)
+        : String((await this.command("Network.getRequestPostData", { requestId: String(params["networkId"] ?? id) }).catch(() => ({})))["postData"] ?? "");
+    const receipt = {
+      heads: [],
+      adopted: [],
+      already: [],
+      refused: printsIn(JSON.parse(body)).map((print) => ({ hash: createHash("sha256").update(print).digest("hex"), reason: this.refusal, kind: "final" })),
+      since: "Known",
+      frontier: { digest: "9".repeat(64), count: 1 },
+    };
+    await this.command("Fetch.fulfillRequest", {
+      requestId: id,
+      responseCode: 200,
+      responseHeaders: [{ name: "content-type", value: "application/json" }],
+      body: btoa(JSON.stringify(receipt)),
+    }).catch(() => {
       // A request whose page navigated away is no longer ours to answer.
     });
   }
