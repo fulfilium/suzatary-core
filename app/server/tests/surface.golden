@@ -16,6 +16,7 @@ GET /api/held/reveal device signed
 GET /api/mail/inbox read -
 GET /api/mail/message/{id} read -
 GET /api/mail/search read -
+GET /api/mail/subjects read -
 GET /api/mail/thread/{id} read -
 GET /api/mail/watches read -
 GET /api/me read -
