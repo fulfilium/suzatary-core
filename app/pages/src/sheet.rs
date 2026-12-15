@@ -375,7 +375,7 @@ mod tests {
             Do::Todos(held) => {
                 let entry = |id: &str| {
                     json!({"todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "", "value": 0.5,
-                        "loop": null, "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {}, "candidates": [], "stream": [],
+                        "loop": null, "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {}, "candidates": [], "stream": [],
                         "authored": {"rich": {"body": "<p>B</p>", "detail": null, "rationale": null, "waiting_on": null,
                             "keys": {"body": "k", "detail": null, "rationale": null, "waiting_on": null}},
                             "block": {"kind": "todo", "name": "todo"}, "created": "2026-08-01", "body": format!("Do {id}"),

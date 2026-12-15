@@ -103,7 +103,8 @@ pub enum Segment {
     Todo(TodoId),
     /// A situation, whose children are the todos that move it.
     Situation(TodoId),
-    /// Where a todo that no section reaches sits; it orders after every section.
+    /// Where a todo that no section reaches and that moves no situation sits; it orders after every
+    /// section. A situation no section holds stands at the top beside the sections.
     Unattached,
 }
 
@@ -251,7 +252,11 @@ impl Classifier {
                         .iter()
                         .map(|by| match by {
                             By::Urgency => Path::one(Segment::Band(root.band)),
-                            By::Attachment(sections) if sections.holds(top) => Path::empty(),
+                            By::Attachment(sections)
+                                if sections.holds(top) || root.kind == Kind::Situation =>
+                            {
+                                Path::empty()
+                            }
                             By::Attachment(_) => Path::one(Segment::Unattached),
                             By::Ancestry => Path(
                                 route

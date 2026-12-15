@@ -588,6 +588,40 @@ proptest! {
         prop_assert!(line_of(&seen, "Moves no situation").is_some(), "{:?}", text_of(&seen));
     }
 
+    /// Law: the page asks the worker to stand a todo under each situation its record moves, whether
+    /// or not the box priced it, so a todo with a move and no price is never put under "Moves no
+    /// situation".
+    #[test]
+    fn a_move_without_a_price_still_places_the_todo(
+        entry in list_entry("c", &[]),
+        moves in prop::sample::subsequence(vec!["calm", "quiet"], 1..=2),
+    ) {
+        let mut entry = entry;
+        entry["state"] = json!("open");
+        entry["states"] = json!(["open"]);
+        entry["moves"] = json!(moves);
+        let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
+            context: context(true),
+            chain: "life".to_owned(),
+            served: Vec::new(),
+            now: 1_788_000_000_000,
+        });
+        let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held {
+            ask: todos::Hold::Fold,
+            reading: Reading::Val {
+                v: Answer::Done {
+                    body: Text::printed(&json!({"entries": [entry], "at": "2026-08-29T10:00:00"})),
+                },
+            },
+            behind: None,
+        })));
+        let question = asked.iter().find_map(|e| match e {
+            Effect::Other(AppEffect::Core { ask: todos::Ask::Tree { .. }, .. }) => Some(format!("{e:?}")),
+            _ => None,
+        }).expect("the page asks for its tree");
+        prop_assert!(question.contains(&format!("moves: {moves:?}")), "{question}");
+    }
+
     /// Law: a situation draws its level as its pie and whole percent, with the mark "situation",
     /// and never a chip that says a price moved it.
     #[test]
@@ -607,7 +641,7 @@ proptest! {
 fn action(id: &str, value: f64) -> Value {
     json!({
         "todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "", "value": value,
-        "loop": Value::Null, "unlinked": "", "recurring": false, "noted": [], "unconfirmed": true, "conflicts": {},
+        "loop": Value::Null, "unlinked": "", "moves": [], "recurring": false, "noted": [], "unconfirmed": true, "conflicts": {},
         "authored": {
             "rich": {"body": Value::Null, "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null,
                 "keys": {"body": Value::Null, "detail": Value::Null, "rationale": Value::Null, "waiting_on": Value::Null}},
