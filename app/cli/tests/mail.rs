@@ -151,6 +151,7 @@ fn every_mail_route_is_a_read() {
         "/api/mail/search?q=permit",
         &format!("/api/mail/message/{}", common::AGENTS_TODO_MESSAGE_HASH),
         "/api/mail/thread/000000000000c3fb",
+        "/api/mail/subjects?of=mail:abcdef",
     ] {
         let response = common::agent()
             .post(format!("{base}{path}"))
@@ -172,4 +173,33 @@ fn urlencoding_lite(text: &str) -> String {
             other => other.to_string(),
         })
         .collect()
+}
+
+/// One ask names a mail the box holds, one it does not, and a conversation; each answers in its
+/// place, and a name that is neither a mail nor a thread refuses the whole ask.
+#[test]
+fn one_ask_names_the_subjects_of_many_mails_and_threads() {
+    let hash = "0a1b2c3d4e5f";
+    let mut mailbox = common::FakeMailbox::new().with_message(hash, a_message(hash));
+    mailbox
+        .threads
+        .insert("000000000000c3fb".to_owned(), vec![a_message(hash)]);
+    let base = start_with(mailbox);
+    let mut response = common::get(&format!(
+        "{base}/api/mail/subjects?of=mail:{hash},mail:abcdef,thread:000000000000c3fb,thread:0123"
+    ));
+    assert_eq!(common::status(&response), 200, "{}", response.status());
+    assert_eq!(
+        common::body_json(&mut response)["subjects"],
+        serde_json::json!([
+            "Permit renewal for case 12345",
+            null,
+            "Permit renewal for case 12345",
+            null
+        ])
+    );
+    for bad in ["todo:life/x", "mail:zz", "nothing"] {
+        let response = common::get(&format!("{base}/api/mail/subjects?of={bad}"));
+        assert_eq!(common::status(&response), 400, "{bad}");
+    }
 }

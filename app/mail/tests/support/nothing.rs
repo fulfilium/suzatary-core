@@ -4,7 +4,7 @@ use suzatary_base::capability::{Datetime, Nothing};
 use suzatary_held::mail_error::MailError;
 
 use crate::mail::mail_sync::{MailSync, SyncFailure, Synced};
-use crate::mail::mailbox::{Mailbox, Query};
+use crate::mail::mailbox::{Mailbox, Named, Query};
 use crate::mail::{AttachmentMeta, MailMessage, MailRow};
 
 fn absent(kind: &'static str, name: &str) -> MailError {
@@ -40,6 +40,9 @@ impl Mailbox for Nothing {
     }
     fn thread(&self, thread: &str, _limit: usize) -> Result<Vec<MailMessage>, MailError> {
         Err(absent("conversation", thread))
+    }
+    fn rows_named(&self, names: &[Named]) -> Result<Vec<Option<MailRow>>, MailError> {
+        Ok(names.iter().map(|_| None).collect())
     }
     fn attachments(&self, _id: &str) -> Result<Vec<AttachmentMeta>, MailError> {
         Ok(Vec::new())

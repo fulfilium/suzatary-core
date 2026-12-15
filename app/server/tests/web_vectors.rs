@@ -2484,6 +2484,9 @@ fn the_answers_vector_holds_every_answer() {
             })
             .collect(),
     }]);
+    samples.add([api::SubjectsPayload {
+        subjects: vec![Some("Permit renewal for case 12345".to_owned()), None],
+    }]);
     samples.add([api::ThreadPayload {
         thread: "000000000000c3fb".to_owned(),
         messages: vec![api::MailPage {
@@ -2783,6 +2786,7 @@ fn pages_read_what_serde_printed(samples: &BTreeMap<String, Vec<Sample>>) {
         api::PricesPayload,
         api::RecordPayload,
         api::ReleasesPayload,
+        api::SubjectsPayload,
         api::ThreadPayload,
         api::TodoPayload,
         api::Uploaded,

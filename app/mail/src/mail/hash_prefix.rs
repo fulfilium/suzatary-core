@@ -65,3 +65,9 @@ pub struct Ambiguous {
     /// Every hash it matched, sorted.
     pub matches: Vec<String>,
 }
+
+impl From<&suzatary_base::reference::MailHash> for HashPrefix {
+    fn from(hash: &suzatary_base::reference::MailHash) -> Self {
+        Self(hash.as_str().to_owned())
+    }
+}

@@ -34,7 +34,7 @@ use suzatary_io_chains::conversations::ConversationStores as Conversations;
 use suzatary_io_chains::devices::Devices;
 use suzatary_io_sources::briefings::BriefingFiles;
 use suzatary_lines::secretary::transcript;
-use suzatary_mail::mail::mailbox::{Mailbox, Query};
+use suzatary_mail::mail::mailbox::{Mailbox, Named, Query};
 use suzatary_mail::mail::sync_report::SyncReport;
 use suzatary_mail::mail::{AttachmentMeta, MailMessage, MailRow};
 use suzatary_record::record::{
@@ -845,6 +845,20 @@ impl Mailbox for FakeMailbox {
                 kind: "conversation",
                 name: thread.to_owned(),
             })
+    }
+
+    fn rows_named(&self, names: &[Named]) -> Result<Vec<Option<MailRow>>, MailError> {
+        Ok(names
+            .iter()
+            .map(|name| match name {
+                Named::Mail(hash) => self.messages.get(hash.as_str()).map(|m| m.row.clone()),
+                Named::Thread(id) => self
+                    .threads
+                    .get(id.as_str())
+                    .and_then(|messages| messages.first())
+                    .map(|m| m.row.clone()),
+            })
+            .collect())
     }
 
     fn attachments(&self, id: &str) -> Result<Vec<AttachmentMeta>, MailError> {
