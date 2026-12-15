@@ -120,6 +120,13 @@ new MutationObserver(() => {
   void host.dock();
 }).observe(byId("view"), { subtree: true, childList: true, attributes: true, attributeFilter: ["data-about", "data-for"] });
 
+// In a window short enough for a keyboard to fill it (the media query of `style.css` that hides the bar), a press on Send
+// leaves the focus in the composer, as a chat composer does, so the bar does not return between the press and its click.
+const shortWindow = window.matchMedia("(max-width: 61.99rem) and (max-height: 36rem)");
+document.addEventListener("mousedown", (e) => {
+  if (shortWindow.matches && e.target instanceof Element && e.target.closest(".composesend") !== null) e.preventDefault();
+});
+
 // The keyboard goes to the secretary's region after a show and to the header's door after a hide, but only if no other
 // press or move (a link followed meanwhile) began before that press's own move ended; it is called once the press has
 // begun its move, and spent when that move ends.

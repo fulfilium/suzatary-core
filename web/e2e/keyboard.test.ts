@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, SETTLED, suite, WRITE_BASE } from "./harness";
+import { BASE, freshConversation, SETTLED, suite, WRITE_BASE } from "./harness";
 import cast from "../test/cast";
 
 const { todos, mail, counsel } = cast.world;
@@ -235,4 +235,53 @@ app.scene("a seeded mail result opens on Enter, and its page draws the message",
     "opening the message closes the palette",
   );
   await app.page.waitFor(`document.body.textContent.includes(${JSON.stringify(mail[1].subject)})`);
+});
+
+/** A short window stands in for the keyboard (`docs/AUDIT-WRITES-2026-12-14.md`, findings 3 and 4); the page may be scrolled to a composer's Send, not the sheet to its button. */
+const reached = (selector: string, scroll: boolean): string => `(() => {
+  const button = document.querySelector(${JSON.stringify(selector)});
+  if (${scroll}) button.scrollIntoView({ block: "nearest" });
+  const r = button.getBoundingClientRect();
+  const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+  return { button: at !== null && button.contains(at), inWindow: r.top >= 0 && r.bottom <= innerHeight, covered: at?.className ?? "nothing" };
+})()`;
+
+app.scene("with the keyboard up on a phone, Add todo and a new conversation's Send answer a tap", async () => {
+  await app.resize([360, 400]);
+  await app.open(WRITE_BASE);
+  await app.page.click(".picker .pickerhandle");
+  await app.page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+  await app.page.evaluate(`document.querySelector(".draftbody").focus()`);
+  const add = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".addbtn", false));
+  assert.ok(add.button && add.inWindow, `Add todo at 400 px tall: ${JSON.stringify(add)}`);
+  await app.page.evaluate(`document.querySelector(".scrim").click()`);
+  await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
+
+  await app.resize([360, 330]);
+  const id = await freshConversation(app.page, WRITE_BASE);
+  await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+  await app.page.waitFor(`document.querySelector("#compose") !== null`);
+  await app.page.type("#compose", "one\ntwo\nthree\nfour\nfive");
+  const send = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".composesend", true));
+  assert.ok(send.button && send.inWindow, `Send at 330 px tall: ${JSON.stringify(send)}`);
+  const [x, y] = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".composesend").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  await app.page.pointer("Down", [x, y], "Mouse");
+  await app.page.pointer("Up", [x, y], "Mouse");
+  await app.page.waitFor(`document.querySelector("#compose").value === ""`);
+  assert.equal(await app.page.evaluate<string>(`location.hash`), `#/secretary/${id}`, "the tap sent the question and opened no other page");
+
+  // Answered, the composer sticks: it rests on the window's foot, and a second press on Send still sends.
+  await app.page.waitFor(`document.querySelector(".turnanswer") !== null`, { timeout: 20000 });
+  await app.page.type("#compose", "give me a rendered answer");
+  const rest = await app.page.evaluate<number>(`innerHeight - document.querySelector(".compose").getBoundingClientRect().bottom`);
+  assert.ok(Math.abs(rest) <= 1, `the composer stands ${rest} px above the window's foot`);
+  const [ax, ay] = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".composesend").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
+  await app.page.pointer("Down", [ax, ay], "Mouse");
+  await app.page.pointer("Up", [ax, ay], "Mouse");
+  await app.page.waitFor(`document.querySelector("#compose").value === ""`);
+
+  // Held sideways, with nothing focused, a conversation page keeps its bar: the person can leave by it.
+  await app.resize([844, 390]);
+  await app.page.evaluate(`document.activeElement?.blur()`);
+  assert.equal(await app.page.evaluate<string>(`getComputedStyle(document.querySelector(".tabbar")).visibility`), "visible", "the bar is hidden with no field focused");
 });

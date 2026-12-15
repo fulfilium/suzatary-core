@@ -318,7 +318,7 @@ app.scene("on a phone the add sheet's handle is docked over the bar, and its scr
   await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
 });
 
-app.scene("at 390 x 470 px the add sheet's button is above the tab bar, and with the keyboard up the sheet ends where the keyboard begins and the bar is gone", async () => {
+app.scene("at 390 x 470 px the add sheet's button is above the tab bar, and with the keyboard up the sheet ends where the keyboard begins and the bar is hidden", async () => {
   await app.resize([390, 470]);
   await app.page.navigate(`${BASE}/#/`);
   await app.page.waitFor(listed);
@@ -333,7 +333,7 @@ app.scene("at 390 x 470 px the add sheet's button is above the tab bar, and with
     document.querySelector(".draftbody").focus();
     window.visualViewport.dispatchEvent(new Event("resize"));
   })()`);
-  await app.page.waitFor(`getComputedStyle(document.querySelector(".tabbar")).display === "none"`);
+  await app.page.waitFor(`getComputedStyle(document.querySelector(".tabbar")).visibility === "hidden"`);
   const foot = await app.page.evaluate<number>(`Math.round(document.querySelector(".addsheet .sheet").getBoundingClientRect().bottom)`);
   assert.equal(foot, 270, "the sheet's foot is where the keyboard begins");
   await app.page.evaluate(`document.querySelector(".scrim").click()`);
