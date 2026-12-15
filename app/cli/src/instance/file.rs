@@ -478,7 +478,7 @@ impl Topics {
 pub(crate) struct Notify {
     /// The Firebase project's number the box hands the Android portal at pairing.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) fcm_sender: Option<suzatary_server::portal::Sender>,
+    pub(crate) fcm_sender: Option<suzatary_base::sender::Sender>,
 }
 
 /// A value the file spells as one string, read through its own constructor.

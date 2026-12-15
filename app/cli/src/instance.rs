@@ -2,11 +2,11 @@
 //! the model crates and the `suzatary-io-*` crates never see a path. It holds nothing secret.
 
 use suzatary_base::persona::Persona;
+use suzatary_base::sender::Sender;
 use suzatary_io_access::secrets::Declarations;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_typeset::render::Typst;
 use suzatary_record::record::ChainEvent;
-use suzatary_server::portal::Portal;
 use suzatary_signatures::signatures;
 use suzatary_store::store;
 use suzatary_store::store::Signing;
@@ -115,8 +115,8 @@ pub struct Instance {
     pub persona: Persona,
     /// The box-local tier: never pushed, carried by the vault.
     pub local: Local,
-    /// What the box answers the Android portal at pairing.
-    pub portal: Portal,
+    /// `[notify] fcm_sender`.
+    pub sender: Option<Sender>,
     pub plugins: Plugins,
 }
 
@@ -170,6 +170,7 @@ impl Instance {
             accounts: self.mail.accounts.accounts().to_vec(),
             plugins: self.plugins.manifests.clone(),
             drive: self.secretary.drive_allow.clone(),
+            sender: self.sender.clone(),
             release: suzatary_services::plugin::Release::default(),
         }
     }
@@ -513,7 +514,6 @@ impl Instance {
             manifests: file.plugins,
             cache: data.under(file.cache.as_deref().unwrap_or_else(|| Path::new("cache"))),
         };
-        let portal = Portal::of(&plugins.manifests, sender);
         let follows = Followed::of(path, &plugins.cache, file.follows, &chains)?;
         let measures = file
             .measures
@@ -578,7 +578,7 @@ impl Instance {
             deployment,
             persona,
             local,
-            portal,
+            sender,
             plugins,
             roots: Roots { code, data },
         })

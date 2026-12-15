@@ -1983,7 +1983,7 @@ pub fn overview(
         declared.release,
         asking,
         suzatary_base::conversation_id::SETUP.as_str().to_owned(),
-        connect::offered(declared.release)
+        connect::offered(declared.release, declared.plugins, declared.sender)
             .into_iter()
             .map(|template| Offer {
                 template: template.id.as_str().to_owned(),
@@ -2210,6 +2210,7 @@ mod tests {
                 jobs: &self.jobs,
                 plugins: &self.plugins,
                 drive: &[],
+                sender: None,
                 storage: &suzatary_cards::settings::overview::Storage {
                     root: "/srv/data".to_owned(),
                     pushed: suzatary_connect::settings::remote::Remote::parse(

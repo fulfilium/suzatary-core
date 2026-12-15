@@ -8,8 +8,8 @@ use suzatary_base::refusal::Refusal;
 
 pub(crate) use chained::chain_named;
 pub use chained::{Chained, Own, Request};
-pub use sum::tool;
 pub(crate) use sum::verbs;
+pub use sum::{listed, tool};
 
 /// One verb. Its arguments are parsed once, where the call arrives, and the schema the model
 /// is shown is derived from their type; a surface lists its verbs with `verbs!`.

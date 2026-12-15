@@ -93,7 +93,8 @@ fcm_sender = "<the Firebase project number>"
 
 `Portal::of` answers `fcm` only when `channels` holds `fcm` and
 `fcm_sender` is set. A sender the box does not push as would register a
-phone that is never woken. The server reads the answer when it starts.
+phone that is never woken. The server reads the answer from the instance
+file's declarations as they stand, so a tapped card takes effect at once.
 
 The sender moves from secretspec to the instance file, because it is not a
 secret and the box now hands it out. `FCM_SENDER_ID` leaves `secretspec.toml`
@@ -131,16 +132,23 @@ Stage 2 fixes it.
   `suzatary://box/<host>`. The phone's camera app opens it in the generic APK,
   which fills the pairing screen's field. The person still taps Connect, so a
   link from another app cannot choose the box.
-- **The FCM card asks for the sender.** The connection's template gains a
-  step that writes `[notify] fcm_sender` through the instance file's edits.
+- **The FCM card asks for the sender (done).** The catalog's `fcm-sender`
+  template, in Notifications, writes `[notify] fcm_sender` through the
+  instance file's edits and is offered while an `fcm` table is declared.
 
 ## Stage 3: a person's APK from their user repository
 
 - **The export is done.** The flake exports `lib.<system>.apk { profile; }`
   (`profile` a path to the TOML file).
-- **Open: the user repository builds with it.** The user template's flake
-  builds the person's APK with the export, and a user repository's workflow
-  builds and signs it with that repository's own keystore secret.
+- **Done 2026-12-14: the user template builds with it.** The template's flake
+  has the output `packages.<system>.apk` when `profile/apk.toml` is committed,
+  through `lib.<system>.apk { profile; }`, and none without it. The template's
+  `.github/workflows/apk.yml` builds that APK on a `v*` tag, signs it with
+  `scripts/sign-apk-secrets.sh` (the flake's app `apk-sign-secrets`) from the
+  Actions secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD`, and
+  attaches it to the tag's release. Still to do, in order: the owner puts those
+  secrets and the owner's profile in the owner's own user repository and
+  installs the APK it builds; only then the last bullet below.
 - **The fields are done.** The profile gains `package`, `icon` (a PNG beside
   the profile) and `label`, each `null` where absent. The defaults are the
   generic APK's; `nix build .#checks.<system>.apk-profile` pins the parse. The owner's profile names `com.bmabsout.suzatary`, so the

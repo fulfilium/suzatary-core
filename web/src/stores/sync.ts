@@ -301,22 +301,19 @@ watchReplica(() => {
 /** Before the first route and after a switch: the open chain read from what the worker restored. */
 export const restoreChain = (): Promise<void> => Promise.all([refold(), readUnsent()]).then(() => undefined)
 
-/** The chain whose fold fetch (`/api/fold`) is in flight. */
-let fetching: { readonly chain: string; readonly done: Promise<void> } | null = null
-
-/** Rejects so the page shows the failure where the list would be; a fold landing after a chain switch is dropped. */
+/**
+ * The box's fold of the open chain, asked through `boxFolds` (so one ask serves every reader), then shown and kept. Rejects so
+ * the page shows the failure where the list would be; a fold landing after a chain switch is dropped.
+ */
 export function refetchFold(): Promise<void> {
   const on = app.now().chain
-  if (fetching !== null) return fetching.chain === on ? fetching.done : fetching.done.catch(() => {}).then(refetchFold)
-  // What the box was known to hold when the fold was asked, which is what it read.
-  const known = boxFolds.known()
-  const done = fetchFold(on)
+  return boxFolds
+    .of(on)
     .then(async payload => {
       if (app.now().chain !== on) return
       const fetchedAt = time.now()
       // The key is the views module's, so the fold is kept once that has loaded.
       await loaded.ready
-      boxFolds.put(on, known, payload)
       await ordered(on, heads.of(payload.heads), order => ({ type: "Box", payload, fetchedAt, order }))
       // The box names the chains its fold was priced without; the tab's own readings say theirs through the set.
       void ask({ type: "Told", reader: `box/${on}`, left: excluded.told(excluded.NONE, payload.failed) }, "Shell")
@@ -333,11 +330,6 @@ export function refetchFold(): Promise<void> {
       await foldHeld()
       throw error
     })
-    .finally(() => {
-      fetching = null
-    })
-  fetching = { chain: on, done }
-  return done
 }
 
 /** Whether this tab has read the box's fold: only it carries what the box rendered and is kept as the dated copy. */

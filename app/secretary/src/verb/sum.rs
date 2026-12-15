@@ -82,6 +82,14 @@ macro_rules! verbs {
                 }
             }
 
+            /// The verb as a model with no tools is shown it, in the envelope's own terms.
+            #[must_use]
+            pub fn listed(self) -> serde_json::Value {
+                match self {
+                    $(Self::$Name => $crate::verb::listed::<$Name>(),)+
+                }
+            }
+
             pub fn parse(
                 self,
                 args: &serde_json::Map<String, serde_json::Value>,
@@ -145,6 +153,17 @@ pub fn tool<V: Verb>() -> Value {
         "name": V::NAME,
         "description": V::DESCRIPTION,
         "inputSchema": input_schema::<V::Args>(),
+    })
+}
+
+/// `V` as the item of `calls` that runs it, its `args` given by their schema. A model shown
+/// [`tool`]'s shape takes it for a native tool and writes its own call markup.
+#[must_use]
+pub fn listed<V: Verb>() -> Value {
+    json!({
+        "verb": V::NAME,
+        "description": V::DESCRIPTION,
+        "args": input_schema::<V::Args>(),
     })
 }
 

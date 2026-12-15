@@ -1,6 +1,6 @@
 //! `Said::parse` over generated replies: an envelope reads whole whatever prose and fences stand
 //! around it, prose with no envelope is a plain answer, and a call with no verb, wherever it
-//! stands, is no answer at all.
+//! stands, is no answer at all, and nor is a call written in the model's own markup.
 
 use proptest::prelude::*;
 use serde_json::{Value, json};
@@ -71,6 +71,34 @@ proptest! {
     #[test]
     fn prose_alone_is_a_plain_answer(text in prose()) {
         prop_assert_eq!(Said::parse(&text), Said::Plain(text.trim().to_owned()));
+    }
+
+    /// The model's own call syntax, whole or with any part before its last tag cut off, with
+    /// or without a namespace prefix: never words for the owner.
+    #[test]
+    fn call_markup_is_never_a_plain_answer(
+        before in prose(),
+        prefix in "([a-z]{1,6}:)?",
+        wrapped in any::<bool>(),
+        verb in "[a-z_]{1,12}",
+        args in prop::collection::vec(("[a-z_]{1,8}", "[A-Za-z0-9 .,/\n]{0,20}"), 0..3),
+        cut in any::<prop::sample::Index>(),
+    ) {
+        let params = args
+            .iter()
+            .map(|(name, value)| format!("<{prefix}parameter name=\"{name}\">{value}</{prefix}parameter>\n"))
+            .collect::<Vec<_>>()
+            .concat();
+        let invoke = format!("<{prefix}invoke name=\"{verb}\">\n{params}</{prefix}invoke>");
+        let call = if wrapped {
+            format!("<{prefix}function_calls>\n{invoke}\n</{prefix}function_calls>")
+        } else {
+            invoke
+        };
+        let reply = format!("{before}\n{call}");
+        let last = reply.rfind('<').expect("a tag");
+        let cut = &reply[cut.index(last + 1)..];
+        prop_assert!(!matches!(Said::parse(cut), Said::Plain(_)), "{cut}");
     }
 
     #[test]

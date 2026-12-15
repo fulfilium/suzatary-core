@@ -116,6 +116,7 @@ enum Slot {
     Credential(PluginName, String),
     Plugin(PluginName),
     Drive,
+    Sender,
     Job(String),
     Routine,
     Build,
@@ -132,6 +133,7 @@ impl Slot {
             Self::Credential(plugin, label) => format!("credential:{plugin}/{label}"),
             Self::Plugin(plugin) => format!("plugin:{plugin}"),
             Self::Drive => "drive".to_owned(),
+            Self::Sender => "sender".to_owned(),
             Self::Job(label) => format!("job:{label}"),
             Self::Routine => "routine".to_owned(),
             Self::Build => "build".to_owned(),
@@ -173,6 +175,8 @@ pub struct Declared<'a> {
     pub plugins: &'a [Manifest],
     /// `[secretary] drive_allow`.
     pub drive: &'a [suzatary_base::drive_path::DrivePath],
+    /// `[notify] fcm_sender`.
+    pub sender: Option<&'a suzatary_base::sender::Sender>,
     pub storage: &'a Storage,
     pub build: &'a Build,
     /// How a command is spelled at a terminal.
@@ -520,6 +524,7 @@ pub fn overview(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
         accounts: declared.accounts.to_vec(),
         plugins: declared.plugins.to_vec(),
         drive: declared.drive.to_vec(),
+        sender: declared.sender.cloned(),
         release: declared.release.clone(),
     }
     .connections();
@@ -533,6 +538,7 @@ pub fn overview(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
         mail(declared, observed, &connected),
         plugins(declared, observed),
         drive(declared, observed, &connected),
+        notifications(declared),
         models(declared, observed),
         coding(declared, observed),
         this_box(declared),
@@ -848,6 +854,24 @@ fn drive(declared: &Declared<'_>, observed: &Observed<'_>, connected: &Connected
             standing,
         ),
     )
+}
+
+/// The Firebase sender's line. Nothing is read from it, so it stands as kept.
+fn notifications(declared: &Declared<'_>) -> Overview {
+    declared.sender.map_or_else(Overview::default, |sender| {
+        Overview::line(
+            Group::Notifications,
+            Slot::Sender,
+            line(
+                "Firebase sender",
+                Some(format!(
+                    "The Android app registers with project {}.",
+                    sender.as_str()
+                )),
+                Standing::Kept,
+            ),
+        )
+    })
 }
 
 fn models(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {

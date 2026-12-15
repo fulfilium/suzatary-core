@@ -46,11 +46,13 @@ test("law: one fetch per chain per heads, however many visits and in whatever or
   })
 })
 
-test("visits while a fetch is on its way share it", async () => {
-  const f = fetching()
-  const c = folds.cache(() => new Map([["life", ["a"]]]), key, until, f.ask, () => 0)
-  await Promise.all([c.of("life"), c.of("life"), c.of("life")])
-  assert.deepEqual(f.asked, ["life"])
+test("visits while a fetch is on its way share it, heard heads or not", async () => {
+  for (const heard of [["a"], null]) {
+    const f = fetching()
+    const c = folds.cache(() => new Map([["life", heard]]), key, until, f.ask, () => 0)
+    await Promise.all([c.of("life"), c.of("life"), c.of("life")])
+    assert.deepEqual(f.asked, ["life"])
+  }
 })
 
 test("a fold is asked again once the instant its numbers next move has come", async () => {
@@ -67,15 +69,10 @@ test("a fold is asked again once the instant its numbers next move has come", as
   assert.equal(asked.length, 2)
 })
 
-test("a chain whose heads the tab has not heard is fetched every time, and a put stands for a fetch", async () => {
+test("a chain whose heads the tab has not heard is fetched again once the last fetch has landed", async () => {
   const f = fetching()
-  let known: folds.Known = new Map([["life", null]])
-  const c = folds.cache(() => known, key, until, f.ask, () => 0)
+  const c = folds.cache(() => new Map([["life", null]]), key, until, f.ask, () => 0)
   await c.of("life")
-  await c.of("life")
-  assert.equal(f.asked.length, 2)
-  known = new Map([["life", ["a"]]])
-  c.put("life", c.known(), payload("life", null))
   await c.of("life")
   assert.equal(f.asked.length, 2)
 })
@@ -84,20 +81,19 @@ test("a fold is kept under the heads known when it was asked: heads that moved w
   const f = fetching()
   let known: folds.Known = new Map([["life", ["a"]]])
   const c = folds.cache(() => known, key, until, f.ask, () => 0)
-  // Asked at "a"; the stream says "b" before the answer lands.
-  const asked = c.known()
+  // Asked at a, landing once the stream says b: the fold read at a is not taken for b.
+  const first = c.of("life")
   known = new Map([["life", ["b"]]])
-  c.put("life", asked, payload("life", null))
+  await first
   await c.of("life")
-  assert.deepEqual(f.asked, ["life"], "the fold read at a is not taken for b")
-  // One asked through the cache is kept under the heads it was asked at, too: asked at d, landing once the stream says
-  // e, it is not taken for e.
+  assert.deepEqual(f.asked, ["life", "life"])
+  // Asked at d, landing once the stream says e, it is not taken for e.
   known = new Map([["life", ["d"]]])
   const pending = c.of("life")
   known = new Map([["life", ["e"]]])
   await pending
   await c.of("life")
-  assert.deepEqual(f.asked, ["life", "life", "life"], "asked at b, at d, then again at e")
+  assert.deepEqual(f.asked, ["life", "life", "life", "life"], "asked at a, b, d, then again at e")
 })
 
 test("a failed fetch is not kept", async () => {

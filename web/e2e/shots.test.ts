@@ -21,6 +21,8 @@ mkdirSync(OUT, { recursive: true });
 
 const ONLY = process.env["SUZATARY_SHOTS_ONLY"];
 
+/** A round that holds an answer or the box's closing line, with nothing still running. */
+const ROUND_ENDED = `document.querySelector("#view .round .turn-model, #view .round .turn-box") !== null && document.querySelector(".answerplace .answerstate") === null`;
 const STREAM_READY = `document.querySelector(".column.secretarystream:not(.pagewaiting) .streamrounds") !== null`;
 
 /** The post a row's Done makes, held while its picture is taken; each run marks a todo of its own done. */
@@ -530,6 +532,28 @@ const SHOTS: readonly Shot[] = [
       await page.click(".composesend");
       await page.waitFor(`document.querySelectorAll(".turn-person").length > 0`, { timeout: 8000 });
       await page.waitFor(`document.querySelector(".answerblock.rich") !== null`, { timeout: 8000 });
+    },
+  },
+  // A model reply in call markup: the box asks the model again, and the page shows the second reply.
+  {
+    name: "secretary-markup",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await ask(page, "answer in call markup");
+      await page.waitFor(ROUND_ENDED, { timeout: 15000 });
+    },
+  },
+  // Call markup in the second reply too: the round ends on the box's failure line.
+  {
+    name: "secretary-markup-twice",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await ask(page, "answer in call markup twice");
+      await page.waitFor(ROUND_ENDED, { timeout: 15000 });
     },
   },
   // What a page shows while it waits: a page and a conversation, each held at the box until the placeholder is on screen.

@@ -583,9 +583,14 @@ impl Lines {
             .excluded(|name| self.0.outlines().holds(name))
             .into_iter()
             .map(|out| {
+                let why = match &out.why {
+                    Absent::NotHeld => "not held".to_owned(),
+                    Absent::Unread(why) => unread(&out.name, why),
+                    Absent::Refused(words) => words.clone(),
+                };
                 serde_json::json!({
                     "name": out.name.to_hex(),
-                    "why": absent(&out.name, &out.why),
+                    "why": why,
                     "resting": out.resting.iter().map(|name| name.to_hex()).collect::<Vec<_>>(),
                 })
             })
@@ -756,15 +761,6 @@ fn names(text: &str, what: &str) -> Result<Vec<Hash>, JsError> {
 }
 
 /// Why the print under `name` is not an object, in the words the Prodrome's exports use.
-/// Why `name` is no object of the history, as every class's `tips` words it.
-fn absent(name: &Hash, why: &Absent) -> String {
-    match why {
-        Absent::NotHeld => "not held".to_owned(),
-        Absent::Unread(why) => unread(name, why),
-        Absent::Refused(words) => format!("was refused by the remote: {words}"),
-    }
-}
-
 fn unread(name: &Hash, why: &Unread) -> String {
     match why {
         Unread::Tampered(computed) => format!(

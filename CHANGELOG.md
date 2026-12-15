@@ -8,6 +8,34 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.483] - 2026-12-15
+
+- Completes `rawcalltext`: The secretary page never draws a model's tool call as raw text
+
+### Added
+- The user repository template builds its owner's Android app. With `profile/apk.toml` committed, its flake has the output `packages.<system>.apk`, and `.github/workflows/apk.yml` builds it on a `v*` tag, signs it with the repository's own Actions secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD`, and attaches it to the tag's release. The app's flake gains the signing app `apk-sign-secrets` for that workflow.
+
+### Changed
+- A page load asks the box for a chain's fold once for each state of the heads the tab has heard, not once for each reader of it; the Inbox no longer sends a second full request while the first is on its way.
+- The secretary's system text lists each verb as the item of `calls` that runs it (`verb`, `description`, `args`), no longer in the shape of a native tool definition, and says that the model has no tools.
+
+### Fixed
+- `suzatary plugin share-client` no longer fails with "the secret store refused PLUGIN_GMAIL_CLIENT_ID". It declared only the tables' old client names, so the bundle's names read as unset. It now declares the instance's own names and the old ones together.
+- The secretary's page no longer shows a model reply written as call markup (`<invoke>`, `<parameter name="…">`) as the answer. The box reads such a reply as unreadable and asks the model again; if the second reply is markup too, the round ends on the usual "could not be read" line.
+
+## [2.1.482] - 2026-12-14
+
+### Added
+- Settings offers "the Firebase sender the Android app registers with" under Notifications while an `fcm` plugin table is declared. Its tap writes `[notify] fcm_sender` into the instance file, and removing it deletes the key.
+
+### Changed
+- `GET /api/portal` reads `[notify] fcm_sender` from the instance file as it stands, so a sender set from Settings reaches a phone that pairs next, with no restart.
+
+## [2.1.481] - 2026-12-14
+
+### Changed
+- The fold route's "next" stage asks a row that the exact fragment does not cover once at the horizon, not at every doubling step before it.
+
 ## [2.1.480] - 2026-12-14
 
 ### Changed

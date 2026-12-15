@@ -75,6 +75,17 @@ fn settings_calendar() -> String {
     )
 }
 
+/// The `fcm` sink's table `--settings` appends, so that Settings offers the Firebase sender: the
+/// offer asks for a table of that name and nothing the table holds.
+fn settings_fcm() -> String {
+    format!(
+        "\n[[plugins]]\nname = \"fcm\"\nfrom = \"data:plugins/fcm\"\ncomponent = \"sha256:{}\"\n\
+         schema = \"sha256:{}\"\norigins = [\"https://fcm.example.test\"]\n",
+        "0".repeat(64),
+        "1".repeat(64)
+    )
+}
+
 fn ics() -> suzatary_health::health::plugin::PluginName {
     suzatary_health::health::plugin::PluginName::known("ics")
 }
@@ -198,6 +209,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
             .append(true)
             .open(root.join("instance.toml"))?;
         std::io::Write::write_all(&mut file, settings_calendar().as_bytes())?;
+        std::io::Write::write_all(&mut file, settings_fcm().as_bytes())?;
         secretspec(root)?;
     }
     standing_cards(root, *connected)?;
@@ -2169,6 +2181,8 @@ impl Scripted {
 
     /// What the last turn offers to match on: its text, or the verb that just answered.
     ///
+    /// A refused call is cued by the verb and the words it refused with, so a script can answer a
+    /// refusal as the model would.
     /// A question with a reference attached ends on the `reference` verb's answer, since
     /// the box loads it first, so such a scene's script needs a line for that.
     fn cue(conversation: &suzatary_conversations::secretary::model::Conversation) -> String {
@@ -2178,6 +2192,12 @@ impl Scripted {
                 | suzatary_conversations::secretary::model::Turn::Model { text, .. }
                 | suzatary_conversations::secretary::model::Turn::Act { text, .. },
             ) => text.clone(),
+            Some(suzatary_conversations::secretary::model::Turn::Tool {
+                verb,
+                answer,
+                outcome,
+                ..
+            }) if outcome.refused() => format!("{verb} refused: {answer}"),
             Some(suzatary_conversations::secretary::model::Turn::Tool { verb, .. }) => {
                 verb.to_string()
             }

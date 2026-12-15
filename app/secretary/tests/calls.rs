@@ -792,7 +792,12 @@ fn printed() -> String {
         ("agent", suzatary_secretary::agent::tools(), agent),
         (
             "secretary",
-            suzatary_secretary::secretary::tools(),
+            Value::Array(
+                suzatary_secretary::secretary::SecretaryVerb::ALL
+                    .iter()
+                    .map(|verb| verb.tool())
+                    .collect(),
+            ),
             secretary,
         ),
     ];

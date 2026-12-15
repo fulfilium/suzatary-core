@@ -388,7 +388,9 @@ fn plain(
     let held = dag
         .excluded()
         .into_iter()
-        .filter(|excluded| excluded.why != Absent::NotHeld || !stored.contains(&excluded.name))
+        .filter(|excluded| {
+            !matches!(excluded.why, Absent::NotHeld) || !stored.contains(&excluded.name)
+        })
         .collect();
     (read, held)
 }

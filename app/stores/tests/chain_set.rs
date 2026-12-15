@@ -452,3 +452,34 @@ proptest::proptest! {
         proptest::prop_assert_eq!(set.next(&life, &rows, Observation::PERCENT).expect("held"), by_row);
     }
 }
+
+/// The cost of `next` per row shape over about 150 todos, printed, not asserted:
+/// `cargo test --release -p suzatary-stores --test all chain_set -- --ignored --nocapture`
+#[test]
+#[ignore = "a measurement, printed, not a law"]
+fn measure_next_per_row_shape() {
+    for shape in 0u8..4 {
+        let todos: Vec<(u8, f64, f64, f64)> = (0..150)
+            .map(|i| (shape, 1.0 + f64::from(i) * 0.3, 0.05, 0.9))
+            .collect();
+        let read = pricing(&todos);
+        let set = read.set(at(0));
+        let life = name("life");
+        let rows = set.entries(&life).expect("rows");
+        let started = std::time::Instant::now();
+        let answer = set.next(&life, &rows, Observation::PERCENT).expect("held");
+        eprintln!(
+            "shape {shape}: next over {} rows {:?} {answer:?}",
+            rows.len(),
+            started.elapsed()
+        );
+        let started = std::time::Instant::now();
+        for row in &rows {
+            let _ = set.next_change(&life, row, Observation::PERCENT);
+        }
+        eprintln!(
+            "shape {shape}: every row's own next_change {:?}",
+            started.elapsed()
+        );
+    }
+}
