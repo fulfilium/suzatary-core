@@ -967,6 +967,7 @@ pub fn app(state: State, dist: &std::path::Path) -> Gated {
                 state.clone(),
                 crate::gate::admit,
             ))
+            .layer(axum::middleware::from_fn(reply::refused_posts))
             // An attachment's stricter policy wins.
             .layer(SetResponseHeaderLayer::if_not_present(
                 header::CONTENT_SECURITY_POLICY,

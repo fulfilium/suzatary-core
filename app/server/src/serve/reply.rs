@@ -76,6 +76,10 @@ impl<T: IntoResponse> IntoResponse for Untagged<T> {
     }
 }
 
+/// The sentence a refusal answered with, kept on its response for [`refused_posts`].
+#[derive(Debug, Clone)]
+struct Said(String);
+
 /// A refusal on the wire: one body shape, the server's own sentence.
 pub(crate) fn refused(refusal: &Refusal) -> Response {
     let mut response = (
@@ -83,6 +87,9 @@ pub(crate) fn refused(refusal: &Refusal) -> Response {
         axum::Json(refusal.payload()),
     )
         .into_response();
+    response
+        .extensions_mut()
+        .insert(Said(refusal.message().to_owned()));
     match refusal.status() {
         Status::MethodNotAllowed => {
             response
@@ -105,6 +112,32 @@ pub(crate) fn refused(refusal: &Refusal) -> Response {
             );
         }
         _ => {}
+    }
+    response
+}
+
+/// Whether a request posts objects to a chain or a store, the one write a replica hands over.
+fn posts_objects(method: &axum::http::Method, path: &str) -> bool {
+    method == axum::http::Method::POST && path.ends_with("/objects")
+}
+
+/// Logs each refused post of objects once, with its status and the box's sentence and never the
+/// objects: a refusal here reaches the page alone, which keeps the writes unsent and says it once.
+pub(crate) async fn refused_posts(request: Request, next: Next) -> Response {
+    let posting = posts_objects(request.method(), request.uri().path())
+        .then(|| (request.method().clone(), request.uri().path().to_owned()));
+    let response = next.run(request).await;
+    if let Some((method, path)) = posting
+        && (response.status().is_client_error() || response.status().is_server_error())
+    {
+        let sentence = response
+            .extensions()
+            .get::<Said>()
+            .map_or("no sentence", |said| said.0.as_str());
+        tracing::warn!(
+            "{method} {path} refused {}: {sentence}",
+            response.status().as_u16()
+        );
     }
     response
 }
