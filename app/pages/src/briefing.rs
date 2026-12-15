@@ -33,7 +33,7 @@ pub enum Day {
     None,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Briefing {}
 
 impl View for Briefing {

@@ -22,7 +22,7 @@ pub struct At {
     pub from: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Calendar {}
 
 impl View for Calendar {

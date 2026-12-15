@@ -23,7 +23,7 @@ pub struct At {
     pub id: String,
 }
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Thread {}
 
 impl View for Thread {

@@ -12,7 +12,7 @@ use components::Folds;
 use prosopon::{Nothing, answered};
 use viewtree::Answer;
 
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub enum Briefings {}
 
 fn row(date: &str, words: u32, title: &str) -> Node<Msg> {
