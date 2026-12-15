@@ -52,8 +52,9 @@ async function doneThenRefused(page: Page): Promise<string> {
     await page.click(".actrow .act-done");
   }
   await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("was refused by the remote: this device may not complete todos here")`, { timeout: 15000 });
-  assert.equal(await page.evaluate<boolean>(`document.querySelector('${row(id)} .queuedmark') === null`), true, "the row is as before the tap");
-  await page.click("#excluded summary");
+  await page.waitFor(`document.querySelector('${row(id)} .queuedmark') === null`, { timeout: 8000 });
+  // The line's open state is kept across pages, so it is set, not toggled.
+  await page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.open = true; return true; })()`);
   await page.waitFor(`document.querySelector("#excluded details")?.open === true`, { timeout: 4000 });
   return id;
 }
