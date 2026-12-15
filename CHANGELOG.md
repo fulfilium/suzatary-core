@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.486] - 2026-12-15
+
+### Removed
+- `suzatary plugin share-client`, the one-time respelling of an auth-code table's client names into its bundle's namespace. The deployment that needed it has run it.
+
 ## [2.1.485] - 2026-12-15
 
 ### Added
