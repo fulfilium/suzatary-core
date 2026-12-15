@@ -8,6 +8,12 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.495] - 2026-12-15
+
+### Fixed
+- A mail-health card in the Inbox is withdrawn at the next briefing once its account syncs again, so the Inbox no longer asks about a failure that has ended.
+- A repository of an organisation the token's user belongs to, declared under `[[secretary.repos]]`, is now listed and no longer refused as unknown.
+
 ## [2.1.494] - 2026-12-15
 
 - Completes `dismissflake`: The secretary scene "dismissing a proposal drops it from the Inbox and shows the reason" passes every time on gate (e2e-timed): find why its dismiss button does not appear for 32 to 38 s on some runs and fix the cause, without a longer timeout
