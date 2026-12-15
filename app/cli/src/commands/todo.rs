@@ -961,7 +961,7 @@ fn show(
         .iter()
         .map(|(name, envelope)| (*name, envelope))
         .collect();
-    let home = suzatary_signatures::chain_set::home(held.dag).unwrap_or(None);
+    let home = suzatary_signatures::chain_set::home_of(held.dag);
     let Some(shown) = suzatary_todo::shown::shown(entry, &by_hash)
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
     else {
@@ -1115,8 +1115,7 @@ fn lifecycle(
     let sides = store.sides().context("reading the chain")?;
     let nodes = &sides.0;
     let home =
-        suzatary_signatures::chain_set::home(store.graph().context("reading the chain")?.dag())
-            .unwrap_or(None);
+        suzatary_signatures::chain_set::home_of(store.graph().context("reading the chain")?.dag());
     if !view::events_of(nodes)
         .iter()
         .any(|e| e.todo().as_str() == id)

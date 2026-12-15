@@ -152,7 +152,7 @@ impl Todos {
     /// The prodrome the tab's chain is written to.
     fn home(&self) -> Result<Option<Hash>, JsError> {
         let (read, _) = self.0.read().map_err(refused)?;
-        Ok(suzatary_signatures::chain_set::home(read.dag).unwrap_or(None))
+        Ok(suzatary_signatures::chain_set::home_of(read.dag))
     }
 
     fn writing(
@@ -205,11 +205,6 @@ mod tests {
     const ZONES: [&str; 3] = ["UTC", "Europe/London", "Pacific/Chatham"];
 
     /// A chain of three todos, as the box's store holds it and as the tab's replica of it reads.
-    fn home_of(store: &InMemory<ChainEvent, Healthy>) -> Option<prodrome_data::event::Hash> {
-        suzatary_signatures::chain_set::home(store.graph().expect("the chain reads").dag())
-            .unwrap_or(None)
-    }
-
     fn a_chain() -> (InMemory<ChainEvent, Healthy>, Todos) {
         let store = InMemory::<ChainEvent, Healthy>::at(chain_vocabulary());
         let day = datetime_of(parse_instant("at", "2026-11-01T12:00:00").expect("an instant"))
@@ -469,7 +464,7 @@ mod tests {
                 let sides = store.sides().expect("the chain reads");
                 let written = authored::end(
                     &sides,
-                    &Close { todo, how, note: "done", home: home_of(&store) },
+                    &Close { todo, how, note: "done", home: suzatary_signatures::chain_set::home_of(store.graph().expect("the chain reads").dag()) },
                     at,
                     "ada",
                     Writing {
@@ -509,7 +504,7 @@ mod tests {
             let writing = || Writing { chain: "life", untrusted: &untrusted, zone: Zone::UTC };
             let end = |todo, how| {
                 let sides = store.sides().expect("the chain reads");
-                let written = authored::end(&sides, &Close { todo, how, note: "", home: home_of(&store) }, at, "ada", writing(), &Parses);
+                let written = authored::end(&sides, &Close { todo, how, note: "", home: suzatary_signatures::chain_set::home_of(store.graph().expect("the chain reads").dag()) }, at, "ada", writing(), &Parses);
                 if let Ok(written) = written {
                     for event in written.into_events() {
                         store.append(stored(event)).expect("appended");

@@ -188,7 +188,7 @@ impl Preview {
     /// geneses.
     #[must_use]
     pub fn home(&self) -> Option<Hash> {
-        crate::chain_set::home(&Dag::from_iter(self.objects.clone())).unwrap_or(None)
+        crate::chain_set::home_of(&Dag::from_iter(self.objects.clone()))
     }
 
     /// The history's own objects and every one written ahead.
