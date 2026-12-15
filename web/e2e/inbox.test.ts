@@ -380,26 +380,35 @@ app.scene("every act of every card kind ends in something seen, also while the b
   for (const said of ["propose an act", "connect my Family calendar", "put the dentist in my calendar", "propose a test changeset", "propose the harrow reply"]) {
     await converse(app.page, WRITE_BASE, said);
   }
-  const shown = async (): Promise<void> => {
-    await openInbox(WRITE_BASE);
-    await app.page.evaluate(`[...document.querySelectorAll('.inboxpage .setupgroup .fold[aria-expanded="false"]')].forEach((f) => f.click())`);
-  };
-  await shown();
+  const expanded = (): Promise<unknown> =>
+    app.page.evaluate(`[...document.querySelectorAll('.inboxpage .setupgroup .fold[aria-expanded="false"]')].forEach((f) => f.click())`);
+  await openInbox(WRITE_BASE);
+  await expanded();
   const KINDS = ["changes", "email", "auth", "connect", "calendar_event", "secret", "disconnect"];
   await app.page.waitFor(`${JSON.stringify(KINDS)}.every((k) => document.querySelector(".inboxpage .proposal-standing.proposal-act-" + k + " .proposalact-row button") !== null)`, { timeout: 20000 });
   const pressed = new Set<string>();
   const keys = await app.page.evaluate<string[]>(`[...document.querySelectorAll(".inboxpage .proposal.proposal-standing")].map((card) => card.dataset.key)`);
+  // The page is opened once, as a person opens it: a reload between two cards shows the list part drawn again.
   for (const key of keys) {
-    await shown();
+    await expanded();
     const card = `.inboxpage .proposal[data-key="${key}"]`;
-    // Read for each card as it stands now: an answer to one card can move another (a removal files its next step).
-    // A card the box settled meanwhile is not drawn again; the closing check names a kind no card of was pressed.
-    await app.page.waitFor(`document.querySelector('${card} .proposalact-row') !== null`, { timeout: 30000 }).catch(() => undefined);
-    const acts = await app.page.evaluate<string[]>(
-      `[...document.querySelectorAll('${card}.proposal-standing .proposalact-row button, ${card}.proposal-standing .proposalask:not([hidden]) button')].map((b) => [...b.classList].find((c) => c.startsWith("act-"))).filter((act) => act !== "act-replyto")`,
+    // A person presses a card once it offers an act. The page keeps replacing cards while it hears the box (a card
+    // another one replaces goes), and an answer to one card can move another (a removal files its next step), so a
+    // card that offers none within the wait is one the box settled meanwhile; the closing check names a kind no card of was pressed.
+    await app.page.waitFor(`document.querySelector('${card}.proposal-standing .proposalact-row button') !== null`, { timeout: 30000 }).catch(() => undefined);
+    // The kind and the acts of one reading, so a card that goes between two reads cannot split them.
+    const standing = await app.page.evaluate<{ kind: string; acts: string[] } | null>(
+      `(() => {
+        const card = document.querySelector('${card}.proposal-standing');
+        if (card === null) return null;
+        const kind = [...card.classList].find((c) => c.startsWith("proposal-act-")) ?? "";
+        const acts = [...card.querySelectorAll('.proposalact-row button, .proposalask:not([hidden]) button')].map((b) => [...b.classList].find((c) => c.startsWith("act-"))).filter((act) => act !== "act-replyto");
+        return { kind, acts };
+      })()`,
     );
-    if (acts.length === 0) continue;
-    pressed.add(await app.page.evaluate<string>(`[...document.querySelector('${card}').classList].find((c) => c.startsWith("proposal-act-")) ?? ""`));
+    if (standing === null || standing.acts.length === 0) continue;
+    const { kind, acts } = standing;
+    pressed.add(kind);
     const press = async (selector: string, what: string): Promise<string> => {
       const before = await seen(key);
       await app.page.click(selector);
