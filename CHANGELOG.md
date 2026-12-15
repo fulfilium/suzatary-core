@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.484] - 2026-12-15
+
+### Fixed
+- On the Todos page, a todo that moves a situation stands under that situation even when the box sends no price for it. Before, it stood under "Moves no situation".
+
 ## [2.1.483] - 2026-12-15
 
 - Completes `rawcalltext`: The secretary page never draws a model's tool call as raw text
