@@ -406,7 +406,7 @@ mod tests {
     fn entry(todo: &str, value: f64) -> Entry {
         serde_json::from_value(json!({
             "todo": todo, "state": "open", "states": ["open"], "at": "", "claimed": "", "value": value,
-            "loop": null, "unlinked": "", "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
+            "loop": null, "unlinked": "", "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
             "authored": null, "candidates": [], "stream": [],
         }))
         .expect("the fixture is an entry")
@@ -451,6 +451,7 @@ mod tests {
                 payload: FoldPayload {
                     at: "2026-09-16T09:00:00".to_owned(),
                     heads: heads(h).into_iter().collect(),
+                    read: std::collections::BTreeMap::new(),
                     entries,
                     failed: vec![],
                     next: None,

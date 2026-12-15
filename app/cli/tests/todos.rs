@@ -1355,3 +1355,58 @@ fn two_stores_are_listed_under_a_total_and_each_row_shows_its_own_root() {
 fn id(name: &str) -> prodrome_data::event::TodoId {
     prodrome_data::event::TodoId::new(name).expect("an id")
 }
+
+/// `todos gaps` reads the plan that prices the open list: of three situations under one root, the
+/// low one that no action moves comes first with no cover, the low one that an action moves
+/// follows with all its cover, and the high one that nothing needs comes last.
+#[test]
+fn gaps_list_the_unmoved_low_situation_first_from_the_plan_the_prices_read() {
+    use prodrome_todo::group::Edge;
+    let root = scratch("gaps-three-situations");
+    a_chain(&root);
+    for (name, level) in [("quietstreet", 0.1), ("calmhome", 0.1), ("goodhealth", 0.9)] {
+        appended(
+            &root,
+            "events",
+            a_plain(name, "situation", fpl::mk_flat(level).expect("a term")),
+        );
+    }
+    appended(
+        &root,
+        "events",
+        a_group_of(
+            "everything",
+            ["quietstreet", "calmhome", "goodhealth"]
+                .map(|name| Edge::to(id(name)))
+                .to_vec(),
+        ),
+    );
+    appended(&root, "events", moving("parkingpermit", "calmhome"));
+    let instance = an_instance(&root);
+    let run = |verb: &[&str]| {
+        let output = crate::binary::keyed()
+            .args(["--instance", &instance.to_string_lossy(), "todos"])
+            .args(verb)
+            .output()
+            .expect("the binary runs");
+        assert!(
+            output.status.success(),
+            "{}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).expect("text")
+    };
+    let gaps = run(&["gaps"]);
+    let lines: Vec<Vec<&str>> = gaps.lines().map(|line| line.split(' ').collect()).collect();
+    let names: Vec<&str> = lines.iter().map(|line| line[1]).collect();
+    assert_eq!(names, ["quietstreet", "calmhome", "goodhealth"], "{gaps}");
+    assert_eq!(lines[0][3], "0.00", "{gaps}");
+    assert_eq!(lines[1][3], "1.00", "{gaps}");
+    assert_eq!(lines[0][2], lines[1][2], "{gaps}");
+    assert!(
+        !run(&["open"]).contains("pull"),
+        "a gap is no row of the open list"
+    );
+    let own = run(&["gaps", "--chain", "life"]);
+    assert_eq!(own, gaps);
+}

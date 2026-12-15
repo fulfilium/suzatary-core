@@ -24,6 +24,7 @@
 #   SUZATARY_DEPLOY_FETCH_RETRY      between two fetches after the run succeeded (20)
 #   SUZATARY_DEPLOY_FETCH_BOUND      those fetches, until the daemon forgets the first miss (300)
 #   SUZATARY_DEPLOY_PUBLICATIONS     owner/name whose publication runs are asked; default: the input's github.com URL
+#   SUZATARY_DEPLOY_JOURNEYS         the core journeys once the units run the new app (300; past it they are red), or off for a rehearsal
 #   SUZATARY_DEPLOY_REVERT_TIMEOUT   the revert's relink (600), its own bound so a failed forward wait never shortens it
 #   SUZATARY_DEPLOY_TOOL             a built `train` to run in place of the one this checkout builds
 #   XDG_RUNTIME_DIR                  required: `systemctl --user` answers EMPTY without it

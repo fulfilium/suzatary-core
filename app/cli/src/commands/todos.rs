@@ -2,6 +2,7 @@
 //! and the agent's dedup read; an unconfirmed triage-authored todo is marked where it stands,
 //! never moved or sunk.
 
+use std::num::NonZeroU32;
 use std::path::Path;
 
 use anyhow::bail;
@@ -11,6 +12,8 @@ use prodrome_data::literal::Datetime;
 use prodrome_fpl::fpl::{self, Prodrome};
 use suzatary_base::chains::ChainName;
 use suzatary_base::reference::{GlobalTodo, Reference, TodoRef};
+use suzatary_plan::came_true::DEFAULT_AFTER;
+use suzatary_plan::gapped::gapped;
 use suzatary_plan::grouped::{Placed, grouped};
 use suzatary_plan::listed::{
     Calibration, Composition, ListRow, Listed, Store, Unresolved, Urgency, Value, listed, todos,
@@ -21,6 +24,8 @@ use suzatary_plan::wait::{Audience, Held, Kept, Missing, Wait, blocker};
 use suzatary_signatures::chain_set::{ChainSet, home};
 use suzatary_signatures::chain_set::{NotAMember, Read};
 use suzatary_todo::shown::{Priority, gain, percent};
+
+mod moves;
 
 use super::at::At;
 use super::store_at::StoreAt;
@@ -56,19 +61,38 @@ pub enum Action {
         #[arg(long, value_name = "REF")]
         objective: Option<Reference>,
     },
+    /// The situations of each store's objective that may need actions nobody wrote down: one line
+    /// each, `chain situation pull cover`, the largest pull first and, at one pull, the lowest
+    /// cover first. The pull is the value of the plan with the situation raised by 0.2, over the
+    /// value of the plan. The cover is the share of that rise that open actions already claim. A
+    /// gap is a prompt to write two or three actions that move the situation. It has no price and
+    /// never stands among the actions of `todos open`.
+    Gaps,
     /// The same readings at each instant from `--from` to `--at` (default now), `--every` apart:
     /// the value of each store's root and of each group, and the open rows by price. It only reads.
     /// With `--json`, one record per line.
+    ///
+    /// With `--moves`, no frames: each action closed done after `--from` is read `--after` days
+    /// past its close, and the moves it predicted (a situation held at or above, or at or below, a
+    /// level) are counted as came true, did not, or unknown where no level was written since.
+    /// Only an action whose `--after` days have passed by `--at` is read. It prints counts and
+    /// situation ids only.
     Replay {
         /// The first instant, an ISO date or instant (UTC).
         #[arg(long, value_name = "INSTANT", value_parser = super::at::instant)]
         from: Datetime,
         /// The step between instants: a count and `d`, `h` or `m`, as `1d`.
-        #[arg(long, value_name = "STEP", value_parser = step)]
-        every: chrono::Duration,
+        #[arg(long, value_name = "STEP", value_parser = step, required_unless_present = "moves", conflicts_with = "moves")]
+        every: Option<chrono::Duration>,
         /// Print each instant as one JSON record.
-        #[arg(long)]
+        #[arg(long, conflicts_with = "moves")]
         json: bool,
+        /// Check the moves of closed actions against the levels the store later read.
+        #[arg(long)]
+        moves: bool,
+        /// Days past each close at which the level is read; default 7.
+        #[arg(long, value_name = "DAYS", requires = "moves")]
+        after: Option<NonZeroU32>,
     },
 }
 
@@ -120,14 +144,33 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
                 objective.as_ref(),
             )
         }
-        Action::Replay { from, every, json } => replay(
-            &read,
-            args.chain.as_deref(),
-            *from,
-            *every,
-            args.at.or_now(),
-            *json,
-        ),
+        Action::Gaps => gaps(&read, args.chain.as_deref(), args.at.or_now()),
+        Action::Replay {
+            from,
+            every,
+            json,
+            moves,
+            after,
+        } => match (every, *moves) {
+            (None, true) => moves::run(
+                &read,
+                args.chain.as_deref(),
+                *from,
+                args.at.or_now(),
+                after.unwrap_or(DEFAULT_AFTER),
+            ),
+            (Some(every), false) => replay(
+                &read,
+                args.chain.as_deref(),
+                *from,
+                *every,
+                args.at.or_now(),
+                *json,
+            ),
+            (None, false) | (Some(_), true) => {
+                bail!("replay takes --every or --moves, not both or neither")
+            }
+        },
     }
 }
 
@@ -287,18 +330,7 @@ fn open_todos(
         .into_iter()
         .filter(|row| only.is_none_or(|name| row.chain.as_str() == name))
         .collect();
-    // An absent store is a followed one no fetch confirmed, which `follows` reports, unless
-    // `--chain` names it.
-    let named = |why: &NotAMember| only.is_some_and(|name| why.chain().as_str() == name);
-    let broken: Vec<&NotAMember> = failed
-        .iter()
-        .filter(|why| !matches!(why, NotAMember::Absent(_)) || named(why))
-        .collect();
-    if only.is_some() {
-        for why in broken.iter().filter(|why| !named(why)) {
-            eprintln!("not read: {why}");
-        }
-    }
+    let broken = broken(&failed, only);
     if matches!(shape, Shape::Json) {
         let failed: Vec<_> = broken
             .iter()
@@ -337,9 +369,32 @@ fn open_todos(
             Shape::Json => {}
         }
     }
+    refuse(&broken, only)
+}
+
+/// The stores that did not read and that the list must say. An absent store is a followed one no
+/// fetch confirmed, which `follows` reports, unless `--chain` names it. With `--chain`, the others
+/// are said on stderr at once.
+fn broken<'a>(failed: &'a [NotAMember], only: Option<&str>) -> Vec<&'a NotAMember> {
+    let named = |why: &NotAMember| only.is_some_and(|name| why.chain().as_str() == name);
+    let broken: Vec<&NotAMember> = failed
+        .iter()
+        .filter(|why| !matches!(why, NotAMember::Absent(_)) || named(why))
+        .collect();
+    if only.is_some() {
+        for why in broken.iter().filter(|why| !named(why)) {
+            eprintln!("not read: {why}");
+        }
+    }
+    broken
+}
+
+/// Fails the command after its rows: on the `--chain` store that did not read, and without
+/// `--chain` on any store that did not.
+fn refuse(broken: &[&NotAMember], only: Option<&str>) -> anyhow::Result<()> {
     match only {
-        Some(_) => {
-            if let Some(why) = broken.iter().find(|why| named(why)) {
+        Some(name) => {
+            if let Some(why) = broken.iter().find(|why| why.chain().as_str() == name) {
                 bail!("{why}");
             }
         }
@@ -351,6 +406,26 @@ fn open_todos(
         }
     }
     Ok(())
+}
+
+/// One line for each situation of the stores `only` names: its store, its name, its pull and its
+/// cover.
+fn gaps(read: &Listing, only: Option<&str>, at: Datetime) -> anyhow::Result<()> {
+    let set = read.read.set(at);
+    let chains: Vec<&ChainName> = read
+        .stores
+        .iter()
+        .map(|(chain, _)| chain)
+        .filter(|chain| only.is_none_or(|name| chain.as_str() == name))
+        .collect();
+    let (rows, failed) = gapped(&set, &chains);
+    for row in &rows {
+        println!(
+            "{} {} {:.2} {:.2}",
+            row.chain, row.situation, row.pull, row.cover
+        );
+    }
+    refuse(&broken(&failed, only), only)
 }
 
 /// The rows of one part of the list, each indented by how far down it stands.

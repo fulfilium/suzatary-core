@@ -20,6 +20,7 @@ use suzatary_base::chains::ChainName;
 use suzatary_base::escape::string_text;
 use suzatary_base::reference::{GenesisPrefix, GlobalTodo, Reference, TodoRef, mentions};
 use suzatary_record::decoration::records_of;
+use suzatary_record::moves::moves_of;
 use suzatary_record::record::{Authored, ChainEvent, Entry, Envelope};
 use suzatary_signatures::chain_set::{ChainSet, NotAMember, home};
 
@@ -578,7 +579,7 @@ fn bases(open_tasks: &[OpenTask<'_>], under: &BTreeMap<usize, Under>) -> Vec<Bas
                 Some(Under::Priced(prices)) => prices
                     .get(&open.entry.key)
                     .map_or(Basis::Unpriced, |priced| Basis::Priced(priced.price)),
-                Some(Under::Outside) if !priced::moves_of(open.entry).is_empty() => Basis::Outside,
+                Some(Under::Outside) if !moves_of(open.entry).is_empty() => Basis::Outside,
                 Some(Under::Outside) | None => Basis::Unpriced,
             }
         })

@@ -229,14 +229,11 @@ export namespace questions {
     const session = new core.Session()
     const readings = new core.Readings()
 
-    const todos = new Map<string, { readonly version: number; readonly t: Todos }>()
+    const todos = new Map<string, last.T<number, Todos>>()
     const todosOf = (c: chainsync.Chain): Todos => {
-      const known = todos.get(c.name)
-      if (known?.version === c.store.version()) return known.t
-      known?.t.free()
-      const t = c.store.todos()
-      todos.set(c.name, { version: c.store.version(), t })
-      return t
+      const kept = todos.get(c.name) ?? last.of<number, Todos>((a, b) => a === b, t => t.free())
+      todos.set(c.name, kept)
+      return kept(c.store.version(), () => c.store.todos())
     }
     // Decided when the act is kept: a reading that fails after it answers that the fold follows with the chain's next
     // move, never that nothing was recorded.

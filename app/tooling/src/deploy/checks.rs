@@ -15,6 +15,8 @@ pub(super) struct Checked {
     pub(super) instance: PathBuf,
     /// The instance as a person names it: the served one, or the carried file.
     pub(super) shown: PathBuf,
+    /// The live half's worktree of the pinned commit, which the journeys run in.
+    pub(super) tree: PathBuf,
 }
 
 impl Checked {
@@ -49,17 +51,18 @@ impl Deploy {
             Some(carried) => self.place_beside(&found.instance, &carried.copy)?,
             None => found.instance.clone(),
         };
+        // A failed, reverted or killed deploy leaves its links, and the comparison after the roots
+        // run must see only this one's.
+        unlink(roots, &["deploy-", "admit-"]);
+        self.fetch_builds(revision, roots)?;
+        let tree = self.live_half(revision, &found.site.git_dir, &instance)?;
         let mut checked = Checked {
             app: revision.app.clone(),
             roots: roots.clone(),
             instance,
             shown: found.instance.clone(),
+            tree,
         };
-        // A failed, reverted or killed deploy leaves its links, and the comparison after the roots
-        // run must see only this one's.
-        unlink(roots, &["deploy-", "admit-"]);
-        self.fetch_builds(revision, roots)?;
-        self.live_half(revision, &found.site.git_dir, &checked.instance)?;
         // Every output but the shell is in the store, so this builds the operator's shell alone.
         self.host.act(
             self.script("app-builds.sh")
@@ -125,13 +128,13 @@ impl Deploy {
     /// `.#triage` shell, against the stores of `instance`. The worktree has one path, so cargo's
     /// fingerprints, which name it, hold from one deploy to the next; the target lives beside it.
     /// Every variable a gate's steps read is the shell's, never the caller's, but the instance and
-    /// the target.
+    /// the target. The worktree, which stays until the deploy ends.
     fn live_half(
         &mut self,
         revision: &Revision,
         git_dir: &Path,
         instance: &Path,
-    ) -> Result<(), Error> {
+    ) -> Result<PathBuf, Error> {
         let (mirror, core) = (&revision.mirror, &revision.core);
         let tree = git_dir.join("suzatary-deploy-live");
         self.worktree = None;
@@ -179,7 +182,7 @@ impl Deploy {
             .env("CARGO_TARGET_DIR", git_dir.join("suzatary-deploy-target"))
             .env("SUZATARY_GATE_BUILDS", "cache");
         let status = self.host.run(&mut gate)?;
-        verdict(status, core, self.short())
+        verdict(status, core, self.short()).map(|()| tree)
     }
 
     /// Each plugin the instance declares runs the bundle its table pins: those of the public

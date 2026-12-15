@@ -8,6 +8,52 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.487] - 2026-12-15
+
+- Completes `livejourneys`: After each deploy, the core journeys run against the deployed binary over a scratch store the run creates and deletes, and a red one rolls back to the previous live revision
+
+### Added
+- `suzatary todos gaps [--chain NAME]` lists the situations of each store's objective that may need actions nobody wrote down. Each line is `chain situation pull cover`. The largest pull stands first and, at one pull, the lowest cover. The pull is how much the plan's value rises when the situation rises by 0.2. The cover is the share of that rise that the open actions already claim. A gap has no price and never stands among the actions of `todos open`: it is a prompt to write two or three actions that move the situation.
+- A deploy runs the core journeys once the units run the new app: the pinned revision's fixture server, over a scratch store on a loopback port, serves the bundle the units serve, and a phone-sized browser takes each journey. A red journey reverts the deploy and restarts the units onto the previous app; a green run writes `journeys-live: green <n> journeys <s>s`. `SUZATARY_DEPLOY_JOURNEYS` sets the bound (300 seconds) or turns the step off for a rehearsal.
+
+### Changed
+- The Inbox asks the box for each chain's fold once on a cold load. The box's answer now names the heads it read, and the tab keeps the fold under those.
+- The Prodrome pin moves to 89723a2 (release 0.13.0). Since the old pin the library changes only the gaps reading and its own release notes. No price and no stored byte changes.
+
+## [2.1.486] - 2026-12-15
+
+### Removed
+- `suzatary plugin share-client`, the one-time respelling of an auth-code table's client names into its bundle's namespace. The deployment that needed it has run it.
+
+## [2.1.485] - 2026-12-15
+
+### Added
+- `suzatary todos replay --moves [--chain <name>] [--after <days>]` checks the moves of each action closed done against the levels its situations held later. A gain (a situation at or above a level) came true when the level written within `--after` days of the close (default 7) is at least that level less 0.05, and a cost (at or below) when it is at most the level plus 0.05. It prints, for each situation and overall, the moves known, came true and unknown, the share that came true, and the mean gap between realized and predicted level, plain and weighted by likelihood, and a Brier number beside the Brier number of always guessing the share. A move whose situation was written no level after the close is unknown, and only an action whose `--after` days have passed by `--at` is read. It prints counts and situation ids only, and writes nothing.
+- The measuring job reads a new source, `store.moves_come_true`: the share of the moves read in the declared `window_days` that came true. Its declaration names no repository and no log.
+
+### Fixed
+- A tab whose chain still waited for objects could throw "null pointer passed to rust" on its next reading: the cached reading was freed before its successor was made, and freed again when that failed. A reading is now freed only once its successor exists.
+
+## [2.1.484] - 2026-12-15
+
+### Fixed
+- On the Todos page, a todo that moves a situation stands under that situation even when the box sends no price for it. Before, it stood under "Moves no situation".
+
+## [2.1.483] - 2026-12-15
+
+- Completes `rawcalltext`: The secretary page never draws a model's tool call as raw text
+
+### Added
+- The user repository template builds its owner's Android app. With `profile/apk.toml` committed, its flake has the output `packages.<system>.apk`, and `.github/workflows/apk.yml` builds it on a `v*` tag, signs it with the repository's own Actions secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD`, and attaches it to the tag's release. The app's flake gains the signing app `apk-sign-secrets` for that workflow.
+
+### Changed
+- A page load asks the box for a chain's fold once for each state of the heads the tab has heard, not once for each reader of it; the Inbox no longer sends a second full request while the first is on its way.
+- The secretary's system text lists each verb as the item of `calls` that runs it (`verb`, `description`, `args`), no longer in the shape of a native tool definition, and says that the model has no tools.
+
+### Fixed
+- `suzatary plugin share-client` no longer fails with "the secret store refused PLUGIN_GMAIL_CLIENT_ID". It declared only the tables' old client names, so the bundle's names read as unset. It now declares the instance's own names and the old ones together.
+- The secretary's page no longer shows a model reply written as call markup (`<invoke>`, `<parameter name="…">`) as the answer. The box reads such a reply as unreadable and asks the model again; if the second reply is markup too, the round ends on the usual "could not be read" line.
+
 ## [2.1.482] - 2026-12-14
 
 ### Added

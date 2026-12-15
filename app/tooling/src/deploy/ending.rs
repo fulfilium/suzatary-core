@@ -13,7 +13,9 @@ pub(super) enum Reached {
     /// Nothing committed (every refusal before the commit, or a lock that named the rev
     /// already): nothing moved, and a stop reverts nothing.
     Checking,
-    /// The lock moved and no unit restarted: a stop reverts the commit and relinks the old app.
+    /// The lock moved, and no unit restarted or the journeys were red against those that did: a
+    /// stop reverts the commit, relinks the old app and restarts onto it the units that ran the
+    /// new one.
     Committed {
         site: Site,
         commit: Commit,
@@ -26,6 +28,22 @@ pub(super) enum Reached {
         way_back: String,
     },
     Finished,
+}
+
+impl Reached {
+    /// Where red journeys leave a deploy whose units run the new app: its commit to revert, or
+    /// nothing to go back to when the lock named the rev before.
+    pub(super) fn red(self) -> Reached {
+        match self {
+            Reached::Live {
+                site,
+                commit: Some(commit),
+                ..
+            } => Reached::Committed { site, commit },
+            Reached::Live { commit: None, .. } => Reached::Finished,
+            other @ (Reached::Checking | Reached::Committed { .. } | Reached::Finished) => other,
+        }
+    }
 }
 
 /// The "Deploy" commit and what it moved.
@@ -81,9 +99,11 @@ impl Deploy {
     }
 
     /// The commit undone in one of its own, the roots unit stopped first, since a run still
-    /// building the new rev would link it when it ends; the record pushed whatever the relink did.
+    /// building the new rev would link it when it ends; the units that ran it restarted onto the
+    /// previous app; the record pushed whatever the relink did.
     fn revert(&mut self, site: &Site, commit: &Commit) {
         let short = self.rev.short().to_owned();
+        let ran_it = std::mem::take(&mut self.restarted);
         if !ran(&mut systemctl(&["stop", "suzatary-roots.service"])) {
             say(format!(
                 "could not stop suzatary-roots; a run of {short} may still link it"
@@ -103,12 +123,12 @@ impl Deploy {
             })
             .collect();
         let subject = format!("Revert \"Deploy {}\"", self.rev);
-        let message = [
-            "-m",
-            &subject,
-            "-m",
-            "The units never ran it: the deploy stopped before restarting them.",
-        ];
+        let why = if ran_it.is_empty() {
+            "The units never ran it: the deploy stopped before restarting them."
+        } else {
+            "The units ran it and its core journeys were red: they run the previous app again."
+        };
+        let message = ["-m", &subject, "-m", why];
         let reverted = blobs.is_some_and(|blobs| commit_at(&site.user, &paths, &blobs, &message));
         if reverted {
             if !ran(&mut git(
@@ -127,7 +147,27 @@ impl Deploy {
         }
         drop(held);
         match self.relink(site) {
-            Ok(()) => say("roots/app is the previous app again, and every unit still runs it"),
+            Ok(()) if ran_it.is_empty() => {
+                say("roots/app is the previous app again, and every unit still runs it");
+            }
+            Ok(()) => {
+                say("roots/app is the previous app again");
+                match self.restart(&ran_it) {
+                    Ok(refusing) if refusing.is_empty() => {}
+                    Ok(refusing) => {
+                        let named = refusing.join(" ");
+                        say(format!(
+                            "{named} would not restart and still run {short}; run: systemctl \
+                             --user restart {named}"
+                        ));
+                        self.late = true;
+                    }
+                    Err(error) => {
+                        say(&error);
+                        self.late = true;
+                    }
+                }
+            }
             Err(error) => {
                 say(&error);
                 say("no run relinked the previous app; see journalctl --user -u suzatary-roots");

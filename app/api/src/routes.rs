@@ -132,6 +132,10 @@ pub fn fold(
     Ok(wire::FoldPayload {
         at: fpl::iso(fpl::instant_of(at)),
         heads: names(&heads),
+        read: set
+            .read_heads()
+            .map(|(chain, tips)| (chain.to_string(), names(&tips)))
+            .collect(),
         entries: match limit {
             None => entries,
             Some(n) => most_owed(entries, n),

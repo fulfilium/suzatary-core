@@ -295,6 +295,8 @@ export async function converse(page: Page, base: string, said: string, title = "
   await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   await page.type("#compose", said);
   await page.click(".composesend");
+  // The composer empties once the tab has kept the line: a person leaves the page after that, and a reload before it can lose the line.
+  await page.waitFor(`document.querySelector("#compose")?.value === ""`, { timeout: 8000 });
   return id;
 }
 

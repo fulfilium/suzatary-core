@@ -9,7 +9,7 @@
     #
     # PINNED TO THE COMMIT `app/Cargo.toml` names, as two shas would be two readings of one spec:
     # move this url (with `flake.lock`), the `rev`s in `app/Cargo.toml` and `app/Cargo.lock` together.
-    prodrome.url = "github:fulfilium/prodrome/720df228523c9e443361d061b2139f26a93148f6";
+    prodrome.url = "github:fulfilium/prodrome/89723a2727da39861f5f2c912164650a880ace67";
     # One nixpkgs in the closure: this pin carries what the Prodrome's build needs, `cargo`/`rustc`
     # and `wasm-bindgen-cli_0_2_127` (in lockstep with the `=0.2.127` crate).
     prodrome.inputs.nixpkgs.follows = "nixpkgs";
@@ -117,6 +117,7 @@
           src = ./android;
           icon = ./web/static/icon-512.png;
           signScript = ./scripts/sign-apk.sh;
+          signSecretsScript = ./scripts/sign-apk-secrets.sh;
           versionCode = appVersionCode;
           versionName = appVersionName;
         };
@@ -775,13 +776,18 @@
 
         # A person's user repository builds its own APK from the profile it holds:
         # `inputs.suzatary.lib.<system>.apk { profile = ./apk.toml; }` is the unsigned APK, which that
-        # repository's workflow signs with its own key (`apps.apk-sign`).
+        # repository's workflow signs with its own key (`apps.apk-sign-secrets`).
         lib.apk = { profile }: apk.unsigned (apkProfile profile);
 
         apps.apk-sign = {
           type = "app";
           program = "${apk.sign}/bin/suzatary-sign-apk";
           meta.description = "Sign an unsigned Suzatary APK from $SUZATARY_KEYSTORE";
+        };
+        apps.apk-sign-secrets = {
+          type = "app";
+          program = "${apk.signSecrets}/bin/suzatary-sign-apk-secrets";
+          meta.description = "Sign an unsigned Suzatary APK with the keystore in $ANDROID_KEYSTORE_B64 and $ANDROID_KEYSTORE_PASSWORD";
         };
         # A first run of the framework: its example application, built and served on localhost by the framework's own flake.
         apps.prosopon-example = prosopon.apps.${system}.prosopon-example;

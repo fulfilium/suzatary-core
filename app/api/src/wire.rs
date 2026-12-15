@@ -52,6 +52,9 @@ pub struct FoldPayload {
     pub at: String,
     /// Sorted: a tab keeps whichever of two folds read more.
     pub heads: Vec<String>,
+    /// The heads of every chain the box read to price this fold, each sorted: what a tab keys the fold by.
+    #[ts(type = "Record<string, Array<string>>")]
+    pub read: BTreeMap<String, Vec<String>>,
     /// By id.
     pub entries: Vec<Entry>,
     /// What refers into one reads `∅` until it reads.

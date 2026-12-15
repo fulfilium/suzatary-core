@@ -242,6 +242,7 @@ export function entry(r: Rng): Entry {
     at: "",
     claimed: "",
     unconfirmed: r.bool(0.2),
+    moves: [],
     recurring: r.bool(0.2),
     noted: [],
     value: r.bool(0.9) ? r.int(101) / 100 : null,
