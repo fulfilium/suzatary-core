@@ -30,7 +30,7 @@ pub(crate) use file::{Chain, File, Upkeep, Web};
 pub use file::{Mail, Secretary, Serving, Triage};
 pub use followed::{Copied, Followed, Since, Tree};
 pub use local::Local;
-pub use measures::{Measure, Reads};
+pub use measures::{Measure, Reads, Remote};
 pub use project::{Mounts, Project};
 pub use pushed::Pushed;
 use roots::resolve_under;

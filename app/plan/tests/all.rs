@@ -1,5 +1,7 @@
 //! Every integration test of this crate as one binary.
 
+#[path = "came_true.rs"]
+mod came_true;
 #[path = "listed.rs"]
 mod listed;
 #[path = "measured.rs"]
