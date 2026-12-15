@@ -1,7 +1,7 @@
 //! Parsing the query string, and every refusal it earns, as pure functions over `Option<&str>`.
 //!
 //! Capped work is the policy: asking for more than a cap gets the cap, not a slow answer that
-//! ties up the one process a phone is waiting on. An empty value is absent, not malformed,
+//! ties up the one process a phone is waiting on. An empty  is absent, not malformed,
 //! since a form sends `?t=` for a field nobody filled in.
 
 use std::collections::BTreeSet;
@@ -13,6 +13,7 @@ use prodrome_store::store::frontier;
 use suzatary_base::capability::Datetime;
 use suzatary_base::reference::Reference;
 use suzatary_base::refusal::{Refusal, shown};
+use suzatary_mail::mail::mailbox::Named;
 use suzatary_store::replica::pulled::{MOST_TIPS, TIPS_PREFIX};
 
 /// A phone screenful of mail and a bit.
@@ -310,4 +311,28 @@ mod tests {
             );
         }
     }
+}
+
+/// `?of=`, the references a page labels, comma-separated: each a `mail:` or a `thread:` name.
+pub fn named(raw: Option<&str>) -> Result<Vec<Named>, Refusal> {
+    let Some(text) = raw.filter(|value| !value.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let refused = |name: &str| {
+        Refusal::bad_request(format!("of names a mail or a thread, got {}", shown(name)))
+    };
+    text.split(',')
+        .map(
+            |name| match name.parse::<Reference>().map_err(|_| refused(name))? {
+                Reference::Mail { hash } => Ok(Named::Mail(hash)),
+                Reference::Thread { id } => Ok(Named::Thread(id)),
+                Reference::Todo(_)
+                | Reference::Global(_)
+                | Reference::Briefing { .. }
+                | Reference::Batch { .. }
+                | Reference::Proposal(_)
+                | Reference::Target(_) => Err(refused(name)),
+            },
+        )
+        .collect()
 }
