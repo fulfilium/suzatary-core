@@ -410,6 +410,7 @@ mod tests {
         assert_eq!(excluded.as_array().map(Vec::len), Some(1), "named once");
         assert_eq!(excluded[0]["name"], sent[0].as_str());
         assert_eq!(excluded[0]["why"], "was refused by the remote: no");
+        assert_eq!(excluded[0]["cure"], "Reset", "a reset lets go of it");
     }
 
     /// Under no root an act goes unsigned; a signature is this tab's when the change it signs

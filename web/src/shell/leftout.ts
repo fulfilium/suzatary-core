@@ -5,9 +5,6 @@ import excluded from "../stores/excluded"
 import type ui from "../app/ui"
 
 export namespace leftout {
-  // The Prodrome's words for an object the box refused (`Absent::Refused`); a refusal has one way out, to let go of it.
-  const REFUSED = "was refused by the remote"
-
   const object = (letGo: () => void) => (x: excluded.Excluded): HTMLElement => {
     const press = el("button", { type: "button", class: "sincedismiss" }, "Let go of it, and reset this copy from the box")
     press.addEventListener("click", letGo)
@@ -17,7 +14,7 @@ export namespace leftout {
       el("code", null, x.name),
       ` — ${x.why}`,
       x.resting.length === 0 ? "" : ` (${x.resting.length} resting on it: ${x.resting.map(n => `${n.slice(0, 12)}…`).join(", ")})`,
-      ...(x.why.startsWith(REFUSED) ? [" ", press] : []),
+      ...(x.cure === "Reset" ? [" ", press] : []),
     )
   }
 

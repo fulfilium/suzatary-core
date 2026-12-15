@@ -9,10 +9,44 @@ use wasm_bindgen::prelude::*;
 
 use crate::{json, parsed};
 
+/// The names of the rows a page marked as refused by the box, `[{hash, text, refused?}]`.
+pub(crate) fn refused_rows(rows: &str) -> Result<BTreeSet<String>, String> {
+    #[derive(Deserialize)]
+    struct Row {
+        hash: String,
+        refused: Option<String>,
+    }
+    let rows: Vec<Row> = serde_json::from_str(rows).map_err(|e| e.to_string())?;
+    Ok(rows
+        .into_iter()
+        .filter(|r| r.refused.is_some())
+        .map(|r| r.hash)
+        .collect())
+}
+
+/// A reading's `tips` with each name it leaves out given its cure: `Reset` for a name in
+/// `refused`, which the box refused and a reset lets go of, else `None`.
+pub(crate) fn cured(tips: &str, refused: &BTreeSet<String>) -> Result<String, String> {
+    let mut read: serde_json::Value = serde_json::from_str(tips).map_err(|e| e.to_string())?;
+    if let Some(left) = read
+        .get_mut("excluded")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for out in left {
+            let cure = match out.get("name").and_then(serde_json::Value::as_str) {
+                Some(name) if refused.contains(name) => Cure::Reset,
+                Some(_) | None => Cure::Word,
+            };
+            out["cure"] = serde_json::to_value(cure).map_err(|e| e.to_string())?;
+        }
+    }
+    Ok(read.to_string())
+}
+
 /// A copy of a chain this device keeps that cannot be used as it is: `Reset` where resetting it
 /// from the box is the way out, else a word about the copy, which the wire spells `"None"`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-enum Cure {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub(crate) enum Cure {
     #[serde(rename = "None")]
     Word,
     Reset,
@@ -62,11 +96,13 @@ impl From<Cause> for Row {
     }
 }
 
-/// A name that is no object: its least why, and every object resting on it.
+/// A name that is no object: its least why, every object resting on it, and `Reset` where the box
+/// refused it, which a reset from the box lets go of.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Object {
     why: String,
     resting: BTreeSet<String>,
+    cure: Cure,
 }
 
 /// A semilattice whose bottom is `Left::default()`: names and chains by union, each keeping its
@@ -95,6 +131,7 @@ struct ToldObject {
     name: String,
     why: String,
     resting: BTreeSet<String>,
+    cure: Cure,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -127,6 +164,7 @@ impl Left {
                 Some(held) => {
                     least(&mut held.why, o.why);
                     held.resting.extend(o.resting);
+                    held.cure = held.cure.max(o.cure);
                 }
                 None => {
                     self.objects.insert(name, o);
@@ -220,6 +258,7 @@ impl From<Told> for Left {
                     Object {
                         why: o.why,
                         resting: o.resting,
+                        cure: o.cure,
                     },
                 )]),
                 ..Left::default()
@@ -246,6 +285,7 @@ impl From<Left> for Printed {
                     name,
                     why: o.why,
                     resting: o.resting,
+                    cure: o.cure,
                 })
                 .collect(),
             chains: left
@@ -324,8 +364,14 @@ mod tests {
             pick(&NAMES),
             pick(&WHYS),
             prop::collection::btree_set(pick(&NAMES), 0..3),
+            prop::sample::select(vec![Cure::Word, Cure::Reset]),
         )
-            .prop_map(|(name, why, resting)| ToldObject { name, why, resting });
+            .prop_map(|(name, why, resting, cure)| ToldObject {
+                name,
+                why,
+                resting,
+                cure,
+            });
         let chain = (pick(&NAMES), pick(&WHYS)).prop_map(|(chain, why)| ToldChain { chain, why });
         let cause = prop_oneof![
             (pick(&NAMES), pick(&WHYS)).prop_map(|(chain, why)| Cause::Word { chain, why }),
@@ -399,13 +445,13 @@ mod tests {
         assert_eq!(said(empty), "");
         assert_eq!(
             said(
-                r#"{"objects":[{"name":"a1","why":"w","resting":["b2","c3"]}],"chains":[],"rows":[]}"#
+                r#"{"objects":[{"name":"a1","why":"w","resting":["b2","c3"],"cure":"None"}],"chains":[],"rows":[]}"#
             ),
             "1 object on this device was left out (2 resting on it)"
         );
         assert_eq!(
             said(
-                r#"{"objects":[{"name":"a1","why":"w","resting":[]},{"name":"b2","why":"w","resting":["c3"]}],"chains":[{"chain":"x","why":"w"},{"chain":"y","why":"w"}],"rows":[]}"#
+                r#"{"objects":[{"name":"a1","why":"w","resting":[],"cure":"None"},{"name":"b2","why":"w","resting":["c3"],"cure":"None"}],"chains":[{"chain":"x","why":"w"},{"chain":"y","why":"w"}],"rows":[]}"#
             ),
             "2 objects on this device were left out (1 resting on them); 2 chains could not be read, so what refers into them is unpriced until they read"
         );

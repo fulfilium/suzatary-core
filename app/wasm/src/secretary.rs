@@ -591,6 +591,7 @@ impl Lines {
                 serde_json::json!({
                     "name": out.name.to_hex(),
                     "why": why,
+                    "cure": crate::left_out::Cure::Word,
                     "resting": out.resting.iter().map(|name| name.to_hex()).collect::<Vec<_>>(),
                 })
             })

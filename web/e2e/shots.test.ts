@@ -56,6 +56,8 @@ async function doneThenRefused(page: Page): Promise<string> {
   // The line's open state is kept across pages, so it is set, not toggled.
   await page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.open = true; return true; })()`);
   await page.waitFor(`document.querySelector("#excluded details")?.open === true`, { timeout: 4000 });
+  // The picture is of the line: its words and its button, above the toast the box's refusal raised.
+  await page.evaluate(`(() => { document.getElementById("excluded").scrollIntoView({ block: "center" }); return true; })()`);
   return id;
 }
 
@@ -412,10 +414,13 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      await doneThenRefused(page);
+      const id = await doneThenRefused(page);
       await page.resumeRequests();
       await page.click("#excluded .sincedismiss");
       await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+      // The toast of the refusal goes first, then the picture is of the todo as it was before the tap.
+      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+      await page.evaluate(`(() => { document.querySelector('${row(id)}').scrollIntoView({ block: "center" }); return true; })()`);
     },
   },
   {

@@ -278,13 +278,15 @@ test("signing what the core holds never throws: a store or a key that throws at 
 // THE REFERENCE: what written.ts decided before the core did (release 2.1.325), kept as written then, with the status
 // table it read (`receipt::Unreceipted::of`). The core's telling is held to it; never regenerate it from the core.
 type Untaken = { hash: string; reason: string; literal: string | null; words: string | null; signature: boolean }
+// The article the core now spells from the noun ("an act"); the reference said "a" before.
+const a = (noun: string): string => `${/^[aeiou]/.test(noun) ? "an" : "a"} ${noun}`
 const reference = (say: (why: string) => void) => {
   const toldHere = new Set<string>()
   const shapes = new Set<string>()
   const waits = (noun: string, w: Untaken): string =>
-    `The box has not taken a ${noun} yet: ${w.reason}. It goes again with the next sync${w.words === null || w.words === "" ? "" : `. What you wrote: “${w.words}”`}`
+    `The box has not taken ${a(noun)} yet: ${w.reason}. It goes again with the next sync${w.words === null || w.words === "" ? "" : `. What you wrote: “${w.words}”`}`
   const sentence = (noun: string, r: Untaken): string =>
-    `The box refused a ${noun}: ${r.reason}${r.words === null || r.words === "" ? "" : `. What you wrote: “${r.words}”`}`
+    `The box refused ${a(noun)}: ${r.reason}${r.words === null || r.words === "" ? "" : `. What you wrote: “${r.words}”`}`
   type Told = { seen: (literals: readonly string[]) => void; told: () => ReadonlySet<string> } | undefined
   const waited = (noun: string, waiting: readonly Untaken[], device: Told): void => {
     const told = device === undefined ? new Set<string>() : device.told()
