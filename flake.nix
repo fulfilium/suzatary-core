@@ -117,6 +117,7 @@
           src = ./android;
           icon = ./web/static/icon-512.png;
           signScript = ./scripts/sign-apk.sh;
+          signSecretsScript = ./scripts/sign-apk-secrets.sh;
           versionCode = appVersionCode;
           versionName = appVersionName;
         };
@@ -775,13 +776,18 @@
 
         # A person's user repository builds its own APK from the profile it holds:
         # `inputs.suzatary.lib.<system>.apk { profile = ./apk.toml; }` is the unsigned APK, which that
-        # repository's workflow signs with its own key (`apps.apk-sign`).
+        # repository's workflow signs with its own key (`apps.apk-sign-secrets`).
         lib.apk = { profile }: apk.unsigned (apkProfile profile);
 
         apps.apk-sign = {
           type = "app";
           program = "${apk.sign}/bin/suzatary-sign-apk";
           meta.description = "Sign an unsigned Suzatary APK from $SUZATARY_KEYSTORE";
+        };
+        apps.apk-sign-secrets = {
+          type = "app";
+          program = "${apk.signSecrets}/bin/suzatary-sign-apk-secrets";
+          meta.description = "Sign an unsigned Suzatary APK with the keystore in $ANDROID_KEYSTORE_B64 and $ANDROID_KEYSTORE_PASSWORD";
         };
         # A first run of the framework: its example application, built and served on localhost by the framework's own flake.
         apps.prosopon-example = prosopon.apps.${system}.prosopon-example;

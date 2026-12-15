@@ -20,6 +20,7 @@
   src,
   icon,
   signScript,
+  signSecretsScript,
   # Derived from the tree by flake.nix so the derivation's hash changes exactly
   # when the thing it describes changes.
   versionCode,
@@ -334,6 +335,11 @@ let
     export PATH=${hostPkgs.lib.makeBinPath [ (jdkOf hostPkgs) ]}:${toolDirOf (sdkFor hostPkgs)}:"$PATH"
     exec ${hostPkgs.bash}/bin/bash ${signScript} "$@"
   '';
+  # The same signer for a CI job that holds the keystore as two secrets: it writes the file, signs, removes it.
+  signSecrets = hostPkgs.writeShellScriptBin "suzatary-sign-apk-secrets" ''
+    export PATH=${sign}/bin:"$PATH"
+    exec ${hostPkgs.bash}/bin/bash ${signSecretsScript} "$@"
+  '';
 in
 {
   # Each takes a profile, as nix/apk-profile.nix reads one.
@@ -345,5 +351,5 @@ in
       throw "apk: the tsnet route joins the tailnet to reach one box, so its profile names the box"
     else
       apk profile routes.tsnet;
-  inherit sign;
+  inherit sign signSecrets;
 }
