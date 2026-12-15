@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { CHAIN_LITERALS, INBOX_HELD, WRITE_BASE, addTodo, atTheTerminal, doneFromList, everyTodo, fold, openInPlace, openTodo, reveal, row, suite, untilReplica } from "./harness";
+import { CHAIN_LITERALS, INBOX_HELD, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, openInPlace, openTodo, reveal, row, suite, tapped, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -66,7 +66,7 @@ app.scene("Done marks only its line as sending, raises no banner, and the line l
     timeout: 8000,
   });
   const release = await app.page.holdRequests(["/objects"]);
-  await app.page.click(`.rowopen[data-todo="${todos.high.id}"] .act-done`);
+  await tapped(app.page, `.rowopen[data-todo="${todos.high.id}"] .act-done`);
   // The row says it, and nothing else does: the line stays where it was until the box has it.
   await app.page.waitFor(`document.querySelector('${row(todos.high.id)}.pending .queuedmark')?.textContent === "done · sending"`, {
     timeout: 4000,
@@ -106,10 +106,10 @@ app.scene("a page whose write the box refuses as older is never reloaded under t
   // The core's worker posts the act: attached, its requests are journaled with the page's.
   await app.page.inWorker("prodromework", "true");
   const journal = await app.page.journal();
-  await app.page.click(".picker .pickerhandle");
+  await tapped(app.page, ".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await app.page.type(".draftbody", "Water the fern");
-  await app.page.click(".addbtn");
+  await tapped(app.page, ".addbtn");
 
   const refused = (): boolean => journal.lines().some((l) => /< 426 \/api\/\S*objects$/.test(l));
   for (let waited = 0; !refused(); waited += 100) {
@@ -131,12 +131,12 @@ app.scene("a page whose write the box refuses as older is never reloaded under t
 
 app.scene("a recurring todo offers Did it instead of Done, and stays open once tended", async () => {
   await app.open(WRITE_BASE);
-  await app.page.click(".picker .pickerhandle");
+  await tapped(app.page, ".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await app.page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
 
   await app.page.type(".draftbody", "Restock the printer paper");
-  await app.page.clickText(".addsheet .choice > *", "After a pass");
+  await answered(app.page, "After a pass", () => app.page.clickText(".addsheet .choice > *", "After a pass"));
   await app.page.waitFor(`document.querySelector(".addsheet .cyclefields")?.hidden === false`, { timeout: 2000 });
   await app.page.evaluate(`(() => {
     const days = document.querySelector(".addsheet .cyclefields .draftdays");
@@ -144,7 +144,7 @@ app.scene("a recurring todo offers Did it instead of Done, and stays open once t
     days.dispatchEvent(new Event("input", { bubbles: true }));
     return true;
   })()`);
-  await app.page.click(".addbtn");
+  await tapped(app.page, ".addbtn");
 
   const id = "restocktheprinterpaper";
   await app.page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
@@ -160,7 +160,7 @@ app.scene("a recurring todo offers Did it instead of Done, and stays open once t
     false,
     "a recurring todo's row offers Did it, never Done",
   );
-  await app.page.click(`.rowopen[data-todo="${id}"] .act-tend`);
+  await tapped(app.page, `.rowopen[data-todo="${id}"] .act-tend`);
 
   // A pass restarts the cycle; it does not resolve the todo.
   await app.page.waitFor(
@@ -188,7 +188,7 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
   const id = await addTodo(app.page, "Renew the passport");
   await openTodo(app.page, id);
   await app.page.waitFor(`document.querySelector(".editbox .fold") !== null`, { timeout: 4000 });
-  await app.page.click(".editbox .fold");
+  await tapped(app.page, ".editbox .fold");
   await app.page.waitFor(`document.querySelector(".editbox .draftbody") !== null`, { timeout: 8000 });
 
   await typeInto(".editbox .draftbody", "Renew the *passport* today");
@@ -207,7 +207,7 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
     await app.page.evaluate<boolean>(`document.querySelector(".editbox .typedpreview.stale strong")?.textContent === "passport"`),
     "the last page that compiled stays, marked stale, so nothing jumps under the cursor",
   );
-  await app.page.click(".editbox .addbtn");
+  await tapped(app.page, ".editbox .addbtn");
   await app.page.waitFor(`document.querySelector(".editbox .formrefusal")?.textContent?.includes("1:22: unexpected closing bracket") === true`, {
     timeout: 8000,
   });
@@ -219,7 +219,7 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
     { timeout: 20000 },
   );
   assert.ok(await app.page.evaluate<boolean>(`document.querySelector(".editbox .typedproblems li") === null`), "a warning is no error");
-  await app.page.click(".editbox .addbtn");
+  await tapped(app.page, ".editbox .addbtn");
   await app.page.waitFor(`document.querySelector(".todoview .todobody strong")?.textContent === "passport"`, { timeout: 8000 });
   // The chain holds the markup as written, once the push the page drew ahead of has landed.
   await app.page.waitFor(
@@ -227,7 +227,7 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
     { timeout: 15000 },
   );
   // The row's HTML is the box's, carried by its fold: rendered when the box adopted the object, read on the next fetch.
-  await app.page.click(".tilelines .crumbs .back");
+  await tapped(app.page, ".tilelines .crumbs .back");
   await app.page.reload();
   await app.page.waitFor(`document.querySelector(".tree section.group") !== null`, { timeout: 20000 });
   await reveal(app.page, id);
@@ -248,7 +248,7 @@ app.scene("ticking a subtodo moves the chip", async () => {
   assert.match(before, /of 2 done/);
   const links = `fetch("/api/life/chain").then((r) => r.json()).then((c) => c.links.filter((l) => l.todo === "${todos.checklist.id}").length)`;
   const linksBefore = await app.page.evaluate<number>(links);
-  await app.page.click('.checklist [role=checkbox][aria-checked=false]');
+  await tapped(app.page, '.checklist [role=checkbox][aria-checked=false]');
   await app.page.waitFor(`(${chipTextOf}) === "2 of 2 done"`, { timeout: 4000 });
   // The chain follows once the tick's push lands, which the chip, drawn from the replica, does not wait for.
   await app.page.waitFor(
@@ -270,7 +270,7 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
 
   await openTodo(app.page, id);
   await app.page.waitFor(`document.querySelector(".deferbox .fold") !== null`, { timeout: 4000 });
-  await app.page.click(".deferbox .fold");
+  await tapped(app.page, ".deferbox .fold");
   await app.page.waitFor(`document.querySelector(".deferbox .fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
   const future = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
   await app.page.evaluate(`(() => {
@@ -279,7 +279,7 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
     node.dispatchEvent(new Event("input", { bubbles: true }));
     return true;
   })()`);
-  await app.page.click(".deferbox .addbtn");
+  await tapped(app.page, ".deferbox .addbtn");
   await app.page.waitFor(`document.getElementById("toast")?.textContent?.includes("deferred") === true`, {
     timeout: 4000,
   });
@@ -289,7 +289,7 @@ app.scene("deferring a todo takes it to the bottom of the list, fully fulfilled 
     `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${id}")?.value === 1)`,
     { timeout: 8000 },
   );
-  await app.page.click(".tilelines .crumbs .back");
+  await tapped(app.page, ".tilelines .crumbs .back");
   await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: 4000 });
   const after = await everyTodo(app.page);
   const indexAfter = after.indexOf(id);
@@ -305,7 +305,7 @@ app.scene("a deferral to a date not after today is refused in the box's own word
   const id = await addTodo(app.page, "Do not defer me into the past", true);
   await openTodo(app.page, id);
   await app.page.waitFor(`document.querySelector(".deferbox .fold") !== null`, { timeout: 4000 });
-  await app.page.click(".deferbox .fold");
+  await tapped(app.page, ".deferbox .fold");
   await app.page.waitFor(`document.querySelector(".deferbox .fold")?.getAttribute("aria-expanded") === "true"`, { timeout: 2000 });
   // Set directly, past the picker's own `min`: the box is what refuses this, in its own words.
   await app.page.evaluate(`(() => {
@@ -314,7 +314,7 @@ app.scene("a deferral to a date not after today is refused in the box's own word
     node.dispatchEvent(new Event("input", { bubbles: true }));
     return true;
   })()`);
-  await app.page.click(".deferbox .addbtn");
+  await tapped(app.page, ".deferbox .addbtn");
   await app.page.waitFor(`document.getElementById("toast")?.textContent?.includes("defer to a date after today") === true`, {
     timeout: 4000,
   });
@@ -356,7 +356,7 @@ app.scene("the toast's Undo button reopens what was just completed, and U redoes
       const frame = () => { look(); if (window.__lineWatch !== null) requestAnimationFrame(frame); };
       requestAnimationFrame(frame);
     })()`);
-    await app.page.click("#toast .toastact");
+    await tapped(app.page, "#toast .toastact");
     await app.page.waitFor(
       `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "open"))`,
       { timeout: 15000 },
@@ -389,7 +389,7 @@ app.scene("Done with a line lands on the sealed event and the default conversati
   await app.page.navigate(`${WRITE_BASE}/#/todo/${id}`);
   await app.page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
   await app.page.type(".actrow #note", "the meeting moved to October");
-  await app.page.click(".actrow .act-done");
+  await tapped(app.page, ".actrow .act-done");
   await app.page.waitFor(
     `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}" && e.state === "completed"))`,
     { timeout: 15000 },
@@ -420,11 +420,11 @@ app.scene("A group's chip on the edit sheet attaches the todo to it, and the tod
   await app.page.navigate(`${WRITE_BASE}/#/todo/${todos.high.id}`);
   await app.page.reload();
   await untilReplica(app.page);
-  await app.page.click(".editbox .fold");
+  await tapped(app.page, ".editbox .fold");
   const chip = `[...document.querySelectorAll(".editbox [role=switch]")].find((b) => b.textContent.trim() === ${JSON.stringify(group)})`;
   await app.page.waitFor(`${chip}?.getAttribute("aria-checked") === "false"`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<boolean>(holds), false);
-  await app.page.clickText(".editbox [role=switch]", group);
+  await answered(app.page, `the chip ${group}`, () => app.page.clickText(".editbox [role=switch]", group));
   await app.page.waitFor(holds, { timeout: 15000 });
 
   await app.page.reload();

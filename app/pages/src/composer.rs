@@ -13,7 +13,9 @@ use suzatary_base::reference::Reference;
 use suzatary_held::attachment::{Attachment, AttachmentId};
 use suzatary_topics::wire::topics::{AttachmentRow, TurnRow};
 use ts_rs::TS;
-use viewtree::Attr::{Accept, AriaLabel, Class, Disabled, Hidden, Multiple, Title, Type};
+use viewtree::Attr::{
+    Accept, AriaDisabled, AriaLabel, Class, Disabled, Hidden, Multiple, Title, Type,
+};
 use viewtree::{Key, Node, Picked, view};
 
 use components::{Field, Kind};
@@ -764,7 +766,7 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys) -> Node<Ev> {
             view! { Input {Type => "file", Accept => "image/*,application/pdf", Multiple => true, Hidden => true} @files(Ev::Picked) },
         ] })
         .child(textbox)
-        .child(view! { Button "composesend" {Type => "button", Title => "Send", AriaLabel => "Send", Disabled => !c.sendable()} @click(Ev::Send) [mark(Mark::Send)] })
+        .child(view! { Button "composesend" {Type => "button", Title => "Send", AriaLabel => "Send", AriaDisabled => (!c.sendable()).then_some("true")} @click(Ev::Send) [mark(Mark::Send)] })
         .keydown_of(pressing, key)
         .node();
     view! { Div "compose" [

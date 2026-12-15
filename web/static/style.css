@@ -3862,9 +3862,10 @@ h1[tabindex="-1"]:focus {
   transition: opacity var(--motion-press) ease;
 }
 
-/* Disabled while there is nothing to send or the last question is still being
-   kept on the device. */
-.composesend[disabled] {
+/* Aria-disabled, not disabled, while there is nothing to send or the last question
+   is still being kept on the device: the button keeps focus, and a notice that
+   follows the focus stays in its tile. */
+.composesend[aria-disabled="true"] {
   opacity: 0.35;
 }
 

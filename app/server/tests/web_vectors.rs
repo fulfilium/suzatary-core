@@ -827,7 +827,10 @@ fn the_vectors_match_what_the_pure_ts_modules_compute() {
     )
     .expect("the fold builds over a closed six-todo chain");
     assert_eq!(
-        fold_payload.heads,
+        fold_payload
+            .heads_of(&policy.name.to_string())
+            .into_iter()
+            .collect::<Vec<_>>(),
         routes::tip(&bundle).expect("the tip reads").heads,
         "a fold names the heads it read as the stream names them, so a tab compares the two"
     );

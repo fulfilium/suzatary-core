@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, suite, tapAtTheFoot, WRITE_BASE, converse } from "./harness";
+import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, suite, tapAtTheFoot, tapped, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -64,7 +64,7 @@ app.scene("a triage card appears in the Inbox, tagged as the agent's and drawn a
     await app.page.evaluate<string>(`document.querySelector('${TRIAGE} .diffline').textContent`),
     `add ${proposed.id} · complete ${CLOSED}`,
   );
-  await app.page.click(`${TRIAGE} .proposaldetails .fold`);
+  await tapped(app.page, `${TRIAGE} .proposaldetails .fold`);
   await app.page.waitFor(`document.querySelector('${TRIAGE} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${TRIAGE} .proposedobject').length`), 2, "one card, two acts");
   const text = await app.page.evaluate<string>(`document.querySelector('${TRIAGE}').textContent`);
@@ -79,10 +79,10 @@ app.scene("a triage card appears in the Inbox, tagged as the agent's and drawn a
 
 // A card dismissed by its own page: the reason typed and the dismissal confirmed, the card gone once the box holds it.
 const dismissed = async (card: string, reason: string): Promise<void> => {
-  await app.page.click(`${card} .act-dismiss`);
+  await tapped(app.page, `${card} .act-dismiss`);
   await app.page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
   await app.page.type(`${card} [data-field^=reason]`, reason);
-  await app.page.click(`${card} .act-dismiss.confirming`);
+  await tapped(app.page, `${card} .act-dismiss.confirming`);
   await app.page.waitFor(`document.querySelector('${card}') === null`, { timeout: 15000 });
 };
 
@@ -117,10 +117,10 @@ app.scene("a card is drawn closed, and asking Send opens it whole before the que
     await app.page.evaluate<string[]>(`[...document.querySelectorAll('${card} .proposalact-row button')].map((b) => b.textContent)`),
     ["Send", "Dismiss", "Reply"],
   );
-  await app.page.click(`${card} .act-send`);
+  await tapped(app.page, `${card} .act-send`);
   await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`), true, "the message is on screen");
-  await app.page.click(`${card} .act-cancelsend`);
+  await tapped(app.page, `${card} .act-cancelsend`);
   await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') === null`, { timeout: 4000 });
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`), true, "No leaves it as it was");
   await dismissed(card, "e2e cleanup");
@@ -144,8 +144,8 @@ app.scene("the first tap on Send brings its question into view, in the Inbox and
       await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
       await app.page.waitFor(IN_VIEW(card), { timeout: 4000 });
       // Back to a closed card, so the next tap opens the details again.
-      await app.page.click(`${card} .act-cancelsend`);
-      await app.page.click(`${card} .proposaldetails .fold`);
+      await tapped(app.page, `${card} .act-cancelsend`);
+      await tapped(app.page, `${card} .proposaldetails .fold`);
       await app.page.waitFor(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "false"`, { timeout: 4000 });
     }
   }
@@ -160,7 +160,7 @@ app.scene("tapping a proposal in the Inbox confirms it and drops the count", asy
   const id = await propose(WRITE_BASE, "propose an inbox tap test changeset", 0);
   await openInbox(app.page, WRITE_BASE);
   const row = `.inboxpage .proposal[data-conversation="${id}"]`;
-  await app.page.click(`${row} .act-confirm`);
+  await tapped(app.page, `${row} .act-confirm`);
   await app.page.waitFor(`document.querySelector(".inboxpage .proposalconfirm") !== null`, { timeout: 4000 });
   // The confirm step and its note outlive a redraw: they are the card's register, not its nodes.
   await app.page.type(`${row} [data-field^=note]`, "applied from");
@@ -171,7 +171,7 @@ app.scene("tapping a proposal in the Inbox confirms it and drops the count", asy
   // The count the page drew just now: the shell's startup badge counts standing proposals only, and may be what
   // showed before the page was drawn again.
   const before = await badge();
-  await app.page.click(`${row} .act-confirm.confirming`);
+  await tapped(app.page, `${row} .act-confirm.confirming`);
   await app.page.waitFor(`document.querySelector('${row}') === null`, { timeout: 15000 });
   // The card goes with the tap's own register; the badge is drawn when the box's answer lands, a later draw, so
   // the scene waits for the count to move rather than reading it at one instant.
@@ -190,7 +190,7 @@ app.scene("a reason being typed stays in its own card while the card above it go
   await openInbox(app.page, WRITE_BASE);
   const card = (id: string): string => `.inboxpage .proposal[data-conversation="${id}"]`;
   await app.page.waitFor(`document.querySelector('${card(above)}') !== null && document.querySelector('${card(below)}') !== null`, { timeout: 15000 });
-  await app.page.click(`${card(below)} .act-dismiss`);
+  await tapped(app.page, `${card(below)} .act-dismiss`);
   await app.page.waitFor(`document.querySelector('${card(below)} [data-field^=reason]') !== null`, { timeout: 4000 });
   await app.page.type(`${card(below)} [data-field^=reason]`, "not yet, the");
   // The other card goes from under the one being typed in: the rows the Inbox draws move.
@@ -207,7 +207,7 @@ app.scene("a reason being typed stays in its own card while the card above it go
     ["not yet, the deadline"],
     "and in no other",
   );
-  await app.page.click(`${card(below)} .act-dismiss.confirming`);
+  await tapped(app.page, `${card(below)} .act-dismiss.confirming`);
   await app.page.waitFor(`document.querySelector('${card(below)}') === null`, { timeout: 15000 });
 });
 
@@ -246,9 +246,9 @@ async function decisionOf(conversation: string): Promise<string | undefined> {
 }
 
 async function answer(row: string, verb: string): Promise<void> {
-  await app.page.click(`${row} .act-${verb}`);
+  await tapped(app.page, `${row} .act-${verb}`);
   await app.page.waitFor(`document.querySelector('${row} .proposalconfirm') !== null`, { timeout: 4000 });
-  await app.page.click(`${row} .act-${verb}.confirming`);
+  await tapped(app.page, `${row} .act-${verb}.confirming`);
 }
 
 app.scene("a send that sent nothing offers Try again, and trying again sends it once", async () => {
@@ -313,17 +313,38 @@ app.scene("a triage card and a changeset open on their summary, and a tap perfor
   assert.equal(await text(`${changeset} .diffflag`), "");
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${changeset} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`), false, "a card is drawn closed");
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${changeset} .act-confirm').length`), 1);
-  await app.page.click(`${changeset} .proposaldetails .fold`);
+  await tapped(app.page, `${changeset} .proposaldetails .fold`);
   await app.page.waitFor(`document.querySelector('${changeset} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${changeset} .proposedobject').length`), 3);
   await shoot(changeset, "changeset-open");
 
-  await app.page.click(`${card} .act-confirm`);
+  await tapped(app.page, `${card} .act-confirm`);
   await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
-  await app.page.click(`${card} .act-confirm.confirming`);
+  await tapped(app.page, `${card} .act-confirm.confirming`);
   await app.page.waitFor(`document.querySelector('${card}') === null`, { timeout: 15000 });
   const entries = await fold(app.page);
   assert.equal(entries.find((entry) => entry.todo === HELD)?.state, "completed", "both acts are on the chain");
 
   // Nothing of this scene is left standing for a later file.
+});
+
+// A 403 is the box's word that it does not take the post for now, which is no verdict on the tap: the page keeps it
+// unsent and posts it again, so lifting the refusal is all it needs.
+app.scene("a tap the box refused for now is posted again and reaches the box", async () => {
+  await app.page.attachWorkers();
+  const id = await propose(WRITE_BASE, "propose a pulled inbox tap changeset", 0);
+  await openInbox(app.page, WRITE_BASE);
+  const row = `.inboxpage .proposal[data-conversation="${id}"]`;
+  await app.page.waitFor(`document.querySelector('${row} .act-confirm') !== null`, { timeout: 15000 });
+  await app.page.refuseRequests(["/api/stores/inbox/objects"], "the box is not taking posts");
+  try {
+    await app.page.click(`${row} .act-confirm`);
+    await app.page.waitFor(`document.querySelector(".inboxpage .proposalconfirm") !== null`, { timeout: 4000 });
+    await app.page.click(`${row} .act-confirm.confirming`);
+    await app.page.waitFor(`(document.querySelector('${row} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 5000 });
+  } finally {
+    await app.page.resumeRequests();
+  }
+  await app.page.waitFor(`document.querySelector('${row}') === null`, { timeout: 40000 });
+  assert.ok((await fold(app.page)).some((entry) => entry.todo === "e2epulledtap"), "the box performed the tap once it took posts again");
 });

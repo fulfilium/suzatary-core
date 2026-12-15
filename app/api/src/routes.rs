@@ -128,10 +128,8 @@ pub fn fold(
             })
             .collect()
     });
-    let heads = set.held(name).map_err(not_a_member)?.dag.tips();
     Ok(wire::FoldPayload {
         at: fpl::iso(fpl::instant_of(at)),
-        heads: names(&heads),
         read: set
             .read_heads()
             .map(|(chain, tips)| (chain.to_string(), names(&tips)))
@@ -1769,6 +1767,7 @@ fn receipt<E: Schema>(
     let lacking =
         part("frontier", || frontiers.answer(key, since, dag)).map_err(StoreError::from)?;
     let read = since_read(since, lacking.reached());
+    said_refusals(key, outcome);
     let posted = outcome
         .taken
         .iter()
@@ -2047,6 +2046,25 @@ pub fn lines_readings(
         ("skeleton", json(serde_json::to_string(&skeleton))?),
         ("content", json(serde_json::to_string(&content))?),
     ])
+}
+
+/// Logs a post that had objects refused, once, with each distinct kind and sentence the box answers
+/// with and never an object: a refusal inside a receipt reaches the page alone, and a page keeps
+/// the write unsent and says it once.
+fn said_refusals(key: &str, outcome: &crate::sync::Outcome) {
+    let reasons: std::collections::BTreeSet<String> = outcome
+        .refused
+        .iter()
+        .map(|refused| format!("{:?}: {}", refused.reason.kind(), refused.reason.said()))
+        .collect();
+    if !reasons.is_empty() {
+        tracing::warn!(
+            "{key}: refused {} objects of a post that took {}: {}",
+            outcome.refused.len(),
+            outcome.taken.len(),
+            reasons.into_iter().collect::<Vec<_>>().join("; ")
+        );
+    }
 }
 
 #[cfg(test)]

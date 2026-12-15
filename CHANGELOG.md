@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.492] - 2026-12-15
+
+- Completes `foldkeyheads`: A cold Inbox load asks the box for each chain's fold once: the box's fold names the heads it read, and the tab keys the kept fold by them
+
+### Changed
+- A fold answer holds the heads it read in one place, `read`; the separate `heads` field of the folded chain is gone.
+- The box now logs each refused post of objects to a chain or a store, once, with its status and its sentence, and each post that had objects refused in its receipt, with their kinds and sentences; no object is logged.
+
 ## [2.1.491] - 2026-12-15
 
 - Completes `tilesnoticeflake`: The tiles scene "the notice of a write made from a scrolled list stands in view above the tab bar, with its Undo, and moves no row" passes every time on gate (e2e-timed): find why the row defermewhileaway is gone when the notice appears and fix the cause, without a longer timeout or a retry

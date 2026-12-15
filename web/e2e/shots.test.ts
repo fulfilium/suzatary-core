@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, tapAtTheFoot } from "./harness";
+import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, tapAtTheFoot, tapped } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
 
@@ -36,11 +36,11 @@ async function doneThenRefused(page: Page): Promise<string> {
   const word = ["one", "two", "three", "four", "five", "six"][refusedRun] ?? `more${refusedRun}`;
   refusedRun += 1;
   const id = `refuseddemo${word}`;
-  await page.click(".picker .pickerhandle");
+  await tapped(page, ".picker .pickerhandle");
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
   await page.type(".draftbody", `Refused demo ${word}`);
-  await page.click(".addbtn");
+  await tapped(page, ".addbtn");
   await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
   // The add reaches the box first, whole, so only the Done is refused.
   await page.waitFor(`document.querySelector('${row(id)}') !== null && document.querySelector(".tree .row.pending") === null`, { timeout: 15000 });
@@ -50,7 +50,7 @@ async function doneThenRefused(page: Page): Promise<string> {
   else {
     await page.click(`${row(id)} .rowmain`);
     await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
-    await page.click(".actrow .act-done");
+    await tapped(page, ".actrow .act-done");
   }
   await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("was refused by the remote: this device may not complete todos here")`, { timeout: 15000 });
   await page.waitFor(`document.querySelector('${row(id)}') !== null && document.querySelector('${row(id)} .queuedmark') === null`, { timeout: 8000 });
@@ -128,7 +128,7 @@ async function proposedSend(page: Page): Promise<string> {
 
 /** No, then the details shut: the card as the next shot finds it. */
 async function closeSend(page: Page, card: string): Promise<void> {
-  await page.click(`${card} .act-cancelsend`);
+  await tapped(page, `${card} .act-cancelsend`);
   await page.click(`${card} .proposaldetails .fold`);
   await page.waitFor(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "false"`, { timeout: 4000 });
 }
@@ -167,7 +167,7 @@ function sendingToast(width: number): Shot {
       await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
       await tapAtTheFoot(page, ".proposal .act-send");
       await page.waitFor(`document.querySelector(".proposal .act-send.confirming") !== null`, { timeout: 4000 });
-      await page.click(".proposal .act-send.confirming");
+      await tapped(page, ".proposal .act-send.confirming");
       await page.waitFor(`(document.querySelector("#toast")?.textContent ?? "") !== ""`, { timeout: 8000 });
     },
   };
@@ -253,10 +253,10 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      await page.click(".picker .pickerhandle");
+      await tapped(page, ".picker .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
       await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
-      await page.click(".addbtn");
+      await tapped(page, ".addbtn");
       await page.waitFor(`[...document.querySelectorAll(".addsheet .formrefusal")].some((p) => !p.hidden)`);
     },
     undo: async (page: Page): Promise<void> => {
@@ -389,11 +389,11 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       const card = await answerable(page);
-      await page.click(`${card} .act-dismiss`);
+      await tapped(page, `${card} .act-dismiss`);
       await page.type(`${card} [data-field^=reason]`, "not this week");
       await page.block(["*/api/stores/inbox/objects*"]);
       try {
-        await page.click(`${card} .act-dismiss.confirming`);
+        await tapped(page, `${card} .act-dismiss.confirming`);
         await page.waitFor(`(document.querySelector('${card} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 8000 });
       } catch (error: unknown) {
         // The next shot's pages hand their writes over again.
@@ -419,13 +419,13 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       const card = ".inboxpage .proposals > .proposal.proposal-standing";
       await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 15000 });
-      await page.click(`${card} .act-dismiss`);
-      await page.click(`${card} .act-dismiss.confirming`);
+      await tapped(page, `${card} .act-dismiss`);
+      await tapped(page, `${card} .act-dismiss.confirming`);
       await page.waitFor(`document.getElementById("toast")?.textContent?.startsWith("Say why first") === true`, { timeout: 8000 });
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(".inboxpage .act-canceldismiss");
+      await tapped(page, ".inboxpage .act-canceldismiss");
     },
   },
   // Done, on its way: the row says so, quietly, and nothing else on the page does.
@@ -439,11 +439,11 @@ const SHOTS: readonly Shot[] = [
       const word = ["one", "two", "three", "four", "five", "six"][sendingRun] ?? `more${sendingRun}`;
       sendingRun += 1;
       const id = `sendingdemo${word}`;
-      await page.click(".picker .pickerhandle");
+      await tapped(page, ".picker .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
       await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
       await page.type(".draftbody", `Sending demo ${word}`);
-      await page.click(".addbtn");
+      await tapped(page, ".addbtn");
       await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
       releaseSending = await page.holdRequests(["/objects"]);
       // A phone opens the line in place; a wide window selects it into the pane beside the list.
@@ -451,7 +451,7 @@ const SHOTS: readonly Shot[] = [
       else {
         await page.click(`${row(id)} .rowmain`);
         await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
-        await page.click(".actrow .act-done");
+        await tapped(page, ".actrow .act-done");
       }
       await page.waitFor(`document.querySelector('${row(id)} .queuedmark')?.textContent === "done · sending"`, { timeout: 8000 });
     },
@@ -521,13 +521,13 @@ const SHOTS: readonly Shot[] = [
         `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}"))`,
       );
       if (!exists) {
-        await page.click(".picker .pickerhandle");
+        await tapped(page, ".picker .pickerhandle");
         await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
         await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
         await page.type(".draftbody", "Deferral graph demo");
         // Only a todo with a term can be deferred, and a new todo has one only as a cycle.
         await page.clickText(".addsheet .choice > *", "After a pass");
-        await page.click(".addbtn");
+        await tapped(page, ".addbtn");
         await page.waitFor(`document.querySelector('.tree .row[data-todo="${id}"]') !== null`, { timeout: 8000 });
         // The row is the replica's, drawn before the push, and the todo page asks the box: without the toast it can open on a 404.
         await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
@@ -545,7 +545,7 @@ const SHOTS: readonly Shot[] = [
         node.dispatchEvent(new Event("input", { bubbles: true }));
         return true;
       })()`);
-      await page.click(".deferbox .addbtn");
+      await tapped(page, ".deferbox .addbtn");
       await page.waitFor(`document.getElementById("toast")?.textContent?.includes("deferred") === true`, {
         timeout: 4000,
       });
@@ -604,7 +604,7 @@ const SHOTS: readonly Shot[] = [
       await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
       await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
       await page.type("#compose", "remember my accountant and my answers");
-      await page.click(".composesend");
+      await tapped(page, ".composesend");
       await page.waitFor(`document.querySelectorAll(".receipt").length === 2`, { timeout: 20000 });
       await page.navigate(`${WRITE_BASE}/#/secretary/memory`);
       await page.waitFor(`document.querySelectorAll(".memorypage .memorygroup").length > 1`, { timeout: 15000 });
@@ -624,9 +624,27 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
       // A heading and a panel, so the picture shows what a rendered answer looks like.
       await page.type("#compose", "give me a rendered answer");
+      // Not `tapped`: the page shows the turn and, in about one run in three, reads as before the tap within a second.
       await page.click(".composesend");
       await page.waitFor(`document.querySelectorAll(".turn-person").length > 0`, { timeout: 8000 });
       await page.waitFor(`document.querySelector(".answerblock.rich") !== null`, { timeout: 8000 });
+    },
+  },
+  // A device signed in as a reader with the add sheet open: Add todo cannot act, and the sheet says why it cannot write.
+  {
+    name: "add-sheet-reader",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    act: async (page: Page): Promise<void> => {
+      await tapped(page, ".picker .pickerhandle");
+      await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.querySelector(".addbtn")?.disabled === true`);
+      // The sheet scrolls under its button: the words that say why the device cannot write are brought into view.
+      await page.waitFor(`document.querySelector(".addsheet .readonly") !== null`, { timeout: 8000 });
+      await page.evaluate(`document.querySelector(".addsheet .readonly").scrollIntoView({ block: "center" })`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
     },
   },
   // A model reply in call markup: the box asks the model again, and the page shows the second reply.
@@ -760,7 +778,7 @@ const SHOTS: readonly Shot[] = [
       // Held after the conversation is opened, which the box must take first.
       releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
       await page.type("#compose", "give me a rendered answer");
-      await page.click(".composesend");
+      await tapped(page, ".composesend");
       await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…"`, { timeout: 8000 });
       // One question is one change: the toast counts what the person did, not the objects it wrote.
       if (stage === "waits") {
@@ -894,7 +912,7 @@ async function ask(page: Page, said: string): Promise<void> {
   await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
   await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   await page.type("#compose", said);
-  await page.click(".composesend");
+  await tapped(page, ".composesend");
 }
 
 /** A `waitFor` answers once an element exists and chromium composites on its own schedule, so this waits for the pixels. */

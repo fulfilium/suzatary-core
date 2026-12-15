@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, NO_PRESSES, PHONE, SETTLED, WRITE_BASE, addTodo, askAtTheTerminal, openInPlace, openTodo, reveal, row, suite } from "./harness";
+import { BASE, NO_PRESSES, PHONE, SETTLED, WRITE_BASE, addTodo, askAtTheTerminal, openInPlace, openTodo, reveal, row, suite, tapped } from "./harness";
 import cast from "../test/cast";
 import { launch } from "./cdp";
 import { TASKS, heaviestOf, tasksOf } from "./trace";
@@ -128,7 +128,7 @@ const panelOpen = async (open: boolean): Promise<void> => {
     await app.page.click(await app.page.evaluate<string>(door));
     await app.page.waitFor(`(document.querySelector("#view > .tile .panelbody .frameheader")?.textContent ?? "") !== ""`);
   } else {
-    await app.page.click("#view > .tile .hidesecretary");
+    await tapped(app.page, "#view > .tile .hidesecretary");
     await app.page.waitFor(`!(${drawnAside})`);
   }
   await app.page.evaluate(SETTLED);
@@ -352,7 +352,7 @@ app.scene("a write in flight when its tile goes still lands, and says so", async
   await app.page.evaluate(`(() => { const n = document.querySelector(".deferbox input[type=date]"); n.value = "${future}"; n.dispatchEvent(new Event("input", { bubbles: true })); })()`);
   // The tab's handing of the deferral to the box is held: the todo's tile is closed before the box has it.
   const release = await app.page.holdRequests(["/api/life/objects"]);
-  await app.page.click(".deferbox .addbtn");
+  await tapped(app.page, ".deferbox .addbtn");
   await app.page.waitFor(`document.getElementById("toast")?.textContent?.includes("deferred") === true`, { timeout: 15000 });
   await app.page.untilHeld();
   await reveal(app.page, other);
@@ -390,7 +390,7 @@ app.scene("the notice of a write made from a scrolled list stands in view above 
   await app.page.evaluate(SETTLED);
   assert.ok((await app.page.evaluate<number>(`window.scrollY`)) > 0, "the list scrolls the document");
   await app.page.waitFor(`document.querySelector('.rowopen[data-todo="${id}"] .act-done') !== null`, { timeout: 8000 });
-  await rowsAboveHold(id, () => app.page.click(`.rowopen[data-todo="${id}"] .act-done`));
+  await rowsAboveHold(id, () => tapped(app.page, `.rowopen[data-todo="${id}"] .act-done`));
   const r = await app.page.evaluate<{ top: number; bottom: number; bar: number; act: number; role: string | null }>(
     `(() => { const r = document.getElementById("toast").getBoundingClientRect(); return { top: r.top, bottom: r.bottom, bar: document.getElementById("tabbar").getBoundingClientRect().top, act: document.querySelector("#toast .toastact").getBoundingClientRect().height, role: document.getElementById("toast").getAttribute("role") }; })()`,
   );
@@ -407,7 +407,7 @@ app.scene("at 1440 px the notice of a write made in a tile stands at the foot of
   const id = await addTodo(app.page, "Notice me in my tile");
   await app.page.navigate(`${WRITE_BASE}/#/todo/${id}`);
   await app.page.waitFor(`document.querySelector(".tile .todoview .act-done") !== null`, { timeout: 20000 });
-  await app.page.click(".tile .todoview .act-done");
+  await tapped(app.page, ".tile .todoview .act-done");
   await app.page.waitFor(TOAST_UP, { timeout: 15000 });
   const r = await app.page.evaluate<{ left: number; right: number; bottom: number; tileLeft: number; tileRight: number; tileBottom: number; act: number }>(
     `(() => { const t = document.getElementById("toast").getBoundingClientRect(); const w = document.querySelector(".todoview").closest(".tile").getBoundingClientRect(); return { left: t.left, right: t.right, bottom: t.bottom, tileLeft: w.left, tileRight: w.right, tileBottom: Math.min(w.bottom, innerHeight), act: document.querySelector("#toast .toastact").getBoundingClientRect().height }; })()`,
@@ -783,7 +783,7 @@ app.scene("on a phone, a write made while the list is behind its todo lands, and
   await app.page.evaluate(`window.__list = document.querySelector(".todospane").closest(".tile")`);
   await openTodo(app.page, id);
   await app.page.waitFor(`document.querySelector(".tile .todoview .act-done") !== null && !window.__list.isConnected && ${running} === ${2}`, { timeout: 20000 });
-  await app.page.click(".tile .todoview .act-done");
+  await tapped(app.page, ".tile .todoview .act-done");
   // The list hears its store while hidden: the row goes from the element kept behind.
   await app.page.waitFor(`window.__list.querySelector('${row(id)}') === null`, { timeout: 20000 });
   await app.page.evaluate(`history.back()`);
@@ -920,7 +920,7 @@ app.scene("fifty shows and hides of the secretary at a desk leave no node or lis
   const round = async (): Promise<void> => {
     await pressDoor();
     await app.page.waitFor(`document.querySelector("${composer}") !== null`, { timeout: 20000 });
-    await app.page.click("#view > .tile .hidesecretary");
+    await tapped(app.page, "#view > .tile .hidesecretary");
     await app.page.waitFor(`document.querySelector("#view .panelbody") === null && document.querySelectorAll("#view > .tile").length === 2`, { timeout: 20000 });
   };
   await round();
@@ -940,7 +940,7 @@ app.scene("fifty shows and hides of the secretary at a desk leave no node or lis
       await pressDoor();
       await app.page.waitFor(`document.querySelector("${composer}") !== null && document.querySelector("#view > .tile .panelbody .turns, #view > .tile .panelbody .empty") !== null`, { timeout: 20000 });
       shows.push((await app.page.evaluate<number>(`performance.now()`)) - t0);
-      await app.page.click("#view > .tile .hidesecretary");
+      await tapped(app.page, "#view > .tile .hidesecretary");
       await app.page.waitFor(`document.querySelector("#view .panelbody") === null`, { timeout: 20000 });
     }
     console.log(`a show of the secretary, CPU x4, press to the conversation drawn: ${shows.map((m) => m.toFixed(0)).join(", ")} ms`);
@@ -988,7 +988,7 @@ app.scene("a divider dragged with the secretary pinned keeps its frames short at
 
 const ask = async (page: typeof app.page, text: string): Promise<void> => {
   await page.type(composer, text);
-  await page.click("#view > .tile .panelbody .composesend");
+  await tapped(page, "#view > .tile .panelbody .composesend");
   await page.waitFor(`[...document.querySelectorAll("#view > .tile .panelbody .turn-person .turntext")].some((t) => t.textContent.includes(${JSON.stringify(text)}))`, { timeout: 20000 });
 };
 
@@ -1308,7 +1308,7 @@ app.scene("a bare secretary address about a message stands in the Mail workspace
   await fresh("#/aside/mail%3Aabcdef12", [1440, 900]);
   await app.page.waitFor(`${drawnAside} && document.querySelector(".tabbar [aria-current='page']")?.textContent.includes("Mail") === true`, { timeout: 20000 });
   // Its Hide lands on the message it is about, never the Mail list.
-  await app.page.click("#view > .tile .hidesecretary");
+  await tapped(app.page, "#view > .tile .hidesecretary");
   await app.page.waitFor(`!(${drawnAside})`, { timeout: 20000 });
   await app.page.evaluate(SETTLED);
   assert.equal(await app.page.evaluate<string>(`location.hash`), "#/mail/abcdef12", "the person lands on the message");
@@ -1342,7 +1342,7 @@ app.scene("the secretary beside a todo says nothing is about it only once a pull
   await release();
   await app.page.waitFor(headed(`Nothing about ${about} yet`), { timeout: 20000 });
   assert.equal(await app.page.evaluate<string>(`document.querySelector("${composer}").value`), "is the card renewed", "the draft stays");
-  await app.page.click("#view > .tile .panelbody .composesend");
+  await tapped(app.page, "#view > .tile .panelbody .composesend");
   await app.page.waitFor(headed(`About ${about}`), { timeout: 20000 });
   await app.resize(PHONE);
 });
@@ -1356,14 +1356,14 @@ app.scene("at 1440 px a notice stands at the foot of the todo's tile beside the 
   await panelOpen(true);
   await app.page.waitFor(`${todoDrawn} && document.querySelectorAll("#view > .tile").length >= 2`, { timeout: 20000 });
   await app.page.waitFor(`document.querySelector(".tile .todoview .act-done") !== null`, { timeout: 20000 });
-  await app.page.click(".tile .todoview .act-done");
+  await tapped(app.page, ".tile .todoview .act-done");
   await app.page.waitFor(TOAST_UP, { timeout: 15000 });
   const todo = await app.page.evaluate<{ bottom: number; tileBottom: number }>(NOTICE_IN(".todoview"));
   const gap = todo.tileBottom - todo.bottom;
   assert.ok(gap >= 0 && gap <= 24, `the notice ends ${gap} px above its tile's foot`);
   await app.page.refuseRequests(["/objects"], "this device is not trusted to write");
   await app.page.type("#compose", "a question the box will refuse");
-  await app.page.click(".composesend");
+  await tapped(app.page, ".composesend");
   await app.page.waitFor(`document.getElementById("toast")?.hidden === false && document.getElementById("toast").textContent.includes("not trusted")`, { timeout: 15000 });
   const chat = await app.page.evaluate<{ top: number; bottom: number; composerTop: number | null }>(NOTICE_IN(".panelbody"));
   assert.ok(chat.composerTop !== null && chat.bottom <= chat.composerTop, `the notice ends at ${chat.bottom}, under the composer at ${chat.composerTop}`);
