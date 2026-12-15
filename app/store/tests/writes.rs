@@ -256,6 +256,40 @@ proptest! {
     }
 }
 
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(256))]
+
+    /// THE HELD LAW: a write is in the held set exactly while the box has not taken it and the
+    /// owner has not let it go, whatever the schema; it stands as refused exactly where
+    /// `refusals` names it, and as awaiting trust only where the box said so.
+    #[test]
+    fn law_a_write_is_held_exactly_while_the_box_has_not_taken_it_or_has_refused_it(
+        parents in prop::collection::vec(prop::collection::vec(any::<bool>(), 10), 1..10),
+        answers in prop::collection::vec(0u8..5, 10),
+    ) {
+        use suzatary_store::replica::writes::Standing;
+        let own = dag(&parents);
+        let mut writes = Writes::default();
+        writes.write(own.clone());
+        writes.answered(own.iter().zip(&answers).map(|(n, a)| (n.name, answer(*a))));
+        let open: BTreeSet<Hash> = writes
+            .iter()
+            .filter(|o| matches!(o.answer, Answer::Unsent | Answer::Refused { .. }))
+            .map(|o| o.node.name)
+            .collect();
+        let held = writes.held();
+        prop_assert_eq!(names(held.iter().map(|(n, _)| *n)), open);
+        let refused = names(writes.refusals().into_iter().map(|(n, _, _)| n));
+        for (node, standing) in &held {
+            prop_assert_eq!(matches!(standing, Standing::Refused { .. }), refused.contains(&node.name));
+            if *standing == Standing::AwaitingTrust {
+                let asked_for_trust = writes.iter().any(|o| o.node.name == node.name && matches!(o.answer, Answer::Refused { kind: Refusal::Trust, .. }));
+                prop_assert!(asked_for_trust);
+            }
+        }
+    }
+}
+
 /// A write answered later waits with its sentence and is posted again, never a refusal.
 #[test]
 fn a_write_answered_later_waits_and_goes_again() {

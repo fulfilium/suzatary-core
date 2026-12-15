@@ -115,6 +115,18 @@ impl Answer {
     }
 }
 
+/// Where a write the box has not settled stands, for the person.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "type")]
+pub enum Standing {
+    /// On its way: not answered yet, or to be posted again.
+    Sending,
+    /// Kept until its device is trusted.
+    AwaitingTrust,
+    /// Held back for good, in the box's words, or because what it rests on is.
+    Refused { why: String },
+}
+
 /// When a write refused for now as dated ahead of the box's clock may be posted again, on this
 /// device's clock, in milliseconds: the earliest instant of `dated` the box's clock has not reached,
 /// `ahead` being how far this device's clock reads ahead of the box's. A write whose instant the
@@ -260,6 +272,36 @@ impl<N: Node> Writes<N> {
         self.0
             .values()
             .filter(|own| matches!(own.answer, Answer::Unsent | Answer::Refused { .. }))
+    }
+
+    /// THE HELD SET: each write the box has not taken and the owner has not let go (exactly
+    /// [`Writes::untaken`]), signatures included, with where it stands. A write is held for as long
+    /// as it is unsent or refused, whatever the schema.
+    #[must_use]
+    pub fn held(&self) -> Vec<(&N, Standing)> {
+        let back: BTreeMap<&Hash, String> = self
+            .refusals()
+            .into_iter()
+            .map(|(own, _, why)| (own.name(), why))
+            .collect();
+        self.0
+            .values()
+            .filter_map(|own| {
+                let standing = match (&own.answer, back.get(own.node.name())) {
+                    (Answer::Taken | Answer::LetGo, _) => return None,
+                    (_, Some(why)) => Standing::Refused { why: why.clone() },
+                    (Answer::Unsent, None) => Standing::Sending,
+                    (Answer::Refused { kind, reason }, None) => match kind {
+                        Refusal::Trust => Standing::AwaitingTrust,
+                        Refusal::Later => Standing::Sending,
+                        Refusal::Final | Refusal::Outdated => Standing::Refused {
+                            why: reason.clone(),
+                        },
+                    },
+                };
+                Some((&own.node, standing))
+            })
+            .collect()
     }
 
     /// How many of `owned` [`Writes::apply`] would move.
