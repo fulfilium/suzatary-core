@@ -184,6 +184,13 @@ impl Preview {
         &self.sides
     }
 
+    /// The prodrome the history's writers append to; none for an empty history or one with several
+    /// geneses.
+    #[must_use]
+    pub fn home(&self) -> Option<Hash> {
+        crate::chain_set::home_of(&Dag::from_iter(self.objects.clone()))
+    }
+
     /// The history's own objects and every one written ahead.
     #[must_use]
     pub fn objects(&self) -> &[(Hash, Envelope)] {

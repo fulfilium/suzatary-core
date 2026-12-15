@@ -624,8 +624,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
       // A heading and a panel, so the picture shows what a rendered answer looks like.
       await page.type("#compose", "give me a rendered answer");
-      // Not `tapped`: the page shows the turn and, in about one run in three, reads as before the tap within a second.
-      await page.click(".composesend");
+      await tapped(page, ".composesend");
       await page.waitFor(`document.querySelectorAll(".turn-person").length > 0`, { timeout: 8000 });
       await page.waitFor(`document.querySelector(".answerblock.rich") !== null`, { timeout: 8000 });
     },
@@ -789,6 +788,28 @@ const SHOTS: readonly Shot[] = [
     undo: async (page: Page): Promise<void> => {
       await releaseOffline();
       await page.waitFor(`document.querySelector(".turn-person .turnwaits") === null`, { timeout: 20000 });
+    },
+  })),
+  // A question sent in a conversation the device is still pulling: the pull is held at the box, so the window has not
+  // landed, and the person's turn is the page's own; then the pull let through, so the window's turn stands in its place.
+  ...(["unpulled", "landed"] as const).map((stage): Shot => ({
+    name: `conversation-sending-${stage}`,
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      const id = await page.evaluate<string>(opened("Gallery unpulled"));
+      held = await page.holdRequests(["/api/stores/lines/skeleton"]);
+      await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+      await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
+      await page.type("#compose", "give me a rendered answer");
+      await tapped(page, ".composesend");
+      await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…"`, { timeout: 8000 });
+      if (stage === "landed") {
+        await held();
+        held = async () => {};
+        await page.waitFor(`document.querySelector(".turn-person") !== null && document.querySelector(".turn-person .turnwaits") === null`, { timeout: 20000 });
+      }
     },
   })),
   // An answer at rest, then its menu open.

@@ -4,7 +4,7 @@
 //! Acts are stored and events are not, because an `Authored` built at proposal time would undo
 //! whatever moved on the chain since; a direct write and a tap build each act the same way.
 
-use prodrome_data::event::TodoId;
+use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::literal::{ProdromeError, Value as LiteralValue};
 use prodrome_todo::group::{Edge, Referent};
 use schemars::JsonSchema;
@@ -373,6 +373,7 @@ impl Act {
         &self,
         chain: &str,
         sides: &Sides,
+        home: Option<Hash>,
         building: &Building<'_>,
     ) -> Result<Vec<TodoEvent>, Refusal> {
         let Building {
@@ -457,10 +458,10 @@ impl Act {
             )
             .map(|revised| vec![TodoEvent::EntryRevised(revised)]),
             Act::Complete { todo, note } => {
-                ending(chain, sides, todo, Ending::Completed, note, building)
+                ending(chain, sides, home, todo, Ending::Completed, note, building)
             }
             Act::Cancel { todo, note } => {
-                ending(chain, sides, todo, Ending::Cancelled, note, building)
+                ending(chain, sides, home, todo, Ending::Cancelled, note, building)
             }
             Act::Reopen { todo, note } => lifecycle(nodes, todo, note, |t, n| {
                 prodrome_todo::event::mk_reopened(t, at, by.actor(), n)
@@ -713,6 +714,7 @@ fn known(nodes: &[Node], todo: &str) -> Result<(), Refusal> {
 fn ending(
     chain: &str,
     sides: &Sides,
+    home: Option<Hash>,
     todo: &str,
     how: Ending,
     note: &str,
@@ -730,6 +732,7 @@ fn ending(
             actor: building.by.actor(),
             untrusted: building.untrusted,
             typeset: building.typeset,
+            home,
         },
     )?;
     Ok(std::iter::once(event).chain(levels).collect())
@@ -799,7 +802,7 @@ pub fn events_of(
     let mut built = Vec::with_capacity(changeset.acts().len());
     for (index, act) in changeset.acts().iter().enumerate() {
         for event in act
-            .events(changeset.chain(), preview.sides(), building)
+            .events(changeset.chain(), preview.sides(), preview.home(), building)
             .map_err(|failed| named(index, act, &failed))?
         {
             preview
@@ -1251,7 +1254,7 @@ mod tests {
         };
         let built = |category: &str| {
             add(category)
-                .events("life", Preview::chain(&[]).sides(), &building)
+                .events("life", Preview::chain(&[]).sides(), None, &building)
                 .expect("an add builds")
         };
         assert_eq!(built("home"), built(""));
@@ -1314,7 +1317,7 @@ mod tests {
             why: "Going keeps the street quiet.".to_owned(),
         };
         let refused = moves
-            .events("life", Preview::chain(&chain).sides(), &building)
+            .events("life", Preview::chain(&chain).sides(), None, &building)
             .expect_err("a measured situation takes no move");
         assert!(refused.message().contains("measured term"), "{refused:?}");
     }

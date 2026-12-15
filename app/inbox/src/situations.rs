@@ -1,7 +1,7 @@
 //! A situation's record and its level: the one place a `Flat(level)` is written over a todo's
 //! record, whether the writer is the API or a card the owner taps.
 
-use prodrome_data::event::TodoId;
+use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::level::Likelihood;
 use prodrome_data::moves::Bound;
 use prodrome_data::policy::Untrusted;
@@ -121,6 +121,9 @@ pub struct Closing<'a> {
     pub actor: &'a str,
     pub untrusted: &'a Untrusted,
     pub typeset: &'a dyn Typeset,
+    /// The chain's home prodrome, `suzatary_signatures::chain_set::home` of its dag, which names
+    /// the todo in a reason. A dag with several geneses has none.
+    pub home: Option<Hash>,
 }
 
 /// The events that ending `todo` writes: the ending, and for each situation the todo moves with
@@ -148,6 +151,7 @@ pub fn ended(
         actor,
         untrusted,
         typeset,
+        home,
     } = *by;
     let id = TodoId::new(todo).map_err(|failed| Refusal::bad_request(failed.to_string()))?;
     let completion = match ending {
@@ -189,9 +193,10 @@ pub fn ended(
         return Ok((completion, Vec::new()));
     }
     let waits = Waits::of(chain, sides, now.at, untrusted)?;
-    let genesis = (sides.0.iter().find_map(|node| node.genesis().as_ref()))
+    let genesis = home
+        .as_ref()
         .map(GenesisPrefix::whole)
-        .ok_or_else(|| Refusal::internal("the chain holds no genesis to name a todo by"))?;
+        .ok_or_else(|| Refusal::internal("the chain holds no single genesis to name a todo by"))?;
     let why = format!("{}: {}", ending.word(), GlobalTodo { genesis, id });
     let mut levels = Vec::new();
     for (situation, likelihood, bound) in held {

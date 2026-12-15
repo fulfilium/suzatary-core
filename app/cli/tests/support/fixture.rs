@@ -1518,18 +1518,51 @@ pub struct Bulk {
     /// generated todos in turn, where there are any.
     #[arg(long, default_value_t = 0)]
     proposals: usize,
-    /// How many more todos to write to the life chain, generated, so the folds of the todo chains
-    /// read a chain of the live shape.
-    #[arg(long, default_value_t = 0)]
-    todos: usize,
+    /// How many more todos to write to a chain, as `<chain>=<count>`, generated, so the folds of the
+    /// todo chains read chains of the live shape; given once for each chain. The proposals serve
+    /// those of `life`.
+    #[arg(long)]
+    todos: Vec<Generated>,
+}
+
+/// How many todos to generate on a chain, as `--todos` spells it: `<chain>=<count>`.
+#[derive(Debug, Clone)]
+pub struct Generated {
+    chain: String,
+    count: usize,
+}
+
+impl std::str::FromStr for Generated {
+    type Err = String;
+
+    fn from_str(s: &str) -> Result<Self, String> {
+        let (chain, count) = s
+            .split_once('=')
+            .ok_or_else(|| format!("{s:?} is not <chain>=<count>"))?;
+        Ok(Generated {
+            chain: chain.to_owned(),
+            count: count.parse().map_err(|e| format!("{count:?}: {e}"))?,
+        })
+    }
 }
 
 impl Bulk {
+    /// How many generated todos the life chain holds: the ones the proposals serve.
+    fn life_todos(&self) -> usize {
+        self.todos
+            .iter()
+            .filter(|g| g.chain == "life")
+            .map(|g| g.count)
+            .sum()
+    }
+
     /// The todos, the proposals that serve them, then the lines, then their topics: each filing
     /// reads a small store of conversations.
     pub fn write(&self, read: &crate::instance::Instance) -> anyhow::Result<()> {
-        bulk_todos(read, self.todos)?;
-        bulk_proposals(read, self.proposals, self.todos)?;
+        for generated in &self.todos {
+            bulk_todos(read, generated)?;
+        }
+        bulk_proposals(read, self.proposals, self.life_todos())?;
         bulk_lines(
             read,
             &sizes(self.lines, self.conversations, self.heavy, self.wide),
@@ -1815,9 +1848,11 @@ fn bulk_todo(n: usize) -> String {
     format!("bulk-todo-{n}")
 }
 
-/// `count` todos on the life chain: each created, written with a deadline one to sixty days away,
+/// `count` todos on a chain: each created, written with a deadline one to sixty days away,
 /// and written again a day later, every fifth then completed.
-fn bulk_todos(read: &crate::instance::Instance, count: usize) -> anyhow::Result<()> {
+fn bulk_todos(read: &crate::instance::Instance, generated: &Generated) -> anyhow::Result<()> {
+    let Generated { chain, count } = generated;
+    let count = *count;
     if count == 0 {
         return Ok(());
     }
@@ -1871,7 +1906,7 @@ fn bulk_todos(read: &crate::instance::Instance, count: usize) -> anyhow::Result<
         }
     }
     appended_at(
-        &crate::commands::store_of(read.chain(Some("life"))?),
+        &crate::commands::store_of(read.chain(Some(chain))?),
         chain_vocabulary(),
         events
             .into_iter()

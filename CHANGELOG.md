@@ -8,6 +8,33 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.495] - 2026-12-15
+
+### Fixed
+- A mail-health card in the Inbox is withdrawn at the next briefing once its account syncs again, so the Inbox no longer asks about a failure that has ended.
+- A repository of an organisation the token's user belongs to, declared under `[[secretary.repos]]`, is now listed and no longer refused as unknown.
+
+## [2.1.494] - 2026-12-15
+
+- Completes `dismissflake`: The secretary scene "dismissing a proposal drops it from the Inbox and shows the reason" passes every time on gate (e2e-timed): find why its dismiss button does not appear for 32 to 38 s on some runs and fix the cause, without a longer timeout
+
+### Changed
+- The e2e fixture generates todos on any chain it serves (`--todos <chain>=<count>`), and `scripts/web-e2e.sh` takes `SUZATARY_E2E_TODOS_UPKEEP`, so the first-load bench can read an Inbox over a second chain of the live size.
+
+### Fixed
+- A conversation opened again after another page could keep showing only the person's first turn: a reading that moves to another source now tells its hearers when that source already holds an answer.
+
+## [2.1.493] - 2026-12-15
+
+### Added
+- Journey 7, an offline tap that lands once, joins the core journeys that each deploy runs against the new build: a confirm tapped while the box takes no tap is held and moves nothing, lands once when the box answers, and a reload does not send it again.
+
+### Changed
+- The e2e scenes that tap a control and then wait for an end state now press through `answered` first, so a press the page answers late fails the scene at the press.
+
+### Fixed
+- Closing a todo that moves a situation no longer fails on a store of legacy objects: the reason of each level names the todo by the chain's home genesis, the one `todo show` names it by, and not by a genesis found among the nodes, where a legacy store has none.
+
 ## [2.1.492] - 2026-12-15
 
 - Completes `foldkeyheads`: A cold Inbox load asks the box for each chain's fold once: the box's fold names the heads it read, and the tab keys the kept fold by them

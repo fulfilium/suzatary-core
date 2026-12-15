@@ -294,7 +294,7 @@ export async function converse(page: Page, base: string, said: string, title = "
   await page.navigate(`${base}/#/secretary/${id}`);
   await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   await page.type("#compose", said);
-  await page.click(".composesend");
+  await tapped(page, ".composesend");
   // The composer empties once the tab has kept the line: a person leaves the page after that, and a reload before it can lose the line.
   await page.waitFor(`document.querySelector("#compose")?.value === ""`, { timeout: 8000 });
   return id;
@@ -348,7 +348,7 @@ export async function topicRounds(page: Page): Promise<void> {
   for (const [said, topics] of TOPIC_ROUNDS) {
     memberships += topics.length
     await page.type("#compose", said);
-    await page.click(".composesend");
+    await tapped(page, ".composesend");
     await page.waitFor(
       `fetch("/api/stores/topics/objects").then((r) => r.json()).then((b) => b.objects.filter((o) => o.literal.startsWith("Change(")).length >= ${memberships})`,
       { timeout: 20000 },
