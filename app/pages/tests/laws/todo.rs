@@ -73,7 +73,7 @@ fn todo_msg() -> impl Strategy<Value = todo::Msg> {
         }
     });
     let unsent = (0u32..2).prop_map(|waiting| {
-        json!({"todos": {}, "acts": [], "stranded": 0, "losses": ["h1"], "waiting": waiting})
+        json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": ["h1"], "waiting": waiting})
     });
     prop_oneof![
         held::<todo::Hold, todo::Ask, prosopon::Never>(todo::Hold::Page, todo_payload())

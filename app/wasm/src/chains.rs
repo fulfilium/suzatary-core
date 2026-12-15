@@ -52,7 +52,7 @@ impl Chains {
             .map_err(Clone::clone)
             .and_then(|(replica, _)| prodrome_wasm_exports::tips(replica.replica()))
             .and_then(|tips| {
-                crate::left_out::cured(&tips, &crate::left_out::refused_rows(objects)?)
+                crate::left_out::cured(&tips, &crate::left_out::Marks::of_rows(objects)?)
             })
             .unwrap_or_else(|why| serde_json::json!({ "why": why }).to_string());
         self.0.retain(|(held, ..)| *held != name);

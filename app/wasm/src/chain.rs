@@ -34,7 +34,7 @@ impl Chain {
         Todos::new(&self.0.standing().map_err(refused)?)
     }
 
-    /// `{todos, acts, stranded, losses, waiting}`: per todo where its unsent acts stand, none for
+    /// `{todos, acts, refused, stranded, losses, waiting}`: per todo where its unsent acts stand, none for
     /// an act the box refused, which the reading leaves out; each other unsent act's todo, object
     /// name and instant (naive UTC to the microsecond); how many rest in a prodrome the box no
     /// longer serves; every write a reset would lose, by name; and how many wait for this device
@@ -92,13 +92,42 @@ impl Chain {
             let was = todos.entry(todo).or_insert(now);
             *was = (*was).max(now);
         }
+        // What the person did, for each act the box refused: the reading leaves it out, and its line names it.
+        let refused_acts: Vec<serde_json::Value> = replica
+            .untaken()
+            .into_iter()
+            .filter(|own| own.answer.refusal().is_some() && !own.node.is_signature())
+            .filter_map(|own| {
+                let words = parse_envelope::<Event>(&schema, own.node.literal())
+                    .ok()
+                    .and_then(|e| todo_event(&e).map(act_words))?;
+                Some(serde_json::json!({ "name": own.node.name().to_hex(), "words": words }))
+            })
+            .collect();
         json(&serde_json::json!({
             "todos": todos,
             "acts": acts,
+            "refused": refused_acts,
             "stranded": replica.stranded().into_iter().filter(|o| !o.is_signature()).count(),
             "losses": untaken.iter().map(|o| o.name().to_hex()).collect::<Vec<_>>(),
             "waiting": untaken.iter().filter(|o| trusting.contains(o.name())).count(),
         }))
+    }
+}
+
+/// What an act did, as a person says it, with the todo it was about.
+fn act_words(event: &suzatary_record::record::TodoEvent) -> String {
+    use suzatary_record::record::TodoEvent as E;
+    let todo = event.todo().as_str();
+    match event {
+        E::Created(_) => format!("Add “{todo}”"),
+        E::Completed(_) => format!("Done on “{todo}”"),
+        E::Cancelled(_) => format!("Cancel on “{todo}”"),
+        E::Reopened(_) => format!("Reopen on “{todo}”"),
+        E::Tended(_) => format!("A pass on “{todo}”"),
+        E::SpecRevised(_) | E::EffectsRevised(_) | E::EntryRevised(_) | E::Authored(_) => {
+            format!("Edit on “{todo}”")
+        }
     }
 }
 
@@ -209,6 +238,9 @@ impl Chain {
         let (a, b) = (hashes(a, "a")?, hashes(b, "b")?);
         let replica = self.0.replica();
         let landed = replica.rows().landed().replica().read();
+        // What the box refused, and what rests on it, is no object of the reading, so a set naming one
+        // is unknown to every other: a fold that rolls a refused act back is not an older fold.
+        let refused: BTreeSet<&Hash> = replica.refusals().iter().map(|(o, ..)| o.name()).collect();
         let by: BTreeMap<&Hash, &[Hash]> = landed
             .nodes()
             .map(|n| (n.name(), n.rests_on()))
@@ -216,6 +248,7 @@ impl Chain {
                 replica
                     .standing_own()
                     .into_iter()
+                    .filter(|o| !refused.contains(o.node.name()))
                     .map(|o| (o.node.name(), o.node.rests_on())),
             )
             .collect();

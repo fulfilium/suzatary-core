@@ -2031,8 +2031,10 @@ mod tests {
                 ask: Hold::Unsent,
                 reading: Reading::Val {
                     v: Answer::Done {
-                        body: Text::printed(&serde_json::json!({"todos": todos, "acts": [],
-                        "stranded": 0, "losses": [], "waiting": 0})),
+                        body: Text::printed(
+                            &serde_json::json!({"todos": todos, "acts": [], "refused": [],
+                        "stranded": 0, "losses": [], "waiting": 0}),
+                        ),
                     },
                 },
                 behind: None,

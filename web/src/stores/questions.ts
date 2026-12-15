@@ -518,7 +518,8 @@ export namespace questions {
           return local(turn, WHOLE_SCOPE, () => searchOf(held, q.q, sync.whole()))
         // Asked after a reading, so it says at least what that reading left out.
         case "Left":
-          told("stores", excluded.told([...(stores.inbox.lacking() === 0 ? excludedOf(proposals()) : []), ...linesLeft(held)]))
+          told("store/inbox", excluded.told(stores.inbox.lacking() === 0 ? excludedOf(proposals()) : excluded.NONE))
+          told("store/lines", excluded.told(linesLeft(held)))
           return null
         case "Told":
           told(q.reader, q.left)

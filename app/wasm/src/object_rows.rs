@@ -372,14 +372,17 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     /// `{excluded}`: what the reading leaves out.
     pub fn tips(&self) -> Result<String, JsError> {
         let tips = prodrome_wasm_exports::tips(self.reading()?).map_err(refused)?;
-        let refused_here = self
-            .replica
-            .standing_own()
-            .into_iter()
-            .filter(|own| own.answer.refusal().is_some())
-            .map(|own| own.node.name().to_hex())
-            .collect();
-        crate::left_out::cured(&tips, &refused_here).map_err(refused)
+        let mut marks = crate::left_out::Marks::default();
+        for own in self.replica.standing_own() {
+            let name = own.node.name().to_hex();
+            if own.node.is_signature() {
+                marks.signatures.insert(name.clone());
+            }
+            if own.answer.refusal().is_some() {
+                marks.refused.insert(name);
+            }
+        }
+        crate::left_out::cured(&tips, &marks).map_err(refused)
     }
 
     /// The read objects as the Prodrome's replica reads them, `[{hash, text}]`; refused while a

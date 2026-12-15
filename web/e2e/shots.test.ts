@@ -42,7 +42,8 @@ async function doneThenRefused(page: Page): Promise<string> {
   await page.type(".draftbody", `Refused demo ${word}`);
   await page.click(".addbtn");
   await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
-  // The add reaches the box first, so only the Done is refused.
+  // The add reaches the box first, whole, so only the Done is refused.
+  await page.waitFor(`document.querySelector('${row(id)}') !== null && document.querySelector(".tree .row.pending") === null`, { timeout: 15000 });
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}"))`, { timeout: 15000 });
   await page.refuseObjects(["/objects"], "this device may not complete todos here");
   if (await page.evaluate<boolean>(`window.innerWidth < 992`)) await doneFromList(page, id);
@@ -52,7 +53,7 @@ async function doneThenRefused(page: Page): Promise<string> {
     await page.click(".actrow .act-done");
   }
   await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("was refused by the remote: this device may not complete todos here")`, { timeout: 15000 });
-  await page.waitFor(`document.querySelector('${row(id)} .queuedmark') === null`, { timeout: 8000 });
+  await page.waitFor(`document.querySelector('${row(id)}') !== null && document.querySelector('${row(id)} .queuedmark') === null`, { timeout: 8000 });
   // The line's open state is kept across pages, so it is set, not toggled.
   await page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.open = true; return true; })()`);
   await page.waitFor(`document.querySelector("#excluded details")?.open === true`, { timeout: 4000 });
@@ -401,6 +402,24 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => void (await doneThenRefused(page)),
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await page.click("#excluded .sincedismiss");
+      await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+    },
+  },
+  // The same refusal, the todo's own row: open again, with no mark that it was sent, while the line still stands above.
+  {
+    name: "todos-refused-row",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const id = await doneThenRefused(page);
+      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+      await page.evaluate(`(() => { document.querySelector('${row(id)}').scrollIntoView({ block: "center" }); return true; })()`);
+    },
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();
       await page.click("#excluded .sincedismiss");

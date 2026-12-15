@@ -45,7 +45,7 @@ fn list_unsent() -> impl Strategy<Value = Value> {
                 json!([{"todo": t, "name": "n", "at": "2026-09-04T12:00:00"}]),
             )
         };
-        json!({"todos": todos, "acts": acts, "stranded": 0, "losses": [], "waiting": 0})
+        json!({"todos": todos, "acts": acts, "refused": [], "stranded": 0, "losses": [], "waiting": 0})
     })
 }
 
@@ -333,7 +333,7 @@ proptest! {
         let unsent = |acts: &[Act]| {
             let acts: Vec<Value> = live(acts).into_iter().filter(|k| !acts[*k].taken).map(|k| json!({"todo": "a", "name": format!("n{k}"), "at": act_at(k)})).collect();
             let todos = if acts.is_empty() { json!({}) } else { json!({"a": "Sending"}) };
-            held(todos::Hold::Unsent, json!({"todos": todos, "acts": acts, "stranded": 0, "losses": [], "waiting": 0}))
+            held(todos::Hold::Unsent, json!({"todos": todos, "acts": acts, "refused": [], "stranded": 0, "losses": [], "waiting": 0}))
         };
         let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags { context: context(true), chain: "life".to_owned(), served: Vec::new(), now: 1_788_000_000_000 });
         // The worker answers each tree asked: `a` under a section when asked for, priced as the
