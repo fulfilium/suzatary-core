@@ -1,2 +1,0 @@
-### Added
-- A deploy runs the core journeys once the units run the new app: the pinned revision's fixture server, over a scratch store on a loopback port, serves the bundle the units serve, and a phone-sized browser takes each journey. A red journey reverts the deploy and restarts the units onto the previous app; a green run writes `journeys-live: green <n> journeys <s>s`. `SUZATARY_DEPLOY_JOURNEYS` sets the bound (300 seconds) or turns the step off for a rehearsal.

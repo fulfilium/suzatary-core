@@ -8,6 +8,18 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.487] - 2026-12-15
+
+- Completes `livejourneys`: After each deploy, the core journeys run against the deployed binary over a scratch store the run creates and deletes, and a red one rolls back to the previous live revision
+
+### Added
+- `suzatary todos gaps [--chain NAME]` lists the situations of each store's objective that may need actions nobody wrote down. Each line is `chain situation pull cover`. The largest pull stands first and, at one pull, the lowest cover. The pull is how much the plan's value rises when the situation rises by 0.2. The cover is the share of that rise that the open actions already claim. A gap has no price and never stands among the actions of `todos open`: it is a prompt to write two or three actions that move the situation.
+- A deploy runs the core journeys once the units run the new app: the pinned revision's fixture server, over a scratch store on a loopback port, serves the bundle the units serve, and a phone-sized browser takes each journey. A red journey reverts the deploy and restarts the units onto the previous app; a green run writes `journeys-live: green <n> journeys <s>s`. `SUZATARY_DEPLOY_JOURNEYS` sets the bound (300 seconds) or turns the step off for a rehearsal.
+
+### Changed
+- The Inbox asks the box for each chain's fold once on a cold load. The box's answer now names the heads it read, and the tab keeps the fold under those.
+- The Prodrome pin moves to 89723a2 (release 0.13.0). Since the old pin the library changes only the gaps reading and its own release notes. No price and no stored byte changes.
+
 ## [2.1.486] - 2026-12-15
 
 ### Removed
