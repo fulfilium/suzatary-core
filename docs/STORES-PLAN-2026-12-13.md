@@ -483,19 +483,63 @@ deployment's `Trust::admits`, and its proof is one law: a followed store with a 
 exactly the writes that the root's roster signed. C3 adds the push of a chain with a `remote` to
 its own repository (`app/tooling/src/data_push.rs`).
 
+**D (dialectic): a claim store as a member.** Section 11 gives the meaning. Dialectic moves its
+Prodrome dependency to the revision of P (a release once one holds it), and exports
+`dialectic::member(nodes, now) -> fpl::Member`: each claim's course as a `Piecewise` of `Flat(b ·
+d)` pieces, `Absent` where it has no point. The repository is dialectic. Files: `Cargo.toml` and
+`core/Cargo.toml` (the Prodrome revision), `core/src/course.rs` (new), `core/src/lib.rs`, a law
+test file under `core/tests/`, `docs/design.typ` (a section "Read by another store", which
+replaces the assessment as the answer for a reader that prices by a claim), `README.md`. Proof:
+law D4, over generated stores: at every instant the course equals the belief times the delivery
+that `json` prints, and the goal read through the member equals the goal that `show` prints. Law
+D2, over generated runs of records: appending a record at `t_e` changes no piece before `t_e`.
+D2 is a law over runs of acts, so it runs once at 20,000 cases before the pull request is ready,
+and its failing seeds stay in the regressions file. Law D3 is held by the signature: `member`
+takes the objects and the instant, and no policy or name.
+
+**S4 (core): a followed claim store, read.** After D and S2. The pin of dialectic, by revision,
+in `app/Cargo.toml`, `app/Cargo.lock` and `flake.nix`. `[[follows]]` becomes a sum read once at
+startup from the store's schema name: a todo store keeps its `untrusted`, a claim store has none,
+and a store at any other schema is refused by name. `priced` puts each claim store's member into
+the set with `Stores::with`. Files: `app/Cargo.toml`, `flake.nix`, `app/cli/src/instance/followed.rs`,
+`app/plan/src/priced.rs`, `context.toml` (the unit's new dependency), `app/cli/tests/todos.rs`.
+Proof: a CLI test over a fixture claim store that dialectic's library writes in the test, which
+lists the two rows of section 11.4 and their prices, and the 01-11 row again after the outcome is
+appended (law D2 at the edge). Law D5 needs no new test: the `app/plan` tests run unchanged.
+Nothing is replaced, because no reading of a claim exists before this stage.
+
+**S5 (core): the row of a situation read from a claim.** After S4. The row shows where its level
+is read from and the copy's date, it has no level control, a level set on it is refused with
+the words of section 11.5, and a situation that reads `∅` names its reason. A level set is
+refused at its one door, so `situation set` and `suzatary measure` (a `[[measures]]` entry that
+names such a situation) refuse alike. Files: `app/pages/src/todos.rs`, `app/api/src/authored.rs`
+(the refusal), `app/cli/src/commands/measure.rs`, `app/cli/tests/todos.rs`,
+the shots gallery's test world (a claim store among its follows). Proof: the CLI test of the
+refusal, and the page drawn at phone width in each state of section 11.5.
+
+**P2 (Prodrome) and V2 (Prosopon): the dispatch moves up.** After V and D, when the viewer reads
+a claim store. P2 adds to `view` a map from a schema name to a member builder, beside
+`stores_with`, with one law: a set built through the map equals the set built by `Stores::with`
+from each builder's member. V2 registers `dialectic::member` in the viewer. The next pull request
+in this repository registers it the same way and deletes the sum of S4.
+
 **The order.** P, then S1. After S1, S2 and S3 can run in parallel. E1's code half can run in
 parallel with P, because it touches only the push. M runs in parallel with P: it writes levels,
 which the current reading already reads. M and S3 both edit door 1, so the second of them to land
 merges the first. F waits for S3 and E1, and the contribution situations of the new stores need M
 only for their daily readings, not to exist. V waits for P. C1 follows S3, because both edit door
 1, and can run in parallel with S2. C2 and C3 follow C1 and can run in parallel with each other.
+D waits for P and can run in parallel with S1 to S3. S4 waits for D and S2, and S5 for S4. P2 and
+V2 wait for V and D.
 
 **Where the generic pieces live.** `Plan::read_with` names no concept of this repository, so it
 is the Prodrome's (`reading/src/groups.rs`). `calibrate` and `Anchors` name none either. They stay
 in `app/plan/src/measured.rs` for M, free of this repository's types, so that M does not wait for a
 Prodrome release, and they move to the library's `fpl::plan`, beside `Level`, with the next
 Prodrome pull request that needs them. `Kept`, the audience, door 1, the CLI, the measuring job's
-sources and the push are this repository's: they hold this deployment's policy.
+sources and the push are this repository's: they hold this deployment's policy. The course of a
+claim is dialectic's, because its rule is. The dispatch from a schema's name to a member builder
+is the Prodrome's from P2 on.
 
 ## 10. What this changes in the decisions
 
@@ -518,3 +562,251 @@ sources and the push are this repository's: they hold this deployment's policy.
   and which door 1 reads like any writer.
 - `movetonew`: each stage that replaces a reading deletes the old one in the same stage (P, S1, S2,
   E1). No old shape is read after its stage, because every store can be migrated.
+
+## 11. (i) A level read from a claim of another schema
+
+This section is a test case for stages V and S: an objective whose components come from several
+stores, where one member is not a todo store. The case is a situation whose level is a claim's
+reading in a store of dialectic (github.com/fulfilium/dialectic, its README and
+`docs/design.typ`). A dialectic store is a Prodrome store at dialectic's declared schema. Its
+claims are not todos: a claim has a belief, the probability that it is true where it was tested,
+computed in log-odds from its prior and the predictions, outcomes, readings and papers that bear
+on it; and a delivery, the fulfillment that the claim gives its goal if it holds.
+
+Today a project that wants a situation's level to follow a claim copies the number by hand, or
+with a script that holds its own copy of the rule that gives the number. The copy drifts from the
+claim, and nothing shows it. This section removes the copy. No store holds another store's
+number, and no host holds a second copy of the rule (`oneowner`, law L3).
+
+### 11.1 What the level means
+
+**The denotation.** Let `h` be a store at dialectic's schema and `k` one of its claims. At the
+instant `t`, read `h` from its own objects whose `at` is at or before `t`, trusting every writer.
+Let `b_h(k, t)` be the claim's belief in that reading and `d_h(k, t)` its delivery in force. Then:
+
+```
+⟦(h, k)⟧_U(t) = b_h(k, t) · d_h(k, t)    h is a member of U at dialectic's schema, k is a claim
+                                           of h, and dialectic gives k a point at t
+              = ∅                          otherwise
+```
+
+A situation `s` of a store `S` reads the claim when its term is `RefIn(h, k)`, with `h` the whole
+genesis. Its course is `L_s(t) = ⟦(h, k)⟧_U(t)`, and the rest of section 1 applies unchanged:
+the situation is a leaf of `S`'s tree, and it is read at each instant of the plan.
+
+**Why the expected delivery, and not the belief or the delivery alone.**
+
+1. It is the number that `h`'s own goal reads for the claim. Dialectic binds each `Ref(k)` of its
+   goal to the claim's expected delivery, belief times delivery. So a component of `S` that names
+   `RefIn(h, k)` reads exactly what `h`'s goal reads at that leaf. Law L4 then holds across the two
+   schemas: a total that inlines `h`'s goal reads the same as a total that refers to it. There is
+   one rule, and it is `h`'s.
+2. A level is a fulfillment, and the expected delivery is the expected fulfillment: the claim
+   gives `d` if it is true and nothing if it is false. The belief alone is the case `d = 1`, so it
+   needs no reading of its own. A writer who means "the claim is true" states `--delivers 1`.
+3. The delivery alone is what the claim gives if it holds. It is not a state of the world, and a
+   level read from it would price an untested claim as a fact.
+
+**Not "the last outcome before `t`".** The reading at `t` reads every object of `h` at or before
+`t`. The course therefore steps at the instant of each record that moves the belief or the
+delivery: an outcome, a count, a reading, a recall, a paper, a tuned, indirect or uninformative
+mark, a lineage, a pool, a withdrawal, and a claim's revised prior or delivery. Between two such
+instants the course is constant.
+
+**After now the course is flat, and that is correct.** The plan reads its root at now and at 1 to
+32 days. No object of `h` is dated after now (a future-dated object is a wrong clock, which
+`verify` reports), so the course is constant over those instants. That is also the right
+expectation: the belief expected after a registered test, weighted by the test's two registered
+probabilities, equals the belief before it. The plan needs no forecast of an outcome.
+
+**Which readings of a claim are levels.**
+
+| reading | in `[0, 1]` | a level | why |
+|---|---|---|---|
+| expected delivery, `b · d` | yes | **yes** | the reading above |
+| belief `b` | yes | as `b · d` with `d = 1` | no second reading for one case of the first |
+| generality (the next cell) | yes | no, not now | it answers another question: "will it hold in the next cell". A project that wants it states that as a claim of its own |
+| delivery `d` | yes | no | a fulfillment under a condition, not a state |
+| a parent with unmarked correlation | no: an interval `[lo, hi]` | no, reads `∅` | dialectic gives it no point, and refuses it in its own goal for the same reason |
+| confidence | no: five ordered words | no | an amount of evidence, not a degree of a fact |
+| usefulness | yes | no | a reading of `h`'s goal, so a level made from it would depend on another objective |
+| a test's price, a proposal's index | the price yes, the index no | no | prices of actions, not states |
+| a Brier score | yes | no | a fact about a forecaster, not about the claim |
+
+**The course as a term.** The course of `(h, k)` is a closed term: a `Piecewise` with one piece at
+each instant `t_i` at which the reading changes, each piece `Flat(b · d)` read at `t_i`, or
+`Absent` where dialectic gives no point. Flat and Piecewise are read exactly, with no sampling
+(CLAUDE.md, "Sampling"). The term is computed from `h`'s objects at each read. It is never stored.
+
+**Trust.** The reading trusts every writer of `h`. A follower's `untrusted` names are its policy,
+and a level that changed with them would differ between deployments (law D3 below). Trust that
+belongs to the store itself, such as stage C2's signed roster, acts on which objects are in the
+member, so it changes the object set and not the rule.
+
+### 11.2 What #214 gives, and the one addition
+
+**What exists.** Prodrome #214 gives `Plan::read_with(set, objective, now, moves, against)`. The
+argument `against` is an `fpl::Stores`, and `Stores::with(prodrome, Member { specs, env })` takes
+any member whose specs are closed terms. A `RefIn(h, k)` reads `k`'s spec in the member `h`, at
+each instant of the plan. A store that the set does not hold reads `∅`, and `lacks` names an
+entity that the member does not hold. So the kernel reads a course term of section 11.1 with no
+change.
+
+**What is missing.** Nothing builds that member from a dialectic store. `fold::stores` reads such
+a store as a declared schema (SPEC §6, "The price of a declared entity"). Dialectic's claims have
+no `Term()` register, because the belief is computed and never stored. So every claim reads
+`Absent`, and by SPEC §6 it adds no lack. Today a `RefIn` to a claim therefore reads `∅` and says
+nothing. This is lawful and silent, and the plan's rule is that nothing is silent (section 3).
+
+**The addition.** Dialectic exports one function, `dialectic::member(nodes, now) -> fpl::Member`:
+for each claim of the store, the course term of section 11.1, and an empty environment. A host
+puts the member into `against` with `Stores::with`. Nothing else is added.
+
+The reading lives in dialectic and nowhere else:
+
+- **Not in the Prodrome's kernel.** The kernel would gain the semantics of one schema: Bayes in
+  log-odds, the coarse scale of ratios, the marks, lineages and pools, and Fréchet points. Each new
+  schema would then ask for its own.
+- **Not in the schema's declared text.** The declaration language states events and registers.
+  The belief is a computation over many entities (a claim, its predictions, the groups of runs,
+  the marks). The language cannot state it, and a language that could would hold a second copy of
+  the reader in another form.
+- **Not as a stored number.** Dialectic's design names an *assessment*: an event that holds a
+  computed number and the version that computed it. An assessment, a level that a script sets, and
+  a number written by hand are each a copy that can go stale. With a reading, staleness cannot
+  occur, so no rule is needed to detect it.
+
+**Which store owns which fact.**
+
+| fact | owner |
+|---|---|
+| the claim, its prior, its delivery, and each piece of evidence | `h`, written by dialectic's commands |
+| the rule from that evidence to a belief and to the course | dialectic's library, at the revision that the host pins |
+| the situation, its title, its place in a component and its edge's offset | `S` |
+| the reference `RefIn(<genesis of h>, k)` | `S`, as the situation's term |
+| the level at an instant | nobody: it is read |
+| the price of a test of the claim | `h`, read by `dialectic tests` and `dialectic plan` |
+
+**The same on every deployment.** The course is a function of `h`'s object set and of the
+reader's revision, and of nothing that a deployment declares. This repository pins dialectic by
+revision in `app/Cargo.toml` and `flake.nix`, as it pins the Prodrome (`prodromedependency`).
+Dialectic, the Prodrome and this repository build against one revision of `prodrome-fpl`.
+Otherwise `Member` is two types, and the call does not compile, so the build checks this.
+
+**How the box knows the schema.** A followed store carries its schema's text, and the schema's
+name is that text's SHA-256, which a dialectic law test pins. At startup the box reads the name
+of each followed store once, into a closed sum, `Schema::Todo | Schema::Dialectic`. It refuses a
+store at any other schema by name, and it refuses `untrusted` on a follow at dialectic's schema,
+because that reading takes no policy. The sum decides which function builds the member: the
+existing fold for a todo store, and `dialectic::member` for a claim store.
+
+**The generic piece.** The choice of a builder by a schema's name names no concept of this
+repository. While one host reads one other schema, the sum above is enough. When Prosopon's
+viewer (stage V) reads a dialectic store too, the dispatch moves to the Prodrome's `view`, beside
+`stores_with`, as a map from a schema name to a member builder, and the sum here is deleted in the
+same change (stage P2 below).
+
+### 11.3 The laws
+
+These are stated here. The stages below test them.
+
+- **D1. An absent store reads as absent.** If `h` is not a member of `U`, `(h, k)` reads `∅`, the
+  situation counts as no member of its mean (law 5 of section 1), and the list's header names `h`
+  (section 3). If `h` is held and `k` is no claim of it, the member does not hold `k`, and `lacks`
+  names `(h, k)`. A claim with no point at `t` reads `∅` at `t`, and the situation's row says so
+  (11.5). No case reads `∅` without a line that names it.
+- **D2. A new object changes the level only from its instant.** Let `e` be an object of `h` with
+  `at = t_e`. For every claim `k` and every `t < t_e`, the course of `(h, k)` with `e` equals the
+  course without `e`. So every level, value and price that `S` reads at an instant before `t_e` is
+  unchanged by appending `e`. This holds because dialectic reads at `t` only the objects at or
+  before `t`. The instant is the object's `at`, not the time of its append: a back-dated object
+  changes the past from its `at` on, because time is data (`ordercausal`).
+- **D3. The same on every deployment.** Two universes that hold the same object set of `h` give
+  `(h, k)` the same course, whatever else they hold, whatever their names for `h`, their
+  `untrusted` names and the instant of the read. This is law L1 for a member of another schema.
+- **D4. The reading agrees with its owner.** At each instant `t`, the course of `(h, k)` equals
+  the claim's belief times its delivery as `dialectic json --at t` prints them, and the goal of
+  `h` read through the Prodrome's evaluator over that member equals dialectic's "goal at the
+  expected deliveries". This is the law that replaces the copy: the two numbers are one
+  computation, and a test shows it.
+- **D5. Conservative.** A universe with no member at dialectic's schema gives every reading and
+  every price that section 1 gives, bit for bit.
+- **D6. Read, not moved.** The situation is measured (situations plan, section 2): its level is
+  read and never set, a level set on it is refused, and no move names it. An action of `S` cannot
+  raise a claim. The action that tests the claim writes in `h`, through dialectic's commands, and
+  `h` prices it (L3, L5).
+
+### 11.4 Worked example
+
+The names are invented. The store `S` holds a method's work. Its root, `method`, is "all of"
+(p = −4) over two situations, each at the offset 0:
+
+- `causefirst`: "the method's order puts the cause first". Its term is `RefIn(<genesis of h>,
+  cause_first)`.
+- `writeup`: "the method's section is written". A judged level, `Flat(0.5)`.
+
+The action `draft` moves `writeup` with the bound `AtLeast(1)` and the likelihood 1. It has no
+deadline. A dialectic store `h` holds the claim `cause_first`, written on 2027-01-04 with the
+prior 0.3, `--delivers 1` and the rival "the order is an artefact of the data's layout". On
+2027-01-05 a prediction `P` is registered on it, with `P(held | claim) = 0.8` and
+`P(held | rival) = 0.3`. Its ratio, 2.67, is rounded on dialectic's coarse scale to 2. The times
+are in UTC.
+
+No level in `S` has a deadline, so each level is constant over the plan's instants, and the
+value of a plan is the root's reading. The price of `draft` is `value(P) / E(draft)`:
+
+| read at | objects of `h` read | `causefirst` | value | `E(draft)` | price of `draft` |
+|---|---|---|---|---|---|
+| 2027-01-11T12:00 | the claim and `P` | 0.300 | 0.3461 | 0.3560 | 97.20% |
+| 2027-01-13T12:00 | the same, and `P` held at 2027-01-12T09:00 | 0.462 | 0.4789 | 0.5428 | 88.22% |
+
+After the outcome, the odds 0.3 / 0.7 times 2 give the belief 0.462, and the delivery is 1. Three
+facts follow from the table:
+
+1. The outcome raises `causefirst` from its instant on, and no person writes anything in `S`.
+2. `draft` becomes more urgent although it does not move `causefirst`. Under p = −4 the weakest
+   member pulls the root down, so while the claim is weak, the write-up matters little; once the
+   claim is stronger, the write-up is the weaker member.
+3. Law D2: a read at 2027-01-11T12:00, made after the outcome was appended, still reads 0.300 and
+   97.20%. If the outcome had been written with `--at 2027-01-10T09:00`, the 01-11 row would read
+   0.462 from 01-10 on.
+
+A move of `draft` that names `causefirst` is refused (law D6). If the claim were a parent with
+unmarked correlation, `causefirst` would read `∅`, the root would read `writeup` alone, and the row
+would say why.
+
+### 11.5 What the person sees
+
+The person writes one situation and then only reads it.
+
+- **Writing it.** `todo update causefirst --term 'RefIn(<genesis>, cause_first)'`, or with the
+  text form `todo:+<genesis>/cause_first` once stage S3 parses it. The situation's row then shows
+  its level and the line `read from claim cause_first of +5c1e9a…, as of <the copy's date>`.
+- **Setting its level.** The row has no level control. A level set on it, by `situation set` or
+  by the measuring job, is refused with
+  the words "causefirst is read from claim cause_first of +5c1e9a…; its level changes when the claim's evidence
+  changes there".
+- **No point, or no store.** The row reads "no reading now", followed by the reason: "+5c1e9a… is
+  not held", "cause_first is not a claim of +5c1e9a…", or "cause_first has no point: its parts'
+  correlation is not marked".
+- **A new outcome.** After the next fetch of the follow, the row shows the new level and its date.
+  The person does nothing.
+
+**The two simplicities.** The behaviour becomes simpler: the person stops copying a number and
+reads no rule twice, and the level they see is the level that dialectic prints. The code becomes
+simpler: the copying script and its copy of the rule are deleted. One function is added in
+dialectic and one constructor of a closed sum here.
+
+### 11.6 Limits
+
+- **The level is as fresh as the copy.** A followed store is read as of its last fetch
+  (section 3), so a new outcome reaches `S` at the next fetch, and the row dates the copy.
+- **The tab holds no followed store.** In the tab, `causefirst` reads `∅` with its lack named,
+  until followed stores reach the tab and `app/wasm` links dialectic's reader. That is the general
+  limit of every followed store, and this section does not lift it.
+- **Every writer of `h` is trusted.** A store whose untrusted writers must not move its levels
+  needs a trust that the store holds (stage C2), not a policy of the follower.
+- **A cost per read.** The member reads dialectic once for each instant at which the course
+  changes, which is one reading per evidence record of the store. That is cheap at hundreds of
+  records. A dialectic reading that is incremental over time would remove the factor, and it is
+  dialectic's to add.
