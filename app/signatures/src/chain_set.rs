@@ -169,8 +169,9 @@ fn node_of<'s>(
     Some((fpl::Node::new(prodrome, row.key.as_str()), member))
 }
 
-/// [`home`], or none for several geneses; [`ChainSet::failures`] still names that failure.
-fn home_of(dag: &Dag<ChainEvent>) -> Option<Hash> {
+/// [`home`], or none for several geneses; [`ChainSet::failures`] still names that failure. The
+/// one reading of the home for a caller that holds a dag.
+pub fn home_of(dag: &Dag<ChainEvent>) -> Option<Hash> {
     home(dag).unwrap_or(None)
 }
 

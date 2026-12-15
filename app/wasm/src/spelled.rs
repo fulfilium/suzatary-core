@@ -1,6 +1,7 @@
 //! A todo spelled in the tab by `suzatary_api::authored`, over the replica's nodes. The tab holds
 //! no compiler, so markup passes typst's parser here and the chain's door compiles it.
 
+use prodrome_data::event::Hash;
 use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::{parse_instant, parse_untrusted};
 use serde::Deserialize;
@@ -69,11 +70,13 @@ impl Todos {
         actor: &str,
         untrusted: &str,
     ) -> Result<String, JsError> {
+        let home = self.home()?;
         self.writing(setting, at, untrusted, |sides, at, writing| {
             let close = Close {
                 todo,
                 how: Ending::Completed,
                 note,
+                home,
             };
             authored::end(sides, &close, at, actor, writing, &Parsing)
         })
@@ -89,11 +92,13 @@ impl Todos {
         actor: &str,
         untrusted: &str,
     ) -> Result<String, JsError> {
+        let home = self.home()?;
         self.writing(setting, at, untrusted, |sides, at, writing| {
             let close = Close {
                 todo,
                 how: Ending::Cancelled,
                 note,
+                home,
             };
             authored::end(sides, &close, at, actor, writing, &Parsing)
         })
@@ -142,6 +147,12 @@ impl Todos {
         self.writing(setting, at, untrusted, |sides, at, writing| {
             authored::moves(sides, &moved, at, actor, writing)
         })
+    }
+
+    /// The prodrome the tab's chain is written to.
+    fn home(&self) -> Result<Option<Hash>, JsError> {
+        let (read, _) = self.0.read().map_err(refused)?;
+        Ok(suzatary_signatures::chain_set::home_of(read.dag))
     }
 
     fn writing(
@@ -453,7 +464,7 @@ mod tests {
                 let sides = store.sides().expect("the chain reads");
                 let written = authored::end(
                     &sides,
-                    &Close { todo, how, note: "done" },
+                    &Close { todo, how, note: "done", home: suzatary_signatures::chain_set::home_of(store.graph().expect("the chain reads").dag()) },
                     at,
                     "ada",
                     Writing {
@@ -493,7 +504,7 @@ mod tests {
             let writing = || Writing { chain: "life", untrusted: &untrusted, zone: Zone::UTC };
             let end = |todo, how| {
                 let sides = store.sides().expect("the chain reads");
-                let written = authored::end(&sides, &Close { todo, how, note: "" }, at, "ada", writing(), &Parses);
+                let written = authored::end(&sides, &Close { todo, how, note: "", home: suzatary_signatures::chain_set::home_of(store.graph().expect("the chain reads").dag()) }, at, "ada", writing(), &Parses);
                 if let Ok(written) = written {
                     for event in written.into_events() {
                         store.append(stored(event)).expect("appended");
