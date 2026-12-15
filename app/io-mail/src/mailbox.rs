@@ -40,7 +40,7 @@ use suzatary_held::held_value::{self, Reopened, Reveal};
 use suzatary_held::mail_error::MailError;
 use suzatary_mail::mail::account::{MailAccount, Roster};
 use suzatary_mail::mail::hash_prefix::{Ambiguous, HashPrefix, Resolved};
-use suzatary_mail::mail::mailbox::{Mailbox, Query};
+use suzatary_mail::mail::mailbox::{Mailbox, Named, Query};
 use suzatary_mail::mail::{
     AttachmentFile, AttachmentMeta, MAX_BODY_CHARS, MailLink, MailMessage, MailRow, Stored,
     headers_of, web_links,
@@ -844,6 +844,42 @@ impl Mailbox for Notmuch {
                 )
             })
             .collect())
+    }
+
+    fn rows_named(&self, names: &[Named]) -> Result<Vec<Option<MailRow>>, MailError> {
+        // Every hash is found by the locator its listing recorded and read in one query.
+        let mut hashes: Vec<Option<(String, String)>> = Vec::with_capacity(names.len());
+        for name in names {
+            hashes.push(match name {
+                Named::Mail(hash) => match self.locate(&HashPrefix::from(hash))? {
+                    Resolved::One(found, native) => Some((found, native)),
+                    Resolved::Unlisted | Resolved::Ambiguous(_) => None,
+                },
+                Named::Thread(_) => None,
+            });
+        }
+        let query = by_id_query(hashes.iter().flatten().map(|(_, native)| native.as_str()));
+        let messages = if query.is_empty() {
+            BTreeMap::new()
+        } else {
+            self.load_messages(&query)?
+        };
+        let state = self.load_state()?;
+        let mut rows = Vec::with_capacity(names.len());
+        for (name, hash) in names.iter().zip(hashes) {
+            rows.push(match (name, hash) {
+                (Named::Mail(_), Some((hash, _))) => {
+                    messages.get(&hash).map(|m| row_of(m, state.as_ref()))
+                }
+                (Named::Mail(_), None) => None,
+                (Named::Thread(id), _) => self
+                    .load_messages(&format!("thread:{}", id.as_str()))?
+                    .values()
+                    .min_by_key(|m| epoch_of(m))
+                    .map(|m| row_of(m, state.as_ref())),
+            });
+        }
+        Ok(rows)
     }
 
     fn attachments(&self, id: &str) -> Result<Vec<AttachmentMeta>, MailError> {
