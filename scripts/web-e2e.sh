@@ -27,6 +27,8 @@ set -euo pipefail
 # $SUZATARY_E2E_PART=<k>/<n> runs only the k-th of n parts of the files (below); empty, every file.
 # $SUZATARY_E2E_SHUFFLE=<seed> runs the files, and the scenes inside each file, in that seed's order, to find one that needs another.
 # $SUZATARY_E2E_TRACE_REQUESTS=1 logs every request, read or signed. A live run also has the pages scene print the box's time per route.
+# $SUZATARY_E2E_PAGES_LINES=1 (with SUZATARY_E2E_FIXTURES="lines proposed") has the pages scene run over the lines fixture alone, sized by
+# SUZATARY_E2E_TODOS_UPKEEP and the other knobs below, and print its timeline per route.
 if [[ "${SUZATARY_E2E_TRACE_REQUESTS:-}" == "1" ]]; then
   export RUST_LOG="${RUST_LOG:-info},suzatary::requests=debug"
 fi
@@ -722,7 +724,7 @@ e2e_env=(
   "E2E_MODEL_RELEASE=$release"
 )
 for name in "${fixtures[@]:1}"; do
-  e2e_env+=("E2E_BASE_${name^^}=$(base "$name")" "E2E_${name^^}_INSTANCE=$work/$name/instance.toml")
+  e2e_env+=("E2E_BASE_${name^^}=$(base "$name")" "E2E_${name^^}_INSTANCE=$work/$name/instance.toml" "E2E_${name^^}_LOG=$work/$name.log")
 done
 for name in connect links; do e2e_env+=("E2E_${name^^}_STORE=$work/$name/secrets-store.env"); done
 run_scenes

@@ -578,7 +578,7 @@ export namespace questions {
     readonly addEventListener: (type: "message", f: (e: { readonly data: In }) => void) => void
   }
 
-  type Item = { readonly type: "Ask"; readonly asked: Asked } | { readonly type: "Turn"; readonly go: () => void }
+  type Item = { readonly type: "Ask"; readonly asked: Asked; readonly arrived: number } | { readonly type: "Turn"; readonly go: () => void }
 
   // How long the queue is served before what came meanwhile is let in, so a page's question that arrived during the
   // shell's is chosen before the shell's next.
@@ -615,10 +615,21 @@ export namespace questions {
       port.postMessage({ id: asked.id, answer })
       schedule()
     }
-    // An answer that waited is sent on its lane's turn, so the page hears the page's answer first.
-    const start = (answer: Answering, asked: Asked): void => {
+    // An answer that waited is sent on its lane's turn, so the page hears the page's answer first. A question is measured
+    // as `question:<lane>` from its arrival to its answer; its detail holds the time before it started and the time it
+    // waited for a turn, so the rest is the time it ran.
+    const start = (answer: Answering, asked: Asked, arrived: number): void => {
       queue = lanes.started(queue, asked.lane)
-      const again = turn(asked.lane)
+      const began = performance.now()
+      let turned = 0
+      const again: Turn = () => {
+        const asking = performance.now()
+        return turn(asked.lane)().then(() => void (turned += performance.now() - asking))
+      }
+      const done = (result: lo.Settled<Answer<Kind>>): void => {
+        measure(`question:${asked.lane}`, arrived, { type: asked.question.type, queued: began - arrived, turned })
+        settle(asked, result)
+      }
       const settled = ((): lo.Settled<Answer<Kind>> | Promise<lo.Settled<Answer<Kind>>> => {
         try {
           const v = answer(asked.question, again)
@@ -627,8 +638,8 @@ export namespace questions {
           return lo.error(lo.reason(x))
         }
       })()
-      if (settled instanceof Promise) void settled.then(s => again().then(() => settle(asked, s)))
-      else settle(asked, settled)
+      if (settled instanceof Promise) void settled.then(s => again().then(() => done(s)))
+      else done(settled)
     }
     const serve = (): void => {
       serving = "Idle"
@@ -640,7 +651,7 @@ export namespace questions {
         // A question's first step ends in a task of its own, so the reads it began are issued before the next question's
         // synchronous work (a fold's decode) holds the thread.
         if (n.a.type === "Ask") {
-          start(answer, n.a.asked)
+          start(answer, n.a.asked, n.a.arrived)
           return schedule()
         }
         n.a.go()
@@ -649,7 +660,7 @@ export namespace questions {
     }
 
     port.addEventListener("message", e => {
-      queue = lanes.arrived(queue, e.data.lane, { type: "Ask", asked: e.data })
+      queue = lanes.arrived(queue, e.data.lane, { type: "Ask", asked: e.data, arrived: performance.now() })
       schedule()
     })
     void ready

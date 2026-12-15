@@ -13,6 +13,7 @@ interface Request {
   readonly stages: ReadonlyMap<string, number>;
 }
 
+const STAMP = /^(\S+Z)\s/;
 const LINE = /suzatary::requests: (?:GET|POST|PUT|DELETE) (\S+) .* total=(\d+)ms stages=\[(.*)\]\s*$/;
 const STAGE = /\("([^"]+)", (\d+)\)/g;
 
@@ -62,4 +63,28 @@ export function requestLines(log: string, from: number): string[] {
       const stages = [...s.stages].sort((a, b) => b[1] - a[1]).map(([stage, ms]) => `${stage} ${ms} ms`);
       return `${route} ${s.count}x ${s.ms} ms, slowest ${s.slowest} ms, stages ${stages.join(", ") || "none"}`;
     });
+}
+
+/**
+ * Milliseconds between `since` and `until` (epoch ms) in which the box was answering a request, as the log has it: a
+ * request is logged as it ends, so it ran from its stamp less its total to its stamp. Requests that overlap count once.
+ * The box's own time only: it leaves out what the network and the browser add.
+ */
+export function boxBusyMs(log: string, from: number, since: number, until: number): number {
+  const spans: [number, number][] = [];
+  for (const line of new TextDecoder().decode(readFileSync(log).subarray(from)).split("\n")) {
+    const plain = line.replace(PLAIN, "");
+    const stamp = STAMP.exec(plain);
+    const request = requestOf(plain);
+    if (stamp === null || request === null) continue;
+    const end = Date.parse(stamp[1] as string);
+    spans.push([Math.max(since, end - request.ms), Math.min(until, end)]);
+  }
+  let busy = 0;
+  let reached = since;
+  for (const [a, b] of spans.sort((x, y) => x[0] - y[0])) {
+    busy += Math.max(0, b - Math.max(a, reached));
+    reached = Math.max(reached, b);
+  }
+  return busy;
 }
