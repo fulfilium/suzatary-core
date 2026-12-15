@@ -2161,6 +2161,10 @@ struct Line {
     /// the wait, so a scene's Stop always comes before the answer, which the box then drops.
     #[serde(default)]
     release: Option<PathBuf>,
+    /// Whether the reply goes to `on_delta` a line at a time, a pause after each, so a page draws
+    /// each fragment; else the model streams nothing.
+    #[serde(default)]
+    stream: bool,
 }
 
 impl Scripted {
@@ -2174,6 +2178,7 @@ impl Scripted {
                     when: (*when).to_owned(),
                     reply: reply.clone(),
                     release: None,
+                    stream: false,
                 })
                 .collect(),
             name: "scripted/fixture".to_owned(),
@@ -2232,7 +2237,7 @@ impl suzatary_conversations::secretary::model::Model for Scripted {
         &self,
         conversation: &suzatary_conversations::secretary::model::Conversation,
         _tools: &serde_json::Value,
-        _on_delta: &dyn Fn(&str),
+        on_delta: &dyn Fn(&str),
         _halt: &suzatary_conversations::secretary::model::Halt,
     ) -> Result<
         suzatary_conversations::secretary::model::Reply,
@@ -2253,6 +2258,12 @@ impl suzatary_conversations::secretary::model::Model for Scripted {
             // Until the scene lets it answer, or a Stop pulls the round's halt, whose reply the box drops.
             while !pulled::halted() && std::fs::remove_file(release).is_err() {
                 std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+        }
+        if line.stream {
+            for fragment in line.reply.split_inclusive('\n') {
+                on_delta(fragment);
+                std::thread::sleep(std::time::Duration::from_millis(40));
             }
         }
         Ok(suzatary_conversations::secretary::model::Reply::parse(
@@ -2286,6 +2297,7 @@ mod tests {
                 when: String::new(),
                 reply: r#"{"say": "stopped before it landed"}"#.to_owned(),
                 release: Some(release.clone()),
+                stream: false,
             }],
             name: "scripted/test".to_owned(),
         };

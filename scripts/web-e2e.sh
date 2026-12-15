@@ -230,10 +230,12 @@ cat > "$script" <<'SCRIPT'
   },
   {
     "when": "name=\"acts\"",
+    "stream": true,
     "reply": "{\"say\": \"The renewal and the permit are both still open.\"}"
   },
   {
     "when": "answer in call markup",
+    "stream": true,
     "reply": "I will file both.\n\n<function_calls>\n<invoke name=\"propose_changes\">\n<parameter name=\"why\">The lease letter asks for both.</parameter>\n<parameter name=\"sources\">todo:life/file-permit, todo:life/file-permit</parameter>\n<parameter name=\"acts\">[{\"act\":\"add\",\"body\":\"Renew the lease\"},{\"act\":\"situation\",\"level\":0.6}]</parameter>\n</invoke>\n</function_calls>"
   },
   {

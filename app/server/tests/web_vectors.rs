@@ -2351,6 +2351,7 @@ fn the_answers_vector_holds_every_answer() {
         api::Frame::Delta {
             text: "Hel".to_owned(),
         },
+        api::Frame::Again,
         api::Frame::Turn,
         api::Frame::Working {
             verb: "context".to_owned(),

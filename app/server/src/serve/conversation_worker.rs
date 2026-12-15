@@ -135,6 +135,13 @@ impl Stream {
         }
     }
 
+    /// The reply so far was unreadable and the model is asked again: drop it, and tell every page to.
+    fn again(&self) {
+        let mut partial = super::locks::held(&self.partial);
+        *partial = Partial::default();
+        let _ = self.frames.send(wire::Frame::Again);
+    }
+
     /// A verb is about to run: a status broadcast, never part of the partial.
     fn working(&self, verb: &str) {
         let _ = self.frames.send(wire::Frame::Working {
@@ -443,9 +450,11 @@ async fn round(id: &ConversationId, state: &Arc<State>) {
         let chains = held.every_chain();
         let settables = held.settables();
         let on_delta = |fragment: &str| for_round.delta(fragment);
+        let on_again = || for_round.again();
         let on_working = |verb: &str| for_round.working(verb);
         let sink = suzatary_secretary::conversation::round::Sink {
             on_delta: &on_delta,
+            on_again: &on_again,
             on_working: &on_working,
             halt: &halt,
         };
