@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { cpSync, rmSync, writeFileSync } from "node:fs";
 
-import { CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, everyTodo, freshConversation, required, reveal, row, suite, trustThisDevice, untilReplica } from "./harness";
+import { CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, reveal, row, suite, trustThisDevice, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -93,8 +93,169 @@ app.scene("journey 1: a todo added from the page is listed, done from its line a
   assert.deepEqual((await written(id)).sort(), ["Authored", "Completed"], "one add and one done");
 });
 
-// Journey 2, a card's every act, is the card-tap scene of `inbox.test.ts`, named into this file once its pull request
-// lands; journey 7, an offline tap that lands once, waits on the offline resend's (#355).
+/** What a person can read on the Inbox's card `key`, `gone` once it leaves: its act row, controls, question, outcome and the toast. */
+const seen = (key: string): Promise<string> =>
+  page.evaluate<string>(`(() => {
+    const card = document.querySelector('.inboxpage .proposal[data-key="${key}"]');
+    const toasts = document.querySelector("#toast:not([hidden])")?.textContent ?? "";
+    if (card === null) return "gone · " + toasts;
+    const row = card.querySelector(".proposalact-row");
+    const controls = [...(row?.querySelectorAll("button") ?? [])].map((b) => b.className).join(",");
+    return [row?.innerText, controls, card.querySelector(".proposalask:not([hidden])")?.innerText, card.querySelector(".proposaloutcome")?.textContent, toasts].join(" · ");
+  })()`);
+
+/** The Inbox's standing cards, each by key with its kind (`changes`, `email`, …). */
+const standing = (): Promise<{ key: string; kind: string }[]> =>
+  page.evaluate(`[...document.querySelectorAll(".inboxpage .proposal.proposal-standing")].map((card) => ({
+    key: card.dataset.key,
+    kind: [...card.classList].find((c) => c.startsWith("proposal-act-"))?.slice("proposal-act-".length) ?? "",
+  }))`);
+
+/** The setup groups folded open, so every card of them is on the screen. */
+const unfolded = (): Promise<unknown> =>
+  page.evaluate(`[...document.querySelectorAll('.inboxpage .setupgroup .fold[aria-expanded="false"]')].forEach((f) => f.click())`);
+
+/** Every request that hands the box a tap (the Inbox store's objects). */
+const THE_TAP = ["*/api/stores/inbox/objects*"];
+
+/** The acts a card offers once it offers one: its kind, and the buttons of its act row and its open question, bar Reply. */
+const offered = (key: string): Promise<{ kind: string; acts: string[] } | null> =>
+  page.evaluate(`(() => {
+    const card = document.querySelector('.inboxpage .proposal[data-key="${key}"].proposal-standing');
+    if (card === null) return null;
+    const kind = [...card.classList].find((c) => c.startsWith("proposal-act-"))?.slice("proposal-act-".length) ?? "";
+    const acts = [...card.querySelectorAll('.proposalact-row button, .proposalask:not([hidden]) button')].map((b) => [...b.classList].find((c) => c.startsWith("act-"))).filter((act) => act !== "act-replyto");
+    return { kind, acts };
+  })()`);
+
+/**
+ * Every act of the card `key` pressed as a person presses it, each press answered within `TAP_MS`, while the box takes
+ * no tap: an act that asks first is pressed again to answer, every question has its way back, and the card ends saying
+ * this device holds the tap and the box does not.
+ */
+async function pressEveryAct(key: string, acts: readonly string[]): Promise<void> {
+  const card = `.inboxpage .proposal[data-key="${key}"]`;
+  const press = (selector: string, what: string): Promise<void> => answered(page, `${what} on ${key}`, () => page.click(selector));
+  const asks = (selector: string): Promise<boolean> => page.evaluate<boolean>(`document.querySelector('${card} ${selector}') !== null`);
+  const heldHere = async (act: string): Promise<void> =>
+    page.waitFor(`(document.querySelector('${card} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 5000 }).catch(async () => {
+      assert.fail(`${key} ${act}: the card does not say the box has not taken the tap (${await seen(key)})`);
+    });
+  for (const act of acts) {
+    await press(`${card} .${act}`, act);
+    if (act === "act-dismiss") {
+      await press(`${card} .act-dismiss.confirming`, "a dismissal with no reason");
+      assert.match(await seen(key), /Say why first/);
+      await press(`${card} .act-canceldismiss`, "keeping the card");
+    } else if (await asks(".act-cancelsend")) {
+      await press(`${card} .act-cancelsend`, `no to ${act}`);
+    } else if (!(await asks(`.${act}`))) {
+      await heldHere(act);
+      return;
+    }
+  }
+  const act = acts.find((a) => a !== "act-dismiss" && a !== "act-store") ?? "act-dismiss";
+  await press(`${card} .${act}`, act);
+  if (act === "act-dismiss") await page.type(`${card} [data-field^=reason]`, "e2e every act");
+  await press(`${card} .${act}.confirming`, `${act}, answered`);
+  await heldHere(act);
+}
+
+/** The standing cards of `kind`, by key. */
+const ofKind = async (kind: string): Promise<string[]> => (await standing()).filter((card) => card.kind === kind).map((card) => card.key);
+
+/** Every todo of the chain with its state: what a tap writes, without the prices, which move with the clock. */
+const states = async (): Promise<string[]> => (await fold(page)).map((entry) => `${entry.todo} ${entry.state}`).sort();
+
+/** The selector of the triage card whose words hold `holds` (or, with `not`, the first that does not). */
+const triageCard = async (holds: string, not = false): Promise<string> => {
+  const key = await page.evaluate<string>(
+    `[...document.querySelectorAll('.inboxpage .proposal[data-conversation="triage"]')].find((c) => c.textContent.includes("${holds}") !== ${not})?.dataset.key ?? ""`,
+  );
+  assert.notEqual(key, "", "the triage run is drawn as a card");
+  return `.inboxpage .proposal[data-key="${key}"]`;
+};
+
+/**
+ * The box takes two taps: the dismissal of the triage run the fixture filed, with its reason, and the confirm of the
+ * run that holds `closed`. Each ends in its card gone, one card of changes fewer, and the chain holding what it promised.
+ */
+async function tapForReal(closed: string): Promise<void> {
+  const dismissed = await triageCard(closed, true);
+  const confirmed = await triageCard(closed);
+  const before = await states();
+  const waiting = (await ofKind("changes")).length;
+  await answered(page, "Dismiss", () => page.click(`${dismissed} .act-dismiss`));
+  await page.waitFor(`document.querySelector('${dismissed} [data-field^=reason]') !== null`);
+  await page.type(`${dismissed} [data-field^=reason]`, "the rain did it");
+  await answered(page, "Dismiss, with its reason", () => page.click(`${dismissed} .act-dismiss.confirming`));
+  await page.waitFor(`document.querySelector('${dismissed}') === null`, { timeout: 15000 });
+  assert.equal((await ofKind("changes")).length, waiting - 1, "one card of changes fewer waits");
+  assert.deepEqual(await states(), before, "a dismissal writes no todo");
+
+  await answered(page, "Confirm", () => page.click(`${confirmed} .act-confirm`));
+  await page.waitFor(`document.querySelector('${confirmed} .proposalconfirm') !== null`);
+  await answered(page, "Confirm, asked", () => page.click(`${confirmed} .act-confirm.confirming`));
+  await page.waitFor(`document.querySelector('${confirmed}') === null`, { timeout: 15000 });
+  assert.equal((await ofKind("changes")).length, waiting - 2, "and one more");
+  assert.ok((await states()).includes(`${closed} completed`), "the chain holds the todo the confirmed card closed");
+}
+
+/**
+ * Every act of every card of `cards` pressed while the box takes no tap, and the kinds of the cards that offered one.
+ * The page is opened once, as a person opens it: a reload between two cards shows the list part drawn again.
+ */
+async function holdEveryAct(cards: readonly { key: string }[]): Promise<Set<string>> {
+  const pressed = new Set<string>();
+  for (const { key } of cards) {
+    await unfolded();
+    // A person presses a card once it offers an act. The page keeps replacing cards while it hears the box (a card
+    // another one replaces goes, and the box settles a setup card of its own), so a card that offers none within the
+    // wait is one the box settled meanwhile; the caller names a kind no card of was pressed.
+    await page.waitFor(`document.querySelector('.inboxpage .proposal[data-key="${key}"].proposal-standing .proposalact-row button') !== null`, { timeout: 30000 }).catch(() => undefined);
+    const card = await offered(key);
+    if (card === null || card.acts.length === 0) continue;
+    pressed.add(card.kind);
+    await pressEveryAct(key, card.acts);
+  }
+  return pressed;
+}
+
+/** The device's held taps dropped, as a tab that never runs again drops them: left in its replica they would land in the next journey. */
+const letGoOfHeldTaps = async (): Promise<void> => {
+  await page.navigate(`${WRITE_BASE}/manifest.webmanifest`);
+  await page.evaluate(`new Promise((done) => { const r = indexedDB.deleteDatabase("suzatary"); r.onsuccess = r.onerror = r.onblocked = () => done(true) })`);
+};
+
+// Every card kind the writer's Inbox draws, its acts pressed as a person presses them. First the box takes two taps, and
+// the card is gone and the chain holds what it promised. Then every act of every other card is pressed while the hand-over
+// to the box fails: each press answers within a bound and says that this device holds the tap and the box does not, and
+// the chain moves for none of them.
+app.scene("journey 2: a card's every act answers; a tap the box takes ends the card, and one it has not taken is held and moves nothing", async () => {
+  await page.viewport(PHONE[0], PHONE[1], "Finger");
+  await page.attachWorkers();
+  const closed = "e2eeveryact";
+  rerunTriage("--hold", closed);
+  for (const said of ["propose an act", "connect my Family calendar", "put the dentist in my calendar", "propose a test changeset", "propose the harrow reply"]) {
+    await converse(page, WRITE_BASE, said);
+  }
+  await openInbox(page, WRITE_BASE);
+  await unfolded();
+  const KINDS = ["changes", "email", "auth", "connect", "calendar_event", "secret", "disconnect"];
+  await page.waitFor(`${JSON.stringify(KINDS)}.every((k) => document.querySelector(".inboxpage .proposal-standing.proposal-act-" + k + " .proposalact-row button") !== null)`, { timeout: 20000 });
+  await tapForReal(closed);
+  const chain = await states();
+  await page.block(THE_TAP);
+  try {
+    assert.deepEqual([...(await holdEveryAct(await standing()))].sort(), [...KINDS].sort(), "every card kind was pressed");
+    assert.deepEqual(await states(), chain, "the chain holds none of the held acts");
+  } finally {
+    await letGoOfHeldTaps();
+    await page.block([]);
+  }
+});
+
+// Journey 7, an offline tap that lands once, waits on the offline resend's (#355).
 
 /** A tag of a model's own call syntax, whole or with its opening cut. */
 const CALL_MARKUP = /<\/?(function_calls|invoke|parameter)\b|name="[a-z_]+">/;
