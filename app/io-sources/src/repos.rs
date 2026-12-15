@@ -1,4 +1,5 @@
-//! The owner's repositories, as bare mirrors read through `git` subprocesses.
+//! The repositories of the owner and of the owner's organisations, as bare mirrors read through
+//! `git` subprocesses.
 //!
 //! Only declared repositories the token lists are reachable; reading a mirror never executes a
 //! file in it. The token never touches argv or a file: it reaches `git` through `GIT_CONFIG_*`.
@@ -880,7 +881,7 @@ impl Repositories for Mirrors {
             let body = self.github(
                 &token,
                 Req::get(format!(
-                    "https://api.github.com/user/repos?per_page=100&affiliation=owner&page={page}"
+                    "https://api.github.com/user/repos?per_page=100&affiliation=owner,organization_member&page={page}"
                 )),
                 200,
                 "the repository listing",
