@@ -62,6 +62,9 @@ const PLANNED = required("E2E_BASE_PLANNED");
 /** True once the list shows a priced row's gain, which comes with the box's prices after the rows. */
 const PRICED = `document.querySelectorAll(".tree .row .markpct").length > 0`;
 
+/** The store whose situations stand under no group: no root, so the box sends no price. */
+const UNROOTED = required("E2E_BASE_UNROOTED");
+
 /** The list grouped `by`, its finder shut again. */
 const groupedBy =
   (by: "Flat" | "Groups") =>
@@ -160,6 +163,8 @@ const SHOTS: readonly Shot[] = [
   { name: "list", hash: "#/", ready: `document.querySelectorAll(".tree .row").length > 0` },
   // A store that prices: each row's gain, and under its title each situation it moves, a line each.
   { name: "list-planned", hash: "#/", base: PLANNED, ready: PRICED },
+  // A store that sends no price: a situation no group holds is a section of its own, the todos that move it stand under it, and the page waits until no chain is reported unread.
+  { name: "list-unrooted", hash: "#/", base: UNROOTED, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
   // The same store as one flat list, in the order `todos open` gives.
   { name: "list-planned-flat", hash: "#/", base: PLANNED, ready: PRICED, act: groupedBy("Flat"), undo: groupedBy("Groups") },
   // The flat list's foot on a phone: the action that moves nothing stands last, with no gain.

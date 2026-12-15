@@ -305,6 +305,8 @@ pub struct Entry {
     pub recurring: bool,
     /// Provisional content, or a claim the trusted fold refuses.
     pub unconfirmed: bool,
+    /// The situations its effects name, in id order: what doing it moves, priced or not.
+    pub moves: Vec<String>,
     /// Registers with more than one live write, by hash.
     #[ts(type = "Record<string, string[]>")]
     pub conflicts: BTreeMap<String, Vec<String>>,

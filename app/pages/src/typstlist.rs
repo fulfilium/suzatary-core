@@ -369,7 +369,7 @@ mod tests {
             .prop_map(|(n, value, state)| {
                 let unlinked = if value.is_null() { "Ref(\"ghost\") names no known todo" } else { "" };
                 json!({"todo": format!("t{n}"), "state": state, "states": [state], "at": "", "claimed": "",
-                    "value": value, "unlinked": unlinked, "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
+                    "value": value, "unlinked": unlinked, "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
                     "authored": null, "candidates": [], "stream": []})
             })
     }
@@ -396,7 +396,7 @@ mod tests {
                 rich["body"] = if rendered { json!("<p>r</p>") } else { Value::Null };
                 rich["keys"] = none;
                 json!({"todo": format!("t{n}"), "state": state, "states": [state], "at": "", "claimed": "",
-                    "value": 0.5, "unlinked": "", "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
+                    "value": 0.5, "unlinked": "", "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
                     "authored": {"rich": rich, "block": {"kind": "todo", "name": "todo"}, "created": "2026-10-01",
                         "body": body, "text": body, "detail": "", "waiting_on": "",
                         "rationale": [], "spec": null, "actor": "ada", "at": "", "source": null, "subtodos": []},
@@ -407,7 +407,7 @@ mod tests {
     /// An open todo `id` at fulfillment `value`, waiting on `waiting_on`.
     fn open_entry(id: &str, value: f64, waiting_on: &str) -> Value {
         json!({"todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "",
-            "value": value, "unlinked": "", "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
+            "value": value, "unlinked": "", "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
             "authored": {"rich": {"body": null, "detail": null, "rationale": null, "waiting_on": null,
                     "keys": {"body": null, "detail": null, "rationale": null, "waiting_on": null}},
                 "block": {"kind": "todo", "name": "todo"}, "created": "2026-10-01", "body": id, "text": id,

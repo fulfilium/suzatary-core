@@ -16,7 +16,7 @@ fn todo_entry() -> impl Strategy<Value = Value> {
             json!({
                 "todo": "renewcard", "state": state, "states": if conflicted { json!([state, "open"]) } else { json!([state]) },
                 "at": if state == "open" { "" } else { "2026-09-02T10:00:00" }, "claimed": "", "value": value,
-                "loop": on_loop, "unlinked": unlinked, "recurring": false, "noted": [], "unconfirmed": unconfirmed,
+                "loop": on_loop, "unlinked": unlinked, "moves": [], "recurring": false, "noted": [], "unconfirmed": unconfirmed,
                 "conflicts": if conflicted { json!({"Authored": ["a1", "a2"]}) } else { json!({}) },
                 "authored": {
                     "rich": {"body": html("Renew"), "detail": html("Soon"), "rationale": Value::Null, "waiting_on": Value::Null,
