@@ -110,11 +110,21 @@ app.scene("journey 3: a question asked on the secretary's page is answered there
     `[...document.querySelectorAll(".turntext, .answerblock")].some((t) => t.textContent.includes("Nothing has changed since the last briefing."))`,
   );
   // The script's first reply to this is call markup: the box asks again, and the round holds the second reply's prose.
+  // Every mutation of the page records what it draws. The first reply's markup shows while that reply streams, since
+  // the box cannot know it is malformed before it ends; once the box asks again, no sample may hold it beside the second reply.
+  await page.evaluate(`(() => {
+    window.__drawn = [];
+    new MutationObserver(() => window.__drawn.push(document.querySelector("#view")?.textContent ?? "")).observe(document.body, { subtree: true, childList: true, characterData: true });
+  })()`);
   await page.type("#compose", "answer in call markup");
   await answered(page, "Send", () => page.click(".composesend"));
   await page.waitFor(
     `[...document.querySelectorAll(".turntext, .answerblock")].some((t) => t.textContent.includes("The renewal and the permit are both still open."))`,
   );
+  const samples = await page.evaluate<string[]>(`window.__drawn`);
+  assert.ok(samples.length > 0, "the stream drew");
+  const mixed = samples.find((sample) => CALL_MARKUP.test(sample) && sample.includes("The renewal and the permit"));
+  assert.equal(mixed, undefined, `no instant of the stream draws the first reply's markup beside the second reply: ${mixed}`);
   const drawn = await page.evaluate<string>(`[...document.querySelectorAll("#view .round")].map((r) => r.textContent).join("\\n")`);
   assert.ok(!CALL_MARKUP.test(drawn), `the rounds hold prose, never call markup: ${drawn}`);
   const held = atTheTerminal(["secretary", "show", id]);

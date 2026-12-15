@@ -2232,7 +2232,7 @@ impl suzatary_conversations::secretary::model::Model for Scripted {
         &self,
         conversation: &suzatary_conversations::secretary::model::Conversation,
         _tools: &serde_json::Value,
-        _on_delta: &dyn Fn(&str),
+        on_delta: &dyn Fn(&str),
         _halt: &suzatary_conversations::secretary::model::Halt,
     ) -> Result<
         suzatary_conversations::secretary::model::Reply,
@@ -2254,6 +2254,11 @@ impl suzatary_conversations::secretary::model::Model for Scripted {
             while !pulled::halted() && std::fs::remove_file(release).is_err() {
                 std::thread::sleep(std::time::Duration::from_millis(50));
             }
+        }
+        // A line at a time with a pause between, so a page draws each fragment before the next.
+        for fragment in line.reply.split_inclusive('\n') {
+            on_delta(fragment);
+            std::thread::sleep(std::time::Duration::from_millis(40));
         }
         Ok(suzatary_conversations::secretary::model::Reply::parse(
             &line.reply,
