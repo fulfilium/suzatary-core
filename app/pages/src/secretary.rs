@@ -82,8 +82,7 @@ pub enum Ask {
 
 viewtree::kinded!(Ask: Topic, Search, Day, Slice, Composer, Said);
 
-/// A topic write's follow-up once the tab's replica holds it: a rename of a topic the filter
-/// holds moves the address to the new name.
+/// What follows a topic write the replica holds: a renamed topic that the filter holds moves the address.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Wrote {
     pub renamed: Option<(String, String)>,
@@ -700,6 +699,11 @@ fn day(m: &mut Model, answer: Answer) -> Vec<Effect> {
     Vec::new()
 }
 
+/// Whether Earlier was pressed and the stream has not yet been read for the pages it asked.
+fn earlier_asked(m: &Model) -> bool {
+    m.drawn.as_ref().is_some_and(|(_, pages)| *pages < m.pages)
+}
+
 /// The stream read anew: drawn, and the box placed where the reader is or the filter moved it.
 fn streamed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     let before = rounds(m);
@@ -841,7 +845,7 @@ fn stream(m: &Model) -> Vec<Node<Msg>> {
     };
     vec![
         Some(topic_bar(bar, &m.chosen, writes(m))),
-        said(s, &m.chosen),
+        said(s, &m.chosen, earlier_asked(m)),
         (s.total == 0).then(|| chrome::empty(&nothing)),
         Some(view! { Div "streamrounds" => s.rounds[from..].iter().map(|r| {
             let when = recent(&m.context.offsets, &r.opening.at, today);
@@ -895,8 +899,8 @@ fn topic_bar(topics: &[TopicInUse], chosen: &[String], writes: bool) -> Node<Msg
     }).collect::<Vec<_>>()] }
 }
 
-/// Earlier is shown while some rounds are not drawn.
-fn said(s: &Stream, chosen: &[String]) -> Option<Node<Msg>> {
+/// Earlier is shown while some rounds are not drawn, and waits while the box is asked for them.
+fn said(s: &Stream, chosen: &[String], asking: bool) -> Option<Node<Msg>> {
     let shown = s.rounds.len();
     let more = shown < s.total;
     if chosen.is_empty() && !more {
@@ -926,7 +930,7 @@ fn said(s: &Stream, chosen: &[String]) -> Option<Node<Msg>> {
     Some(view! { P "streamsaid legend" [
         more.then(|| vec![view! { Span {Title => format!("{shown} of {} rounds shown", s.total)} [pie(share, PieKind::Neutral, PieMotion::Follows)] }, viewtree::node::text(" ")]),
         words,
-        more.then(|| vec![viewtree::node::text(" "), view! { Button "act act-earlier" {Type => "button"} @click(Msg::Earlier) ["Earlier"] }]),
+        more.then(|| vec![viewtree::node::text(" "), view! { Button "act act-earlier" {Type => "button", Disabled => asking} @click(Msg::Earlier) [if asking { "Asking the box…" } else { "Earlier" }] }]),
         (!chosen.is_empty()).then(|| vec![viewtree::node::text(" "), link("streamall", Place::Secretary(&[]), "All rounds")]),
     ] })
 }

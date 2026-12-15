@@ -557,8 +557,13 @@ impl Composer {
         self.mode = Mode::Asking;
     }
 
+    /// Whether Send has a question to send: something typed or attached, and no earlier one still being sealed.
+    fn sendable(&self) -> bool {
+        !(self.text.trim().is_empty() && self.files.is_empty() || self.sealing.is_some())
+    }
+
     fn send(&mut self) -> Vec<Out> {
-        if self.text.trim().is_empty() && self.files.is_empty() || self.sealing.is_some() {
+        if !self.sendable() {
             return Vec::new();
         }
         if !self.withheld().is_empty() {
@@ -702,7 +707,6 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys) -> Node<Ev> {
         Reach::Waits => return view! { Div "compose" },
         Reach::Reads { .. } => return view! { Div "compose" [readonly(reach)] },
     }
-    let quiet = c.text.trim().is_empty() && c.files.is_empty();
     let held: Vec<Node<Ev>> = c
         .withheld()
         .into_iter()
@@ -754,20 +758,20 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys) -> Node<Ev> {
         Ev::Typed,
     );
     let capsule = viewtree::node::el(viewtree::Tag::Div)
-        .set(Class, if quiet { "composefield unsaid" } else { "composefield" })
+        .set(Class, "composefield")
         .child(view! { Label "composeattach" {Title => "Attach a photo or PDF", AriaLabel => "Attach a photo or PDF"} [
             mark(Mark::Clip),
             view! { Input {Type => "file", Accept => "image/*,application/pdf", Multiple => true, Hidden => true} @files(Ev::Picked) },
         ] })
         .child(textbox)
-        .child(view! { Button "composesend" {Type => "button", Title => "Send", AriaLabel => "Send"} @click(Ev::Send) [mark(Mark::Send)] })
+        .child(view! { Button "composesend" {Type => "button", Title => "Send", AriaLabel => "Send", Disabled => !c.sendable()} @click(Ev::Send) [mark(Mark::Send)] })
         .keydown_of(pressing, key)
         .node();
     view! { Div "compose" [
-        view! { Div "composeediting" {Hidden => !c.editing()} [
+        c.editing().then(|| view! { Div "composeediting" [
             view! { Span ["Editing your question — Send asks it again"] },
             view! { Button "composecancel" {Type => "button"} @click(Ev::Cancel) ["Cancel"] },
-        ] },
+        ] }),
         elsewhere,
         view! { Div "composechips" [chips] },
         view! { Div "composethumbs" [held, thumbs] },

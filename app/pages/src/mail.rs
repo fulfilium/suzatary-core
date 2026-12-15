@@ -8,7 +8,7 @@ use suzatary_api::wire::InboxPayload;
 use suzatary_mail::mail::MailRow;
 use suzatary_triage::wire::triage::{MailWatch, WatchOn, WatchesPayload};
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Data, Disabled, Hidden, Href, Title, Type};
+use viewtree::Attr::{AriaLabel, Data, Disabled, Href, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
@@ -431,10 +431,10 @@ fn listing(m: &Model, first: &InboxPayload, watches: &[MailWatch]) -> Vec<Node<M
         More::Failed(e) => Some(para("problem", e.as_str())),
         More::Open | More::Asking | More::Ended => None,
     };
-    let foot = view! { Div "mailfoot" {Hidden => shown.is_empty() || m.more == More::Ended} [
+    let foot = (!shown.is_empty() && m.more != More::Ended).then(|| view! { Div "mailfoot" [
         view! { Button "morebtn" {Type => "button", Disabled => m.more == More::Asking} @click(Msg::More) ["Load more", mark(crate::part::Mark::Chevron)] },
         failed,
-    ] };
+    ] });
     let watches = (!watches.is_empty()).then(|| {
         view! { Ul "watchlist" {AriaLabel => "Watches on expected mail"} => watches.iter().map(|w| (w.id.clone(), watch_row(m, w))) }
     });
@@ -443,7 +443,7 @@ fn listing(m: &Model, first: &InboxPayload, watches: &[MailWatch]) -> Vec<Node<M
         Some(accounts(m, &first.accounts)),
         Some(count),
         Some(list),
-        Some(foot),
+        foot,
     ]
     .into_iter()
     .flatten()

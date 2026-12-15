@@ -2215,6 +2215,12 @@ body:has(#view.tiled) {
   opacity: 0.5;
 }
 
+.earlierbtn[disabled],
+.act-earlier[disabled] {
+  opacity: 0.5;
+  cursor: default;
+}
+
 /* A message body: prose, wrapped, in the page's own face. `pre-wrap` keeps the
    sender's paragraphs; a monospace face would turn every mail into a log. */
 .mailbody {
@@ -3856,8 +3862,9 @@ h1[tabindex="-1"]:focus {
   transition: opacity var(--motion-press) ease;
 }
 
-/* Never disabled (the transcript is the queue): only quiet while empty. */
-.composefield.unsaid .composesend {
+/* Disabled while there is nothing to send or the last question is still being
+   kept on the device. */
+.composesend[disabled] {
   opacity: 0.35;
 }
 
