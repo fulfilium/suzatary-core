@@ -8,6 +8,19 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.489] - 2026-12-15
+
+- Completes `heavylockflake`: The script-guards test merge_gate_two_worktrees_share_the_heavy_lock passes every time: find why a gate sometimes does not run every step ("each gate ran every step") and fix the cause, without a retry
+
+### Added
+- The first-load bench (`scripts/web-e2e.sh coldsync`) measures a cold Inbox load with `SUZATARY_COLDSYNC_PAGE=inbox`: its content asks, keeps and the worker time spent keeping content.
+
+### Fixed
+- On a phone, with a text field focused, the tab bar and the docked add handle are hidden, so the button that ends a write is never under them: Send in a conversation with no turns yet no longer lands on More. The add sheet's "Add todo" button stays at the sheet's foot while the form scrolls under it, so it is in view with the keyboard up.
+- The test of two gates sharing the heavy lock no longer fails now and then: the second gate keeps its passes apart from the first's, so a step of its own is not read as kept.
+- The offline browser scene "holding the objects, the same reload folds them here instead" no longer fails by chance: it goes offline once the device holds the content of every object, not only the objects.
+- While a reply streams on the Secretary page, a reply the box asks the model again for is no longer drawn. The page drops what it drew of the first reply when the box asks again, so the second reply does not stand after it.
+
 ## [2.1.488] - 2026-12-15
 
 ### Added

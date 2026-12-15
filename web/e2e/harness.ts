@@ -800,8 +800,8 @@ export const LANDED_ROW = withCore(`
   lines.free()
   return landed
 `)
-/** Whether the device's log of `chain`, read back through the core, holds a landed chain whole: heard from the box, and
- * every object its landing says it holds. */
+/** Whether the device holds `chain` whole, read back through the core: heard from the box, every object its landing says
+ * it holds, and the content of each kept, since offline the core reads nothing it lacks the text of. */
 export const chainLanded = (chain: string): string => withCore(`
   const rows = await new Promise((ok, no) => {
     const r = indexedDB.open("suzatary")
@@ -821,9 +821,19 @@ export const chainLanded = (chain: string): string => withCore(`
   for (const f of frames) (new DataView(framed.buffer).setUint32(at, f.length, true), framed.set(f, at + 4), (at += 4 + f.length))
   const held = new core.Chain()
   held.load(snapshot, framed)
+  const names = JSON.parse(held.named())
   const whole = held.heard() && held.closed()
   held.free()
-  return whole
+  if (!whole) return false
+  const kept = await new Promise((ok, no) => {
+    const r = indexedDB.open("suzatary")
+    r.onerror = () => no(String(r.error))
+    r.onsuccess = () => {
+      const q = r.result.transaction("content", "readonly").objectStore("content").getAllKeys()
+      q.onsuccess = () => (r.result.close(), ok(new Set(q.result)))
+    }
+  })
+  return names.every((name) => kept.has(name))
 `)
 
 export type Landed = { readonly generation: number; readonly epoch: number; readonly frontier: { readonly digest: string } | null; readonly nodes: readonly string[]; readonly keys: readonly string[] }

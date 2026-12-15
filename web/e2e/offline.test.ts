@@ -102,7 +102,8 @@ app.scene("holding the objects, the same reload folds them here instead", async 
   await app.page.reload();
   await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: 15000 });
   await untilHeld();
-  // Whole, read back through the core: heard from the box, with every object its landing names.
+  // Whole, read back through the core: heard from the box, with every object its landing names and the text of each, which
+  // the core needs to fold with no box.
   await app.page.waitFor(chainLanded("life"), { timeout: 20000 });
 
   await app.page.failRequests(["/api/", "/events"]);
