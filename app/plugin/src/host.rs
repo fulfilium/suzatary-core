@@ -14,13 +14,8 @@ use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::{HostWallClock, WasiCtxBuilder};
 
 use crate::budget::{Limits, TICK};
-use crate::call::{
-    Call, Mail, mailbox_v0_5, mailbox_v0_6, mailbox_v0_7, mailbox_v0_8, sink_v0_7, sink_v0_8, v0_4,
-    v0_5, v0_6, v0_7, v0_8,
-};
-use crate::contract::{self, Built, Contract};
-use crate::mail_source::Pre as MailPre;
-use crate::sink::Pre as SinkPre;
+use crate::call::{Call, Mail, mailbox, sink, source};
+use crate::contract::{self, Built};
 use crate::{Budget, Effects, Hosted, MailSource, Run, RunError, Sink, Synced, Wall};
 use suzatary_services::plugin::World;
 
@@ -37,10 +32,10 @@ const MAX_LINES: usize = 100;
 /// thread ends with the last value holding the engine.
 pub struct Host {
     engine: Engine,
-    /// What a `source` imports, of every contract version.
+    /// What a `source` imports.
     sources: Linker<Call>,
-    /// What a `mailbox` imports, of every version that has one: a session of the host's own beside `fetch`, so
-    /// no `source` can import one.
+    /// What a `mailbox` imports: a session of the host's own beside `fetch`, so no `source` can
+    /// import one.
     mailboxes: Linker<Call>,
     /// What a `sink` imports: WASI and nothing of ours.
     sinks: Linker<Call>,
@@ -59,12 +54,13 @@ pub enum LoadError {
     #[error("not a component: {0}")]
     NotAComponent(String),
     /// Built against a version of the contract that this host does not link.
-    #[error("built against the plugin contract {built}, and this host links {}", hosts.join(", "))]
+    #[error(
+        "built against the plugin contract {built}, and this host links {}",
+        contract::VERSION
+    )]
     Contract {
         /// The version the component's names carry.
         built: String,
-        /// The versions this host links.
-        hosts: &'static [&'static str],
     },
     /// It imports what the host does not link, or does not export its world's function, so it
     /// never runs.
@@ -86,17 +82,8 @@ pub enum LoadError {
 pub struct Source {
     allowed: Arc<Allowed>,
     schema: Declaration,
-    pre: Pre,
+    pre: source::SourcePre<Call>,
     budget: Budget,
-}
-
-/// The component prepared at the contract version it was built against.
-enum Pre {
-    V0_4(v0_4::SourcePre<Call>),
-    V0_5(v0_5::SourcePre<Call>),
-    V0_6(v0_6::SourcePre<Call>),
-    V0_7(v0_7::SourcePre<Call>),
-    V0_8(v0_8::SourcePre<Call>),
 }
 
 impl Host {
@@ -147,14 +134,13 @@ impl Host {
         component: &[u8],
         schema: &str,
     ) -> Result<Source, LoadError> {
-        let (compiled, contract) = self.compile(component)?;
-        self.prepare_source(&compiled, contract, allowed, schema)
+        let compiled = self.compile(component)?;
+        self.prepare_source(&compiled, allowed, schema)
     }
 
     fn prepare_source(
         &self,
         compiled: &Component,
-        contract: Contract,
         allowed: Allowed,
         schema: &str,
     ) -> Result<Source, LoadError> {
@@ -163,14 +149,8 @@ impl Host {
             .sources
             .instantiate_pre(compiled)
             .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
-        let pre = match contract {
-            Contract::V0_4 => v0_4::SourcePre::new(prepared).map(Pre::V0_4),
-            Contract::V0_5 => v0_5::SourcePre::new(prepared).map(Pre::V0_5),
-            Contract::V0_6 => v0_6::SourcePre::new(prepared).map(Pre::V0_6),
-            Contract::V0_7 => v0_7::SourcePre::new(prepared).map(Pre::V0_7),
-            Contract::V0_8 => v0_8::SourcePre::new(prepared).map(Pre::V0_8),
-        }
-        .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
+        let pre = source::SourcePre::new(prepared)
+            .map_err(|e| LoadError::NotASource(format!("{e:#}")))?;
         let schema = Declaration::admit(schema)?;
         Ok(Source {
             allowed: Arc::new(allowed),
@@ -180,14 +160,14 @@ impl Host {
         })
     }
 
-    /// Compile `component`, prepare it as a `mailbox`, which every contract from 0.5 has.
+    /// Compile `component`, prepare it as a `mailbox`.
     pub fn load_mailbox(
         &self,
         allowed: Allowed,
         component: &[u8],
     ) -> Result<MailSource, LoadError> {
-        let (compiled, contract) = self.compile(component)?;
-        self.prepare_mailbox(&compiled, contract, allowed)
+        let compiled = self.compile(component)?;
+        self.prepare_mailbox(&compiled, allowed)
     }
 
     /// Compile `component` once and prepare it in the world it exports: a `sync` is a `source`,
@@ -199,18 +179,16 @@ impl Host {
         component: &[u8],
         schema: &str,
     ) -> Result<Hosted, LoadError> {
-        let (compiled, contract) = self.compile(component)?;
+        let compiled = self.compile(component)?;
         let names = contract::names(&self.engine, &compiled);
         match contract::world(names.iter().map(String::as_str)) {
             Some(World::Source) => self
-                .prepare_source(&compiled, contract, allowed, schema)
+                .prepare_source(&compiled, allowed, schema)
                 .map(Hosted::Source),
             Some(World::Mailbox) => self
-                .prepare_mailbox(&compiled, contract, allowed)
+                .prepare_mailbox(&compiled, allowed)
                 .map(Hosted::Mailbox),
-            Some(World::Sink) => self
-                .prepare_sink(&compiled, contract, allowed)
-                .map(Hosted::Sink),
+            Some(World::Sink) => self.prepare_sink(&compiled, allowed).map(Hosted::Sink),
             None => Err(LoadError::NotASource(
                 "it exports none of `sync`, `pull` and `render`".to_owned(),
             )),
@@ -220,7 +198,6 @@ impl Host {
     fn prepare_mailbox(
         &self,
         compiled: &Component,
-        contract: Contract,
         allowed: Allowed,
     ) -> Result<MailSource, LoadError> {
         reaches_only_its_owner(&allowed, "mailbox")?;
@@ -229,52 +206,24 @@ impl Host {
             .mailboxes
             .instantiate_pre(compiled)
             .map_err(unprepared)?;
-        let pre = match contract {
-            Contract::V0_4 => {
-                return Err(LoadError::NotASource(format!(
-                    "contract {contract} has no mailbox world"
-                )));
-            }
-            Contract::V0_5 => mailbox_v0_5::MailboxPre::new(prepared).map(MailPre::V0_5),
-            Contract::V0_6 => mailbox_v0_6::MailboxPre::new(prepared).map(MailPre::V0_6),
-            Contract::V0_7 => mailbox_v0_7::MailboxPre::new(prepared).map(MailPre::V0_7),
-            Contract::V0_8 => mailbox_v0_8::MailboxPre::new(prepared).map(MailPre::V0_8),
-        }
-        .map_err(unprepared)?;
+        let pre = mailbox::MailboxPre::new(prepared).map_err(unprepared)?;
         Ok(MailSource::new(Arc::new(allowed), pre, self.budget))
     }
 
-    fn prepare_sink(
-        &self,
-        compiled: &Component,
-        contract: Contract,
-        allowed: Allowed,
-    ) -> Result<Sink, LoadError> {
+    fn prepare_sink(&self, compiled: &Component, allowed: Allowed) -> Result<Sink, LoadError> {
         let unprepared = |e: wasmtime::Error| LoadError::NotASource(format!("{e:#}"));
         let prepared = self.sinks.instantiate_pre(compiled).map_err(unprepared)?;
-        match contract {
-            Contract::V0_4 | Contract::V0_5 | Contract::V0_6 => Err(LoadError::NotASource(
-                format!("contract {contract} has no sink world"),
-            )),
-            Contract::V0_7 => sink_v0_7::SinkPre::new(prepared)
-                .map(|pre| Sink::new(allowed, SinkPre::V0_7(pre), self.budget))
-                .map_err(unprepared),
-            Contract::V0_8 => sink_v0_8::SinkPre::new(prepared)
-                .map(|pre| Sink::new(allowed, SinkPre::V0_8(pre), self.budget))
-                .map_err(unprepared),
-        }
+        let pre = sink::SinkPre::new(prepared).map_err(unprepared)?;
+        Ok(Sink::new(allowed, pre, self.budget))
     }
 
-    fn compile(&self, component: &[u8]) -> Result<(Component, Contract), LoadError> {
+    fn compile(&self, component: &[u8]) -> Result<Component, LoadError> {
         let compiled = Component::from_binary(&self.engine, component)
             .map_err(|e| LoadError::NotAComponent(e.to_string()))?;
         let names = contract::names(&self.engine, &compiled);
         match contract::built(names.iter().map(String::as_str)) {
-            Built::At(contract) => Ok((compiled, contract)),
-            Built::Refused(built) => Err(LoadError::Contract {
-                built,
-                hosts: contract::HOSTED,
-            }),
+            Built::Current => Ok(compiled),
+            Built::Refused(built) => Err(LoadError::Contract { built }),
             Built::Unnamed => Err(LoadError::NotASource(
                 "it names nothing of the plugin contract".to_owned(),
             )),
@@ -304,23 +253,6 @@ impl HostWallClock for Stopped {
     }
 }
 
-/// Instantiate `pre` in `store`, call its `sync` and read what it answers. Each version's
-/// bindings are their own types, so the one call is written once and expanded for each.
-macro_rules! synced {
-    ($pre:expr, $store:expr, $cursor:expr, $lent:expr $(, $table:expr)?) => {{
-        let instance = $pre
-            .instantiate(&mut *$store)
-            .map_err(|e| stopped($store, &e, RunError::Instantiate))?;
-        instance
-            .suzatary_plugin_sync()
-            .call_sync(&mut *$store, $cursor, &$lent $(, $table)?)
-            .map_err(|e| stopped($store, &e, RunError::Trapped))?
-            .map(|synced| Synced {
-                items: synced.items,
-                cursor: synced.cursor,
-            })
-    }};
-}
 impl Source {
     /// What the plugin is allowed.
     #[must_use]
@@ -334,25 +266,12 @@ impl Source {
         &self.schema
     }
 
-    /// The version of the contract it is linked at.
-    #[must_use]
-    pub fn contract(&self) -> &'static str {
-        match self.pre {
-            Pre::V0_4(_) => Contract::V0_4,
-            Pre::V0_5(_) => Contract::V0_5,
-            Pre::V0_6(_) => Contract::V0_6,
-            Pre::V0_7(_) => Contract::V0_7,
-            Pre::V0_8(_) => Contract::V0_8,
-        }
-        .version()
-    }
-
     /// Read the outside world from `cursor`, lending the plugin the names of the credentials its
     /// plugin declares, in a fresh store under the host's [`Budget`].
     #[must_use]
     pub fn sync(&self, effects: &Effects, cursor: Option<&[u8]>) -> Run {
         let mut call = Fresh::new(
-            self.engine(),
+            self.pre.engine(),
             &self.allowed,
             effects,
             self.budget,
@@ -362,25 +281,21 @@ impl Source {
         call.end(result).0
     }
 
-    fn engine(&self) -> &Engine {
-        match &self.pre {
-            Pre::V0_4(pre) => pre.engine(),
-            Pre::V0_5(pre) => pre.engine(),
-            Pre::V0_6(pre) => pre.engine(),
-            Pre::V0_7(pre) => pre.engine(),
-            Pre::V0_8(pre) => pre.engine(),
-        }
-    }
-
     fn call(&self, store: &mut Store<Call>, cursor: Option<&[u8]>) -> Result<Synced, RunError> {
         let lent = lent(&self.allowed);
-        let answer = match &self.pre {
-            Pre::V0_4(pre) => synced!(pre, store, cursor, lent),
-            Pre::V0_5(pre) => synced!(pre, store, cursor, lent),
-            Pre::V0_6(pre) => synced!(pre, store, cursor, lent),
-            Pre::V0_7(pre) => synced!(pre, store, cursor, lent),
-            Pre::V0_8(pre) => synced!(pre, store, cursor, lent, self.allowed.name().as_str()),
-        };
+        let table = self.allowed.name().as_str();
+        let instance = self
+            .pre
+            .instantiate(&mut *store)
+            .map_err(|e| stopped(store, &e, RunError::Instantiate))?;
+        let answer = instance
+            .suzatary_plugin_sync()
+            .call_sync(&mut *store, cursor, &lent, table)
+            .map_err(|e| stopped(store, &e, RunError::Trapped))?
+            .map(|synced| Synced {
+                items: synced.items,
+                cursor: synced.cursor,
+            });
         in_time(store)?;
         answer.map_err(|said| RunError::Plugin(Said::clip(said)))
     }

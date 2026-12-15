@@ -8,6 +8,203 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.484] - 2026-12-15
+
+### Fixed
+- On the Todos page, a todo that moves a situation stands under that situation even when the box sends no price for it. Before, it stood under "Moves no situation".
+
+## [2.1.483] - 2026-12-15
+
+- Completes `rawcalltext`: The secretary page never draws a model's tool call as raw text
+
+### Added
+- The user repository template builds its owner's Android app. With `profile/apk.toml` committed, its flake has the output `packages.<system>.apk`, and `.github/workflows/apk.yml` builds it on a `v*` tag, signs it with the repository's own Actions secrets `ANDROID_KEYSTORE_B64` and `ANDROID_KEYSTORE_PASSWORD`, and attaches it to the tag's release. The app's flake gains the signing app `apk-sign-secrets` for that workflow.
+
+### Changed
+- A page load asks the box for a chain's fold once for each state of the heads the tab has heard, not once for each reader of it; the Inbox no longer sends a second full request while the first is on its way.
+- The secretary's system text lists each verb as the item of `calls` that runs it (`verb`, `description`, `args`), no longer in the shape of a native tool definition, and says that the model has no tools.
+
+### Fixed
+- `suzatary plugin share-client` no longer fails with "the secret store refused PLUGIN_GMAIL_CLIENT_ID". It declared only the tables' old client names, so the bundle's names read as unset. It now declares the instance's own names and the old ones together.
+- The secretary's page no longer shows a model reply written as call markup (`<invoke>`, `<parameter name="…">`) as the answer. The box reads such a reply as unreadable and asks the model again; if the second reply is markup too, the round ends on the usual "could not be read" line.
+
+## [2.1.482] - 2026-12-14
+
+### Added
+- Settings offers "the Firebase sender the Android app registers with" under Notifications while an `fcm` plugin table is declared. Its tap writes `[notify] fcm_sender` into the instance file, and removing it deletes the key.
+
+### Changed
+- `GET /api/portal` reads `[notify] fcm_sender` from the instance file as it stands, so a sender set from Settings reaches a phone that pairs next, with no restart.
+
+## [2.1.481] - 2026-12-14
+
+### Changed
+- The fold route's "next" stage asks a row that the exact fragment does not cover once at the horizon, not at every doubling step before it.
+
+## [2.1.480] - 2026-12-14
+
+### Changed
+- Every table of a bundle that signs in by an authorization code uses the bundle's one OAuth client. A second Gmail account is no longer asked for the client again, and the client's two secret cards carry the bundle's words for every table. The client's names are now `PLUGIN_<BUNDLE>_…` whatever the table is called. Run `suzatary plugin share-client` once on each deployment: it respells those names in a table named otherwise than its bundle and copies each client secret to the bundle's name where that name is unset, printing names and counts only. The command and its function are deleted afterwards. The grant itself (the refresh token) stays per table.
+
+### Fixed
+- A change made offline (a Done, a question, any write) is sent again by itself when the connection returns. A hand-over the box did not answer is tried again at a growing pace, from a second to a minute, until it goes; before, only a reload sent it.
+- A question that cannot reach the box ends with the toast's words: "It goes through once the connection is back."
+- On the Todos page, a group that holds a todo you just added stays open, so the new row stays in view after the box has taken it. Before, a todo with no price moved into a folded group as soon as the box held it.
+
+## [2.1.479] - 2026-12-14
+
+### Fixed
+- A card in the Inbox no longer goes back to its buttons after a tap the box has not taken yet. The box draws each card, and it knows only the taps it holds, so a tap this device kept and had not handed over looked like no tap at all. The tab now adds what only it knows: the card says "Tapped … · not at the box yet", or the box's refusal. A dismissal with no reason now asks for one.
+
+## [2.1.478] - 2026-12-14
+
+### Changed
+- The Inbox overview no longer decrypts every stored secret each time it runs. The box keeps what `secretspec check` said about a `pass` store until one of the store's files or the spec file changes, so the "secrets" part of the overview falls from about one second per fifteen stored names to a stat of the store's files. A store of another provider is read each time, as before.
+
+### Fixed
+- Tapping Send on a phone brings the question "Send to …?" and its Yes and No into the middle of the window, clear of the composer, instead of leaving them below the opened details. The same holds for every card's confirming step, in a conversation and in the Inbox.
+- After a tap, the toast says what the tap set going ("Sending to …", "Forwarding to …") and no longer "Tapped".
+
+## [2.1.477] - 2026-12-14
+
+### Added
+- The flake exports `lib.<system>.apk { profile; }`, the unsigned APK of a profile a user repository holds, and an APK profile may name `package`, `icon` and `label`. A profile that names none of them builds the same APK as before.
+- A `journeys` lane runs on every pull request: five whole workflows tapped by a finger at phone width on the optimised build (add a todo and mark it done, ask the secretary, edit a todo's text and date, set a situation's level and a todo's move, and a tap on a page of the release before after a deploy). Each result is read back from the box, and each tap must show its answer within about a second.
+
+### Removed
+- `suzatary plugin drop-calendar-health`, the one-shot migration that removed the retired `google-calendar:<account>` keys from the source-health register. It ran on the deployment and is deleted with its function.
+
+### Fixed
+- A browser scene that opens a card's Details no longer presses the fold twice while the page is still drawing the first press, which shut the fold again and left the pairing scene waiting for a key inside it.
+
+## [2.1.476] - 2026-12-14
+
+- Completes `layoutlaws`: A broken row layout at phone width fails the gate on every list page: no title cut beside a wider element, no text clipped by its row, rows in the fold's order
+
+### Added
+- Settings shows a QR code of `suzatary://box/<host>` in its device section, for a box reached by a DNS name. The generic APK opens that link from a phone's camera and puts the name in its pairing field; the person still taps Connect, and a box link does nothing in an APK that already has a box.
+- A browser scene measures every list page of the test world at phone width and fails when a row's title is cut beside something wider than itself, when a row cuts a line of its text in part or lets it stand outside the row, or when a row is printed before the row the page drew ahead of it.
+
+### Fixed
+- The fold route's "next" stage stops its search for a row at the earliest answer already held, so a chain with many loose-term rows answers faster.
+
+## [2.1.475] - 2026-12-14
+
+### Changed
+- The source-health register no longer parses `google-calendar:<account>` keys. Run `suzatary plugin drop-calendar-health` once on each deployment, to remove them; the command and its function are deleted afterwards.
+
+### Removed
+- The core's own Google calendar reader, and every name it read. A `googlecalendar` table reads each Google account's calendars, so `suzatary plugin sync` no longer prints a line for each account naming its reader, no longer removes an account's old calendar store, and the `google-calendar:<account>` health key, `suzatary plugin compare-calendars`, `FixThen::Leave`, and the settable secrets `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `GOOGLE_GRANT_<ACCOUNT>` are gone. The stored grants, client secrets and token files stay in the owner's store, and nothing reads them. The sweep that offered the removal of a pasted Google calendar link once an account's Google grant read its calendars is gone with them; a link pasted now is still refused when it is stored.
+
+### Fixed
+- The fold route no longer asks every row for its next change once the earliest possible answer stands: a row the exact fragment does not cover cannot improve it, so a chain with many such rows answers faster.
+
+## [2.1.474] - 2026-12-14
+
+- Completes `todospagefix`: The Todos page's rows read right on a phone: the title has the row's width, what it moves is a second line of situation titles, the order is the fold's, an action with no move sorts last, and no clipped text shows
+
+### Removed
+- `suzatary todo regroup`, the one-shot that wrote each open `Conj` parent as the `Mean` that reads the same. Every store has run it and the deployed release found none left.
+
+### Fixed
+- On the Todos page of a store that prices, a row's title takes the whole width and wraps to two lines; what the row moves stands on a small line under it, in the situations' titles rather than their ids. The todo page says its moves the same way.
+- The page orders a priced store's rows by their exact price, the order of `suzatary todos open`, where it ordered by a whole percent and so swapped rows whose gains differ by a few thousandths.
+- An action that moves no situation shows "—" and "moves no situation" and stands below every priced row, where it showed its own fulfillment and stood among them. A missed action says "missed".
+- A row's title no longer shows the tops of a third line under it.
+- A zone's offset change is now found to the exact minute. Before, an instant in the seconds after a change could read at the old offset, so the stale banner could name the wrong hour.
+
+## [2.1.473] - 2026-12-14
+
+### Added
+- `suzatary todo update --members` takes `todo:<chain>/<id>` and `todo:+<genesis>/<id>` beside a bare id, to attach or detach a todo of another store. The group stores `RefIn(<whole genesis>, <id>)`: the chain's name or the genesis prefix is read once, here, and never stored. A todo with a price of its own still takes members of its own store alone.
+
+### Changed
+- A failed browser scene's trace lists the conversation windows that reached the page, with their sizes.
+- Door 1 judges each `RefIn` of a write to a public store as it judges a mention: it refuses one whose store is a private chain's genesis, and one that names its store by a name, which a public store's readers do not hold.
+
+### Fixed
+- A group whose last member is removed now reads as a fulfilled action (`Flat(1.0)`), and dropping it from its parent leaves the store one root. A todo written again with no term keeps the group term it had, and `todos open` and the plan both read that term.
+
+## [2.1.472] - 2026-12-14
+
+- Completes `lookcmd`: A session that changes a page draws it at phone width in under a minute with one command (scripts/look.sh), and the gate keeps the pictures of every pass
+
+### Added
+- `suzatary todo regroup [--dry-run]`, a one-shot that writes each open `Conj` parent of a chain as a `Mean`, prints how many it found, rewrote and left, and refuses a store the rewrite would leave with a second root.
+- `scripts/look.sh <page> [phone|wide] [light|dark]` draws one page of the test world and prints the PNG's path, in about ten seconds on a built tree, so a session can read what a page draws as it changes it. A gate run now uploads the gallery's phone pictures, as `gallery-<lane>`.
+
+### Changed
+- A parent of subtodos is always stored as a `Mean`, with its own price as a member of weight 1. A parent still stored as a `Conj` is no longer read as a group: run `suzatary todo regroup` on each store to write it again as the `Mean` that reads the same.
+
+### Fixed
+- A server started with `--no-noticing` now files no card of its own by any path. Before, only the hourly filing was skipped, so the patch sweep, a tap, a sign-in and an instance-file change still filed cards on the copy, and the live smoke's page check read one of them half filed. The patch sweep also closes no card on such a server.
+
+## [2.1.471] - 2026-12-14
+
+### Fixed
+- Two writers to one secret store, in different processes (the server, a CLI command, a terminal), no longer lose a write: every call takes a lock file beside the store's spec file, shared for a read and exclusive for a write, and waits for it at most the call's timeout.
+
+## [2.1.470] - 2026-12-14
+
+### Changed
+- The request log splits a route's `perform` stage into the parts the handler names: `read`, `set`, `rows`, `noted`, `next`, `entries`, `render`, `inbox`, `proposals` and `json`, with the time no part took left as `perform`. The live half's `box requests` line for `/api/life/fold`, `/api/waiting` and `/api/overview` now says where each spent its time. `route_cost` prints the same parts.
+
+### Removed
+- The plugin host links only contract 0.8. A component built against 0.4, 0.5, 0.6 or 0.7 is refused at load, and `app/wit/v0.4` to `app/wit/v0.7` are deleted.
+
+### Fixed
+- The editor no longer steps its machine after it is freed: a blur, an animation frame or an answer that arrives after the field left the page reaches nothing.
+
+## [2.1.469] - 2026-12-14
+
+### Removed
+- The web client's IndexedDB upgrade steps for database versions before 15. A database an older build left is emptied and made again, and the box fills it by a cold sync.
+
+## [2.1.468] - 2026-12-14
+
+### Removed
+- The JSON form of an inbox act, the `Provider` default for an act stored before the field existed, `Repriced::Retired` and its refusal, the `performed_kind` fallback that performed a card of a former kind as a todo, the `GoogleClient` and `GoogleSignIn` act variants and `Unfixable`. A card stored in one of those shapes still reads and prints back as stored, as a `Retired` act that a tap refuses.
+
+## [2.1.467] - 2026-12-14
+
+### Added
+- `suzatary todos open --objective <ref>` prices the actions of every store the deployment reads under one todo, `todo:<chain>/<id>` or `todo:+<genesis>/<id>`. Each row also shows its price under the root of its own store, `(own root 63.05%)`, and `--json` carries both as `reading` and `own_root`. A row whose store the objective does not reach reads "outside this objective" and stands last.
+- `suzatary measure` writes the level of each situation that `[[measures]]` in the instance file declares, as the actor `measure`. It reads the source the declaration names (GitHub's merged pull requests and workflow runs, the reviewer's log or the deploy log), turns the reading into a level with the anchors in the reason now in force, and writes a reason that keeps those anchors. A key that is not a situation of the store, a reason with no anchors line or a reading a source cannot give writes nothing and files a todo on the upkeep chain. The actor `measure` stands on the roster of each declared store, and among the writers of a public store's door 1. A daily timer runs it at the lowest priority, and its GitHub token is the declared secret `SUZATARY_MEASURE_TOKEN`. The Todos page marks such a level "measured".
+
+### Changed
+- The nightly gate's tree half runs on GitHub: `gate.yml` has a daily `schedule` (03:27 UTC) and a `workflow_dispatch`, and runs every lane full on master. The box's `scripts/train.sh nightly` runs the live half alone, and a red live half still files a todo on the upkeep chain. The record of a red tree half is the scheduled run (`gh run list --workflow gate.yml --event schedule`).
+- The price of a store's actions is one function over the set of stores and an objective; the list without `--objective` calls it with each store's own root.
+
+### Removed
+- The retired kinds of a conversation line (the memory seen, a session, an unheard turn, a coding session fired before links) no longer read as kinds of their own: every one reads as one retired line that holds only its instant, and the digest labels and words that told them apart are gone. The stored lines still parse, since later lines rest on them.
+- The `gate/nightly-*` branch case of `gate.yml`, and the train's wait of one half for a step of the other (`Step.after`), which no plan used any more.
+
+## [2.1.466] - 2026-12-14
+
+- Completes `livehalfcheap`: The live half of a deploy is cheap: it runs against the live box only what the runner has not already proved, and it does not go red on the box's load.
+
+### Added
+- `app/api/tests/route_cost.rs`: a printed measurement of the read routes' times over a store of the live shape, with the plan's prices, the one list and the fold side by side.
+- A situation's page has a "Set the level…" box: a whole percent and the reason. A todo's page has a "Moves…" box: the situations it moves, a done level for each, a date, and a missed level for each once there is a date. Both write through the same builders as `situation set` and `todo update --moves`, so a situation with a measured term is refused as before.
+- `suzatary todos replay --from <day> --every <step>` reads a store's history, one instant at a time up to `--at` (default now). Each instant prints the value of the root and of each group, and the open rows by price, as `todos open` reads them at that instant. With `--json` it prints one record per instant. It only reads.
+
+### Changed
+- The live half's pages scene is its own step, `pages-live`, in the quiet lane: it runs after every other step of the half and alone, so its waits are judged at the box's own load and not beside a compile. Before, it ran inside `web-live`, beside three cargo lanes, and three releases went red on its timeouts. No timeout changed.
+- The live half no longer runs the three guards a runner has already run on the same commit: the public tree is its own fixpoint, the gate's private-history key, and the list of box-only guards. The guards that read the box's term lists, shell or git configuration stay.
+- The Prodrome pin moves to its change that reads a plan from the set of situations alone. The plan's prices do not change: core already priced against the plan.
+- The public-store push carries a store that is a directory of a branch other than `master`. `suzatary instance public` prints each public chain's clone, branch and directory, tab-separated, and `scripts/roadmap-push.sh` takes them: it joins the clone's `origin/<branch>`, carries the store's directory and pushes to that branch. `scripts/public-scan.sh` takes `--store <directory>` so door 2 reads a store under a directory as a store. The roadmap is the branch `master` and the directory `.`.
+- The Prodrome pin moves to 099331d2, and the price of each open todo reads the plan through `Plan::read_with` over the store and its one root, with the store's environment as its member. No price moves.
+- The Todos page, the tab's tree, `/api/<chain>/tree` and `todos open` list the open todos by the situations they move: a situation stands once, with the todos that move it beneath it, and a todo that moves two situations stands under each. The todos that move none stand in the last section, "Moves no situation". A price prints as the gain of doing the todo, in thousandths of the root's value (`+195‰`), not as a percent. The flat grouping leaves out the situations as it leaves out the groups.
+- `GET /api/<chain>/prices` sends each priced todo's price as `Open` or `Missed`, so a todo past its deadline keeps its moves in the tab.
+
+### Removed
+- The three one-shot migration verbs `suzatary device migrate-push`, `suzatary mail move-grants` and `suzatary migrate-ignores`, and the code only they ran. The deploy's `migrate-ignores --check` step goes too, and the old token directory path with the verb that read it. The data push still refuses a store whose `.gitignore` lacks `/.writes`, and now says the line to add.
+- The box no longer answers 426 to a request for the `conversations` store, which the lines replaced. A tab no longer reads a draft kept as a plain string, a rendered-block row that records no sealed words, the acts an earlier build kept in a chain's row, or an earlier build's copy of a store or chain; a browser that still holds one ignores it, and the box gives the store again. The settings page no longer lists such copies.
+- `todos open --grouped`: the list is grouped by default.
+
+### Fixed
+- An act sealed just after another tab landed the box's answer fetches the objects it lacks before it is sealed, where it was refused with "waits for 1 objects not on this device yet".
+
 ## [2.1.465] - 2026-12-13
 
 ### Changed

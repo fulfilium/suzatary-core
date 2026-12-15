@@ -9,7 +9,7 @@
     #
     # PINNED TO THE COMMIT `app/Cargo.toml` names, as two shas would be two readings of one spec:
     # move this url (with `flake.lock`), the `rev`s in `app/Cargo.toml` and `app/Cargo.lock` together.
-    prodrome.url = "github:fulfilium/prodrome/21230b5e25cc8443b34cbc16d268531611efe2cd";
+    prodrome.url = "github:fulfilium/prodrome/720df228523c9e443361d061b2139f26a93148f6";
     # One nixpkgs in the closure: this pin carries what the Prodrome's build needs, `cargo`/`rustc`
     # and `wasm-bindgen-cli_0_2_127` (in lockstep with the `=0.2.127` crate).
     prodrome.inputs.nixpkgs.follows = "nixpkgs";
@@ -117,6 +117,7 @@
           src = ./android;
           icon = ./web/static/icon-512.png;
           signScript = ./scripts/sign-apk.sh;
+          signSecretsScript = ./scripts/sign-apk-secrets.sh;
           versionCode = appVersionCode;
           versionName = appVersionName;
         };
@@ -428,9 +429,8 @@
 
         # THE PLUGIN HOST'S ADVERSARY: `app/plugin-fence`, each mode trying one of the host's
         # fences (`app/plugin/tests/fence.rs`); `escapee.wasm` also imports a filesystem and a
-        # network, which the host must refuse, `old.wasm` and `previous.wasm` are the source at the
-        # contract versions 0.4 and 0.5, `mailbox.wasm` a mailbox, `previous-mailbox.wasm` one at 0.5 and `sink.wasm` a sink. Built for wasm32-unknown-unknown and wrapped by
-        # `wasm-tools component new`, so no WASI is linked. A test fixture, never loaded.
+        # network, which the host must refuse, `mailbox.wasm` a mailbox and `sink.wasm` a sink. Built for
+        # wasm32-unknown-unknown and wrapped by `wasm-tools component new`, so no WASI is linked. A test fixture, never loaded.
         suzatary-plugin-fence = craneLib.mkCargoDerivation (commonArgs // {
           pname = "suzatary-plugin-fence";
           src = lib.fileset.toSource {
@@ -453,13 +453,7 @@
             cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
               -p suzatary-plugin-fence --crate-type cdylib --features escapee --target-dir target/escapee
             cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
-              -p suzatary-plugin-fence --crate-type cdylib --features old --target-dir target/old
-            cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
               -p suzatary-plugin-fence --crate-type cdylib --features mailbox --target-dir target/mailbox
-            cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
-              -p suzatary-plugin-fence --crate-type cdylib --features previous --target-dir target/previous
-            cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
-              -p suzatary-plugin-fence --crate-type cdylib --features "previous mailbox" --target-dir target/previous-mailbox
             cargo rustc --offline --frozen --release --target wasm32-unknown-unknown \
               -p suzatary-plugin-fence --crate-type cdylib --features sink --target-dir target/sink
           '';
@@ -467,10 +461,7 @@
             mkdir -p "$out"
             wasm-tools component new target/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/fence.wasm"
             wasm-tools component new target/escapee/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/escapee.wasm"
-            wasm-tools component new target/old/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/old.wasm"
             wasm-tools component new target/mailbox/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/mailbox.wasm"
-            wasm-tools component new target/previous/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/previous.wasm"
-            wasm-tools component new target/previous-mailbox/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/previous-mailbox.wasm"
             wasm-tools component new target/sink/wasm32-unknown-unknown/release/suzatary_plugin_fence.wasm -o "$out/sink.wasm"
             # Its `emit` mode stands in for a calendar: `calendar/` is that bundle, with no tape,
             # which an instance's table pins by digest.
@@ -480,7 +471,7 @@
             cp "$out/calendar.schema" "$out/calendar/calendar.schema"
             printf 'name = "calendar"\ncomponent = "fence.wasm"\nschema = "calendar.schema"\n' >"$out/calendar/plugin.toml"
           '';
-          meta.description = "The plugin host's fence tests' adversary: seven components, never loaded by the app";
+          meta.description = "The plugin host's fence tests' adversary: four components, never loaded by the app";
         });
 
         # THE APP'S REFERENCE PLUGINS: `ics.wasm`, the calendar's source, built for wasm32-wasip2;
@@ -772,6 +763,7 @@
 
         # The merge gate's `nix-module` step builds it; the application's suites are its cargo steps.
         checks = {
+          apk-profile = import ./nix/apk-profile-check.nix { inherit nixpkgs system; };
           suzatary-module = import ./nix/module-check.nix {
             inherit nixpkgs system;
             module = self.nixosModules.default;
@@ -782,10 +774,20 @@
           };
         };
 
+        # A person's user repository builds its own APK from the profile it holds:
+        # `inputs.suzatary.lib.<system>.apk { profile = ./apk.toml; }` is the unsigned APK, which that
+        # repository's workflow signs with its own key (`apps.apk-sign-secrets`).
+        lib.apk = { profile }: apk.unsigned (apkProfile profile);
+
         apps.apk-sign = {
           type = "app";
           program = "${apk.sign}/bin/suzatary-sign-apk";
           meta.description = "Sign an unsigned Suzatary APK from $SUZATARY_KEYSTORE";
+        };
+        apps.apk-sign-secrets = {
+          type = "app";
+          program = "${apk.signSecrets}/bin/suzatary-sign-apk-secrets";
+          meta.description = "Sign an unsigned Suzatary APK with the keystore in $ANDROID_KEYSTORE_B64 and $ANDROID_KEYSTORE_PASSWORD";
         };
         # A first run of the framework: its example application, built and served on localhost by the framework's own flake.
         apps.prosopon-example = prosopon.apps.${system}.prosopon-example;

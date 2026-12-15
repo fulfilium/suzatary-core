@@ -423,3 +423,63 @@ fn a_stamp_not_yet_believed_is_a_change() {
         "flat, and every stamp believed"
     );
 }
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+
+    /// `next` is the earliest answer of every row and every later stamp, whatever order the
+    /// shapes come in; a row that cannot answer sooner is never asked.
+    #[test]
+    fn next_is_the_meet_of_every_rows_answer(
+        todos in proptest::collection::vec((0u8..4, 1.0f64..48.0, 0.0f64..0.98, 0.0f64..0.9), 1..8),
+        from in 0.0f64..120.0,
+    ) {
+        let read = pricing(&todos);
+        let t0 = hours_after(at(0), from);
+        let set = read.set(t0);
+        let life = name("life");
+        let rows = set.entries(&life).expect("rows");
+        let by_row = rows.iter().fold(
+            set.next(&life, &[], Observation::PERCENT).expect("held"),
+            |first, row| {
+                let own = set
+                    .next_change(&life, row, Observation::PERCENT)
+                    .expect("held")
+                    .expect("a row of the chain links");
+                first.sooner(own)
+            },
+        );
+        proptest::prop_assert_eq!(set.next(&life, &rows, Observation::PERCENT).expect("held"), by_row);
+    }
+}
+
+/// The cost of `next` per row shape over about 150 todos, printed, not asserted:
+/// `cargo test --release -p suzatary-stores --test all chain_set -- --ignored --nocapture`
+#[test]
+#[ignore = "a measurement, printed, not a law"]
+fn measure_next_per_row_shape() {
+    for shape in 0u8..4 {
+        let todos: Vec<(u8, f64, f64, f64)> = (0..150)
+            .map(|i| (shape, 1.0 + f64::from(i) * 0.3, 0.05, 0.9))
+            .collect();
+        let read = pricing(&todos);
+        let set = read.set(at(0));
+        let life = name("life");
+        let rows = set.entries(&life).expect("rows");
+        let started = std::time::Instant::now();
+        let answer = set.next(&life, &rows, Observation::PERCENT).expect("held");
+        eprintln!(
+            "shape {shape}: next over {} rows {:?} {answer:?}",
+            rows.len(),
+            started.elapsed()
+        );
+        let started = std::time::Instant::now();
+        for row in &rows {
+            let _ = set.next_change(&life, row, Observation::PERCENT);
+        }
+        eprintln!(
+            "shape {shape}: every row's own next_change {:?}",
+            started.elapsed()
+        );
+    }
+}

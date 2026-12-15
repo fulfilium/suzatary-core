@@ -24,7 +24,9 @@ use suzatary_api::routes;
 use suzatary_base::capability::{Rejected, RenderError, Typeset};
 use suzatary_base::chains::ChainName;
 use suzatary_base::escape::Escaped;
+use suzatary_lines::parts::scoped;
 use suzatary_plan::listed::{Store, listed};
+use suzatary_plan::priced::Objective;
 use suzatary_plan::wait::Kept;
 use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
 use suzatary_signatures::believed::Preview;
@@ -32,8 +34,8 @@ use suzatary_signatures::chain_set::{ChainSet, Read};
 use suzatary_todo::render::{Html, Render};
 use suzatary_todo::template::Called;
 
-const SITUATIONS: usize = 8;
-const OPEN: usize = 180;
+const SITUATIONS: usize = 40;
+const OPEN: usize = 150;
 const DONE: usize = 600;
 const CANCELLED: usize = 200;
 const SMALL: usize = 40;
@@ -155,6 +157,29 @@ fn effects_of(t: usize) -> Effects {
     }
 }
 
+/// The price of open todo `t` by its own spec, in the four shapes the live chain holds: a decay
+/// toward a deadline (the exact fragment), a `Conj` of two, a `Recur` of its tendings and a
+/// `Within`, which the core answers conservatively.
+fn priced_as(t: usize) -> Term {
+    let lead = 24 + i64::try_from(t % 30).expect("small") * 12;
+    let decay = |lead: i64| {
+        let due = fpl::instant_of(at(3)) + chrono::Duration::hours(lead);
+        fpl::mk_decay(0.05, 0.9, due, chrono::Duration::hours(lead + 24), None).expect("a decay")
+    };
+    match t % 4 {
+        0 => decay(lead),
+        1 => fpl::mk_conj(vec![decay(lead), decay(lead / 2)], -4.0).expect("a conj"),
+        2 => fpl::mk_recur(
+            format!("t{t}"),
+            fpl::instant_of(at(1)),
+            decay(lead),
+            decay(lead),
+        )
+        .expect("a recur"),
+        _ => fpl::mk_within(chrono::Duration::hours(6), -4.0, decay(lead)).expect("a within"),
+    }
+}
+
 /// The owner's chain: the plan, its situations, the open todos with their moves, and the ended.
 fn life() -> Vec<(Hash, Envelope)> {
     let (home, objects) = begun(7);
@@ -163,7 +188,7 @@ fn life() -> Vec<(Hash, Envelope)> {
             record(
                 "situation",
                 &format!("s{s}"),
-                fpl::mk_flat(0.3 + 0.05 * f64::from(u32::try_from(s).expect("small")))
+                fpl::mk_flat(0.3 + 0.015 * f64::from(u32::try_from(s).expect("small")))
                     .expect("flat"),
             )
         })
@@ -179,7 +204,14 @@ fn life() -> Vec<(Hash, Envelope)> {
     }
     events.push(component("root", &["c0".to_owned(), "c1".to_owned()]));
     let every = OPEN + DONE + CANCELLED;
-    events.extend((0..every).map(|t| record("todo", &format!("t{t}"), fpl::mk_absent())));
+    events.extend((0..every).map(|t| {
+        let spec = if t < OPEN {
+            priced_as(t)
+        } else {
+            fpl::mk_absent()
+        };
+        record("todo", &format!("t{t}"), spec)
+    }));
     let mut preview = with(home, objects, events);
     for t in 0..OPEN {
         let revised =
@@ -205,8 +237,11 @@ fn name(text: &str) -> ChainName {
 
 fn timed<T>(what: &str, run: impl FnOnce() -> T) -> T {
     let started = Instant::now();
-    let out = run();
+    let (out, parts) = scoped(run);
     eprintln!("  {what:<28} {:?}", started.elapsed());
+    if !parts.each().is_empty() {
+        eprintln!("    stages {}", parts.line(""));
+    }
     out
 }
 
@@ -257,7 +292,9 @@ fn measure_the_read_routes_over_a_store_of_the_live_shape() {
             routes::prices(&chains[0], &set).map(|p| p.prices.len())
         })
         .expect("prices");
-        timed("the one list", || listed(&set, &stores).rows.len());
+        timed("the one list", || {
+            listed(&set, &stores, &Objective::Own).rows.len()
+        });
         eprintln!("  {PROPOSALS} served proposals   {:?}", served(&set));
     }
 }

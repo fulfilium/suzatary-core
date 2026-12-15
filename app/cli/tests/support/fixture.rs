@@ -75,8 +75,58 @@ fn settings_calendar() -> String {
     )
 }
 
+/// The `fcm` sink's table `--settings` appends, so that Settings offers the Firebase sender: the
+/// offer asks for a table of that name and nothing the table holds.
+fn settings_fcm() -> String {
+    format!(
+        "\n[[plugins]]\nname = \"fcm\"\nfrom = \"data:plugins/fcm\"\ncomponent = \"sha256:{}\"\n\
+         schema = \"sha256:{}\"\norigins = [\"https://fcm.example.test\"]\n",
+        "0".repeat(64),
+        "1".repeat(64)
+    )
+}
+
 fn ics() -> suzatary_health::health::plugin::PluginName {
     suzatary_health::health::plugin::PluginName::known("ics")
+}
+
+fn gmail() -> suzatary_health::health::plugin::PluginName {
+    suzatary_health::health::plugin::PluginName::known("gmail")
+}
+
+/// A bundle whose setup declares an authorization-code client, as the Google bundle does.
+const GMAIL_BUNDLE: &str = r#"
+name = "gmail"
+component = "gmail.wasm"
+schema = "gmail.schema"
+
+[setup]
+group = "mail"
+title = "a Gmail account"
+origins = ["https://api.example.test"]
+params = [{ name = "address", kind = "address" }]
+steps = [
+  { consent = "PLUGIN_GMAIL_ACCOUNT", flow = { kind = "auth-code", authorize = "https://auth.example.test/authorize", token = "https://auth.example.test/token", client-id = "PLUGIN_GMAIL_CLIENT_ID", client-secret = "PLUGIN_GMAIL_CLIENT_SECRET", parts = [{ name = "mail", sentence = "its mail", scopes = ["https://api.example.test/mail"] }] }, purpose = ["read", "send"], parts = ["mail"], origin = "https://api.example.test", paths = ["/mail/v1/"], label = "sign in", text = "Sign in." },
+  { oauth-client = "PLUGIN_GMAIL_ACCOUNT", label = "the Gmail OAuth client", text = "In the provider's console, make a web client and paste its id and its secret into the two cards." },
+]
+"#;
+
+/// The two Gmail tables `--connected gmail` appends: one named as its bundle and one named
+/// otherwise, both signing in as the bundle's one client.
+fn gmail_tables() -> String {
+    let pin = Pin::of_nothing(Whence::Release(gmail()));
+    ["gmail", "gmail2"]
+        .map(|name| {
+            let grant = name.to_ascii_uppercase();
+            format!(
+                "\n[[plugins]]\nname = \"{name}\"\nfrom = \"{}\"\ncomponent = \"{}\"\nschema = \"{}\"\n\
+                 origins = [\"https://api.example.test\"]\n\n[[plugins.grants]]\nname = \"PLUGIN_{grant}_ACCOUNT\"\n\
+                 flow = {{ kind = \"auth-code\", authorize = \"https://auth.example.test/authorize\", token = \"https://auth.example.test/token\", client-id = \"PLUGIN_GMAIL_CLIENT_ID\", client-secret = \"PLUGIN_GMAIL_CLIENT_SECRET\", parts = [{{ name = \"mail\", sentence = \"its mail\", scopes = [\"https://api.example.test/mail\"] }}] }}\n\
+                 purpose = [\"read\", \"send\"]\nparts = [\"mail\"]\norigin = \"https://api.example.test\"\npaths = [\"/mail/v1/\"]\n",
+                pin.from, pin.component, pin.schema
+            )
+        })
+        .concat()
 }
 
 fn fixture_release() -> Release {
@@ -86,7 +136,13 @@ fn fixture_release() -> Release {
         pin: calendar_pin(),
         setup: bundle.setup().cloned(),
     };
-    Release::new([(ics(), shipped)].into())
+    let gmail_bundle: suzatary_services::plugin::Bundle =
+        toml::from_str(GMAIL_BUNDLE).expect("the gmail bundle");
+    let gmail_shipped = suzatary_services::plugin::Shipped {
+        pin: Pin::of_nothing(Whence::Release(gmail())),
+        setup: gmail_bundle.setup().cloned(),
+    };
+    Release::new([(ics(), shipped), (gmail(), gmail_shipped)].into())
 }
 
 /// The release a fixture box finds: `found`, and the calendar's bundle when `found` ships none,
@@ -153,6 +209,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
             .append(true)
             .open(root.join("instance.toml"))?;
         std::io::Write::write_all(&mut file, settings_calendar().as_bytes())?;
+        std::io::Write::write_all(&mut file, settings_fcm().as_bytes())?;
         secretspec(root)?;
     }
     standing_cards(root, *connected)?;
@@ -518,6 +575,15 @@ fn standing_cards(root: &Path, connected: Connected) -> anyhow::Result<()> {
     match connected {
         Connected::Nothing => Ok(()),
         Connected::Calendar => a_connected_calendar(root),
+        Connected::Gmail => {
+            let mut file = std::fs::OpenOptions::new()
+                .append(true)
+                .open(root.join("instance.toml"))?;
+            Ok(std::io::Write::write_all(
+                &mut file,
+                gmail_tables().as_bytes(),
+            )?)
+        }
     }
 }
 
@@ -887,6 +953,9 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
         Ok(())
     };
 
+    if stock.plans() {
+        write_plan(&write, stock, now, born_at, made_at)?;
+    }
     for todo in stock.kept(todos) {
         write(mk_created(todo.id, born_at, owner, todo.created, "")?)?;
         match todo.id {
@@ -934,6 +1003,187 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
     }
     write_cast_groups(&write, stock, born_at, made_at)?;
     Ok(linearised(&store)?.pop().map(|(name, _)| name))
+}
+
+/// A situation of the planned stock: its id, its title and its level now.
+const SITUATIONS: [(&str, &str, f64); 3] = [
+    ("home", "The house keeps out the weather", 0.5),
+    ("garden", "The garden is ready for spring", 0.6),
+    ("papers", "The household papers are filed", 0.45),
+];
+
+/// An action of the planned stock: its id, its title, and each situation it moves with the level
+/// doing it reaches. `due` is set for the one with a deadline, in days from now, which misses at
+/// 0.2; `novel` moves nothing, and its own fulfillment is high.
+struct Action {
+    id: &'static str,
+    title: &'static str,
+    moves: &'static [(&'static str, f64)],
+    due: Option<i64>,
+}
+
+const ACTIONS: [Action; 9] = [
+    Action {
+        id: "roof",
+        title: "Ask two roofers for a quote before the autumn rains",
+        moves: &[("home", 0.9), ("garden", 0.7)],
+        due: None,
+    },
+    Action {
+        id: "gutters",
+        title: "Clear the gutters",
+        moves: &[("home", 0.7)],
+        due: None,
+    },
+    Action {
+        id: "seeds",
+        title: "Order the seeds for the vegetable beds",
+        moves: &[("garden", 0.8)],
+        due: None,
+    },
+    Action {
+        id: "fence",
+        title: "Paint the garden fence",
+        moves: &[("garden", 0.75)],
+        due: None,
+    },
+    Action {
+        id: "boiler",
+        title: "Book the boiler service",
+        moves: &[("home", 0.65)],
+        due: None,
+    },
+    Action {
+        id: "annual",
+        title: "File the annual return",
+        moves: &[("papers", 1.0)],
+        due: Some(5),
+    },
+    Action {
+        id: "receipts",
+        title: "Sort last year's receipts into the folder",
+        moves: &[("papers", 0.6)],
+        due: None,
+    },
+    Action {
+        id: "insurance",
+        title: "Renew the house insurance and send the new certificate to the lender",
+        moves: &[("home", 0.6), ("papers", 0.55)],
+        due: None,
+    },
+    Action {
+        id: "novel",
+        title: "Read the novel for the book club",
+        moves: &[],
+        due: None,
+    },
+];
+
+/// The planned stock's store: three situations under two components and one root, so the box
+/// prices each action by the situations it moves, and nine actions.
+fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
+    write: &impl Fn(suzatary_record::record::TodoEvent) -> Result<Hash, E>,
+    stock: Stock,
+    now: fpl::Instant,
+    born_at: prodrome_data::literal::Datetime,
+    made_at: prodrome_data::literal::Datetime,
+) -> anyhow::Result<()> {
+    use prodrome_data::level::{Level, Likelihood};
+    use prodrome_data::moves::{Bound, Move, mk_outcome};
+    use prodrome_todo::event::{Effects, mk_effects_revised};
+    use suzatary_record::record::{MarkupSource, Record};
+    let owner = CAST.owner.actor;
+    let record = |id: &str, kind: &str, title: &str, spec| -> anyhow::Result<()> {
+        write(mk_created(id, born_at, owner, "", "")?)?;
+        write(mk_authored(
+            id,
+            made_at,
+            owner,
+            kind,
+            made_at,
+            MarkupSource::from_chain(title),
+            spec,
+            vec!["a todo of the planned stock".to_owned()],
+            "",
+            MarkupSource::empty(),
+            None,
+            Vec::new(),
+            Vec::new(),
+            "",
+        )?)?;
+        Ok(())
+    };
+    for (id, title, level) in SITUATIONS {
+        record(id, suzatary_record::role::SITUATION, title, mk_flat(level)?)?;
+    }
+    let to = |id: &str| -> anyhow::Result<Edge> { Ok(Edge::to(TodoId::new(id)?)) };
+    // The unrooted stock has no group over its situations, so the box finds no single root and
+    // sends no price.
+    let components = match stock {
+        Stock::Planned => vec![
+            (
+                "household",
+                "The household",
+                vec![to("home")?, to("garden")?],
+            ),
+            ("records", "The records", vec![to("papers")?]),
+            ("plan", "The plan", vec![to("household")?, to("records")?]),
+        ],
+        Stock::Unrooted | Stock::Cast | Stock::Calm | Stock::Settled | Stock::Lone => Vec::new(),
+    };
+    for (id, title, members) in components {
+        record(
+            id,
+            "todo",
+            title,
+            Group::new(PRIORITY_POWER, members)?.term().clone(),
+        )?;
+    }
+    let reach = |level: f64| -> anyhow::Result<Move> {
+        Ok(Move {
+            bound: Bound::AtLeast {
+                level: Level::new(level)?,
+            },
+            likelihood: Likelihood::CERTAIN,
+        })
+    };
+    for action in ACTIONS {
+        let spec = if action.moves.is_empty() {
+            mk_flat(0.9)?
+        } else {
+            fpl::mk_absent()
+        };
+        record(action.id, "todo", action.title, spec)?;
+        if action.moves.is_empty() {
+            continue;
+        }
+        let effects = match action.due {
+            None => Effects::Open {
+                moves: action
+                    .moves
+                    .iter()
+                    .map(|(s, level)| Ok((TodoId::new(*s)?, reach(*level)?)))
+                    .collect::<anyhow::Result<_>>()?,
+            },
+            Some(days) => Effects::Due {
+                deadline: fpl::datetime_of(now + Duration::days(days))?,
+                moves: action
+                    .moves
+                    .iter()
+                    .map(|(s, level)| {
+                        Ok((
+                            TodoId::new(*s)?,
+                            mk_outcome(reach(*level)?, Level::new(0.2)?)?,
+                        ))
+                    })
+                    .collect::<anyhow::Result<_>>()?,
+            },
+        };
+        write(mk_effects_revised::<Record>(
+            action.id, made_at, owner, effects, "",
+        )?)?;
+    }
+    Ok(())
 }
 
 /// One group for each group the cast names, so the list draws sections. No group is the root: a
@@ -1139,6 +1389,7 @@ fn instance_file(
             chain("roadmap", PUBLIC_EVENTS),
         ],
         follows: Vec::new(),
+        measures: Vec::new(),
         web,
         mail,
         secretary: Secretary {
@@ -1783,6 +2034,8 @@ pub enum Connected {
     Nothing,
     /// A calendar whose link is not set, and its removal standing.
     Calendar,
+    /// Two Gmail tables of one bundle, whose one client the box asks for.
+    Gmail,
 }
 
 /// Which of the cast's todos the life chain holds.
@@ -1796,6 +2049,11 @@ pub enum Stock {
     Settled,
     /// One open todo, so the page draws one group.
     Lone,
+    /// No todo of the cast: a store of situations and the actions that move them, so the box
+    /// prices each action under its root.
+    Planned,
+    /// The planned stock's situations and actions under no group, so no root and no price.
+    Unrooted,
 }
 
 impl Stock {
@@ -1806,13 +2064,22 @@ impl Stock {
             Stock::Calm => vec![&todos.flat, &todos.checklist, &todos.high],
             Stock::Settled => vec![&todos.resolved],
             Stock::Lone => vec![&todos.flat],
+            Stock::Planned | Stock::Unrooted => Vec::new(),
         }
+    }
+
+    /// Whether it writes the situations and actions of the plan.
+    fn plans(self) -> bool {
+        matches!(self, Stock::Planned | Stock::Unrooted)
     }
 }
 
 impl Stock {
     /// The ids of the todos this stock leaves open, and of those it leaves done.
     fn stands(self) -> (Vec<&'static str>, Vec<&'static str>) {
+        if self.plans() {
+            return (ACTIONS.iter().map(|action| action.id).collect(), Vec::new());
+        }
         let (done, open) = self
             .kept(&CAST.todos)
             .iter()
@@ -1928,6 +2195,8 @@ impl Scripted {
 
     /// What the last turn offers to match on: its text, or the verb that just answered.
     ///
+    /// A refused call is cued by the verb and the words it refused with, so a script can answer a
+    /// refusal as the model would.
     /// A question with a reference attached ends on the `reference` verb's answer, since
     /// the box loads it first, so such a scene's script needs a line for that.
     fn cue(conversation: &suzatary_conversations::secretary::model::Conversation) -> String {
@@ -1937,6 +2206,12 @@ impl Scripted {
                 | suzatary_conversations::secretary::model::Turn::Model { text, .. }
                 | suzatary_conversations::secretary::model::Turn::Act { text, .. },
             ) => text.clone(),
+            Some(suzatary_conversations::secretary::model::Turn::Tool {
+                verb,
+                answer,
+                outcome,
+                ..
+            }) if outcome.refused() => format!("{verb} refused: {answer}"),
             Some(suzatary_conversations::secretary::model::Turn::Tool { verb, .. }) => {
                 verb.to_string()
             }

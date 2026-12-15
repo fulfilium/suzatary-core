@@ -4,10 +4,9 @@
 use prodrome_data::event::TodoId;
 use prodrome_fpl::fpl;
 use prodrome_term::term::Term;
-use prodrome_todo::group::{Edge, Group};
+use prodrome_todo::group::{Edge, Group, Referent};
 use suzatary_base::capability::Datetime;
 use suzatary_base::refusal::{Refusal, shown};
-use suzatary_record::group::Group as Read;
 use suzatary_record::record::{Authored, TodoEvent};
 use suzatary_record::todo::Patch;
 
@@ -20,26 +19,21 @@ enum Parent {
 }
 
 impl Parent {
-    fn of(spec: &Term) -> Result<Parent, Refusal> {
-        let Some(read) = Read::of(spec) else {
-            return Ok(Parent::Priced(Composed::of(spec)));
-        };
-        let edges = read
-            .members
-            .iter()
-            .map(|member| edge(member.id, member.weight, member.offset.unwrap_or(0.0)))
-            .collect::<Result<_, _>>()?;
-        Ok(Parent::Group {
-            exponent: read.exponent,
-            edges,
-        })
+    fn of(spec: &Term) -> Parent {
+        match Group::of_term(spec) {
+            Some(group) => Parent::Group {
+                exponent: group.exponent(),
+                edges: group.edges().to_vec(),
+            },
+            None => Parent::Priced(Composed::of(spec)),
+        }
     }
 }
 
 fn edge(member: &str, weight: f64, offset: f64) -> Result<Edge, Refusal> {
     let member = TodoId::new(member).map_err(|e| Refusal::bad_request(e.to_string()))?;
     Ok(Edge {
-        member,
+        member: Referent::Here(member),
         weight,
         offset,
     })
@@ -50,7 +44,7 @@ fn edge(member: &str, weight: f64, offset: f64) -> Result<Edge, Refusal> {
 pub fn recompose(
     parent: &Authored,
     add: &[Edge],
-    remove: &[String],
+    remove: &[Referent],
     mean: &Patch<f64>,
     stores: &fpl::Stores,
     at: Datetime,
@@ -63,7 +57,7 @@ pub fn recompose(
             shown(parent_id)
         )));
     }
-    let spec = match (Parent::of(&parent.payload.spec)?, mean) {
+    let spec = match (Parent::of(&parent.payload.spec), mean) {
         (Parent::Group { exponent, edges }, mean) => {
             let exponent = mean.set().copied().unwrap_or(exponent);
             regroup(parent_id, exponent, edges, add, remove, mean)?
@@ -97,20 +91,20 @@ pub fn recompose(
 }
 
 /// The group over `edges` at `exponent` once `remove` is gone and `add` is in, in the order the
-/// members were added. A member already held keeps its weight and takes the new offset. A group left with no member is no price at all, unless a mean was asked.
+/// members were added. A member already held keeps its weight and takes the new offset. A group left with no member is fulfilled, `Flat(1.0)`: an absent term would leave its old group term in force.
 fn regroup(
     parent_id: &str,
     exponent: f64,
     mut edges: Vec<Edge>,
     add: &[Edge],
-    remove: &[String],
+    remove: &[Referent],
     mean: &Patch<f64>,
 ) -> Result<Term, Refusal> {
     for member in remove {
-        let Some(at) = edges.iter().position(|held| held.member.as_str() == member) else {
+        let Some(at) = edges.iter().position(|held| held.member == *member) else {
             return Err(Refusal::conflict(format!(
                 "{} is not a subtodo of {}",
-                shown(member),
+                shown(&member.to_string()),
                 shown(parent_id)
             )));
         };
@@ -130,7 +124,7 @@ fn regroup(
         if edges.contains(new) {
             return Err(Refusal::conflict(format!(
                 "{} is already a subtodo of {} at offset {}",
-                shown(new.member.as_str()),
+                shown(new.member.todo().as_str()),
                 shown(parent_id),
                 new.offset
             )));
@@ -143,7 +137,7 @@ fn regroup(
                     "{} has no member to take a mean over",
                     shown(parent_id)
                 ))),
-                Patch::Keep => Ok(fpl::mk_absent()),
+                Patch::Keep => fpl::mk_flat(1.0).map_err(|e| Refusal::bad_request(e.to_string())),
             };
         }
         (true, false) => Group::new(exponent, add),
@@ -154,39 +148,50 @@ fn regroup(
         .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// The spec of a todo that keeps its own price, with its bare members changed.
+/// The spec of a todo that keeps its own price, with its bare members changed. It holds no member
+/// of another store: that takes a group.
 fn beside_price(
     parent_id: &str,
     mut composed: Composed,
     add: &[Edge],
-    remove: &[String],
+    remove: &[Referent],
 ) -> Result<Term, Refusal> {
     for member in remove {
-        if !composed.detach(member) {
+        let detached = match member {
+            Referent::Here(todo) => composed.detach(todo.as_str()),
+            Referent::In { .. } => false,
+        };
+        if !detached {
             return Err(Refusal::conflict(format!(
                 "{} is not a subtodo of {}",
-                shown(member),
+                shown(&member.to_string()),
                 shown(parent_id)
             )));
         }
     }
     for new in add {
-        let member = new.member.as_str();
-        if *new != Edge::to(new.member.clone()) {
+        let Referent::Here(todo) = &new.member else {
+            return Err(Refusal::bad_request(format!(
+                "{} has a price of its own, so it holds no member of another store: \
+                 give --mean to make it a group",
+                shown(parent_id)
+            )));
+        };
+        if *new != Edge::to(todo.clone()) {
             return Err(Refusal::bad_request(format!(
                 "{} has a price of its own, so its members have no offset: \
                  give --mean to make it a group",
                 shown(parent_id)
             )));
         }
-        if composed.holds(member) {
+        if composed.holds(todo.as_str()) {
             return Err(Refusal::conflict(format!(
                 "{} is already a subtodo of {}",
-                shown(member),
+                shown(todo.as_str()),
                 shown(parent_id)
             )));
         }
-        composed.attach(member);
+        composed.attach(todo.as_str());
     }
     Ok(composed.spec())
 }

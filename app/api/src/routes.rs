@@ -32,7 +32,7 @@ use suzatary_signatures::believed::{Believed, ChainSides as _, records};
 use crate::query;
 use crate::wire;
 use prodrome_store::store::frontier;
-use suzatary_base::capability::{Clock, Datetime};
+use suzatary_base::capability::{Clock, Datetime, Rejected, RenderError, Typeset};
 use suzatary_base::chains::{ChainName, ChainPolicy};
 use suzatary_base::refusal::{Answered, Refusal, shown};
 use suzatary_base::tree::{By, Classifier, Monoid, without};
@@ -55,7 +55,8 @@ use suzatary_record::record;
 use suzatary_signatures::signatures;
 use suzatary_store::receipt;
 use suzatary_store::wire::store::SinceRead;
-use suzatary_todo::render::Render;
+use suzatary_todo::render::{Html, Render};
+use suzatary_todo::template::Called;
 use suzatary_todo::wire::todo::{Entry, EntryState, Fulfillment, Neighbour};
 use suzatary_todo::{reading, view};
 use suzatary_topics::secretary::readings;
@@ -105,25 +106,28 @@ pub fn fold(
 ) -> Answered<wire::FoldPayload> {
     let at = set.at();
     let (by_hash, sides, rows) = rows(set, name)?;
-    let mut held = suzatary_record::context::own(sides, untrusted, at);
-    let next = set
-        .next(name, &rows, Observation::PERCENT)
-        .map_err(not_a_member)?;
-    let entries: Vec<Entry> = rows
-        .iter()
-        .map(|row| {
-            let noted = held.remove(row.key.as_str()).unwrap_or_default();
-            view::entry(
-                render,
-                row,
-                rows.home.as_ref(),
-                &by_hash,
-                untrusted,
-                at,
-                noted,
-            )
-        })
-        .collect();
+    let mut held = part("noted", || {
+        suzatary_record::context::own(sides, untrusted, at)
+    });
+    let next =
+        part("next", || set.next(name, &rows, Observation::PERCENT)).map_err(not_a_member)?;
+    let render = Timed(render);
+    let entries: Vec<Entry> = part("entries", || {
+        rows.iter()
+            .map(|row| {
+                let noted = held.remove(row.key.as_str()).unwrap_or_default();
+                view::entry(
+                    &render,
+                    row,
+                    rows.home.as_ref(),
+                    &by_hash,
+                    untrusted,
+                    at,
+                    noted,
+                )
+            })
+            .collect()
+    });
     let heads = set.held(name).map_err(not_a_member)?.dag.tips();
     Ok(wire::FoldPayload {
         at: fpl::iso(fpl::instant_of(at)),
@@ -150,7 +154,7 @@ fn rows<'s>(
     let held = set.held(name).map_err(not_a_member)?;
     let rows = Rows {
         home: set.home(name).map_err(not_a_member)?,
-        rows: set.entries(name).map_err(not_a_member)?,
+        rows: part("rows", || set.entries(name)).map_err(not_a_member)?,
     };
     let by_hash = held
         .dag
@@ -159,6 +163,34 @@ fn rows<'s>(
         .map(|(name, envelope)| (*name, envelope))
         .collect();
     Ok((by_hash, held.sides, rows))
+}
+
+/// A renderer whose time is the `render` part of the route that asked: a compile, or a recall of
+/// the cache.
+struct Timed<'a>(&'a dyn Render);
+
+impl Typeset for Timed<'_> {
+    fn closed(&self, source: &str) -> Result<String, Rejected> {
+        part("render", || self.0.closed(source))
+    }
+}
+
+impl Render for Timed<'_> {
+    fn html(&self, markup: &Escaped) -> Result<Html, RenderError> {
+        part("render", || self.0.html(markup))
+    }
+
+    fn cached(&self, markup: &Escaped) -> Option<Html> {
+        part("render", || self.0.cached(markup))
+    }
+
+    fn warm(&self, markup: &[Escaped]) -> usize {
+        part("render", || self.0.warm(markup))
+    }
+
+    fn page(&self, page: &Called) -> Result<Html, RenderError> {
+        part("render", || self.0.page(page))
+    }
 }
 
 /// A chain's rows and the home their references are named from ([`view::home_of`]).
@@ -305,14 +337,16 @@ pub fn tree(
         wire::TreeBy::Flat => Classifier::empty(),
     }
     .combine(Classifier::by(By::Ancestry));
-    let prices: BTreeMap<TodoId, f64> =
-        priced::prices(&rows, &records_of(&sides.0), &env, set.instant())
-            .into_iter()
-            .filter_map(|(todo, priced)| match priced.price {
-                priced::Price::Open(price) => Some((todo, price)),
-                priced::Price::Missed => None,
-            })
-            .collect();
+    let prices: BTreeMap<TodoId, f64> = priced::prices(
+        &priced::Rows::new(&rows, &records_of(&sides.0), &env),
+        set.instant(),
+    )
+    .into_iter()
+    .filter_map(|(todo, priced)| match priced.price {
+        priced::Price::Open(price) => Some((todo, price)),
+        priced::Price::Missed => None,
+    })
+    .collect();
     Ok(wire::TreePayload {
         at: fpl::iso(fpl::instant_of(at)),
         by,
@@ -1443,7 +1477,7 @@ pub fn waiting(
     set: &ChainSet<'_>,
     chains: &[ChainName],
 ) -> Answered<wire::WaitingPayload> {
-    let proposals = readings::waiting(inbox, set).len();
+    let proposals = part("proposals", || readings::waiting(inbox, set).len());
     let mut decisions = 0usize;
     for chain in chains {
         let (by_hash, _, rows) = rows(set, chain)?;
@@ -1816,7 +1850,10 @@ pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayl
     let entries = set.entries(name).map_err(not_a_member)?;
     let now = set.instant();
     let priced = match set.env(name).map_err(not_a_member)? {
-        Some(env) => priced::prices(&entries, &records_of(&held.sides.0), &env, now),
+        Some(env) => priced::prices(
+            &priced::Rows::new(&entries, &records_of(&held.sides.0), &env),
+            now,
+        ),
         None => BTreeMap::new(),
     };
     Ok(wire::PricesPayload {
@@ -1946,7 +1983,7 @@ pub fn overview(
         declared.release,
         asking,
         suzatary_base::conversation_id::SETUP.as_str().to_owned(),
-        connect::offered(declared.release)
+        connect::offered(declared.release, declared.plugins, declared.sender)
             .into_iter()
             .map(|template| Offer {
                 template: template.id.as_str().to_owned(),
@@ -2027,13 +2064,6 @@ mod tests {
                 .copied()
                 .unwrap_or_default()
         }
-
-        fn google_grant(
-            &self,
-            _: &suzatary_mail::mail::address::EmailAddress,
-        ) -> suzatary_google::google::Held {
-            suzatary_google::google::Held::NotSignedIn
-        }
     }
 
     #[test]
@@ -2085,13 +2115,6 @@ mod tests {
             account: &suzatary_mail::mail::account::MailAccount,
         ) -> suzatary_connect::secrets::MailGrants {
             self.0.mail_grants(account)
-        }
-
-        fn google_grant(
-            &self,
-            account: &suzatary_mail::mail::address::EmailAddress,
-        ) -> suzatary_google::google::Held {
-            self.0.google_grant(account)
         }
     }
 
@@ -2187,6 +2210,7 @@ mod tests {
                 jobs: &self.jobs,
                 plugins: &self.plugins,
                 drive: &[],
+                sender: None,
                 storage: &suzatary_cards::settings::overview::Storage {
                     root: "/srv/data".to_owned(),
                     pushed: suzatary_connect::settings::remote::Remote::parse(

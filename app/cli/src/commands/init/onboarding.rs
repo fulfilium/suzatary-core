@@ -238,6 +238,7 @@ impl Onboarding {
             data: self.data.clone(),
             chains,
             follows: Vec::new(),
+            measures: Vec::new(),
             web,
             mail,
             secretary: Secretary::default(),

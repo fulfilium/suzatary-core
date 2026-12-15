@@ -1,64 +1,13 @@
 //! The contract a component was built against: the version that the names of its `suzatary:plugin`
 //! imports and exports carry.
 
-use std::fmt;
-
 use suzatary_services::plugin::World;
 use wasmtime::Engine;
 use wasmtime::component::Component;
 
-/// A version of the contract that this host links. While the version is 0.x, every minor version
+/// The one version of the contract this host links. While the version is 0.x, every minor version
 /// is a break.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Contract {
-    /// `source` only: one function and `fetch`.
-    V0_4,
-    /// `source` and `mailbox`.
-    V0_5,
-    /// `fetch` takes headers and may name a grant.
-    V0_6,
-    /// The same `source` and `mailbox`, and `sink`.
-    V0_7,
-    /// `sync` is told the name of its table.
-    V0_8,
-}
-
-impl Contract {
-    /// Every version the host links, oldest first.
-    pub const HOSTED: [Self; 5] = [Self::V0_4, Self::V0_5, Self::V0_6, Self::V0_7, Self::V0_8];
-
-    #[must_use]
-    pub const fn version(self) -> &'static str {
-        match self {
-            Self::V0_4 => "0.4.0",
-            Self::V0_5 => "0.5.0",
-            Self::V0_6 => "0.6.0",
-            Self::V0_7 => "0.7.0",
-            Self::V0_8 => "0.8.0",
-        }
-    }
-
-    fn of(version: &str) -> Option<Self> {
-        Self::HOSTED
-            .into_iter()
-            .find(|hosted| hosted.version() == version)
-    }
-}
-
-impl fmt::Display for Contract {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(self.version())
-    }
-}
-
-/// The versions this host links, as the version text of each.
-pub const HOSTED: &[&str] = &[
-    Contract::V0_4.version(),
-    Contract::V0_5.version(),
-    Contract::V0_6.version(),
-    Contract::V0_7.version(),
-    Contract::V0_8.version(),
-];
+pub const VERSION: &str = "0.8.0";
 
 /// The package of every name in the contract, up to its version.
 const PACKAGE: &str = "suzatary:plugin/";
@@ -66,33 +15,26 @@ const PACKAGE: &str = "suzatary:plugin/";
 /// What `names` say of a component's contract.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Built {
-    /// Every name of the contract carries this one hosted version.
-    At(Contract),
+    /// Every name of the contract carries [`VERSION`].
+    Current,
     /// No name belongs to the contract.
     Unnamed,
-    /// The first version one name carries that this host does not link, or the second hosted
-    /// version when the names mix two.
+    /// The first version one name carries that is not [`VERSION`].
     Refused(String),
 }
 
 /// A name outside the contract (`wasi:io/poll@0.2.6`) is the linker's question, not this one.
 pub(crate) fn built<'n>(names: impl IntoIterator<Item = &'n str>) -> Built {
-    let mut found: Option<Contract> = None;
-    for version in names
+    let versions: Vec<&str> = names
         .into_iter()
         .filter_map(|name| name.strip_prefix(PACKAGE)?.split_once('@'))
         .map(|(_, version)| version)
-    {
-        match (Contract::of(version), found) {
-            (None, _) => return Built::Refused(version.to_owned()),
-            (Some(hosted), None) => found = Some(hosted),
-            (Some(hosted), Some(first)) if hosted != first => {
-                return Built::Refused(hosted.version().to_owned());
-            }
-            (Some(_), Some(_)) => {}
-        }
+        .collect();
+    match versions.iter().find(|version| **version != VERSION) {
+        Some(other) => Built::Refused((*other).to_owned()),
+        None if versions.is_empty() => Built::Unnamed,
+        None => Built::Current,
     }
-    found.map_or(Built::Unnamed, Built::At)
 }
 
 /// The world whose function the export `name` is.
@@ -144,17 +86,15 @@ mod tests {
     }
 
     #[test]
-    fn a_component_is_built_at_the_one_hosted_version_its_names_carry() {
-        for contract in Contract::HOSTED {
-            assert_eq!(read(&at(contract.version())), Built::At(contract));
-        }
-        assert_eq!(read(&at("0.3.0")), Built::Refused("0.3.0".to_owned()));
+    fn a_component_is_built_at_the_one_version_all_its_names_carry() {
+        assert_eq!(read(&at(VERSION)), Built::Current);
+        assert_eq!(read(&at("0.7.0")), Built::Refused("0.7.0".to_owned()));
         assert_eq!(read(&at("0.9.0")), Built::Refused("0.9.0".to_owned()));
         assert_eq!(built(["wasi:filesystem/preopens@0.2.0"]), Built::Unnamed);
         let mixed = [
-            "suzatary:plugin/fetch@0.4.0".to_owned(),
-            "suzatary:plugin/sync@0.5.0".to_owned(),
+            format!("suzatary:plugin/fetch@{VERSION}"),
+            "suzatary:plugin/sync@0.7.0".to_owned(),
         ];
-        assert_eq!(read(&mixed), Built::Refused("0.5.0".to_owned()));
+        assert_eq!(read(&mixed), Built::Refused("0.7.0".to_owned()));
     }
 }

@@ -830,7 +830,9 @@ fn connect_on_wire(connection: &Connection, draws: &dyn Draw, sentence: String) 
             Table::Link(fragment) | Table::Plugin(fragment, _) => draws
                 .origins(fragment.plugin.as_str())
                 .unwrap_or_else(|| fragment.origins.iter().map(ToString::to_string).collect()),
-            Table::Always | Table::Model | Table::Proton | Table::Folder => Vec::new(),
+            Table::Always | Table::Model | Table::Proton | Table::Folder | Table::Sender => {
+                Vec::new()
+            }
         },
         sentence,
     }
@@ -994,8 +996,8 @@ fn act_on_wire(act: &Act, running: Option<&str>, draws: &dyn Draw) -> ProposedAc
             origin: origin.to_string(),
             sentence: act.sentence(draws.release()),
         },
-        Act::GoogleClient { .. } | Act::GoogleSignIn { .. } => ProposedAct::Retired {
-            sentence: act.sentence(draws.release()),
+        Act::Retired(retired) => ProposedAct::Retired {
+            sentence: retired.sentence(),
         },
         Act::AuthCode { account, .. } => ProposedAct::AuthCode {
             account: account.to_string(),

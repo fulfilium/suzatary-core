@@ -6,8 +6,7 @@
 /// error, and no filesystem and no sockets, so a component that imports either is refused at load.
 ///
 /// The version is the contract's. A change to any type below is a new version of the package,
-/// and the host loads only the versions it was built against. `v0.7/plugin.wit`, `v0.6/plugin.wit`,
-/// `v0.5/plugin.wit` and `v0.4/plugin.wit` are the previous versions, still linked.
+/// and the host loads only the version it was built against.
 package suzatary:plugin@0.8.0;
 
 /// The one door to the network, held by the host.

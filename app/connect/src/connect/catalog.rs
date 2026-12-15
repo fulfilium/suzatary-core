@@ -5,8 +5,9 @@ use std::borrow::Cow;
 
 use super::{Check, Group, Run, SecretName, StepShape, Table, Template, TemplateId};
 use crate::settings::Words;
+use suzatary_base::sender::Sender;
 use suzatary_health::health::Refused;
-use suzatary_services::plugin::Release;
+use suzatary_services::plugin::{FCM, Manifest, Release};
 
 const GIT_REMOTE: Template = Template {
     id: TemplateId::GitRemote,
@@ -68,9 +69,18 @@ const MODEL: Template = Template {
     check: Check::Answered,
 };
 
+const FCM_SENDER: Template = Template {
+    id: TemplateId::FcmSender,
+    group: Group::Notifications,
+    title: Cow::Borrowed("the Firebase sender the Android app registers with"),
+    table: Table::Sender,
+    steps: Cow::Borrowed(&[]),
+    check: Check::Pushed,
+};
+
 /// Every catalog template, in [`TemplateId::CATALOG`]'s order, which Settings offers within a
 /// group.
-pub const CATALOG: [Template; 4] = [GIT_REMOTE, DRIVE_CLI, PROTON, MODEL];
+pub const CATALOG: [Template; 5] = [GIT_REMOTE, DRIVE_CLI, PROTON, MODEL, FCM_SENDER];
 
 /// The template `id` names: the catalog's, or the one a bundle `release` ships declares.
 ///
@@ -81,9 +91,11 @@ pub fn template(release: &Release, id: &TemplateId) -> Result<Template, Refused>
         TemplateId::Bundle(name) => bundles(release)
             .find(|template| template.id == *id)
             .ok_or_else(|| Refused::Template(name.to_string())),
-        TemplateId::GitRemote | TemplateId::DriveCli | TemplateId::Proton | TemplateId::Model => {
-            Ok(of(id))
-        }
+        TemplateId::GitRemote
+        | TemplateId::DriveCli
+        | TemplateId::Proton
+        | TemplateId::Model
+        | TemplateId::FcmSender => Ok(of(id)),
     }
 }
 
@@ -101,13 +113,18 @@ fn bundles(release: &Release) -> impl Iterator<Item = Template> + '_ {
 }
 
 /// The templates a person may add, by group: every catalog template whose table the box writes,
-/// then every one `release` ships.
+/// then every one `release` ships. The Firebase sender is offered while `plugins` hold the sink
+/// that wakes a phone through Firebase, since a sender without it wakes nobody, and until one is
+/// declared, since a second is refused.
 #[must_use]
-pub fn offered(release: &Release) -> Vec<Template> {
+pub fn offered(release: &Release, plugins: &[Manifest], sender: Option<&Sender>) -> Vec<Template> {
     let catalog = CATALOG
         .iter()
         .filter(|template| match template.table {
             Table::Link(_) | Table::Proton | Table::Plugin(..) | Table::Folder => true,
+            Table::Sender => {
+                sender.is_none() && plugins.iter().any(|plugin| plugin.name().as_str() == FCM)
+            }
             Table::Always | Table::Model => false,
         })
         .cloned();
@@ -129,6 +146,7 @@ pub(super) fn of(id: &TemplateId) -> Template {
         TemplateId::DriveCli => DRIVE_CLI,
         TemplateId::Proton => PROTON,
         TemplateId::Model => MODEL,
+        TemplateId::FcmSender => FCM_SENDER,
         TemplateId::Bundle(name) => Template::unshipped(name),
     }
 }
@@ -149,7 +167,8 @@ pub(crate) fn secret_words(name: &str, release: &Release) -> Option<Words> {
                 | Table::Model
                 | Table::Proton
                 | Table::Plugin(..)
-                | Table::Folder => false,
+                | Table::Folder
+                | Table::Sender => false,
             };
             template.steps.iter().find_map(|step| match step {
                 StepShape::Secret {
@@ -160,8 +179,15 @@ pub(crate) fn secret_words(name: &str, release: &Release) -> Option<Words> {
                     name: SecretName::Link,
                     help,
                 } => link.then(|| help.clone()),
+                StepShape::Client { help, names } => {
+                    names
+                        .iter()
+                        .zip(["id", "secret"])
+                        .find_map(|(client, part)| {
+                            (client.as_str() == name).then(|| help.of_client(part))
+                        })
+                }
                 StepShape::Consent(_)
-                | StepShape::Client { .. }
                 | StepShape::Grant
                 | StepShape::SignIn
                 | StepShape::Terminal { .. } => None,

@@ -268,9 +268,10 @@ impl Subset {
             .filter(|verb| (self.allows)(*verb))
     }
 
+    /// Its verbs as the secretary's system text lists them.
     #[must_use]
-    pub fn tools(&self) -> Value {
-        tools_of(self.verbs())
+    pub fn listed(&self) -> Value {
+        Value::Array(self.verbs().map(SecretaryVerb::listed).collect())
     }
 
     /// The verb `called` names, if the subset lists it.
@@ -292,15 +293,10 @@ impl Subset {
     }
 }
 
-/// The whole surface as JSON, in the same shape the agent's `tools/list` uses.
+/// The whole surface as the secretary's system text lists it.
 #[must_use]
-pub fn tools() -> Value {
-    Subset::ALL.tools()
-}
-
-#[must_use]
-pub(crate) fn tools_of(verbs: impl Iterator<Item = SecretaryVerb>) -> Value {
-    Value::Array(verbs.map(SecretaryVerb::tool).collect())
+pub fn listed() -> Value {
+    Subset::ALL.listed()
 }
 
 #[cfg(test)]
@@ -308,7 +304,7 @@ mod tests {
     use super::*;
 
     /// Each verb maps to the `VerbName` of its own name, every `VerbName` is some verb's, `named`
-    /// inverts `name`, and the tool a model is shown carries the same name.
+    /// inverts `name`, and the verb a model is shown carries the same name.
     #[test]
     fn the_verbs_and_their_names_are_one_list() {
         let mapped: Vec<VerbName> = SecretaryVerb::ALL.iter().map(|verb| verb.class()).collect();
@@ -316,7 +312,7 @@ mod tests {
         for &verb in SecretaryVerb::ALL {
             assert_eq!(verb.class().name(), verb.name());
             assert_eq!(SecretaryVerb::named(verb.name()), Some(verb));
-            assert_eq!(verb.tool()["name"], verb.name());
+            assert_eq!(verb.listed()["verb"], verb.name());
         }
     }
 }

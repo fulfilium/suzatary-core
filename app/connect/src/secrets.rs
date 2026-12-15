@@ -2,7 +2,6 @@
 //! [`SecretState`].
 
 use crate::settings::Settable;
-use suzatary_google::google::Held;
 use suzatary_mail::mail::account::{MailAccount, Sync};
 use suzatary_mail::mail::slot::Slot;
 
@@ -190,9 +189,6 @@ pub trait Secrets: std::marker::Sync {
 
     /// This box's OAuth slots for this account, read only through [`MailCredential::of`].
     fn mail_grants(&self, account: &MailAccount) -> MailGrants;
-
-    /// Only the grant's parts cross, never the grant itself.
-    fn google_grant(&self, account: &suzatary_mail::mail::address::EmailAddress) -> Held;
 }
 
 /// Each answer a secret store gave, by its question, as it stood when last asked.
@@ -200,7 +196,6 @@ pub trait Secrets: std::marker::Sync {
 pub struct SecretAnswers {
     states: std::collections::BTreeMap<String, SecretState>,
     grants: std::collections::BTreeMap<String, MailGrants>,
-    google: std::collections::BTreeMap<String, Held>,
 }
 
 impl SecretAnswers {
@@ -279,14 +274,6 @@ impl Secrets for Remembering<'_> {
             |answers| &mut answers.grants,
             &account.email.to_string(),
             || self.store.mail_grants(account),
-        )
-    }
-
-    fn google_grant(&self, account: &suzatary_mail::mail::address::EmailAddress) -> Held {
-        self.answer(
-            |answers| &mut answers.google,
-            &account.to_string(),
-            || self.store.google_grant(account),
         )
     }
 }

@@ -1,20 +1,13 @@
-//! "Sign in with Google" through the real routes, against a fake Google
-//! (`common::fake_google`).
+//! A Google account's calendar events and table sign-in, through the real routes.
 
 use crate::common;
-use common::fake_google::{self, FakeGoogle};
 use common::scene::{Live, World, check, has, is, lacks};
 
 use std::sync::Arc;
 
 use common::{CheckRecorder, EditsRecorder, SecretRecorder, SettingsFixture};
 use serde_json::{Value, json};
-use suzatary_connect::settings::Configuration as _;
-use suzatary_google::calendar::effect::Calendar as _;
-use suzatary_grant::Client;
-use suzatary_io_mail::google::{Google, Grant, Grants};
 use suzatary_mail::mail::account::{MailAccount, Sync};
-use suzatary_mail::mail::address::EmailAddress;
 
 const ADA: &str = "ada@example.test";
 
@@ -22,13 +15,7 @@ const ADA: &str = "ada@example.test";
 /// daemon names as another login.
 const SECOND: std::net::IpAddr = std::net::IpAddr::V4(std::net::Ipv4Addr::new(127, 0, 0, 2));
 
-const GRANT: &str = "GOOGLE_GRANT_ADA_AT_EXAMPLE_TEST";
-
-fn ada() -> EmailAddress {
-    EmailAddress::new(ADA).expect("an address")
-}
-
-/// A plugin account, whose Google grant the calendars read.
+/// A plugin account.
 fn plugged() -> Sync {
     Sync::Plugin(suzatary_mail::mail::account::ByPlugin {
         plugin: "gmail".to_owned(),
@@ -46,40 +33,22 @@ fn account(sync: Sync) -> MailAccount {
     }
 }
 
-struct Serving {
-    live: Live,
-    fake: FakeGoogle,
-    secrets: Arc<SecretRecorder>,
-    edits: Arc<EditsRecorder>,
-}
-
-impl std::ops::Deref for Serving {
-    type Target = Live;
-    fn deref(&self) -> &Live {
-        &self.live
-    }
-}
-
-fn serving(tag: &str) -> Serving {
+fn serving(tag: &str) -> Live {
     serving_as(tag, plugged(), |world| world)
 }
 
-fn scripted(tag: &str, sync: Sync, model: common::FakeModel) -> Serving {
+fn scripted(tag: &str, sync: Sync, model: common::FakeModel) -> Live {
     serving_as(tag, sync, |world| world.model(model))
 }
 
-fn serving_as(tag: &str, sync: Sync, vary: impl FnOnce(World) -> World) -> Serving {
-    let fake = FakeGoogle::start(0, ADA);
+fn serving_as(tag: &str, sync: Sync, vary: impl FnOnce(World) -> World) -> Live {
     let secrets = Arc::new(SecretRecorder::new());
     let declared = suzatary_connect::connect::Declared {
         accounts: vec![account(sync)],
         ..suzatary_connect::connect::Declared::default()
     };
     let settables =
-        suzatary_connect::settings::Settables::derive(suzatary_io_model::model::TOKEN, None, &[])
-            .join(suzatary_connect::settings::Settables::google(
-                &declared.accounts,
-            ));
+        suzatary_connect::settings::Settables::derive(suzatary_io_model::model::TOKEN, None, &[]);
     let empty = SettingsFixture::empty();
     let accounts = suzatary_mail::mail::account::Roster::new(declared.accounts.clone())
         .expect("one account is a roster");
@@ -95,11 +64,7 @@ fn serving_as(tag: &str, sync: Sync, vary: impl FnOnce(World) -> World) -> Servi
         edits: Arc::clone(&edits) as _,
         ..empty
     };
-    let (endpoints, kept, counted) = (
-        suzatary_google::google::Endpoints::at(&fake.base),
-        Arc::clone(&secrets),
-        Arc::clone(&checks),
-    );
+    let counted = Arc::clone(&checks);
     let world = World::ada(tag)
         .writer("bea", SECOND)
         .faked(|fakes| {
@@ -113,7 +78,6 @@ fn serving_as(tag: &str, sync: Sync, vary: impl FnOnce(World) -> World) -> Servi
             move |fakes, server| {
                 server
                     .settings(settings)
-                    .google(endpoints, kept as _)
                     .checks(counted)
                     .real_acts_over_instance(
                         common::again(&fakes.conversations),
@@ -121,12 +85,7 @@ fn serving_as(tag: &str, sync: Sync, vary: impl FnOnce(World) -> World) -> Servi
                     )
             }
         });
-    Serving {
-        live: vary(world).start(),
-        fake,
-        secrets,
-        edits,
-    }
+    vary(world).start()
 }
 
 /// Words that stand only in the store's mail and in a card's recorded response, so an answer
@@ -182,148 +141,6 @@ fn redirected_as(url: &str, agent: &str) -> (u16, String) {
         .unwrap_or_default()
         .to_owned();
     (answered.status().as_u16(), location)
-}
-
-impl Serving {
-    fn declared(&self) -> Vec<MailAccount> {
-        self.edits.declared().expect("the recorder reads").accounts
-    }
-
-    fn grants_over_the_fake(&self) -> Grants {
-        grants_over(&self.fake, &self.secrets)
-    }
-}
-
-fn grants_over(fake: &FakeGoogle, secrets: &Arc<SecretRecorder>) -> Grants {
-    Grants::new(
-        Google::new(suzatary_google::google::Endpoints::at(&fake.base)),
-        Arc::clone(secrets) as _,
-    )
-}
-
-/// The client kept, as a tapped client card keeps it.
-fn keep_client(secrets: &SecretRecorder) {
-    write(
-        secrets,
-        suzatary_google::google::CLIENT_ID,
-        fake_google::CLIENT_ID,
-    );
-    write(
-        secrets,
-        suzatary_google::google::CLIENT_SECRET,
-        fake_google::CLIENT_SECRET,
-    );
-}
-
-fn write(secrets: &SecretRecorder, name: &str, value: &str) {
-    use suzatary_connect::settings::Writes as _;
-    let settables = suzatary_connect::settings::Settables::google(&[account(plugged())]);
-    secrets
-        .write_secret(
-            &suzatary_connect::settings::Settable::mint(&settables, name).expect("declared"),
-            &suzatary_base::capability::Secret::new(value),
-        )
-        .expect("written");
-}
-
-/// The client and Ada's grant kept, as the fake issued them.
-fn keep_grant(s: &Serving) {
-    let (_, grant) = granted(&s.fake);
-    keep_client(&s.secrets);
-    let kept = suzatary_google::google::KeptGrant {
-        parts: grant.parts,
-        refresh: grant.refresh,
-    };
-    write(&s.secrets, GRANT, kept.print().expose());
-}
-
-/// The fake told of a refresh token, and the grant for Ada that holds it, under the fake's client.
-fn granted(fake: &FakeGoogle) -> (Google, Grant) {
-    const REFRESH: &str = "1//fake-refresh-1";
-    fake.issuing(REFRESH);
-    let grant = Grant {
-        account: ada(),
-        client: Client {
-            id: suzatary_grant::ClientId::parse(fake_google::CLIENT_ID).expect("an id"),
-            secret: suzatary_grant::ClientSecret::parse(fake_google::CLIENT_SECRET)
-                .expect("a secret"),
-        },
-        refresh: suzatary_grant::RefreshToken::parse(REFRESH).expect("a token"),
-        parts: suzatary_google::google::Scopes::all(),
-    };
-    let google = Google::new(suzatary_google::google::Endpoints::at(&fake.base));
-    (google, grant)
-}
-
-/// A revoked grant, or one a client in Testing ended after 7 days, reads as the sign-in its fix
-/// card asks for; a missing client as the client's.
-#[test]
-fn a_revoked_grant_needs_the_sign_in_and_a_missing_client_the_client() {
-    let fake = FakeGoogle::start(0, ADA);
-    let secrets = Arc::new(SecretRecorder::new());
-    let grants = grants_over(&fake, &secrets);
-    let refused = grants.live(&ada()).expect_err("no client is kept");
-    assert_eq!(
-        refused.class(),
-        suzatary_mail::mail::fault::Fault::Unresolved
-    );
-
-    keep_client(&secrets);
-    let unsigned = grants.live(&ada()).expect_err("never signed in");
-    assert_eq!(
-        unsigned.class(),
-        suzatary_mail::mail::fault::Fault::NeedsLogin
-    );
-
-    write(&secrets, GRANT, "mail,calendar 1//not-one-google-issued");
-    let lapsed = grants.live(&ada()).expect_err("Google refuses it");
-    assert_eq!(
-        lapsed.class(),
-        suzatary_mail::mail::fault::Fault::NeedsLogin
-    );
-    assert!(lapsed.to_string().contains("7 days"), "{lapsed}");
-}
-
-#[test]
-fn the_calendars_are_read_bounded_and_learned_once() {
-    let fake = FakeGoogle::start(0, ADA);
-    fake.answering_events(400);
-    let (google, grant) = granted(&fake);
-
-    let now = chrono::NaiveDate::from_ymd_opt(2026, 10, 17)
-        .and_then(|day| day.and_hms_opt(9, 0, 0))
-        .expect("an instant");
-    let read = google.occurrences(&grant, now).expect("occurrences");
-    assert_eq!(
-        read.len(),
-        2 * suzatary_google::calendar::EVENTS,
-        "two calendars, each read to its bound"
-    );
-    let root = common::scratch("google-calendar");
-    let at = prodrome_data::literal::Datetime::new(2026, 10, 17, 9, 0, 0, 0).expect("an instant");
-    let learn = || {
-        suzatary_io_mail::calendar::learn(
-            &root,
-            suzatary_google::calendar::Provider::Google,
-            &read,
-            at,
-        )
-        .expect("learned")
-    };
-    assert_eq!(learn().written, read.len());
-    let again = learn();
-    assert_eq!(
-        (again.written, again.known),
-        (0, read.len()),
-        "learned once"
-    );
-    let days = suzatary_io_chains::calendar::Clocked::new([root], suzatary_base::zone::Zone::UTC)
-        .days(
-            chrono::NaiveDate::from_ymd_opt(2026, 10, 19).expect("a day"),
-            1,
-        )
-        .expect("the calendar reads");
-    assert_eq!(days[0].entries.len(), read.len());
 }
 
 fn event_args(over: &Value) -> Value {
@@ -404,155 +221,6 @@ fn an_event_with_attendees_shows_each_attendee_once() {
             "",
             has("inviting bea@example.test, cy@example.test with a Google Meet link"),
         )],
-    );
-}
-
-#[test]
-fn an_account_holding_a_calendar_grant_has_its_calendars_read() {
-    let s = serving("google-calendars-held");
-    keep_grant(&s);
-    calendars_are_read(&s, &plugged());
-}
-
-/// An account of `sync` holding a calendar grant has its calendars read through it, its store
-/// written and its health recorded, while its mail stays where it was read; an account holding
-/// no grant is not read at all.
-fn calendars_are_read(s: &Serving, sync: &Sync) {
-    let grants = s.grants_over_the_fake();
-    let unsigned = MailAccount {
-        email: suzatary_mail::mail::account_email::AccountEmail::new("bo@example.test")
-            .expect("a lower-case address"),
-        subdir: "bo-at-example-test".to_owned(),
-        sync: plugged(),
-    };
-    let scratch = suzatary_testkit::scratch("google");
-    let root = scratch.path();
-    let at = prodrome_data::literal::Datetime::new(2026, 10, 17, 9, 0, 0, 0).expect("an instant");
-    // The unsigned account's store, written at an older schema, holds an address; it is not
-    // fetched, and is emptied all the same.
-    let address = format!("{}@{}", "mira", "example.invalid");
-    let older = root.join(&unsigned.subdir);
-    std::fs::create_dir_all(older.join("objects")).expect("a store");
-    std::fs::write(older.join("schema"), "an older schema").expect("writes");
-    std::fs::write(older.join("objects/kept.py"), &address).expect("writes");
-    let (lines, healths, stored) = suzatary_cli::commands::calendars::read_calendars(
-        &[account(sync.clone()), unsigned],
-        &[],
-        &grants,
-        |account| root.join(&account.subdir),
-        at,
-    );
-    assert!(stored, "{lines:?}");
-    assert_eq!(
-        lines.len(),
-        1,
-        "only the account holding a calendar grant: {lines:?}"
-    );
-    assert!(
-        lines[0].starts_with(&format!("google {ADA}: ")),
-        "{lines:?}"
-    );
-    assert!(lines[0].contains("occurrences read"), "{lines:?}");
-    let key = suzatary_health::health::SourceKey::GoogleCalendar(
-        suzatary_mail::mail::account_email::AccountEmail::folded(&ada()),
-    );
-    assert!(healths.health(&key).is_some(), "its calendars' health");
-    assert!(
-        root.join("ada-at-example-test").exists(),
-        "its store is written"
-    );
-    assert_eq!(
-        suzatary_testkit::files_holding(root, &address),
-        Vec::<std::path::PathBuf>::new(),
-        "a store at another schema is emptied though its account is not fetched"
-    );
-    assert_eq!(
-        s.declared(),
-        vec![account(sync.clone())],
-        "its mail stays where it was read"
-    );
-}
-
-/// Ada's Gmail table and the `googlecalendar` table that names its grant, as the plugins'
-/// README spells the second.
-const TABLES: &str = r#"
-    [[plugins]]
-    name = "gmail"
-    from = "data:plugins/gmail"
-    component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-    schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
-    origins = ["https://api.example.test"]
-    [[plugins.grants]]
-    name = "PLUGIN_GMAIL_ACCOUNT"
-    purpose = ["read"]
-    parts = ["calendar"]
-    origin = "https://api.example.test"
-    paths = ["/calendar/v3/"]
-    [plugins.grants.flow]
-    kind = "auth-code"
-    authorize = "https://auth.example.test/authorize"
-    token = "https://auth.example.test/token"
-    client-id = "PLUGIN_GMAIL_CLIENT_ID"
-    client-secret = "PLUGIN_GMAIL_CLIENT_SECRET"
-    [[plugins.grants.flow.parts]]
-    name = "calendar"
-    sentence = "its calendars"
-    scopes = ["https://api.example.test/calendar"]
-
-    [[plugins]]
-    name = "googlecalendar"
-    from = "data:plugins/googlecalendar"
-    component = "sha256:0000000000000000000000000000000000000000000000000000000000000000"
-    schema = "sha256:1111111111111111111111111111111111111111111111111111111111111111"
-    origins = ["https://api.example.test"]
-    [[plugins.grants]]
-    name = "PLUGIN_GMAIL_ACCOUNT"
-    purpose = ["read"]
-    parts = ["calendar"]
-    origin = "https://api.example.test"
-    paths = ["/calendar/v3/"]
-"#;
-
-/// An account whose calendars a `googlecalendar` table reads is left to that table, though its
-/// Google grant holds the calendars: nothing is fetched, no store is written, and the line names
-/// the table.
-#[test]
-fn an_account_a_googlecalendar_table_reads_is_skipped_by_the_old_reader() {
-    #[derive(serde::Deserialize)]
-    struct Instance {
-        #[serde(deserialize_with = "suzatary_services::plugin::manifests")]
-        plugins: Vec<suzatary_services::plugin::Manifest>,
-    }
-    let tables = toml::from_str::<Instance>(TABLES)
-        .expect("two tables")
-        .plugins;
-    let s = serving("google-calendars-by-table");
-    keep_grant(&s);
-    let scratch = suzatary_testkit::scratch("google-by-table");
-    let root = scratch.path();
-    let at = prodrome_data::literal::Datetime::new(2026, 10, 17, 9, 0, 0, 0).expect("an instant");
-    let (lines, healths, stored) = suzatary_cli::commands::calendars::read_calendars(
-        &[account(plugged())],
-        &tables,
-        &s.grants_over_the_fake(),
-        |account| root.join(&account.subdir),
-        at,
-    );
-    assert!(stored, "{lines:?}");
-    assert_eq!(
-        lines,
-        [format!("calendars {ADA}: read by its table googlecalendar")]
-    );
-    let key = suzatary_health::health::SourceKey::GoogleCalendar(
-        suzatary_mail::mail::account_email::AccountEmail::folded(&ada()),
-    );
-    assert!(
-        healths.health(&key).is_none(),
-        "the table keeps its own health"
-    );
-    assert!(
-        !root.join("ada-at-example-test").exists(),
-        "its store is not written"
     );
 }
 

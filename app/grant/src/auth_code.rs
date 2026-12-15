@@ -75,7 +75,8 @@ pub struct Exchanged {
 }
 
 impl AuthCode {
-    /// The flow of the grant `grant` of `plugin`.
+    /// The flow of the grant `grant`, whose client is named in `plugin`'s namespace: the
+    /// bundle's, since every table of a bundle signs in as one client.
     ///
     /// # Errors
     /// [`ManifestError::FlowData`] for an endpoint that is not https or loopback, an extra

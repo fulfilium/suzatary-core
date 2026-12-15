@@ -118,6 +118,10 @@ export interface Todos {
   update: (update: string, setting: string, at: string, actor: string, untrusted: string) => string;
   /** A `Spelled` of a `Membership`: the revision of its group. */
   regroup: (membership: string, setting: string, at: string, actor: string, untrusted: string) => string;
+  /** A `Spelled` of a `Levelled`: the situation's new level and its reason. */
+  level: (levelled: string, setting: string, at: string, actor: string, untrusted: string) => string;
+  /** A `Spelled` of a `Moved`: one revision of the todo's effects. */
+  moves: (moved: string, setting: string, at: string, actor: string, untrusted: string) => string;
   /** A `Spelled` of a completion: the completion, then the levels its moves write. */
   complete: (todo: string, note: string, setting: string, at: string, actor: string, untrusted: string) => string;
   /** A `Spelled` of a cancellation: it and the levels a missed deadline leaves. */
@@ -240,6 +244,8 @@ export interface Literals {
 export interface Proposals extends Replicated, Written, Literals {
   readings: (at: string | null, untrusted: string) => string;
   inbox: (at: string, chains: Chains, memory?: string) => Printed;
+  /** `rows` (`[ProposalRow]`, as the box drew them) with each tap as this tab holds it. */
+  taps: (rows: string) => string;
 }
 
 export interface Chains {
@@ -531,7 +537,7 @@ export interface Setting {
 
 /** The acts the core spells from the replica. */
 export type Spellable =
-  | Extract<Act, { readonly type: "Add" | "Update" | "Membership" }>
+  | Extract<Act, { readonly type: "Add" | "Update" | "Membership" | "Level" | "Moves" }>
   | { readonly type: "Complete" | "Cancel"; readonly todo: string; readonly note: string }
 
 const spell = (todos: Todos, write: Spellable, where: string, at: string, actor: string, trusting: string): string => {
@@ -542,6 +548,10 @@ const spell = (todos: Todos, write: Spellable, where: string, at: string, actor:
       return todos.update(JSON.stringify(write.update), where, at, actor, trusting)
     case "Membership":
       return todos.regroup(JSON.stringify(write.membership), where, at, actor, trusting)
+    case "Level":
+      return todos.level(JSON.stringify(write.level), where, at, actor, trusting)
+    case "Moves":
+      return todos.moves(JSON.stringify(write.moves), where, at, actor, trusting)
     case "Complete":
       return todos.complete(write.todo, write.note, where, at, actor, trusting)
     case "Cancel":

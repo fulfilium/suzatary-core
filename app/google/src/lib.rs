@@ -1,9 +1,9 @@
-//! Google's sign-in, and the calendar as a source.
+//! The calendar's vocabulary: what a `source` plugin learned of the owner's calendars, and what an
+//! event to insert holds.
 
 #![forbid(unsafe_code)]
 
 pub mod calendar;
-pub mod google;
 
 #[cfg(any(test, feature = "nothing"))]
 #[path = "../tests/support/nothing.rs"]

@@ -73,6 +73,12 @@ function cpuCap(): string | null {
  * suites hide them; a scene about the room a scrollbar leaves launches a browser of its own that shows them. */
 export type Scrollbars = "Hidden" | "Shown";
 
+/** Chromium's rule that sends the fixture's DNS name to the writer's server, or none where no such server runs. */
+function mapped(): string[] {
+  const base = process.env["E2E_BASE_WRITE"] ?? "";
+  return base === "" ? [] : [`--host-resolver-rules=MAP box.example.test:443 ${new URL(base).host}`, "--no-proxy-server"];
+}
+
 function flags(profile: string, scrollbars: Scrollbars = "Hidden"): string[] {
   return [
     "--headless=new",
@@ -101,6 +107,8 @@ function flags(profile: string, scrollbars: Scrollbars = "Hidden"): string[] {
     "--remote-debugging-port=0",
     // The fixture servers' test certificate is trusted by the hash of its key alone, so any other still fails.
     ...((process.env["SUZATARY_E2E_SPKI"] ?? "") === "" ? [] : [`--ignore-certificate-errors-spki-list=${process.env["SUZATARY_E2E_SPKI"]}`]),
+    // The fixture is also reached as `box.example.test` (`gate::fixture_name`), a DNS name with no port, as a box has.
+    ...mapped(),
     // V8's own switches for a measurement (`--no-wasm-lazy-compilation`, say); no scene sets it.
     ...((process.env["SUZATARY_E2E_JS_FLAGS"] ?? "") === "" ? [] : [`--js-flags=${process.env["SUZATARY_E2E_JS_FLAGS"]}`]),
     "about:blank",
@@ -265,6 +273,9 @@ type Capture = { fragments: readonly string[]; answers: Map<string, Answer>; unr
 // Answers that carry no body, so none is asked for.
 const NO_BODY = [204, 304];
 
+/** What presses the page: a mouse's left button, or one finger on a touch screen. */
+export type Input = "Mouse" | "Finger";
+
 /**
  * One page: every method takes a CSS selector or a JavaScript expression, never a statement, since `evaluate` hands
  * the string to `Runtime.evaluate`.
@@ -302,6 +313,7 @@ export class Page {
   /** Each attached worker's session, with the URL of its script, oldest first. */
   private readonly workers = new Map<string, string>();
   private coldOn = false;
+  private input: Input = "Mouse";
   /** The network `network` last set, which every worker attached later is given too; null is the box's own. */
   private networkOn: Conditions | null = null;
 
@@ -337,14 +349,17 @@ export class Page {
     await this.command("Page.close");
   }
 
-  /** CSS pixels the page believes it has; the app resolves its route against `window.innerWidth`. */
-  async viewport(width: number, height: number): Promise<void> {
+  /** CSS pixels the page believes it has, and what presses it: a `Finger` is a phone's touch screen, and every press
+   * after it (`click`, `clickText`, `clickNode`) is a tap. The app resolves its route against `window.innerWidth`. */
+  async viewport(width: number, height: number, by: Input = "Mouse"): Promise<void> {
     await this.command("Emulation.setDeviceMetricsOverride", {
       width,
       height,
       deviceScaleFactor: 1,
-      mobile: false,
+      mobile: by === "Finger",
     });
+    await this.command("Emulation.setTouchEmulationEnabled", { enabled: by === "Finger", maxTouchPoints: 1 });
+    this.input = by;
   }
 
   /**
@@ -552,10 +567,15 @@ export class Page {
       window.__e2eAim = aim;
       return true;
     })()`);
-    const common = { x, y, button: "left", clickCount: 1, buttons: 1 };
-    await this.command("Input.dispatchMouseEvent", { ...common, type: "mouseMoved", buttons: 0 });
-    await this.command("Input.dispatchMouseEvent", { ...common, type: "mousePressed" });
-    await this.command("Input.dispatchMouseEvent", { ...common, type: "mouseReleased", buttons: 0 });
+    if (this.input === "Finger") {
+      await this.pointer("Down", [x, y], "Finger");
+      await this.pointer("Up", [x, y], "Finger");
+    } else {
+      const common = { x, y, button: "left", clickCount: 1, buttons: 1 };
+      await this.command("Input.dispatchMouseEvent", { ...common, type: "mouseMoved", buttons: 0 });
+      await this.command("Input.dispatchMouseEvent", { ...common, type: "mousePressed" });
+      await this.command("Input.dispatchMouseEvent", { ...common, type: "mouseReleased", buttons: 0 });
+    }
     // A press that navigated took the guard with its document; a swallowed one cannot navigate, so that one landed.
     const missed = await this.evaluate<string | null>(`(() => {
       const aim = window.__e2eAim;
@@ -580,7 +600,7 @@ export class Page {
   }
 
   /** One step of a press: a mouse's left button, or a finger, going down, moving held, or let go at `at`. */
-  async pointer(step: "Down" | "Move" | "Up", at: readonly [number, number], by: "Mouse" | "Finger"): Promise<void> {
+  async pointer(step: "Down" | "Move" | "Up", at: readonly [number, number], by: Input): Promise<void> {
     const [x, y] = at;
     if (by === "Mouse") {
       const common = { x, y, button: "left", clickCount: 1 };
@@ -594,7 +614,7 @@ export class Page {
   }
 
   /** A press at the path's first point, moved through the rest and let go at the last. */
-  async drag(path: readonly (readonly [number, number])[], by: "Mouse" | "Finger"): Promise<void> {
+  async drag(path: readonly (readonly [number, number])[], by: Input): Promise<void> {
     const [first, ...rest] = path;
     if (first === undefined) return;
     await this.pointer("Down", first, by);

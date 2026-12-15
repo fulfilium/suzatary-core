@@ -8,8 +8,9 @@ pub(crate) mod calendar_read_back;
 pub(crate) mod calendar_sink;
 pub mod check;
 pub mod compare;
-pub mod compare_calendars;
 pub mod mailboxes;
+mod share_client;
+mod unowned;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -50,8 +51,8 @@ pub struct Args {
 
 #[derive(Debug, Subcommand)]
 enum Command {
-    /// Sync each named plugin into the cache tier (every declared source, and every Google
-    /// account's calendars and the Drive's probe, when none is named). A mail reader or a sink
+    /// Sync each named plugin into the cache tier (every declared source and the Drive's probe,
+    /// when none is named). A mail reader or a sink
     /// is refused by name.
     Sync(SyncArgs),
     /// Hold a bundle directory to the host's admission laws offline, over its tapes, and print
@@ -61,10 +62,10 @@ enum Command {
     /// how many messages the answer and the account's maildir share and hold alone, by canonical
     /// hash; exits non-zero when they differ. Lands and keeps nothing.
     Compare(CompareArgs),
-    /// Count, for each calendar of an account, the occurrences in the reading window as the old
-    /// reader and the account's `googlecalendar` table read them; exits non-zero when a count
-    /// differs. Lands and keeps nothing.
-    CompareCalendars(CompareArgs),
+    /// Respell, in the instance file, each client name that a table spells in its own namespace
+    /// while its bundle is another plugin, and copy its secret to the bundle's name where that
+    /// name is unset. Run once on each deployment, then delete.
+    ShareClient,
     /// Print, one a line, each bundle of the public plugins repository the instance names, as
     /// `<link> <flake output>`: what a deploy and the timer fetch from the binary cache.
     Fetches,
@@ -126,7 +127,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
         Command::Sync(args) => sync_all(path, args),
         Command::Check(args) => check::check(&args.bundle),
         Command::Compare(args) => compare::compare(path, &args.account),
-        Command::CompareCalendars(args) => compare_calendars::compare(path, &args.account),
+        Command::ShareClient => share_client::share(path),
         Command::Fetches => admit::fetches(path),
         Command::Admit(args) => admit::admit(path, args),
     }
@@ -192,11 +193,11 @@ fn sync_all(path: &Path, args: &SyncArgs) -> anyhow::Result<()> {
         bail!("{}", refused.join("; "));
     }
     let health = suzatary_io_local::source_health::beside(&instance.mail.heartbeat);
-    let (google, calendars_stored) = if args.names.is_empty() {
+    if args.names.is_empty() {
         let declared: Vec<&str> = (plugins.manifests.iter())
             .map(|manifest| manifest.name().as_str())
             .collect();
-        match super::calendars::remove_unowned(&plugins.root(), &declared) {
+        match unowned::remove_unowned(&plugins.root(), &declared) {
             Ok(0) => {}
             Ok(removed) => {
                 println!("plugin: removed the stores of {removed} plugin(s) no longer declared");
@@ -208,22 +209,9 @@ fn sync_all(path: &Path, args: &SyncArgs) -> anyhow::Result<()> {
             }
         }
         probe_drive(&instance, &health);
-        super::calendars::sync_calendars(
-            &instance,
-            suzatary_io_mail::google::Google::new(suzatary_google::google::Endpoints::google()),
-            &health,
-        )
-    } else {
-        (Vec::new(), true)
-    };
-    for line in &google {
-        println!("{line}");
     }
     let mut unstored: Vec<String> = Vec::new();
-    if !calendars_stored {
-        unstored.push("an account's calendars".to_owned());
-    }
-    if chosen.is_empty() && google.is_empty() {
+    if chosen.is_empty() {
         println!("plugin: none declared in {}", instance.path.display());
     }
     if !chosen.is_empty() {

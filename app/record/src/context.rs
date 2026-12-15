@@ -3,6 +3,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::group;
 use crate::record::{Folded, Sides, TodoEvent};
 use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::policy::Untrusted;
@@ -10,7 +11,6 @@ use prodrome_fpl::fpl::instant_of;
 use prodrome_json::FromJson;
 use prodrome_reading::context::{context, cut};
 use prodrome_reading::fold::{read, specs};
-use prodrome_reading::groups::Groups;
 use prodrome_todo::event::{Entry, EntryKind};
 use serde::{Deserialize, Serialize};
 use suzatary_base::capability::Datetime;
@@ -82,12 +82,15 @@ pub fn of(sides: &Sides, untrusted: &Untrusted, todo: &TodoId, at: Datetime) -> 
     };
     let now = instant_of(at);
     let terms = specs(prodrome, now, untrusted);
-    let groups = Groups::of(
+    let groups = group::of_one_store(
         terms
             .iter()
             .filter_map(|(id, candidates)| Some((id.clone(), candidates.first()?))),
     );
-    let reached = cut(context(&groups, prodrome, todo, now, untrusted), BUDGET);
+    let reached = cut(
+        context(&groups, &group::HOME, prodrome, todo, now, untrusted),
+        BUDGET,
+    );
     let conflicted: BTreeSet<(TodoId, Hash)> = reached
         .iter()
         .map(|(_, ancestor, _)| ancestor)

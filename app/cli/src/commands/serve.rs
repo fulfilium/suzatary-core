@@ -13,7 +13,6 @@ use anyhow::Context;
 use suzatary_base::refusal::shown;
 use suzatary_digest::secretary::compact::Compact;
 use suzatary_digest::secretary::compacting::Compacting;
-use suzatary_google::google::Endpoints;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_local::model_health::Answered;
 use suzatary_io_local::requests::Requests;
@@ -58,7 +57,6 @@ pub struct Serving {
     pub answered: Answered,
     /// Rung when a model starts or stops answering.
     pub moved: Arc<tokio::sync::Notify>,
-    pub google: Endpoints,
 }
 
 /// Performs a tapped act through the pages' handles.
@@ -152,21 +150,21 @@ pub async fn listen(
     .with_reach(instance.reach())
     .with_projects(projects(instance.mounts()))
     .with_repos(instance.repos.clone())
-    .with_portal(instance.portal.clone())
     .with_reveal(Arc::new(crate::commands::mail::notmuch(instance)))
-    .with_checks(Arc::new(checks::Synced::of(instance, &serving.google)))
+    .with_checks(Arc::new(checks::Synced::of(instance)))
     .with_answered(Arc::new(serving.answered))
     .with_books(
         Arc::new(epochs::open(instance.paths.epochs.clone())),
         Arc::new(frontiers::open(instance.paths.frontiers.clone())),
     )
     .with_sign_ins(serving.signing, serving.verify)
-    .with_entering(entering(instance));
+    .with_entering(entering(instance))
+    .with_noticing(noticing);
     serve::started_up(&first, &rest).await;
     // Its first round folds the conversations, which a start step would wait for.
     let state = compacting(state, instance, serving.compacting);
     files_watched(&state, instance, &serving.moved);
-    serve::after_started(&state, serving.moved, noticing);
+    serve::after_started(&state, serving.moved);
     watch_from_now_on(instance, stores, &state, &first, rest);
     // `scripts/e2e-servers.sh` reads this line.
     #[cfg(feature = "fixture")]
@@ -289,7 +287,6 @@ fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::
     let stamp = stamp_of(build_fixture, reachable)?;
     #[cfg(not(feature = "fixture"))]
     let stamp = crate::stamp::stamped(Build::Compiled(crate::stamp::build()));
-    let google = Endpoints::google();
     let live = live_of(instance).shared();
     let moved = Arc::new(tokio::sync::Notify::new());
     let answered = suzatary_io_local::model_health::beside(&instance.mail.heartbeat).ringing({
@@ -339,7 +336,7 @@ fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::
         &answered,
         &moved,
         #[cfg(feature = "fixture")]
-        (scripted, &google),
+        scripted,
     );
     #[cfg(feature = "fixture")]
     let fixture = any_fixture || scripted;
@@ -364,7 +361,6 @@ fn serving(instance: &Instance, args: Args, bound: listening::Bound) -> anyhow::
         verify,
         answered,
         moved,
-        google,
     })
 }
 
@@ -445,7 +441,7 @@ fn performers(
     instance: &Instance,
     answered: &Answered,
     moved: &Arc<tokio::sync::Notify>,
-    #[cfg(feature = "fixture")] (scripted, google): (bool, &Endpoints),
+    #[cfg(feature = "fixture")] scripted: bool,
 ) -> (
     Performing,
     Arc<sign_ins::SignIns>,
@@ -459,7 +455,7 @@ fn performers(
     #[cfg(feature = "fixture")]
     if scripted {
         return (
-            recording_acting(instance, &signing, google),
+            recording_acting(instance, &signing),
             Arc::clone(&signing),
             Arc::new(interpreters::Verifying::Fixture {
                 instance: Arc::new(instance.clone()),
@@ -532,13 +528,9 @@ fn real_acting(
 
 /// Never dials Microsoft.
 #[cfg(feature = "fixture")]
-fn recording_acting(
-    instance: &Instance,
-    signing: &Arc<sign_ins::SignIns>,
-    google: &Endpoints,
-) -> Performing {
-    let (instance, signing, google) = (instance.clone(), Arc::clone(signing), google.clone());
-    Box::new(move |stores, workers| Acting::recording(&instance, stores, workers, signing, &google))
+fn recording_acting(instance: &Instance, signing: &Arc<sign_ins::SignIns>) -> Performing {
+    let (instance, signing) = (instance.clone(), Arc::clone(signing));
+    Box::new(move |stores, workers| Acting::recording(&instance, stores, workers, signing))
 }
 
 /// The plan store of `mounts`, read at each call.
@@ -624,6 +616,7 @@ fn live_of(instance: &Instance) -> Live {
         settables: instance.settables.clone(),
         accounts: instance.mail.accounts.clone(),
         plugins: instance.plugins.manifests.clone(),
+        sender: instance.sender.clone(),
     }
 }
 

@@ -53,7 +53,7 @@ fn the_verb_surface_is_the_committed_snapshot() {
 #[test]
 fn the_secretarys_verb_surface_is_the_committed_snapshot() {
     snapshot(
-        &suzatary_secretary::secretary::tools(),
+        &suzatary_secretary::secretary::listed(),
         "secretary-surface.json",
         "secretary",
     );
@@ -67,9 +67,9 @@ fn the_secretarys_snapshot_holds_no_send_and_no_confirm() {
     let listed: serde_json::Value = serde_json::from_str(&stored).expect("valid JSON");
     let names: Vec<&str> = listed
         .as_array()
-        .expect("an array of tools")
+        .expect("an array of verbs")
         .iter()
-        .map(|tool| tool["name"].as_str().expect("a name"))
+        .map(|verb| verb["verb"].as_str().expect("a name"))
         .collect();
     assert!(
         names.contains(&"propose_email"),
@@ -124,7 +124,7 @@ fn what_a_model_reads_names_no_session() {
     let call = every_marker(manual);
     let prompt = suzatary_io_model::prompt::prompt_of(
         &call,
-        &suzatary_secretary::secretary::surface::tools(),
+        &suzatary_secretary::secretary::surface::listed(),
         suzatary_io_model::prompt::Reads::Files,
     );
     let memory = suzatary_memory::secretary::memory::Memory {
@@ -233,7 +233,7 @@ fn every_marker(manual: String) -> suzatary_conversations::secretary::model::Con
 /// The record's line forms of the box's own lines, and a part by its kinds, as a record and a
 /// zoom's answer show them.
 fn record_forms() -> Vec<String> {
-    use suzatary_conversations::secretary::store::{Entry, Retired, Rewind, Scope};
+    use suzatary_conversations::secretary::store::{Entry, Rewind, Scope};
     use suzatary_digest::secretary::digest_label::{Kind, Kinds, Label};
     use suzatary_digest::secretary::digest_view::{Body, rendered};
     let at =
@@ -254,20 +254,7 @@ fn record_forms() -> Vec<String> {
             how: Rewind::Edit,
             by: "ada".to_owned(),
         },
-        Entry::Retired {
-            at,
-            retired: Retired::Session,
-        },
-        Entry::Retired {
-            at,
-            retired: Retired::MemorySeen,
-        },
-        Entry::Retired {
-            at,
-            retired: Retired::Unheard {
-                model: "m".to_owned(),
-            },
-        },
+        Entry::Retired { at },
         Entry::Scoped {
             at,
             scope: Scope::Window,

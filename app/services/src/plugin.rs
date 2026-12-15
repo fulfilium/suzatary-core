@@ -34,6 +34,9 @@ mod whence;
 /// The `[[plugins]]` table whose sink wakes a phone through ntfy.
 pub const NTFY: &str = "ntfy";
 
+/// The `[[plugins]]` table whose sink wakes a phone through Firebase.
+pub const FCM: &str = "fcm";
+
 /// The secret that holds the ntfy topic while a table named [`NTFY`] is declared.
 pub const NTFY_TOPIC: &str = "PLUGIN_NTFY_TOPIC";
 

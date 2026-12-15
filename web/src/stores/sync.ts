@@ -117,6 +117,22 @@ const readUnsent = serial.of(async (): Promise<void> => {
 /** How many acts and lines this device holds that the box has not taken, over everything it keeps. */
 export const owed = (): Promise<number> => ask({ type: "Owed" }, "Shell")
 
+const lateNow = sources.create<readonly string[], readonly string[]>([], (_, l) => l)
+
+/** The acts and lines the shell's outbox has said are still on their way. */
+export const late = (): readonly string[] => lateNow.state()
+export const watchLate = (listener: () => void): (() => void) => lateNow.subscribe(() => listener())
+export const saidLate = (keys: readonly string[]): void => lateNow.dispatch(keys)
+
+/** The own lines this device holds that the box has not taken, asked of the worker. */
+export const heldLines = (): Promise<readonly string[]> => ask({ type: "HeldLines" }, "Shell")
+
+const linesNow = sources.create<readonly string[], readonly string[]>([], (_, l) => l)
+/** The own lines last read as held: read again only while a page that shows them is open. */
+export const heldLinesRead = (): readonly string[] => linesNow.state()
+export const watchHeldLines = (listener: () => void): (() => void) => linesNow.subscribe(() => listener())
+export const saidHeldLines = (names: readonly string[]): void => linesNow.dispatch(names)
+
 /** A switch of chain: what was read of the previous one is dropped; the fold resets to an unloaded page. */
 export function forgetChainReplica(): void {
   unsentNow.dispatch(NONE)
@@ -285,22 +301,19 @@ watchReplica(() => {
 /** Before the first route and after a switch: the open chain read from what the worker restored. */
 export const restoreChain = (): Promise<void> => Promise.all([refold(), readUnsent()]).then(() => undefined)
 
-/** The chain whose fold fetch (`/api/fold`) is in flight. */
-let fetching: { readonly chain: string; readonly done: Promise<void> } | null = null
-
-/** Rejects so the page shows the failure where the list would be; a fold landing after a chain switch is dropped. */
+/**
+ * The box's fold of the open chain, asked through `boxFolds` (so one ask serves every reader), then shown and kept. Rejects so
+ * the page shows the failure where the list would be; a fold landing after a chain switch is dropped.
+ */
 export function refetchFold(): Promise<void> {
   const on = app.now().chain
-  if (fetching !== null) return fetching.chain === on ? fetching.done : fetching.done.catch(() => {}).then(refetchFold)
-  // What the box was known to hold when the fold was asked, which is what it read.
-  const known = boxFolds.known()
-  const done = fetchFold(on)
+  return boxFolds
+    .of(on)
     .then(async payload => {
       if (app.now().chain !== on) return
       const fetchedAt = time.now()
       // The key is the views module's, so the fold is kept once that has loaded.
       await loaded.ready
-      boxFolds.put(on, known, payload)
       await ordered(on, heads.of(payload.heads), order => ({ type: "Box", payload, fetchedAt, order }))
       // The box names the chains its fold was priced without; the tab's own readings say theirs through the set.
       void ask({ type: "Told", reader: `box/${on}`, left: excluded.told(excluded.NONE, payload.failed) }, "Shell")
@@ -317,11 +330,6 @@ export function refetchFold(): Promise<void> {
       await foldHeld()
       throw error
     })
-    .finally(() => {
-      fetching = null
-    })
-  fetching = { chain: on, done }
-  return done
 }
 
 /** Whether this tab has read the box's fold: only it carries what the box rendered and is kept as the dated copy. */

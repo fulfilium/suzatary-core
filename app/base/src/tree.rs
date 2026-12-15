@@ -103,7 +103,8 @@ pub enum Segment {
     Todo(TodoId),
     /// A situation, whose children are the todos that move it.
     Situation(TodoId),
-    /// Where a todo that no section reaches sits; it orders after every section.
+    /// Where a todo that no section reaches and that moves no situation sits; it orders after every
+    /// section. A situation no section holds stands at the top beside the sections.
     Unattached,
 }
 
@@ -251,7 +252,11 @@ impl Classifier {
                         .iter()
                         .map(|by| match by {
                             By::Urgency => Path::one(Segment::Band(root.band)),
-                            By::Attachment(sections) if sections.holds(top) => Path::empty(),
+                            By::Attachment(sections)
+                                if sections.holds(top) || root.kind == Kind::Situation =>
+                            {
+                                Path::empty()
+                            }
                             By::Attachment(_) => Path::one(Segment::Unattached),
                             By::Ancestry => Path(
                                 route
@@ -493,7 +498,7 @@ impl Tree<Place> {
 }
 
 /// The term algebra: a todo is `Ref(todo)` — its subtodos are in its own
-/// function — and a group is the `Conj` of its children at p = −4, a group of
+/// function — and a group is the `Mean` of its children, each of weight 1, at p = −4, a group of
 /// one being that one.
 #[must_use]
 pub fn term(place: &Place, children: &[&Term]) -> Term {
@@ -505,8 +510,14 @@ pub fn term(place: &Place, children: &[&Term]) -> Term {
             })
         }
         (_, [one]) => (*one).clone(),
-        (_, many) => Term::new(TermF::Kernel(KernelF::Conj {
-            terms: many.iter().map(|t| (*t).clone()).collect(),
+        (_, many) => Term::new(TermF::Kernel(KernelF::Mean {
+            members: many
+                .iter()
+                .map(|t| prodrome_term::term::Member {
+                    weight: 1.0,
+                    term: (*t).clone(),
+                })
+                .collect(),
             p: PRIORITY_POWER,
         })),
     }

@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 use prodrome_data::event::Hash;
 use prodrome_reading::groups::Groups;
 use prodrome_reading::view::Standing;
-use prodrome_todo::payload::Payload;
 use schemars::JsonSchema;
 use serde::Serialize;
 use suzatary_base::escape::{markup_text, string_text};
 use suzatary_base::refusal::Refusal;
+use suzatary_record::group;
 use suzatary_record::record::{Authored, Entry, Envelope, TodoEvent, todo_event};
 use suzatary_signatures::believed::one_outcome;
 
@@ -97,9 +97,9 @@ pub fn open<'a>(
 }
 
 fn groups_of(open: &[(&Entry, &Authored)]) -> Groups {
-    Groups::of(
+    group::of_one_store(
         open.iter()
-            .filter_map(|(entry, record)| Some((entry.key.clone(), record.payload.spec()?))),
+            .map(|(entry, _)| (entry.key.clone(), group::in_force(entry))),
     )
 }
 
@@ -119,8 +119,8 @@ pub fn open_row(entry: &Entry, record: &Authored, groups: &Groups) -> OpenRow {
         priority: price(entry),
         kind: record.payload.kind.as_str().to_owned(),
         groups: groups
-            .groups_of(&entry.key)
-            .map(|group| group.as_str().to_owned())
+            .groups_of(&group::at(&entry.key))
+            .map(|(_, group)| group.as_str().to_owned())
             .collect(),
         body: markup_text(record.payload.body.as_str()),
         waiting_on: Some(string_text(record.payload.waiting_on.as_str()))

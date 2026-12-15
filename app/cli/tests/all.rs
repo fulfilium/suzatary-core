@@ -40,6 +40,8 @@ mod decision_tap;
 mod decisions;
 #[path = "default_conversation.rs"]
 mod default_conversation;
+#[path = "door.rs"]
+mod door;
 #[path = "drive.rs"]
 mod drive;
 #[path = "erase.rs"]
@@ -77,6 +79,9 @@ mod mail;
 mod markup;
 #[path = "mcp.rs"]
 mod mcp;
+#[cfg(feature = "fixture")]
+#[path = "measure.rs"]
+mod measure;
 #[path = "memory.rs"]
 mod memory;
 #[cfg(feature = "fixture")]

@@ -406,7 +406,7 @@ mod tests {
     fn entry(todo: &str, value: f64) -> Entry {
         serde_json::from_value(json!({
             "todo": todo, "state": "open", "states": ["open"], "at": "", "claimed": "", "value": value,
-            "loop": null, "unlinked": "", "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
+            "loop": null, "unlinked": "", "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
             "authored": null, "candidates": [], "stream": [],
         }))
         .expect("the fixture is an entry")

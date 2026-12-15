@@ -144,7 +144,7 @@ impl Connection {
             (_, Params::Label(label)) => label.as_str().to_owned(),
             (_, Params::Address(email) | Params::Plugin { email, .. }) => email.as_str().to_owned(),
             (_, Params::Folder(folder)) => folder.to_string(),
-            (_, Params::Nothing) => template.id.as_str().to_owned(),
+            (_, Params::Nothing | Params::Sender(_)) => template.id.as_str().to_owned(),
         };
         Key {
             group: template.group,
@@ -156,18 +156,9 @@ impl Connection {
     #[must_use]
     pub fn sources(&self) -> Vec<SourceKey> {
         match (&self.template.table, &self.params) {
-            (Table::Proton, Params::Address(email)) => {
+            (Table::Proton | Table::Plugin(..), Params::Address(email))
+            | (Table::Plugin(..), Params::Plugin { email, .. }) => {
                 vec![SourceKey::Mail(AccountEmail::folded(email))]
-            }
-            (Table::Plugin(_, account), Params::Plugin { email, .. } | Params::Address(email)) => {
-                let email = AccountEmail::folded(email);
-                let mut sources = vec![SourceKey::Mail(email.clone())];
-                if account.consents.iter().any(|consent| {
-                    consent.slot() == Some(suzatary_mail::mail::slot::Slot::Calendar)
-                }) {
-                    sources.push(SourceKey::GoogleCalendar(email));
-                }
-                sources
             }
             (Table::Link(fragment), Params::Label(label)) => vec![SourceKey::Link {
                 plugin: fragment.plugin.clone(),
@@ -177,9 +168,16 @@ impl Connection {
             // `Connection::new` refuses the mismatched shapes; the box reads nothing from the rest.
             (
                 Table::Link(_),
-                Params::Nothing | Params::Address(_) | Params::Plugin { .. } | Params::Folder(_),
+                Params::Nothing
+                | Params::Address(_)
+                | Params::Plugin { .. }
+                | Params::Folder(_)
+                | Params::Sender(_),
             )
-            | (Table::Plugin(..) | Table::Proton | Table::Always | Table::Model, _) => Vec::new(),
+            | (
+                Table::Plugin(..) | Table::Proton | Table::Always | Table::Model | Table::Sender,
+                _,
+            ) => Vec::new(),
         }
     }
 
@@ -194,9 +192,15 @@ impl Connection {
             (Table::Link(_), Params::Label(label)) => format!("the {} link", label.shown()),
             (_, Params::Address(email) | Params::Plugin { email, .. }) => email.to_string(),
             (_, Params::Folder(folder)) => format!("the Drive folder {folder}"),
+            (_, Params::Sender(sender)) => format!("the Firebase sender {}", sender.as_str()),
             (Table::Always, _) => "the data repository".to_owned(),
             (
-                Table::Model | Table::Link(_) | Table::Proton | Table::Plugin(..) | Table::Folder,
+                Table::Model
+                | Table::Link(_)
+                | Table::Proton
+                | Table::Plugin(..)
+                | Table::Folder
+                | Table::Sender,
                 _,
             ) => template.title.clone().into_owned(),
         }
@@ -217,6 +221,7 @@ impl Connection {
                 self.key().name
             ),
             (Table::Folder, _) => format!("{} in [secretary] drive_allow", self.key().name),
+            (Table::Sender, _) => "fcm_sender in [notify]".to_owned(),
             (Table::Always, _) => "nothing: every deployment has one".to_owned(),
             (Table::Model, _) => "nothing: every deployment runs its model".to_owned(),
         }
@@ -227,7 +232,7 @@ impl Connection {
         let template = self.template();
         let plugin = match &template.table {
             Table::Link(fragment) | Table::Plugin(fragment, _) => Some(&fragment.plugin),
-            Table::Always | Table::Model | Table::Proton | Table::Folder => None,
+            Table::Always | Table::Model | Table::Proton | Table::Folder | Table::Sender => None,
         };
         template
             .steps
@@ -247,7 +252,7 @@ impl Connection {
             .collect()
     }
 
-    /// The secret-store names that go with it when it is removed, the Google grant included.
+    /// The secret-store names that go with it when it is removed.
     #[must_use]
     pub fn kept(&self) -> Vec<String> {
         self.steps()

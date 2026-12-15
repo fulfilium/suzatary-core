@@ -57,6 +57,7 @@ declare module "node:fs" {
   export function rmSync(path: string, options?: { readonly recursive?: boolean; readonly force?: boolean }): void;
   export function rmdirSync(path: string): void;
   export function copyFileSync(from: string, to: string): void;
+  export function cpSync(from: string, to: string, options?: { readonly recursive?: boolean }): void;
   export function renameSync(from: string, to: string): void;
   export function appendFileSync(path: string, data: string): void;
   export function statSync(path: string): { readonly size: number };

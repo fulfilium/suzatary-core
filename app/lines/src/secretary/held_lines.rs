@@ -8,7 +8,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use prodrome_dag::dag::{Excluded, Unread};
+use prodrome_dag::dag::{Absent, Excluded, Unread};
 use prodrome_data::event::{Envelope, Hash, parents_of, parse_envelope};
 use prodrome_memo::{self as memo, Algebra, Cache, Report, Tree};
 
@@ -1053,8 +1053,8 @@ impl<F: Folds> HeldLines<F> {
         self.lacking
             .iter()
             .filter_map(|name| match self.prints.get(name) {
-                Some(Print::Unread(why)) => Some((name, Some(why.clone()))),
-                None if !stored(name) => Some((name, None)),
+                Some(Print::Unread(why)) => Some((name, Absent::Unread(why.clone()))),
+                None if !stored(name) => Some((name, Absent::NotHeld)),
                 Some(Print::Line { .. } | Print::Structure { .. }) | None => None,
             })
             .map(|(name, why)| {

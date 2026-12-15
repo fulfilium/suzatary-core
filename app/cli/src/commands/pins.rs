@@ -345,7 +345,7 @@ fn priced(
         .keys()
         .filter_map(|todo| {
             let todo = todo.as_str();
-            // `∅` where nothing in the function has a number (a `Conj` of only unpriced
+            // `∅` where nothing in the function has a number (a `Mean` of only unpriced
             // subtodos) or the todo is on a loop.
             let value = match link(&Node::new(Believed::HOME, todo), &stores)
                 .fulfillment(now, &believed.env)

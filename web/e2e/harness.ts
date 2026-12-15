@@ -14,6 +14,7 @@ import { basename, join, normalize } from "node:path";
 
 import type { Browser, Conditions, Journal, Page } from "./cdp";
 import { WAIT_MS, launch } from "./cdp";
+import { BASELINE_MS } from "./budget";
 import type { Fulfillment } from "../src/wire/generated/wire";
 import * as box from "../src/wire/box";
 import http from "../src/wire/http";
@@ -258,10 +259,20 @@ export const opened = (title: string): string => `(async (title) => {
   return conversation;
 })(${JSON.stringify(title)})`;
 
-/** A fold drawn open: it is pressed until it says it is open, since a shut fold draws none of its body. */
+/**
+ * A fold drawn open, since a shut fold draws none of its body. A press flips the fold and the page draws the flip a
+ * moment later, so each drawn fold is pressed once: a second press while the first is still on its way shuts it again.
+ */
 export async function unfolded(page: Page, fold: string, timeout = 20000): Promise<void> {
   await page.waitFor(
-    `(() => { const f = document.querySelector(${JSON.stringify(fold)}); if (f === null) return false; if (f.getAttribute("aria-expanded") === "true") return true; f.click(); return false; })()`,
+    `(() => {
+      const f = document.querySelector(${JSON.stringify(fold)});
+      if (f === null) return false;
+      if (f.getAttribute("aria-expanded") === "true") return true;
+      const pressed = (window.__e2ePressed ??= new WeakSet());
+      if (!pressed.has(f)) { pressed.add(f); f.click(); }
+      return false;
+    })()`,
     { timeout },
   );
 }
@@ -285,6 +296,27 @@ export async function converse(page: Page, base: string, said: string, title = "
   await page.type("#compose", said);
   await page.click(".composesend");
   return id;
+}
+
+/**
+ * A press on `selector` where a thumb meets it on a phone: the page is scrolled so the control's lower edge stands just
+ * above the composer or the tab bar, and it is pressed there. `Page.click` centres the control first, which hides every
+ * question a tap leaves below the screen.
+ */
+export async function tapAtTheFoot(page: Page, selector: string): Promise<void> {
+  // A page just opened is still moving its scroll to the end, so the control is placed once it holds still.
+  await page.evaluate(`new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 300))))`);
+  const [x, y] = await page.evaluate<[number, number]>(`(() => {
+    const node = document.querySelector(${JSON.stringify(selector)});
+    const floor = (document.querySelector(".compose") ?? document.querySelector(".tabbar"))?.getBoundingClientRect().top ?? innerHeight;
+    let scroller = node.parentElement;
+    while (scroller !== null && !(scroller.scrollHeight > scroller.clientHeight && /auto|scroll/.test(getComputedStyle(scroller).overflowY))) scroller = scroller.parentElement;
+    (scroller ?? document.scrollingElement).scrollTop += node.getBoundingClientRect().bottom - (floor - 12);
+    const box = node.getBoundingClientRect();
+    return [box.left + box.width / 2, box.top + box.height / 2];
+  })()`);
+  await page.pointer("Down", [x, y], "Mouse");
+  await page.pointer("Up", [x, y], "Mouse");
 }
 
 /** The rounds the topic scenes and shots read, each given its topics by the scripted model's `add_topics`. */
@@ -383,10 +415,8 @@ export type Reach = "Reads" | "Writes"
 export const SETTLED = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0))))`;
 
 /**
- * What a failed scene's page says of its own timeline, written into the trace beside the requests: whether a frame still
- * comes, which Web Locks are held and awaited, and the last moves the page heard (`moved:batched`, `came:batched`,
- * `page:heard`, `page:draw`), on the clock the trace's `fetches` use. A page left on an empty transcript while every
- * request had ended is told apart by it: no frame, a held lock, or no move heard after the page was drawn.
+ * What a failed scene's page says of its own timeline, written into the trace beside the requests: whether a frame
+ * comes, the Web Locks held and awaited, the last moves the page heard, and each window that reached it with its size.
  */
 const TIMELINE = `(async () => {
   const frame = await Promise.race([
@@ -394,7 +424,7 @@ const TIMELINE = `(async () => {
     new Promise((r) => setTimeout(() => r("none in 1.5 s"), 1500)),
   ]);
   const locks = await navigator.locks.query();
-  const kept = (e) => e.name + "@" + Math.round(e.startTime + e.duration);
+  const kept = (e) => e.name + "@" + Math.round(e.startTime + e.duration) + (e.detail?.bytes === undefined ? "" : "/" + e.detail.bytes + "B");
   return {
     now: Math.round(performance.now()),
     visibility: document.visibilityState,
@@ -402,6 +432,7 @@ const TIMELINE = `(async () => {
     locksHeld: locks.held.map((l) => l.name),
     locksPending: locks.pending.map((l) => l.name),
     heard: performance.getEntriesByType("measure").filter((m) => /^(page|moved|came):/.test(m.name)).slice(-40).map(kept),
+    windows: performance.getEntriesByName("read:Window", "measure").slice(-20).map(kept),
   };
 })()`;
 
@@ -519,6 +550,45 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
       await page.evaluate(SETTLED);
     },
   };
+}
+
+/** How long a press may take to show its answer: a second, stretched as every wait is on a loaded machine. */
+export const TAP_MS = Math.round((1000 * WAIT_MS) / BASELINE_MS);
+
+/** What a reader sees of the page: where it is, its words, and what stands open, pressed or busy. Focus is left out:
+ * a tap focuses the button it lands on whatever the act does. */
+const SEEN = `[
+  location.hash,
+  document.body.innerText,
+  [...document.querySelectorAll('[aria-expanded="true"], [aria-pressed="true"], [aria-checked="true"], [aria-busy="true"], .open, :disabled')].length,
+].join("\\u0001")`;
+
+/**
+ * A press the page answers. Within `TAP_MS` of `press` the page shows something it did not show before it, a change or
+ * a refusal in words, and for `TAP_MS` more it does not fall back to what it showed before: a page that flashes a mark
+ * and returns to its buttons did nothing a reader can see. `what` names the press in the failure. Waiting only for an
+ * act's end state misses both, because the end state can come long after the press.
+ */
+export async function answered(page: Page, what: string, press: () => Promise<void>): Promise<void> {
+  const seen = (): Promise<string | null> => page.evaluate<string>(SEEN).catch(() => null);
+  const before = await seen();
+  await press();
+  const pressed = Date.now();
+  let now = await seen();
+  while (now === before) {
+    if (Date.now() - pressed > TAP_MS) {
+      assert.fail(`the tap on ${what} showed nothing new within ${TAP_MS} ms: the page read as it did before the tap`);
+    }
+    await new Promise((done) => setTimeout(done, 25));
+    now = await seen();
+  }
+  const changed = Date.now();
+  while (Date.now() - changed < TAP_MS) {
+    await new Promise((done) => setTimeout(done, 25));
+    if ((await seen()) === before) {
+      assert.fail(`the tap on ${what} showed a change and fell back to what the page showed before the tap, within ${TAP_MS} ms`);
+    }
+  }
 }
 
 /** Adds a todo through the sheet. A todo has no term of its own unless it has a cycle, and only a term can be deferred, so a todo to defer is added "after a pass". */

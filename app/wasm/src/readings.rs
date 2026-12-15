@@ -237,8 +237,11 @@ mod tests {
             .collect();
         match &refs[..] {
             [one] => one.clone(),
-            _ => Term::new(TermF::Kernel(KernelF::Conj {
-                terms: refs,
+            _ => Term::new(TermF::Kernel(KernelF::Mean {
+                members: refs
+                    .into_iter()
+                    .map(|term| prodrome_term::term::Member { weight: 1.0, term })
+                    .collect(),
                 p: -4.0,
             })),
         }

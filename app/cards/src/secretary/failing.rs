@@ -88,7 +88,7 @@ impl Failing {
             Remedy::Auth => connection
                 .steps()
                 .into_iter()
-                .find_map(|step| self.signs_in(step, declared))?,
+                .find_map(|step| Self::signs_in(step, declared))?,
         };
         Some(
             Owed::one(
@@ -103,18 +103,10 @@ impl Failing {
         )
     }
 
-    /// The sign-in `step` gives the failing source; a plugin account.s calendars have a consent of
-    /// their own.
-    fn signs_in(&self, step: Step, declared: &Declared) -> Option<Act> {
-        let wanted = match self.source {
-            SourceKey::GoogleCalendar(_) => Slot::Calendar,
-            SourceKey::Mail(_)
-            | SourceKey::Plugin(_)
-            | SourceKey::Link { .. }
-            | SourceKey::Drive => Slot::Imap,
-        };
+    /// The sign-in `step` gives the failing source.
+    fn signs_in(step: Step, declared: &Declared) -> Option<Act> {
         match step {
-            Step::Consent { slot, account } if slot == wanted => {
+            Step::Consent { slot, account } if slot == Slot::Imap => {
                 Some(Act::Consent { slot, account })
             }
             Step::Grant { account } => {
@@ -143,9 +135,12 @@ impl Failing {
     fn remedy(&self) -> Remedy {
         match self.connection.template().table {
             Table::Link(_) => Remedy::Secret,
-            Table::Always | Table::Model | Table::Proton | Table::Plugin(..) | Table::Folder => {
-                self.class.remedy()
-            }
+            Table::Always
+            | Table::Model
+            | Table::Proton
+            | Table::Plugin(..)
+            | Table::Folder
+            | Table::Sender => self.class.remedy(),
         }
     }
 }
@@ -233,10 +228,7 @@ fn unused(observed: &Observed<'_>, failing: &[Failing]) -> Owed {
         let connection = &failing.connection;
         let mail = connection.sources().into_iter().find(|key| match key {
             SourceKey::Mail(_) => true,
-            SourceKey::Plugin(_)
-            | SourceKey::Link { .. }
-            | SourceKey::GoogleCalendar(_)
-            | SourceKey::Drive => false,
+            SourceKey::Plugin(_) | SourceKey::Link { .. } | SourceKey::Drive => false,
         })?;
         let since = match observed.health.reading(&mail)? {
             Reading::Failing { since, .. } if observed.now - since >= abandoned() => since,
@@ -287,7 +279,8 @@ fn quiet_calendar(
         | Table::Model
         | Table::Proton
         | Table::Plugin(..)
-        | Table::Folder => return None,
+        | Table::Folder
+        | Table::Sender => return None,
     }
     let name = connection.secrets().into_iter().next()?;
     let synced = (connection.sources().iter())

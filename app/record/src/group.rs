@@ -4,13 +4,16 @@
 use std::collections::BTreeSet;
 
 use prodrome_data::event::TodoId;
-use prodrome_fpl::fpl;
-use prodrome_reading::groups::{Groups, Root};
+use prodrome_fpl::fpl::{self, Prodrome, Stores};
+use prodrome_reading::groups::{Groups, Located, Root};
 use prodrome_term::term::{KernelF, Term, TermF};
+use prodrome_todo::group::Referent;
 use suzatary_base::tree::Sections;
 
+use crate::record::Entry;
+
 /// A member of a group: the todo, its weight, and the offset the term puts on it. A `Mean` states
-/// the weight; a `Conj` has none, so each reference it repeats adds 1.
+/// the weight.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Member<'a> {
     pub id: &'a str,
@@ -18,7 +21,7 @@ pub struct Member<'a> {
     pub offset: Option<f64>,
 }
 
-/// A `Mean`, or a `Conj` (the form before `Mean`), of one or more references into its own store,
+/// A `Mean` of one or more references into its own store,
 /// each bare or under an `Offset`, and nothing else; `exponent` is the power of its mean.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Group<'a> {
@@ -49,31 +52,25 @@ pub enum Change<'a> {
 impl<'a> Group<'a> {
     #[must_use]
     pub fn of(term: &'a Term) -> Option<Group<'a>> {
-        let (weighted, exponent): (Vec<(&Term, f64)>, f64) = match term.out() {
-            TermF::Kernel(KernelF::Conj { terms, p }) => {
-                (terms.iter().map(|term| (term, 1.0)).collect(), *p)
-            }
-            TermF::Kernel(KernelF::Mean { members, p }) => (
-                members
-                    .iter()
-                    .map(|member| (&member.term, member.weight))
-                    .collect(),
-                *p,
-            ),
-            _ => return None,
+        let TermF::Kernel(KernelF::Mean { members, p }) = term.out() else {
+            return None;
         };
-        let mut members: Vec<Member<'a>> = Vec::new();
-        for (term, weight) in weighted {
-            let (id, offset) = member(term)?;
-            match members
-                .iter_mut()
-                .find(|held| held.id == id && held.offset == offset)
-            {
-                Some(held) => held.weight += weight,
-                None => members.push(Member { id, weight, offset }),
+        let mut held: Vec<Member<'a>> = Vec::new();
+        for member in members {
+            let (id, offset) = reference(&member.term)?;
+            if held.iter().any(|held| held.id == id) {
+                return None;
             }
+            held.push(Member {
+                id,
+                weight: member.weight,
+                offset,
+            });
         }
-        (!members.is_empty()).then_some(Group { exponent, members })
+        (!held.is_empty()).then_some(Group {
+            exponent: *p,
+            members: held,
+        })
     }
 
     /// The rule in plain words: the group's strictness and its members on the first line, then
@@ -197,6 +194,17 @@ impl Change<'_> {
     }
 }
 
+/// The term in force of `entry`, read at the instant its store was read: the last piece of its
+/// function. A record written with no term adds no piece, so the term of an earlier record stays
+/// in force. Every reader asks whether a todo is a group of this term, never of a record's.
+#[must_use]
+pub fn in_force(entry: &Entry) -> &Term {
+    match entry.spec().out() {
+        TermF::Kernel(KernelF::Piecewise(schedule)) => schedule.last(),
+        TermF::Kernel(_) | TermF::Ref { .. } | TermF::Call { .. } => entry.spec(),
+    }
+}
+
 /// The one group that no group names, the root of a store's groups. Two or more such groups give no
 /// root, and neither do none.
 #[must_use]
@@ -214,36 +222,56 @@ pub fn root_of<'g, 'a: 'g>(
     }
 }
 
-/// The sections of a list whose groups are `groups`: the todos the root names, in the order of its
-/// edges and each once, or each root where there are several.
+/// The store that a reading of one store's todos names it by. Such a reading holds no other store,
+/// so the name only has to be the same in the groups it builds and in each question it asks.
+pub const HOME: Prodrome = Prodrome::Legacy;
+
+/// The todo `id` of the one store of [`of_one_store`].
+#[must_use]
+pub fn at(id: &TodoId) -> Located {
+    (HOME, id.clone())
+}
+
+/// The groups among `terms`, the terms in force of the todos of one store.
+pub fn of_one_store<'a>(terms: impl IntoIterator<Item = (TodoId, &'a Term)>) -> Groups {
+    Groups::of(
+        &Stores::new(),
+        terms.into_iter().map(|(id, term)| (at(&id), term)),
+    )
+}
+
+/// The sections of a list whose groups are `groups`, from [`of_one_store`]: the todos the root
+/// names, in the order of its edges and each once, or each root where there are several.
 #[must_use]
 pub fn sections_of(groups: &Groups) -> Sections {
-    match groups.root() {
+    match groups.root(&HOME) {
         Root::Missing => Sections::Missing,
-        Root::Several(roots) => Sections::Several(roots.clone()),
+        Root::Several(roots) => Sections::Several(roots),
         Root::One(root) => {
             let mut order: Vec<TodoId> = Vec::new();
-            for edge in groups.group(root).map_or(&[][..], |group| group.edges()) {
-                if !order.contains(&edge.member) {
-                    order.push(edge.member.clone());
+            let edges = groups
+                .group(&at(&root))
+                .map_or(&[][..], |group| group.edges());
+            for edge in edges {
+                if let Referent::Here(todo) = &edge.member
+                    && !order.contains(todo)
+                {
+                    order.push(todo.clone());
                 }
             }
-            Sections::One {
-                root: root.clone(),
-                order,
-            }
+            Sections::One { root, order }
         }
     }
 }
 
-/// Every group of `groups` once, depth first: a root, then each group it names in the order of its
-/// edges, and so on down. A store with no root has them in id order.
+/// Every group of `groups`, from [`of_one_store`], once, depth first: a root, then each group it
+/// names in the order of its edges, and so on down. A store with no root has them in id order.
 #[must_use]
 pub fn walked(groups: &Groups) -> Vec<TodoId> {
-    let roots = match groups.root() {
-        Root::One(root) => vec![root.clone()],
-        Root::Several(roots) => roots.clone(),
-        Root::Missing => return groups.ids().cloned().collect(),
+    let roots = match groups.root(&HOME) {
+        Root::One(root) => vec![root],
+        Root::Several(roots) => roots,
+        Root::Missing => return groups.nodes().map(|(_, id)| id.clone()).collect(),
     };
     let mut seen = Vec::new();
     for root in roots {
@@ -253,7 +281,7 @@ pub fn walked(groups: &Groups) -> Vec<TodoId> {
 }
 
 fn descend(groups: &Groups, id: TodoId, seen: &mut Vec<TodoId>) {
-    let Some(group) = groups.group(&id) else {
+    let Some(group) = groups.group(&at(&id)) else {
         return;
     };
     if seen.contains(&id) {
@@ -261,7 +289,9 @@ fn descend(groups: &Groups, id: TodoId, seen: &mut Vec<TodoId>) {
     }
     seen.push(id);
     for edge in group.edges() {
-        descend(groups, edge.member.clone(), seen);
+        if let Referent::Here(todo) = &edge.member {
+            descend(groups, todo.clone(), seen);
+        }
     }
 }
 
@@ -269,7 +299,9 @@ fn offset(delta: Option<f64>) -> String {
     delta.map_or_else(|| "none".to_owned(), |delta| delta.to_string())
 }
 
-fn member(term: &Term) -> Option<(&str, Option<f64>)> {
+/// The todo of its own store a member term names, and the offset the term puts on it.
+#[must_use]
+pub fn reference(term: &Term) -> Option<(&str, Option<f64>)> {
     match term.out() {
         TermF::Ref {
             store: None,
@@ -319,10 +351,6 @@ mod tests {
         })
     }
 
-    fn conj(terms: Vec<Term>, p: f64) -> Term {
-        Term::new(TermF::Kernel(KernelF::Conj { terms, p }))
-    }
-
     fn mean(members: Vec<(f64, Term)>, p: f64) -> Term {
         let members = members
             .into_iter()
@@ -337,13 +365,16 @@ mod tests {
 
     #[test]
     fn a_strict_group_is_all_of_its_members() {
-        let term = conj(vec![reference("a"), reference("b")], fpl::PRIORITY_POWER);
+        let term = mean(
+            vec![(1.0, reference("a")), (1.0, reference("b"))],
+            fpl::PRIORITY_POWER,
+        );
         assert_eq!(rule(&term), ["all of: a, b"]);
     }
 
     #[test]
     fn an_averaging_group_says_its_exponent() {
-        let term = conj(vec![reference("a"), reference("b")], 1.0);
+        let term = mean(vec![(1.0, reference("a")), (1.0, reference("b"))], 1.0);
         assert_eq!(rule(&term), ["members average (exponent 1): a, b"]);
     }
 
@@ -353,8 +384,8 @@ mod tests {
             delta: 0.8,
             term: reference("c"),
         }));
-        let term = conj(
-            vec![reference("a"), reference("a"), reference("b"), slight],
+        let term = mean(
+            vec![(2.0, reference("a")), (1.0, reference("b")), (1.0, slight)],
             fpl::PRIORITY_POWER,
         );
         assert_eq!(
@@ -365,13 +396,5 @@ mod tests {
                 "c: matters little: cannot pull the group below 0.8",
             ]
         );
-    }
-
-    #[test]
-    fn a_mean_and_a_conj_that_repeats_a_reference_are_one_group() {
-        let stated = mean(vec![(2.0, reference("a")), (1.0, reference("b"))], -4.0);
-        let counted = conj(vec![reference("a"), reference("a"), reference("b")], -4.0);
-        assert_eq!(Group::of(&stated), Group::of(&counted));
-        assert!(Group::of(&stated).is_some());
     }
 }

@@ -225,6 +225,18 @@ script="$work/model-script.json"
 cat > "$script" <<'SCRIPT'
 [
   {
+    "when": "answer in call markup twice",
+    "reply": "<invoke name=\"propose_changes\">\n<parameter name=\"why\">answer in call markup twice</parameter>\n</invoke>"
+  },
+  {
+    "when": "name=\"acts\"",
+    "reply": "{\"say\": \"The renewal and the permit are both still open.\"}"
+  },
+  {
+    "when": "answer in call markup",
+    "reply": "I will file both.\n\n<function_calls>\n<invoke name=\"propose_changes\">\n<parameter name=\"why\">The lease letter asks for both.</parameter>\n<parameter name=\"sources\">todo:life/file-permit, todo:life/file-permit</parameter>\n<parameter name=\"acts\">[{\"act\":\"add\",\"body\":\"Renew the lease\"},{\"act\":\"situation\",\"level\":0.6}]</parameter>\n</invoke>\n</function_calls>"
+  },
+  {
     "when": "Title this conversation",
     "reply": "A named topic"
   },
@@ -255,6 +267,18 @@ cat > "$script" <<'SCRIPT'
   {
     "when": "propose the reply opened by its question",
     "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply opened by its question\", \"body\": \"This card opens when Send asks its question.\", \"why\": \"Testing that a card asks its yes with every field on screen.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose the reply seen on a phone",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply seen on a phone\", \"body\": \"This card is tapped near the foot of a phone, where opening its details pushes the question that asks for the second tap below the screen.\", \"why\": \"Testing that the question is brought into view.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose the first reply sent from a phone",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The first reply sent from a phone\", \"body\": \"This one is sent, so the toast that follows the second tap can be seen.\", \"why\": \"Testing the words after the second tap.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose the second reply sent from a phone",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The second reply sent from a phone\", \"body\": \"This one is sent too, in the gallery's other theme.\", \"why\": \"Testing the words after the second tap.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
     "when": "propose the reply to dismiss",
@@ -333,8 +357,20 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Here is the event.\", \"calls\": [{\"verb\": \"propose_act\", \"args\": {\"act\": \"calendar_event\", \"account\": \"her@example.invalid\", \"title\": \"Dentist\", \"start\": \"2026-12-01T14:00:00Z\", \"end\": \"2026-12-01T14:45:00Z\", \"why\": \"Ada asked for it.\", \"sources\": \"briefing:2026-09-02\"}}]}"
   },
   {
+    "when": "the Firebase number is 12a",
+    "reply": "{\"say\": \"I will ask to set it.\", \"calls\": [{\"verb\": \"propose_act\", \"args\": {\"act\": \"connect\", \"template\": \"fcm-sender\", \"params\": [\"12a\"], \"why\": \"Ada asked to set the Firebase sender.\", \"sources\": \"\"}}]}"
+  },
+  {
+    "when": "the Firebase number is 100000000000",
+    "reply": "{\"say\": \"I will ask to set it.\", \"calls\": [{\"verb\": \"propose_act\", \"args\": {\"act\": \"connect\", \"template\": \"fcm-sender\", \"params\": [\"100000000000\"], \"why\": \"Ada asked to set the Firebase sender.\", \"sources\": \"\"}}]}"
+  },
+  {
+    "when": "is no Firebase sender",
+    "reply": "{\"say\": \"That is not a Firebase project number. It is the digits on the project's settings page, such as 123456789012. Send it again.\"}"
+  },
+  {
     "when": "propose_act",
-    "reply": "{\"say\": \"Proposed. Tap Run and the sign-in code will land here.\"}"
+    "reply": "{\"say\": \"Proposed. Tap its card to go ahead, or dismiss it.\"}"
   },
   {
     "when": "give me a link",
@@ -481,7 +517,10 @@ process.stdin.on("end", () => {
 # A file's own writer server, over a chain no other file has written, stopped after the file.
 own_writer() { # file stem
   local name="write-$1" started=$SECONDS sent="$work/write-$1.sent.jsonl"
-  start "$name" --propose --settings
+  # The gallery's writer also has two Gmail tables of one bundle, so it draws the client's cards.
+  local connected=()
+  if [[ "$1" == shots ]]; then connected=(--connected gmail); fi
+  start "$name" --propose --settings "${connected[@]}"
   up "$name" warm
   echo "==> $name: up in $((SECONDS - started)) s"
   writer_env=(
@@ -591,20 +630,30 @@ mkdir -p "$tls"
     -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign" 2>/dev/null
   openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes \
     -subj "/CN=127.0.0.1" -keyout key.pem -out leaf.csr 2>/dev/null
-  printf 'subjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n' >leaf.ext
+  printf 'subjectAltName=IP:127.0.0.1,DNS:box.example.test\nbasicConstraints=critical,CA:FALSE\nkeyUsage=critical,digitalSignature\nextendedKeyUsage=serverAuth\n' >leaf.ext
   openssl x509 -req -in leaf.csr -CA ca.pem -CAkey ca.key -set_serial 1 -days 2 \
     -extfile leaf.ext -out leaf.pem 2>/dev/null
   cat leaf.pem ca.pem >cert.pem
 )
 spki="$(openssl x509 -in "$tls/leaf.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)"
-start read --login e2e-reader@example.invalid --settings
-start proposed --login e2e-reader@example.invalid --propose --reviewed
+# $SUZATARY_E2E_FIXTURES names the servers a run starts (scripts/look.sh needs three); empty, all.
+# `read` always starts: it is E2E_BASE.
+wanted() { [[ -z "${SUZATARY_E2E_FIXTURES:-}" || "$1" == read || " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]; }
+fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted shell)
+# Journey 6's server needs the newest release's bundle, so only a run of web/e2e/journeys.test.ts starts it.
+if [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(before); fi
+chosen=()
+for name in "${fixtures[@]}"; do if wanted "$name"; then chosen+=("$name"); fi; done
+fixtures=("${chosen[@]}")
+begin() { [[ " ${fixtures[*]} " == *" $1 "* ]]; }
+begin read && start read --login e2e-reader@example.invalid --settings
+begin proposed && start proposed --login e2e-reader@example.invalid --propose --reviewed
 # Its model's last call failed, so the box files the card that connects a model.
-start bootstrap --settings --model unanswered
-start connect --settings --connected calendar
+begin bootstrap && start bootstrap --settings --model unanswered
+begin connect && start connect --settings --connected calendar
 # web/e2e/links.test.ts: an unstored calendar link.
-start links --settings
-start epoch
+begin links && start links --settings
+begin epoch && start epoch
 lines_shape=(
   --lines "${SUZATARY_E2E_LINES:-13000}"
   --conversations "${SUZATARY_E2E_CONVERSATIONS:-100}"
@@ -613,33 +662,52 @@ lines_shape=(
   --topics "${SUZATARY_E2E_TOPICS:-900}"
   --todos "${SUZATARY_E2E_TODOS:-600}"
 )
-start lines "${lines_shape[@]}"
-start rescrub --lines "${SUZATARY_E2E_RESCRUB_LINES:-500}" --conversations "${SUZATARY_E2E_RESCRUB_CONVERSATIONS:-30}" --sealed unversioned
-start wide --wide 400
+begin lines && start lines "${lines_shape[@]}"
+begin rescrub && start rescrub --lines "${SUZATARY_E2E_RESCRUB_LINES:-500}" --conversations "${SUZATARY_E2E_RESCRUB_CONVERSATIONS:-30}" --sealed unversioned
+begin wide && start wide --wide 400
 # web/e2e/pages.test.ts: the Todos page over each state a store can be in that the cast never shows.
-start calm --stock calm
-start lone --stock lone
-start settled --stock settled
+begin calm && start calm --stock calm
+begin lone && start lone --stock lone
+begin settled && start settled --stock settled
+# web/e2e/pages.test.ts and the gallery: a store of situations, each todo priced by what it moves.
+# Its situations under no group: no root, so the box sends no price.
+begin planned && start planned --stock planned
+begin unrooted && start unrooted --stock unrooted
 # The service worker's server: its build is read from a file per request, so a scene can deploy
 # under a running tab. Its own, or its worker would serve other files' scenes from cache.
 shell_build="$work/shell-build"
 echo "e2e-1" >"$shell_build"
 shell_dist="$work/shell-dist"
-cp -r web/dist "$shell_dist"
-start shell -- --build-fixture "$shell_build" --dist "$shell_dist"
+if begin shell; then
+  cp -r web/dist "$shell_dist"
+  start shell -- --build-fixture "$shell_build" --dist "$shell_dist"
+fi
+# Journey 6 (web/e2e/journeys.test.ts): a page loaded from the newest release's bundle
+# ($SUZATARY_E2E_BEFORE, else scripts/before-web.sh builds it), then this tree's deployed under it.
+# Its build is read from a file per request, as the shell server's.
+before_build="$work/before-build"
+before_dist="$work/before-dist"
+if begin before; then
+  before_web="${SUZATARY_E2E_BEFORE:-$(scripts/before-web.sh)}"
+  cp -rL "$before_web" "$before_dist"
+  chmod -R u+w "$before_dist"
+  echo "e2e-before" >"$before_build"
+  start before -- --build-fixture "$before_build" --dist "$before_dist"
+fi
 # `read` is E2E_BASE, every other E2E_BASE_<NAME> beside E2E_<NAME>_INSTANCE.
-fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled shell)
 for name in "${fixtures[@]}"; do
   up "$name" warm
 done
 echo "    reads    $(base read) (a viewer, never an actor — its chain cannot move)"
-echo "    proposed $(base proposed) (the same viewer, with a card waiting)"
-echo "    shell    $(base shell) (a writer, its build read from $shell_build)"
+! begin proposed || echo "    proposed $(base proposed) (the same viewer, with a card waiting)"
+! begin shell || echo "    shell    $(base shell) (a writer, its build read from $shell_build)"
 
 e2e_env=(
   "E2E_BASE=$(base read)"
   "E2E_SHELL_BUILD=$shell_build"
   "E2E_SHELL_DIST=$shell_dist"
+  "E2E_BEFORE_BUILD=$before_build"
+  "E2E_BEFORE_DIST=$before_dist"
   "E2E_TRIAGE_BIN=$fixture_bin"
   "E2E_SETTINGS_KEY=SUZATARY_ROUTINE_TOKEN"
   "E2E_MODEL_RELEASE=$release"

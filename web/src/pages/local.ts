@@ -1,13 +1,14 @@
 // What a page watches of the tab's own (`Local` in `app/pages/src/runtime.rs`), each read again when what it reads moves.
 
 import type { Local, LocalAnswers, Nameable, Register, Route } from "../wire/generated/pages"
+import type { DrawnPayload } from "../wire/generated/wire"
 import device from "../app/device"
 import asked from "../app/asked"
 import app from "../app/app"
 import tab from "../app/tab"
 import registers from "../app/registers"
 import time from "../app/time"
-import { boxFolds, ensureFold, signingHere, unsent, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
+import { boxFolds, ensureFold, heldLines, saidHeldLines, signingHere, late, unsent, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
 import onscreen, { store } from "../app/store"
 import remote from "../stores/remote"
 import signer from "../stores/signer"
@@ -121,7 +122,25 @@ export namespace local {
   }
 
   type Cards = Extract<Local, { type: "Cards" }>
-  const cards = asked.family((c: Cards) => JSON.stringify([c.conversation, c.indices]), (c: Cards) => drawnProposals(c.conversation, c.indices))
+  const cardsKey = (c: Cards): string => JSON.stringify([c.conversation, c.indices])
+  // The box's drawing of the cards, kept until the box moves (this hearer is the box's first): a move of this tab's
+  // stores alone redraws their taps and asks the box nothing, so a tap kept here shows while the box is out of reach.
+  const drawnByBox = new Map<string, Promise<DrawnPayload>>()
+  storesync.watchBox(() => drawnByBox.clear())
+  const fromBox = (c: Cards): Promise<DrawnPayload> => {
+    const k = cardsKey(c)
+    const known = drawnByBox.get(k)
+    if (known !== undefined) return known
+    const asking = drawnProposals(c.conversation, c.indices)
+    drawnByBox.set(k, asking)
+    asking.catch(() => void (drawnByBox.get(k) === asking && drawnByBox.delete(k)))
+    return asking
+  }
+  // Each tap as this tab holds it: the box knows only the taps it holds.
+  const cards = asked.family(cardsKey, async (c: Cards): Promise<text.Text<Answer<"Cards">>> => {
+    const drawn = await fromBox(c)
+    return text.object({ title: text.printed(drawn.title), proposals: await storesync.taps(drawn.proposals, laneOf(c)) })
+  })
 
   // What the box says a message or a card reads as: a mail's or thread's subject, a card's title; `null` where it no longer holds one.
   const subject = d.obj({ row: d.obj({ subject: d.str }) })
@@ -217,6 +236,14 @@ export namespace local {
 
   const unsentRead = reading.held((): Answer<"Unsent"> => unsent(), watchUnsent)
 
+  // The held lines are read again on each move of the stores, and only while a page reads which are late.
+  const lateRead = reading.held((): Answer<"Late"> => late(), heard => {
+    const again = (): void => void heldLines().then(saidHeldLines).catch(() => {})
+    again()
+    const stops = [storesync.watch(again), watchLate(heard)]
+    return () => stops.forEach(stop => stop())
+  })
+
   const waiting = reading.held((): Answer<"Waiting"> => app.now().waiting, heard => app.hear(a => a.waiting, heard))
 
   const onDevice = (key: string): reading.Reading<unknown> => {
@@ -247,8 +274,12 @@ export namespace local {
         const unhear = [storesync.watchConversation(l.id, heard), storesync.watchBox(heard)]
         return () => unhear.forEach(u => u())
       }),
-    // Asked again when the box moves, never when this tab's copies land.
-    Cards: l => printed(reading.againOn(cards(l), storesync.watchBox)),
+    // Asked again when the box moves, and when this tab's stores move: a tap kept here moves the card.
+    Cards: l =>
+      reading.againOn(cards(l), heard => {
+        const unhear = [storesync.watch(heard), storesync.watchBox(heard)]
+        return () => unhear.forEach(u => u())
+      }),
     Asks: () => asking,
     Draft: l => printed(draftOf(l.id)),
     Uploads: () => printed(filesHeld),
@@ -264,6 +295,7 @@ export namespace local {
     Fold: () => printed(folded),
     Unsent: () => printed(unsentRead),
     Waiting: () => printed(waiting),
+    Late: () => printed(lateRead),
     Kept: l => printed(onDevice(l.key)),
   }
 

@@ -1,17 +1,18 @@
 //! The price of each open todo of a store: the Prodrome's `groups::Plan` read with the moves that
 //! the todos state and against the plan as it is (`docs/SITUATIONS-PLAN-2026-12-12.md`, section 4).
 //! The situations are the todos whose record's role says so; every other open todo is an action,
-//! priced by the situations it moves. This module builds the choice of reading and nothing else.
+//! priced by the situations it moves.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::instant_of;
-use prodrome_fpl::fpl::{Env, Instant};
-use prodrome_reading::groups::Plan;
+use prodrome_fpl::fpl::{Env, Instant, Member, Prodrome, Stores};
+use prodrome_reading::groups::{Groups, Located, Moves, Plan, Root, Shape, located};
 use prodrome_todo::event::Effects;
+use suzatary_record::moves::moves_of;
 use suzatary_record::record::{Authored, Entry};
-use suzatary_record::role::Role;
 
 /// An open todo that moves a situation: what it costs, and the situations its effects name, in id
 /// order.
@@ -30,46 +31,145 @@ pub enum Price {
     Missed,
 }
 
-/// The price of each open todo of `entries` that moves a situation, read at `now` against `env`.
-/// A todo whose effects name no situation has no entry, and a store without a root has none.
+/// One store as a plan reads it: its rows, their records and the environment that prices them.
+#[derive(Clone, Copy)]
+pub struct Rows<'a> {
+    entries: &'a [Entry],
+    records: &'a BTreeMap<Hash, &'a Authored>,
+    env: &'a Env,
+}
+
+/// What a list prices under.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Objective {
+    /// Each store's rows, under the root of their own store.
+    Own,
+    /// Every store's rows, under this todo.
+    Under(Located),
+}
+
+impl<'a> Rows<'a> {
+    #[must_use]
+    pub fn new(
+        entries: &'a [Entry],
+        records: &'a BTreeMap<Hash, &'a Authored>,
+        env: &'a Env,
+    ) -> Self {
+        Rows {
+            entries,
+            records,
+            env,
+        }
+    }
+
+    #[must_use]
+    pub fn entries(&self) -> &'a [Entry] {
+        self.entries
+    }
+
+    /// The prodrome that holds the rows; none where there are no rows.
+    fn home(&self) -> Option<Prodrome> {
+        self.entries.first().map(|entry| located(entry).0)
+    }
+
+    /// The plan of this store alone under its own root. A store with no one root has none.
+    #[must_use]
+    pub fn own(&self, now: Instant) -> Option<Plan> {
+        let home = self.home()?;
+        let stores = Stores::new().with(home.clone(), member(self.env));
+        let Root::One(root) = Groups::read(self.entries, now, &stores).root(&home) else {
+            return None;
+        };
+        plan(&[*self], &stores, &(home, root), now)
+    }
+}
+
+fn member(env: &Env) -> Member {
+    Member {
+        env: env.clone(),
+        ..Member::default()
+    }
+}
+
+/// The plan of `stores`, read at `now` against `against` under `objective`. The situations are the
+/// todos whose record's role says so. The library refuses a plan only for a term that
+/// `Group::new` did not check, which no store gives.
 #[must_use]
-pub fn prices(
-    entries: &[Entry],
-    records: &BTreeMap<Hash, &Authored>,
-    env: &Env,
+pub fn plan(
+    stores: &[Rows<'_>],
+    against: &Stores,
+    objective: &Located,
     now: Instant,
-) -> BTreeMap<TodoId, Priced> {
-    let situations: BTreeSet<TodoId> = entries
-        .iter()
-        .filter(|entry| {
-            entry
-                .content()
-                .first()
-                .and_then(|name| records.get(name))
-                .is_some_and(|record| record.payload.role() == Role::Situation)
-        })
-        .map(|entry| entry.key.clone())
-        .collect();
-    // The groups are built from terms that `Group::new` checked, so the library refuses no store.
-    let Ok(plan) = Plan::read(entries, env, now, &situations) else {
-        return BTreeMap::new();
+) -> Option<Plan> {
+    let set: Cow<'_, [Entry]> = match stores {
+        [one] => Cow::Borrowed(one.entries),
+        many => Cow::Owned(many.iter().flat_map(|rows| rows.entries).cloned().collect()),
     };
+    let moves: Moves = stores
+        .iter()
+        .flat_map(|rows| {
+            rows.entries
+                .iter()
+                .filter(|entry| {
+                    entry
+                        .content()
+                        .first()
+                        .and_then(|name| rows.records.get(name))
+                        .is_some_and(|record| record.payload.is_situation())
+                })
+                .map(located)
+        })
+        .collect();
+    Plan::read_with(&set, objective, now, &moves, against).ok()
+}
+
+/// The stores that the tree below `objective` names, the objective's own among them.
+#[must_use]
+pub fn reached(plan: &Plan, objective: &Located) -> BTreeSet<Prodrome> {
+    let mut stores = BTreeSet::from([objective.0.clone()]);
+    if let Some(shape) = plan.shape(objective) {
+        named_in(&shape, &mut stores);
+    }
+    stores
+}
+
+fn named_in(shape: &Shape, stores: &mut BTreeSet<Prodrome>) {
+    match shape {
+        Shape::Leaf(at) | Shape::Loop(at) => {
+            stores.insert(at.0.clone());
+        }
+        Shape::Lacking(_) => {}
+        Shape::Group { at, members, .. } => {
+            stores.insert(at.0.clone());
+            for member in members {
+                named_in(member, stores);
+            }
+        }
+    }
+}
+
+/// The price of each open todo of `rows` that moves a situation, under its store's own root, read
+/// at `now`. A todo whose effects name no situation has no entry, and a store without a root has
+/// none.
+#[must_use]
+pub fn prices(rows: &Rows<'_>, now: Instant) -> BTreeMap<TodoId, Priced> {
+    rows.own(now)
+        .map_or_else(BTreeMap::new, |plan| priced(rows.entries, &plan, now))
+}
+
+/// The price of each open todo of `entries` that moves a situation, against `plan`.
+#[must_use]
+pub fn priced(entries: &[Entry], plan: &Plan, now: Instant) -> BTreeMap<TodoId, Priced> {
     entries
         .iter()
         .filter(|entry| entry.is_open())
         .filter_map(|entry| {
-            let price = plan.price(&entry.key)?;
+            let price = plan.price(&located(entry))?;
             let missed = entry.reading.effects.iter().all(|effects| match effects {
                 Effects::Due { deadline, .. } => instant_of(*deadline) <= now,
                 Effects::Open { .. } => false,
             });
-            let moves: BTreeSet<TodoId> = entry
-                .reading
-                .effects
-                .iter()
-                .flat_map(Effects::situations)
-                .cloned()
-                .collect();
+            let moves = moves_of(entry);
             let price = if missed {
                 Price::Missed
             } else {

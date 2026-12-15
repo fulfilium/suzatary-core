@@ -26,24 +26,32 @@ mod guest {
     #[allow(clippy::same_length_and_capacity)]
     mod bindings {
         wit_bindgen::generate!({
-            path: "../wit/v0.5",
-            world: "suzatary:plugin/source@0.5.0",
+            path: "../wit",
+            world: "suzatary:plugin/source@0.8.0",
         });
     }
 
     use std::io::Write as _;
 
     use bindings::exports::suzatary::plugin::sync::{Guest, Synced};
-    use bindings::suzatary::plugin::fetch::{Target, fetch};
+    use bindings::suzatary::plugin::fetch::{Request, Target, fetch};
 
     struct Ics;
 
     impl Guest for Ics {
-        fn sync(cursor: Option<Vec<u8>>, credentials: Vec<String>) -> Result<Synced, String> {
+        fn sync(
+            cursor: Option<Vec<u8>>,
+            credentials: Vec<String>,
+            _table: String,
+        ) -> Result<Synced, String> {
             let now = chrono::DateTime::<chrono::Utc>::from(std::time::SystemTime::now());
             let at = crate::item::at(now.naive_utc()).map_err(|refused| refused.to_string())?;
             let mut get = |name: &str| {
-                let answer = fetch(&Target::Credential(name.to_owned()));
+                let request = Request {
+                    target: Target::Credential(name.to_owned()),
+                    headers: Vec::new(),
+                };
+                let answer = fetch(&request);
                 answer.map(|response| (response.status, response.body))
             };
             let mut log = |line: String| drop(writeln!(std::io::stderr(), "{line}"));

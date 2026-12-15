@@ -21,10 +21,8 @@ const WEB_APP_SKIPS: &[&str] = &[
     "app/cli/src", "app/cli/tests", "app/io-access/src", "app/io-local/src", "app/io-typeset/src",
     "app/io-chains/src", "app/io-model/src", "app/io-mail/src", "app/io-sources/src", "app/os/src",
     "app/plugin/src", "app/plugin/tests", "app/plugin-fence/src", "app/plugin-fence/wit",
-    "app/plugin-fence/wit-old", "app/plugin-fence/wit-previous", "app/plugin-ics/src",
-    "app/plugin-ics/tests", "app/server/src", "app/tooling/src", "app/tooling/tests",
-    "app/wit/plugin.wit", "app/wit/v0.4/plugin.wit", "app/wit/v0.5/plugin.wit",
-    "app/wit/v0.6/plugin.wit", "app/wit/v0.7/plugin.wit", "app/wit/actor.wit",
+    "app/plugin-ics/src", "app/plugin-ics/tests", "app/server/src", "app/tooling/src",
+    "app/tooling/tests", "app/wit/plugin.wit", "app/wit/actor.wit",
 ];
 
 pub(crate) const RUST: Paths = Paths::AllBut(&[Part::Listed(RUST_BASE), Part::Listed(CLI_ONLY)]);
@@ -86,7 +84,7 @@ pub const GATE_SCRIPTS: &[&str] = &["merge-gate.sh", "background.sh", "nix-out.s
 /// What flake.nix and nix/ build the Nix outputs from.
 #[rustfmt::skip]
 const NIX: &[&str] = &[
-    "app-builds.sh", "build-web.sh", "followed.sh", "secret-rules.toml", "sign-apk.sh",
+    "app-builds.sh", "build-web.sh", "followed.sh", "secret-rules.toml", "sign-apk.sh", "sign-apk-secrets.sh",
     "typst-packages.mjs", "wasm-ceiling.sh", "web-inputs.sh", "web-static.sh", "wire.sh",
 ];
 const NIX_RUNS: Scripts = Scripts::Runs(&[NIX]);
@@ -233,7 +231,7 @@ pub const STEPS: &[Step] = &[
         .running(Scripts::Runs(&[&["web-test.sh", "gen-tokens.mjs"], NIX])),
     tree(Lane::Web, "build-web", Reads::Loads(WEB_BUNDLE), RUNNERS, &["scripts/build-web.sh"]).running(NIX_RUNS),
     tree(Lane::Quiet, "e2e", Reads::Units(Units::Files(TestDir::E2e)), RUNNERS, &["e2e_scenes"])
-        .running(Scripts::Runs(&[&["web-e2e.sh", "durations.sh", "e2e-servers.sh", "e2e-part.sh", "app-build.sh"], NIX])),
+        .running(Scripts::Runs(&[&["web-e2e.sh", "durations.sh", "e2e-servers.sh", "e2e-part.sh", "before-web.sh", "app-build.sh"], NIX])),
     tree(Lane::Nix, "public-tree", Reads::Paths(PUBLIC), RUNNERS, &["public_tree"]),
     tree(Lane::Nix, "nix-web", Reads::Loads(WEB_BUNDLE), RUNNERS, &["nix_web"]).running(NIX_RUNS),
     tree(Lane::Nix, "nix-module", Reads::Paths(Paths::All), RUNNERS, &["nix_module"]).running(NIX_RUNS),

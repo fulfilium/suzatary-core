@@ -62,16 +62,13 @@ pub fn admitted(dir: &Path, files: &Files) -> anyhow::Result<Admitted> {
         );
     };
     let host = Host::new(Budget::default()).context("starting the plugin host")?;
-    let (contract, line) = trial(&host, dir, files, first)?;
-    let tapes = std::iter::once(Ok(line))
-        .chain(
-            rest.iter()
-                .map(|path| Ok(trial(&host, dir, files, path)?.1)),
-        )
+    let tapes = std::iter::once(first)
+        .chain(rest)
+        .map(|path| trial(&host, dir, files, path))
         .collect::<anyhow::Result<Vec<String>>>()?;
     let pin = files.pin(Whence::Release(name.clone()));
     Ok(Admitted {
-        contract,
+        contract: suzatary_plugin::CONTRACT,
         component: pin.component,
         schema: pin.schema,
         tapes,
@@ -79,13 +76,8 @@ pub fn admitted(dir: &Path, files: &Files) -> anyhow::Result<Admitted> {
 }
 
 /// Load the component under the tape at `path`'s grant and hold it to the laws of the world it
-/// exports: the contract it was linked at, and the record's line for the tape.
-fn trial(
-    host: &Host,
-    dir: &Path,
-    files: &Files,
-    path: &Path,
-) -> anyhow::Result<(&'static str, String)> {
+/// exports: the record's line for the tape.
+fn trial(host: &Host, dir: &Path, files: &Files, path: &Path) -> anyhow::Result<String> {
     let name = files.bundle.name();
     let shown = path.strip_prefix(dir).unwrap_or(path).display();
     let text = std::fs::read_to_string(path).with_context(|| format!("reading {shown}"))?;
@@ -105,8 +97,7 @@ fn trial(
         Reaches::Owner => "",
         Reaches::Others => ", reaches others",
     };
-    let line = format!("  tape {shown}: {laws} ({count}{reaches})");
-    Ok((hosted.contract(), line))
+    Ok(format!("  tape {shown}: {laws} ({count}{reaches})"))
 }
 
 /// Every `.tape` file directly in `dir`, by name; none when there is no such directory.

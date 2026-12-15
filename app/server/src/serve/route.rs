@@ -5,6 +5,7 @@ use axum::extract::{FromRequestParts, Query, RawPathParams, Request, State as Ax
 use axum::response::Response;
 use axum::routing::{MethodRouter, get, post, put};
 use suzatary_base::refusal::Refusal;
+use suzatary_lines::parts::{Parts, part, scoped};
 
 use super::State;
 use super::body::Body;
@@ -209,9 +210,18 @@ async fn serve<W: Guarded, P: Params, B: Body, O: Outcome>(
         params,
         body,
     };
-    let (answer, wrote) =
-        blocking(move || Ok(suzatary_store::store::recording(|| run(&call).outcome()))).await?;
+    let measuring = traced.on;
+    let ((answer, wrote), parts) = blocking(move || {
+        Ok(timed_parts(measuring, || {
+            suzatary_store::store::recording(|| {
+                let done = run(&call);
+                part("json", || done.outcome())
+            })
+        }))
+    })
+    .await?;
     let response = answer.unwrap_or_else(|refusal| refused(&refusal));
+    traced.parted(&parts);
     traced.passed("perform");
     let status = response.status().as_u16();
     let kept = match performing {
@@ -277,6 +287,19 @@ impl Traced {
         }
     }
 
+    /// The parts a handler named with [`part`], each a stage of its own; `perform` then keeps the
+    /// time no part took.
+    fn parted(&mut self, parts: &Parts) {
+        if self.on {
+            self.stages.extend(
+                parts
+                    .each()
+                    .iter()
+                    .map(|(name, spent, _)| (*name, spent.as_millis())),
+            );
+        }
+    }
+
     fn answered(&self, how: &str, status: u16) {
         if self.on {
             tracing::debug!(
@@ -296,6 +319,15 @@ impl Traced {
         self.passed(stage);
         self.answered(refusal.message(), refusal.status().code());
         refusal
+    }
+}
+
+/// `run`'s answer and the parts it ran on this thread; none are timed unless `measuring`.
+fn timed_parts<T>(measuring: bool, run: impl FnOnce() -> T) -> (T, Parts) {
+    if measuring {
+        scoped(run)
+    } else {
+        (run(), Parts::default())
     }
 }
 

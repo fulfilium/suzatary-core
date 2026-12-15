@@ -143,7 +143,7 @@ fn train_runs_every_live_step_once_in_two_runs() {
     assert_eq!(named.len(), held.len(), "each once: {named:?}");
 }
 
-/// The timed scenes' part and the parts 1/n to n/n of one n, and only they run e2e.
+/// The timed scenes' part, the journeys' part and the parts 1/n to n/n of one n, and only they run e2e.
 #[test]
 fn gate_yml_e2e_jobs_are_every_part_once() {
     let jobs = jobs();
@@ -152,11 +152,11 @@ fn gate_yml_e2e_jobs_are_every_part_once() {
         .filter(|(s, _)| s.iter().any(|s| s == "e2e"))
         .map(|(_, part)| part.as_str())
         .collect();
-    let n = parts.len() - 1;
+    let n = parts.len() - 2;
     assert!(n > 1, "the scenes are split: {parts:?}");
     let want: BTreeSet<String> = (1..=n)
         .map(|k| format!("{k}/{n}"))
-        .chain(["timed".to_owned()])
+        .chain(["timed".to_owned(), "journeys".to_owned()])
         .collect();
     assert_eq!(
         parts
@@ -172,12 +172,15 @@ fn gate_yml_e2e_jobs_are_every_part_once() {
     );
 }
 
-/// gate.yml's `on:`: a train's gate branch, and a pull request to master.
-const GATE_ON: [&str; 5] = [
+/// gate.yml's `on:`: a train's gate branch, a pull request to master, and the nightly on master.
+const GATE_ON: [&str; 8] = [
     "push:",
     "branches: [ 'gate/**' ]",
     "pull_request:",
     "branches: [ master ]",
+    "schedule:",
+    "- cron: '27 3 * * *'",
+    "workflow_dispatch:",
     "",
 ];
 
@@ -363,7 +366,7 @@ fn gate_passes_yml_takes_passes_from_this_repositorys_gate_pushes_alone() {
 }
 
 /// `scripts/e2e-part.sh <k>/<n>`: the same files on every run, `timed` those that read the page's
-/// clock, and a part that is no part refused.
+/// clock, `journeys` the journeys' file alone, and a part that is no part refused.
 #[test]
 fn e2e_parts_hold_every_file_once() {
     let scratch = Scratch::new("e2e-part");
@@ -383,6 +386,11 @@ fn e2e_parts_hold_every_file_once() {
         "const ms = performance.now() - start",
     )
     .expect("a timed scene");
+    std::fs::write(
+        e2e.join("journeys.test.ts"),
+        "const ms = performance.now() - start",
+    )
+    .expect("the journeys");
     let part = |arg: &str| {
         let out = Command::new(repo().join("scripts/e2e-part.sh"))
             .arg(arg)
@@ -398,6 +406,7 @@ fn e2e_parts_hold_every_file_once() {
         )
     };
     assert_eq!(part("timed"), (Some(0), vec!["clock".to_owned()]));
+    assert_eq!(part("journeys"), (Some(0), vec!["journeys".to_owned()]));
     let mut seen = Vec::new();
     for k in 1..=4 {
         let (code, names) = part(&format!("{k}/4"));

@@ -6,13 +6,13 @@
 
 use prodrome_data::event::TodoId;
 use prodrome_data::literal::{ProdromeError, Value as LiteralValue};
-use prodrome_todo::group::Edge;
+use prodrome_todo::group::{Edge, Referent};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::priced::Priced;
-use crate::secretary::repriced::Repriced;
+use crate::secretary::retired::Retired;
 use crate::secretary::saying::{Said, Saying};
 use crate::situations::{self, Ending};
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, arm, no_arm, record};
@@ -20,20 +20,20 @@ use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown as quoted};
 use suzatary_base::writer::Writer;
 use suzatary_base::zone::Moment;
-use suzatary_record::decoration::KINDS;
 use suzatary_record::entries;
 use suzatary_record::level::Level;
 use suzatary_record::moves::{Moving, text};
 use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
-use suzatary_record::role::Role;
+use suzatary_record::todo::price::FLAT_PRICE;
 use suzatary_record::todo::{Patch, Price, Slot, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
 use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
 
-/// One chain act; no `Undo`, since the last event may be the owner's.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// One chain act; no `Undo`, since the last event may be the owner's. It serialises as the JSON a
+/// model is shown, and never reads from it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "act", rename_all = "lowercase")]
 pub enum Act {
     Add {
@@ -74,9 +74,12 @@ pub enum Act {
     /// Set a situation's level, with a fresh reason for it.
     Reprice {
         todo: String,
-        priority: Repriced,
+        /// A whole percentage, stored as the `FlatPrice` it always was.
+        level: u32,
         rationale: String,
     },
+    /// A reprice card stored with a price this box does not read; a tap refuses it.
+    Retired { todo: String, retired: Retired },
     /// Declare a situation at a level, and name it as a member of its component, in one act.
     Situation {
         #[serde(rename = "todo")]
@@ -107,11 +110,7 @@ pub enum Act {
     },
     /// Record a note, a decision or a rule on a todo, which reaches the todos below it, or revise
     /// or retire one of its entries.
-    Note {
-        todo: String,
-        #[serde(flatten)]
-        saying: Saying,
-    },
+    Note { todo: String, saying: Saying },
 }
 
 /// What an added todo carries beyond its fields; every part is optional data, and the default
@@ -191,16 +190,6 @@ struct Regrouping {
     remove: Vec<String>,
 }
 
-/// The kind a stored add is performed as. A card written before `KINDS` lost its second kind
-/// holds that kind, and every kind it ever held meant `todo`.
-fn performed_kind(stored: &str) -> &str {
-    if KINDS.contains(&stored) {
-        stored
-    } else {
-        "todo"
-    }
-}
-
 /// An `add` as a model spelled it, its price already read.
 fn added_of(
     todo: String,
@@ -273,6 +262,7 @@ impl Act {
             | Act::Reopen { todo, .. }
             | Act::Tend { todo, .. }
             | Act::Reprice { todo, .. }
+            | Act::Retired { todo, .. }
             | Act::Situation {
                 situation: todo, ..
             }
@@ -293,6 +283,7 @@ impl Act {
             Act::Reopen { .. } => "reopen",
             Act::Tend { .. } => "tend",
             Act::Reprice { .. } => "reprice",
+            Act::Retired { .. } => "retired",
             Act::Situation { .. } => "situation",
             Act::Moves { .. } => "moves",
             Act::Members { .. } => "members",
@@ -328,9 +319,7 @@ impl Act {
                 let Repricing { level, rationale } = crate::verb::parse(fields)?;
                 Ok(Act::Reprice {
                     todo,
-                    priority: Repriced::Level {
-                        percent: crate::priced::percent(&level, "level")?,
-                    },
+                    level: crate::priced::percent(&level, "level")?,
                     rationale,
                 })
             }
@@ -401,18 +390,22 @@ impl Act {
             }
             Act::Reprice {
                 todo,
-                priority,
+                level,
                 rationale,
             } => {
                 let before = existing(nodes, at, todo)?;
-                if before.payload.role() != Role::Situation {
+                if !before.payload.is_situation() {
                     return Err(Refusal::bad_request(format!(
                         "{} is not a situation, and only a situation has a level to reprice",
                         quoted(todo)
                     )));
                 }
-                levelled(&before, priority, rationale, chain, sides, building)
+                levelled(&before, *level, rationale, chain, sides, building)
             }
+            Act::Retired {
+                retired: _,
+                todo: _,
+            } => Err(Retired::refusal()),
             Act::Situation {
                 situation,
                 title,
@@ -490,6 +483,17 @@ fn attaching(ids: &[String]) -> Result<Vec<Edge>, Refusal> {
         .collect()
 }
 
+/// Each of `ids` as a member to detach.
+fn detaching(ids: &[String]) -> Result<Vec<Referent>, Refusal> {
+    ids.iter()
+        .map(|id| {
+            TodoId::new(id)
+                .map(Referent::Here)
+                .map_err(|failed| Refusal::bad_request(failed.to_string()))
+        })
+        .collect()
+}
+
 /// `group` with `add` attached and `remove` detached, its own price kept.
 fn regrouped(
     group: &str,
@@ -504,7 +508,7 @@ fn regrouped(
     members::recompose(
         &existing(&sides.0, at, group)?,
         &attaching(add)?,
-        remove,
+        &detaching(remove)?,
         &Patch::Keep,
         &believed.stores(),
         at,
@@ -559,10 +563,7 @@ fn added(
     let waits = Waits::of(chain, sides, at, untrusted)?;
     let new = NewTodo {
         todo: todo.to_owned(),
-        fields: TodoFields {
-            kind: performed_kind(&fields.kind).to_owned(),
-            ..fields.clone()
-        },
+        fields: fields.clone(),
         source: from.source.clone(),
         subtodos: Vec::new(),
     };
@@ -654,21 +655,15 @@ fn declared(
 /// The situation `before` at the level `reprice` names, for the reason `why`.
 fn levelled(
     before: &suzatary_record::record::Authored,
-    reprice: &Repriced,
+    level: u32,
     why: &str,
     chain: &str,
     sides: &Sides,
     building: &Building<'_>,
 ) -> Result<Vec<TodoEvent>, Refusal> {
-    let Repriced::Level { percent } = reprice else {
-        return Err(Refusal::bad_request(format!(
-            "{} is a situation: its reprice is a level, a whole percentage like '35%'",
-            quoted(before.todo.as_str())
-        )));
-    };
     situations::set_level(
         before,
-        level_of(*percent)?,
+        level_of(level)?,
         why,
         building.now,
         building.by.actor(),
@@ -752,18 +747,10 @@ fn lifecycle(
         .map_err(|failed| Refusal::bad_request(failed.to_string()))
 }
 
-/// The acts in order, never empty, deserialisation included.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, Literal)]
+/// The acts in order, never empty.
+#[derive(Debug, Clone, PartialEq, Eq, Literal)]
 #[literal(crate = prodrome_data, rename = "Changes", new = Changeset::stored)]
-#[serde(try_from = "RawChangeset", into = "RawChangeset")]
 pub struct Changeset {
-    chain: String,
-    acts: Vec<Act>,
-}
-
-/// The shape on a stored line, and the only thing [`Changeset`] parses from.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-struct RawChangeset {
     chain: String,
     acts: Vec<Act>,
 }
@@ -799,22 +786,6 @@ impl Changeset {
     #[must_use]
     pub fn acts(&self) -> &[Act] {
         &self.acts
-    }
-}
-
-impl TryFrom<RawChangeset> for Changeset {
-    type Error = NoActs;
-    fn try_from(raw: RawChangeset) -> Result<Self, NoActs> {
-        Self::new(raw.chain, raw.acts)
-    }
-}
-
-impl From<Changeset> for RawChangeset {
-    fn from(changeset: Changeset) -> RawChangeset {
-        RawChangeset {
-            chain: changeset.chain,
-            acts: changeset.acts,
-        }
     }
 }
 
@@ -1001,6 +972,29 @@ fn updated(fields: Fields<'_>) -> Result<Act, ProdromeError> {
     })
 }
 
+/// A stored reprice: a level when its price is the `FlatPrice` that records one, else retired.
+fn reprice(value: &LiteralValue) -> Result<Act, ProdromeError> {
+    let fields = Fields::of(value, REPRICE)?;
+    let todo = fields.get("todo")?;
+    let price = fields
+        .call()
+        .fields
+        .iter()
+        .find_map(|(name, price)| (name == "priority").then_some(price))
+        .ok_or_else(|| ProdromeError::invalid("priority: absent"))?;
+    if arm(price) != Ok("FlatPrice") {
+        return Ok(Act::Retired {
+            todo,
+            retired: Retired::of(value)?,
+        });
+    }
+    Ok(Act::Reprice {
+        todo,
+        level: Fields::of(price, FLAT_PRICE)?.get("percent")?,
+        rationale: fields.get("rationale")?,
+    })
+}
+
 // By hand: its reads refuse as `Fields` does.
 impl Literal for Act {
     fn to_value(&self) -> LiteralValue {
@@ -1052,12 +1046,17 @@ impl Literal for Act {
             Act::Tend { todo, note } => noted(TEND, todo, note),
             Act::Reprice {
                 todo,
-                priority,
+                level,
                 rationale,
             } => record(
                 REPRICE,
-                vec![todo.to_value(), priority.to_value(), rationale.to_value()],
+                vec![
+                    todo.to_value(),
+                    record(FLAT_PRICE, vec![level.to_value()]),
+                    rationale.to_value(),
+                ],
             ),
+            Act::Retired { retired, .. } => retired.to_value(),
             Act::Situation {
                 situation,
                 title,
@@ -1144,14 +1143,7 @@ impl Literal for Act {
                 let (todo, note) = noted(TEND)?;
                 Act::Tend { todo, note }
             }
-            "Reprice" => {
-                let fields = Fields::of(value, REPRICE)?;
-                Act::Reprice {
-                    todo: fields.get("todo")?,
-                    priority: fields.get("priority")?,
-                    rationale: fields.get("rationale")?,
-                }
-            }
+            "Reprice" => reprice(value)?,
             "Situation" => {
                 let fields = Fields::of(value, SITUATION)?;
                 Act::Situation {
@@ -1198,32 +1190,14 @@ mod tests {
     }
 
     #[test]
-    fn an_act_round_trips_and_names_itself() {
-        let act = Act::Add {
-            todo: "permitfiling".to_owned(),
-            fields: TodoFields {
-                body: "File the permit renewal".to_owned(),
-                rationale: "A real consequence within weeks.".to_owned(),
-                kind: "todo".to_owned(),
-                category: String::new(),
-                price: None,
-                detail: String::new(),
-                waiting_on: String::new(),
-            },
-            from: Provenance::default(),
-        };
-        let printed = serde_json::to_string(&act).expect("an act serialises");
-        assert!(printed.contains(r#""act":"add""#), "{printed}");
-        let read: Act = serde_json::from_str(&printed).expect("and reads back");
-        assert_eq!(read, act);
-    }
-
-    #[test]
-    fn a_changeset_with_no_acts_is_refused_everywhere() {
+    fn a_changeset_with_no_acts_is_refused() {
         assert_eq!(Changeset::new("life", Vec::new()).unwrap_err(), NoActs);
-        assert!(serde_json::from_str::<Changeset>(r#"{"chain":"life","acts":[]}"#).is_err());
-        let one: Changeset = serde_json::from_str(
-            r#"{"chain":"life","acts":[{"act":"complete","todo":"x","note":""}]}"#,
+        let one = Changeset::new(
+            "life",
+            vec![Act::Complete {
+                todo: "x".to_owned(),
+                note: String::new(),
+            }],
         )
         .expect("one act");
         assert_eq!(one.chain(), "life");
@@ -1281,42 +1255,6 @@ mod tests {
                 .expect("an add builds")
         };
         assert_eq!(built("home"), built(""));
-    }
-
-    /// Cards written before the second kind left `KINDS` still hold it, and the owner can still tap
-    /// them: the stored add performs as a `todo`.
-    #[test]
-    fn a_stored_add_of_a_former_kind_performs_as_a_todo() {
-        let add = |kind: &str| Act::Add {
-            todo: "permitfiling".to_owned(),
-            fields: TodoFields {
-                body: "File the permit renewal".to_owned(),
-                rationale: "A real consequence within weeks.".to_owned(),
-                kind: kind.to_owned(),
-                category: String::new(),
-                price: None,
-                detail: String::new(),
-                waiting_on: String::new(),
-            },
-            from: Provenance::default(),
-        };
-        let now = suzatary_base::zone::Moment {
-            at: Datetime::new(2026, 9, 26, 12, 0, 0, 0).expect("an instant"),
-            zone: suzatary_base::zone::Zone::UTC,
-        };
-        let untrusted = prodrome_data::policy::Untrusted::none();
-        let building = Building {
-            now,
-            by: Writer::Assistant,
-            untrusted: &untrusted,
-            typeset: &Parses,
-        };
-        let built = |kind: &str| {
-            add(kind)
-                .events("life", Preview::chain(&[]).sides(), &building)
-                .expect("an add builds")
-        };
-        assert_eq!(built("projectTodo"), built("todo"));
     }
 
     /// A card that moves a situation a measure writes is refused as the CLI's `--moves` is, by the

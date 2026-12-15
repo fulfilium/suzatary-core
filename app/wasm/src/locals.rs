@@ -17,10 +17,10 @@ pub fn local_decisions(fold: &str) -> Result<String, JsError> {
 /// `"absent"`: an untagged
 /// enum reads it by failing its number first. Each is code a real fold reaches.
 const REHEARSAL: &str = r#"{"at":"2026-12-01T00:00:00Z","heads":["h"],"failed":[{"chain":"c","why":"w"}],"next":{"at":"2026-12-02T00:00:00Z","exact":true},"entries":[
-{"todo":"d","state":"open","states":["open","completed"],"at":"","claimed":"completed","value":0.25,"loop":{"from":"d","steps":[{"to":"t","read":"same-instant"},{"to":"d","read":"moved"}],"text":"a loop"},"unlinked":"","recurring":false,"noted":[],"unconfirmed":true,"conflicts":{"k":["h"]},"candidates":[],"stream":["h"],
+{"todo":"d","state":"open","states":["open","completed"],"at":"","claimed":"completed","value":0.25,"loop":{"from":"d","steps":[{"to":"t","read":"same-instant"},{"to":"d","read":"moved"}],"text":"a loop"},"unlinked":"","moves":[],"recurring":false,"noted":[],"unconfirmed":true,"conflicts":{"k":["h"]},"candidates":[],"stream":["h"],
  "authored":{"rich":{"body":null,"detail":null,"rationale":null,"waiting_on":null,"keys":{"body":null,"detail":null,"rationale":null,"waiting_on":null}},"block":{"kind":"decision"},"created":"2026-12-01","body":"","text":"","detail":"","waiting_on":"","rationale":["why"],"spec":null,"actor":"assistant","at":"2026-12-01T00:00:00Z","source":{"sender":"a","subject":"s","date":"2026-12-01","hash":"h","thread_id":"i","message_id":"m"},"subtodos":[]}},
-{"todo":"n","state":"open","states":["open"],"at":"","claimed":"","value":null,"loop":null,"unlinked":"","recurring":false,"noted":[],"unconfirmed":false,"conflicts":{},"candidates":[],"stream":[],"authored":null},
-{"todo":"a","state":"open","states":["open","completed"],"at":"","claimed":"completed","value":"absent","loop":{"from":"d","steps":[{"to":"t","read":"same-instant"},{"to":"d","read":"moved"}],"text":"a loop"},"unlinked":"","recurring":false,"noted":[],"unconfirmed":true,"conflicts":{"k":["h"]},"candidates":[],"stream":["h"],
+{"todo":"n","state":"open","states":["open"],"at":"","claimed":"","value":null,"loop":null,"unlinked":"","moves":[],"recurring":false,"noted":[],"unconfirmed":false,"conflicts":{},"candidates":[],"stream":[],"authored":null},
+{"todo":"a","state":"open","states":["open","completed"],"at":"","claimed":"completed","value":"absent","loop":{"from":"d","steps":[{"to":"t","read":"same-instant"},{"to":"d","read":"moved"}],"text":"a loop"},"unlinked":"","moves":[],"recurring":false,"noted":[],"unconfirmed":true,"conflicts":{"k":["h"]},"candidates":[],"stream":["h"],
  "authored":{"rich":{"body":null,"detail":null,"rationale":null,"waiting_on":null,"keys":{"body":null,"detail":null,"rationale":null,"waiting_on":null}},"block":{"kind":"todo","name":"todo"},"created":"2026-12-01","body":"","text":"","detail":"","waiting_on":"","rationale":["why"],"spec":null,"actor":"assistant","at":"2026-12-01T00:00:00Z","source":{"sender":"a","subject":"s","date":"2026-12-01","hash":"h","thread_id":"i","message_id":"m"},"subtodos":[]}}]}"#;
 
 /// [`REHEARSAL`], for the worker that compiled the module to pass to `local_decisions` before it hands the module to
@@ -71,7 +71,7 @@ mod tests {
         });
         json!({
             "todo": todo, "state": "open", "states": ["open"], "at": "", "claimed": "", "value": null,
-            "loop": null, "unlinked": "", "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
+            "loop": null, "unlinked": "", "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
             "authored": authored, "candidates": [], "stream": [],
         })
     }

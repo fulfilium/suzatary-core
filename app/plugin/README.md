@@ -8,8 +8,8 @@ renders for an object, once.
 
 - `Host::new` holds one wasmtime engine and a linker for each world; `Host::load` loads a `source`
   and `Host::load_mailbox` a `mailbox`. Both refuse a component built against a contract version
-  the host does not link (`LoadError::Contract`; 0.4 to 0.8 are linked; 0.7 and 0.8 have a `sink`, and from 0.8 `sync` is told its table's name) or one that imports a WASI
-  filesystem or sockets.
+  other than the one the host links (`LoadError::Contract`; `CONTRACT`, 0.8.0) or one that imports a
+  WASI filesystem or sockets.
 - `MailSource::pull(effects, opens, ask, cursor)` runs a mailbox. `opens` (`imap::Opens`) is the
   one way `imap.open(grant)` makes a session. The answer is a `Pulled`, and `Pulled::admit(account)`
   is the only way to a `land::Batch`: it holds every message to the provenance law and every leaf
@@ -18,7 +18,7 @@ renders for an object, once.
   and its one writer, `Leaf`, writes only bytes the call's `Received` holds.
 - Each call runs in a fresh store under a `Budget` of time and memory. `fetch` crosses
   `suzatary_services::plugin::Request::admit`, and a credential is resolved by name inside the host.
-  From 0.6 a request carries headers the manifest declares and may name a grant: the host signs in
+  A request carries headers the manifest declares and may name a grant: the host signs in
   with the grant's flow (`DeviceCode`, `AuthCode`, `JwtBearer`), once per call, and sends the token
   as `Authorization` to a URL the grant reaches. When the token endpoint returns a new refresh
   token, the host writes it back under the grant's own name (`Keeps`, `Rotated`); a plugin never

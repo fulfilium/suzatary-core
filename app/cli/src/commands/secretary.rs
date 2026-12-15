@@ -25,7 +25,6 @@ use suzatary_io_chains::objects::Objects;
 use suzatary_io_local::blobs::Blobs;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_io_local::state::Ledger;
-use suzatary_io_mail::google::Grants;
 use suzatary_io_mail::signing::{Signing, microsoft_table};
 use suzatary_io_mail::tables::Tables;
 use suzatary_io_sources::drive::ReadOnly;
@@ -118,7 +117,6 @@ pub enum Acting {
         kept: Blobs,
         coder: Arc<Coder>,
         signing: Arc<SignIns>,
-        google: Arc<Grants>,
         /// Rung when a device flow ends, so the box files again.
         ended: Arc<dyn Fn() + Send + Sync>,
         ledger: Arc<Ledger>,
@@ -133,7 +131,6 @@ pub enum Acting {
         kept: Blobs,
         coder: Arc<Coder>,
         signing: Arc<SignIns>,
-        google: Arc<Grants>,
         ledger: Arc<Ledger>,
     },
 }
@@ -280,7 +277,6 @@ impl Acting {
             }),
             workers,
             signing,
-            google: Arc::new(crate::commands::mail::google_grants(instance)),
             ended,
             ledger: Arc::new(crate::commands::mail::ledger(instance)),
         }
@@ -294,7 +290,6 @@ impl Acting {
         stores: ActingStores,
         workers: Arc<Workers>,
         signing: Arc<SignIns>,
-        google: &suzatary_google::google::Endpoints,
     ) -> Self {
         Acting::Recording {
             conversations: stores.conversations,
@@ -313,10 +308,6 @@ impl Acting {
                 conversations: stores.conversations,
             }),
             signing,
-            google: Arc::new(Grants::new(
-                suzatary_io_mail::google::Google::new(google.clone()),
-                Arc::new(instance.secrets()),
-            )),
             ledger: Arc::new(crate::commands::mail::ledger(instance)),
         }
     }
@@ -590,8 +581,7 @@ fn begin_real(
         | Act::Disconnect { .. }
         | Act::Grant { .. }
         | Act::Retract { .. }
-        | Act::GoogleClient { .. }
-        | Act::GoogleSignIn { .. }
+        | Act::Retired(_)
         | Act::AuthCode { .. }
         | Act::CalendarEvent { .. }
         | Act::Erase { .. }
@@ -1052,8 +1042,7 @@ fn begin_recording(
         | Act::Disconnect { .. }
         | Act::Grant { .. }
         | Act::Retract { .. }
-        | Act::GoogleClient { .. }
-        | Act::GoogleSignIn { .. }
+        | Act::Retired(_)
         | Act::AuthCode { .. }
         | Act::CalendarEvent { .. }
         | Act::Erase { .. }

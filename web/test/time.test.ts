@@ -34,6 +34,13 @@ test("the owner's day across New York's fall-back is twenty-five hours, on a dev
 // The offset in force at `t`: the last that starts at or before it.
 const inForce = (os: readonly time.Offset[], t: number): number => os.filter(o => o.from <= t).at(-1)?.minutes ?? NaN
 
+test("a change is found to the minute, even when the scan starts between minutes", () => {
+  const change = Date.UTC(2026, 10, 1, 6)
+  const os = time.offsets(NEW_YORK, change - 400 * 86_400_000 + 4_899, change + 86_400_000)
+  assert.equal(os.find(o => o.from === change)?.minutes, -300)
+  assert.equal(inForce(os, change + 4_899), -300, "seconds after the change read at the new offset")
+})
+
 test("law: the offsets read the owner's wall clock, every day of ten years and every minute a change starts", () => {
   const to = Date.UTC(2026, 10, 16)
   const from = to - 10 * 365 * 86_400_000

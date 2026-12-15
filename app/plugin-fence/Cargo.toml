@@ -19,11 +19,6 @@ path = "src/lib.rs"
 # The same plugin targeting a world that also imports a filesystem and a network, which the
 # host must refuse to load.
 escapee = []
-# The same source built against the previous contract version, which the host still links.
-old = []
-# The same source, or with `mailbox` the same mailbox, built against contract 0.5, which the host
-# still links.
-previous = []
 # A mailbox instead of a source: every mode tries the provenance law or a session's fences.
 mailbox = []
 # A sink instead of a source: every line of the object is a request it renders.

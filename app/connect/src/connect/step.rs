@@ -22,7 +22,11 @@ pub enum StepShape {
     Consent(Slot),
     /// The client of the account's authorization-code grant, which the owner makes at the
     /// provider and pastes into its card; the bundle's words are on it.
-    Client { help: Words },
+    Client {
+        help: Words,
+        /// The client's id and secret, which a card asks for each.
+        names: [CredentialName; 2],
+    },
     /// The account's authorization-code sign-in, over the one grant its table declares.
     Grant,
     /// The model's sign-in.
@@ -62,7 +66,7 @@ impl StepShape {
                 help.text
             ),
             StepShape::Consent(slot) => slot.step_shape().to_owned(),
-            StepShape::Client { help } => format!(
+            StepShape::Client { help, .. } => format!(
                 "make the account's client at its provider: {}. {}",
                 help.label, help.text
             ),
@@ -86,7 +90,7 @@ impl StepShape {
     pub fn fill(&self, plugin: Option<&PluginName>, params: &Params) -> Option<Step> {
         let email = match params {
             Params::Address(email) | Params::Plugin { email, .. } => Some(email),
-            Params::Nothing | Params::Label(_) | Params::Folder(_) => None,
+            Params::Nothing | Params::Label(_) | Params::Folder(_) | Params::Sender(_) => None,
         };
         Some(match self.clone() {
             StepShape::Secret {
@@ -110,7 +114,7 @@ impl StepShape {
                 slot,
                 account: email?.clone(),
             },
-            StepShape::Client { help } => Step::Client {
+            StepShape::Client { help, .. } => Step::Client {
                 account: email?.clone(),
                 help,
             },

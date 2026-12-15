@@ -12,7 +12,7 @@ export namespace device {
     | { type: "Unsupported"; e: string }
     | { type: "Unreadable"; e: string }
     | { type: "Keyed"; key: string; standing: Standing }
-  export type Kept = { persist: Persist; usage: rendered.Usage; budget: number }
+  export type Kept = { persist: Persist; usage: rendered.Usage; budget: number; host: string }
 
   export const persistOf = (supported: boolean, granted: boolean): Persist =>
     !supported ? { type: "Unsupported" } : granted ? { type: "Granted" } : { type: "Denied" }
@@ -29,6 +29,7 @@ export namespace device {
     persist: await persist().catch(() => persistOf(false, false)),
     usage: await store.usage(),
     budget: rendered.BUDGET,
+    host: location.host,
   })
 
   // Who this device writes as, read again whenever the replica, the key or the login moves.

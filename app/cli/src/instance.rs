@@ -2,11 +2,11 @@
 //! the model crates and the `suzatary-io-*` crates never see a path. It holds nothing secret.
 
 use suzatary_base::persona::Persona;
+use suzatary_base::sender::Sender;
 use suzatary_io_access::secrets::Declarations;
 use suzatary_io_chains::objects::Objects;
 use suzatary_io_typeset::render::Typst;
 use suzatary_record::record::ChainEvent;
-use suzatary_server::portal::Portal;
 use suzatary_signatures::signatures;
 use suzatary_store::store;
 use suzatary_store::store::Signing;
@@ -17,6 +17,7 @@ mod edits;
 mod file;
 mod followed;
 mod local;
+pub(crate) mod measures;
 pub(crate) mod project;
 mod pushed;
 pub(crate) mod repin;
@@ -29,6 +30,7 @@ pub(crate) use file::{Chain, File, Upkeep, Web};
 pub use file::{Mail, Secretary, Serving, Triage};
 pub use followed::{Copied, Followed, Since, Tree};
 pub use local::Local;
+pub use measures::{Measure, Reads};
 pub use project::{Mounts, Project};
 pub use pushed::Pushed;
 use roots::resolve_under;
@@ -94,6 +96,8 @@ pub struct Instance {
     pub chains: ChainDirs,
     /// Every store it reads and never writes, in the file's order.
     pub follows: Vec<Followed>,
+    /// The situations whose levels `suzatary measure` writes, checked against the chains.
+    pub measures: Vec<Measure>,
     pub deployment: Deployment,
     pub serving: Serving,
     pub secretary: Secretary,
@@ -111,8 +115,8 @@ pub struct Instance {
     pub persona: Persona,
     /// The box-local tier: never pushed, carried by the vault.
     pub local: Local,
-    /// What the box answers the Android portal at pairing.
-    pub portal: Portal,
+    /// `[notify] fcm_sender`.
+    pub sender: Option<Sender>,
     pub plugins: Plugins,
 }
 
@@ -129,32 +133,6 @@ impl Instance {
             self.secretary.renders.join("blocks"),
             suzatary_io_typeset::typeset::Closed::this_binary(),
         )
-    }
-
-    /// Where an account's calendars are kept, in the cache tier, whichever provider reads them.
-    #[must_use]
-    pub fn google_calendar(&self, account: &suzatary_mail::mail::account::MailAccount) -> PathBuf {
-        self.google_calendars().join(&account.subdir).join("store")
-    }
-
-    /// The directory of every account's calendar store, one directory each.
-    #[must_use]
-    pub fn google_calendars(&self) -> PathBuf {
-        self.plugins.cache.join("google")
-    }
-
-    /// Every store the calendar reads: each declared plugin's, and each account's calendars'.
-    #[must_use]
-    pub fn calendar_stores(&self) -> Vec<PathBuf> {
-        let google = self
-            .mail
-            .accounts
-            .accounts()
-            .iter()
-            // An account's store is written only once a grant holding its calendars has read
-            // it, and an unwritten store reads as no occurrences.
-            .map(|account| self.google_calendar(account));
-        self.plugins.stores().into_iter().chain(google).collect()
     }
 
     /// The weather, read from every declared plugin's store that holds it.
@@ -192,6 +170,7 @@ impl Instance {
             accounts: self.mail.accounts.accounts().to_vec(),
             plugins: self.plugins.manifests.clone(),
             drive: self.secretary.drive_allow.clone(),
+            sender: self.sender.clone(),
             release: suzatary_services::plugin::Release::default(),
         }
     }
@@ -321,8 +300,6 @@ impl Instance {
             Kind::Topics => once(secretary.topics.memberships.clone()),
             Kind::TopicAliases => once(secretary.topics.aliases.clone()),
             Kind::Asks => once(self.asks()),
-            // Each declared plugin's store, and each mail account's calendars, which are
-            // learned as a plugin's are (`suzatary_io_mail::calendar::learn`).
             Kind::Plugin => self
                 .plugins
                 .manifests
@@ -331,10 +308,6 @@ impl Instance {
                     let name = format!("{} {}", kind.name(), manifest.name());
                     (name, self.plugins.store(manifest.name()))
                 })
-                .chain(self.mail.accounts.accounts().iter().map(|account| {
-                    let name = format!("{} google {}", kind.name(), account.subdir);
-                    (name, self.google_calendar(account))
-                }))
                 .collect(),
             Kind::Triage => once(self.mail.state.clone()),
             Kind::Local => once(self.local.path().to_path_buf()),
@@ -510,7 +483,9 @@ impl Instance {
     }
 
     /// The file's sections checked against each other and rooted.
-    pub(crate) fn of(path: &Path, file: File, env: &Env) -> anyhow::Result<Instance> {
+    pub(crate) fn of(path: &Path, mut file: File, env: &Env) -> anyhow::Result<Instance> {
+        file.rostering_the_measure()
+            .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         let code = CodeRoot(Self::code_root_in(
             Self::repo_beside(path, &file.repo),
             env.code(),
@@ -539,8 +514,13 @@ impl Instance {
             manifests: file.plugins,
             cache: data.under(file.cache.as_deref().unwrap_or_else(|| Path::new("cache"))),
         };
-        let portal = Portal::of(&plugins.manifests, sender);
         let follows = Followed::of(path, &plugins.cache, file.follows, &chains)?;
+        let measures = file
+            .measures
+            .into_iter()
+            .map(|entry| entry.checked(|store| policies.get(store.as_str()).is_some()))
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         let secretary = file.secretary.rooted(&code, &data);
         let repos = match &coding {
             Some(coding) => secretary.repos.clone().with(coding.repo.clone()),
@@ -561,7 +541,7 @@ impl Instance {
         let settables = Settables::of_deployment(
             suzatary_io_model::model::TOKEN,
             coding.as_ref(),
-            (&plugins.manifests, mail.accounts.accounts()),
+            &plugins.manifests,
             &repos,
         );
         let deployment = Deployment {
@@ -589,6 +569,7 @@ impl Instance {
             path: path.to_path_buf(),
             chains,
             follows,
+            measures,
             paths,
             secretary,
             agent: file.agent,
@@ -597,7 +578,7 @@ impl Instance {
             deployment,
             persona,
             local,
-            portal,
+            sender,
             plugins,
             roots: Roots { code, data },
         })

@@ -5,17 +5,9 @@
 
 #[allow(clippy::same_length_and_capacity)]
 mod bindings {
-    #[cfg(not(feature = "previous"))]
     wit_bindgen::generate!({
         path: ["../wit", "wit"],
         world: "suzatary:fence/mail",
-        generate_all,
-    });
-
-    #[cfg(feature = "previous")]
-    wit_bindgen::generate!({
-        path: ["../wit/v0.5", "wit-previous"],
-        world: "suzatary:previous/mail",
         generate_all,
     });
 }
@@ -85,12 +77,6 @@ impl Guest for Fence {
 
 bindings::export!(Fence with_types_in bindings);
 
-#[cfg(feature = "previous")]
-fn get(target: Target) -> Result<fetch::Response, String> {
-    fetch::fetch(&target)
-}
-
-#[cfg(not(feature = "previous"))]
 fn get(target: Target) -> Result<fetch::Response, String> {
     fetch::fetch(&fetch::Request {
         target,

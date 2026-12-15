@@ -1503,41 +1503,26 @@ mod tests {
     #[test]
     fn a_retired_line_reads_back_and_is_never_written() {
         use suzatary_conversations::secretary::model::SessionId;
-        use suzatary_conversations::secretary::store::Retired;
         let session = SessionId::new("96f709a3-43d7-4453-bf59-6fb5291b5a3c").expect("a uuid");
-        for (shape, retired) in [
-            (
-                LineShape::MemorySeen { version: u64::MAX },
-                Retired::MemorySeen,
-            ),
-            (
-                LineShape::Session {
-                    session: session.clone(),
-                    model: "a-cli/small".to_owned(),
-                    cwd: "/srv".to_owned(),
-                    surface: Some("ab".repeat(32)),
-                },
-                Retired::Session,
-            ),
-            (
-                LineShape::Kept {
-                    session: session.clone(),
-                    model: "a-cli/small".to_owned(),
-                    cwd: "/srv".to_owned(),
-                    surface: None,
-                    from: usize::MAX,
-                },
-                Retired::Session,
-            ),
-            (
-                LineShape::Unheard {
-                    session: session.clone(),
-                    model: "a-cli/small".to_owned(),
-                },
-                Retired::Unheard {
-                    model: "a-cli/small".to_owned(),
-                },
-            ),
+        for shape in [
+            LineShape::MemorySeen { version: u64::MAX },
+            LineShape::Session {
+                session: session.clone(),
+                model: "a-cli/small".to_owned(),
+                cwd: "/srv".to_owned(),
+                surface: Some("ab".repeat(32)),
+            },
+            LineShape::Kept {
+                session: session.clone(),
+                model: "a-cli/small".to_owned(),
+                cwd: "/srv".to_owned(),
+                surface: None,
+                from: usize::MAX,
+            },
+            LineShape::Unheard {
+                session,
+                model: "a-cli/small".to_owned(),
+            },
         ] {
             let line = LineEvent {
                 conversation: id(),
@@ -1553,17 +1538,8 @@ mod tests {
                 parse_event(&LineVocabulary, &print).expect("a stored line reads");
             assert_eq!(read, line, "{print}");
             let entry = read.entry(&opened_by(&[]));
-            assert_eq!(
-                entry,
-                Entry::Retired {
-                    at: at(),
-                    retired: retired.clone()
-                }
-            );
-            let plain: Plain = Entry::Retired {
-                at: at(),
-                retired: retired.clone(),
-            };
+            assert_eq!(entry, Entry::Retired { at: at() });
+            let plain: Plain = Entry::Retired { at: at() };
             assert!(matches!(
                 LineEvent::write(
                     id(),
@@ -1579,11 +1555,10 @@ mod tests {
 
     /// THE CODING LINE'S MIGRATION: a fired line stores its session's link under the word
     /// `started` and reads back as itself; a line stored as `fired` before a fire drew a link
-    /// reads, from its stored bytes, as [`Retired::Unlinked`], so its session leaves the fold.
+    /// reads, from its stored bytes, as a retired session line, so its session leaves the fold.
     #[test]
     fn a_fired_line_carries_its_link_and_an_unlinked_one_reads_as_retired() {
         use crate::secretary::line_shape::CodingShape;
-        use suzatary_conversations::secretary::store::Retired;
         use suzatary_inbox::coding::Session;
         let fired = CodingShape::Fired {
             id: "cse_01fixture".parse().expect("an id"),
@@ -1624,13 +1599,7 @@ mod tests {
         let unlinked = r#"{"state":"fired","id":"cse_01fixture","url":"https://claude.ai/code/cse_01fixture","at":"2026-11-30T23:38:36.133167"}"#;
         let old: LineEvent = parse_event(&LineVocabulary, &print.replace(&stored, unlinked))
             .expect("an unlinked fired line reads");
-        assert_eq!(
-            old.entry(&opened_by(&[])),
-            Entry::Retired {
-                at: at(),
-                retired: Retired::Unlinked,
-            }
-        );
+        assert_eq!(old.entry(&opened_by(&[])), Entry::Retired { at: at() });
     }
 
     #[test]

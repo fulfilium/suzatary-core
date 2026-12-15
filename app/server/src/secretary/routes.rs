@@ -25,7 +25,7 @@ use suzatary_connect::settings::{Edits, Settable, Settables, Writes};
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_conversations::secretary::store::Lines;
 use suzatary_digest::secretary::memories::{Held, Memories};
-use suzatary_google::google::ical::Linked;
+use suzatary_google::calendar::ical::Linked;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_held::held_value::Reopened;
 use suzatary_held::held_value::{self, Filled, Reveal};
@@ -627,7 +627,11 @@ impl<'p, 'c> Prepared<'p, 'c> {
                     (Choice::Always, Table::Proton | Table::Plugin(..)) => KeptMail::Deleted,
                     (
                         Choice::Always,
-                        Table::Always | Table::Model | Table::Link(_) | Table::Folder,
+                        Table::Always
+                        | Table::Model
+                        | Table::Link(_)
+                        | Table::Folder
+                        | Table::Sender,
                     ) => return Err(Refusal::bad_request(ALWAYS_BELONGS)),
                 },
             },
@@ -674,12 +678,7 @@ impl<'p, 'c> Prepared<'p, 'c> {
                     turn: *turn,
                 }
             }
-            Act::GoogleClient { .. } | Act::GoogleSignIn { .. } => {
-                return Err(Refusal::conflict(
-                    "this card is of a kind the box no longer performs: an account signs in from \
-                     its plugin table's card",
-                ));
-            }
+            Act::Retired(_) => return Err(suzatary_inbox::secretary::retired::Retired::refusal()),
             Act::AuthCode { grant, account } => {
                 answer.plain()?;
                 Prepared::AuthCode { grant, account }
@@ -927,8 +926,12 @@ pub fn fix(
         .filter(|_| lacked.reading.performs())
         .and_then(|answer| answer.response.lacking())
         .ok_or_else(|| Refusal::conflict("this card lacks nothing a tap connects now"))?;
-    let fix = suzatary_inbox::secretary::fix::of(lacking)
-        .map_err(|unfixable| Refusal::conflict(unfixable.to_string()))?;
+    let fix = suzatary_inbox::secretary::fix::of(lacking).ok_or_else(|| {
+        Refusal::conflict(
+            "this card lacks a sign-in with Google, which no card asks for: the account's \
+             plugin table holds its sign-in",
+        )
+    })?;
     let now = caps.secretary.clock.now();
     let filed = suzatary_cards::secretary::noticed::Owed::one(Proposal::Act(fix.act()), FIXING)
         .about(&[card.clone().into()])
@@ -1121,7 +1124,7 @@ fn linked((edits, settables): (&dyn Edits, &Settables), name: &Settable, value: 
             "nothing was stored: that is not an http(s) link the {} plugin can fetch",
             manifest.name()
         )),
-        Some(url) if let Some(calendar) = suzatary_google::google::ical::linked(&url) => {
+        Some(url) if let Some(calendar) = suzatary_google::calendar::ical::linked(&url) => {
             google_calendar(&declared, name.name(), calendar)
         }
         // The plugin's fetch sends a secret link over TLS or loopback alone, so a grant for any
@@ -1258,8 +1261,7 @@ fn disconnected(
                 &before.plugins,
             )
         })
-        .unwrap_or_default()
-        .join(Settables::google(&before.accounts));
+        .unwrap_or_default();
     let owned: Vec<Settable> = connection
         .kept()
         .iter()
@@ -1370,8 +1372,7 @@ pub fn ask_trust(caps: &Server<'_>, actor: &Actor, key: &PublicKey) -> Answered<
                 | Act::Erase { .. }
                 | Act::Retract { .. }
                 | Act::Afresh { .. }
-                | Act::GoogleClient { .. }
-                | Act::GoogleSignIn { .. }
+                | Act::Retired(_)
                 | Act::AuthCode { .. }
                 | Act::CalendarEvent { .. }
                 | Act::Noise { .. }

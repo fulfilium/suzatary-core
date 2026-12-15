@@ -4,6 +4,7 @@
 
 use crate::gate_run::{Train, said};
 use crate::oid::Oid;
+use crate::verbs::NIGHTLY;
 use crate::{Error, Half, git, process};
 use std::fmt::Write;
 use std::path::PathBuf;
@@ -64,7 +65,7 @@ impl Train {
     /// filed once per tree on the upkeep chain, or on none when the instance names none. The
     /// status the nightly exits with.
     pub(crate) fn report_nightly(&self, commit: &Oid, reds: &[Half]) -> Result<u8, Error> {
-        for half in Half::BOTH {
+        for half in NIGHTLY {
             say(&format!(
                 "{} half: {}",
                 half.name(),
@@ -73,7 +74,7 @@ impl Train {
         }
         if reds.is_empty() {
             say(&format!(
-                "the nightly gate passed origin/master {}",
+                "the nightly gate's live half passed origin/master {}",
                 commit.short()
             ));
             return Ok(0);

@@ -275,14 +275,14 @@ scripts = []
 name = "google"
 path = "app/google"
 shape = "crate"
-depends = ["address", "base", "grant", "health", "mail", "prodrome-data", "prodrome-declared", "services", "store", "todo"]
+depends = ["address", "base", "health", "mail", "prodrome-data", "prodrome-declared", "services", "store", "todo"]
 scripts = []
 
 [[unit]]
 name = "connect"
 path = "app/connect"
 shape = "crate"
-depends = ["base", "google", "health", "held", "mail", "prodrome-dag", "prodrome-data", "prodrome-json", "record", "services"]
+depends = ["base", "health", "held", "mail", "prodrome-dag", "prodrome-data", "prodrome-json", "record", "services"]
 scripts = []
 
 [[unit]]
@@ -310,7 +310,7 @@ scripts = []
 name = "topics"
 path = "app/topics"
 shape = "crate"
-depends = ["base", "connect", "conversations", "google", "grant", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-json", "prodrome-tags", "record", "services", "signatures", "store", "todo", "triage"]
+depends = ["base", "connect", "conversations", "grant", "held", "inbox", "lines", "memory", "prodrome-dag", "prodrome-data", "prodrome-json", "prodrome-tags", "record", "services", "signatures", "store", "todo", "triage"]
 scripts = []
 
 [[unit]]
@@ -366,7 +366,7 @@ scripts = []
 name = "io-access"
 path = "app/io-access"
 shape = "crate"
-depends = ["base", "connect", "google", "health", "held", "inbox", "lines", "os", "services"]
+depends = ["base", "connect", "health", "held", "inbox", "lines", "os", "services"]
 scripts = []
 
 [[unit]]
@@ -408,7 +408,7 @@ scripts = []
 name = "io-sources"
 path = "app/io-sources"
 shape = "crate"
-depends = ["base", "cards", "google", "grant", "health", "held", "inbox", "io-access", "io-local", "io-mail", "memory", "os", "plugin", "secretary", "services", "signatures", "store"]
+depends = ["base", "cards", "grant", "health", "held", "inbox", "io-access", "io-local", "io-mail", "memory", "os", "plugin", "secretary", "services", "signatures", "store"]
 scripts = []
 
 [[unit]]
@@ -501,7 +501,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "21230b5e25cc8443b34cbc16d268531611efe2cd"
+rev = "720df228523c9e443361d061b2139f26a93148f6"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]

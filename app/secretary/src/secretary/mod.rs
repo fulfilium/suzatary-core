@@ -38,7 +38,7 @@ pub use call::Call;
 pub use record::Secretary;
 pub(crate) use surface::SecretarySurface;
 use surface::Subset;
-pub use surface::{SecretaryCall, SecretaryVerb, tools};
+pub use surface::{SecretaryCall, SecretaryVerb, listed};
 use suzatary_base::capability::{Clock, Manual, Manuals};
 use suzatary_base::chains::ChainPolicy;
 use suzatary_base::conversation_id::ConversationId;

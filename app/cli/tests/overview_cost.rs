@@ -105,14 +105,6 @@ impl suzatary_connect::secrets::Secrets for Decrypting {
             ..suzatary_connect::secrets::MailGrants::default()
         }
     }
-
-    fn google_grant(
-        &self,
-        _: &suzatary_mail::mail::address::EmailAddress,
-    ) -> suzatary_google::google::Held {
-        self.decrypt();
-        suzatary_google::google::Held::NotSignedIn
-    }
 }
 
 #[derive(Default, Clone)]
@@ -254,14 +246,6 @@ impl suzatary_connect::secrets::Secrets for Counting {
     ) -> suzatary_connect::secrets::MailGrants {
         self.0.fetch_add(1, Ordering::SeqCst);
         suzatary_connect::secrets::MailGrants::default()
-    }
-
-    fn google_grant(
-        &self,
-        _: &suzatary_mail::mail::address::EmailAddress,
-    ) -> suzatary_google::google::Held {
-        self.0.fetch_add(1, Ordering::SeqCst);
-        suzatary_google::google::Held::NotSignedIn
     }
 }
 

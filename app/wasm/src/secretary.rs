@@ -6,7 +6,7 @@ use crate::topics::TopicReading;
 use std::collections::{BTreeSet, HashMap};
 
 use crate::pulls::Puller;
-use prodrome_dag::dag::Unread;
+use prodrome_dag::dag::{Absent, Unread};
 use prodrome_data::event::Hash;
 use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::parse_instant;
@@ -40,7 +40,7 @@ use prodrome_data::event::parse_envelope;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary, Said};
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::writes::{Answer, Refusal};
-use suzatary_topics::secretary::tap_drawn::{Door, Here, Sealed};
+use suzatary_topics::secretary::tap_drawn::{self, Door, Here, Sealed};
 
 /// A rendered block a device keeps, and the keys whose words it copies (`HeldLines::sealed`).
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -118,6 +118,17 @@ impl Proposals {
         let memory = memory_of(memory)?;
         let inbox = readings::inbox(&self.fold()?, &chains.set(now, None), memory.as_ref());
         read(&inbox, &inbox.failed)
+    }
+
+    /// `rows` (`[ProposalRow]`, as the box drew them) with each tap as this device holds it
+    /// (`tap_drawn::over`). Answered at once: an inbox this device cannot read yet adds nothing,
+    /// and the box's word stands until it can.
+    pub fn taps(&self, rows: &str) -> Result<String, JsError> {
+        let rows: Vec<ProposalRow> = parsed("rows", rows)?;
+        match self.fold() {
+            Ok(fold) => json(&tap_drawn::over(rows, &fold, &self.here())),
+            Err(_) => json(&rows),
+        }
     }
 }
 
@@ -349,7 +360,7 @@ impl Lines {
         let id = ConversationId::new(id).map_err(|e| refused(e.to_string()))?;
         let asked: Asked = parsed("window", asked)?;
         let Page { offsets, given } = parsed("page", page)?;
-        let given: HashMap<String, serde_json::Value> =
+        let given: HashMap<String, ProposalRow> =
             given.into_iter().map(|g| (g.from, g.row)).collect();
         let memory = memory_of(memory)?;
         let (fold, here) = (inbox.fold()?, inbox.here());
@@ -389,7 +400,14 @@ impl Lines {
         let (drawn, drawing): (Vec<_>, Vec<_>) = drawing
             .into_iter()
             .partition(|d| given.contains_key(&d.from));
-        let drawn = drawn.iter().filter_map(|d| given.get(&d.from)).collect();
+        let drawn = tap_drawn::over(
+            drawn
+                .iter()
+                .filter_map(|d| given.get(&d.from).cloned())
+                .collect(),
+            &fold,
+            &here,
+        );
         // A drawn block copies its turn's slot: the window reads the conversation whole.
         let whole = match self.0.transcript(&id) {
             Some(Whole::Read(Ok(read))) => Some(read),
@@ -565,9 +583,14 @@ impl Lines {
             .excluded(|name| self.0.outlines().holds(name))
             .into_iter()
             .map(|out| {
+                let why = match &out.why {
+                    Absent::NotHeld => "not held".to_owned(),
+                    Absent::Unread(why) => unread(&out.name, why),
+                    Absent::Refused(words) => words.clone(),
+                };
                 serde_json::json!({
                     "name": out.name.to_hex(),
-                    "why": out.why.as_ref().map_or_else(|| "not held".to_owned(), |why| unread(&out.name, why)),
+                    "why": why,
                     "resting": out.resting.iter().map(|name| name.to_hex()).collect::<Vec<_>>(),
                 })
             })
@@ -685,7 +708,7 @@ struct Page {
 #[derive(serde::Deserialize)]
 struct Given {
     from: String,
-    row: serde_json::Value,
+    row: ProposalRow,
 }
 
 /// A card the box draws, and the print of the row it draws it from.
@@ -699,8 +722,8 @@ struct Drawing<'a> {
 struct WindowSaid<'a> {
     about: About,
     blocks: Vec<AnsweredBlock<'a>>,
-    /// The cards the box would draw that the page already holds, as it holds them.
-    drawn: Vec<&'a serde_json::Value>,
+    /// The cards the box would draw that the page already holds, each with its tap as this device holds it.
+    drawn: Vec<ProposalRow>,
     /// The cards the box would draw that the page does not hold.
     drawing: Vec<Drawing<'a>>,
     receipts: usize,

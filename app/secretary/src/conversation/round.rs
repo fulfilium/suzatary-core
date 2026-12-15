@@ -304,7 +304,7 @@ impl Round {
     }
 
     fn run(&mut self, rules: &Rules<'_>, at: &Transcript<'_>, run: &RunId) -> Result<Ran, Why> {
-        let tools = rules.verbs.tools();
+        let tools = rules.verbs.listed();
         loop {
             // A turn said since the last ask joins the round before the model reads it.
             transcript::join(at.conversations, at.id, run, at.clock.now(), rules.confirms)
@@ -531,8 +531,8 @@ fn again(mut sent: Conversation, malformed: &Malformed) -> Conversation {
         calls: Vec::new(),
     });
     sent.context.rest.push(format!(
-        "# Your last reply could not be read\n\nIt holds an object with `say` or `calls` that is \
-         not the envelope: {}. Nothing of it was run or shown to the owner. Answer again with ONE \
+        "# Your last reply could not be read\n\nIt is not the envelope: {}. Nothing of it was run \
+         or shown to the owner. Answer again with ONE \
          JSON object and nothing else: {{\"say\": \"...\", \"calls\": [{{\"verb\": \"...\", \
          \"args\": {{...}}}}]}}.\n\n",
         malformed.error

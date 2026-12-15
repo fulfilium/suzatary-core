@@ -24,6 +24,7 @@ use proptest::prelude::*;
 use suzatary_base::chains::ChainName;
 use suzatary_base::reference::{Reference, TodoRef};
 use suzatary_plan::listed::{ListRow, Store, Unresolved, Urgency, listed};
+use suzatary_plan::priced::Objective;
 use suzatary_plan::wait::{Audience, Kept, Missing};
 use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
@@ -413,7 +414,7 @@ fn the_named_list(
         .zip(audiences)
         .map(|(chain, kept)| Store { chain, kept })
         .collect();
-    listed(&read.set(at(3)), &stores)
+    listed(&read.set(at(3)), &stores, &Objective::Own)
 }
 
 fn all() -> BTreeSet<usize> {
@@ -641,7 +642,7 @@ proptest! {
                         Some(percent(*price))
                     }
                     Urgency::Level { level } => level.clone(),
-                    Urgency::Missed | Urgency::Unpriced => None,
+                    Urgency::Missed | Urgency::Unpriced | Urgency::Outside => None,
                 });
                 prop_assert_eq!(read, Some(least.map(percent)), "{} t{}", label, task);
             }
@@ -701,6 +702,7 @@ proptest! {
                         Urgency::Priced { .. }
                         | Urgency::Missed
                         | Urgency::Unpriced
+                        | Urgency::Outside
                         | Urgency::Level { .. } => None,
                         Urgency::Raised { price, by } => {
                             Some((price.to_bits(), place(&by.chain), by.id.clone()))

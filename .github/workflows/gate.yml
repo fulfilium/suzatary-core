@@ -1,14 +1,17 @@
 name: Gate
 
-# THE MERGE GATE'S TREE HALF, ON GITHUB'S RUNNERS, for a pull request to master and for a train's
-# branch `gate/<train sha>`. Each job checks out one commit and runs one lane of
+# THE MERGE GATE'S TREE HALF, ON GITHUB'S RUNNERS, for a pull request to master, for a train's
+# branch `gate/<train sha>` and, full, every night
+# on master (`schedule`, or `workflow_dispatch`). Each job checks out one commit and runs one lane of
 # scripts/merge-gate.sh's tree half with `--steps`. On a pull request that commit is GitHub's merge
-# of the pull request into master, and the `pr-` lanes run the steps no job holds. A guard test holds the lists to every step of the half.
+# of the pull request into master, and the `pr-` lanes run the steps no job holds. A guard test
+# holds the lists to every step of the half.
 #
 # A PULL REQUEST RUNS WHAT IT CAN AFFECT: a lane none of whose steps reads a path the pull request
 # changes from master (`merge-gate.sh --affected`) ends green after its first step, "skipped: no
 # affected path", since master's verdict on what those steps read stands. A train's gate runs
-# every lane.
+# every lane. The nightly runs the lanes that run off a pull request, full (`--nightly`);
+# the `pr-` lanes stay with the pull request.
 #
 # THE VERDICT IS READ OFF THE STEPS, NOT THE RUN: `red` fails only when the gate exited 1, and any
 # other failure (a runner lost, a cancel, a timeout, an install that failed, a gate that did not
@@ -28,6 +31,12 @@ on:
     branches: [ 'gate/**' ]
   pull_request:
     branches: [ master ]
+  # THE NIGHTLY: every lane, full, on master's head (the box's nightly gate runs the live half alone).
+  # The record of red is the scheduled run itself: `gh run list --workflow gate.yml --event schedule`.
+  # 03:27 UTC is neither the hour nor the box's 01:43. `workflow_dispatch` runs it by hand on a branch.
+  schedule:
+    - cron: '27 3 * * *'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -154,6 +163,21 @@ jobs:
           done
           exit "$missed"
 
+      # Journey 6's bundle of the newest release, which gate-store.yml keeps on master; on a miss
+      # scripts/web-e2e.sh builds it (scripts/before-web.sh), slower, never red.
+      - id: before
+        name: the release before
+        if: steps.affected.outputs.run == 'true' && matrix.part == 'journeys'
+        run: echo "tag=$(scripts/before-web.sh --tag)" >>"$GITHUB_OUTPUT"
+
+      - name: the release before's bundle
+        if: steps.affected.outputs.run == 'true' && matrix.part == 'journeys'
+        continue-on-error: true
+        uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        with:
+          path: ${{ runner.temp }}/before-web
+          key: journeys-before-${{ steps.before.outputs.tag }}
+
       # gate-passes.yml's; the key names this run, which no entry holds, so the newest one is read.
       - name: the passes
         if: steps.affected.outputs.run == 'true'
@@ -182,13 +206,16 @@ jobs:
         name: gate
         if: steps.affected.outputs.run == 'true'
         env:
+          EVENT: ${{ github.event_name }}
           STEPS: ${{ matrix.steps }}
           SUZATARY_E2E_PART: ${{ matrix.part }}
           SUZATARY_WASM: ${{ matrix.wasm }}
           SUZATARY_E2E_SHOTS: ${{ runner.temp }}/e2e-shots
+          SUZATARY_SHOTS: ${{ runner.temp }}/gallery
         run: |
           code=0 full=()
-          case "$GITHUB_REF_NAME" in gate/nightly-*) full=(--nightly) ;; esac
+          case "$EVENT" in schedule | workflow_dispatch) full=(--nightly) ;; esac
+          [[ ! -d "$RUNNER_TEMP/before-web" ]] || export SUZATARY_E2E_BEFORE="$RUNNER_TEMP/before-web"
           nix develop .#triage -c scripts/merge-gate.sh --no-live "${full[@]}" --steps "$STEPS" || code=$?
           echo "code=$code" >>"$GITHUB_OUTPUT"
 
@@ -202,10 +229,21 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+      # The gallery's phone-size pictures (web/e2e/shots.test.ts), green or red, so a reviewer reads what a
+      # change draws; only the lane that ran the gallery has any.
+      - name: the gallery
+        if: always() && steps.gate.outputs.code != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gallery-${{ matrix.lane }}
+          path: ${{ runner.temp }}/gallery/phone-*.png
+          if-no-files-found: ignore
+          retention-days: 3
+
       # What a train's gate kept, for gate-passes.yml, whatever the verdict: a red step keeps no
       # pass. gate-passes.yml keeps nothing a pull request's run made.
       - name: the passes kept
-        if: always() && steps.gate.outputs.code != '' && github.event_name != 'pull_request'
+        if: always() && steps.gate.outputs.code != '' && github.event_name == 'push'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: passes-${{ matrix.lane }}
@@ -316,8 +354,8 @@ jobs:
     steps: *build
 
   # Each waits for its builds' jobs to end, whatever they ended as; the deploy's bundle (nix-web,
-  # which judges its brotli budget) and the timed scenes read the optimised wasm, the rest the
-  # development one.
+  # which judges its brotli budget), the timed scenes and the journeys read the optimised wasm, the
+  # rest the development one.
   gate-web:
     name: gate (${{ matrix.lane }})
     needs: build-web-dev
@@ -374,4 +412,6 @@ jobs:
       matrix:
         include:
           - { lane: e2e-timed, steps: 'web-inputs,build-web,e2e', part: 'timed', builds: 'build-web', deps: true, wasm: optimised }
+          # The core journeys (web/e2e/journeys.test.ts) on the build a deploy ships.
+          - { lane: journeys, steps: 'web-inputs,build-web,e2e', part: 'journeys', builds: 'build-web', deps: true, wasm: optimised }
     steps: *lane

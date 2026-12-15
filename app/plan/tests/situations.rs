@@ -11,13 +11,14 @@ use prodrome_data::level::{Level, Likelihood};
 use prodrome_data::literal::Datetime;
 use prodrome_data::moves::{Bound, Move, mk_outcome};
 use prodrome_data::policy::Untrusted;
+use prodrome_fpl::fpl::Prodrome;
 use prodrome_term::fpl;
 use prodrome_term::term::Term;
-use prodrome_todo::event::{Effects, mk_effects_revised};
+use prodrome_todo::event::{Effects, mk_completed, mk_effects_revised};
 use prodrome_todo::group::{Edge, Group};
 use suzatary_base::chains::ChainName;
-use suzatary_plan::listed::{Composition, Store, Urgency, listed};
-use suzatary_plan::priced::{self, Price};
+use suzatary_plan::listed::{Composition, Listed, Store, Urgency, listed};
+use suzatary_plan::priced::{self, Objective, Price};
 use suzatary_plan::wait::Kept;
 use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
@@ -29,9 +30,14 @@ fn at(day: u32) -> Datetime {
 }
 
 fn record(kind: &str, id: &str, spec: Term) -> TodoEvent {
+    record_at(kind, id, spec, 1)
+}
+
+/// The record of `id` as written on `day`.
+fn record_at(kind: &str, id: &str, spec: Term, day: u32) -> TodoEvent {
     mk_authored(
         id,
-        at(1),
+        at(day),
         "ada",
         kind,
         at(1),
@@ -85,11 +91,17 @@ fn open_moves(moves: Vec<(&str, Move)>) -> Effects {
 /// Section 4's store: the root "all of" over `system` (the backlog and the gate) and `paperwork`
 /// (the filing, at the offset 0.5), and the todos `a`, `b`, `f` and `n`. `f` is due on day 7.
 fn example() -> Vec<(Hash, Envelope)> {
-    let begun = Envelope::Genesis(mk_genesis("todos", &format!("{:032x}", 7)).expect("a genesis"));
+    world(7, 0.5, 0.9)
+}
+
+/// The example's store begun by the genesis of `seed`, with the backlog at `backlog` and the
+/// todo `a` moving it to at least `to`.
+fn world(seed: u128, backlog: f64, to: f64) -> Vec<(Hash, Envelope)> {
+    let begun = Envelope::Genesis(mk_genesis("todos", &format!("{seed:032x}")).expect("a genesis"));
     let home = seal_hash(&begun);
     let mut objects = vec![(home, begun)];
     let records = [
-        situation("backlog", 0.5),
+        situation("backlog", backlog),
         situation("gate", 0.8),
         situation("filing", 0.6),
         component(
@@ -122,7 +134,7 @@ fn example() -> Vec<(Hash, Envelope)> {
     let due = mk_outcome(gain(1.0), level(0.1)).expect("an outcome");
     let mut preview = Preview::of(objects).expect("a history");
     for event in [
-        effects("a", open_moves(vec![("backlog", gain(0.9))])),
+        effects("a", open_moves(vec![("backlog", gain(to))])),
         effects(
             "b",
             open_moves(vec![("backlog", gain(0.6)), ("gate", gain(1.0))]),
@@ -152,7 +164,8 @@ fn prices(objects: Vec<(Hash, Envelope)>, day: u32) -> BTreeMap<String, Price> {
     let entries = set.entries(&chain).expect("it reads");
     let held = set.held(&chain).expect("it is held");
     let env = set.env(&chain).expect("it reads").expect("an env");
-    priced::prices(&entries, &records_of(&held.sides.0), &env, set.instant())
+    let records = records_of(&held.sides.0);
+    priced::prices(&priced::Rows::new(&entries, &records, &env), set.instant())
         .into_iter()
         .map(|(todo, priced)| (todo.as_str().to_owned(), priced.price))
         .collect()
@@ -187,7 +200,7 @@ fn the_list_orders_by_price_and_a_todo_that_moves_nothing_comes_last() {
         chain: &chain,
         kept: Kept::Public,
     }];
-    let rows = listed(&read.set(at(3)), &stores).rows;
+    let rows = listed(&read.set(at(3)), &stores, &Objective::Own).rows;
     let todos: Vec<(&str, &Urgency)> = rows
         .iter()
         .filter(|row| matches!(row.composition, Composition::Leaf))
@@ -202,4 +215,134 @@ fn the_list_orders_by_price_and_a_todo_that_moves_nothing_comes_last() {
 #[test]
 fn a_todo_past_its_deadline_is_missed() {
     assert_eq!(prices(example(), 9)["f"], Price::Missed);
+}
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(48))]
+
+    /// Under the root of one store, each row of that store reads the price that the default list
+    /// gives it, and each row of the other store, which the objective does not reach, reads
+    /// outside this objective and keeps its price under its own root.
+    #[test]
+    fn under_one_stores_root_its_rows_read_as_by_default_and_the_other_reads_outside(
+        backlogs in (0.1..0.9f64, 0.1..0.9f64),
+        to in (0.3..1.0f64, 0.3..1.0f64),
+        day in 1u32..10,
+        chosen in 0usize..2,
+    ) {
+        let names = [chain(), ChainName::new("upkeep").expect("a slug")];
+        let read = Read::of_objects([
+            (names[0].clone(), Untrusted::none(), world(7, backlogs.0, to.0)),
+            (names[1].clone(), Untrusted::none(), world(8, backlogs.1, to.1)),
+        ]);
+        let set = read.set(at(day));
+        let stores: Vec<Store<'_>> = names
+            .iter()
+            .map(|chain| Store { chain, kept: Kept::Public })
+            .collect();
+        let genesis = set.home(&names[chosen]).expect("it reads").expect("a genesis");
+        let objective = Objective::Under((Prodrome::Genesis(genesis), id("root")));
+        let default = listed(&set, &stores, &Objective::Own).rows;
+        let under = listed(&set, &stores, &objective).rows;
+        proptest::prop_assert_eq!(default.len(), under.len());
+        for under in &under {
+            let default = default
+                .iter()
+                .find(|row| row.chain == under.chain && row.row.id == under.row.id)
+                .expect("the same rows");
+            proptest::prop_assert_eq!(&default.reading, &under.own_root);
+            if !matches!(default.composition, Composition::Leaf) || default.moves.is_empty() {
+                continue;
+            }
+            if under.chain == names[chosen] {
+                proptest::prop_assert_eq!(&default.reading, &under.reading);
+            } else {
+                proptest::prop_assert_eq!(&under.reading, &Urgency::Outside);
+            }
+        }
+    }
+}
+
+/// A group written with no term keeps the term it had, because a record with no term adds no
+/// piece to the function, so the list and the plan read it as a group. A group emptied of its
+/// members is written `Flat(1.0)` instead, and once the root drops it, it is an action to both and
+/// the store keeps its one root.
+#[test]
+fn a_group_emptied_and_dropped_is_an_action_to_the_list_and_the_plan() {
+    let begun = Envelope::Genesis(mk_genesis("todos", &format!("{:032x}", 9)).expect("a genesis"));
+    let home = seal_hash(&begun);
+    let mut preview = Preview::of(vec![(home, begun)]).expect("a history");
+    let writes = [
+        situation("backlog", 0.5),
+        record("todo", "a", fpl::mk_absent()),
+        record("todo", "m1", fpl::mk_absent()),
+        record("todo", "m2", fpl::mk_absent()),
+        component("child", -4.0, vec![Edge::to(id("m1")), Edge::to(id("m2"))]),
+        component(
+            "root",
+            -4.0,
+            vec![Edge::to(id("child")), Edge::to(id("backlog"))],
+        ),
+        effects("a", open_moves(vec![("backlog", gain(0.9))])),
+        mk_completed::<Record>("m1", at(2), "ada", "").expect("completed"),
+        mk_completed::<Record>("m2", at(2), "ada", "").expect("completed"),
+        record_at("todo", "child", fpl::mk_absent(), 3),
+    ];
+    for event in writes {
+        preview.ahead(event).expect("written ahead");
+    }
+    let chain = chain();
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), preview.objects().to_vec())]);
+    let stores = [Store {
+        chain: &chain,
+        kept: Kept::Public,
+    }];
+    let after_absent = listed(&read.set(at(5)), &stores, &Objective::Own);
+    let component = |name: &str| {
+        after_absent.values[0]
+            .components
+            .iter()
+            .any(|value| value.id == name)
+    };
+    let shown = |listed: &Listed, name: &str| {
+        listed
+            .rows
+            .iter()
+            .find(|row| row.row.id == name)
+            .expect("a row")
+            .composition
+            .clone()
+    };
+    assert!(component("child"), "the plan reads the child as a group");
+    assert!(matches!(
+        shown(&after_absent, "child"),
+        Composition::Group { .. }
+    ));
+
+    for event in [
+        record_at("todo", "child", fpl::mk_flat(1.0).expect("a flat"), 4),
+        record_at(
+            "todo",
+            "root",
+            Group::new(-4.0, vec![Edge::to(id("backlog"))])
+                .expect("a group")
+                .term()
+                .clone(),
+            5,
+        ),
+    ] {
+        preview.ahead(event).expect("written ahead");
+    }
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), preview.objects().to_vec())]);
+    let done = listed(&read.set(at(6)), &stores, &Objective::Own);
+    let root = done.values[0].root.as_ref().map(|root| root.id.as_str());
+    assert_eq!(root, Some("root"));
+    assert!(done.values[0].components.is_empty());
+    assert_eq!(shown(&done, "child"), Composition::Leaf);
+    let a = done
+        .rows
+        .iter()
+        .find(|row| row.row.id == "a")
+        .expect("a row");
+    assert_ne!(a.reading, Urgency::Unpriced);
 }

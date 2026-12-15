@@ -243,7 +243,7 @@ fn asked(ask: &Ask<'_>, stores: &Stores, id: &ConversationId) -> Conversation {
 fn blocks(sent: &Conversation, cli: Cli) -> Vec<Block> {
     let prompt = prompt_of(
         sent,
-        &suzatary_secretary::secretary::surface::tools(),
+        &suzatary_secretary::secretary::surface::listed(),
         Reads::Files,
     );
     let stdin = stdin_for(&prompt, &Blocks::default());

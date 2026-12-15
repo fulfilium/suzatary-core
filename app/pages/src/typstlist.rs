@@ -12,7 +12,6 @@ use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width};
 use crate::held::Folded;
-use crate::needs::Shifted;
 use crate::needsyou::{Named, Route};
 use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local, Opens};
@@ -146,10 +145,11 @@ fn row(chain: &str, writes: bool, f: &Folded, e: &Entry) -> Row {
             text(body, a.and_then(|a| a.rich.body.as_ref()))
         },
         groups: f.groups().holding(&e.todo).map(str::to_owned).collect(),
-        value: needs.shifted(&e.todo).map(|r| r.value).or(match e.value {
-            Some(Fulfillment::Number(v)) => Some(v),
-            Some(Fulfillment::Absent(_)) | None => None,
-        }),
+        value: match (needs.listed(&e.todo), &e.value) {
+            (Some(listed), _) => listed.price(),
+            (None, Some(Fulfillment::Number(v))) => Some(*v),
+            (None, Some(Fulfillment::Absent(_)) | None) => None,
+        },
         unconfirmed: e.unconfirmed,
         complete: writes && is_open(e),
     }
@@ -162,8 +162,8 @@ pub(crate) fn shown<'a>(f: &'a Folded, chain: &str) -> Vec<&'a Entry> {
     let needs = f.needs(chain);
     let worth = |e: &Entry| {
         needs
-            .shifted(&e.todo)
-            .map_or_else(|| Worth::of(e), Shifted::worth)
+            .listed(&e.todo)
+            .map_or_else(|| Worth::of(e), |listed| Worth::Listed(listed.clone()))
     };
     let filter = Filter::default();
     let now = ms(&f.at).unwrap_or_default();
@@ -348,7 +348,7 @@ impl Program for Typst {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::needs::Why;
+    use crate::needs::Listed;
     use proptest::prelude::*;
     use serde_json::{Value, json};
     use suzatary_api::wire::Priced;
@@ -369,7 +369,7 @@ mod tests {
             .prop_map(|(n, value, state)| {
                 let unlinked = if value.is_null() { "Ref(\"ghost\") names no known todo" } else { "" };
                 json!({"todo": format!("t{n}"), "state": state, "states": [state], "at": "", "claimed": "",
-                    "value": value, "unlinked": unlinked, "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
+                    "value": value, "unlinked": unlinked, "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
                     "authored": null, "candidates": [], "stream": []})
             })
     }
@@ -396,7 +396,7 @@ mod tests {
                 rich["body"] = if rendered { json!("<p>r</p>") } else { Value::Null };
                 rich["keys"] = none;
                 json!({"todo": format!("t{n}"), "state": state, "states": [state], "at": "", "claimed": "",
-                    "value": 0.5, "unlinked": "", "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
+                    "value": 0.5, "unlinked": "", "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
                     "authored": {"rich": rich, "block": {"kind": "todo", "name": "todo"}, "created": "2026-10-01",
                         "body": body, "text": body, "detail": "", "waiting_on": "",
                         "rationale": [], "spec": null, "actor": "ada", "at": "", "source": null, "subtodos": []},
@@ -407,7 +407,7 @@ mod tests {
     /// An open todo `id` at fulfillment `value`, waiting on `waiting_on`.
     fn open_entry(id: &str, value: f64, waiting_on: &str) -> Value {
         json!({"todo": id, "state": "open", "states": ["open"], "at": "", "claimed": "",
-            "value": value, "unlinked": "", "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
+            "value": value, "unlinked": "", "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
             "authored": {"rich": {"body": null, "detail": null, "rationale": null, "waiting_on": null,
                     "keys": {"body": null, "detail": null, "rationale": null, "waiting_on": null}},
                 "block": {"kind": "todo", "name": "todo"}, "created": "2026-10-01", "body": id, "text": id,
@@ -541,18 +541,18 @@ mod tests {
             ["other", "need", "urgent", "mid", "elsewhere"]
         );
         assert_eq!(
-            f.needs("life").shifted("need").map(|r| &r.why),
-            Some(&Why::Raised {
+            f.needs("life").listed("need"),
+            Some(&Listed::Raised {
+                price: 0.1,
                 by: "urgent".to_owned()
             })
         );
     }
 
-    /// A table of prices, as a store of objectives once gave them:
-    /// the list is ordered by the price, which puts `s1` before `e1`, and not by the own
-    /// fulfillment, which puts `e1` first. The page orders by the whole percent a row shows, so
-    /// `s2` and `e3`, at 98.01% and 98.20%, tie and go by reference, where `todos open` puts `s2`
-    /// first.
+    /// A table of prices, as a store of objectives gives them: the list is ordered by the exact
+    /// price, as `todos open` orders it, which puts `s1` before `e1` and `s2` (98.01%) before `e3`
+    /// (98.20%), and not by the own fulfillment, which puts `e1` first. `n` moves no situation, so
+    /// it stands last, whatever its own fulfillment.
     #[test]
     fn a_store_with_objectives_is_listed_by_price_and_not_by_its_own_fulfillment() {
         let table = [
@@ -566,6 +566,7 @@ mod tests {
         let entries: Vec<Value> = table
             .iter()
             .map(|(id, own, ..)| open_entry(id, *own, ""))
+            .chain([open_entry("n", 0.1, "")])
             .collect();
         let prices: Vec<Priced> = table
             .iter()
@@ -576,11 +577,14 @@ mod tests {
             })
             .collect();
         let unpriced = fold(&entries);
-        assert_eq!(shown_ids(&unpriced), ["e1", "s1", "e2", "e3", "s2", "s3"]);
+        assert_eq!(
+            shown_ids(&unpriced),
+            ["n", "e1", "s1", "e2", "e3", "s2", "s3"]
+        );
         let by_objectives = unpriced.priced(prices);
         assert_eq!(
             shown_ids(&by_objectives),
-            ["s1", "e1", "e2", "e3", "s2", "s3"]
+            ["s1", "e1", "e2", "s2", "e3", "s3", "n"]
         );
     }
 

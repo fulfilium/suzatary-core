@@ -65,6 +65,16 @@ fn credential(name: &str) -> Option<(&str, &str)> {
 }
 
 impl Words {
+    /// The words of one of the two secrets that make a client, `part` of the client the bundle
+    /// describes.
+    #[must_use]
+    pub fn of_client(&self, part: &str) -> Self {
+        Self {
+            label: Cow::Owned(format!("the client {part} of {}", self.label)),
+            ..self.clone()
+        }
+    }
+
     /// What the owner calls the secret `name` these words are of.
     #[must_use]
     pub fn called(&self, name: &str) -> String {
@@ -79,54 +89,36 @@ impl Words {
     }
 
     fn of(name: &str, release: &Release) -> Option<Self> {
-        crate::connect::secret_words(name, release).or_else(|| {
-            match name {
-                ROUTINE_TOKEN => Some(Self {
-                    label: Cow::Borrowed("the coding routine's token"),
-                    text: Cow::Borrowed("On the routine's page, generate its API trigger's token."),
-                    page: Page::Routine,
-                }),
-                // Set only at a terminal; listed so a page can label it.
-                "PROTON_BRIDGE_PASSWORD" => Some(Self {
-                    label: Cow::Borrowed("the Proton Bridge password"),
-                    text: Cow::Borrowed("In `protonmail-bridge --cli`, `info` prints it."),
-                    page: Page::Unknown,
-                }),
-                suzatary_google::google::CLIENT_ID | suzatary_google::google::CLIENT_SECRET => {
-                    Some(Self {
-                        label: Cow::Borrowed("the box's Google client"),
-                        text: Cow::Borrowed(
-                            "The Google client the box reads the account's Google calendars through.",
-                        ),
-                        page: Page::Unknown,
-                    })
-                }
-                grant if grant.starts_with("GOOGLE_GRANT_") => Some(Self {
-                    label: Cow::Borrowed("a Google account's sign-in with Google"),
-                    text: Cow::Borrowed(
-                        "The sign-in with Google the box reads the account's calendars through.",
-                    ),
-                    page: Page::Unknown,
-                }),
-                crate::settings::DATA_PUSH_TOKEN => Some(Self {
-                    label: Cow::Borrowed("the data repository's push token"),
-                    text: Cow::Borrowed(
-                        "On GitHub, create a fine-grained token for the data repository \
+        crate::connect::secret_words(name, release).or(match name {
+            ROUTINE_TOKEN => Some(Self {
+                label: Cow::Borrowed("the coding routine's token"),
+                text: Cow::Borrowed("On the routine's page, generate its API trigger's token."),
+                page: Page::Routine,
+            }),
+            // Set only at a terminal; listed so a page can label it.
+            "PROTON_BRIDGE_PASSWORD" => Some(Self {
+                label: Cow::Borrowed("the Proton Bridge password"),
+                text: Cow::Borrowed("In `protonmail-bridge --cli`, `info` prints it."),
+                page: Page::Unknown,
+            }),
+            crate::settings::DATA_PUSH_TOKEN => Some(Self {
+                label: Cow::Borrowed("the data repository's push token"),
+                text: Cow::Borrowed(
+                    "On GitHub, create a fine-grained token for the data repository \
                                alone, with Contents read and write.",
-                    ),
-                    page: Page::At("https://github.com/settings/personal-access-tokens/new"),
-                }),
-                suzatary_services::repos::TOKEN => Some(Self {
-                    label: Cow::Borrowed("the repositories' token"),
-                    text: Cow::Borrowed(
-                        "On GitHub, create a fine-grained token for the repositories the \
+                ),
+                page: Page::At("https://github.com/settings/personal-access-tokens/new"),
+            }),
+            suzatary_services::repos::TOKEN => Some(Self {
+                label: Cow::Borrowed("the repositories' token"),
+                text: Cow::Borrowed(
+                    "On GitHub, create a fine-grained token for the repositories the \
                                secretary reaches alone, with Contents and Pull requests read \
                                and write.",
-                    ),
-                    page: Page::At("https://github.com/settings/personal-access-tokens/new"),
-                }),
-                _ => None,
-            }
+                ),
+                page: Page::At("https://github.com/settings/personal-access-tokens/new"),
+            }),
+            _ => None,
         })
     }
 }

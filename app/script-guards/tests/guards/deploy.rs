@@ -342,10 +342,10 @@ if [ "$1 $3 $4" = "--instance plugin admit" ]; then
       [ "$1" != --repin-to ] || { { cat "$instance"; echo "repinned = true"; } >"$2"; }
       shift
     done
-    echo "plugin ics: release:ics admitted, contract 0.4.0, 1 tape(s); component re-pinned"
+    echo "plugin ics: release:ics admitted, contract 0.8.0, 1 tape(s); component re-pinned"
     exit 0
   fi
-  echo "plugin ics: release:ics admitted, contract 0.4.0, 1 tape(s)"
+  echo "plugin ics: release:ics admitted, contract 0.8.0, 1 tape(s)"
   exit 0
 fi
 [ "$1 $3" = "--instance verify" ] || exit 64
