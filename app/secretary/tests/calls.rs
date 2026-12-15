@@ -19,7 +19,7 @@ use suzatary_held::mail_error::MailError;
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::opened;
 use suzatary_mail::mail::mail_sync::{MailSync, SyncFailure, Synced};
-use suzatary_mail::mail::mailbox::{Mailbox, Query};
+use suzatary_mail::mail::mailbox::{Mailbox, Named, Query};
 use suzatary_mail::mail::sync_report::{AccountSync, SyncReport};
 use suzatary_mail::mail::{AttachmentFile, AttachmentMeta, MailMessage, MailRow};
 use suzatary_record::record::{ChainEvent, Envelope, EventStore};
@@ -267,6 +267,9 @@ impl Mailbox for Fixed {
     }
     fn thread(&self, thread: &str, limit: usize) -> Result<Vec<MailMessage>, MailError> {
         Nothing.thread(thread, limit)
+    }
+    fn rows_named(&self, names: &[Named]) -> Result<Vec<Option<MailRow>>, MailError> {
+        Nothing.rows_named(names)
     }
     fn attachments(&self, id: &str) -> Result<Vec<AttachmentMeta>, MailError> {
         Nothing.attachments(id)

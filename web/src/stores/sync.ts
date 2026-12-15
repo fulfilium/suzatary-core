@@ -91,7 +91,7 @@ export function watchOthers(listener: () => void): () => void {
   })
 }
 
-const NONE: UnsentRead = { todos: {}, acts: [], refused: [], blocked: 0, stranded: 0, losses: [], waiting: 0 }
+const NONE: UnsentRead = { todos: {}, acts: [], refused: [], stranded: 0, losses: [], waiting: 0 }
 const unsentNow = sources.create<UnsentRead, UnsentRead>(NONE, (_, u) => u)
 
 /** The open chain's unsent writes as the worker last read them. */

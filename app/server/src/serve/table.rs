@@ -44,6 +44,7 @@ pub fn table() -> Vec<Route> {
         Route::get("/api/mail/search", Scope::Box, mail::search),
         Route::get("/api/mail/message/{id}", Scope::Box, mail::message),
         Route::get("/api/mail/thread/{id}", Scope::Box, mail::thread),
+        Route::get("/api/mail/subjects", Scope::Box, mail::subjects),
         Route::get("/api/mail/watches", Scope::Box, mail::watches),
         // A tab posts only to the topic stores.
         Route::get("/api/stores/{store}/objects", Scope::Box, stores::objects),

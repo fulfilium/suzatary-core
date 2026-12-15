@@ -2,6 +2,7 @@
 //! conversation.
 
 use super::Datetime;
+use suzatary_base::reference::{MailHash, ThreadId};
 use suzatary_held::mail_error::MailError;
 
 /// A notmuch query; an empty one is a mistake, not a search for everything.
@@ -32,6 +33,13 @@ impl Query {
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// What a page links, to be labelled by a subject: one message, or a conversation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Named {
+    Mail(MailHash),
+    Thread(ThreadId),
 }
 
 /// Reading the corpus, and only reading it; sending is a separate trait nothing the agent holds.
@@ -67,6 +75,12 @@ pub trait Mailbox: Sync {
         thread: &str,
         limit: usize,
     ) -> Result<Vec<crate::mail::MailMessage>, MailError>;
+
+    /// The row each name stands for, in the order asked: a message's own, or a conversation's oldest
+    /// message. `None` where the corpus holds none, or a hash prefix names more than one. No body is
+    /// rendered. The hashes are read in one pass over the files; each conversation is one query of its
+    /// own, which reads every file of that conversation.
+    fn rows_named(&self, names: &[Named]) -> Result<Vec<Option<crate::mail::MailRow>>, MailError>;
 
     /// Every attachment on one message, `id` resolved as [`Mailbox::message`] resolves it.
     fn attachments(&self, id: &str) -> Result<Vec<crate::mail::AttachmentMeta>, MailError>;

@@ -5,14 +5,35 @@ import excluded from "../stores/excluded"
 import type ui from "../app/ui"
 
 export namespace leftout {
-  const object = (x: excluded.Excluded): HTMLElement =>
-    el(
+  // What the line needs to name a refusal by what the person did, and to say what its way out costs.
+  export type Refusals = {
+    // What the person did, as the core spells it, for an object the box refused.
+    readonly named: (name: string) => string | null
+    // How many unsent changes a reset of `copy` drops, where that is known.
+    readonly loses: (copy: string) => number | null
+    // Reset `copy` from the box, letting go of the refused write.
+    readonly letGo: (copy: string) => void
+  }
+
+  const object = (refusals: Refusals) => (x: excluded.Left1): HTMLElement => {
+    const copy = x.cure?.copy
+    const lost = copy === undefined ? null : refusals.loses(copy)
+    const press = el(
+      "button",
+      { type: "button", class: "sincedismiss" },
+      `Let go of it, and reset this copy from the box (drops ${lost === null ? "every change not yet at the box" : `${lost} unsent ${lost === 1 ? "change" : "changes"}`})`,
+    )
+    press.addEventListener("click", () => (copy === undefined ? undefined : refusals.letGo(copy)))
+    const said = refusals.named(x.name)
+    return el(
       "li",
       null,
-      el("code", null, x.name),
+      said === null ? el("code", null, x.name) : el("strong", null, said),
       ` — ${x.why}`,
       x.resting.length === 0 ? "" : ` (${x.resting.length} resting on it: ${x.resting.map(n => `${n.slice(0, 12)}…`).join(", ")})`,
+      ...(x.cure === null ? [] : [" ", press]),
     )
+  }
 
   const chain = (c: excluded.Chain): HTMLElement => el("li", { "data-chain": c.chain }, el("code", null, c.chain), ` — ${c.why}`)
 
@@ -24,16 +45,22 @@ export namespace leftout {
   }
 
   // A <details> drawn as `open` holds it, so a line drawn again under a reader who opened it stays open.
-  export const view = (l: excluded.Left, reset: (chain: string) => void, open: ui.Cell<boolean>): HTMLElement => {
-    const d = el("details", { open: open.get() }, el("summary", null, `${l.said}.`), el("ul", null, ...l.objects.map(object), ...l.chains.map(chain), ...l.rows.map(row(reset))))
+  export const view = (l: excluded.Left, reset: (chain: string) => void, refusals: Refusals, open: ui.Cell<boolean>): HTMLElement => {
+    const d = el("details", { open: open.get() }, el("summary", null, `${l.said}.`), el("ul", null, ...l.objects.map(object(refusals)), ...l.chains.map(chain), ...l.rows.map(row(reset))))
     d.addEventListener("toggle", () => (d.isConnected ? open.set(d.open) : undefined))
     return d
   }
 
   // Every reading may move what is left out, so the line is drawn again under a reader who opened it: it stays open.
-  export const install = (bar: HTMLElement, reset: (chain: string) => void, open: ui.Cell<boolean>): ((l: excluded.Left) => void) => l => {
-    bar.hidden = l.said === ""
-    bar.replaceChildren(...(l.said === "" ? [] : [view(l, reset, open)]))
+  // `again` draws the last line anew, for what names its objects moved (`Refusals.named`).
+  export const install = (bar: HTMLElement, reset: (chain: string) => void, refusals: Refusals, open: ui.Cell<boolean>): { readonly draw: (l: excluded.Left) => void; readonly again: () => void } => {
+    let last = excluded.UNTOLD
+    const draw = (l: excluded.Left): void => {
+      last = l
+      bar.hidden = l.said === ""
+      bar.replaceChildren(...(l.said === "" ? [] : [view(l, reset, refusals, open)]))
+    }
+    return { draw, again: () => draw(last) }
   }
 }
 export default leftout

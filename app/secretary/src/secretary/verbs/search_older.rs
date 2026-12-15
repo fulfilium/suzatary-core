@@ -177,6 +177,12 @@ mod tests {
         ) -> Result<Vec<suzatary_mail::mail::MailMessage>, MailError> {
             Ok(Vec::new())
         }
+        fn rows_named(
+            &self,
+            names: &[suzatary_mail::mail::mailbox::Named],
+        ) -> Result<Vec<Option<suzatary_mail::mail::MailRow>>, MailError> {
+            Ok(names.iter().map(|_| None).collect())
+        }
         fn attachments(
             &self,
             _: &str,

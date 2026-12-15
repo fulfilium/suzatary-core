@@ -677,6 +677,27 @@ export async function openTodo(page: Page, todo: string): Promise<void> {
   await page.waitFor(`window.location.hash === "#/todo/${todo}"`);
 }
 
+/** The Inbox of `base`, reloaded, once it draws its cards or says it holds none. */
+export async function openInbox(page: Page, base: string): Promise<void> {
+  await page.navigate(`${base}/#/inbox`);
+  await page.reload();
+  await page.waitFor(
+    `document.querySelector(".inboxpage .proposal, .inboxpage .empty") !== null && document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
+    { timeout: 15000 },
+  );
+}
+
+/** The agent's writer run again: `scripts/web-e2e.sh` names the binary and the fixture's instance file. */
+export function rerunTriage(...flags: string[]): { ran: boolean; refused: string } {
+  const bin = process.env["E2E_TRIAGE_BIN"];
+  const instance = process.env["E2E_TRIAGE_INSTANCE"];
+  if (bin === undefined || instance === undefined) {
+    throw new Error("E2E_TRIAGE_BIN/E2E_TRIAGE_INSTANCE are unset — scripts/web-e2e.sh sets them");
+  }
+  const said = execFileSync(bin, ["fixture-triage", "--instance", instance, ...flags], { encoding: "utf8" });
+  return JSON.parse(said.trim()) as { ran: boolean; refused: string };
+}
+
 /** `/api/fold`, fetched by the page, so through the same gate and peer as the app's own reads. */
 export async function fold(page: Page): Promise<{ todo: string; state: string; value: Fulfillment | null }[]> {
   return page.evaluate(

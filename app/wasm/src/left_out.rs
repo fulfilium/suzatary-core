@@ -9,6 +9,69 @@ use wasm_bindgen::prelude::*;
 
 use crate::{json, parsed};
 
+/// What a reader knows of its own objects that its reading does not: the names the box refused, and
+/// the names of signatures, which rest on what they sign and are no act of their own.
+#[derive(Debug, Default)]
+pub(crate) struct Marks {
+    pub(crate) refused: BTreeSet<String>,
+    pub(crate) signatures: BTreeSet<String>,
+}
+
+impl Marks {
+    /// The marks of the rows a page hands a reading, `[{hash, text, refused?}]`.
+    pub(crate) fn of_rows(rows: &str) -> Result<Marks, String> {
+        #[derive(Deserialize)]
+        struct Row {
+            hash: String,
+            text: String,
+            refused: Option<String>,
+        }
+        let rows: Vec<Row> = serde_json::from_str(rows).map_err(|e| e.to_string())?;
+        let mut marks = Marks::default();
+        for row in rows {
+            if row.text.starts_with("Signed(") {
+                marks.signatures.insert(row.hash.clone());
+            }
+            if row.refused.is_some() {
+                marks.refused.insert(row.hash);
+            }
+        }
+        Ok(marks)
+    }
+}
+
+/// A reading's `tips` with the cure `Reset` on each name it leaves out that the box refused, which
+/// a reset lets go of, and no signature counted among what rests on a name.
+pub(crate) fn cured(tips: &str, marks: &Marks) -> Result<String, String> {
+    let mut read: serde_json::Value = serde_json::from_str(tips).map_err(|e| e.to_string())?;
+    if let Some(left) = read
+        .get_mut("excluded")
+        .and_then(serde_json::Value::as_array_mut)
+    {
+        for out in left {
+            if let Some(resting) = out
+                .get_mut("resting")
+                .and_then(serde_json::Value::as_array_mut)
+            {
+                resting.retain(|n| n.as_str().is_none_or(|n| !marks.signatures.contains(n)));
+            }
+            if let Some(name) = out.get("name").and_then(serde_json::Value::as_str)
+                && marks.refused.contains(name)
+            {
+                out["cure"] = serde_json::to_value(ObjectCure::Reset).map_err(|e| e.to_string())?;
+            }
+        }
+    }
+    Ok(read.to_string())
+}
+
+/// What a reset of its copy does for an object a reading left out: it lets go of it, as of one the
+/// box refused.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub(crate) enum ObjectCure {
+    Reset,
+}
+
 /// A copy of a chain this device keeps that cannot be used as it is: `Reset` where resetting it
 /// from the box is the way out, else a word about the copy, which the wire spells `"None"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
@@ -62,11 +125,14 @@ impl From<Cause> for Row {
     }
 }
 
-/// A name that is no object: its least why, and every object resting on it.
+/// A name that is no object: its least why, every object resting on it, and `Reset` where the box
+/// refused it, which a reset from the box lets go of.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Object {
     why: String,
     resting: BTreeSet<String>,
+    /// The copy whose reset from the box lets go of it, where the box refused it.
+    copy: Option<String>,
 }
 
 /// A semilattice whose bottom is `Left::default()`: names and chains by union, each keeping its
@@ -95,6 +161,9 @@ struct ToldObject {
     name: String,
     why: String,
     resting: BTreeSet<String>,
+    /// Said only where a reset lets go of the object; a reading that cannot refuse says nothing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    cure: Option<ObjectCure>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -104,9 +173,23 @@ struct ToldChain {
     why: String,
 }
 
+/// An object left out as the page draws it: `cure` names the copy to reset, where that lets go of it.
+#[derive(Serialize)]
+struct LeftObject {
+    name: String,
+    why: String,
+    resting: BTreeSet<String>,
+    cure: Option<Remedy>,
+}
+
+#[derive(Serialize)]
+struct Remedy {
+    copy: String,
+}
+
 #[derive(Serialize)]
 struct Printed {
-    objects: Vec<ToldObject>,
+    objects: Vec<LeftObject>,
     chains: Vec<ToldChain>,
     rows: Vec<Row>,
     said: String,
@@ -127,6 +210,7 @@ impl Left {
                 Some(held) => {
                     least(&mut held.why, o.why);
                     held.resting.extend(o.resting);
+                    held.copy = held.copy.take().into_iter().chain(o.copy).min();
                 }
                 None => {
                     self.objects.insert(name, o);
@@ -153,7 +237,7 @@ impl Left {
             .collect::<BTreeSet<_>>()
             .len();
         format!(
-            "{n} {} on this device could not be read and {} left out ({resting} resting on {})",
+            "{n} {} on this device {} left out ({resting} resting on {})",
             plural(n, "object", "objects"),
             plural(n, "was", "were"),
             plural(n, "it", "them"),
@@ -207,8 +291,9 @@ impl Left {
     }
 }
 
-impl From<Told> for Left {
-    fn from(told: Told) -> Left {
+impl Left {
+    /// What `reader` told, each object a reset of the reader's copy lets go of marked as such.
+    fn of(reader: &str, told: Told) -> Left {
         let mut left = Left {
             rows: told.rows.into_iter().map(Row::from).collect(),
             ..Left::default()
@@ -220,6 +305,7 @@ impl From<Told> for Left {
                     Object {
                         why: o.why,
                         resting: o.resting,
+                        copy: o.cure.map(|ObjectCure::Reset| reader.to_owned()),
                     },
                 )]),
                 ..Left::default()
@@ -242,10 +328,11 @@ impl From<Left> for Printed {
             objects: left
                 .objects
                 .into_iter()
-                .map(|(name, o)| ToldObject {
+                .map(|(name, o)| LeftObject {
                     name,
                     why: o.why,
                     resting: o.resting,
+                    cure: o.copy.map(|copy| Remedy { copy }),
                 })
                 .collect(),
             chains: left
@@ -276,7 +363,10 @@ impl LeftOut {
     /// answers the join of every reader's with its line (`{objects, chains, rows, said}`), each
     /// part in name order, or `undefined` when that join did not move.
     pub fn told(&mut self, reader: &str, left: &str) -> Result<Option<String>, JsError> {
-        let left = Left::from(parsed::<Told>(&format!("what {reader} left out"), left)?);
+        let left = Left::of(
+            reader,
+            parsed::<Told>(&format!("what {reader} left out"), left)?,
+        );
         let was = self.all();
         if left == Left::default() {
             self.0.remove(reader);
@@ -324,8 +414,14 @@ mod tests {
             pick(&NAMES),
             pick(&WHYS),
             prop::collection::btree_set(pick(&NAMES), 0..3),
+            prop::sample::select(vec![None, Some(ObjectCure::Reset)]),
         )
-            .prop_map(|(name, why, resting)| ToldObject { name, why, resting });
+            .prop_map(|(name, why, resting, cure)| ToldObject {
+                name,
+                why,
+                resting,
+                cure,
+            });
         let chain = (pick(&NAMES), pick(&WHYS)).prop_map(|(chain, why)| ToldChain { chain, why });
         let cause = prop_oneof![
             (pick(&NAMES), pick(&WHYS)).prop_map(|(chain, why)| Cause::Word { chain, why }),
@@ -346,7 +442,7 @@ mod tests {
     }
 
     fn left() -> impl Strategy<Value = Left> {
-        told().prop_map(Left::from)
+        told().prop_map(|t| Left::of("r", t))
     }
 
     fn joined(a: &Left, b: &Left) -> Left {
@@ -357,7 +453,7 @@ mod tests {
 
     fn said(told: &str) -> String {
         let left = serde_json::from_str::<Told>(told).expect("a telling reads");
-        Left::from(left).said()
+        Left::of("r", left).said()
     }
 
     proptest! {
@@ -382,7 +478,7 @@ mod tests {
             for (reader, t) in script {
                 let text = serde_json::to_string(&t).expect("a telling prints");
                 let answered = register.told(&format!("reader/{reader}"), &text).ok().flatten();
-                last.insert(reader, Left::from(t));
+                last.insert(reader, Left::of(&format!("reader/{reader}"), t));
                 let whole = last.values().fold(Left::default(), |a, b| joined(&a, b));
                 prop_assert_eq!(answered.is_some(), whole != shown);
                 if let Some(answered) = answered {
@@ -401,13 +497,13 @@ mod tests {
             said(
                 r#"{"objects":[{"name":"a1","why":"w","resting":["b2","c3"]}],"chains":[],"rows":[]}"#
             ),
-            "1 object on this device could not be read and was left out (2 resting on it)"
+            "1 object on this device was left out (2 resting on it)"
         );
         assert_eq!(
             said(
                 r#"{"objects":[{"name":"a1","why":"w","resting":[]},{"name":"b2","why":"w","resting":["c3"]}],"chains":[{"chain":"x","why":"w"},{"chain":"y","why":"w"}],"rows":[]}"#
             ),
-            "2 objects on this device could not be read and were left out (1 resting on them); 2 chains could not be read, so what refers into them is unpriced until they read"
+            "2 objects on this device were left out (1 resting on them); 2 chains could not be read, so what refers into them is unpriced until they read"
         );
         assert_eq!(
             said(r#"{"objects":[],"chains":[{"chain":"life","why":"w"}],"rows":[]}"#),
@@ -428,7 +524,7 @@ mod tests {
             r#"{"objects":[],"chains":[],"rows":[{"type":"Behind","chain":"c"}]}"#,
         )
         .expect("reads");
-        let [row] = Left::from(behind)
+        let [row] = Left::of("r", behind)
             .rows
             .into_iter()
             .collect::<Vec<_>>()

@@ -50,7 +50,7 @@ use suzatary_lines::wire::lines::{
     SkeletonNode, SkeletonPayload, StoredObject,
 };
 use suzatary_mail::mail;
-use suzatary_mail::mail::mailbox::{Mailbox, Query};
+use suzatary_mail::mail::mailbox::{Mailbox, Named, Query};
 use suzatary_record::record;
 use suzatary_signatures::signatures;
 use suzatary_store::receipt;
@@ -485,6 +485,19 @@ fn gone(chain: &ChainPolicy, set: &ChainSet<'_>, id: &str) -> Result<String, Ref
         sender: source.map(|source| source.sender.as_str()),
     }
     .said())
+}
+
+/// The subject of each name, from the mail rows alone: no body is read and no todo is looked up.
+pub fn subjects(mail: &dyn Mailbox, names: &[Named]) -> Answered<wire::SubjectsPayload> {
+    let rows = mail
+        .rows_named(names)
+        .map_err(|e| Refusal::internal(e.to_string()))?;
+    Ok(wire::SubjectsPayload {
+        subjects: rows
+            .into_iter()
+            .map(|row| row.map(|row| row.subject))
+            .collect(),
+    })
 }
 
 /// One conversation, oldest first.

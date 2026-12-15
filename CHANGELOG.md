@@ -8,6 +8,29 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.491] - 2026-12-15
+
+- Completes `tilesnoticeflake`: The tiles scene "the notice of a write made from a scrolled list stands in view above the tab bar, with its Undo, and moves no row" passes every time on gate (e2e-timed): find why the row defermewhileaway is gone when the notice appears and fix the cause, without a longer timeout or a retry
+- Completes `donelevelname`: Closing a todo in a public store writes the levels it moves: the level's reason names the todo in the public form, so the door takes it
+
+### Added
+- Journey 2, a card's every act, joins the core journeys that each deploy runs against the new build: it takes a dismissal and a confirm the box accepts, and presses every act of every card kind while the box takes no tap, so a deploy taps cards for real.
+
+### Changed
+- A page that links many mails and conversations asks the box once for their subjects (`GET /api/mail/subjects?of=…`), read from the mail rows, instead of loading each message in full; the Secretary memory page draws its link labels sooner.
+
+### Fixed
+- Closing a todo in a public store writes the levels it moves: the reason of each level names the todo by its store's genesis, which a public store takes, and not by the deployment's own name for the store, which its door refused after the close had been written.
+- The tiles scene for the notice of a write from a scrolled list waits for the list to drop the done todo, and compares only rows in other groups; it no longer fails when that list is drawn before the notice is read.
+
+## [2.1.490] - 2026-12-15
+
+### Changed
+- The refusal box on a todo, the "refused: open it" mark on a list row and the "A change was refused" toast are gone. The line that says what was left out says it instead.
+
+### Fixed
+- A write the box refuses now comes back at once: the row is open again, the card is unanswered, the fact is as it was. The left-out line names each refusal once, in the box's words, and offers to let go of it.
+
 ## [2.1.489] - 2026-12-15
 
 - Completes `heavylockflake`: The script-guards test merge_gate_two_worktrees_share_the_heavy_lock passes every time: find why a gate sometimes does not run every step ("each gate ran every step") and fix the cause, without a retry

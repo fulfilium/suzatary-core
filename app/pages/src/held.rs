@@ -119,14 +119,20 @@ pub(crate) struct Own {
     pub(crate) at: Instant,
 }
 
+/// An act the box refused for good, in what the person did.
+#[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
+pub(crate) struct Refused {
+    /// Its object's name.
+    pub(crate) name: String,
+    pub(crate) words: String,
+}
+
 /// Where a todo's last act this tab holds stands, when the box has not taken it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, FromJson, TS)]
 pub(crate) enum Unsent {
     Sending,
     /// Kept until this device is trusted.
     AwaitingTrust,
-    /// Refused by the box, and kept.
-    Refused,
 }
 
 /// What this tab wrote that the box has not taken.
@@ -137,10 +143,9 @@ pub(crate) struct Unsents {
     pub(crate) todos: BTreeMap<String, Unsent>,
     /// Each unsent act whose todo and instant the tab read off its object.
     pub(crate) acts: Vec<Own>,
-    /// What the box said of each object it refused, verbatim.
-    pub(crate) refused: Vec<String>,
-    /// How many unsent objects the refused ones hold back, themselves included.
-    pub(crate) blocked: u32,
+    /// Each act the box refused for good, which the reading leaves out: read by the shell's left-out line, not by a page.
+    #[allow(dead_code)]
+    pub(crate) refused: Vec<Refused>,
     /// How many unsent acts were written in a store the box no longer serves.
     pub(crate) stranded: u32,
     /// Every unsent object a reset would drop, by name.

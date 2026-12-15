@@ -127,6 +127,25 @@ export namespace asked {
     }
   }
 
+  // The asks made in one turn of the event loop go to the box as one, answered in the order made; one that fails fails them all.
+  export const together = <K, V>(ask: (keys: readonly K[]) => Promise<readonly V[]>): ((k: K) => Promise<V>) => {
+    type Waiting = { readonly k: K; readonly ok: (v: V) => void; readonly no: (e: unknown) => void }
+    let batch: Waiting[] = []
+    const send = (): void => {
+      const now = batch
+      batch = []
+      new Promise<readonly V[]>(ok => ok(ask(now.map(w => w.k)))).then(
+        vs => vs.forEach((v, i) => now[i]?.ok(v)),
+        (e: unknown) => now.forEach(w => w.no(e)),
+      )
+    }
+    return k =>
+      new Promise<V>((ok, no) => {
+        if (batch.length === 0) setTimeout(send, 0)
+        batch.push({ k, ok, no })
+      })
+  }
+
   export const question = <V>(ask: () => Promise<V>, same?: (x: V, y: V) => boolean): reading.Reading<V> =>
     family<null, V>(() => "", ask, same)(null)
 

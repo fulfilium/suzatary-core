@@ -1,4 +1,6 @@
-//! THE ROLLBACK LAW: for any set F of the writes refused for good, what stands and what is unsent
+//! THE ROLLBACK LAW, of `believed` (the reading that is not the Prodrome's; `standing` keeps a
+//! refused write, marked, for the Prodrome's reading to leave out): for any set F of the writes
+//! refused for good, what is believed and what is unsent
 //! are what they would be had the replica never written F or anything resting on F; what stands
 //! holds no write of a gone prodrome, nor one resting on it; and the refusals name F exactly. A
 //! set the owner let go is taken back the same way, and names no refusal. Two replicas that write,
@@ -130,7 +132,9 @@ proptest! {
         never.write(own.iter().filter(|n| !taken_back.contains(&n.name)).cloned().collect());
 
         let gone: BTreeSet<Hash> = (0..3).filter(|i| dropped[*i]).map(prodrome).collect();
-        prop_assert_eq!(names(refused.standing(in_rows, &gone)), names(never.standing(in_rows, &gone)));
+        prop_assert_eq!(names(refused.believed(in_rows, &gone)), names(never.believed(in_rows, &gone)));
+        let marked: BTreeSet<Hash> = refused.standing(in_rows, &gone).into_iter().filter(|o| o.answer.refusal().is_some()).map(|o| o.node.name).collect();
+        prop_assert!(marked.is_subset(&f), "only a write the box refused for good is marked");
         prop_assert_eq!(names(refused.unsent(in_rows)), names(never.unsent(in_rows)));
         let of_gone: BTreeSet<Hash> = own
             .iter()
@@ -143,7 +147,7 @@ proptest! {
             .map(|n| n.name)
             .filter(|n| !taken_back.contains(n) && !lost.contains(n))
             .collect();
-        prop_assert_eq!(names(never.standing(in_rows, &gone)), standing);
+        prop_assert_eq!(names(never.believed(in_rows, &gone)), standing);
         prop_assert_eq!(names(refused.refusals().into_iter().map(|(n, _, _)| n)), taken_back.clone());
         // Stored, a refusal is the box's alone: what rests on one is held back by derivation.
         let refused_now: BTreeSet<Hash> = refused
@@ -183,7 +187,7 @@ proptest! {
         let mut never = Writes::default();
         never.write(own.iter().filter(|n| !taken_back.contains(&n.name)).cloned().collect());
 
-        prop_assert_eq!(names(let_go.standing(in_rows, &BTreeSet::new())), names(never.standing(in_rows, &BTreeSet::new())));
+        prop_assert_eq!(names(let_go.believed(in_rows, &BTreeSet::new())), names(never.believed(in_rows, &BTreeSet::new())));
         prop_assert_eq!(names(let_go.unsent(in_rows)), names(never.unsent(in_rows)));
         prop_assert!(let_go.refusals().is_empty());
         prop_assert_eq!(names(let_go.untaken().map(|o| &o.node)), names(never.untaken().map(|o| &o.node)));
@@ -385,7 +389,7 @@ proptest! {
         }
 
         let none = BTreeSet::new();
-        let standing = names(left.standing(|_| false, &none));
+        let standing: BTreeSet<Hash> = left.standing(|_| false, &none).into_iter().map(|o| o.node.name).collect();
         let unsent = names(left.unsent(|_| false));
         let refused = names(left.refusals().into_iter().map(|(n, _, _)| n));
         prop_assert_eq!(&refused, &back, "a write is held back only while something under it is refused or let go");

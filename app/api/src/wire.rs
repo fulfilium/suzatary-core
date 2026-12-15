@@ -370,6 +370,12 @@ pub struct ThreadPayload {
     pub messages: Vec<MailPage>,
 }
 
+/// `GET /api/mail/subjects`: the subject of each name asked, in the order asked; `null` where the box holds none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+pub struct SubjectsPayload {
+    pub subjects: Vec<Option<String>>,
+}
+
 /// A new todo as a person typed it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
@@ -1024,6 +1030,7 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<InboxPayload>();
     visit.visit::<MailSearchPayload>();
     visit.visit::<ThreadPayload>();
+    visit.visit::<SubjectsPayload>();
     visit.visit::<WatchesPayload>();
     visit.visit::<StorePayload>();
     visit.visit::<ContentPayload>();

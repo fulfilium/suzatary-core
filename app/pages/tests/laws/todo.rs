@@ -72,9 +72,8 @@ fn todo_msg() -> impl Strategy<Value = todo::Msg> {
             Value::Null
         }
     });
-    let unsent = (0usize..3, 0u32..2).prop_map(|(refused, waiting)| {
-        json!({"todos": {}, "acts": [], "refused": (0..refused).map(|i| format!("no {i}")).collect::<Vec<_>>(), "blocked": refused,
-            "stranded": 0, "losses": ["h1"], "waiting": waiting})
+    let unsent = (0u32..2).prop_map(|waiting| {
+        json!({"todos": {}, "acts": [], "refused": [], "stranded": 0, "losses": ["h1"], "waiting": waiting})
     });
     prop_oneof![
         held::<todo::Hold, todo::Ask, prosopon::Never>(todo::Hold::Page, todo_payload())

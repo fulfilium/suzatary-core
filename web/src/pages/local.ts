@@ -24,7 +24,7 @@ import sources from "../prosopon/sources"
 import rested from "./rested"
 import rehearsal from "./rehearsal"
 import d from "../wire/decoder"
-import { drawnProposals } from "../wire/api"
+import { drawnProposals, subjectsOf } from "../wire/api"
 import http from "../wire/http"
 import lanes from "../prodrome/lanes"
 import text from "../wire/text"
@@ -143,7 +143,8 @@ export namespace local {
   })
 
   // What the box says a message or a card reads as: a mail's or thread's subject, a card's title; `null` where it no longer holds one.
-  const subject = d.obj({ row: d.obj({ subject: d.str }) })
+  // Every mail and thread asked in one turn is one ask of the box, by the reference text each page names it with.
+  const subjectOf = asked.together((names: readonly string[]) => subjectsOf(names).then(p => p.subjects))
   const wordsOf = async (what: Nameable): Promise<string | null> => {
     const get = async <A>(path: string, decoder: d.Decoder<A>): Promise<A | null> =>
       http.get(path, decoder).catch((e: unknown) => {
@@ -152,9 +153,9 @@ export namespace local {
       })
     switch (what.type) {
       case "Mail":
-        return (await get(`/api/mail/message/${encodeURIComponent(what.hash)}`, subject))?.row.subject ?? null
+        return subjectOf(`mail:${what.hash}`)
       case "Thread":
-        return (await get(`/api/mail/thread/${encodeURIComponent(what.id)}`, d.obj({ messages: d.arr(subject) })))?.messages[0]?.row.subject ?? null
+        return subjectOf(`thread:${what.id}`)
       case "Card":
         return (await get(`/api/secretary/conversations/${encodeURIComponent(what.conversation)}/drawn?indices=${what.index}`, d.obj({ proposals: d.arr(d.obj({ card: d.obj({ title: d.str }) })) })))?.proposals[0]?.card.title ?? null
     }

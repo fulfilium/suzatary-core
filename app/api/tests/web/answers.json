@@ -6308,6 +6308,17 @@
       "maps": []
     }
   ],
+  "SubjectsPayload": [
+    {
+      "value": {
+        "subjects": [
+          "Permit renewal for case 12345",
+          null
+        ]
+      },
+      "maps": []
+    }
+  ],
   "ThreadPayload": [
     {
       "value": {

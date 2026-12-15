@@ -1,7 +1,7 @@
 // Every route the box answers, named once with its method and decoder.
 
 import app from "../app/app";
-import type { AboutPayload, BlockRender, DrawnPayload, MePayload, MemoryPayload, SealTo, WaitingPayload } from "./generated/wire";
+import type { AboutPayload, BlockRender, DrawnPayload, MePayload, MemoryPayload, SealTo, SubjectsPayload, WaitingPayload } from "./generated/wire";
 import http from "./http";
 import type heldvalue from "../view/heldvalue";
 import payload from "./generated/payload";
@@ -39,6 +39,10 @@ export const blockBySource = async (id: string, source: string): Promise<BlockRe
 /** The one-time key that a card taking a value is answered under, which the box draws on the first ask. */
 export const cardKey = (id: string, index: number): Promise<SealTo> =>
   http.get(proposalPath(id, index, "key"), payload.SealTo);
+
+/** The subject of each mail or thread named by its reference text, in order; `null` where the box holds none. */
+export const subjectsOf = (names: readonly string[]): Promise<SubjectsPayload> =>
+  http.get(`/api/mail/subjects?of=${names.map(encodeURIComponent).join(",")}`, payload.SubjectsPayload);
 
 export const getMemory = (): Promise<MemoryPayload> => http.get("/api/secretary/memory", payload.MemoryPayload);
 

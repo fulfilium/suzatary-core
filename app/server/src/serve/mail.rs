@@ -4,6 +4,7 @@ use axum::Json;
 use suzatary_api::{query, routes, wire};
 use suzatary_base::capability::Datetime;
 use suzatary_base::refusal::Refusal;
+use suzatary_mail::mail::mailbox::Named;
 
 use suzatary_triage::mail::watch;
 
@@ -22,6 +23,8 @@ pub(crate) struct Search {
     q: String,
     page: Page,
 }
+
+pub(crate) struct Subjects(Vec<Named>);
 
 pub(crate) struct Message(String);
 
@@ -46,6 +49,12 @@ impl Params for Search {
             q: query::search_query(asked.query("q"))?,
             page: Page::parse(asked, chain)?,
         })
+    }
+}
+
+impl Params for Subjects {
+    fn parse(asked: &Asked, _: &Chained) -> Result<Self, Refusal> {
+        query::named(asked.query("of")).map(Self)
     }
 }
 
@@ -106,6 +115,13 @@ pub(crate) fn message(call: &Call<Reader, Message, ()>) -> Result<Json<wire::Mai
         &call.params.0,
     )
     .map(Json)
+}
+
+/// `GET /api/mail/subjects?of=<name>,…`: the subject of each mail and thread a page links.
+pub(crate) fn subjects(
+    call: &Call<Reader, Subjects, ()>,
+) -> Result<Json<wire::SubjectsPayload>, Refusal> {
+    routes::subjects(call.chain.caps.secretary.mail, &call.params.0).map(Json)
 }
 
 /// `GET /api/mail/thread/<id>`: one thread, newest `?limit=` messages.

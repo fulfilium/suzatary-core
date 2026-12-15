@@ -58,11 +58,10 @@ const wasNav = (bar: Bar, waiting: number, open: boolean, picks: readonly { name
 
 const LATE_MS = 5000
 type Was = { readonly since: ReadonlyMap<string, number>; readonly told: ReadonlyMap<string, Unsent> }
-type WasSaid = { readonly type: "Quiet" } | { readonly type: "Said"; readonly text: string; readonly about: { readonly type: "Refused"; readonly todo: string } | { readonly type: "Several" } }
+type WasSaid = { readonly type: "Quiet" } | { readonly type: "Said"; readonly text: string }
 const plural = (n: number, one: string, many: string): string => (n === 1 ? one : many.replace("#", String(n)))
-const sentence = (refused: number, trust: number, late: number): string =>
+const sentence = (trust: number, late: number): string =>
   [
-    refused === 0 ? "" : plural(refused, "A change was refused. Open its todo to see why.", "# changes were refused. Open their todos to see why."),
     trust === 0 ? "" : plural(trust, "A change waits for this device to be trusted, in Settings.", "# changes wait for this device to be trusted, in Settings."),
     late === 0 ? "" : plural(late, "A change is still on its way. It goes through once the connection is back.", "# changes are still on their way. They go through once the connection is back."),
   ].filter(s => s !== "").join(" ")
@@ -72,11 +71,10 @@ const wasStep = (t: Was, unsent: ReadonlyMap<string, Unsent>, now: number): { t:
   const told = new Map([...t.told].filter(([k, u]) => unsent.get(k) === u))
   for (const [k, u] of due) told.set(k, u)
   const count = (u: Unsent): number => due.filter(([, v]) => v === u).length
-  const [only, ...rest] = due
   const said: WasSaid =
     due.length === 0
       ? { type: "Quiet" }
-      : { type: "Said", text: sentence(count("Refused"), count("AwaitingTrust"), count("Sending")), about: only !== undefined && rest.length === 0 && only[1] === "Refused" ? { type: "Refused", todo: only[0] } : { type: "Several" } }
+      : { type: "Said", text: sentence(count("AwaitingTrust"), count("Sending")) }
   const next = Math.min(...[...since].filter(([k]) => unsent.get(k) === "Sending" && told.get(k) !== "Sending").map(([, at]) => at + LATE_MS))
   return { t: { since, told }, said, next }
 }
@@ -109,7 +107,7 @@ const stepped = (events: readonly OnscreenEvent[]): { readonly machine: Instance
   return { machine, fold }
 }
 
-const STATES: readonly Unsent[] = ["Sending", "AwaitingTrust", "Refused"]
+const STATES: readonly Unsent[] = ["Sending", "AwaitingTrust"]
 const TODOS = ["a", "b", "c"]
 const unsentOf = (r: Rng): Map<string, Unsent> => new Map(TODOS.filter(() => r.bool(0.7)).map((k): [string, Unsent] => [k, r.pick(STATES)]))
 const askOutbox = (outbox: UnsentOutbox, unsent: ReadonlyMap<string, Unsent>, now: number): OutboxStepped =>
@@ -175,7 +173,6 @@ test("an act on its way is said only once it is late, and an act taken before th
   assert.deepEqual(early.next, { type: "At", ms: LATE_MS, exact: true })
   assert.deepEqual(askOutbox(early.outbox, new Map(), 1000).said, { type: "Quiet" }, "taken in time")
   const late = askOutbox(early.outbox, sending, LATE_MS)
-  assert.equal(late.said.type === "Said" && late.said.about.type, "Several")
   assert.deepEqual(late.next, { type: "Never" }, "nothing left to wait for once said")
 })
 

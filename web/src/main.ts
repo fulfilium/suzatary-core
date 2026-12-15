@@ -15,7 +15,7 @@ import stream from "./prosopon/stream";
 import bfcache from "./app/bfcache";
 import payload from "./wire/generated/payload";
 import { remember } from "./app/chain";
-import type stores from "./stores/stores";
+import stores from "./stores/stores";
 import once from "./algebra/once";
 import program from "./pages/program";
 import { installPresence } from "./app/presence";
@@ -172,15 +172,27 @@ const hide = async (key: number): Promise<void> => {
   await focusAfter("Door");
 };
 
+const leftLine = leftout.install(byId("excluded"), (copy) => {
+  const named = storesync.named(copy);
+  if (named?.type === "Store") void storesync.reset(named.name, toast);
+  if (named?.type === "Chain") void resetChain(named.name, new Set());
+}, {
+  named: name => unsent().refused.find(r => r.name === name)?.words ?? null,
+  // A reader is `chain/<name>` for a todo chain and `store/<name>` for a store of objects.
+  loses: reader => (reader === `chain/${app.now().chain}` ? unsent().losses.length : null),
+  letGo: reader => {
+    const [kind, name = ""] = reader.split("/");
+    if (kind === "chain") void resetChain(name, name === app.now().chain ? new Set(unsent().losses) : new Set());
+    const store = stores.NAMES.find(n => n === name);
+    if (kind === "store" && store !== undefined) void storesync.reset(store, toast);
+  },
+}, tab.cell(registers.leftout));
+
 const paint = chrome.painter({
   nav: (now, was) => nav.paint(byId("tabbar"), now, was, app.dispatch),
   beside: (t) => void (byId("beside").hidden = t.type !== "Header"),
   stale: stale.install(byId("stale"), refetchFold),
-  excluded: leftout.install(byId("excluded"), (copy) => {
-    const named = storesync.named(copy);
-    if (named?.type === "Store") void storesync.reset(named.name, toast);
-    if (named?.type === "Chain") void resetChain(named.name, new Set());
-  }, tab.cell(registers.leftout)),
+  excluded: leftLine.draw,
   signing: (s) => {
     const bar = byId("signing");
     bar.hidden = s.said === null;
@@ -501,10 +513,7 @@ const tell = (): void => {
   const { outbox, said: line, next, late } = desk.ask<OutboxStepped>(glue, { type: "Outbox", outbox: told, unsent: waiting, now: Date.now() });
   told = outbox;
   saidLate(late);
-  if (line.type === "Said") {
-    const about = line.about;
-    toast(line.text, about.type === "Refused" ? { label: "Open", onClick: () => address.go({ type: "todo", id: about.todo }) } : undefined);
-  }
+  if (line.type === "Said") toast(line.text);
   window.clearTimeout(telling);
   if (next.type === "At") telling = window.setTimeout(tell, Math.max(0, next.ms - Date.now()));
 };
@@ -512,7 +521,10 @@ watchReplica(() => {
   repaint(app.now());
   keyed();
 });
-watchUnsent(tell);
+watchUnsent(() => {
+  tell();
+  leftLine.again();
+});
 watchHeldLines(tell);
 readings.watch(() => repaint(app.now()));
 hearTheme(() => repaint(app.now()));

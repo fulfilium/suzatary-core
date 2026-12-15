@@ -5,6 +5,7 @@
 
 use std::collections::BTreeSet;
 
+use suzatary_base::spelling::with_article;
 use suzatary_store::receipt::Unreceipted;
 use wasm_bindgen::prelude::*;
 
@@ -185,7 +186,10 @@ impl Telling {
     ) -> Said {
         let mut told = Said::default();
         for u in refused {
-            told.say(&u.voice, format!("The box refused a {noun}: {}", u.reason));
+            told.say(
+                &u.voice,
+                format!("The box refused {}: {}", with_article(noun), u.reason),
+            );
             if let (Memory::Device(_), Some(print)) = (memory, &u.print) {
                 told.seen.push(Told::Refused(print.clone()));
             }
@@ -202,7 +206,8 @@ impl Telling {
             told.say(
                 &u.voice,
                 format!(
-                    "The box has not taken a {noun} yet: {}. It goes again with the next sync",
+                    "The box has not taken {} yet: {}. It goes again with the next sync",
+                    with_article(noun),
                     u.reason
                 ),
             );

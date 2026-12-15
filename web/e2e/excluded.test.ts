@@ -125,7 +125,7 @@ app.scene("a print this device cannot read is left out, the page draws, and one 
   await app.page.waitFor(`document.getElementById("excluded").hidden === false`, { timeout: 15000 });
   assert.equal(
     await app.page.evaluate<string>(`document.querySelector("#excluded summary").textContent`),
-    "1 object on this device could not be read and was left out (0 resting on it).",
+    "1 object on this device was left out (0 resting on it).",
   );
   await app.page.click("#excluded summary");
   const opened = await app.page.evaluate<string>(`document.querySelector("#excluded li").textContent`);

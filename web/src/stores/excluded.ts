@@ -6,8 +6,11 @@
 import d from "../wire/decoder"
 
 export namespace excluded {
-  export type Excluded = { readonly name: string; readonly why: string; readonly resting: readonly string[] }
+  // `cure`: "Reset" where a reset from the box lets go of the object, as of one the box refused.
+  export type Excluded = { readonly name: string; readonly why: string; readonly resting: readonly string[]; readonly cure: "Reset" | null }
   export type T = readonly Excluded[]
+  // An object left out as the line draws it: `cure` names the copy whose reset from the box lets go of it.
+  export type Left1 = { readonly name: string; readonly why: string; readonly resting: readonly string[]; readonly cure: { readonly copy: string } | null }
   export type Chain = { readonly chain: string; readonly why: string }
   // What a reader says of a copy this device keeps; the core finds the sentence and whether a reset cures it.
   export type Cause =
@@ -21,20 +24,20 @@ export namespace excluded {
   // A copy of a chain this device keeps that cannot be used as it is, and whether resetting it from the box is the way out.
   export type Row = { readonly chain: string; readonly why: string; readonly cure: "Reset" | "None" }
   // What every reader left out, and the one line that says it, empty when nothing was left out.
-  export type Left = { readonly objects: T; readonly chains: readonly Chain[]; readonly rows: readonly Row[]; readonly said: string }
+  export type Left = { readonly objects: readonly Left1[]; readonly chains: readonly Chain[]; readonly rows: readonly Row[]; readonly said: string }
 
   export const NONE: T = []
   export const NOTHING: Told = { objects: NONE, chains: [], rows: [] }
-  export const UNTOLD: Left = { objects: NONE, chains: [], rows: [], said: "" }
+  export const UNTOLD: Left = { objects: [], chains: [], rows: [], said: "" }
 
   export const told = (objects: T, chains: readonly Chain[] = [], rows: readonly Cause[] = []): Told => ({ objects, chains, rows })
 
   // A copy the box answered for with an earlier epoch than one this device holds, if it did.
   export const behind = (chain: string, back: boolean): Told => told(NONE, [], back ? [{ type: "Behind", chain }] : [])
 
-  export const decoder: d.Decoder<T> = d.arr(d.obj<Excluded>({ name: d.str, why: d.str, resting: d.arr(d.str) }))
+  export const decoder: d.Decoder<T> = d.arr(d.obj<Excluded>({ name: d.str, why: d.str, resting: d.arr(d.str), cure: d.optional(d.lit("Reset")) }))
   export const leftDecoder: d.Decoder<Left> = d.obj<Left>({
-    objects: decoder,
+    objects: d.arr(d.obj<Left1>({ name: d.str, why: d.str, resting: d.arr(d.str), cure: d.optional(d.obj<{ readonly copy: string }>({ copy: d.str })) })),
     chains: d.arr(d.obj<Chain>({ chain: d.str, why: d.str })),
     rows: d.arr(d.obj<Row>({ chain: d.str, why: d.str, cure: d.alt(d.lit("Reset"), d.lit("None")) })),
     said: d.str,
