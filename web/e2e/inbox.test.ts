@@ -5,10 +5,9 @@
  */
 
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { atTheTerminal, fold, INBOX_HELD, PHONE, PROPOSED_BASE, SIGNED_POST, suite, tapAtTheFoot, WRITE_BASE, converse } from "./harness";
+import { atTheTerminal, fold, INBOX_HELD, openInbox, PHONE, PROPOSED_BASE, rerunTriage, SIGNED_POST, suite, tapAtTheFoot, WRITE_BASE, converse } from "./harness";
 import cast from "../test/cast";
 
 const { proposed } = cast.world;
@@ -31,15 +30,6 @@ async function drawnAgain(base: string, card: string): Promise<void> {
 const valueOf = (selector: string): Promise<string> =>
   app.page.evaluate<string>(`document.querySelector(${JSON.stringify(selector)})?.value ?? "(none)"`);
 
-async function openInbox(base: string): Promise<void> {
-  await app.page.navigate(`${base}/#/inbox`);
-  await app.page.reload();
-  await app.page.waitFor(
-    `document.querySelector(".inboxpage .proposal, .inboxpage .empty") !== null && document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
-    { timeout: 15000 },
-  );
-}
-
 /** The waiting count the tab bar's own badge reports, `""` for none waiting. */
 const badge = (): Promise<string> =>
   app.page.evaluate<string | null>(`document.querySelector(".tabbar .tabbadge")?.textContent ?? null`).then(
@@ -52,17 +42,6 @@ async function propose(base: string, said: string, index: number): Promise<strin
     timeout: 20000,
   });
   return id;
-}
-
-/** The agent's writer run again: `scripts/web-e2e.sh` names the binary and the fixture's instance file. */
-function rerunTriage(...flags: string[]): { ran: boolean; refused: string } {
-  const bin = process.env["E2E_TRIAGE_BIN"];
-  const instance = process.env["E2E_TRIAGE_INSTANCE"];
-  if (bin === undefined || instance === undefined) {
-    throw new Error("E2E_TRIAGE_BIN/E2E_TRIAGE_INSTANCE are unset — scripts/web-e2e.sh sets them");
-  }
-  const said = execFileSync(bin, ["fixture-triage", "--instance", instance, ...flags], { encoding: "utf8" });
-  return JSON.parse(said.trim()) as { ran: boolean; refused: string };
 }
 
 async function post(base: string, path: string, body: unknown): Promise<{ status: number; body: unknown }> {
@@ -78,7 +57,7 @@ async function post(base: string, path: string, body: unknown): Promise<{ status
 const TRIAGE = `.inboxpage .proposal[data-conversation="triage"]`;
 
 app.scene("a triage card appears in the Inbox, tagged as the agent's and drawn as its diff", async () => {
-  await openInbox(PROPOSED_BASE);
+  await openInbox(app.page, PROPOSED_BASE);
   await app.page.waitFor(`document.querySelector('${TRIAGE}') !== null`, { timeout: 10000 });
   assert.equal(await app.page.evaluate<string>(`document.querySelector('${TRIAGE} .proposaltag').textContent`), "Triage");
   assert.equal(
@@ -108,7 +87,7 @@ const dismissed = async (card: string, reason: string): Promise<void> => {
 };
 
 app.scene("a viewer reads the Inbox and is offered nothing to press", async () => {
-  await openInbox(PROPOSED_BASE);
+  await openInbox(app.page, PROPOSED_BASE);
   await app.page.waitFor(`document.querySelector('${TRIAGE}') !== null`, { timeout: 10000 });
   assert.equal(
     await app.page.evaluate<number>(`document.querySelectorAll('${TRIAGE} .act-confirm').length`),
@@ -124,7 +103,7 @@ app.scene("a viewer reads the Inbox and is offered nothing to press", async () =
 // across this file's scenes, so a decision one leaves standing must not be read by a later scene's total.
 app.scene("a card is drawn closed, and asking Send opens it whole before the question", async () => {
   const id = await propose(WRITE_BASE, "propose the reply opened by its question", 0);
-  await openInbox(WRITE_BASE);
+  await openInbox(app.page, WRITE_BASE);
   const card = `.inboxpage .proposal[data-conversation="${id}"]`;
   await app.page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 10000 });
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`), false);
@@ -179,7 +158,7 @@ app.scene("the first tap on Send brings its question into view, in the Inbox and
 // A changeset, not an email, so it never touches `$SUZATARY_E2E_SENT`, whose exact count `secretary.test.ts` asserts.
 app.scene("tapping a proposal in the Inbox confirms it and drops the count", async () => {
   const id = await propose(WRITE_BASE, "propose an inbox tap test changeset", 0);
-  await openInbox(WRITE_BASE);
+  await openInbox(app.page, WRITE_BASE);
   const row = `.inboxpage .proposal[data-conversation="${id}"]`;
   await app.page.click(`${row} .act-confirm`);
   await app.page.waitFor(`document.querySelector(".inboxpage .proposalconfirm") !== null`, { timeout: 4000 });
@@ -208,7 +187,7 @@ app.scene("tapping a proposal in the Inbox confirms it and drops the count", asy
 app.scene("a reason being typed stays in its own card while the card above it goes", async () => {
   const above = await propose(WRITE_BASE, "propose the reply that moves away", 0);
   const below = await propose(WRITE_BASE, "propose the reply being answered", 0);
-  await openInbox(WRITE_BASE);
+  await openInbox(app.page, WRITE_BASE);
   const card = (id: string): string => `.inboxpage .proposal[data-conversation="${id}"]`;
   await app.page.waitFor(`document.querySelector('${card(above)}') !== null && document.querySelector('${card(below)}') !== null`, { timeout: 15000 });
   await app.page.click(`${card(below)} .act-dismiss`);
@@ -276,7 +255,7 @@ app.scene("a send that sent nothing offers Try again, and trying again sends it 
   assert.notEqual(SENT, "", "the suite names a recorder file");
   const id = await propose(WRITE_BASE, "propose the failing reply", 0);
   writeFileSync(`${SENT}.failures`, "not_sent\n");
-  await openInbox(WRITE_BASE);
+  await openInbox(app.page, WRITE_BASE);
   const row = `.inboxpage .proposal[data-conversation="${id}"]`;
   await answer(row, "send");
   await app.page.waitFor(`document.querySelector('${row}.proposal-failed') !== null`, { timeout: 15000 });
@@ -311,7 +290,7 @@ app.scene("a triage card and a changeset open on their summary, and a tap perfor
   const ran = rerunTriage("--hold", HELD);
   assert.equal(ran.ran, true, `the triage run: ${ran.refused}`);
   const id = await propose(WRITE_BASE, "propose a summary changeset", 0);
-  await openInbox(WRITE_BASE);
+  await openInbox(app.page, WRITE_BASE);
 
   const index = await app.page.evaluate<string>(
     `[...document.querySelectorAll('${TRIAGE}')].find((c) => c.textContent.includes("${HELD}"))?.getAttribute("data-proposal") ?? ""`,
@@ -347,105 +326,4 @@ app.scene("a triage card and a changeset open on their summary, and a tap perfor
   assert.equal(entries.find((entry) => entry.todo === HELD)?.state, "completed", "both acts are on the chain");
 
   // Nothing of this scene is left standing for a later file.
-});
-
-/** What a person can see of a card: the words and controls of its act row and its field, its outcome, and the toasts. */
-const seen = (key: string): Promise<string> =>
-  app.page.evaluate<string>(`(() => {
-    const card = document.querySelector('.inboxpage .proposal[data-key="${key}"]');
-    const toasts = document.querySelector("#toast:not([hidden])")?.textContent ?? "";
-    if (card === null) return "gone · " + toasts;
-    const row = card.querySelector(".proposalact-row");
-    const controls = [...(row?.querySelectorAll("button") ?? [])].map((b) => b.className).join(",");
-    return [row?.innerText, controls, card.querySelector(".proposalask:not([hidden])")?.innerText, card.querySelector(".proposaloutcome")?.textContent, toasts].join(" · ");
-  })()`);
-
-/** `seen` once it differs from `before`, or the failure that a tap ended with nothing seen in `ms`. */
-async function changedFrom(key: string, before: string, what: string, ms = 5000): Promise<string> {
-  const until = Date.now() + ms;
-  for (;;) {
-    const now = await seen(key);
-    if (now !== before) return now;
-    assert.ok(Date.now() < until, `${what}: nothing on the card changed and nothing was said in ${ms} ms (${before})`);
-    await new Promise((done) => setTimeout(done, 100));
-  }
-}
-
-// Every card kind the writer's Inbox draws, each of its acts pressed as a person presses it. Each press ends in a change
-// the card shows or in words, within a bound. Every press is made while the hand-over to the box fails, so an answer
-// must say that this device holds the tap and the box does not yet have it.
-app.scene("every act of every card kind ends in something seen, also while the box has not taken the tap", async () => {
-  await app.page.attachWorkers();
-  rerunTriage("--hold", "e2eeveryact");
-  for (const said of ["propose an act", "connect my Family calendar", "put the dentist in my calendar", "propose a test changeset", "propose the harrow reply"]) {
-    await converse(app.page, WRITE_BASE, said);
-  }
-  const expanded = (): Promise<unknown> =>
-    app.page.evaluate(`[...document.querySelectorAll('.inboxpage .setupgroup .fold[aria-expanded="false"]')].forEach((f) => f.click())`);
-  await openInbox(WRITE_BASE);
-  await expanded();
-  const KINDS = ["changes", "email", "auth", "connect", "calendar_event", "secret", "disconnect"];
-  await app.page.waitFor(`${JSON.stringify(KINDS)}.every((k) => document.querySelector(".inboxpage .proposal-standing.proposal-act-" + k + " .proposalact-row button") !== null)`, { timeout: 20000 });
-  const pressed = new Set<string>();
-  const keys = await app.page.evaluate<string[]>(`[...document.querySelectorAll(".inboxpage .proposal.proposal-standing")].map((card) => card.dataset.key)`);
-  // The page is opened once, as a person opens it: a reload between two cards shows the list part drawn again.
-  for (const key of keys) {
-    await expanded();
-    const card = `.inboxpage .proposal[data-key="${key}"]`;
-    // A person presses a card once it offers an act. The page keeps replacing cards while it hears the box (a card
-    // another one replaces goes), and an answer to one card can move another (a removal files its next step), so a
-    // card that offers none within the wait is one the box settled meanwhile; the closing check names a kind no card of was pressed.
-    await app.page.waitFor(`document.querySelector('${card}.proposal-standing .proposalact-row button') !== null`, { timeout: 30000 }).catch(() => undefined);
-    // The kind and the acts of one reading, so a card that goes between two reads cannot split them.
-    const standing = await app.page.evaluate<{ kind: string; acts: string[] } | null>(
-      `(() => {
-        const card = document.querySelector('${card}.proposal-standing');
-        if (card === null) return null;
-        const kind = [...card.classList].find((c) => c.startsWith("proposal-act-")) ?? "";
-        const acts = [...card.querySelectorAll('.proposalact-row button, .proposalask:not([hidden]) button')].map((b) => [...b.classList].find((c) => c.startsWith("act-"))).filter((act) => act !== "act-replyto");
-        return { kind, acts };
-      })()`,
-    );
-    if (standing === null || standing.acts.length === 0) continue;
-    const { kind, acts } = standing;
-    pressed.add(kind);
-    const press = async (selector: string, what: string): Promise<string> => {
-      const before = await seen(key);
-      await app.page.click(selector);
-      return changedFrom(key, before, `${key}: ${what}`);
-    };
-    // The hand-over fails for every press: one that answers must say this device holds the tap and the box does not.
-    const heldHere = async (act: string): Promise<void> =>
-      app.page.waitFor(`(document.querySelector('${card} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 5000 }).catch(async () => {
-        assert.fail(`${key} ${act}: the card does not say the box has not taken the tap (${await seen(key)})`);
-      });
-    await app.page.block(["*/api/stores/inbox/objects*"]);
-    try {
-      // Every act's first press, and every way back from its question; an act that asks nothing answers at once.
-      let answered = false;
-      for (const act of acts) {
-        await press(`${card} .${act}`, act);
-        if (act === "act-dismiss") {
-          assert.match(await press(`${card} .act-dismiss.confirming`, "a dismissal with no reason"), /Say why first/);
-          await press(`${card} .act-canceldismiss`, "keeping the card");
-        } else if (await app.page.evaluate<boolean>(`document.querySelector('${card} .act-cancelsend') !== null`)) {
-          await press(`${card} .act-cancelsend`, `no to ${act}`);
-        } else if (!(await app.page.evaluate<boolean>(`document.querySelector('${card} .${act}') !== null`))) {
-          await heldHere(act);
-          answered = true;
-          break;
-        }
-      }
-      if (!answered) {
-        const act = acts.find((a) => a !== "act-dismiss" && a !== "act-store") ?? "act-dismiss";
-        await press(`${card} .${act}`, act);
-        if (act === "act-dismiss") await app.page.type(`${card} [data-field^=reason]`, "e2e every act");
-        await press(`${card} .${act}.confirming`, `${act}, answered`);
-        await heldHere(act);
-      }
-    } finally {
-      await app.page.block([]);
-    }
-  }
-  assert.deepEqual([...pressed].sort(), KINDS.map((k) => `proposal-act-${k}`).sort(), "every card kind was pressed");
 });
