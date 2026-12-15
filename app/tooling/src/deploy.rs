@@ -6,6 +6,7 @@ mod checks;
 mod ending;
 mod found;
 mod host;
+mod journeys;
 mod live;
 mod moves;
 mod pause;
@@ -66,6 +67,7 @@ struct Environment {
     runs_timeout: u64,
     /// The revert's relink, its own bound so a failed forward wait never shortens it.
     revert_timeout: u64,
+    journeys: journeys::Journeys,
     /// Between two looks of a wait.
     interval: u64,
     /// Between two looks at the restarted units.
@@ -98,6 +100,7 @@ impl Environment {
             units_timeout: seconds("SUZATARY_DEPLOY_UNITS_TIMEOUT", 600)?,
             runs_timeout: seconds("SUZATARY_DEPLOY_RUNS_TIMEOUT", 1800)?,
             revert_timeout: seconds("SUZATARY_DEPLOY_REVERT_TIMEOUT", 600)?,
+            journeys: journeys::Journeys::parse(given("SUZATARY_DEPLOY_JOURNEYS").as_deref())?,
             interval: seconds(interval, 5)?,
             units_interval: seconds(interval, 3)?,
             app_url: given("SUZATARY_APP_URL"),
@@ -139,9 +142,14 @@ pub fn run(asked: &Asked) -> Result<u8, Error> {
         signals: Signals::heeded()?,
     };
     let e = &environment;
+    let journeys = match e.journeys {
+        journeys::Journeys::Off => "off".to_owned(),
+        journeys::Journeys::Within(bound) => format!("{bound}s"),
+    };
     say(format!(
         "bounds: the binary cache {}s, each of three looks for a run of another app {}s, the \
-         roots run {}s, the restarted units {}s, a revert's relink {}s; the fetch has none",
+         roots run {}s, the restarted units {}s, the core journeys {journeys}, a revert's relink \
+         {}s; the fetch has none",
         e.cache_timeout, e.runs_timeout, e.roots_timeout, e.units_timeout, e.revert_timeout
     ));
     let mut deploy = Deploy {
