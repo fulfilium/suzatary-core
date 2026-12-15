@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.493] - 2026-12-15
+
+### Added
+- Journey 7, an offline tap that lands once, joins the core journeys that each deploy runs against the new build: a confirm tapped while the box takes no tap is held and moves nothing, lands once when the box answers, and a reload does not send it again.
+
+### Changed
+- The e2e scenes that tap a control and then wait for an end state now press through `answered` first, so a press the page answers late fails the scene at the press.
+
+### Fixed
+- Closing a todo that moves a situation no longer fails on a store of legacy objects: the reason of each level names the todo by the chain's home genesis, the one `todo show` names it by, and not by a genesis found among the nodes, where a legacy store has none.
+
 ## [2.1.492] - 2026-12-15
 
 - Completes `foldkeyheads`: A cold Inbox load asks the box for each chain's fold once: the box's fold names the heads it read, and the tab keys the kept fold by them
