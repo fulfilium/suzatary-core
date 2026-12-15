@@ -380,17 +380,17 @@ app.scene("every act of every card kind ends in something seen, also while the b
   for (const said of ["propose an act", "connect my Family calendar", "put the dentist in my calendar", "propose a test changeset", "propose the harrow reply"]) {
     await converse(app.page, WRITE_BASE, said);
   }
-  const shown = async (): Promise<void> => {
-    await openInbox(WRITE_BASE);
-    await app.page.evaluate(`[...document.querySelectorAll('.inboxpage .setupgroup .fold[aria-expanded="false"]')].forEach((f) => f.click())`);
-  };
-  await shown();
+  const expanded = (): Promise<unknown> =>
+    app.page.evaluate(`[...document.querySelectorAll('.inboxpage .setupgroup .fold[aria-expanded="false"]')].forEach((f) => f.click())`);
+  await openInbox(WRITE_BASE);
+  await expanded();
   const KINDS = ["changes", "email", "auth", "connect", "calendar_event", "secret", "disconnect"];
   await app.page.waitFor(`${JSON.stringify(KINDS)}.every((k) => document.querySelector(".inboxpage .proposal-standing.proposal-act-" + k + " .proposalact-row button") !== null)`, { timeout: 20000 });
   const pressed = new Set<string>();
   const keys = await app.page.evaluate<string[]>(`[...document.querySelectorAll(".inboxpage .proposal.proposal-standing")].map((card) => card.dataset.key)`);
+  // The page is opened once, as a person opens it: a reload between two cards shows the list part drawn again.
   for (const key of keys) {
-    await shown();
+    await expanded();
     const card = `.inboxpage .proposal[data-key="${key}"]`;
     // A person presses a card once it offers an act. The page keeps replacing cards while it hears the box (a card
     // another one replaces goes), and an answer to one card can move another (a removal files its next step), so a
