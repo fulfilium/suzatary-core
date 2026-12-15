@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.498] - 2026-12-15
+
+### Changed
+- Every press on a page now answers: Stop, Regenerate, Edit question, Earlier…, a draft's Cancel and the mail list's Load more are drawn only while they can act; Send is disabled while there is nothing to send; both Earlier buttons are dimmed while the older lines are read; Add todo is disabled on a device that may not write.
+- A checklist line of a todo is drawn `aria-disabled` while its own tick is on its way.
+- The pages scene prints a timeline per route: the wait, the turns and the run of its slowest page question in the worker, the time the box answered requests, the worker thread's late time and the box's load. The worker times each question it answers as `question:<lane>`.
+
 ## [2.1.497] - 2026-12-15
 
 ### Fixed
