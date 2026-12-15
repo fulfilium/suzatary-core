@@ -68,13 +68,18 @@ const HEAD: &str = "# The conversation so far\n\n\
      the owner reads; `calls` are verbs from the system text's list, which this box will run and \
      hand back to you. An empty `calls` ends the exchange.\n\n";
 
+/// The heading of the verb list in the system text.
+const VERBS: &str = "\n\n# The verbs you may call\n\n\
+     You have no tools. A verb runs only when your JSON reply names it in `calls`. Each entry \
+     below is such an item, with the schema of its `args` in place of their values.\n\n";
+
 /// The whole conversation as a [`Prompt`]: the manual and the verb list, what the context tells,
 /// and a labelled transcript, a block per turn, an earlier round's file or long answer by its
 /// marker alone.
 #[must_use]
 pub fn prompt_of(conversation: &Conversation, tools: &serde_json::Value, reads: Reads) -> Prompt {
     let mut system = conversation.system.clone();
-    system.push_str("\n\n# The verbs you may call\n\n");
+    system.push_str(VERBS);
     system.push_str(&serde_json::to_string_pretty(tools).unwrap_or_else(|_| "[]".to_owned()));
     let block = |turn: &Turn, sent: Sent<'_>| {
         let mut out = String::new();

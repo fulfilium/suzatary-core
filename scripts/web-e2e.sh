@@ -225,6 +225,18 @@ script="$work/model-script.json"
 cat > "$script" <<'SCRIPT'
 [
   {
+    "when": "answer in call markup twice",
+    "reply": "<invoke name=\"propose_changes\">\n<parameter name=\"why\">answer in call markup twice</parameter>\n</invoke>"
+  },
+  {
+    "when": "name=\"acts\"",
+    "reply": "{\"say\": \"The renewal and the permit are both still open.\"}"
+  },
+  {
+    "when": "answer in call markup",
+    "reply": "I will file both.\n\n<function_calls>\n<invoke name=\"propose_changes\">\n<parameter name=\"why\">The lease letter asks for both.</parameter>\n<parameter name=\"sources\">todo:life/file-permit, todo:life/file-permit</parameter>\n<parameter name=\"acts\">[{\"act\":\"add\",\"body\":\"Renew the lease\"},{\"act\":\"situation\",\"level\":0.6}]</parameter>\n</invoke>\n</function_calls>"
+  },
+  {
     "when": "Title this conversation",
     "reply": "A named topic"
   },

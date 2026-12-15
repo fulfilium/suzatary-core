@@ -8,9 +8,9 @@ use crate::secretary::model::ToolCall;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Said {
     Envelope(Envelope),
-    /// The reply trimmed, when nothing in it is shaped like the envelope.
+    /// The reply trimmed, when nothing in it is shaped like the envelope or written as a call.
     Plain(String),
-    /// Shaped like the envelope, and not one: no answer to show the owner.
+    /// Shaped like the envelope and not one, or a call in markup: no answer to show the owner.
     Malformed(Malformed),
 }
 
@@ -23,7 +23,7 @@ pub struct Envelope {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Malformed {
     pub text: String,
-    /// serde's words, which can quote the reply.
+    /// serde's words, which can quote the reply, or the call tag it wrote.
     pub error: String,
 }
 
@@ -46,11 +46,15 @@ struct WireCall {
 /// The key that makes text shaped like the envelope even where no object around it reads.
 const CALLS: &str = "\"calls\"";
 
+/// The tag names of a model's own call syntax. The secretary has no tools, so a call written
+/// in it runs nothing.
+const CALL_TAGS: [&str; 3] = ["function_calls", "invoke", "parameter"];
+
 impl Said {
     /// The OBJECTS of `text` are the JSON objects at its top level, fences and prose between
     /// them; one is SHAPED when it has a `say` or `calls` key. The last shaped object that reads
-    /// is the envelope, and the text outside it is dropped. Else a shaped object, or a `"calls"`
-    /// in no object, makes it malformed; else it is plain.
+    /// is the envelope, and the text outside it is dropped. Else a shaped object, a `"calls"` in
+    /// no object, or a call tag makes it malformed; else it is plain.
     #[must_use]
     pub fn parse(text: &str) -> Self {
         // The prose around an envelope is the model's note to itself ("Search mail for …"); the
@@ -68,7 +72,7 @@ impl Said {
         }
         // A `"calls"` in no object is an envelope cut off or broken: the error is the syntax
         // error at the `{` that opens it.
-        match last_error.or_else(|| broken(text)) {
+        match last_error.or_else(|| broken(text)).or_else(|| markup(text)) {
             Some(error) => Said::Malformed(Malformed {
                 text: text.to_owned(),
                 error,
@@ -137,6 +141,32 @@ fn broken(text: &str) -> Option<String> {
             Ok(_) => "the object holding `\"calls\"` is not one object".to_owned(),
         },
     ))
+}
+
+/// The error naming the first call tag in `text`, if any: `<`, an optional `/` and `prefix:`,
+/// then a name of [`CALL_TAGS`] followed by a space, `>` or a line end. A closing tag is
+/// enough, so a reply whose opening tags were cut off is still found.
+fn markup(text: &str) -> Option<String> {
+    text.match_indices('<').find_map(|(at, _)| {
+        let after = &text[at + 1..];
+        let named = after.strip_prefix('/').unwrap_or(after);
+        let named = named
+            .split_once(':')
+            .filter(|(prefix, _)| {
+                !prefix.is_empty() && prefix.chars().all(|c| c.is_ascii_alphanumeric())
+            })
+            .map_or(named, |(_, name)| name);
+        CALL_TAGS
+            .into_iter()
+            .find(|tag| {
+                named
+                    .strip_prefix(tag)
+                    .is_some_and(|rest| rest.starts_with([' ', '>', '\n', '\r']))
+            })
+            .map(|tag| {
+                format!("it writes a call as `<{tag}>` markup, which runs nothing; a verb runs only as an item of `calls`")
+            })
+    })
 }
 
 #[cfg(test)]

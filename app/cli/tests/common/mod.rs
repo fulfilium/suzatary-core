@@ -1127,12 +1127,12 @@ impl FakeModel {
         self.shown.lock().expect("not poisoned").clone()
     }
 
-    fn show(&self, tools: &serde_json::Value) {
-        let names = tools
+    fn show(&self, listed: &serde_json::Value) {
+        let names = listed
             .as_array()
             .into_iter()
             .flatten()
-            .filter_map(|tool| tool["name"].as_str().map(str::to_owned))
+            .filter_map(|verb| verb["verb"].as_str().map(str::to_owned))
             .collect();
         self.shown.lock().expect("not poisoned").push(names);
     }
