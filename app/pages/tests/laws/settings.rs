@@ -381,7 +381,7 @@ proptest! {
             prop_oneof![
                 Just(card::Ev::Open(card::Step::Saying { verb: "dismiss".to_owned() })),
                 Just(card::Ev::Close),
-                Just(card::Ev::Details),
+                Just(card::Ev::Details(components::Fold::Open)),
             ].prop_map(Around::Ui),
         ], 0..20),
     ) {

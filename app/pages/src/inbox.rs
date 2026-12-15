@@ -86,7 +86,7 @@ pub struct Model {
 pub enum Msg {
     Host(Box<Input>),
     Card(card::Key, card::Ev),
-    Flip(Group),
+    Fold(Group, Fold),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -224,10 +224,8 @@ impl Program for Inbox {
                     None => Vec::new(),
                 }
             }
-            Msg::Flip(group) => {
-                m.folds
-                    .set(group, m.folds.of(&group, Fold::Shut).flip())
-                    .ok();
+            Msg::Fold(group, to) => {
+                m.folds.set(group, to).ok();
                 folded(m)
             }
         }
@@ -513,10 +511,12 @@ fn setup_row(m: &Model, rows: &[Row<'_>]) -> Option<Node<Msg>> {
                 ),
             )))
             .collect::<Vec<_>>();
-        let group = Disclosure::new(label, m.folds.of(&Group::Setup, Fold::Shut), "setupbody")
-            .drawn("", Msg::Flip(Group::Setup), || {
-                vec![view! { Div "setupbody" => kids }]
-            });
+        let open = m.folds.of(&Group::Setup, Fold::Shut);
+        let group = Disclosure::new(label, open, "setupbody").drawn(
+            "",
+            Msg::Fold(Group::Setup, open.flip()),
+            || vec![view! { Div "setupbody" => kids }],
+        );
         view! { Div "setupgroup" {Data("setup") => n.to_string()} [group] }
     })
 }
@@ -571,7 +571,8 @@ fn settled_section(m: &Model, settled: &[(Waiting<'_>, &'static str, &str)]) -> 
                 ] }
             }).collect::<Vec<_>>(),
         ] }];
-        let group = Disclosure::new(label, m.folds.of(&Group::Settled, Fold::Shut), "settledbody").drawn("", Msg::Flip(Group::Settled), batches);
+        let open = m.folds.of(&Group::Settled, Fold::Shut);
+        let group = Disclosure::new(label, open, "settledbody").drawn("", Msg::Fold(Group::Settled, open.flip()), batches);
         view! { Div "settledtoday" [group] }
     })
 }

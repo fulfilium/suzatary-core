@@ -150,8 +150,8 @@ pub enum Ev {
     Typed(String),
     Entered(Entry),
     Close,
-    /// The details open or shut.
-    Details,
+    /// The details take this fold.
+    Details(Fold),
     Yes(usize),
     Dismiss,
     Drop,
@@ -438,9 +438,8 @@ impl Cards {
 
     pub(crate) fn update(&mut self, key: &Key, row: &ProposalRow, ev: Ev) -> Vec<Out> {
         match &ev {
-            Ev::Details => {
-                let to = self.details_of(key).flip();
-                self.details.set(Details(key.clone()), to).ok();
+            Ev::Details(to) => {
+                self.details.set(Details(key.clone()), *to).ok();
                 return Vec::new();
             }
             Ev::Open(Step::Confirming { .. }) => {
@@ -616,7 +615,7 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
         }),
         Ev::Typed(text) => Wants::Ui(Ui { text, ..ui.clone() }),
         Ev::Close => Wants::Ui(Ui::default()),
-        Ev::Details | Ev::Entered(_) => Wants::Ui(ui.clone()),
+        Ev::Details(_) | Ev::Entered(_) => Wants::Ui(ui.clone()),
         Ev::Yes(n) => match performing.get(n) {
             Some(a) => yes(key, row, a, ui),
             None => Wants::Ui(ui.clone()),
@@ -1184,7 +1183,7 @@ fn details(d: Drawn<'_>, key: &Key, open: Fold, carried: usize) -> Node<Ev> {
     let row = d.row;
     let card = &row.card;
     let id = format!("details-{}", key.print());
-    view! { Div "proposaldetails" [Disclosure::new("Details", open, id).drawn("", Ev::Details, || vec![view! { Div "detailsbody" [
+    view! { Div "proposaldetails" [Disclosure::new("Details", open, id).drawn("", Ev::Details(open.flip()), || vec![view! { Div "detailsbody" [
         view! { Div "proposalsources" [
             view! { Span "proposallabel" ["Because of"] },
             row.sources.iter().map(|s| source(&s.to_string(), d.names)).collect::<Vec<_>>(),
