@@ -2416,7 +2416,8 @@ impl Model {
             form::refusal(by(About::Price)),
             form::compact("sheet-why", "Why this cycle", "why this cycle (optional)", &s.rationale, |r| Msg::Sheet(SheetMsg::Rationale(r))),
             form::refusal(by(About::Whole)),
-            view! { Button "addbtn" {Type => "button", Disabled => self.adding != Adding::Typing} @click(Msg::Sheet(SheetMsg::Add)) [mark(Mark::Plus), "Add todo"] },
+            crate::chats::readonly(&self.context.reach),
+            view! { Button "addbtn" {Type => "button", Disabled => self.adding != Adding::Typing || !self.writes()} @click(Msg::Sheet(SheetMsg::Add)) [mark(Mark::Plus), "Add todo"] },
         ] };
         let open = self.lift == Fold::Open;
         let shown = if open { Share::FULL } else { Share::EMPTY };

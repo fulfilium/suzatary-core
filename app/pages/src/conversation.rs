@@ -18,7 +18,7 @@ use suzatary_topics::wire::topics::{
     ConversationPayload, ProposalRow, Receipt, Ruling, Speaker, TurnGone, TurnRow, VerbOutcome,
 };
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Class, Data, Hidden, Href, Tabindex, Title, Type};
+use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Hidden, Href, Tabindex, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
@@ -1909,9 +1909,11 @@ fn place(m: &Model) -> Node<Msg> {
     view! { Div "answerplace" {Hidden => hidden} [
         view! { Div "answerlanding" [landing] },
         view! { Div "answercontrols" [
-            view! { Button "stopanswer" {Type => "button", Hidden => !stop} @click(Msg::Stop) ["Stop"] },
-            view! { Button "againbutton" {Type => "button", Hidden => !offered} @click(Msg::Regenerate) ["Regenerate"] },
-            view! { Button "againbutton" {Type => "button", Hidden => !offered} @click(Msg::Edit) ["Edit question"] },
+            stop.then(|| view! { Button "stopanswer" {Type => "button"} @click(Msg::Stop) ["Stop"] }),
+            offered.then(|| vec![
+                view! { Button "againbutton" {Type => "button"} @click(Msg::Regenerate) ["Regenerate"] },
+                view! { Button "againbutton" {Type => "button"} @click(Msg::Edit) ["Edit question"] },
+            ]),
         ] },
     ] }
 }
@@ -1997,7 +1999,7 @@ fn transcript(m: &Model) -> Node<Msg> {
         view! { P "problem" {Hidden => problem.is_none()} [problem] },
         view! { P "nothere" {Hidden => nothere.is_none()} [nothere] },
         view! { Div "unplaced" [unplaced] },
-        view! { Button "earlierbtn" {Type => "button", Hidden => !earlier} @click(Msg::Earlier) ["Earlier…"] },
+        earlier.then(|| view! { Button "earlierbtn" {Type => "button", Disabled => m.keep} @click(Msg::Earlier) ["Earlier…"] }),
         view! { Div "turns" [
             rounds_node.unwrap_or_else(|| view! { Div "rounds" }),
             refusals(m),

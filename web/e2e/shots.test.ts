@@ -629,6 +629,23 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".answerblock.rich") !== null`, { timeout: 8000 });
     },
   },
+  // A device signed in as a reader with the add sheet open: Add todo cannot act, and the sheet says why it cannot write.
+  {
+    name: "add-sheet-reader",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    act: async (page: Page): Promise<void> => {
+      await tapped(page, ".picker .pickerhandle");
+      await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.querySelector(".addbtn")?.disabled === true`);
+      // The sheet scrolls under its button: the words that say why the device cannot write are brought into view.
+      await page.waitFor(`document.querySelector(".addsheet .readonly") !== null`, { timeout: 8000 });
+      await page.evaluate(`document.querySelector(".addsheet .readonly").scrollIntoView({ block: "center" })`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+    },
+  },
   // A model reply in call markup: the box asks the model again, and the page shows the second reply.
   {
     name: "secretary-markup",

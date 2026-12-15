@@ -505,13 +505,19 @@ pub(crate) fn delivered(input: &Value) -> Delivered {
 /// would differ at every step and restart its listener each time.
 pub(crate) fn page_laws<P>(flags: impl Fn() -> P::Flags, msgs: &[P::Msg])
 where
-    P: viewtree::host::Hosted<Msg: std::fmt::Debug, Slot: std::fmt::Debug, Sub: std::fmt::Debug>,
+    P: viewtree::host::Hosted<
+            Msg: std::fmt::Debug,
+            Slot: std::fmt::Debug,
+            Sub: std::fmt::Debug,
+            Model: Clone,
+        >,
 {
     viewtree::dom::page_laws::<P>(&flags, msgs);
     let (mut rt, _) = Runtime::<P>::start(flags());
     for msg in msgs {
         rt.send(msg.clone());
     }
+    crate::presses::every_press_answers::<P>(rt.model(), msgs);
     // Every frame a page waits for is answered, as the host does, until it waits for none.
     let mut asks = viewtree::Asks::default();
     for _ in 0..100_000 {
