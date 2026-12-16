@@ -49,6 +49,16 @@ app.scene("More opens a sheet whose controls are visible and take a press", asyn
   await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
 });
 
+app.scene("More opens the palette, for a device with no keyboard", async () => {
+  await app.open(BASE);
+  await app.page.clickNode(more);
+  await app.page.waitFor(`document.querySelector(".moresheet") !== null && !document.querySelector(".moresheet").hidden`);
+  await app.page.clickNode(`document.querySelector(".moresheet .moreopen")`);
+  await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true && document.querySelector('#sheet input[placeholder^="Go to a page"]') !== null`);
+  await app.page.press("Escape");
+  await app.page.waitFor(`document.querySelector("#sheet [data-sheet]") === null`);
+});
+
 // First in the file that touches the secretary, so the person has said nothing yet.
 app.scene("at 1440 px the header holds still across pages, the todo read is the widest column, and an unused secretary is hidden", async () => {
   await app.resize(WIDE);

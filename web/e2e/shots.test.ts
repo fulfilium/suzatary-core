@@ -1047,6 +1047,44 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
     },
   },
+  // A tap on the row of More that opens the palette, for a device with no key for it, and then the palette's own shortcuts row.
+  ...(["more-palette", "palette-shortcuts"] as const).map((name) => ({
+    name,
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    act: async (page: Page): Promise<void> => {
+      await page.evaluate(`[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`);
+      await page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
+      await page.evaluate(`document.querySelector(".moresheet .moreopen")?.click()`);
+      await page.waitFor(`document.querySelector(".moresheet")?.hidden === true && document.activeElement?.matches('#sheet input[placeholder^="Go to a page"]') === true`, { timeout: 8000 });
+      if (name === "palette-shortcuts") {
+        await page.evaluate(`[...document.querySelectorAll("#sheet .palette *")].find((n) => n.children.length === 0 && n.textContent?.trim() === "Keyboard shortcuts")?.click()`);
+        await page.waitFor(`document.querySelector("#sheet .shortcutlist") !== null`, { timeout: 8000 });
+      }
+      await page.waitFor(`document.getAnimations().length === 0`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.press("Escape");
+      await page.waitFor(`document.querySelector("#sheet [data-sheet]") === null`);
+    },
+  })),
+  // An answer's Copy where the device refuses the clipboard.
+  {
+    name: "copy-refused",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await ask(page, "propose the harrow reply");
+      const answer = ".round > .turn-model";
+      await page.waitFor(`document.querySelector("${answer} .turnmore > .fold") !== null && document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+      await page.click(`${answer} .turnmore > .fold`);
+      await page.waitFor(`document.querySelector("${answer} .turnmore .copyanswer") !== null`);
+      await page.evaluate(`Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: () => Promise.reject(new Error("NotAllowedError")) })`);
+      await page.click(`${answer} .turnmore .copyanswer`);
+      await page.waitFor(`document.getElementById("toast")?.textContent.includes("This device would not copy that") === true`, { timeout: 8000 });
+    },
+  },
   // Send tapped once, at the two phone widths the audits read: the question that asks for the second tap, in a conversation
   // and in the Inbox.
   ...[360, 412].flatMap((width) => [sendInConversation(width), sendInInbox(width)]),

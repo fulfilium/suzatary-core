@@ -91,6 +91,8 @@ const host = tiles.install(byId("view"), byId("layers"), () => views, {
   release: (key) => void hide(key),
 });
 
+const sheets = sheet.sheets(host.request);
+
 // The talk the say on the page in view reads, asked anew at each arrival and heard as it moves; only an answer that
 // moves it tells the desk.
 const listen = (arrived: boolean): void => {
@@ -192,7 +194,7 @@ const leftLine = leftout.install(byId("excluded"), (copy) => {
 const outboxMark = outbox.install(byId("outbox"));
 
 const paint = chrome.painter({
-  nav: (now, was) => nav.paint(byId("tabbar"), now, was, app.dispatch),
+  nav: (now, was) => nav.paint(byId("tabbar"), now, was, app.dispatch, sheets),
   beside: (t) => void (byId("beside").hidden = t.type !== "Header"),
   stale: stale.install(byId("stale"), refetchFold),
   excluded: leftLine.draw,
@@ -464,7 +466,7 @@ http.signWith(async () => {
 });
 // Kept once the replica holds the ask, which the box performs and answers whenever it is reached.
 pushtoken.install(token => storesync.ask({ type: "Register", platform: "android", token }, time.moment()));
-installKeyboard(address.here, views, sheet.sheets);
+installKeyboard(address.here, views, sheets);
 layers.install();
 tab.install();
 // The first route may pin another chain than the remembered one the replica was loaded with.

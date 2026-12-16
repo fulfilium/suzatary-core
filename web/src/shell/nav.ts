@@ -2,6 +2,7 @@ import app from "../app/app";
 import { byId, el } from "../view/dom";
 import marks from "../view/marks";
 import type { NavItem, NavPick, NavView } from "../wire/generated/pages";
+import type { Sheets } from "./keyboard";
 import { THEMES, type Theme, labelFor, setTheme } from "../app/theme";
 
 export namespace nav {
@@ -68,11 +69,26 @@ export namespace nav {
           ),
         );
 
+  /** A row of the More sheet that opens a sheet over the page, for a phone, which has no key for it: the More sheet shuts first, so it is not under what opens. */
+  const opener = (label: string, open: () => void, dispatch: (e: app.Event) => void): HTMLElement =>
+    el(
+      "button",
+      {
+        type: "button",
+        class: "moreopen",
+        onclick: () => {
+          dispatch({ type: "More", open: false });
+          open();
+        },
+      },
+      label,
+    );
+
   const sameBut = (was: NavView, now: NavView) =>
     JSON.stringify({ ...was, more: { ...was.more, open: now.more.open } }) === JSON.stringify(now);
 
   /** Put `now` in the bar, and the More sheet in its own host: a sheet of the stack (`layers.ts`) stands outside the bar, whose blur would hold it. A toggle of the sheet alone keeps the nodes. */
-  export function paint(bar: HTMLElement, now: NavView, was: NavView | null, dispatch: (e: app.Event) => void): void {
+  export function paint(bar: HTMLElement, now: NavView, was: NavView | null, dispatch: (e: app.Event) => void, sheets: Sheets): void {
     const host = byId("morelayer");
     const sheet = host.querySelector<HTMLElement>(".sheet-layer");
     const button = bar.querySelector<HTMLElement>("button.tab");
@@ -97,6 +113,7 @@ export namespace nav {
           { class: "moreapp", role: "group", "aria-label": "This app" },
           el("p", { class: "morehead" }, "This app"),
           ...now.more.app.map((l) => tabLink(l, "morelink")),
+          opener("Search and commands", () => sheets.find(), dispatch),
           themeRow(now.more.theme),
         ),
       ),
