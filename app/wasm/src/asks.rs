@@ -1,22 +1,20 @@
 //! The asks store as a tab holds it: what the tab asks of the box, and how the box answered.
 
-use prodrome_data::event::{Actor, Hash, canonical};
-use prodrome_data::instant::datetime_of;
-use prodrome_wasm_exports::wire::parse_instant;
+use prodrome_data::event::Hash;
 use suzatary_memory::secretary::memory::FactId;
 use suzatary_signatures::devices::PushToken;
-use suzatary_stores::asks::{Answer, Ask, AskEvent, SecretHandle, Standing, latest, read, waits};
+use suzatary_stores::asks::{Answer, Ask, AskEvent, SecretHandle, Standing, latest, read};
 use suzatary_triage::mail::watch::WatchId;
 use wasm_bindgen::prelude::*;
 
-use crate::{json, parsed, refused};
+use crate::{json, refused};
 
 crate::object_rows::objects_store!(Asks = AskEvent, written, unread);
 
 /// What a page asks, as the web spells it.
-#[derive(serde::Deserialize)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "type", deny_unknown_fields)]
-enum Spelled {
+pub(crate) enum Spelled {
     Forget {
         fact: u64,
     },
@@ -78,8 +76,8 @@ enum Said {
 }
 
 /// The ask a page spelled, parsed once.
-fn ask_of(ask: &str) -> Result<Ask, JsError> {
-    Ok(match parsed("an ask", ask)? {
+pub(crate) fn ask_from(spelled: Spelled) -> Result<Ask, JsError> {
+    Ok(match spelled {
         Spelled::Forget { fact } => Ask::Forget { fact: FactId(fact) },
         Spelled::Retract { node } => Ask::Retract {
             node: Hash::new(node).map_err(|e| refused(format!("node: {e}")))?,
@@ -100,17 +98,6 @@ fn ask_of(ask: &str) -> Result<Ask, JsError> {
     })
 }
 
-/// The ask `ask` (a [`Spelled`] as JSON) as an event of the asks store. `at` is the caller's claim
-/// and nothing clamps it.
-#[wasm_bindgen]
-pub fn ask_event(ask: &str, at: &str, actor: &str) -> Result<String, JsError> {
-    let ask = ask_of(ask)?;
-    let at = parse_instant("at", at).map_err(refused)?;
-    let at = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
-    let actor = Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))?;
-    Ok(canonical(&AskEvent::asked(ask, at, actor)))
-}
-
 /// What a page reads of the asks: `{asked: [..]}`, each ask with its latest asking's name and where
 /// that stands.
 #[derive(serde::Serialize)]
@@ -127,13 +114,6 @@ struct Drawn {
 
 #[wasm_bindgen]
 impl Asks {
-    /// Whether the latest asking of `ask` waits for the box's answer, so asking again is no new ask.
-    pub fn waits(&self, ask: &str) -> Result<bool, JsError> {
-        let ask = ask_of(ask)?;
-        let reading = self.0.reading()?.read().map_err(refused)?;
-        Ok(waits(&read(reading.nodes), &ask))
-    }
-
     /// Every ask a page draws, each content once, as its latest asking stands: waiting where no
     /// answer rests on it, or the box's answer. A page reads its own acts out of it, and a later
     /// asking of one content replaces the earlier in it.

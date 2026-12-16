@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, tapAtTheFoot, tapped } from "./harness";
+import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
 
@@ -51,6 +51,17 @@ async function dropReplica(page: Page, store: "inbox" | "lines", content: boolea
       } catch (e) {
         fail(String(e));
       }
+    };
+  })`);
+  // A decision the device kept is spelled again over a replica that lost its object, so a shot's cleanup lets it go too.
+  await page.evaluate(`new Promise((done, fail) => {
+    const open = indexedDB.open("suzatary-decisions");
+    open.onerror = () => fail(String(open.error));
+    open.onsuccess = () => {
+      const tx = open.result.transaction("decisions", "readwrite");
+      tx.objectStore("decisions").clear();
+      tx.oncomplete = () => (open.result.close(), done(true));
+      tx.onerror = () => fail(String(tx.error));
     };
   })`);
 }
@@ -189,6 +200,9 @@ function sendInConversation(width: number): Shot {
     undo: (page: Page): Promise<void> => closeSend(page, ".proposal"),
   };
 }
+
+/** Each run files a card of its own, which the box files once. */
+let unreadRun = 0;
 
 /** The email sent from its conversation: the words that follow "Yes, send it". Each run sends an email of its own. */
 let sentRun = 0;
@@ -1089,6 +1103,52 @@ const SHOTS: readonly Shot[] = [
   // and in the Inbox.
   ...[360, 412].flatMap((width) => [sendInConversation(width), sendInInbox(width)]),
   sendingToast(360),
+  // A value typed for a card whose key the phone never fetched: the card says so and keeps nothing.
+  {
+    name: "inbox-value-no-key",
+    hash: "#/inbox",
+    ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const card = '.inboxpage .proposal.proposal-act-secret[data-conversation="secretask"]';
+      await page.failRequests(["/key"]);
+      await page.reload();
+      await page.waitFor(`document.querySelector('${card} .proposalsecretfield input') !== null`, { timeout: 15000 });
+      await page.type(`${card} .proposalsecretfield input`, "a value typed on a phone");
+      await tapped(page, `${card} .act-store`);
+      await page.waitFor(`(document.querySelector("#toast")?.textContent ?? "").includes("has not reached the box since the card came")`, { timeout: 8000 });
+      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await page.reload();
+    },
+  },
+  // A dismissal made while the inbox does not read: the card is drawn as before, and the device keeps the answer.
+  {
+    name: "conversation-tap-kept",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await proposedSend(page);
+      const card = ".proposal";
+      await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 20000 });
+      await page.failRequests(["/api/stores/inbox/content"]);
+      unreadRun += 1;
+      rerunTriage("--hold", `e2eshotunread${unreadRun}`);
+      await new Promise((done) => setTimeout(done, 4000));
+      await tapped(page, `${card} .act-dismiss`);
+      await page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
+      await page.type(`${card} [data-field^=reason]`, "not this week");
+      await tapped(page, `${card} .act-dismiss.confirming`);
+      await page.waitFor(`new Promise((ok) => { const o = indexedDB.open("suzatary-decisions"); o.onsuccess = () => { const r = o.result.transaction("decisions").objectStore("decisions").getAll(); r.onsuccess = () => ok(r.result.length === 1 && r.result[0].tried.type === "Failed"); }; })`, { timeout: 15000 });
+      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+    },
+    undo: (page: Page): Promise<void> => dropReplica(page, "inbox", false),
+  },
   /** The second chain's list, reached by the chain picker in More. */
   {
     name: "otherchain",

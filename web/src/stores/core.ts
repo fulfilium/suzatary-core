@@ -88,12 +88,15 @@ export interface Core {
   answer_key: (source: string) => string;
   /** `Erasure::for_good`'s sentence. */
   erase_warning: () => string;
-  /** The print of the owner's tap `answer` (`TapAnswer` JSON) of the proposal `proposal`, an event for `Proposals.append`. */
-  tap_event: (proposal: string, at: string, actor: string, answer: string) => string;
-  /** The ask `ask` (a page's `Act` of the box, as JSON) as an event of the asks store. */
-  ask_event: (ask: string, at: string, actor: string) => string;
-  /** `value` sealed to the card `proposal`'s one-time key `to`, with the 32 bytes `entropy` drew: a value tap's `sealed`. */
-  seal_value: (proposal: string, to: string, value: string, entropy: Uint8Array) => string;
+  /** The decision of answering the card `proposal` with `tap` (a `storeset.Tap`, a typed value naming the key `to` it is sealed to
+   * with the 32 bytes `entropy` drew), as its print. */
+  decide_answer: (proposal: string, at: string, actor: string, tap: string, entropy: Uint8Array) => string;
+  /** The decision of the ask `ask` (a page's `Act` of the box, as JSON), as its print. */
+  decide_ask: (ask: string, at: string, actor: string) => string;
+  /** The event, a canonical print, that a decision's print makes as an object of its store. */
+  decision_event: (decision: string) => string;
+  /** `{standing, settling}` of a journal row's `tried` and what its store says (`Seen`), as JSON. */
+  decision_reading: (tried: string, seen: string) => string;
   /** `{hash, text}`: the `Signed`, refused unless `signature` verifies. */
   signed: (object: string, key: string, signature: string) => string;
   /** Why a text is no topic (`Topic::new`'s refusal), or `undefined` for a topic. */
@@ -173,6 +176,8 @@ export interface Written extends Posted {
   waiting: () => string;
   /** `[{hash, standing}]`: each write the box has not taken or has refused (`Writes::held`), a signature counted with what it signs. */
   held_writes: () => string;
+  /** `Seen` as JSON: what the store says of the object that spells the event `event`, a canonical print; it reads no register. */
+  holds_event: (event: string) => string;
   /** When a write dated ahead may be posted again, in milliseconds on this device's clock, given the seconds it reads
    * ahead of the box's; `undefined` for never. */
   due: (ahead: number | undefined, now: number) => number | undefined;
@@ -414,8 +419,8 @@ export type TopicStore = ObjectStore & Written & Refusable;
 
 /** The asks store: what this tab asks of the box, and what the box answered. */
 export type AskStore = ObjectStore & Written & Refusable & {
-  /** Whether the latest asking of the ask `ask` (a page's `Act` of the box, as JSON) waits for the box's answer. */
-  waits: (ask: string) => boolean;
+  /** Whether the latest asking of the ask that `decision` makes waits for the box's answer. */
+  waits_for: (decision: string) => boolean;
   /** Each ask a page draws, as JSON `{asked: [{act, asking, standing}]}`: the latest asking of each, and where it stands. */
   asked: () => string;
 };
