@@ -128,10 +128,14 @@ const offered = (key: string): Promise<{ kind: string; acts: string[] } | null> 
     return { kind, acts };
   })()`);
 
-/** Every act of the card `key` pressed as a person presses it, answered within `TAP_MS`, while the box takes no tap. */
+/** Every act of the card `key` pressed as a person presses it, answered within `TAP_MS`, while the box takes no tap. Its first press is watched for `TAP_MS` for a fall back, and each later one until the page has settled. */
 async function pressEveryAct(key: string, acts: readonly string[]): Promise<void> {
   const card = `.inboxpage .proposal[data-key="${key}"]`;
-  const press = (selector: string, what: string): Promise<void> => answered(page, `${what} on ${key}`, () => page.click(selector));
+  let stays: "timed" | "settled" = "timed";
+  const press = async (selector: string, what: string): Promise<void> => {
+    await answered(page, `${what} on ${key}`, () => page.click(selector), stays);
+    stays = "settled";
+  };
   const asks = (selector: string): Promise<boolean> => page.evaluate<boolean>(`document.querySelector('${card} ${selector}') !== null`);
   const heldHere = async (act: string): Promise<void> =>
     page.waitFor(`document.querySelector('${card}') === null`, { timeout: 5000 }).catch(async () => {

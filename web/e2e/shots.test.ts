@@ -957,6 +957,78 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
     },
   },
+  // Stop pressed on a slow answer while the box is out of reach: the line is kept on the device and its turn says it is
+  // sending. The tab's own fold reads the answer stopped as the Stop is sealed, so "Stopping…" is gone before a picture can be taken.
+  {
+    name: "conversation-stop-held",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await ask(page, "take your time");
+      await page.waitFor(`document.querySelector(".answerplace .stopanswer") !== null`, { timeout: 8000 });
+      releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
+      await page.click(".answerplace .stopanswer");
+      await page.waitFor(`[...document.querySelectorAll(".turn .turnwaits")].some((n) => n.textContent === "Sending…")`, { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      // The Stop, let through, ends the held answer: a release file here would stay for the next slow answer.
+      await releaseOffline();
+      await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+    },
+  },
+  // Regenerate at rest, and pressed while the box is out of reach: the question says it is sending, and no second
+  // Regenerate or Edit is offered over it.
+  ...(["before", "held"] as const).map((state): Shot => ({
+    name: `conversation-regenerate-${state}`,
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await ask(page, "give me a rendered answer");
+      await page.waitFor(`document.querySelector(".answerplace .againbutton") !== null`, { timeout: 20000 });
+      if (state === "before") return;
+      releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
+      await page.clickText(".answerplace .againbutton", "Regenerate");
+      await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…" && document.querySelector(".answerplace .againbutton") === null`, { timeout: 8000 });
+      await page.evaluate(`(() => { document.querySelector(".turn-person .turnwaits").scrollIntoView({ block: "center" }); return true; })()`);
+    },
+    undo: async (): Promise<void> => {
+      await releaseOffline();
+      releaseOffline = async () => {};
+    },
+  })),
+  // Erase asked of an answer, the answer while the box has not heard (its words are gone from this device), and erased.
+  ...(["confirm", "held", "done"] as const).map((state): Shot => ({
+    name: `conversation-erase-${state}`,
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await ask(page, "give me a rendered answer");
+      await page.waitFor(`document.querySelector(".turn-model .turnmore > .fold") !== null`, { timeout: 20000 });
+      await page.click(".turn-model .turnmore > .fold");
+      await page.click(".turn-model .turnerase .act-erase");
+      await page.waitFor(`document.querySelector(".turn-model .turnerase .act-erase.confirming") !== null`, { timeout: 4000 });
+      if (state === "confirm") {
+        await page.evaluate(`(() => { document.querySelector(".turn-model .turnerase .act-keep").scrollIntoView({ block: "center" }); return true; })()`);
+        return;
+      }
+      if (state === "held") releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
+      await page.click(".turn-model .turnerase .act-erase.confirming");
+      if (state === "held") {
+        await page.waitFor(`document.querySelector(".turn-model .turnerasing") !== null`, { timeout: 8000 });
+        await page.evaluate(`(() => { document.querySelector(".turn-model .turnerasing").scrollIntoView({ block: "center" }); return true; })()`);
+        return;
+      }
+      await page.waitFor(`document.querySelector(".turn-model.gone .turngone") !== null`, { timeout: 20000 });
+      await page.evaluate(`(() => { document.querySelector(".turn-model.gone").scrollIntoView({ block: "center" }); return true; })()`);
+    },
+    undo: async (): Promise<void> => {
+      await releaseOffline();
+      releaseOffline = async () => {};
+    },
+  })),
   // A question sent while the box does not answer its post: first as it reads before the shell calls it late (what the
   // page read for ever before the held lines joined the outbox), then once it has waited for the connection.
   ...(["sending", "waits", "list"] as const).map((stage): Shot => ({
