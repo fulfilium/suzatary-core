@@ -168,6 +168,12 @@ let ticked = 0;
 const boxHolds = (line: number, done: boolean): string =>
   `fetch("/api/todo/${todos.checklist.id}").then((r) => r.json()).then((b) => b.entry.authored.subtodos[${line}].done === ${done})`;
 
+/** Taps the checklist's line `line` and waits for the box to hold it as `done`. */
+const tickedTo = async (page: Page, line: number, done: boolean): Promise<void> => {
+  await page.click(`.checklist li:nth-child(${line + 1}) .checkbox`);
+  await page.waitFor(boxHolds(line, done), { timeout: 15000 });
+};
+
 /** The device reading is asked again as the page settles, so the last line is scrolled to once it has. */
 const lastLine = async (page: Page): Promise<void> => {
   await page.evaluate(`new Promise((done) => setTimeout(done, 1500)).then(() => document.querySelector(".settingskey").scrollIntoView({ block: "end" }))`);
@@ -359,8 +365,8 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(boxHolds(ticked, false), { timeout: 15000 });
     },
   },
-  // Two lines ticked, one after the other: both stand ticked. Each step waits for the box, so the world is left as it
-  // was found. The quick pair is the page law `two_quick_ticks_keep_both`.
+  // The checklist starts with its first line ticked. Each tap waits for the box, so the world is left as it was found; the
+  // quick pair is the page law `two_quick_ticks_keep_both`. The picture is of both lines ticked.
   {
     name: "todo-checklist-two-ticked",
     split: true,
@@ -369,18 +375,11 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await checklistShown(page);
-      for (const line of [0, 1]) {
-        await page.click(`.checklist li:nth-child(${line + 1}) .checkbox`);
-        await page.waitFor(boxHolds(line, true), { timeout: 15000 });
-      }
+      for (const [line, done] of [[0, false], [0, true], [1, true]] as const) await tickedTo(page, line, done);
+      for (const line of [0, 1]) await page.waitFor(boxHolds(line, true), { timeout: 15000 });
       await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
     },
-    undo: async (page: Page): Promise<void> => {
-      for (const line of [0, 1]) {
-        await page.click(`.checklist li:nth-child(${line + 1}) .checkbox`);
-        await page.waitFor(boxHolds(line, false), { timeout: 15000 });
-      }
-    },
+    undo: async (page: Page): Promise<void> => tickedTo(page, 1, false),
   },
   // Add a subtodo over typed words: the sheet keeps them.
   {
