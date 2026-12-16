@@ -24,7 +24,7 @@ const row = (r: Rng, i: number): TypstRow => ({
   groups: r.pick([[], ["home"], ["home", "work"]]),
   value: r.bool(0.9) ? r.int(101) / 100 : null,
   unconfirmed: r.bool(0.2),
-  complete: r.bool(),
+  acts: r.pick([[], [{ verb: "done", label: "Done" }], [{ verb: "tend", label: "Did it" }, { verb: "cancel", label: "Cancel" }]]),
 })
 
 const state = (rows: TypstRow[], open: TypstOpened = { type: "None" }): TypstState => ({ schema: "suzatary.view/1", at: "", chain: "life", rows, open })

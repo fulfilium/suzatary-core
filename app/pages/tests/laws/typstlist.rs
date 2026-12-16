@@ -12,8 +12,9 @@ fn typst_msg() -> impl Strategy<Value = typstlist::Msg> {
         any::<bool>().prop_map(move |w| host(Input::Context(context(w)))),
         prop::sample::select(vec![
             "open todo:life/a",
-            "complete todo:life/a",
-            "complete todo:work/a",
+            "done todo:life/a",
+            "cancel todo:life/a",
+            "done todo:work/a",
             "rm -rf"
         ])
         .prop_map(|w| Msg::Intent(w.to_owned())),

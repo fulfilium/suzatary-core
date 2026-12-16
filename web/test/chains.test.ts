@@ -129,21 +129,30 @@ const read = async (t: Tab): Promise<string> => {
 
 test("law: every act two tabs seal reaches the box once, through any acts, exchanges and reloads, online or not", async () => {
   let n = 0
-  await forAllAsync(15, async r => {
+  await forAllAsync(300, async r => {
     fakeIndexedDB()
     held = [...start]
     down = false
     const tabs = [await tab(), await tab()]
     for (const t of tabs) assert.equal(await t.ask({ type: "Exchange", chain: "life" }), true)
     const sealed: number[] = []
+    const refused: number[] = []
     for (let step = 0; step < 10; step += 1) {
       const i = r.int(tabs.length)
       const op = r.pick(["Act", "Act", "Exchange", "Offline", "Online", "Hide", "Reload"] as const)
       switch (op) {
         case "Act":
           n += 1
-          await tabs[i]!.ask({ type: "Act", chain: "life", event: act(n), at: AT, actor: "owner" })
-          sealed.push(n)
+          // A tab whose chain still lacks content objects cannot seal while the box is out of reach: it says so in words
+          // and records nothing.
+          await tabs[i]!.ask({ type: "Act", chain: "life", event: act(n), at: AT, actor: "owner" }).then(
+            () => sealed.push(n),
+            (e: unknown) => {
+              assert.equal(down, true, `an act is refused only while the box is out of reach: ${String(e)}`)
+              assert.match(String(e), /objects of the chain life are not on this device yet .* nothing was recorded/)
+              refused.push(n)
+            },
+          )
           break
         case "Exchange":
           await tabs[i]!.ask({ type: "Exchange", chain: "life" })
@@ -166,6 +175,7 @@ test("law: every act two tabs seal reaches the box once, through any acts, excha
     for (const t of tabs) await t.ask({ type: "Exchange", chain: "life" })
     for (const t of tabs) await t.ask({ type: "Exchange", chain: "life" })
     for (const k of sealed) assert.equal(sealings(k), 1, `act ${k} sealed once and taken`)
+    for (const k of refused) assert.equal(sealings(k), 0, `act ${k} was refused and never reached the box`)
     for (const t of tabs) {
       assert.equal(await read(t), cold(), "a tab reads what a cold core reads of the box")
       const unsent = await t.ask({ type: "Unsent", chain: "life" })
