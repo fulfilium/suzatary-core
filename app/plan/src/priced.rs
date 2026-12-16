@@ -72,9 +72,29 @@ impl<'a> Rows<'a> {
         self.entries.first().map(|entry| located(entry).0)
     }
 
+    #[must_use]
+    pub(crate) fn env(&self) -> &'a Env {
+        self.env
+    }
+
+    /// The todos of these rows whose record's role says they are situations.
+    pub(crate) fn situated(&self) -> impl Iterator<Item = Located> + use<'a> {
+        let (entries, records) = (self.entries, self.records);
+        entries
+            .iter()
+            .filter(move |entry| {
+                entry
+                    .content()
+                    .first()
+                    .and_then(|name| records.get(name))
+                    .is_some_and(|record| record.payload.is_situation())
+            })
+            .map(located)
+    }
+
     /// The prodrome of the store and its one root, the objective of its own plan. A store with no
     /// rows or no one root has none.
-    fn own_root(&self, now: Instant) -> Option<(Stores, Located)> {
+    pub(crate) fn own_root(&self, now: Instant) -> Option<(Stores, Located)> {
         let home = self.home()?;
         let stores = Stores::new().with(home.clone(), member(self.env));
         let Root::One(root) = Groups::read(self.entries, now, &stores).root(&home) else {
@@ -112,21 +132,7 @@ fn read_of<'a>(stores: &'a [Rows<'_>]) -> (Cow<'a, [Entry]>, Moves) {
         [one] => Cow::Borrowed(one.entries),
         many => Cow::Owned(many.iter().flat_map(|rows| rows.entries).cloned().collect()),
     };
-    let moves: Moves = stores
-        .iter()
-        .flat_map(|rows| {
-            rows.entries
-                .iter()
-                .filter(|entry| {
-                    entry
-                        .content()
-                        .first()
-                        .and_then(|name| rows.records.get(name))
-                        .is_some_and(|record| record.payload.is_situation())
-                })
-                .map(located)
-        })
-        .collect();
+    let moves: Moves = stores.iter().flat_map(Rows::situated).collect();
     (set, moves)
 }
 

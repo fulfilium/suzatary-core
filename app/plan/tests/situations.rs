@@ -25,16 +25,16 @@ use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_auth
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::chain_set::Read;
 
-fn at(day: u32) -> Datetime {
+pub(crate) fn at(day: u32) -> Datetime {
     Datetime::new(2026, 9, day, 12, 0, 0, 0).expect("a real instant")
 }
 
-fn record(kind: &str, id: &str, spec: Term) -> TodoEvent {
+pub(crate) fn record(kind: &str, id: &str, spec: Term) -> TodoEvent {
     record_at(kind, id, spec, 1)
 }
 
 /// The record of `id` as written on `day`.
-fn record_at(kind: &str, id: &str, spec: Term, day: u32) -> TodoEvent {
+pub(crate) fn record_at(kind: &str, id: &str, spec: Term, day: u32) -> TodoEvent {
     mk_authored(
         id,
         at(day),
@@ -54,35 +54,35 @@ fn record_at(kind: &str, id: &str, spec: Term, day: u32) -> TodoEvent {
     .expect("a record")
 }
 
-fn level(value: f64) -> Level {
+pub(crate) fn level(value: f64) -> Level {
     Level::new(value).expect("a level")
 }
 
-fn gain(to: f64) -> Move {
+pub(crate) fn gain(to: f64) -> Move {
     Move {
         bound: Bound::AtLeast { level: level(to) },
         likelihood: Likelihood::CERTAIN,
     }
 }
 
-fn id(name: &str) -> TodoId {
+pub(crate) fn id(name: &str) -> TodoId {
     TodoId::new(name).expect("an id")
 }
 
-fn situation(name: &str, value: f64) -> TodoEvent {
+pub(crate) fn situation(name: &str, value: f64) -> TodoEvent {
     record("situation", name, fpl::mk_flat(value).expect("a flat"))
 }
 
-fn component(name: &str, p: f64, edges: Vec<Edge>) -> TodoEvent {
+pub(crate) fn component(name: &str, p: f64, edges: Vec<Edge>) -> TodoEvent {
     let group = Group::new(p, edges).expect("a group");
     record("todo", name, group.term().clone())
 }
 
-fn effects(todo: &str, effects: Effects) -> TodoEvent {
+pub(crate) fn effects(todo: &str, effects: Effects) -> TodoEvent {
     mk_effects_revised::<Record>(todo, at(2), "ada", effects, "moves").expect("effects")
 }
 
-fn open_moves(moves: Vec<(&str, Move)>) -> Effects {
+pub(crate) fn open_moves(moves: Vec<(&str, Move)>) -> Effects {
     Effects::Open {
         moves: moves.into_iter().map(|(s, m)| (id(s), m)).collect(),
     }
@@ -152,7 +152,7 @@ fn world(seed: u128, backlog: f64, to: f64) -> Vec<(Hash, Envelope)> {
     preview.objects().to_vec()
 }
 
-fn chain() -> ChainName {
+pub(crate) fn chain() -> ChainName {
     ChainName::new("roadmap").expect("a slug")
 }
 

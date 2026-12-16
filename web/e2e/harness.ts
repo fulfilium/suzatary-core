@@ -7,6 +7,7 @@
 import assert from "node:assert/strict";
 import { after } from "node:test";
 import { test } from "node:test";
+import type { TestContext } from "node:test";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { execFile, execFileSync } from "node:child_process";
 import { tmpdir } from "node:os";
@@ -74,8 +75,9 @@ export interface Suite {
   /** Another tab of this suite's browser, at the suite's phone size. */
   tab: () => Promise<Page>;
   /** Register one test. The name is also the screenshot's, on failure; `probe`, a page expression, is what the
-   * failure also writes down of the state the scene was about. */
-  scene: (name: string, body: () => Promise<void>, probe?: string) => void;
+   * failure also writes down of the state the scene was about. `stop` aborts when the scene runs past its time: a body
+   * whose steps must be undone (a todo marked done, a card tapped) checks it between steps, never inside one. */
+  scene: (name: string, body: (stop: AbortSignal) => Promise<void>, probe?: string) => void;
   /** One test over a world that holds real words: a failure keeps no picture, page or trace, and its error is what the
    * body threw, so the body's own words must name no page text. */
   bare: (name: string, body: () => Promise<void>) => void;
@@ -291,13 +293,16 @@ export async function freshConversation(page: Page, base: string, title = "Untit
   return page.evaluate<string>(opened(title));
 }
 
+/** What presses a control: `tapped` where the press is under test, a bare click where it only sets a scene up. */
+export type Press = (page: Page, selector: string) => Promise<void>;
+
 /** `said` asked in a fresh conversation of `base`; the page is on it with the question sent, and its id answers. */
-export async function converse(page: Page, base: string, said: string, title = "Untitled"): Promise<string> {
+export async function converse(page: Page, base: string, said: string, title = "Untitled", press: Press = tapped): Promise<string> {
   const id = await freshConversation(page, base, title);
   await page.navigate(`${base}/#/secretary/${id}`);
   await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   await page.type("#compose", said);
-  await tapped(page, ".composesend");
+  await press(page, ".composesend");
   // The composer empties once the tab has kept the line: a person leaves the page after that, and a reload before it can lose the line.
   await page.waitFor(`document.querySelector("#compose")?.value === ""`, { timeout: 8000 });
   return id;
@@ -480,6 +485,20 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
       `(() => { try { const k = "e2e.csp"; const v = JSON.parse(sessionStorage.getItem(k) ?? "[]"); sessionStorage.removeItem(k); return v } catch { return [] } })()`,
     );
 
+  // The runner moves on at a scene's timeout while its body goes on, so two bodies would drive one page and leave the
+  // store as neither expected. A scene past its time is told to stop, and the next one starts only once it has.
+  let earlier: Promise<void> = Promise.resolve();
+  const alone = (title: string, run: (stop: AbortSignal) => Promise<void>): void =>
+    void test(title, async (t: TestContext) => {
+      await earlier;
+      const running = run(t.signal);
+      earlier = running.then(
+        () => {},
+        () => {},
+      );
+      await running;
+    });
+
   return {
     page,
     tab: async () => {
@@ -489,7 +508,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
     },
     journal: () => (journal ??= page.journal()),
     bare(name: string, body: () => Promise<void>): void {
-      void test(`${prefix}: ${name}`, async () => {
+      alone(`${prefix}: ${name}`, async () => {
         try {
           await blank();
           await body();
@@ -500,11 +519,11 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
         }
       });
     },
-    scene(name: string, body: () => Promise<void>, probe?: string): void {
-      const register = (): void => void test(`${prefix}: ${name}`, async () => {
+    scene(name: string, body: (stop: AbortSignal) => Promise<void>, probe?: string): void {
+      const register = (): void => alone(`${prefix}: ${name}`, async (stop) => {
         try {
           await blank();
-          await body();
+          await body(stop);
           const refused = await violations();
           assert.deepEqual(refused, [], "the page's policy refused something it loads or runs");
         } catch (error: unknown) {
@@ -698,10 +717,10 @@ export async function openInPlace(page: Page, todo: string): Promise<void> {
 }
 
 /** Mark a todo done from the list; the Done button arrives with `GET /api/me`'s answer, not with the line. */
-export async function doneFromList(page: Page, todo: string): Promise<void> {
+export async function doneFromList(page: Page, todo: string, press: Press = tapped): Promise<void> {
   await openInPlace(page, todo);
   await page.waitFor(`document.querySelector('.rowopen[data-todo="${todo}"] .act-done') !== null`, { timeout: 8000 });
-  await tapped(page, `.rowopen[data-todo="${todo}"] .act-done`);
+  await press(page, `.rowopen[data-todo="${todo}"] .act-done`);
 }
 
 /** Go to a todo from the list the way a phone does: open it in place, then Open. */

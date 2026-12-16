@@ -8,6 +8,27 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.514] - 2026-12-16
+
+### Changed
+- The box answers a todo chain's fold without reading the chain again: a reading is kept for every instant between two events of the chain, so a request at the time now reuses it. On a store of 2000 todos with 20 rewrites each, the Inbox draws in 1.1 s instead of 15.8 s.
+
+## [2.1.513] - 2026-12-16
+
+### Added
+- `suzatary todos trial --chain <name>` reads one store twice, by today's prices and by the links of the chores plan, and prints counts of how the two lists differ. It writes nothing and prints no title or id.
+
+### Changed
+- A plugin tape that states a lost answer now passes the trial law `replays`; only a request the tape does not hold breaks it.
+
+## [2.1.512] - 2026-12-16
+
+### Changed
+- A todo offers the same acts on every page: the list's panel, the todo's page, a message's card and the Typst list all draw Done (Did it, for a todo that repeats), Cancel, Reopen and Confirm by one rule, and a todo that no longer takes an act says so when you press it. The list's panel gained Cancel. An Undo or a Redo now says what it undid, such as "undid completion".
+
+### Fixed
+- An act taken while the box is out of reach, on a chain that still lacks some of its content, is refused in words that say nothing was recorded.
+
 ## [2.1.511] - 2026-12-16
 
 ### Changed
