@@ -391,7 +391,7 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      await tapped(page, ".picker .pickerhandle");
+      await page.click(".picker .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
       await page.type(".draftbody", "Renew the lease");
       await page.evaluate(`document.querySelector(".scrim").click()`);
