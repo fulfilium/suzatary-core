@@ -105,7 +105,7 @@ impl Deploy {
                 ));
             }
         }
-        self.proven(checked)?;
+        self.proven(checked, &found.instance)?;
 
         // Every store's record of heads, written by the new binary once the units are up: a store
         // with no record lists objects/ at every read until its next hold, and a record an older

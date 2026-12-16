@@ -116,7 +116,7 @@ impl Answer {
 }
 
 /// Where a held write stands; `Refused` is for good, in the box's words or those of what it rests on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Standing {
     Sending,

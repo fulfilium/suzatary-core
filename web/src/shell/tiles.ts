@@ -370,8 +370,11 @@ export namespace tiles {
       return ((l.axis === "Across" ? e.clientX - box.left : e.clientY - box.top) * 16) / root
     }
 
+    // The stop `by` places from where the divider stands, round the ends: a tap and an arrow key take the same step.
+    const stepped = (l: Line, by: number): number => (l.now + by + l.stops.length) % l.stops.length
+
     // A divider: dragged by a mouse or a finger, it stands at the stop nearest the pointer, and a tap steps it to the next
-    // stop; as a separator, the arrow keys step it and Home and End take it to the first and last.
+    // stop; as a separator, the arrow keys step it the same way and Home and End take it to the first and last.
     const divider = (): HTMLElement => {
       const e = el("div", { class: "tileline", role: "separator", tabindex: "0", "aria-label": "Resize the tiles either side" })
       // No press; a press not yet moved past a tap's slop, by its pointer, from where it went down and whether it went down
@@ -413,7 +416,7 @@ export namespace tiles {
         if (press.type === "Up" || p.pointerId !== press.id) return
         const tapped = press.type === "Down" && press.handle
         letGo()
-        if (tapped && l !== undefined) void snap(l, (l.now + 1) % l.stops.length)
+        if (tapped && l !== undefined) void snap(l, stepped(l, 1))
       })
       e.addEventListener("pointercancel", p => (press.type !== "Up" && p.pointerId === press.id ? letGo() : undefined))
       e.addEventListener("lostpointercapture", p => (press.type !== "Up" && p.pointerId === press.id ? letGo() : undefined))
@@ -421,14 +424,14 @@ export namespace tiles {
         const l = dividers.get(e)
         if (l === undefined) return
         const to =
-          k.key === "ArrowLeft" || k.key === "ArrowUp" ? l.now - 1
-          : k.key === "ArrowRight" || k.key === "ArrowDown" ? l.now + 1
+          k.key === "ArrowLeft" || k.key === "ArrowUp" ? stepped(l, -1)
+          : k.key === "ArrowRight" || k.key === "ArrowDown" ? stepped(l, 1)
           : k.key === "Home" ? 0
           : k.key === "End" ? l.stops.length - 1
           : null
         if (to === null) return
         k.preventDefault()
-        void snap(l, Math.max(0, Math.min(l.stops.length - 1, to)))
+        void snap(l, to)
       })
       return e
     }

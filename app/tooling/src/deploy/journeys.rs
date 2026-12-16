@@ -60,8 +60,8 @@ enum Cut {
 impl Deploy {
     /// The journeys once the units run the new app. Where they are red, the deploy's end reverts
     /// it and restarts the units onto the previous app.
-    pub(super) fn proven(&mut self, checked: &Checked) -> Result<(), Error> {
-        let red = match self.journeys(checked) {
+    pub(super) fn proven(&mut self, checked: &Checked, served: &Path) -> Result<(), Error> {
+        let red = match self.journeys(checked, served) {
             Ok(()) => return Ok(()),
             Err(stopped @ Error::Stopped(_)) => return Err(stopped),
             Err(red) => red,
@@ -76,12 +76,13 @@ impl Deploy {
         Err(red)
     }
 
-    /// `web/e2e/journeys.test.ts` against the bundle the units serve; an error naming each red
-    /// journey and its tap, or why none ran. At nice 19 and idle I/O, since the box serves its
-    /// owner first. The server is the app's `.#suzatary-fixture` over a scratch store on a loopback
-    /// port: the units' `.#suzatary` refuses a loopback tab at its door and compiles neither the
-    /// scripted model nor the build file the journeys need, and adding them would add a write path.
-    fn journeys(&self, checked: &Checked) -> Result<(), Error> {
+    /// `web/e2e/journeys.test.ts` against the bundle the units serve, over a copy of the stores the
+    /// served instance `served` names; an error naming each red journey and its tap, or why none
+    /// ran. At nice 19 and idle I/O, since the box serves its owner first. The server is the app's
+    /// `.#suzatary-fixture` over a scratch store on a loopback port: the units' `.#suzatary`
+    /// refuses a loopback tab at its door and compiles neither the scripted model nor the build
+    /// file the journeys need, and adding them would add a write path.
+    fn journeys(&self, checked: &Checked, served: &Path) -> Result<(), Error> {
         let bound = match self.environment.journeys {
             Journeys::Off => {
                 say("the core journeys are off (SUZATARY_DEPLOY_JOURNEYS=off)");
@@ -95,7 +96,7 @@ impl Deploy {
             std::fs::create_dir_all(dir.join(made)).map_err(io(&dir))?;
         }
         let copy = dir.join("copy");
-        copy_served(&DataTree::parse(&checked.instance)?, &copy)?;
+        copy_served(&DataTree::parse(served)?, &copy)?;
         say(format!(
             "running the core journeys against {} (at most {bound}s)",
             self.short()

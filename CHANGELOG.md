@@ -8,6 +8,31 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.509] - 2026-12-16
+
+### Changed
+- A card answer or a request to the box is now kept on the device before any store is read, and spelled into its store afterwards. A store that does not read no longer loses your tap: the answer waits on the device and goes by itself once the store reads again. The "kept unsigned" notices of taps and requests are gone.
+- A card that asks for a value fetches its one-time key when the card is drawn, so the tap needs no network. A phone that never reached the box since the card came says so on the card and keeps nothing.
+- The device report counts the answers it holds, and the oldest that could not be made, instead of zeros.
+
+## [2.1.508] - 2026-12-16
+
+### Changed
+- Mail: the rows "Load more" brought stay when the first page is read again.
+- The More sheet has a "Search and commands" row, so a phone can open the palette, whose "Keyboard shortcuts" row opens the shortcuts.
+- A palette row and a `g` key move the way a bar tab does: one new history entry only when a new page comes into view.
+- A divider steps the same way by tap and by arrow key: round the ends.
+- A copy the device refuses says "This device would not copy that…" in place of the browser's own message.
+- The shortcut sheet reads on a phone: each key alternative is its own box beside its words, a long list of them wraps between boxes, and the duplicate heading is gone.
+
+### Fixed
+- A tall composer no longer sends the page back to the top when it is measured, so a person scrolling toward Send with the keyboard up stays there.
+
+## [2.1.507] - 2026-12-16
+
+### Fixed
+- A deploy that carries an instance file now runs the core journeys over the instance it committed, instead of reverting for a copy it had already removed.
+
 ## [2.1.506] - 2026-12-16
 
 ### Changed

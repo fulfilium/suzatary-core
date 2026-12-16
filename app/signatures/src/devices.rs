@@ -43,6 +43,7 @@ const MAX_TOKEN: usize = 4096;
     Copy,
     PartialEq,
     Eq,
+    serde::Serialize,
     serde::Deserialize,
     ts_rs::TS,
     prodrome_data::literal::codec::Literal,

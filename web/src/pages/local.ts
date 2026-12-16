@@ -12,6 +12,7 @@ import { boxFolds, ensureFold, signingHere, late, unsent, watchLate, watchOthers
 import onscreen, { store } from "../app/store"
 import remote from "../stores/remote"
 import signer from "../stores/signer"
+import acts from "../stores/acts"
 import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
 import reading from "../algebra/reading"
@@ -139,6 +140,7 @@ export namespace local {
   // Each tap as this tab holds it: the box knows only the taps it holds.
   const cards = asked.family(cardsKey, async (c: Cards): Promise<text.Text<Answer<"Cards">>> => {
     const drawn = await fromBox(c)
+    for (const row of drawn.proposals) acts.drawn(c.conversation, row)
     return text.object({ title: text.printed(drawn.title), proposals: await storesync.taps(drawn.proposals, laneOf(c)) })
   })
 

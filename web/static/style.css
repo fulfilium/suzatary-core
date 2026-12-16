@@ -2430,20 +2430,19 @@ body:has(#view.tiled) {
 
 /* --- the shortcuts sheet, and the palette (app/pages/src/sheet.rs): a sheet of the app's one stack ---- */
 
-.overlaytitle {
-  margin: 0 0 var(--s-2h);
-  font-size: var(--t-body);
-}
-
 .shortcutlist {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: fit-content(9rem) minmax(0, 1fr);
+  align-items: baseline;
   gap: var(--s-2) var(--s-3);
   margin: 0 0 var(--s-3);
 }
 
 .shortcutlist dt {
   margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
 }
 
 .shortcutlist dd {
@@ -6189,4 +6188,21 @@ h1[tabindex="-1"]:focus {
   height: auto;
   background: #fff;
   color: #000;
+}
+
+/* The More sheet's rows that open a sheet over the page, set like its links. */
+.moreopen {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 var(--s-4);
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-body);
+  text-align: left;
+  cursor: pointer;
 }

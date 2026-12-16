@@ -25,7 +25,6 @@ http.whenGone(() => say({ type: "Gone" }))
 http.whenStale(() => say({ type: "Stale" }))
 
 linesync.ahead()
-report.start(report.live())
 
 // A core that did not load fails every question, and is said once, so the page tells the box. The module is handed to the
 // page once the verb the page's thread calls on it has run here: V8 compiles a function at its first call, into the module
@@ -33,6 +32,6 @@ report.start(report.live())
 const module = compile()
 const loaded = instantiate(module)
 void lo.of(loaded.then(core => (core.local_decisions(core.locals_rehearsal()), module))).then(settled => scope.postMessage({ module: settled }))
-const ready = loaded.then(core => questions.serve(core, say))
+const ready = loaded.then(core => questions.serve(core, say, decisions => report.start(report.live(decisions))))
 ready.catch((e: unknown) => say({ type: "Unloaded", why: lo.reason(e) }))
 questions.listen(scope, ready)

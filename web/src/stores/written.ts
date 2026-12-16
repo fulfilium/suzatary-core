@@ -27,6 +27,9 @@ export namespace written {
     readonly ready?: (names: readonly string[]) => Promise<uploads.Ready>
     // Whether its writes are signed; `Unknown` until the box has said, when nothing of it is posted.
     readonly signs: () => Signing
+    // The decisions the device kept for it spelled into it, before each hand-over: how many could not be made, which the
+    // pacer tries again. Only a store a person's decisions go to has one.
+    readonly settle?: () => Promise<number>
     readonly told?: { readonly seen: (literals: readonly string[]) => Promise<void>; readonly told: () => Promise<ReadonlySet<string>> }
   }
 
@@ -158,7 +161,7 @@ export namespace written {
     // a reset dropped meanwhile names nothing the store holds and is passed over.
     const lanes = new Map<N, Promise<void>>()
     const handOver = (name: N): Promise<void> => {
-      const next = (lanes.get(name) ?? Promise.resolve()).then(() => posted(name)).then(
+      const next = (lanes.get(name) ?? Promise.resolve()).then(() => settledThenPosted(name)).then(
         ended => retried(name, ended),
         (x: unknown) => {
           retried(name, "Whole")
@@ -167,6 +170,13 @@ export namespace written {
       )
       lanes.set(name, next.catch(() => {}))
       return next
+    }
+    // What the device decided is spelled before what it wrote is posted; a decision that could not be made stops the hand-over
+    // as a post the box did not take does, so the pacer tries both again.
+    const settledThenPosted = async (name: N): Promise<Ended> => {
+      const unmade = (await entry(name).settle?.()) ?? 0
+      const ended = await posted(name)
+      return unmade > 0 ? "Stopped" : ended
     }
     // Nothing is posted before the box has said whether the store's writes are signed: one posted unsigned under a root
     // it had not named yet would be refused.
