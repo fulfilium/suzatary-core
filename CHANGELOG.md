@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.513] - 2026-12-16
+
+### Added
+- `suzatary todos trial --chain <name>` reads one store twice, by today's prices and by the links of the chores plan, and prints counts of how the two lists differ. It writes nothing and prints no title or id.
+
+### Changed
+- A plugin tape that states a lost answer now passes the trial law `replays`; only a request the tape does not hold breaks it.
+
 ## [2.1.512] - 2026-12-16
 
 ### Changed

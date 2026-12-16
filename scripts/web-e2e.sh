@@ -30,7 +30,8 @@ set -euo pipefail
 # $SUZATARY_E2E_SHUFFLE=<seed> runs the files, and the scenes inside each file, in that seed's order, to find one that needs another.
 # $SUZATARY_E2E_TRACE_REQUESTS=1 logs every request, read or signed. A live run also has the pages scene print the box's time per route.
 # $SUZATARY_E2E_PAGES_LINES=1 (with SUZATARY_E2E_FIXTURES="lines proposed") has the pages scene run over the lines fixture alone, sized by
-# SUZATARY_E2E_TODOS_UPKEEP and the other knobs below, and print its timeline per route.
+# SUZATARY_E2E_TODOS_UPKEEP and the other knobs below, and print its timeline per route. SUZATARY_E2E_DEPTH=<n> gives every
+# generated todo of the life chain n more rewrites, a history as deep as the live store's.
 if [[ "${SUZATARY_E2E_TRACE_REQUESTS:-}" == "1" ]]; then
   export RUST_LOG="${RUST_LOG:-info},suzatary::requests=debug"
 fi
@@ -695,7 +696,7 @@ lines_shape=(
   --reseals "${SUZATARY_E2E_RESEALS:-1500}"
   --proposals "${SUZATARY_E2E_PROPOSALS:-400}"
   --topics "${SUZATARY_E2E_TOPICS:-900}"
-  --todos "life=${SUZATARY_E2E_TODOS:-600}"
+  --todos "life=${SUZATARY_E2E_TODOS:-600},depth=${SUZATARY_E2E_DEPTH:-0}"
   # The upkeep chain too, so the cold load reads more than one chain of the live size; the public roadmap chain
   # takes no write from the fixture (door 1 reads its personal terms).
   --todos "suzatary=${SUZATARY_E2E_TODOS_UPKEEP:-0}"
