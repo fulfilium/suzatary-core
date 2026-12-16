@@ -20,6 +20,7 @@ prodrome_term.workspace = true
 prodrome_fpl.workspace = true
 prodrome_todo.workspace = true
 suzatary-base.workspace = true
+suzatary-health.workspace = true
 suzatary-record.workspace = true
 suzatary-plan.workspace = true
 suzatary-release.workspace = true
@@ -55,7 +56,6 @@ wasm-bindgen = "=0.2.127"
 prodrome_memo.workspace = true
 prodrome_tags.workspace = true
 prodrome_reading.workspace = true
-suzatary-health.workspace = true
 suzatary-services.workspace = true
 suzatary-stores = { workspace = true, features = ["nothing"] }
 suzatary-cards = { workspace = true, features = ["nothing"] }

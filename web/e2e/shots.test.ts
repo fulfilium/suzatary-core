@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, tapAtTheFoot, tapped } from "./harness";
+import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, tapAtTheFoot, tapped } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
 
@@ -577,6 +577,37 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector(".settingspair") !== null`,
     base: NAMED_BASE,
     act: lastLine,
+  },
+  // The This box group, where a device's line stands when it holds something: the picture of it holding nothing.
+  {
+    name: "settings-box",
+    hash: "#/settings",
+    ready: `document.querySelector(".settingsline") !== null && document.querySelector(".settingshere h2") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await page.evaluate(`document.querySelector('.settingsline[data-line="build"]').scrollIntoView({ block: "center" })`);
+    },
+  },
+  // A device that says it holds answers it could not make: the line the box draws from its report, which the worker
+  // sends once the journal holds a decision.
+  {
+    name: "settings-device-held",
+    hash: "#/settings",
+    ready: `document.querySelector(".settingsline") !== null && document.querySelector(".settingshere h2") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      const report = {
+        build: { version: "2.1.499", build: "abcd123" },
+        at: "2026-12-14T06:10:00.000",
+        holding: { kept: 0, unmade: 3, spelled: 0, signed: 0, sent: 0, awaiting_trust: 0 },
+        unmade: [{ class: "unreadable", store: "inbox", since: "2026-12-14T05:50:00.000", tries: 4, error: "the inbox does not read: object 9f2c" }],
+      };
+      // The worker's own report of zeros goes with the page's first reads; this one comes after it.
+      await page.evaluate(`new Promise((done) => setTimeout(done, 1500))`);
+      await page.evaluate(`${SIGNED_POST}("/api/devices/report", JSON.stringify(${JSON.stringify(report)})).then((r) => r.status)`);
+      await page.waitFor(`document.querySelector('.settingsline[data-line^="device:"]') !== null`, { timeout: 15000 });
+      await page.evaluate(`document.querySelector('.settingsline[data-line^="device:"]').scrollIntoView({ block: "center" })`);
+    },
   },
   // The stream on the deployment that holds conversations, and the default conversation itself.
   {

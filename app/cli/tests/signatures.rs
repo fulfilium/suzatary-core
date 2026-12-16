@@ -625,6 +625,18 @@ fn performed_body(route: &str) -> (Value, Secret) {
         "devices/ask" => {
             return (json!({ "code": "BCDF-GHJK" }), seed('7'));
         }
+        // A report whose words are the marker: the record the box keeps holds no byte of it.
+        "devices/report" => json!({
+            "build": { "version": MARKER, "build": "abc1234" },
+            "at": "2026-12-14T06:10:00",
+            "holding": {
+                "kept": 0, "unmade": 1, "spelled": 0, "signed": 0, "sent": 0, "awaiting_trust": 0,
+            },
+            "unmade": [{
+                "class": "unreadable", "store": "inbox", "since": "2026-12-14T05:50:00",
+                "tries": 1, "error": MARKER,
+            }],
+        }),
         "held/reveal" => json!({
             "handle": suzatary_held::held_value::Handle::new(MARKER, 0).expect("a handle").print(),
         }),

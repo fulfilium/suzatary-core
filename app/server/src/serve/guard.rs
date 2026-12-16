@@ -299,3 +299,20 @@ pub(crate) fn act_headers(headers: &HeaderMap) -> ActHeaders<'_> {
         site: read("sec-fetch-site"),
     }
 }
+
+/// A request a trusted device signed: the key that signed it.
+pub(crate) struct Device(pub PublicKey);
+
+impl Guarded for Device {
+    const GUARD: Guard = Guard::Act;
+    type Proof = Trusted;
+
+    fn check(
+        _: &State,
+        _: &Admitted,
+        _: &ActHeaders<'_>,
+        proof: &Trusted,
+    ) -> Result<Self, Refusal> {
+        Ok(Device(proof.proven().device().clone()))
+    }
+}
