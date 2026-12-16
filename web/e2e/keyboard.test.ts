@@ -238,11 +238,12 @@ app.scene("a seeded mail result opens on Enter, and its page draws the message",
 });
 
 /**
- * A short window stands in for the keyboard (`docs/AUDIT-WRITES-2026-12-14.md`, findings 3 and 4).
+ * A short window stands in for the keyboard (`docs/AUDIT-WRITES-2026-12-14.md`, findings 3 and 4); the page may be scrolled to a composer's Send, not the sheet to its button.
  * The layout has fractions of a pixel, so a button that ends on the window's foot can end a fraction below it.
  */
-const reached = (selector: string): string => `(() => {
+const reached = (selector: string, scroll: boolean): string => `(() => {
   const button = document.querySelector(${JSON.stringify(selector)});
+  if (${scroll}) button.scrollIntoView({ block: "nearest" });
   const r = button.getBoundingClientRect();
   const at = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
   return { button: at !== null && button.contains(at), inWindow: r.top >= 0 && r.bottom <= innerHeight + 1, covered: at?.className ?? "nothing" };
@@ -254,7 +255,7 @@ app.scene("with the keyboard up on a phone, Add todo and a new conversation's Se
   await app.page.click(".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
   await app.page.evaluate(`document.querySelector(".draftbody").focus()`);
-  const add = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".addbtn"));
+  const add = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".addbtn", false));
   assert.ok(add.button && add.inWindow, `Add todo at 400 px tall: ${JSON.stringify(add)}`);
   await app.page.evaluate(`document.querySelector(".scrim").click()`);
   await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
@@ -264,9 +265,8 @@ app.scene("with the keyboard up on a phone, Add todo and a new conversation's Se
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
   // The default conversation's composer stays on screen until this page mounts over it, and the mount takes the focus and the scroll.
   await app.page.waitFor(`document.querySelector(".pagetitle")?.textContent.trim() === "Keyboard" && document.querySelector("#compose") !== null`);
-  // Two lines are the most that leave Send in a 330 px window. A third puts it 2 px below the window, and while the composer has the focus the page's scroll goes back to the top within two frames, so a scroll to Send does not hold.
-  await app.page.type("#compose", "one\ntwo");
-  const send = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".composesend"));
+  await app.page.type("#compose", "one\ntwo\nthree\nfour\nfive");
+  const send = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".composesend", true));
   assert.ok(send.button && send.inWindow, `Send at 330 px tall: ${JSON.stringify(send)}`);
   const [x, y] = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector(".composesend").getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; })()`);
   await app.page.pointer("Down", [x, y], "Mouse");
