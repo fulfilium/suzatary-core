@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.507] - 2026-12-16
+
+### Fixed
+- A deploy that carries an instance file now runs the core journeys over the instance it committed, instead of reverting for a copy it had already removed.
+
 ## [2.1.506] - 2026-12-16
 
 ### Changed
