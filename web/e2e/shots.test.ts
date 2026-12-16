@@ -592,8 +592,9 @@ const SHOTS: readonly Shot[] = [
         holding: { kept: 0, unmade: 3, spelled: 0, signed: 0, sent: 0, awaiting_trust: 0 },
         unmade: [{ class: "unreadable", store: "inbox", since: "2026-12-14T05:50:00.000", tries: 4, error: "the inbox does not read: object 9f2c" }],
       };
+      // The worker's own report of zeros goes with the page's first reads; this one comes after it.
+      await page.evaluate(`new Promise((done) => setTimeout(done, 1500))`);
       await page.evaluate(`${SIGNED_POST}("/api/devices/report", JSON.stringify(${JSON.stringify(report)})).then((r) => r.status)`);
-      await page.reload();
       await page.waitFor(`document.querySelector('.settingsline[data-line^="device:"]') !== null`, { timeout: 15000 });
     },
   },

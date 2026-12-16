@@ -32,14 +32,13 @@ app.scene("a held unmade decision reaches the sources' health, and a report of z
   const key = await app.trust();
   await app.page.navigate(`${WRITE_BASE}/#/settings`);
   await app.page.waitFor(`document.querySelector(".settingsline") !== null`, { timeout: 15000 });
+  // The worker's own report of zeros goes with the page's first reads; this one comes after it.
+  await app.page.evaluate(`new Promise((done) => setTimeout(done, 1500))`);
   assert.equal(await post({ ...ZEROS, unmade: 3 }, [unmade]), 204);
-  await app.page.reload();
   await app.page.waitFor(`document.querySelector('${line(key)}') !== null`, { timeout: 15000 });
   const said = await app.page.evaluate<string>(`document.querySelector('${line(key)}').textContent`);
   assert.match(said, /2\.1\.499 \(abcd123\): 3 answers it could not make since 2026-12-14 05:50 UTC: the Inbox store: the inbox does not read: object 9f2c/);
 
   assert.equal(await post(ZEROS, []), 204);
-  await app.page.reload();
-  await app.page.waitFor(`document.querySelector('.settingsline[data-line="build"]') !== null`, { timeout: 15000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${line(key)}') === null`), true, "a device that holds nothing has no line");
+  await app.page.waitFor(`document.querySelector('${line(key)}') === null`, { timeout: 15000 });
 });
