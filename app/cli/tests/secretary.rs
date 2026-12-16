@@ -540,6 +540,39 @@ fn a_dismissal_answers_a_proposal_and_the_transcript_says_so() {
     assert!(act_at.is_some_and(|at| at < turns.len() - 1), "{turns:?}");
 }
 
+/// Nobody asked anything when a card was dismissed, so a model with nothing to say draws no turn
+/// that says "Ask again"; the next question is answered as ever.
+#[test]
+fn a_dismissal_the_model_answers_with_nothing_draws_no_ask_again_turn() {
+    let reply = email("Here is the reply I would send.", &json!({}));
+    let live = world(
+        "secretary-dismiss-silent",
+        model([reply, says("Proposed."), says("  "), says("Here.")]),
+    )
+    .start();
+    let (id, _) = exchange(&live, "propose the harrow reply");
+    dismiss(&live, &id, "not now").expect(200, &[("/proposals/0/state", is("dismissed"))]);
+    // Rounds run one at a time, so this answer comes after the dismissal's round has ended.
+    let _ = common::say(&live.base, &id, "anything else?");
+    let payload = (0..400)
+        .find_map(|_| {
+            let now = common::reading(&live.base, &id, &[]);
+            let answered = turns(&now)
+                .iter()
+                .any(|turn| turn["who"] == "model" && turn["text"] == "Here.");
+            if !answered {
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            answered.then_some(now)
+        })
+        .expect("the question was answered");
+    let told = common::told(&payload);
+    assert!(
+        !told.contains("Ask again") && !told.contains("nothing to say"),
+        "{told}"
+    );
+}
+
 #[test]
 fn a_tap_performs_the_stored_message() {
     let live = world("secretary-tap", script()).start();
