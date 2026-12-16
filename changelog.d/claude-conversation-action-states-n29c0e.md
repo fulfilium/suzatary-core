@@ -1,0 +1,2 @@
+### Changed
+- On a conversation, Stop now reads "Stopping…" at once and takes no second press. Regenerate, Edit question and Stop leave while a line of yours is still on its way to the box, and the question says "Sending…" meanwhile. An answer you erase reads "Erasing…" from the press until it reads erased, and also while the box has not heard the erase yet, instead of reading as erased. A refused Stop or Erase brings the control back with the toast.
