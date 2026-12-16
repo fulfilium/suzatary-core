@@ -109,6 +109,20 @@ interface Shot {
 /** The fixture by the DNS name `gate::fixture_name` answers to, which `web/e2e/cdp.ts` maps to the writer's server. */
 const NAMED_BASE = "https://box.example.test";
 
+/** True once the toast says `words`. */
+const toastSays = (words: string): string => `(document.getElementById("toast")?.textContent ?? "").includes("${words}")`;
+
+/** Undo from the toast of the act just done; the toast then says what it reversed. */
+const undoFromToast = async (page: Page): Promise<void> => {
+  await page.click("#toast .toastact");
+  await page.waitFor(toastSays("undid completion"), { timeout: 8000 });
+};
+
+/** The first fixture message, whose card is the triage agent's todo. */
+const MESSAGE_WITH_CARD = `#/mail/${cast.world.mail[0].msgid}`;
+const CARD = `.mailmessage .card[data-todo="${todos.agents.id}"]`;
+const CARD_DRAWN = `document.querySelector('${CARD}') !== null`;
+
 /** The checklist of a todo page in the middle of the window, with no toast of an earlier shot standing over it. */
 const checklistShown = async (page: Page): Promise<void> => {
   await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
@@ -330,6 +344,80 @@ const SHOTS: readonly Shot[] = [
     undo: async (page: Page): Promise<void> => {
       await page.click(`.tree .row[data-todo="${todos.urgent.id}"] .rowmain`);
       await page.waitFor(`document.querySelector(".rowopen") === null`);
+    },
+  },
+  // The acts of a todo, drawn alike in the list's panel, on the todo's page and on a message's card: the same buttons
+  // before, a toast with Undo once Done, and a toast that says what the Undo reversed. Undo from the toast restores the
+  // todo, so the next scene starts from the box's own state.
+  {
+    name: "list-opened-done",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await doneFromList(page, todos.high.id);
+      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+    },
+    undo: undoFromToast,
+  },
+  {
+    name: "list-opened-undone",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await doneFromList(page, todos.high.id);
+      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await undoFromToast(page);
+    },
+  },
+  {
+    name: "todo-done-undone",
+    hash: `#/todo/${todos.flat.id}`,
+    ready: `document.querySelector(".actrow .act-done") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.click(".actrow .act-done");
+      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await undoFromToast(page);
+    },
+  },
+  // A message's card of a todo it started: Done, Cancel and Confirm (the triage agent wrote it), as the panel offers them.
+  {
+    name: "message-card-before",
+    hash: MESSAGE_WITH_CARD,
+    ready: CARD_DRAWN,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.waitFor(`document.querySelector('${CARD} .act-done') !== null`, { timeout: 8000 });
+    },
+  },
+  {
+    name: "message-card-done",
+    hash: MESSAGE_WITH_CARD,
+    ready: CARD_DRAWN,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await tapped(page, `${CARD} .act-done`);
+      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+    },
+    undo: undoFromToast,
+  },
+  {
+    name: "message-card-undone",
+    hash: MESSAGE_WITH_CARD,
+    ready: CARD_DRAWN,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await tapped(page, `${CARD} .act-done`);
+      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await undoFromToast(page);
     },
   },
   // The add sheet refusing a todo with no words: the field says so where it is.
