@@ -379,7 +379,7 @@ impl HeldReplica {
 
     /// Each own line of conversation `id` the box does not hold, with the box's last ruling on it.
     /// A line refused for good, or resting on one, is ruled only while it gives the person words
-    /// back and they have not acted on them; one with none is told and let go.
+    /// back or names an act, and they have not acted on it; one with neither is told and let go.
     #[must_use]
     pub fn rulings(&self, id: &ConversationId) -> Vec<(&OwnLine, Ruling)> {
         use suzatary_store::replica::writes::Refusal;
@@ -902,7 +902,7 @@ impl HeldReplica {
     /// Every own record the device may let go, by its print, `told` naming the refusals the person
     /// was told of: a taken one whose keys the device holds elsewhere; a refused one the rows hold
     /// all the same; a refused one that gives the person words back once they acted on them, one
-    /// that gives none once told, and any the device let go as refused before. None of these while
+    /// that gives neither words nor an act (a signature) once told, and any the device let go as refused before. None of these while
     /// an own record still held back rests on it: letting the parent go would leave the child
     /// posted for ever.
     #[must_use]
@@ -918,7 +918,7 @@ impl HeldReplica {
             .filter(|(name, own)| {
                 self.holds(name)
                     || self.acted.contains(*name)
-                    || (own.words().is_none() && told.contains(own.print()))
+                    || (own.words().is_none() && own.act().is_none() && told.contains(own.print()))
             })
             .map(|(name, _)| *name)
             .collect();

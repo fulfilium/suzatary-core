@@ -660,6 +660,7 @@ impl Program for Conversation {
                     return Vec::new();
                 };
                 m.pressed.erased.push(line.clone());
+                m.folds.set(Folded::More(turn), Fold::Shut).ok();
                 let mut effects = let_go(m, Doing::Erase, Some(&line));
                 effects.push(Effect::Other(AppEffect::Core {
                     ask: Ask::Erase(line.clone()),

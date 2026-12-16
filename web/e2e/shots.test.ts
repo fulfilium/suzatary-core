@@ -1179,6 +1179,7 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector("#view .pagetitle") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
+      await clearToasts(page);
       await ask(page, "give me a rendered answer");
       await page.waitFor(`document.querySelector(".answerplace .againbutton") !== null`, { timeout: 20000 });
       await page.refuseObjects(["/api/stores/lines/objects"], `this device may not ${act} here`);
@@ -1194,10 +1195,11 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(
         act === "regenerate"
           ? `document.querySelector(".answerplace .againbutton") !== null`
-          : `document.querySelector(".turn-model .turnerasing") === null && document.querySelector(".turn-model.gone") === null`,
+          : `document.querySelector(".turn-model .turnerasing") === null && document.querySelector(".turn-model.gone") === null && document.querySelector(".turn-model .turnerase") === null`,
         { timeout: 8000 },
       );
-      await page.evaluate(`(() => { document.querySelector(".ownrefusal").scrollIntoView({ block: "center" }); return true; })()`);
+      // The turn's words and the row under them are in one frame.
+      await page.evaluate(`(() => { const row = document.querySelector(".ownrefusal"); window.scrollTo(0, row.getBoundingClientRect().bottom + window.scrollY - window.innerHeight + 220); return true; })()`);
     },
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();
@@ -1213,6 +1215,7 @@ const SHOTS: readonly Shot[] = [
     ready: STREAM_READY,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
+      await clearToasts(page);
       const words = `a question from the stream, ${state}`;
       if (state === "held") releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
       else await page.refuseObjects(["/api/stores/lines/objects"], "this device may not ask here");
@@ -1480,6 +1483,11 @@ async function answerable(page: Page): Promise<string> {
   const card = `.inboxpage .proposal[data-conversation="${id}"]`;
   await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 15000 });
   return card;
+}
+
+/** A toast an earlier shot raised is gone before this picture is taken. */
+async function clearToasts(page: Page): Promise<void> {
+  await page.waitFor(`(document.getElementById("toast")?.textContent ?? "") === "" || document.getElementById("toast")?.hidden === true`, { timeout: 15000 });
 }
 
 async function ask(page: Page, said: string): Promise<void> {
