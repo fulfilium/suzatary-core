@@ -246,6 +246,7 @@ if [ "$1 $2" = "develop .#triage" ]; then
   if [ -n "${copy:-}" ]; then
     echo "journeys read $(tr '\n' ' ' <"$copy/instance.toml")" >>"$s/log"
     ! grep -q chains "$copy/instance.toml" || echo "✔ journeys: the stores are copied (1ms)"
+    [ ! -f "$s/journeys-slow" ] || exec tail -f /dev/null
   fi
   exit "$(cat "$s/live-half" 2>/dev/null || echo 0)"
 fi
@@ -1713,6 +1714,31 @@ fn deploy_carrying_an_instance_runs_the_journeys_over_the_served_instance() {
         "{}",
         deployed.log()
     );
+}
+
+/// A run the bound cuts says it ran out of time, with the journeys it had green, and the deploy
+/// goes back as for a red one.
+#[test]
+fn deploy_names_a_journeys_run_cut_by_its_bound_as_out_of_time_and_reverts() {
+    let deployed = Box_::new("journeys-out-of-time");
+    deployed.set("next-result", "success");
+    deployed.set("journeys-slow", "");
+    std::fs::create_dir(deployed.user().join("events")).expect("a store");
+    let carried = deployed.carry(
+        "next-instance.toml",
+        &format!("{WORLD_CURRENT}\n[[chains]]\nevents = \"events\"\n"),
+    );
+    let out =
+        deployed.deploy_carrying("--instance", &carried, &[("SUZATARY_DEPLOY_JOURNEYS", "1")]);
+    let stderr = text(&out.stderr);
+    assert!(!out.status.success(), "{stderr}");
+    assert!(
+        stderr.contains("journeys-live: out of time after")
+            && stderr.contains("1 journeys green, 0 failed"),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("journeys-live: red"), "{stderr}");
+    assert_eq!(deployed.lock(), deployed.old, "the deploy went back");
 }
 
 /// Once the web restarts the units run the new app, so a failure or a stop after it is said, not

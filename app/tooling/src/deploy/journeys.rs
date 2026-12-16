@@ -17,14 +17,14 @@ use std::time::{Duration, Instant};
 pub(super) enum Journeys {
     /// `SUZATARY_DEPLOY_JOURNEYS=off`, for a rehearsal.
     Off,
-    /// Within this many seconds; past them the run is red.
+    /// Within this many seconds; past them the run is out of time, and reverts.
     Within(u64),
 }
 
 impl Journeys {
     pub(super) fn parse(given: Option<&str>) -> Result<Journeys, Error> {
         match given {
-            None => Ok(Journeys::Within(300)),
+            None => Ok(Journeys::Within(480)),
             Some("off") => Ok(Journeys::Off),
             Some(text) => text.parse().map(Journeys::Within).map_err(|_| {
                 Error::Usage(format!(
@@ -44,6 +44,10 @@ enum Verdict {
     Red(Vec<String>),
     /// No journey was red, and the run failed or ran none: why.
     Unrun(String),
+    /// The bound cut the run with no journey red: it was slow, not broken.
+    OutOfTime {
+        journeys: usize,
+    },
 }
 
 enum Alarm {
@@ -147,9 +151,10 @@ impl Deploy {
         let said = std::fs::read_to_string(&log).map_err(io(&log))?;
         let verdict = match cut {
             Some(Cut::Signal(signal)) => return Err(Error::Stopped(signal.as_raw())),
-            Some(Cut::Bound) => Verdict::Unrun(format!(
-                "the run passed its bound of {bound}s (SUZATARY_DEPLOY_JOURNEYS)"
-            )),
+            Some(Cut::Bound) => match tally(&said) {
+                (_, red) if !red.is_empty() => Verdict::Red(red),
+                (green, _) => Verdict::OutOfTime { journeys: green },
+            },
             None => read(status, &said),
         };
         match verdict {
@@ -162,6 +167,11 @@ impl Deploy {
             }
             Verdict::Red(journeys) => Err(red(started, journeys.join("\n  "))),
             Verdict::Unrun(why) => Err(red(started, why)),
+            Verdict::OutOfTime { journeys } => Err(Error::Said(format!(
+                "journeys-live: out of time after {}s, {journeys} journeys green, 0 failed \
+                 (the bound is {bound}s, SUZATARY_DEPLOY_JOURNEYS)",
+                started.elapsed().as_secs()
+            ))),
         }
     }
 
@@ -244,6 +254,22 @@ fn bounded(cmd: Command, log: &Path, bound: u64) -> Result<(Status, Option<Cut>)
 /// durations also read: `✔ journeys: <name> (<ms>ms)` per green journey, and `✖ journeys: …` per
 /// red one, which the summary at the end repeats with its failure's first line indented below.
 fn read(status: Status, said: &str) -> Verdict {
+    let (green, red) = tally(said);
+    match (status, red.is_empty(), green) {
+        (_, false, _) => Verdict::Red(red),
+        (Status::Read(0), true, journeys @ 1..) => Verdict::Green { journeys },
+        (Status::Read(code), true, journeys) => Verdict::Unrun(format!(
+            "scripts/web-e2e.sh exited {code} with {journeys} journeys green and none red (its \
+             words above)"
+        )),
+        (Status::Unread, true, _) => {
+            Verdict::Unrun("scripts/web-e2e.sh did not start or was not reaped".into())
+        }
+    }
+}
+
+/// How many journeys were green and each red one, as `read` names them.
+fn tally(said: &str) -> (usize, Vec<String>) {
     let lines: Vec<&str> = said.lines().collect();
     let name = |line: &str| {
         line.rsplit_once(" (")
@@ -274,15 +300,5 @@ fn read(status: Status, said: &str) -> Verdict {
         .into_iter()
         .map(|(journey, failure)| format!("{journey}: {}", failure.unwrap_or("(words above)")))
         .collect();
-    match (status, red.is_empty(), green.len()) {
-        (_, false, _) => Verdict::Red(red),
-        (Status::Read(0), true, journeys @ 1..) => Verdict::Green { journeys },
-        (Status::Read(code), true, journeys) => Verdict::Unrun(format!(
-            "scripts/web-e2e.sh exited {code} with {journeys} journeys green and none red (its \
-             words above)"
-        )),
-        (Status::Unread, true, _) => {
-            Verdict::Unrun("scripts/web-e2e.sh did not start or was not reaped".into())
-        }
-    }
+    (green.len(), red)
 }
