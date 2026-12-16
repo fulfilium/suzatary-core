@@ -1732,23 +1732,28 @@ pub struct Bulk {
     todos: Vec<Generated>,
 }
 
-/// How many todos to generate on a chain, as `--todos` spells it: `<chain>=<count>`.
+/// How many todos to generate on a chain, as `--todos` spells it: `<chain>=<count>`, or
+/// `<chain>=<count>,depth=<rewrites>` for that many more rewrites of every todo, a history as deep as
+/// a todo of the live store has.
 #[derive(Debug, Clone)]
 pub struct Generated {
     chain: String,
     count: usize,
+    depth: usize,
 }
 
 impl std::str::FromStr for Generated {
     type Err = String;
 
     fn from_str(s: &str) -> Result<Self, String> {
-        let (chain, count) = s
+        let (chain, sizes) = s
             .split_once('=')
-            .ok_or_else(|| format!("{s:?} is not <chain>=<count>"))?;
+            .ok_or_else(|| format!("{s:?} is not <chain>=<count>[,depth=<rewrites>]"))?;
+        let (count, depth) = sizes.split_once(",depth=").unwrap_or((sizes, "0"));
         Ok(Generated {
             chain: chain.to_owned(),
             count: count.parse().map_err(|e| format!("{count:?}: {e}"))?,
+            depth: depth.parse().map_err(|e| format!("{depth:?}: {e}"))?,
         })
     }
 }
@@ -2056,9 +2061,15 @@ fn bulk_todo(n: usize) -> String {
 }
 
 /// `count` todos on a chain: each created, written with a deadline one to sixty days away,
-/// and written again a day later, every fifth then completed.
+/// and written again a day later, then rewritten `depth` more times a minute apart, every fifth then
+/// completed.
 fn bulk_todos(read: &crate::instance::Instance, generated: &Generated) -> anyhow::Result<()> {
-    let Generated { chain, count } = generated;
+    let Generated {
+        chain,
+        count,
+        depth,
+    } = generated;
+    let depth = i64::try_from(*depth)?;
     let count = *count;
     if count == 0 {
         return Ok(());
@@ -2077,23 +2088,21 @@ fn bulk_todos(read: &crate::instance::Instance, generated: &Generated) -> anyhow
             "",
         )?);
         let due = now + Duration::days(i64::try_from(1 + n % 60)?);
-        for (ago, start) in [(20, 0.6), (19, 0.5)] {
+        let rewrites = (0..depth).map(|k| (Duration::days(18) - Duration::minutes(k), 0.4));
+        let writes = [(Duration::days(20), 0.6), (Duration::days(19), 0.5)]
+            .into_iter()
+            .chain(rewrites);
+        for (ago, start) in writes {
             events.push(mk_authored(
                 &id,
-                fpl::datetime_of(now - Duration::days(ago))?,
+                fpl::datetime_of(now - ago)?,
                 owner,
                 "todo",
                 born,
                 suzatary_record::record::MarkupSource::from_chain(format!(
                     "Le dossier n° {n}, à rendre"
                 )),
-                mk_decay(
-                    start,
-                    0.05,
-                    due,
-                    Duration::days(14),
-                    Some(now - Duration::days(ago)),
-                )?,
+                mk_decay(start, 0.05, due, Duration::days(14), Some(now - ago))?,
                 Vec::new(),
                 "",
                 suzatary_record::record::MarkupSource::from_chain(""),

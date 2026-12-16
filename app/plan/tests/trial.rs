@@ -9,8 +9,10 @@ use prodrome_term::fpl;
 use prodrome_term::term::CurvePoint;
 use prodrome_todo::event::{mk_completed, mk_tended};
 use prodrome_todo::group::Edge;
+use std::num::NonZeroU32;
 use suzatary_plan::priced::{Price, Rows};
-use suzatary_plan::trial::Trial;
+
+use suzatary_plan::trial::{Jitter, Study, Trial};
 use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Envelope, Record, TodoEvent};
 use suzatary_signatures::believed::Preview;
@@ -29,8 +31,8 @@ fn store(seed: u128, events: Vec<TodoEvent>) -> Vec<(Hash, Envelope)> {
     preview.objects().to_vec()
 }
 
-/// The trial of `objects` read at noon on `day`.
-fn trial(objects: Vec<(Hash, Envelope)>, day: u32) -> Trial {
+/// What `read` makes of the study of `objects` at noon on `day`.
+fn studied<T>(objects: Vec<(Hash, Envelope)>, day: u32, study: impl FnOnce(&Study<'_>) -> T) -> T {
     let chain = chain();
     let read = Read::of_objects([(chain.clone(), Untrusted::none(), objects)]);
     let set = read.set(at(day));
@@ -39,7 +41,16 @@ fn trial(objects: Vec<(Hash, Envelope)>, day: u32) -> Trial {
     let env = set.env(&chain).expect("it reads").expect("an env");
     let records = records_of(&held.sides.0);
     let rows = Rows::new(&entries, &records, &env);
-    Trial::read(&rows, &held.sides.0, held.untrusted, set.instant()).expect("one root")
+    study(&Study::of(&rows, &held.sides.0, held.untrusted, set.instant()).expect("one root"))
+}
+
+/// The trial of `objects` read at noon on `day`.
+#[expect(
+    clippy::redundant_closure_for_method_calls,
+    reason = "`Study::trial` names one lifetime where the closure takes any"
+)]
+fn trial(objects: Vec<(Hash, Envelope)>, day: u32) -> Trial {
+    studied(objects, day, |study| study.trial())
 }
 
 fn flat(value: f64) -> prodrome_term::term::Term {
@@ -169,12 +180,9 @@ fn a_chore_gains_more_each_day_it_is_late() {
     }
 }
 
-/// One store with the two one-offs on a goal judged 0.5 (`a` to 0.8, `b` to 0.6) and the chore of a
-/// goal "plants", read on day 10, three days after the chore was due, under one root over both
-/// goals. Today's reading holds each done level for all 32 days and reads the chore as no more
-/// than its stated move; the links let it rise as it ages.
-#[test]
-fn the_links_rank_the_late_chore_above_the_one_offs_that_today_ranks_it_below() {
+/// The two one-offs on a goal judged 0.5 (`a` to 0.8, `b` to 0.6) and the chore of a goal "plants",
+/// under one root over both goals.
+fn three_todos() -> Vec<(Hash, Envelope)> {
     let mut events = chore(None, false);
     events.extend([
         judged("goal", 0.5, 1),
@@ -184,7 +192,15 @@ fn the_links_rank_the_late_chore_above_the_one_offs_that_today_ranks_it_below() 
         effects("a", open_moves(vec![("goal", gain(0.8))])),
         effects("b", open_moves(vec![("goal", gain(0.6))])),
     ]);
-    let trial = trial(store(4, events), 10);
+    store(4, events)
+}
+
+/// The store of `three_todos` read on day 10, three days after the chore was due. Today's reading
+/// holds each done level for all 32 days and reads the chore as no more than its stated move; the
+/// links let it rise as it ages.
+#[test]
+fn the_links_rank_the_late_chore_above_the_one_offs_that_today_ranks_it_below() {
+    let trial = trial(three_todos(), 10);
     let order = |price: fn(&Trial, &str) -> f64| {
         let mut todos = ["a", "b", "water"];
         todos.sort_by(|x, y| price(&trial, x).total_cmp(&price(&trial, y)));
@@ -202,6 +218,20 @@ fn the_links_rank_the_late_chore_above_the_one_offs_that_today_ranks_it_below() 
         "open 3; priced today 3, by links 3; chores 1 (priced today 1, by links 1)\n\
          rank: same 0, up 1, down 2; largest move up 2, down 1\n\
          chores: up 1, down 0, same 0\n\
-         goals read below their judged level now 1"
+         goals read below their judged level now 1\n\
+         numbers typed over 3 open todos: today 6 (mean 2.00), links 4 (mean 1.33)"
     );
+}
+
+/// With no spread no draw moves a level, so each reading keeps its first row and all of its top ten
+/// in every draw.
+#[test]
+fn a_jitter_of_no_spread_keeps_every_row_in_every_draw() {
+    let draws = NonZeroU32::new(5).expect("five");
+    let jitter = Jitter::new(0.0, draws, 7).expect("a spread");
+    let held = studied(three_todos(), 10, |study| study.jittered(&jitter)).expect("rows");
+    for reading in [&held.today, &held.links] {
+        assert_eq!(reading.first(), 5);
+        assert_eq!(reading.kept(), [3; 5]);
+    }
 }

@@ -201,11 +201,21 @@ pub fn prices(rows: &Rows<'_>, now: Instant) -> BTreeMap<TodoId, Priced> {
 /// The price of each open todo of `entries` that moves a situation, against `plan`.
 #[must_use]
 pub fn priced(entries: &[Entry], plan: &Plan, now: Instant) -> BTreeMap<TodoId, Priced> {
+    priced_by(entries, now, |at| plan.price(at))
+}
+
+/// The price of each open todo of `entries` that moves a situation, as `price` gives it.
+#[must_use]
+pub fn priced_by(
+    entries: &[Entry],
+    now: Instant,
+    price: impl Fn(&Located) -> Option<f64>,
+) -> BTreeMap<TodoId, Priced> {
     entries
         .iter()
         .filter(|entry| entry.is_open())
         .filter_map(|entry| {
-            let price = plan.price(&located(entry))?;
+            let price = price(&located(entry))?;
             let missed = entry.reading.effects.iter().all(|effects| match effects {
                 Effects::Due { deadline, .. } => instant_of(*deadline) <= now,
                 Effects::Open { .. } => false,

@@ -11,7 +11,7 @@
 mod read;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use prodrome_dag::dag::Dag;
 use prodrome_dag::registers;
@@ -29,21 +29,54 @@ pub use read::Read;
 /// A member's reading at one instant; `None` for a chain nothing has begun.
 pub type Reading = Result<Option<(Hash, fpl::Member)>, NotAMember>;
 
-/// One chain's last reading, kept with its instant; hold it beside exactly the objects it read.
+/// One chain's last memo, kept with the last event instant it saw; hold it beside exactly the objects it read.
 #[derive(Debug, Default)]
-pub struct Remembered(Mutex<Option<(Datetime, Reading)>>);
+pub struct Remembered(Mutex<Option<(Option<Datetime>, Memo)>>);
+
+/// What a chain's events up to one instant fix, each made once however many requests ask: the
+/// member's reading, the chain's rows and the words its todos hold. A row reads only its price
+/// from the instant asked, so a set prices the kept rows again.
+#[derive(Debug, Clone)]
+pub struct Memo {
+    reading: Reading,
+    rows: Arc<OnceLock<Result<Vec<Entry>, NotAMember>>>,
+    noted: Arc<OnceLock<Noted>>,
+}
+
+/// The entries each todo of a chain holds itself, as [`suzatary_record::context::own`] reads them.
+pub type Noted = BTreeMap<String, Vec<Reaching>>;
+
+impl Memo {
+    fn of(reading: Reading) -> Memo {
+        Memo {
+            reading,
+            rows: Arc::default(),
+            noted: Arc::default(),
+        }
+    }
+}
 
 impl Remembered {
-    pub fn reading(&self, held: Held<'_>, at: Datetime) -> Reading {
+    /// A fold reads the events dated at or before its instant and nothing else of the instant, so
+    /// what it reads is the same at every instant from one event to the next: a request at the time
+    /// now finds the memo the last one made.
+    pub fn memo(&self, held: Held<'_>, at: Datetime) -> Memo {
+        let seen = held
+            .sides
+            .0
+            .iter()
+            .filter_map(|node| node.event().map(prodrome_todo::event::TodoEvent::at))
+            .filter(|when| *when <= at)
+            .max();
         let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((when, reading)) = kept.as_ref()
-            && *when == at
+        if let Some((last, memo)) = kept.as_ref()
+            && *last == seen
         {
-            return reading.clone();
+            return memo.clone();
         }
-        let read = reading(held, at);
-        *kept = Some((at, read.clone()));
-        read
+        let memo = Memo::of(reading(held, at));
+        *kept = Some((seen, memo.clone()));
+        memo
     }
 }
 
@@ -65,6 +98,7 @@ pub fn reading(held: Held<'_>, at: Datetime) -> Reading {
 }
 
 use suzatary_base::chains::ChainName;
+use suzatary_record::context::{self, Reaching};
 use suzatary_record::record::{ChainEvent, Entry, Sides};
 
 /// The todo chains read as one set at one instant.
@@ -83,7 +117,7 @@ pub struct ChainSet<'a> {
 /// A `Failed` chain's rows still read, at its own prices.
 #[derive(Debug, Clone)]
 enum Member<'a> {
-    Priced(Held<'a>),
+    Priced(Held<'a>, Memo),
     Failed(Held<'a>, NotAMember),
     Unread(NotAMember),
 }
@@ -91,15 +125,24 @@ enum Member<'a> {
 impl<'a> Member<'a> {
     fn held(&self) -> Result<&Held<'a>, &NotAMember> {
         match self {
-            Member::Priced(held) | Member::Failed(held, _) => Ok(held),
+            Member::Priced(held, _) | Member::Failed(held, _) => Ok(held),
             Member::Unread(why) => Err(why),
         }
     }
 
     fn failure(&self) -> Option<&NotAMember> {
         match self {
-            Member::Priced(_) => None,
+            Member::Priced(..) => None,
             Member::Failed(_, why) | Member::Unread(why) => Some(why),
+        }
+    }
+
+    /// What `make` reads of the chain, made once for a priced member however many requests ask. A
+    /// failed member keeps the prices of the instant asked, so it reads each time.
+    fn kept<T: Clone>(&self, cell: fn(&Memo) -> &OnceLock<T>, make: impl FnOnce() -> T) -> T {
+        match self {
+            Member::Priced(_, memo) => cell(memo).get_or_init(make).clone(),
+            Member::Failed(..) | Member::Unread(_) => make(),
         }
     }
 }
@@ -195,18 +238,18 @@ impl<'a> ChainSet<'a> {
     /// Never refused: a chain whose reading fails is held as that failure.
     #[must_use]
     pub fn hold(self, held: Held<'a>) -> ChainSet<'a> {
-        let read = reading(held, self.at);
-        self.hold_as(held, read)
+        let memo = Memo::of(reading(held, self.at));
+        self.hold_as(held, memo)
     }
 
     #[must_use]
     pub fn hold_remembered(self, held: Held<'a>, remembered: &Remembered) -> ChainSet<'a> {
-        let read = remembered.reading(held, self.at);
-        self.hold_as(held, read)
+        let memo = remembered.memo(held, self.at);
+        self.hold_as(held, memo)
     }
 
-    fn hold_as(mut self, held: Held<'a>, read: Reading) -> ChainSet<'a> {
-        let member = match read {
+    fn hold_as(mut self, held: Held<'a>, memo: Memo) -> ChainSet<'a> {
+        let member = match memo.reading.clone() {
             Ok(Some((genesis, member))) => {
                 self.displaced.remove(held.name);
                 let key = Prodrome::Genesis(genesis);
@@ -219,9 +262,11 @@ impl<'a> ChainSet<'a> {
                 self.stores = held
                     .priced(std::mem::take(&mut self.stores), &genesis, member)
                     .named(held.name.as_str(), genesis);
-                Member::Priced(held)
+                Member::Priced(held, memo)
             }
-            Ok(None) => Member::Priced(held),
+            // No member prices these rows, so each keeps the price it was read at: they are read
+            // each time, from a memo no request shares.
+            Ok(None) => Member::Priced(held, Memo::of(Ok(None))),
             Err(failure) => Member::Failed(held, failure),
         };
         self.members.insert(held.name.clone(), member);
@@ -258,11 +303,13 @@ impl<'a> ChainSet<'a> {
     }
 
     pub fn held(&self, name: &ChainName) -> Result<&Held<'a>, NotAMember> {
+        self.member(name)?.held().map_err(Clone::clone)
+    }
+
+    fn member(&self, name: &ChainName) -> Result<&Member<'a>, NotAMember> {
         self.members
             .get(name)
-            .ok_or_else(|| NotAMember::Absent(name.clone()))?
-            .held()
-            .map_err(Clone::clone)
+            .ok_or_else(|| NotAMember::Absent(name.clone()))
     }
 
     /// The heads of each chain the set read, which a fold of any one of them priced through.
@@ -296,9 +343,18 @@ impl<'a> ChainSet<'a> {
     /// own prices.
     pub fn entries(&self, name: &ChainName) -> Result<Vec<Entry>, NotAMember> {
         let held = self.held(name)?;
-        let mut rows =
-            prodrome_reading::view::entries(&held.sides.0, &held.sides.1, self.at, held.untrusted)
-                .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))?;
+        let mut rows = self.member(name)?.kept(
+            |memo| &memo.rows,
+            || {
+                prodrome_reading::view::entries(
+                    &held.sides.0,
+                    &held.sides.1,
+                    self.at,
+                    held.untrusted,
+                )
+                .map_err(|failed| NotAMember::Unread(name.clone(), failed.to_string()))
+            },
+        )?;
         let home = home_of(held.dag);
         let now = self.instant();
         let stores = self.stores_of(name);
@@ -311,6 +367,15 @@ impl<'a> ChainSet<'a> {
             row.price = Price::read(row.spec().clone(), linked, &node, &stores, now, &member.env);
         }
         Ok(rows)
+    }
+
+    /// The entries each todo of chain `name` holds itself, for the todos that hold any.
+    pub fn noted(&self, name: &ChainName) -> Result<Noted, NotAMember> {
+        let held = self.held(name)?;
+        Ok(self.member(name)?.kept(
+            |memo| &memo.noted,
+            || context::own(held.sides, held.untrusted, self.at),
+        ))
     }
 
     /// The environment the rows of chain `name` are priced against: its home prodrome's bindings,
