@@ -219,9 +219,3 @@ pub(crate) fn card_standings(
         .map(|(proposal, standing)| (proposal, card_standing(standing)))
         .collect()
 }
-
-/// What a card says in the brackets of "could not write your answer (…)" for a journal row's `why`.
-#[wasm_bindgen]
-pub fn decision_words(why: &str) -> Result<String, JsError> {
-    Ok(parsed::<Why>("why", why)?.words())
-}

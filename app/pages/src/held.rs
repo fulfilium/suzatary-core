@@ -168,10 +168,8 @@ pub(crate) enum Standing {
     Refused {
         why: String,
     },
-    /// The device could not write it as an object, for this reason; it keeps it and tries again.
-    Unmade {
-        why: String,
-    },
+    /// The device could not write it as an object; it keeps it and tries again. The card says why.
+    Unmade {},
 }
 
 /// The replica a held write is in.

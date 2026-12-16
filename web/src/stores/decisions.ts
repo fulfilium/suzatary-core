@@ -183,7 +183,7 @@ export namespace decisions {
             case "Kept":
               return [{ store: PLACE[e.store], name: e.id, standing: { type: "Sending" } }]
             case "Unmade":
-              return [{ store: PLACE[e.store], name: e.id, standing: { type: "Unmade", why: core.decision_words(JSON.stringify(s.why)) } }]
+              return [{ store: PLACE[e.store], name: e.id, standing: { type: "Unmade" } }]
             case "Sending":
             case "AwaitingTrust":
             case "Refused":

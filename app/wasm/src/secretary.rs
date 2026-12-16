@@ -118,10 +118,8 @@ impl Proposals {
         read(&inbox, &inbox.failed)
     }
 
-    /// `rows` (`[ProposalRow]`, as the box drew them) decided as this device's journal stands
-    /// (`decisions`: `{proposal: Standing}`). Answered at once: a decision stands over an inbox this
-    /// device cannot read, which is what the journal is for; where it holds none, an inbox that does
-    /// not read adds nothing.
+    /// `rows` (`[ProposalRow]`, as the box drew them) decided as `decisions` (`{proposal: Standing}`)
+    /// says: a decision stands over an inbox that does not read.
     pub fn taps(&self, rows: &str, decisions: &str) -> Result<String, JsError> {
         let mut rows: Vec<ProposalRow> = parsed("rows", rows)?;
         let own = card_standings(parsed("decisions", decisions)?);

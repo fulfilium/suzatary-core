@@ -97,8 +97,6 @@ export interface Core {
   decision_event: (decision: string) => string;
   /** `{standing, settling}` of a journal row's `tried` and what its store says (`Seen`), as JSON. */
   decision_reading: (tried: string, seen: string) => string;
-  /** What a card says in the brackets of "could not write your answer (…)" for a journal row's `why`, as JSON. */
-  decision_words: (why: string) => string;
   /** `{hash, text}`: the `Signed`, refused unless `signature` verifies. */
   signed: (object: string, key: string, signature: string) => string;
   /** Why a text is no topic (`Topic::new`'s refusal), or `undefined` for a topic. */
