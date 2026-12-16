@@ -145,7 +145,11 @@ pub enum CodingShape {
     /// Fired before links, so no poll reads the repository it pushed to. Stored lines rest on it,
     /// and it reads as a retired line.
     #[serde(rename = "fired")]
-    Unlinked {},
+    Unlinked {
+        id: suzatary_inbox::coding::SessionId,
+        url: SessionUrl,
+        at: String,
+    },
     /// Reported on a branch.
     Reported {
         id: suzatary_inbox::coding::SessionId,
@@ -506,7 +510,7 @@ pub fn join(
                 session,
             };
             match session {
-                CodingShape::Unlinked {} => Entry::Retired { at },
+                CodingShape::Unlinked { .. } => Entry::Retired { at },
                 CodingShape::Fired {
                     id,
                     url,
