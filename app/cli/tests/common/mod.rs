@@ -1790,6 +1790,9 @@ impl SettingsFixture {
             stamp: suzatary_cli::stamp::stamped(serve::Build::Compiled(
                 suzatary_cli::stamp::build(),
             )),
+            sources: Arc::new(suzatary_io_local::source_health::beside(
+                &data.join("heartbeat"),
+            )),
             data,
         }
     }

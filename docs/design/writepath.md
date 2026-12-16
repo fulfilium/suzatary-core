@@ -244,15 +244,15 @@ contains neither. That boundary is a privacy boundary, so AGENTS.md §8 asks for
 
 **How.** `POST /api/devices/report`, a route of its own. It does not go through a store, because the
 report must not share the fate of the store that failed. The route asks `Trust::admits` as every
-write does, and `app/cli/tests/writes.rs` names it. An untrusted device's decisions are
+write does (the guard `Device`), and `app/cli/tests/writes.rs` names it. An untrusted device's decisions are
 `AwaitingTrust`, and the device-trust card in Settings already speaks for those. Android is a
 WebView. Its own code calls only `/api/portal` and the OAuth consent routes, so the APK needs no
 change.
 
-**On the box.** `SourceKey::Device(DeviceKey)` is a new source in `app/health`. Its register is the
-latest report from that device. The source health page draws one line per device that holds
-something, for example "Phone abcd… (2.1.499): 3 answers it could not make since 12-14 05:50: the
-Inbox does not read on it". A device whose report reaches the box is in reach, so a decision it holds
+**On the box.** `SourceKey::Device(PublicKey)` is a new source in `app/health`. Its register is the
+latest report from that device. Settings draws one line per device that holds something, in the
+group "This box", for example "Device abcd1234…: 2.1.499 (abcd123): 3 answers it could not make since
+2026-12-14 05:50 UTC: the Inbox store: the inbox does not read". A device whose report reaches the box is in reach, so a decision it holds
 past a bound is a fault, not a lack of signal. Two bounds file an agent todo on the upkeep chain, by
 the existing `failuresaretodos` path: any `Unmade` for 10 minutes (`Spelling` at once), and any
 `Kept`, `Spelled` or `Signed` for 30 minutes. The todo names the device, the build, the class, the

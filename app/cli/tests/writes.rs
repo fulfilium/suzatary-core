@@ -56,6 +56,23 @@ fn nothing_but_the_named_writes_answers_a_post() {
     }
 }
 
+/// A device's report is a write of its own, mounted and refused when nothing signs it: the box
+/// answers it as a write, never as a read (405) and never as a route nobody mounted (404).
+#[test]
+fn the_device_report_is_a_named_write_that_an_unsigned_post_does_not_make() {
+    let base = base();
+    let mut response = common::agent()
+        .post(format!("{base}/api/devices/report"))
+        .send_json(serde_json::json!({}))
+        .expect("the request completes");
+    let status = common::status(&response);
+    let _ = response.body_mut().read_to_string();
+    assert!(
+        matches!(status, 400 | 401 | 403),
+        "POST /api/devices/report answered {status} to an unsigned request"
+    );
+}
+
 /// No CORS or cookie header rides with any answer.
 #[test]
 fn it_sends_no_cors_or_cookie_headers() {
