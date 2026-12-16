@@ -217,10 +217,27 @@ proptest! {
     /// The recogniser reads at least what the ASCII pattern before it read.
     #[test]
     fn an_ascii_address_is_still_read(text in "[a-zA-Z0-9._%+@ -]{0,60}") {
-        let old = regex::Regex::new(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+").expect("a literal pattern");
-        let now: Vec<_> = addresses(&text).map(|a| a.range()).collect();
-        for found in old.find_iter(&text) {
-            prop_assert!(now.iter().any(|r| r.start <= found.start() && found.end() <= r.end), "{:?}", text);
+        for known in KNOWN_TEXTS {
+            ascii_address_is_covered(known)?;
         }
+        ascii_address_is_covered(&text)?;
     }
+}
+
+/// Texts that once failed the law below: `0.a@0.A` was the domain of the spaced `A@ 0.a`.
+const KNOWN_TEXTS: [&str; 1] = ["A@ 0.a@0.A"];
+
+fn ascii_address_is_covered(text: &str) -> Result<(), TestCaseError> {
+    let old = regex::Regex::new(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+")
+        .expect("a literal pattern");
+    let now: Vec<_> = addresses(text).map(|a| a.range()).collect();
+    for found in old.find_iter(text) {
+        prop_assert!(
+            now.iter()
+                .any(|r| r.start <= found.start() && found.end() <= r.end),
+            "{:?}",
+            text
+        );
+    }
+    Ok(())
 }
