@@ -207,10 +207,17 @@ app.scene("a tap made while the inbox does not read is kept, survives a reload a
   await app.page.waitFor(`${JOURNAL}.then((tries) => tries.length === 1 && tries[0] === "Failed")`, { timeout: 15000 });
   assert.equal((await fold(app.page)).some((entry) => entry.todo === "e2epulledtap"), false, "nothing reached the box yet");
 
+  // The card draws as before while the inbox does not read, so the person taps it again.
+  await tapped(app.page, `${card} .act-confirm`);
+  await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
+  await tapped(app.page, `${card} .act-confirm.confirming`);
+  assert.deepEqual(await journal(), ["Failed"], "a second tap of the card keeps nothing new");
+
   await app.page.reload();
   assert.deepEqual(await journal(), ["Failed"], "the decision outlives a reload");
 
   await app.page.resumeRequests();
   await app.page.waitFor(`${JOURNAL}.then((tries) => tries.length === 0)`, { timeout: 60000 });
-  assert.ok((await fold(app.page)).some((entry) => entry.todo === "e2epulledtap"), "the box performed the tap once the inbox read");
+  assert.equal((await fold(app.page)).filter((entry) => entry.todo === "e2epulledtap").length, 1, "the box performed the tap once the inbox read");
+  await app.page.waitFor(`document.querySelector('${card}').textContent.includes("Applied: 1 change")`, { timeout: 15000 });
 });

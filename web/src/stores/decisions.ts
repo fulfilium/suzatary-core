@@ -69,6 +69,12 @@ export namespace decisions {
     readonly changed: (f: () => void) => void
   }
 
+  const Answered = d.json(d.obj<{ proposal: string }>({ proposal: d.str }))
+  const answered = (decision: string): string | null => {
+    const read = Answered(decision)
+    return read.type === "Val" ? read.v.proposal : null
+  }
+
   export const of = (core: Core, places: { readonly [N in Name]: Place }, now: () => number): T => {
     const j = journal.of<Name, Why>(db, d.oneOf<Name>(NAMES), Why)
 
@@ -139,7 +145,10 @@ export namespace decisions {
       })
 
     return {
-      answer: (proposal, tap, at, actor) => kept("inbox", core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY)))),
+      answer: async (proposal, tap, at, actor) => {
+        const stands = (await j.rows("inbox")).some(e => answered(e.decision) === proposal)
+        if (!stands) await kept("inbox", core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY))))
+      },
       ask: (ask, at, actor) => kept("asks", core.decide_ask(ask, at, actor)),
       settle,
       counts: async () => {
