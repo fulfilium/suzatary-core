@@ -239,7 +239,8 @@ fn secret_card(state: &str) -> Value {
     secret["state"] = json!(state);
     secret["act"] =
         json!({"kind": "secret", "label": "the calendar's link", "found": null, "link": null});
-    secret["card"]["answers"] = json!([{"verb": "store", "label": "Store", "done": "Stored", "asks": "value", "input": "The link"}]);
+    secret["card"]["answers"] =
+        json!([{"verb": "store", "label": "Store", "asks": "value", "input": "The link"}]);
     secret["card"]["by"] = json!({"kind": "secretary"});
     secret["card"]["problem"] = json!("");
     secret["card"]["link"] = json!(null);

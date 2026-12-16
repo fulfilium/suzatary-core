@@ -358,7 +358,7 @@
          "answers": [
           {
            "asks": "value",
-           "done": "stored your Work calendar's secret link",
+           
            "input": "Your Work calendar's secret link",
            "label": "Try again",
            "verb": "store"
@@ -408,7 +408,7 @@
          "answers": [
           {
            "asks": "confirm",
-           "done": "running: authorising ada-work@example.test to send",
+           
            "label": "Sign in to send",
            "question": "Sign ada-work@example.test in to send mail? The box shows a code to enter on Microsoft's page; reading is not touched.",
            "verb": "run",
@@ -469,7 +469,7 @@
          "answers": [
           {
            "asks": "confirm",
-           "done": "removed",
+           
            "label": "Remove",
            "question": "Remove it from the instance file?",
            "verb": "remove",
@@ -539,7 +539,7 @@
          "answers": [
           {
            "asks": "confirm",
-           "done": "allowed",
+           
            "label": "Allow",
            "question": "Let the calendar fetch from https://cal.example.test?",
            "verb": "allow",

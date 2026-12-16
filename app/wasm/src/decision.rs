@@ -11,7 +11,6 @@ use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::sealed_value::CardPublic;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
 
-use suzatary_api::wire::StoreName;
 use suzatary_store::replica::journal::{self, Seen, Tried, reading};
 use suzatary_stores::asks::{AskEvent, read, waits};
 use suzatary_topics::wire::topics::CardStanding;
@@ -167,42 +166,28 @@ impl Asks {
     }
 }
 
-/// Why a decision could not be made into an object, as the page's journal keeps it. The core's
-/// own words of it, which name objects by hash, stay in the journal and the device's report.
+/// Why a decision could not be made into an object, as the page's journal keeps it. A store that does
+/// not read is a delay; a decision the core will not spell is a loss. The core's own words of either name
+/// objects by hash and stay in the journal and the device's report.
 #[derive(serde::Deserialize)]
 #[serde(tag = "type")]
 pub(crate) enum Why {
-    /// The store's reading failed.
-    Unreadable { store: StoreName },
-    /// The core would not spell the decision as an event.
-    Spelling,
+    Unreadable {},
+    Spelling {},
 }
 
-impl Why {
-    /// What a card says in the brackets of "could not write your answer (…)". The core's error
-    /// names objects by hash and is left to the device's report.
-    fn words(&self) -> String {
-        match self {
-            Why::Unreadable { store } => {
-                let place = match store {
-                    StoreName::Inbox => "Inbox",
-                    StoreName::Lines => "conversations",
-                    StoreName::Topics => "topics",
-                    StoreName::TopicAliases => "topic names",
-                    StoreName::Asks => "requests to the box",
-                };
-                format!("the {place} on this phone does not read")
-            }
-            Why::Spelling => "this phone could not spell it".to_owned(),
-        }
-    }
-}
-
-/// A journal's standing of a decision as a card says it.
+/// A journal's standing of a decision as a card says it: a delay reads as a decision kept.
 pub(crate) fn card_standing(standing: journal::Standing<Why>) -> CardStanding {
     match standing {
-        journal::Standing::Kept => CardStanding::Kept {},
-        journal::Standing::Unmade { why, .. } => CardStanding::Unmade { why: why.words() },
+        journal::Standing::Kept
+        | journal::Standing::Unmade {
+            why: Why::Unreadable {},
+            ..
+        } => CardStanding::Kept {},
+        journal::Standing::Unmade {
+            why: Why::Spelling {},
+            ..
+        } => CardStanding::Unmade {},
         journal::Standing::Sending => CardStanding::Sending {},
         journal::Standing::AwaitingTrust => CardStanding::AwaitingTrust {},
         journal::Standing::Refused { why } => CardStanding::Refused { why },

@@ -160,6 +160,8 @@ export namespace questions {
     Taps: { q: { readonly rows: readonly ProposalRow[] }; a: text.Text<readonly ProposalRow[]> }
     // The decision on a card the device could not make, let go.
     LetGo: { q: { readonly proposal: string }; a: null }
+    // The same for the row the mark names.
+    LetGoRow: { q: { readonly id: string }; a: null }
     // Every conversation the skeleton holds, each row as far as the device holds its words, asked for behind it.
     Conversations: { q: Record<never, never>; a: ConversationsPayload }
     Conversation: { q: { readonly id: string; readonly window: Window; readonly memory: MemoryPayload | null }; a: One }
@@ -580,6 +582,8 @@ export namespace questions {
           return stores.decisions.standings().then(own => text.said<readonly ProposalRow[]>(proposals().taps(JSON.stringify(q.rows), JSON.stringify(own))))
         case "LetGo":
           return stores.decisions.letGo(q.proposal).then(() => null)
+        case "LetGoRow":
+          return stores.decisions.letGoRow(q.id).then(() => null)
         case "Tap":
           return stores.tap(q.proposal, q.tap, q.at, q.actor).then(() => null)
         case "Ask":

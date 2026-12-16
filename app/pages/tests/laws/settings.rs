@@ -351,7 +351,7 @@ proptest! {
         let mut secret = proposal(1).new_tree(&mut proptest::test_runner::TestRunner::deterministic()).expect("a row").current();
         secret["state"] = json!("standing");
         secret["act"] = json!({"kind": "secret", "label": "the calendar's link", "found": null, "link": null});
-        secret["card"]["answers"] = json!([{"verb": "store", "label": "Store", "done": "Stored", "asks": "value", "input": "The link"}]);
+        secret["card"]["answers"] = json!([{"verb": "store", "label": "Store", "asks": "value", "input": "The link"}]);
         secret["card"]["problem"] = json!("");
         secret["card"]["link"] = json!(null);
         let overview = |offers: bool| json!({

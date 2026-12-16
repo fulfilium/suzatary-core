@@ -1413,7 +1413,7 @@ const SHOTS: readonly Shot[] = [
   // The states of a card answer at phone width, each on a card of changes the triage agent files for it: the card with its
   // buttons; just tapped, when it has left the list; kept on the device while the box takes no post, when the mark says so;
   // and, once the box answers, done and under "Settled today". The refused and trust states are `outbox-refused` and
-  // `outbox-trust`; an answer the phone could not write and let go are the next two.
+  // `outbox-trust`; an answer the phone holds while the inbox does not read, and its being let go, are the next two.
   ...(["card-before", "card-tapped", "card-kept-away", "card-done"] as const).map((name): Shot => ({
     name,
     hash: "#/inbox",
@@ -1425,10 +1425,13 @@ const SHOTS: readonly Shot[] = [
       const card = await cardOfChanges(page);
       if (name === "card-before") return void (await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`));
       if (name !== "card-done") await page.failRequests(["/api/stores/inbox/objects"]);
+      // The place the card stands in, kept so that the picture after the tap frames its neighbours as card-before does.
+      const place = await page.evaluate<number>(`(() => { document.querySelector('${card}').scrollIntoView({ block: "center" }); return window.scrollY; })()`);
       await tapped(page, `${card} .act-confirm`);
       await page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
       await tapped(page, `${card} .act-confirm.confirming`);
       await page.waitFor(`document.querySelector('${card}') === null`, { timeout: 4000 });
+      if (name === "card-tapped") await page.evaluate(`window.scrollTo(0, ${place})`);
       if (name === "card-kept-away") {
         await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
         await page.evaluate(`document.querySelector("#outbox details").open = true; window.scrollTo(0, 0)`);
@@ -1444,8 +1447,8 @@ const SHOTS: readonly Shot[] = [
       await dropReplica(page, "inbox", false);
     },
   })),
-  // A card answered while the inbox does not read: the phone keeps the answer, and the card is back with the words and one
-  // button; and after that button, the card as it was.
+  // A card answered while the inbox does not read: the phone keeps the answer, the card stays gone and the mark lists it with
+  // "Let it go"; and after that button, the card as it was.
   ...(["card-unmade", "card-let-go"] as const).map((name): Shot => ({
     name,
     hash: "#/inbox",
@@ -1463,13 +1466,14 @@ const SHOTS: readonly Shot[] = [
       await tapped(page, `${card} .act-confirm`);
       await page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
       await tapped(page, `${card} .act-confirm.confirming`);
-      await page.waitFor(`document.querySelector('${card} .act-letgo') !== null`, { timeout: 15000 });
-      await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 8000 });
+      // A store that does not read is a delay: the card stays gone, and the mark says the answer is not sent, with a way to let it go.
+      await page.waitFor(`document.querySelector('${card}') === null && document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
+      await page.evaluate(`document.querySelector("#outbox details").open = true; window.scrollTo(0, 0)`);
       if (name === "card-let-go") {
-        await tapped(page, `${card} .act-letgo`);
-        await page.waitFor(`document.querySelector('${card} .act-confirm') !== null && document.querySelector('${card} .act-letgo') === null`, { timeout: 8000 });
+        await tapped(page, "#outbox .act-letgo");
+        await page.waitFor(`document.querySelector('${card} .act-confirm') !== null && document.querySelector("#outbox").hidden`, { timeout: 8000 });
+        await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
       }
-      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
     },
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();

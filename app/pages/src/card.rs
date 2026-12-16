@@ -237,7 +237,7 @@ impl Stance<'_> {
             ) => true,
             Stance::Undecided
             | Stance::Unkept(_)
-            | Stance::Journal(CardStanding::Unmade { .. } | CardStanding::Refused { .. }) => false,
+            | Stance::Journal(CardStanding::Unmade {} | CardStanding::Refused { .. }) => false,
         }
     }
 }
@@ -1028,7 +1028,7 @@ enum Acting<'a> {
     Readonly,
     Waiting,
     /// The device could not write the decision, and keeps it: said, with a way to let it go.
-    Unmade(&'a str),
+    Unmade,
     Confirming(usize, &'a CardAnswer),
     Saying,
     Idle,
@@ -1042,8 +1042,8 @@ fn acting<'a>(d: Drawn<'a>, ui: &Ui, shown: &Pending, stance: &Stance<'a>) -> Ac
         Acting::Readonly
     } else if shown.waits() {
         Acting::Waiting
-    } else if let Stance::Journal(CardStanding::Unmade { why }) = stance {
-        Acting::Unmade(why)
+    } else if matches!(stance, Stance::Journal(CardStanding::Unmade {})) {
+        Acting::Unmade
     } else {
         match (
             yes_of(row, ui).filter(|_| row.card.problem.is_empty()),
@@ -1093,9 +1093,9 @@ fn acts(
         Acting::Waiting => {
             return Some(view! { Div "proposalact-row" [asked_line(shown), reply.cloned()] });
         }
-        Acting::Unmade(why) => {
+        Acting::Unmade => {
             return Some(view! { Div "proposalact-row" [
-                view! { Span "proposalunmade" [format!("Not sent yet: this phone could not write your answer ({why}). It is kept here and goes by itself when it can.")] },
+                view! { Span "proposalunmade" ["Not sent yet: this phone could not write your answer. It is kept here and tried again, or you can let it go."] },
                 button("act act-letgo", "Let it go", Ev::LetGo),
                 reply.cloned(),
             ] });
@@ -1241,7 +1241,7 @@ impl Pending {
             | Stance::Made
             | Stance::Journal(
                 CardStanding::Kept {}
-                | CardStanding::Unmade { .. }
+                | CardStanding::Unmade {}
                 | CardStanding::Sending {}
                 | CardStanding::AwaitingTrust {}
                 | CardStanding::Taken {},
@@ -1575,7 +1575,7 @@ mod tests {
         let words = || prop::sample::select(vec!["a", "the box said no"]).prop_map(str::to_owned);
         let standing = prop_oneof![
             Just(CardStanding::Kept {}),
-            words().prop_map(|why| CardStanding::Unmade { why }),
+            Just(CardStanding::Unmade {}),
             Just(CardStanding::Sending {}),
             Just(CardStanding::AwaitingTrust {}),
             words().prop_map(|why| CardStanding::Refused { why }),
@@ -1632,7 +1632,7 @@ mod tests {
             }
             let (dismiss, let_go) = (tree.contains("act-dismiss"), tree.contains("act-letgo"));
             match stance {
-                Stance::Journal(CardStanding::Unmade { .. }) => prop_assert!(let_go && !dismiss),
+                Stance::Journal(CardStanding::Unmade {}) => prop_assert!(let_go && !dismiss),
                 s if s.took() => prop_assert!(!let_go && !dismiss),
                 _ => prop_assert!(dismiss && !let_go),
             }

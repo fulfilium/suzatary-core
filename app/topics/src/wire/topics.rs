@@ -261,8 +261,8 @@ pub enum Decided {
 pub enum CardStanding {
     /// The journal holds it and no object spells it yet.
     Kept {},
-    /// The device could not write it as an object: why, in words that fit "(…)".
-    Unmade { why: String },
+    /// The core would not spell it as an object, so the device keeps it until the person lets it go.
+    Unmade {},
     /// An object spells it and the box has not taken it.
     Sending {},
     /// The box keeps it until this device is trusted.

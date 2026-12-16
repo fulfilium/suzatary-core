@@ -57,6 +57,7 @@ export namespace storesync {
   export const taps = (rows: readonly ProposalRow[], lane: lanes.Lane): Promise<text.Text<readonly ProposalRow[]>> => chains.ask({ type: "Taps", rows }, lane)
 
   // A decision the device could not make, let go: the card shows its buttons again.
+  export const letGoRow = async (id: string): Promise<void> => void (await inflight.held(remote.ask({ type: "LetGoRow", id }, "Page")))
   export const letGo = async (proposal: string): Promise<void> => void (await inflight.held(remote.ask({ type: "LetGo", proposal }, "Page")))
 
   // Asked of the worker, which answers once every store it reads is ready and every line it reads is held; measured as

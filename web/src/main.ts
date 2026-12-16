@@ -191,7 +191,7 @@ const leftLine = leftout.install(byId("excluded"), (copy) => {
   },
 }, tab.cell(registers.leftout));
 
-const outboxMark = outbox.install(byId("outbox"));
+const outboxMark = outbox.install(byId("outbox"), id => void storesync.letGoRow(id).catch(() => {}));
 
 const paint = chrome.painter({
   nav: (now, was) => nav.paint(byId("tabbar"), now, was, app.dispatch, sheets),

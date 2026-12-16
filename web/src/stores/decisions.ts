@@ -69,8 +69,10 @@ export namespace decisions {
     readonly unmade: () => Promise<readonly UnmadeEntry[]>
     // Where each card this device holds a decision on stands, by proposal: what the cards draw from.
     readonly standings: () => Promise<{ readonly [proposal: string]: journal.Standing<Why> }>
-    // The decision on the card `proposal` let go, where the device could not make it: the person's way out of it.
+    // The decisions the device holds and has not sent let go: the answer to the card `proposal`, or the row `id` the mark names.
+    // A decision some object spells is the box's to take, and no one lets it go.
     readonly letGo: (proposal: string) => Promise<void>
+    readonly letGoRow: (id: string) => Promise<void>
     // The decisions no object spells yet, for the mark: a kept one waits for the box, an unmade one says why.
     readonly held: () => Promise<readonly Held[]>
     readonly changed: (f: () => void) => void
@@ -151,6 +153,7 @@ export namespace decisions {
       const observed = observe(e)
       return reading(e.tried, observed.type === "Seen" ? observed.seen : { type: "Nowhere" }).standing
     }
+    const unsent = (e: journal.Entry<Name, Why>): boolean => ((t: string) => t === "Kept" || t === "Unmade")(standingOf(e).type)
     const standings = async (): Promise<readonly journal.Standing<Why>[]> => (await j.all()).map(standingOf)
 
     return {
@@ -174,14 +177,17 @@ export namespace decisions {
         return own
       },
       letGo: async proposal => {
-        for (const e of await j.rows("inbox")) if (answered(e.decision) === proposal && standingOf(e).type === "Unmade") await j.drop(e.id)
+        for (const e of await j.rows("inbox")) if (answered(e.decision) === proposal && unsent(e)) await j.drop(e.id)
+      },
+      letGoRow: async id => {
+        for (const e of await j.all()) if (e.id === id && unsent(e)) await j.drop(e.id)
       },
       held: async () =>
         (await j.all()).flatMap((e): readonly Held[] => {
           const s = standingOf(e)
           switch (s.type) {
             case "Kept":
-              return [{ store: PLACE[e.store], name: e.id, standing: { type: "Sending" } }]
+              return [{ store: PLACE[e.store], name: e.id, standing: { type: "Kept" } }]
             case "Unmade":
               return [{ store: PLACE[e.store], name: e.id, standing: { type: "Unmade" } }]
             case "Sending":

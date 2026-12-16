@@ -168,7 +168,9 @@ pub(crate) enum Standing {
     Refused {
         why: String,
     },
-    /// The device could not write it as an object; it keeps it and tries again. The card says why.
+    /// The device keeps the decision, and no object spells it yet.
+    Kept {},
+    /// The device could not write it as an object; it keeps it and tries again.
     Unmade {},
 }
 
