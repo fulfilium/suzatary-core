@@ -1,2 +1,0 @@
-### Added
-- A trusted device tells the box what it holds unsent or could not make: on load, two seconds after its counts change, and every fifteen minutes while it holds something. Settings shows a line for each device that holds answers it could not hand over, and the upkeep chain gets a todo when it holds them past a bound (10 minutes for an answer it could not make, 30 for one kept and unsent, none for one the core could not spell).
