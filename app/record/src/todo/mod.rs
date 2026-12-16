@@ -9,5 +9,5 @@ pub(crate) mod todo_patch;
 pub use cycle::Cycle;
 pub use fields::TodoFields;
 pub use patch::Patch;
-pub use price::{Price, Slot};
+pub use price::Price;
 pub use todo_patch::TodoPatch;

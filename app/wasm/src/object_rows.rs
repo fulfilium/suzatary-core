@@ -901,6 +901,10 @@ pub(crate) use objects_store;
 #[path = "object_rows_signed.rs"]
 mod signed;
 
+#[cfg(test)]
+#[path = "object_rows_tap.rs"]
+mod tap;
+
 /// Whether `bytes`, a snapshot or a frame printed under a replica's form, are of `form` (`"This"`),
 /// of another (`"Other"`, an earlier build's), or too short to name one (`"None"`).
 pub(crate) fn form_of(form: u32, bytes: &[u8]) -> &'static str {
