@@ -190,6 +190,7 @@ const journal = (): Promise<string[]> => app.page.evaluate<string[]>(JOURNAL);
 // stays across a reload, and reaches the box once the inbox reads again.
 app.scene("a tap made while the inbox does not read is kept, survives a reload and is taken once it reads", async () => {
   await app.page.resumeRequests();
+  await app.open(WRITE_BASE);
   await app.page.attachWorkers();
   const id = await converse(app.page, WRITE_BASE, "propose a pulled inbox tap changeset");
   const card = '.proposal[data-proposal="0"]';
