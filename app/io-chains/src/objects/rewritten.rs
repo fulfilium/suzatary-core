@@ -1,6 +1,6 @@
 //! A store's objects rewritten in place, under the store's hold.
 
-use super::*;
+use super::{Objects, Prodrome as _, Store, StoreError};
 use prodrome_store::rewrite::{self, Moved, Plan, Signers};
 
 impl<E: Store> Objects<E> {

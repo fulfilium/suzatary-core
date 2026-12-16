@@ -2,7 +2,7 @@
 //! binds the line's head, so each slot is opened, sealed again under a fresh key, and the old key
 //! left to be destroyed once the rewrite has placed the new line.
 
-use super::*;
+use super::{Carried, Entropy, KeyName, LineEvent, LineShape, NotALine, Scrubbed, TextKey, locked};
 
 /// A line written again, with what its new seals replace.
 pub(crate) struct Restated {
@@ -43,17 +43,14 @@ impl LineEvent {
             let opened = keys(sealed.seal.key())
                 .and_then(|key| self.unscrubbed(slot, &key))
                 .and_then(|words| Scrubbed::of(&words).ok());
-            match opened {
-                Some(words) => {
-                    let (again, opens) = locked(&line, slot, &words, entropy)?;
-                    line.words.push(again);
-                    restated.fresh.push(opens);
-                    restated.replaced.push((slot, sealed.seal.key().clone()));
-                }
-                None => {
-                    line.words.push(sealed.clone());
-                    restated.kept += 1;
-                }
+            if let Some(words) = opened {
+                let (again, opens) = locked(&line, slot, &words, entropy)?;
+                line.words.push(again);
+                restated.fresh.push(opens);
+                restated.replaced.push((slot, sealed.seal.key().clone()));
+            } else {
+                line.words.push(sealed.clone());
+                restated.kept += 1;
             }
         }
         restated.line = line;
