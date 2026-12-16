@@ -24,6 +24,9 @@ use suzatary_base::capability::Entropy;
 
 pub const KEY_BYTES: usize = 32;
 
+/// The length of the tag that Poly1305 appends to every box.
+const TAG_BYTES: usize = 16;
+
 /// The padded words are a multiple of this many bytes.
 pub(crate) const BUCKET: usize = 256;
 
@@ -286,6 +289,13 @@ impl<S: Shape> Locked<S> {
             sealed,
             shape: PhantomData,
         }
+    }
+
+    /// A box under `key` that holds no words, only the length of a tag: what a whole holds in
+    /// the place of words a husk dropped. Nothing opens it.
+    #[must_use]
+    pub fn filler(key: KeyName) -> Self {
+        Self::read(key, vec![0; TAG_BYTES])
     }
 
     #[must_use]

@@ -1603,6 +1603,17 @@ fn sessions<'l>(
     sessions
 }
 
+/// Destroy the key of each of `slots`, every holder of its words but the key store emptied first:
+/// what `migrate-stores` does for the seals its new lines replace. `lines` are the lines the
+/// slots belong to, which name the sessions to forget.
+pub(crate) fn destroy_keys<'l>(
+    conversations: Conversations<'_>,
+    lines: impl IntoIterator<Item = (&'l Hash, &'l LineEvent)>,
+    slots: impl IntoIterator<Item = (&'l LineEvent, usize, &'l KeyName)>,
+) -> Result<usize, StoreError> {
+    destroy(conversations, &sessions(lines), &[], slots)
+}
+
 /// [`sweep`] of `slots` and of the `waiting` reseals' keys: every holder but the key store emptied
 /// of each, then every key whose holders are empty destroyed in one batch.
 fn destroy<'l>(
