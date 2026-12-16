@@ -483,3 +483,32 @@ fn measure_next_per_row_shape() {
         );
     }
 }
+
+proptest::proptest! {
+    /// A chain's kept reading serves every instant from one event to the next: asked in any order, it
+    /// reads each instant as a fresh read does.
+    #[test]
+    fn a_kept_reading_reads_each_instant_as_a_fresh_one_does(
+        asked in proptest::collection::vec(0u32..23, 1..12)
+    ) {
+        let events = (0..10u32)
+            .flat_map(|n| {
+                let hour = 1 + 2 * n;
+                ["alpha", "beta"].map(|todo| priced(todo, f64::from(hour) / 40.0, hour))
+            })
+            .collect();
+        let objects = begun(events);
+        let untrusted = Untrusted::none();
+        let kept = read(vec![("life", objects.clone())], &untrusted);
+        for hour in asked {
+            let fresh = read(vec![("life", objects.clone())], &untrusted);
+            for todo in ["alpha", "beta"] {
+                proptest::prop_assert_eq!(
+                    row(&kept.set(at(hour)), "life", todo),
+                    row(&fresh.set(at(hour)), "life", todo),
+                    "{} at {}h", todo, hour
+                );
+            }
+        }
+    }
+}

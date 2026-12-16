@@ -29,20 +29,30 @@ pub use read::Read;
 /// A member's reading at one instant; `None` for a chain nothing has begun.
 pub type Reading = Result<Option<(Hash, fpl::Member)>, NotAMember>;
 
-/// One chain's last reading, kept with its instant; hold it beside exactly the objects it read.
+/// One chain's last reading, kept with the last event instant it saw; hold it beside exactly the objects it read.
 #[derive(Debug, Default)]
-pub struct Remembered(Mutex<Option<(Datetime, Reading)>>);
+pub struct Remembered(Mutex<Option<(Option<Datetime>, Reading)>>);
 
 impl Remembered {
+    /// A fold reads the events dated at or before its instant and nothing else of the instant, so the
+    /// reading is the same at every instant from one event to the next: a request at the time now
+    /// finds the reading the last one made.
     pub fn reading(&self, held: Held<'_>, at: Datetime) -> Reading {
+        let seen = held
+            .sides
+            .0
+            .iter()
+            .filter_map(|node| node.event().map(prodrome_todo::event::TodoEvent::at))
+            .filter(|when| *when <= at)
+            .max();
         let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((when, reading)) = kept.as_ref()
-            && *when == at
+        if let Some((last, reading)) = kept.as_ref()
+            && *last == seen
         {
             return reading.clone();
         }
         let read = reading(held, at);
-        *kept = Some((at, read.clone()));
+        *kept = Some((seen, read.clone()));
         read
     }
 }
