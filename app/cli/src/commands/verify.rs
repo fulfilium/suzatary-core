@@ -1,5 +1,7 @@
 //! `suzatary verify`: the stores' fsck, non-zero on a problem, on which `train data-push`
-//! aborts before committing, since a bad object in a Merkle log must not reach the remote.
+//! aborts before committing, since a bad object in a Merkle log must not reach the remote. It
+//! prints every object of every prodrome again with this build, so the deploy's preflight, which
+//! runs the new build's `verify`, refuses a build that prints a stored object as another.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -48,6 +50,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
             reported(
                 &[(what.clone(), store.verify())],
                 &BTreeMap::from([(what, dir.to_owned())]),
+                &BTreeMap::new(),
             )
         },
         |instance| match (&args.husked, args.pins) {
@@ -61,6 +64,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
 /// The plugins' stores are cache tier, never pushed, so they are not checked.
 fn every_store(instance: &Instance) -> anyhow::Result<()> {
     let mut findings: Vec<(String, Vec<String>)> = Vec::new();
+    let mut reprinted = BTreeMap::new();
     let stores: Vec<_> = instance
         .chains
         .iter()
@@ -109,7 +113,10 @@ fn every_store(instance: &Instance) -> anyhow::Result<()> {
         instance.paths.answers.clone(),
     );
     let stray = first_read::first("stores", || {
-        findings.extend(database.verify());
+        for checked in database.verify() {
+            reprinted.insert(checked.store.clone(), checked.reprinted);
+            findings.push((checked.store, checked.findings));
+        }
         prune::stray(conversations.conversations())
     })
     .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
@@ -128,7 +135,7 @@ fn every_store(instance: &Instance) -> anyhow::Result<()> {
         .iter()
         .flat_map(|kind| instance.directories(*kind))
         .collect();
-    reported(&findings, &roots)
+    reported(&findings, &roots, &reprinted)
 }
 
 /// Each chain's moves whose situation can no longer take one, under the chain's name as
@@ -148,19 +155,25 @@ fn stale_moves(instance: &Instance) -> anyhow::Result<Vec<(String, Vec<String>)>
         .collect()
 }
 
-/// Each store's findings, and an OK line naming its root for a store with none; an error when
-/// there is a finding.
+/// Each store's findings, and an OK line naming its root, and how many of its objects were
+/// printed again where `reprinted` counts them, for a store with none; an error when there is a
+/// finding.
 fn reported(
     findings: &[(String, Vec<String>)],
     roots: &BTreeMap<String, PathBuf>,
+    reprinted: &BTreeMap<String, usize>,
 ) -> anyhow::Result<()> {
     let mut total = 0;
     for (what, problems) in findings {
         total += problems.len();
         if problems.is_empty() {
+            let ok = match reprinted.get(what) {
+                Some(objects) => format!("{what} OK, {objects} object(s) print as stored"),
+                None => format!("{what} OK"),
+            };
             match roots.get(what) {
-                Some(root) => println!("{what} OK — {}", root.display()),
-                None => println!("{what} OK"),
+                Some(root) => println!("{ok} — {}", root.display()),
+                None => println!("{ok}"),
             }
         }
         for problem in problems {
