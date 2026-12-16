@@ -139,6 +139,8 @@ const undoFromToast = async (page: Page): Promise<void> => {
 const MESSAGE_WITH_CARD = `#/mail/${encodeURIComponent(cast.world.mail[0].msgid)}`;
 const CARD = `.mailmessage .card[data-todo="${todos.agents.id}"]`;
 const CARD_DRAWN = `document.querySelector('${CARD}') !== null`;
+const TYPST_PANE = `document.querySelector(".typstframe .tinplace .tpanetitle") !== null`;
+const PANE_DONE = `.typstframe .tinplace [data-intent^="done "]`;
 
 /** The checklist of a todo page in the middle of the window, with no toast of an earlier shot standing over it. */
 const checklistShown = async (page: Page): Promise<void> => {
@@ -1027,6 +1029,44 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#syncing .syncline svg.pie") !== null`, { timeout: 15000 });
     },
     undo: release(`document.getElementById("syncing").hidden`),
+  },
+  // The Typst list with an unconfirmed todo open in its pane: every act of the todo, as the other pages offer them.
+  {
+    name: "typst-opened-before",
+    hash: `#/typst/${todos.agents.id}`,
+    ready: TYPST_PANE,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.waitFor(`document.querySelector('${PANE_DONE}') !== null`, { timeout: 8000 });
+      await page.evaluate(`document.querySelector('${PANE_DONE}').scrollIntoView({ block: "center" })`);
+      await page.scrollSettled();
+    },
+  },
+  {
+    name: "typst-opened-done",
+    hash: `#/typst/${todos.agents.id}`,
+    ready: TYPST_PANE,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.click(PANE_DONE);
+      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+    },
+    undo: undoFromToast,
+  },
+  {
+    name: "typst-opened-undone",
+    hash: `#/typst/${todos.agents.id}`,
+    ready: TYPST_PANE,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.click(PANE_DONE);
+      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await undoFromToast(page);
+      await page.waitFor(`document.querySelector('${PANE_DONE}') !== null`, { timeout: 8000 });
+    },
   },
   // The Typst list before the tab's Typst is here: a fresh document, so Typst is fetched again and held.
   {

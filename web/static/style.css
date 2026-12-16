@@ -5906,6 +5906,14 @@ h1[tabindex="-1"]:focus {
   cursor: pointer;
 }
 
+.tact-done,
+.tact-tend,
+.tact-confirm {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
 .tunseen {
   position: absolute;
   width: 1px;
