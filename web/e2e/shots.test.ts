@@ -1217,18 +1217,20 @@ const SHOTS: readonly Shot[] = [
           ? `document.querySelector(".answerplace .stopanswer:not([disabled])") !== null`
           : act === "regenerate"
           ? `document.querySelector(".answerplace .againbutton") !== null`
-          : `document.querySelector(".turn-model .turnerasing") === null && document.querySelector(".turn-model.gone") === null && document.querySelector(".turn-model .turnerase") === null`,
+          : `document.querySelector(".turn-model .turnerasing") === null && document.querySelector(".turn-model .turnerase") === null`,
         { timeout: 8000 },
       );
-      // The turn's words and the row under them are in one frame.
+      // The turn and the row under it are in one frame. Where the device had dropped the answer's key at the press, the turn
+      // says its words are not here though the box holds them; the refusal row is the same either way.
       await page.evaluate(`(() => { const row = document.querySelector(".ownrefusal"); window.scrollTo(0, row.getBoundingClientRect().bottom + window.scrollY - window.innerHeight + 220); return true; })()`);
     },
     undo: async (page: Page): Promise<void> => {
       await page.resumeRequests();
-      await tapped(page, ".ownrefusal .act");
+      await click(page, ".ownrefusal .act");
       await page.waitFor(`document.querySelector(".ownrefusal") === null`, { timeout: 8000 });
       if (act === "stop") {
-        releaseModel();
+        // A Stop that reaches the box ends the held answer: a release file would stay for the next slow answer.
+        await page.click(".answerplace .stopanswer");
         await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
       }
     },
@@ -1246,7 +1248,7 @@ const SHOTS: readonly Shot[] = [
       if (state === "held") releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
       else await page.refuseObjects(["/api/stores/lines/objects"], "this device may not ask here");
       await page.type("#compose", words);
-      await tapped(page, ".composesend");
+      await click(page, ".composesend");
       if (state === "held") {
         await page.waitFor(`[...document.querySelectorAll(".streamround .turnwaits")].some((n) => n.textContent === "Sending…")`, { timeout: 8000 });
       } else {
