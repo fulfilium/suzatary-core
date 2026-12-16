@@ -208,8 +208,8 @@ struct Follow {
 /// What the page knows of an answer it sent, until the row says where the decision stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Made {
-    /// The journal has not answered yet.
-    Sent,
+    /// The journal kept it, and the row does not say so yet.
+    Kept,
     /// The journal would not keep it, in its own words.
     Unkept(String),
 }
@@ -434,7 +434,7 @@ impl Cards {
     pub(crate) fn stance<'a>(&'a self, key: &Key, row: &'a ProposalRow) -> Stance<'a> {
         match (&row.decided, self.made.get(key)) {
             (Decided::Decided { standing }, _) => Stance::Journal(standing),
-            (Decided::Undecided {}, Some(Made::Sent)) => Stance::Made,
+            (Decided::Undecided {}, Some(Made::Kept)) => Stance::Made,
             (Decided::Undecided {}, Some(Made::Unkept(words))) => Stance::Unkept(words),
             (Decided::Undecided {}, None) => Stance::Undecided,
         }
@@ -473,7 +473,7 @@ impl Cards {
                 self.entries.remove(key);
                 let yes = matches!(answer, Answering::Tap { .. });
                 let at = asked(key, row);
-                self.made.insert(key.clone(), Made::Sent);
+                self.made.remove(key);
                 if let Some(href) = &go {
                     self.following.insert(
                         key.clone(),
@@ -552,7 +552,13 @@ impl Cards {
         row: impl Fn(&Key) -> Option<&'a ProposalRow>,
     ) -> Vec<Out> {
         match answered::<Kept>(a) {
-            Ok(Kept {}) => Vec::new(),
+            Ok(Kept {}) => {
+                // The card leaves once the device holds the answer, which is after the page has read its field.
+                if row(key).is_some_and(|r| matches!(r.decided, Decided::Undecided {})) {
+                    self.made.insert(key.clone(), Made::Kept);
+                }
+                Vec::new()
+            }
             Err(e) => {
                 self.following.remove(key);
                 if row(key).is_some_and(|r| matches!(r.decided, Decided::Undecided {})) {
@@ -1608,7 +1614,7 @@ mod tests {
         fn a_card_is_a_function_of_its_row_and_standing(
             decided in decided(),
             made in prop::option::of(prop_oneof![
-                Just(Made::Sent),
+                Just(Made::Kept),
                 Just(Made::Unkept("not kept".to_owned())),
             ]),
         ) {

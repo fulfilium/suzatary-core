@@ -144,6 +144,8 @@ async function pressEveryAct(key: string, acts: readonly string[]): Promise<void
   for (const act of acts) {
     await press(`${card} .${act}`, act);
     if (act === "act-dismiss") {
+      // An earlier card's toast of the same words would leave the page as it was, so it goes first.
+      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 8000 });
       await press(`${card} .act-dismiss.confirming`, "a dismissal with no reason");
       assert.match(await seen(key), /Say why first/);
       await press(`${card} .act-canceldismiss`, "keeping the card");

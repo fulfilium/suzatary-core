@@ -507,7 +507,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".inboxpage .proposals > .proposal .proposaldetails .fold").getAttribute("aria-expanded") === "false"`);
     },
   },
-  // A dismissal the box has not taken: the hand-over fails, and the card says the tap is on this device alone.
+  // A dismissal the box has not taken: the hand-over fails, and the card leaves while the tap stays on this device alone.
   {
     name: "inbox-tap-unsent",
     hash: "#/inbox",
@@ -521,19 +521,20 @@ const SHOTS: readonly Shot[] = [
       await page.block(["*/api/stores/inbox/objects*"]);
       try {
         await tapped(page, `${card} .act-dismiss.confirming`);
-        await page.waitFor(`(document.querySelector('${card} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 8000 });
+        await page.waitFor(`document.querySelector('${card}') === null`, { timeout: 8000 });
       } catch (error: unknown) {
         // The next shot's pages hand their writes over again.
         await page.block([]);
         throw error;
       }
-      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+      await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
+      await page.evaluate(`window.scrollTo(0, 0)`);
     },
     // The box takes the dismissal before the next shot, whose page a move of the stores would draw again under it.
     undo: async (page: Page): Promise<void> => {
       await page.block([]);
       await page.reload();
-      await page.waitFor(`document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null && ![...document.querySelectorAll(".inboxpage .proposalact-row")].some((r) => r.textContent.includes("not at the box yet"))`, { timeout: 15000 });
+      await page.waitFor(`document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null && document.getElementById("outbox")?.hidden !== false`, { timeout: 15000 });
     },
   },
   // A dismissal pressed with no reason: the card keeps its question, and the toast says what it lacks.
