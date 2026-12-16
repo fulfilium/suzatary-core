@@ -9,8 +9,8 @@ use serde::{Deserialize, Serialize};
 use crate::health::plugin::{CredentialName, PluginName};
 use suzatary_mail::mail::account_email::AccountEmail;
 
-/// A source the box reads from. Its print is its name in the health register and parses back to
-/// it: `mail:ada@example.test`, `plugin:ics`, `link:ics/PLUGIN_ICS_WORK`, `drive`.
+/// A source the box reads from or hears from. Its print is its name in the health register and parses back to
+/// it: `mail:ada@example.test`, `plugin:ics`, `link:ics/PLUGIN_ICS_WORK`, `drive`, `device:<64 hex>`.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
 pub enum SourceKey {
