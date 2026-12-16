@@ -10,15 +10,20 @@ use anyhow::{Context as _, bail};
 use prodrome_dag::sign::Secret;
 use prodrome_data::event::{Envelope, Hash};
 use prodrome_store::rewrite::{self, Act, Moved, Outcome, Plan, Signers};
+use suzatary_base::conversation_id::ConversationId;
+use suzatary_base::reference::ProposalRef;
 use suzatary_inbox::secretary::acts::Act as ProposedAct;
 use suzatary_inbox::secretary::changes::Act as ChangeAct;
 use suzatary_inbox::secretary::inbox;
+use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::InboxEvent;
 use suzatary_inbox::secretary::inbox_reading::Reading;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_io_chains::objects::Objects;
+use suzatary_lines::secretary::conversations::Conversations;
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::restate::{Move, Restating};
+use suzatary_lines::secretary::transcript;
 use suzatary_signatures::signatures::{AGENT_KEY, BOX_KEY};
 use suzatary_store::store::Reads as _;
 
@@ -52,7 +57,7 @@ pub fn migrate(
 ) -> anyhow::Result<()> {
     let inbox = instance.inbox_store();
     let conversations = instance.conversation_stores();
-    let settled = InboxPlan::read(&inbox, signers)?;
+    let settled = InboxPlan::read(&inbox, conversations.conversations(), signers)?;
     writeln!(out, "inbox")?;
     settled.print(out)?;
     let restating = Restating::read(conversations.conversations())?;
@@ -69,15 +74,12 @@ pub fn migrate(
     writeln!(out, "inbox: {}", Tally::of(&moved))?;
     let stores = conversations.conversations();
     let fresh: Vec<_> = restating.fresh().map(|key| (key.name(), key)).collect();
-    stores
-        .keys
-        .set_all(
-            &fresh
-                .iter()
-                .map(|(name, key)| (name, *key))
-                .collect::<Vec<_>>(),
-        )
-        .context("keeping the keys of the new seals")?;
+    stores.keys.set_all(
+        &fresh
+            .iter()
+            .map(|(name, key)| (name, *key))
+            .collect::<Vec<_>>(),
+    )?;
     let moved = conversations.lines.rewritten(
         &lines.plan,
         |line| restating.event(line, &lines.renamed),
@@ -166,29 +168,36 @@ enum Old {
 struct InboxPlan {
     plan: Plan,
     cards: BTreeMap<(Old, Stands), usize>,
+    /// Standing cards, not retired, that name a proposal the plan leaves out.
+    naming: usize,
     lacks: usize,
     snapshots: usize,
     tally: Tally,
 }
 
 impl InboxPlan {
-    fn read(inbox: &Objects<InboxEvent>, signers: &Signers) -> anyhow::Result<Self> {
+    fn read(
+        inbox: &Objects<InboxEvent>,
+        conversations: Conversations<'_>,
+        signers: &Signers,
+    ) -> anyhow::Result<Self> {
         let fold =
             inbox::fold(inbox).map_err(|refused| anyhow::anyhow!("{}", refused.message()))?;
         let retired: BTreeMap<_, _> = fold
             .objects()
             .filter_map(|card| {
                 let old = old_form(&card.asked.proposal)?;
-                let stands = match &card.reading {
-                    Reading::One(answer) if answer.response.phase().settled() => Stands::Settled,
-                    Reading::One(_)
-                    | Reading::Standing
-                    | Reading::Conflict(_)
-                    | Reading::Unreadable(_) => Stands::Standing,
-                };
-                Some((card.id.clone(), (old, stands)))
+                Some((card.id.clone(), (old, stands_of(&card.reading))))
             })
             .collect();
+        let proposed = proposed_by_reference(conversations)?;
+        let naming = fold
+            .objects()
+            .filter(|card| stands_of(&card.reading) == Stands::Standing)
+            .filter_map(|card| named_by(&card.asked.proposal))
+            .filter_map(|card| proposed.get(&(card.conversation.clone(), card.index)))
+            .filter(|id| retired.contains_key(*id))
+            .count();
         let objects = inbox.objects()?;
         let plan: Plan = objects
             .iter()
@@ -205,6 +214,7 @@ impl InboxPlan {
         }
         let moved = rewrite::dry_run(inbox.inner(), &plan, InboxEvent::clone, signers)?;
         Ok(Self {
+            naming,
             lacks: objects
                 .iter()
                 .filter_map(|(_, object)| object.event())
@@ -248,16 +258,22 @@ impl InboxPlan {
             "  objects that name the Google client lack: {}",
             self.lacks
         )?;
+        writeln!(
+            out,
+            "  standing cards that name a proposal left out: {}",
+            self.naming
+        )?;
         writeln!(out, "  root-signed snapshots: {}", self.snapshots)?;
         writeln!(out, "  {}", self.tally)
     }
 
-    /// A retired card the owner has not dismissed still reads on a phone; the run waits for it.
+    /// A retired card the owner has not dismissed still reads on a phone, and a standing card that
+    /// names a proposal left out would point at nothing; the run waits for both.
     fn refuse_while_standing(&self) -> anyhow::Result<()> {
-        match self.standing() {
-            0 => Ok(()),
-            standing => bail!(
-                "{standing} retired card(s) stand: dismiss each in the Inbox, then run this again"
+        match (self.standing(), self.naming) {
+            (0, 0) => Ok(()),
+            (standing, naming) => bail!(
+                "{standing} retired card(s) and {naming} card(s) naming a proposal that goes stand: dismiss each in the Inbox, then run this again"
             ),
         }
     }
@@ -369,4 +385,43 @@ impl LinesPlan {
             count => bail!("{count} conversation(s) do not fold; nothing is written"),
         }
     }
+}
+
+/// How a card stands, as the Inbox draws it.
+fn stands_of(reading: &Reading) -> Stands {
+    match reading {
+        Reading::One(answer) if answer.response.phase().settled() => Stands::Settled,
+        Reading::One(_) | Reading::Standing | Reading::Conflict(_) | Reading::Unreadable(_) => {
+            Stands::Standing
+        }
+    }
+}
+
+/// The conversation's proposal a card names, where it names one: a restore names the card it
+/// applies, and an unlock the card it was last asked after.
+fn named_by(proposal: &Proposal) -> Option<&ProposalRef> {
+    let Proposal::Act(act) = proposal else {
+        return None;
+    };
+    if let ProposedAct::Restore { card } = act {
+        return Some(card);
+    }
+    if let ProposedAct::UnlockStore { after } = act {
+        return after.as_ref();
+    }
+    None
+}
+
+/// The inbox name of each proposal a conversation made, by the reference a card names it by.
+fn proposed_by_reference(
+    conversations: Conversations<'_>,
+) -> anyhow::Result<BTreeMap<(ConversationId, usize), ProposalId>> {
+    let mut proposed = BTreeMap::new();
+    for (id, read) in transcript::each(conversations)? {
+        let Ok(read) = read else { continue };
+        for asking in &read.stored().proposals {
+            proposed.insert((id.clone(), asking.index), asking.object.clone());
+        }
+    }
+    Ok(proposed)
 }
