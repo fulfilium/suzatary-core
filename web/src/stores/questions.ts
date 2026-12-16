@@ -15,7 +15,7 @@ import type {
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
 import type { Basis, Dressed, Offset, Placed, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
-import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Setting, Standing, Todos, Window, Withheld, Spellable } from "./core"
+import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Setting, Standing, Window, Withheld, Spellable } from "./core"
 import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
 import {
   barOf,
@@ -229,12 +229,7 @@ export namespace questions {
     const session = new core.Session()
     const readings = new core.Readings()
 
-    const todos = new Map<string, last.T<number, Todos>>()
-    const todosOf = (c: chainsync.Chain): Todos => {
-      const kept = todos.get(c.name) ?? last.of<number, Todos>((a, b) => a === b, t => t.free())
-      todos.set(c.name, kept)
-      return kept(c.store.version(), () => c.store.todos())
-    }
+    const todosOf = chains.todos
     // Decided when the act is kept: a reading that fails after it answers that the fold follows with the chain's next
     // move, never that nothing was recorded.
     const acted = (chain: string, event: string, actor: string, at: string): Promise<Listed> =>
