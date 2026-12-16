@@ -798,16 +798,26 @@ pub fn events_of(
     chain: &Preview,
     building: &Building<'_>,
 ) -> Result<Vec<TodoEvent>, Refusal> {
+    build(changeset, chain, building)
+        .map_err(|(index, failed)| named(index, &changeset.acts()[index], &failed))
+}
+
+/// [`events_of`], a refusal with the index of the act that gave it.
+fn build(
+    changeset: &Changeset,
+    chain: &Preview,
+    building: &Building<'_>,
+) -> Result<Vec<TodoEvent>, (usize, Refusal)> {
     let mut preview = chain.clone();
     let mut built = Vec::with_capacity(changeset.acts().len());
     for (index, act) in changeset.acts().iter().enumerate() {
         for event in act
             .events(changeset.chain(), preview.sides(), preview.home(), building)
-            .map_err(|failed| named(index, act, &failed))?
+            .map_err(|failed| (index, failed))?
         {
             preview
                 .ahead(event.clone())
-                .map_err(|failed| named(index, act, &Refusal::internal(failed.to_string())))?;
+                .map_err(|failed| (index, Refusal::internal(failed.to_string())))?;
             built.push(event);
         }
     }
@@ -848,19 +858,42 @@ pub fn checked(
     events_of(changeset, &preview, building).map(|_| ())
 }
 
-/// The changeset drawn as rows of a diff, or the refusal of an act that no longer builds.
+/// A changeset as the Inbox draws it against the chain now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Shown {
+    /// Every act builds: the rows of its diff.
+    Rows(Vec<crate::wire::inbox::ProposedObject>),
+    /// The first act that does not build is one the box no longer performs, a state of its own
+    /// that only a dismissal ends.
+    Retired,
+    /// An act no longer builds, in the box's words.
+    Refused(String),
+}
+
+impl Shown {
+    /// The rows and the refusal's words (`""` while there is none), as a model reads a card.
+    #[must_use]
+    pub fn into_parts(self) -> (Vec<crate::wire::inbox::ProposedObject>, String) {
+        match self {
+            Self::Rows(rows) => (rows, String::new()),
+            Self::Retired => (Vec::new(), Retired::refusal().message().to_owned()),
+            Self::Refused(why) => (Vec::new(), why),
+        }
+    }
+}
+
+/// The changeset drawn as rows of a diff, as a retired card, or as the refusal of an act that
+/// no longer builds.
 #[must_use]
-pub fn shown(
-    changeset: &Changeset,
-    chain: &Preview,
-    building: &Building<'_>,
-) -> (Vec<crate::wire::inbox::ProposedObject>, String) {
-    match events_of(changeset, chain, building) {
-        Ok(built) => (
-            crate::secretary::diff::shown(&chain.sides().0, &built),
-            String::new(),
+pub fn shown(changeset: &Changeset, chain: &Preview, building: &Building<'_>) -> Shown {
+    match build(changeset, chain, building) {
+        Ok(built) => Shown::Rows(crate::secretary::diff::shown(&chain.sides().0, &built)),
+        Err((index, _)) if matches!(changeset.acts()[index], Act::Retired { .. }) => Shown::Retired,
+        Err((index, failed)) => Shown::Refused(
+            named(index, &changeset.acts()[index], &failed)
+                .message()
+                .to_owned(),
         ),
-        Err(refusal) => (Vec::new(), refusal.message().to_owned()),
     }
 }
 

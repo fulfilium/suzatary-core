@@ -83,6 +83,7 @@ pub fn listed(
                             typeset: bound.caps.render,
                         },
                     )
+                    .into_parts()
                 }
             };
             Ok(json!({
