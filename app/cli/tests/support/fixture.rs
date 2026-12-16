@@ -1276,15 +1276,18 @@ fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
         return Ok(());
     }
     let edges = |ids: Vec<TodoId>| ids.into_iter().map(Edge::to).collect::<Vec<_>>();
-    for (at, (name, ids)) in members.into_iter().enumerate() {
-        let mut edges = edges(ids);
-        // The first member of the first group matters little to it, so the group's note draws.
-        if let (0, Some(first)) = (at, edges.first_mut()) {
-            first.offset = 0.3;
-        }
+    for (name, ids) in members {
         let body = format!("{}{}", name[..1].to_uppercase(), &name[1..]);
         let id = TodoId::new(name)?;
-        write_group(&write, id.as_str(), &body, born_at, made_at, owner, edges)?;
+        write_group(
+            &write,
+            id.as_str(),
+            &body,
+            born_at,
+            made_at,
+            owner,
+            edges(ids),
+        )?;
     }
     Ok(())
 }
