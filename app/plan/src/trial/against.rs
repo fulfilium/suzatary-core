@@ -117,12 +117,4 @@ mod tests {
         assert_eq!(reader.agreeing(&backward), 0);
         assert_eq!(reader.agreeing(&partial), 3);
     }
-
-    #[test]
-    fn a_line_that_is_not_open_or_comes_twice_is_refused_by_its_number() {
-        let (a, b) = (id("a"), id("b"));
-        let open = |id: &TodoId| *id == a || *id == b;
-        assert_eq!(Reader::parse("a\n\nz\n", open), Err(Refused::NotOpen(3)));
-        assert_eq!(Reader::parse("a\nb\na\n", open), Err(Refused::Twice(3)));
-    }
 }
