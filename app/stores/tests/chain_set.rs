@@ -5,7 +5,7 @@ use prodrome_data::literal::Datetime;
 use prodrome_fpl::fpl;
 use prodrome_term::fpl::{Env, mk_flat, mk_ref_in};
 use prodrome_term::term::Term;
-use prodrome_todo::event::mk_spec_revised;
+use prodrome_todo::event::{mk_entry_revised, mk_spec_revised};
 
 use prodrome_dag::dag::Dag;
 use prodrome_data::policy::Untrusted;
@@ -485,30 +485,46 @@ fn measure_next_per_row_shape() {
 }
 
 proptest::proptest! {
-    /// A chain's kept reading serves every instant from one event to the next: asked in any order, it
-    /// reads each instant as a fresh read does.
+    /// A chain's kept memo serves every instant from one event to the next: asked in any order, each
+    /// instant reads rows, prices and noted words as a fresh read does, over a history of ten
+    /// rewrites per todo whose prices move with the instant.
     #[test]
-    fn a_kept_reading_reads_each_instant_as_a_fresh_one_does(
+    fn a_kept_memo_reads_each_instant_as_a_fresh_one_does(
         asked in proptest::collection::vec(0u32..23, 1..12)
     ) {
+        let entry = Hash::new("a".repeat(64)).expect("a name");
         let events = (0..10u32)
             .flat_map(|n| {
                 let hour = 1 + 2 * n;
-                ["alpha", "beta"].map(|todo| priced(todo, f64::from(hour) / 40.0, hour))
+                ["alpha", "beta"].into_iter().flat_map(move |todo| {
+                    let words = format!("{todo} at {hour}h");
+                    [
+                        spec(todo, priced_as(todo, 0, f64::from(hour), 0.2, 0.9), hour),
+                        TodoEvent::EntryRevised(
+                            mk_entry_revised(todo, at(hour), "ada", entry, "note", &words, "in_force", "")
+                                .expect("an entry"),
+                        ),
+                    ]
+                })
             })
             .collect();
         let objects = begun(events);
         let untrusted = Untrusted::none();
         let kept = read(vec![("life", objects.clone())], &untrusted);
+        let life = name("life");
         for hour in asked {
             let fresh = read(vec![("life", objects.clone())], &untrusted);
-            for todo in ["alpha", "beta"] {
-                proptest::prop_assert_eq!(
-                    row(&kept.set(at(hour)), "life", todo),
-                    row(&fresh.set(at(hour)), "life", todo),
-                    "{} at {}h", todo, hour
-                );
-            }
+            let (kept, fresh) = (kept.set(at(hour)), fresh.set(at(hour)));
+            proptest::prop_assert_eq!(
+                kept.entries(&life).expect("rows"),
+                fresh.entries(&life).expect("rows"),
+                "rows at {}h", hour
+            );
+            proptest::prop_assert_eq!(
+                kept.noted(&life).expect("held"),
+                fresh.noted(&life).expect("held"),
+                "noted at {}h", hour
+            );
         }
     }
 }
