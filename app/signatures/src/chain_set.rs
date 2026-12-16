@@ -42,7 +42,7 @@ impl Remembered {
             .sides
             .0
             .iter()
-            .filter_map(|node| node.event().map(|event| event.at()))
+            .filter_map(|node| node.event().map(prodrome_todo::event::TodoEvent::at))
             .filter(|when| *when <= at)
             .max();
         let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
