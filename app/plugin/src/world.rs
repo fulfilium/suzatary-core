@@ -12,13 +12,21 @@ use suzatary_io_access::secrets::{Resolves, SecretError};
 
 use crate::{Account, Effects, Keeps, Rotated, Wall};
 
+/// What the network does with one URL: it answers, or the answer is lost on the way, as the host
+/// refuses one that passes its cap.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Answer {
+    Answered { status: u16, body: String },
+    Lost,
+}
+
 /// What one run can reach. It never changes: a step's world is a new one made from the one
 /// before it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct World {
     pub(crate) at: Duration,
     pub(crate) credentials: Arc<BTreeMap<String, String>>,
-    pub(crate) answers: BTreeMap<String, (u16, String)>,
+    pub(crate) answers: BTreeMap<String, Answer>,
     pub(crate) mailbox: Option<Arc<Account>>,
 }
 
@@ -43,15 +51,17 @@ impl World {
 
 impl Http for World {
     fn send(&self, req: Req) -> Result<Resp, HttpError> {
-        let (status, body) = self
-            .answers
-            .get(&req.url)
-            .ok_or_else(|| HttpError::NotSent("the request is not on the tape".to_owned()))?;
-        Ok(Resp {
-            status: *status,
-            headers: Vec::new(),
-            body: body.clone().into_bytes(),
-        })
+        match self.answers.get(&req.url) {
+            None => Err(HttpError::NotSent(
+                "the request is not on the tape".to_owned(),
+            )),
+            Some(Answer::Lost) => Err(HttpError::Lost("the answer is lost on the tape".to_owned())),
+            Some(Answer::Answered { status, body }) => Ok(Resp {
+                status: *status,
+                headers: Vec::new(),
+                body: body.clone().into_bytes(),
+            }),
+        }
     }
 }
 
