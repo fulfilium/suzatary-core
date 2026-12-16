@@ -111,7 +111,7 @@ const NAMED_BASE = "https://box.example.test";
 
 /** The checklist of a todo page in the middle of the window, with no toast of an earlier shot standing over it. */
 const checklistShown = async (page: Page): Promise<void> => {
-  await page.waitFor(`(document.getElementById("toast")?.textContent ?? "") === ""`, { timeout: 15000 });
+  await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
   await page.evaluate(`document.querySelector(".checklist").scrollIntoView({ block: "center" })`);
   await page.scrollSettled();
 };
