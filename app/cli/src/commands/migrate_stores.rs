@@ -34,23 +34,29 @@ pub struct Args {
 }
 
 pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
-    migrate(&Instance::open(path)?, args.apply, &mut std::io::stdout())
+    let instance = Instance::open(path)?;
+    migrate(
+        &instance,
+        &signers(&instance)?,
+        args.apply,
+        &mut std::io::stdout(),
+    )
 }
 
 /// The migration of both stores; the lines' only after the inbox's.
 pub fn migrate(
     instance: &Instance,
+    signers: &Signers,
     apply: bool,
     out: &mut impl std::io::Write,
 ) -> anyhow::Result<()> {
-    let signers = signers(instance)?;
     let inbox = instance.inbox_store();
     let conversations = instance.conversation_stores();
-    let settled = InboxPlan::read(&inbox, &signers)?;
+    let settled = InboxPlan::read(&inbox, signers)?;
     writeln!(out, "inbox")?;
     settled.print(out)?;
     let restating = Restating::read(conversations.conversations())?;
-    let lines = LinesPlan::of(&restating, &conversations.lines, &signers)?;
+    let lines = LinesPlan::of(&restating, &conversations.lines, signers)?;
     writeln!(out, "lines")?;
     lines.print(out, &restating)?;
     settled.refuse_while_standing()?;
@@ -59,7 +65,7 @@ pub fn migrate(
         writeln!(out, "wrote nothing; --apply writes both stores")?;
         return Ok(());
     }
-    let moved = inbox.rewritten(&settled.plan, |event| event.clone(), &signers)?;
+    let moved = inbox.rewritten(&settled.plan, |event| event.clone(), signers)?;
     writeln!(out, "inbox: {}", Tally::of(&moved))?;
     let stores = conversations.conversations();
     let fresh: Vec<_> = restating.fresh().map(|key| (key.name(), key)).collect();
@@ -75,7 +81,7 @@ pub fn migrate(
     let moved = conversations.lines.rewritten(
         &lines.plan,
         |line| restating.event(line, &lines.renamed),
-        &signers,
+        signers,
     )?;
     writeln!(out, "lines: {}", Tally::of(&moved))?;
     let destroyed = restating.destroy_replaced(stores)?;
