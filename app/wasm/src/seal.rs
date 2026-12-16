@@ -470,6 +470,7 @@ impl Lines {
                         "reason": reason,
                         "literal": own.print(),
                         "words": own.words().map(|words| words.quoted().to_owned()),
+                        "act": own.act().is_some(),
                         "signature": matches!(own.role(), suzatary_store::replica::writes::Role::Signs(_)),
                     })
                 })

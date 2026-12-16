@@ -8,11 +8,6 @@ use viewtree::Program;
 /// this list when its page is mended, and a press not named here fails the law.
 const KNOWN: &[(&[&str], &[&str], &str)] = &[
     (
-        &["Conversation", "Secretary"],
-        &["Ask, or say what to do"],
-        "Escape stops and ↑ edits whether or not the page has a round to stop or a question to edit; the composer needs to be told which",
-    ),
-    (
         &["Conversations", "Secretary", "Settings", "Todo"],
         &[
             "Search",

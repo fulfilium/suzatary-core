@@ -12,7 +12,7 @@ fn stream_read() -> impl Strategy<Value = Value> {
             })
             .collect();
         let total = rounds.len() + 1;
-        json!({"read": {"stream": {"rounds": rounds, "total": total}, "bar": {"topics": [{"topic": "garden", "rounds": 2, "disputed": []}, {"topic": "trip", "rounds": 1, "disputed": ["travel"]}]}}, "html": {}, "drawn": []})
+        json!({"read": {"stream": {"rounds": rounds, "total": total, "waiting": [], "refused": []}, "bar": {"topics": [{"topic": "garden", "rounds": 2, "disputed": []}, {"topic": "trip", "rounds": 1, "disputed": ["travel"]}]}}, "html": {}, "drawn": []})
     })
 }
 

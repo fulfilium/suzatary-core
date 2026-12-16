@@ -384,6 +384,34 @@ pub enum Ruling {
     /// Refused for good, in the box's words: the conversation reads without it, and its words stay
     /// on the device until the person acts on them.
     Refused { why: String, words: Given },
+    /// Refused for good, in the box's words, and the line gave no words back: only what it did.
+    /// `own` is the line itself, which acting on the refusal names; `Waiting::line` is the turn the
+    /// refusal is drawn on.
+    Declined {
+        why: String,
+        act: Doing,
+        own: String,
+    },
+}
+
+impl Ruling {
+    /// Whether the box refused the line for good, whatever it gives back.
+    #[must_use]
+    pub fn is_final(&self) -> bool {
+        match self {
+            Ruling::Refused { .. } | Ruling::Declined { .. } => true,
+            Ruling::Unsent | Ruling::Trust | Ruling::Later { .. } => false,
+        }
+    }
+}
+
+/// What a refused line did that gives no words back.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, FromJson, TS)]
+#[serde(rename_all = "lowercase")]
+pub enum Doing {
+    Stop,
+    Regenerate,
+    Erase,
 }
 
 /// What a line refused for good gives the person back.
@@ -415,10 +443,19 @@ pub enum Given {
 
 impl Ruling {
     #[must_use]
-    pub fn of(ruling: suzatary_lines::secretary::held_replica::Ruling) -> Self {
+    pub fn of(ruling: suzatary_lines::secretary::held_replica::Ruling, own: String) -> Self {
         use suzatary_lines::secretary::held_replica::Ruling as Core;
-        use suzatary_lines::secretary::own_line::Words;
+        use suzatary_lines::secretary::own_line::{Act as Done, Words};
         match ruling {
+            Core::Declined { why, act } => Ruling::Declined {
+                why,
+                act: match act {
+                    Done::Stop => Doing::Stop,
+                    Done::Regenerate => Doing::Regenerate,
+                    Done::Erase => Doing::Erase,
+                },
+                own,
+            },
             Core::Unsent => Ruling::Unsent,
             Core::Trust => Ruling::Trust,
             Core::Later { why } => Ruling::Later { why },
@@ -523,6 +560,20 @@ pub struct StreamPayload {
     /// The newest a page asked for, oldest first.
     pub rounds: Vec<StreamRound>,
     pub total: usize,
+    /// Each line of the default conversation this device wrote that the box does not hold and has
+    /// not refused for good, beside the round it opens; a tab's own reading alone fills it.
+    pub waiting: Vec<RoundWaiting>,
+    /// Each line of the default conversation the box refused for good, as a conversation's
+    /// `waiting` holds them; a tab's own reading alone fills it.
+    pub refused: Vec<Waiting>,
+}
+
+/// The box's last ruling on the line that opens a round of the stream.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
+pub struct RoundWaiting {
+    /// The round's target.
+    pub target: String,
+    pub ruling: Ruling,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, FromJson, TS)]

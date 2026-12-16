@@ -65,6 +65,22 @@ pub enum Ruling {
         why: String,
         words: crate::secretary::own_line::Words,
     },
+    /// Refused for good, in the box's words, and the line gave no words back: only what it did.
+    Declined {
+        why: String,
+        act: crate::secretary::own_line::Act,
+    },
+}
+
+impl Ruling {
+    /// Whether the box refused the line for good, whatever it gives back.
+    #[must_use]
+    pub fn is_final(&self) -> bool {
+        match self {
+            Ruling::Refused { .. } | Ruling::Declined { .. } => true,
+            Ruling::Unsent | Ruling::Trust | Ruling::Later { .. } => false,
+        }
+    }
 }
 
 /// Which look at a conversation the device does not hold asks for its refused topics.
@@ -363,7 +379,7 @@ impl HeldReplica {
 
     /// Each own line of conversation `id` the box does not hold, with the box's last ruling on it.
     /// A line refused for good, or resting on one, is ruled only while it gives the person words
-    /// back and they have not acted on them; one with none is told and let go.
+    /// back or names an act, and they have not acted on it; one with neither is told and let go.
     #[must_use]
     pub fn rulings(&self, id: &ConversationId) -> Vec<(&OwnLine, Ruling)> {
         use suzatary_store::replica::writes::Refusal;
@@ -381,23 +397,29 @@ impl HeldReplica {
                 let name = own.node.name();
                 let ruling = match held_back.get(name) {
                     Some(_) if self.acted.contains(name) => return None,
-                    Some(why) => Ruling::Refused {
-                        why: why.clone(),
-                        words: match (own.node.words()?, self.edit_of(&own.node)) {
-                            (
-                                crate::secretary::own_line::Words::Question {
+                    Some(why) => match own.node.words() {
+                        Some(words) => Ruling::Refused {
+                            why: why.clone(),
+                            words: match (words, self.edit_of(&own.node)) {
+                                (
+                                    crate::secretary::own_line::Words::Question {
+                                        text,
+                                        references,
+                                        attachments,
+                                    },
+                                    Some(question),
+                                ) => crate::secretary::own_line::Words::Edit {
+                                    question,
                                     text,
                                     references,
                                     attachments,
                                 },
-                                Some(question),
-                            ) => crate::secretary::own_line::Words::Edit {
-                                question,
-                                text,
-                                references,
-                                attachments,
+                                (words, _) => words,
                             },
-                            (words, _) => words,
+                        },
+                        None => Ruling::Declined {
+                            why: why.clone(),
+                            act: own.node.act()?,
                         },
                     },
                     None => match &own.answer {
@@ -515,11 +537,7 @@ impl HeldReplica {
                 Seeking::First => *opens,
                 Seeking::Pulled => *opens || self.outlines.frontier(id).is_none(),
             })
-            .filter(|(id, _, _)| {
-                self.rulings(id)
-                    .iter()
-                    .any(|(_, ruling)| matches!(ruling, Ruling::Refused { .. }))
-            })
+            .filter(|(id, _, _)| self.rulings(id).iter().any(|(_, ruling)| ruling.is_final()))
             .collect();
         // The sentence for a topic is its opening's where this device wrote it.
         topics.sort_by_key(|(_, _, opens)| *opens);
@@ -884,7 +902,7 @@ impl HeldReplica {
     /// Every own record the device may let go, by its print, `told` naming the refusals the person
     /// was told of: a taken one whose keys the device holds elsewhere; a refused one the rows hold
     /// all the same; a refused one that gives the person words back once they acted on them, one
-    /// that gives none once told, and any the device let go as refused before. None of these while
+    /// that gives neither words nor an act (a signature) once told, and any the device let go as refused before. None of these while
     /// an own record still held back rests on it: letting the parent go would leave the child
     /// posted for ever.
     #[must_use]
@@ -900,7 +918,7 @@ impl HeldReplica {
             .filter(|(name, own)| {
                 self.holds(name)
                     || self.acted.contains(*name)
-                    || (own.words().is_none() && told.contains(own.print()))
+                    || (own.words().is_none() && own.act().is_none() && told.contains(own.print()))
             })
             .map(|(name, _)| *name)
             .collect();

@@ -17,8 +17,8 @@ use suzatary_topics::secretary::topics::provenance::Provenance;
 use suzatary_topics::secretary::topics::topic::Topic;
 use suzatary_topics::wire::topics::Speaker;
 use suzatary_topics::wire::topics::{
-    ProposalRow, RoundAsked, RoundTopic, StreamPayload, StreamRound, TopicInUse, TopicsPayload,
-    TurnRow,
+    ProposalRow, RoundAsked, RoundTopic, RoundWaiting, StreamPayload, StreamRound, TopicInUse,
+    TopicsPayload, TurnRow, Waiting,
 };
 use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Role, Title, Type};
@@ -34,6 +34,7 @@ use crate::conversation::Spoken;
 use crate::named::Known;
 use crate::part::Who;
 use crate::places::Place;
+use crate::refused;
 use crate::runtime::{
     self, Act, AppEffect, Context, Kept, Listening, Local, Reach, Secret, TopicWrite,
 };
@@ -78,11 +79,12 @@ pub enum Ask {
     Slice,
     Composer(composer::Asking),
     Said(Box<Spoken>),
+    Acted,
 }
 
-viewtree::kinded!(Ask: Topic, Search, Day, Slice, Composer, Said);
+viewtree::kinded!(Ask: Topic, Search, Day, Slice, Composer, Said, Acted);
 
-/// What follows a topic write the replica holds: a renamed topic that the filter holds moves the address.
+/// What follows a topic write: a renamed topic the filter holds moves the address.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Wrote {
     pub renamed: Option<(String, String)>,
@@ -134,6 +136,8 @@ impl From<Dressed<Streamed>> for StreamRead {
 pub(crate) struct Stream {
     rounds: Vec<Round>,
     total: usize,
+    waiting: Vec<RoundWaiting>,
+    refused: Vec<Waiting>,
 }
 
 /// A round printed once, as it is read, and the references it draws in words.
@@ -162,6 +166,8 @@ impl From<StreamPayload> for Stream {
                 })
                 .collect(),
             total: p.total,
+            waiting: p.waiting,
+            refused: p.refused,
         }
     }
 }
@@ -256,6 +262,7 @@ pub enum Msg {
     Searched(String),
     Composer(composer::Ev),
     Fold(String, Fold),
+    Dismissed(String),
 }
 
 #[derive(Debug)]
@@ -420,6 +427,7 @@ impl Program for Secretary {
                 let outs = m.composer.update(ev);
                 composed(m, outs)
             }
+            Msg::Dismissed(line) => vec![acted(vec![line])],
         }
     }
 
@@ -460,9 +468,15 @@ impl Program for Secretary {
             }
             Search::Off => {
                 let mut body = stream(m);
+                body.extend(refusals(m));
                 body.push(
-                    composer::view(&m.composer, &m.context.reach, m.context.keys)
-                        .map(Msg::Composer),
+                    composer::view(
+                        &m.composer,
+                        &m.context.reach,
+                        m.context.keys,
+                        composer::Affords::default(),
+                    )
+                    .map(Msg::Composer),
                 );
                 body
             }
@@ -521,6 +535,29 @@ fn say(m: &mut Model, sent: &composer::Sent) -> Vec<Effect> {
             },
         },
     }));
+    effects
+}
+
+fn acted(lines: Vec<String>) -> Effect {
+    Effect::Other(AppEffect::Core {
+        ask: Ask::Acted,
+        question: runtime::Core::Acted { lines },
+    })
+}
+
+/// A refused question comes back into the box, as in a conversation.
+fn taken_back(m: &mut Model) -> Vec<Effect> {
+    let Reading::Val { v } = &m.stream else {
+        return Vec::new();
+    };
+    let Some((line, sent)) = refused::question(&v.stream.refused) else {
+        return Vec::new();
+    };
+    let Some(outs) = m.composer.place(&sent) else {
+        return Vec::new();
+    };
+    let mut effects = composed(m, outs);
+    effects.push(acted(vec![line]));
     effects
 }
 
@@ -631,39 +668,36 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
             reading,
             ..
         } => scrolled(m, reading),
-        Input::Answered {
-            ask: Ask::Search(chats::Asking::Rested(n)),
-            ..
-        } => {
+        Input::Answered { ask, answer } => answered_ask(m, ask, answer),
+        Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => match ask {},
+    }
+}
+
+fn answered_ask(m: &mut Model, ask: Ask, answer: Answer) -> Vec<Effect> {
+    match ask {
+        Ask::Search(chats::Asking::Rested(n)) => {
             m.search.rested(n);
             Vec::new()
         }
-        Input::Answered {
-            ask: Ask::Slice, ..
-        } => {
+        Ask::Slice => {
             m.shown.more(rounds(m), |i| round_words(&m.stream, i));
             drawn(m)
         }
-        Input::Answered {
-            ask: Ask::Day,
-            answer,
-        } => day(m, answer),
-        Input::Answered {
-            ask: Ask::Composer(c),
-            answer,
-        } => {
+        Ask::Day => day(m, answer),
+        Ask::Composer(c) => {
             let outs = m.composer.answered(&c, answer);
             composed(m, outs)
         }
-        Input::Answered {
-            ask: Ask::Said(spoken),
-            answer,
-        } => kept(m, *spoken, answer),
-        Input::Answered {
-            ask: Ask::Topic(w),
-            answer,
-        } => topic_answered(m, &w, answer),
-        Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => match ask {},
+        Ask::Said(spoken) => kept(m, *spoken, answer),
+        Ask::Topic(w) => topic_answered(m, &w, answer),
+        Ask::Acted => answered::<Kept>(answer)
+            .err()
+            .map(|words| Effect::Toast {
+                words,
+                kind: ToastKind::Error,
+            })
+            .into_iter()
+            .collect(),
     }
 }
 
@@ -728,7 +762,9 @@ fn streamed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
     m.shown.read(first, before, rounds(m));
     m.drawn = Some(now);
     m.placing = to;
-    drawn(m)
+    let mut effects = taken_back(m);
+    effects.extend(drawn(m));
+    effects
 }
 
 /// What the rounds drawn name, each reference once.
@@ -849,7 +885,12 @@ fn stream(m: &Model) -> Vec<Node<Msg>> {
         (s.total == 0).then(|| chrome::empty(&nothing)),
         Some(view! { Div "streamrounds" => s.rounds[from..].iter().map(|r| {
             let when = recent(&m.context.offsets, &r.opening.at, today);
-            (r.target.clone(), lazy(round, (r.printed.clone(), when, writes(m), m.known.within(&r.names), m.folds.of(&r.target, Fold::Shut) == Fold::Open)))
+            let waits = s
+                .waiting
+                .iter()
+                .find(|w| w.target == r.target)
+                .and_then(|w| crate::conversation::own_words(&w.ruling, crate::conversation::Connection::Reaching));
+            (r.target.clone(), lazy(round, (r.printed.clone(), when, writes(m), m.known.within(&r.names), m.folds.of(&r.target, Fold::Shut) == Fold::Open, waits)))
         }) }),
         sheet(m, bar),
     ]
@@ -860,6 +901,13 @@ fn stream(m: &Model) -> Vec<Node<Msg>> {
 
 fn writes(m: &Model) -> bool {
     matches!(m.context.reach, Reach::Writes)
+}
+
+fn refusals(m: &Model) -> Option<Node<Msg>> {
+    match &m.stream {
+        Reading::Val { v } => Some(refused::view(&v.stream.refused, Msg::Copy, Msg::Dismissed)),
+        Reading::Loading | Reading::Error { .. } => None,
+    }
 }
 
 /// A chosen topic no round carries stays in the bar, so it can be taken out.
@@ -936,7 +984,14 @@ fn said(s: &Stream, chosen: &[String], asking: bool) -> Option<Node<Msg>> {
 }
 
 fn round(
-    (r, when, writes, known, open): &(Printed<StreamRound>, String, bool, Known, bool),
+    (r, when, writes, known, open, waits): &(
+        Printed<StreamRound>,
+        String,
+        bool,
+        Known,
+        bool,
+        Option<String>,
+    ),
 ) -> Node<Msg> {
     let writes = *writes;
     let meta = |class: &'static str, name: &str| {
@@ -992,7 +1047,8 @@ fn round(
             (writes && r.room > 0).then(|| view! { Button "roundtopicadd" {Type => "button", AriaLabel => "Add a topic to this round", Data("field") => format!("topicadd:{}", r.target)} @click(Msg::Add(r.target.clone())) [mark(Mark::Plus), r.topics.is_empty().then_some("Topic")] }),
         ] }
     });
-    view! { Article "streamround" {Data("target") => &r.target} [head, answer, prompt, topics] }
+    let waits = waits.as_deref().map(|words| para("turnwaits", words));
+    view! { Article "streamround" {Data("target") => &r.target} [head, waits, answer, prompt, topics] }
 }
 
 /// The owner's topic is settled; the secretary's reads as a suggestion, kept with one tap.
@@ -1173,7 +1229,7 @@ mod tests {
             })
             .collect();
         let read = json!({
-            "read": {"stream": {"rounds": rounds, "total": rounds.len()}, "bar": {"topics": []}},
+            "read": {"stream": {"rounds": rounds, "total": rounds.len(), "waiting": [], "refused": []}, "bar": {"topics": []}},
             "html": {},
             "drawn": [],
         });
