@@ -72,9 +72,10 @@ pub enum Standing<W> {
 pub enum Settling {
     /// Spell it as an object.
     Spell,
-    /// Leave it: an object spells it, and the box has not landed its copy.
+    /// Leave it: an object spells it and the box has not landed its copy, or the box refused it and
+    /// the row keeps its words until the person answers again.
     Wait,
-    /// Let the row go: the box holds it, or refused it for good.
+    /// Let the row go: the box holds it.
     Drop,
 }
 
@@ -102,7 +103,7 @@ pub fn reading<W: Clone>(tried: &Tried<W>, seen: &Seen) -> Reading<W> {
         Seen::Unsent { standing } => match standing {
             Writing::Sending => (Standing::Sending, Settling::Wait),
             Writing::AwaitingTrust => (Standing::AwaitingTrust, Settling::Wait),
-            Writing::Refused { why } => (Standing::Refused { why: why.clone() }, Settling::Drop),
+            Writing::Refused { why } => (Standing::Refused { why: why.clone() }, Settling::Wait),
         },
         Seen::Taken => (Standing::Taken, Settling::Wait),
         Seen::Landed => (Standing::Taken, Settling::Drop),
