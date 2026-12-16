@@ -567,6 +567,35 @@ fn a_refused_own_line_leaves_the_tab_s_transcript() {
     );
 }
 
+/// A stop refused for good gives no words back, and is ruled all the same: the page names what the
+/// box refused, where it once heard nothing of it.
+#[test]
+fn a_refused_stop_is_ruled_though_it_gives_no_words_back() {
+    use suzatary_lines::secretary::held_replica::{Ruling, Sealing};
+    use suzatary_lines::secretary::own_line::Act;
+    use suzatary_store::replica::writes::{Answer, Refusal};
+    let lines = opened_box();
+    let mut tab = pulled(&lines);
+    let (_, name) = sealed(
+        &mut tab,
+        Sealing::Stop {
+            conversation: DEFAULT.clone(),
+        },
+        1,
+        &fixed(31),
+    );
+    let never = Answer::Refused {
+        kind: Refusal::Final,
+        reason: "never".to_owned(),
+    };
+    let _ = tab.answered(vec![(name, never)]);
+    assert!(
+        matches!(names(tab.rulings(&DEFAULT)).as_slice(), [(n, Ruling::Declined { act: Act::Stop, .. })] if *n == name),
+        "{:?}",
+        names(tab.rulings(&DEFAULT))
+    );
+}
+
 /// An edit's question refused for good gives its words back as an edit of the question it edited,
 /// so the composer takes them back in its editing mode and Send seals a fresh pair.
 #[test]

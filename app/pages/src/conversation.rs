@@ -3,7 +3,7 @@
 use crate::part::Mark;
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::str::FromStr;
 use suzatary_base::opaque::Opaque;
@@ -15,7 +15,8 @@ use suzatary_lines::secretary::skew::Skew;
 use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_topics::secretary::rounds::{About, Above, Grouped, Round};
 use suzatary_topics::wire::topics::{
-    ConversationPayload, ProposalRow, Receipt, Ruling, Speaker, TurnGone, TurnRow, VerbOutcome,
+    ConversationPayload, Doing, ProposalRow, Receipt, Ruling, Speaker, TurnGone, TurnRow,
+    VerbOutcome,
 };
 use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Hidden, Href, Tabindex, Title, Type};
@@ -251,10 +252,9 @@ enum Stopping {
     Sealed,
 }
 
-/// Whether the box can be reached, as this page's stream last said: open or still trying, or
-/// given up until the network may be back.
+/// Whether the box can be reached, as this page's stream last said.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Connection {
+pub(crate) enum Connection {
     Reaching,
     Lost,
 }
@@ -660,7 +660,8 @@ impl Program for Conversation {
                     return Vec::new();
                 };
                 m.pressed.erased.push(line.clone());
-                vec![Effect::Other(AppEffect::Core {
+                let mut effects = let_go(m, Doing::Erase, Some(&line));
+                effects.push(Effect::Other(AppEffect::Core {
                     ask: Ask::Erase(line.clone()),
                     question: runtime::Core::Line {
                         line: runtime::Sealing::Erase {
@@ -668,7 +669,8 @@ impl Program for Conversation {
                             lines: vec![line],
                         },
                     },
-                })]
+                }));
+                effects
             }
             Msg::Forget(fact) => vec![Effect::Other(AppEffect::Act {
                 ask: Ask::Forget(fact),
@@ -711,8 +713,16 @@ impl Program for Conversation {
 
     fn view(m: &Model) -> Node<Msg> {
         let transcript = transcript(m);
-        let compose =
-            composer::view(&m.composer, &m.context.reach, m.context.keys).map(Msg::Composer);
+        let compose = composer::view(
+            &m.composer,
+            &m.context.reach,
+            m.context.keys,
+            composer::Affords {
+                stop: stoppable(m),
+                edit: editable(m),
+            },
+        )
+        .map(Msg::Composer);
         match &m.at {
             At::Panel { about } => {
                 view! { Aside {Class => "panelbody", AriaLabel => "Secretary", Tabindex => "-1"} [
@@ -808,18 +818,44 @@ fn say(m: &mut Model, sent: &composer::Sent) -> Vec<Effect> {
 }
 
 fn stop(m: &mut Model) -> Vec<Effect> {
-    if writes(m) && running(m) && m.pressed.stopping == Stopping::Free {
+    if stoppable(m) {
         m.pressed.stopping = Stopping::Sealed;
-        vec![Effect::Other(AppEffect::Core {
+        let mut effects = let_go(m, Doing::Stop, None);
+        effects.push(Effect::Other(AppEffect::Core {
             ask: Ask::Stop,
             question: runtime::Core::Line {
                 line: runtime::Sealing::Stop {
                     conversation: m.id.clone(),
                 },
             },
-        })]
+        }));
+        effects
     } else {
         Vec::new()
+    }
+}
+
+fn stoppable(m: &Model) -> bool {
+    writes(m) && running(m) && m.pressed.stopping == Stopping::Free && !unsent(m)
+}
+
+fn editable(m: &Model) -> bool {
+    writes(m) && again(m).is_some() && !unsent(m)
+}
+
+/// Pressing `act` again answers its refusals (on the turn `on`, if named): the device lets them go.
+fn let_go(m: &Model, act: Doing, on: Option<&str>) -> Vec<Effect> {
+    let own: BTreeSet<String> = payload(m)
+        .map(|p| refused::declined(&p.waiting, act))
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(line, _)| on.is_none_or(|turn| turn == *line))
+        .map(|(_, own)| own.to_owned())
+        .collect();
+    if own.is_empty() {
+        Vec::new()
+    } else {
+        vec![acted(own.into_iter().collect())]
     }
 }
 
@@ -857,7 +893,8 @@ fn regenerate(m: &Model) -> Vec<Effect> {
     again(m)
         .and_then(|q| line_of(m, q.index))
         .map(|question| {
-            Effect::Other(AppEffect::Core {
+            let mut effects = let_go(m, Doing::Regenerate, None);
+            effects.push(Effect::Other(AppEffect::Core {
                 ask: Ask::Regenerate,
                 question: runtime::Core::Line {
                     line: runtime::Sealing::Again {
@@ -867,10 +904,10 @@ fn regenerate(m: &Model) -> Vec<Effect> {
                         seen: drawn_lines(m),
                     },
                 },
-            })
+            }));
+            effects
         })
-        .into_iter()
-        .collect()
+        .unwrap_or_default()
 }
 
 fn row<'a>(m: &'a Model, key: &card::Key) -> Option<&'a ProposalRow> {
@@ -1167,7 +1204,7 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
                 problem: None,
                 about,
             };
-            if !running(m) {
+            if !running(m) || declined(m, Doing::Stop) {
                 m.pressed.stopping = Stopping::Free;
             }
             erased_turns(m);
@@ -1507,18 +1544,27 @@ fn line_of(m: &Model, index: usize) -> Option<String> {
     payload.lines.get(at).cloned()
 }
 
-/// Each erasure this tab sealed whose turn now reads erased is no longer owed a word.
+fn declined(m: &Model, act: Doing) -> bool {
+    payload(m).is_some_and(|p| !refused::declined(&p.waiting, act).is_empty())
+}
+
+/// An erasure whose turn reads erased, or that the box refused, is no longer owed a word.
 fn erased_turns(m: &mut Model) {
     let Some(p) = payload(m) else { return };
+    let refused: Vec<&str> = refused::declined(&p.waiting, Doing::Erase)
+        .into_iter()
+        .map(|(line, _)| line)
+        .collect();
     let owed: Vec<String> = m
         .pressed
         .erased
         .iter()
         .filter(|line| {
-            p.lines
-                .iter()
-                .zip(&p.turns)
-                .any(|(l, t)| l == *line && t.gone.is_none())
+            !refused.contains(&line.as_str())
+                && p.lines
+                    .iter()
+                    .zip(&p.turns)
+                    .any(|(l, t)| l == *line && t.gone.is_none())
         })
         .cloned()
         .collect();
@@ -1545,10 +1591,8 @@ fn reach(m: &Model, t: &TurnRow) -> Connection {
     }
 }
 
-/// What a turn of this device's says of its line: a function of the box's last ruling on it and of
-/// whether the box can be reached. A line refused for good is no turn: it stands beside the
-/// transcript ([`refusals`]).
-fn own_words(ruling: &Ruling, connection: Connection) -> Option<String> {
+/// What a turn of this device's says of its line, from the box's ruling and reach.
+pub(crate) fn own_words(ruling: &Ruling, connection: Connection) -> Option<String> {
     match (ruling, connection) {
         (Ruling::Unsent, Connection::Reaching) => Some("Sending…".to_owned()),
         (Ruling::Unsent, Connection::Lost) => Some(format!(
@@ -1560,7 +1604,7 @@ fn own_words(ruling: &Ruling, connection: Connection) -> Option<String> {
                 .to_owned(),
         ),
         (Ruling::Later { why }, _) => Some(format!("Not taken yet: {why}")),
-        (Ruling::Refused { .. }, _) => None,
+        (Ruling::Refused { .. } | Ruling::Declined { .. }, _) => None,
     }
 }
 
@@ -1568,7 +1612,8 @@ fn own_words(ruling: &Ruling, connection: Connection) -> Option<String> {
 /// this device, and the box's copy stays until it hears.
 fn erase_words(ruling: &Ruling, connection: Connection) -> Option<String> {
     match (ruling, connection) {
-        (Ruling::Unsent, Connection::Reaching) | (Ruling::Refused { .. }, _) => None,
+        (Ruling::Unsent, Connection::Reaching)
+        | (Ruling::Refused { .. } | Ruling::Declined { .. }, _) => None,
         (Ruling::Unsent, Connection::Lost) => Some(format!(
             "Not erased at the box yet: it cannot be reached. {}",
             crate::outbox::GOES_WHEN_BACK
@@ -1584,11 +1629,7 @@ fn erase_words(ruling: &Ruling, connection: Connection) -> Option<String> {
 /// Whether a line of this device's that the box has not taken is on its way, so the answer's
 /// controls wait for it.
 fn unsent(m: &Model) -> bool {
-    payload(m).is_some_and(|p| {
-        p.waiting
-            .iter()
-            .any(|w| !matches!(w.ruling, Ruling::Refused { .. }))
-    })
+    payload(m).is_some_and(|p| p.waiting.iter().any(|w| !w.ruling.is_final()))
 }
 
 /// The conversation's state as the box holds it: a person's turn owed that the box does not hold
@@ -1686,7 +1727,7 @@ fn turn(
     // Pressed and not read erased yet, or read erased on this device while the box has not heard.
     let erasing = match t.gone {
         None => line_of(m, t.index).is_some_and(|l| m.pressed.erased.contains(&l)),
-        Some(_) => ruling(m, t).is_some(),
+        Some(_) => ruling(m, t).is_some_and(|ruling| !ruling.is_final()),
     };
     let class = format!(
         "turn turn-{}{}{}",
@@ -2001,7 +2042,7 @@ fn phrase(verb: &str) -> &str {
 fn place(m: &Model) -> Node<Msg> {
     let writes = writes(m);
     let stop = writes && running(m) && (m.pressed.stopping == Stopping::Sealed || !unsent(m));
-    let offered = writes && again(m).is_some() && !unsent(m);
+    let offered = editable(m);
     let landing = match &m.landing {
         Landing::Thinking | Landing::Working(..) => {
             vec![view! { P "answerstate" [chrome::clock(&m.id, &label(&m.landing))] }]
@@ -2529,6 +2570,29 @@ mod tests {
             }]
         );
         assert_eq!(rt.model().erasing, None, "the confirm closes");
+    }
+
+    /// An erase the box refuses for good leaves the words as the box holds them: the turn is
+    /// no longer drawn as being erased, the refusal is named, and Erase can be pressed again.
+    #[test]
+    fn a_refused_erase_does_not_read_as_erased() {
+        let declined = json!([{"line": format!("{:064x}", 1), "ruling": {"type": "Declined", "why": "no", "act": "erase", "own": format!("{:064x}", 9)}}]);
+        let mut rt = page();
+        let (pressed, _) = drawn_whole(&mut rt, window(3));
+        assert!(!pressed.contains("Erasing…"));
+        rt.step(Msg::Erasing(Some(1)));
+        let (erasing, _) = drawn_whole(&mut rt, Msg::Erase(1));
+        assert!(erasing.contains("Erasing…"), "the press shows at once");
+        let (refused, _) = drawn_whole(&mut rt, window_waiting(3, &declined));
+        assert!(!refused.contains("Erasing…"), "{refused}");
+        assert!(
+            refused.contains("The box did not take your Erase: no."),
+            "{refused}"
+        );
+        assert!(rt.model().pressed.erased.is_empty());
+        rt.step(Msg::Erasing(Some(1)));
+        let (_, again) = rt.step(Msg::Erase(1));
+        assert_eq!(sealings(&again).len(), 1, "Erase can be pressed again");
     }
 
     /// Each Stop is a line the box keeps for good, so a press while one waits seals none, and the

@@ -65,6 +65,22 @@ pub enum Ruling {
         why: String,
         words: crate::secretary::own_line::Words,
     },
+    /// Refused for good, in the box's words, and the line gave no words back: only what it did.
+    Declined {
+        why: String,
+        act: crate::secretary::own_line::Act,
+    },
+}
+
+impl Ruling {
+    /// Whether the box refused the line for good, whatever it gives back.
+    #[must_use]
+    pub fn is_final(&self) -> bool {
+        match self {
+            Ruling::Refused { .. } | Ruling::Declined { .. } => true,
+            Ruling::Unsent | Ruling::Trust | Ruling::Later { .. } => false,
+        }
+    }
 }
 
 /// Which look at a conversation the device does not hold asks for its refused topics.
@@ -381,23 +397,29 @@ impl HeldReplica {
                 let name = own.node.name();
                 let ruling = match held_back.get(name) {
                     Some(_) if self.acted.contains(name) => return None,
-                    Some(why) => Ruling::Refused {
-                        why: why.clone(),
-                        words: match (own.node.words()?, self.edit_of(&own.node)) {
-                            (
-                                crate::secretary::own_line::Words::Question {
+                    Some(why) => match own.node.words() {
+                        Some(words) => Ruling::Refused {
+                            why: why.clone(),
+                            words: match (words, self.edit_of(&own.node)) {
+                                (
+                                    crate::secretary::own_line::Words::Question {
+                                        text,
+                                        references,
+                                        attachments,
+                                    },
+                                    Some(question),
+                                ) => crate::secretary::own_line::Words::Edit {
+                                    question,
                                     text,
                                     references,
                                     attachments,
                                 },
-                                Some(question),
-                            ) => crate::secretary::own_line::Words::Edit {
-                                question,
-                                text,
-                                references,
-                                attachments,
+                                (words, _) => words,
                             },
-                            (words, _) => words,
+                        },
+                        None => Ruling::Declined {
+                            why: why.clone(),
+                            act: own.node.act()?,
                         },
                     },
                     None => match &own.answer {
@@ -515,11 +537,7 @@ impl HeldReplica {
                 Seeking::First => *opens,
                 Seeking::Pulled => *opens || self.outlines.frontier(id).is_none(),
             })
-            .filter(|(id, _, _)| {
-                self.rulings(id)
-                    .iter()
-                    .any(|(_, ruling)| matches!(ruling, Ruling::Refused { .. }))
-            })
+            .filter(|(id, _, _)| self.rulings(id).iter().any(|(_, ruling)| ruling.is_final()))
             .collect();
         // The sentence for a topic is its opening's where this device wrote it.
         topics.sort_by_key(|(_, _, opens)| *opens);

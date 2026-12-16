@@ -1169,6 +1169,68 @@ const SHOTS: readonly Shot[] = [
       releaseOffline = async () => {};
     },
   })),
+  // Regenerate and Erase refused for good by the box, which says no words for either: the row says what was refused and
+  // that nothing changed at the box, and the control is offered again. The box refuses every post of lines from the press
+  // on, so the question and its answer reach it first. A refused Stop is drawn by the same row, but its shot is not kept:
+  // about a run in three, the tab went on reading the Stop as unsent after the refusal came back.
+  ...(["regenerate", "erase"] as const).map((act): Shot => ({
+    name: `conversation-${act}-refused`,
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await ask(page, "give me a rendered answer");
+      await page.waitFor(`document.querySelector(".answerplace .againbutton") !== null`, { timeout: 20000 });
+      await page.refuseObjects(["/api/stores/lines/objects"], `this device may not ${act} here`);
+      if (act === "regenerate") await page.clickText(".answerplace .againbutton", "Regenerate");
+      if (act === "erase") {
+        await page.click(".turn-model .turnmore > .fold");
+        await page.click(".turn-model .turnerase .act-erase");
+        await page.waitFor(`document.querySelector(".turn-model .turnerase .act-erase.confirming") !== null`, { timeout: 4000 });
+        await page.click(".turn-model .turnerase .act-erase.confirming");
+      }
+      await page.waitFor(`(document.querySelector(".ownrefusal .problem")?.textContent ?? "").includes("did not take your ${act[0]!.toUpperCase()}${act.slice(1)}")`, { timeout: 15000 });
+      // The control is offered again where pressing again can work, and the turn reads as the box holds it.
+      await page.waitFor(
+        act === "regenerate"
+          ? `document.querySelector(".answerplace .againbutton") !== null`
+          : `document.querySelector(".turn-model .turnerasing") === null && document.querySelector(".turn-model.gone") === null`,
+        { timeout: 8000 },
+      );
+      await page.evaluate(`(() => { document.querySelector(".ownrefusal").scrollIntoView({ block: "center" }); return true; })()`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await tapped(page, ".ownrefusal .act");
+      await page.waitFor(`document.querySelector(".ownrefusal") === null`, { timeout: 8000 });
+    },
+  })),
+  // The stream page's Send, as the conversation's: the question says it is sending while the box has not heard, and a
+  // question the box refuses for good comes back into the box.
+  ...(["held", "refused"] as const).map((state): Shot => ({
+    name: `secretary-send-${state}`,
+    hash: "#/secretary",
+    ready: STREAM_READY,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      const words = `a question from the stream, ${state}`;
+      if (state === "held") releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
+      else await page.refuseObjects(["/api/stores/lines/objects"], "this device may not ask here");
+      await page.type("#compose", words);
+      await tapped(page, ".composesend");
+      if (state === "held") {
+        await page.waitFor(`[...document.querySelectorAll(".streamround .turnwaits")].some((n) => n.textContent === "Sending…")`, { timeout: 8000 });
+      } else {
+        await page.waitFor(`document.querySelector("#compose")?.value === ${JSON.stringify(words)}`, { timeout: 15000 });
+      }
+    },
+    undo: async (page: Page): Promise<void> => {
+      if (state === "held") {
+        await releaseOffline();
+        releaseOffline = async () => {};
+      } else await page.resumeRequests();
+    },
+  })),
   // A question sent while the box does not answer its post: first as it reads before the shell calls it late (what the
   // page read for ever before the held lines joined the outbox), then once it has waited for the connection.
   ...(["sending", "waits", "list"] as const).map((stage): Shot => ({
