@@ -14,7 +14,9 @@ pub enum Provenance {
     Vouched {
         key: PublicKey,
     },
-    /// Unsigned and beneath an epoch: written before this deployment signed its objects.
+    /// Unsigned and beneath an epoch: the box's root attests it by its snapshot. It was written before
+    /// this deployment signed its objects, or written again by a migration of the store, which
+    /// no device key can sign.
     Predates,
     Unproven(Unproven),
 }
@@ -31,7 +33,7 @@ impl Provenance {
                 super::unproven::short(key)
             ),
             Provenance::Predates => {
-                "written before signatures (SPEC law 42); the box attested it then".to_owned()
+                "attested by the box's root (SPEC law 42); no key signs it".to_owned()
             }
             Provenance::Unproven(why) => format!("not proven: {}", why.said()),
         }
