@@ -347,6 +347,52 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`${checkedOf(ticked)} === "false"`, { timeout: 8000 });
     },
   },
+  // Two lines ticked before the box answers the first: both stand ticked.
+  {
+    name: "todo-checklist-two-ticked",
+    hash: `#/todo/${todos.checklist.id}`,
+    ready: `document.querySelector(".checklist .checkbox") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await checklistShown(page);
+      const lines = await page.evaluate<string[]>(`[...document.querySelectorAll('.checklist .checkbox[aria-checked="false"]')].slice(0, 2).map((c) => c.textContent)`);
+      ticked = lines.join("\n");
+      for (const words of lines) {
+        await page.clickText(".checklist .checkbox", words);
+        await page.waitFor(`${checkedOf(words)} === "true"`, { timeout: 8000 });
+      }
+      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      for (const words of ticked.split("\n")) {
+        await page.clickText(".checklist .checkbox", words);
+        await page.waitFor(`${checkedOf(words)} === "false"`, { timeout: 8000 });
+      }
+    },
+  },
+  // Add a subtodo over typed words: the sheet keeps them.
+  {
+    name: "add-subtodo-kept",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await tapped(page, ".picker .pickerhandle");
+      await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
+      await page.type(".draftbody", "Renew the lease");
+      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+      await openInPlace(page, todos.checklist.id);
+      await page.click(`.rowopen[data-todo="${todos.checklist.id}"] .addsub`);
+      await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+      await page.waitFor(`document.querySelector(".draftbody").value === "Renew the lease"`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+    },
+  },
   // The list's one control opened: the search, the filters and the grouping under the title.
   {
     name: "list-finder",
