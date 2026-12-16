@@ -5,7 +5,7 @@
  */
 
 import type { FoldPayload, Order } from "../wire/generated/wire"
-import type { Revision, UnsentRead } from "../wire/generated/pages"
+import type { Held, Revision, UnsentRead } from "../wire/generated/pages"
 import primed from "../app/primed"
 import lease from "../app/lease"
 import { cacheKey, fits, parseFold, printFold } from "../app/cache"
@@ -124,14 +124,16 @@ export const late = (): readonly string[] => lateNow.state()
 export const watchLate = (listener: () => void): (() => void) => lateNow.subscribe(() => listener())
 export const saidLate = (keys: readonly string[]): void => lateNow.dispatch(keys)
 
-/** The own lines this device holds that the box has not taken, asked of the worker. */
-export const heldLines = (): Promise<readonly string[]> => ask({ type: "HeldLines" }, "Shell")
+const heldNow = sources.create<readonly Held[], readonly Held[]>([], (_, h) => h)
 
-const linesNow = sources.create<readonly string[], readonly string[]>([], (_, l) => l)
-/** The own lines last read as held: read again only while a page that shows them is open. */
-export const heldLinesRead = (): readonly string[] => linesNow.state()
-export const watchHeldLines = (listener: () => void): (() => void) => linesNow.subscribe(() => listener())
-export const saidHeldLines = (names: readonly string[]): void => linesNow.dispatch(names)
+/** Every write the device holds that the box has not taken or has refused, in every replica, as the worker last read them. */
+export const heldWrites = (): readonly Held[] => heldNow.state()
+export const watchHeld = (listener: () => void): (() => void) => heldNow.subscribe(() => listener())
+
+/** Reads the held set again: after any move of a chain or a store. */
+export const readHeld = serial.of(async (): Promise<void> => {
+  heldNow.dispatch(await ask({ type: "Held" }, "Shell"))
+})
 
 /** A switch of chain: what was read of the previous one is dropped; the fold resets to an unloaded page. */
 export function forgetChainReplica(): void {
@@ -299,10 +301,11 @@ const refold = serial.of(() => foldHeld().then(() => undefined))
 watchReplica(() => {
   void refold()
   void readUnsent()
+  void readHeld().catch(() => {})
 })
 
 /** Before the first route and after a switch: the open chain read from what the worker restored. */
-export const restoreChain = (): Promise<void> => Promise.all([refold(), readUnsent()]).then(() => undefined)
+export const restoreChain = (): Promise<void> => Promise.all([refold(), readUnsent(), readHeld()]).then(() => undefined)
 
 /**
  * The box's fold of the open chain, asked through `boxFolds` (so one ask serves every reader), then shown and kept. Rejects so

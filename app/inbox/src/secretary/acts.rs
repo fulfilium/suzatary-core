@@ -234,7 +234,7 @@ impl Act {
                 "let {} reach {origin}",
                 suzatary_connect::connect::plugin_called(plugin.as_str(), release)
             ),
-            Act::Retired(retired) => retired.sentence(),
+            Act::Retired(_) => Retired::SENTENCE.to_owned(),
             Act::AuthCode { account, .. } => format!(
                 "sign {account} in to its provider: the box opens the provider's consent page, \
                  and the provider sends you back here"

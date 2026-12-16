@@ -12,6 +12,7 @@ mod moves;
 mod pause;
 mod revision;
 mod roots;
+mod served_copy;
 
 use crate::oid::Oid;
 use crate::scratch::Scratch;

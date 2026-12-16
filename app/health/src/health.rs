@@ -12,7 +12,7 @@ pub mod plugin;
 mod refused;
 mod source_key;
 
-pub use failure::{Failure, Remedy, Revocation};
+pub use failure::{Failure, Held, Remedy, Revocation};
 pub use label::Label;
 pub use limited::{Limit, Limited, RATE_WAIT, SUBSCRIPTION, UNTOLD, reading_of};
 pub use refused::Refused;
@@ -232,11 +232,13 @@ pub enum Reading {
 }
 
 impl Reading {
-    /// When it began failing, if it has failed longer than [`stalled_after`] at `now`.
+    /// When it began failing, if it has failed for its class's [`Failure::stalled_after`] at `now`.
     #[must_use]
     pub fn stalled_since(&self, now: Instant) -> Option<Instant> {
         match self {
-            Reading::Failing { since, .. } if now - *since > stalled_after() => Some(*since),
+            Reading::Failing { since, class, .. } if now - *since > class.stalled_after() => {
+                Some(*since)
+            }
             Reading::Failing { .. } | Reading::Ok { .. } => None,
         }
     }
@@ -307,7 +309,7 @@ impl<K: Ord + Clone> Healths<K> {
             .map(|(source, health)| (source, health.reading()))
     }
 
-    /// Each source that has failed longer than [`stalled_after`] at `now`, and since when.
+    /// Each source that has failed for its class's [`Failure::stalled_after`] at `now`, and since when.
     pub fn stalled(&self, now: Instant) -> impl Iterator<Item = (&K, Instant)> {
         self.readings()
             .filter_map(move |(source, reading)| Some((source, reading.stalled_since(now)?)))
@@ -335,7 +337,7 @@ pub enum Standing {
         class: Failure,
         /// It has not succeeded since this instant.
         since: Instant,
-        /// It has failed longer than [`stalled_after`].
+        /// It has failed for its class's [`Failure::stalled_after`].
         stalled: bool,
     },
 }

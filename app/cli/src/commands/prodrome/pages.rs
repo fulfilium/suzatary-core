@@ -6,12 +6,13 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, bail};
-use prodrome_data::event::TodoId;
+use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::literal::Datetime;
 use suzatary_base::capability::Typeset;
 use suzatary_base::chains::ChainName;
 use suzatary_io_typeset::typeset::Compiler;
 use suzatary_plan::priced::{self, Price, Priced};
+use suzatary_record::record::{Entry, Envelope};
 use suzatary_signatures::chain_set::Read;
 use suzatary_todo::pages::{Drawn, Field, Linked, Listed, TodoPage, TodosPage};
 use suzatary_todo::rendering::{TODO, TODOS};
@@ -67,6 +68,22 @@ pub(super) fn run(paging: &Paging) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// What each todo of `entries` shows, those no record has authored left out.
+fn shown_todos<'a>(
+    entries: &'a [Entry],
+    by_hash: &BTreeMap<Hash, &Envelope>,
+) -> anyhow::Result<Vec<(&'a TodoId, Shown)>> {
+    let titled = suzatary_todo::view::titled(entries, by_hash);
+    let mut todos = Vec::new();
+    for entry in entries {
+        let one = shown(entry, by_hash, &titled).map_err(|r| anyhow::anyhow!("{}", r.message()))?;
+        if let Some(one) = one {
+            todos.push((&entry.key, one));
+        }
+    }
+    Ok(todos)
+}
+
 /// Every file of the site by its path: the list, a page for each todo with content, open or
 /// closed, and the stylesheets.
 fn site(
@@ -85,12 +102,7 @@ fn site(
         .iter()
         .map(|(name, envelope)| (*name, envelope))
         .collect();
-    let mut todos: Vec<(&TodoId, Shown)> = Vec::new();
-    for entry in &entries {
-        if let Some(one) = shown(entry, &by_hash).map_err(|r| anyhow::anyhow!("{}", r.message()))? {
-            todos.push((&entry.key, one));
-        }
-    }
+    let todos = shown_todos(&entries, &by_hash)?;
     let links: Vec<Linked> = todos
         .iter()
         .map(|(id, _)| Linked {

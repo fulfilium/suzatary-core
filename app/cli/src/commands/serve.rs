@@ -135,6 +135,9 @@ pub async fn listen(
             forget: Arc::new(MailCache::of(instance)),
             stamp: serving.stamp,
             data: Arc::new(instance.data().to_path_buf()),
+            sources: Arc::new(suzatary_io_local::source_health::beside(
+                &instance.mail.heartbeat,
+            )),
         },
     )
     .with_uploads(

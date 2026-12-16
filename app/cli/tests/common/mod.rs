@@ -1482,7 +1482,8 @@ impl suzatary_connect::settings::Checks for CheckRecorder {
             suzatary_health::health::SourceKey::Plugin(plugin) => plugin.as_str().to_owned(),
             suzatary_health::health::SourceKey::Mail(_)
             | suzatary_health::health::SourceKey::Link { .. }
-            | suzatary_health::health::SourceKey::Drive => source.to_string(),
+            | suzatary_health::health::SourceKey::Drive
+            | suzatary_health::health::SourceKey::Device(_) => source.to_string(),
         });
     }
 }
@@ -1788,6 +1789,9 @@ impl SettingsFixture {
             forget: Arc::new(suzatary_cli::mail_cache::Unkept),
             stamp: suzatary_cli::stamp::stamped(serve::Build::Compiled(
                 suzatary_cli::stamp::build(),
+            )),
+            sources: Arc::new(suzatary_io_local::source_health::beside(
+                &data.join("heartbeat"),
             )),
             data,
         }

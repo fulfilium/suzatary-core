@@ -5,6 +5,7 @@
 
 pub mod authored;
 pub mod clienterror;
+pub mod device;
 pub mod fold_key;
 pub mod query;
 pub mod routes;

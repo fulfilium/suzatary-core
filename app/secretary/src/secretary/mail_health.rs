@@ -1,8 +1,10 @@
-//! An account whose sync has stalled (failed for longer than `stalled_after`) proposes a todo on the upkeep chain, which a tap
-//! performs; the act is a function of the account and the instant it last synced, so asking again
-//! asks for the same object, and a new failure after a success is a new act.
+//! A source that has stalled (an account whose sync failed, or a device that holds answers it
+//! could not hand over, each past its class's bound) proposes a todo on the upkeep chain, which a
+//! tap performs; the act is a function of the source and the instant it last succeeded, so asking
+//! again asks for the same object, and a new failure after a success is a new act.
 
 use crate::secretary::{Bound, WRITES_AS};
+use prodrome_data::sign::PublicKey;
 use std::collections::BTreeSet;
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::escape::escape_markup;
@@ -21,20 +23,50 @@ use suzatary_inbox::secretary::responded::Withdrawal;
 use suzatary_record::todo::TodoFields;
 use suzatary_signatures::believed::ChainSides as _;
 
-/// What every todo of [`todo_of`] begins with.
-const TODO_PREFIX: &str = "mailsync";
+/// What every todo of [`Subject::todo`] begins with, one prefix for each kind of source.
+const MAIL: &str = "mailsync";
+const DEVICE: &str = "devicereport";
 
-/// The todo an account's failure since `since` proposes: `mailsync` and a digest of the two,
-/// since a todo id is letters and digits and an address is not.
-#[must_use]
-pub fn todo_of(account: &str, since: Instant) -> String {
-    use sha2::Digest as _;
-    let digest = sha2::Sha256::digest(format!(
-        "{}\n{}",
-        account.to_lowercase(),
-        since.format("%Y-%m-%dT%H:%M:%S")
-    ));
-    format!("{TODO_PREFIX}{}", &hex::encode(digest)[..12])
+/// What a stalled source names: the account whose sync failed, or the device that holds answers.
+enum Subject<'a> {
+    Mail(&'a str),
+    Device(&'a PublicKey),
+}
+
+impl<'a> Subject<'a> {
+    fn of(source: &'a SourceKey) -> Option<Self> {
+        match source {
+            SourceKey::Mail(account) => Some(Self::Mail(account.as_str())),
+            SourceKey::Device(key) => Some(Self::Device(key)),
+            SourceKey::Plugin(_) | SourceKey::Link { .. } | SourceKey::Drive => None,
+        }
+    }
+
+    fn prefix(&self) -> &'static str {
+        match self {
+            Self::Mail(_) => MAIL,
+            Self::Device(_) => DEVICE,
+        }
+    }
+
+    fn name(&self) -> String {
+        match self {
+            Self::Mail(account) => account.to_lowercase(),
+            Self::Device(key) => key.as_str().to_owned(),
+        }
+    }
+
+    /// The todo its failure since `since` proposes: its prefix and a digest of the two, since a
+    /// todo id is letters and digits and an address is not.
+    fn todo(&self, since: Instant) -> String {
+        use sha2::Digest as _;
+        let digest = sha2::Sha256::digest(format!(
+            "{}\n{}",
+            self.name(),
+            since.format("%Y-%m-%dT%H:%M:%S")
+        ));
+        format!("{}{}", self.prefix(), &hex::encode(digest)[..12])
+    }
 }
 
 /// An instant as the owner reads it, the owner's zone named: `2026-10-01 05:00 America/New_York`.
@@ -46,26 +78,39 @@ fn on_the_owners_clock(zone: Zone, at: Instant) -> String {
     )
 }
 
-/// The act an account's failure since `since` proposes: its text is the box's own, the account
-/// escaped as data, and nothing in it is the sync's words.
-#[must_use]
-pub fn act_of(zone: Zone, account: &str, since: Instant) -> Act {
+/// The act a source's failure since `since` proposes: its text is the box's own and the name is
+/// escaped as data. A mail sync's words stay out of it; a device's report words are the box's
+/// own (a build, a class, a store and the core's error), and hold nothing a person wrote.
+fn act_of(zone: Zone, subject: &Subject<'_>, since: Instant, words: &str) -> Act {
+    let (body, detail) = match subject {
+        Subject::Mail(account) => (
+            format!("Restore the mail sync of {account}"),
+            format!(
+                "It has not synced since {}; the Settings page shows what its sync says now.",
+                on_the_owners_clock(zone, since)
+            ),
+        ),
+        Subject::Device(key) => (
+            format!(
+                "Find why device {} holds answers it could not hand over",
+                &key.as_str()[..8]
+            ),
+            format!(
+                "Device {} has held them since {}; it says: {words}",
+                key.as_str(),
+                on_the_owners_clock(zone, since)
+            ),
+        ),
+    };
     Act::Add {
-        todo: todo_of(account, since),
+        todo: subject.todo(since),
         fields: TodoFields {
-            body: escape_markup(&format!("Restore the mail sync of {account}"))
-                .as_str()
-                .to_owned(),
+            body: escape_markup(&body).as_str().to_owned(),
             rationale: String::new(),
             kind: "todo".to_owned(),
             category: String::new(),
             price: None,
-            detail: escape_markup(&format!(
-                "It has not synced since {}; the Settings page shows what its sync says now.",
-                on_the_owners_clock(zone, since)
-            ))
-            .as_str()
-            .to_owned(),
+            detail: escape_markup(&detail).as_str().to_owned(),
             waiting_on: String::new(),
         },
         from: changes::Provenance::default(),
@@ -96,20 +141,20 @@ pub fn propose_persistent(
     let mut proposed = Vec::new();
     let mut stalled = BTreeSet::new();
     for (source, reading) in healths.readings() {
-        let (SourceKey::Mail(account), Reading::Failing { words, since, .. }) = (source, &reading)
+        let (Some(subject), Reading::Failing { words, since, .. }) =
+            (Subject::of(source), &reading)
         else {
             continue;
         };
-        let account = account.as_str();
         if reading.stalled_since(now).is_none() {
             continue;
         }
-        let todo = todo_of(account, *since);
+        let todo = subject.todo(*since);
         stalled.insert(todo.clone());
         if held.iter().any(|event| event.todo().as_str() == todo) {
             continue;
         }
-        let changeset = Changeset::new(bound.name, vec![act_of(zone, account, *since)])
+        let changeset = Changeset::new(bound.name, vec![act_of(zone, &subject, *since, words)])
             .map_err(|failed| Refusal::internal(failed.to_string()))?;
         let preview = suzatary_signatures::believed::Preview::of(caps.chain.objects()?)
             .map_err(|failed| Refusal::internal(failed.to_string()))?;
@@ -128,7 +173,8 @@ pub fn propose_persistent(
         )?;
         let reasons = Reasons::new(
             format!(
-                "{account} has not synced since {}, and its sync says: {words}",
+                "{} has stalled since {}, and says: {words}",
+                subject.name(),
                 on_the_owners_clock(zone, *since)
             ),
             vec![Reference::Briefing {
@@ -167,7 +213,7 @@ fn withdraw_ended(
             continue;
         };
         if !matches!(object.reading, InboxReading::Standing)
-            || !todo.starts_with(TODO_PREFIX)
+            || ![MAIL, DEVICE].iter().any(|prefix| todo.starts_with(prefix))
             || stalled.contains(todo)
         {
             continue;

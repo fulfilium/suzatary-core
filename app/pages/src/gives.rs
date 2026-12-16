@@ -15,7 +15,7 @@ use viewtree::{Node, view};
 use crate::form;
 use crate::todo::{MovesMsg, Msg};
 use crate::todoparts::kind;
-use viewtree::Attr::{Disabled, Type};
+use viewtree::Attr::Type;
 use viewtree::kit::para;
 
 /// The levels typed for one situation, as whole percents.
@@ -108,7 +108,7 @@ impl Giving {
         Ok((gives, due))
     }
 
-    pub(crate) fn view(&self, situations: &[String], today: NaiveDate, saving: bool) -> Node<Msg> {
+    pub(crate) fn view(&self, situations: &[String], today: NaiveDate) -> Node<Msg> {
         let pick = |situation: &String| {
             let id = situation.clone();
             let on = Switch::from(self.rows.contains_key(situation));
@@ -143,7 +143,7 @@ impl Giving {
             ] }),
             self.rows.iter().map(|(situation, l)| levels(situation, l)).collect::<Vec<_>>(),
             form::day("give-due", "Date", Some(today), &self.due, None, |d| Msg::Moves(MovesMsg::Due(d))),
-            view! { Button "addbtn" {Type => "button", Disabled => saving} @click(Msg::Moves(MovesMsg::Send)) ["Set moves"] },
+            view! { Button "addbtn" {Type => "button"} @click(Msg::Moves(MovesMsg::Send)) ["Set moves"] },
             form::refusal(self.said.as_deref()),
         ] }
     }

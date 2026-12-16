@@ -1,7 +1,9 @@
 use super::checks::Checked;
 use super::ending::Reached;
+use super::served_copy::copy_served;
 use super::{Deploy, io, say};
 use crate::Error;
+use crate::data_tree::DataTree;
 use crate::steps::table::WEB_OUTPUTS;
 use crate::supervisor::{Event, GRACE, Status, Supervisor};
 use rustix::process::Signal;
@@ -89,9 +91,11 @@ impl Deploy {
         };
         let started = Instant::now();
         let dir = self.scratch.path().join("journeys");
-        for made in ["tmp", "state", "shots"] {
+        for made in ["tmp", "state"] {
             std::fs::create_dir_all(dir.join(made)).map_err(io(&dir))?;
         }
+        let copy = dir.join("copy");
+        copy_served(&DataTree::parse(&checked.instance)?, &copy)?;
         say(format!(
             "running the core journeys against {} (at most {bound}s)",
             self.short()
@@ -110,16 +114,16 @@ impl Deploy {
         let mut run = Command::new("nice");
         run.args(["-n", "19", "ionice", "-c", "3"])
             .args(["nix", "develop", ".#triage", "--command"])
-            .args(["env", "-u", "XDG_RUNTIME_DIR"])
+            .args(["env", "-u", "XDG_RUNTIME_DIR", "-u", "SUZATARY_E2E_SHOTS"])
             .arg(pair("TMPDIR", &dir.join("tmp")))
             .arg(pair("XDG_STATE_HOME", &dir.join("state")))
-            .arg(pair("SUZATARY_E2E_SHOTS", &dir.join("shots")))
+            .arg(pair("SUZATARY_E2E_COPY", &copy))
             // A page of the app the owner ran until this deploy, as journey 6 deploys under it.
             .arg(pair(
                 "SUZATARY_E2E_BEFORE",
                 &checked.roots.join("previous-dist"),
             ))
-            .arg("SUZATARY_E2E_FIXTURES=proposed before")
+            .arg("SUZATARY_E2E_FIXTURES=proposed before copy")
             .args(&fetched)
             .args(["bash", "-c"])
             .arg(

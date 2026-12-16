@@ -327,6 +327,7 @@ export class Page {
 
   /** The sentence `refuse` answers with. */
   private refusal = "";
+  private refusalKind: "final" | "trust" = "final";
 
   /** The URLs `unprocessable` answered, in the order they came. */
   private unprocessed: string[] = [];
@@ -791,7 +792,7 @@ export class Page {
       heads: [],
       adopted: [],
       already: [],
-      refused: printsIn(JSON.parse(body)).map((print) => ({ hash: createHash("sha256").update(print, "utf8").digest("hex"), reason: this.refusal, kind: "final" })),
+      refused: printsIn(JSON.parse(body)).map((print) => ({ hash: createHash("sha256").update(print, "utf8").digest("hex"), reason: this.refusal, kind: this.refusalKind })),
       since: "Known",
       frontier: { digest: "9".repeat(64), count: 1 },
     };
@@ -832,8 +833,9 @@ export class Page {
   }
 
   /** Answer every POST whose URL contains one of these as the box answers objects it refuses for good, in `said`. */
-  async refuseObjects(fragments: readonly string[], said: string): Promise<void> {
+  async refuseObjects(fragments: readonly string[], said: string, kind: "final" | "trust" = "final"): Promise<void> {
     this.refusal = said;
+    this.refusalKind = kind;
     await this.intercept(fragments, "refuseObjects");
   }
 

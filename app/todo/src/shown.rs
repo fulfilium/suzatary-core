@@ -172,7 +172,11 @@ pub struct Event {
 
 /// `entry` whole, or `None` for a todo no record has authored; refused for a candidate the block
 /// grammar cannot show.
-pub fn shown(entry: &Entry, by_hash: &BTreeMap<Hash, &Envelope>) -> Result<Option<Shown>, Refusal> {
+pub fn shown(
+    entry: &Entry,
+    by_hash: &BTreeMap<Hash, &Envelope>,
+    titled: &dyn Fn(&str) -> String,
+) -> Result<Option<Shown>, Refusal> {
     let state = one_outcome(entry.outcome());
     let value = entry.value().ok().flatten();
     let candidates = entry
@@ -196,7 +200,7 @@ pub fn shown(entry: &Entry, by_hash: &BTreeMap<Hash, &Envelope>) -> Result<Optio
     if candidates.is_empty() {
         return Ok(None);
     }
-    let mut changed = crate::view::diffs(&entry.stream, by_hash);
+    let mut changed = crate::view::diffs(&entry.stream, by_hash, titled);
     let history = entry
         .stream
         .iter()

@@ -40,8 +40,42 @@ pub enum Failure {
     /// Its address could not be reached: the request never left, no answer came before the
     /// deadline, or the answer was lost on the way.
     Unreachable,
+    /// A device reached the box and says it holds answers it could not finish: no tap of the
+    /// owner's mends it, and the bound it may hold them for is the kind's.
+    Held {
+        /// The worst of what it holds.
+        what: Held,
+    },
     /// Anything else: an outage, a timeout, an answer the box could not store.
     Unclassified,
+}
+
+/// What a device holds, by how soon it is a fault: its report names the worst it holds.
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize, FromJson, TS,
+)]
+#[serde(rename_all = "snake_case")]
+#[ts(rename = "DeviceHeld")]
+pub enum Held {
+    /// The core refused to spell an answer: a bug, so a fault at once.
+    Spelling,
+    /// An answer could not be made into an object.
+    Unmade,
+    /// An answer made, or signed, and not yet handed over.
+    Unsent,
+}
+
+impl Held {
+    /// How long a device may hold it before it is a fault: the device reached the box to say so,
+    /// so a missing signal is not the cause.
+    #[must_use]
+    pub const fn bound(self) -> chrono::Duration {
+        match self {
+            Held::Spelling => chrono::Duration::zero(),
+            Held::Unmade => chrono::Duration::minutes(10),
+            Held::Unsent => chrono::Duration::minutes(30),
+        }
+    }
 }
 
 /// The statuses a service refuses a link with.
@@ -144,6 +178,24 @@ impl Failure {
         }
     }
 
+    /// How long a source may fail with this class, no success between, before it needs
+    /// attention: [`crate::health::stalled_after`], and a device's own bound for what it holds.
+    #[must_use]
+    pub fn stalled_after(self) -> chrono::Duration {
+        match self {
+            Failure::Held { what } => what.bound(),
+            Failure::Revoked { .. }
+            | Failure::NeedsLogin
+            | Failure::NeedsAdministrator
+            | Failure::Unresolved
+            | Failure::KeyRefused
+            | Failure::Limited(_)
+            | Failure::Unusable
+            | Failure::Unreachable
+            | Failure::Unclassified => crate::health::stalled_after(),
+        }
+    }
+
     /// Its one fix.
     #[must_use]
     pub const fn remedy(self) -> Remedy {
@@ -154,12 +206,15 @@ impl Failure {
             | Failure::Unusable => Remedy::Secret,
             Failure::NeedsLogin => Remedy::Auth,
             Failure::NeedsAdministrator => Remedy::Administrator,
-            Failure::Limited(_) | Failure::Unreachable | Failure::Unclassified => Remedy::Retry,
+            Failure::Limited(_)
+            | Failure::Held { .. }
+            | Failure::Unreachable
+            | Failure::Unclassified => Remedy::Retry,
         }
     }
 
     /// Every class, each revocation once: what a law ranges over.
-    pub const ALL: [Failure; 11] = [
+    pub const ALL: [Failure; 14] = [
         Failure::Revoked {
             status: Revocation::Unauthorized,
         },
@@ -178,6 +233,11 @@ impl Failure {
             until: suzatary_base::stamp::Stamp(chrono::DateTime::UNIX_EPOCH.naive_utc()),
         }),
         Failure::Unusable,
+        Failure::Held {
+            what: Held::Spelling,
+        },
+        Failure::Held { what: Held::Unmade },
+        Failure::Held { what: Held::Unsent },
         Failure::Unreachable,
         Failure::Unclassified,
     ];
