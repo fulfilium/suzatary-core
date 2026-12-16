@@ -53,6 +53,17 @@ async function dropReplica(page: Page, store: "inbox" | "lines", content: boolea
       }
     };
   })`);
+  // A decision the device kept is spelled again over a replica that lost its object, so a shot's cleanup lets it go too.
+  await page.evaluate(`new Promise((done, fail) => {
+    const open = indexedDB.open("suzatary-decisions");
+    open.onerror = () => fail(String(open.error));
+    open.onsuccess = () => {
+      const tx = open.result.transaction("decisions", "readwrite");
+      tx.objectStore("decisions").clear();
+      tx.oncomplete = () => (open.result.close(), done(true));
+      tx.onerror = () => fail(String(tx.error));
+    };
+  })`);
 }
 
 /** A todo added and marked done while the box refuses every object for good; resolves once the line names the refusal. */

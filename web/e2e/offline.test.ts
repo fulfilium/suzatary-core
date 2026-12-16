@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, chainKept, chainLanded, converse, fold, shownTodos, suite, tapped, WRITE_BASE } from "./harness";
+import { BASE, chainKept, chainLanded, converse, fold, rerunTriage, shownTodos, suite, tapped, WRITE_BASE } from "./harness";
 
 const app = await suite("offline");
 
@@ -185,20 +185,21 @@ const JOURNAL = `new Promise((ok, no) => {
 
 const journal = (): Promise<string[]> => app.page.evaluate<string[]>(JOURNAL);
 
-// The tab holds no literal of an object the box filed while the content route fails, so the inbox does not read and a tap
-// cannot be spelled. The conversation still draws its card from the box, so the person taps it; the decision is kept anyway,
-// stays across a reload, and reaches the box once the inbox reads again.
+// A card the box files while the content route fails leaves the tab without its literal, so the inbox does not read and a
+// tap cannot be spelled. The conversation keeps the card it drew; the person taps it, the decision is kept anyway, stays
+// across a reload, and reaches the box once the inbox reads again.
 app.scene("a tap made while the inbox does not read is kept, survives a reload and is taken once it reads", async () => {
   await app.page.resumeRequests();
   await app.open(WRITE_BASE);
   await app.page.attachWorkers();
-  const id = await converse(app.page, WRITE_BASE, "propose a pulled inbox tap changeset");
+  await converse(app.page, WRITE_BASE, "propose a pulled inbox tap changeset");
   const card = '.proposal[data-proposal="0"]';
-  await app.page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 20000 });
+  // The first model round of a server no scene has used yet, on a loaded machine.
+  await app.page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 90000 });
   await app.page.failRequests(["/api/stores/inbox/content"]);
-  await converse(app.page, WRITE_BASE, "propose a summary changeset");
-  await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
-  await app.page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 15000 });
+  assert.equal(rerunTriage("--hold", "e2eofflineheld").ran, true, "the box files another card");
+  // The tab hears of it and asks for its literal, which fails; nothing tells the scene when, so it waits a moment.
+  await sleep(4000);
 
   await tapped(app.page, `${card} .act-confirm`);
   await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
