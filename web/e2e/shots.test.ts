@@ -1484,7 +1484,7 @@ for (const [size, label] of [
   [WIDE, "wide"],
 ] as const) {
   for (const theme of ["light", "dark"] as const) {
-    app.scene(`${label}, ${theme}`, async () => {
+    app.scene(`${label}, ${theme}`, async (stop) => {
       assert.ok(
         ONLY === undefined || SHOTS.some((shot) => shot.name === ONLY),
         `no page named "${ONLY}"; the pages are ${SHOTS.map((shot) => shot.name).join(", ")}`,
@@ -1493,6 +1493,8 @@ for (const [size, label] of [
       await app.page.colorScheme(theme);
       let taken = 0;
       for (const shot of SHOTS) {
+        // A scene past its time ends between two shots, each of which undoes what it did, so the next scene finds the store as it was.
+        stop.throwIfAborted();
         if (ONLY !== undefined && shot.name !== ONLY) continue;
         if (shot.phoneOnly === true && label !== "phone") continue;
         const resized = shot.width !== undefined || shot.height !== undefined;
