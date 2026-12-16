@@ -2,7 +2,7 @@
  * The gallery: every destination at each width and theme, photographed for the eye, never a substitute for a scene's
  * assertion; it asserts only that each page drew its own landmark rather than "No such page". A hash this build does not
  * route is skipped by name rather than shot as a 404, so the same file takes the before picture. The pictures go to
- * `$SUZATARY_SHOTS`, or else a temp directory. `$SUZATARY_SHOTS_ONLY` names the one shot to take (`scripts/look.sh`).
+ * `$SUZATARY_SHOTS`, or else a temp directory. `$SUZATARY_SHOTS_ONLY` names the shots to take, by commas (`scripts/look.sh`).
  */
 
 import assert from "node:assert/strict";
@@ -19,7 +19,7 @@ const { todos } = cast.world;
 const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
 mkdirSync(OUT, { recursive: true });
 
-const ONLY = process.env["SUZATARY_SHOTS_ONLY"];
+const ONLY = process.env["SUZATARY_SHOTS_ONLY"]?.split(",");
 
 /** A round that holds an answer or the box's closing line, with nothing still running. */
 const ROUND_ENDED = `document.querySelector("#view .round .turn-model, #view .round .turn-box") !== null && document.querySelector(".answerplace .answerstate") === null`;
@@ -448,6 +448,24 @@ const SHOTS: readonly Shot[] = [
       await page.evaluate(`document.querySelector('.inboxpage .proposal.proposal-act-retired').scrollIntoView({ block: "center" })`);
     },
   },
+  // The secretary's withdrawals offered back: one whose changes build, one whose changes no longer build (no yes), and
+  // one the box refused for good after a tap (no Try again).
+  ...[
+    ["inbox-undo", ".proposal-standing:not(:has(.proposalproblem))"],
+    ["inbox-undo-stale", ".proposal-standing:has(.proposalproblem)"],
+    ["inbox-undo-refused", ".proposal-refused"],
+  ].map(([name, state]): Shot => {
+    const card = `.inboxpage .proposal.proposal-act-restore${state ?? ""}[data-conversation="undo"]`;
+    return {
+      name: name ?? "inbox-undo",
+      hash: "#/inbox",
+      ready: `document.querySelector('${card}') !== null`,
+      base: WRITE_BASE,
+      act: async (page: Page): Promise<void> => {
+        await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+      },
+    };
+  }),
   {
     name: "inbox-setup-open",
     hash: "#/inbox",
@@ -1331,14 +1349,14 @@ for (const [size, label] of [
   for (const theme of ["light", "dark"] as const) {
     app.scene(`${label}, ${theme}`, async () => {
       assert.ok(
-        ONLY === undefined || SHOTS.some((shot) => shot.name === ONLY),
-        `no page named "${ONLY}"; the pages are ${SHOTS.map((shot) => shot.name).join(", ")}`,
+        ONLY === undefined || ONLY.every((name) => SHOTS.some((shot) => shot.name === name)),
+        `no page named among "${ONLY?.join(",")}"; the pages are ${SHOTS.map((shot) => shot.name).join(", ")}`,
       );
       await app.resize(size);
       await app.page.colorScheme(theme);
       let taken = 0;
       for (const shot of SHOTS) {
-        if (ONLY !== undefined && shot.name !== ONLY) continue;
+        if (ONLY !== undefined && !ONLY.includes(shot.name)) continue;
         if (shot.phoneOnly === true && label !== "phone") continue;
         const resized = shot.width !== undefined || shot.height !== undefined;
         if (resized && label !== "phone") continue;
