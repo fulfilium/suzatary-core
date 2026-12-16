@@ -5,7 +5,7 @@
 // once the core holds each literal: what it lacks is fetched, the registers' frontiers first. The page holds none of it
 // and asks.
 
-import type { ChainStore, Core, Standing } from "./core"
+import type { ChainStore, Core, Standing, Todos } from "./core"
 import { boxHeadsIn, policyOf, standingIn } from "./core"
 import content from "../prodrome/content"
 import literals from "./literals"
@@ -14,6 +14,7 @@ import type excluded from "./excluded"
 import copies from "./copies"
 import replicalog from "../prodrome/replicalog"
 import replicasync from "../prodrome/replicasync"
+import last from "../algebra/last"
 import lo from "../algebra/lo"
 import signer from "./signer"
 import written from "./written"
@@ -64,6 +65,9 @@ export namespace chainsync {
     readonly exchange: (name: string) => Promise<boolean>
     // `event` sealed onto `name` as `actor`, signed where the box names a root, kept, and handed over behind the answer.
     readonly act: (name: string, event: string, actor: string) => Promise<Chain>
+    // The reading of `c`, made once for each mark of its store and let go when the mark moves: every reader of the chain shares
+    // it, so a question that reads it twice in one mark builds it once.
+    readonly todos: (c: Chain) => Todos
     // What `key` is to `actor` in `name`, read from what stands; none where the box names no root.
     readonly standing: (name: string, actor: string, key: string) => Promise<Standing | null>
     // `name`'s unsent writes `shown` let go and the chain taken again from the box; what the reset could not do. Refused
@@ -210,16 +214,17 @@ export namespace chainsync {
       return whole
     }
 
+    const kept = new Map<string, last.T<number, Todos>>()
+    const todos = (c: Chain): Todos => {
+      const memo = kept.get(c.name) ?? last.of<number, Todos>((a, b) => a === b, t => t.free())
+      kept.set(c.name, memo)
+      return memo(c.store.version(), () => c.store.todos())
+    }
+
     const standing = async (name: string, actor: string, key: string): Promise<Standing | null> => {
       const c = await readable(name)
       const root = policyOf(c.store)?.root ?? null
-      if (root === null) return null
-      const todos = c.store.todos()
-      try {
-        return standingIn(todos, root, actor, key)
-      } finally {
-        todos.free()
-      }
+      return root === null ? null : standingIn(todos(c), root, actor, key)
     }
 
     // Under a root nothing is sealed that this device cannot sign with a key the chain trusts, as the core reads it:
@@ -298,6 +303,7 @@ export namespace chainsync {
       readable,
       exchange,
       act,
+      todos,
       standing,
       reset,
       shown: on => Promise.all([...chains.values()].map(c => c.sync.shown(on))).then(() => undefined),
