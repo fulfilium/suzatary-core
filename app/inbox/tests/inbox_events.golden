@@ -18,6 +18,7 @@ Dismissed(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', reason
 Superseded(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada')
 NoLongerNeeded(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', why='done')
 DoneElsewhere(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', what='sent by hand')
+Replaced(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', by='proposal:triage/7')
 Tapped(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', note='', always=False)
 TappedDismiss(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', reason='no')
 TappedDrop(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', reason='stop')
