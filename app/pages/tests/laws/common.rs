@@ -175,7 +175,9 @@ pub(crate) fn todo_write() -> impl Strategy<Value = todo::Write> {
             }
         ),
         Just(todo::Write::Act {
-            acting: suzatary_pages::todoparts::Acting::Undo
+            acting: suzatary_pages::todoparts::Acting::Undo(
+                suzatary_pages::todoparts::Undoing::Last
+            )
         }),
         Just(todo::Write::Save),
         Just(todo::Write::Defer),
@@ -196,7 +198,7 @@ pub(crate) fn todo_asked() -> impl Strategy<Value = (todo::Ask, Answer)> {
                 todo::Ask::Thirty,
                 json!({"type": "Drawn", "span": {"type": "Unsampled"}}),
             ),
-            _ => (todo::Ask::Undo, Value::Null),
+            _ => (todo::Ask::Undo { of: Verb::Done }, Value::Null),
         };
         let answer = if ok {
             Answer::Done {

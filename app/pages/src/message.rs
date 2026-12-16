@@ -4,7 +4,7 @@ use prodrome_json::FromJson;
 use suzatary_api::wire::MailPage;
 use suzatary_todo::wire::todo::{Block, Entry};
 use ts_rs::TS;
-use viewtree::Attr::{Class, Data, Href, Title, Type};
+use viewtree::Attr::{Class, Data, Href, Title};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
@@ -15,8 +15,8 @@ use crate::mailrow::{account, body, decided, folder, onward, remembered, subject
 use crate::part::PieKind;
 use crate::places::{Place, Question};
 use crate::runtime::Opened;
-use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local};
-use crate::todoparts::{self, Acting, Asked, chips, finish, is_open};
+use crate::runtime::{self, Context, Effect, Input, Listening, Local};
+use crate::todoparts::{self, Asked, Verb, acts, chips, is_open, press};
 use crate::zone::{Offset, minute};
 use components::{Disclosure, Fold, Folds};
 use prosopon::{Behind, Slot, answered, hold, read, watch};
@@ -67,7 +67,8 @@ pub enum Msg {
     Host(Box<Input<Hold, Ask>>),
     Back,
     Retry,
-    Done(String),
+    /// An act of a todo's card.
+    Act(String, Verb),
     Headers(Fold),
 }
 
@@ -179,7 +180,7 @@ impl Program for Message {
                     }
                 }
                 Input::Answered { ask, answer } => {
-                    return ask.answered(&m.at.chain, answer);
+                    return ask.answered(&m.at.chain, answer, |asked| asked);
                 }
                 Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
                     match ask {}
@@ -202,14 +203,10 @@ impl Program for Message {
             Msg::Headers(to) => {
                 m.headers.set(Headers, to).ok();
             }
-            Msg::Done(todo) => {
-                let Some(verb) = m.entry(&todo).filter(|e| is_open(e)).map(finish) else {
-                    return Vec::new();
-                };
-                if m.context.gate != Gate::Writes {
-                    return Vec::new();
-                }
-                return vec![Asked::begin(&m.at.chain, &todo, Acting::Verb(verb))];
+            Msg::Act(todo, verb) => {
+                return m.entry(&todo).map_or_else(Vec::new, |e| {
+                    press(&m.at.chain, e, m.context.gate, verb, |asked| asked)
+                });
             }
         }
         Vec::new()
@@ -271,8 +268,8 @@ fn gone(id: &str, said: &str) -> Vec<Node<Msg>> {
     ]
 }
 
-/// A todo the message names: its title opens it, its chips, what it waits on, and Done while it
-/// is open and this login writes. A closed one dims and stays.
+/// A todo the message names: its title opens it, its chips, what it waits on, and its acts (`todoparts::offered`)
+/// while this login writes. A closed one dims and stays.
 fn card(m: &Model, e: &Entry) -> (String, Node<Msg>) {
     let id = e.todo.as_str();
     let waiting = e
@@ -280,15 +277,12 @@ fn card(m: &Model, e: &Entry) -> (String, Node<Msg>) {
         .as_ref()
         .map(|a| a.waiting_on.as_str())
         .filter(|w| !w.is_empty());
-    let done = (m.context.gate == Gate::Writes && is_open(e)).then(|| {
-        let v = finish(e);
-        view! { Button {Type => "button", Class => format!("{} cardact", v.class())} @click(Msg::Done(id.to_owned())) [v.label()] }
-    });
+    let acts = acts(e, m.context.gate, "cardact", |v| Msg::Act(id.to_owned(), v));
     let node = view! { Article {Class => if is_open(e) { "card" } else { "card resolved" }, Data("todo") => id.to_owned()} [
         view! { A "cardopen" {Href => Place::Todo(id).href()} [chrome::value(todoparts::Standing::of_entry(e), PieKind::Judgement), todoparts::title(Some(e), id)] },
         chips(e),
         waiting.map(|w| view! { P "waiting" [view! { Span "waitlabel" ["waiting on "] }, view! { Span "waitingtext" [todoparts::preview(w)] }] }),
-        done.map(|b| view! { Div "cardfoot" [b] }),
+        (!acts.is_empty()).then(|| view! { Div "cardfoot" [acts] }),
     ] };
     (id.to_owned(), node)
 }

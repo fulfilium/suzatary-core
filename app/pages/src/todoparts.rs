@@ -5,12 +5,13 @@ use prosopon::ToastKind;
 use suzatary_record::context::{EntryStanding, Kind as EntryKind, Reaching};
 use suzatary_todo::wire::todo::{Authored, Block, Entry, EntryState, Fulfillment, Loop, Neighbour};
 use viewtree::Attr::{Class, Href, Title};
+use viewtree::kit::button;
 use viewtree::{Node, view};
 
 use crate::chrome::{chip, pct};
 use crate::needs::Listed;
 use crate::places::Place;
-use crate::runtime::{AppEffect, Effect, Kept, Lifecycle};
+use crate::runtime::{AppEffect, Effect, Gate, Kept, Lifecycle};
 use prosopon::answered;
 use suzatary_todo::shown::gain;
 
@@ -88,6 +89,54 @@ impl Verb {
             Verb::Tend | Verb::Confirm => false,
         }
     }
+
+    const ALL: [Verb; 5] = [
+        Verb::Done,
+        Verb::Tend,
+        Verb::Cancel,
+        Verb::Reopen,
+        Verb::Confirm,
+    ];
+
+    /// Its word in a Typst control's intent.
+    #[must_use]
+    pub(crate) const fn word(self) -> &'static str {
+        match self {
+            Verb::Done => "done",
+            Verb::Tend => "tend",
+            Verb::Cancel => "cancel",
+            Verb::Reopen => "reopen",
+            Verb::Confirm => "confirm",
+        }
+    }
+
+    #[must_use]
+    pub(crate) fn of_word(word: &str) -> Option<Verb> {
+        Verb::ALL.into_iter().find(|v| v.word() == word)
+    }
+
+    /// What an Undo says it reversed. A tending and a confirmation offer no Undo, so those two
+    /// never reach it from a toast.
+    #[must_use]
+    pub(crate) const fn undone(self) -> &'static str {
+        match self {
+            Verb::Done => "undid completion",
+            Verb::Cancel => "undid cancellation",
+            Verb::Reopen => "undid reopening",
+            Verb::Tend | Verb::Confirm => "undid the previous act",
+        }
+    }
+
+    /// What there is nothing of to do when the todo is not in a state that takes it.
+    const fn nothing_to(self) -> &'static str {
+        match self {
+            Verb::Done => "complete",
+            Verb::Tend => "do again",
+            Verb::Cancel => "cancel",
+            Verb::Reopen => "reopen",
+            Verb::Confirm => "confirm",
+        }
+    }
 }
 
 #[must_use]
@@ -113,6 +162,61 @@ pub(crate) fn applicable(e: &Entry) -> Vec<Verb> {
         acts.push(Verb::Confirm);
     }
     acts
+}
+
+/// The acts every page offers for `e`: the applicable ones to a login that writes, else none.
+#[must_use]
+pub(crate) fn offered(e: &Entry, gate: Gate) -> Vec<Verb> {
+    match gate {
+        Gate::Writes => applicable(e),
+        Gate::Reads | Gate::Views => Vec::new(),
+    }
+}
+
+/// The buttons of `offered`, each of its verb's class and label with `extra` beside the class.
+pub(crate) fn acts<M>(
+    e: &Entry,
+    gate: Gate,
+    extra: &str,
+    press: impl Fn(Verb) -> M,
+) -> Vec<Node<M>> {
+    offered(e, gate)
+        .into_iter()
+        .map(|v| {
+            button(
+                format!("{} {extra}", v.class()).trim_end(),
+                v.label(),
+                press(v),
+            )
+        })
+        .collect()
+}
+
+/// The start of `verb` on `e` for every page that holds no note: its ask is `wrap` of the
+/// answer's [`Asked`]. A todo in a state that no longer takes the act says so in a toast, and a
+/// login that does not write starts nothing.
+pub(crate) fn press<A>(
+    chain: &str,
+    e: &Entry,
+    gate: Gate,
+    verb: Verb,
+    wrap: impl FnOnce(Asked) -> A,
+) -> Vec<Effect<A>> {
+    if gate != Gate::Writes {
+        return Vec::new();
+    }
+    if applicable(e).contains(&verb) {
+        return vec![Asked::begin(chain, &e.todo, Acting::Verb(verb), wrap)];
+    }
+    let state = match e.state {
+        EntryState::Open => "open",
+        EntryState::Completed => "completed",
+        EntryState::Cancelled => "cancelled",
+    };
+    vec![Effect::Toast {
+        words: format!("{} is {state} — nothing to {}", e.todo, verb.nothing_to()),
+        kind: ToastKind::Error,
+    }]
 }
 
 /// One line of Typst source, only its whitespace collapsed.
@@ -306,8 +410,26 @@ pub(crate) fn markup<M>(class: &str, key: Option<&str>, source: &str) -> Node<M>
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Acting {
     Verb(Verb),
-    Undo,
+    Undo(Undoing),
     Redo,
+}
+
+/// What an undo reverses, as far as the page that asks it knows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Undoing {
+    /// The act the toast offered the Undo for.
+    Act(Verb),
+    /// The todo's last event, whatever it was: the key's undo.
+    Last,
+}
+
+impl Undoing {
+    const fn said(self) -> &'static str {
+        match self {
+            Undoing::Act(v) => v.undone(),
+            Undoing::Last => "undid the previous act",
+        }
+    }
 }
 
 /// An act on `todo`, answered as `ask`.
@@ -329,7 +451,7 @@ pub(crate) fn begin<A>(chain: &str, todo: &str, acting: Acting, note: String, as
                 how: Revision::Confirm { note },
             },
         },
-        Acting::Undo => Act::Revise {
+        Acting::Undo(_) => Act::Revise {
             chain,
             todo,
             how: Revision::Undo,
@@ -350,33 +472,50 @@ pub(crate) fn begin<A>(chain: &str, todo: &str, acting: Acting, note: String, as
 /// An act on a todo, and the Undo offered after it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Asked {
-    Act { todo: String, acting: Acting },
-    Undo { todo: String },
+    Act {
+        todo: String,
+        acting: Acting,
+    },
+    /// The Undo of `of`, offered after it.
+    Undo {
+        todo: String,
+        of: Verb,
+    },
 }
 
 viewtree::kinded!(Asked: Act, Undo);
 
 impl Asked {
-    /// The first step of `acting` on `todo`.
-    pub(crate) fn begin(chain: &str, todo: &str, acting: Acting) -> Effect<Asked> {
-        begin(
-            chain,
-            todo,
+    /// The first step of `acting` on `todo`, for a page whose ask holds an [`Asked`].
+    pub(crate) fn begin<A>(
+        chain: &str,
+        todo: &str,
+        acting: Acting,
+        wrap: impl FnOnce(Asked) -> A,
+    ) -> Effect<A> {
+        let asked = Asked::Act {
+            todo: todo.to_owned(),
             acting,
-            String::new(),
-            Asked::Act {
-                todo: todo.to_owned(),
-                acting,
-            },
-        )
+        };
+        begin(chain, todo, acting, String::new(), wrap(asked))
     }
 
-    /// What follows the box's `answer` to this ask.
-    pub(crate) fn answered(self, chain: &str, answer: viewtree::Answer) -> Vec<Effect<Asked>> {
+    /// What follows the box's `answer` to this ask, its effects asked as `wrap` of an [`Asked`].
+    pub(crate) fn answered<A>(
+        self,
+        chain: &str,
+        answer: viewtree::Answer,
+        wrap: impl Fn(Asked) -> A,
+    ) -> Vec<Effect<A>> {
         match self {
-            Asked::Undo { todo } => vec![Asked::begin(chain, &todo, Acting::Undo)],
+            Asked::Undo { todo, of } => vec![Asked::begin(
+                chain,
+                &todo,
+                Acting::Undo(Undoing::Act(of)),
+                wrap,
+            )],
             Asked::Act { todo, acting } => match answered::<Kept>(answer) {
-                Ok(Kept {}) => said(acting, Asked::Undo { todo }),
+                Ok(Kept {}) => said(acting, |of| wrap(Asked::Undo { todo, of })),
                 Err(words) => vec![Effect::Toast {
                     words,
                     kind: ToastKind::Error,
@@ -386,19 +525,23 @@ impl Asked {
     }
 }
 
-/// An act that can be undone offers its Undo as `undo`; an undo or a redo says nothing.
-pub(crate) fn said<A>(acting: Acting, undo: A) -> Vec<Effect<A>> {
+/// An act that can be undone offers its Undo as `undo` of its verb; any other says what it did.
+pub(crate) fn said<A>(acting: Acting, undo: impl FnOnce(Verb) -> A) -> Vec<Effect<A>> {
+    let toast = |words: &str| {
+        vec![Effect::Toast {
+            words: words.to_owned(),
+            kind: ToastKind::Info,
+        }]
+    };
     match acting {
         Acting::Verb(v) if v.undoable() => vec![Effect::Offer {
             words: v.said().to_owned(),
             label: "Undo".to_owned(),
-            ask: undo,
+            ask: undo(v),
         }],
-        Acting::Verb(v) => vec![Effect::Toast {
-            words: v.said().to_owned(),
-            kind: ToastKind::Info,
-        }],
-        Acting::Undo | Acting::Redo => Vec::new(),
+        Acting::Verb(v) => toast(v.said()),
+        Acting::Undo(undoing) => toast(undoing.said()),
+        Acting::Redo => toast("redid the previous act"),
     }
 }
 

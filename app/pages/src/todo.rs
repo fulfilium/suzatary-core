@@ -23,7 +23,7 @@ use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
 use ts_rs::TS;
 use viewtree::Attr::{AriaLabel, Class, Data, Href, Role, Title, Type};
-use viewtree::kit::{Reading, button, para};
+use viewtree::kit::{Reading, para};
 use viewtree::node::text;
 use viewtree::{Node, Program, view};
 
@@ -42,8 +42,8 @@ use crate::runtime::{
     self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret, alert,
 };
 use crate::todoparts::{
-    Acting, Standing, Verb, applicable, begin, chips, conflicts, gained, headline, is_open, kind,
-    markup, moving, said, worded,
+    Acting, Standing, Undoing, Verb, acts, begin, chips, conflicts, gained, headline, is_open,
+    kind, markup, moving, said, worded,
 };
 use crate::waiting::InboxRead;
 use crate::zone::{Offset, day_ms, minute, next_day_ms};
@@ -92,8 +92,13 @@ pub enum Write {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
-    Written { write: Write },
-    Undo,
+    Written {
+        write: Write,
+    },
+    /// The Undo of `of`, offered after it.
+    Undo {
+        of: Verb,
+    },
     Built,
     Thirty,
 }
@@ -931,7 +936,7 @@ impl Model {
                     }]
                 }
             },
-            Ask::Undo => self.run(Acting::Undo),
+            Ask::Undo { of } => self.run(Acting::Undo(Undoing::Act(of))),
             Ask::Written { write } => match answered::<Kept>(answer) {
                 Ok(Kept {}) => self.done(write),
                 Err(words) => self.refused(write, words),
@@ -1028,7 +1033,7 @@ impl Model {
         match write {
             Write::Act { acting } => {
                 self.note.clear();
-                said(acting, Ask::Undo)
+                said(acting, |of| Ask::Undo { of })
             }
             Write::Save => {
                 self.edit = Editing::Shut;
@@ -1235,7 +1240,7 @@ impl Model {
             }
         });
         Some(view! { Div "actrow" [
-            applicable(e).into_iter().map(|verb| button(verb.class(), verb.label(), Msg::Run(verb))).collect::<Vec<_>>(),
+            acts(e, self.context.gate, "", Msg::Run),
             build,
             form::compact("note", "Why, or what next", "Why, or what next", &self.note, Msg::Note),
         ] })
