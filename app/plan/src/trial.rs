@@ -1,7 +1,9 @@
 //! The read-only trial of the link reading (`docs/CHORES-PLAN-2026-12-16.md`, sections 1 to 3 and
 //! 6): every open todo of a store priced twice, under today's reading ([`crate::priced`]) and under
 //! the links, with counts of how the two lists differ. It holds its own copy of the composition,
-//! which stage 4 replaces with the Prodrome's, and it writes nothing.
+//! which stage 4 replaces with the Prodrome's, and it writes nothing. [`Study`] reads a store's
+//! inputs once and gives the trial as the store is written, the order under jittered levels, and
+//! [`Trial::against`] a reader's order.
 //!
 //! Where the plan's formula and its law 6 disagree, the law wins. The plan anchors each link at its
 //! own judgment, but a link anchored earlier than the goal's latest judgment would then count a
@@ -27,12 +29,24 @@ use prodrome_fpl::plan::{
 use prodrome_reading::fold::readings;
 use prodrome_reading::groups::{Located, Plan as GroupPlan, located};
 use prodrome_term::fpl::Outcome;
-use prodrome_term::term::{Bodies, Closed, Expanded, KernelF, LIMIT, Term, TermF, expand};
+use prodrome_term::term::{Closed, Expanded, KernelF, Term, TermF};
 use prodrome_todo::event::Effects;
 use suzatary_record::record::{Entry, Node};
 
 use crate::ledger::Ledger;
-use crate::priced::{self, Price, Priced, Rows};
+use crate::priced::{Price, Priced, Rows};
+use crate::tally::count;
+
+mod against;
+mod jitter;
+mod study;
+mod typed;
+
+pub use against::{Agreement, Reader, Refused};
+use jitter::{Draw, Orders};
+pub use jitter::{Held, Jitter, Jittered, SpreadRefused};
+pub use study::Study;
+pub use typed::Typed;
 
 /// A level this far below the believed one reads as below it.
 const TOLERANCE: f64 = 1e-9;
@@ -193,7 +207,10 @@ struct Todo {
     key: Key,
     id: TodoId,
     life: Life,
+    /// The instant of the todo's first event.
+    filed: Instant,
     fulfillment: Fulfillment,
+    typed: Typed,
     first: Candidate,
     /// The other candidates of a conflict.
     rivals: Vec<Candidate>,
@@ -279,6 +296,25 @@ enum Case<'a> {
         rival: Option<usize>,
         world: &'a World,
     },
+}
+
+/// How the trial reads the levels of the situations.
+enum Levels<'a> {
+    /// The courses and judged levels the store holds.
+    AsWritten,
+    /// Each situation held flat at its level now, moved by the draw, and each judged level moved
+    /// the same way, so that a link still passes through its anchor.
+    Moved(&'a Draw),
+}
+
+/// The situation `id`'s course held flat at its level now as `draw` moves it. A course that reads no
+/// level now stays as it is.
+fn flat(course: Course, id: &TodoId, draw: &Draw, now: Instant, env: &Env) -> Course {
+    course
+        .answer(now, env)
+        .reading()
+        .and_then(|level| progress(draw.level(id, level)).ok())
+        .unwrap_or(course)
 }
 
 /// What the trial reads of one store at one instant.
@@ -422,8 +458,10 @@ impl Linked {
 /// The two readings of one store's open todos.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Trial {
-    /// Open todos that are neither a goal nor a group.
-    pub open: usize,
+    /// Open todos that are neither a goal nor a group, each with the instant of its first event.
+    pub filed: BTreeMap<TodoId, Instant>,
+    /// The numbers a person types to write the open todos, summed.
+    pub typed: Typed,
     /// The open chores among them.
     pub chores: BTreeSet<TodoId>,
     /// The todos that today's reading prices.
@@ -437,48 +475,60 @@ pub struct Trial {
 }
 
 impl Trial {
-    /// The trial of the store `rows` hold, with its history in `nodes`, read at `now`. A store with
-    /// no one root has none.
+    /// The todos that both readings price, each with its price today and by links.
+    fn both(&self) -> Vec<(&TodoId, f64, f64)> {
+        self.by_links
+            .iter()
+            .filter_map(|(id, linked)| Some((id, self.today_price(id)?, linked.price())))
+            .collect()
+    }
+
+    fn today_price(&self, id: &TodoId) -> Option<f64> {
+        match self.today.get(id)?.price {
+            Price::Open(price) => Some(price),
+            Price::Missed => None,
+        }
+    }
+
+    /// Each reading's order of the todos that both price, the most urgent first.
+    fn orders(&self) -> Orders {
+        let both = self.both();
+        Orders {
+            today: in_order(&ranks(both.iter().map(|(id, today, _)| (*id, *today)))),
+            links: in_order(&ranks(both.iter().map(|(id, _, links)| (*id, *links)))),
+        }
+    }
+
+    /// The pairs of a reader's order that each reading orders the same way, and the order by date
+    /// filed. A reading orders the todos it prices.
     #[must_use]
-    pub fn read(
-        rows: &Rows<'_>,
-        nodes: &[Node],
-        untrusted: &Untrusted,
-        now: Instant,
-    ) -> Option<Trial> {
-        let (stores, root) = rows.own_root(now)?;
-        let plan = priced::plan(&[*rows], &stores, &root, now)?;
-        let today = priced::priced(rows.entries(), &plan, now);
-        let tree = expand(&plan.shape(&root)?.term().ok()?, Bodies::none(), LIMIT);
-        let ledger = Ledger::of(nodes, now, untrusted);
-        let reading = Reading::of(
-            rows,
-            &plan,
-            &ledger,
-            &chores(nodes, now, untrusted),
-            tree,
-            now,
+    pub fn against(&self, reader: &Reader) -> Agreement {
+        let today = ranks(
+            self.today
+                .keys()
+                .filter_map(|id| Some((id, self.today_price(id)?))),
         );
-        Some(reading.trial(today))
+        let links = ranks(
+            self.by_links
+                .iter()
+                .map(|(id, linked)| (id, linked.price())),
+        );
+        let filed = places(self.filed.iter().map(|(id, at)| (id, *at)), Instant::cmp);
+        Agreement::of(reader, &today, &links, &filed)
     }
 
     /// The counts of the trial. The ranks compare the todos that both readings price, each list
     /// ordered by its price, the most urgent first.
     #[must_use]
     pub fn counts(&self) -> Counts {
-        let today_price = |id: &TodoId| match self.today.get(id)?.price {
-            Price::Open(price) => Some(price),
-            Price::Missed => None,
-        };
-        let both: Vec<(&TodoId, f64, f64)> = self
-            .by_links
-            .iter()
-            .filter_map(|(id, linked)| Some((id, today_price(id)?, linked.price())))
-            .collect();
+        let today_price = |id: &TodoId| self.today_price(id);
+        let both = self.both();
         let today = ranks(both.iter().map(|(id, today, _)| (*id, *today)));
         let links = ranks(both.iter().map(|(id, _, links)| (*id, *links)));
         let mut counts = Counts {
-            open: self.open,
+            open: self.filed.len(),
+            typed_today: self.typed.today,
+            typed_links: self.typed.links,
             priced_today: self.today.keys().filter_map(today_price).count(),
             priced_links: both.len(),
             chores: self.chores.len(),
@@ -516,10 +566,25 @@ impl Trial {
     }
 }
 
+/// The todos of `ranks` by place.
+fn in_order(ranks: &BTreeMap<&TodoId, usize>) -> Vec<TodoId> {
+    let mut list: Vec<(&&TodoId, &usize)> = ranks.iter().collect();
+    list.sort_by_key(|(_, place)| **place);
+    list.into_iter().map(|(id, _)| (*id).clone()).collect()
+}
+
 /// The place of each todo in the list by price, the most urgent first, ties by name.
 fn ranks<'a>(prices: impl Iterator<Item = (&'a TodoId, f64)>) -> BTreeMap<&'a TodoId, usize> {
-    let mut list: Vec<(&TodoId, f64)> = prices.collect();
-    list.sort_by(|(a, x), (b, y)| x.total_cmp(y).then_with(|| a.cmp(b)));
+    places(prices, f64::total_cmp)
+}
+
+/// The place of each todo in the list by `by`, the first first, ties by name.
+fn places<'a, K>(
+    keys: impl Iterator<Item = (&'a TodoId, K)>,
+    by: impl Fn(&K, &K) -> Ordering,
+) -> BTreeMap<&'a TodoId, usize> {
+    let mut list: Vec<(&TodoId, K)> = keys.collect();
+    list.sort_by(|(a, x), (b, y)| by(x, y).then_with(|| a.cmp(b)));
     list.into_iter()
         .enumerate()
         .map(|(place, (id, _))| (id, place))
@@ -544,6 +609,8 @@ pub struct Counts {
     pub chores_down: usize,
     pub chores_same: usize,
     pub below: usize,
+    pub typed_today: usize,
+    pub typed_links: usize,
 }
 
 impl fmt::Display for Counts {
@@ -568,11 +635,29 @@ impl fmt::Display for Counts {
             "chores: up {}, down {}, same {}",
             self.chores_up, self.chores_down, self.chores_same
         )?;
-        write!(
+        writeln!(
             out,
             "goals read below their judged level now {}",
             self.below
+        )?;
+        write!(
+            out,
+            "numbers typed over {} open todos: today {} (mean {:.2}), links {} (mean {:.2})",
+            self.open,
+            self.typed_today,
+            mean(self.typed_today, self.open),
+            self.typed_links,
+            mean(self.typed_links, self.open)
         )
+    }
+}
+
+/// `total` over `of`, 0 where there is nothing to divide by.
+fn mean(total: usize, of: usize) -> f64 {
+    if of == 0 {
+        0.0
+    } else {
+        count(total) / count(of)
     }
 }
 
@@ -584,6 +669,7 @@ impl Reading {
         chores: &BTreeMap<TodoId, (Days, Instant)>,
         tree: Expanded,
         now: Instant,
+        levels: &Levels<'_>,
     ) -> Reading {
         let env = rows.env().clone();
         let situations: BTreeSet<Located> = rows.situated().collect();
@@ -609,6 +695,16 @@ impl Reading {
                     progress(1.0).ok()?
                 };
                 let judged = ledger.levels.get(&entry.key).cloned().unwrap_or_default();
+                let (believed, judged) = match levels {
+                    Levels::AsWritten => (believed, judged),
+                    Levels::Moved(draw) => (
+                        flat(believed, &entry.key, draw, now, rows.env()),
+                        judged
+                            .into_iter()
+                            .map(|(at, level)| (at, draw.level(&entry.key, level)))
+                            .collect(),
+                    ),
+                };
                 let goal = Goal {
                     id: entry.key.clone(),
                     believed,
@@ -620,7 +716,7 @@ impl Reading {
         let todos: Vec<Todo> = entries
             .iter()
             .filter(|(_, at)| !situations.contains(at))
-            .filter_map(|(entry, at)| todo_of(entry, at, chores, &env, &goals))
+            .filter_map(|(entry, at)| todo_of(entry, at, chores, &env, &goals, now))
             .collect();
         let mut moving: BTreeMap<Key, BTreeSet<usize>> = BTreeMap::new();
         for (i, todo) in todos.iter().enumerate() {
@@ -638,6 +734,57 @@ impl Reading {
             todos,
             moving,
         }
+    }
+
+    /// The courses of the situations.
+    fn situations(&self) -> Situations {
+        self.goals
+            .iter()
+            .map(|(key, goal)| (key.clone(), goal.believed.clone()))
+            .collect()
+    }
+
+    /// The price of each open todo today's reading gives it under the situations of this reading:
+    /// the kernel's price of its first candidate, and the least over its other candidates.
+    fn today_prices(&self, home: &Prodrome) -> BTreeMap<Key, f64> {
+        let open: Vec<&Todo> = self.todos.iter().filter(|todo| todo.open()).collect();
+        let actions: Actions = open
+            .iter()
+            .map(|todo| (todo.key.clone(), todo.first.action.clone()))
+            .collect();
+        let (situations, blank, envs) = (
+            self.situations(),
+            Env::default(),
+            [(home.clone(), &self.env)],
+        );
+        let objective = Objective {
+            tree: &self.tree,
+            situations: &situations,
+            actions: &actions,
+            env: &blank,
+            envs: &envs,
+            now: self.now,
+            exponent: PLAN_EXPONENT,
+        };
+        let none = Plan::new();
+        let keys: Vec<Key> = open.iter().map(|todo| todo.key.clone()).collect();
+        let lefts: Vec<&[Key]> = keys.iter().map(std::slice::from_ref).collect();
+        let prices = objective.prices_of(&none, &lefts);
+        keys.into_iter()
+            .zip(prices)
+            .zip(open)
+            .map(|((key, price), todo)| {
+                let least = todo.rivals.iter().fold(price, |least, rival| {
+                    let actions = actions.replacing(&key, rival.action.clone());
+                    let rival = Objective {
+                        actions: &actions,
+                        ..objective
+                    };
+                    least.min(rival.price(&none, &key))
+                });
+                (key, least)
+            })
+            .collect()
     }
 
     fn trial(&self, today: BTreeMap<TodoId, Priced>) -> Trial {
@@ -671,8 +818,10 @@ impl Reading {
                 Some((goal.id.clone(), (composed, ceiling, believed)))
             })
             .collect();
+        let open = || self.todos.iter().filter(|todo| todo.open());
         Trial {
-            open: self.todos.iter().filter(|todo| todo.open()).count(),
+            filed: open().map(|todo| (todo.id.clone(), todo.filed)).collect(),
+            typed: open().fold(Typed::default(), |sum, todo| sum.add(todo.typed)),
             chores: self
                 .todos
                 .iter()
@@ -713,6 +862,7 @@ fn todo_of(
     chores: &BTreeMap<TodoId, (Days, Instant)>,
     env: &Env,
     goals: &BTreeMap<Key, Goal>,
+    now: Instant,
 ) -> Option<Todo> {
     let life = match entry.reading.outcome.iter().collect::<Vec<_>>().as_slice() {
         [None] => Life::Open,
@@ -735,10 +885,18 @@ fn todo_of(
     let (first, rivals) = entry.reading.effects.split_first()?;
     let candidate =
         |effects: &Effects| Candidate::of(action_of(effects, &at.0), &life, &fulfillment, goals);
+    let first = candidate(first);
+    let own = typed::own(entry.spec(), now);
     Some(Todo {
         key: Key::new(at.0.clone(), at.1.as_str()),
         id: entry.key.clone(),
-        first: candidate(first),
+        filed: instant_of(entry.begun),
+        typed: Typed::of(
+            own,
+            matches!(fulfillment, Fulfillment::Chore { .. }),
+            &first.action,
+        ),
+        first,
         rivals: rivals.iter().map(candidate).collect(),
         life,
         fulfillment,
