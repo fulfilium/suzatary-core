@@ -118,7 +118,7 @@ pub(crate) struct Act {
 pub(crate) enum Opened {
     None,
     Todo {
-        row: Row,
+        row: Box<Row>,
         created: String,
         detail: Text,
         why: Vec<Text>,
@@ -194,7 +194,7 @@ pub(crate) fn state(f: &Folded, chain: &str, open: &str, gate: Gate) -> State {
     let opened = f.entry(open).map_or(Opened::None, |e| {
         let a = e.authored.as_ref();
         Opened::Todo {
-            row: row(chain, gate, f, e),
+            row: Box::new(row(chain, gate, f, e)),
             created: a.map(|a| a.created.clone()).unwrap_or_default(),
             detail: text(
                 a.map_or("", |a| a.detail.as_str()),

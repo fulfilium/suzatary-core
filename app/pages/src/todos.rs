@@ -1,4 +1,4 @@
-//! Home: .map(|t| self.act(&t, Acting::Undo(Undoing::Last)))he open chain's todos as one tree, grown and priced by the core in the tab's worker.
+//! Home: the open chain's todos as one tree, grown and priced by the core in the tab's worker.
 //! The last tree drawn stays while the next is asked.
 
 use crate::part::{Mark, PieKind};
