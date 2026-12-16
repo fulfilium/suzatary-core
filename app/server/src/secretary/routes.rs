@@ -881,9 +881,7 @@ fn performed(
                 Ok(_) => Performed::Done(Done::Acted {
                     what: "retracted the summary; it is written again from your lines".to_owned(),
                 }),
-                Err(refusal) => Performed::Tried(Tried::NotSent {
-                    reason: refusal.message().to_owned(),
-                }),
+                Err(refusal) => Performed::Tried(Tried::of(&refusal)),
             }
         }
         Prepared::Decide(draft) => decide::performed(caps.secretary.decides(), draft, tap.who()),
@@ -1175,7 +1173,7 @@ fn secret(
         .declaration(name)
         .is_some_and(|by| by.iter().any(Declaration::own_card))
     {
-        return Performed::Tried(Tried::NotSent {
+        return Performed::Tried(Tried::Refused {
             reason: "nothing was stored: this name is asked for by a card of its own".to_owned(),
         });
     }
@@ -1477,19 +1475,20 @@ fn mailed(
     draft: &Draft,
 ) -> Performed {
     let not_sent = |reason: String| Performed::Tried(Tried::NotSent { reason });
+    let refused = |reason: String| Performed::Tried(Tried::Refused { reason });
     let written = match held_value::Written::parse(&draft.body) {
         Ok(written) => written,
-        Err(malformed) => return not_sent(malformed.to_string()),
+        Err(malformed) => return refused(malformed.to_string()),
     };
     let read = match conversations::read(caps.secretary.conversations, id) {
         Ok(stored) => ReadHolders::of(&stored),
-        Err(refused) => return not_sent(refused.message().to_owned()),
+        Err(failed) => return Performed::Tried(Tried::of(&failed)),
     };
     if let Some(unread) = written.held().find(|held| match held.reach() {
         held_value::Reach::Revealable(handle) => !read.holds(&handle),
         held_value::Reach::Withheld => false,
     }) {
-        return not_sent(format!(
+        return refused(format!(
             "the {} comes from a message or file this conversation did not read",
             unread.described()
         ));
@@ -1504,7 +1503,7 @@ fn mailed(
     };
     let body = match held_value::fill(&written, &holders, &draft.attachments) {
         Ok(body) => body,
-        Err(unfilled) => return not_sent(unfilled.to_string()),
+        Err(unfilled) => return refused(unfilled.to_string()),
     };
     match attached::checked(&draft.attachments, |one| fetch(caps, &read, one)) {
         Ok(parts) => effectors.post.send(&object.effect(), draft, body, parts),
@@ -1540,23 +1539,24 @@ fn forwarded(
     forward: &suzatary_inbox::secretary::proposal::Forward,
 ) -> Performed {
     let not_sent = |reason: String| Performed::Tried(Tried::NotSent { reason });
+    let refused = |reason: String| Performed::Tried(Tried::Refused { reason });
     let file = &forward.message.file;
     let read = match conversations::read(caps.secretary.conversations, id) {
         Ok(stored) => ReadHolders::of(&stored),
-        Err(refused) => return not_sent(refused.message().to_owned()),
+        Err(failed) => return Performed::Tried(Tried::of(&failed)),
     };
     if !read.reads(&file.id) {
-        return not_sent(
+        return refused(
             "the message comes from no mail this conversation read; nothing was sent".to_owned(),
         );
     }
     let original = match effectors.reveal.original(&file.id, file.size) {
         Err(failed) => return not_sent(format!("the message could not be read: {failed}")),
         Ok(Reopened::Gone) => {
-            return not_sent("the corpus no longer holds the message; nothing was sent".to_owned());
+            return refused("the corpus no longer holds the message; nothing was sent".to_owned());
         }
         Ok(Reopened::Resized) => {
-            return not_sent(attached::Unattachable::OriginalChanged.to_string());
+            return refused(attached::Unattachable::OriginalChanged.to_string());
         }
         Ok(Reopened::Read(original)) => original,
     };
@@ -1574,7 +1574,7 @@ fn forwarded(
             held_value::fill(&written, &holders, &[]).map_err(|unfilled| unfilled.to_string())
         }) {
         Ok(note) => note,
-        Err(why) => return not_sent(why),
+        Err(why) => return refused(why),
     };
     let body = match forward.message.style {
         Style::Inline => note.then(&forward.quoted(&original)),
@@ -1585,7 +1585,7 @@ fn forwarded(
         Ok(parts) => effectors
             .post
             .send(&object.effect(), &forward.draft(), body, parts),
-        Err(changed) => not_sent(changed.to_string()),
+        Err(changed) => refused(changed.to_string()),
     }
 }
 
@@ -1764,9 +1764,7 @@ fn remembered(
                 }
             },
         }),
-        Err(refusal) => Performed::Tried(Tried::NotSent {
-            reason: refusal.message().to_owned(),
-        }),
+        Err(refusal) => Performed::Tried(Tried::of(&refusal)),
     }
 }
 
@@ -1777,7 +1775,7 @@ fn apply(cards: &Cards<'_>, changeset: &Changeset) -> Performed {
         .iter()
         .find(|bound| bound.name == changeset.chain())
     else {
-        return Performed::Tried(Tried::NotSent {
+        return Performed::Tried(Tried::Refused {
             reason: format!(
                 "this deployment does not serve a chain named {}",
                 changeset.chain()
@@ -1795,9 +1793,7 @@ fn apply(cards: &Cards<'_>, changeset: &Changeset) -> Performed {
             objects: names.iter().map(|name| name.to_hex()).collect(),
             chain: changeset.chain().to_owned(),
         }),
-        Err(changes::Unapplied::Refused(refusal)) => Performed::Tried(Tried::NotSent {
-            reason: refusal.message().to_owned(),
-        }),
+        Err(changes::Unapplied::Refused(refusal)) => Performed::Tried(Tried::of(&refusal)),
         Err(changes::Unapplied::Appending(refusal)) => Performed::Tried(Tried::Refused {
             reason: format!("the chain may hold part of it: {}", refusal.message()),
         }),
