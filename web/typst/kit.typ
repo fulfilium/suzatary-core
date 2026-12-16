@@ -60,5 +60,5 @@
     el("span", attrs: (class: "ttitle"), shown(r.title, links: false)),
     if r.unconfirmed { el("span", attrs: (class: "tchip"), "unconfirmed") },
   ),
-  ..r.acts.slice(0, 1).map(a => button("tdone", a.verb, r.ref, a.label, unseen([: #shown(r.title, links: false)]))),
+  ..r.acts.slice(0, calc.min(1, r.acts.len())).map(a => button("tdone", a.verb, r.ref, a.label, unseen([: #shown(r.title, links: false)]))),
 )
