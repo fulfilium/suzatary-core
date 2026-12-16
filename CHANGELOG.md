@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.500] - 2026-12-16
+
+### Fixed
+- In a text such as `a@ 0.b@c.test`, the address `0.b@c.test` was not found, because `0.b` was read as the domain of the spaced `a@ 0.b`. It is found now.
+
 ## [2.1.499] - 2026-12-15
 
 ### Fixed
