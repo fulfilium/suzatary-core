@@ -315,7 +315,13 @@ fn coding_lines() -> Vec<(&'static str, LineEvent)> {
                 17,
                 LineShape::Coding {
                     proposal: 0,
-                    session: CodingShape::Unlinked {},
+                    session: CodingShape::Unlinked {
+                        id: coding_id(),
+                        url: "https://claude.ai/code/cse_01fixture"
+                            .parse()
+                            .expect("a url"),
+                        at: "2026-11-30T23:38:36.133167".to_owned(),
+                    },
                 },
                 &[],
             ),

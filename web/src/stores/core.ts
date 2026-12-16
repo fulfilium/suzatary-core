@@ -171,6 +171,8 @@ export interface Refusable {
 export interface Written extends Posted {
   /** `[{hash, reason, literal, words}]`: what the box has not taken yet, in its rule's words. */
   waiting: () => string;
+  /** `[{hash, standing}]`: each write the box has not taken or has refused (`Writes::held`), a signature counted with what it signs. */
+  held_writes: () => string;
   /** When a write dated ahead may be posted again, in milliseconds on this device's clock, given the seconds it reads
    * ahead of the box's; `undefined` for never. */
   due: (ahead: number | undefined, now: number) => number | undefined;
@@ -300,12 +302,13 @@ const UnsentAct = d.oneOf<Unsent>({ Sending: null, AwaitingTrust: null });
 const UnsentOf = d.obj<UnsentRead>({
   todos: d.rec(UnsentAct),
   acts: d.arr(d.obj<UnsentRead["acts"][number]>({ todo: d.str, name: d.str, at: d.str })),
-  refused: d.arr(d.obj<UnsentRead["refused"][number]>({ name: d.str, words: d.str })),
+  refused: d.arr(d.obj<UnsentRead["refused"][number]>({ name: d.str, words: d.str, todo: d.str })),
   stranded: d.num,
   losses: d.arr(d.str),
   waiting: d.num,
 });
 export const unsentIn = (chain: ChainStore): UnsentRead => checked("unsent", chain.unsent_reading(), UnsentOf);
+
 
 export const orderIn = (chain: ChainStore, a: readonly string[], b: readonly string[]): Order =>
   checked("order", chain.order(JSON.stringify(a), JSON.stringify(b)), payload.Order);

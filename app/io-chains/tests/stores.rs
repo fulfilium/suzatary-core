@@ -784,7 +784,7 @@ fn reading_a_copy_of_every_store_writes_nothing() {
         kept: &kept,
     };
 
-    assert!(database.verify().iter().all(|(_, found)| found.is_empty()));
+    assert!(database.verify().iter().all(|c| c.findings.is_empty()));
     let life = &database.chains[&ChainName::new("life").expect("a chain name")];
     assert_eq!(life.objects().expect("reads").len(), 5);
     assert_eq!(life.nodes().expect("reads").len(), 5);

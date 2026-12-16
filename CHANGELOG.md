@@ -8,6 +8,34 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.504] - 2026-12-16
+
+### Changed
+- A deploy's live journeys also run over a copy of the served stores. A journey files two cards of its own in the copy, taps them, and requires the box to take both. A stored object that reads differently than it did turns the deploy red, which the scratch store of the other journeys could not.
+- A card that holds an act the box no longer performs now says so in one plain line, "The box no longer makes this kind of change. Dismiss it.", and offers only Dismiss. It no longer draws as a problem. A card refused for any other reason still draws as a problem.
+
+## [2.1.503] - 2026-12-16
+
+### Changed
+- One standing mark in the shell, "3 not sent yet", shows whenever this device holds a write the box has not taken or has refused, in any of its stores: todo changes, card answers, lines, requests to the box and topics. Tapping it lists each item with Open. It replaces the toast about changes on their way.
+
+## [2.1.502] - 2026-12-16
+
+### Added
+- A trusted device tells the box what it holds unsent or could not make: on load, two seconds after its counts change, and every fifteen minutes while it holds something. Settings shows a line for each device that holds answers it could not hand over, and the upkeep chain gets a todo when it holds them past a bound (10 minutes for an answer it could not make, 30 for one kept and unsent, none for one the core could not spell).
+
+## [2.1.501] - 2026-12-16
+
+### Fixed
+- A tap on an Inbox card reaches the box again. Since the deploy of 14 December, a card the box stored with a todo's old flat or deadline price read back as another object, so a device refused every write to its Inbox. Such an act now reads as a retired act, which prints exactly as stored; a tap on a card that still waits with one is refused in the box's words.
+- An older coding line ("fired" before links) keeps its session, link address and time when read, so it prints as stored.
+- `suzatary verify` reads every object of every store, prints it again and names each that prints as another object; it prints a count per store. The deploy's preflight runs it with the new build.
+
+## [2.1.500] - 2026-12-16
+
+### Fixed
+- In a text such as `a@ 0.b@c.test`, the address `0.b@c.test` was not found, because `0.b` was read as the domain of the spaced `a@ 0.b`. It is found now.
+
 ## [2.1.499] - 2026-12-15
 
 ### Fixed

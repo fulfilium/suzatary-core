@@ -28,7 +28,7 @@ use suzatary_store::store::Hold;
 use suzatary_todo::decisions::DecisionEvent;
 use suzatary_topics::secretary::topics::reading::{AliasEvent, MembershipEvent};
 
-pub use database::Database;
+pub use database::{Checked, Database};
 #[cfg(any(test, feature = "nothing"))]
 pub use in_memory::{Faulty, Health, Healthy, InMemory};
 #[cfg(any(test, feature = "nothing"))]

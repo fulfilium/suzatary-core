@@ -15,7 +15,7 @@ use crate::replica::frontier::Frontier;
 use crate::replica::held::{Node, Said};
 use crate::replica::pulling::{Delta, Lands, Pulling};
 use crate::replica::row::{Keys, Row};
-use crate::replica::writes::{Answer, Own, Role, Writes};
+use crate::replica::writes::{Answer, Own, Role, Standing, Writes};
 use crate::snapshot::{self, NotASnapshot, Unprinted};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -268,6 +268,18 @@ impl<N: Node> Objects<N> {
         self.own
             .untaken()
             .filter(|own| !reading.holds(own.node.name()))
+            .collect()
+    }
+
+    /// [`Writes::held`], less what the rows hold.
+    #[must_use]
+    pub fn held(&self) -> Vec<(&Object, Standing)> {
+        let holding = self.rows.holding();
+        let reading = holding.replica().read();
+        self.own
+            .held()
+            .into_iter()
+            .filter(|(node, _)| !reading.holds(node.name()))
             .collect()
     }
 

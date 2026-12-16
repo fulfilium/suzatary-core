@@ -270,6 +270,12 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
         )
     }
 
+    /// `[{hash, standing}]`: each change the box has not taken or has refused, a signature counted
+    /// with what it signs and never beside it (`Writes::held`).
+    pub fn held_writes(&self) -> Result<String, JsError> {
+        held_json(self.replica.held(), |o| !o.is_signature())
+    }
+
     pub fn answered(&mut self, receipt: &str) -> Result<Step, JsError> {
         let receipt: ReceiptPayload = parsed("receipt", receipt)?;
         self.step(|r| r.answered(object_stores::answers(&receipt)))
@@ -838,6 +844,9 @@ macro_rules! objects_store {
             pub fn unsent(&self) -> Result<String, wasm_bindgen::JsError> {
                 self.0.unsent()
             }
+            pub fn held_writes(&self) -> Result<String, wasm_bindgen::JsError> {
+                self.0.held_writes()
+            }
             pub fn unsigned(&self) -> Result<String, wasm_bindgen::JsError> {
                 self.0.unsigned()
             }
@@ -892,6 +901,10 @@ pub(crate) use objects_store;
 #[path = "object_rows_signed.rs"]
 mod signed;
 
+#[cfg(test)]
+#[path = "object_rows_tap.rs"]
+mod tap;
+
 /// Whether `bytes`, a snapshot or a frame printed under a replica's form, are of `form` (`"This"`),
 /// of another (`"Other"`, an earlier build's), or too short to name one (`"None"`).
 pub(crate) fn form_of(form: u32, bytes: &[u8]) -> &'static str {
@@ -930,4 +943,18 @@ pub fn chain_form(bytes: &[u8]) -> String {
         bytes,
     )
     .to_owned()
+}
+
+/// `[{hash, standing}]` of the writes `held` that `keep` names: what a shell lists as not sent yet.
+pub(crate) fn held_json<N: suzatary_store::replica::held::Node>(
+    held: Vec<(&N, suzatary_store::replica::writes::Standing)>,
+    keep: impl Fn(&N) -> bool,
+) -> Result<String, JsError> {
+    json(
+        &held
+            .into_iter()
+            .filter(|(node, _)| keep(node))
+            .map(|(node, standing)| serde_json::json!({ "hash": node.name().to_hex(), "standing": standing }))
+            .collect::<Vec<_>>(),
+    )
 }

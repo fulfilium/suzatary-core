@@ -1,6 +1,7 @@
 //! A proposal's act as the inbox stores it, over every arm of every sum it holds: each stored line
 //! of `acts.golden` reads back through the walker that reads every other field of an `Asked` and
-//! prints as it was stored; and no constructor of an act is an inbox event's or a term's.
+//! prints as it was stored; no line of a golden file is removed or changed against master; and no
+//! constructor of an act is an inbox event's or a term's.
 
 use prodrome_data::event::EventVocabulary;
 use prodrome_data::literal::codec::Literal;
@@ -19,16 +20,59 @@ fn every_stored_act_reads_back_and_prints_as_stored() {
         let proposal =
             Proposal::from_value(&value).unwrap_or_else(|failed| panic!("{line}: {failed}"));
         assert_eq!(print_literal(&proposal.to_value()), line);
-        if line.contains("priority=DeadlinePrice") {
-            let Proposal::Changes(changeset) = &proposal else {
-                panic!("{line}");
-            };
-            assert!(
-                matches!(changeset.acts(), [Act::Retired { .. }]),
-                "a reprice of another price reads as retired: {line}"
+        let Proposal::Changes(changeset) = &proposal else {
+            continue;
+        };
+        for act in changeset.acts() {
+            let printed = print_literal(&act.to_value());
+            let level = printed.starts_with("Reprice(") && printed.contains("priority=FlatPrice");
+            let retired = !level
+                && ["priority=FlatPrice", "priority=DeadlinePrice"]
+                    .iter()
+                    .any(|price| printed.contains(price));
+            assert_eq!(
+                matches!(act, Act::Retired { .. }),
+                retired,
+                "an act whose price the box does not read is retired: {printed}"
             );
         }
     }
+}
+
+/// A golden file only grows: each line of it as `origin/master` holds it, or as the first parent
+/// holds it where there is no `origin/master` (a pull request's merge on GitHub), stands here.
+fn only_grows(golden: &str, here: &str) {
+    let git = |args: &[&str]| {
+        std::process::Command::new("git")
+            .current_dir(concat!(env!("CARGO_MANIFEST_DIR"), "/tests"))
+            .args(args)
+            .output()
+            .expect("git runs")
+    };
+    let base = if git(&["rev-parse", "--verify", "--quiet", "origin/master"])
+        .status
+        .success()
+    {
+        "origin/master"
+    } else {
+        "HEAD^1"
+    };
+    let shown = git(&["show", &format!("{base}:./{golden}")]);
+    assert!(shown.status.success(), "git show {base}:{golden}");
+    let held: std::collections::BTreeSet<&str> = here.lines().collect();
+    for line in String::from_utf8(shown.stdout).expect("text").lines() {
+        assert!(
+            held.contains(line),
+            "{golden} lost or changed a line of {base}: {line}"
+        );
+    }
+}
+
+/// A stored line read by every later build: no change removes or rewrites one.
+#[test]
+fn no_golden_line_is_removed_or_changed() {
+    only_grows("acts.golden", include_str!("acts.golden"));
+    only_grows("inbox_events.golden", include_str!("inbox_events.golden"));
 }
 
 #[test]

@@ -34,7 +34,7 @@ use suzatary_memory::secretary::words::Words;
 use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::held::Said;
 use suzatary_store::replica::row::Keys as _;
-use suzatary_store::replica::writes::{Answer, Own, Writes};
+use suzatary_store::replica::writes::{Answer, Own, Standing, Writes};
 
 /// The lines held: the rows, what this tab wrote, and the readings of the landed row with the
 /// own lines it does not hold yet.
@@ -345,6 +345,20 @@ impl HeldReplica {
     #[must_use]
     pub fn holds(&self, name: &Hash) -> bool {
         self.kept.rows.holding().replica().read().holds(name)
+    }
+
+    /// The own writes the box does not hold and has not been let go (`Writes::held`), less each
+    /// refusal the person acted on, which they have dealt with.
+    #[must_use]
+    pub fn held(&self) -> Vec<(&OwnLine, Standing)> {
+        self.own
+            .held()
+            .into_iter()
+            .filter(|(own, _)| !self.holds(own.name()))
+            .filter(|(own, standing)| {
+                !(matches!(standing, Standing::Refused { .. }) && self.acted.contains(own.name()))
+            })
+            .collect()
     }
 
     /// Each own line of conversation `id` the box does not hold, with the box's last ruling on it.
