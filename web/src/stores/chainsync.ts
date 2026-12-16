@@ -238,6 +238,11 @@ export namespace chainsync {
       if (after.v.type !== "Admitted") throw new Error(after.v.why)
     }
 
+    // An act is sealed over the literals the core holds, so one that cannot be read while the box is out of reach is refused whole.
+    const unrecorded = (e: unknown): never => {
+      throw new Error(`${e instanceof Error ? e.message : String(e)} — nothing was recorded`)
+    }
+
     // Sealed, signed and kept in the chain's turn, in one move; once kept the act stands, and a signature that fails is
     // said, never thrown: the next hand-over signs it.
     const act = async (name: string, event: string, actor: string): Promise<Chain> => {
@@ -248,7 +253,7 @@ export namespace chainsync {
       await c.sync.caughtUp()
       if (!c.sync.sync.landed()) await exchange(name)
       if (!c.sync.sync.landed()) throw new Error(UNLANDED)
-      await trusted(name, actor)
+      await trusted(name, actor).catch(unrecorded)
       // A turn is never held across a request: the turn that finds a literal lacking ends, the literals another tab landed
       // since are fetched, and the act is tried again.
       const sealed = () => c.sync.exclusive(async () => {
@@ -269,7 +274,7 @@ export namespace chainsync {
       })
       let signed = await sealed()
       while (signed === null) {
-        await readable(name)
+        await readable(name).catch(unrecorded)
         signed = await sealed()
       }
       if (signed.type === "Partly") fx.refused(`The act was kept unsigned (${signed.why}); the next sync signs it.`)
