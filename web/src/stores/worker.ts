@@ -4,6 +4,7 @@
 import { compile, instantiate } from "./core"
 import linesync from "./linesync"
 import questions from "./questions"
+import report from "./report"
 import signer from "./signer"
 import http from "../wire/http"
 import * as box from "../wire/box"
@@ -24,6 +25,7 @@ http.whenGone(() => say({ type: "Gone" }))
 http.whenStale(() => say({ type: "Stale" }))
 
 linesync.ahead()
+report.start(report.live())
 
 // A core that did not load fails every question, and is said once, so the page tells the box. The module is handed to the
 // page once the verb the page's thread calls on it has run here: V8 compiles a function at its first call, into the module
