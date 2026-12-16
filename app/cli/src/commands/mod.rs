@@ -15,6 +15,9 @@ pub mod follow;
 #[path = "../../tests/support/fixture.rs"]
 pub mod fixture;
 #[cfg(feature = "fixture")]
+#[path = "../../tests/support/fixture_copy.rs"]
+pub mod fixture_copy;
+#[cfg(feature = "fixture")]
 #[path = "../../tests/support/fixture_live.rs"]
 pub mod fixture_live;
 pub mod guide;
