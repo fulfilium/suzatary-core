@@ -1,0 +1,2 @@
+### Changed
+- A control you press for an action is now busy until the action is answered: it takes no second press, and it shows a spinner after 300 ms. The pages no longer keep a list of their own presses in flight, so the buttons of a todo, the todo list, a message, the Settings page and the Inbox cards all wait the same way. A checklist line of a todo now flips when its write is kept, not at the press.
