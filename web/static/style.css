@@ -2430,20 +2430,28 @@ body:has(#view.tiled) {
 
 /* --- the shortcuts sheet, and the palette (app/pages/src/sheet.rs): a sheet of the app's one stack ---- */
 
-.overlaytitle {
-  margin: 0 0 var(--s-2h);
-  font-size: var(--t-body);
-}
-
 .shortcutlist {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: baseline;
   gap: var(--s-2) var(--s-3);
   margin: 0 0 var(--s-3);
 }
 
 .shortcutlist dt {
   margin: 0;
+}
+
+/* On a phone a chord such as g t / g i / g s would take half the width as a column, so each key stands above its words. */
+@media (max-width: 40rem) {
+  .shortcutlist {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-1) 0;
+  }
+
+  .shortcutlist dd + dt {
+    margin-top: var(--s-2);
+  }
 }
 
 .shortcutlist dd {

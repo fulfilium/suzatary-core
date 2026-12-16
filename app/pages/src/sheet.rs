@@ -257,7 +257,6 @@ fn shortcuts() -> Node<Msg> {
         })
         .collect();
     view! { Div "shortcuts" [
-        view! { H2 "overlaytitle" ["Keyboard"] },
         view! { Dl "shortcutlist" [rows] },
         view! { P "legend" ["Keys are ignored while a field has the keyboard — except Escape, which leaves it."] },
     ] }

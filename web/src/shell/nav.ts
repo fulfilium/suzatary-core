@@ -114,7 +114,6 @@ export namespace nav {
           el("p", { class: "morehead" }, "This app"),
           ...now.more.app.map((l) => tabLink(l, "morelink")),
           opener("Search and commands", () => sheets.find(), dispatch),
-          opener("Keyboard shortcuts", () => sheets.keys(), dispatch),
           themeRow(now.more.theme),
         ),
       ),

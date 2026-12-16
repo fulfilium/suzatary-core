@@ -954,21 +954,21 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
     },
   },
-  // A tap on a row of More that opens a sheet over the page, for a device with no key for it.
-  ...(
-    [
-      ["more-palette", "Search and commands", `document.activeElement?.matches('#sheet input[placeholder^="Go to a page"]') === true`],
-      ["more-shortcuts", "Keyboard shortcuts", `document.querySelector("#sheet .shortcutlist") !== null`],
-    ] as const
-  ).map(([name, row, opened]) => ({
+  // A tap on the row of More that opens the palette, for a device with no key for it, and then the palette's own shortcuts row.
+  ...(["more-palette", "palette-shortcuts"] as const).map((name) => ({
     name,
     hash: "#/",
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     act: async (page: Page): Promise<void> => {
       await page.evaluate(`[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`);
       await page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
-      await page.evaluate(`[...document.querySelectorAll(".moresheet .moreopen")].find((b) => b.textContent?.trim() === ${JSON.stringify(row)})?.click()`);
-      await page.waitFor(`document.querySelector(".moresheet")?.hidden === true && ${opened}`, { timeout: 8000 });
+      await page.evaluate(`document.querySelector(".moresheet .moreopen")?.click()`);
+      await page.waitFor(`document.querySelector(".moresheet")?.hidden === true && document.activeElement?.matches('#sheet input[placeholder^="Go to a page"]') === true`, { timeout: 8000 });
+      if (name === "palette-shortcuts") {
+        await page.evaluate(`[...document.querySelectorAll("#sheet .palette *")].find((n) => n.children.length === 0 && n.textContent?.trim() === "Keyboard shortcuts")?.click()`);
+        await page.waitFor(`document.querySelector("#sheet .shortcutlist") !== null`, { timeout: 8000 });
+      }
+      await page.waitFor(`document.getAnimations().length === 0`);
     },
     undo: async (page: Page): Promise<void> => {
       await page.press("Escape");

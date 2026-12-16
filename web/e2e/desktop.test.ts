@@ -49,16 +49,14 @@ app.scene("More opens a sheet whose controls are visible and take a press", asyn
   await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
 });
 
-app.scene("More opens the palette and the shortcuts, for a device with no keyboard", async () => {
-  for (const [row, drawn] of [["Search and commands", "#sheet input[placeholder^=\"Go to a page\"]"], ["Keyboard shortcuts", "#sheet .shortcutlist"]] as const) {
-    await app.open(BASE);
-    await app.page.clickNode(more);
-    await app.page.waitFor(`document.querySelector(".moresheet") !== null && !document.querySelector(".moresheet").hidden`);
-    await app.page.clickNode(`[...document.querySelectorAll(".moresheet .moreopen")].find((b) => b.textContent.trim() === ${JSON.stringify(row)})`);
-    await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true && document.querySelector(${JSON.stringify(drawn)}) !== null`);
-    await app.page.press("Escape");
-    await app.page.waitFor(`document.querySelector("#sheet [data-sheet]") === null`);
-  }
+app.scene("More opens the palette, for a device with no keyboard", async () => {
+  await app.open(BASE);
+  await app.page.clickNode(more);
+  await app.page.waitFor(`document.querySelector(".moresheet") !== null && !document.querySelector(".moresheet").hidden`);
+  await app.page.clickNode(`document.querySelector(".moresheet .moreopen")`);
+  await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true && document.querySelector('#sheet input[placeholder^="Go to a page"]') !== null`);
+  await app.page.press("Escape");
+  await app.page.waitFor(`document.querySelector("#sheet [data-sheet]") === null`);
 });
 
 // First in the file that touches the secretary, so the person has said nothing yet.
