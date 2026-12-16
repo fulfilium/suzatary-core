@@ -4,7 +4,7 @@ use prodrome_json::FromJson;
 use suzatary_api::wire::MailPage;
 use suzatary_todo::wire::todo::{Block, Entry};
 use ts_rs::TS;
-use viewtree::Attr::{Class, Data, Disabled, Href, Title, Type};
+use viewtree::Attr::{Class, Data, Href, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
@@ -55,7 +55,6 @@ pub struct Model {
     reading: Reading<Read>,
     behind: Option<Behind>,
     fold: Option<Folded>,
-    running: std::collections::BTreeSet<String>,
     /// Whether the headers are open.
     headers: Folds<Headers, 1>,
 }
@@ -128,7 +127,6 @@ impl Program for Message {
             reading: Reading::Loading,
             behind: None,
             fold: None,
-            running: std::collections::BTreeSet::new(),
             headers: Folds::new(),
         };
         (m, Vec::new())
@@ -181,10 +179,6 @@ impl Program for Message {
                     }
                 }
                 Input::Answered { ask, answer } => {
-                    // Done is sealed in this tab, so its first answer is its last.
-                    if let Asked::Act { todo, .. } = &ask {
-                        m.running.remove(todo);
-                    }
                     return ask.answered(&m.at.chain, answer);
                 }
                 Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
@@ -212,7 +206,7 @@ impl Program for Message {
                 let Some(verb) = m.entry(&todo).filter(|e| is_open(e)).map(finish) else {
                     return Vec::new();
                 };
-                if m.context.gate != Gate::Writes || !m.running.insert(todo.clone()) {
+                if m.context.gate != Gate::Writes {
                     return Vec::new();
                 }
                 return vec![Asked::begin(&m.at.chain, &todo, Acting::Verb(verb))];
@@ -288,7 +282,7 @@ fn card(m: &Model, e: &Entry) -> (String, Node<Msg>) {
         .filter(|w| !w.is_empty());
     let done = (m.context.gate == Gate::Writes && is_open(e)).then(|| {
         let v = finish(e);
-        view! { Button {Type => "button", Class => format!("{} cardact", v.class()), Disabled => m.running.contains(id)} @click(Msg::Done(id.to_owned())) [v.label()] }
+        view! { Button {Type => "button", Class => format!("{} cardact", v.class())} @click(Msg::Done(id.to_owned())) [v.label()] }
     });
     let node = view! { Article {Class => if is_open(e) { "card" } else { "card resolved" }, Data("todo") => id.to_owned()} [
         view! { A "cardopen" {Href => Place::Todo(id).href()} [chrome::value(todoparts::Standing::of_entry(e), PieKind::Judgement), todoparts::title(Some(e), id)] },

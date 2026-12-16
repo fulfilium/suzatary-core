@@ -572,12 +572,13 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
 /** How long a press may take to show its answer: a second, stretched as every wait is on a loaded machine. */
 export const TAP_MS = Math.round((1000 * WAIT_MS) / BASELINE_MS);
 
-/** What a reader sees of the page: where it is, its words, and what stands open, pressed or busy. Focus is left out:
- * a tap focuses the button it lands on whatever the act does. */
+/** What a reader sees of the page: where it is, its words, and what stands open, pressed or disabled. Focus is left out:
+ * a tap focuses the button it lands on whatever the act does. `aria-busy` is left out too: the host sets it on the pressed
+ * control and takes it off when the tab keeps the write, so it is a wait and never the press's answer. */
 const SEEN = `[
   location.hash,
   document.body.innerText,
-  [...document.querySelectorAll('[aria-expanded="true"], [aria-pressed="true"], [aria-checked="true"], [aria-busy="true"], .open, :disabled')].length,
+  [...document.querySelectorAll('[aria-expanded="true"], [aria-pressed="true"], [aria-checked="true"], .open, :disabled')].length,
 ].join("\\u0001")`;
 
 /**
