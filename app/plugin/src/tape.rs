@@ -15,6 +15,9 @@
 //! then each `[[steps]]` entry is a run in the world the steps up to it have made, so a run is a
 //! world, an ask and an outcome:
 //!
+//! - An answer is a `status` and a `body`, or `lost = true` and neither: the network lost the
+//!   answer, as the host does when one passes its answer cap, and the plugin sees the `lost`
+//!   refusal. An entry with both forms or with neither is refused.
 //! - `[[steps.answers]]` replaces what the network answers to a URL, from the step on, and
 //!   `[[steps.folders]]` and `[[steps.arrivals]]` replace a folder under a new `uidvalidity` and
 //!   add mail to one. A step's world also answers the runs after it.
@@ -49,7 +52,7 @@ use crate::account::{
 };
 use crate::sinking::{RawSink, Sinking};
 use crate::step::{Expect, Fixpoint, Opening, Step};
-use crate::world::World;
+use crate::world::{Answer, World};
 
 /// A tape, parsed: every URL on it reprinted as the host sends it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -152,12 +155,41 @@ enum RawFixpoint {
     Last,
 }
 
+/// One `[[answers]]` entry: a status and a body, or `lost = true` alone. Any other mix is no
+/// variant, so the TOML parse refuses it.
+#[derive(Debug, Deserialize)]
+#[serde(untagged)]
+enum RawAnswer {
+    Answered(RawAnswered),
+    Lost(RawLost),
+}
+
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
-struct RawAnswer {
+struct RawAnswered {
     url: String,
     status: u16,
     body: String,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawLost {
+    url: String,
+    lost: True,
+}
+
+/// The `true` of `lost = true`: `lost = false` is no answer.
+#[derive(Debug, Deserialize)]
+#[serde(try_from = "bool")]
+struct True;
+
+impl TryFrom<bool> for True {
+    type Error = &'static str;
+
+    fn try_from(lost: bool) -> Result<Self, Self::Error> {
+        lost.then_some(Self).ok_or("`lost` can only be true")
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -182,18 +214,21 @@ pub(crate) fn plain(text: &str) -> bool {
 }
 
 /// What the network answers to each URL, as the host reprints it.
-fn answers(raw: Vec<RawAnswer>) -> Result<BTreeMap<String, (u16, String)>, TapeError> {
+fn answers(raw: Vec<RawAnswer>) -> Result<BTreeMap<String, Answer>, TapeError> {
     let mut answers = BTreeMap::new();
     for (place, answer) in raw.into_iter().enumerate() {
         let place = place + 1;
-        let url = PluginUrl::parse(&answer.url).ok_or(TapeError::Url(place))?;
-        if !plain(&answer.body) {
-            return Err(TapeError::Binary(place));
-        }
-        if answers
-            .insert(url.to_string(), (answer.status, answer.body))
-            .is_some()
-        {
+        let (url, answer) = match answer {
+            RawAnswer::Answered(RawAnswered { url, status, body }) => {
+                if !plain(&body) {
+                    return Err(TapeError::Binary(place));
+                }
+                (url, Answer::Answered { status, body })
+            }
+            RawAnswer::Lost(RawLost { url, lost: True }) => (url, Answer::Lost),
+        };
+        let url = PluginUrl::parse(&url).ok_or(TapeError::Url(place))?;
+        if answers.insert(url.to_string(), answer).is_some() {
             return Err(TapeError::Twice(place));
         }
     }
@@ -396,6 +431,23 @@ mod tests {
     }
 
     #[test]
+    fn a_lost_answer_gives_the_plugin_the_lost_refusal() {
+        let tape = parse(&TAPE.replace(
+            "status = 200\n        body = \"BEGIN:VCALENDAR\\nEND:VCALENDAR\\n\"",
+            "lost = true",
+        ))
+        .expect("a tape with a lost answer");
+        let failed = tape
+            .world()
+            .send(Req::get("https://calendar.example.test/home.ics"))
+            .expect_err("a lost answer");
+        assert_eq!(
+            crate::run::unanswered(&failed),
+            suzatary_health::health::plugin::Refusal::Lost
+        );
+    }
+
+    #[test]
     fn each_way_a_tape_can_be_wrong_is_refused_by_name() {
         for (from, to, refused) in [
             (
@@ -416,6 +468,23 @@ mod tests {
         ] {
             let text = TAPE.replace(from, to);
             assert_eq!(parse(&text), Err(refused), "{to}");
+        }
+        let lost = |fields: &str| {
+            TAPE.replace(
+                "status = 200\n        body = \"BEGIN:VCALENDAR\\nEND:VCALENDAR\\n\"",
+                fields,
+            )
+        };
+        for fields in [
+            "lost = true\n        status = 200",
+            "lost = true\n        body = \"\"",
+            "lost = false",
+            "status = 200",
+        ] {
+            assert!(
+                matches!(parse(&lost(fields)), Err(TapeError::Toml(_))),
+                "{fields}"
+            );
         }
         let twice = format!(
             "{TAPE}\n[[answers]]\nurl = \"https://calendar.example.test/home.ics\"\nstatus = 404\nbody = \"\"\n"
