@@ -11,8 +11,8 @@ use suzatary_inbox::secretary::responded::Withdrawal;
 use suzatary_stores::stores::conversations::InMemory;
 use suzatary_topics::secretary::filed::TriageCards;
 
-/// A tapped restore applies exactly the changes of the card the secretary withdrew, and of no
-/// card still standing.
+/// A tapped restore applies exactly the changes of the card the secretary withdrew as not needed,
+/// and of no card still standing or replaced by a later one.
 #[test]
 fn a_restore_applies_the_withdrawn_card_s_changes_alone() {
     let (lines, inbox) = (
@@ -42,26 +42,46 @@ fn a_restore_applies_the_withdrawn_card_s_changes_alone() {
     };
     let (withdrawn_card, changes) = file("rent");
     let (standing_card, _) = file("lease");
-    let id = inbox::fold(&inbox)
-        .expect("reads")
-        .objects()
-        .find(|object| object.asked.asked == withdrawn_card)
-        .expect("filed")
-        .id
-        .clone();
-    inbox::withdraw_unanswered(
-        &inbox,
-        &id,
-        &suzatary_lines::secretary::transcript::writer(),
-        at,
+    let (replaced_card, _) = file("deposit");
+    let withdraw = |card: &suzatary_base::reference::ProposalRef, withdrawal: Withdrawal| {
+        let id = inbox::fold(&inbox)
+            .expect("reads")
+            .objects()
+            .find(|object| object.asked.asked == *card)
+            .expect("filed")
+            .id
+            .clone();
+        inbox::withdraw_unanswered(
+            &inbox,
+            &id,
+            &suzatary_lines::secretary::transcript::writer(),
+            at,
+            withdrawal,
+        )
+        .expect("withdrawn");
+    };
+    withdraw(
+        &withdrawn_card,
         Withdrawal::NoLongerNeeded {
             why: "a duplicate".to_owned(),
         },
-    )
-    .expect("withdrawn");
-    assert_eq!(withdrawn(&inbox, &withdrawn_card).expect("reads"), changes);
-    assert!(
-        withdrawn(&inbox, &standing_card).is_err(),
+    );
+    withdraw(
+        &replaced_card,
+        Withdrawal::Replaced {
+            by: standing_card.clone(),
+        },
+    );
+    let fold = inbox::fold(&inbox).expect("reads");
+    assert_eq!(withdrawn(&fold, &withdrawn_card), Some(&changes));
+    assert_eq!(
+        withdrawn(&fold, &standing_card),
+        None,
         "a standing card is no restore's"
+    );
+    assert_eq!(
+        withdrawn(&fold, &replaced_card),
+        None,
+        "a card a later one replaced is that card's question"
     );
 }

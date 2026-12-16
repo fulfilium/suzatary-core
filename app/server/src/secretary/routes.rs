@@ -32,6 +32,7 @@ use suzatary_held::held_value::{self, Filled, Reveal};
 use suzatary_held::secretary::attached::{self, Checked};
 use suzatary_held::secretary::attachment_source::AttachmentSource;
 use suzatary_inbox::secretary::acts::Act;
+use suzatary_inbox::secretary::against::Against;
 use suzatary_inbox::secretary::changes::Changeset;
 use suzatary_inbox::secretary::inbox::{ProposalId, Response};
 use suzatary_inbox::secretary::proposal::{Draft, Proposal};
@@ -56,7 +57,6 @@ use suzatary_secretary::secretary::opening::Opening;
 use suzatary_secretary::secretary::read_holders::ReadHolders;
 use suzatary_services::plugin::{Manifest, Release};
 use suzatary_signatures::believed::ChainSides as _;
-use suzatary_signatures::believed::Preview;
 use suzatary_signatures::signatures;
 use suzatary_signatures::signatures::{Endorsement, Enrolling, Enrolment, Tap};
 use suzatary_store::store::Prodrome;
@@ -108,9 +108,9 @@ pub struct Cards<'a> {
 
 /// The chains a standing changeset names, each folded once.
 struct Drawn<'a> {
-    nodes: std::collections::BTreeMap<String, (Preview, prodrome_data::policy::Untrusted)>,
-    typeset: &'a dyn Typeset,
-    now: Moment,
+    against: Against<'a>,
+    /// The changes of each triage card a standing restore names, while it can be restored.
+    withdrawn: std::collections::BTreeMap<ProposalRef, Changeset>,
     routine: Option<RoutineId>,
     model: Option<Settable>,
     plugins: Vec<Manifest>,
@@ -120,7 +120,27 @@ struct Drawn<'a> {
 }
 
 impl<'a> Drawn<'a> {
-    fn of(lines: &Lines, cards: &Cards<'_>, at: Datetime, typeset: &'a dyn Typeset) -> Self {
+    fn of(
+        (lines, fold): (&Lines, &inbox::Fold),
+        cards: &Cards<'_>,
+        at: Datetime,
+        typeset: &'a dyn Typeset,
+    ) -> Self {
+        let withdrawn: std::collections::BTreeMap<ProposalRef, Changeset> = lines
+            .standings()
+            .filter_map(|standing| match &standing.object.asked.proposal {
+                Proposal::Act(Act::Restore { card }) => {
+                    suzatary_cards::secretary::undo::withdrawn(fold, card)
+                        .map(|changeset| (card.clone(), changeset.clone()))
+                }
+                Proposal::Email(_)
+                | Proposal::Forward(_)
+                | Proposal::Changes(_)
+                | Proposal::Act(_)
+                | Proposal::Remember { .. }
+                | Proposal::Decide(_) => None,
+            })
+            .collect();
         let wanted: std::collections::BTreeSet<&str> = lines
             .standings()
             .filter_map(|standing| match &standing.object.asked.proposal {
@@ -131,33 +151,19 @@ impl<'a> Drawn<'a> {
                 | Proposal::Remember { .. }
                 | Proposal::Decide(_) => None,
             })
+            .chain(withdrawn.values().map(Changeset::chain))
             .collect();
-        let mut read = std::collections::BTreeMap::new();
-        for bound in cards.chains {
-            if !wanted.contains(bound.name) {
-                continue;
-            }
-            // An unreadable chain draws no rows and a problem line, never an empty diff.
-            if let Some(preview) = bound
-                .caps
-                .chain
-                .objects()
-                .ok()
-                .and_then(|objects| Preview::of(objects).ok())
-            {
-                read.insert(
-                    bound.name.to_owned(),
-                    (preview, bound.policy.untrusted.clone()),
-                );
-            }
-        }
         Self {
-            nodes: read,
-            typeset,
-            now: Moment {
-                at,
-                zone: cards.deployment.zone,
-            },
+            against: secretary::against(
+                cards.chains,
+                &|name| wanted.contains(name),
+                Moment {
+                    at,
+                    zone: cards.deployment.zone,
+                },
+                typeset,
+            ),
+            withdrawn,
             model: cards.settables.model(),
             routine: cards
                 .deployment
@@ -263,21 +269,13 @@ impl Draw for Drawn<'_> {
     }
 
     fn shown(&self, changeset: &Changeset) -> changes::Shown {
-        let Some((nodes, untrusted)) = self.nodes.get(changeset.chain()) else {
-            return changes::Shown::Refused(format!(
-                "this box cannot read the chain {} that these acts are against",
-                changeset.chain()
-            ));
-        };
-        changes::shown(
-            changeset,
-            nodes,
-            &changes::Building {
-                now: self.now,
-                by: secretary::WRITES_AS,
-                untrusted,
-                typeset: self.typeset,
-            },
+        self.against.shown(changeset)
+    }
+
+    fn withdrawn(&self, card: &ProposalRef) -> changes::Shown {
+        self.withdrawn.get(card).map_or_else(
+            || changes::Shown::Refused("the withdrawn card was answered since".to_owned()),
+            |changeset| self.against.shown(changeset),
         )
     }
 }
@@ -346,7 +344,7 @@ pub fn drawn(
     let stored = conversations::read(caps.secretary.conversations, id)?;
     let fold = inbox::fold(caps.secretary.inbox)?;
     let drawn = Drawn::of(
-        &stored.lines(&fold),
+        (&stored.lines(&fold), &fold),
         cards,
         caps.secretary.clock.now(),
         caps.secretary.render,
@@ -717,10 +715,16 @@ pub fn tap(
 ) -> Answered<AfterTap> {
     let (id, index) = (&card.conversation, card.index);
     let stored = conversations::read(caps.secretary.conversations, id)?;
-    let standing = stored.standing(index, &inbox::fold(caps.secretary.inbox)?)?;
+    let fold = inbox::fold(caps.secretary.inbox)?;
+    let standing = stored.standing(index, &fold)?;
     let hold = || caps.secretary.memories.hold();
-    let withdrawn =
-        |card: &ProposalRef| suzatary_cards::secretary::undo::withdrawn(caps.secretary.inbox, card);
+    let withdrawn = |card: &ProposalRef| {
+        suzatary_cards::secretary::undo::withdrawn(&fold, card)
+            .cloned()
+            .ok_or_else(|| {
+                Refusal::not_found(format!("{card} is no triage card the secretary withdrew"))
+            })
+    };
     let prepared = Prepared::of(
         &standing.object.asked.proposal,
         answer,
@@ -1898,7 +1902,7 @@ fn payload(
     let stored = read.stored();
     let fold = inbox::fold(caps.secretary.inbox)?;
     let drawn = Drawn::of(
-        &stored.lines(&fold),
+        (&stored.lines(&fold), &fold),
         cards,
         caps.secretary.clock.now(),
         caps.secretary.render,
@@ -2085,13 +2089,17 @@ mod tests {
 
     fn no_chain() -> Drawn<'static> {
         Drawn {
-            nodes: std::collections::BTreeMap::new(),
-            typeset: &Parses,
-            now: suzatary_base::zone::Moment {
-                at: suzatary_base::capability::Datetime::new(2026, 9, 9, 9, 2, 0, 0)
-                    .expect("a real instant"),
-                zone: suzatary_base::zone::Zone::UTC,
-            },
+            against: Against::new(
+                std::collections::BTreeMap::new(),
+                suzatary_base::zone::Moment {
+                    at: suzatary_base::capability::Datetime::new(2026, 9, 9, 9, 2, 0, 0)
+                        .expect("a real instant"),
+                    zone: suzatary_base::zone::Zone::UTC,
+                },
+                secretary::WRITES_AS,
+                &Parses,
+            ),
+            withdrawn: std::collections::BTreeMap::new(),
             model: None,
             routine: None,
             plugins: Vec::new(),

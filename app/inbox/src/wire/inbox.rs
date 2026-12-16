@@ -270,9 +270,11 @@ pub enum ProposedAct {
         message: String,
         sentence: String,
     },
+    /// The changes of a triage card the secretary withdrew, as [`ProposedAct::Changes`] draws
+    /// its own.
     Restore {
-        card: String,
-        sentence: String,
+        changes: Vec<ProposedObject>,
+        problem: String,
     },
     /// The code an open sign-in waits for; the password field sends it in the tap's body.
     #[serde(rename = "sign_in_code")]
