@@ -604,11 +604,12 @@ pub(crate) fn authored_diff(
 pub fn diffs(
     stream: &[Hash],
     by_hash: &BTreeMap<Hash, &Envelope>,
+    titled: &dyn Fn(&str) -> String,
 ) -> BTreeMap<String, Vec<wire::FieldChange>> {
     let mut out = BTreeMap::new();
     for (name, previous, record) in authored_steps(stream, by_hash) {
         let mut changes = authored_diff(previous, record);
-        changes.extend(calibration(previous, record, |_, _| true));
+        changes.extend(calibration(previous, record, titled, |_, _| true));
         out.insert(name.to_hex(), changes);
     }
     out
@@ -646,6 +647,7 @@ fn calibrated_by<'a>(
 fn calibration(
     previous: Option<&Authored>,
     current: &Authored,
+    titled: &dyn Fn(&str) -> String,
     keep: impl Fn(&Group<'_>, &Change<'_>) -> bool,
 ) -> Vec<wire::FieldChange> {
     let Some((after, changes)) = calibrated_by(previous, current) else {
@@ -655,7 +657,7 @@ fn calibration(
         .iter()
         .filter(|change| keep(&after, change))
         .map(|change| wire::FieldChange {
-            field: change.field(),
+            field: change.field(titled),
             before: change.was(),
             after: change.now(),
         })
@@ -703,13 +705,14 @@ pub fn calibrated(
     todo: &str,
     rows: &[Entry],
     by_hash: &BTreeMap<Hash, &Envelope>,
+    titled: &dyn Fn(&str) -> String,
 ) -> Vec<wire::Calibrated> {
     let mut out: Vec<wire::Calibrated> = rows
         .iter()
         .filter(|group| group.key.as_str() != todo)
         .flat_map(|group| {
             authored_steps(&group.stream, by_hash).filter_map(move |(name, previous, record)| {
-                let changes = calibration(previous, record, |after, change| {
+                let changes = calibration(previous, record, titled, |after, change| {
                     after.members.iter().any(|member| member.id == todo) && change.moves(todo)
                 });
                 let Some(wire::Holds::Event { actor, at, .. }) =
@@ -810,6 +813,21 @@ pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Member
 
 fn group_of(entry: &Entry) -> Option<Group<'_>> {
     Group::of(group::in_force(entry))
+}
+
+/// The title of each todo the list shows, as a group's notes name a member; an id the list does
+/// not show names itself.
+pub fn titled(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> impl Fn(&str) -> String {
+    let titles: BTreeMap<String, String> = listed(entries, by_hash)
+        .into_iter()
+        .map(|(entry, record)| {
+            (
+                entry.key.as_str().to_owned(),
+                suzatary_base::escape::markup_text(record.payload.body.as_str()),
+            )
+        })
+        .collect();
+    move |id| titles.get(id).cloned().unwrap_or_else(|| id.to_owned())
 }
 
 /// The todos the list shows that are situations.
@@ -993,10 +1011,14 @@ pub fn by_hash(objects: &[(Hash, Envelope)]) -> BTreeMap<Hash, &Envelope> {
 
 /// The rule of `entry`'s group in words, one line each; empty where its content is no group.
 #[must_use]
-pub fn rule(entry: &Entry, by_hash: &BTreeMap<Hash, &Envelope>) -> Vec<String> {
+pub fn rule(
+    entry: &Entry,
+    by_hash: &BTreeMap<Hash, &Envelope>,
+    titled: &dyn Fn(&str) -> String,
+) -> Vec<String> {
     content_of(entry, by_hash)
         .and_then(|record| Group::of(&record.payload.spec))
-        .map(|group| group.rule())
+        .map(|group| group.rule(titled))
         .unwrap_or_default()
 }
 

@@ -802,7 +802,7 @@ proptest! {
             term: Term::new(TermF::Ref { store: None, entity: entity.to_owned() }),
         };
         let term = Term::new(TermF::Kernel(KernelF::Mean { members: vec![member("a"), member("b")], p: -4.0 }));
-        let rule = suzatary_record::group::Group::of(&term).expect("a group").rule();
+        let rule = suzatary_record::group::Group::of(&term).expect("a group").rule(&|id| id.to_owned());
         let mut entry = entry;
         entry["state"] = json!("open");
         entry["states"] = json!(["open"]);

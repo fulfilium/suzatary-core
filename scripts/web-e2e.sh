@@ -669,10 +669,10 @@ mkdir -p "$tls"
   cat leaf.pem ca.pem >cert.pem
 )
 spki="$(openssl x509 -in "$tls/leaf.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)"
-# $SUZATARY_E2E_FIXTURES names the servers a run starts (scripts/look.sh needs three); empty, all.
+# $SUZATARY_E2E_FIXTURES names the servers a run starts (scripts/look.sh needs five); empty, all.
 # `read` always starts: it is E2E_BASE.
 wanted() { [[ -z "${SUZATARY_E2E_FIXTURES:-}" || "$1" == read || " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]; }
-fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted shell)
+fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted weighted shell)
 # Journey 6's server needs the newest release's bundle, so only a run of web/e2e/journeys.test.ts starts it.
 if [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(before); fi
 # Journey 8 (web/e2e/journeys.test.ts) runs over the deploy's copy; the tree half sets none.
@@ -711,6 +711,8 @@ begin settled && start settled --stock settled
 # Its situations under no group: no root, so the box sends no price.
 begin planned && start planned --stock planned
 begin unrooted && start unrooted --stock unrooted
+# The Todos page over a group whose member has an offset, so it draws a note (the gallery only).
+begin weighted && start weighted --stock weighted
 # The service worker's server: its build is read from a file per request, so a scene can deploy
 # under a running tab. Its own, or its worker would serve other files' scenes from cache.
 shell_build="$work/shell-build"
