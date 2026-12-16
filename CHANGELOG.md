@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.515] - 2026-12-16
+
+### Added
+- `suzatary todos trial` gains three read-only readings, for the planning model's registered predictions. `--jitter <spread> --draws <n> --seed <u64>` moves each situation's level by a uniform draw and prints, for today's reading and the links reading, in how many draws the first row stays first and how many of the top ten stay in it. `--against <file>` prints how many pairs of a reader's ten ids each reading, and the order by date filed, puts in the reader's order. The counts line now ends with the numbers a person types to write the open todos under each model. Nothing prints a title or an id.
+
+### Changed
+- The box keeps a todo chain's rows and the words its todos hold for every instant between two events of the chain, as it keeps the reading, and prices the kept rows again at the instant asked. On a store of 2000 todos with 20 rewrites each, the home page draws in 2.9 s instead of 4.2 s, and with 60 rewrites each in 4.9 s instead of 9.7 s; the box's fold spends 0.1 s in rows instead of 1.5 s.
+
+### Fixed
+- The browser gallery's phone scene no longer waits out toasts and tap holds to take its pictures, so it runs in about 100 s instead of 176 s, and a scene that runs past its time stops between two pictures instead of running on beside the next scene.
+
 ## [2.1.514] - 2026-12-16
 
 ### Changed
