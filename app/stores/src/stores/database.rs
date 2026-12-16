@@ -119,7 +119,10 @@ fn found<E: Store>(store: &dyn Prodrome<E>, findings: Vec<String>) -> Checked {
 }
 
 /// `findings` of `store`, with each whole object of its history that this build prints as
-/// another object. A husk is not printed again: its print is not its whole.
+/// another object. A husk is not printed again: its print is not its whole. Nor is a legacy
+/// `Sealed` or `Woven`, which nothing writes and the Prodrome reads: its reader sorts a `Woven`'s
+/// parents, so a stored one with unsorted parents prints as another object, a finding of the
+/// library and not of this build.
 fn checked<E: prodrome_data::schema::Schema>(
     name: String,
     store: &dyn Prodrome<E>,
@@ -131,7 +134,14 @@ fn checked<E: prodrome_data::schema::Schema>(
             let wholes: Vec<_> = dag
                 .objects()
                 .iter()
-                .filter(|(name, _)| !dag.husks().contains(name))
+                .filter(|(name, object)| {
+                    !dag.husks().contains(name)
+                        && !matches!(
+                            object,
+                            prodrome_data::event::Envelope::Sealed { .. }
+                                | prodrome_data::event::Envelope::Woven { .. }
+                        )
+                })
                 .collect();
             findings.extend(
                 wholes

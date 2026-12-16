@@ -269,7 +269,8 @@ fn every_directory_the_push_stages_is_a_store_verify_reads() {
     assert!(out.status.success(), "{said}");
     let read: Vec<std::path::PathBuf> = said
         .lines()
-        .filter_map(|line| line.split_once(" OK — "))
+        .filter(|line| line.contains(" OK"))
+        .filter_map(|line| line.rsplit_once(" — "))
         .map(|(_, root)| std::path::PathBuf::from(root))
         .collect();
     let staged: Vec<String> = suzatary_tooling::data_push::pushed::PUSHED

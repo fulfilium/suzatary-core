@@ -784,12 +784,12 @@ fn reading_a_copy_of_every_store_writes_nothing() {
         kept: &kept,
     };
 
-    assert!(
-        database
-            .verify()
-            .iter()
-            .all(|checked| checked.findings.is_empty())
-    );
+    let found: Vec<_> = database
+        .verify()
+        .into_iter()
+        .filter(|checked| !checked.findings.is_empty())
+        .collect();
+    assert!(found.is_empty(), "{found:?}");
     let life = &database.chains[&ChainName::new("life").expect("a chain name")];
     assert_eq!(life.objects().expect("reads").len(), 5);
     assert_eq!(life.nodes().expect("reads").len(), 5);
