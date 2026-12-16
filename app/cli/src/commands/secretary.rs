@@ -3,6 +3,7 @@
 use crate::commands::ask::Conversation;
 use crate::commands::coding::Coder;
 use crate::commands::coding::Firing;
+use crate::commands::migrate_stores;
 use crate::commands::plugin::calendar_sink;
 use crate::commands::plugin::mailboxes::Deployed;
 use crate::interpreters::Brain;
@@ -1598,6 +1599,7 @@ pub fn readings(instance: &Instance, out: &mut impl std::io::Write) -> anyhow::R
     let waiting =
         routes::waiting(&inbox, conversations.reads(), &read.set(at), &chains).map_err(refused)?;
     let [lines, skeleton, content] = routes::lines_readings(conversations, at).map_err(refused)?;
+    let proof = migrate_stores::readings::of(instance)?;
     let read = [
         lines,
         ("digest", String::from_utf8(digest)?),
@@ -1607,9 +1609,11 @@ pub fn readings(instance: &Instance, out: &mut impl std::io::Write) -> anyhow::R
     ];
     let printed: Vec<String> = read
         .iter()
+        .chain(&proof)
         .map(|(name, text)| format!("{name}={}", hex::encode(sha2::Sha256::digest(text))))
         .collect();
     writeln!(out, "{}", printed.join(" "))?;
+    migrate_stores::readings::print(&proof, out)?;
     Ok(())
 }
 

@@ -24,6 +24,8 @@ use suzatary_store::store::Reads as _;
 
 use crate::instance::Instance;
 
+pub mod readings;
+
 #[derive(Debug, clap::Args)]
 pub struct Args {
     /// Write the migration. Without it the command counts and writes nothing.
