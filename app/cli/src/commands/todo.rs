@@ -962,7 +962,8 @@ fn show(
         .map(|(name, envelope)| (*name, envelope))
         .collect();
     let home = suzatary_signatures::chain_set::home_of(held.dag);
-    let Some(shown) = suzatary_todo::shown::shown(entry, &by_hash)
+    let titled = suzatary_todo::view::titled(&entries, &by_hash);
+    let Some(shown) = suzatary_todo::shown::shown(entry, &by_hash, &titled)
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
     else {
         bail!("no todo with id {id:?} on the chain");
@@ -979,8 +980,8 @@ fn show(
         }
         .to_string(),
         reading,
-        rule: suzatary_todo::view::rule(entry, &by_hash),
-        calibrated: suzatary_todo::view::calibrated(id, &entries, &by_hash),
+        rule: suzatary_todo::view::rule(entry, &by_hash, &titled),
+        calibrated: suzatary_todo::view::calibrated(id, &entries, &by_hash, &titled),
         moves: suzatary_record::moves::shown(&entry.reading.effects),
         context: suzatary_record::context::of(held.sides, held.untrusted, &entry.key, at),
         shown,

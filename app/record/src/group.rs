@@ -74,11 +74,12 @@ impl<'a> Group<'a> {
     }
 
     /// The rule in plain words: the group's strictness and its members on the first line, then
-    /// a line for each member whose weight or offset is not the default.
+    /// a line for each member whose weight or offset is not the default, naming the member as
+    /// `name` does.
     #[must_use]
-    pub fn rule(&self) -> Vec<String> {
+    pub fn rule(&self, name: &dyn Fn(&str) -> String) -> Vec<String> {
         std::iter::once(self.line())
-            .chain(self.members.iter().filter_map(Member::says))
+            .chain(self.members.iter().filter_map(|member| member.says(name)))
             .collect()
     }
 
@@ -135,7 +136,7 @@ impl<'a> Group<'a> {
 }
 
 impl Member<'_> {
-    fn says(&self) -> Option<String> {
+    fn says(&self, name: &dyn Fn(&str) -> String) -> Option<String> {
         let weight = self
             .weight
             .total_cmp(&1.0)
@@ -152,18 +153,18 @@ impl Member<'_> {
                 }
             });
         let said: Vec<String> = weight.into_iter().chain(offset).collect();
-        (!said.is_empty()).then(|| format!("{}: {}", self.id, said.join("; ")))
+        (!said.is_empty()).then(|| format!("{}: {}", name(self.id), said.join("; ")))
     }
 }
 
 impl Change<'_> {
-    /// The field the change is of, as a history line names it.
+    /// The field the change is of, as a history line names it, the member as `name` does.
     #[must_use]
-    pub fn field(&self) -> String {
+    pub fn field(&self, name: &dyn Fn(&str) -> String) -> String {
         match self {
             Change::Exponent { .. } => "exponent".to_owned(),
-            Change::Weight { member, .. } => format!("weight of {member}"),
-            Change::Offset { member, .. } => format!("offset of {member}"),
+            Change::Weight { member, .. } => format!("weight of {}", name(member)),
+            Change::Offset { member, .. } => format!("offset of {}", name(member)),
         }
     }
 
@@ -360,7 +361,9 @@ mod tests {
     }
 
     fn rule(term: &Term) -> Vec<String> {
-        Group::of(term).expect("a group").rule()
+        Group::of(term)
+            .expect("a group")
+            .rule(&|id| id.to_uppercase())
     }
 
     #[test]
@@ -392,8 +395,8 @@ mod tests {
             rule(&term),
             [
                 "all of: a ×2, b, c",
-                "a: weight 2",
-                "c: matters little: cannot pull the group below 0.8",
+                "A: weight 2",
+                "C: matters little: cannot pull the group below 0.8",
             ]
         );
     }

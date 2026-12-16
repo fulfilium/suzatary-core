@@ -1192,7 +1192,12 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
             ("records", "The records", vec![to("papers")?]),
             ("plan", "The plan", vec![to("household")?, to("records")?]),
         ],
-        Stock::Unrooted | Stock::Cast | Stock::Calm | Stock::Settled | Stock::Lone => Vec::new(),
+        Stock::Unrooted
+        | Stock::Cast
+        | Stock::Weighted
+        | Stock::Calm
+        | Stock::Settled
+        | Stock::Lone => Vec::new(),
     };
     for (id, title, members) in components {
         record(
@@ -1276,18 +1281,14 @@ fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
         return Ok(());
     }
     let edges = |ids: Vec<TodoId>| ids.into_iter().map(Edge::to).collect::<Vec<_>>();
-    for (name, ids) in members {
+    for (at, (name, ids)) in members.into_iter().enumerate() {
+        let mut edges = edges(ids);
+        if let (Stock::Weighted, 0, Some(first)) = (stock, at, edges.first_mut()) {
+            first.offset = 0.3;
+        }
         let body = format!("{}{}", name[..1].to_uppercase(), &name[1..]);
         let id = TodoId::new(name)?;
-        write_group(
-            &write,
-            id.as_str(),
-            &body,
-            born_at,
-            made_at,
-            owner,
-            edges(ids),
-        )?;
+        write_group(&write, id.as_str(), &body, born_at, made_at, owner, edges)?;
     }
     Ok(())
 }
@@ -2152,13 +2153,18 @@ pub enum Stock {
     Planned,
     /// The planned stock's situations and actions under no group, so no root and no price.
     Unrooted,
+    /// Every todo of the cast, the first member of the first group counting little to it, so the
+    /// list draws that group's note.
+    Weighted,
 }
 
 impl Stock {
     /// The todos this stock writes, in the order the chain appends them.
     fn kept(self, todos: &cast::Todos) -> Vec<&cast::Todo> {
         match self {
-            Stock::Cast => todos.all().into_iter().chain([&CAST.unpriced]).collect(),
+            Stock::Cast | Stock::Weighted => {
+                todos.all().into_iter().chain([&CAST.unpriced]).collect()
+            }
             Stock::Calm => vec![&todos.flat, &todos.checklist, &todos.high],
             Stock::Settled => vec![&todos.resolved],
             Stock::Lone => vec![&todos.flat],
