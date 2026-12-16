@@ -63,6 +63,15 @@ five waits (disabled, "sending", a flipped checkbox, a swapped row). One thing i
 checklist line no longer flips at the tap but when its write is kept (a few milliseconds; the line
 is busy meanwhile). Code: simpler, five sets and their insert/remove pairs removed.
 
+## What the e2e lanes found
+
+The host's busy mark is not part of a view: `Runtime::fresh` draws none, so the patch law compares a painted tree
+with the mark left out (`web/e2e/painterlaws.ts`). The mark also ends when the tab keeps the write, which is often
+within milliseconds, so it is a wait and never the answer to a press. `answered` in `web/e2e/harness.ts` therefore
+reads the page's words, not the mark; the Send tap on the secretary's page shows its answer (the question's turn)
+a little after the press, as it did before this change, and the mark covers the gap. Putting busy into the page state
+would bring back the set this change deletes.
+
 ## Departures
 
 The note was written after the code in this session, because the sets' readers had to be read first
