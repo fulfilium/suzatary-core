@@ -2,6 +2,7 @@
 // box. What the box did with it is read from the replicas, never from here.
 
 import type { Act, Answering } from "../wire/generated/pages"
+import type { ProposalRow } from "../wire/generated/wire"
 import type storeset from "./storeset"
 import storesync from "./storesync"
 import { appendAct, reviseAct, writeAct } from "./sync"
@@ -16,6 +17,27 @@ export namespace acts {
   export type Boxed =
     | Extract<Act, { readonly type: "Forget" | "Retract" | "CancelWatch" | "Build" | "Replace" }>
     | { readonly type: "Register"; readonly platform: "android" | "ios"; readonly token: string }
+
+  // The key each card that asks for a value is sealed to, fetched when the card is drawn: the person types before they tap,
+  // so the key is on the device when they do, and the tap reads no network.
+  const keys = new Map<string, Promise<string>>()
+  const NO_KEY = "This answer is sealed for the box, and this phone has not reached the box since the card came. Try again with signal."
+
+  const keyOf = async (at: string): Promise<string> => {
+    try {
+      return await (keys.get(at) ?? Promise.reject(new Error(NO_KEY)))
+    } catch {
+      throw new Error(NO_KEY)
+    }
+  }
+
+  export const drawn = (conversation: string, row: ProposalRow): void => {
+    const at = `${conversation}/${row.index}`
+    if (keys.has(at) || !row.card.answers.some(a => a.asks === "value")) return
+    const asking = cardKey(conversation, row.index).then(k => k.key)
+    keys.set(at, asking)
+    asking.catch(() => void (keys.get(at) === asking && keys.delete(at)))
+  }
 
   // The tap object an answer is, with the value typed for it sealed to the key the box keeps for the card.
   const taking = (a: Answering, value: { readonly text: string; readonly to: string } | undefined): storeset.Tap => {
@@ -55,7 +77,7 @@ export namespace acts {
         return storesync.write(a.write, time.moment())
       case "Answer": {
         const { conversation, index, proposal } = a.at
-        const value = secret === undefined ? undefined : { text: secret, to: (await cardKey(conversation, index)).key }
+        const value = secret === undefined ? undefined : { text: secret, to: await keyOf(`${conversation}/${index}`) }
         return storesync.tap(proposal, taking(a.answer, value), time.moment())
       }
       case "Forget":

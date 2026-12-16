@@ -51,6 +51,7 @@ import excluded from "./excluded"
 import type heads from "../prodrome/heads"
 import lanes from "../prodrome/lanes"
 import phases from "../prodrome/phases"
+import report from "./report"
 import storeset from "./storeset"
 import storeevents from "./storeevents"
 import stream from "../prosopon/stream"
@@ -284,6 +285,7 @@ export namespace questions {
       behind: () => admit?.behind() ?? Promise.resolve(),
     })
     const stores = storeset.of(core, held, say, told, blocks, chains.owners)
+    report.start(report.live(stores.decisions))
     const sync = stores.lines
     const readFrame = storeevents.reader()
     let closeEvents = (): void => {}
