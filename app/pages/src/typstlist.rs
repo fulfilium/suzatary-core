@@ -100,11 +100,9 @@ pub(crate) struct Row {
     /// The price the list shows (`needs::Needs`), none for `∅` or a value that does not link.
     value: Option<f64>,
     unconfirmed: bool,
-    /// The acts this todo offers now (`todoparts::offered`), the first being the one a row shows.
     acts: Vec<Act>,
 }
 
-/// An act of a row: the word its intent starts with, and its label.
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[ts(rename = "TypstAct")]
 pub(crate) struct Act {

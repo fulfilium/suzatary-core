@@ -67,7 +67,6 @@ pub enum Msg {
     Host(Box<Input<Hold, Ask>>),
     Back,
     Retry,
-    /// An act of a todo's card.
     Act(String, Verb),
     Headers(Fold),
 }

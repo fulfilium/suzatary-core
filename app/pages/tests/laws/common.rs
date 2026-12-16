@@ -175,9 +175,7 @@ pub(crate) fn todo_write() -> impl Strategy<Value = todo::Write> {
             }
         ),
         Just(todo::Write::Act {
-            acting: suzatary_pages::todoparts::Acting::Undo(
-                suzatary_pages::todoparts::Undoing::Last
-            )
+            acting: suzatary_pages::todoparts::Acting::UndoLast
         }),
         Just(todo::Write::Save),
         Just(todo::Write::Defer),

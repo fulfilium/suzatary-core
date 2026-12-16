@@ -42,8 +42,8 @@ use crate::runtime::{
     self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret, alert,
 };
 use crate::todoparts::{
-    Acting, Standing, Undoing, Verb, acts, begin, chips, conflicts, gained, headline, is_open,
-    kind, markup, moving, said, worded,
+    Acting, Standing, Verb, acts, begin, chips, conflicts, gained, headline, is_open, kind, markup,
+    moving, said, worded,
 };
 use crate::waiting::InboxRead;
 use crate::zone::{Offset, day_ms, minute, next_day_ms};
@@ -92,13 +92,8 @@ pub enum Write {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
-    Written {
-        write: Write,
-    },
-    /// The Undo of `of`, offered after it.
-    Undo {
-        of: Verb,
-    },
+    Written { write: Write },
+    Undo { of: Verb },
     Built,
     Thirty,
 }
@@ -936,7 +931,7 @@ impl Model {
                     }]
                 }
             },
-            Ask::Undo { of } => self.run(Acting::Undo(Undoing::Act(of))),
+            Ask::Undo { of } => self.run(Acting::Undo(of)),
             Ask::Written { write } => match answered::<Kept>(answer) {
                 Ok(Kept {}) => self.done(write),
                 Err(words) => self.refused(write, words),

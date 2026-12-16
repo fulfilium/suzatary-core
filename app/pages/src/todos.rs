@@ -43,8 +43,8 @@ use crate::runtime::{
 };
 use crate::settings::Section;
 use crate::todoparts::{
-    self as parts, Acting, Standing, Undoing, Verb, acts, conflicts, finish, gained, headline,
-    is_open, kind, moving, press, title,
+    self as parts, Acting, Standing, Verb, acts, conflicts, finish, gained, headline, is_open,
+    kind, moving, press, title,
 };
 use crate::zone::{day_ms, ms as ms_of};
 use prosopon::{Slot, answered, hold, keys, read, watch};
@@ -118,7 +118,6 @@ pub enum Ask {
         n: u32,
     },
     Added,
-    /// An act on a todo, and the Undo that follows it.
     Act(parts::Asked),
 }
 
@@ -1814,7 +1813,7 @@ impl Model {
                 self.press(&e.todo, verb)
             }
             Keyed::Undo => todo_here
-                .map(|t| self.act(&t, Acting::Undo(Undoing::Last)))
+                .map(|t| self.act(&t, Acting::UndoLast))
                 .unwrap_or_default(),
             Keyed::Redo => todo_here
                 .map(|t| self.act(&t, Acting::Redo))
