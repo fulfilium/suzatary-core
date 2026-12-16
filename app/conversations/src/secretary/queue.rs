@@ -3,6 +3,7 @@
 //! one writer it is the owed register (`transcript::Transcript::owed`), which a law holds equal.
 
 use crate::secretary::model::Turn;
+use crate::secretary::turn_shape::TurnShape;
 use std::collections::BTreeSet;
 
 use crate::secretary::store::{Said, Scope, Stored};
@@ -42,6 +43,18 @@ pub fn wakes(said: &Said) -> bool {
 #[must_use]
 pub fn waits(waiting: &[(usize, &Said)]) -> bool {
     waiting.iter().any(|(_, said)| wakes(said))
+}
+
+/// Whether the person said something among `waiting`. A round the owner's acts alone woke asks
+/// nothing, so a model with nothing to say owes it no sentence.
+#[must_use]
+pub fn asks(waiting: &[(usize, &Said)]) -> bool {
+    waiting.iter().any(|(_, said)| {
+        matches!(
+            crate::secretary::turn_shape::shape(&said.turn),
+            TurnShape::Person { .. }
+        )
+    })
 }
 
 /// How many of its own live turns before the round being answered a call is sent, at most. The
