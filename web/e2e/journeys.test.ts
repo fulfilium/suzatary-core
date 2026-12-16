@@ -241,7 +241,7 @@ app.scene("journey 2: a card's every act answers; a tap the box takes ends the c
   }
   await openInbox(page, WRITE_BASE);
   await unfolded();
-  const KINDS = ["changes", "email", "auth", "connect", "calendar_event", "secret", "disconnect"];
+  const KINDS = ["changes", "email", "auth", "connect", "calendar_event", "secret", "disconnect", "retired"];
   await page.waitFor(`${JSON.stringify(KINDS)}.every((k) => document.querySelector(".inboxpage .proposal-standing.proposal-act-" + k + " .proposalact-row button") !== null)`, { timeout: 20000 });
   await tapForReal(closed);
   const chain = await states();

@@ -8,7 +8,6 @@ use suzatary_base::refusal::Refusal;
 /// it: a tap is refused and the card shows its sentence.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Retired {
-    kind: String,
     stored: Value,
 }
 
@@ -16,8 +15,8 @@ impl Retired {
     /// # Errors
     /// `stored` is not a call.
     pub fn of(stored: &Value) -> Result<Self, ProdromeError> {
+        arm(stored)?;
         Ok(Self {
-            kind: arm(stored)?.to_owned(),
             stored: stored.clone(),
         })
     }
@@ -27,13 +26,8 @@ impl Retired {
         self.stored.clone()
     }
 
-    #[must_use]
-    pub fn sentence(&self) -> String {
-        format!(
-            "a retired card of the kind {}, which the box no longer performs",
-            self.kind
-        )
-    }
+    /// What a card of this kind says to the person, who can only dismiss it.
+    pub const SENTENCE: &str = "The box no longer makes this kind of change. Dismiss it.";
 
     #[must_use]
     pub fn refusal() -> Refusal {
@@ -43,6 +37,6 @@ impl Retired {
 
 impl serde::Serialize for Retired {
     fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
-        to.serialize_str(&self.sentence())
+        to.serialize_str(Self::SENTENCE)
     }
 }

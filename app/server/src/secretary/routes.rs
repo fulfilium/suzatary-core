@@ -262,18 +262,12 @@ impl Draw for Drawn<'_> {
             .map(|manifest| manifest.origins().map(ToString::to_string).collect())
     }
 
-    fn shown(
-        &self,
-        changeset: &Changeset,
-    ) -> (Vec<suzatary_inbox::wire::inbox::ProposedObject>, String) {
+    fn shown(&self, changeset: &Changeset) -> changes::Shown {
         let Some((nodes, untrusted)) = self.nodes.get(changeset.chain()) else {
-            return (
-                Vec::new(),
-                format!(
-                    "this box cannot read the chain {} that these acts are against",
-                    changeset.chain()
-                ),
-            );
+            return changes::Shown::Refused(format!(
+                "this box cannot read the chain {} that these acts are against",
+                changeset.chain()
+            ));
         };
         changes::shown(
             changeset,

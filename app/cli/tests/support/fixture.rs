@@ -244,6 +244,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
     if secret_ask {
         a_secret_ask(root)?;
         a_coding_session(root)?;
+        a_retired_card(root)?;
     }
     let (open, done) = stock.stands();
     println!(
@@ -585,6 +586,63 @@ fn standing_cards(root: &Path, connected: Connected) -> anyhow::Result<()> {
             )?)
         }
     }
+}
+
+/// The conversation the card of a retired kind waits in.
+pub const RETIRED_CONVERSATION: &str = "retired";
+
+/// An add stored with the price a box no longer reads, waiting as a card, as a box that was
+/// deployed before the price changed left it.
+fn a_retired_card(root: &Path) -> anyhow::Result<()> {
+    use suzatary_base::conversation_id::ConversationId;
+    use suzatary_conversations::secretary::store::{Entry, Kind};
+    use suzatary_inbox::secretary::changes::{Act, Changeset};
+    use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
+
+    let stored = "Add(todo='lease', body='Renew the *lease*', rationale='it lapses', \
+                  kind='todo', category='home', priority=FlatPrice(percent=40), detail='', \
+                  waiting_on='')";
+    let words = prodrome_data::event::EventVocabulary::<
+        suzatary_inbox::secretary::inbox_event::InboxEvent,
+    >::new(&suzatary_inbox::secretary::inbox_event::InboxVocabulary);
+    let act = <Act as prodrome_data::literal::codec::Literal>::from_value(
+        &prodrome_data::literal::parse_literal(stored, &words)?,
+    )?;
+    let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
+    let store = read.conversation_stores();
+    let conversations = store.conversations();
+    let inbox = read.inbox_store();
+    let id = ConversationId::new(RETIRED_CONVERSATION)?;
+    let now = SystemClock.now();
+    transcript::start(
+        conversations,
+        &id,
+        &Entry::Opened {
+            at: now,
+            title: suzatary_memory::secretary::words::Words::kept("An old change".to_owned()),
+            model: "scripted".to_owned(),
+            kind: Kind::Topic,
+        },
+    )?;
+    suzatary_topics::secretary::filed::file(
+        conversations,
+        &inbox,
+        &[],
+        now,
+        suzatary_topics::secretary::filed::Filing {
+            conversation: &id,
+            proposer: proposer::Proposer::Secretary,
+            proposal: Proposal::Changes(Changeset::new("life", vec![act])?),
+            reasons: Reasons::new(
+                "the lease letter asks for it",
+                vec![format!("todo:life/{}", CAST.todos.urgent.id).parse()?],
+            )?,
+            serves: None,
+            revises: None,
+        },
+    )
+    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    Ok(())
 }
 
 /// The calendar a `--connected calendar` fixture has connected, whose link the box asks for.
