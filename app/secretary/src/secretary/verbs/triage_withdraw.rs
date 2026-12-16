@@ -20,6 +20,8 @@ pub struct TriageWithdraw;
 pub struct TriageWithdrawArgs {
     card: String,
     why: String,
+    /// The triage card filed later that asks the same.
+    replaced_by: Option<String>,
 }
 
 impl Verb for TriageWithdraw {
@@ -31,7 +33,9 @@ impl Verb for TriageWithdraw {
         the owner's Inbox unperformed. `card` is its reference as `triage_cards` prints it \
         (`proposal:triage/<n>`); `why` is REQUIRED and recorded.\n\n\
         Withdraw a DUPLICATE (a card that restates a todo already open, or another card), \
-        noise, and a reprice with no new fact. The agent cannot file a withdrawn request again at \
+        noise, and a reprice with no new fact. When a later triage card asks the same, name it \
+        in `replaced_by` (`proposal:triage/<n>`): that card is then the owner's question, and \
+        no undo of this one is offered. The agent cannot file a withdrawn request again at \
         another price on the same sources, and the next brief offers the owner each withdrawal \
         back as a card that applies it after all; when in doubt, leave it. A card the owner has \
         tapped, even one whose tap failed, is his and cannot be withdrawn. You cannot perform a \
@@ -49,6 +53,15 @@ impl Verb for TriageWithdraw {
             .trim()
             .parse()
             .map_err(|failed| Refusal::bad_request(format!("card: {failed}")))?;
+        let replaced_by: Option<ProposalRef> = args
+            .replaced_by
+            .as_deref()
+            .map(|by| {
+                by.trim()
+                    .parse()
+                    .map_err(|failed| Refusal::bad_request(format!("replaced_by: {failed}")))
+            })
+            .transpose()?;
         let caps = call.caps;
         let fold = inbox::fold(caps.inbox)?;
         let not_triage = || {
@@ -68,6 +81,20 @@ impl Verb for TriageWithdraw {
                     )
             })
             .ok_or_else(not_triage)?;
+        let withdrawal = match replaced_by {
+            None => Withdrawal::NoLongerNeeded { why: why.clone() },
+            Some(by) => {
+                fold.objects()
+                    .find(|other| {
+                        other.asked.asked == by && other.asked.proposer == Proposer::Triage
+                    })
+                    .filter(|other| other.asked.asked != card)
+                    .ok_or_else(|| {
+                        Refusal::not_found(format!("replaced_by: {by} is no other triage card"))
+                    })?;
+                Withdrawal::Replaced { by }
+            }
+        };
         let chain = match &object.asked.proposal {
             Proposal::Changes(changeset) => changeset.chain().to_owned(),
             Proposal::Email(_)
@@ -81,7 +108,7 @@ impl Verb for TriageWithdraw {
             &object.id,
             &transcript::writer(),
             caps.clock.now(),
-            Withdrawal::NoLongerNeeded { why: why.clone() },
+            withdrawal,
         )?;
         let reviewed = card.to_string();
         transcript::push(

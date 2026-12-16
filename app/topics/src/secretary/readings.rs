@@ -1106,7 +1106,7 @@ pub fn state(reading: &Reading) -> (wire::ProposalState, String) {
         }
         Some(Responded::Dismissed { reason }) => (wire::ProposalState::Dismissed, reason.clone()),
         // The secretary's housekeeping, never the owner's words.
-        Some(Responded::Withdrawn(Withdrawal::Superseded)) => {
+        Some(Responded::Withdrawn(Withdrawal::Superseded | Withdrawal::Replaced { .. })) => {
             (wire::ProposalState::Superseded, String::new())
         }
         Some(Responded::Withdrawn(Withdrawal::NoLongerNeeded { why })) => {

@@ -1231,6 +1231,10 @@ secretary triage_withdraw [card missing] refused 400: card is required
 secretary triage_withdraw [card null] refused 400: card is required
 secretary triage_withdraw [card mistyped] refused 400: card must be a string
 secretary triage_withdraw [card garbled] refused 400: card: a reference is todo:<chain>/<id>, todo:+<genesis>/<id>, mail:<hash>, thread:<id>, briefing:<YYYY-MM-DD>, proposal:<conversation>/<n>, batch:<chain>/<head>, round:<conversation>/<turn> or note:<conversation>/<turn>, got "?"
+secretary triage_withdraw [replaced_by given] refused 400: card: a reference is todo:<chain>/<id>, todo:+<genesis>/<id>, mail:<hash>, thread:<id>, briefing:<YYYY-MM-DD>, proposal:<conversation>/<n>, batch:<chain>/<head>, round:<conversation>/<turn> or note:<conversation>/<turn>, got "x"
+secretary triage_withdraw [replaced_by null] refused 400: card: a reference is todo:<chain>/<id>, todo:+<genesis>/<id>, mail:<hash>, thread:<id>, briefing:<YYYY-MM-DD>, proposal:<conversation>/<n>, batch:<chain>/<head>, round:<conversation>/<turn> or note:<conversation>/<turn>, got "x"
+secretary triage_withdraw [replaced_by mistyped] refused 400: replaced_by must be a string or null
+secretary triage_withdraw [replaced_by garbled] refused 400: card: a reference is todo:<chain>/<id>, todo:+<genesis>/<id>, mail:<hash>, thread:<id>, briefing:<YYYY-MM-DD>, proposal:<conversation>/<n>, batch:<chain>/<head>, round:<conversation>/<turn> or note:<conversation>/<turn>, got "x"
 secretary triage_withdraw [why missing] refused 400: why is required
 secretary triage_withdraw [why null] refused 400: why is required
 secretary triage_withdraw [why mistyped] refused 400: why must be a string

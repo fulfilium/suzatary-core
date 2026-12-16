@@ -119,6 +119,10 @@ pub enum Withdrawal {
     },
     /// The box saw it done another way.
     DoneElsewhere { what: String },
+    /// A card filed later asks the same, so that card is the question.
+    Replaced {
+        by: suzatary_base::reference::ProposalRef,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
