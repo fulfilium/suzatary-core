@@ -179,7 +179,7 @@ impl Failure {
     }
 
     /// How long a source may fail with this class, no success between, before it needs
-    /// attention: [`stalled_after`], and a device's own bound for what it holds.
+    /// attention: [`crate::health::stalled_after`], and a device's own bound for what it holds.
     #[must_use]
     pub fn stalled_after(self) -> chrono::Duration {
         match self {

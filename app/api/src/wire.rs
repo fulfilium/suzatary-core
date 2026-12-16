@@ -1132,7 +1132,6 @@ fn answers(visit: &mut impl TypeVisitor) {
     visit.visit::<ConversationsPayload>();
     visit.visit::<SearchPayload>();
     visit.visit::<StreamPayload>();
-    visit.visit::<DeviceReport>();
     visit.visit::<TopicsPayload>();
     visit.visit::<Overview>();
     visit.visit::<ErrorPayload>();
@@ -1144,6 +1143,7 @@ fn bodies(visit: &mut impl TypeVisitor) {
     visit.visit::<WrittenName>();
     visit.visit::<KeyAsked>();
     visit.visit::<Pairing>();
+    visit.visit::<DeviceReport>();
     visit.visit::<crate::clienterror::Sent>();
     visit.visit::<PostedObjects>();
     visit.visit::<SkeletonScope>();
