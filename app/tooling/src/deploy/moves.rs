@@ -12,9 +12,7 @@ use std::process::{Command, Stdio};
 
 /// What the lock's move leaves for the rest of the deploy.
 pub(super) struct Moved {
-    /// What a person runs to go back, should the deploy stop once the units run the new app.
     pub(super) way_back: String,
-    /// The app the lock named before the move.
     pub(super) previous: Oid,
 }
 

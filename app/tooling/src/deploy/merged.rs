@@ -1,5 +1,4 @@
-//! The deploy log: one `<time> live <number>` line for each pull request a deploy made live,
-//! which the measuring job's `merge_to_live` reader pairs with the pull request's merge time.
+//! The deploy log: one `<time> live <number>` line for each pull request a deploy made live.
 
 use super::found::Site;
 use super::host::git;
@@ -12,11 +11,9 @@ use std::fmt::Write as _;
 use std::io::Write;
 use std::path::PathBuf;
 
-/// The word that reader looks for.
 const LIVE: &str = "live";
 
 impl Site {
-    /// Beside the roots, in the state directory the units' environment names.
     pub(super) fn deploy_log(&self) -> PathBuf {
         self.roots.with_file_name("deploy.log")
     }
@@ -57,7 +54,8 @@ impl Deploy {
     /// Appends a line for each pull request merged into `core` since `previous`, the app the lock
     /// named before this deploy. Called once the journeys passed: a deploy that reverts never
     /// gets here. A pull request already in the log is not written again, so a rollback followed
-    /// by a deploy forward does not repeat the ones it passed over.
+    /// by a deploy forward does not repeat the ones it passed over. A previous app the followed
+    /// clone never fetched has no range, so nothing is written.
     pub(super) fn log_live(&mut self, site: &Site, previous: &Oid, core: &Oid) {
         if let Err(why) = self.append_live(site, previous, core) {
             say(format!(
@@ -71,6 +69,16 @@ impl Deploy {
 
     fn append_live(&self, site: &Site, previous: &Oid, core: &Oid) -> Result<(), Error> {
         let mirror = site.git_dir.join("suzatary-followed.git");
+        let held = self.host.run(
+            git(
+                &mirror,
+                &["cat-file", "-e", &format!("{previous}^{{commit}}")],
+            )
+            .stderr(std::process::Stdio::null()),
+        )?;
+        if !held.success() {
+            return Ok(());
+        }
         let range = format!("{previous}..{core}");
         let subjects = self.host.text(&mut git(
             &mirror,
