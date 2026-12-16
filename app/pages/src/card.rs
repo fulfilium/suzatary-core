@@ -3,7 +3,7 @@
 
 use crate::part::Tag;
 use prosopon::ToastKind;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
 
@@ -216,8 +216,6 @@ pub(crate) struct Cards {
     entries: BTreeMap<Key, Entry>,
     /// The details the viewer opened or shut.
     details: Folds<Details, 256>,
-    /// Taps this page sent and the tab has not yet kept.
-    sealing: BTreeSet<Key>,
     /// Fixes the page sent: it goes on once the tab has kept the fix and the card has moved, in
     /// either order, since the place it goes on to is served only once the box has performed it.
     following: BTreeMap<Key, Follow>,
@@ -464,7 +462,6 @@ impl Cards {
                 self.entries.remove(key);
                 let yes = matches!(answer, Answering::Tap { .. });
                 let at = asked(key, row);
-                self.sealing.insert(key.clone());
                 if matches!(answer, Answering::Fix) {
                     self.following.insert(
                         key.clone(),
@@ -527,7 +524,6 @@ impl Cards {
     }
 
     pub(crate) fn answered(&mut self, key: &Key, then: &Then, a: Answer) -> Vec<Out> {
-        self.sealing.remove(key);
         let follow = self.following.remove(key);
         match (answered::<Kept>(a), follow) {
             (Ok(Kept {}), None) => vec![then.after.out()],
@@ -555,7 +551,7 @@ impl Cards {
         lift: fn(Key, Ev) -> M,
     ) -> Node<M> {
         let key = Key::of(d.conversation, d.row);
-        let sending = self.sealing.contains(&key) || self.following.contains_key(&key);
+        let sending = self.following.contains_key(&key);
         let (attrs, parts) = view(
             d,
             &self.ui(&key),
@@ -1400,15 +1396,7 @@ impl Cards {
                 then,
                 note,
                 at,
-            } => {
-                let outs = Cards::endorsed(&key, at, note, then, a);
-                for out in &outs {
-                    if let Out::Act(key, ..) = out {
-                        self.sealing.insert(key.clone());
-                    }
-                }
-                outs
-            }
+            } => Cards::endorsed(&key, at, note, then, a),
         }
     }
 
@@ -1505,7 +1493,6 @@ mod tests {
         };
         let tapped = || {
             let mut cards = Cards::default();
-            cards.sealing.insert(key.clone());
             cards.following.insert(
                 key.clone(),
                 Follow::Sealing {

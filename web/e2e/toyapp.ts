@@ -36,7 +36,7 @@ class Hello implements run.Module {
   first = (): Uint8Array => new Uint8Array([OP.Element, 1, 0, 0, TAGS.indexOf("p"), ...text(2, 1, "hello 0")]);
   input = (): Uint8Array => new Uint8Array();
   asked = (): string => "Tick";
-  let_go = (): void => {};
+  let_go = (): Uint8Array => new Uint8Array();
   reply = (): Uint8Array => {
     this.n += 1;
     const bytes = utf8.encode(`hello ${this.n}`);
