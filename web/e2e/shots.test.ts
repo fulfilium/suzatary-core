@@ -578,6 +578,16 @@ const SHOTS: readonly Shot[] = [
     base: NAMED_BASE,
     act: lastLine,
   },
+  // The This box group, where a device's line stands when it holds something: the picture of it holding nothing.
+  {
+    name: "settings-box",
+    hash: "#/settings",
+    ready: `document.querySelector(".settingsline") !== null && document.querySelector(".settingshere h2") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await page.evaluate(`document.querySelector('.settingsline[data-line="build"]').scrollIntoView({ block: "center" })`);
+    },
+  },
   // A device that says it holds answers it could not make: the line the box draws from its report, which the worker
   // sends once the journal holds a decision.
   {
@@ -596,6 +606,7 @@ const SHOTS: readonly Shot[] = [
       await page.evaluate(`new Promise((done) => setTimeout(done, 1500))`);
       await page.evaluate(`${SIGNED_POST}("/api/devices/report", JSON.stringify(${JSON.stringify(report)})).then((r) => r.status)`);
       await page.waitFor(`document.querySelector('.settingsline[data-line^="device:"]') !== null`, { timeout: 15000 });
+      await page.evaluate(`document.querySelector('.settingsline[data-line^="device:"]').scrollIntoView({ block: "center" })`);
     },
   },
   // The stream on the deployment that holds conversations, and the default conversation itself.

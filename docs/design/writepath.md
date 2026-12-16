@@ -251,8 +251,8 @@ change.
 
 **On the box.** `SourceKey::Device(PublicKey)` is a new source in `app/health`. Its register is the
 latest report from that device. Settings draws one line per device that holds something, in the
-group "This box", for example "Device abcd1234…: 2.1.499 (abcd123): 3 answers it could not make since
-2026-12-14 05:50 UTC: the Inbox store: the inbox does not read". A device whose report reaches the box is in reach, so a decision it holds
+group "This box", for example "Device abcd1234…: 2.1.499 (abcd123): 3 answers it could not make, the
+oldest since 2026-12-14 05:50 UTC: the Inbox store: the inbox does not read". A device whose report reaches the box is in reach, so a decision it holds
 past a bound is a fault, not a lack of signal. Two bounds file an agent todo on the upkeep chain, by
 the existing `failuresaretodos` path: any `Unmade` for 10 minutes (`Spelling` at once), and any
 `Kept`, `Spelled` or `Signed` for 30 minutes. The todo names the device, the build, the class, the

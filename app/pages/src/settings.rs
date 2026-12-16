@@ -860,10 +860,7 @@ fn cause(c: Failure) -> &'static str {
         }
         Failure::Unusable => " The link stored for it is not one the box sends: set it again.",
         Failure::Unreachable => " Check the link and set it again.",
-        Failure::Held { .. } => {
-            " It holds answers it could not hand over: the device's own page says which."
-        }
-        Failure::Unclassified => "",
+        Failure::Held { .. } | Failure::Unclassified => "",
     }
 }
 

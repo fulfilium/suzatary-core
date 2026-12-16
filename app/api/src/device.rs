@@ -66,7 +66,7 @@ impl Reported {
                     Held::Unmade
                 },
                 format!(
-                    "{} it could not make since {} UTC: the {} store: {}",
+                    "{} it could not make, the oldest since {} UTC: the {} store: {}",
                     answers(held.unmade.max(1)),
                     suzatary_base::day::instant_text(first.since),
                     store(first.entry.store),

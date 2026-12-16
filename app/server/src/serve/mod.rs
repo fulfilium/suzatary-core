@@ -775,7 +775,7 @@ impl State {
                 tracing::warn!(
                     stalled = stalled.len(),
                     sign_ins,
-                    "noticed: sources failing for over an hour"
+                    "noticed: sources failing past their bounds"
                 );
             }
         }

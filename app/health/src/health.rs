@@ -309,7 +309,7 @@ impl<K: Ord + Clone> Healths<K> {
             .map(|(source, health)| (source, health.reading()))
     }
 
-    /// Each source that has failed longer than [`stalled_after`] at `now`, and since when.
+    /// Each source that has failed for its class's [`Failure::stalled_after`] at `now`, and since when.
     pub fn stalled(&self, now: Instant) -> impl Iterator<Item = (&K, Instant)> {
         self.readings()
             .filter_map(move |(source, reading)| Some((source, reading.stalled_since(now)?)))
@@ -337,7 +337,7 @@ pub enum Standing {
         class: Failure,
         /// It has not succeeded since this instant.
         since: Instant,
-        /// It has failed longer than [`stalled_after`].
+        /// It has failed for its class's [`Failure::stalled_after`].
         stalled: bool,
     },
 }
