@@ -645,9 +645,13 @@ const SHOTS: readonly Shot[] = [
       if (state === "held") await new Promise((done) => setTimeout(done, 600));
       if (state === "refused") await page.waitFor(`(document.getElementById("toast")?.textContent ?? "").includes("does not take this ask")`, { timeout: 8000 });
     },
-    // A held ask is never let through: the box would file a card in the Inbox, which other shots read. The next
-    // shot's navigation ends the request.
-    undo: (page: Page): Promise<void> => page.resumeRequests(),
+    // A held ask is never let through: the box would file a card in the Inbox, which other shots read. The page is left
+    // by a route change, since the same hash would keep it, and the control it holds busy, for the next shot.
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await page.navigate(`${NAMED_BASE}/#/about`);
+      await page.waitFor(`document.querySelector(".aboutversion") !== null`, { timeout: 8000 });
+    },
   })),
   // The stream on the deployment that holds conversations, and the default conversation itself.
   {
