@@ -49,13 +49,13 @@ Not touched: `answer.rs`, `held.rs`, `outbox.rs`, `web/src/shell/*`.
 
 Two kinds of press, and the gallery (`web/e2e/shots.test.ts`) has a picture of each state at phone width.
 
-**A press the box answers** (Settings, "Ask to add or change anything"; pictures `settings-ask-tapped`,
+**A press the box answers** (Settings, "Ask to trust this device"; pictures `settings-ask-tapped`,
 `-held`, `-refused`). The request can be held at the box in the test world. There is no `-answered` picture:
 an ask the box takes files a card in the Inbox, which other gallery shots read, so the gallery never lets one through.
 
 | State | What the person sees |
 |---|---|
-| Before | The three device buttons, all pressable. |
+| Before | The four device buttons, all pressable. |
 | Just tapped (under 100 ms) | The button takes `aria-busy` and no second press; the line "Waiting for a trusted device to tap the card in the Inbox." appears. |
 | On its way, past 300 ms | The busy button dims and a spinner ring replaces its label. |
 | Kept on the device, box out of reach | The same as "on its way": the ask is the box's, so the button waits. The outbox (row W2, not this change) says the rest. |
@@ -76,7 +76,7 @@ One visible change: a checklist line flips when its write is kept, not at the pr
 their insert/remove pairs removed.
 
 **A finding the pictures made.** In `settings-ask-held` the spinner stands on "Use a new key on this device", not
-on the pressed "Ask to add or change anything". The press inserts the "Waiting…" line above the buttons, and the
+on the pressed "Ask to trust this device". The press inserts the "Waiting…" line above the buttons, and the
 host marks the pressed element by its id; the device section's children are not keyed, so the id now stands on
 the neighbour. This is not fixed here: the fix is to key that section's children (or for the painter to follow
 the node), and it is a code change this review asked not to make. It is listed in the pull request.
