@@ -111,10 +111,10 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         list_prices().prop_map(host),
         Just(host(done(Ask::Added, json!({"todo": "x"})))),
         Just(host(done(
-            Ask::Line {
+            Ask::Act(suzatary_pages::todoparts::Asked::Act {
                 todo: "a".to_owned(),
                 acting: Acting::Verb(Verb::Done)
-            },
+            }),
             json!({"type": "Answered", "answer": {"type": "Taken"}, "held": false})
         ))),
         keys.prop_map(move |k| host(Input::Heard {

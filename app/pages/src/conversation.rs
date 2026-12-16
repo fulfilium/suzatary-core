@@ -100,8 +100,8 @@ pub enum Ask {
         title: String,
     },
     Forget(u64),
-    /// An erasure sealed in the tab.
-    Erase,
+    /// An erasure of the line named, sealed in the tab.
+    Erase(String),
     /// The person acted on refused own lines' words.
     Acted,
     Card(card::Asking),
@@ -234,6 +234,23 @@ impl Landing {
     }
 }
 
+/// What the person pressed that the box's reading has not caught up with.
+#[derive(Debug, Clone, Default)]
+struct Pressed {
+    stopping: Stopping,
+    /// The lines whose erasure this tab sealed and whose turn does not read erased yet.
+    erased: Vec<String>,
+}
+
+/// Whether the answer that runs has been told to stop. The Stop is kept in the tab and the box has
+/// not read idle yet: until it does, a second press seals no second Stop.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+enum Stopping {
+    #[default]
+    Free,
+    Sealed,
+}
+
 /// Whether the box can be reached, as this page's stream last said: open or still trying, or
 /// given up until the network may be back.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -292,6 +309,7 @@ pub struct Model {
     asks: Heard,
     known: Known,
     erasing: Option<usize>,
+    pressed: Pressed,
     renaming: Option<String>,
     sent: Option<String>,
 }
@@ -511,6 +529,7 @@ impl Program for Conversation {
             asks: Heard::default(),
             known: Known::default(),
             erasing: None,
+            pressed: Pressed::default(),
             renaming: None,
             sent: None,
             id,
@@ -637,20 +656,19 @@ impl Program for Conversation {
             }
             Msg::Erase(turn) => {
                 m.erasing = None;
-                line_of(m, turn)
-                    .map(|line| {
-                        Effect::Other(AppEffect::Core {
-                            ask: Ask::Erase,
-                            question: runtime::Core::Line {
-                                line: runtime::Sealing::Erase {
-                                    conversation: m.id.clone(),
-                                    lines: vec![line],
-                                },
-                            },
-                        })
-                    })
-                    .into_iter()
-                    .collect()
+                let Some(line) = line_of(m, turn) else {
+                    return Vec::new();
+                };
+                m.pressed.erased.push(line.clone());
+                vec![Effect::Other(AppEffect::Core {
+                    ask: Ask::Erase(line.clone()),
+                    question: runtime::Core::Line {
+                        line: runtime::Sealing::Erase {
+                            conversation: m.id.clone(),
+                            lines: vec![line],
+                        },
+                    },
+                })]
             }
             Msg::Forget(fact) => vec![Effect::Other(AppEffect::Act {
                 ask: Ask::Forget(fact),
@@ -789,8 +807,9 @@ fn say(m: &mut Model, sent: &composer::Sent) -> Vec<Effect> {
     })]
 }
 
-fn stop(m: &Model) -> Vec<Effect> {
-    if writes(m) && running(m) {
+fn stop(m: &mut Model) -> Vec<Effect> {
+    if writes(m) && running(m) && m.pressed.stopping == Stopping::Free {
+        m.pressed.stopping = Stopping::Sealed;
         vec![Effect::Other(AppEffect::Core {
             ask: Ask::Stop,
             question: runtime::Core::Line {
@@ -1148,6 +1167,10 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
                 problem: None,
                 about,
             };
+            if !running(m) {
+                m.pressed.stopping = Stopping::Free;
+            }
+            erased_turns(m);
             m.shown.read(fresh, before, now);
             follow_folds(m);
             effects.extend(seen(m));
@@ -1291,24 +1314,41 @@ fn seen(m: &mut Model) -> Vec<Effect> {
     card::effects(outs, Ask::Card).0
 }
 
+/// The refusal of a line sealed in the tab, in the box's or the tab's words.
+fn toast(refused: Option<String>) -> Vec<Effect> {
+    refused
+        .map(|words| Effect::Toast {
+            words,
+            kind: ToastKind::Error,
+        })
+        .into_iter()
+        .collect()
+}
+
 fn asked(m: &mut Model, ask: Ask, a: Answer) -> Vec<Effect> {
     // A line sealed in the tab is answered with what it sealed, an act with the replica keeping it.
     let sealed = || answered::<runtime::Sealed>(a.clone()).err();
     let refused = match &ask {
-        Ask::Said(_) | Ask::Stop | Ask::Regenerate | Ask::Erase | Ask::Rename { .. } => sealed(),
+        Ask::Said(_) | Ask::Stop | Ask::Regenerate | Ask::Erase(_) | Ask::Rename { .. } => sealed(),
         Ask::Acted | Ask::Forget(_) | Ask::Card(_) | Ask::Composer(_) | Ask::Slice => {
             answered::<Kept>(a.clone()).err()
         }
     };
     match ask {
         Ask::Said(spoken) => answered_said(m, *spoken, refused),
-        Ask::Regenerate | Ask::Stop | Ask::Erase | Ask::Acted => refused
-            .map(|words| Effect::Toast {
-                words,
-                kind: ToastKind::Error,
-            })
-            .into_iter()
-            .collect(),
+        Ask::Stop => {
+            if refused.is_some() {
+                m.pressed.stopping = Stopping::Free;
+            }
+            toast(refused)
+        }
+        Ask::Erase(line) => {
+            if refused.is_some() {
+                m.pressed.erased.retain(|l| *l != line);
+            }
+            toast(refused)
+        }
+        Ask::Regenerate | Ask::Acted => toast(refused),
         Ask::Rename { title } => {
             if let Some(words) = refused {
                 vec![Effect::Toast {
@@ -1467,6 +1507,24 @@ fn line_of(m: &Model, index: usize) -> Option<String> {
     payload.lines.get(at).cloned()
 }
 
+/// Each erasure this tab sealed whose turn now reads erased is no longer owed a word.
+fn erased_turns(m: &mut Model) {
+    let Some(p) = payload(m) else { return };
+    let owed: Vec<String> = m
+        .pressed
+        .erased
+        .iter()
+        .filter(|line| {
+            p.lines
+                .iter()
+                .zip(&p.turns)
+                .any(|(l, t)| l == *line && t.gone.is_none())
+        })
+        .cloned()
+        .collect();
+    m.pressed.erased = owed;
+}
+
 /// The box's last ruling on the turn `t`'s line, where this device wrote it and the box does not
 /// hold it.
 fn ruling<'m>(m: &'m Model, t: &TurnRow) -> Option<&'m Ruling> {
@@ -1504,6 +1562,33 @@ fn own_words(ruling: &Ruling, connection: Connection) -> Option<String> {
         (Ruling::Later { why }, _) => Some(format!("Not taken yet: {why}")),
         (Ruling::Refused { .. }, _) => None,
     }
+}
+
+/// What a turn of this device's says of its erasure the box does not hold: the words are gone from
+/// this device, and the box's copy stays until it hears.
+fn erase_words(ruling: &Ruling, connection: Connection) -> Option<String> {
+    match (ruling, connection) {
+        (Ruling::Unsent, Connection::Reaching) | (Ruling::Refused { .. }, _) => None,
+        (Ruling::Unsent, Connection::Lost) => Some(format!(
+            "Not erased at the box yet: it cannot be reached. {}",
+            crate::outbox::GOES_WHEN_BACK
+        )),
+        (Ruling::Trust, _) => Some(
+            "Not erased at the box yet: this device waits to be trusted. Tap its card on a trusted device."
+                .to_owned(),
+        ),
+        (Ruling::Later { why }, _) => Some(format!("Not taken yet: {why}")),
+    }
+}
+
+/// Whether a line of this device's that the box has not taken is on its way, so the answer's
+/// controls wait for it.
+fn unsent(m: &Model) -> bool {
+    payload(m).is_some_and(|p| {
+        p.waiting
+            .iter()
+            .any(|w| !matches!(w.ruling, Ruling::Refused { .. }))
+    })
 }
 
 /// The conversation's state as the box holds it: a person's turn owed that the box does not hold
@@ -1565,31 +1650,18 @@ fn erase(m: &Model, t: &TurnRow) -> Node<Msg> {
     view! { Div "turnerase" [parts] }
 }
 
-fn turn(
+/// The words of a turn, or what stands for them: "Erasing…" while its erasure is pressed or held.
+fn turn_body(
     m: &Model,
     names: Names<'_>,
     t: &TurnRow,
-    reply: bool,
-    tucked: Option<Node<Msg>>,
+    rich: Option<&Vec<suzatary_topics::wire::topics::BlockRow>>,
+    erasing: bool,
 ) -> Node<Msg> {
-    let class = format!(
-        "turn turn-{}{}{}",
-        Who::of(&t.who).name(),
-        if refused(t) { " refused" } else { "" },
-        if t.gone.is_some() { " gone" } else { "" }
-    );
-    let rich = match (&t.who, &t.gone) {
-        (Speaker::Model { blocks }, None) if !blocks.is_empty() => Some(blocks),
-        (
-            Speaker::Model { .. }
-            | Speaker::Person { .. }
-            | Speaker::Verb { .. }
-            | Speaker::Act { .. }
-            | Speaker::Box { .. },
-            _,
-        ) => None,
-    };
-    let body = match (&t.gone, rich) {
+    if erasing {
+        return view! { Div "turntext turnerasing" ["Erasing…"] };
+    }
+    match (&t.gone, rich) {
         (Some(g), _) => {
             view! { Div "turntext turngone" {Data("gone") => gone_why(g)} [t.text.as_str()] }
         }
@@ -1601,7 +1673,43 @@ fn turn(
             Some((crate::part::Who::of(&t.who), names)),
             Chips::Conversation(&m.id),
         ),
+    }
+}
+
+fn turn(
+    m: &Model,
+    names: Names<'_>,
+    t: &TurnRow,
+    reply: bool,
+    tucked: Option<Node<Msg>>,
+) -> Node<Msg> {
+    // Pressed and not read erased yet, or read erased on this device while the box has not heard.
+    let erasing = match t.gone {
+        None => line_of(m, t.index).is_some_and(|l| m.pressed.erased.contains(&l)),
+        Some(_) => ruling(m, t).is_some(),
     };
+    let class = format!(
+        "turn turn-{}{}{}",
+        Who::of(&t.who).name(),
+        if refused(t) { " refused" } else { "" },
+        if t.gone.is_some() && !erasing {
+            " gone"
+        } else {
+            ""
+        }
+    );
+    let rich = match (&t.who, &t.gone) {
+        (Speaker::Model { blocks }, None) if !blocks.is_empty() && !erasing => Some(blocks),
+        (
+            Speaker::Model { .. }
+            | Speaker::Person { .. }
+            | Speaker::Verb { .. }
+            | Speaker::Act { .. }
+            | Speaker::Box { .. },
+            _,
+        ) => None,
+    };
+    let body = turn_body(m, names, t, rich, erasing);
     let (files, references): (
         &[suzatary_topics::wire::topics::AttachmentRow],
         &[Reference],
@@ -1628,10 +1736,11 @@ fn turn(
         view! { Div "turnrefs" [references.iter().map(|r| crate::named::link(r, "reflink turnref", names)).collect::<Vec<_>>()] }
     });
     let replies = reply
+        && !erasing
         && t.gone.is_none()
         && matches!(t.who, Speaker::Model { .. } | Speaker::Person { .. });
     let reply = replies.then(|| view! { Button "turnreply" {Type => "button"} @click(Msg::Quote(t.text.clone())) ["Reply"] });
-    let erasable = writes(m) && t.gone.is_none() && !queued(t);
+    let erasable = writes(m) && t.gone.is_none() && !erasing && !queued(t);
     let at_rest = !erasable || m.erasing != Some(t.index);
     let folding = |fold: Folded, prefix: &str| answer::Folding {
         id: format!("{prefix}-{}", t.index),
@@ -1656,7 +1765,14 @@ fn turn(
     let controls =
         (reply.is_some() || menu.is_some()).then(|| view! { Div "turncontrols" [reply, menu] });
     let waits = ruling(m, t)
-        .and_then(|ruling| own_words(ruling, reach(m, t)))
+        .and_then(|ruling| {
+            let connection = reach(m, t);
+            if t.gone.is_some() {
+                erase_words(ruling, connection)
+            } else {
+                own_words(ruling, connection)
+            }
+        })
         .map(|words| para("turnwaits", words));
     view! { Div {Class => class, Data("who") => Who::of(&t.who).name()} [
         view! { Div "turnwho" [speaker(t)] },
@@ -1884,8 +2000,8 @@ fn phrase(verb: &str) -> &str {
 
 fn place(m: &Model) -> Node<Msg> {
     let writes = writes(m);
-    let stop = writes && running(m);
-    let offered = writes && again(m).is_some();
+    let stop = writes && running(m) && (m.pressed.stopping == Stopping::Sealed || !unsent(m));
+    let offered = writes && again(m).is_some() && !unsent(m);
     let landing = match &m.landing {
         Landing::Thinking | Landing::Working(..) => {
             vec![view! { P "answerstate" [chrome::clock(&m.id, &label(&m.landing))] }]
@@ -1909,7 +2025,10 @@ fn place(m: &Model) -> Node<Msg> {
     view! { Div "answerplace" {Hidden => hidden} [
         view! { Div "answerlanding" [landing] },
         view! { Div "answercontrols" [
-            stop.then(|| view! { Button "stopanswer" {Type => "button"} @click(Msg::Stop) ["Stop"] }),
+            stop.then(|| match m.pressed.stopping {
+                Stopping::Free => view! { Button "stopanswer" {Type => "button"} @click(Msg::Stop) ["Stop"] },
+                Stopping::Sealed => view! { Button "stopanswer" {Type => "button", Disabled => true} ["Stopping…"] },
+            }),
             offered.then(|| vec![
                 view! { Button "againbutton" {Type => "button"} @click(Msg::Regenerate) ["Regenerate"] },
                 view! { Button "againbutton" {Type => "button"} @click(Msg::Edit) ["Edit question"] },
@@ -2410,6 +2529,22 @@ mod tests {
             }]
         );
         assert_eq!(rt.model().erasing, None, "the confirm closes");
+    }
+
+    /// Each Stop is a line the box keeps for good, so a press while one waits seals none, and the
+    /// answer ending frees the button for the next answer.
+    #[test]
+    fn a_second_stop_seals_no_second_stop() {
+        let mut rt = page();
+        rt.step(window_in(2, &json!([]), "queued"));
+        let (_, first) = rt.step(Msg::Stop);
+        assert_eq!(sealings(&first).len(), 1);
+        let (_, second) = rt.step(Msg::Stop);
+        assert!(sealings(&second).is_empty(), "{:?}", sealings(&second));
+        rt.step(window_in(2, &json!([]), "idle"));
+        rt.step(window_in(2, &json!([]), "queued"));
+        let (_, next) = rt.step(Msg::Stop);
+        assert_eq!(sealings(&next).len(), 1, "a later answer can be stopped");
     }
 
     /// An edit's question the box refused comes back as an edit of the question it edited: in the

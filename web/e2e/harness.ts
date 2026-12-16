@@ -581,13 +581,20 @@ const SEEN = `[
   [...document.querySelectorAll('[aria-expanded="true"], [aria-pressed="true"], [aria-checked="true"], .open, :disabled')].length,
 ].join("\\u0001")`;
 
+/** How long the page reads the same, with nothing of it busy, before a press's answer counts as settled: a fifth of `TAP_MS`. */
+const QUIET_MS = Math.round(TAP_MS / 5);
+
 /**
  * A press the page answers. Within `TAP_MS` of `press` the page shows something it did not show before it, a change or
  * a refusal in words, and for `TAP_MS` more it does not fall back to what it showed before: a page that flashes a mark
  * and returns to its buttons did nothing a reader can see. `what` names the press in the failure. Waiting only for an
  * act's end state misses both, because the end state can come long after the press.
+ *
+ * `stays` is how long the answer is watched for a fall back: `"timed"` for the whole `TAP_MS`, `"settled"` until the page
+ * has read the same for `QUIET_MS` with no control busy (a press in a run of presses that each answer the same way, whose
+ * first press is `"timed"`).
  */
-export async function answered(page: Page, what: string, press: () => Promise<void>): Promise<void> {
+export async function answered(page: Page, what: string, press: () => Promise<void>, stays: "timed" | "settled" = "timed"): Promise<void> {
   const seen = (): Promise<string | null> => page.evaluate<string>(SEEN).catch(() => null);
   const before = await seen();
   await press();
@@ -601,10 +608,18 @@ export async function answered(page: Page, what: string, press: () => Promise<vo
     now = await seen();
   }
   const changed = Date.now();
-  while (Date.now() - changed < TAP_MS) {
+  let reading = now;
+  let since = changed;
+  const busy = (): Promise<boolean> => page.evaluate<boolean>(`document.querySelector('[aria-busy="true"]') !== null`).catch(() => false);
+  while (stays === "timed" ? Date.now() - changed < TAP_MS : Date.now() - since < QUIET_MS || (await busy())) {
     await new Promise((done) => setTimeout(done, 25));
-    if ((await seen()) === before) {
-      assert.fail(`the tap on ${what} showed a change and fell back to what the page showed before the tap, within ${TAP_MS} ms`);
+    const next = await seen();
+    if (next === before) {
+      assert.fail(`the tap on ${what} showed a change and fell back to what the page showed before the tap, within ${Date.now() - changed} ms`);
+    }
+    if (next !== reading) {
+      reading = next;
+      since = Date.now();
     }
   }
 }

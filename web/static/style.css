@@ -959,7 +959,8 @@ a {
   align-items: center;
   justify-content: flex-end;
   gap: var(--s-2);
-  padding: 0 var(--s-3h) var(--s-3);
+  padding: var(--s-2) var(--s-3h) var(--s-3);
+  flex-wrap: wrap;
 }
 
 .cardid {
@@ -1658,6 +1659,8 @@ dl.facts dd {
   padding: 0 var(--s-4) var(--s-4);
   border: 2px solid var(--line);
   border-radius: var(--r-card) var(--r-card) 0 0;
+  /* Opaque: the translucent glass of `components.css` let the page's rows read through the sheet's field and chips. */
+  background: var(--sheet-solid);
 }
 
 /* The More sheet's layer stands at rest: it has no motion of its own. */
@@ -5903,6 +5906,21 @@ h1[tabindex="-1"]:focus {
   color: var(--primary);
   font: 600 var(--t-small) / 1 var(--f-sans);
   cursor: pointer;
+}
+
+.tpaneacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: var(--s-2) 0;
+}
+
+.tact-done,
+.tact-tend,
+.tact-confirm {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: var(--on-primary);
 }
 
 .tunseen {

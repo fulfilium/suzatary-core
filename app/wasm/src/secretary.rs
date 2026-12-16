@@ -673,13 +673,23 @@ impl Lines {
             .0
             .rulings(id)
             .into_iter()
-            .filter(|(own, ruling)| {
-                matches!(ruling, Ruling::Refused { .. })
-                    || drawn.contains(own.drawn_on().to_hex().as_str())
-            })
-            .map(|(own, ruling)| suzatary_topics::wire::topics::Waiting {
-                line: own.drawn_on().to_hex(),
-                ruling: suzatary_topics::wire::topics::Ruling::of(ruling),
+            .flat_map(|(own, ruling)| {
+                // An erasure is drawn on each turn whose words it erases.
+                let erased = self.0.erases(own, id);
+                let on = if erased.is_empty() {
+                    vec![own.drawn_on().to_hex()]
+                } else {
+                    erased.iter().map(|line| line.to_hex()).collect()
+                };
+                on.into_iter()
+                    .filter(|line| {
+                        matches!(ruling, Ruling::Refused { .. }) || drawn.contains(line.as_str())
+                    })
+                    .map(|line| suzatary_topics::wire::topics::Waiting {
+                        line,
+                        ruling: suzatary_topics::wire::topics::Ruling::of(ruling.clone()),
+                    })
+                    .collect::<Vec<_>>()
             })
             .collect();
         payload.waiting = waiting;

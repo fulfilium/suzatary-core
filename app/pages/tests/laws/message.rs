@@ -9,7 +9,11 @@ fn message_msg() -> impl Strategy<Value = message::Msg> {
         any::<bool>().prop_map(move |w| host(Input::Context(context(w)))),
         Just(Msg::Back),
         Just(Msg::Retry),
-        prop::sample::select(vec!["a", "b", "z"]).prop_map(|t| Msg::Done(t.to_owned())),
+        (
+            prop::sample::select(vec!["a", "b", "z"]),
+            prop::sample::select(vec![Verb::Done, Verb::Cancel, Verb::Reopen, Verb::Confirm])
+        )
+            .prop_map(|(t, v)| Msg::Act(t.to_owned(), v)),
     ]
 }
 
