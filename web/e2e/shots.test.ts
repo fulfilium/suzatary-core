@@ -107,6 +107,8 @@ interface Shot {
   readonly base?: string;
   /** Phone only: the sheet is photographed where a thumb opens it. */
   readonly phoneOnly?: boolean;
+  /** Phone only, taken in a scene of their own: each files a card and waits on the box, so the gallery stays inside its time. */
+  readonly cards?: true;
   /** Phone only, drawn at this width in place of the phone's own. */
   readonly width?: number;
   /** Phone only, drawn in a window this tall in place of the phone's own: a short window stands in for the keyboard. */
@@ -1249,6 +1251,7 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
+    cards: true,
     act: async (page: Page): Promise<void> => {
       const card = await cardOfChanges(page);
       if (name === "card-before") return void (await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`));
@@ -1280,12 +1283,14 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
+    cards: true,
     act: async (page: Page): Promise<void> => {
       const card = await cardOfChanges(page);
       await page.failRequests(["/api/stores/inbox/content"]);
       unreadRun += 1;
       rerunTriage("--hold", `e2eshotunread${unreadRun}`);
-      await new Promise((done) => setTimeout(done, 4000));
+      // The tab hears of the new card and asks for its literal, which fails.
+      await page.untilFailed();
       await tapped(page, `${card} .act-confirm`);
       await page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
       await tapped(page, `${card} .act-confirm.confirming`);
@@ -1404,10 +1409,11 @@ app.page.endWaitsWhen({
 });
 
 // The widths the audit reads a page at: a phone, a small laptop and a wide window.
-for (const [size, label] of [
-  [PHONE, "phone"],
-  [MIDDLE, "middle"],
-  [WIDE, "wide"],
+for (const [size, label, cards] of [
+  [PHONE, "phone", false],
+  [PHONE, "phone cards", true],
+  [MIDDLE, "middle", false],
+  [WIDE, "wide", false],
 ] as const) {
   for (const theme of ["light", "dark"] as const) {
     app.scene(`${label}, ${theme}`, async () => {
@@ -1420,9 +1426,10 @@ for (const [size, label] of [
       let taken = 0;
       for (const shot of SHOTS) {
         if (ONLY !== undefined && shot.name !== ONLY) continue;
-        if (shot.phoneOnly === true && label !== "phone") continue;
+        if ((shot.cards === true) !== cards) continue;
+        if (shot.phoneOnly === true && size !== PHONE) continue;
         const resized = shot.width !== undefined || shot.height !== undefined;
-        if (resized && label !== "phone") continue;
+        if (resized && size !== PHONE) continue;
         if (resized) await app.resize([shot.width ?? size[0], shot.height ?? size[1]]);
         if (shot.base === WRITE_BASE) await app.trust();
         await app.page.navigate(`${shot.base ?? BASE}/${shot.hash}`);
@@ -1431,7 +1438,7 @@ for (const [size, label] of [
           console.log(`shots: ${shot.hash} is not routed in this build — no ${shot.name} picture`);
           continue;
         }
-        const path = join(OUT, `${label}-${theme}-${shot.name}.png`);
+        const path = join(OUT, `${size === PHONE ? "phone" : label}-${theme}-${shot.name}.png`);
         try {
           if (shot.act !== undefined) await shot.act(app.page);
           await painted(app.page);
@@ -1445,7 +1452,7 @@ for (const [size, label] of [
         }
         taken += 1;
       }
-      assert.ok(taken > 0, "the gallery is empty — nothing this suite asked for was routed (a phoneOnly page has no picture at other widths)");
+      assert.ok(ONLY !== undefined || taken > 0, "the gallery is empty — nothing this suite asked for was routed (a phoneOnly page has no picture at other widths)");
       assert.equal(await app.page.evaluate<boolean>(LOST), false);
     });
   }
