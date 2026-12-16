@@ -202,6 +202,7 @@ if [ "$1 $2" = "flake lock" ]; then
   exit 0
 fi
 if [ "$1" = build ]; then
+  [ "$2" != --max-jobs ] || set -- build "$last" "${@:2}"
   [ -f "$s/build-fails" ] && { echo "error: builder for '$2' failed" >&2; exit 1; }
   [ -f "$s/rm-during-build" ] && { rm -f "$(cat "$s/rm-during-build")"; rm "$s/rm-during-build"; }
   if [ -f "$s/save-during-build" ]; then
@@ -216,6 +217,7 @@ if [ "$1" = build ]; then
     suzatary-plugins) out="${2%#*}-plugins" ;;
     suzatary-tooling) out="${2%#*}-train" ;;
     ics) out="$s/store/plugins-repo-ics" ;;
+    suzatary-fixture|suzatary-web-ts|suzatary-vector-json|suzatary-wasm|suzatary-views-wasm|suzatary-typeset-wasm|suzatary-framework-web) out="${2%#*}-${2##*#}" ;;
     *) exit 64 ;;
   esac
   if [ "$3" = --dry-run ]; then
@@ -234,12 +236,17 @@ if [ "$1" = build ]; then
       : >"$held" ;;
     *) [ -f "$held" ] || { echo "compiled $out" >>"$s/log"; : >"$held"; } ;;
   esac
-  ln -sfn "$out" "$(arg -o)"
+  ln -sfn "$out" "$(arg -o)$(arg --out-link)"
   echo "$out"
   exit 0
 fi
 if [ "$1 $2" = "develop .#triage" ]; then
   echo "live half at $(git rev-parse HEAD) in $PWD reading $SUZATARY_INSTANCE, builds ${SUZATARY_GATE_BUILDS:-unset}, inherited ${SUZATARY_DEPLOY_INTERVAL:-nothing}: ${*:3}" >>"$s/log"
+  for a in "$@"; do case "$a" in SUZATARY_E2E_COPY=*) copy="${a#*=}" ;; esac; done
+  if [ -n "${copy:-}" ]; then
+    echo "journeys read $(tr '\n' ' ' <"$copy/instance.toml")" >>"$s/log"
+    ! grep -q chains "$copy/instance.toml" || echo "✔ journeys: the stores are copied (1ms)"
+  fi
   exit "$(cat "$s/live-half" 2>/dev/null || echo 0)"
 fi
 if [ "$1" = develop ]; then
@@ -1677,6 +1684,35 @@ fn deploy_reads_its_carried_file_once_and_leaves_no_copy_on_a_signal() {
     assert_eq!(out.status.code(), Some(143), "{}", text(&out.stderr));
     stopped.no_copy_of_the_carried_file_is_left();
     assert_eq!(stopped.lock(), stopped.old);
+}
+
+/// The beside copy is gone once the lock moves: the journeys read the served instance, which
+/// declares its one store only in the carried content.
+#[test]
+fn deploy_carrying_an_instance_runs_the_journeys_over_the_served_instance() {
+    let deployed = Box_::new("carried-journeys");
+    deployed.set("next-result", "success");
+    std::fs::create_dir(deployed.user().join("events")).expect("a store");
+    let carried = deployed.carry(
+        "next-instance.toml",
+        &format!("{WORLD_CURRENT}\n[[chains]]\nevents = \"events\"\n"),
+    );
+    let out = deployed.deploy_carrying(
+        "--instance",
+        &carried,
+        &[("SUZATARY_DEPLOY_JOURNEYS", "60")],
+    );
+    let stderr = text(&out.stderr);
+    assert!(out.status.success(), "{stderr}\n{}", deployed.log());
+    assert!(
+        stderr.contains("journeys-live: green 1 journeys"),
+        "{stderr}"
+    );
+    assert!(
+        deployed.log().contains("journeys read [web]"),
+        "{}",
+        deployed.log()
+    );
 }
 
 /// Once the web restarts the units run the new app, so a failure or a stop after it is said, not
