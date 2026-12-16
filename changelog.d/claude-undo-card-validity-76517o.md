@@ -1,3 +1,0 @@
-### Changed
-- An "Undo a withdrawal" card now shows the changes it would apply, in the same rows as every change card, and one plain sentence on why the triage card was withdrawn. The brief offers one only while those changes still build against the chain, and never for a triage card the secretary withdrew because a later card asks the same. When a standing undo card's changes stop building, it shows why and offers only Dismiss and Reply.
-- A tap the box refuses because of what the card holds (a change that no longer builds, a message the corpus no longer holds, a held value that cannot be filled) now reads "Trying again would be refused the same way" and offers no Try again. Try again stays for a failure of the box's own.
