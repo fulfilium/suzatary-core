@@ -45,11 +45,11 @@
   if not blank(o.detail) { el("div", attrs: (class: "tdetail"), shown(o.detail)) },
   ..o.why.map(w => el("p", attrs: (class: "twhy"), shown(w))),
   if o.created != "" { el("p", attrs: (class: "tcreated"), "created " + o.created) },
-  if o.row.complete { button("tdone tpanedone", "complete", o.row.ref, "Done", unseen([: #shown(o.row.title, links: false)])) },
+  if o.row.acts.len() > 0 { el("div", attrs: (class: "tpaneacts"), ..o.row.acts.map(a => button("tdone tpanedone tact-" + a.verb, a.verb, o.row.ref, a.label, unseen([: #shown(o.row.title, links: false)])))) },
 )
 
 // One row: the mark in a narrow gutter, the title beside it, clamped by the stylesheet (the open todo and the
-// control's accessible name keep the whole of it); the whole row opens the todo, the act beside it completes
+// control's accessible name keep the whole of it); the whole row opens the todo, the first act beside it does
 // it, and neither moves when the other is pressed. The open todo's row holds what it shows under both, placed
 // by the shell.
 #let row(r) = el(
@@ -60,5 +60,5 @@
     el("span", attrs: (class: "ttitle"), shown(r.title, links: false)),
     if r.unconfirmed { el("span", attrs: (class: "tchip"), "unconfirmed") },
   ),
-  if r.complete { button("tdone", "complete", r.ref, "Done", unseen([: #shown(r.title, links: false)])) },
+  ..r.acts.slice(0, calc.min(1, r.acts.len())).map(a => button("tdone", a.verb, r.ref, a.label, unseen([: #shown(r.title, links: false)]))),
 )
