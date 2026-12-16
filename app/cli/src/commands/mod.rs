@@ -28,6 +28,7 @@ pub mod leaks;
 pub mod mail;
 pub mod mcp;
 pub mod measure;
+pub mod migrate_stores;
 pub mod moves;
 pub mod notify;
 pub mod outbound;
