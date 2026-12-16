@@ -12,7 +12,7 @@ pub mod plugin;
 mod refused;
 mod source_key;
 
-pub use failure::{Failure, Remedy, Revocation};
+pub use failure::{Failure, Held, Remedy, Revocation};
 pub use label::Label;
 pub use limited::{Limit, Limited, RATE_WAIT, SUBSCRIPTION, UNTOLD, reading_of};
 pub use refused::Refused;
@@ -232,11 +232,13 @@ pub enum Reading {
 }
 
 impl Reading {
-    /// When it began failing, if it has failed longer than [`stalled_after`] at `now`.
+    /// When it began failing, if it has failed for its class's [`Failure::stalled_after`] at `now`.
     #[must_use]
     pub fn stalled_since(&self, now: Instant) -> Option<Instant> {
         match self {
-            Reading::Failing { since, .. } if now - *since > stalled_after() => Some(*since),
+            Reading::Failing { since, class, .. } if now - *since > class.stalled_after() => {
+                Some(*since)
+            }
             Reading::Failing { .. } | Reading::Ok { .. } => None,
         }
     }

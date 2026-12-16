@@ -3,6 +3,7 @@
 
 use std::fmt;
 
+use prodrome_data::sign::PublicKey;
 use serde::{Deserialize, Serialize};
 
 use crate::health::plugin::{CredentialName, PluginName};
@@ -26,6 +27,8 @@ pub enum SourceKey {
     },
     /// The Drive folders the secretary may read, listed together.
     Drive,
+    /// What a device says it holds unsent or could not make, by the key that signs its reports.
+    Device(PublicKey),
 }
 
 /// Text that names no source.
@@ -38,6 +41,7 @@ impl SourceKey {
     pub fn parse(text: &str) -> Result<Self, NotASource> {
         let parsed = match text.split_once(':') {
             None if text == "drive" => Some(Self::Drive),
+            Some(("device", rest)) => PublicKey::new(rest).ok().map(Self::Device),
             Some(("mail", rest)) => AccountEmail::new(rest).ok().map(Self::Mail),
             Some(("plugin", rest)) => PluginName::parse(rest).ok().map(Self::Plugin),
             Some(("link", rest)) => rest.split_once('/').and_then(|(plugin, credential)| {
@@ -58,6 +62,7 @@ impl fmt::Display for SourceKey {
             Self::Plugin(plugin) => write!(f, "plugin:{plugin}"),
             Self::Link { plugin, credential } => write!(f, "link:{plugin}/{credential}"),
             Self::Drive => f.write_str("drive"),
+            Self::Device(key) => write!(f, "device:{}", key.as_str()),
         }
     }
 }
@@ -81,6 +86,10 @@ mod tests {
 
     use super::*;
 
+    /// Two keys Ed25519 accepts: the base point and the identity.
+    const BASE_POINT: &str = "5866666666666666666666666666666666666666666666666666666666666666";
+    const IDENTITY: &str = "0100000000000000000000000000000000000000000000000000000000000000";
+
     fn key() -> impl Strategy<Value = SourceKey> {
         let email = "[a-z0-9]{1,8}(\\.[a-z0-9]{1,3})?@[a-z]{1,6}\\.(test|example)"
             .prop_map(|text| AccountEmail::new(&text).expect("a lower-case address"));
@@ -97,6 +106,9 @@ mod tests {
             plugin.prop_map(SourceKey::Plugin),
             link,
             Just(SourceKey::Drive),
+            proptest::sample::select(vec![BASE_POINT, IDENTITY]).prop_map(|hex| {
+                SourceKey::Device(PublicKey::new(hex).expect("a point on the curve"))
+            }),
         ]
     }
 
