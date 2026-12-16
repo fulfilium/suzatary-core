@@ -22,8 +22,8 @@ reading moves. Three things on master cause this:
    [WebKit 171099][webkit]). Chromium does not anchor when the anchor node itself is replaced or
    removed, and a change to a visible row is outside anchoring by definition.
 3. **No rule covers movement in general.** Each page decides alone. The list re-sorts as the clock
-   moves the percentages, the Inbox's settled pile appears under the cards, and a refused act returns
-   with a toast that leaves.
+   moves the percentages, the Inbox's settled pile appears under the cards, and a refused act is named
+   in the shell's left-out line, away from where the person acted.
 
 The measurement below says what our drawing does today in Chromium at phone width.
 
@@ -93,7 +93,7 @@ they go upstream (`upstreamplacement`). The hold is one field of the journal row
 schema-free and is meant to move to the Prodrome (`writepath.md`).
 
 **What they would delete.** Every per-page device of motion: the chips that say a row is on its way,
-the card forced open while owed, the "Tapped" and "refused" toasts, and the late removal of the row.
+the card forced open while owed, the left-out line's word for a refused item, and the late removal of the row.
 See "What this deletes" below.
 
 **Order of the work.** First the pile and the tap's one move on Todos (the defect the person names),
@@ -107,7 +107,7 @@ Prosopon plus a revision bump here.
 | 1 | The tap moves the page once, at once: within 100 ms the item leaves the open list, before any network. | The page's `update`, through one function `pile::take(key, way)` in `app/pages/src/pile.rs` (new). The journal keep stays after the move and does not gate it. | `todos.rs` `owed` and the forced-open card. (The Inbox card already leaves at the tap: `Cards::sealing` went with W2.) |
 | 2 | The item goes to one pile on the same page. Its changes of state happen only there. The closed header shows the count, at a fixed height. | `app/pages/src/pile.rs`: `Pile::drawn(items)`. | `inbox.rs` `settled_section` (becomes a use of `Pile`); the chips of `todos.rs` `said` (`Unsent` to chip). |
 | 3 | The box never moves what is on the screen. Off the screen, the reading place is kept. On the screen, the change waits behind one quiet "N updates" control. Opening the page applies it. | Prosopon: `still` in the runtime (Rust) and the window from `scroll.ts`. The browser's anchoring keeps the place off the screen, and the gate makes sure its anchor is never a node the reading changes. The control is a standing line of the foot notice (`toast.ts`). | Each page's own wait, such as the list's `regrow`, which draws the old tree until the worker answers. |
-| 4 | A refusal brings the item back by itself, with its reason, and moves nothing on screen. | The same `Way` reading (`Back`), placed by the gate of rule 3. | The refusal toast (`written.ts:48`) and the "refused: open it" chip. |
+| 4 | A refusal brings the item back by itself, with its reason, and moves nothing on screen. | The same `Way` reading (`Back`), placed by the gate of rule 3. | The left-out line's word for a refused todo act or card answer (`written.ts` `told`) and the "refused: open it" chip. |
 | 5 | A press on a control that moved in the last 500 ms does nothing. | Prosopon's host, where a press becomes a `Report` (`host.ts`, `pointer.ts`). | Nothing: today no page guards. |
 | 6 | Undo is close to the tap and in the pile. An Inbox answer is held on the device for a few seconds first. | Undo: the foot notice (`toast.ts`, already fixed over the window) and the pile row. The hold: `after` on the journal row (`web/src/prodrome/journal.ts`). | The "done again" toast with no undo. |
 | 7 | Harmful and harmless buttons are not neighbours without space. Touch targets are at least 48 px on a phone. | `--tap` in `web/static/style.css` (one token) and the act row's layout (`todoparts::acts`, `card.rs` act row). | Separate spacing per page. |
@@ -287,12 +287,11 @@ rarely, the item back with words. "Undone" is the first state again.
 
 | File | Deleted |
 |---|---|
-| `app/pages/src/todos.rs` | The `owed` set and its upkeep (`owed_todos`, `members`' `owed` argument, `Hold::Unsent`'s `owed.extend`, the retain at 1500 to 1510); the card forced open while owed (1107 to 1129); `said(Unsent, Entry)` and its five chips: "done · sending", "cancelled · sending", "sending", "waits for this device to be trusted", "refused: open it"; the classes `pending act-Sending`, `act-AwaitingTrust` and `act-Refused`. |
-| `app/pages/src/todoparts.rs` | The `Toast` of an act that offers no Undo ("done again"): every act says one notice, "<Verb>: <title>", with Undo while one works. |
+| `app/pages/src/todos.rs` | The `owed` set and its upkeep (`owed_todos`, `members`' `owed` argument, the `owed.retain` and `owed.extend` in `kept_read`); the card forced open while owed (in `shown_folds`); `said(Unsent, Entry)` and its five chips: "done · sending", "cancelled · sending", "sending", "waits for this device to be trusted", "refused: open it"; the classes `pending act-Sending`, `act-AwaitingTrust` and `act-Refused`. |
+| `app/pages/src/todoparts.rs` | In `said`, the `Toast` of an act that offers no Undo ("done again"): every act says one notice, "<Verb>: <title>", with Undo while one works. The notice names the item, because the item has left the screen; #428's words for an undo ("undid completion") become "Undid: <title>" for the same reason. |
 | `app/pages/src/inbox.rs` | `settled_section`, replaced by `Pile`. |
 | `app/pages/src/card.rs` | The act row's own busy spinner for an answer (C2 to C6, C15, C21): the card leaves, so nothing is busy. Fix keeps the host's busy mark. |
-| `web/src/stores/written.ts` | The refusal toast in the box's words (line 48): the item comes back with the words. |
-| `web/src/pages/program.ts` | The act's error toast for a box refusal of a chain act: the same. A refusal by the device's own keep ("This phone did not keep your answer. Tap again.") stays, because then nothing moved and the person must act. |
+| `web/src/stores/written.ts` | For a todo act and a card answer, the refusal said once in the left-out line (`told`, through `telling`): the item comes back with the words, where the person acted. The left-out line keeps the refusals of writes that have no item on a page (topic writes, lines). A refusal by the device's own keep ("This phone did not keep your answer. Tap again.") stays, because then nothing moved and the person must act. |
 | `web/static/style.css` | `.queuedmark`, `.row.pending` and the `act-*` row classes. |
 | Every page | Its own wait for a reading that would move rows, such as `todos.rs` `regrow`, which keeps the old tree drawn until the worker answers: the gate does it for all. |
 
@@ -332,8 +331,8 @@ the two hold scenes need no answer from the box. The double tap uses touch event
 ## Two simplicities
 
 **Behavior: simpler.** A person learns one rule, "a tap takes, and what I took is in the pile". Today
-they meet up to six states per write, a chip in four wordings, three toasts, and a row that moves
-twice. After this design they meet three states, and the same tap gives the same result on every
+they meet up to six states per write, a chip in five wordings, a refusal named away from the item,
+and a row that moves twice. After this design they meet three states, and the same tap gives the same result on every
 page. Two things are new: the "N updates" line, which replaces surprise motion and appears only when
 a change would move something on screen, and the hold on Inbox answers, which shows as one Undo
 where today there is none.
@@ -341,8 +340,8 @@ where today there is none.
 **Code: simpler in shape, a little larger at first.** New: `pile.rs` (about 120 lines, used twice),
 the gate (about 150 lines of Rust in Prosopon, with its laws), the guard (about 40 lines in the host),
 and one field on the journal row. Deleted: the `owed` set, the forced-open card, the chips, the
-`said` table for `Unsent`, the Inbox's own settled section, two toasts, and each page's own wait for a
-reading. The largest gain is that no page decides about motion any more.
+`said` table for `Unsent`, the Inbox's own settled section, the "done again" toast, the left-out line's
+word for a refused item, and each page's own wait for a reading. The largest gain is that no page decides about motion any more.
 
 ## Where each piece belongs
 
@@ -414,7 +413,7 @@ Files: `app/pages/src/pile.rs` (new), `app/pages/src/todos.rs`, `app/pages/src/t
 `app/pages/src/inbox.rs` (the settled section only), `app/pages/src/lib.rs`,
 `app/pages/tests/laws/todos.rs`, `web/static/style.css`, `web/e2e/still.test.ts` (new),
 `web/e2e/harness.ts`, `web/e2e/shots.test.ts` (the `todos-sending` and `todos-refused` shots become
-pile shots). It runs after PR #428, which holds `todos.rs` and `todoparts.rs` now.
+pile shots). It builds on #428 (merged): its `todoparts::acts` draws the act row and its `press` is where the item moves to the pile.
 
 **Stage 3. The Inbox, with the hold.** Moves: `after` on the journal row, read by `settle` (`Wait`
 until `after`) and ended by `visibilitychange`. `decisions.answer` takes the hold from the act (the
