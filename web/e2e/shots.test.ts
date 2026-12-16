@@ -201,6 +201,9 @@ function sendInConversation(width: number): Shot {
   };
 }
 
+/** Each run files a card of its own, which the box files once. */
+let unreadRun = 0;
+
 /** The email sent from its conversation: the words that follow "Yes, send it". Each run sends an email of its own. */
 let sentRun = 0;
 
@@ -1096,7 +1099,8 @@ const SHOTS: readonly Shot[] = [
       const card = ".proposal";
       await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 20000 });
       await page.failRequests(["/api/stores/inbox/content"]);
-      rerunTriage("--hold", "e2eshotunread");
+      unreadRun += 1;
+      rerunTriage("--hold", `e2eshotunread${unreadRun}`);
       await new Promise((done) => setTimeout(done, 4000));
       await tapped(page, `${card} .act-dismiss`);
       await page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
