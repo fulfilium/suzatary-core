@@ -8,6 +8,7 @@
 //! change the latest judgment already holds. Here the anchor gives a link its slope, and every link
 //! reads its change since the goal's latest judgment.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::num::NonZeroU32;
@@ -61,10 +62,7 @@ impl Fulfillment {
                 days,
                 begun,
                 passes,
-            } => ramp(
-                *days,
-                t - passes.range(..=t).next_back().unwrap_or(begun).to_owned(),
-            ),
+            } => ramp(*days, t - *passes.range(..=t).next_back().unwrap_or(begun)),
         }
     }
 
@@ -102,7 +100,7 @@ fn cycle_of(term: &Term, todo: &TodoId) -> Option<Days> {
 }
 
 /// The chores among the todos of `nodes`, each with its days and the instant it became one: its
-/// current term is a recurrence over itself.
+/// current term, the latest that is not absent, is a recurrence over itself.
 fn chores(
     nodes: &[Node],
     until: Instant,
@@ -112,21 +110,23 @@ fn chores(
     for prodrome in fold(nodes).prodromes().values() {
         for (todo, stream) in prodrome {
             let schedule = readings(stream, Some(until), untrusted);
-            let terms: Vec<(Instant, Option<&Term>, Option<Days>)> = schedule
+            let terms: Vec<(Instant, &Term)> = schedule
                 .knots()
                 .iter()
                 .filter_map(|(_, registers)| <[_; 1]>::try_from(registers.records()).ok())
-                .map(|[record]| {
-                    let spec = &record.payload.spec;
-                    (instant_of(record.at), Some(spec), cycle_of(spec, todo))
-                })
+                .map(|[record]| (instant_of(record.at), &record.payload.spec))
                 .collect();
-            let current = terms.iter().rev().find(|(_, spec, _)| {
-                spec.is_some_and(|spec| !matches!(spec.out(), TermF::Kernel(KernelF::Absent)))
-            });
-            let begun = terms.iter().find_map(|(at, _, days)| days.map(|_| *at));
-            if let (Some((_, _, Some(days))), Some(begun)) = (current, begun) {
-                found.insert(todo.clone(), (*days, begun));
+            let current = terms
+                .iter()
+                .rev()
+                .find(|(_, spec)| !matches!(spec.out(), TermF::Kernel(KernelF::Absent)));
+            let begun = terms
+                .iter()
+                .find_map(|(at, spec)| cycle_of(spec, todo).map(|_| *at));
+            if let (Some((_, spec)), Some(begun)) = (current, begun)
+                && let Some(days) = cycle_of(spec, todo)
+            {
+                found.insert(todo.clone(), (days, begun));
             }
         }
     }
@@ -462,65 +462,53 @@ impl Trial {
         Some(reading.trial(today))
     }
 
-    /// The counts of the trial.
+    /// The counts of the trial. The ranks compare the todos that both readings price, each list
+    /// ordered by its price, the most urgent first.
     #[must_use]
     pub fn counts(&self) -> Counts {
-        let open_today = |id: &TodoId| {
-            matches!(
-                self.today.get(id),
-                Some(Priced {
-                    price: Price::Open(_),
-                    ..
-                })
-            )
+        let today_price = |id: &TodoId| match self.today.get(id)?.price {
+            Price::Open(price) => Some(price),
+            Price::Missed => None,
         };
         let both: Vec<(&TodoId, f64, f64)> = self
             .by_links
             .iter()
-            .filter(|(id, _)| open_today(id))
-            .filter_map(|(id, linked)| match self.today.get(id)?.price {
-                Price::Open(today) => Some((id, today, linked.price())),
-                Price::Missed => None,
-            })
+            .filter_map(|(id, linked)| Some((id, today_price(id)?, linked.price())))
             .collect();
         let today = ranks(both.iter().map(|(id, today, _)| (*id, *today)));
         let links = ranks(both.iter().map(|(id, _, links)| (*id, *links)));
         let mut counts = Counts {
             open: self.open,
-            priced_today: self
-                .today
-                .values()
-                .filter(|p| matches!(p.price, Price::Open(_)))
-                .count(),
-            priced_links: self.by_links.keys().filter(|id| open_today(id)).count(),
+            priced_today: self.today.keys().filter_map(today_price).count(),
+            priced_links: both.len(),
             chores: self.chores.len(),
-            chores_today: self.chores.iter().filter(|id| open_today(id)).count(),
+            chores_today: self.chores.iter().filter_map(today_price).count(),
             chores_links: self
                 .chores
                 .iter()
-                .filter(|id| self.by_links.contains_key(*id) && open_today(id))
+                .filter(|id| today.contains_key(id))
                 .count(),
             below: self.below,
             ..Counts::default()
         };
         for (id, was) in &today {
-            let moved = isize::try_from(*was).unwrap_or(isize::MAX)
-                - isize::try_from(links[id]).unwrap_or(isize::MAX);
-            let chore = self.chores.contains(*id);
-            match moved.cmp(&0) {
-                std::cmp::Ordering::Greater => {
+            let now = links[id];
+            let chore = usize::from(self.chores.contains(*id));
+            let by = was.abs_diff(now);
+            match was.cmp(&now) {
+                Ordering::Greater => {
                     counts.up += 1;
-                    counts.up_most = counts.up_most.max(moved.unsigned_abs());
-                    counts.chores_up += usize::from(chore);
+                    counts.up_most = counts.up_most.max(by);
+                    counts.chores_up += chore;
                 }
-                std::cmp::Ordering::Less => {
+                Ordering::Less => {
                     counts.down += 1;
-                    counts.down_most = counts.down_most.max(moved.unsigned_abs());
-                    counts.chores_down += usize::from(chore);
+                    counts.down_most = counts.down_most.max(by);
+                    counts.chores_down += chore;
                 }
-                std::cmp::Ordering::Equal => {
+                Ordering::Equal => {
                     counts.same += 1;
-                    counts.chores_same += usize::from(chore);
+                    counts.chores_same += chore;
                 }
             }
         }
