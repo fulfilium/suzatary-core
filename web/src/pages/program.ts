@@ -220,6 +220,14 @@ export namespace program {
     Replace: (e, at) => at.around.placed.request({ type: "Replace", url: e.href }),
     Back: e => address.back(e.fallback),
     ...effects.performs<Held>(ports),
+    // After the spread, so a refusal of the clipboard is said in this app's words, not the browser's exception.
+    Copy: (e, at) =>
+      void Promise.resolve()
+        .then(() => navigator.clipboard.writeText(e.text))
+        .then(
+          () => effects.notice(toast, "Copied", "Polite", undefined, at.root),
+          () => effects.notice(toast, "This device would not copy that. Select the words and copy them by hand.", "Assertive", undefined, at.root),
+        ),
     Core: (e, at) => void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)),
     Reset: e => void resetReplica(new Set(e.losses)),
     Release: (_e, at) => at.around.placed.release(),
