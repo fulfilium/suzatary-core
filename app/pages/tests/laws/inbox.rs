@@ -316,7 +316,7 @@ proptest! {
                 Standing::Answer(answer) => inbox::Msg::Host(Box::new(Input::Answered {
                     ask: card::Asking::Act {
                         key: key.clone(),
-                        then: card::Then { after: card::After::Toast { done: "Stored".to_owned() }, yes: true },
+                        then: card::Then { yes: true },
                     },
                     answer: match answer {
                         Some(true) => Answer::Done { body: Text::printed(&json!({})) },

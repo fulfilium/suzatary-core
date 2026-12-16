@@ -276,6 +276,8 @@ impl Program for Inbox {
 
 /// The count of what waits, and every keyed child of the list, for rows whose cards have all arrived.
 fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, Node<Msg>)>) {
+    // A card whose answer took leaves the list at once.
+    let rows: Vec<Row<'_>> = rows.iter().copied().filter(|r| !took(m, *r)).collect();
     let (work, setup): (Vec<Row<'_>>, Vec<Row<'_>>) = rows.iter().partition(|r| !r.setup());
     let unplaced = m.readings.unplaced();
     let owed = rows.len() + unplaced.len();
@@ -310,6 +312,16 @@ fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, N
         waiting_sentence(owed - setup.len(), setup.len()),
         listed.into_iter().chain(sections).collect(),
     )
+}
+
+fn took(m: &Model, row: Row<'_>) -> bool {
+    match row {
+        Row::Card(_, conversation, card) => m
+            .cards
+            .stance(&card::Key::of(conversation.id, card), card)
+            .took(),
+        Row::Unresolved(_) => false,
+    }
 }
 
 fn row_of<'a>(

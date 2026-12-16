@@ -3,7 +3,7 @@
 //! its objects are already in the module, and nothing crosses again.
 
 use crate::topics::TopicReading;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use crate::pulls::Puller;
 use prodrome_dag::dag::{Absent, Unread};
@@ -35,12 +35,10 @@ use suzatary_topics::wire::topics::{
 };
 use wasm_bindgen::prelude::*;
 
+use crate::decision::{Why, card_standings};
 use crate::{Chains, Proposals, Read, json, parsed, read, refused};
-use prodrome_data::event::parse_envelope;
-use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary, Said};
-use suzatary_store::replica::held::Node as _;
-use suzatary_store::replica::writes::{Answer, Refusal};
-use suzatary_topics::secretary::tap_drawn::{self, Door, Here, Sealed};
+use suzatary_store::replica::journal;
+use suzatary_topics::secretary::decided;
 
 /// A rendered block a device keeps, and the keys whose words it copies (`HeldLines::sealed`).
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -120,15 +118,18 @@ impl Proposals {
         read(&inbox, &inbox.failed)
     }
 
-    /// `rows` (`[ProposalRow]`, as the box drew them) with each tap as this device holds it
-    /// (`tap_drawn::over`). Answered at once: an inbox this device cannot read yet adds nothing,
-    /// and the box's word stands until it can.
-    pub fn taps(&self, rows: &str) -> Result<String, JsError> {
-        let rows: Vec<ProposalRow> = parsed("rows", rows)?;
-        match self.fold() {
-            Ok(fold) => json(&tap_drawn::over(rows, &fold, &self.here())),
-            Err(_) => json(&rows),
+    /// `rows` (`[ProposalRow]`, as the box drew them) decided as this device's journal stands
+    /// (`decisions`: `{proposal: Standing}`). Answered at once: a decision stands over an inbox this
+    /// device cannot read, which is what the journal is for; where it holds none, an inbox that does
+    /// not read adds nothing.
+    pub fn taps(&self, rows: &str, decisions: &str) -> Result<String, JsError> {
+        let mut rows: Vec<ProposalRow> = parsed("rows", rows)?;
+        let own = card_standings(parsed("decisions", decisions)?);
+        let fold = self.fold().ok();
+        for row in &mut rows {
+            decided::join(row, fold.as_ref(), &own);
         }
+        json(&rows)
     }
 }
 
@@ -332,12 +333,7 @@ impl Lines {
             about: query::about(about.as_deref()).map_err(|r| said(&r))?,
         };
         let memory = memory_of(memory)?;
-        json(&self.payload(
-            &id,
-            (&inbox.fold()?, &inbox.here()),
-            &window,
-            memory.as_ref(),
-        )?)
+        json(&self.payload(&id, &inbox.fold()?, &window, memory.as_ref())?)
     }
 
     /// One conversation's window as its page draws it, `asked` being `{before?, limit?, about?,
@@ -359,11 +355,16 @@ impl Lines {
     ) -> Result<Read, JsError> {
         let id = ConversationId::new(id).map_err(|e| refused(e.to_string()))?;
         let asked: Asked = parsed("window", asked)?;
-        let Page { offsets, given } = parsed("page", page)?;
+        let Page {
+            offsets,
+            given,
+            decisions,
+        } = parsed("page", page)?;
+        let decisions = card_standings(decisions);
         let given: HashMap<String, ProposalRow> =
             given.into_iter().map(|g| (g.from, g.row)).collect();
         let memory = memory_of(memory)?;
-        let (fold, here) = (inbox.fold()?, inbox.here());
+        let fold = inbox.fold()?;
         let about = match query::about(asked.about.as_deref()).map_err(|r| said(&r))? {
             None => (About::Asked, None),
             Some(r) if self.touches(&id, &r) => (About::Asked, Some(r)),
@@ -379,12 +380,21 @@ impl Lines {
             .map_err(|r| said(&r))?,
             about: about.1,
         };
-        let grouped = rounds::grouped(
+        let mut grouped = rounds::grouped(
             rounds::covering(&window, asked.from, |w| {
-                self.payload(&id, (&fold, &here), w, memory.as_ref())
+                self.payload(&id, &fold, w, memory.as_ref())
             })?,
             &offsets,
         );
+        // A card the box draws keeps the print it was drawn from, so it is decided once its row comes back.
+        for row in grouped
+            .payload
+            .proposals
+            .iter_mut()
+            .filter(|p| !p.drawn_by_the_box())
+        {
+            decided::join(row, Some(&fold), &decisions);
+        }
         let p = &grouped.payload;
         let drawing = p
             .proposals
@@ -400,14 +410,14 @@ impl Lines {
         let (drawn, drawing): (Vec<_>, Vec<_>) = drawing
             .into_iter()
             .partition(|d| given.contains_key(&d.from));
-        let drawn = tap_drawn::over(
-            drawn
-                .iter()
-                .filter_map(|d| given.get(&d.from).cloned())
-                .collect(),
-            &fold,
-            &here,
-        );
+        let drawn = drawn
+            .iter()
+            .filter_map(|d| given.get(&d.from).cloned())
+            .map(|mut row| {
+                decided::join(&mut row, Some(&fold), &decisions);
+                row
+            })
+            .collect();
         // A drawn block copies its turn's slot: the window reads the conversation whole.
         let whole = match self.0.transcript(&id) {
             Some(Whole::Read(Ok(read))) => Some(read),
@@ -646,7 +656,7 @@ impl Lines {
     fn payload(
         &mut self,
         id: &ConversationId,
-        (fold, here): (&Fold, &Here),
+        fold: &Fold,
         window: &Window,
         memory: Option<&MemoryPayload>,
     ) -> Result<ConversationPayload, JsError> {
@@ -664,7 +674,6 @@ impl Lines {
         };
         let dress = Dress {
             memory,
-            taps: here,
             ..Dress::BARE
         };
         let mut payload = readings::conversation(&read, fold, window, &dress);
@@ -702,6 +711,8 @@ struct Asked {
 struct Page {
     offsets: Vec<Offset>,
     given: Vec<Given>,
+    /// Where this device's journal stands for each card it holds a decision on, by proposal.
+    decisions: BTreeMap<String, journal::Standing<Why>>,
 }
 
 /// A card the page holds as the box drew it, and the print of the row it was drawn from.
@@ -788,41 +799,6 @@ impl Proposals {
     fn fold(&self) -> Result<Fold, JsError> {
         let read = self.0.reading()?.read().map_err(refused)?;
         Ok(Fold::of(read.nodes))
-    }
-
-    /// The taps this device wrote, those the box does not hold among them.
-    pub(crate) fn here(&self) -> Here {
-        let replica = self.0.replica();
-        let unsent = replica.unsent().into_iter().map(|o| *o.name()).collect();
-        let own = replica
-            .own()
-            .filter_map(|own| {
-                let envelope =
-                    parse_envelope::<InboxEvent>(&InboxVocabulary, own.node.literal()).ok()?;
-                let event = envelope.event()?;
-                matches!(event.said, Said::Tapped(_)).then(|| Sealed {
-                    proposal: event.proposal.clone(),
-                    name: *own.node.name(),
-                    at: event.at,
-                    door: match &own.answer {
-                        Answer::Refused {
-                            kind: Refusal::Final | Refusal::Outdated,
-                            reason,
-                        } => Door::Refused {
-                            why: reason.clone(),
-                        },
-                        Answer::Refused {
-                            kind: Refusal::Trust | Refusal::Later,
-                            ..
-                        }
-                        | Answer::Unsent
-                        | Answer::Taken
-                        | Answer::LetGo => Door::Open,
-                    },
-                })
-            })
-            .collect();
-        Here { unsent, own }
     }
 }
 

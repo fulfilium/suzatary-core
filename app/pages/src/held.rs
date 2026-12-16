@@ -157,7 +157,7 @@ pub(crate) struct Unsents {
 }
 
 /// Where a write the box has not settled stands, as the store's replica prints it (`Standing` of
-/// `suzatary_store::replica::writes`).
+/// `suzatary_store::replica::writes`), or a decision this device keeps and no object spells.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "HeldStanding")]
@@ -166,6 +166,10 @@ pub(crate) enum Standing {
     AwaitingTrust,
     /// In the box's words.
     Refused {
+        why: String,
+    },
+    /// The device could not write it as an object, for this reason; it keeps it and tries again.
+    Unmade {
         why: String,
     },
 }

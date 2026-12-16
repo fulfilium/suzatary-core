@@ -5,12 +5,16 @@
 use prodrome_data::event::{Actor, canonical};
 use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::parse_instant;
+use std::collections::BTreeMap;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::sealed_value::CardPublic;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
-use suzatary_store::replica::journal::{Seen, Tried, reading};
+
+use suzatary_api::wire::StoreName;
+use suzatary_store::replica::journal::{self, Seen, Tried, reading};
 use suzatary_stores::asks::{AskEvent, read, waits};
+use suzatary_topics::wire::topics::CardStanding;
 use wasm_bindgen::prelude::*;
 
 use crate::asks::{Asks, Spelled, ask_from};
@@ -161,4 +165,63 @@ impl Asks {
         let reading = self.0.reading()?.read().map_err(refused)?;
         Ok(waits(&read(reading.nodes), &ask))
     }
+}
+
+/// Why a decision could not be made into an object, as the page's journal keeps it. The core's
+/// own words of it, which name objects by hash, stay in the journal and the device's report.
+#[derive(serde::Deserialize)]
+#[serde(tag = "type")]
+pub(crate) enum Why {
+    /// The store's reading failed.
+    Unreadable { store: StoreName },
+    /// The core would not spell the decision as an event.
+    Spelling,
+}
+
+impl Why {
+    /// What a card says in the brackets of "could not write your answer (…)". The core's error
+    /// names objects by hash and is left to the device's report.
+    fn words(&self) -> String {
+        match self {
+            Why::Unreadable { store } => {
+                let place = match store {
+                    StoreName::Inbox => "Inbox",
+                    StoreName::Lines => "conversations",
+                    StoreName::Topics => "topics",
+                    StoreName::TopicAliases => "topic names",
+                    StoreName::Asks => "requests to the box",
+                };
+                format!("the {place} on this phone does not read")
+            }
+            Why::Spelling => "this phone could not spell it".to_owned(),
+        }
+    }
+}
+
+/// A journal's standing of a decision as a card says it.
+pub(crate) fn card_standing(standing: journal::Standing<Why>) -> CardStanding {
+    match standing {
+        journal::Standing::Kept => CardStanding::Kept {},
+        journal::Standing::Unmade { why, .. } => CardStanding::Unmade { why: why.words() },
+        journal::Standing::Sending => CardStanding::Sending {},
+        journal::Standing::AwaitingTrust => CardStanding::AwaitingTrust {},
+        journal::Standing::Refused { why } => CardStanding::Refused { why },
+        journal::Standing::Taken => CardStanding::Taken {},
+    }
+}
+
+/// The standings of the cards this device holds a decision on, `{proposal: Standing}`, as the
+/// journal's page reads them.
+pub(crate) fn card_standings(
+    own: BTreeMap<String, journal::Standing<Why>>,
+) -> BTreeMap<String, CardStanding> {
+    own.into_iter()
+        .map(|(proposal, standing)| (proposal, card_standing(standing)))
+        .collect()
+}
+
+/// What a card says in the brackets of "could not write your answer (…)" for a journal row's `why`.
+#[wasm_bindgen]
+pub fn decision_words(why: &str) -> Result<String, JsError> {
+    Ok(parsed::<Why>("why", why)?.words())
 }

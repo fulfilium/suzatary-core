@@ -749,6 +749,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 0,
             "outcome": "",
             "proposal": "p86f99cf7e3106689524da6e1f3bff7c5",
@@ -757,9 +760,6 @@
               "mail:e2e0000000000000000000000000000000000000000000000000000000000000"
             ],
             "state": "standing",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 0,
             "turn": 2,
             "why": "the deed is due and nothing has gone out yet"
@@ -914,6 +914,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 0,
             "outcome": "",
             "proposal": "pdf0b0eb2a8fb2cb4171683b4960a3504",
@@ -922,9 +925,6 @@
               "briefing:2026-09-27"
             ],
             "state": "standing",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 0,
             "turn": 0,
             "why": "the deed is due"
@@ -990,6 +990,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 1,
             "outcome": "counsel@example.test",
             "proposal": "pc4eee64cbf6ba08ba9dae848a0990bf1",
@@ -998,9 +1001,6 @@
               "briefing:2026-09-27"
             ],
             "state": "sent",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -1066,6 +1066,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 2,
             "outcome": "1 change",
             "proposal": "pa2ac208eeba032952a041b43717e7cc1",
@@ -1074,9 +1077,6 @@
               "briefing:2026-09-27"
             ],
             "state": "applied",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -1151,6 +1151,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 3,
             "outcome": "auth: 535 5.7.8 Authentication failed",
             "proposal": "p18602ce05b8a2240ef3b2981a1387195",
@@ -1159,9 +1162,6 @@
               "briefing:2026-09-27"
             ],
             "state": "failed",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -1227,6 +1227,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 4,
             "outcome": "the message was handed over and no answer came: reset",
             "proposal": "pf90805efc793c48ccc402e5231a26a38",
@@ -1235,9 +1238,6 @@
               "briefing:2026-09-27"
             ],
             "state": "unknown",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -1303,6 +1303,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 5,
             "outcome": "started at 2026-09-02T12:00:30, open until 2026-09-02T12:15:30",
             "proposal": "p44b0ea0991617eca60209b906c905cc9",
@@ -1311,9 +1314,6 @@
               "briefing:2026-09-27"
             ],
             "state": "started",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -1379,6 +1379,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 6,
             "outcome": "the grant is stored",
             "proposal": "pc7b28e99e193fd0fc0c7046f5e9a7704",
@@ -1387,9 +1390,6 @@
               "briefing:2026-09-27"
             ],
             "state": "acted",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -1455,6 +1455,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 7,
             "outcome": "wrong person",
             "proposal": "p792da8264bc159c4fbbb93d333866e6a",
@@ -1463,9 +1466,6 @@
               "briefing:2026-09-27"
             ],
             "state": "dismissed",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 0,
             "turn": 0,
             "why": "the deed is due"
@@ -1531,6 +1531,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 8,
             "outcome": "the message was handed over and no answer came: reset",
             "proposal": "pe95f34d0e1b0f2ba1bb6c8a25e412a31",
@@ -1539,9 +1542,6 @@
               "briefing:2026-09-27"
             ],
             "state": "checked",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -1739,6 +1739,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 0,
             "outcome": "",
             "proposal": "pdf0b0eb2a8fb2cb4171683b4960a3504",
@@ -1747,9 +1750,6 @@
               "briefing:2026-09-27"
             ],
             "state": "standing",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 0,
             "turn": 0,
             "why": "the deed is due"
@@ -1815,6 +1815,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 1,
             "outcome": "counsel@example.test",
             "proposal": "pc4eee64cbf6ba08ba9dae848a0990bf1",
@@ -1823,9 +1826,6 @@
               "briefing:2026-09-27"
             ],
             "state": "sent",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -1891,6 +1891,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 2,
             "outcome": "1 change",
             "proposal": "pa2ac208eeba032952a041b43717e7cc1",
@@ -1899,9 +1902,6 @@
               "briefing:2026-09-27"
             ],
             "state": "applied",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -1976,6 +1976,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 3,
             "outcome": "auth: 535 5.7.8 Authentication failed",
             "proposal": "p18602ce05b8a2240ef3b2981a1387195",
@@ -1984,9 +1987,6 @@
               "briefing:2026-09-27"
             ],
             "state": "failed",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -2052,6 +2052,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 4,
             "outcome": "the message was handed over and no answer came: reset",
             "proposal": "pf90805efc793c48ccc402e5231a26a38",
@@ -2060,9 +2063,6 @@
               "briefing:2026-09-27"
             ],
             "state": "unknown",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -2128,6 +2128,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 5,
             "outcome": "started at 2026-09-02T12:00:30, open until 2026-09-02T12:15:30",
             "proposal": "p44b0ea0991617eca60209b906c905cc9",
@@ -2136,9 +2139,6 @@
               "briefing:2026-09-27"
             ],
             "state": "started",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -2204,6 +2204,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 6,
             "outcome": "the grant is stored",
             "proposal": "pc7b28e99e193fd0fc0c7046f5e9a7704",
@@ -2212,9 +2215,6 @@
               "briefing:2026-09-27"
             ],
             "state": "acted",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -2280,6 +2280,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 7,
             "outcome": "wrong person",
             "proposal": "p792da8264bc159c4fbbb93d333866e6a",
@@ -2288,9 +2291,6 @@
               "briefing:2026-09-27"
             ],
             "state": "dismissed",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 0,
             "turn": 0,
             "why": "the deed is due"
@@ -2356,6 +2356,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 8,
             "outcome": "the message was handed over and no answer came: reset",
             "proposal": "pe95f34d0e1b0f2ba1bb6c8a25e412a31",
@@ -2364,9 +2367,6 @@
               "briefing:2026-09-27"
             ],
             "state": "checked",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -2661,6 +2661,9 @@
               "uncertain": ""
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 0,
             "outcome": "",
             "proposal": "p0",
@@ -2669,9 +2672,6 @@
               "briefing:2026-09-02"
             ],
             "state": "standing",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 0,
             "turn": 0,
             "why": "a message asks for it"
@@ -2754,6 +2754,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 0,
             "outcome": "",
             "proposal": "pdf0b0eb2a8fb2cb4171683b4960a3504",
@@ -2762,9 +2765,6 @@
               "briefing:2026-09-27"
             ],
             "state": "standing",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 0,
             "turn": 0,
             "why": "the deed is due"
@@ -2830,6 +2830,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 1,
             "outcome": "counsel@example.test",
             "proposal": "pc4eee64cbf6ba08ba9dae848a0990bf1",
@@ -2838,9 +2841,6 @@
               "briefing:2026-09-27"
             ],
             "state": "sent",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -2906,6 +2906,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 2,
             "outcome": "1 change",
             "proposal": "pa2ac208eeba032952a041b43717e7cc1",
@@ -2914,9 +2917,6 @@
               "briefing:2026-09-27"
             ],
             "state": "applied",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -2991,6 +2991,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 3,
             "outcome": "auth: 535 5.7.8 Authentication failed",
             "proposal": "p18602ce05b8a2240ef3b2981a1387195",
@@ -2999,9 +3002,6 @@
               "briefing:2026-09-27"
             ],
             "state": "failed",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -3067,6 +3067,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 4,
             "outcome": "the message was handed over and no answer came: reset",
             "proposal": "pf90805efc793c48ccc402e5231a26a38",
@@ -3075,9 +3078,6 @@
               "briefing:2026-09-27"
             ],
             "state": "unknown",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -3143,6 +3143,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 5,
             "outcome": "started at 2026-09-02T12:00:30, open until 2026-09-02T12:15:30",
             "proposal": "p44b0ea0991617eca60209b906c905cc9",
@@ -3151,9 +3154,6 @@
               "briefing:2026-09-27"
             ],
             "state": "started",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -3219,6 +3219,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 6,
             "outcome": "the grant is stored",
             "proposal": "pc7b28e99e193fd0fc0c7046f5e9a7704",
@@ -3227,9 +3230,6 @@
               "briefing:2026-09-27"
             ],
             "state": "acted",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"
@@ -3295,6 +3295,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 7,
             "outcome": "wrong person",
             "proposal": "p792da8264bc159c4fbbb93d333866e6a",
@@ -3303,9 +3306,6 @@
               "briefing:2026-09-27"
             ],
             "state": "dismissed",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 0,
             "turn": 0,
             "why": "the deed is due"
@@ -3371,6 +3371,9 @@
               "uncertain": "It may have been sent. Check Sent; it is never sent again."
             },
             "coding": null,
+            "decided": {
+              "kind": "undecided"
+            },
             "index": 8,
             "outcome": "the message was handed over and no answer came: reset",
             "proposal": "pe95f34d0e1b0f2ba1bb6c8a25e412a31",
@@ -3379,9 +3382,6 @@
               "briefing:2026-09-27"
             ],
             "state": "checked",
-            "tapped": {
-              "kind": "quiet"
-            },
             "tries": 1,
             "turn": 0,
             "why": "the deed is due"

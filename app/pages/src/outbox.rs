@@ -96,6 +96,12 @@ impl Held {
                 format!("the box refused it: {}.", why.trim_end_matches('.')),
                 self.place(),
             ),
+            Standing::Unmade { why } => (
+                format!(
+                    "this phone could not write it ({why}). It is kept here and goes by itself when it can."
+                ),
+                self.place(),
+            ),
         };
         Entry {
             words: format!("{}: {state}", noun(&self.store)),

@@ -56,6 +56,9 @@ export namespace storesync {
   // Cards the box drew, each with its tap as this tab's inbox holds it: a tap kept here and not yet taken is drawn so.
   export const taps = (rows: readonly ProposalRow[], lane: lanes.Lane): Promise<text.Text<readonly ProposalRow[]>> => chains.ask({ type: "Taps", rows }, lane)
 
+  // A decision the device could not make, let go: the card shows its buttons again.
+  export const letGo = async (proposal: string): Promise<void> => void (await inflight.held(remote.ask({ type: "LetGo", proposal }, "Page")))
+
   // Asked of the worker, which answers once every store it reads is ready and every line it reads is held; measured as
   // `ask:<question>`.
   const over = async <K extends questions.Kind>(question: questions.Of<K>, whole: boolean, lane: lanes.Lane): Promise<questions.Answer<K>> => {

@@ -97,6 +97,8 @@ export interface Core {
   decision_event: (decision: string) => string;
   /** `{standing, settling}` of a journal row's `tried` and what its store says (`Seen`), as JSON. */
   decision_reading: (tried: string, seen: string) => string;
+  /** What a card says in the brackets of "could not write your answer (…)" for a journal row's `why`, as JSON. */
+  decision_words: (why: string) => string;
   /** `{hash, text}`: the `Signed`, refused unless `signature` verifies. */
   signed: (object: string, key: string, signature: string) => string;
   /** Why a text is no topic (`Topic::new`'s refusal), or `undefined` for a topic. */
@@ -252,7 +254,7 @@ export interface Proposals extends Replicated, Written, Literals {
   readings: (at: string | null, untrusted: string) => string;
   inbox: (at: string, chains: Chains, memory?: string) => Printed;
   /** `rows` (`[ProposalRow]`, as the box drew them) with each tap as this tab holds it. */
-  taps: (rows: string) => string;
+  taps: (rows: string, decisions: string) => string;
 }
 
 export interface Chains {
@@ -862,8 +864,9 @@ export const windowOf = (
   offsets: readonly Offset[],
   whole: boolean,
   given: readonly Drawing[],
+  decisions: object,
 ): Beside<GroupedWindow, WindowSaid> =>
-  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify({ offsets, given }), whole), WindowSaid);
+  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify({ offsets, given, decisions }), whole), WindowSaid);
 
 /** Whether conversation `id` holds a round about `about`: one boolean crosses, whatever the conversation holds. */
 export const talksOf = (lines: Lines, id: string, about: string): boolean => lines.talks(id, about);

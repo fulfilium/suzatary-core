@@ -74,8 +74,8 @@
     ],
     "at": "2026-09-02T12:00:00",
     "state": "standing",
-    "tapped": {
-      "kind": "quiet"
+    "decided": {
+      "kind": "undecided"
     },
     "outcome": "",
     "tries": 0,
@@ -150,8 +150,8 @@
     ],
     "at": "2026-09-02T12:00:01",
     "state": "sent",
-    "tapped": {
-      "kind": "quiet"
+    "decided": {
+      "kind": "undecided"
     },
     "outcome": "counsel@example.test",
     "tries": 1,
@@ -226,8 +226,8 @@
     ],
     "at": "2026-09-02T12:00:02",
     "state": "applied",
-    "tapped": {
-      "kind": "quiet"
+    "decided": {
+      "kind": "undecided"
     },
     "outcome": "1 change",
     "tries": 1,
@@ -311,8 +311,8 @@
     ],
     "at": "2026-09-02T12:00:03",
     "state": "failed",
-    "tapped": {
-      "kind": "quiet"
+    "decided": {
+      "kind": "undecided"
     },
     "outcome": "auth: 535 5.7.8 Authentication failed",
     "tries": 1,
@@ -387,8 +387,8 @@
     ],
     "at": "2026-09-02T12:00:04",
     "state": "unknown",
-    "tapped": {
-      "kind": "quiet"
+    "decided": {
+      "kind": "undecided"
     },
     "outcome": "the message was handed over and no answer came: reset",
     "tries": 1,
@@ -463,8 +463,8 @@
     ],
     "at": "2026-09-02T12:00:05",
     "state": "started",
-    "tapped": {
-      "kind": "quiet"
+    "decided": {
+      "kind": "undecided"
     },
     "outcome": "started at 2026-09-02T12:00:30, open until 2026-09-02T12:15:30",
     "tries": 1,
@@ -539,8 +539,8 @@
     ],
     "at": "2026-09-02T12:00:06",
     "state": "acted",
-    "tapped": {
-      "kind": "quiet"
+    "decided": {
+      "kind": "undecided"
     },
     "outcome": "the grant is stored",
     "tries": 1,
@@ -615,8 +615,8 @@
     ],
     "at": "2026-09-02T12:00:07",
     "state": "dismissed",
-    "tapped": {
-      "kind": "quiet"
+    "decided": {
+      "kind": "undecided"
     },
     "outcome": "wrong person",
     "tries": 0,
@@ -691,8 +691,8 @@
     ],
     "at": "2026-09-02T12:00:08",
     "state": "checked",
-    "tapped": {
-      "kind": "quiet"
+    "decided": {
+      "kind": "undecided"
     },
     "outcome": "the message was handed over and no answer came: reset",
     "tries": 1,

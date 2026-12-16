@@ -171,12 +171,7 @@ fn a_card_tap_answered_asks_the_overview_again() {
                 conversation: "setup".to_owned(),
                 index: 0,
             },
-            then: card::Then {
-                after: card::After::Toast {
-                    done: "Stored".to_owned(),
-                },
-                yes: false,
-            },
+            then: card::Then { yes: false },
         }),
         answer: Answer::Done {
             body: Text::printed(
@@ -190,38 +185,6 @@ fn a_card_tap_answered_asks_the_overview_again() {
             .iter()
             .any(|e| matches!(e, Effect::Again { path } if path == "/api/overview")),
         "{effects:?}"
-    );
-}
-
-/// A tap kept goes on as its link says: a place of the app is a route.
-#[test]
-fn a_fix_answered_goes_to_a_place_as_its_link_says() {
-    let answered = |after: card::After| {
-        let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
-            context: context(true),
-            at: settings::Section::Top,
-        });
-        rt.step(settings::Msg::Host(Box::new(Input::Answered {
-            ask: settings::Ask::Card(card::Asking::Act {
-                key: card::Key {
-                    conversation: "default".to_owned(),
-                    index: 0,
-                },
-                then: card::Then { after, yes: true },
-            }),
-            answer: Answer::Done {
-                body: Text::printed(&json!({})),
-            },
-        })))
-        .1
-    };
-    let went = answered(card::After::Go {
-        href: "#/settings".to_owned(),
-    });
-    assert!(
-        went.iter()
-            .any(|e| matches!(e, Effect::Go { href } if href == "#/settings")),
-        "{went:?}"
     );
 }
 
@@ -251,15 +214,10 @@ fn scene_input(one: &Value) -> settings::Msg {
         conversation: "setup".to_owned(),
         index,
     };
-    let answered = |index, done: &str| Input::Answered {
+    let answered = |index| Input::Answered {
         ask: settings::Ask::Card(card::Asking::Act {
             key: card(index),
-            then: card::Then {
-                after: card::After::Toast {
-                    done: done.to_owned(),
-                },
-                yes: true,
-            },
+            then: card::Then { yes: true },
         }),
         answer: Answer::Done {
             body: Text::printed(&one["answer"]["body"]),
@@ -274,8 +232,8 @@ fn scene_input(one: &Value) -> settings::Msg {
         "rows:proposals" => held(settings::Hold::Rows(Watched::Proposals)),
         "rows:waiting" => held(settings::Hold::Rows(Watched::Waiting)),
         "rows:cards:setup" => held(settings::Hold::Rows(Watched::Cards("setup".to_owned()))),
-        "answered:0" => answered(0, "stored your Work calendar's secret link"),
-        "answered:3" => answered(3, "allowed"),
+        "answered:0" => answered(0),
+        "answered:3" => answered(3),
         other => panic!("the recording holds no ask labelled {other}: {one}"),
     };
     settings::Msg::Host(Box::new(input))

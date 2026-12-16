@@ -3,6 +3,7 @@
 
 import type { Core } from "./core"
 import type { Holding, StoreName, UnmadeEntry } from "../wire/generated/wire"
+import type { Held, HeldStore } from "../wire/generated/pages"
 import type written from "./written"
 import journal from "../prodrome/journal"
 import idb from "../app/idb"
@@ -61,13 +62,21 @@ export namespace decisions {
     // The ask `ask` (a page's act of the box, as JSON), kept the same way.
     readonly ask: (ask: string, at: string, actor: string) => Promise<void>
     // Each kept decision for `name` that no object spells, spelled; how many were, and how many could not be made. Rows whose
-    // box copy landed, or whose write the box refused, are let go.
+    // box copy landed are let go; one the box refused stays, with the box's words, until the card is answered again.
     readonly settle: (name: Name) => Promise<journal.Settled>
     // How many decisions stand in each place now, and the oldest that could not be made.
     readonly counts: () => Promise<Holding>
     readonly unmade: () => Promise<readonly UnmadeEntry[]>
+    // Where each card this device holds a decision on stands, by proposal: what the cards draw from.
+    readonly standings: () => Promise<{ readonly [proposal: string]: journal.Standing<Why> }>
+    // The decision on the card `proposal` let go, where the device could not make it: the person's way out of it.
+    readonly letGo: (proposal: string) => Promise<void>
+    // The decisions no object spells yet, for the mark: a kept one waits for the box, an unmade one says why.
+    readonly held: () => Promise<readonly Held[]>
     readonly changed: (f: () => void) => void
   }
+
+  const PLACE: { readonly [N in Name]: HeldStore } = { inbox: { type: "Inbox" }, asks: { type: "Asks" } }
 
   const Answered = d.json(d.obj<{ proposal: string }>({ proposal: d.str }))
   const answered = (decision: string): string | null => {
@@ -138,19 +147,50 @@ export namespace decisions {
       }
     }
 
-    const standings = async (): Promise<readonly journal.Standing<Why>[]> =>
-      (await j.all()).map(e => {
-        const observed = observe(e)
-        return reading(e.tried, observed.type === "Seen" ? observed.seen : { type: "Nowhere" }).standing
-      })
+    const standingOf = (e: journal.Entry<Name, Why>): journal.Standing<Why> => {
+      const observed = observe(e)
+      return reading(e.tried, observed.type === "Seen" ? observed.seen : { type: "Nowhere" }).standing
+    }
+    const standings = async (): Promise<readonly journal.Standing<Why>[]> => (await j.all()).map(standingOf)
 
     return {
+      // A card answered stands as it was answered, in this tab or another of the same browser; an answer the box refused is
+      // replaced by this one.
       answer: async (proposal, tap, at, actor) => {
-        const stands = (await j.rows("inbox")).some(e => answered(e.decision) === proposal)
-        if (!stands) await kept("inbox", core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY))))
+        const before = (await j.rows("inbox")).filter(e => answered(e.decision) === proposal)
+        const refused = before.filter(e => standingOf(e).type === "Refused")
+        if (refused.length < before.length) return
+        for (const e of refused) await j.drop(e.id)
+        await kept("inbox", core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY))))
       },
       ask: (ask, at, actor) => kept("asks", core.decide_ask(ask, at, actor)),
       settle,
+      standings: async () => {
+        const own: { [proposal: string]: journal.Standing<Why> } = {}
+        for (const e of await j.rows("inbox")) {
+          const proposal = answered(e.decision)
+          if (proposal !== null) own[proposal] = standingOf(e)
+        }
+        return own
+      },
+      letGo: async proposal => {
+        for (const e of await j.rows("inbox")) if (answered(e.decision) === proposal && standingOf(e).type === "Unmade") await j.drop(e.id)
+      },
+      held: async () =>
+        (await j.all()).flatMap((e): readonly Held[] => {
+          const s = standingOf(e)
+          switch (s.type) {
+            case "Kept":
+              return [{ store: PLACE[e.store], name: e.id, standing: { type: "Sending" } }]
+            case "Unmade":
+              return [{ store: PLACE[e.store], name: e.id, standing: { type: "Unmade", why: core.decision_words(JSON.stringify(s.why)) } }]
+            case "Sending":
+            case "AwaitingTrust":
+            case "Refused":
+            case "Taken":
+              return []
+          }
+        }),
       counts: async () => {
         const held = { ...report.ZEROS }
         for (const standing of await standings()) {

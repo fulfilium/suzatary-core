@@ -52,6 +52,7 @@ impl Act {
             runtime::Act::Forget { .. } => Some(Question::Memory),
             runtime::Act::Retract { .. } => Some(Question::Record),
             runtime::Act::Answer { .. }
+            | runtime::Act::LetGo { .. }
             | runtime::Act::CancelWatch { .. }
             | runtime::Act::Build { .. }
             | runtime::Act::Replace { .. }

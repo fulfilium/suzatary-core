@@ -56,7 +56,7 @@ export namespace journal {
     // Every row for `store`, in the order of their keys.
     readonly rows: (store: S) => Promise<readonly Entry<S, W>[]>
     readonly all: () => Promise<readonly Entry<S, W>[]>
-    // The row `id` let go: the box holds it, the box refused it, or the person let it go.
+    // The row `id` let go: the box holds it, or the person let it go or answered the card again.
     readonly drop: (id: string) => Promise<void>
     // The row `id` marked as failed to spell for `why`, at `now`; its first failure's `since` stays.
     readonly failed: (id: string, why: W, now: number) => Promise<void>
@@ -138,7 +138,7 @@ export namespace journal {
     readonly now: () => number
   }
 
-  // Each decision kept for `store` read in the store's turn: one whose box copy landed or whose write the box refused is
+  // Each decision kept for `store` read in the store's turn: one whose box copy landed is
   // let go, one no object spells is spelled, and a try that failed is marked so and tried again at the next settling.
   // Answers how many it spelled and how many still could not be made. Idempotent: an object that spells a decision is never
   // spelled again.

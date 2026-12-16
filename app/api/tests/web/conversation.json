@@ -148,8 +148,8 @@
       ],
       "at": "2026-09-02T12:00:21",
       "state": "standing",
-      "tapped": {
-        "kind": "quiet"
+      "decided": {
+        "kind": "undecided"
       },
       "outcome": "",
       "tries": 0,
