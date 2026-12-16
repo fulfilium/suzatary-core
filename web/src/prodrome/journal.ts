@@ -66,6 +66,8 @@ export namespace journal {
     readonly drop: (id: string) => Promise<void>
     // The row `id` marked as failed to spell for `why`, at `now`; its first failure's `since` stays.
     readonly failed: (id: string, why: W, now: number) => Promise<void>
+    // The row `id` marked as untried again: its decision was spelled, so an earlier failure is no longer what stands.
+    readonly mended: (id: string) => Promise<void>
     // `f` is called after every change of the journal and every settling, so a report counts what stands now.
     readonly changed: (f: () => void) => void
     readonly notify: () => void
@@ -111,6 +113,13 @@ export namespace journal {
           const since = row.v.tried.type === "Failed" ? row.v.tried.since : now
           const tries = row.v.tried.type === "Failed" ? row.v.tried.tries + 1 : 1
           await idb.done(s.put({ ...row.v, tried: { type: "Failed", why: reason, since, tries } }, id))
+        })
+        notify()
+      },
+      mended: async id => {
+        await idb.within(db, "readwrite", async s => {
+          const row = Row(store, why)(await idb.done(s.get(id)))
+          if (row.type === "Val") await idb.done(s.put({ ...row.v, tried: { type: "Untried" } }, id))
         })
         notify()
       },
@@ -164,7 +173,10 @@ export namespace journal {
             if (made.type === "Failed") {
               await j.failed(e.id, made.why, fx.now())
               unmade += 1
-            } else spelled += 1
+            } else {
+              spelled += 1
+              if (e.tried.type === "Failed") await j.mended(e.id)
+            }
             break
           }
         }

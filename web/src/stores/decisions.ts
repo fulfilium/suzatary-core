@@ -74,15 +74,24 @@ export namespace decisions {
   export const of = (core: Core, places: { readonly [N in Name]: Place }, now: () => number): T => {
     const j = journal.of<Name, Why>(db, d.oneOf<Name>(NAMES), Why)
 
-    // What the store says of the event the decision makes. A decision whose event the core cannot spell is `Spelling`.
+    // What the store says of the event the decision makes. A decision whose event the core cannot spell is `Spelling`, and a
+    // store that cannot answer is `Unreadable`.
     const observe = (e: journal.Entry<Name, Why>): journal.Observed<Why> => {
+      const event = ((): string | Why => {
+        try {
+          return core.decision_event(e.decision)
+        } catch (x: unknown) {
+          return { type: "Spelling", store: e.store, why: lo.reason(x) }
+        }
+      })()
+      if (typeof event !== "string") return { type: "Failed", why: event }
       try {
         const place = places[e.store]
-        const seen = Seen(JSON.parse(place.holds(core.decision_event(e.decision))))
+        const seen = Seen(JSON.parse(place.holds(event)))
         if (seen.type === "Error") throw new Error(`what a store says of an event: unexpected shape (${seen.e})`)
         return { type: "Seen", seen: seen.v.type === "Nowhere" && place.waits?.(e.decision) === true ? { type: "Landed" } : seen.v }
       } catch (x: unknown) {
-        return { type: "Failed", why: { type: "Spelling", store: e.store, why: lo.reason(x) } }
+        return { type: "Failed", why: { type: "Unreadable", store: e.store, error: lo.reason(x) } }
       }
     }
 
