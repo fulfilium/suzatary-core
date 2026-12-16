@@ -620,6 +620,11 @@ app.scene("a divider dragged with a mouse and with a finger snaps to its stops, 
   await app.page.press("End");
   await app.page.waitFor(`document.querySelector(".tileline").getAttribute("aria-valuenow") === "${first.max}"`);
   held(await divider(), "End");
+  // A key steps round the ends as a tap does.
+  await app.page.press("ArrowRight");
+  await app.page.waitFor(`document.querySelector(".tileline").getAttribute("aria-valuenow") === "0"`);
+  await app.page.press("ArrowLeft");
+  await app.page.waitFor(`document.querySelector(".tileline").getAttribute("aria-valuenow") === "${first.max}"`);
   // Under the phone's chrome a divider stands between the list and the todo too.
   for (const w of [960, 1920]) {
     await app.resize([w, 900]);
