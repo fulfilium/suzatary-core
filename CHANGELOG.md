@@ -8,6 +8,18 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.517] - 2026-12-16
+
+### Added
+- `suzatary migrate-stores` moves the inbox and the conversations' lines off their old stored forms. It counts and writes nothing until `--apply`, and it refuses while a retired card stands. `suzatary secretary readings` also prints the settled cards by phase and the trust of the inbox and of the lines, as counts and digests.
+
+### Changed
+- An object the box's root attests but no key signs now reads "attested by the box's root", whether it was written before signatures or written again by a migration.
+
+### Fixed
+- The left-out line stays open once you open it. A page drawn again before the browser had reported the tap drew the line shut; the line now copies its open state from the drawn line at each draw.
+- The tiles scene that hides the secretary no longer fails under load: after a Back it waits for the Hide button to be drawn before it taps it.
+
 ## [2.1.516] - 2026-12-16
 
 - Completes `undocard`: An undo card offers only what can work: a restore is filed only when its changes still build, a replaced card is not an undo question, and a permanent refusal offers no Try again
