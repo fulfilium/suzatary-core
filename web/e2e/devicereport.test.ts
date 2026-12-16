@@ -30,8 +30,9 @@ const line = (key: string): string => `.settingsline[data-line="device:${key}"]`
 
 app.scene("a held unmade decision reaches the sources' health, and a report of zeros ends it", async () => {
   const key = await app.trust();
-  assert.equal(await post({ ...ZEROS, unmade: 3 }, [unmade]), 204);
   await app.page.navigate(`${WRITE_BASE}/#/settings`);
+  await app.page.waitFor(`document.querySelector(".settingsline") !== null`, { timeout: 15000 });
+  assert.equal(await post({ ...ZEROS, unmade: 3 }, [unmade]), 204);
   await app.page.reload();
   await app.page.waitFor(`document.querySelector('${line(key)}') !== null`, { timeout: 15000 });
   const said = await app.page.evaluate<string>(`document.querySelector('${line(key)}').textContent`);
