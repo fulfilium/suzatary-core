@@ -957,7 +957,7 @@ pub const MOVES: Constructor = ("Moves", &["todo", "moves", "due", "why"]);
 pub const MEMBERS: Constructor = ("Members", &["group", "add", "remove"]);
 
 /// A stored `Update`.
-fn updated(fields: &Fields<'_>) -> Result<Act, ProdromeError> {
+fn updated(fields: Fields<'_>) -> Result<Act, ProdromeError> {
     Ok(Act::Update {
         todo: fields.get("todo")?,
         fields: TodoPatch {
@@ -1137,7 +1137,7 @@ impl Literal for Act {
                 };
                 added(fields, from)
             })?,
-            "Update" => priced(value, UPDATE, retired_cycle, |fields, _| updated(fields))?,
+            "Update" => priced(value, UPDATE, retired_cycle, |fields, _| updated(*fields))?,
             "Complete" => {
                 let (todo, note) = noted(COMPLETE)?;
                 Act::Complete { todo, note }
