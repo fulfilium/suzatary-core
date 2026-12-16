@@ -1,0 +1,2 @@
+### Changed
+- The box keeps a todo chain's rows and the words its todos hold for every instant between two events of the chain, as it keeps the reading, and prices the kept rows again at the instant asked. On a store of 2000 todos with 20 rewrites each, the home page draws in 2.9 s instead of 4.2 s, and with 60 rewrites each in 4.9 s instead of 9.7 s; the box's fold spends 0.1 s in rows instead of 1.5 s.
