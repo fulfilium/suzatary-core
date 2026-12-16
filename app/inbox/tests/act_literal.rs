@@ -19,13 +19,20 @@ fn every_stored_act_reads_back_and_prints_as_stored() {
         let proposal =
             Proposal::from_value(&value).unwrap_or_else(|failed| panic!("{line}: {failed}"));
         assert_eq!(print_literal(&proposal.to_value()), line);
-        if line.contains("priority=DeadlinePrice") {
-            let Proposal::Changes(changeset) = &proposal else {
-                panic!("{line}");
-            };
-            assert!(
-                matches!(changeset.acts(), [Act::Retired { .. }]),
-                "a reprice of another price reads as retired: {line}"
+        let Proposal::Changes(changeset) = &proposal else {
+            continue;
+        };
+        for act in changeset.acts() {
+            let printed = print_literal(&act.to_value());
+            let level = printed.starts_with("Reprice(") && printed.contains("priority=FlatPrice");
+            let retired = !level
+                && ["priority=FlatPrice", "priority=DeadlinePrice"]
+                    .iter()
+                    .any(|price| printed.contains(price));
+            assert_eq!(
+                matches!(act, Act::Retired { .. }),
+                retired,
+                "an act whose price the box does not read is retired: {printed}"
             );
         }
     }

@@ -57,11 +57,11 @@ impl Price {
     }
 }
 
-/// `FlatPrice(percent)`: how a reprice card stores a situation's level, and how an older card stored
-/// a flat price.
+/// `FlatPrice(percent)`: how a reprice card stores a situation's level, and how an older add or
+/// update stored a flat price, which the inbox keeps as a retired act.
 pub const FLAT_PRICE: Constructor = ("FlatPrice", &["percent"]);
 /// `DeadlinePrice(end_date, start_percent, end_percent, lead_up_days, start_date)`: how an older card
-/// stored a deadline, which still reads as no cycle.
+/// stored a deadline, which the inbox keeps as a retired act.
 pub const DEADLINE_PRICE: Constructor = (
     "DeadlinePrice",
     &[
@@ -133,27 +133,6 @@ impl Literal for Price {
     }
 }
 
-/// The `priority` slot of a stored act: a cycle, or none. A card written when a todo had a price
-/// of its own can hold a flat price or a deadline instead: it reads as no cycle, since no
-/// builder performs either.
-pub struct Slot(pub Option<Price>);
-
-impl Literal for Slot {
-    fn to_value(&self) -> Value {
-        self.0.to_value()
-    }
-
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        if matches!(value, Value::None) {
-            return Ok(Slot(None));
-        }
-        Ok(match arm(value)? {
-            "FlatPrice" | "DeadlinePrice" => Slot(None),
-            _ => Slot(Some(Price::from_value(value)?)),
-        })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,28 +149,5 @@ mod tests {
             })),
             r#"{"how":"recur","days":60,"from_percent":100,"to_percent":30}"#
         );
-    }
-
-    /// A stored card holds the retired spellings of a price, and reads.
-    #[test]
-    fn a_stored_flat_or_deadline_price_reads_as_no_cycle() {
-        use prodrome_data::literal::{Table, parse_literal};
-        let words = Table(&[FLAT_PRICE, DEADLINE_PRICE, RECUR_PRICE, PERIODIC_PRICE]);
-        for (stored, cycle) in [
-            ("FlatPrice(percent=40)", false),
-            (
-                "DeadlinePrice(end_date='2026-10-20', start_percent=70, end_percent=10, lead_up_days=21, start_date=None)",
-                false,
-            ),
-            ("RecurPrice(days=60, from_percent=100, to_percent=30)", true),
-            ("None", false),
-        ] {
-            let value = parse_literal(stored, &words).unwrap_or_else(|e| panic!("{stored}: {e}"));
-            assert_eq!(
-                Slot::from_value(&value).expect("reads").0.is_some(),
-                cycle,
-                "{stored}"
-            );
-        }
     }
 }
