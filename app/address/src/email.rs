@@ -80,15 +80,33 @@ fn read<'t>(found: &Captures<'t>) -> Address<'t> {
 }
 
 /// Every address in `text`, in order.
+///
+/// A spaced reading whose domain is at once followed by an at sign is not an address: that
+/// domain is the local part of the next one (`a@ b.c@d.e` holds `b.c@d.e`), so the search
+/// resumes at it.
 pub fn addresses(text: &str) -> impl Iterator<Item = Address<'_>> {
-    EMAIL.captures_iter(text).map(|found| read(&found))
+    let mut from = 0;
+    std::iter::from_fn(move || {
+        while let Some(found) = EMAIL.captures_at(text, from) {
+            let address = read(&found);
+            let domain_end = address.range.end;
+            let local_of_next =
+                address.join == Join::Spaced && text[domain_end..].starts_with(['@', '＠', '﹫']);
+            if local_of_next {
+                from = domain_end - address.domain.len();
+                continue;
+            }
+            from = address.range.end;
+            return Some(address);
+        }
+        None
+    })
 }
 
-/// Whether `text` holds an address. The pattern has no anchor, so a text that holds none has no
-/// part that holds one.
+/// Whether `text` holds an address.
 #[must_use]
 pub fn holds_address(text: &str) -> bool {
-    EMAIL.is_match(text)
+    addresses(text).next().is_some()
 }
 
 /// `text` with every address replaced by `with`.
