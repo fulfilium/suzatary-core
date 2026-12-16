@@ -2,7 +2,7 @@
 
 use prodrome_term::term::Term;
 
-use crate::group::Group;
+use prodrome_todo::group::Group;
 
 /// The kind of a record that is a situation.
 pub const SITUATION: &str = "situation";
@@ -19,13 +19,13 @@ pub enum Role {
 }
 
 impl Role {
-    /// The kind decides first and the term in force second ([`crate::group::in_force`]), so each
+    /// The kind decides first and the term in force second (`suzatary_todo::one_store::in_force`), so each
     /// entity has exactly one role.
     #[must_use]
     pub fn of(kind: &str, term: &Term) -> Role {
         if kind == SITUATION {
             Role::Situation
-        } else if Group::of(term).is_some() {
+        } else if Group::of_term(term).is_some() {
             Role::Component
         } else {
             Role::Action

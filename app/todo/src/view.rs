@@ -14,10 +14,13 @@ use prodrome_fpl::fpl;
 use prodrome_reading::view::{self as reading, Standing};
 use prodrome_term::fpl::Env;
 use prodrome_term::term::{KernelF, Term, TermF};
+use prodrome_todo::group::{Group, Referent};
 use prodrome_todo::payload::Payload as _;
 use regex::Regex;
 use suzatary_record::record::{Authored, Entry, Envelope, Node, TodoEvent, todo_event};
 
+use crate::calibration::{self, Change};
+use crate::one_store;
 use crate::render::Render;
 use crate::wire::todo as wire;
 use prodrome_todo::event::Effects;
@@ -28,7 +31,6 @@ use suzatary_base::tree::{
     self, Above, Classifier, Kind, Member, Members, Place, Sections, Segment, Tree,
 };
 use suzatary_record::context::Reaching;
-use suzatary_record::group::{self, Change, Group};
 use suzatary_record::moves::moves_of;
 use suzatary_signatures::believed::one_outcome;
 
@@ -630,16 +632,20 @@ fn authored_steps<'a>(
     })
 }
 
-/// The group `current` is, and the changes of calibration it makes to the group `previous`
-/// was; `None` unless both are groups.
-fn calibrated_by<'a>(
-    previous: Option<&'a Authored>,
-    current: &'a Authored,
-) -> Option<(Group<'a>, Vec<Change<'a>>)> {
-    let before = Group::of(&previous?.payload.spec)?;
-    let after = Group::of(&current.payload.spec)?;
-    let changes = before.changes(&after);
-    Some((after, changes))
+/// The group `previous` was and the group `current` is; `None` unless both are groups.
+fn calibrated_by(previous: Option<&Authored>, current: &Authored) -> Option<(Group, Group)> {
+    Some((
+        Group::of_term(&previous?.payload.spec)?,
+        Group::of_term(&current.payload.spec)?,
+    ))
+}
+
+/// Whether `group` names `todo` as a member of its own store.
+fn names(group: &Group, todo: &str) -> bool {
+    group
+        .edges()
+        .iter()
+        .any(|edge| matches!(&edge.member, Referent::Here(here) if here.as_str() == todo))
 }
 
 /// The changes of calibration `current` makes to `previous`, as history lines, those `keep`
@@ -648,12 +654,12 @@ fn calibration(
     previous: Option<&Authored>,
     current: &Authored,
     titled: &dyn Fn(&str) -> String,
-    keep: impl Fn(&Group<'_>, &Change<'_>) -> bool,
+    keep: impl Fn(&Group, &Change<'_>) -> bool,
 ) -> Vec<wire::FieldChange> {
-    let Some((after, changes)) = calibrated_by(previous, current) else {
+    let Some((before, after)) = calibrated_by(previous, current) else {
         return Vec::new();
     };
-    changes
+    calibration::between(&before, &after)
         .iter()
         .filter(|change| keep(&after, change))
         .map(|change| wire::FieldChange {
@@ -677,18 +683,22 @@ pub fn recalibrated(
     for group in entries {
         for (_, previous, record) in authored_steps(&group.stream, by_hash) {
             let at = fpl::instant_of(record.at);
-            let Some((after, changes)) = calibrated_by(previous, record).filter(|_| at >= since)
+            let Some((before, after)) = calibrated_by(previous, record).filter(|_| at >= since)
             else {
                 continue;
             };
+            let changes = calibration::between(&before, &after);
             if changes.is_empty() {
                 continue;
             }
             let moved = after
-                .members
+                .edges()
                 .iter()
-                .filter(|member| changes.iter().any(|change| change.moves(member.id)))
-                .map(|member| member.id)
+                .filter_map(|edge| match &edge.member {
+                    Referent::Here(todo) => Some(todo.as_str()),
+                    Referent::In { .. } => None,
+                })
+                .filter(|todo| changes.iter().any(|change| change.moves(todo)))
                 .chain(std::iter::once(group.key.as_str()));
             for todo in moved {
                 let latest = out.entry(todo.to_owned()).or_insert(at);
@@ -713,7 +723,7 @@ pub fn calibrated(
         .flat_map(|group| {
             authored_steps(&group.stream, by_hash).filter_map(move |(name, previous, record)| {
                 let changes = calibration(previous, record, titled, |after, change| {
-                    after.members.iter().any(|member| member.id == todo) && change.moves(todo)
+                    names(after, todo) && change.moves(todo)
                 });
                 let Some(wire::Holds::Event { actor, at, .. }) =
                     by_hash.get(name).map(|envelope| link(name, envelope).holds)
@@ -772,8 +782,8 @@ fn listed<'a>(
 pub fn sections(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Sections {
     let terms = listed(entries, by_hash)
         .into_iter()
-        .map(|(entry, _)| (entry.key.clone(), group::in_force(entry)));
-    group::sections_of(&group::of_one_store(terms))
+        .map(|(entry, _)| (entry.key.clone(), one_store::in_force(entry)));
+    one_store::sections(&one_store::groups(terms))
 }
 
 /// The todos the list shows (open, with content, not a decision) as the classifiers read them.
@@ -784,7 +794,7 @@ pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Member
     let mut parents = tree::parents(listed.iter().map(|(entry, _)| {
         Above {
             todo: &entry.key,
-            specs: vec![group::in_force(entry)],
+            specs: vec![one_store::in_force(entry)],
             moves: entry
                 .reading
                 .effects
@@ -809,10 +819,6 @@ pub fn members(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> Member
             (entry.key.clone(), member)
         })
         .collect()
-}
-
-fn group_of(entry: &Entry) -> Option<Group<'_>> {
-    Group::of(group::in_force(entry))
 }
 
 /// The title of each todo the list shows, as a group's notes name a member; an id the list does
@@ -846,7 +852,7 @@ pub fn not_actions(entries: &[Entry], by_hash: &BTreeMap<Hash, &Envelope>) -> BT
     out.extend(
         entries
             .iter()
-            .filter(|entry| group_of(entry).is_some())
+            .filter(|entry| Group::of_term(one_store::in_force(entry)).is_some())
             .map(|entry| entry.key.clone()),
     );
     out
@@ -1009,16 +1015,12 @@ pub fn by_hash(objects: &[(Hash, Envelope)]) -> BTreeMap<Hash, &Envelope> {
         .collect()
 }
 
-/// The rule of `entry`'s group in words, one line each; empty where its content is no group.
+/// The rule of `entry`'s group in words; empty where its content is no group.
 #[must_use]
-pub fn rule(
-    entry: &Entry,
-    by_hash: &BTreeMap<Hash, &Envelope>,
-    titled: &dyn Fn(&str) -> String,
-) -> Vec<String> {
+pub fn rule(entry: &Entry, by_hash: &BTreeMap<Hash, &Envelope>) -> Vec<String> {
     content_of(entry, by_hash)
-        .and_then(|record| Group::of(&record.payload.spec))
-        .map(|group| group.rule(titled))
+        .and_then(|record| Group::of_term(&record.payload.spec))
+        .map(|group| vec![group.rule()])
         .unwrap_or_default()
 }
 

@@ -8,10 +8,10 @@ use prodrome_fpl::fpl;
 use prodrome_reading::view::Standing;
 use prodrome_term::term::Term;
 use prodrome_todo::group::{ALL_OF, Edge, Group, Referent};
-use suzatary_record::group::Group as Read;
 use suzatary_record::record::{Authored, MarkupSource, TodoEvent, mk_authored};
 use suzatary_record::todo::Patch;
 use suzatary_signatures::believed::Preview;
+use suzatary_todo::calibration::between;
 use suzatary_todo::members::recompose;
 
 fn at(day: u32) -> Datetime {
@@ -138,15 +138,21 @@ fn an_offset_written_by_recompose_reads_back_equal() {
         &authored("trip", flat(0.5)),
         &[edge("chore", 1.0, 0.3), edge("flight", 1.0, 0.0)],
     );
-    let read = Read::of(&group.payload.spec).expect("a group");
+    let read = Group::of_term(&group.payload.spec).expect("a group");
     let held: Vec<_> = read
-        .members
+        .edges()
         .iter()
-        .map(|member| (member.id, member.weight, member.offset.unwrap_or(0.0)))
+        .map(|edge| (edge.member.to_string(), edge.weight, edge.offset))
         .collect();
-    assert_eq!(held, [("chore", 1.0, 0.3), ("flight", 1.0, 0.0)]);
+    assert_eq!(
+        held,
+        [
+            ("chore".to_owned(), 1.0, 0.3),
+            ("flight".to_owned(), 1.0, 0.0)
+        ]
+    );
 
     let changed = grouped(&group, &[edge("chore", 1.0, 0.1)]);
-    let after = Read::of(&changed.payload.spec).expect("a group");
-    assert_eq!(read.changes(&after).len(), 1, "the offset alone");
+    let after = Group::of_term(&changed.payload.spec).expect("a group");
+    assert_eq!(between(&read, &after).len(), 1, "the offset alone");
 }

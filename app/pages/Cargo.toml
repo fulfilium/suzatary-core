@@ -36,6 +36,7 @@ suzatary-api.workspace = true
 qrcode.workspace = true
 prodrome_data.workspace = true
 prodrome_json.workspace = true
+prodrome_todo.workspace = true
 viewtree = { workspace = true, features = ["host"] }
 tiles.workspace = true
 prosopon.workspace = true

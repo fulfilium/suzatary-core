@@ -5,14 +5,15 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::TodoId;
 use prodrome_term::term::Term;
+use prodrome_todo::group::Group;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use suzatary_base::term_json;
 use suzatary_base::tree::{
     self, Above, Band, By, Classifier, Kind, Member, Members, Monoid, Place, Segment, Tree,
 };
-use suzatary_record::group::{self, Group};
 use suzatary_record::role::Role;
+use suzatary_todo::one_store;
 use wasm_bindgen::prelude::*;
 
 use crate::readings::Priced;
@@ -93,28 +94,15 @@ pub(crate) fn grow(
         })
         .map(|(p, _)| p.todo.clone())
         .collect();
-    let grouped: Vec<(&str, Group)> = placed
+    let rules: BTreeMap<String, Vec<String>> = placed
         .iter()
         .zip(&specs)
         .filter_map(|(p, specs)| match specs.as_slice() {
-            [spec] => Some((p.todo.as_str(), Group::of(spec)?)),
+            [spec] => Some((p.todo.clone(), vec![Group::of_term(spec)?.rule()])),
             _ => None,
         })
         .collect();
-    let by_id: BTreeMap<&str, &str> = placed
-        .iter()
-        .map(|p| (p.todo.as_str(), p.title.as_str()))
-        .collect();
-    let titled = |id: &str| {
-        by_id
-            .get(id)
-            .map_or_else(|| id.to_owned(), |t| (*t).to_owned())
-    };
-    let rules: BTreeMap<String, Vec<String>> = grouped
-        .iter()
-        .map(|(todo, group)| ((*todo).to_owned(), group.rule(&titled)))
-        .collect();
-    let sections = group::sections_of(&group::of_one_store(placed.iter().zip(&specs).filter_map(
+    let sections = one_store::sections(&one_store::groups(placed.iter().zip(&specs).filter_map(
         |(p, specs)| match specs.as_slice() {
             [spec] => Some((TodoId::new(p.todo.clone()).ok()?, spec)),
             _ => None,

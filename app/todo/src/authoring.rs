@@ -18,9 +18,9 @@ use prodrome_term::term::{KernelF, Member, Term, TermF};
 use prodrome_todo::event::{
     Effects, mk_cancelled, mk_completed, mk_effects_revised, mk_reopened, mk_spec_revised,
 };
+use prodrome_todo::group::Group;
 use prodrome_todo::payload::Payload as _;
 use regex::Regex;
-use suzatary_record::group::Group;
 use suzatary_record::record::{
     Authored, MarkupSource, Record, Sides, Source, SubTodo, TodoEvent, is_absent, mk_authored,
     mk_source,
@@ -557,7 +557,7 @@ impl Composed {
         }
         let own = match own {
             [] => fpl::mk_absent(),
-            [only] if only.weight.total_cmp(&1.0).is_eq() && Group::of(spec).is_none() => {
+            [only] if only.weight.total_cmp(&1.0).is_eq() && Group::of_term(spec).is_none() => {
                 only.term.clone()
             }
             _ => return None,

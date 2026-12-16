@@ -6,7 +6,6 @@ use prodrome_reading::groups::Groups;
 use prodrome_todo::group::Referent;
 use prodrome_todo::payload::Payload as _;
 use serde_json::{Value, json};
-use suzatary_record::group::{self, walked};
 use suzatary_record::moves::{in_force, shown as moves_shown};
 use suzatary_record::record::{ChainEvent, TodoEvent};
 use suzatary_record::role::SITUATION;
@@ -24,6 +23,7 @@ use suzatary_digest::secretary::shown_record::OwnersRecord;
 use suzatary_lines::timings;
 use suzatary_memory::secretary::memory::Memory;
 use suzatary_store::store::Reads;
+use suzatary_todo::one_store;
 use suzatary_todo::todos::{self, OpenTodo};
 use suzatary_todo::wire::todo::Fulfillment;
 
@@ -37,7 +37,7 @@ pub(crate) fn list_open_todos(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<V
                     "id": t.id.as_str(),
                     "kind": t.kind,
                     "groups": groups
-                        .groups_of(&group::at(&t.id))
+                        .groups_of(&one_store::at(&t.id))
                         .map(|(_, above)| above.as_str())
                         .collect::<Vec<_>>(),
                     "priority": t.priority,
@@ -56,7 +56,7 @@ pub(crate) fn list_open_todos(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<V
 
 fn open(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<(Vec<OpenTodo>, Groups), Refusal> {
     let open = todos::open_todos(&*caps.chain.sides()?, caps.clock.now(), &chain.untrusted)?;
-    let groups = group::of_one_store(
+    let groups = one_store::groups(
         open.iter()
             .filter_map(|todo| Some((todo.id.clone(), todo.spec.as_ref()?))),
     );
@@ -82,12 +82,12 @@ pub(crate) fn open_groups(caps: &Agent<'_>, chain: &ChainPolicy) -> Result<Vec<S
             todo.priority.as_deref().unwrap_or("no level"),
         ))
     };
-    Ok(walked(&groups)
+    Ok(one_store::walked(&groups)
         .iter()
         .filter_map(find)
         .flat_map(|component| {
             let held = groups
-                .group(&group::at(&component.id))
+                .group(&one_store::at(&component.id))
                 .map(prodrome_todo::group::Group::edges);
             std::iter::once(format!("{}: {}", component.id.as_str(), component.body)).chain(
                 held.into_iter()
