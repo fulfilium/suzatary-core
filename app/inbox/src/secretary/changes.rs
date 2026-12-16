@@ -24,8 +24,8 @@ use suzatary_record::entries;
 use suzatary_record::level::Level;
 use suzatary_record::moves::{Moving, text};
 use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
-use suzatary_record::todo::price::FLAT_PRICE;
-use suzatary_record::todo::{Patch, Price, Slot, TodoFields, TodoPatch};
+use suzatary_record::todo::price::{DEADLINE_PRICE, FLAT_PRICE};
+use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
 use suzatary_todo::members;
@@ -78,7 +78,7 @@ pub enum Act {
         level: u32,
         rationale: String,
     },
-    /// A reprice card stored with a price this box does not read; a tap refuses it.
+    /// An add, an update or a reprice stored with a price this box does not read; a tap refuses it.
     Retired { todo: String, retired: Retired },
     /// Declare a situation at a level, and name it as a member of its component, in one act.
     Situation {
@@ -965,7 +965,7 @@ fn updated(fields: Fields<'_>) -> Result<Act, ProdromeError> {
             detail: fields.get("detail")?,
             detail_append: fields.get("detail_append")?,
             rationale: fields.get("rationale")?,
-            price: fields.get::<Slot>("priority")?.0.into(),
+            price: fields.get("priority")?,
             waiting_on: fields.get("waiting_on")?,
             clear_waiting_on: fields.get("clear_waiting_on")?,
             category: fields.get("category")?,
@@ -975,27 +975,34 @@ fn updated(fields: Fields<'_>) -> Result<Act, ProdromeError> {
     })
 }
 
-/// A stored reprice: a level when its price is the `FlatPrice` that records one, else retired.
-fn reprice(value: &LiteralValue) -> Result<Act, ProdromeError> {
-    let fields = Fields::of(value, REPRICE)?;
-    let todo = fields.get("todo")?;
+/// A todo's own price, which an add or an update stored before a price became a cycle.
+fn retired_cycle(price: Option<&str>) -> bool {
+    price.is_some_and(|price| price == FLAT_PRICE.0 || price == DEADLINE_PRICE.0)
+}
+
+/// The stored act `value` of `signature`, read by `read` from its fields and its `priority`. An
+/// act whose `priority` is a price `retired` names is kept whole as [`Act::Retired`], so that it
+/// prints exactly as stored.
+fn priced<'v>(
+    value: &'v LiteralValue,
+    signature: Constructor,
+    retired: fn(Option<&str>) -> bool,
+    read: impl FnOnce(&Fields<'v>, &'v LiteralValue) -> Result<Act, ProdromeError>,
+) -> Result<Act, ProdromeError> {
+    let fields = Fields::of(value, signature)?;
     let price = fields
         .call()
         .fields
         .iter()
         .find_map(|(name, price)| (name == "priority").then_some(price))
         .ok_or_else(|| ProdromeError::invalid("priority: absent"))?;
-    if arm(price) != Ok("FlatPrice") {
+    if retired(arm(price).ok()) {
         return Ok(Act::Retired {
-            todo,
+            todo: fields.get("todo")?,
             retired: Retired::of(value)?,
         });
     }
-    Ok(Act::Reprice {
-        todo,
-        level: Fields::of(price, FLAT_PRICE)?.get("percent")?,
-        rationale: fields.get("rationale")?,
-    })
+    read(&fields, price)
 }
 
 // By hand: its reads refuse as `Fields` does.
@@ -1111,7 +1118,7 @@ impl Literal for Act {
                     rationale: fields.get("rationale")?,
                     kind: fields.get("kind")?,
                     category: fields.get("category")?,
-                    price: fields.get::<Slot>("priority")?.0,
+                    price: fields.get("priority")?,
                     detail: fields.get("detail")?,
                     waiting_on: fields.get("waiting_on")?,
                 },
@@ -1119,17 +1126,18 @@ impl Literal for Act {
             })
         };
         Ok(match arm(value)? {
-            "Add" => added(&Fields::of(value, ADD)?, Provenance::default())?,
-            "AddFrom" => {
-                let fields = Fields::of(value, ADD_FROM)?;
+            "Add" => priced(value, ADD, retired_cycle, |fields, _| {
+                added(fields, Provenance::default())
+            })?,
+            "AddFrom" => priced(value, ADD_FROM, retired_cycle, |fields, _| {
                 let from = Provenance {
                     source: fields.get("source")?,
                     created: fields.get("created")?,
                     parent: fields.get("parent")?,
                 };
-                added(&fields, from)?
-            }
-            "Update" => updated(Fields::of(value, UPDATE)?)?,
+                added(fields, from)
+            })?,
+            "Update" => priced(value, UPDATE, retired_cycle, |fields, _| updated(*fields))?,
             "Complete" => {
                 let (todo, note) = noted(COMPLETE)?;
                 Act::Complete { todo, note }
@@ -1146,7 +1154,19 @@ impl Literal for Act {
                 let (todo, note) = noted(TEND)?;
                 Act::Tend { todo, note }
             }
-            "Reprice" => reprice(value)?,
+            // A reprice stores a situation's level as the `FlatPrice` it always was.
+            "Reprice" => priced(
+                value,
+                REPRICE,
+                |price| price != Some(FLAT_PRICE.0),
+                |fields, price| {
+                    Ok(Act::Reprice {
+                        todo: fields.get("todo")?,
+                        level: Fields::of(price, FLAT_PRICE)?.get("percent")?,
+                        rationale: fields.get("rationale")?,
+                    })
+                },
+            )?,
             "Situation" => {
                 let fields = Fields::of(value, SITUATION)?;
                 Act::Situation {
