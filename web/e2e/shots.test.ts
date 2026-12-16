@@ -109,6 +109,20 @@ interface Shot {
 /** The fixture by the DNS name `gate::fixture_name` answers to, which `web/e2e/cdp.ts` maps to the writer's server. */
 const NAMED_BASE = "https://box.example.test";
 
+/** The checklist of a todo page in the middle of the window, with no toast of an earlier shot standing over it. */
+const checklistShown = async (page: Page): Promise<void> => {
+  await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+  await page.evaluate(`document.querySelector(".checklist").scrollIntoView({ block: "center" })`);
+  await page.scrollSettled();
+};
+
+/** The words of the checklist line that `todo-checklist-ticked` ticked, which its undo ticks back. */
+let ticked = "";
+
+/** The `aria-checked` of the checklist line with these words. */
+const checkedOf = (words: string): string =>
+  `[...document.querySelectorAll(".checklist .checkbox")].find((c) => c.textContent === ${JSON.stringify(words)}).getAttribute("aria-checked")`;
+
 /** The device reading is asked again as the page settles, so the last line is scrolled to once it has. */
 const lastLine = async (page: Page): Promise<void> => {
   await page.evaluate(`new Promise((done) => setTimeout(done, 1500)).then(() => document.querySelector(".settingskey").scrollIntoView({ block: "end" }))`);
@@ -123,6 +137,7 @@ const PRICED = `document.querySelectorAll(".tree .row .markpct").length > 0`;
 
 /** The store whose situations stand under no group: no root, so the box sends no price. */
 const UNROOTED = required("E2E_BASE_UNROOTED");
+const WEIGHTED = required("E2E_BASE_WEIGHTED");
 
 /** The list grouped `by`, its finder shut again. */
 const groupedBy =
@@ -224,6 +239,7 @@ const SHOTS: readonly Shot[] = [
   { name: "list-planned", hash: "#/", base: PLANNED, ready: PRICED },
   // A store that sends no price: a situation no group holds is a section of its own, the todos that move it stand under it, and the page waits until no chain is reported unread.
   { name: "list-unrooted", hash: "#/", base: UNROOTED, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
+  { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.body.innerText.includes("matters little")` },
   // The same store as one flat list, in the order `todos open` gives.
   { name: "list-planned-flat", hash: "#/", base: PLANNED, ready: PRICED, act: groupedBy("Flat"), undo: groupedBy("Groups") },
   // The flat list's foot on a phone: the action that moves nothing stands last, with no gain.
@@ -247,6 +263,53 @@ const SHOTS: readonly Shot[] = [
     name: "todo",
     hash: `#/todo/${todos.urgent.id}`,
     ready: `document.querySelector(".todoview .todobody") !== null`,
+  },
+  // A write the tab keeps at once: the host's busy mark lasts milliseconds, so there is no spinner to photograph.
+  // Done on a todo's own page, before and once done; Reopen puts the todo back for the next scene.
+  {
+    name: "todo-done-before",
+    hash: `#/todo/${todos.flat.id}`,
+    ready: `document.querySelector(".actrow .act-done") !== null`,
+    base: WRITE_BASE,
+  },
+  {
+    name: "todo-done-after",
+    hash: `#/todo/${todos.flat.id}`,
+    ready: `document.querySelector(".actrow .act-done") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await page.click(".actrow .act-done");
+      await page.waitFor(`document.querySelector(".actrow .act-reopen") !== null`, { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.clickText(".actrow button", "Reopen");
+      await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
+    },
+  },
+  // A checklist line, before and after its tick: both pictures show the same lines, with no toast of an earlier shot
+  // over them, and the line ticked is one that stood unticked. A second tick puts it back.
+  {
+    name: "todo-checklist-before",
+    hash: `#/todo/${todos.checklist.id}`,
+    ready: `document.querySelector(".checklist .checkbox") !== null`,
+    base: WRITE_BASE,
+    act: checklistShown,
+  },
+  {
+    name: "todo-checklist-ticked",
+    hash: `#/todo/${todos.checklist.id}`,
+    ready: `document.querySelector(".checklist .checkbox") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await checklistShown(page);
+      ticked = await page.evaluate<string>(`document.querySelector('.checklist .checkbox[aria-checked="false"]').textContent`);
+      await page.clickText(".checklist .checkbox", ticked);
+      await page.waitFor(`${checkedOf(ticked)} === "true"`, { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.clickText(".checklist .checkbox", ticked);
+      await page.waitFor(`${checkedOf(ticked)} === "false"`, { timeout: 8000 });
+    },
   },
   // The list's one control opened: the search, the filters and the grouping under the title.
   {
@@ -635,6 +698,36 @@ const SHOTS: readonly Shot[] = [
     base: NAMED_BASE,
     act: lastLine,
   },
+  // A press that waits on the box, in the states a person sees: just tapped, held at the box past 300 ms, and refused
+  // in the box's words. The wait is the line that replaces the pressed button, not a spinner on it.
+  ...(["tapped", "held", "refused"] as const).map((state): Shot => ({
+    name: `settings-ask-${state}`,
+    hash: "#/settings?at=device",
+    ready: `document.querySelector(".settingshere .act-renewkey") !== null`,
+    base: NAMED_BASE,
+    act: async (page: Page): Promise<void> => {
+      // An ask the box took stands for this device's key, so each shot starts from a new key.
+      await page.click(".settingshere .act-renewkey");
+      await page.waitFor(`document.querySelector(".settingshere .act-asktrust") !== null`, { timeout: 8000 });
+      const unmarked = `document.querySelector('[aria-busy="true"]') === null`;
+      if (state === "refused") await page.refuseRequests(["/api/devices/ask"], "The box does not take this ask now.");
+      else await page.holdRequests(["/api/devices/ask"]);
+      await page.click(".settingshere .act-asktrust");
+      // The press takes the pressed button out of the view for the wait line, so the host's mark goes with it and no
+      // neighbour carries it: a mark left on "Use a new key" would dim it and cover it.
+      if (state !== "refused") await page.waitFor(`document.querySelector(".settingshere .settingsasked") !== null`, { timeout: 4000 });
+      if (state === "held") await new Promise((done) => setTimeout(done, 600));
+      if (state !== "refused") assert.equal(await page.evaluate<boolean>(unmarked), true, "no control is left marked busy");
+      if (state === "refused") await page.waitFor(`(document.getElementById("toast")?.textContent ?? "").includes("does not take this ask")`, { timeout: 8000 });
+    },
+    // A held ask is never let through: the box would file a card in the Inbox, which other shots read. The page is left
+    // by a route change, since the same hash would keep it, and the control it holds busy, for the next shot.
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await page.navigate(`${NAMED_BASE}/#/about`);
+      await page.waitFor(`document.querySelector(".aboutversion") !== null`, { timeout: 8000 });
+    },
+  })),
   // The This box group, where a device's line stands when it holds something: the picture of it holding nothing.
   {
     name: "settings-box",

@@ -268,6 +268,7 @@ pub fn todo(
             })
             .unwrap_or_default()
     };
+    let titled = view::titled(&rows, &by_hash);
     let context = suzatary_record::context::of(sides, untrusted, &row.key, at);
     let noted = context
         .iter()
@@ -302,9 +303,9 @@ pub fn todo(
             .iter()
             .filter_map(|name| by_hash.get(name).map(|e| view::link(name, e)))
             .collect(),
-        diffs: view::diffs(&row.stream, &by_hash),
-        rule: view::rule(row, &by_hash),
-        calibrated: view::calibrated(id, &rows, &by_hash),
+        diffs: view::diffs(&row.stream, &by_hash, &titled),
+        rule: view::rule(row, &by_hash, &titled),
+        calibrated: view::calibrated(id, &rows, &by_hash, &titled),
         moves: suzatary_record::moves::shown(&row.reading.effects),
         context,
         links: wire::TodoLinks {

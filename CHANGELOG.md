@@ -8,6 +8,23 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.506] - 2026-12-16
+
+### Changed
+- A group's note on the Todos page, and the history line of a changed weight or offset, name the member by its title instead of its id.
+- A control you press for an action is now busy until the action is answered: it takes no second press, and it shows a spinner after 300 ms. The pages no longer keep a list of their own presses in flight, so the buttons of a todo, the todo list, a message, the Settings page and the Inbox cards all wait the same way. A checklist line of a todo now flips when its write is kept, not at the press.
+
+## [2.1.505] - 2026-12-16
+
+### Fixed
+- The Prodrome pin moves to 856985e. A device's first write now builds on the prints it was sent and not on their reprint, so one stored object that this build reads differently no longer stops every write from that device. No price and no stored byte changes.
+
+## [2.1.504] - 2026-12-16
+
+### Changed
+- A deploy's live journeys also run over a copy of the served stores. A journey files two cards of its own in the copy, taps them, and requires the box to take both. A stored object that reads differently than it did turns the deploy red, which the scratch store of the other journeys could not.
+- A card that holds an act the box no longer performs now says so in one plain line, "The box no longer makes this kind of change. Dismiss it.", and offers only Dismiss. It no longer draws as a problem. A card refused for any other reason still draws as a problem.
+
 ## [2.1.503] - 2026-12-16
 
 ### Changed

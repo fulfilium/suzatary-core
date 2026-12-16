@@ -3,7 +3,6 @@
 use crate::needs::Listed;
 use crate::part::{Mark, PieKind};
 use prosopon::ToastKind;
-use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
 use components::{
@@ -23,10 +22,8 @@ use suzatary_todo::wire::todo::{
 use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
 use ts_rs::TS;
-use viewtree::Attr::{
-    AriaChecked, AriaDisabled, AriaLabel, Class, Data, Disabled, Href, Role, Title, Type,
-};
-use viewtree::kit::{Reading, para};
+use viewtree::Attr::{AriaLabel, Class, Data, Href, Role, Title, Type};
+use viewtree::kit::{Reading, button, para};
 use viewtree::node::text;
 use viewtree::{Node, Program, view};
 
@@ -221,10 +218,10 @@ pub struct Model {
     unsent: Reading<Unsents>,
     proposed: usize,
     asks: Heard,
-    building: bool,
+    /// Build was pressed here and its card is not filed yet: the page goes to the conversation when it is.
+    filing: bool,
     thirty: Thirty,
     sampled: Option<i64>,
-    running: BTreeSet<Write>,
     note: String,
     edit: Editing,
     defer: Deferring,
@@ -311,10 +308,9 @@ impl Model {
             unsent: Reading::Loading,
             proposed: 0,
             asks: Heard::default(),
-            building: false,
+            filing: false,
             thirty: Thirty::Sampling,
             sampled: None,
-            running: BTreeSet::new(),
             note: String::new(),
             edit: Editing::Shut,
             defer: Deferring::Shut,
@@ -465,7 +461,7 @@ impl Model {
                 if !self.writes() {
                     return Vec::new();
                 }
-                self.building = true;
+                self.filing = true;
                 vec![Effect::Other(AppEffect::Act {
                     act: self.build(),
                     ask: Ask::Built,
@@ -491,10 +487,6 @@ impl Model {
         }
     }
 
-    fn begin(&mut self, w: Write) -> bool {
-        self.writes() && self.running.insert(w)
-    }
-
     fn write(&mut self, w: Write, update: UpdateTodo) -> Vec<Fx> {
         let act = Act::Update {
             chain: self.chain.clone(),
@@ -504,7 +496,7 @@ impl Model {
     }
 
     fn keep(&mut self, w: Write, act: Act) -> Vec<Fx> {
-        if !self.begin(w) {
+        if !self.writes() {
             return Vec::new();
         }
         vec![Effect::Other(AppEffect::Act {
@@ -528,10 +520,10 @@ impl Model {
     }
 
     fn run(&mut self, acting: Acting) -> Vec<Fx> {
-        let write = Write::Act { acting };
-        if !self.begin(write) {
+        if !self.writes() {
             return Vec::new();
         }
+        let write = Write::Act { acting };
         let note = self.note.trim().to_owned();
         vec![begin(
             &self.chain,
@@ -879,14 +871,14 @@ impl Model {
                 let build = self.build();
                 let filed = self.asks.hear(v).contains(&build);
                 match self.asks.about(&build) {
-                    _ if self.building && filed => {
-                        self.building = false;
+                    _ if self.filing && filed => {
+                        self.filing = false;
                         vec![Effect::Go {
                             href: Place::conversation(build::CONVERSATION.as_str()).href(),
                         }]
                     }
                     Pending::Refused { .. } => {
-                        self.building = false;
+                        self.filing = false;
                         Vec::new()
                     }
                     Pending::Waiting | Pending::Quiet => Vec::new(),
@@ -932,7 +924,7 @@ impl Model {
             Ask::Built => match answered::<Kept>(answer) {
                 Ok(Kept {}) => Vec::new(),
                 Err(words) => {
-                    self.building = false;
+                    self.filing = false;
                     vec![Effect::Toast {
                         words,
                         kind: ToastKind::Error,
@@ -948,7 +940,6 @@ impl Model {
     }
 
     fn refused(&mut self, write: Write, words: String) -> Vec<Fx> {
-        self.running.remove(&write);
         let form = match (write, &mut self.edit, &mut self.level, &mut self.moving) {
             (Write::Save, Editing::Open(e), _, _) => Some(&mut e.said),
             (Write::Level, _, Levelling::Open { said, .. }, _) => Some(said),
@@ -1026,7 +1017,6 @@ impl Model {
     }
 
     fn done(&mut self, write: Write) -> Vec<Fx> {
-        self.running.remove(&write);
         self.owed = Owed::Write;
         let mut out = self.caught_up(Owed::Write);
         out.extend(self.told(write));
@@ -1236,22 +1226,16 @@ impl Model {
         if !self.writes() {
             return None;
         }
-        let button = |verb: Verb| {
-            let busy = self.running.contains(&Write::Act {
-                acting: Acting::Verb(verb),
-            });
-            view! { Button {Type => "button", Class => verb.class(), Disabled => busy} @click(Msg::Run(verb)) [verb.label()] }
-        };
         let build = self.payload().filter(|p| p.builder.is_some() && is_open(e)).map(|_| {
             let idle = || view! { Button "act act-build" {Type => "button"} @click(Msg::Build) ["Build it"] };
-            match self.asks.about(&self.build()).or(self.building) {
+            match self.asks.about(&self.build()).or(self.filing) {
                 Pending::Waiting => view! { Span "buildwaiting" [inline_wait(), "Building…"] },
                 Pending::Refused { e } => view! { Span "buildwaiting" [para("problem", e), idle()] },
                 Pending::Quiet => idle(),
             }
         });
         Some(view! { Div "actrow" [
-            applicable(e).into_iter().map(button).collect::<Vec<_>>(),
+            applicable(e).into_iter().map(|verb| button(verb.class(), verb.label(), Msg::Run(verb))).collect::<Vec<_>>(),
             build,
             form::compact("note", "Why, or what next", "Why, or what next", &self.note, Msg::Note),
         ] })
@@ -1261,11 +1245,7 @@ impl Model {
         e.authored.as_ref().filter(|_| self.writes())?;
         let edit = match &self.edit {
             Editing::Shut => view! { Div "pickerhead draftform" },
-            Editing::Open(f) => f.view(
-                e.unconfirmed,
-                self.running.contains(&Write::Save),
-                &self.group_chips(),
-            ),
+            Editing::Open(f) => f.view(e.unconfirmed, &self.group_chips()),
         };
         let open = matches!(self.edit, Editing::Open(_));
         let editbox = view! { Div "why editbox" [
@@ -1281,7 +1261,7 @@ impl Model {
             let inner = vec![
                 view! { Div "draftrow" [
                     form::day("defer-day", "Defer to this date", Some(self.today), day, said, |d| Msg::Defer(DeferMsg::Day(d))),
-                    view! { Button "addbtn" {Type => "button", Disabled => self.running.contains(&Write::Defer)} @click(Msg::Defer(DeferMsg::Send)) ["Defer"] },
+                    view! { Button "addbtn" {Type => "button"} @click(Msg::Defer(DeferMsg::Send)) ["Defer"] },
                 ] },
             ];
             view! { Div "why editbox deferbox" [
@@ -1305,11 +1285,10 @@ impl Model {
             Moving::Shut => (false, Giving::default()),
             Moving::Open(giving) => (true, giving.as_ref().clone()),
         };
-        let saving = self.running.contains(&Write::Moves);
         let today = self.today;
         Some(view! { Div "why editbox movesbox" [
             Disclosure::new("Moves…", Fold::of_open(open), "movesbody")
-                .drawn("", Msg::Moves(MovesMsg::Toggle(!open)), move || vec![form.view(&situations, today, saving)]),
+                .drawn("", Msg::Moves(MovesMsg::Toggle(!open)), move || vec![form.view(&situations, today)]),
         ] })
     }
 
@@ -1326,7 +1305,7 @@ impl Model {
             view! { Div "draftrow" [
                 form::compact("level-percent", "Level, a whole percent", "level, 0 to 100", percent, |p| Msg::Level(LevelMsg::Percent(p))),
                 form::compact("level-why", "Why this level", "why this level", why, |w| Msg::Level(LevelMsg::Why(w))),
-                view! { Button "addbtn" {Type => "button", Disabled => self.running.contains(&Write::Level)} @click(Msg::Level(LevelMsg::Send)) ["Set level"] },
+                view! { Button "addbtn" {Type => "button"} @click(Msg::Level(LevelMsg::Send)) ["Set level"] },
             ] },
             form::refusal(said),
         ];
@@ -1391,28 +1370,19 @@ impl Model {
 
     fn checklist(&self, a: &Authored) -> Node<Msg> {
         let line = |(i, s): (usize, &SubTodo)| {
-            let ticking = self.running.contains(&Write::Tick { line: i });
-            let done = if ticking { !s.done } else { s.done };
             let item = if self.writes() {
-                let tick = Tick::from(Switch::from(done));
-                if ticking {
-                    // The component has no waiting state, so its box is drawn as it draws it, with no press.
-                    vec![
-                        view! { Button "tap checkbox" {Type => "button", Role => "checkbox", AriaChecked => done.to_string(), AriaDisabled => "true"} [s.body.as_str()] },
-                    ]
-                } else {
-                    vec![
-                        Checkbox::view(&(), &Checkbox::new(s.body.as_str(), tick))
-                            .map(move |Press| Msg::Tick(i)),
-                    ]
-                }
+                let tick = Tick::from(Switch::from(s.done));
+                vec![
+                    Checkbox::view(&(), &Checkbox::new(s.body.as_str(), tick))
+                        .map(move |Press| Msg::Tick(i)),
+                ]
             } else {
                 vec![
                     view! { Span "box" [if s.done { "✓" } else { "" }] },
                     view! { Span [s.body.as_str()] },
                 ]
             };
-            view! { Li {Class => if done { "done" } else { "" }} [item] }
+            view! { Li {Class => if s.done { "done" } else { "" }} [item] }
         };
         view! { Ul "checklist" [a.subtodos.iter().enumerate().map(line).collect::<Vec<_>>()] }
     }
@@ -1890,7 +1860,7 @@ impl Edit {
         Ok(patch)
     }
 
-    fn view(&self, unconfirmed: bool, saving: bool, groups: &[Chip]) -> Node<Msg> {
+    fn view(&self, unconfirmed: bool, groups: &[Chip]) -> Node<Msg> {
         let e = |m: EditMsg| Msg::Edit(m);
         view! { Div "pickerhead draftform" [
             unconfirmed.then(|| para("meta editprov", "Written by triage and not yet confirmed: saving an edit makes it yours, like confirming it.")),
@@ -1908,7 +1878,7 @@ impl Edit {
             ] }),
             view! { Div "editactions" [
                 view! { Button "cancelbtn" {Type => "button"} @click(e(EditMsg::Cancel)) ["Cancel"] },
-                view! { Button "addbtn" {Type => "button", Disabled => saving} @click(e(EditMsg::Save)) ["Save changes"] },
+                view! { Button "addbtn" {Type => "button"} @click(e(EditMsg::Save)) ["Save changes"] },
                 form::compact("edit-note", "Why, or what next", "Why, or what next", &self.note, |n| Msg::Edit(EditMsg::Note(n))),
             ] },
             form::refusal(self.said.as_deref()),

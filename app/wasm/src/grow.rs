@@ -101,9 +101,18 @@ pub(crate) fn grow(
             _ => None,
         })
         .collect();
+    let by_id: BTreeMap<&str, &str> = placed
+        .iter()
+        .map(|p| (p.todo.as_str(), p.title.as_str()))
+        .collect();
+    let titled = |id: &str| {
+        by_id
+            .get(id)
+            .map_or_else(|| id.to_owned(), |t| (*t).to_owned())
+    };
     let rules: BTreeMap<String, Vec<String>> = grouped
         .iter()
-        .map(|(todo, group)| ((*todo).to_owned(), group.rule()))
+        .map(|(todo, group)| ((*todo).to_owned(), group.rule(&titled)))
         .collect();
     let sections = group::sections_of(&group::of_one_store(placed.iter().zip(&specs).filter_map(
         |(p, specs)| match specs.as_slice() {
