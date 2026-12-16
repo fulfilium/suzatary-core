@@ -38,6 +38,7 @@ use wasm_bindgen::prelude::*;
 
 use crate::decision::{Why, card_standings};
 use crate::{Chains, Proposals, Read, json, parsed, read, refused};
+use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::journal;
 use suzatary_topics::secretary::decided;
 
