@@ -519,7 +519,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
         }
       });
     },
-    scene(name: string, body: () => Promise<void>, probe?: string): void {
+    scene(name: string, body: (stop: AbortSignal) => Promise<void>, probe?: string): void {
       const register = (): void => alone(`${prefix}: ${name}`, async (stop) => {
         try {
           await blank();
