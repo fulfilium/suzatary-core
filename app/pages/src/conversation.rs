@@ -441,6 +441,14 @@ fn payload(m: &Model) -> Option<&ConversationPayload> {
     }
 }
 
+/// Whether \`read\` holds a refusal for good that the page does not hold yet: the turn it takes
+/// away makes the window count fewer turns than the page's.
+fn refuses_more(m: &Model, read: &ConversationPayload) -> bool {
+    read.waiting
+        .iter()
+        .any(|w| w.ruling.is_final() && !payload(m).is_some_and(|held| held.waiting.contains(w)))
+}
+
 fn total(m: &Model) -> usize {
     payload(m).map_or(0, |p| p.total)
 }
@@ -1184,11 +1192,13 @@ fn windowed(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
             payload: Worn(payload),
             about,
         } => {
-            // Turns are only appended, so a window over every turn counting fewer was read earlier.
+            // Turns are only appended, so a window over every turn counting fewer was read earlier,
+            // unless it brings a refusal that takes a turn of this device's away.
             if let Held::Loaded { about: was, .. } = &m.held
                 && counts_every(&m.at, *was)
                 && counts_every(&m.at, about)
                 && total(m) > payload.payload.total
+                && !refuses_more(m, &payload.payload)
             {
                 return Vec::new();
             }
@@ -2594,6 +2604,20 @@ mod tests {
         rt.step(Msg::Erasing(Some(1)));
         let (_, again) = rt.step(Msg::Erase(1));
         assert_eq!(sealings(&again).len(), 1, "Erase can be pressed again");
+    }
+
+    /// A refused Stop takes its turn away, so the window that says so counts fewer turns than the
+    /// page holds: it is the newer reading, and the page draws the refusal.
+    #[test]
+    fn a_refused_stop_is_drawn_though_its_window_counts_fewer_turns() {
+        let declined = json!([{"line": format!("{:064x}", 1), "ruling": {"type": "Declined", "why": "no", "act": "stop", "own": format!("{:064x}", 9)}}]);
+        let mut rt = page();
+        drawn_whole(&mut rt, window_in(2, &json!([]), "idle"));
+        let (refused, _) = drawn_whole(&mut rt, window_waiting(1, &declined));
+        assert!(
+            refused.contains("The box did not take your Stop: no."),
+            "{refused}"
+        );
     }
 
     /// Each Stop is a line the box keeps for good, so a press while one waits seals none, and the
