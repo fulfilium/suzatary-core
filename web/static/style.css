@@ -1658,6 +1658,8 @@ dl.facts dd {
   padding: 0 var(--s-4) var(--s-4);
   border: 2px solid var(--line);
   border-radius: var(--r-card) var(--r-card) 0 0;
+  /* Opaque: the translucent glass of `components.css` let the page's rows read through the sheet's field and chips. */
+  background: var(--sheet-solid);
 }
 
 /* The More sheet's layer stands at rest: it has no motion of its own. */
