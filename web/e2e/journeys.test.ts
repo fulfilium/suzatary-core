@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { cpSync, rmSync, writeFileSync } from "node:fs";
 
-import { CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, reveal, row, suite, trustThisDevice, untilReplica } from "./harness";
+import { CHAIN_LITERALS, PHONE, WRITE_BASE, answered, atTheTerminal, converse, everyTodo, fold, freshConversation, openInbox, required, rerunTriage, rerunTriageAt, reveal, row, suite, trustThisDevice, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -128,11 +128,7 @@ const offered = (key: string): Promise<{ kind: string; acts: string[] } | null> 
     return { kind, acts };
   })()`);
 
-/**
- * Every act of the card `key` pressed as a person presses it, each press answered within `TAP_MS`, while the box takes
- * no tap: an act that asks first is pressed again to answer, every question has its way back, and the card ends saying
- * this device holds the tap and the box does not.
- */
+/** Every act of the card `key` pressed as a person presses it, answered within `TAP_MS`, while the box takes no tap. */
 async function pressEveryAct(key: string, acts: readonly string[]): Promise<void> {
   const card = `.inboxpage .proposal[data-key="${key}"]`;
   const press = (selector: string, what: string): Promise<void> => answered(page, `${what} on ${key}`, () => page.click(selector));
@@ -176,10 +172,6 @@ const triageCard = async (holds: string, not = false): Promise<string> => {
   return `.inboxpage .proposal[data-key="${key}"]`;
 };
 
-/**
- * The box takes two taps: the dismissal of the triage run the fixture filed, with its reason, and the confirm of the
- * run that holds `closed`. Each ends in its card gone, one card of changes fewer, and the chain holding what it promised.
- */
 async function tapForReal(closed: string): Promise<void> {
   const dismissed = await triageCard(closed, true);
   const confirmed = await triageCard(closed);
@@ -201,10 +193,7 @@ async function tapForReal(closed: string): Promise<void> {
   assert.ok((await states()).includes(`${closed} completed`), "the chain holds the todo the confirmed card closed");
 }
 
-/**
- * Every act of every card of `cards` pressed while the box takes no tap, and the kinds of the cards that offered one.
- * The page is opened once, as a person opens it: a reload between two cards shows the list part drawn again.
- */
+/** Every act of every card of `cards` pressed while the box takes no tap; the kinds of the cards that offered one. */
 async function holdEveryAct(cards: readonly { key: string }[]): Promise<Set<string>> {
   const pressed = new Set<string>();
   for (const { key } of cards) {
@@ -227,10 +216,6 @@ const letGoOfHeldTaps = async (): Promise<void> => {
   await page.evaluate(`new Promise((done) => { const r = indexedDB.deleteDatabase("suzatary"); r.onsuccess = r.onerror = r.onblocked = () => done(true) })`);
 };
 
-// Every card kind the writer's Inbox draws, its acts pressed as a person presses them. First the box takes two taps, and
-// the card is gone and the chain holds what it promised. Then every act of every other card is pressed while the hand-over
-// to the box fails: each press answers within a bound and says that this device holds the tap and the box does not, and
-// the chain moves for none of them.
 app.scene("journey 2: a card's every act answers; a tap the box takes ends the card, and one it has not taken is held and moves nothing", async () => {
   await page.viewport(PHONE[0], PHONE[1], "Finger");
   await page.attachWorkers();
@@ -411,3 +396,69 @@ app.scene("journey 6: a page of the release before, under a deploy of this build
   }
   assert.deepEqual((await written(id)).filter((kind) => kind === "Completed"), ["Completed"], "the act lands once");
 });
+
+/**
+ * The copy world of a deploy's run: the served stores, copied and served as a writer. A run in the tree half has no copy,
+ * and no scene of it.
+ */
+const COPY = process.env["E2E_BASE_COPY"];
+
+/**
+ * A step over the copy. The stores behind it hold real words, so a failure says the journey, the step and the core's
+ * error, which names hashes, and never what the page drew.
+ */
+const copyStep = async (step: string, run: () => Promise<void>): Promise<void> => {
+  try {
+    await run();
+  } catch (error: unknown) {
+    const toast = await page.evaluate<string>(`document.querySelector("#toast:not([hidden])")?.textContent ?? ""`).catch(() => "");
+    const drawn = await page.evaluate<string>(`[...document.querySelectorAll(".inboxpage .proposal")].map((c) => c.dataset.conversation).join(",")`).catch(() => "");
+    const said = error instanceof Error ? error.message : String(error);
+    throw new Error(`journey 8, ${step}: ${said.slice(0, 600)}${toast === "" ? "" : ` (the page's toast: ${toast.slice(0, 300)})`} (cards drawn, by conversation: [${drawn}])`);
+  }
+};
+
+if (COPY !== undefined) {
+  const instance = required("E2E_COPY_INSTANCE");
+  // The scene files its own two cards through the fixture's seam, so that no card of the deployment is answered, even in
+  // the copy. The device must still read every stored object of the inbox to spell its taps.
+  app.bare("journey 8: over a copy of the served stores, a card the journey dismisses and one it confirms are both taken by the box", async () => {
+    const [dismissed, confirmed] = ["e2ecopydismissed", "e2ecopyconfirmed"];
+    await copyStep("the device is trusted in the copy", () => trustThisDevice(page, COPY, instance).then(() => undefined));
+    await copyStep("the page loads the copy cold", () => cold(COPY));
+    await copyStep("the journey files its cards", async () => {
+      for (const todo of [dismissed, confirmed]) {
+        const filed = rerunTriageAt(instance, "--hold", todo);
+        assert.ok(filed.ran, `the copy took no card for ${todo}: ${filed.refused}`);
+      }
+    });
+    let [dismissCard, confirmCard] = ["", ""];
+    await copyStep("the Inbox draws the cards", async () => {
+      await openInbox(page, COPY);
+      await page.waitFor(
+        `${JSON.stringify([dismissed, confirmed])}.every((todo) => [...document.querySelectorAll('.inboxpage .proposal[data-conversation="triage"]')].some((c) => c.textContent.includes(todo)))`,
+        { timeout: 30000 },
+      );
+      [dismissCard, confirmCard] = [await triageCard(dismissed), await triageCard(confirmed)];
+    });
+    await copyStep("the dismissal is tapped, with its reason", async () => {
+      await answered(page, "Dismiss", () => page.click(`${dismissCard} .act-dismiss`));
+      await page.waitFor(`document.querySelector('${dismissCard} [data-field^=reason]') !== null`);
+      await page.type(`${dismissCard} [data-field^=reason]`, "the journey over the copy");
+      await answered(page, "Dismiss, with its reason", () => page.click(`${dismissCard} .act-dismiss.confirming`));
+    });
+    await copyStep("the confirm is tapped", async () => {
+      await answered(page, "Confirm", () => page.click(`${confirmCard} .act-confirm`));
+      await page.waitFor(`document.querySelector('${confirmCard} .proposalconfirm') !== null`);
+      await answered(page, "Confirm, asked", () => page.click(`${confirmCard} .act-confirm.confirming`));
+    });
+    await copyStep("the box takes both taps: each card leaves", async () => {
+      await page.waitFor(`document.querySelector('${dismissCard}') === null && document.querySelector('${confirmCard}') === null`, { timeout: 30000 });
+    });
+    await copyStep("the box's chain holds what the confirm promised and nothing of the dismissal", async () => {
+      await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${confirmed}" && e.state === "completed"))`);
+      const held = (await fold(page)).map((entry) => entry.todo);
+      assert.ok(!held.includes(dismissed), `the dismissed card's todo ${dismissed} is on the chain`);
+    });
+  });
+}

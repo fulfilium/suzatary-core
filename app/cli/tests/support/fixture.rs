@@ -53,10 +53,21 @@ pub const BOX_SEED: &str = "e2e0000000000000000000000000000000000000000000000000
 pub const AGENT_SEED: &str = "e2e0000000000000000000000000000000000000000000000000000000000a9e";
 
 /// The fixture's root key, the public half of [`BOX_SEED`].
-fn fixture_root() -> prodrome_data::sign::PublicKey {
+pub(super) fn fixture_root() -> prodrome_data::sign::PublicKey {
     prodrome_dag::sign::Secret::new(BOX_SEED)
         .expect("the fixture's seed is a seed")
         .public()
+}
+
+/// The fixture's keys, as a box's first writer holds them: the root's, the box's and the agent's.
+pub(super) fn fixture_signers() -> anyhow::Result<suzatary_signatures::signatures::Signers> {
+    Ok(suzatary_signatures::signatures::Signers::Held(
+        suzatary_signatures::signatures::BoxKeys::of(
+            &fixture_root(),
+            &suzatary_base::capability::Secret::new(BOX_SEED),
+            &suzatary_base::capability::Secret::new(AGENT_SEED),
+        )?,
+    ))
 }
 
 /// The name of the secret the fixture's standing secret card asks for: the coding routine's
@@ -215,13 +226,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
     standing_cards(root, *connected)?;
     // The fixture adopts signatures as a box's first writer does: every chain registers the
     // box's key and the agent's, and its epoch makes what was built above history.
-    let signers = suzatary_signatures::signatures::Signers::Held(
-        suzatary_signatures::signatures::BoxKeys::of(
-            &fixture_root(),
-            &suzatary_base::capability::Secret::new(BOX_SEED),
-            &suzatary_base::capability::Secret::new(AGENT_SEED),
-        )?,
-    );
+    let signers = fixture_signers()?;
     let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
     answers(&read, no_model)?;
     if settings {

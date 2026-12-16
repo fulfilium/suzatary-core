@@ -76,6 +76,9 @@ export interface Suite {
   /** Register one test. The name is also the screenshot's, on failure; `probe`, a page expression, is what the
    * failure also writes down of the state the scene was about. */
   scene: (name: string, body: () => Promise<void>, probe?: string) => void;
+  /** One test over a world that holds real words: a failure keeps no picture, page or trace, and its error is what the
+   * body threw, so the body's own words must name no page text. */
+  bare: (name: string, body: () => Promise<void>) => void;
   /** The page's journal from the first call on, for this file; a failure writes it beside the picture. */
   journal: () => Promise<Journal>;
   /** Load the app at a hash and wait until it has drawn cards. */
@@ -485,6 +488,18 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
       return other;
     },
     journal: () => (journal ??= page.journal()),
+    bare(name: string, body: () => Promise<void>): void {
+      void test(`${prefix}: ${name}`, async () => {
+        try {
+          await blank();
+          await body();
+          assert.equal((await violations()).length, 0, "the page's policy refused something it loads or runs");
+        } catch (error: unknown) {
+          failed += 1;
+          throw error;
+        }
+      });
+    },
     scene(name: string, body: () => Promise<void>, probe?: string): void {
       const register = (): void => void test(`${prefix}: ${name}`, async () => {
         try {
@@ -692,11 +707,15 @@ export async function openInbox(page: Page, base: string): Promise<void> {
 
 /** The agent's writer run again: `scripts/web-e2e.sh` names the binary and the fixture's instance file. */
 export function rerunTriage(...flags: string[]): { ran: boolean; refused: string } {
-  const bin = process.env["E2E_TRIAGE_BIN"];
   const instance = process.env["E2E_TRIAGE_INSTANCE"];
-  if (bin === undefined || instance === undefined) {
-    throw new Error("E2E_TRIAGE_BIN/E2E_TRIAGE_INSTANCE are unset — scripts/web-e2e.sh sets them");
-  }
+  if (instance === undefined) throw new Error("E2E_TRIAGE_INSTANCE is unset — scripts/web-e2e.sh sets it");
+  return rerunTriageAt(instance, ...flags);
+}
+
+/** The agent's writer run against the deployment of `instance`: the card it files is that deployment's own. */
+export function rerunTriageAt(instance: string, ...flags: string[]): { ran: boolean; refused: string } {
+  const bin = process.env["E2E_TRIAGE_BIN"];
+  if (bin === undefined) throw new Error("E2E_TRIAGE_BIN is unset — scripts/web-e2e.sh sets it");
   const said = execFileSync(bin, ["fixture-triage", "--instance", instance, ...flags], { encoding: "utf8" });
   return JSON.parse(said.trim()) as { ran: boolean; refused: string };
 }
