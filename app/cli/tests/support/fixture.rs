@@ -661,9 +661,8 @@ fn undo_cards(root: &Path) -> anyhow::Result<()> {
     use suzatary_base::conversation_id::ConversationId;
     use suzatary_conversations::secretary::store::{Entry, Kind};
     use suzatary_inbox::secretary::acts::Act as BoxAct;
-    use suzatary_inbox::secretary::changes::{Act, Changeset, Provenance};
-    use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
-    use suzatary_inbox::secretary::responded::{Performed, Tried, Withdrawal};
+    use suzatary_inbox::secretary::proposal::Proposal;
+    use suzatary_inbox::secretary::responded::{Performed, Tried};
 
     let refused =
         |refusal: suzatary_base::refusal::Refusal| anyhow::anyhow!("{}", refusal.message());
@@ -672,65 +671,7 @@ fn undo_cards(root: &Path) -> anyhow::Result<()> {
     let conversations = store.conversations();
     let inbox = read.inbox_store();
     let now = SystemClock.now();
-    let add = |todo: &str, body: &str| Act::Add {
-        todo: todo.to_owned(),
-        fields: suzatary_record::todo::TodoFields {
-            body: body.to_owned(),
-            rationale: "a small errand".to_owned(),
-            kind: "todo".to_owned(),
-            category: "home".to_owned(),
-            price: None,
-            detail: String::new(),
-            waiting_on: String::new(),
-        },
-        from: Provenance::default(),
-    };
-    let cards = suzatary_topics::secretary::filed::TriageCards::new(conversations, &inbox);
-    let filed = [
-        add("sparekey", "Cut a spare key"),
-        add(CAST.todos.urgent.id, "Renew the lease"),
-        Act::Complete {
-            todo: "oldboiler".to_owned(),
-            note: "the letter says it is done".to_owned(),
-        },
-    ]
-    .into_iter()
-    .map(|act| {
-        cards
-            .file(
-                now,
-                Changeset::new("life", vec![act])?,
-                Reasons::new(
-                    "a message asks for it",
-                    vec![format!("todo:life/{}", CAST.todos.urgent.id).parse()?],
-                )?,
-                None,
-                &|_| Ok(()),
-            )
-            .map(|carded| carded.card)
-            .map_err(refused)
-    })
-    .collect::<anyhow::Result<Vec<_>>>()?;
-    let object_of = |card: &suzatary_base::reference::ProposalRef| {
-        inbox::fold(&inbox)
-            .map_err(refused)?
-            .objects()
-            .find(|object| object.asked.asked == *card)
-            .map(|object| object.id.clone())
-            .context("a filed card")
-    };
-    for card in &filed {
-        inbox::withdraw_unanswered(
-            &inbox,
-            &object_of(card)?,
-            &transcript::writer(),
-            now,
-            Withdrawal::NoLongerNeeded {
-                why: "it repeats another card".to_owned(),
-            },
-        )
-        .map_err(refused)?;
-    }
+    let filed = withdrawn(&inbox, conversations, now)?;
     let id = ConversationId::new(UNDO_CONVERSATION)?;
     transcript::start(
         conversations,
@@ -776,6 +717,80 @@ fn undo_cards(root: &Path) -> anyhow::Result<()> {
     )
     .map_err(refused)?;
     Ok(())
+}
+
+/// The three triage cards [`undo_cards`] offers back, filed and withdrawn as not needed.
+fn withdrawn(
+    store: &dyn suzatary_store::store::Prodrome<suzatary_inbox::secretary::inbox_event::InboxEvent>,
+    conversations: conversations::Conversations<'_>,
+    now: suzatary_base::capability::Datetime,
+) -> anyhow::Result<Vec<suzatary_base::reference::ProposalRef>> {
+    use suzatary_inbox::secretary::changes::{Act, Changeset, Provenance};
+    use suzatary_inbox::secretary::proposal::Reasons;
+    use suzatary_inbox::secretary::responded::Withdrawal;
+
+    let refused =
+        |refusal: suzatary_base::refusal::Refusal| anyhow::anyhow!("{}", refusal.message());
+    let add = |todo: &str, body: &str| Act::Add {
+        todo: todo.to_owned(),
+        fields: suzatary_record::todo::TodoFields {
+            body: body.to_owned(),
+            rationale: "a small errand".to_owned(),
+            kind: "todo".to_owned(),
+            category: "home".to_owned(),
+            price: None,
+            detail: String::new(),
+            waiting_on: String::new(),
+        },
+        from: Provenance::default(),
+    };
+    let cards = suzatary_topics::secretary::filed::TriageCards::new(conversations, store);
+    let filed = [
+        add("sparekey", "Cut a spare key"),
+        add(CAST.todos.urgent.id, "Renew the lease"),
+        Act::Complete {
+            todo: "oldboiler".to_owned(),
+            note: "the letter says it is done".to_owned(),
+        },
+    ]
+    .into_iter()
+    .map(|act| {
+        cards
+            .file(
+                now,
+                Changeset::new("life", vec![act])?,
+                Reasons::new(
+                    "a message asks for it",
+                    vec![format!("todo:life/{}", CAST.todos.urgent.id).parse()?],
+                )?,
+                None,
+                &|_| Ok(()),
+            )
+            .map(|carded| carded.card)
+            .map_err(refused)
+    })
+    .collect::<anyhow::Result<Vec<_>>>()?;
+    let object_of = |card: &suzatary_base::reference::ProposalRef| {
+        inbox::fold(store)
+            .map_err(refused)?
+            .objects()
+            .find(|object| object.asked.asked == *card)
+            .map(|object| object.id.clone())
+            .context("a filed card")
+    };
+    for card in &filed {
+        inbox::withdraw_unanswered(
+            store,
+            &object_of(card)?,
+            &transcript::writer(),
+            now,
+            Withdrawal::NoLongerNeeded {
+                why: "it repeats another card".to_owned(),
+            },
+        )
+        .map_err(refused)?;
+    }
+    Ok(filed)
 }
 
 /// The calendar a `--connected calendar` fixture has connected, whose link the box asks for.
