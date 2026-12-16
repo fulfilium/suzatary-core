@@ -18,9 +18,11 @@ use suzatary_plan::grouped::{Placed, grouped};
 use suzatary_plan::listed::{
     Calibration, Composition, ListRow, Listed, Store, Unresolved, Urgency, Value, listed, todos,
 };
-use suzatary_plan::priced::Objective;
+use suzatary_plan::priced::{Objective, Rows};
 use suzatary_plan::replay::{Frame, frame};
+use suzatary_plan::trial::Trial;
 use suzatary_plan::wait::{Audience, Held, Kept, Missing, Wait, blocker};
+use suzatary_record::decoration::records_of;
 use suzatary_signatures::chain_set::{ChainSet, home};
 use suzatary_signatures::chain_set::{NotAMember, Read};
 use suzatary_todo::shown::{Priority, gain, percent};
@@ -68,6 +70,10 @@ pub enum Action {
     /// gap is a prompt to write two or three actions that move the situation. It has no price and
     /// never stands among the actions of `todos open`.
     Gaps,
+    /// The open todos of the store `--chain` names priced twice, by today's reading and by the
+    /// links of `docs/CHORES-PLAN-2026-12-16.md`, and how the two lists differ. It prints counts
+    /// only, never a title or an id, and writes nothing.
+    Trial,
     /// The same readings at each instant from `--from` to `--at` (default now), `--every` apart:
     /// the value of each store's root and of each group, and the open rows by price. It only reads.
     /// With `--json`, one record per line.
@@ -145,6 +151,7 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
             )
         }
         Action::Gaps => gaps(&read, args.chain.as_deref(), args.at.or_now()),
+        Action::Trial => trial(&read, args.chain.as_deref(), args.at.or_now()),
         Action::Replay {
             from,
             every,
@@ -585,4 +592,25 @@ pub(crate) fn reading_of(
         .into_iter()
         .find(|row| row.chain == *chain && row.row.id == id)
         .map_or(Urgency::Unpriced, |row| row.reading)
+}
+
+/// The counts of the trial of the link reading on the store `only` names.
+fn trial(read: &Listing, only: Option<&str>, at: Datetime) -> anyhow::Result<()> {
+    let Some(name) = only else {
+        bail!("trial reads one store: name it with --chain");
+    };
+    let chain = ChainName::new(name)?;
+    let set = read.read.set(at);
+    let held = set.held(&chain)?;
+    let entries = set.entries(&chain)?;
+    let Some(env) = set.env(&chain)? else {
+        bail!("{name} has no environment to read");
+    };
+    let records = records_of(&held.sides.0);
+    let rows = Rows::new(&entries, &records, &env);
+    let Some(trial) = Trial::read(&rows, &held.sides.0, held.untrusted, instant_of(at)) else {
+        bail!("{name} has no one root, so nothing is priced under it");
+    };
+    println!("{}", trial.counts());
+    Ok(())
 }
