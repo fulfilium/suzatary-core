@@ -30,6 +30,27 @@ let sendingRun = 0;
 let releaseSending: () => Promise<void> = async () => {};
 let releaseOffline: () => Promise<void> = async () => {};
 
+/**
+ * The device's copy of the inbox dropped and read again from the box, which never held the tap a shot left unsent or
+ * refused: the next shot starts from the box's cards, and the shell's mark from nothing held.
+ */
+async function forgetInbox(page: Page): Promise<void> {
+  await page.resumeRequests();
+  await page.evaluate(`new Promise((done, fail) => {
+    const open = indexedDB.open("suzatary");
+    open.onerror = () => fail(open.error);
+    open.onsuccess = () => {
+      const db = open.result;
+      const tx = db.transaction(["replica"], "readwrite");
+      tx.objectStore("replica").delete(IDBKeyRange.bound("inbox/", "inbox/\\uffff"));
+      tx.oncomplete = () => { db.close(); done(true); };
+      tx.onerror = () => fail(tx.error);
+    };
+  })`);
+  await page.reload();
+  await page.waitFor(`document.getElementById("outbox").hidden === true`, { timeout: 15000 });
+}
+
 /** A todo added and marked done while the box refuses every object for good; resolves once the line names the refusal. */
 let refusedRun = 0;
 async function doneThenRefused(page: Page): Promise<string> {
@@ -511,9 +532,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "${stage === "refused" ? "1 refused" : "1 not sent yet"}"`, { timeout: 15000 });
       await page.evaluate(`new Promise((done) => setTimeout(done, 1000)).then(() => { document.querySelector("#outbox details").open = true; window.scrollTo(0, 0); return true; })`);
     },
-    undo: async (page: Page): Promise<void> => {
-      await page.resumeRequests();
-    },
+    undo: forgetInbox,
   })),
   // The same refusal after the reader let go of it: the line is gone and the todo reads as it did before the tap.
   {
