@@ -109,6 +109,20 @@ interface Shot {
 /** The fixture by the DNS name `gate::fixture_name` answers to, which `web/e2e/cdp.ts` maps to the writer's server. */
 const NAMED_BASE = "https://box.example.test";
 
+/** The checklist of a todo page in the middle of the window, with no toast of an earlier shot standing over it. */
+const checklistShown = async (page: Page): Promise<void> => {
+  await page.waitFor(`(document.getElementById("toast")?.textContent ?? "") === ""`, { timeout: 15000 });
+  await page.evaluate(`document.querySelector(".checklist").scrollIntoView({ block: "center" })`);
+  await page.scrollSettled();
+};
+
+/** The words of the checklist line that `todo-checklist-ticked` ticked, which its undo ticks back. */
+let ticked = "";
+
+/** The `aria-checked` of the checklist line with these words. */
+const checkedOf = (words: string): string =>
+  `[...document.querySelectorAll(".checklist .checkbox")].find((c) => c.textContent === ${JSON.stringify(words)}).getAttribute("aria-checked")`;
+
 /** The device reading is asked again as the page settles, so the last line is scrolled to once it has. */
 const lastLine = async (page: Page): Promise<void> => {
   await page.evaluate(`new Promise((done) => setTimeout(done, 1500)).then(() => document.querySelector(".settingskey").scrollIntoView({ block: "end" }))`);
@@ -270,12 +284,14 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
     },
   },
-  // The first line of a checklist, before and after its tick; a second tick puts it back.
+  // A checklist line, before and after its tick: both pictures show the same lines, with no toast of an earlier shot
+  // over them, and the line ticked is one that stood unticked. A second tick puts it back.
   {
     name: "todo-checklist-before",
     hash: `#/todo/${todos.checklist.id}`,
     ready: `document.querySelector(".checklist .checkbox") !== null`,
     base: WRITE_BASE,
+    act: checklistShown,
   },
   {
     name: "todo-checklist-ticked",
@@ -283,16 +299,14 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector(".checklist .checkbox") !== null`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      const first = `document.querySelector(".checklist .checkbox").getAttribute("aria-checked")`;
-      const was = await page.evaluate<string>(first);
-      await page.click(".checklist .checkbox");
-      await page.waitFor(`${first} !== ${JSON.stringify(was)}`, { timeout: 8000 });
+      await checklistShown(page);
+      ticked = await page.evaluate<string>(`document.querySelector('.checklist .checkbox[aria-checked="false"]').textContent`);
+      await page.clickText(".checklist .checkbox", ticked);
+      await page.waitFor(`${checkedOf(ticked)} === "true"`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {
-      const first = `document.querySelector(".checklist .checkbox").getAttribute("aria-checked")`;
-      const was = await page.evaluate<string>(first);
-      await page.click(".checklist .checkbox");
-      await page.waitFor(`${first} !== ${JSON.stringify(was)}`, { timeout: 8000 });
+      await page.clickText(".checklist .checkbox", ticked);
+      await page.waitFor(`${checkedOf(ticked)} === "false"`, { timeout: 8000 });
     },
   },
   // The list's one control opened: the search, the filters and the grouping under the title.
