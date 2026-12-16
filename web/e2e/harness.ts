@@ -293,13 +293,16 @@ export async function freshConversation(page: Page, base: string, title = "Untit
   return page.evaluate<string>(opened(title));
 }
 
+/** What presses a control: `tapped` where the press is under test, a bare click where it only sets a scene up. */
+export type Press = (page: Page, selector: string) => Promise<void>;
+
 /** `said` asked in a fresh conversation of `base`; the page is on it with the question sent, and its id answers. */
-export async function converse(page: Page, base: string, said: string, title = "Untitled"): Promise<string> {
+export async function converse(page: Page, base: string, said: string, title = "Untitled", press: Press = tapped): Promise<string> {
   const id = await freshConversation(page, base, title);
   await page.navigate(`${base}/#/secretary/${id}`);
   await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   await page.type("#compose", said);
-  await tapped(page, ".composesend");
+  await press(page, ".composesend");
   // The composer empties once the tab has kept the line: a person leaves the page after that, and a reload before it can lose the line.
   await page.waitFor(`document.querySelector("#compose")?.value === ""`, { timeout: 8000 });
   return id;
@@ -714,10 +717,10 @@ export async function openInPlace(page: Page, todo: string): Promise<void> {
 }
 
 /** Mark a todo done from the list; the Done button arrives with `GET /api/me`'s answer, not with the line. */
-export async function doneFromList(page: Page, todo: string): Promise<void> {
+export async function doneFromList(page: Page, todo: string, press: Press = tapped): Promise<void> {
   await openInPlace(page, todo);
   await page.waitFor(`document.querySelector('.rowopen[data-todo="${todo}"] .act-done') !== null`, { timeout: 8000 });
-  await tapped(page, `.rowopen[data-todo="${todo}"] .act-done`);
+  await press(page, `.rowopen[data-todo="${todo}"] .act-done`);
 }
 
 /** Go to a todo from the list the way a phone does: open it in place, then Open. */

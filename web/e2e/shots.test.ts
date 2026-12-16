@@ -10,7 +10,8 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
+import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot } from "./harness";
+import type { Press } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
 
@@ -20,6 +21,9 @@ const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
 mkdirSync(OUT, { recursive: true });
 
 const ONLY = process.env["SUZATARY_SHOTS_ONLY"];
+
+/** The gallery sets a scene up with bare clicks: it shows pages and asserts none of their taps, which `tapped` holds for a second each. */
+const click: Press = (page, selector) => page.click(selector);
 
 /** A round that holds an answer or the box's closing line, with nothing still running. */
 const ROUND_ENDED = `document.querySelector("#view .round .turn-model, #view .round .turn-box") !== null && document.querySelector(".answerplace .answerstate") === null`;
@@ -72,21 +76,21 @@ async function doneThenRefused(page: Page): Promise<string> {
   const word = ["one", "two", "three", "four", "five", "six"][refusedRun] ?? `more${refusedRun}`;
   refusedRun += 1;
   const id = `refuseddemo${word}`;
-  await tapped(page, ".picker .pickerhandle");
+  await page.click(".picker .pickerhandle");
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
   await page.type(".draftbody", `Refused demo ${word}`);
-  await tapped(page, ".addbtn");
+  await page.click(".addbtn");
   await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
   // The add reaches the box first, whole, so only the Done is refused.
   await page.waitFor(`document.querySelector('${row(id)}') !== null && document.querySelector(".tree .row.pending") === null`, { timeout: 15000 });
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}"))`, { timeout: 15000 });
   await page.refuseObjects(["/objects"], "this device may not complete todos here");
-  if (await page.evaluate<boolean>(`window.innerWidth < 992`)) await doneFromList(page, id);
+  if (await page.evaluate<boolean>(`window.innerWidth < 992`)) await doneFromList(page, id, click);
   else {
     await page.click(`${row(id)} .rowmain`);
     await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
-    await tapped(page, ".actrow .act-done");
+    await page.click(".actrow .act-done");
   }
   await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("was refused by the remote: this device may not complete todos here")`, { timeout: 15000 });
   await page.waitFor(`document.querySelector('${row(id)}') !== null && document.querySelector('${row(id)} .queuedmark') === null`, { timeout: 8000 });
@@ -126,6 +130,12 @@ const panelShown = async (page: Page): Promise<void> => {
   await page.scrollSettled();
 };
 
+/**
+ * The toast an act raised, put away so it stands over no picture. Waiting for its dwell to run out costs the undo
+ * window (8 s); the next toast shows itself again.
+ */
+const toastAway = (page: Page): Promise<boolean> => page.evaluate(`(() => { document.getElementById("toast").hidden = true; return true; })()`);
+
 /** True once the toast says `words`. */
 const toastSays = (words: string): string => `(document.getElementById("toast")?.textContent ?? "").includes("${words}")`;
 
@@ -144,7 +154,7 @@ const PANE_DONE = `.typstframe .tinplace [data-intent^="done "]`;
 
 /** The checklist of a todo page in the middle of the window, with no toast of an earlier shot standing over it. */
 const checklistShown = async (page: Page): Promise<void> => {
-  await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+  await toastAway(page);
   await page.evaluate(`document.querySelector(".checklist").scrollIntoView({ block: "center" })`);
   await page.scrollSettled();
 };
@@ -193,7 +203,7 @@ const groupedBy =
 let sendConversation: string | null = null;
 
 async function proposedSend(page: Page): Promise<string> {
-  if (sendConversation === null) sendConversation = await converse(page, WRITE_BASE, "propose the reply seen on a phone");
+  if (sendConversation === null) sendConversation = await converse(page, WRITE_BASE, "propose the reply seen on a phone", "Untitled", click);
   else await page.navigate(`${WRITE_BASE}/#/secretary/${sendConversation}`);
   await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
   return sendConversation;
@@ -201,7 +211,7 @@ async function proposedSend(page: Page): Promise<string> {
 
 /** No, then the details shut: the card as the next shot finds it. */
 async function closeSend(page: Page, card: string): Promise<void> {
-  await tapped(page, `${card} .act-cancelsend`);
+  await page.click(`${card} .act-cancelsend`);
   await page.click(`${card} .proposaldetails .fold`);
   await page.waitFor(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "false"`, { timeout: 4000 });
 }
@@ -239,11 +249,11 @@ function sendingToast(width: number): Shot {
     act: async (page: Page): Promise<void> => {
       const word = ["first", "second"][sentRun] ?? `more${sentRun}`;
       sentRun += 1;
-      await converse(page, WRITE_BASE, `propose the ${word} reply sent from a phone`);
+      await converse(page, WRITE_BASE, `propose the ${word} reply sent from a phone`, "Untitled", click);
       await page.waitFor(`document.querySelector(".proposal .act-send") !== null`, { timeout: 20000 });
       await tapAtTheFoot(page, ".proposal .act-send");
       await page.waitFor(`document.querySelector(".proposal .act-send.confirming") !== null`, { timeout: 4000 });
-      await tapped(page, ".proposal .act-send.confirming");
+      await page.click(".proposal .act-send.confirming");
       await page.waitFor(`(document.querySelector("#toast")?.textContent ?? "") !== ""`, { timeout: 8000 });
     },
   };
@@ -398,7 +408,7 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      await doneFromList(page, todos.high.id);
+      await doneFromList(page, todos.high.id, click);
       await page.waitFor(toastSays("marked done"), { timeout: 8000 });
     },
     undo: undoFromToast,
@@ -410,7 +420,7 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      await doneFromList(page, todos.high.id);
+      await doneFromList(page, todos.high.id, click);
       await page.waitFor(toastSays("marked done"), { timeout: 8000 });
       await undoFromToast(page);
     },
@@ -437,7 +447,7 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+      await toastAway(page);
       await page.waitFor(`document.querySelector('${CARD} .act-done') !== null`, { timeout: 8000 });
     },
   },
@@ -472,10 +482,10 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      await tapped(page, ".picker .pickerhandle");
+      await page.click(".picker .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
       await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
-      await tapped(page, ".addbtn");
+      await page.click(".addbtn");
       await page.waitFor(`[...document.querySelectorAll(".addsheet .formrefusal")].some((p) => !p.hidden)`);
     },
     undo: async (page: Page): Promise<void> => {
@@ -522,7 +532,7 @@ const SHOTS: readonly Shot[] = [
     width: 360,
     height: 330,
     act: async (page: Page): Promise<void> => {
-      await converse(page, WRITE_BASE, "give me a rendered answer");
+      await converse(page, WRITE_BASE, "give me a rendered answer", "Untitled", click);
       await page.waitFor(`document.querySelector(".turnanswer") !== null`, { timeout: 20000 });
       await page.evaluate(`document.querySelector("#compose").focus()`);
     },
@@ -618,11 +628,11 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       const card = await answerable(page);
-      await tapped(page, `${card} .act-dismiss`);
+      await page.click(`${card} .act-dismiss`);
       await page.type(`${card} [data-field^=reason]`, "not this week");
       await page.block(["*/api/stores/inbox/objects*"]);
       try {
-        await tapped(page, `${card} .act-dismiss.confirming`);
+        await page.click(`${card} .act-dismiss.confirming`);
         await page.waitFor(`(document.querySelector('${card} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 8000 });
       } catch (error: unknown) {
         // The next shot's pages hand their writes over again.
@@ -648,13 +658,13 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       const card = ".inboxpage .proposals > .proposal.proposal-standing";
       await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 15000 });
-      await tapped(page, `${card} .act-dismiss`);
-      await tapped(page, `${card} .act-dismiss.confirming`);
+      await page.click(`${card} .act-dismiss`);
+      await page.click(`${card} .act-dismiss.confirming`);
       await page.waitFor(`document.getElementById("toast")?.textContent?.startsWith("Say why first") === true`, { timeout: 8000 });
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
     },
     undo: async (page: Page): Promise<void> => {
-      await tapped(page, ".inboxpage .act-canceldismiss");
+      await page.click(".inboxpage .act-canceldismiss");
     },
   },
   // Done, on its way: the row says so, quietly, and nothing else on the page does.
@@ -668,19 +678,19 @@ const SHOTS: readonly Shot[] = [
       const word = ["one", "two", "three", "four", "five", "six"][sendingRun] ?? `more${sendingRun}`;
       sendingRun += 1;
       const id = `sendingdemo${word}`;
-      await tapped(page, ".picker .pickerhandle");
+      await page.click(".picker .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
       await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
       await page.type(".draftbody", `Sending demo ${word}`);
-      await tapped(page, ".addbtn");
+      await page.click(".addbtn");
       await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
       releaseSending = await page.holdRequests(["/objects"]);
       // A phone opens the line in place; a wide window selects it into the pane beside the list.
-      if (await page.evaluate<boolean>(`window.innerWidth < 992`)) await doneFromList(page, id);
+      if (await page.evaluate<boolean>(`window.innerWidth < 992`)) await doneFromList(page, id, click);
       else {
         await page.click(`${row(id)} .rowmain`);
         await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
-        await tapped(page, ".actrow .act-done");
+        await page.click(".actrow .act-done");
       }
       await page.waitFor(`document.querySelector('${row(id)} .queuedmark')?.textContent === "done · sending"`, { timeout: 8000 });
     },
@@ -711,7 +721,9 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       const id = await doneThenRefused(page);
-      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+      await toastAway(page);
+      // The row stands missing for a moment while the page settles after the refusal.
+      await page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 15000 });
       await page.evaluate(`(() => { document.querySelector('${row(id)}').scrollIntoView({ block: "center" }); return true; })()`);
     },
     undo: async (page: Page): Promise<void> => {
@@ -733,10 +745,10 @@ const SHOTS: readonly Shot[] = [
       const card = `.inboxpage .proposal[data-conversation="${id}"]`;
       await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 20000 });
       await page.refuseObjects(["/api/stores/inbox/objects"], stage === "refused" ? "this device may not answer cards here" : "this device is not trusted yet", stage === "refused" ? "final" : "trust");
-      await tapped(page, `${card} .act-dismiss`);
+      await page.click(`${card} .act-dismiss`);
       await page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
       await page.type(`${card} [data-field^=reason]`, "not wanted");
-      await tapped(page, `${card} .act-dismiss.confirming`);
+      await page.click(`${card} .act-dismiss.confirming`);
       await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "${stage === "refused" ? "1 refused" : "1 not sent yet"}"`, { timeout: 15000 });
       await page.evaluate(`new Promise((done) => setTimeout(done, 1000)).then(() => { document.querySelector("#outbox details").open = true; window.scrollTo(0, 0); return true; })`);
     },
@@ -754,7 +766,9 @@ const SHOTS: readonly Shot[] = [
       await page.click("#excluded .sincedismiss");
       await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
       // The toast of the refusal goes first, then the picture is of the todo as it was before the tap.
-      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+      await toastAway(page);
+      // The row stands missing for a moment while the page settles after the refusal.
+      await page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 15000 });
       await page.evaluate(`(() => { document.querySelector('${row(id)}').scrollIntoView({ block: "center" }); return true; })()`);
     },
   },
@@ -772,13 +786,13 @@ const SHOTS: readonly Shot[] = [
         `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}"))`,
       );
       if (!exists) {
-        await tapped(page, ".picker .pickerhandle");
+        await page.click(".picker .pickerhandle");
         await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
         await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
         await page.type(".draftbody", "Deferral graph demo");
         // Only a todo with a term can be deferred, and a new todo has one only as a cycle.
         await page.clickText(".addsheet .choice > *", "After a pass");
-        await tapped(page, ".addbtn");
+        await page.click(".addbtn");
         await page.waitFor(`document.querySelector('.tree .row[data-todo="${id}"]') !== null`, { timeout: 8000 });
         // The row is the replica's, drawn before the push, and the todo page asks the box: without the toast it can open on a 404.
         await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
@@ -796,7 +810,7 @@ const SHOTS: readonly Shot[] = [
         node.dispatchEvent(new Event("input", { bubbles: true }));
         return true;
       })()`);
-      await tapped(page, ".deferbox .addbtn");
+      await page.click(".deferbox .addbtn");
       await page.waitFor(`document.getElementById("toast")?.textContent?.includes("deferred") === true`, {
         timeout: 4000,
       });
@@ -916,7 +930,7 @@ const SHOTS: readonly Shot[] = [
       await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
       await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
       await page.type("#compose", "remember my accountant and my answers");
-      await tapped(page, ".composesend");
+      await page.click(".composesend");
       await page.waitFor(`document.querySelectorAll(".receipt").length === 2`, { timeout: 20000 });
       await page.navigate(`${WRITE_BASE}/#/secretary/memory`);
       await page.waitFor(`document.querySelectorAll(".memorypage .memorygroup").length > 1`, { timeout: 15000 });
@@ -936,7 +950,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
       // A heading and a panel, so the picture shows what a rendered answer looks like.
       await page.type("#compose", "give me a rendered answer");
-      await tapped(page, ".composesend");
+      await page.click(".composesend");
       await page.waitFor(`document.querySelectorAll(".turn-person").length > 0`, { timeout: 8000 });
       await page.waitFor(`document.querySelector(".answerblock.rich") !== null`, { timeout: 8000 });
     },
@@ -947,7 +961,7 @@ const SHOTS: readonly Shot[] = [
     hash: "#/",
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     act: async (page: Page): Promise<void> => {
-      await tapped(page, ".picker .pickerhandle");
+      await page.click(".picker .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.querySelector(".addbtn")?.disabled === true`);
       // The sheet scrolls under its button: the words that say why the device cannot write are brought into view.
       await page.waitFor(`document.querySelector(".addsheet .readonly") !== null`, { timeout: 8000 });
@@ -1183,7 +1197,7 @@ const SHOTS: readonly Shot[] = [
       // Held after the conversation is opened, which the box must take first.
       releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
       await page.type("#compose", "give me a rendered answer");
-      await tapped(page, ".composesend");
+      await page.click(".composesend");
       await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…"`, { timeout: 8000 });
       // One question is one change: the toast counts what the person did, not the objects it wrote.
       if (stage !== "sending") {
@@ -1213,7 +1227,7 @@ const SHOTS: readonly Shot[] = [
       await page.navigate(`${WRITE_BASE}/?fresh=${Date.now()}#/secretary/${id}`);
       await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
       await page.type("#compose", "give me a rendered answer");
-      await tapped(page, ".composesend");
+      await page.click(".composesend");
       await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…"`, { timeout: 8000 });
       if (stage === "landed") {
         await held();
@@ -1343,7 +1357,7 @@ const SHOTS: readonly Shot[] = [
       await page.reload();
       await page.waitFor(`document.querySelector('${card} .proposalsecretfield input') !== null`, { timeout: 15000 });
       await page.type(`${card} .proposalsecretfield input`, "a value typed on a phone");
-      await tapped(page, `${card} .act-store`);
+      await page.click(`${card} .act-store`);
       await page.waitFor(`(document.querySelector("#toast")?.textContent ?? "").includes("has not reached the box since the card came")`, { timeout: 8000 });
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
     },
@@ -1367,10 +1381,10 @@ const SHOTS: readonly Shot[] = [
       unreadRun += 1;
       rerunTriage("--hold", `e2eshotunread${unreadRun}`);
       await new Promise((done) => setTimeout(done, 4000));
-      await tapped(page, `${card} .act-dismiss`);
+      await page.click(`${card} .act-dismiss`);
       await page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
       await page.type(`${card} [data-field^=reason]`, "not this week");
-      await tapped(page, `${card} .act-dismiss.confirming`);
+      await page.click(`${card} .act-dismiss.confirming`);
       await page.waitFor(`new Promise((ok) => { const o = indexedDB.open("suzatary-decisions"); o.onsuccess = () => { const r = o.result.transaction("decisions").objectStore("decisions").getAll(); r.onsuccess = () => ok(r.result.length === 1 && r.result[0].tried.type === "Failed"); }; })`, { timeout: 15000 });
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
     },
@@ -1410,7 +1424,7 @@ let answeredRun = 0;
 async function answerable(page: Page): Promise<string> {
   const said = ANSWERED[answeredRun] ?? "propose the reply being answered";
   answeredRun += 1;
-  const id = await converse(page, WRITE_BASE, said);
+  const id = await converse(page, WRITE_BASE, said, "Untitled", click);
   await page.waitFor(`document.querySelector('.proposal[data-proposal="0"] .act-dismiss') !== null`, { timeout: 20000 });
   await page.attachWorkers();
   await page.navigate(`${WRITE_BASE}/#/inbox`);
@@ -1427,7 +1441,7 @@ async function ask(page: Page, said: string): Promise<void> {
   await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
   await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
   await page.type("#compose", said);
-  await tapped(page, ".composesend");
+  await page.click(".composesend");
 }
 
 /** A `waitFor` answers once an element exists and chromium composites on its own schedule, so this waits for the pixels. */
