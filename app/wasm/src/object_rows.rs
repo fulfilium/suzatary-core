@@ -3,7 +3,7 @@
 
 use std::cell::OnceCell;
 
-use prodrome_data::event::{Envelope, Hash, parse_envelope};
+use prodrome_data::event::{Envelope, Hash, event_id, parse_envelope};
 use prodrome_data::schema::Schema;
 use prodrome_wasm_exports::Replica;
 use suzatary_lines::secretary::object_stores;
@@ -12,6 +12,7 @@ use suzatary_signatures::chain_skeleton::ChainHeader;
 use suzatary_skeleton::prints::Prints;
 use suzatary_skeleton::replica::Skeletal;
 use suzatary_store::replica::held::Node as _;
+use suzatary_store::replica::journal::Seen;
 use suzatary_store::replica::objects::Printed;
 use suzatary_store::replica::objects::{self, Move, Object, Objects};
 use suzatary_store::replica::writes::{Answer, Refusal};
@@ -274,6 +275,24 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     /// with what it signs and never beside it (`Writes::held`).
     pub fn held_writes(&self) -> Result<String, JsError> {
         held_json(self.replica.held(), |o| !o.is_signature())
+    }
+
+    /// `Seen` as JSON: what this replica says of the object that spells the event `event`, a
+    /// canonical print. It reads no register of the store, so it answers where a reading throws.
+    pub fn holds_event(&self, event: &str) -> Result<String, JsError> {
+        let id = Hash::of_bytes(event.as_bytes());
+        let schema = E::vocabulary();
+        let spelled = self
+            .replica
+            .own()
+            .filter(|o| o.answer != Answer::LetGo)
+            .find(|o| {
+                matches!(
+                    parse_envelope::<E>(&schema, o.node.literal()),
+                    Ok(Envelope::Change(change)) if event_id(&change.event) == id
+                )
+            });
+        json(&spelled.map_or(Seen::Nowhere, |o| self.replica.seen(o.node.name())))
     }
 
     pub fn answered(&mut self, receipt: &str) -> Result<Step, JsError> {
@@ -846,6 +865,9 @@ macro_rules! objects_store {
             }
             pub fn held_writes(&self) -> Result<String, wasm_bindgen::JsError> {
                 self.0.held_writes()
+            }
+            pub fn holds_event(&self, event: &str) -> Result<String, wasm_bindgen::JsError> {
+                self.0.holds_event(event)
             }
             pub fn unsigned(&self) -> Result<String, wasm_bindgen::JsError> {
                 self.0.unsigned()
