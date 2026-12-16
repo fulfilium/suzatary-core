@@ -959,7 +959,8 @@ a {
   align-items: center;
   justify-content: flex-end;
   gap: var(--s-2);
-  padding: 0 var(--s-3h) var(--s-3);
+  padding: var(--s-2) var(--s-3h) var(--s-3);
+  flex-wrap: wrap;
 }
 
 .cardid {

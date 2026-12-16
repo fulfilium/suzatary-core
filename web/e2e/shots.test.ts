@@ -109,6 +109,12 @@ interface Shot {
 /** The fixture by the DNS name `gate::fixture_name` answers to, which `web/e2e/cdp.ts` maps to the writer's server. */
 const NAMED_BASE = "https://box.example.test";
 
+/** The panel of the line opened in place, with its buttons in the window and the add bar below them. */
+const panelShown = async (page: Page): Promise<void> => {
+  await page.evaluate(`document.querySelector(".rowopen").scrollIntoView({ block: "center" })`);
+  await page.scrollSettled();
+};
+
 /** True once the toast says `words`. */
 const toastSays = (words: string): string => `(document.getElementById("toast")?.textContent ?? "").includes("${words}")`;
 
@@ -342,7 +348,10 @@ const SHOTS: readonly Shot[] = [
     hash: "#/",
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     phoneOnly: true,
-    act: async (page: Page): Promise<void> => openInPlace(page, todos.urgent.id),
+    act: async (page: Page): Promise<void> => {
+      await openInPlace(page, todos.urgent.id);
+      await panelShown(page);
+    },
     undo: async (page: Page): Promise<void> => {
       await page.click(`.tree .row[data-todo="${todos.urgent.id}"] .rowmain`);
       await page.waitFor(`document.querySelector(".rowopen") === null`);
@@ -351,6 +360,21 @@ const SHOTS: readonly Shot[] = [
   // The acts of a todo, drawn alike in the list's panel, on the todo's page and on a message's card: the same buttons
   // before, a toast with Undo once Done, and a toast that says what the Undo reversed. Undo from the toast restores the
   // todo, so the next scene starts from the box's own state.
+  {
+    name: "list-opened-before",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await openInPlace(page, todos.high.id);
+      await panelShown(page);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.click(`.tree .row[data-todo="${todos.high.id}"] .rowmain`);
+      await page.waitFor(`document.querySelector(".rowopen") === null`);
+    },
+  },
   {
     name: "list-opened-done",
     hash: "#/",
@@ -383,8 +407,10 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await page.click(".actrow .act-done");
+      await page.waitFor(`document.querySelector(".actrow .act-reopen") !== null`, { timeout: 8000 });
       await page.waitFor(toastSays("marked done"), { timeout: 8000 });
       await undoFromToast(page);
+      await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
     },
   },
   // A message's card of a todo it started: Done, Cancel and Confirm (the triage agent wrote it), as the panel offers them.
@@ -405,7 +431,7 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      await tapped(page, `${CARD} .act-done`);
+      await page.click(`${CARD} .act-done`);
       await page.waitFor(toastSays("marked done"), { timeout: 8000 });
     },
     undo: undoFromToast,
@@ -417,7 +443,7 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
-      await tapped(page, `${CARD} .act-done`);
+      await page.click(`${CARD} .act-done`);
       await page.waitFor(toastSays("marked done"), { timeout: 8000 });
       await undoFromToast(page);
     },
