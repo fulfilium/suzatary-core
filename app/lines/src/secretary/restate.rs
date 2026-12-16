@@ -300,59 +300,33 @@ enum Fill {
 /// The shape of a line of `id` with its old form filled as the reader reads it today: an opening's
 /// kind off its conversation's id, a turn's carry off the fold's answer for the turn.
 fn filled(id: &ConversationId, shape: &LineShape, carried: Option<Taint>) -> (LineShape, Fill) {
-    let carry = carried.unwrap_or(Taint::Tainted);
-    match shape.clone() {
-        LineShape::Opened { model, kind: None } => (
-            LineShape::Opened {
-                model,
-                kind: Some(unkinded(id)),
+    let carry = Some(carried.unwrap_or(Taint::Tainted));
+    let mut shape = shape.clone();
+    let fill = if let LineShape::Opened {
+        kind: kind @ None, ..
+    } = &mut shape
+    {
+        *kind = Some(unkinded(id));
+        Fill::Kind
+    } else if let LineShape::Said {
+        turn:
+            TurnShape::Model {
+                carries: carries @ None,
+                ..
+            }
+            | TurnShape::Tool {
+                carries: carries @ None,
+                ..
             },
-            Fill::Kind,
-        ),
-        LineShape::Said {
-            turn:
-                TurnShape::Model {
-                    calls,
-                    carries: None,
-                },
-            by,
-            saying,
-        } => (
-            LineShape::Said {
-                turn: TurnShape::Model {
-                    calls,
-                    carries: Some(carry),
-                },
-                by,
-                saying,
-            },
-            Fill::Carry,
-        ),
-        LineShape::Said {
-            turn:
-                TurnShape::Tool {
-                    verb,
-                    outcome,
-                    files,
-                    carries: None,
-                },
-            by,
-            saying,
-        } => (
-            LineShape::Said {
-                turn: TurnShape::Tool {
-                    verb,
-                    outcome,
-                    files,
-                    carries: Some(carry),
-                },
-                by,
-                saying,
-            },
-            Fill::Carry,
-        ),
-        other => (other, Fill::Nothing),
-    }
+        ..
+    } = &mut shape
+    {
+        *carries = carry;
+        Fill::Carry
+    } else {
+        Fill::Nothing
+    };
+    (shape, fill)
 }
 
 /// The names of other lines that a shape holds.
