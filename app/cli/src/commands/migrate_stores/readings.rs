@@ -26,13 +26,7 @@ pub fn of(instance: &Instance) -> anyhow::Result<[(&'static str, String); 3]> {
     }
     let roots = Registrar::Roots([instance.root().clone()].into_iter().collect());
     Ok([
-        (
-            "settled",
-            settled
-                .iter()
-                .map(|(phase, count)| format!("{phase} {count}\n"))
-                .collect(),
-        ),
+        ("settled", counted(&settled)),
         ("trust-inbox", trust(&inbox, &roots)?),
         (
             "trust-lines",
@@ -61,10 +55,7 @@ fn trust<E: prodrome_data::schema::Schema>(
         };
         *counts.entry(kind).or_default() += 1;
     }
-    Ok(counts
-        .iter()
-        .map(|(kind, count)| format!("{kind} {count}\n"))
-        .collect())
+    Ok(counted(&counts))
 }
 
 /// The counts each reading digests, under its name.
@@ -76,4 +67,13 @@ pub fn print(
         writeln!(out, "{name}: {}", counts.trim_end().replace('\n', ", "))?;
     }
     Ok(())
+}
+
+/// One `name count` to a line, in name order.
+fn counted<K: std::fmt::Display>(counts: &BTreeMap<K, usize>) -> String {
+    counts
+        .iter()
+        .map(|(name, count)| [name.to_string(), count.to_string()].join(" "))
+        .collect::<Vec<_>>()
+        .join("\n")
 }

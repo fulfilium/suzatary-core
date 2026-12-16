@@ -60,12 +60,12 @@ pub fn migrate(
     writeln!(out, "lines")?;
     lines.print(out, &restating)?;
     settled.refuse_while_standing()?;
-    lines.refuse_while_unreadable(&restating)?;
+    LinesPlan::refuse_while_unreadable(&restating)?;
     if !apply {
         writeln!(out, "wrote nothing; --apply writes both stores")?;
         return Ok(());
     }
-    let moved = inbox.rewritten(&settled.plan, |event| event.clone(), signers)?;
+    let moved = inbox.rewritten(&settled.plan, InboxEvent::clone, signers)?;
     writeln!(out, "inbox: {}", Tally::of(&moved))?;
     let stores = conversations.conversations();
     let fresh: Vec<_> = restating.fresh().map(|key| (key.name(), key)).collect();
@@ -203,12 +203,7 @@ impl InboxPlan {
         for key in retired.into_values() {
             *cards.entry(key).or_default() += 1;
         }
-        let moved = rewrite::dry_run(
-            inbox.inner(),
-            &plan,
-            |event: &InboxEvent| event.clone(),
-            signers,
-        )?;
+        let moved = rewrite::dry_run(inbox.inner(), &plan, InboxEvent::clone, signers)?;
         Ok(Self {
             lacks: objects
                 .iter()
@@ -368,7 +363,7 @@ impl LinesPlan {
         writeln!(out, "  {}", self.tally)
     }
 
-    fn refuse_while_unreadable(&self, restating: &Restating) -> anyhow::Result<()> {
+    fn refuse_while_unreadable(restating: &Restating) -> anyhow::Result<()> {
         match restating.counts.unreadable.len() {
             0 => Ok(()),
             count => bail!("{count} conversation(s) do not fold; nothing is written"),
