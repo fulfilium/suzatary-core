@@ -1,8 +1,6 @@
-//! What a person decided on this device, as the journal keeps it: a card answer or an ask, spelled
-//! once, at the tap, so that the event it makes is a function of the decision alone.
-//!
-//! A value the person typed is sealed to the card's key when the decision is made, so the journal
-//! holds the sealed bytes and never the value.
+//! What a person decided on this device, as the journal keeps it: an answer or an ask whose event
+//! is a function of the decision alone. A typed value is sealed to the card's key when the
+//! decision is made, so the journal never holds it.
 
 use prodrome_data::event::{Actor, canonical};
 use prodrome_data::instant::datetime_of;

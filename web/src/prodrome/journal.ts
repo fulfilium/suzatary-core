@@ -1,10 +1,7 @@
-// The device's journal of decisions: what a person decided is kept in a database of its own before any store is read, and
-// one idempotent settling of a store spells each kept decision into it. The database is not a replica's: no reset, epoch
-// change or compaction of a store touches it, so a decision outlives anything that happens to a store.
-//
-// A row holds the decision, the store it is for and whether a try to spell it failed; where a decision stands is read off
-// the store (`Seen`) by the core's `journal::reading`, never kept in the row. The journal knows no schema: a decision is
-// the print the caller made, and the reason a try failed is the caller's own sum `W`.
+// The device's journal of decisions: kept in a database of its own before any store is read, so no reset or compaction of a
+// store touches it, and spelled into the store by one idempotent settling. A row holds the decision, its store and whether a
+// try to spell it failed; where it stands is read off the store (`Seen`) by the core's `journal::reading`. It knows no
+// schema: a decision is the caller's print, and the reason a try failed is the caller's sum `W`.
 
 import type replicasync from "./replicasync"
 import { sha256Hex } from "./hash"
@@ -12,21 +9,18 @@ import idb from "../app/idb"
 import d from "../wire/decoder"
 
 export namespace journal {
-  // Whether a try to spell the decision failed: since when (epoch milliseconds, of the first failure since the last
-  // success) and how often.
+  // `since` is the first failure since the last success, in epoch milliseconds.
   export type Tried<W> = { readonly type: "Untried" } | { readonly type: "Failed"; readonly why: W; readonly since: number; readonly tries: number }
   export type Row<S extends string, W> = { readonly store: S; readonly decision: string; readonly tried: Tried<W> }
-  // A row with its key, the hash of the decision's print, so keeping a decision twice keeps it once.
+  // `id` is the hash of the decision's print, so a decision kept twice is kept once.
   export type Entry<S extends string, W> = Row<S, W> & { readonly id: string }
 
-  // What a store says of the object that spells a decision's event (`Objects::seen`).
   export type Seen =
     | { readonly type: "Nowhere" }
     | { readonly type: "Unsent"; readonly standing: replicasync.Standing }
     | { readonly type: "Taken" }
     | { readonly type: "Landed" }
 
-  // Where a decision stands, as the core reads it from its row and `Seen` (`journal::reading`).
   export type Standing<W> =
     | { readonly type: "Kept" }
     | { readonly type: "Unmade"; readonly why: W; readonly since: number; readonly tries: number }

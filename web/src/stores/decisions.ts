@@ -1,6 +1,5 @@
-// What a person decided on this device (a card's answer, an ask of the box), kept in the journal before any store is read
-// and spelled into its store by `settle`. The journal knows no schema (`prodrome/journal`); this is where a decision is the
-// core's (`decide_answer`, `decide_ask`) and where a store lends its turn, its reading of an event and its append.
+// What a person decided on this device (a card's answer, an ask of the box), kept in the journal before any store is read and
+// spelled into its store by `settle`: the core makes the decision, and each store lends its turn, its word and its append.
 
 import type { Core } from "./core"
 import type { Holding, StoreName, UnmadeEntry } from "../wire/generated/wire"
@@ -15,9 +14,8 @@ import type storeset from "./storeset"
 import type once from "../algebra/once"
 
 export namespace decisions {
-  // Why a decision could not be made into an object. A device that could not keep the decision at all keeps no row: the
-  // keep throws, in the words the card draws. A device with no signing key keeps the object unsigned, which the hand-over
-  // signs, so no row waits for a key.
+  // Why a decision could not be made into an object. A decision the device could not keep has no row: the keep throws. A
+  // missing signing key leaves the object unsigned for the hand-over, so no row waits for a key.
   export type Why =
     // The store's reading failed: the store, and the core's error, which names objects by hash.
     | { readonly type: "Unreadable"; readonly store: StoreName; readonly error: string }
