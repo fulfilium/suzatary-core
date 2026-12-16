@@ -15,7 +15,7 @@ use crate::held::Folded;
 use crate::needsyou::{Named, Route};
 use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local, Opens};
-use crate::todoparts::{Acting, Asked, finish, is_open, preview};
+use crate::todoparts::{Asked, Verb, offered, press, preview};
 use crate::todos::{Filter, Worth};
 use crate::zone::ms;
 use prosopon::{Slot, read, watch};
@@ -45,7 +45,7 @@ pub type Ask = Asked;
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Intent {
     Open(String),
-    Complete(String),
+    Act(Verb, String),
 }
 
 impl Intent {
@@ -60,8 +60,7 @@ impl Intent {
         let id = t.id.as_str().to_owned();
         match verb {
             "open" => Some(Intent::Open(id)),
-            "complete" => Some(Intent::Complete(id)),
-            _ => None,
+            word => Verb::of_word(word).map(|v| Intent::Act(v, id)),
         }
     }
 }
@@ -101,8 +100,14 @@ pub(crate) struct Row {
     /// The price the list shows (`needs::Needs`), none for `∅` or a value that does not link.
     value: Option<f64>,
     unconfirmed: bool,
-    /// Whether the complete intent applies now: open, and this login writes.
-    complete: bool,
+    acts: Vec<Act>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, TS)]
+#[ts(rename = "TypstAct")]
+pub(crate) struct Act {
+    verb: &'static str,
+    label: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -111,7 +116,7 @@ pub(crate) struct Row {
 pub(crate) enum Opened {
     None,
     Todo {
-        row: Row,
+        row: Box<Row>,
         created: String,
         detail: Text,
         why: Vec<Text>,
@@ -131,7 +136,7 @@ fn text(markup: &str, rendered: Option<&String>) -> Text {
     }
 }
 
-fn row(chain: &str, writes: bool, f: &Folded, e: &Entry) -> Row {
+fn row(chain: &str, gate: Gate, f: &Folded, e: &Entry) -> Row {
     let needs = f.needs(chain);
     let a = e.authored.as_ref();
     let body = a.map_or("", |a| a.body.as_str());
@@ -151,7 +156,13 @@ fn row(chain: &str, writes: bool, f: &Folded, e: &Entry) -> Row {
             (None, Some(Fulfillment::Absent(_)) | None) => None,
         },
         unconfirmed: e.unconfirmed,
-        complete: writes && is_open(e),
+        acts: offered(e, gate)
+            .into_iter()
+            .map(|v| Act {
+                verb: v.word(),
+                label: v.label(),
+            })
+            .collect(),
     }
 }
 
@@ -177,11 +188,11 @@ pub(crate) fn shown<'a>(f: &'a Folded, chain: &str) -> Vec<&'a Entry> {
 }
 
 #[must_use]
-pub(crate) fn state(f: &Folded, chain: &str, open: &str, writes: bool) -> State {
+pub(crate) fn state(f: &Folded, chain: &str, open: &str, gate: Gate) -> State {
     let opened = f.entry(open).map_or(Opened::None, |e| {
         let a = e.authored.as_ref();
         Opened::Todo {
-            row: row(chain, writes, f, e),
+            row: Box::new(row(chain, gate, f, e)),
             created: a.map(|a| a.created.clone()).unwrap_or_default(),
             detail: text(
                 a.map_or("", |a| a.detail.as_str()),
@@ -205,7 +216,7 @@ pub(crate) fn state(f: &Folded, chain: &str, open: &str, writes: bool) -> State 
         chain: chain.to_owned(),
         rows: shown(f, chain)
             .into_iter()
-            .map(|e| row(chain, writes, f, e))
+            .map(|e| row(chain, gate, f, e))
             .collect(),
         open: opened,
     }
@@ -285,7 +296,9 @@ impl Program for Typst {
                         };
                     }
                 }
-                Input::Answered { ask, answer } => return ask.answered(&m.chain, answer),
+                Input::Answered { ask, answer } => {
+                    return ask.answered(&m.chain, answer, |asked| asked);
+                }
                 Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
                     match ask {}
                 }
@@ -300,13 +313,9 @@ impl Program for Typst {
                     };
                     return vec![Effect::Go { href }];
                 }
-                Some(Intent::Complete(id)) => {
-                    let entry = m.fold.as_ref().and_then(|f| f.entry(&id));
-                    return match entry {
-                        Some(e) if m.context.gate == Gate::Writes => {
-                            vec![Asked::begin(&m.chain, &id, Acting::Verb(finish(e)))]
-                        }
-                        Some(_) => Vec::new(),
+                Some(Intent::Act(verb, id)) => {
+                    return match m.fold.as_ref().and_then(|f| f.entry(&id)) {
+                        Some(e) => press(&m.chain, e, m.context.gate, verb, |asked| asked),
                         None => vec![Effect::Toast {
                             words: format!("{id} is not on this list"),
                             kind: ToastKind::Error,
@@ -335,7 +344,7 @@ impl Program for Typst {
             None => chrome::Status::Waiting,
         };
         let state = m.fold.as_ref().map(|f| crate::part::Part::TypstView {
-            state: state(f, &m.chain, &m.open, m.context.gate == Gate::Writes),
+            state: state(f, &m.chain, &m.open, m.context.gate),
         });
         let body = state
             .map(|s| view! { Div "typstview" @intent(Msg::Intent) [crate::part::part(&m.chain, &s)] })
@@ -389,14 +398,15 @@ mod tests {
             ]),
             any::<bool>(),
             prop::sample::select(vec!["open", "completed"]),
+            (any::<bool>(), any::<bool>()),
         )
-            .prop_map(|(n, body, rendered, state)| {
+            .prop_map(|(n, body, rendered, state, (recurring, unconfirmed))| {
                 let none = json!({"body": null, "detail": null, "rationale": null, "waiting_on": null});
                 let mut rich = none.clone();
                 rich["body"] = if rendered { json!("<p>r</p>") } else { Value::Null };
                 rich["keys"] = none;
                 json!({"todo": format!("t{n}"), "state": state, "states": [state], "at": "", "claimed": "",
-                    "value": 0.5, "unlinked": "", "moves": [], "recurring": false, "noted": [], "unconfirmed": false, "conflicts": {},
+                    "value": 0.5, "unlinked": "", "moves": [], "recurring": recurring, "noted": [], "unconfirmed": unconfirmed, "conflicts": {},
                     "authored": {"rich": rich, "block": {"kind": "todo", "name": "todo"}, "created": "2026-10-01",
                         "body": body, "text": body, "detail": "", "waiting_on": "",
                         "rationale": [], "spec": null, "actor": "ada", "at": "", "source": null, "subtodos": []},
@@ -455,7 +465,8 @@ mod tests {
             });
             let f = fold(&named.collect::<Vec<_>>());
             let open = f.entries.first().map(|e| e.todo.clone()).unwrap_or_default();
-            let s = state(&f, "life", &open, writes);
+            let gate = if writes { Gate::Writes } else { Gate::Reads };
+            let s = state(&f, "life", &open, gate);
             for r in &s.rows {
                 let e = f.entries.iter().find(|e| format!("todo:life/{}", e.todo) == r.reference).expect("a row is a fold's");
                 let a = e.authored.as_ref().expect("every generated row has a record");
@@ -467,10 +478,16 @@ mod tests {
                     }
                     Text::Prose { .. } => {}
                 }
-                prop_assert!(writes || !r.complete);
+                let words: Vec<_> = offered(e, gate).into_iter().map(|v| (v.word(), v.label())).collect();
+                let drawn: Vec<_> = r.acts.iter().map(|a| (a.verb, a.label)).collect();
+                prop_assert_eq!(drawn, words);
+                prop_assert!(writes || r.acts.is_empty());
+                for v in offered(e, gate) {
+                    prop_assert_eq!(Verb::of_word(v.word()), Some(v));
+                }
             }
             if let Opened::Todo { row, .. } = &s.open {
-                prop_assert!(writes || !row.complete);
+                prop_assert!(writes || row.acts.is_empty());
             }
         }
 

@@ -120,6 +120,28 @@ interface Shot {
 /** The fixture by the DNS name `gate::fixture_name` answers to, which `web/e2e/cdp.ts` maps to the writer's server. */
 const NAMED_BASE = "https://box.example.test";
 
+/** The panel of the line opened in place, with its buttons in the window and the add bar below them. */
+const panelShown = async (page: Page): Promise<void> => {
+  await page.evaluate(`document.querySelector(".rowopen").scrollIntoView({ block: "center" })`);
+  await page.scrollSettled();
+};
+
+/** True once the toast says `words`. */
+const toastSays = (words: string): string => `(document.getElementById("toast")?.textContent ?? "").includes("${words}")`;
+
+/** Undo from the toast of the act just done; the toast then says what it reversed. */
+const undoFromToast = async (page: Page): Promise<void> => {
+  await page.click("#toast .toastact");
+  await page.waitFor(toastSays("undid completion"), { timeout: 8000 });
+};
+
+/** The first fixture message, whose card is the triage agent's todo. */
+const MESSAGE_WITH_CARD = `#/mail/${encodeURIComponent(cast.world.mail[0].msgid)}`;
+const CARD = `.mailmessage .card[data-todo="${todos.agents.id}"]`;
+const CARD_DRAWN = `document.querySelector('${CARD}') !== null`;
+const TYPST_PANE = `document.querySelector(".typstframe .tinplace .tpanetitle") !== null`;
+const PANE_DONE = `.typstframe .tinplace [data-intent^="done "]`;
+
 /** The checklist of a todo page in the middle of the window, with no toast of an earlier shot standing over it. */
 const checklistShown = async (page: Page): Promise<void> => {
   await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
@@ -342,10 +364,105 @@ const SHOTS: readonly Shot[] = [
     hash: "#/",
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     phoneOnly: true,
-    act: async (page: Page): Promise<void> => openInPlace(page, todos.urgent.id),
+    act: async (page: Page): Promise<void> => {
+      await openInPlace(page, todos.urgent.id);
+      await panelShown(page);
+    },
     undo: async (page: Page): Promise<void> => {
       await page.click(`.tree .row[data-todo="${todos.urgent.id}"] .rowmain`);
       await page.waitFor(`document.querySelector(".rowopen") === null`);
+    },
+  },
+  // The acts of a todo, drawn alike in the list's panel, on the todo's page and on a message's card: the same buttons
+  // before, a toast with Undo once Done, and a toast that says what the Undo reversed. Undo from the toast restores the
+  // todo, so the next scene starts from the box's own state.
+  {
+    name: "list-opened-before",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await openInPlace(page, todos.high.id);
+      await panelShown(page);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.click(`.tree .row[data-todo="${todos.high.id}"] .rowmain`);
+      await page.waitFor(`document.querySelector(".rowopen") === null`);
+    },
+  },
+  {
+    name: "list-opened-done",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await doneFromList(page, todos.high.id);
+      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+    },
+    undo: undoFromToast,
+  },
+  {
+    name: "list-opened-undone",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await doneFromList(page, todos.high.id);
+      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await undoFromToast(page);
+    },
+  },
+  {
+    name: "todo-done-undone",
+    hash: `#/todo/${todos.flat.id}`,
+    ready: `document.querySelector(".actrow .act-done") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.click(".actrow .act-done");
+      await page.waitFor(`document.querySelector(".actrow .act-reopen") !== null`, { timeout: 8000 });
+      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await undoFromToast(page);
+      await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
+    },
+  },
+  // A message's card of a todo it started: Done, Cancel and Confirm (the triage agent wrote it), as the panel offers them.
+  {
+    name: "message-card-before",
+    hash: MESSAGE_WITH_CARD,
+    ready: CARD_DRAWN,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+      await page.waitFor(`document.querySelector('${CARD} .act-done') !== null`, { timeout: 8000 });
+    },
+  },
+  {
+    name: "message-card-done",
+    hash: MESSAGE_WITH_CARD,
+    ready: CARD_DRAWN,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.click(`${CARD} .act-done`);
+      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+    },
+    undo: undoFromToast,
+  },
+  {
+    name: "message-card-undone",
+    hash: MESSAGE_WITH_CARD,
+    ready: CARD_DRAWN,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.click(`${CARD} .act-done`);
+      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await undoFromToast(page);
     },
   },
   // The add sheet refusing a todo with no words: the field says so where it is.
@@ -931,6 +1048,44 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector("#syncing .syncline svg.pie") !== null`, { timeout: 15000 });
     },
     undo: release(`document.getElementById("syncing").hidden`),
+  },
+  // The Typst list with an unconfirmed todo open in its pane: every act of the todo, as the other pages offer them.
+  {
+    name: "typst-opened-before",
+    hash: `#/typst/${todos.agents.id}`,
+    ready: TYPST_PANE,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.waitFor(`document.querySelector('${PANE_DONE}') !== null`, { timeout: 8000 });
+      await page.evaluate(`document.querySelector('${PANE_DONE}').scrollIntoView({ block: "center" })`);
+      await page.scrollSettled();
+    },
+  },
+  {
+    name: "typst-opened-done",
+    hash: `#/typst/${todos.agents.id}`,
+    ready: TYPST_PANE,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.click(PANE_DONE);
+      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+    },
+    undo: undoFromToast,
+  },
+  {
+    name: "typst-opened-undone",
+    hash: `#/typst/${todos.agents.id}`,
+    ready: TYPST_PANE,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.click(PANE_DONE);
+      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await undoFromToast(page);
+      await page.waitFor(`document.querySelector('${PANE_DONE}') !== null`, { timeout: 8000 });
+    },
   },
   // The Typst list before the tab's Typst is here: a fresh document, so Typst is fetched again and held.
   {

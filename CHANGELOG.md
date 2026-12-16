@@ -8,6 +8,24 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.512] - 2026-12-16
+
+### Changed
+- A todo offers the same acts on every page: the list's panel, the todo's page, a message's card and the Typst list all draw Done (Did it, for a todo that repeats), Cancel, Reopen and Confirm by one rule, and a todo that no longer takes an act says so when you press it. The list's panel gained Cancel. An Undo or a Redo now says what it undid, such as "undid completion".
+
+### Fixed
+- An act taken while the box is out of reach, on a chain that still lacks some of its content, is refused in words that say nothing was recorded.
+
+## [2.1.511] - 2026-12-16
+
+### Changed
+- On a conversation, Stop now reads "Stopping…" at once and takes no second press. Regenerate, Edit question and Stop leave while a line of yours is still on its way to the box, and the question says "Sending…" meanwhile. An answer you erase reads "Erasing…" from the press until it reads erased, and also while the box has not heard the erase yet, instead of reading as erased. A refused Stop or Erase brings the control back with the toast.
+- The deploy's core journeys now wait 480 s instead of 300 s, and a run the bound cuts says `journeys-live: out of time after <n>s, <k> journeys green, 0 failed` instead of a red line. The journey that presses every act of every card takes half the time, since each press after a card's first is watched until the page settles.
+- A plugin tape can say the network lost one answer, with `lost = true` in place of a `status` and a `body`. The plugin then sees the `lost` refusal, as it does for an answer past the host's size cap.
+
+### Fixed
+- The add sheet and the other sheets of the app hide the page under them, so the list no longer shows through the field, the hint and the chips.
+
 ## [2.1.510] - 2026-12-16
 
 ### Changed
