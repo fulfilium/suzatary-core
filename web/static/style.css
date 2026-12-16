@@ -6190,3 +6190,20 @@ h1[tabindex="-1"]:focus {
   background: #fff;
   color: #000;
 }
+
+/* The More sheet's rows that open a sheet over the page, set like its links. */
+.moreopen {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: var(--tap);
+  padding: 0 var(--s-4);
+  border: 0;
+  border-top: 1px solid var(--rule);
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: var(--t-body);
+  text-align: left;
+  cursor: pointer;
+}
