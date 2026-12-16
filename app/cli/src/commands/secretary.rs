@@ -2004,13 +2004,7 @@ fn run_brief(
     unasked(instance, &chains, &id);
 
     // The day's withdrawals of triage cards, each offered back for the owner to undo.
-    if let Err(failed) = suzatary_cards::secretary::undo::offer_withdrawn(
-        caps.conversations,
-        caps.inbox,
-        &chains.iter().map(Bound::chain).collect::<Vec<_>>(),
-        &id,
-        caps.clock.now(),
-    ) {
+    if let Err(failed) = offer_withdrawn(instance, (caps, &chains), &id) {
         eprintln!(
             "secretary: the day's withdrawals were not offered back: {}",
             failed.message()
@@ -2019,6 +2013,30 @@ fn run_brief(
 
     let answered = ask_brief(instance, wired, &chains, &id, caps.model.limited())?;
     Ok((id, answered))
+}
+
+/// Offer back each withdrawal whose changes build against its chain as the chains stand now.
+fn offer_withdrawn(
+    instance: &Instance,
+    (caps, chains): (&Secretary<'_>, &[Bound<'_>]),
+    id: &ConversationId,
+) -> Result<usize, Refusal> {
+    let against = secretary::against(
+        chains,
+        &|_| true,
+        suzatary_base::zone::Moment {
+            at: caps.clock.now(),
+            zone: instance.deployment.zone,
+        },
+        caps.render,
+    );
+    suzatary_cards::secretary::undo::offer_withdrawn(
+        caps.conversations,
+        caps.inbox,
+        &|changeset| against.shown(changeset),
+        id,
+        caps.clock.now(),
+    )
 }
 
 fn ask_brief(

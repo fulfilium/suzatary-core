@@ -151,6 +151,8 @@ pub fn stream<'o, L: std::borrow::Borrow<BTreeMap<Hash, Entry>>>(
     Ok(wire::StreamPayload {
         rounds: drawn,
         total: choice.total,
+        waiting: Vec::new(),
+        refused: Vec::new(),
     })
 }
 

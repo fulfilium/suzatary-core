@@ -2,7 +2,7 @@
  * The gallery: every destination at each width and theme, photographed for the eye, never a substitute for a scene's
  * assertion; it asserts only that each page drew its own landmark rather than "No such page". A hash this build does not
  * route is skipped by name rather than shot as a 404, so the same file takes the before picture. The pictures go to
- * `$SUZATARY_SHOTS`, or else a temp directory. `$SUZATARY_SHOTS_ONLY` names the one shot to take (`scripts/look.sh`).
+ * `$SUZATARY_SHOTS`, or else a temp directory. `$SUZATARY_SHOTS_ONLY` names the shots to take, by commas (`scripts/look.sh`).
  */
 
 import assert from "node:assert/strict";
@@ -20,7 +20,7 @@ const { todos } = cast.world;
 const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
 mkdirSync(OUT, { recursive: true });
 
-const ONLY = process.env["SUZATARY_SHOTS_ONLY"];
+const ONLY = process.env["SUZATARY_SHOTS_ONLY"]?.split(",");
 
 /** The gallery sets a scene up with bare clicks: it shows pages and asserts none of their taps, which `tapped` holds for a second each. */
 const click: Press = (page, selector) => page.click(selector);
@@ -94,9 +94,9 @@ async function doneThenRefused(page: Page): Promise<string> {
   }
   await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("was refused by the remote: this device may not complete todos here")`, { timeout: 15000 });
   await page.waitFor(`document.querySelector('${row(id)}') !== null && document.querySelector('${row(id)} .queuedmark') === null`, { timeout: 8000 });
-  // The line's open state is kept across pages, so it is set, not toggled. The page keeps it from the line's toggle event and
-  // can draw the line again before that event runs, so it is set again until a poll finds it open that it did not set itself.
-  await page.waitFor(`(() => { const d = document.querySelector("#excluded details"); if (d === null) return false; if (d.open) return true; d.open = true; return false; })()`, { timeout: 8000 });
+  // The line's open state is kept across pages, so it is set, not toggled.
+  await page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.open = true; return true; })()`);
+  await page.waitFor(`document.querySelector("#excluded details")?.open === true`, { timeout: 4000 });
   // The picture is of the line: its words and its button, above the toast the box's refusal raised.
   await page.evaluate(`(() => { document.getElementById("excluded").scrollIntoView({ block: "center" }); return true; })()`);
   return id;
@@ -592,6 +592,24 @@ const SHOTS: readonly Shot[] = [
       await page.evaluate(`document.querySelector('.inboxpage .proposal.proposal-act-retired').scrollIntoView({ block: "center" })`);
     },
   },
+  // The secretary's withdrawals offered back: one whose changes build, one whose changes no longer build (no yes), and
+  // one the box refused for good after a tap (no Try again).
+  ...[
+    ["inbox-undo", ".proposal-standing:not(:has(.proposalproblem))"],
+    ["inbox-undo-stale", ".proposal-standing:has(.proposalproblem)"],
+    ["inbox-undo-refused", ".proposal-refused"],
+  ].map(([name, state]): Shot => {
+    const card = `.inboxpage .proposal.proposal-act-restore${state ?? ""}[data-conversation="undo"]`;
+    return {
+      name: name ?? "inbox-undo",
+      hash: "#/inbox",
+      ready: `document.querySelector('${card}') !== null`,
+      base: WRITE_BASE,
+      act: async (page: Page): Promise<void> => {
+        await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+      },
+    };
+  }),
   {
     name: "inbox-setup-open",
     hash: "#/inbox",
@@ -1201,6 +1219,85 @@ const SHOTS: readonly Shot[] = [
       releaseOffline = async () => {};
     },
   })),
+  // Regenerate and Erase refused for good by the box, which says no words for either: the row says what was refused and
+  // that nothing changed at the box, and the control is offered again. The box refuses every post of lines from the press
+  // on, so the question and its answer reach it first. A refused Stop is drawn by the same row, but its shot is not kept:
+  // about a run in three, the tab went on reading the Stop as unsent after the refusal came back.
+  ...(["stop", "regenerate", "erase"] as const).map((act): Shot => ({
+    name: `conversation-${act}-refused`,
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await clearToasts(page);
+      if (act === "stop") {
+        await ask(page, "take your time");
+        await page.waitFor(`document.querySelector(".answerplace .stopanswer") !== null`, { timeout: 8000 });
+      } else {
+        await ask(page, "give me a rendered answer");
+        await page.waitFor(`document.querySelector(".answerplace .againbutton") !== null`, { timeout: 20000 });
+      }
+      await page.refuseObjects(["/api/stores/lines/objects"], `this device may not ${act} here`);
+      if (act === "stop") await page.click(".answerplace .stopanswer");
+      if (act === "regenerate") await page.clickText(".answerplace .againbutton", "Regenerate");
+      if (act === "erase") {
+        await page.click(".turn-model .turnmore > .fold");
+        await page.click(".turn-model .turnerase .act-erase");
+        await page.waitFor(`document.querySelector(".turn-model .turnerase .act-erase.confirming") !== null`, { timeout: 4000 });
+        await page.click(".turn-model .turnerase .act-erase.confirming");
+      }
+      await page.waitFor(`(document.querySelector(".ownrefusal .problem")?.textContent ?? "").includes("did not take your ${act[0]!.toUpperCase()}${act.slice(1)}")`, { timeout: 15000 });
+      // The control is offered again where pressing again can work, and the turn reads as the box holds it.
+      await page.waitFor(
+        act === "stop"
+          ? `document.querySelector(".answerplace .stopanswer:not([disabled])") !== null`
+          : act === "regenerate"
+          ? `document.querySelector(".answerplace .againbutton") !== null`
+          : `document.querySelector(".turn-model .turnerasing") === null && document.querySelector(".turn-model .turnerase") === null`,
+        { timeout: 8000 },
+      );
+      // The turn and the row under it are in one frame. Where the device had dropped the answer's key at the press, the turn
+      // says its words are not here though the box holds them; the refusal row is the same either way.
+      await page.evaluate(`(() => { const row = document.querySelector(".ownrefusal"); window.scrollTo(0, row.getBoundingClientRect().bottom + window.scrollY - window.innerHeight + 220); return true; })()`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await click(page, ".ownrefusal .act");
+      await page.waitFor(`document.querySelector(".ownrefusal") === null`, { timeout: 8000 });
+      if (act === "stop") {
+        // A Stop that reaches the box ends the held answer: a release file would stay for the next slow answer.
+        await page.click(".answerplace .stopanswer");
+        await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+      }
+    },
+  })),
+  // The stream page's Send, as the conversation's: the question says it is sending while the box has not heard, and a
+  // question the box refuses for good comes back into the box.
+  ...(["held", "refused"] as const).map((state): Shot => ({
+    name: `secretary-send-${state}`,
+    hash: "#/secretary",
+    ready: STREAM_READY,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await clearToasts(page);
+      const words = `a question from the stream, ${state}`;
+      if (state === "held") releaseOffline = await page.holdRequests(["/api/stores/lines/objects"]);
+      else await page.refuseObjects(["/api/stores/lines/objects"], "this device may not ask here");
+      await page.type("#compose", words);
+      await click(page, ".composesend");
+      if (state === "held") {
+        await page.waitFor(`[...document.querySelectorAll(".streamround .turnwaits")].some((n) => n.textContent === "Sending…")`, { timeout: 8000 });
+      } else {
+        await page.waitFor(`document.querySelector("#compose")?.value === ${JSON.stringify(words)}`, { timeout: 15000 });
+      }
+    },
+    undo: async (page: Page): Promise<void> => {
+      if (state === "held") {
+        await releaseOffline();
+        releaseOffline = async () => {};
+      } else await page.resumeRequests();
+    },
+  })),
   // A question sent while the box does not answer its post: first as it reads before the shell calls it late (what the
   // page read for ever before the held lines joined the outbox), then once it has waited for the connection.
   ...(["sending", "waits", "list"] as const).map((stage): Shot => ({
@@ -1524,6 +1621,11 @@ async function answerable(page: Page): Promise<string> {
   return card;
 }
 
+/** A toast an earlier shot raised is gone before this picture is taken. */
+async function clearToasts(page: Page): Promise<void> {
+  await page.waitFor(`(document.getElementById("toast")?.textContent ?? "") === "" || document.getElementById("toast")?.hidden === true`, { timeout: 15000 });
+}
+
 async function ask(page: Page, said: string): Promise<void> {
   const id = await page.evaluate<string>(
     opened("Gallery"),
@@ -1591,8 +1693,8 @@ for (const [size, label, cards] of [
   for (const theme of ["light", "dark"] as const) {
     app.scene(`${label}, ${theme}`, async (stop) => {
       assert.ok(
-        ONLY === undefined || SHOTS.some((shot) => shot.name === ONLY),
-        `no page named "${ONLY}"; the pages are ${SHOTS.map((shot) => shot.name).join(", ")}`,
+        ONLY === undefined || ONLY.every((name) => SHOTS.some((shot) => shot.name === name)),
+        `no page named among "${ONLY?.join(",")}"; the pages are ${SHOTS.map((shot) => shot.name).join(", ")}`,
       );
       await app.resize(size);
       await app.page.colorScheme(theme);
@@ -1600,7 +1702,7 @@ for (const [size, label, cards] of [
       for (const shot of SHOTS) {
         // A scene past its time ends between two shots, each of which undoes what it did, so the next scene finds the store as it was.
         stop.throwIfAborted();
-        if (ONLY !== undefined && shot.name !== ONLY) continue;
+        if (ONLY !== undefined && !ONLY.includes(shot.name)) continue;
         if ((shot.cards === true) !== cards) continue;
         if (shot.phoneOnly === true && size !== PHONE) continue;
         const resized = shot.width !== undefined || shot.height !== undefined;

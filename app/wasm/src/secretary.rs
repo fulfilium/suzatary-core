@@ -4,6 +4,7 @@
 
 use crate::topics::TopicReading;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+use suzatary_base::conversation_id::DEFAULT;
 
 use crate::pulls::Puller;
 use prodrome_dag::dag::{Absent, Unread};
@@ -489,8 +490,9 @@ impl Lines {
     ) -> Result<Read, JsError> {
         let chosen = crate::topics::topics_of(chosen)?;
         let pages = pages_of(pages)?;
+        let rulings = self.rulings_of(&DEFAULT);
         let (outlines, held) = self.0.reading();
-        let stream = stream::stream(
+        let mut stream = stream::stream(
             outlines.outlines(),
             |id, turn, objects| held.part(id, Part::Round(turn), objects),
             &topics.0,
@@ -499,6 +501,7 @@ impl Lines {
             &Dress::BARE,
         )
         .map_err(|e| refused(e.to_string()))?;
+        (stream.waiting, stream.refused) = ruled(&stream.rounds, outlines, rulings);
         let blocks = answered_blocks(
             stream
                 .rounds
@@ -676,11 +679,32 @@ impl Lines {
         };
         let mut payload = readings::conversation(&read, fold, window, &dress);
         let drawn: BTreeSet<&str> = payload.lines.iter().map(String::as_str).collect();
-        let waiting = self
-            .0
+        payload.waiting = self
+            .rulings_of(id)
+            .into_iter()
+            .flat_map(|ruled| {
+                let ruling = ruled.wire();
+                ruled
+                    .on
+                    .into_iter()
+                    .filter(|line| ruled.ruling.is_final() || drawn.contains(line.as_str()))
+                    .map(|line| suzatary_topics::wire::topics::Waiting {
+                        line,
+                        ruling: ruling.clone(),
+                    })
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        Ok(payload)
+    }
+
+    /// Each own line of conversation `id` the box does not hold, with the lines its ruling is
+    /// drawn on.
+    fn rulings_of(&self, id: &ConversationId) -> Vec<Ruled> {
+        self.0
             .rulings(id)
             .into_iter()
-            .flat_map(|(own, ruling)| {
+            .map(|(own, ruling)| {
                 // An erasure is drawn on each turn whose words it erases.
                 let erased = self.0.erases(own, id);
                 let on = if erased.is_empty() {
@@ -688,20 +712,79 @@ impl Lines {
                 } else {
                     erased.iter().map(|line| line.to_hex()).collect()
                 };
-                on.into_iter()
-                    .filter(|line| {
-                        matches!(ruling, Ruling::Refused { .. }) || drawn.contains(line.as_str())
-                    })
-                    .map(|line| suzatary_topics::wire::topics::Waiting {
-                        line,
-                        ruling: suzatary_topics::wire::topics::Ruling::of(ruling.clone()),
-                    })
-                    .collect::<Vec<_>>()
+                Ruled {
+                    own: own.name().to_hex(),
+                    on,
+                    ruling,
+                }
             })
-            .collect();
-        payload.waiting = waiting;
-        Ok(payload)
+            .collect()
     }
+}
+
+/// An own line the box does not hold, its ruling, and the lines the ruling is drawn on.
+struct Ruled {
+    own: String,
+    on: Vec<String>,
+    ruling: Ruling,
+}
+
+impl Ruled {
+    fn wire(&self) -> suzatary_topics::wire::topics::Ruling {
+        suzatary_topics::wire::topics::Ruling::of(self.ruling.clone(), self.own.clone())
+    }
+}
+
+/// The default conversation's rulings as the stream draws them: a line the box has not refused
+/// for good beside the round it opens, a refusal beside the stream.
+fn ruled(
+    rounds: &[suzatary_topics::wire::topics::StreamRound],
+    outlines: &suzatary_lines::secretary::outlines::Outlines,
+    rulings: Vec<Ruled>,
+) -> (
+    Vec<suzatary_topics::wire::topics::RoundWaiting>,
+    Vec<suzatary_topics::wire::topics::Waiting>,
+) {
+    use suzatary_topics::wire::topics::{RoundWaiting, Waiting};
+    // Each line of a round of the default conversation, beside the turn that opens its round.
+    let opens: BTreeMap<String, usize> = outlines
+        .outlines()
+        .filter(|(id, _)| id.as_str() == DEFAULT.as_str())
+        .filter_map(|(_, outline)| outline.as_ref().ok())
+        .flat_map(suzatary_lines::secretary::outline::Rounds::rounds)
+        .flat_map(|round| {
+            round
+                .turns
+                .iter()
+                .map(|(_, line)| (line.to_hex(), round.opening.turn))
+        })
+        .collect();
+    let (mut waiting, mut refused) = (Vec::new(), Vec::new());
+    for ruled in rulings {
+        let ruling = ruled.wire();
+        if ruled.ruling.is_final() {
+            refused.extend(ruled.on.iter().map(|line| Waiting {
+                line: line.clone(),
+                ruling: ruling.clone(),
+            }));
+        } else if let Some(round) =
+            ruled
+                .on
+                .iter()
+                .find_map(|line| opens.get(line))
+                .and_then(|turn| {
+                    rounds
+                        .iter()
+                        .find(|r| r.conversation == DEFAULT.as_str() && r.turn == *turn)
+                })
+        {
+            waiting.push(RoundWaiting {
+                target: round.target.clone(),
+                ruling,
+            });
+        }
+    }
+    (waiting, refused)
 }
 
 /// A window as a page asks for it.

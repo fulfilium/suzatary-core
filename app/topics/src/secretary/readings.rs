@@ -99,6 +99,8 @@ impl Dress<'static> {
 pub trait Draw {
     /// The rows, a retired card, or the box's own refusal when an act would no longer build.
     fn shown(&self, changeset: &Changeset) -> Shown;
+    /// [`Draw::shown`] of the changes of the triage card a restore names, or why there are none.
+    fn withdrawn(&self, card: &ProposalRef) -> Shown;
     /// The routine `[coding]` declares.
     fn routine(&self) -> Option<&RoutineId>;
     /// The secret name of the model's credential.
@@ -128,6 +130,10 @@ impl Draw for Undrawn {
         Shown::Rows(Vec::new())
     }
 
+    fn withdrawn(&self, _: &ProposalRef) -> Shown {
+        Shown::Rows(Vec::new())
+    }
+
     fn routine(&self) -> Option<&RoutineId> {
         None
     }
@@ -150,6 +156,57 @@ impl Draw for Undrawn {
 
     fn source(&self, _: &Handle) -> String {
         UNREAD_SOURCE.to_owned()
+    }
+}
+
+/// A settled proposal's draws: its changes are not drawn against the chain, which has moved on.
+struct Settled<'d>(&'d dyn Draw);
+
+impl Draw for Settled<'_> {
+    fn shown(&self, _: &Changeset) -> Shown {
+        Shown::Rows(Vec::new())
+    }
+
+    fn withdrawn(&self, _: &ProposalRef) -> Shown {
+        Shown::Rows(Vec::new())
+    }
+
+    fn routine(&self) -> Option<&RoutineId> {
+        self.0.routine()
+    }
+
+    fn model(&self) -> Option<&str> {
+        self.0.model()
+    }
+
+    fn origins(&self, plugin: &str) -> Option<Vec<String>> {
+        self.0.origins(plugin)
+    }
+
+    fn release(&self) -> &suzatary_services::plugin::Release {
+        self.0.release()
+    }
+
+    fn reach(&self) -> &suzatary_connect::connect::Reach {
+        self.0.reach()
+    }
+
+    fn source(&self, handle: &Handle) -> String {
+        self.0.source(handle)
+    }
+}
+
+/// A changeset as a card draws it: its rows, or why it no longer applies, which offers no yes.
+fn changes_on_wire(
+    shown: Shown,
+    drawn: impl FnOnce(Vec<suzatary_inbox::wire::inbox::ProposedObject>, String) -> ProposedAct,
+) -> ProposedAct {
+    match shown {
+        Shown::Rows(changes) => drawn(changes, String::new()),
+        Shown::Retired => ProposedAct::Retired {
+            sentence: Retired::SENTENCE.to_owned(),
+        },
+        Shown::Refused(problem) => drawn(Vec::new(), problem),
     }
 }
 
@@ -1016,10 +1073,9 @@ fn act_on_wire(act: &Act, running: Option<&str>, draws: &dyn Draw) -> ProposedAc
         Act::Afresh { .. } => ProposedAct::Afresh {
             sentence: act.sentence(draws.release()),
         },
-        Act::Restore { card } => ProposedAct::Restore {
-            card: card.to_string(),
-            sentence: act.sentence(draws.release()),
-        },
+        Act::Restore { card } => changes_on_wire(draws.withdrawn(card), |changes, problem| {
+            ProposedAct::Restore { changes, problem }
+        }),
     }
 }
 
@@ -1103,7 +1159,7 @@ pub fn state(reading: &Reading) -> (wire::ProposalState, String) {
         }
         Some(Responded::Dismissed { reason }) => (wire::ProposalState::Dismissed, reason.clone()),
         // The secretary's housekeeping, never the owner's words.
-        Some(Responded::Withdrawn(Withdrawal::Superseded)) => {
+        Some(Responded::Withdrawn(Withdrawal::Superseded | Withdrawal::Replaced { .. })) => {
             (wire::ProposalState::Superseded, String::new())
         }
         Some(Responded::Withdrawn(Withdrawal::NoLongerNeeded { why })) => {
@@ -1174,57 +1230,23 @@ pub fn proposal(
     draws: &dyn Draw,
     memory: Option<&wire::MemoryPayload>,
 ) -> wire::ProposalRow {
-    let act = match &standing.object.asked.proposal {
-        Proposal::Email(draft) => ProposedAct::Email {
-            account: draft.account.clone(),
-            to: draft.to.clone(),
-            cc: draft.cc.clone(),
-            subject: draft.subject.clone(),
-            body: draft.body.clone(),
-            attachments: draft.attachments.iter().map(card_file).collect(),
-            held: held_in(&draft.body, draws),
-        },
-        Proposal::Forward(forward) => forward_on_wire(forward),
-        // Drawn against the chain now, and only while the proposal stands.
-        Proposal::Changes(changeset) => {
-            let shown = if standing.object.reading.performs() {
-                draws.shown(changeset)
-            } else {
-                Shown::Rows(Vec::new())
-            };
-            let chain = changeset.chain().to_owned();
-            match shown {
-                Shown::Rows(changes) => ProposedAct::Changes {
-                    chain,
-                    changes,
-                    problem: String::new(),
-                },
-                Shown::Retired => ProposedAct::Retired {
-                    sentence: Retired::SENTENCE.to_owned(),
-                },
-                Shown::Refused(problem) => ProposedAct::Changes {
-                    chain,
-                    changes: Vec::new(),
-                    problem,
-                },
-            }
-        }
-        Proposal::Act(act) => act_on_wire(
-            act,
-            standing
-                .object
-                .reading
-                .running()
-                .then(|| standing.object.id.as_str()),
-            draws,
-        ),
-        Proposal::Remember {
-            text,
-            kind,
-            replaces,
-        } => remember_on_wire(&words(text, memory), *kind, replaces, memory),
-        Proposal::Decide(draft) => suzatary_inbox::secretary::decide::on_wire(draft),
+    // Changes are drawn against the chain now, and only while the proposal stands.
+    let settled = Settled(draws);
+    let draws: &dyn Draw = if standing.object.reading.performs() {
+        draws
+    } else {
+        &settled
     };
+    let act = proposed(
+        &standing.object.asked.proposal,
+        draws,
+        memory,
+        standing
+            .object
+            .reading
+            .running()
+            .then(|| standing.object.id.as_str()),
+    );
     let reading = &standing.object.reading;
     let (state, outcome) = state(reading);
     let card = Card {
@@ -1253,6 +1275,44 @@ pub fn proposal(
             card: revised.card,
             carried: revised.carried,
         }),
+    }
+}
+
+/// A proposal as its card shows it; `running` names the card while its flow runs.
+fn proposed(
+    proposal: &Proposal,
+    draws: &dyn Draw,
+    memory: Option<&wire::MemoryPayload>,
+    running: Option<&str>,
+) -> ProposedAct {
+    match proposal {
+        Proposal::Email(draft) => ProposedAct::Email {
+            account: draft.account.clone(),
+            to: draft.to.clone(),
+            cc: draft.cc.clone(),
+            subject: draft.subject.clone(),
+            body: draft.body.clone(),
+            attachments: draft.attachments.iter().map(card_file).collect(),
+            held: held_in(&draft.body, draws),
+        },
+        Proposal::Forward(forward) => forward_on_wire(forward),
+        Proposal::Changes(changeset) => {
+            let chain = changeset.chain().to_owned();
+            changes_on_wire(draws.shown(changeset), |changes, problem| {
+                ProposedAct::Changes {
+                    chain,
+                    changes,
+                    problem,
+                }
+            })
+        }
+        Proposal::Act(act) => act_on_wire(act, running, draws),
+        Proposal::Remember {
+            text,
+            kind,
+            replaces,
+        } => remember_on_wire(&words(text, memory), *kind, replaces, memory),
+        Proposal::Decide(draft) => suzatary_inbox::secretary::decide::on_wire(draft),
     }
 }
 
@@ -1331,6 +1391,59 @@ mod tests {
             );
             let stored = Act::from_value(&act.to_value()).expect("reads back");
             assert_eq!(stored, act);
+        }
+    }
+
+    /// A tap the box refused for what the card holds meets the same refusal again, so no card of
+    /// any stored kind offers Try again after one; a failure of the box's own may pass, so a card
+    /// with a yes offers it.
+    #[test]
+    fn no_card_offers_try_again_after_a_permanent_refusal() {
+        use prodrome_data::event::EventVocabulary;
+        use suzatary_base::refusal::Status;
+        use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
+        use suzatary_inbox::secretary::inbox_reading::Answer;
+        use suzatary_inbox::wire::inbox::Asks;
+        let words = EventVocabulary::<InboxEvent>::new(&InboxVocabulary);
+        let statuses = [
+            Status::BadRequest,
+            Status::Forbidden,
+            Status::NotFound,
+            Status::MethodNotAllowed,
+            Status::Conflict,
+            Status::UnprocessableEntity,
+            Status::TooLarge,
+            Status::TooManyRequests,
+            Status::UpgradeRequired,
+            Status::OtherBuild,
+            Status::Wipe,
+            Status::Internal,
+        ];
+        for line in include_str!("../../../inbox/tests/acts.golden").lines() {
+            let stored = prodrome_data::literal::parse_literal(line, &words).expect("a stored act");
+            let proposal = Proposal::from_value(&stored).expect("a proposal");
+            let card = card::of(&proposed(&proposal, &Undrawn, None, None));
+            let yes = card
+                .answers
+                .iter()
+                .any(|answer| !matches!(answer.asks, Asks::Always { .. }));
+            for status in statuses {
+                let tried = Tried::of(&Refusal::new(status, "no"));
+                let passes = matches!(tried, Tried::NotSent { .. });
+                let after = card::at(
+                    card.clone(),
+                    &Reading::One(Answer {
+                        name: prodrome_data::event::Hash::new("a".repeat(64)).expect("hex"),
+                        at: Datetime::new(2026, 9, 28, 9, 0, 0, 0).expect("an instant"),
+                        response: Responded::Tried { attempt: 1, tried },
+                    }),
+                );
+                let again = after
+                    .answers
+                    .iter()
+                    .any(|answer| answer.label == "Try again");
+                assert_eq!(again, passes && yes, "{line} after {status:?}");
+            }
         }
     }
 }

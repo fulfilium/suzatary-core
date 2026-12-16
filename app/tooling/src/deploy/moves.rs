@@ -10,6 +10,12 @@ use crate::scratch::Scratch;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+/// What the lock's move leaves for the rest of the deploy.
+pub(super) struct Moved {
+    pub(super) way_back: String,
+    pub(super) previous: Oid,
+}
+
 /// One path the deploy writes in the user repository.
 pub(super) struct Move {
     /// The path in the user repository.
@@ -29,7 +35,7 @@ impl Deploy {
         found: &Found,
         revision: &Revision,
         checked: &Checked,
-    ) -> Result<String, Error> {
+    ) -> Result<Moved, Error> {
         let (site, scratch) = (&found.site, self.scratch.path().to_owned());
         let lock = site.user.join("flake.lock");
         self.pause(&found.units, checked)?;
@@ -43,6 +49,7 @@ impl Deploy {
                 lock.display()
             ),
         )?;
+        let previous_oid = Oid::parse(&previous)?;
         let previous_ref = self.host.ask(
             &mut self.lock_read(&lock, "lockedRef"),
             format!(
@@ -126,7 +133,10 @@ impl Deploy {
                 commit,
             };
         }
-        Ok(way_back)
+        Ok(Moved {
+            way_back,
+            previous: previous_oid,
+        })
     }
 
     /// The roots run builds only a recorded pin (`scripts/followed.sh`). Recorded last before the

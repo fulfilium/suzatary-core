@@ -1085,7 +1085,11 @@ fn given_back(tab: &HeldReplica, name: &Hash) -> suzatary_lines::secretary::own_
         .into_iter()
         .find_map(|(own, ruling)| match ruling {
             Ruling::Refused { words, .. } if own.name() == name => Some(words),
-            Ruling::Refused { .. } | Ruling::Unsent | Ruling::Trust | Ruling::Later { .. } => None,
+            Ruling::Refused { .. }
+            | Ruling::Declined { .. }
+            | Ruling::Unsent
+            | Ruling::Trust
+            | Ruling::Later { .. } => None,
         })
         .expect("a refused line with words")
 }

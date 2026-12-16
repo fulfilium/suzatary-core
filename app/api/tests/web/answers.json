@@ -5811,6 +5811,7 @@
   "StreamPayload": [
     {
       "value": {
+        "refused": [],
         "rounds": [
           {
             "answer": {
@@ -6042,12 +6043,14 @@
             "turn": 7
           }
         ],
-        "total": 7
+        "total": 7,
+        "waiting": []
       },
       "maps": []
     },
     {
       "value": {
+        "refused": [],
         "rounds": [
           {
             "answer": {
@@ -6280,7 +6283,8 @@
             "turn": 7
           }
         ],
-        "total": 7
+        "total": 7,
+        "waiting": []
       },
       "maps": []
     }

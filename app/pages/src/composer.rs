@@ -65,14 +65,14 @@ pub struct Uploads {
     pub(crate) files: Vec<OnDevice>,
 }
 
-/// What a Send asks: a question, or the question the person chose to edit, asked again.
+/// What a Send asks.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Mode {
     Asking,
     Editing { question: String },
 }
 
-/// `Local::Draft`: the box's question, and the other questions a conflict sets beside it.
+/// `Local::Draft`: the box's question, and a conflict's others.
 #[derive(Debug, Clone, FromJson, TS)]
 #[ts(rename = "DraftRead")]
 pub struct Read {
@@ -98,7 +98,7 @@ pub(crate) struct Sent {
     pub(crate) mode: Mode,
 }
 
-/// The box asked to keep a file private in the owner's Drive.
+/// A file the box is asked to keep private.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Asking(pub AttachmentId);
 
@@ -676,12 +676,21 @@ fn previewed<M>(f: &AttachmentRow, preview: Option<&str>) -> Node<M> {
     }
 }
 
-/// Ctrl/⌘-Enter sends on every device, a bare Enter where there is a keyboard too; Escape stops;
-/// ↑ in an empty box edits.
+/// The keys the page answers: Escape stops a round, ↑ in an empty box edits a question.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Affords {
+    pub stop: bool,
+    pub edit: bool,
+}
+
+/// What a key press in the box needs to know.
 #[derive(Debug, Clone, Copy)]
 struct Pressing {
     keys: Keys,
     empty: bool,
+    editing: bool,
+    sendable: bool,
+    affords: Affords,
 }
 
 fn key(
@@ -695,15 +704,15 @@ fn key(
     }: Key,
 ) -> Option<Ev> {
     match name.as_str() {
-        "Escape" => Some(Ev::Stop),
-        "ArrowUp" if k.empty && !ctrl && !meta && !shift => Some(Ev::Up),
-        "Enter" if ctrl || meta => Some(Ev::Send),
-        "Enter" if k.keys == Keys::Physical && !shift => Some(Ev::Send),
+        "Escape" if k.editing || k.affords.stop => Some(Ev::Stop),
+        "ArrowUp" if k.affords.edit && k.empty && !ctrl && !meta && !shift => Some(Ev::Up),
+        "Enter" if k.sendable && (ctrl || meta) => Some(Ev::Send),
+        "Enter" if k.sendable && k.keys == Keys::Physical && !shift => Some(Ev::Send),
         _ => None,
     }
 }
 
-pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys) -> Node<Ev> {
+pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys, affords: Affords) -> Node<Ev> {
     match reach {
         Reach::Writes => {}
         Reach::Waits => return view! { Div "compose" },
@@ -752,6 +761,9 @@ pub(crate) fn view(c: &Composer, reach: &Reach, keys: Keys) -> Node<Ev> {
     let pressing = Pressing {
         keys,
         empty: c.empty(),
+        editing: c.editing(),
+        sendable: c.sendable(),
+        affords,
     };
     let textbox = crate::form::field(
         &Field::new(FIELD, "Ask, or say what to do", LINES, &c.text)

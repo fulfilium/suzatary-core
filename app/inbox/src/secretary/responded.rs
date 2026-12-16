@@ -56,6 +56,29 @@ impl Tried {
             | Tried::Unfinished { .. } => false,
         }
     }
+
+    /// A tap that met `refused`: the box's no to what the card holds is met again by a second
+    /// tap, so it is [`Tried::Refused`]; a failure of the box's own may pass, so it is
+    /// [`Tried::NotSent`].
+    #[must_use]
+    pub fn of(refused: &suzatary_base::refusal::Refusal) -> Self {
+        use suzatary_base::refusal::Status;
+        let reason = refused.message().to_owned();
+        match refused.status() {
+            Status::BadRequest
+            | Status::Forbidden
+            | Status::NotFound
+            | Status::MethodNotAllowed
+            | Status::Conflict
+            | Status::UnprocessableEntity
+            | Status::TooLarge
+            | Status::Wipe => Tried::Refused { reason },
+            Status::TooManyRequests
+            | Status::UpgradeRequired
+            | Status::OtherBuild
+            | Status::Internal => Tried::NotSent { reason },
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Literal)]
@@ -96,6 +119,10 @@ pub enum Withdrawal {
     },
     /// The box saw it done another way.
     DoneElsewhere { what: String },
+    /// A card filed later asks the same, so that card is the question.
+    Replaced {
+        by: suzatary_base::reference::ProposalRef,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

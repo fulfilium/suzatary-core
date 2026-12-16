@@ -508,6 +508,30 @@ impl<'a> Bound<'a> {
     }
 }
 
+/// The chains among `chains` that `wanted` names, each read once, to draw what the secretary's
+/// writes would build against them at `now`; one that does not read draws as a refusal.
+pub fn against<'t>(
+    chains: &[Bound<'_>],
+    wanted: &dyn Fn(&str) -> bool,
+    now: suzatary_base::zone::Moment,
+    typeset: &'t dyn suzatary_base::capability::Typeset,
+) -> suzatary_inbox::secretary::against::Against<'t> {
+    let read = chains
+        .iter()
+        .filter(|bound| wanted(bound.name))
+        .filter_map(|bound| {
+            let preview =
+                suzatary_signatures::believed::Preview::of(bound.caps.chain.objects().ok()?)
+                    .ok()?;
+            Some((
+                bound.name.to_owned(),
+                (preview, bound.policy.untrusted.clone()),
+            ))
+        })
+        .collect();
+    suzatary_inbox::secretary::against::Against::new(read, now, WRITES_AS, typeset)
+}
+
 /// The chain the box files its own todos on (`[upkeep]`'s, `None` when the deployment names
 /// none); every automated filer takes its chain from here.
 pub fn upkeep<'c, 'a>(

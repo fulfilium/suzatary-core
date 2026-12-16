@@ -270,7 +270,7 @@ fn a_held_value_reaches_only_the_wire_and_only_on_the_owners_tap() {
     ] {
         let after = tap(index);
         let row = &after["proposals"][index];
-        assert_eq!(row["state"], "failed", "{row}");
+        assert_eq!(row["state"], "refused", "{row}");
         let outcome = row["outcome"].as_str().expect("an outcome");
         assert!(outcome.contains(why), "{outcome}");
     }

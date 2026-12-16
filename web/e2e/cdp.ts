@@ -1087,6 +1087,8 @@ export class Page {
       if (info?.type !== "worker") return go();
       this.workers.set(child, info.url ?? "");
       void this.connection.send("Network.enable", {}, child).catch(() => {});
+      // So the journal hears what a worker prints, as it hears the page.
+      void this.connection.send("Runtime.enable", {}, child).catch(() => {});
       // As it starts: what it does before these land runs warm and unthrottled.
       void this.toWorker(child);
       const scripts = [...this.workerScripts].map((expression) => this.connection.send("Runtime.evaluate", { expression }, child));

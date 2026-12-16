@@ -183,19 +183,7 @@ fn the_brief_offers_the_day_s_withdrawals_back_once() {
         caps.clock.now(),
     )
     .expect("the brief's conversation opens");
-    let offer = |at| {
-        suzatary_cards::secretary::undo::offer_withdrawn(
-            secretary.conversations,
-            &caps.inbox,
-            &chains
-                .iter()
-                .map(suzatary_secretary::secretary::Bound::chain)
-                .collect::<Vec<_>>(),
-            &brief,
-            at,
-        )
-        .expect("offers")
-    };
+    let offer = |at| offered(&secretary, &chains, at);
     let later = prodrome_data::instant::datetime_of(
         prodrome_data::instant::instant_of(caps.clock.now()) + chrono::Duration::days(2),
     )
@@ -219,6 +207,72 @@ fn the_brief_offers_the_day_s_withdrawals_back_once() {
         !open(&caps, &duplicate),
         "the withdrawn card stays withdrawn"
     );
+}
+
+/// The day's withdrawals the brief offers back at `at`, drawn against the chains as they stand.
+fn offered(
+    secretary: &suzatary_secretary::secretary::Secretary<'_>,
+    chains: &[Bound<'_>],
+    at: suzatary_base::capability::Datetime,
+) -> usize {
+    let against = suzatary_secretary::secretary::against(
+        chains,
+        &|_| true,
+        suzatary_base::zone::Moment {
+            at,
+            zone: common::ada_deployment().zone,
+        },
+        secretary.render,
+    );
+    suzatary_cards::secretary::undo::offer_withdrawn(
+        secretary.conversations,
+        secretary.inbox,
+        &|changeset| against.shown(changeset),
+        &suzatary_base::conversation_id::DEFAULT,
+        at,
+    )
+    .expect("offers")
+}
+
+/// A restore offers only what can work: once the todo a withdrawn add names is on the chain, as
+/// when a later card added it, the add no longer builds and no restore is filed.
+#[test]
+fn a_withdrawal_whose_changes_no_longer_build_is_not_offered_back() {
+    let caps = Fakes::new("review-undo-stale");
+    let [_, duplicate, _] = three_cards(&caps);
+    let policy = common::chain();
+    let caps = caps.model(script(&duplicate));
+    let chains = [Bound {
+        name: "life",
+        caps: caps.secretary(),
+        policy: &policy,
+    }];
+    let deployment = common::ada_deployment();
+    review(
+        &caps.secretary(),
+        &deployment,
+        &suzatary_connect::settings::Settables::default(),
+        &chains,
+        "a brief",
+    )
+    .expect("the review runs");
+    let secretary = caps.secretary();
+    conversations::read_or_open_default(
+        secretary.conversations,
+        secretary.model,
+        &suzatary_base::conversation_id::DEFAULT,
+        caps.clock.now(),
+    )
+    .expect("the brief's conversation opens");
+    suzatary_secretary::secretary::gate::apply(
+        &secretary,
+        &policy,
+        deployment.zone,
+        &Changeset::new("life", vec![an_add("permitagain")]).expect("one act"),
+        suzatary_secretary::secretary::WRITES_AS,
+    )
+    .expect("the later card's add lands");
+    assert_eq!(offered(&secretary, &chains, caps.clock.now()), 0);
 }
 
 /// THE TRUST BOUNDARY: a review round's turn holds the cards' words, which came out of mail, so

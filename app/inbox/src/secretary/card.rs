@@ -1,7 +1,7 @@
 //! Every card's words and answers are decided here, so the web app draws any card with one
 //! function and never asks its kind.
 
-use crate::secretary::inbox_reading::Reading;
+use crate::secretary::inbox_reading::{Answer, Reading};
 use crate::secretary::proposal::Style;
 use crate::secretary::responded::{Responded, Tried};
 use crate::wire::inbox::{
@@ -169,7 +169,10 @@ pub fn of(act: &ProposedAct) -> Card {
             message,
             sentence,
         } => noise(sender, message, sentence),
-        ProposedAct::Restore { card, sentence } => restore(card, sentence),
+        ProposedAct::Restore { changes, problem } => Card {
+            title: "Undo a withdrawal".to_owned(),
+            ..changeset(changes, problem)
+        },
         ProposedAct::Retired { sentence } => retired(sentence),
         ProposedAct::AuthCode {
             account,
@@ -370,6 +373,19 @@ fn grant(plugin: &str, called: &str, origin: &str, sentence: &str) -> Card {
 pub fn at(card: Card, reading: &Reading) -> Card {
     match reading {
         Reading::Standing => card,
+        // Refused for good: the outcome says why, once, and nothing is left to press.
+        Reading::One(Answer {
+            response:
+                Responded::Tried {
+                    tried: Tried::Refused { .. },
+                    ..
+                },
+            ..
+        }) => Card {
+            answers: Vec::new(),
+            problem: String::new(),
+            ..card
+        },
         Reading::One(answer) if answer.response.performs() => Card {
             // A try that stopped partway links where it stands; one lacking a grant, its fix.
             link: answer
@@ -386,26 +402,16 @@ pub fn at(card: Card, reading: &Reading) -> Card {
                     })
                 })
                 .or(card.link),
-            // A refusal a tap again meets offers no Try again.
-            answers: if matches!(
-                answer.response,
-                Responded::Tried {
-                    tried: Tried::Refused { .. },
-                    ..
-                }
-            ) {
-                Vec::new()
-            } else {
-                card.answers
-                    .into_iter()
-                    .filter(|answer| !matches!(answer.asks, Asks::Always { .. }))
-                    .take(1)
-                    .map(|answer| CardAnswer {
-                        label: "Try again".to_owned(),
-                        ..answer
-                    })
-                    .collect()
-            },
+            answers: card
+                .answers
+                .into_iter()
+                .filter(|answer| !matches!(answer.asks, Asks::Always { .. }))
+                .take(1)
+                .map(|answer| CardAnswer {
+                    label: "Try again".to_owned(),
+                    ..answer
+                })
+                .collect(),
             ..card
         },
         Reading::One(_) | Reading::Conflict(_) | Reading::Unreadable(_) => Card {
@@ -992,24 +998,6 @@ fn noise(sender: &str, message: &str, sentence: &str) -> Card {
             sentence,
             vec![field("Sender", sender)],
             "ignore",
-        )
-    }
-}
-
-fn restore(withdrawn: &str, sentence: &str) -> Card {
-    Card {
-        answers: vec![CardAnswer {
-            asks: Asks::Confirm {
-                question: question(sentence),
-                yes: "Yes, apply them".to_owned(),
-            },
-            ..answer("apply", "Apply its changes")
-        }],
-        ..card(
-            "Undo a withdrawal",
-            sentence,
-            vec![field("Withdrawn card", withdrawn)],
-            "apply",
         )
     }
 }
