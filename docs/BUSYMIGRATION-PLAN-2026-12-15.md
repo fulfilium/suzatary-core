@@ -50,7 +50,8 @@ Not touched: `answer.rs`, `held.rs`, `outbox.rs`, `web/src/shell/*`.
 Two kinds of press, and the gallery (`web/e2e/shots.test.ts`) has a picture of each state at phone width.
 
 **A press the box answers** (Settings, "Ask to add or change anything"; pictures `settings-ask-tapped`,
-`-held`, `-refused`, `-answered`). The request can be held at the box in the test world.
+`-held`, `-refused`). The request can be held at the box in the test world. There is no `-answered` picture:
+an ask the box takes files a card in the Inbox, which other gallery shots read, so the gallery never lets one through.
 
 | State | What the person sees |
 |---|---|
@@ -59,7 +60,7 @@ Two kinds of press, and the gallery (`web/e2e/shots.test.ts`) has a picture of e
 | On its way, past 300 ms | The busy button dims and a spinner ring replaces its label. |
 | Kept on the device, box out of reach | The same as "on its way": the ask is the box's, so the button waits. The outbox (row W2, not this change) says the rest. |
 | Refused | The mark goes with the answer, the toast says the box's words, and the button is pressable again. |
-| Done | The mark goes with the answer; the page reads what the box answered. |
+| Done | The mark goes with the answer; the page reads what the box answered (not photographed, for the reason above). |
 
 **A write the tab keeps at once** (Done on a todo, a checklist line; pictures `todo-done-before`,
 `todo-done-after`, `todo-checklist-before`, `todo-checklist-ticked`). The mark lasts milliseconds, so these

@@ -29,7 +29,6 @@ const STREAM_READY = `document.querySelector(".column.secretarystream:not(.pagew
 let sendingRun = 0;
 let releaseSending: () => Promise<void> = async () => {};
 let releaseOffline: () => Promise<void> = async () => {};
-let releaseAsk: () => Promise<void> = async () => {};
 
 /** A todo added and marked done while the box refuses every object for good; resolves once the line names the refusal. */
 let refusedRun = 0;
@@ -627,28 +626,28 @@ const SHOTS: readonly Shot[] = [
     act: lastLine,
   },
   // A press that waits on the box, in the states a person sees: just tapped, held at the box past the 300 ms after
-  // which the host draws a spinner, refused in the box's words, and answered. The control stays on the page while it
-  // waits, so the host's mark is what shows the wait.
-  ...(["tapped", "held", "refused", "answered"] as const).map((state): Shot => ({
+  // which the host draws a spinner, and refused in the box's words. The control stays on the page while it waits,
+  // so the host's mark is what shows the wait.
+  ...(["tapped", "held", "refused"] as const).map((state): Shot => ({
     name: `settings-ask-${state}`,
     hash: "#/settings?at=device",
-    ready: `document.querySelector(".settingshere .act-asktrust") !== null`,
+    ready: `document.querySelector(".settingshere .act-renewkey") !== null`,
     base: NAMED_BASE,
     act: async (page: Page): Promise<void> => {
+      // An ask the box took stands for this device's key, so each shot starts from a new key.
+      await page.click(".settingshere .act-renewkey");
+      await page.waitFor(`document.querySelector(".settingshere .act-asktrust") !== null`, { timeout: 8000 });
       const busy = `document.querySelector('.settingshere [aria-busy="true"]') !== null`;
       if (state === "refused") await page.refuseRequests(["/api/devices/ask"], "The box does not take this ask now.");
-      else if (state !== "answered") releaseAsk = await page.holdRequests(["/api/devices/ask"]);
+      else await page.holdRequests(["/api/devices/ask"]);
       await page.click(".settingshere .act-asktrust");
       if (state === "tapped" || state === "held") await page.waitFor(busy, { timeout: 4000 });
       if (state === "held") await new Promise((done) => setTimeout(done, 600));
       if (state === "refused") await page.waitFor(`(document.getElementById("toast")?.textContent ?? "").includes("does not take this ask")`, { timeout: 8000 });
-      if (state === "answered") await page.waitFor(`document.querySelector(".settingshere .settingsasked") !== null && !(${busy})`, { timeout: 8000 });
     },
-    undo: async (page: Page): Promise<void> => {
-      await page.resumeRequests();
-      await releaseAsk();
-      releaseAsk = async () => {};
-    },
+    // A held ask is never let through: the box would file a card in the Inbox, which other shots read. The next
+    // shot's navigation ends the request.
+    undo: (page: Page): Promise<void> => page.resumeRequests(),
   })),
   // The stream on the deployment that holds conversations, and the default conversation itself.
   {
