@@ -63,13 +63,29 @@ pub struct Database<'a> {
     pub kept: &'a dyn Doc<AttachmentId, Vec<u8>>,
 }
 
+/// One store's fsck: its findings, and how many of its objects this build printed again.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Checked {
+    pub store: String,
+    pub reprinted: usize,
+    pub findings: Vec<String>,
+}
+
 impl Database<'_> {
-    /// Every prodrome's fsck findings, each under its store's name.
+    /// Every prodrome's fsck findings, each under its store's name. An object this build prints as
+    /// another object is a finding: a device's replica rebuilds its store from the prints and
+    /// refuses every write to it.
     #[must_use]
-    pub fn verify(&self) -> Vec<(String, Vec<String>)> {
+    pub fn verify(&self) -> Vec<Checked> {
         self.chains
             .iter()
-            .map(|(name, chain)| (format!("{name} {}", Kind::Chain.name()), chain.verify()))
+            .map(|(name, chain)| {
+                checked(
+                    format!("{name} {}", Kind::Chain.name()),
+                    *chain,
+                    chain.verify(),
+                )
+            })
             .chain([
                 found(
                     self.inbox,
@@ -86,16 +102,63 @@ impl Database<'_> {
                 found(self.topic_aliases, self.topic_aliases.verify()),
                 found(self.asks, self.asks.verify()),
             ])
-            .chain(
-                self.plugins.iter().map(|(name, store)| {
-                    (format!("{} {name}", Kind::Plugin.name()), store.verify())
-                }),
-            )
+            .chain(self.plugins.iter().map(|(name, store)| {
+                checked(
+                    format!("{} {name}", Kind::Plugin.name()),
+                    *store,
+                    store.verify(),
+                )
+            }))
             .collect()
     }
 }
 
 /// `findings` under the name of `store`'s kind.
-fn found<E: Store>(_: &dyn Prodrome<E>, findings: Vec<String>) -> (String, Vec<String>) {
-    (E::KIND.name().to_owned(), findings)
+fn found<E: Store>(store: &dyn Prodrome<E>, findings: Vec<String>) -> Checked {
+    checked(E::KIND.name().to_owned(), store, findings)
+}
+
+/// `findings` of `store`, with each whole object of its history that this build prints as
+/// another object. A husk is not printed again: its print is not its whole. Nor is a legacy
+/// `Sealed` or `Woven`, which nothing writes and the Prodrome reads: its reader sorts a `Woven`'s
+/// parents, so a stored one with unsorted parents prints as another object, a finding of the
+/// library and not of this build.
+fn checked<E: prodrome_data::schema::Schema>(
+    name: String,
+    store: &dyn Prodrome<E>,
+    mut findings: Vec<String>,
+) -> Checked {
+    let reprinted = match store.graph() {
+        Ok(graph) => {
+            let dag = graph.dag();
+            let wholes: Vec<_> = dag
+                .objects()
+                .iter()
+                .filter(|(name, object)| {
+                    !dag.husks().contains(name)
+                        && !matches!(
+                            object,
+                            prodrome_data::event::Envelope::Sealed { .. }
+                                | prodrome_data::event::Envelope::Woven { .. }
+                        )
+                })
+                .collect();
+            findings.extend(
+                wholes
+                    .iter()
+                    .filter(|(name, object)| prodrome_data::event::seal_hash(*object) != **name)
+                    .map(|(name, _)| format!("object {name} prints as another object")),
+            );
+            wholes.len()
+        }
+        Err(unread) => {
+            findings.push(unread.to_string());
+            0
+        }
+    };
+    Checked {
+        store: name,
+        reprinted,
+        findings,
+    }
 }

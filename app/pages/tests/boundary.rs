@@ -85,9 +85,9 @@ fn generates_the_pages_boundary_types() {
     }
 }
 
-/// The second tap of a running act asks nothing, and its button is disabled meanwhile.
+/// An act the box refused says so in the box's words and may be tapped again.
 #[test]
-fn an_act_runs_once_until_it_is_answered() {
+fn a_refused_act_says_so_and_may_be_tapped_again() {
     let (mut rt, _) = Runtime::<Settings>::start(Flags {
         at: Section::Top,
         context: Context {
@@ -103,12 +103,10 @@ fn an_act_runs_once_until_it_is_answered() {
         code: "BCDF-GHJK".to_owned(),
     };
     let (_, first) = rt.step(Msg::Run(pair()));
-    let (_, second) = rt.step(Msg::Run(pair()));
     assert!(
         matches!(&first[..], [Effect::Post { ask: Ask::Run(ask), path, .. }] if *ask == pair() && path == "/api/devices/ask"),
         "{first:?}"
     );
-    assert_eq!(second, Vec::new());
     let answered = Input::Answered {
         ask: Ask::Run(pair()),
         answer: Answer::Refused {

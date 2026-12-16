@@ -1,16 +1,18 @@
 //! `POST /api/devices/ask`, the one route a device nobody trusts yet may call.
 
 use axum::Json;
+use axum::http::StatusCode;
 use prodrome_data::sign::PublicKey;
 use suzatary_api::wire;
 use suzatary_base::conversation_id::DEFAULT;
 use suzatary_base::refusal::Refusal;
+use suzatary_health::health::{Healths, SourceKey};
 use suzatary_signatures::signatures::{self, Code, Presented};
 
 use super::State;
 use super::body::{Body, MAX_ACT_BYTES};
 use super::call::Call;
-use super::guard::Asker;
+use super::guard::{Asker, Device};
 
 /// What the device asks with. Either way the request is signed by the key it asks for, and that
 /// is all it proves.
@@ -121,4 +123,37 @@ fn pair(
             Ok(Json(serde_json::json!({ "trusted": device.as_str() })))
         }
     }
+}
+
+/// What a device says it holds, read once.
+pub(crate) struct Reported(suzatary_api::device::Reported);
+
+impl Body for Reported {
+    const CAP: usize = MAX_ACT_BYTES;
+
+    type Wire = wire::DeviceReport;
+
+    fn parse(report: wire::DeviceReport, _: &State) -> Result<Self, Refusal> {
+        suzatary_api::device::Reported::of(&report)
+            .map(Self)
+            .map_err(Refusal::bad_request)
+    }
+}
+
+/// `POST /api/devices/report`: the latest report of the device that signed it becomes its
+/// source's result. A route of its own, so a report shares the fate of no store.
+pub(crate) fn report(call: &Call<Device, (), Reported>) -> Result<StatusCode, Refusal> {
+    let Device(key) = &call.guard;
+    let Reported(reported) = &call.body;
+    let at = (call.state.wall)().naive_utc();
+    call.state
+        .sources
+        .join(&Healths::one(
+            SourceKey::Device(key.clone()),
+            at,
+            reported.outcome,
+            &reported.words,
+        ))
+        .map_err(|failed| Refusal::internal(format!("the sources' health register: {failed}")))?;
+    Ok(StatusCode::NO_CONTENT)
 }

@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, tapAtTheFoot, tapped } from "./harness";
+import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
 
@@ -29,6 +29,42 @@ const STREAM_READY = `document.querySelector(".column.secretarystream:not(.pagew
 let sendingRun = 0;
 let releaseSending: () => Promise<void> = async () => {};
 let releaseOffline: () => Promise<void> = async () => {};
+
+/**
+ * The device's copy of a store dropped, from a page that runs no app so no tab's core writes its snapshot back as it is
+ * hidden; the next page reads the store from the box again. `content` also empties the fetched literals. The box never
+ * held what a shot left unsent or refused, so the next shot starts from the box's own state.
+ */
+async function dropReplica(page: Page, store: "inbox" | "lines", content: boolean): Promise<void> {
+  await page.resumeRequests();
+  await page.navigate(`${WRITE_BASE}/api/about`);
+  await page.evaluate(`new Promise((done, fail) => {
+    const open = indexedDB.open("suzatary");
+    open.onerror = () => fail(String(open.error));
+    open.onsuccess = () => {
+      try {
+        const tx = open.result.transaction(["replica", "content"], "readwrite");
+        tx.objectStore("replica").delete(IDBKeyRange.bound("${store}/", "${store}/\\uffff"));
+        if (${content}) tx.objectStore("content").clear();
+        tx.oncomplete = () => (open.result.close(), done(true));
+        tx.onerror = () => fail(String(tx.error));
+      } catch (e) {
+        fail(String(e));
+      }
+    };
+  })`);
+  // A decision the device kept is spelled again over a replica that lost its object, so a shot's cleanup lets it go too.
+  await page.evaluate(`new Promise((done, fail) => {
+    const open = indexedDB.open("suzatary-decisions");
+    open.onerror = () => fail(String(open.error));
+    open.onsuccess = () => {
+      const tx = open.result.transaction("decisions", "readwrite");
+      tx.objectStore("decisions").clear();
+      tx.oncomplete = () => (open.result.close(), done(true));
+      tx.onerror = () => fail(String(tx.error));
+    };
+  })`);
+}
 
 /** A todo added and marked done while the box refuses every object for good; resolves once the line names the refusal. */
 let refusedRun = 0;
@@ -84,6 +120,20 @@ interface Shot {
 /** The fixture by the DNS name `gate::fixture_name` answers to, which `web/e2e/cdp.ts` maps to the writer's server. */
 const NAMED_BASE = "https://box.example.test";
 
+/** The checklist of a todo page in the middle of the window, with no toast of an earlier shot standing over it. */
+const checklistShown = async (page: Page): Promise<void> => {
+  await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+  await page.evaluate(`document.querySelector(".checklist").scrollIntoView({ block: "center" })`);
+  await page.scrollSettled();
+};
+
+/** The words of the checklist line that `todo-checklist-ticked` ticked, which its undo ticks back. */
+let ticked = "";
+
+/** The `aria-checked` of the checklist line with these words. */
+const checkedOf = (words: string): string =>
+  `[...document.querySelectorAll(".checklist .checkbox")].find((c) => c.textContent === ${JSON.stringify(words)}).getAttribute("aria-checked")`;
+
 /** The device reading is asked again as the page settles, so the last line is scrolled to once it has. */
 const lastLine = async (page: Page): Promise<void> => {
   await page.evaluate(`new Promise((done) => setTimeout(done, 1500)).then(() => document.querySelector(".settingskey").scrollIntoView({ block: "end" }))`);
@@ -98,6 +148,7 @@ const PRICED = `document.querySelectorAll(".tree .row .markpct").length > 0`;
 
 /** The store whose situations stand under no group: no root, so the box sends no price. */
 const UNROOTED = required("E2E_BASE_UNROOTED");
+const WEIGHTED = required("E2E_BASE_WEIGHTED");
 
 /** The list grouped `by`, its finder shut again. */
 const groupedBy =
@@ -150,6 +201,9 @@ function sendInConversation(width: number): Shot {
   };
 }
 
+/** Each run files a card of its own, which the box files once. */
+let unreadRun = 0;
+
 /** The email sent from its conversation: the words that follow "Yes, send it". Each run sends an email of its own. */
 let sentRun = 0;
 
@@ -199,6 +253,7 @@ const SHOTS: readonly Shot[] = [
   { name: "list-planned", hash: "#/", base: PLANNED, ready: PRICED },
   // A store that sends no price: a situation no group holds is a section of its own, the todos that move it stand under it, and the page waits until no chain is reported unread.
   { name: "list-unrooted", hash: "#/", base: UNROOTED, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
+  { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.body.innerText.includes("matters little")` },
   // The same store as one flat list, in the order `todos open` gives.
   { name: "list-planned-flat", hash: "#/", base: PLANNED, ready: PRICED, act: groupedBy("Flat"), undo: groupedBy("Groups") },
   // The flat list's foot on a phone: the action that moves nothing stands last, with no gain.
@@ -222,6 +277,53 @@ const SHOTS: readonly Shot[] = [
     name: "todo",
     hash: `#/todo/${todos.urgent.id}`,
     ready: `document.querySelector(".todoview .todobody") !== null`,
+  },
+  // A write the tab keeps at once: the host's busy mark lasts milliseconds, so there is no spinner to photograph.
+  // Done on a todo's own page, before and once done; Reopen puts the todo back for the next scene.
+  {
+    name: "todo-done-before",
+    hash: `#/todo/${todos.flat.id}`,
+    ready: `document.querySelector(".actrow .act-done") !== null`,
+    base: WRITE_BASE,
+  },
+  {
+    name: "todo-done-after",
+    hash: `#/todo/${todos.flat.id}`,
+    ready: `document.querySelector(".actrow .act-done") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await page.click(".actrow .act-done");
+      await page.waitFor(`document.querySelector(".actrow .act-reopen") !== null`, { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.clickText(".actrow button", "Reopen");
+      await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
+    },
+  },
+  // A checklist line, before and after its tick: both pictures show the same lines, with no toast of an earlier shot
+  // over them, and the line ticked is one that stood unticked. A second tick puts it back.
+  {
+    name: "todo-checklist-before",
+    hash: `#/todo/${todos.checklist.id}`,
+    ready: `document.querySelector(".checklist .checkbox") !== null`,
+    base: WRITE_BASE,
+    act: checklistShown,
+  },
+  {
+    name: "todo-checklist-ticked",
+    hash: `#/todo/${todos.checklist.id}`,
+    ready: `document.querySelector(".checklist .checkbox") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await checklistShown(page);
+      ticked = await page.evaluate<string>(`document.querySelector('.checklist .checkbox[aria-checked="false"]').textContent`);
+      await page.clickText(".checklist .checkbox", ticked);
+      await page.waitFor(`${checkedOf(ticked)} === "true"`, { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.clickText(".checklist .checkbox", ticked);
+      await page.waitFor(`${checkedOf(ticked)} === "false"`, { timeout: 8000 });
+    },
   },
   // The list's one control opened: the search, the filters and the grouping under the title.
   {
@@ -335,6 +437,16 @@ const SHOTS: readonly Shot[] = [
     hash: "#/inbox",
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"] .proposal') !== null`,
     base: WRITE_BASE,
+  },
+  // A card of a kind the box no longer performs: one plain line, and only Dismiss.
+  {
+    name: "inbox-retired",
+    hash: "#/inbox",
+    ready: `document.querySelector('.inboxpage .proposal.proposal-act-retired') !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await page.evaluate(`document.querySelector('.inboxpage .proposal.proposal-act-retired').scrollIntoView({ block: "center" })`);
+    },
   },
   {
     name: "inbox-setup-open",
@@ -491,6 +603,28 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
     },
   },
+  // A card answer the box takes but refuses, as the shell's one mark names it: "1 refused", then the list with the box's words
+  // and Open; and a card answer the box keeps until this device is trusted: "1 not sent yet" and the way to Settings.
+  ...(["refused", "trust"] as const).map((stage): Shot => ({
+    name: `outbox-${stage}`,
+    hash: "#/inbox",
+    ready: `document.querySelector("#view h1") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      const id = await proposedSend(page);
+      await page.navigate(`${WRITE_BASE}/#/inbox`);
+      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+      await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 20000 });
+      await page.refuseObjects(["/api/stores/inbox/objects"], stage === "refused" ? "this device may not answer cards here" : "this device is not trusted yet", stage === "refused" ? "final" : "trust");
+      await tapped(page, `${card} .act-dismiss`);
+      await page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
+      await page.type(`${card} [data-field^=reason]`, "not wanted");
+      await tapped(page, `${card} .act-dismiss.confirming`);
+      await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "${stage === "refused" ? "1 refused" : "1 not sent yet"}"`, { timeout: 15000 });
+      await page.evaluate(`new Promise((done) => setTimeout(done, 1000)).then(() => { document.querySelector("#outbox details").open = true; window.scrollTo(0, 0); return true; })`);
+    },
+    undo: (page: Page): Promise<void> => dropReplica(page, "inbox", false),
+  })),
   // The same refusal after the reader let go of it: the line is gone and the todo reads as it did before the tap.
   {
     name: "todos-refused-reset",
@@ -577,6 +711,67 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector(".settingspair") !== null`,
     base: NAMED_BASE,
     act: lastLine,
+  },
+  // A press that waits on the box, in the states a person sees: just tapped, held at the box past 300 ms, and refused
+  // in the box's words. The wait is the line that replaces the pressed button, not a spinner on it.
+  ...(["tapped", "held", "refused"] as const).map((state): Shot => ({
+    name: `settings-ask-${state}`,
+    hash: "#/settings?at=device",
+    ready: `document.querySelector(".settingshere .act-renewkey") !== null`,
+    base: NAMED_BASE,
+    act: async (page: Page): Promise<void> => {
+      // An ask the box took stands for this device's key, so each shot starts from a new key.
+      await page.click(".settingshere .act-renewkey");
+      await page.waitFor(`document.querySelector(".settingshere .act-asktrust") !== null`, { timeout: 8000 });
+      const unmarked = `document.querySelector('[aria-busy="true"]') === null`;
+      if (state === "refused") await page.refuseRequests(["/api/devices/ask"], "The box does not take this ask now.");
+      else await page.holdRequests(["/api/devices/ask"]);
+      await page.click(".settingshere .act-asktrust");
+      // The press takes the pressed button out of the view for the wait line, so the host's mark goes with it and no
+      // neighbour carries it: a mark left on "Use a new key" would dim it and cover it.
+      if (state !== "refused") await page.waitFor(`document.querySelector(".settingshere .settingsasked") !== null`, { timeout: 4000 });
+      if (state === "held") await new Promise((done) => setTimeout(done, 600));
+      if (state !== "refused") assert.equal(await page.evaluate<boolean>(unmarked), true, "no control is left marked busy");
+      if (state === "refused") await page.waitFor(`(document.getElementById("toast")?.textContent ?? "").includes("does not take this ask")`, { timeout: 8000 });
+    },
+    // A held ask is never let through: the box would file a card in the Inbox, which other shots read. The page is left
+    // by a route change, since the same hash would keep it, and the control it holds busy, for the next shot.
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await page.navigate(`${NAMED_BASE}/#/about`);
+      await page.waitFor(`document.querySelector(".aboutversion") !== null`, { timeout: 8000 });
+    },
+  })),
+  // The This box group, where a device's line stands when it holds something: the picture of it holding nothing.
+  {
+    name: "settings-box",
+    hash: "#/settings",
+    ready: `document.querySelector(".settingsline") !== null && document.querySelector(".settingshere h2") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await page.evaluate(`document.querySelector('.settingsline[data-line="build"]').scrollIntoView({ block: "center" })`);
+    },
+  },
+  // A device that says it holds answers it could not make: the line the box draws from its report, which the worker
+  // sends once the journal holds a decision.
+  {
+    name: "settings-device-held",
+    hash: "#/settings",
+    ready: `document.querySelector(".settingsline") !== null && document.querySelector(".settingshere h2") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      const report = {
+        build: { version: "2.1.499", build: "abcd123" },
+        at: "2026-12-14T06:10:00.000",
+        holding: { kept: 0, unmade: 3, spelled: 0, signed: 0, sent: 0, awaiting_trust: 0 },
+        unmade: [{ class: "unreadable", store: "inbox", since: "2026-12-14T05:50:00.000", tries: 4, error: "the inbox does not read: object 9f2c" }],
+      };
+      // The worker's own report of zeros goes with the page's first reads; this one comes after it.
+      await page.evaluate(`new Promise((done) => setTimeout(done, 1500))`);
+      await page.evaluate(`${SIGNED_POST}("/api/devices/report", JSON.stringify(${JSON.stringify(report)})).then((r) => r.status)`);
+      await page.waitFor(`document.querySelector('.settingsline[data-line^="device:"]') !== null`, { timeout: 15000 });
+      await page.evaluate(`document.querySelector('.settingsline[data-line^="device:"]').scrollIntoView({ block: "center" })`);
+    },
   },
   // The stream on the deployment that holds conversations, and the default conversation itself.
   {
@@ -712,23 +907,7 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      // Cleared from a page that runs no app, so no tab's core writes its snapshot back as it is hidden.
-      await page.navigate(`${WRITE_BASE}/api/about`);
-      await page.evaluate(`new Promise((done, fail) => {
-        const r = indexedDB.open("suzatary")
-        r.onerror = () => fail(String(r.error))
-        r.onsuccess = () => {
-          try {
-            const tx = r.result.transaction(["replica", "content"], "readwrite")
-            tx.objectStore("replica").delete(IDBKeyRange.bound("lines/", "lines/\\uffff"))
-            tx.objectStore("content").clear()
-            tx.oncomplete = () => (r.result.close(), done(true))
-            tx.onerror = () => fail(String(tx.error))
-          } catch (e) {
-            fail(String(e))
-          }
-        }
-      })`);
+      await dropReplica(page, "lines", true);
       held = await page.holdRequests(["/api/stores/lines/content"]);
       await page.navigate(`${WRITE_BASE}/?fresh=${Date.now()}#/secretary/default`);
       await page.waitFor(`document.querySelector("#syncing .syncline svg.pie") !== null`, { timeout: 15000 });
@@ -765,7 +944,7 @@ const SHOTS: readonly Shot[] = [
   },
   // A question sent while the box does not answer its post: first as it reads before the shell calls it late (what the
   // page read for ever before the held lines joined the outbox), then once it has waited for the connection.
-  ...(["sending", "waits"] as const).map((stage): Shot => ({
+  ...(["sending", "waits", "list"] as const).map((stage): Shot => ({
     name: `conversation-offline-${stage}`,
     hash: "#/secretary/default",
     ready: `document.querySelector("#view .pagetitle") !== null`,
@@ -780,10 +959,12 @@ const SHOTS: readonly Shot[] = [
       await tapped(page, ".composesend");
       await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…"`, { timeout: 8000 });
       // One question is one change: the toast counts what the person did, not the objects it wrote.
-      if (stage === "waits") {
+      if (stage !== "sending") {
         await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent?.endsWith("It goes through once the connection is back.") === true`, { timeout: 20000 });
-        await page.waitFor(`document.getElementById("toast")?.textContent === "A change is still on its way. It goes through once the connection is back."`, { timeout: 8000 });
+        await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 8000 });
       }
+      if (stage === "list") await page.evaluate(`(() => { document.querySelector("#outbox details").open = true; return true; })()`);
+      if (stage !== "sending") await page.evaluate(`new Promise((done) => setTimeout(done, 1000)).then(() => { window.scrollTo(0, 0); return true; })`);
     },
     undo: async (page: Page): Promise<void> => {
       await releaseOffline();
@@ -799,8 +980,10 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       const id = await page.evaluate<string>(opened("Gallery unpulled"));
+      // The page may already have pulled the new conversation; the device forgets its lines, so the held pull is the first.
+      await dropReplica(page, "lines", true);
       held = await page.holdRequests(["/api/stores/lines/skeleton"]);
-      await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+      await page.navigate(`${WRITE_BASE}/?fresh=${Date.now()}#/secretary/${id}`);
       await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
       await page.type("#compose", "give me a rendered answer");
       await tapped(page, ".composesend");
@@ -878,10 +1061,94 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".moresheet")?.hidden === true`);
     },
   },
+  // A tap on the row of More that opens the palette, for a device with no key for it, and then the palette's own shortcuts row.
+  ...(["more-palette", "palette-shortcuts"] as const).map((name) => ({
+    name,
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    act: async (page: Page): Promise<void> => {
+      await page.evaluate(`[...document.querySelectorAll(".tabbar .tab")].find((tab) => tab.textContent?.includes("More"))?.click()`);
+      await page.waitFor(`document.querySelector(".moresheet")?.hidden === false`);
+      await page.evaluate(`document.querySelector(".moresheet .moreopen")?.click()`);
+      await page.waitFor(`document.querySelector(".moresheet")?.hidden === true && document.activeElement?.matches('#sheet input[placeholder^="Go to a page"]') === true`, { timeout: 8000 });
+      if (name === "palette-shortcuts") {
+        await page.evaluate(`[...document.querySelectorAll("#sheet .palette *")].find((n) => n.children.length === 0 && n.textContent?.trim() === "Keyboard shortcuts")?.click()`);
+        await page.waitFor(`document.querySelector("#sheet .shortcutlist") !== null`, { timeout: 8000 });
+      }
+      await page.waitFor(`document.getAnimations().length === 0`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.press("Escape");
+      await page.waitFor(`document.querySelector("#sheet [data-sheet]") === null`);
+    },
+  })),
+  // An answer's Copy where the device refuses the clipboard.
+  {
+    name: "copy-refused",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await ask(page, "propose the harrow reply");
+      const answer = ".round > .turn-model";
+      await page.waitFor(`document.querySelector("${answer} .turnmore > .fold") !== null && document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+      await page.click(`${answer} .turnmore > .fold`);
+      await page.waitFor(`document.querySelector("${answer} .turnmore .copyanswer") !== null`);
+      await page.evaluate(`Object.defineProperty(navigator.clipboard, "writeText", { configurable: true, value: () => Promise.reject(new Error("NotAllowedError")) })`);
+      await page.click(`${answer} .turnmore .copyanswer`);
+      await page.waitFor(`document.getElementById("toast")?.textContent.includes("This device would not copy that") === true`, { timeout: 8000 });
+    },
+  },
   // Send tapped once, at the two phone widths the audits read: the question that asks for the second tap, in a conversation
   // and in the Inbox.
   ...[360, 412].flatMap((width) => [sendInConversation(width), sendInInbox(width)]),
   sendingToast(360),
+  // A value typed for a card whose key the phone never fetched: the card says so and keeps nothing.
+  {
+    name: "inbox-value-no-key",
+    hash: "#/inbox",
+    ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const card = '.inboxpage .proposal.proposal-act-secret[data-conversation="secretask"]';
+      await page.failRequests(["/key"]);
+      await page.reload();
+      await page.waitFor(`document.querySelector('${card} .proposalsecretfield input') !== null`, { timeout: 15000 });
+      await page.type(`${card} .proposalsecretfield input`, "a value typed on a phone");
+      await tapped(page, `${card} .act-store`);
+      await page.waitFor(`(document.querySelector("#toast")?.textContent ?? "").includes("has not reached the box since the card came")`, { timeout: 8000 });
+      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await page.reload();
+    },
+  },
+  // A dismissal made while the inbox does not read: the card is drawn as before, and the device keeps the answer.
+  {
+    name: "conversation-tap-kept",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await proposedSend(page);
+      const card = ".proposal";
+      await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 20000 });
+      await page.failRequests(["/api/stores/inbox/content"]);
+      unreadRun += 1;
+      rerunTriage("--hold", `e2eshotunread${unreadRun}`);
+      await new Promise((done) => setTimeout(done, 4000));
+      await tapped(page, `${card} .act-dismiss`);
+      await page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
+      await page.type(`${card} [data-field^=reason]`, "not this week");
+      await tapped(page, `${card} .act-dismiss.confirming`);
+      await page.waitFor(`new Promise((ok) => { const o = indexedDB.open("suzatary-decisions"); o.onsuccess = () => { const r = o.result.transaction("decisions").objectStore("decisions").getAll(); r.onsuccess = () => ok(r.result.length === 1 && r.result[0].tried.type === "Failed"); }; })`, { timeout: 15000 });
+      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+    },
+    undo: (page: Page): Promise<void> => dropReplica(page, "inbox", false),
+  },
   /** The second chain's list, reached by the chain picker in More. */
   {
     name: "otherchain",

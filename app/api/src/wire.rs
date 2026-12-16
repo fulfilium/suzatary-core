@@ -572,6 +572,67 @@ pub struct Pairing {
     pub code: String,
 }
 
+/// `POST /api/devices/report`: what a trusted device holds of the person's answers that no store
+/// has taken, and why. It carries no field of an answer: only counts, classes, store names, the
+/// core's error text (which names objects by hash) and times.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceReport {
+    pub build: DeviceBuild,
+    /// The device's clock, as every `at` is: UTC.
+    pub at: String,
+    pub holding: Holding,
+    /// Oldest first, at most [`DeviceReport::MOST_UNMADE`].
+    pub unmade: Vec<UnmadeEntry>,
+}
+
+/// The build a device runs, as `GET /api/about` names it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct DeviceBuild {
+    pub version: String,
+    pub build: String,
+}
+
+/// How many decisions stand in each place on the device.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct Holding {
+    pub kept: u32,
+    pub unmade: u32,
+    pub spelled: u32,
+    pub signed: u32,
+    pub sent: u32,
+    pub awaiting_trust: u32,
+}
+
+/// Why a decision could not be made into an object: the `Unmade` constructors.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum UnmadeClass {
+    /// The device's storage refused the journal.
+    Unkept,
+    /// The store's reading failed.
+    Unreadable,
+    /// No signing key.
+    NoKey,
+    /// The core refused to spell it.
+    Spelling,
+}
+
+/// One decision the device could not make.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+pub struct UnmadeEntry {
+    pub class: UnmadeClass,
+    pub store: StoreName,
+    /// When the first try failed, in the device's clock.
+    pub since: String,
+    pub tries: u32,
+    /// The core's error text, cut to [`DeviceReport::MOST_ERROR`] characters.
+    pub error: String,
+}
+
 /// A replay of the request is answered [`RevealPayload::NotKept`], never the value.
 #[derive(Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(tag = "type")]
@@ -1082,6 +1143,7 @@ fn bodies(visit: &mut impl TypeVisitor) {
     visit.visit::<WrittenName>();
     visit.visit::<KeyAsked>();
     visit.visit::<Pairing>();
+    visit.visit::<DeviceReport>();
     visit.visit::<crate::clienterror::Sent>();
     visit.visit::<PostedObjects>();
     visit.visit::<SkeletonScope>();

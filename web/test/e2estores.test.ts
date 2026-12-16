@@ -8,6 +8,7 @@ import assert from "node:assert/strict"
 import { readFileSync, readdirSync } from "node:fs"
 
 import { REPLICA } from "../src/stores/objects"
+import decisions from "../src/stores/decisions"
 import signer from "../src/stores/signer"
 
 // The stores the app's database creates from nothing, as its own upgrade creates them.
@@ -30,7 +31,7 @@ const namesIn = (source: string): string[] => [...source.matchAll(NAMING)].flatM
 const MODES = new Set(["readonly", "readwrite"])
 
 test("law: every IndexedDB store a browser scene names is one the app's databases hold", () => {
-  const held = new Set([...created(), signer.STORE])
+  const held = new Set([...created(), signer.STORE, decisions.STORE])
   const scenes = readdirSync(DIR).filter(f => f.endsWith(".ts"))
   const read = scenes.map(f => [f, readFileSync(`${DIR}/${f}`, "utf8")] as const).filter(([, s]) => !OLDER.test(s))
   const named = read.flatMap(([f, s]) => namesIn(s).filter(n => !MODES.has(n)).map(n => `${f}: ${n}`))

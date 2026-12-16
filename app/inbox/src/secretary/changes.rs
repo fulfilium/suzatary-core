@@ -24,8 +24,8 @@ use suzatary_record::entries;
 use suzatary_record::level::Level;
 use suzatary_record::moves::{Moving, text};
 use suzatary_record::record::{ChainEvent, Node, Sides, Source, TodoEvent};
-use suzatary_record::todo::price::FLAT_PRICE;
-use suzatary_record::todo::{Patch, Price, Slot, TodoFields, TodoPatch};
+use suzatary_record::todo::price::{DEADLINE_PRICE, FLAT_PRICE};
+use suzatary_record::todo::{Patch, Price, TodoFields, TodoPatch};
 use suzatary_signatures::believed::{Believed, Preview};
 use suzatary_todo::authoring::{self, NewTodo};
 use suzatary_todo::members;
@@ -78,7 +78,7 @@ pub enum Act {
         level: u32,
         rationale: String,
     },
-    /// A reprice card stored with a price this box does not read; a tap refuses it.
+    /// An add, an update or a reprice stored with a price this box does not read; a tap refuses it.
     Retired { todo: String, retired: Retired },
     /// Declare a situation at a level, and name it as a member of its component, in one act.
     Situation {
@@ -798,16 +798,26 @@ pub fn events_of(
     chain: &Preview,
     building: &Building<'_>,
 ) -> Result<Vec<TodoEvent>, Refusal> {
+    build(changeset, chain, building)
+        .map_err(|(index, failed)| named(index, &changeset.acts()[index], &failed))
+}
+
+/// [`events_of`], a refusal with the index of the act that gave it.
+fn build(
+    changeset: &Changeset,
+    chain: &Preview,
+    building: &Building<'_>,
+) -> Result<Vec<TodoEvent>, (usize, Refusal)> {
     let mut preview = chain.clone();
     let mut built = Vec::with_capacity(changeset.acts().len());
     for (index, act) in changeset.acts().iter().enumerate() {
         for event in act
             .events(changeset.chain(), preview.sides(), preview.home(), building)
-            .map_err(|failed| named(index, act, &failed))?
+            .map_err(|failed| (index, failed))?
         {
             preview
                 .ahead(event.clone())
-                .map_err(|failed| named(index, act, &Refusal::internal(failed.to_string())))?;
+                .map_err(|failed| (index, Refusal::internal(failed.to_string())))?;
             built.push(event);
         }
     }
@@ -848,19 +858,42 @@ pub fn checked(
     events_of(changeset, &preview, building).map(|_| ())
 }
 
-/// The changeset drawn as rows of a diff, or the refusal of an act that no longer builds.
+/// A changeset as the Inbox draws it against the chain now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Shown {
+    /// Every act builds: the rows of its diff.
+    Rows(Vec<crate::wire::inbox::ProposedObject>),
+    /// The first act that does not build is one the box no longer performs, a state of its own
+    /// that only a dismissal ends.
+    Retired,
+    /// An act no longer builds, in the box's words.
+    Refused(String),
+}
+
+impl Shown {
+    /// The rows and the refusal's words (`""` while there is none), as a model reads a card.
+    #[must_use]
+    pub fn into_parts(self) -> (Vec<crate::wire::inbox::ProposedObject>, String) {
+        match self {
+            Self::Rows(rows) => (rows, String::new()),
+            Self::Retired => (Vec::new(), Retired::refusal().message().to_owned()),
+            Self::Refused(why) => (Vec::new(), why),
+        }
+    }
+}
+
+/// The changeset drawn as rows of a diff, as a retired card, or as the refusal of an act that
+/// no longer builds.
 #[must_use]
-pub fn shown(
-    changeset: &Changeset,
-    chain: &Preview,
-    building: &Building<'_>,
-) -> (Vec<crate::wire::inbox::ProposedObject>, String) {
-    match events_of(changeset, chain, building) {
-        Ok(built) => (
-            crate::secretary::diff::shown(&chain.sides().0, &built),
-            String::new(),
+pub fn shown(changeset: &Changeset, chain: &Preview, building: &Building<'_>) -> Shown {
+    match build(changeset, chain, building) {
+        Ok(built) => Shown::Rows(crate::secretary::diff::shown(&chain.sides().0, &built)),
+        Err((index, _)) if matches!(changeset.acts()[index], Act::Retired { .. }) => Shown::Retired,
+        Err((index, failed)) => Shown::Refused(
+            named(index, &changeset.acts()[index], &failed)
+                .message()
+                .to_owned(),
         ),
-        Err(refusal) => (Vec::new(), refusal.message().to_owned()),
     }
 }
 
@@ -965,7 +998,7 @@ fn updated(fields: Fields<'_>) -> Result<Act, ProdromeError> {
             detail: fields.get("detail")?,
             detail_append: fields.get("detail_append")?,
             rationale: fields.get("rationale")?,
-            price: fields.get::<Slot>("priority")?.0.into(),
+            price: fields.get("priority")?,
             waiting_on: fields.get("waiting_on")?,
             clear_waiting_on: fields.get("clear_waiting_on")?,
             category: fields.get("category")?,
@@ -975,27 +1008,34 @@ fn updated(fields: Fields<'_>) -> Result<Act, ProdromeError> {
     })
 }
 
-/// A stored reprice: a level when its price is the `FlatPrice` that records one, else retired.
-fn reprice(value: &LiteralValue) -> Result<Act, ProdromeError> {
-    let fields = Fields::of(value, REPRICE)?;
-    let todo = fields.get("todo")?;
+/// A todo's own price, which an add or an update stored before a price became a cycle.
+fn retired_cycle(price: Option<&str>) -> bool {
+    price.is_some_and(|price| price == FLAT_PRICE.0 || price == DEADLINE_PRICE.0)
+}
+
+/// The stored act `value` of `signature`, read by `read` from its fields and its `priority`. An
+/// act whose `priority` is a price `retired` names is kept whole as [`Act::Retired`], so that it
+/// prints exactly as stored.
+fn priced<'v>(
+    value: &'v LiteralValue,
+    signature: Constructor,
+    retired: fn(Option<&str>) -> bool,
+    read: impl FnOnce(&Fields<'v>, &'v LiteralValue) -> Result<Act, ProdromeError>,
+) -> Result<Act, ProdromeError> {
+    let fields = Fields::of(value, signature)?;
     let price = fields
         .call()
         .fields
         .iter()
         .find_map(|(name, price)| (name == "priority").then_some(price))
         .ok_or_else(|| ProdromeError::invalid("priority: absent"))?;
-    if arm(price) != Ok("FlatPrice") {
+    if retired(arm(price).ok()) {
         return Ok(Act::Retired {
-            todo,
+            todo: fields.get("todo")?,
             retired: Retired::of(value)?,
         });
     }
-    Ok(Act::Reprice {
-        todo,
-        level: Fields::of(price, FLAT_PRICE)?.get("percent")?,
-        rationale: fields.get("rationale")?,
-    })
+    read(&fields, price)
 }
 
 // By hand: its reads refuse as `Fields` does.
@@ -1111,7 +1151,7 @@ impl Literal for Act {
                     rationale: fields.get("rationale")?,
                     kind: fields.get("kind")?,
                     category: fields.get("category")?,
-                    price: fields.get::<Slot>("priority")?.0,
+                    price: fields.get("priority")?,
                     detail: fields.get("detail")?,
                     waiting_on: fields.get("waiting_on")?,
                 },
@@ -1119,17 +1159,18 @@ impl Literal for Act {
             })
         };
         Ok(match arm(value)? {
-            "Add" => added(&Fields::of(value, ADD)?, Provenance::default())?,
-            "AddFrom" => {
-                let fields = Fields::of(value, ADD_FROM)?;
+            "Add" => priced(value, ADD, retired_cycle, |fields, _| {
+                added(fields, Provenance::default())
+            })?,
+            "AddFrom" => priced(value, ADD_FROM, retired_cycle, |fields, _| {
                 let from = Provenance {
                     source: fields.get("source")?,
                     created: fields.get("created")?,
                     parent: fields.get("parent")?,
                 };
-                added(&fields, from)?
-            }
-            "Update" => updated(Fields::of(value, UPDATE)?)?,
+                added(fields, from)
+            })?,
+            "Update" => priced(value, UPDATE, retired_cycle, |fields, _| updated(*fields))?,
             "Complete" => {
                 let (todo, note) = noted(COMPLETE)?;
                 Act::Complete { todo, note }
@@ -1146,7 +1187,19 @@ impl Literal for Act {
                 let (todo, note) = noted(TEND)?;
                 Act::Tend { todo, note }
             }
-            "Reprice" => reprice(value)?,
+            // A reprice stores a situation's level as the `FlatPrice` it always was.
+            "Reprice" => priced(
+                value,
+                REPRICE,
+                |price| price != Some(FLAT_PRICE.0),
+                |fields, price| {
+                    Ok(Act::Reprice {
+                        todo: fields.get("todo")?,
+                        level: Fields::of(price, FLAT_PRICE)?.get("percent")?,
+                        rationale: fields.get("rationale")?,
+                    })
+                },
+            )?,
             "Situation" => {
                 let fields = Fields::of(value, SITUATION)?;
                 Act::Situation {

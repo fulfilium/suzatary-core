@@ -15,6 +15,8 @@
 #   scripts/web-e2e.sh <bench>    only web/e2e/<bench>.bench.ts, a measurement no gate runs
 #   SUZATARY_E2E_LIVE=<instance> scripts/web-e2e.sh pages
 #                                 web/e2e/pages.test.ts against a copy of that deployment's data tree
+#   SUZATARY_E2E_COPY=<dir> scripts/web-e2e.sh journeys
+#                                 also journey 8 over <dir>, the deploy's copy of the served stores; keeps nothing of the run
 #
 # $SUZATARY_E2E_SHOTS: failure screenshots and server logs (by default a private directory of this
 # run's, kept when it fails and removed when it passes). $SUZATARY_SHOTS: the gallery
@@ -170,7 +172,11 @@ export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-$work/run}"
 mkdir -p "$XDG_RUNTIME_DIR"
 # A failure's screenshots can hold a deployment's page text: the default is this user's alone.
 made_shots=""
-if [[ -n "${SUZATARY_E2E_SHOTS:-}" ]]; then
+if [[ -n "${SUZATARY_E2E_COPY:-}" ]]; then
+  # A copy holds real words: what a failing run keeps is under $work, which the run removes.
+  shots="$work/shots"
+  mkdir -p "$shots"
+elif [[ -n "${SUZATARY_E2E_SHOTS:-}" ]]; then
   shots="$SUZATARY_E2E_SHOTS"
   mkdir -p "$shots"
 else
@@ -194,7 +200,8 @@ cleanup() {
         name="$(basename "$pidfile" .pid)"
         pid="$(cat "$pidfile")"
         if running "$pid"; then echo "  $name (pid $pid): running"; else echo "  $name (pid $pid): EXITED"; fi
-        [[ -f "$work/$name.log" ]] && tail -n 15 "$work/$name.log" | sed 's/^/      /'
+        # The copy's server logs name its stores' words.
+        [[ -f "$work/$name.log" && "$name" != copy ]] && tail -n 15 "$work/$name.log" | sed 's/^/      /'
       done
       journalctl -k --since "-1h" 2>/dev/null | grep -iE "out of memory|killed process" | tail -n 5 | sed 's/^/  kernel: /' || true
     } >&2
@@ -490,6 +497,22 @@ start() { # name [fixture-chain flags…] [-- serve flags…]
   launch "$name"
 }
 
+# The copy world: a writer over $SUZATARY_E2E_COPY, with a home, secrets and state of this run's; nothing of its log
+# is kept or printed. It is linked as $work/copy, where a server's instance file is.
+start_copy() {
+  local name=copy home="$work/copy-home"
+  ln -s "$SUZATARY_E2E_COPY" "$work/$name"
+  "$fixture_bin" fixture-copy --copy-of "$SUZATARY_E2E_COPY" --port 0 --repo "$(pwd)" >"$work/$name.json" 2>"$work/$name.log"
+  mkdir -p "$home/.config"
+  : >"$work/copy-secrets.env"
+  printf '%s\0' env "XDG_STATE_HOME=$work/copy-state" "HOME=$home" "XDG_CONFIG_HOME=$home/.config" \
+    "SECRETSPEC_PROVIDER=dotenv://$work/copy-secrets.env" \
+    "$fixture_bin" serve --instance "$work/$name/instance.toml" --dist "$(pwd)/web/dist" \
+    --whois-fixture "$(node -p "require('$work/$name.json').login")" --no-noticing \
+    --model-fixture "$script" --smtp-fixture "$sent" >"$work/$name.argv"
+  launch "$name"
+}
+
 # The instance file names port 0, so `serve` binds a port the system picks and announces its address.
 # It is kept in NAME.base and written into the instance file once, as the `app_url` the terminal's
 # verbs dial.
@@ -501,6 +524,10 @@ addressed() { # name
 }
 
 base() { cat "$work/$1.base"; }
+
+# A server whose stores no fixture built is ready once it answers its tip.
+# shellcheck disable=SC2329
+tip() { addressed "$1" && probe "$1" "$(base "$1")/api/tip"; }
 
 # Ready means the markup is warm: the server compiles typst in the background and serves raw
 # source until then, so this waits for `rich.body` of the fixture's first todo.
@@ -612,8 +639,6 @@ if [[ -n "${SUZATARY_E2E_LIVE:-}" ]]; then
     --no-noticing \
     --model-fixture "$script" --smtp-fixture "$sent" >"$work/live.argv"
   launch live
-  # shellcheck disable=SC2329
-  tip() { addressed "$1" && probe "$1" "$(base "$1")/api/tip"; }
   up live tip
   live_base="$(base live)"
   echo "    live     $live_base (a viewer of the copy)"
@@ -644,12 +669,14 @@ mkdir -p "$tls"
   cat leaf.pem ca.pem >cert.pem
 )
 spki="$(openssl x509 -in "$tls/leaf.pem" -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 -binary | base64)"
-# $SUZATARY_E2E_FIXTURES names the servers a run starts (scripts/look.sh needs three); empty, all.
+# $SUZATARY_E2E_FIXTURES names the servers a run starts (scripts/look.sh needs five); empty, all.
 # `read` always starts: it is E2E_BASE.
 wanted() { [[ -z "${SUZATARY_E2E_FIXTURES:-}" || "$1" == read || " $SUZATARY_E2E_FIXTURES " == *" $1 "* ]]; }
-fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted shell)
+fixtures=(read proposed bootstrap connect links epoch lines rescrub wide calm lone settled planned unrooted weighted shell)
 # Journey 6's server needs the newest release's bundle, so only a run of web/e2e/journeys.test.ts starts it.
 if [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(before); fi
+# Journey 8 (web/e2e/journeys.test.ts) runs over the deploy's copy; the tree half sets none.
+if [[ -n "${SUZATARY_E2E_COPY:-}" ]] && [[ ${#names_given[@]} -eq 0 || " ${names_given[*]} " == *" journeys "* ]]; then fixtures+=(copy); fi
 chosen=()
 for name in "${fixtures[@]}"; do if wanted "$name"; then chosen+=("$name"); fi; done
 fixtures=("${chosen[@]}")
@@ -684,6 +711,8 @@ begin settled && start settled --stock settled
 # Its situations under no group: no root, so the box sends no price.
 begin planned && start planned --stock planned
 begin unrooted && start unrooted --stock unrooted
+# The Todos page over a group whose member has an offset, so it draws a note (the gallery only).
+begin weighted && start weighted --stock weighted
 # The service worker's server: its build is read from a file per request, so a scene can deploy
 # under a running tab. Its own, or its worker would serve other files' scenes from cache.
 shell_build="$work/shell-build"
@@ -705,9 +734,10 @@ if begin before; then
   echo "e2e-before" >"$before_build"
   start before -- --build-fixture "$before_build" --dist "$before_dist"
 fi
+begin copy && start_copy
 # `read` is E2E_BASE, every other E2E_BASE_<NAME> beside E2E_<NAME>_INSTANCE.
 for name in "${fixtures[@]}"; do
-  up "$name" warm
+  if [[ "$name" == copy ]]; then up copy tip; else up "$name" warm; fi
 done
 echo "    reads    $(base read) (a viewer, never an actor — its chain cannot move)"
 ! begin proposed || echo "    proposed $(base proposed) (the same viewer, with a card waiting)"

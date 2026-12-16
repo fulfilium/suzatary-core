@@ -8,10 +8,11 @@ import app from "../app/app"
 import tab from "../app/tab"
 import registers from "../app/registers"
 import time from "../app/time"
-import { boxFolds, ensureFold, heldLines, saidHeldLines, signingHere, late, unsent, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
+import { boxFolds, ensureFold, signingHere, late, unsent, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
 import onscreen, { store } from "../app/store"
 import remote from "../stores/remote"
 import signer from "../stores/signer"
+import acts from "../stores/acts"
 import uploads from "../stores/uploads"
 import storesync from "../stores/storesync"
 import reading from "../algebra/reading"
@@ -139,6 +140,7 @@ export namespace local {
   // Each tap as this tab holds it: the box knows only the taps it holds.
   const cards = asked.family(cardsKey, async (c: Cards): Promise<text.Text<Answer<"Cards">>> => {
     const drawn = await fromBox(c)
+    for (const row of drawn.proposals) acts.drawn(c.conversation, row)
     return text.object({ title: text.printed(drawn.title), proposals: await storesync.taps(drawn.proposals, laneOf(c)) })
   })
 
@@ -237,13 +239,7 @@ export namespace local {
 
   const unsentRead = reading.held((): Answer<"Unsent"> => unsent(), watchUnsent)
 
-  // The held lines are read again on each move of the stores, and only while a page reads which are late.
-  const lateRead = reading.held((): Answer<"Late"> => late(), heard => {
-    const again = (): void => void heldLines().then(saidHeldLines).catch(() => {})
-    again()
-    const stops = [storesync.watch(again), watchLate(heard)]
-    return () => stops.forEach(stop => stop())
-  })
+  const lateRead = reading.held((): Answer<"Late"> => late(), watchLate)
 
   const waiting = reading.held((): Answer<"Waiting"> => app.now().waiting, heard => app.hear(a => a.waiting, heard))
 

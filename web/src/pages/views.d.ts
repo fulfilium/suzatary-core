@@ -66,8 +66,8 @@ declare class Page {
   /** undefined when the input names an ask the page no longer holds. */
   input(json: string): Uint8Array | undefined;
   reply(json: string, text: Uint8Array): Uint8Array | undefined;
-  /** undefined when no handler took the event. */
-  event(id: number, on: number, words: string): Uint8Array | undefined;
+  /** undefined when no handler took the event. `at` is the element that took it, which the host marks busy. */
+  event(id: number, on: number, words: string, at: number | undefined): Uint8Array | undefined;
   /** The current view drawn from nothing, for a new painter. */
   fresh(): Uint8Array;
   /** A JSON array, since last asked. */
@@ -76,8 +76,8 @@ declare class Page {
   subs(): string;
   /** The name of the ask a handle stands for; undefined once it stands for none. */
   asked(handle: number): string | undefined;
-  /** The host will not answer the effect that carries the handle. */
-  let_go(handle: number): void;
+  /** The host will not answer the effect that carries the handle: the patches that clear what waited on it. */
+  let_go(handle: number): Uint8Array;
   free(): void;
   /** `{"flags": …, "inputs": […]}` (`Hosted::rehearsal`), or undefined for a page that has none. */
   static rehearsal(): string | undefined;

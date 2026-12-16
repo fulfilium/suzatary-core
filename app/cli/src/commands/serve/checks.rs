@@ -37,7 +37,7 @@ impl suzatary_connect::settings::Checks for Synced {
             SourceKey::Plugin(plugin) | SourceKey::Link { plugin, .. } => {
                 Self::plugin(&instance, plugin);
             }
-            SourceKey::Mail(_) | SourceKey::Drive => {
+            SourceKey::Mail(_) | SourceKey::Drive | SourceKey::Device(_) => {
                 tracing::info!("check: {source} is read by its timer alone");
             }
         }

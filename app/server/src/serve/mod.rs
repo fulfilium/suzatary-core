@@ -116,6 +116,8 @@ pub struct Settings {
     pub forget: Arc<dyn suzatary_mail::mail::cache::Forget + Send + Sync>,
     pub stamp: Stamp,
     pub data: Arc<std::path::PathBuf>,
+    /// The sources' health register, which a device's report joins its own result into.
+    pub sources: Arc<suzatary_io_local::source_health::Health>,
 }
 
 /// What a tap reaches, outside every record.
@@ -176,6 +178,8 @@ pub struct Inner {
     pub plugins: Option<Arc<Plugins>>,
     pub repos: Arc<suzatary_services::repos::Declared>,
     pub data: Arc<std::path::PathBuf>,
+    /// Joined only by a trusted device's report.
+    pub sources: Arc<suzatary_io_local::source_health::Health>,
     /// Only a chain whose heads moved is reread.
     pub read: Arc<Mutex<chain_set::Read>>,
     pub asking: Arc<Mutex<Cache<Vec<overview::Asking>, Lru>>>,
@@ -397,6 +401,7 @@ impl State {
             forget,
             stamp,
             data,
+            sources,
         }: Settings,
     ) -> Self {
         let answered = Mutex::new(health::Healths::one(
@@ -446,6 +451,7 @@ impl State {
             plugins: None,
             repos: Arc::new(suzatary_services::repos::Declared::default()),
             data,
+            sources,
             read: Arc::default(),
             asking: Arc::new(Mutex::new(Cache::new(Lru::new(4)))),
             keys: None,
@@ -769,7 +775,7 @@ impl State {
                 tracing::warn!(
                     stalled = stalled.len(),
                     sign_ins,
-                    "noticed: sources failing for over an hour"
+                    "noticed: sources failing past their bounds"
                 );
             }
         }

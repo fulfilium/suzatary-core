@@ -45,7 +45,8 @@ import { hearTheme, restoreTheme, theme } from "./app/theme";
 import { banner, store, wake } from "./app/store";
 import type { DeskSay, Here, Login, OutboxStepped, ShellHeader, StreamLink, Talk, UnsentOutbox } from "./wire/generated/pages";
 import desk from "./shell/desk";
-import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, keepObjects, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldLinesRead, saidLate, watchHeldLines, signingHere, owed, sync, unsent, watchReplica, watchUnsent } from "./stores/sync";
+import outbox from "./shell/outbox";
+import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, keepObjects, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldWrites, readHeld, saidLate, watchHeld, signingHere, owed, sync, unsent, watchOthers, watchReplica, watchUnsent } from "./stores/sync";
 import signer from "./stores/signer";
 import http from "./wire/http";
 import * as box from "./wire/box";
@@ -89,6 +90,8 @@ const host = tiles.install(byId("view"), byId("layers"), () => views, {
   arrived: (here, desk) => arrive(here, desk),
   release: (key) => void hide(key),
 });
+
+const sheets = sheet.sheets(host.request);
 
 // The talk the say on the page in view reads, asked anew at each arrival and heard as it moves; only an answer that
 // moves it tells the desk.
@@ -188,8 +191,10 @@ const leftLine = leftout.install(byId("excluded"), (copy) => {
   },
 }, tab.cell(registers.leftout));
 
+const outboxMark = outbox.install(byId("outbox"));
+
 const paint = chrome.painter({
-  nav: (now, was) => nav.paint(byId("tabbar"), now, was, app.dispatch),
+  nav: (now, was) => nav.paint(byId("tabbar"), now, was, app.dispatch, sheets),
   beside: (t) => void (byId("beside").hidden = t.type !== "Header"),
   stale: stale.install(byId("stale"), refetchFold),
   excluded: leftLine.draw,
@@ -461,7 +466,7 @@ http.signWith(async () => {
 });
 // Kept once the replica holds the ask, which the box performs and answers whenever it is reached.
 pushtoken.install(token => storesync.ask({ type: "Register", platform: "android", token }, time.moment()));
-installKeyboard(address.here, views, sheet.sheets);
+installKeyboard(address.here, views, sheets);
 layers.install();
 tab.install();
 // The first route may pin another chain than the remembered one the replica was loaded with.
@@ -504,16 +509,15 @@ void program.firstDrawn.then(() => idle(() => void program.mount("NeedsYouPage",
 app.tab.subscribe(draw);
 // These move without App, so each redraws the chrome.
 store.subscribe(() => repaint(app.now()));
-let told: UnsentOutbox = { since: {}, told: {} };
+let told: UnsentOutbox = { since: {} };
 let telling = 0;
-// An act of the open chain and an own line wait in one outbox, so one limit and one toast speak for both.
+// Every write the device holds that the box has not taken or has refused waits in one outbox, which draws the one mark.
 const tell = (): void => {
   if (glue === null) return;
-  const waiting = { ...Object.fromEntries(heldLinesRead().map((l): [string, "Sending"] => [l, "Sending"])), ...unsent().todos };
-  const { outbox, said: line, next, late } = desk.ask<OutboxStepped>(glue, { type: "Outbox", outbox: told, unsent: waiting, now: Date.now() });
+  const { outbox, mark, next, late } = desk.ask<OutboxStepped>(glue, { type: "Outbox", outbox: told, held: [...heldWrites()], now: Date.now() });
   told = outbox;
   saidLate(late);
-  if (line.type === "Said") toast(line.text);
+  outboxMark.draw(mark);
   window.clearTimeout(telling);
   if (next.type === "At") telling = window.setTimeout(tell, Math.max(0, next.ms - Date.now()));
 };
@@ -521,11 +525,10 @@ watchReplica(() => {
   repaint(app.now());
   keyed();
 });
-watchUnsent(() => {
-  tell();
-  leftLine.again();
-});
-watchHeldLines(tell);
+watchUnsent(() => leftLine.again());
+watchHeld(tell);
+storesync.watch(() => void readHeld().catch(() => {}));
+watchOthers(() => void readHeld().catch(() => {}));
 readings.watch(() => repaint(app.now()));
 hearTheme(() => repaint(app.now()));
 // The fold is read again when what it shows next moves (`wake`); a read that moved nothing waits longer each time.

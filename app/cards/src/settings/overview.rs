@@ -120,6 +120,8 @@ enum Slot {
     Job(String),
     Routine,
     Build,
+    /// A device that holds answers it could not hand over, by its key.
+    Device(String),
     /// A stored secret no other line reads, by its handle.
     Secret(String),
 }
@@ -137,6 +139,7 @@ impl Slot {
             Self::Job(label) => format!("job:{label}"),
             Self::Routine => "routine".to_owned(),
             Self::Build => "build".to_owned(),
+            Self::Device(key) => format!("device:{key}"),
             Self::Secret(handle) => format!("secret:{handle}"),
         }
     }
@@ -542,6 +545,7 @@ pub fn overview(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
         models(declared, observed),
         coding(declared, observed),
         this_box(declared),
+        devices(observed),
     ]
     .into_iter()
     .fold(Overview::default(), Overview::join)
@@ -926,6 +930,30 @@ fn coding(declared: &Declared<'_>, observed: &Observed<'_>) -> Overview {
                 ),
             )
         })
+}
+
+/// One line for each device whose last report says it holds answers it could not hand over; a
+/// device that holds nothing has no line, and a device that never reports has none either.
+fn devices(observed: &Observed<'_>) -> Overview {
+    observed
+        .registers
+        .health
+        .readings()
+        .filter_map(|(source, reading)| {
+            let (SourceKey::Device(key), Reading::Failing { .. }) = (source, &reading) else {
+                return None;
+            };
+            Some(Overview::line(
+                Group::Box,
+                Slot::Device(key.as_str().to_owned()),
+                line(
+                    format!("Device {}…", &key.as_str()[..8]),
+                    None,
+                    Standing::of_health(Some(reading)),
+                ),
+            ))
+        })
+        .fold(Overview::default(), Overview::join)
 }
 
 fn this_box(declared: &Declared<'_>) -> Overview {

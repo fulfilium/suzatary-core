@@ -98,10 +98,13 @@ impl Chain {
             .into_iter()
             .filter(|own| own.answer.refusal().is_some() && !own.node.is_signature())
             .filter_map(|own| {
-                let words = parse_envelope::<Event>(&schema, own.node.literal())
+                let (todo, words) = parse_envelope::<Event>(&schema, own.node.literal())
                     .ok()
-                    .and_then(|e| todo_event(&e).map(act_words))?;
-                Some(serde_json::json!({ "name": own.node.name().to_hex(), "words": words }))
+                    .and_then(|e| {
+                        todo_event(&e)
+                            .map(|event| (event.todo().as_str().to_owned(), act_words(event)))
+                    })?;
+                Some(serde_json::json!({ "name": own.node.name().to_hex(), "words": words, "todo": todo }))
             })
             .collect();
         json(&serde_json::json!({

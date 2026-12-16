@@ -765,7 +765,6 @@ pub struct Model {
     problem: Option<String>,
     cursor: String,
     sheet: Sheet,
-    running: BTreeSet<(String, Acting)>,
 }
 
 #[derive(Debug, Clone)]
@@ -868,7 +867,6 @@ impl Model {
             problem: None,
             cursor: String::new(),
             sheet: Sheet::blank(),
-            running: BTreeSet::new(),
         }
     }
 
@@ -1409,7 +1407,7 @@ impl Model {
     }
 
     fn act(&mut self, todo: &str, acting: Acting) -> Vec<Fx> {
-        if !self.writes() || !self.running.insert((todo.to_owned(), acting)) {
+        if !self.writes() {
             return Vec::new();
         }
         vec![begin(
@@ -1637,7 +1635,7 @@ impl Model {
                     vec![alert(words)]
                 }
             },
-            Ask::Line { todo, acting } => self.lined(todo, acting, answer),
+            Ask::Line { todo, acting } => Self::lined(todo, acting, answer),
             Ask::Undo { todo } => self.act(&todo, Acting::Undo),
         }
     }
@@ -1672,8 +1670,7 @@ impl Model {
         out
     }
 
-    fn lined(&mut self, todo: String, acting: Acting, answer: Answer) -> Vec<Fx> {
-        self.running.remove(&(todo.clone(), acting));
+    fn lined(todo: String, acting: Acting, answer: Answer) -> Vec<Fx> {
         match answered::<runtime::Kept>(answer) {
             Ok(runtime::Kept {}) => said(acting, Ask::Undo { todo }),
             Err(words) => vec![Effect::Toast {
@@ -2121,10 +2118,7 @@ impl Model {
             applicable(e)
                 .into_iter()
                 .filter(|v| matches!(v, Verb::Done | Verb::Tend | Verb::Reopen))
-                .map(|v| {
-                    let busy = self.running.contains(&(id.to_owned(), Acting::Verb(v)));
-                    view! { Button {Type => "button", Class => format!("{} capsule tap", v.class()), Disabled => busy} @click(Msg::Act(id.to_owned(), v)) [v.label()] }
-                })
+                .map(|v| view! { Button {Type => "button", Class => format!("{} capsule tap", v.class())} @click(Msg::Act(id.to_owned(), v)) [v.label()] })
                 .collect()
         } else {
             Vec::new()

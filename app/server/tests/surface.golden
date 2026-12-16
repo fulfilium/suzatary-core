@@ -11,6 +11,7 @@ GET /api/chain read -
 POST /api/client-errors write -
 GET /api/content read -
 POST /api/devices/ask act possession
+POST /api/devices/report act signed
 GET /api/fold read -
 GET /api/held/reveal device signed
 GET /api/mail/inbox read -

@@ -26,15 +26,16 @@ use suzatary_held::secretary::attached;
 use suzatary_held::secretary::attachment_source::AttachmentSource;
 use suzatary_inbox::secretary::acts::Act;
 use suzatary_inbox::secretary::card;
-use suzatary_inbox::secretary::changes::Changeset;
+use suzatary_inbox::secretary::changes::{Changeset, Shown};
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox_reading::{Reading, Words};
 use suzatary_inbox::secretary::proposal::{Forward, Proposal, Style};
 use suzatary_inbox::secretary::responded::{Done, Responded, Tried, Withdrawal};
+use suzatary_inbox::secretary::retired::Retired;
 use suzatary_inbox::secretary::stamp::stamp;
 use suzatary_inbox::wire::inbox::{
     Cached, Card, CardFile, CodingFile, CodingSession, FileFrom, HeldFrom, HeldIn, ProposedAct,
-    ProposedObject, RememberWords, ReplacedFact,
+    RememberWords, ReplacedFact,
 };
 use suzatary_lines::secretary::outline::Rounds;
 use suzatary_lines::secretary::row::{self, Row};
@@ -99,8 +100,8 @@ impl Dress<'static> {
 
 /// Readings of the todo chains and the instance file, which only the box holds.
 pub trait Draw {
-    /// The rows, and the box's own refusal when an act would no longer build.
-    fn shown(&self, changeset: &Changeset) -> (Vec<ProposedObject>, String);
+    /// The rows, a retired card, or the box's own refusal when an act would no longer build.
+    fn shown(&self, changeset: &Changeset) -> Shown;
     /// The routine `[coding]` declares.
     fn routine(&self) -> Option<&RoutineId>;
     /// The secret name of the model's credential.
@@ -126,8 +127,8 @@ impl Answers for Unrendered {
 struct Undrawn;
 
 impl Draw for Undrawn {
-    fn shown(&self, _: &Changeset) -> (Vec<ProposedObject>, String) {
-        (Vec::new(), String::new())
+    fn shown(&self, _: &Changeset) -> Shown {
+        Shown::Rows(Vec::new())
     }
 
     fn routine(&self) -> Option<&RoutineId> {
@@ -996,8 +997,8 @@ fn act_on_wire(act: &Act, running: Option<&str>, draws: &dyn Draw) -> ProposedAc
             origin: origin.to_string(),
             sentence: act.sentence(draws.release()),
         },
-        Act::Retired(retired) => ProposedAct::Retired {
-            sentence: retired.sentence(),
+        Act::Retired(_) => ProposedAct::Retired {
+            sentence: Retired::SENTENCE.to_owned(),
         },
         Act::AuthCode { account, .. } => ProposedAct::AuthCode {
             account: account.to_string(),
@@ -1190,15 +1191,26 @@ pub fn proposal(
         Proposal::Forward(forward) => forward_on_wire(forward),
         // Drawn against the chain now, and only while the proposal stands.
         Proposal::Changes(changeset) => {
-            let (changes, problem) = if standing.object.reading.performs() {
+            let shown = if standing.object.reading.performs() {
                 draws.shown(changeset)
             } else {
-                (Vec::new(), String::new())
+                Shown::Rows(Vec::new())
             };
-            ProposedAct::Changes {
-                chain: changeset.chain().to_owned(),
-                changes,
-                problem,
+            let chain = changeset.chain().to_owned();
+            match shown {
+                Shown::Rows(changes) => ProposedAct::Changes {
+                    chain,
+                    changes,
+                    problem: String::new(),
+                },
+                Shown::Retired => ProposedAct::Retired {
+                    sentence: Retired::SENTENCE.to_owned(),
+                },
+                Shown::Refused(problem) => ProposedAct::Changes {
+                    chain,
+                    changes: Vec::new(),
+                    problem,
+                },
             }
         }
         Proposal::Act(act) => act_on_wire(

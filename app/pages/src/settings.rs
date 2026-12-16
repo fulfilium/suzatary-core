@@ -2,7 +2,7 @@
 
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use suzatary_base::opaque::Opaque;
 use suzatary_topics::wire::topics::ProposalRow;
 
@@ -11,7 +11,7 @@ use suzatary_cards::wire::cards::{Offer, Overview, OverviewGroup, OverviewLine};
 use suzatary_connect::connect::{Group, Standing};
 use suzatary_health::health::Failure;
 use ts_rs::TS;
-use viewtree::Attr::{Class, Data, Href, Type};
+use viewtree::Attr::{Class, Data, Disabled, Href, Type};
 use viewtree::kit::{Reading, button, disclosure, para};
 use viewtree::node::slot;
 use viewtree::{Node, Program, view};
@@ -259,7 +259,6 @@ pub struct Model {
     rows: Readings,
     cards: Cards,
     pairing: Pairing,
-    running: BTreeSet<Act>,
     /// Each open grant's link, as a line drew the two together: kept until the grant's yes is
     /// taken, since the overview the box answers once the grant is performed names it no more.
     beside: BTreeMap<card::Key, card::Key>,
@@ -305,7 +304,6 @@ impl Program for Settings {
             rows,
             cards: Cards::default(),
             pairing: Pairing::Closed,
-            running: BTreeSet::new(),
             beside: BTreeMap::new(),
             following: BTreeMap::new(),
             registers: Registers::Unheard,
@@ -383,10 +381,7 @@ impl Program for Settings {
                 Input::Answered {
                     ask: Ask::Run(act),
                     answer,
-                } => {
-                    m.running.remove(&act);
-                    answered(m, &act, answer)
-                }
+                } => answered(m, &act, answer),
                 Input::Answered {
                     ask: Ask::Card(asking),
                     answer,
@@ -403,9 +398,6 @@ impl Program for Settings {
                 }
             },
             Msg::Run(act) => {
-                if !m.running.insert(act.clone()) {
-                    return Vec::new();
-                }
                 if let Some(trust) = Trust::of(&act) {
                     m.pairing = Pairing::Asked {
                         trust,
@@ -860,7 +852,7 @@ fn cause(c: Failure) -> &'static str {
         }
         Failure::Unusable => " The link stored for it is not one the box sends: set it again.",
         Failure::Unreachable => " Check the link and set it again.",
-        Failure::Unclassified => "",
+        Failure::Held { .. } | Failure::Unclassified => "",
     }
 }
 
@@ -953,14 +945,12 @@ fn line(m: &Model, g: Group, l: &OverviewLine) -> Node<Msg> {
                 let act = Act::Replace {
                     handle: r.handle.clone(),
                 };
-                let busy = m.running.contains(&act);
                 (
                     format!("replace:{}", r.handle),
                     button(
                         "act act-replace",
                         &format!("Replace {}", r.label),
                         Msg::Run(act),
-                        busy,
                     ),
                 )
             })
@@ -1003,13 +993,11 @@ fn offer(m: &Model, x: &Offer) -> Node<Msg> {
         template: x.template.clone(),
         title: x.title.clone(),
     };
-    let busy = m.running.contains(&act);
     match m.context.gate {
         Gate::Writes => button(
             &format!("act settingsoffer settingsoffer-{}", x.template),
             &suzatary_base::spelling::capitalised(&x.title),
             Msg::Run(act),
-            busy,
         ),
         Gate::Reads | Gate::Views => para(
             "settingsmeta settingsoffer",
@@ -1074,7 +1062,7 @@ fn code(code: String) -> Msg {
 fn pairing(m: &Model) -> Node<Msg> {
     match &m.pairing {
         Pairing::Closed => {
-            view! { Div "pairing" [leading("act act-pair", "Enter the code from the box", code(String::new()), false)] }
+            view! { Div "pairing" [leading("act act-pair", "Enter the code from the box", code(String::new()))] }
         }
         Pairing::Open { code: typed } => view! { Div "pairing" [
             para("settingsmeta", "At the box, run suzatary device pair, then type the code it prints. It works once, for 10 minutes."),
@@ -1083,8 +1071,8 @@ fn pairing(m: &Model) -> Node<Msg> {
                 typed,
                 code,
             ),
-            button("act act-paircode", "Trust this device", Msg::Run(Act::Pair { code: typed.clone() }), typed.trim().is_empty()),
-            button("act act-cancelpair", "Cancel", Msg::Pairing(Pairing::Closed), false),
+            view! { Button "act act-paircode" {Type => "button", Disabled => typed.trim().is_empty()} @click(Msg::Run(Act::Pair { code: typed.clone() })) ["Trust this device"] },
+            button("act act-cancelpair", "Cancel", Msg::Pairing(Pairing::Closed)),
         ] },
         Pairing::Asked { trust, reply } => {
             let line = match (trust, reply) {
@@ -1097,21 +1085,14 @@ fn pairing(m: &Model) -> Node<Msg> {
                     "No answer came from the box, which may have taken the ask. Asking again is safe.",
                 ),
             };
-            let again = matches!(reply, Reply::Lost).then(|| {
-                button(
-                    "act act-askagain",
-                    "Ask again",
-                    Msg::Run(trust.act()),
-                    false,
-                )
-            });
+            let again = matches!(reply, Reply::Lost)
+                .then(|| button("act act-askagain", "Ask again", Msg::Run(trust.act())));
             // A card and a code are two ways to one trust: the code stays on offer beside a card's ask.
             let code = matches!(trust, Trust::Key(_)).then(|| {
                 leading(
                     "act act-pair",
                     "Enter the code from the box",
                     code(String::new()),
-                    false,
                 )
             });
             view! { Div "pairing" [line, again, code] }
@@ -1124,8 +1105,8 @@ fn para_wait(words: &str) -> Node<Msg> {
 }
 
 /// A button that is the first control of the device section, so a link to it can focus it.
-fn leading(class: &str, label: &str, msg: Msg, busy: bool) -> Node<Msg> {
-    view! { Button {Type => "button", Class => class.to_owned(), viewtree::Attr::Disabled => busy, Data("field") => FIRST_CONTROL} @click(msg) [label] }
+fn leading(class: &str, label: &str, msg: Msg) -> Node<Msg> {
+    view! { Button {Type => "button", Class => class.to_owned(), Data("field") => FIRST_CONTROL} @click(msg) [label] }
 }
 
 fn device(m: &Model, d: &Device) -> Node<Msg> {
@@ -1136,23 +1117,9 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
         Persist::Denied => "Storage is best-effort: the browser may evict it under pressure.",
         Persist::Unsupported => "This browser cannot make storage persistent.",
     };
-    let run = |class, label, act: Act| {
-        button(
-            class,
-            label,
-            Msg::Run(act.clone()),
-            m.running.contains(&act),
-        )
-    };
+    let run = |class, label, act: Act| button(class, label, Msg::Run(act));
     let renew = |label| run("act act-renewkey", label, Act::Renew);
-    let first_renew = |label| {
-        leading(
-            "act act-renewkey",
-            label,
-            Msg::Run(Act::Renew),
-            m.running.contains(&Act::Renew),
-        )
-    };
+    let first_renew = |label| leading("act act-renewkey", label, Msg::Run(Act::Renew));
     let (key, acts) = match &d.signing {
         Signing::Keyed {
             key,
@@ -1166,9 +1133,9 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
             (
                 key.as_str(),
                 [
-                    Some(pairing(m)),
-                    (!matches!(m.pairing, Pairing::Asked { .. })).then_some(ask),
-                    Some(renew("Use a new key on this device")),
+                    Some(("pairing", pairing(m))),
+                    (!matches!(m.pairing, Pairing::Asked { .. })).then_some(("asktrust", ask)),
+                    Some(("renewkey", renew("Use a new key on this device"))),
                 ]
                 .into_iter()
                 .flatten()
@@ -1180,8 +1147,9 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
             standing: KeyStanding::Trusted,
         } => (
             key.as_str(),
-            vec![first_renew(
-                "Use a new key on this device (it must be trusted again)",
+            vec![(
+                "renewkey",
+                first_renew("Use a new key on this device (it must be trusted again)"),
             )],
         ),
         Signing::Keyed {
@@ -1189,9 +1157,12 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
             standing: KeyStanding::Revoked,
         } => (
             key.as_str(),
-            vec![first_renew("Use a new key on this device")],
+            vec![("renewkey", first_renew("Use a new key on this device"))],
         ),
-        Signing::Unreadable { .. } => ("", vec![first_renew("Use a new key on this device")]),
+        Signing::Unreadable { .. } => (
+            "",
+            vec![("renewkey", first_renew("Use a new key on this device"))],
+        ),
         Signing::Unheard | Signing::Reads | Signing::Unsupported { .. } => ("", Vec::new()),
     };
     let kept = format!(
@@ -1203,5 +1174,15 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
     let scan = PairLink::of(&d.host).map(|link| {
         view! { Div "settingspair" [para("settingsmeta", "Scan this with a phone's camera to point the Suzatary app at this box."), part("pairqr", &link.qr())] }
     });
-    view! { Section "settingsdevice" [para("settingsmeta", kept), para("settingsmeta", persist), scan, view! { P "settingsmeta settingskey" {Data("key") => key} [said(&d.signing)] }, acts] }
+    // Keyed, so a line added above the buttons does not move the pressed button's identity onto its neighbour.
+    let head = [
+        Some(("kept", para("settingsmeta", kept))),
+        Some(("persist", para("settingsmeta", persist))),
+        scan.map(|n| ("scan", n)),
+        Some((
+            "key",
+            view! { P "settingsmeta settingskey" {Data("key") => key} [said(&d.signing)] },
+        )),
+    ];
+    view! { Section "settingsdevice" => head.into_iter().flatten().chain(acts).map(|(k, n)| (k.to_owned(), n)) }
 }

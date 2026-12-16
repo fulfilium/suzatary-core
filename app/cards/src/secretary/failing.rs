@@ -168,6 +168,7 @@ fn said(class: Failure) -> String {
         Failure::Unreachable => {
             "its address could not be reached: check the link and set it again".to_owned()
         }
+        Failure::Held { .. } => "it holds answers it could not hand over".to_owned(),
         Failure::Unclassified => "it failed".to_owned(),
     }
 }
@@ -228,7 +229,10 @@ fn unused(observed: &Observed<'_>, failing: &[Failing]) -> Owed {
         let connection = &failing.connection;
         let mail = connection.sources().into_iter().find(|key| match key {
             SourceKey::Mail(_) => true,
-            SourceKey::Plugin(_) | SourceKey::Link { .. } | SourceKey::Drive => false,
+            SourceKey::Plugin(_)
+            | SourceKey::Link { .. }
+            | SourceKey::Drive
+            | SourceKey::Device(_) => false,
         })?;
         let since = match observed.health.reading(&mail)? {
             Reading::Failing { since, .. } if observed.now - since >= abandoned() => since,

@@ -125,6 +125,8 @@ pub(crate) struct Refused {
     /// Its object's name.
     pub(crate) name: String,
     pub(crate) words: String,
+    /// The todo it was about.
+    pub(crate) todo: String,
 }
 
 /// Where a todo's last act this tab holds stands, when the box has not taken it.
@@ -152,4 +154,41 @@ pub(crate) struct Unsents {
     pub(crate) losses: Vec<String>,
     /// How many acts wait for this device to be trusted.
     pub(crate) waiting: u32,
+}
+
+/// Where a write the box has not settled stands, as the store's replica prints it (`Standing` of
+/// `suzatary_store::replica::writes`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type")]
+#[ts(rename = "HeldStanding")]
+pub(crate) enum Standing {
+    Sending,
+    AwaitingTrust,
+    /// In the box's words.
+    Refused {
+        why: String,
+    },
+}
+
+/// The replica a held write is in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(tag = "type")]
+#[ts(rename = "HeldStore")]
+pub(crate) enum Store {
+    Chain { todo: String },
+    Inbox,
+    Lines,
+    Asks,
+    Topics,
+    TopicAliases,
+}
+
+/// A write this device holds that the box has not taken or has refused, from any replica.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[ts(rename = "Held")]
+pub(crate) struct Held {
+    pub(crate) store: Store,
+    /// Its object's name.
+    pub(crate) name: String,
+    pub(crate) standing: Standing,
 }
