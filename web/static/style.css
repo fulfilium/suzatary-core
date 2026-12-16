@@ -5906,6 +5906,13 @@ h1[tabindex="-1"]:focus {
   cursor: pointer;
 }
 
+.tpaneacts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: var(--s-2) 0;
+}
+
 .tact-done,
 .tact-tend,
 .tact-confirm {

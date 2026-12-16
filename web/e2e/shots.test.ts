@@ -437,6 +437,7 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
+      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
       await page.waitFor(`document.querySelector('${CARD} .act-done') !== null`, { timeout: 8000 });
     },
   },

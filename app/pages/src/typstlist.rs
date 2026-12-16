@@ -478,7 +478,6 @@ mod tests {
                     }
                     Text::Prose { .. } => {}
                 }
-                let e = f.entries.iter().find(|e| format!("todo:life/{}", e.todo) == r.reference).expect("a row is a fold's");
                 let words: Vec<_> = offered(e, gate).into_iter().map(|v| (v.word(), v.label())).collect();
                 let drawn: Vec<_> = r.acts.iter().map(|a| (a.verb, a.label)).collect();
                 prop_assert_eq!(drawn, words);

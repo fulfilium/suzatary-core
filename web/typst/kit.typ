@@ -45,7 +45,7 @@
   if not blank(o.detail) { el("div", attrs: (class: "tdetail"), shown(o.detail)) },
   ..o.why.map(w => el("p", attrs: (class: "twhy"), shown(w))),
   if o.created != "" { el("p", attrs: (class: "tcreated"), "created " + o.created) },
-  ..o.row.acts.map(a => button("tdone tpanedone tact-" + a.verb, a.verb, o.row.ref, a.label, unseen([: #shown(o.row.title, links: false)]))),
+  if o.row.acts.len() > 0 { el("div", attrs: (class: "tpaneacts"), ..o.row.acts.map(a => button("tdone tpanedone tact-" + a.verb, a.verb, o.row.ref, a.label, unseen([: #shown(o.row.title, links: false)])))) },
 )
 
 // One row: the mark in a narrow gutter, the title beside it, clamped by the stylesheet (the open todo and the
