@@ -11,6 +11,9 @@ use crate::instance::File;
 /// The login the copy's whois fixture answers with: a viewer that acts as nobody.
 pub const LIVE_LOGIN: &str = "e2e-live@example.invalid";
 
+/// The login the copy world's journey device browses as: the deployment's owner, over the copy.
+pub const COPY_LOGIN: &str = "e2e-copy@example.invalid";
+
 #[derive(Debug, clap::Args)]
 pub struct Args {
     #[arg(long)]
@@ -45,7 +48,12 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
     if instance.symlink_metadata().is_ok() {
         std::fs::remove_file(&instance)?;
     }
-    std::fs::write(&instance, retarget(&text, args)?)
+    let place = Place {
+        root: &args.root,
+        port: args.port,
+        repo: &args.repo,
+    };
+    std::fs::write(&instance, retarget(&text, &place, &Who::Viewer)?)
         .with_context(|| format!("writing {}", instance.display()))?;
     println!(
         "{}",
@@ -59,27 +67,56 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Where a copy lives and is served.
+pub(super) struct Place<'a> {
+    pub(super) root: &'a Path,
+    pub(super) port: u16,
+    pub(super) repo: &'a Path,
+}
+
+/// The one login of a copy, and what it may do.
+pub(super) enum Who {
+    /// A viewer that acts as nobody.
+    Viewer,
+    /// The deployment's owner: the actor its first `act_as` login has. The fixture's root signs
+    /// the copy's registry, so the deployment's own keys stay out of it.
+    Owner,
+}
+
 /// The instance file's text, every byte kept but the data root, the address, the certificate
-/// directory and the logins: one viewer, and no login that acts.
-fn retarget(text: &str, args: &Args) -> anyhow::Result<String> {
+/// directory and the logins: one login, `who`.
+pub(super) fn retarget(text: &str, place: &Place<'_>, who: &Who) -> anyhow::Result<String> {
     let mut doc: toml_edit::DocumentMut = text.parse().context("parsing the instance file")?;
-    let repo = std::path::absolute(&args.repo)?;
+    let repo = std::path::absolute(place.repo)?;
     doc["repo"] = toml_edit::value(repo.display().to_string());
     doc["data"] = toml_edit::value(".");
+    let login = match who {
+        Who::Viewer => LIVE_LOGIN,
+        Who::Owner => COPY_LOGIN,
+    };
     let web = doc["web"]
         .as_table_mut()
         .context("the instance file has no [web] table")?;
-    web["viewers"] = toml_edit::value(toml_edit::Array::from_iter([LIVE_LOGIN]));
-    web["app_url"] = toml_edit::value(format!("http://{HOST}:{}", args.port));
+    web["viewers"] = toml_edit::value(toml_edit::Array::from_iter([login]));
+    web["app_url"] = toml_edit::value(format!("http://{HOST}:{}", place.port));
+    let owner = web["act_as"]
+        .as_table()
+        .and_then(|logins| logins.iter().find_map(|(_, actor)| actor.as_str()))
+        .map(str::to_owned);
     web["act_as"] = toml_edit::table();
-    let serving = web["serving"]
+    if matches!(who, Who::Owner) {
+        let owner = owner.context("the instance file's [web.act_as] names no actor")?;
+        web["act_as"][login] = toml_edit::value(owner);
+        doc["signatures"]["root"] = toml_edit::value(super::fixture::fixture_root().as_str());
+    }
+    let serving = doc["web"]["serving"]
         .as_table_mut()
         .context("the instance file has no [web.serving] table")?;
     serving["host"] = toml_edit::value(HOST);
-    serving["port"] = toml_edit::value(i64::from(args.port));
+    serving["port"] = toml_edit::value(i64::from(place.port));
     // A loopback viewer serves plain http, and `serve` refuses its whois fixture beside a
     // certificate: so the copy's certificate directory is one that holds none.
-    serving["tls_dir"] = toml_edit::value(no_certificate(&args.root)?.display().to_string());
+    serving["tls_dir"] = toml_edit::value(no_certificate(place.root)?.display().to_string());
     Ok(doc.to_string())
 }
 
