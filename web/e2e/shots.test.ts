@@ -94,9 +94,9 @@ async function doneThenRefused(page: Page): Promise<string> {
   }
   await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("was refused by the remote: this device may not complete todos here")`, { timeout: 15000 });
   await page.waitFor(`document.querySelector('${row(id)}') !== null && document.querySelector('${row(id)} .queuedmark') === null`, { timeout: 8000 });
-  // The line's open state is kept across pages, so it is set, not toggled. The page keeps it from the line's toggle event and
-  // can draw the line again before that event runs, so it is set again until a poll finds it open that it did not set itself.
-  await page.waitFor(`(() => { const d = document.querySelector("#excluded details"); if (d === null) return false; if (d.open) return true; d.open = true; return false; })()`, { timeout: 8000 });
+  // The line's open state is kept across pages, so it is set, not toggled.
+  await page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.open = true; return true; })()`);
+  await page.waitFor(`document.querySelector("#excluded details")?.open === true`, { timeout: 4000 });
   // The picture is of the line: its words and its button, above the toast the box's refusal raised.
   await page.evaluate(`(() => { document.getElementById("excluded").scrollIntoView({ block: "center" }); return true; })()`);
   return id;
