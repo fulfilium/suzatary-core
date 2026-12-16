@@ -4,4 +4,4 @@
 - A palette row and a `g` key move the way a bar tab does: one new history entry only when a new page comes into view.
 - A divider steps the same way by tap and by arrow key: round the ends.
 - A copy the device refuses says "This device would not copy that…" in place of the browser's own message.
-- The shortcut sheet reads on a phone: its key stands above its words, and the duplicate heading is gone.
+- The shortcut sheet reads on a phone: each key alternative is its own box beside its words, a long list of them wraps between boxes, and the duplicate heading is gone.

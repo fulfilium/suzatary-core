@@ -251,7 +251,7 @@ fn shortcuts() -> Node<Msg> {
         .into_iter()
         .flat_map(|r| {
             [
-                view! { Dt [view! { Code [r.keys.as_str()] }] },
+                view! { Dt [r.keys.split(" / ").map(|k| view! { Code [k] }).collect::<Vec<_>>()] },
                 view! { Dd [r.what.as_str()] },
             ]
         })
