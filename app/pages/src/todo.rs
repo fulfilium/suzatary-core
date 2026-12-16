@@ -229,6 +229,7 @@ pub struct Model {
     moving: Moving,
     folds: Folds<Part, 3>,
     owed: Owed,
+    ticking: Vec<usize>,
     restore: Restore,
 }
 
@@ -318,6 +319,7 @@ impl Model {
             moving: Moving::Shut,
             folds: Folds::new(),
             owed: Owed::Nothing,
+            ticking: Vec::new(),
             restore,
         }
     }
@@ -546,21 +548,22 @@ impl Model {
     }
 
     fn tick(&mut self, line: usize) -> Vec<Fx> {
-        let Some(subs) = self
-            .entry()
-            .and_then(|e| e.authored.as_ref())
-            .map(|a| a.subtodos.clone())
-        else {
+        if !self.writes() {
+            return Vec::new();
+        }
+        let Some(authored) = self.entry().and_then(|e| e.authored.as_ref()) else {
             return Vec::new();
         };
-        let subtodos: Vec<suzatary_record::record::SubTodo> = subs
+        let subtodos: Vec<suzatary_record::record::SubTodo> = self
+            .ticked(&authored.subtodos)
             .into_iter()
             .enumerate()
             .map(|(i, s)| suzatary_record::record::SubTodo {
-                done: if i == line { !s.done } else { s.done },
+                done: s.done ^ (i == line),
                 body: s.body,
             })
             .collect();
+        self.ticking.push(line);
         self.update_todo(
             Write::Tick { line },
             TodoPatch {
@@ -569,6 +572,18 @@ impl Model {
             },
             String::new(),
         )
+    }
+
+    /// The checklist as the person left it: the page's lines with each tick still on its way applied.
+    fn ticked(&self, lines: &[SubTodo]) -> Vec<SubTodo> {
+        lines
+            .iter()
+            .enumerate()
+            .map(|(i, s)| SubTodo {
+                done: s.done ^ (self.ticking.iter().filter(|&&l| l == i).count() % 2 == 1),
+                body: s.body.clone(),
+            })
+            .collect()
     }
 
     fn edited(&mut self, m: EditMsg) -> Vec<Fx> {
@@ -932,10 +947,17 @@ impl Model {
                 }
             },
             Ask::Undo { of } => self.run(Acting::Undo(of)),
-            Ask::Written { write } => match answered::<Kept>(answer) {
-                Ok(Kept {}) => self.done(write),
-                Err(words) => self.refused(write, words),
-            },
+            Ask::Written { write } => {
+                if let Write::Tick { line } = write
+                    && let Some(at) = self.ticking.iter().position(|&l| l == line)
+                {
+                    self.ticking.remove(at);
+                }
+                match answered::<Kept>(answer) {
+                    Ok(Kept {}) => self.done(write),
+                    Err(words) => self.refused(write, words),
+                }
+            }
         }
     }
 
@@ -1384,7 +1406,7 @@ impl Model {
             };
             view! { Li {Class => if s.done { "done" } else { "" }} [item] }
         };
-        view! { Ul "checklist" [a.subtodos.iter().enumerate().map(line).collect::<Vec<_>>()] }
+        view! { Ul "checklist" [self.ticked(&a.subtodos).iter().enumerate().map(line).collect::<Vec<_>>()] }
     }
 
     fn provenance(&self, e: &Entry) -> Option<Node<Msg>> {

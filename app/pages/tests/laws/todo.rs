@@ -193,3 +193,36 @@ proptest! {
         prop_assert!(classed(&seen, "pie").is_none(), "no number is drawn: {:?}", seen);
     }
 }
+
+proptest! {
+    /// Law: two checklist lines ticked before the first tick is answered both end up done, whichever
+    /// is ticked first: the second write is built from the list with the first tick applied.
+    #[test]
+    fn two_quick_ticks_keep_both(payload in todo_payload(), first in 0usize..2) {
+        let mut payload = payload;
+        payload["entry"]["authored"]["subtodos"] = json!([
+            {"body": "step 0", "done": false}, {"body": "step 1", "done": false}
+        ]);
+        payload["links"] = json!({"out": [], "in": []});
+        let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
+            context: context(true),
+            chain: "life".to_owned(),
+            id: "renewcard".to_owned(),
+            now: 1_788_000_000_000,
+        });
+        page.step(todo::Msg::Host(Box::new(Input::Held {
+            ask: todo::Hold::Page,
+            reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
+            behind: None,
+        })));
+        let writes: Vec<String> = [first, 1 - first]
+            .into_iter()
+            .flat_map(|line| page.step(todo::Msg::Tick(line)).1)
+            .filter(|e| matches!(e, Effect::Other(AppEffect::Act { .. })))
+            .map(|e| format!("{e:?}"))
+            .collect();
+        let last = writes.last().expect("a tick writes");
+        prop_assert_eq!(last.matches("done: true").count(), 2, "the writes were {:?}", writes);
+        prop_assert_eq!(last.matches("done: false").count(), 0, "the writes were {:?}", writes);
+    }
+}
