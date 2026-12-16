@@ -2,8 +2,10 @@ use super::checks::Checked;
 use super::ending::{Reached, record};
 use super::found::Found;
 use super::host::{Wait, resolved, systemctl};
+use super::moves::Moved;
 use super::{Deploy, refused, say, unlink};
 use crate::Error;
+use crate::oid::Oid;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -35,8 +37,10 @@ impl Deploy {
         found: &Found,
         checked: &Checked,
         about: &str,
-        way_back: &str,
+        moved: &Moved,
+        core: &Oid,
     ) -> Result<(), Error> {
+        let way_back = moved.way_back.as_str();
         let (roots, app) = (&found.site.roots, &checked.app);
         self.link(checked)?;
         // The old server, until it restarts, can start a triage run on new mail, and a run started
@@ -125,6 +129,7 @@ impl Deploy {
             self.late = true;
         }
         record(&found.site);
+        self.log_live(&found.site, &moved.previous, core);
         unlink(roots, &["previous-"]);
         self.reached = Reached::Finished;
         say(format!(
