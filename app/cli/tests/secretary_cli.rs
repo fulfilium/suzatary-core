@@ -165,40 +165,34 @@ fn verify_walks_every_store() {
     let clean = verify(&instance);
     let said = String::from_utf8_lossy(&clean.stdout);
     assert!(clean.status.success(), "{said}");
+    // Each prodrome's objects are all whole and in its history, so it prints every file again.
+    let ok = |what: &str, root: &std::path::Path| {
+        let objects = std::fs::read_dir(root.join("objects")).map_or(0, |files| {
+            files
+                .flatten()
+                .filter(|file| file.path().extension().is_some_and(|ext| ext == "py"))
+                .count()
+        });
+        format!(
+            "{what} OK, {objects} object(s) print as stored — {}",
+            root.display()
+        )
+    };
     let mut wanted: Vec<String> = instance
         .chains
         .iter()
-        .map(|chain| {
-            format!(
-                "{} chain OK — {}",
-                chain.policy.name,
-                chain.events.display()
-            )
-        })
+        .map(|chain| ok(&format!("{} chain", chain.policy.name), &chain.events))
         .collect();
-    wanted.push(format!("inbox OK — {}", instance.secretary.inbox.display()));
-    wanted.push(format!(
-        "lines OK — {}",
-        instance.secretary.line_store().display()
-    ));
-    wanted.push(format!(
-        "memory OK — {}",
-        instance.secretary.memory.display()
-    ));
-    wanted.push(format!(
-        "digests OK — {}",
-        instance.secretary.digests.display()
-    ));
-    wanted.push(format!("decisions OK — {}", instance.decisions().display()));
-    wanted.push(format!(
-        "topics OK — {}",
-        instance.secretary.topics.memberships.display()
-    ));
-    wanted.push(format!(
-        "topic-aliases OK — {}",
-        instance.secretary.topics.aliases.display()
-    ));
-    wanted.push(format!("asks OK — {}", instance.asks().display()));
+    wanted.extend([
+        ok("inbox", &instance.secretary.inbox),
+        ok("lines", &instance.secretary.line_store()),
+        ok("memory", &instance.secretary.memory),
+        ok("digests", &instance.secretary.digests),
+        ok("decisions", &instance.decisions()),
+        ok("topics", &instance.secretary.topics.memberships),
+        ok("topic-aliases", &instance.secretary.topics.aliases),
+        ok("asks", &instance.asks()),
+    ]);
     wanted.push(format!("requests OK — {}", instance.requests().display()));
     assert_eq!(said.lines().collect::<Vec<_>>(), wanted);
 
@@ -275,7 +269,8 @@ fn every_directory_the_push_stages_is_a_store_verify_reads() {
     assert!(out.status.success(), "{said}");
     let read: Vec<std::path::PathBuf> = said
         .lines()
-        .filter_map(|line| line.split_once(" OK — "))
+        .filter(|line| line.contains(" OK"))
+        .filter_map(|line| line.rsplit_once(" — "))
         .map(|(_, root)| std::path::PathBuf::from(root))
         .collect();
     let staged: Vec<String> = suzatary_tooling::data_push::pushed::PUSHED
