@@ -47,21 +47,38 @@ Not touched: `answer.rs`, `held.rs`, `outbox.rs`, `web/src/shell/*`.
 
 ## What the person sees
 
-One changed control: Done on a todo, at phone width (390 px).
+Two kinds of press, and the gallery (`web/e2e/shots.test.ts`) has a picture of each state at phone width.
+
+**A press the box answers** (Settings, "Ask to add or change anything"; pictures `settings-ask-tapped`,
+`-held`, `-refused`, `-answered`). The request can be held at the box in the test world.
 
 | State | What the person sees |
 |---|---|
-| Before | "Done", pressable. |
-| Just tapped (within 100 ms) | The button takes `aria-busy`, looks dimmed and takes no second press. The tab keeps the write at once. |
-| On its way, past 300 ms | The dimmed button shows a spinner. The person knows the tap took and waits. |
-| Kept on the device, box out of reach | The write is kept by the tab, so the button is answered and free again; the card of the outbox says the rest (not this change; W2). |
-| Refused | The host takes the mark off with the answer; the toast says the refusal in its words; the button is pressable again. |
-| Done | The mark leaves with the answer and the row reads done; Undo is in the toast. |
+| Before | The three device buttons, all pressable. |
+| Just tapped (under 100 ms) | The button takes `aria-busy` and no second press; the line "Waiting for a trusted device to tap the card in the Inbox." appears. |
+| On its way, past 300 ms | The busy button dims and a spinner ring replaces its label. |
+| Kept on the device, box out of reach | The same as "on its way": the ask is the box's, so the button waits. The outbox (row W2, not this change) says the rest. |
+| Refused | The mark goes with the answer, the toast says the box's words, and the button is pressable again. |
+| Done | The mark goes with the answer; the page reads what the box answered. |
 
-Behavior: simpler for the person. One wait, drawn the same on every button, where five pages drew
-five waits (disabled, "sending", a flipped checkbox, a swapped row). One thing is more complex: a
-checklist line no longer flips at the tap but when its write is kept (a few milliseconds; the line
-is busy meanwhile). Code: simpler, five sets and their insert/remove pairs removed.
+**A write the tab keeps at once** (Done on a todo, a checklist line; pictures `todo-done-before`,
+`todo-done-after`, `todo-checklist-before`, `todo-checklist-ticked`). The mark lasts milliseconds, so these
+controls show **no spinner** in the test world or on a phone; the person sees the row read done, or the line
+ticked, a moment after the tap. A box-bound control that waits is the one shown above, and "Build it" on a
+todo with a builder waits the same way (no fixture todo has one, so it has no picture).
+
+"Trust this device" is not a busy control: its press replaces the pairing block with "Trusting this device…"
+(`Pairing::Asked`, a held answer that stays), so the pressed button is not on the page to carry a mark.
+
+Behavior: simpler for the person. One wait, drawn the same on every button, where five pages drew five waits.
+One visible change: a checklist line flips when its write is kept, not at the press. Code: simpler, five sets and
+their insert/remove pairs removed.
+
+**A finding the pictures made.** In `settings-ask-held` the spinner stands on "Use a new key on this device", not
+on the pressed "Ask to add or change anything". The press inserts the "Waiting…" line above the buttons, and the
+host marks the pressed element by its id; the device section's children are not keyed, so the id now stands on
+the neighbour. This is not fixed here: the fix is to key that section's children (or for the painter to follow
+the node), and it is a code change this review asked not to make. It is listed in the pull request.
 
 ## What the e2e lanes found
 

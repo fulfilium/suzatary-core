@@ -29,6 +29,7 @@ const STREAM_READY = `document.querySelector(".column.secretarystream:not(.pagew
 let sendingRun = 0;
 let releaseSending: () => Promise<void> = async () => {};
 let releaseOffline: () => Promise<void> = async () => {};
+let releaseAsk: () => Promise<void> = async () => {};
 
 /** A todo added and marked done while the box refuses every object for good; resolves once the line names the refusal. */
 let refusedRun = 0;
@@ -222,6 +223,53 @@ const SHOTS: readonly Shot[] = [
     name: "todo",
     hash: `#/todo/${todos.urgent.id}`,
     ready: `document.querySelector(".todoview .todobody") !== null`,
+  },
+  // A write the tab keeps at once: the host's busy mark lasts milliseconds, so there is no spinner to photograph.
+  // Done on a todo's own page, before and once done; Reopen puts the todo back for the next scene.
+  {
+    name: "todo-done-before",
+    hash: `#/todo/${todos.flat.id}`,
+    ready: `document.querySelector(".actrow .act-done") !== null`,
+    base: WRITE_BASE,
+  },
+  {
+    name: "todo-done-after",
+    hash: `#/todo/${todos.flat.id}`,
+    ready: `document.querySelector(".actrow .act-done") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await page.click(".actrow .act-done");
+      await page.waitFor(`document.querySelector(".actrow .act-reopen") !== null`, { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.clickText(".actrow button", "Reopen");
+      await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
+    },
+  },
+  // The first line of a checklist, before and after its tick; a second tick puts it back.
+  {
+    name: "todo-checklist-before",
+    hash: `#/todo/${todos.checklist.id}`,
+    ready: `document.querySelector(".checklist .checkbox") !== null`,
+    base: WRITE_BASE,
+  },
+  {
+    name: "todo-checklist-ticked",
+    hash: `#/todo/${todos.checklist.id}`,
+    ready: `document.querySelector(".checklist .checkbox") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      const first = `document.querySelector(".checklist .checkbox").getAttribute("aria-checked")`;
+      const was = await page.evaluate<string>(first);
+      await page.click(".checklist .checkbox");
+      await page.waitFor(`${first} !== ${JSON.stringify(was)}`, { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      const first = `document.querySelector(".checklist .checkbox").getAttribute("aria-checked")`;
+      const was = await page.evaluate<string>(first);
+      await page.click(".checklist .checkbox");
+      await page.waitFor(`${first} !== ${JSON.stringify(was)}`, { timeout: 8000 });
+    },
   },
   // The list's one control opened: the search, the filters and the grouping under the title.
   {
@@ -578,6 +626,30 @@ const SHOTS: readonly Shot[] = [
     base: NAMED_BASE,
     act: lastLine,
   },
+  // A press that waits on the box, in the states a person sees: just tapped, held at the box past the 300 ms after
+  // which the host draws a spinner, refused in the box's words, and answered. The control stays on the page while it
+  // waits, so the host's mark is what shows the wait.
+  ...(["tapped", "held", "refused", "answered"] as const).map((state): Shot => ({
+    name: `settings-ask-${state}`,
+    hash: "#/settings?at=device",
+    ready: `document.querySelector(".settingshere .act-asktrust") !== null`,
+    base: NAMED_BASE,
+    act: async (page: Page): Promise<void> => {
+      const busy = `document.querySelector('.settingshere [aria-busy="true"]') !== null`;
+      if (state === "refused") await page.refuseRequests(["/api/devices/ask"], "The box does not take this ask now.");
+      else if (state !== "answered") releaseAsk = await page.holdRequests(["/api/devices/ask"]);
+      await page.click(".settingshere .act-asktrust");
+      if (state === "tapped" || state === "held") await page.waitFor(busy, { timeout: 4000 });
+      if (state === "held") await new Promise((done) => setTimeout(done, 600));
+      if (state === "refused") await page.waitFor(`(document.getElementById("toast")?.textContent ?? "").includes("does not take this ask")`, { timeout: 8000 });
+      if (state === "answered") await page.waitFor(`document.querySelector(".settingshere .settingsasked") !== null && !(${busy})`, { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await releaseAsk();
+      releaseAsk = async () => {};
+    },
+  })),
   // The stream on the deployment that holds conversations, and the default conversation itself.
   {
     name: "secretary",
