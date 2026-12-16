@@ -7,6 +7,10 @@
 declare module "node:test" {
   /** Runs after every test in the file, however they ended. */
   export function after(fn: () => void | Promise<void>): void;
+  /** Aborts when the test runs past its time; the runner then starts the next test while the body goes on. */
+  export interface TestContext {
+    readonly signal: AbortSignal;
+  }
 }
 
 declare module "node:child_process" {

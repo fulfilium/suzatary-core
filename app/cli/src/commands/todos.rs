@@ -3,9 +3,9 @@
 //! never moved or sunk.
 
 use std::num::NonZeroU32;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use anyhow::bail;
+use anyhow::{Context, bail};
 use clap::Subcommand;
 use prodrome_data::instant::{datetime_of, instant_of};
 use prodrome_data::literal::Datetime;
@@ -18,9 +18,11 @@ use suzatary_plan::grouped::{Placed, grouped};
 use suzatary_plan::listed::{
     Calibration, Composition, ListRow, Listed, Store, Unresolved, Urgency, Value, listed, todos,
 };
-use suzatary_plan::priced::Objective;
+use suzatary_plan::priced::{Objective, Rows};
 use suzatary_plan::replay::{Frame, frame};
+use suzatary_plan::trial::{Jitter, Reader, Study};
 use suzatary_plan::wait::{Audience, Held, Kept, Missing, Wait, blocker};
+use suzatary_record::decoration::records_of;
 use suzatary_signatures::chain_set::{ChainSet, home};
 use suzatary_signatures::chain_set::{NotAMember, Read};
 use suzatary_todo::shown::{Priority, gain, percent};
@@ -68,6 +70,25 @@ pub enum Action {
     /// gap is a prompt to write two or three actions that move the situation. It has no price and
     /// never stands among the actions of `todos open`.
     Gaps,
+    /// The open todos of the store `--chain` names priced twice, by today's reading and by the
+    /// links of `docs/CHORES-PLAN-2026-12-16.md`, and how the two lists differ. It prints counts
+    /// only, never a title or an id, and writes nothing.
+    ///
+    /// With `--jitter`, it also moves each situation's level by a uniform draw in
+    /// `[-SPREAD, +SPREAD]`, clamped to `[0, 1]`, `--draws` times from `--seed`, and prints for each
+    /// reading in how many draws the first row stays first and how many of its top ten stay in the
+    /// top ten. With `--against`, it also prints how many pairs of the ids in FILE (one a line, in a
+    /// reader's order) each reading, and the order by date filed, puts in the same order.
+    Trial {
+        #[arg(long, value_name = "SPREAD", requires_all = ["draws", "seed"])]
+        jitter: Option<f64>,
+        #[arg(long, value_name = "N", requires = "jitter")]
+        draws: Option<NonZeroU32>,
+        #[arg(long, value_name = "U64", requires = "jitter")]
+        seed: Option<u64>,
+        #[arg(long, value_name = "FILE")]
+        against: Option<PathBuf>,
+    },
     /// The same readings at each instant from `--from` to `--at` (default now), `--every` apart:
     /// the value of each store's root and of each group, and the open rows by price. It only reads.
     /// With `--json`, one record per line.
@@ -145,6 +166,26 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
             )
         }
         Action::Gaps => gaps(&read, args.chain.as_deref(), args.at.or_now()),
+        Action::Trial {
+            jitter,
+            draws,
+            seed,
+            against,
+        } => {
+            let jitter = match (jitter, draws, seed) {
+                (Some(spread), Some(draws), Some(seed)) => {
+                    Some(Jitter::new(*spread, *draws, *seed)?)
+                }
+                _ => None,
+            };
+            trial(
+                &read,
+                args.chain.as_deref(),
+                args.at.or_now(),
+                jitter.as_ref(),
+                against.as_deref(),
+            )
+        }
         Action::Replay {
             from,
             every,
@@ -585,4 +626,45 @@ pub(crate) fn reading_of(
         .into_iter()
         .find(|row| row.chain == *chain && row.row.id == id)
         .map_or(Urgency::Unpriced, |row| row.reading)
+}
+
+/// The counts of the trial of the link reading on the store `only` names.
+fn trial(
+    read: &Listing,
+    only: Option<&str>,
+    at: Datetime,
+    jitter: Option<&Jitter>,
+    against: Option<&Path>,
+) -> anyhow::Result<()> {
+    let Some(name) = only else {
+        bail!("trial reads one store: name it with --chain");
+    };
+    let chain = ChainName::new(name)?;
+    let set = read.read.set(at);
+    let held = set.held(&chain)?;
+    let entries = set.entries(&chain)?;
+    let Some(env) = set.env(&chain)? else {
+        bail!("{name} has no environment to read");
+    };
+    let records = records_of(&held.sides.0);
+    let rows = Rows::new(&entries, &records, &env);
+    let Some(study) = Study::of(&rows, &held.sides.0, held.untrusted, instant_of(at)) else {
+        bail!("{name} has no one root, so nothing is priced under it");
+    };
+    let trial = study.trial();
+    println!("{}", trial.counts());
+    if let Some(path) = against {
+        let text =
+            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
+        let reader = Reader::parse(&text, |id| trial.filed.contains_key(id))
+            .with_context(|| format!("{} is not a reader's order", path.display()))?;
+        println!("{}", trial.against(&reader));
+    }
+    if let Some(jitter) = jitter {
+        let Some(jittered) = study.jittered(jitter) else {
+            bail!("no todo is priced by both readings, so no order is drawn");
+        };
+        println!("{jitter}\n{jittered}");
+    }
+    Ok(())
 }
