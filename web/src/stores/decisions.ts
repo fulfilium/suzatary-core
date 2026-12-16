@@ -1,0 +1,175 @@
+// What a person decided on this device (a card's answer, an ask of the box), kept in the journal before any store is read
+// and spelled into its store by `settle`. The journal knows no schema (`prodrome/journal`); this is where a decision is the
+// core's (`decide_answer`, `decide_ask`) and where a store lends its turn, its reading of an event and its append.
+
+import type { Core } from "./core"
+import type { Holding, StoreName, UnmadeEntry } from "../wire/generated/wire"
+import type written from "./written"
+import journal from "../prodrome/journal"
+import idb from "../app/idb"
+import replicasync from "../prodrome/replicasync"
+import report from "./report"
+import lo from "../algebra/lo"
+import d from "../wire/decoder"
+import type storeset from "./storeset"
+import type once from "../algebra/once"
+
+export namespace decisions {
+  // Why a decision could not be made into an object. A device that could not keep the decision at all keeps no row: the
+  // keep throws, in the words the card draws. A device with no signing key keeps the object unsigned, which the hand-over
+  // signs, so no row waits for a key.
+  export type Why =
+    // The store's reading failed: the store, and the core's error, which names objects by hash.
+    | { readonly type: "Unreadable"; readonly store: StoreName; readonly error: string }
+    // The core would not spell the decision as an event: this is a bug, and says so.
+    | { readonly type: "Spelling"; readonly store: StoreName; readonly why: string }
+
+  // The device's journal of decisions, a database of its own beside the keys: no replica's reset touches it.
+  export const DB = "suzatary-decisions"
+  export const STORE = "decisions"
+  const db: idb.Db = { name: DB, version: 1, store: STORE, upgrade: s => void s.createObjectStore(STORE) }
+
+  // The stores a decision is for.
+  export type Name = "inbox" | "asks"
+  const NAMES: { readonly [N in Name]: null } = { inbox: null, asks: null }
+  const STORES: { readonly [N in StoreName]: null } = { inbox: null, lines: null, topics: null, "topic-aliases": null, asks: null }
+  const Why = d.sum<Why, "type">("type", {
+    Unreadable: { store: d.oneOf<StoreName>(STORES), error: d.str },
+    Spelling: { store: d.oneOf<StoreName>(STORES), why: d.str },
+  })
+  const Seen = journal.seen(replicasync.standing)
+  const Reading = journal.reading(Why)
+
+  // The exchange key a value tap draws for its seal.
+  const ENTROPY = 32
+
+  // A store a decision is spelled into, as the store set holds it.
+  export type Place = {
+    readonly turn: <R>(f: () => Promise<R>) => Promise<R>
+    readonly restored: once.T<void>
+    // Whether the store has heard the box since it started over.
+    readonly landed: () => boolean
+    // `Seen` as JSON: what the store says of the object that spells `event`, which reads none of its registers.
+    readonly holds: (event: string) => string
+    // The one append of events into the store, kept in the device's log; a signature that failed is the hand-over's.
+    readonly own: (events: readonly string[]) => Promise<written.Signed<string>>
+    // Where the box already holds what the decision says, though no object of this replica spells its event.
+    readonly waits?: (decision: string) => boolean
+  }
+
+  export type T = {
+    // The card `proposal` answered with `tap`, kept before any store is read; throws, nothing kept, in the card's words.
+    readonly answer: (proposal: string, tap: storeset.Tap, at: string, actor: string) => Promise<void>
+    // The ask `ask` (a page's act of the box, as JSON), kept the same way.
+    readonly ask: (ask: string, at: string, actor: string) => Promise<void>
+    // Each kept decision for `name` that no object spells, spelled; how many were, and how many could not be made. Rows whose
+    // box copy landed, or whose write the box refused, are let go.
+    readonly settle: (name: Name) => Promise<journal.Settled>
+    // How many decisions stand in each place now, and the oldest that could not be made.
+    readonly counts: () => Promise<Holding>
+    readonly unmade: () => Promise<readonly UnmadeEntry[]>
+    readonly changed: (f: () => void) => void
+  }
+
+  export const of = (core: Core, places: { readonly [N in Name]: Place }, now: () => number): T => {
+    const j = journal.of<Name, Why>(db, d.oneOf<Name>(NAMES), Why)
+
+    // What the store says of the event the decision makes. A decision whose event the core cannot spell is `Spelling`.
+    const observe = (e: journal.Entry<Name, Why>): journal.Observed<Why> => {
+      try {
+        const place = places[e.store]
+        const seen = Seen(JSON.parse(place.holds(core.decision_event(e.decision))))
+        if (seen.type === "Error") throw new Error(`what a store says of an event: unexpected shape (${seen.e})`)
+        return { type: "Seen", seen: seen.v.type === "Nowhere" && place.waits?.(e.decision) === true ? { type: "Landed" } : seen.v }
+      } catch (x: unknown) {
+        return { type: "Failed", why: { type: "Spelling", store: e.store, why: lo.reason(x) } }
+      }
+    }
+
+    const reading = (tried: journal.Tried<Why>, seen: journal.Seen): journal.Reading<Why> => {
+      const read = Reading(JSON.parse(core.decision_reading(JSON.stringify(tried), JSON.stringify(seen))))
+      if (read.type === "Error") throw new Error(`where a decision stands: unexpected shape (${read.e})`)
+      return read.v
+    }
+
+    const settle = (name: Name): Promise<journal.Settled> => {
+      const place = places[name]
+      return journal.settle(j, name, {
+        // A store that started over is read again whole first: the objects the box holds are then seen, and no decision
+        // is spelled a second time over the new heads.
+        turn: async f => {
+          await place.restored.get()
+          return place.landed() ? place.turn(f) : null
+        },
+        observe,
+        reading,
+        spell: async e => {
+          try {
+            await place.own([core.decision_event(e.decision)])
+            return { type: "Spelled" }
+          } catch (x: unknown) {
+            const why: Why = { type: "Unreadable", store: e.store, error: lo.reason(x) }
+            return { type: "Failed", why }
+          }
+        },
+        now,
+      })
+    }
+
+    // Kept, or the words of why not: a decision the device did not keep is one the person taps again.
+    const kept = async (store: Name, decision: string): Promise<void> => {
+      try {
+        await j.keep(store, decision)
+      } catch (x: unknown) {
+        throw new Error(`This phone did not keep your answer (${lo.reason(x)}). Tap again.`)
+      }
+    }
+
+    const standings = async (): Promise<readonly journal.Standing<Why>[]> =>
+      (await j.all()).map(e => {
+        const observed = observe(e)
+        return reading(e.tried, observed.type === "Seen" ? observed.seen : { type: "Nowhere" }).standing
+      })
+
+    return {
+      answer: (proposal, tap, at, actor) => kept("inbox", core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY)))),
+      ask: (ask, at, actor) => kept("asks", core.decide_ask(ask, at, actor)),
+      settle,
+      counts: async () => {
+        const held = { ...report.ZEROS }
+        for (const standing of await standings()) {
+          switch (standing.type) {
+            case "Kept":
+              held.kept += 1
+              break
+            case "Unmade":
+              held.unmade += 1
+              break
+            // A write the box has not taken: the device holds it and the box is asked.
+            case "Sending":
+              held.signed += 1
+              break
+            case "AwaitingTrust":
+              held.awaiting_trust += 1
+              break
+            case "Refused":
+            case "Taken":
+              break
+          }
+        }
+        return held
+      },
+      unmade: async () =>
+        (await standings())
+          .flatMap(s => (s.type === "Unmade" ? [s] : []))
+          .sort((a, b) => a.since - b.since)
+          .map(({ why, since, tries }): UnmadeEntry =>
+            why.type === "Unreadable"
+              ? { class: "unreadable", store: why.store, since: report.naive(since), tries, error: why.error }
+              : { class: "spelling", store: why.store, since: report.naive(since), tries, error: why.why },
+          ),
+      changed: j.changed,
+    }
+  }
+}
+export default decisions

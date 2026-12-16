@@ -33,7 +33,7 @@ export namespace report {
 
   export const holds = (h: Holding): boolean => Object.values(h).some(n => n > 0)
 
-  const naive = (ms: number): string => new Date(ms).toISOString().slice(0, 23)
+  export const naive = (ms: number): string => new Date(ms).toISOString().slice(0, 23)
 
   export const of = (build: DeviceReport["build"], at: number, h: Holding, unmade: readonly UnmadeEntry[]): DeviceReport => ({
     build: { version: build.version, build: build.build },
