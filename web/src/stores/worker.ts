@@ -4,6 +4,7 @@
 import { compile, instantiate } from "./core"
 import linesync from "./linesync"
 import questions from "./questions"
+import report from "./report"
 import signer from "./signer"
 import http from "../wire/http"
 import * as box from "../wire/box"
@@ -31,6 +32,6 @@ linesync.ahead()
 const module = compile()
 const loaded = instantiate(module)
 void lo.of(loaded.then(core => (core.local_decisions(core.locals_rehearsal()), module))).then(settled => scope.postMessage({ module: settled }))
-const ready = loaded.then(core => questions.serve(core, say))
+const ready = loaded.then(core => questions.serve(core, say, decisions => report.start(report.live(decisions))))
 ready.catch((e: unknown) => say({ type: "Unloaded", why: lo.reason(e) }))
 questions.listen(scope, ready)

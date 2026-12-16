@@ -51,7 +51,7 @@ import excluded from "./excluded"
 import type heads from "../prodrome/heads"
 import lanes from "../prodrome/lanes"
 import phases from "../prodrome/phases"
-import report from "./report"
+import type decisions from "./decisions"
 import storeset from "./storeset"
 import storeevents from "./storeevents"
 import stream from "../prosopon/stream"
@@ -225,7 +225,8 @@ export namespace questions {
 
   export type Answering = (q: Question, turn: Turn) => Answer<Kind> | Promise<Answer<Kind>>
 
-  export const serve = (core: Core, say: (s: Said) => void = () => {}): Answering => {
+  // `decided` is told the device's decisions once, as the stores are made.
+  export const serve = (core: Core, say: (s: Said) => void = () => {}, decided: (d: decisions.T) => void = () => {}): Answering => {
     const leftOut = new core.LeftOut()
     const told = (reader: string, left: excluded.Told): void => {
       const all = toldIn(leftOut, reader, left)
@@ -285,7 +286,7 @@ export namespace questions {
       behind: () => admit?.behind() ?? Promise.resolve(),
     })
     const stores = storeset.of(core, held, say, told, blocks, chains.owners)
-    report.start(report.live(stores.decisions))
+    decided(stores.decisions)
     const sync = stores.lines
     const readFrame = storeevents.reader()
     let closeEvents = (): void => {}

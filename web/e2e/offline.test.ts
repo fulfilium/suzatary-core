@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, chainKept, chainLanded, converse, fold, openInbox, shownTodos, suite, tapped, WRITE_BASE } from "./harness";
+import { BASE, chainKept, chainLanded, converse, fold, shownTodos, suite, tapped, WRITE_BASE } from "./harness";
 
 const app = await suite("offline");
 
@@ -185,23 +185,23 @@ const JOURNAL = `new Promise((ok, no) => {
 
 const journal = (): Promise<string[]> => app.page.evaluate<string[]>(JOURNAL);
 
-// The tab holds no literal of an object the box filed while the content route fails, so its inbox does not read and a tap
-// cannot be spelled. The decision is kept anyway, stays across a reload, and reaches the box once the inbox reads again.
+// The tab holds no literal of an object the box filed while the content route fails, so the inbox does not read and a tap
+// cannot be spelled. The conversation still draws its card from the box, so the person taps it; the decision is kept anyway,
+// stays across a reload, and reaches the box once the inbox reads again.
 app.scene("a tap made while the inbox does not read is kept, survives a reload and is taken once it reads", async () => {
   await app.page.resumeRequests();
   await app.page.attachWorkers();
   const id = await converse(app.page, WRITE_BASE, "propose a pulled inbox tap changeset");
-  await openInbox(app.page, WRITE_BASE);
-  const row = `.inboxpage .proposal[data-conversation="${id}"]`;
-  await app.page.waitFor(`document.querySelector('${row} .act-confirm') !== null`, { timeout: 15000 });
+  const card = '.proposal[data-proposal="0"]';
+  await app.page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 20000 });
   await app.page.failRequests(["/api/stores/inbox/content"]);
   await converse(app.page, WRITE_BASE, "propose a summary changeset");
-  await openInbox(app.page, WRITE_BASE);
-  await app.page.waitFor(`document.querySelector('${row} .act-confirm') !== null`, { timeout: 15000 });
+  await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+  await app.page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 15000 });
 
-  await tapped(app.page, `${row} .act-confirm`);
-  await app.page.waitFor(`document.querySelector(".inboxpage .proposalconfirm") !== null`, { timeout: 4000 });
-  await tapped(app.page, `${row} .act-confirm.confirming`);
+  await tapped(app.page, `${card} .act-confirm`);
+  await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
+  await tapped(app.page, `${card} .act-confirm.confirming`);
   await app.page.waitFor(`${JOURNAL}.then((tries) => tries.length === 1 && tries[0] === "Failed")`, { timeout: 15000 });
   assert.equal((await fold(app.page)).some((entry) => entry.todo === "e2epulledtap"), false, "nothing reached the box yet");
 
