@@ -1077,6 +1077,16 @@ impl Schema for LineEvent {
     ) -> Option<prodrome_data::husk::HuskObject<Self>> {
         prodrome_data::husk::HuskObject::of_other(print).ok()
     }
+
+    fn filled(&self) -> Self {
+        let mut whole = self.clone();
+        for slot in &mut whole.words {
+            if let Seal::Dropped(key) = &slot.seal {
+                slot.seal = Seal::Locked(Locked::filler(key.clone()));
+            }
+        }
+        whole
+    }
 }
 
 /// The line `value` prints, its words read by `words` from its fields.
@@ -1296,6 +1306,21 @@ mod tests {
                 .and_then(|key| TextKey::parse(name, key.bytes()))
                 .map_or_else(|| Gone::Missing.into(), Words::kept)
         }
+    }
+
+    /// The rewrite writes a husk again as the whole that holds filler, which it then husks: so
+    /// the husk of a husk's filled whole is the husk, and a whole stands as it is.
+    #[test]
+    fn the_filled_whole_of_a_husk_drops_back_to_the_husk() {
+        use prodrome_data::husk::Husking as _;
+        use prodrome_data::schema::Schema as _;
+        let (line, _) = written(&model());
+        let husk = line.drop_sealed().expect("a line with words");
+        assert_ne!(husk, line);
+        let whole = husk.filled();
+        assert_ne!(whole, husk);
+        assert_eq!(whole.drop_sealed().as_ref(), Some(&husk));
+        assert_eq!(line.filled(), line);
     }
 
     #[test]
