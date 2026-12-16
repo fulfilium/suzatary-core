@@ -509,17 +509,26 @@ proptest::proptest! {
             })
             .collect();
         let objects = begun(events);
+        // A chain no genesis begins, which no member of the set prices.
+        let old = legacy(
+            (0..10u32)
+                .map(|n| spec("gamma", priced_as("gamma", 0, f64::from(1 + 2 * n), 0.2, 0.9), 1 + 2 * n))
+                .collect(),
+        );
         let untrusted = Untrusted::none();
-        let kept = read(vec![("life", objects.clone())], &untrusted);
-        let life = name("life");
+        let chains = || vec![("life", objects.clone()), ("old", old.clone())];
+        let kept = read(chains(), &untrusted);
         for hour in asked {
-            let fresh = read(vec![("life", objects.clone())], &untrusted);
+            let fresh = read(chains(), &untrusted);
             let (kept, fresh) = (kept.set(at(hour)), fresh.set(at(hour)));
-            proptest::prop_assert_eq!(
-                kept.entries(&life).expect("rows"),
-                fresh.entries(&life).expect("rows"),
-                "rows at {}h", hour
-            );
+            for chain in ["life", "old"] {
+                proptest::prop_assert_eq!(
+                    kept.entries(&name(chain)).expect("rows"),
+                    fresh.entries(&name(chain)).expect("rows"),
+                    "{} rows at {}h", chain, hour
+                );
+            }
+            let life = name("life");
             proptest::prop_assert_eq!(
                 kept.noted(&life).expect("held"),
                 fresh.noted(&life).expect("held"),

@@ -264,7 +264,9 @@ impl<'a> ChainSet<'a> {
                     .named(held.name.as_str(), genesis);
                 Member::Priced(held, memo)
             }
-            Ok(None) => Member::Priced(held, memo),
+            // No member prices these rows, so each keeps the price it was read at: they are read
+            // each time, from a memo no request shares.
+            Ok(None) => Member::Priced(held, Memo::of(Ok(None))),
             Err(failure) => Member::Failed(held, failure),
         };
         self.members.insert(held.name.clone(), member);
