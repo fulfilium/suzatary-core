@@ -5,6 +5,7 @@
 use std::fmt;
 use std::sync::Arc;
 
+use suzatary_health::health::plugin::Refusal;
 use suzatary_services::plugin::admit;
 
 use crate::sinking::{Outcome, Sinking};
@@ -14,8 +15,8 @@ use crate::{Hosted, Pulled, Run, Sink, Synced, Tape, Unperformed};
 /// One law of a trial, in the order they are checked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Law {
-    /// The run answers, and every request it makes is answered; a sink's requests are performed
-    /// against the tape.
+    /// The run answers, and every request it makes is on the tape; a sink's requests are performed
+    /// against the tape. A request the tape answers as lost is on it: the plugin sees the loss.
     Replays,
     /// Every item parses into the schema, prints back the same, and says the plugin wrote it; every
     /// message is bytes the host received and names a leaf its account declares; every request of
@@ -169,21 +170,60 @@ impl<T: Answer> Trial<T> {
     }
 }
 
-/// What `run` answered, when it answered and every request it made was answered.
+/// What `run` answered, when it answered and every request it made is on the tape.
 fn answered<T>(run: &Run<T>) -> Result<&T, String> {
     let synced = run
         .result
         .as_ref()
         .map_err(|failed| format!("the run failed: {failed}"))?;
-    match run
-        .fetches
-        .iter()
-        .find_map(|fetch| fetch.outcome.as_ref().err())
-    {
+    off_the_tape(
+        run.fetches
+            .iter()
+            .filter_map(|fetch| fetch.outcome.as_ref().err()),
+    )?;
+    Ok(synced)
+}
+
+/// Fails with the first of `refusals` that is not a word of the tape: a request the tape does not
+/// hold is refused as unreachable, and one it states as lost is the tape's own answer.
+fn off_the_tape<'a>(mut refusals: impl Iterator<Item = &'a Refusal>) -> Result<(), String> {
+    match refusals.find(|refused| !on_the_tape(refused)) {
         Some(refused) => Err(format!(
-            "a request was refused ({refused}); in a trial every request is answered from the tape"
+            "a request was refused ({refused}); in a trial every request is on the tape"
         )),
-        None => Ok(synced),
+        None => Ok(()),
+    }
+}
+
+/// Whether the tape itself says `refused`.
+const fn on_the_tape(refused: &Refusal) -> bool {
+    match refused {
+        Refusal::Lost => true,
+        Refusal::BadUrl(_)
+        | Refusal::OriginNotAllowed(_)
+        | Refusal::PathNotAllowed(_)
+        | Refusal::HeaderNotDeclared(_)
+        | Refusal::HeaderTwice(_)
+        | Refusal::BadHeaderValue(_)
+        | Refusal::GrantNotDeclared(_)
+        | Refusal::GrantNotForReading(_)
+        | Refusal::GrantNotForSending(_)
+        | Refusal::GrantNotReaching(_)
+        | Refusal::GrantNoBearer(_)
+        | Refusal::SignInFailed { .. }
+        | Refusal::NeedsAdministrator { .. }
+        | Refusal::GrantLacksParts { .. }
+        | Refusal::CredentialNotDeclared(_)
+        | Refusal::CredentialUnset(_)
+        | Refusal::CredentialUnavailable(_)
+        | Refusal::CredentialNotAUrl(_)
+        | Refusal::InTheClear(_)
+        | Refusal::Echoed(_)
+        | Refusal::TooManyFetches
+        | Refusal::TooManyRequests
+        | Refusal::BodyTooLarge
+        | Refusal::Unreachable
+        | Refusal::TimedOut => false,
     }
 }
 
@@ -461,12 +501,8 @@ fn sunk(sink: &Sink, tape: &Tape, sinking: &Sinking) -> Result<Held, Broken> {
             let answers = prepared
                 .send(&effects)
                 .unwrap_or_else(|refused| vec![Err(refused)]);
-            if let Some(refused) = answers.iter().find_map(|answer| answer.as_ref().err()) {
-                let why = format!(
-                    "a request was refused ({refused}); in a trial every request is answered from the tape"
-                );
-                return Err(broken(Law::Replays, why));
-            }
+            off_the_tape(answers.iter().filter_map(|answer| answer.as_ref().err()))
+                .map_err(|why| broken(Law::Replays, why))?;
             Opened::Rendered(count)
         }
     };
@@ -524,6 +560,22 @@ mod tests {
             result: Err(failure),
             ..answer("")
         }
+    }
+
+    /// The tape states a lost answer, so a plugin that skips it replays; a request the tape does
+    /// not hold is refused as unreachable, and that breaks the law.
+    #[test]
+    fn a_lost_answer_is_on_the_tape_and_a_missing_request_is_not() {
+        let fetching = |outcome| Run {
+            fetches: vec![crate::run::Fetch {
+                credential: None,
+                outcome: Err(outcome),
+            }],
+            ..answer("")
+        };
+        assert!(answered(&fetching(Refusal::Lost)).is_ok());
+        let why = answered(&fetching(Refusal::Unreachable)).expect_err("a request off the tape");
+        assert!(why.contains("every request is on the tape"), "{why}");
     }
 
     /// Each step starts from the cursor the one before left, a failed step leaves it where it

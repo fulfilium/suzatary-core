@@ -151,12 +151,12 @@ const checklistShown = async (page: Page): Promise<void> => {
   await page.scrollSettled();
 };
 
-/** The words of the checklist line that `todo-checklist-ticked` ticked, which its undo ticks back. */
-let ticked = "";
+/** The checklist line that `todo-checklist-ticked` ticked, which its undo ticks back. */
+let ticked = 0;
 
-/** The `aria-checked` of the checklist line with these words. */
-const checkedOf = (words: string): string =>
-  `[...document.querySelectorAll(".checklist .checkbox")].find((c) => c.textContent === ${JSON.stringify(words)}).getAttribute("aria-checked")`;
+/** True once the box holds checklist line `line` as `done`. */
+const boxHolds = (line: number, done: boolean): string =>
+  `fetch("/api/todo/${todos.checklist.id}").then((r) => r.json()).then((b) => b.entry.authored.subtodos[${line}].done === ${done})`;
 
 /** The device reading is asked again as the page settles, so the last line is scrolled to once it has. */
 const lastLine = async (page: Page): Promise<void> => {
@@ -340,16 +340,17 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await checklistShown(page);
-      ticked = await page.evaluate<string>(`document.querySelector('.checklist .checkbox[aria-checked="false"]').textContent`);
-      await page.clickText(".checklist .checkbox", ticked);
-      await page.waitFor(`${checkedOf(ticked)} === "true"`, { timeout: 8000 });
+      ticked = await page.evaluate<number>(`[...document.querySelectorAll(".checklist .checkbox")].findIndex((c) => c.getAttribute("aria-checked") === "false")`);
+      await page.click(`.checklist li:nth-child(${ticked + 1}) .checkbox`);
+      await page.waitFor(boxHolds(ticked, true), { timeout: 15000 });
     },
     undo: async (page: Page): Promise<void> => {
-      await page.clickText(".checklist .checkbox", ticked);
-      await page.waitFor(`${checkedOf(ticked)} === "false"`, { timeout: 8000 });
+      await page.click(`.checklist li:nth-child(${ticked + 1}) .checkbox`);
+      await page.waitFor(boxHolds(ticked, false), { timeout: 15000 });
     },
   },
-  // Two lines ticked before the box answers the first: both stand ticked.
+  // Two lines ticked, one after the other: both stand ticked. Each step waits for the box, so the world is left as it
+  // was found. The quick pair is the page law `two_quick_ticks_keep_both`.
   {
     name: "todo-checklist-two-ticked",
     split: true,
@@ -358,18 +359,16 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await checklistShown(page);
-      const lines = await page.evaluate<string[]>(`[...document.querySelectorAll('.checklist .checkbox[aria-checked="false"]')].slice(0, 2).map((c) => c.textContent)`);
-      ticked = lines.join("\n");
-      for (const words of lines) {
-        await page.clickText(".checklist .checkbox", words);
-        await page.waitFor(`${checkedOf(words)} === "true"`, { timeout: 8000 });
+      for (const line of [0, 1]) {
+        await page.click(`.checklist li:nth-child(${line + 1}) .checkbox`);
+        await page.waitFor(boxHolds(line, true), { timeout: 15000 });
       }
       await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
     },
     undo: async (page: Page): Promise<void> => {
-      for (const words of ticked.split("\n")) {
-        await page.clickText(".checklist .checkbox", words);
-        await page.waitFor(`${checkedOf(words)} === "false"`, { timeout: 8000 });
+      for (const line of [0, 1]) {
+        await page.click(`.checklist li:nth-child(${line + 1}) .checkbox`);
+        await page.waitFor(boxHolds(line, false), { timeout: 15000 });
       }
     },
   },
@@ -393,6 +392,10 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".draftbody").value === "Renew the lease"`);
     },
     undo: async (page: Page): Promise<void> => {
+      // The words typed are a draft the device keeps, so they are deleted before the sheet is closed.
+      await page.evaluate(`(() => { const f = document.querySelector(".draftbody"); f.focus(); f.select(); return true; })()`);
+      await page.press("Backspace");
+      await page.waitFor(`document.querySelector(".draftbody").value === ""`);
       await page.evaluate(`document.querySelector(".scrim").click()`);
       await page.waitFor(`document.querySelector(".addsheet.open") === null`);
     },
