@@ -125,7 +125,7 @@ const undoFromToast = async (page: Page): Promise<void> => {
 };
 
 /** The first fixture message, whose card is the triage agent's todo. */
-const MESSAGE_WITH_CARD = `#/mail/${cast.world.mail[0].msgid}`;
+const MESSAGE_WITH_CARD = `#/mail/${encodeURIComponent(cast.world.mail[0].msgid)}`;
 const CARD = `.mailmessage .card[data-todo="${todos.agents.id}"]`;
 const CARD_DRAWN = `document.querySelector('${CARD}') !== null`;
 
