@@ -1200,6 +1200,8 @@ fn parsed<T: DeserializeOwned>(fields: Fields<'_>, name: &str) -> Result<T, Prod
     json_field::from_field(part, &context)
 }
 
+mod restate;
+
 #[cfg(test)]
 mod tests {
     use prodrome_data::event::{canonical, parse_event};
