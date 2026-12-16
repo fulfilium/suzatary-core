@@ -1635,7 +1635,7 @@ impl Model {
                     vec![alert(words)]
                 }
             },
-            Ask::Line { todo, acting } => self.lined(todo, acting, answer),
+            Ask::Line { todo, acting } => Self::lined(todo, acting, answer),
             Ask::Undo { todo } => self.act(&todo, Acting::Undo),
         }
     }
@@ -1670,7 +1670,7 @@ impl Model {
         out
     }
 
-    fn lined(&mut self, todo: String, acting: Acting, answer: Answer) -> Vec<Fx> {
+    fn lined(todo: String, acting: Acting, answer: Answer) -> Vec<Fx> {
         match answered::<runtime::Kept>(answer) {
             Ok(runtime::Kept {}) => said(acting, Ask::Undo { todo }),
             Err(words) => vec![Effect::Toast {
