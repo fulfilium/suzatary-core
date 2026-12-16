@@ -105,10 +105,8 @@ pub fn fold(
     limit: Option<usize>,
 ) -> Answered<wire::FoldPayload> {
     let at = set.at();
-    let (by_hash, sides, rows) = rows(set, name)?;
-    let mut held = part("noted", || {
-        suzatary_record::context::own(sides, untrusted, at)
-    });
+    let (by_hash, _, rows) = rows(set, name)?;
+    let mut held = part("noted", || set.noted(name)).map_err(not_a_member)?;
     let next =
         part("next", || set.next(name, &rows, Observation::PERCENT)).map_err(not_a_member)?;
     let render = Timed(render);
@@ -541,8 +539,8 @@ fn todos_from(
     message_hash: &str,
 ) -> Answered<Vec<Entry>> {
     let (at, untrusted) = (set.at(), &chain.untrusted);
-    let (by_hash, sides, rows) = rows(set, &chain.name)?;
-    let mut held = suzatary_record::context::own(sides, untrusted, at);
+    let (by_hash, _, rows) = rows(set, &chain.name)?;
+    let mut held = set.noted(&chain.name).map_err(not_a_member)?;
     Ok(rows
         .iter()
         .filter(|row| {
