@@ -1133,9 +1133,9 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
             (
                 key.as_str(),
                 [
-                    Some(pairing(m)),
-                    (!matches!(m.pairing, Pairing::Asked { .. })).then_some(ask),
-                    Some(renew("Use a new key on this device")),
+                    Some(("pairing", pairing(m))),
+                    (!matches!(m.pairing, Pairing::Asked { .. })).then_some(("asktrust", ask)),
+                    Some(("renewkey", renew("Use a new key on this device"))),
                 ]
                 .into_iter()
                 .flatten()
@@ -1147,8 +1147,9 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
             standing: KeyStanding::Trusted,
         } => (
             key.as_str(),
-            vec![first_renew(
-                "Use a new key on this device (it must be trusted again)",
+            vec![(
+                "renewkey",
+                first_renew("Use a new key on this device (it must be trusted again)"),
             )],
         ),
         Signing::Keyed {
@@ -1156,9 +1157,12 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
             standing: KeyStanding::Revoked,
         } => (
             key.as_str(),
-            vec![first_renew("Use a new key on this device")],
+            vec![("renewkey", first_renew("Use a new key on this device"))],
         ),
-        Signing::Unreadable { .. } => ("", vec![first_renew("Use a new key on this device")]),
+        Signing::Unreadable { .. } => (
+            "",
+            vec![("renewkey", first_renew("Use a new key on this device"))],
+        ),
         Signing::Unheard | Signing::Reads | Signing::Unsupported { .. } => ("", Vec::new()),
     };
     let kept = format!(
@@ -1170,5 +1174,15 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
     let scan = PairLink::of(&d.host).map(|link| {
         view! { Div "settingspair" [para("settingsmeta", "Scan this with a phone's camera to point the Suzatary app at this box."), part("pairqr", &link.qr())] }
     });
-    view! { Section "settingsdevice" [para("settingsmeta", kept), para("settingsmeta", persist), scan, view! { P "settingsmeta settingskey" {Data("key") => key} [said(&d.signing)] }, acts] }
+    // Keyed, so a line added above the buttons does not move the pressed button's identity onto its neighbour.
+    let head = [
+        Some(("kept", para("settingsmeta", kept))),
+        Some(("persist", para("settingsmeta", persist))),
+        scan.map(|n| ("scan", n)),
+        Some((
+            "key",
+            view! { P "settingsmeta settingskey" {Data("key") => key} [said(&d.signing)] },
+        )),
+    ];
+    view! { Section "settingsdevice" => head.into_iter().flatten().chain(acts).map(|(k, n)| (k.to_owned(), n)) }
 }

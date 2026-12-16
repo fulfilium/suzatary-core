@@ -625,9 +625,8 @@ const SHOTS: readonly Shot[] = [
     base: NAMED_BASE,
     act: lastLine,
   },
-  // A press that waits on the box, in the states a person sees: just tapped, held at the box past the 300 ms after
-  // which the host draws a spinner, and refused in the box's words. The control stays on the page while it waits,
-  // so the host's mark is what shows the wait.
+  // A press that waits on the box, in the states a person sees: just tapped, held at the box past 300 ms, and refused
+  // in the box's words. The wait is the line that replaces the pressed button, not a spinner on it.
   ...(["tapped", "held", "refused"] as const).map((state): Shot => ({
     name: `settings-ask-${state}`,
     hash: "#/settings?at=device",
@@ -637,12 +636,15 @@ const SHOTS: readonly Shot[] = [
       // An ask the box took stands for this device's key, so each shot starts from a new key.
       await page.click(".settingshere .act-renewkey");
       await page.waitFor(`document.querySelector(".settingshere .act-asktrust") !== null`, { timeout: 8000 });
-      const busy = `document.querySelector('.settingshere [aria-busy="true"]') !== null`;
+      const unmarked = `document.querySelector('[aria-busy="true"]') === null`;
       if (state === "refused") await page.refuseRequests(["/api/devices/ask"], "The box does not take this ask now.");
       else await page.holdRequests(["/api/devices/ask"]);
       await page.click(".settingshere .act-asktrust");
-      if (state === "tapped" || state === "held") await page.waitFor(busy, { timeout: 4000 });
+      // The press takes the pressed button out of the view for the wait line, so the host's mark goes with it and no
+      // neighbour carries it: a mark left on "Use a new key" would dim it and cover it.
+      if (state !== "refused") await page.waitFor(`document.querySelector(".settingshere .settingsasked") !== null`, { timeout: 4000 });
       if (state === "held") await new Promise((done) => setTimeout(done, 600));
+      if (state !== "refused") assert.equal(await page.evaluate<boolean>(unmarked), true, "no control is left marked busy");
       if (state === "refused") await page.waitFor(`(document.getElementById("toast")?.textContent ?? "").includes("does not take this ask")`, { timeout: 8000 });
     },
     // A held ask is never let through: the box would file a card in the Inbox, which other shots read. The page is left

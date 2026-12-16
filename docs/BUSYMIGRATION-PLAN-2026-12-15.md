@@ -56,10 +56,10 @@ an ask the box takes files a card in the Inbox, which other gallery shots read, 
 | State | What the person sees |
 |---|---|
 | Before | The four device buttons, all pressable. |
-| Just tapped (under 100 ms) | The button takes `aria-busy` and no second press; the line "Waiting for a trusted device to tap the card in the Inbox." appears. |
-| On its way, past 300 ms | The busy button dims and a spinner ring replaces its label. |
-| Kept on the device, box out of reach | The same as "on its way": the ask is the box's, so the button waits. The outbox (row W2, not this change) says the rest. |
-| Refused | The mark goes with the answer, the toast says the box's words, and the button is pressable again. |
+| Just tapped (under 100 ms) | The pressed button gives way to the line "Waiting for a trusted device to tap the card in the Inbox."; no other button is marked or dimmed. |
+| On its way, past 300 ms | The same; the line is the wait. |
+| Kept on the device, box out of reach | The same as "on its way": the ask is the box's, so the line waits. The outbox (row W2, not this change) says the rest. |
+| Refused | The toast says the box's words, and the button is there again. |
 | Done | The mark goes with the answer; the page reads what the box answered (not photographed, for the reason above). |
 
 **A write the tab keeps at once** (Done on a todo, a checklist line; pictures `todo-done-before`,
@@ -75,11 +75,16 @@ Behavior: simpler for the person. One wait, drawn the same on every button, wher
 One visible change: a checklist line flips when its write is kept, not at the press. Code: simpler, five sets and
 their insert/remove pairs removed.
 
-**A finding the pictures made.** In `settings-ask-held` the spinner stands on "Use a new key on this device", not
-on the pressed "Ask to trust this device". The press inserts the "Waiting…" line above the buttons, and the
-host marks the pressed element by its id; the device section's children are not keyed, so the id now stands on
-the neighbour. This is not fixed here: the fix is to key that section's children (or for the painter to follow
-the node), and it is a code change this review asked not to make. It is listed in the pull request.
+**A finding the pictures made, and its fix.** Before the device section's children were keyed, the press of
+"Ask to trust this device" put the spinner on "Use a new key on this device": the press removes the pressed button
+for the wait line, and the unkeyed list reused its node for the neighbour, so the mark followed the node. The
+children of `device()` are keyed now (`settings.rs`), and `settings-ask-tapped` and `-held` assert that no control
+is marked busy after the press.
+
+**What the gallery cannot show.** Both box-bound asks in Settings ("Ask to trust this device", "Trust this device")
+replace the pressed button with a wait line, and every other act on that page is kept in the tab at once. So the
+gallery has no picture of the spinner itself. Prosopon's own browser scene photographs it (its example page with
+`?answer=slow`).
 
 ## What the e2e lanes found
 
