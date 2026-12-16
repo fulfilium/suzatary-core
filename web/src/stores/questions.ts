@@ -14,9 +14,10 @@ import type {
   SpecNode,
 } from "../wire/generated/wire"
 import type { BlockDrawing } from "../wire/generated/wire"
-import type { Basis, Dressed, Offset, Placed, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
-import type { AnsweredBlock, AskedWindow, Chains, Core, Drawing, Beside, Setting, Standing, Todos, Window, Withheld, Spellable } from "./core"
+import type { Basis, Dressed, Held, Offset, Placed, Revision, Streamed, Thirty, UnsentRead, Windowed as PageWindow } from "../wire/generated/pages"
+import type { AnsweredBlock, AskedWindow, ChainStore, Chains, Core, Drawing, Beside, Setting, Standing, Todos, Window, Withheld, Spellable } from "./core"
 import { TITLES_SCOPE, WHOLE_SCOPE, conversationScope } from "./core"
+import replicasync from "../prodrome/replicasync"
 import {
   barOf,
   chosenOf,
@@ -65,6 +66,16 @@ import payload from "../wire/generated/payload"
 import primed from "../app/primed"
 
 export namespace questions {
+  // Each act of `chain` the box has not taken or has refused, with the todo it was about; a write that names no todo is no act.
+  const heldIn = (chain: ChainStore): readonly Held[] => {
+    const read = unsentIn(chain)
+    const todos = new Map([...read.acts, ...read.refused].map((a): [string, string] => [a.name, a.todo]))
+    return replicasync.held(chain).flatMap((h): readonly Held[] => {
+      const todo = todos.get(h.name)
+      return todo === undefined ? [] : [{ store: { type: "Chain", todo }, name: h.name, standing: h.standing }]
+    })
+  }
+
   export type Writing = Spellable
   export type Written = { readonly todo: string; readonly listed: Listed }
 
@@ -166,8 +177,8 @@ export namespace questions {
     Told: { q: { readonly reader: string; readonly left: excluded.Told }; a: null }
     // What this device holds that the box has not taken, over every chain, topic store and own line.
     Owed: { q: Record<never, never>; a: number }
-    // The own lines the box has not taken.
-    HeldLines: { q: Record<never, never>; a: readonly string[] }
+    // Every write of the device the box has not taken or has refused, in every chain and store, read as they stand now.
+    Held: { q: Record<never, never>; a: readonly Held[] }
     // The device's rendered blocks: the worker alone reads and writes them.
     Blocks: { q: { readonly keys: readonly string[] }; a: (string | null)[] }
     KeepBlocks: { q: { readonly copies: readonly rendered.Copy[] }; a: string[] }
@@ -526,8 +537,8 @@ export namespace questions {
             Promise.all(chains.held().map(c => chains.ready(c.name))).then(cs => cs.reduce((n, c) => n + unsentIn(c.store).losses.length, 0)),
             stores.owed(),
           ]).then(([a, b]) => a + b)
-        case "HeldLines":
-          return stores.heldLines()
+        case "Held":
+          return Promise.all(chains.held().map(c => chains.ready(c.name))).then(cs => [...cs.flatMap(c => heldIn(c.store)), ...stores.held()])
         case "Blocks":
           return blocks.get(q.keys)
         case "KeepBlocks":

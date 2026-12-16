@@ -391,6 +391,12 @@ impl Lines {
         )
     }
 
+    /// `[{hash, standing}]`: each own line the box has not taken or has refused, a signature counted
+    /// with the line it signs.
+    pub fn held_writes(&self) -> Result<String, JsError> {
+        crate::object_rows::held_json(self.0.held(), |own| matches!(own, OwnLine::Line { .. }))
+    }
+
     /// `[<name>, …]`: the own lines no signature written here covers.
     pub fn unsigned(&self) -> Result<String, JsError> {
         json(

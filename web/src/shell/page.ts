@@ -32,6 +32,8 @@ export namespace page {
     bar("stale", "stalebar"),
     // What this device's readings left out, never silently (`shell/leftout.ts`).
     bar("excluded", "excludedbar"),
+    // What this device holds that the box has not taken or has refused, in one line with a list (`shell/outbox.ts`).
+    bar("outbox", "excludedbar outboxbar"),
     // Said, never failed: a browser that cannot sign reads only.
     bar("signing", "excludedbar signingbar"),
     // The build this page started on, or a newer one to load (`app/newbuild.ts`).

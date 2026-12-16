@@ -30,6 +30,31 @@ let sendingRun = 0;
 let releaseSending: () => Promise<void> = async () => {};
 let releaseOffline: () => Promise<void> = async () => {};
 
+/**
+ * The device's copy of a store dropped, from a page that runs no app so no tab's core writes its snapshot back as it is
+ * hidden; the next page reads the store from the box again. `content` also empties the fetched literals. The box never
+ * held what a shot left unsent or refused, so the next shot starts from the box's own state.
+ */
+async function dropReplica(page: Page, store: "inbox" | "lines", content: boolean): Promise<void> {
+  await page.resumeRequests();
+  await page.navigate(`${WRITE_BASE}/api/about`);
+  await page.evaluate(`new Promise((done, fail) => {
+    const open = indexedDB.open("suzatary");
+    open.onerror = () => fail(String(open.error));
+    open.onsuccess = () => {
+      try {
+        const tx = open.result.transaction(["replica", "content"], "readwrite");
+        tx.objectStore("replica").delete(IDBKeyRange.bound("${store}/", "${store}/\\uffff"));
+        if (${content}) tx.objectStore("content").clear();
+        tx.oncomplete = () => (open.result.close(), done(true));
+        tx.onerror = () => fail(String(tx.error));
+      } catch (e) {
+        fail(String(e));
+      }
+    };
+  })`);
+}
+
 /** A todo added and marked done while the box refuses every object for good; resolves once the line names the refusal. */
 let refusedRun = 0;
 async function doneThenRefused(page: Page): Promise<string> {
@@ -491,6 +516,28 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
     },
   },
+  // A card answer the box takes but refuses, as the shell's one mark names it: "1 refused", then the list with the box's words
+  // and Open; and a card answer the box keeps until this device is trusted: "1 not sent yet" and the way to Settings.
+  ...(["refused", "trust"] as const).map((stage): Shot => ({
+    name: `outbox-${stage}`,
+    hash: "#/inbox",
+    ready: `document.querySelector("#view h1") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      const id = await proposedSend(page);
+      await page.navigate(`${WRITE_BASE}/#/inbox`);
+      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+      await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 20000 });
+      await page.refuseObjects(["/api/stores/inbox/objects"], stage === "refused" ? "this device may not answer cards here" : "this device is not trusted yet", stage === "refused" ? "final" : "trust");
+      await tapped(page, `${card} .act-dismiss`);
+      await page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
+      await page.type(`${card} [data-field^=reason]`, "not wanted");
+      await tapped(page, `${card} .act-dismiss.confirming`);
+      await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "${stage === "refused" ? "1 refused" : "1 not sent yet"}"`, { timeout: 15000 });
+      await page.evaluate(`new Promise((done) => setTimeout(done, 1000)).then(() => { document.querySelector("#outbox details").open = true; window.scrollTo(0, 0); return true; })`);
+    },
+    undo: (page: Page): Promise<void> => dropReplica(page, "inbox", false),
+  })),
   // The same refusal after the reader let go of it: the line is gone and the todo reads as it did before the tap.
   {
     name: "todos-refused-reset",
@@ -743,23 +790,7 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      // Cleared from a page that runs no app, so no tab's core writes its snapshot back as it is hidden.
-      await page.navigate(`${WRITE_BASE}/api/about`);
-      await page.evaluate(`new Promise((done, fail) => {
-        const r = indexedDB.open("suzatary")
-        r.onerror = () => fail(String(r.error))
-        r.onsuccess = () => {
-          try {
-            const tx = r.result.transaction(["replica", "content"], "readwrite")
-            tx.objectStore("replica").delete(IDBKeyRange.bound("lines/", "lines/\\uffff"))
-            tx.objectStore("content").clear()
-            tx.oncomplete = () => (r.result.close(), done(true))
-            tx.onerror = () => fail(String(tx.error))
-          } catch (e) {
-            fail(String(e))
-          }
-        }
-      })`);
+      await dropReplica(page, "lines", true);
       held = await page.holdRequests(["/api/stores/lines/content"]);
       await page.navigate(`${WRITE_BASE}/?fresh=${Date.now()}#/secretary/default`);
       await page.waitFor(`document.querySelector("#syncing .syncline svg.pie") !== null`, { timeout: 15000 });
@@ -796,7 +827,7 @@ const SHOTS: readonly Shot[] = [
   },
   // A question sent while the box does not answer its post: first as it reads before the shell calls it late (what the
   // page read for ever before the held lines joined the outbox), then once it has waited for the connection.
-  ...(["sending", "waits"] as const).map((stage): Shot => ({
+  ...(["sending", "waits", "list"] as const).map((stage): Shot => ({
     name: `conversation-offline-${stage}`,
     hash: "#/secretary/default",
     ready: `document.querySelector("#view .pagetitle") !== null`,
@@ -811,10 +842,12 @@ const SHOTS: readonly Shot[] = [
       await tapped(page, ".composesend");
       await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent === "Sending…"`, { timeout: 8000 });
       // One question is one change: the toast counts what the person did, not the objects it wrote.
-      if (stage === "waits") {
+      if (stage !== "sending") {
         await page.waitFor(`document.querySelector(".turn-person .turnwaits")?.textContent?.endsWith("It goes through once the connection is back.") === true`, { timeout: 20000 });
-        await page.waitFor(`document.getElementById("toast")?.textContent === "A change is still on its way. It goes through once the connection is back."`, { timeout: 8000 });
+        await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 8000 });
       }
+      if (stage === "list") await page.evaluate(`(() => { document.querySelector("#outbox details").open = true; return true; })()`);
+      if (stage !== "sending") await page.evaluate(`new Promise((done) => setTimeout(done, 1000)).then(() => { window.scrollTo(0, 0); return true; })`);
     },
     undo: async (page: Page): Promise<void> => {
       await releaseOffline();
@@ -830,8 +863,10 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       const id = await page.evaluate<string>(opened("Gallery unpulled"));
+      // The page may already have pulled the new conversation; the device forgets its lines, so the held pull is the first.
+      await dropReplica(page, "lines", true);
       held = await page.holdRequests(["/api/stores/lines/skeleton"]);
-      await page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+      await page.navigate(`${WRITE_BASE}/?fresh=${Date.now()}#/secretary/${id}`);
       await page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 8000 });
       await page.type("#compose", "give me a rendered answer");
       await tapped(page, ".composesend");
