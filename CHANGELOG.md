@@ -8,6 +8,31 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.516] - 2026-12-16
+
+- Completes `undocard`: An undo card offers only what can work: a restore is filed only when its changes still build, a replaced card is not an undo question, and a permanent refusal offers no Try again
+
+### Added
+- A deploy that ends live appends one `<time> live <number>` line to `deploy.log`, beside the roots directory in the state directory, for each pull request merged since the app the lock named before. A rollback and a second deploy of the same release write nothing. A `[[measures]]` entry with `source = "deploy.merge_to_live"` names that file in `deploy_log`.
+
+### Changed
+- When the box refuses a Stop, a Regenerate or an Erase for good, the conversation now says so: "The box did not take your Stop: …. Nothing changed at the box." with Dismiss, and the control is offered again. A refused Erase no longer leaves the turn reading "Erasing…" or erased while the box keeps the words.
+- On the conversation page, Escape and ↑ in the box do something only where there is a round to stop or a question to edit.
+- On the secretary stream page, a question you send says "Sending…" on its round until the box has it, and one the box refuses for good comes back into the box, as it does in a conversation.
+- An "Undo a withdrawal" card now shows the changes it would apply, in the same rows as every change card, and one plain sentence on why the triage card was withdrawn. The brief offers one only while those changes still build against the chain, and never for a triage card the secretary withdrew because a later card asks the same. When a standing undo card's changes stop building, it shows why and offers only Dismiss and Reply.
+- A tap the box refuses because of what the card holds (a change that no longer builds, a message the corpus no longer holds, a held value that cannot be filled) now reads "Trying again would be refused the same way" and offers no Try again. Try again stays for a failure of the box's own.
+
+## [2.1.515] - 2026-12-16
+
+### Added
+- `suzatary todos trial` gains three read-only readings, for the planning model's registered predictions. `--jitter <spread> --draws <n> --seed <u64>` moves each situation's level by a uniform draw and prints, for today's reading and the links reading, in how many draws the first row stays first and how many of the top ten stay in it. `--against <file>` prints how many pairs of a reader's ten ids each reading, and the order by date filed, puts in the reader's order. The counts line now ends with the numbers a person types to write the open todos under each model. Nothing prints a title or an id.
+
+### Changed
+- The box keeps a todo chain's rows and the words its todos hold for every instant between two events of the chain, as it keeps the reading, and prices the kept rows again at the instant asked. On a store of 2000 todos with 20 rewrites each, the home page draws in 2.9 s instead of 4.2 s, and with 60 rewrites each in 4.9 s instead of 9.7 s; the box's fold spends 0.1 s in rows instead of 1.5 s.
+
+### Fixed
+- The browser gallery's phone scene no longer waits out toasts and tap holds to take its pictures, so it runs in about 100 s instead of 176 s, and a scene that runs past its time stops between two pictures instead of running on beside the next scene.
+
 ## [2.1.514] - 2026-12-16
 
 ### Changed

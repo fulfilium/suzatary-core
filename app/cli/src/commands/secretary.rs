@@ -3,6 +3,7 @@
 use crate::commands::ask::Conversation;
 use crate::commands::coding::Coder;
 use crate::commands::coding::Firing;
+use crate::commands::migrate_stores;
 use crate::commands::plugin::calendar_sink;
 use crate::commands::plugin::mailboxes::Deployed;
 use crate::interpreters::Brain;
@@ -1598,6 +1599,7 @@ pub fn readings(instance: &Instance, out: &mut impl std::io::Write) -> anyhow::R
     let waiting =
         routes::waiting(&inbox, conversations.reads(), &read.set(at), &chains).map_err(refused)?;
     let [lines, skeleton, content] = routes::lines_readings(conversations, at).map_err(refused)?;
+    let proof = migrate_stores::readings::of(instance)?;
     let read = [
         lines,
         ("digest", String::from_utf8(digest)?),
@@ -1607,9 +1609,11 @@ pub fn readings(instance: &Instance, out: &mut impl std::io::Write) -> anyhow::R
     ];
     let printed: Vec<String> = read
         .iter()
+        .chain(&proof)
         .map(|(name, text)| format!("{name}={}", hex::encode(sha2::Sha256::digest(text))))
         .collect();
     writeln!(out, "{}", printed.join(" "))?;
+    migrate_stores::readings::print(&proof, out)?;
     Ok(())
 }
 
@@ -2004,13 +2008,7 @@ fn run_brief(
     unasked(instance, &chains, &id);
 
     // The day's withdrawals of triage cards, each offered back for the owner to undo.
-    if let Err(failed) = suzatary_cards::secretary::undo::offer_withdrawn(
-        caps.conversations,
-        caps.inbox,
-        &chains.iter().map(Bound::chain).collect::<Vec<_>>(),
-        &id,
-        caps.clock.now(),
-    ) {
+    if let Err(failed) = offer_withdrawn(instance, (caps, &chains), &id) {
         eprintln!(
             "secretary: the day's withdrawals were not offered back: {}",
             failed.message()
@@ -2019,6 +2017,30 @@ fn run_brief(
 
     let answered = ask_brief(instance, wired, &chains, &id, caps.model.limited())?;
     Ok((id, answered))
+}
+
+/// Offer back each withdrawal whose changes build against its chain as the chains stand now.
+fn offer_withdrawn(
+    instance: &Instance,
+    (caps, chains): (&Secretary<'_>, &[Bound<'_>]),
+    id: &ConversationId,
+) -> Result<usize, Refusal> {
+    let against = secretary::against(
+        chains,
+        &|_| true,
+        suzatary_base::zone::Moment {
+            at: caps.clock.now(),
+            zone: instance.deployment.zone,
+        },
+        caps.render,
+    );
+    suzatary_cards::secretary::undo::offer_withdrawn(
+        caps.conversations,
+        caps.inbox,
+        &|changeset| against.shown(changeset),
+        id,
+        caps.clock.now(),
+    )
 }
 
 fn ask_brief(

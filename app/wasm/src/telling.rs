@@ -38,7 +38,8 @@ struct Untaken {
 enum Voice {
     /// Said, with what the person wrote in it, never empty.
     Says(Option<String>),
-    /// A signature, refused or waiting with what it signs: that write says it.
+    /// A signature, refused or waiting with what it signs: that write says it. A refused act
+    /// too: the page draws it as a row.
     Silent,
 }
 
@@ -72,6 +73,9 @@ struct Spelled {
     reason: String,
     literal: Option<String>,
     words: Option<String>,
+    /// A refused Stop, Regenerate or Erase, which the page draws as a row.
+    #[serde(default)]
+    act: bool,
     signature: bool,
 }
 
@@ -83,7 +87,7 @@ fn untaken(text: &str, what: &str) -> Result<Vec<Untaken>, JsError> {
             name: s.hash,
             reason: s.reason,
             print: s.literal,
-            voice: if s.signature {
+            voice: if s.signature || s.act {
                 Voice::Silent
             } else {
                 Voice::Says(s.words.filter(|w| !w.is_empty()))

@@ -291,7 +291,7 @@ fn read_binding_holds() {
     let _ = common::erased(&running.base, id, &[shown]);
     let after = tap(&running.base, id);
     let row = &after["proposals"][0];
-    assert_eq!(row["state"], "failed", "{row}");
+    assert_eq!(row["state"], "refused", "{row}");
     assert!(
         row["outcome"]
             .as_str()
@@ -322,7 +322,7 @@ fn a_changed_original_is_not_forwarded() {
             );
             let after = tap(&running.base, &id);
             let row = &after["proposals"][0];
-            assert_eq!(row["state"], "failed", "{row}");
+            assert_eq!(row["state"], "refused", "{row}");
             let outcome = row["outcome"].as_str().unwrap_or_default();
             assert!(
                 outcome.contains("the message changed since the forward was proposed")

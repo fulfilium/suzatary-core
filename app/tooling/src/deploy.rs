@@ -8,6 +8,7 @@ mod found;
 mod host;
 mod journeys;
 mod live;
+mod merged;
 mod moves;
 mod pause;
 mod revision;
@@ -188,8 +189,8 @@ impl Deploy {
         let mut found = self.find(asked)?;
         let revision = self.revision(asked.branch.as_deref(), &found.site.git_dir)?;
         let (checked, about) = self.check(&mut found, &revision)?;
-        let way_back = self.move_lock(&found, &revision, &checked)?;
-        self.go_live(&found, &checked, &about, &way_back)
+        let moved = self.move_lock(&found, &revision, &checked)?;
+        self.go_live(&found, &checked, &about, &moved, &revision.core)
     }
 
     fn script(&self, name: &str) -> Command {

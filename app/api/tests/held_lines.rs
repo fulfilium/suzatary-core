@@ -718,6 +718,8 @@ fn whole(all: &[std::sync::Arc<Stored>], pages: usize) -> wire::StreamPayload {
             })
             .collect(),
         total,
+        waiting: Vec::new(),
+        refused: Vec::new(),
     }
 }
 

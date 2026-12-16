@@ -35,6 +35,14 @@ pub enum Words {
     },
 }
 
+/// What a line of the person's did that gives no words back: the act the box may refuse.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Act {
+    Stop,
+    Regenerate,
+    Erase,
+}
+
 impl Words {
     /// Its words as a sentence quotes them.
     #[must_use]
@@ -162,6 +170,53 @@ impl OwnLine {
             Entry::Titled { title: words, .. } => title(words.get().map(Title::as_str)),
             Entry::Opened { title: words, .. } => title(words.get().map(String::as_str)),
             _ => None,
+        }
+    }
+
+    /// The act of a line that gives no words back: a stop, a question asked again as it was, or
+    /// an erasure the person asked. An edit's `Again` is none: its question line holds the words.
+    #[must_use]
+    pub fn act(&self) -> Option<Act> {
+        use crate::secretary::line_shape::LineShape;
+        use suzatary_conversations::secretary::store::Rewind;
+        use suzatary_memory::secretary::erasure::Erasure;
+        let OwnLine::Line { print, .. } = self else {
+            return None;
+        };
+        let envelope = parse_envelope::<LineEvent>(&LineVocabulary, print).ok()?;
+        match envelope.event()?.shape() {
+            LineShape::Stopped { .. } => Some(Act::Stop),
+            LineShape::Again {
+                how: Rewind::Regenerate,
+                ..
+            } => Some(Act::Regenerate),
+            LineShape::Erased {
+                erasure: Erasure::Asked { .. },
+                ..
+            } => Some(Act::Erase),
+            LineShape::Again {
+                how: Rewind::Edit, ..
+            }
+            | LineShape::Erased {
+                erasure: Erasure::Forgot { .. },
+                ..
+            }
+            | LineShape::Opened { .. }
+            | LineShape::SetUp { .. }
+            | LineShape::Titled { .. }
+            | LineShape::Said { .. }
+            | LineShape::Proposed { .. }
+            | LineShape::Reviewed { .. }
+            | LineShape::ReviewFailed { .. }
+            | LineShape::Rewound { .. }
+            | LineShape::MemorySeen { .. }
+            | LineShape::Session { .. }
+            | LineShape::Kept { .. }
+            | LineShape::Unheard { .. }
+            | LineShape::Scoped { .. }
+            | LineShape::Coding { .. }
+            | LineShape::Resealed { .. }
+            | LineShape::Began { .. } => None,
         }
     }
 

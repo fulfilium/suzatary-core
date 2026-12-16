@@ -82,7 +82,7 @@ pub fn refused(
             conflict(format!("proposal {index} was already performed"))
         }
         Some(Responded::Dismissed { .. }) => conflict(format!("proposal {index} was dismissed")),
-        Some(Responded::Withdrawn(Withdrawal::Superseded)) => {
+        Some(Responded::Withdrawn(Withdrawal::Superseded | Withdrawal::Replaced { .. })) => {
             conflict(format!("proposal {index} was replaced by a later one"))
         }
         Some(Responded::Withdrawn(Withdrawal::NoLongerNeeded { .. })) => {

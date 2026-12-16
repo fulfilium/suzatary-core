@@ -6,8 +6,8 @@ use clap::Subcommand;
 
 use crate::commands::{
     call, coding, context, decision, device, doctor, follow, heartbeat, init, instance, leaks,
-    mail, mcp, measure, notify, plugin, prodrome, ran, release, secretary, secretspec, serve,
-    situation, tap, todo, todos, typeset, up, vault, verify, weather,
+    mail, mcp, measure, migrate_stores, notify, plugin, prodrome, ran, release, secretary,
+    secretspec, serve, situation, tap, todo, todos, typeset, up, vault, verify, weather,
 };
 
 /// Every verb the deployed binary answers.
@@ -93,6 +93,8 @@ pub enum Verb {
     Context(context::Args),
     /// The leak guard's matcher: each line of a tree to publish that names this deployment.
     Leaks(leaks::Args),
+    /// Move the inbox and the lines off their old stored forms; counts first, writes with `--apply`.
+    MigrateStores(migrate_stores::Args),
     /// Check the store: every object rehashed, every parent present, every head reachable.
     Verify(verify::Args),
     /// Print the file `secretspec set <NAME> --file` takes: every secret name this deployment
@@ -144,6 +146,7 @@ impl Verb {
             Verb::Plugin(args) => plugin::run(path, &args),
             Verb::Context(args) => context::run(&args),
             Verb::Leaks(args) => leaks::run(&args),
+            Verb::MigrateStores(args) => migrate_stores::run(path, &args),
             Verb::Verify(args) => verify::run(path, &args),
             Verb::Secretspec => secretspec::run(path),
             Verb::Typeset => typeset::run(),

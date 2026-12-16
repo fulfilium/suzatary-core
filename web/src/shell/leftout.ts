@@ -44,21 +44,21 @@ export namespace leftout {
     return el("li", { "data-row": r.chain }, el("code", null, r.chain), ` — ${r.why}`, ...(r.cure === "Reset" ? [" ", press] : []))
   }
 
-  // A <details> drawn as `open` holds it, so a line drawn again under a reader who opened it stays open.
-  export const view = (l: excluded.Left, reset: (chain: string) => void, refusals: Refusals, open: ui.Cell<boolean>): HTMLElement => {
-    const d = el("details", { open: open.get() }, el("summary", null, `${l.said}.`), el("ul", null, ...l.objects.map(object(refusals)), ...l.chains.map(chain), ...l.rows.map(row(reset))))
-    d.addEventListener("toggle", () => (d.isConnected ? open.set(d.open) : undefined))
-    return d
-  }
+  export const view = (l: excluded.Left, reset: (chain: string) => void, refusals: Refusals, open: boolean): HTMLElement =>
+    el("details", { open }, el("summary", null, `${l.said}.`), el("ul", null, ...l.objects.map(object(refusals)), ...l.chains.map(chain), ...l.rows.map(row(reset))))
 
   // Every reading may move what is left out, so the line is drawn again under a reader who opened it: it stays open.
+  // The open state is the drawn <details> itself; a draw copies it into `open` before it replaces the line, so the
+  // reader's tap needs no event to have run first. `open` keeps it while the line is not drawn.
   // `again` draws the last line anew, for what names its objects moved (`Refusals.named`).
   export const install = (bar: HTMLElement, reset: (chain: string) => void, refusals: Refusals, open: ui.Cell<boolean>): { readonly draw: (l: excluded.Left) => void; readonly again: () => void } => {
     let last = excluded.UNTOLD
     const draw = (l: excluded.Left): void => {
       last = l
+      const drawn = bar.querySelector("details")
+      if (drawn !== null) open.set(drawn.open)
       bar.hidden = l.said === ""
-      bar.replaceChildren(...(l.said === "" ? [] : [view(l, reset, refusals, open)]))
+      bar.replaceChildren(...(l.said === "" ? [] : [view(l, reset, refusals, open.get())]))
     }
     return { draw, again: () => draw(last) }
   }

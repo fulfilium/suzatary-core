@@ -156,6 +156,8 @@ impl<E: Schema> Objects<E> {
     }
 }
 
+mod rewritten;
+
 /// The objects a prune husked, and the bytes they no longer take.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct LetGo {
