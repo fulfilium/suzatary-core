@@ -354,7 +354,12 @@ impl Round {
                 return Ok(Ran::Nothing);
             }
             if silent {
-                return Err(Why::Silent { after });
+                // The empty turn closed the round; only a person's words are owed an answer.
+                return if queue::asks(&read.sending(run)) {
+                    Err(Why::Silent { after })
+                } else {
+                    Ok(Ran::Answered)
+                };
             }
             if self.calls.is_empty() {
                 return Ok(Ran::Answered);
