@@ -418,6 +418,33 @@ impl HeldReplica {
             .collect()
     }
 
+    /// The lines of conversation `id` whose words the own line `own` erases, where it is an
+    /// erasure: what its ruling is drawn on.
+    #[must_use]
+    pub fn erases(&self, own: &OwnLine, id: &ConversationId) -> Vec<Hash> {
+        let OwnLine::Line { node, .. } = own else {
+            return Vec::new();
+        };
+        let NodeHeader::Line {
+            step: Step::Erased { keys },
+            ..
+        } = &node.given().header
+        else {
+            return Vec::new();
+        };
+        self.outlines
+            .outlines()
+            .filter(|(conversation, _)| *conversation == id)
+            .filter_map(|(_, outline)| outline.as_ref().ok())
+            .flat_map(|rounds| rounds.rounds().iter().flat_map(|round| round.turns.iter()))
+            .map(|(_, line)| *line)
+            .filter(|line| {
+                self.slots_of(&[*line])
+                    .is_ok_and(|slots| !slots.is_disjoint(keys))
+            })
+            .collect()
+    }
+
     /// The question an own line edits, where it is an edit's own question: it rests on that edit's
     /// `Again` alone, held as the device's or in its rows.
     fn edit_of(&self, own: &OwnLine) -> Option<Hash> {
