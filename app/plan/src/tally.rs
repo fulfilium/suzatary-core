@@ -93,7 +93,7 @@ impl Add for Tally {
 }
 
 #[expect(clippy::cast_precision_loss, reason = "a count far below 2^53")]
-fn count(n: usize) -> f64 {
+pub(crate) fn count(n: usize) -> f64 {
     n as f64
 }
 
