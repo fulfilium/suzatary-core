@@ -1597,8 +1597,10 @@ mod tests {
         ));
 
         let unlinked = r#"{"state":"fired","id":"cse_01fixture","url":"https://claude.ai/code/cse_01fixture","at":"2026-11-30T23:38:36.133167"}"#;
-        let old: LineEvent = parse_event(&LineVocabulary, &print.replace(&stored, unlinked))
-            .expect("an unlinked fired line reads");
+        let older = print.replace(&stored, unlinked);
+        let old: LineEvent =
+            parse_event(&LineVocabulary, &older).expect("an unlinked fired line reads");
+        assert_eq!(canonical(&old), older, "and prints as stored");
         assert_eq!(old.entry(&opened_by(&[])), Entry::Retired { at: at() });
     }
 
