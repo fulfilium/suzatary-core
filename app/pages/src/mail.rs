@@ -123,6 +123,21 @@ impl Model {
         self.shown().last().map(key).unwrap_or_default()
     }
 
+    /// The rows already shown that follow the last of `first`, the page now read: a row that left
+    /// the first page since is gone, one the new page pushed off its end stays. None follow a page
+    /// whose last row was not shown.
+    fn older_than(&self, first: &[MailRow]) -> Vec<MailRow> {
+        let Some(last) = first.last().map(key) else {
+            return Vec::new();
+        };
+        let rows: Vec<&MailRow> = self.shown().collect();
+        rows.iter()
+            .position(|r| key(r) == last)
+            .map_or_else(Vec::new, |at| {
+                rows[at + 1..].iter().copied().cloned().collect()
+            })
+    }
+
     fn shown(&self) -> impl Iterator<Item = &MailRow> {
         let first = match &self.first.reading {
             Reading::Val { v } => v.messages.as_slice(),
@@ -264,9 +279,12 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
         } => {
             let first = Held::<InboxPayload>::of(reading, behind);
             if let Reading::Val { v } = &first.reading {
-                // The pages after were read after another first page, so they go.
-                m.after.clear();
-                m.more = More::after(v.messages.len());
+                let older = m.older_than(&v.messages);
+                // Pages the person loaded stay unless the new first page left them nothing to follow.
+                if older.is_empty() {
+                    m.more = More::after(v.messages.len());
+                }
+                m.after = older;
                 keeps = kept(&v.messages);
             }
             m.first = first;

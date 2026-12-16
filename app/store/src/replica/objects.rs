@@ -13,6 +13,7 @@ use sha2::{Digest as _, Sha256};
 use crate::replica::form::{self, DeltaForm, Name, RowForm, hash};
 use crate::replica::frontier::Frontier;
 use crate::replica::held::{Node, Said};
+use crate::replica::journal::Seen;
 use crate::replica::pulling::{Delta, Lands, Pulling};
 use crate::replica::row::{Keys, Row};
 use crate::replica::writes::{Answer, Own, Role, Standing, Writes};
@@ -281,6 +282,26 @@ impl<N: Node> Objects<N> {
             .into_iter()
             .filter(|(node, _)| !reading.holds(node.name()))
             .collect()
+    }
+
+    /// What this replica says of the object `name`, the one that spells a decision's event: held
+    /// back from the box, taken by it, or landed with the box's rows.
+    #[must_use]
+    pub fn seen(&self, name: &Hash) -> Seen {
+        if self.rows.landed().replica().read().holds(name) {
+            return Seen::Landed;
+        }
+        if let Some((_, standing)) = self.held().into_iter().find(|(o, _)| o.name() == name) {
+            return Seen::Unsent { standing };
+        }
+        if self
+            .own()
+            .any(|o| o.node.name() == name && o.answer != Answer::LetGo)
+        {
+            Seen::Taken
+        } else {
+            Seen::Nowhere
+        }
     }
 
     #[must_use]

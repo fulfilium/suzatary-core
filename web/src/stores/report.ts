@@ -28,12 +28,9 @@ export namespace report {
 
   export const ZEROS: Holding = { kept: 0, unmade: 0, spelled: 0, signed: 0, sent: 0, awaiting_trust: 0 }
 
-  // No journal yet: nothing is held, and nothing changes.
-  export const noDecisions: Decisions = { counts: () => Promise.resolve(ZEROS), unmade: () => Promise.resolve([]), changed: () => {} }
-
   export const holds = (h: Holding): boolean => Object.values(h).some(n => n > 0)
 
-  const naive = (ms: number): string => new Date(ms).toISOString().slice(0, 23)
+  export const naive = (ms: number): string => new Date(ms).toISOString().slice(0, 23)
 
   export const of = (build: DeviceReport["build"], at: number, h: Holding, unmade: readonly UnmadeEntry[]): DeviceReport => ({
     build: { version: build.version, build: build.build },
@@ -82,9 +79,9 @@ export namespace report {
   export const about = (): Promise<DeviceReport["build"]> =>
     http.get("/api/about", payload.AboutPayload).then(a => ({ version: a.version, build: a.build }))
 
-  // The worker has no window: its own timers. `noDecisions` stands where the journal will, until it lands.
-  export const live = (): Effects => ({
-    decisions: noDecisions,
+  // The worker has no window: its own timers.
+  export const live = (decisions: Decisions): Effects => ({
+    decisions,
     build: about,
     post,
     timers: { now: () => Date.now(), set: (k, ms) => Number(setTimeout(k, ms)), clear: h => clearTimeout(h) },

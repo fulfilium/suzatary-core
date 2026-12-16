@@ -25,6 +25,7 @@ import { measure } from "../prosopon/measure"
 import d from "../wire/decoder"
 import time from "../app/time"
 import copies from "./copies"
+import decisions from "./decisions"
 import { CONTENT, DEVICE } from "./objects"
 
 export namespace storeset {
@@ -84,12 +85,14 @@ export namespace storeset {
     readonly write: (w: topics.Write, at: string, actor: string) => Promise<void>
     // `line` sealed as `actor`'s and signed, kept and read at once, handed over behind the answer.
     readonly seal: (line: Line, at: string, actor: string) => Promise<Told>
-    // The owner's `tap` of the proposal `proposal`, sealed over the heads of its register as the tab holds them, signed,
-    // kept and read at once, handed over behind the answer. The card's outcome is the box's, never this tab's.
+    // The owner's `tap` of the proposal `proposal`, kept in the journal before any store is read, spelled into the inbox and
+    // handed over behind the answer. The card's outcome is the box's, never this tab's.
     readonly tap: (proposal: string, tap: Tap, at: string, actor: string) => Promise<void>
-    // The ask `ask` (a page's `Act` of the box, as JSON) sealed as `actor`'s, signed and kept, handed over behind the
-    // answer; none where the latest asking of the same ask still waits for the box.
+    // The ask `ask` (a page's `Act` of the box, as JSON), kept the same way; the box performs it once, so an ask whose
+    // latest asking still waits for the box is no new ask.
     readonly ask: (ask: string, at: string, actor: string) => Promise<void>
+    // The decisions the device keeps: what the report counts of them.
+    readonly decisions: decisions.T
     // Every ask a page draws, as JSON: each as its latest asking stands in this tab's asks store.
     readonly asked: () => Promise<string>
     // The person acted on the refusals of the own lines named `lines`: the device lets their words go.
@@ -116,8 +119,6 @@ export namespace storeset {
   // The bytes a seal draws its keys from: one key of 32 for each slot. A line this tab writes holds one, and a seal
   // makes at most two lines (a begun topic's opening and question, an edit's `Again` and question).
   const ENTROPY = 64
-  // The exchange key a value tap draws for its seal.
-  const TAP_ENTROPY = 32
   // The topic stores this tab writes, each with the noun a refusal names.
   const NOUNS: { readonly [N in topics.Store]: string } = { topics: "topic", "topic-aliases": "topic's new name" }
   const TAP = "tap"
@@ -199,7 +200,7 @@ export namespace storeset {
     const proposals = new core.Proposals()
     const inbox = inboxsync.of(
       proposals,
-      { told, bars, moved: () => say({ type: "Moved", conversations: "All" }), replaced: replaced("inbox"), sweep },
+      { told, bars, moved: () => (say({ type: "Moved", conversations: "All" }), settling("inbox")), replaced: replaced("inbox"), sweep },
       bytes => replicalog.formOf(core.inbox_form(bytes)),
       new core.Fetches(),
     )
@@ -212,7 +213,7 @@ export namespace storeset {
       for (const name of WRITTEN) await writes.settled(name, () => topicStores[name].store.refused_in(asks))
       await writes.settled("lines", () => held.refused_in(asks))
     }
-    const asks: { readonly store: AskStore; readonly sync: replicasync.T } = objectStore("asks", new core.Asks(), () => void refusedIn(asks.store))
+    const asks: { readonly store: AskStore; readonly sync: replicasync.T } = objectStore("asks", new core.Asks(), () => (void refusedIn(asks.store), settling("asks")))
     const engines: { readonly [N in stores.Name]: replicasync.Store } = { lines: lines.engine, inbox: inbox.engine, topics: topicStores.topics.sync, "topic-aliases": topicStores["topic-aliases"].sync, asks: asks.sync }
 
     const reading = last.of<string, TopicReading>(
@@ -238,13 +239,41 @@ export namespace storeset {
       "topic-aliases": entry("topic-aliases"),
       // The lines take their turns in their own engine and under the device's lock (`ownlines`).
       lines: { noun: LINE, store: held, exclusive: f => f(), stepped: lines.ownStepped, post: post("lines"), ready: uploads.ready, signs: () => "Signs", told: { seen: keys => ownlines.seen(core, keys), told: ownlines.told } },
-      inbox: { noun: TAP, store: proposals, exclusive: inbox.engine.exclusive, stepped: step => inbox.engine.stepped(step), post: post("inbox"), signs: () => "Signs" },
-      asks: { noun: ASK, store: asks.store, exclusive: asks.sync.exclusive, stepped: step => asks.sync.stepped(step), post: post("asks"), signs: () => "Signs" },
+      inbox: { noun: TAP, store: proposals, exclusive: inbox.engine.exclusive, stepped: step => inbox.engine.stepped(step), post: post("inbox"), signs: () => "Signs", settle: () => decided.settle("inbox").then(s => s.unmade) },
+      asks: { noun: ASK, store: asks.store, exclusive: asks.sync.exclusive, stepped: step => asks.sync.stepped(step), post: post("asks"), signs: () => "Signs", settle: () => decided.settle("asks").then(s => s.unmade) },
     }
     const writes = written.of<stores.Written>(core, name => entries[name], why => say({ type: "Refused", why }))
+    // What a person decided, kept before any store is read; each store settles its kept decisions before every hand-over,
+    // and again whenever it hears the box, so a decision no object spells yet is spelled as soon as its store reads.
+    const decided = decisions.of(
+      core,
+      {
+        inbox: {
+          turn: inbox.engine.exclusive,
+          restored: inbox.engine.sync.restored,
+          landed: inbox.engine.sync.landed,
+          holds: event => proposals.holds_event(event),
+          // A landing that came while a tap waited has its literals fetched before the heads are read.
+          own: async events => (await inbox.whole(), writes.own("inbox", proposals, events, frame => inbox.engine.kept(frame))),
+        },
+        asks: {
+          turn: asks.sync.exclusive,
+          restored: asks.sync.sync.restored,
+          landed: asks.sync.sync.landed,
+          holds: event => asks.store.holds_event(event),
+          own: events => writes.own("asks", asks.store, events, frame => asks.sync.kept(frame)),
+          waits: decision => asks.store.waits_for(decision),
+        },
+      },
+      time.now,
+    )
     // A hand-over that failed is said, and the next sync tries it again.
     const failed = (name: stores.Written) => (e: unknown): void =>
       say({ type: "Refused", why: `This tab's ${name === "lines" ? LINE : name === "inbox" ? TAP : name === "asks" ? ASK : NOUNS[name]} writes were not handed over (${lo.reason(e)}); the next sync tries again.` })
+    // A store that heard the box settles its kept decisions: those whose box copy landed are let go, and those a reset undid
+    // are spelled again and handed over.
+    const settling = (name: decisions.Name): void =>
+      void decided.settle(name).then(s => (s.spelled > 0 ? writes.handOver(name) : undefined)).catch(failed(name))
     // A line another tab kept is handed over here too (the box answers `already` to the second), only when the row
     // brought something new.
     ownlines.heard(() => void lines.ownHeard().then(fresh => (fresh ? writes.handOver("lines") : undefined)).catch(failed("lines")))
@@ -428,34 +457,16 @@ export namespace storeset {
       throw new Error(v === "Unsent" ? UNANSWERED : v.Refused.kind === "Outdated" ? OUTDATED : v.Refused.reason)
     }
 
-    // The owner's tap, sealed over the heads of the proposal's register the inbox holds, signed and kept in one move of the
-    // inbox's turn; the card is drawn from it at once as a tap this device holds, and from nothing else until the box
-    // answers. Handed over behind the answer.
+    // The owner's tap, kept in the journal before any store is read: it answers once the device holds it. The inbox then
+    // spells it over the heads of the proposal's register, signs it and hands it over, as it does every decision it holds.
     const tap = async (proposal: string, answer: Tap, at: string, actor: string): Promise<void> => {
-      await readies.Inbox.get()
-      // Inside the turn, so a landing that came while this waited has its literals fetched before the heads are read.
-      const signed = await inbox.engine.exclusive(async () => {
-        await inbox.whole()
-        const spelled = answer.type === "Value"
-          ? { type: "Value", note: answer.note, sealed: core.seal_value(proposal, answer.to, answer.value, crypto.getRandomValues(new Uint8Array(TAP_ENTROPY))) }
-          : answer
-        const event = core.tap_event(proposal, at, actor, JSON.stringify(spelled))
-        return writes.own("inbox", proposals, [event], frame => inbox.engine.kept(frame))
-      })
-      if (signed.type === "Partly") say({ type: "Refused", why: `This tab's ${TAP} was kept unsigned (${signed.why}); the next sync signs it.` })
+      await decided.answer(proposal, answer, at, actor)
       void writes.handOver("inbox").catch(failed("inbox"))
     }
 
-    // The ask, signed and kept in one move of the asks' turn; the box performs it once and answers it, and the answer is
-    // read from the store. Handed over behind the answer. An ask whose latest asking waits is kept already, so the same
-    // tap twice, or a page loaded again before the box answered, asks once.
+    // The ask, kept the same way; the box performs it once and answers it, and the answer is read from the store.
     const ask = async (text: string, at: string, actor: string): Promise<void> => {
-      await asks.sync.sync.restored.get()
-      const signed = await asks.sync.exclusive(async () =>
-        asks.store.waits(text) ? null : writes.own("asks", asks.store, [core.ask_event(text, at, actor)], frame => asks.sync.kept(frame)),
-      )
-      if (signed === null) return
-      if (signed.type === "Partly") say({ type: "Refused", why: `This tab's ${ASK} was kept unsigned (${signed.why}); the next sync signs it.` })
+      await decided.ask(text, at, actor)
       void writes.handOver("asks").catch(failed("asks"))
     }
 
@@ -487,6 +498,7 @@ export namespace storeset {
       seal,
       tap,
       ask,
+      decisions: decided,
       asked,
       acted,
       owed: async () => {

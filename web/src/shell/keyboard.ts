@@ -1,5 +1,4 @@
-import type { ActName, KeyAction, KeyKind, Keyed, Press, Route } from "../wire/generated/pages";
-import address from "./address";
+import type { ActName, KeyAction, KeyKind, Keyed, Navigate, Press, Route } from "../wire/generated/pages";
 import desk from "./desk";
 
 /** What a page can answer; a page with no cursor lets the key fall through to nothing rather than a guess. */
@@ -58,6 +57,8 @@ let keymap: (p: Press) => KeyAction | null = () => null;
 export interface Sheets {
   readonly find: () => void;
   readonly keys: () => void;
+  /** Where a row of the palette and a `g` key go: the way a bar tab does, so one move into view is one entry of the history however it was asked. */
+  readonly request: (to: Navigate<string>) => void;
 }
 
 /** The prefix expires, so a stray `g` cannot swallow a key pressed a minute later. */
@@ -124,7 +125,7 @@ function run(action: KeyAction, sheets: Sheets): boolean {
       sheets.find();
       return true;
     case "Go":
-      address.navigate({ type: "Push", url: action.href });
+      sheets.request({ type: "Push", url: action.href });
       return true;
     case "Arm":
       return true;
