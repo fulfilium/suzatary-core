@@ -43,8 +43,8 @@ use crate::runtime::{
 };
 use crate::settings::Section;
 use crate::todoparts::{
-    Acting, Standing, Verb, applicable, begin, conflicts, finish, gained, headline, is_open, kind,
-    moving, said, title,
+    self as parts, Acting, Standing, Verb, acts, conflicts, finish, gained, headline, is_open,
+    kind, moving, press, title,
 };
 use crate::zone::{day_ms, ms as ms_of};
 use prosopon::{Slot, answered, hold, keys, read, watch};
@@ -118,16 +118,10 @@ pub enum Ask {
         n: u32,
     },
     Added,
-    Line {
-        todo: String,
-        acting: Acting,
-    },
-    Undo {
-        todo: String,
-    },
+    Act(parts::Asked),
 }
 
-viewtree::kinded!(Ask: Reading, Tree, Added, Line, Undo);
+viewtree::kinded!(Ask: Reading, Tree, Added, Act);
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Listen {
@@ -1271,7 +1265,7 @@ impl Model {
                 self.filter = n.of(&self.filter);
                 vec![self.keep(Kept::Filter, self.filter.print())]
             }
-            Msg::Act(todo, verb) => self.act(&todo, Acting::Verb(verb)),
+            Msg::Act(todo, verb) => self.press(&todo, verb),
             Msg::Under(todo) => {
                 let title = self.entry(&todo).map_or_else(|| todo.clone(), headline);
                 self.sheet.open_on(String::new());
@@ -1410,16 +1404,14 @@ impl Model {
         if !self.writes() {
             return Vec::new();
         }
-        vec![begin(
-            &self.chain,
-            todo,
-            acting,
-            String::new(),
-            Ask::Line {
-                todo: todo.to_owned(),
-                acting,
-            },
-        )]
+        vec![parts::Asked::begin(&self.chain, todo, acting, Ask::Act)]
+    }
+
+    /// An act of the panel or a key: the todo's own check that it still applies.
+    fn press(&self, todo: &str, verb: Verb) -> Vec<Fx> {
+        self.entry(todo).map_or_else(Vec::new, |e| {
+            press(&self.chain, e, self.context.gate, verb, Ask::Act)
+        })
     }
 
     fn heard(&mut self, input: Input<Hold, Ask, Listen>) -> Vec<Fx> {
@@ -1635,8 +1627,7 @@ impl Model {
                     vec![alert(words)]
                 }
             },
-            Ask::Line { todo, acting } => Self::lined(todo, acting, answer),
-            Ask::Undo { todo } => self.act(&todo, Acting::Undo),
+            Ask::Act(asked) => asked.answered(&self.chain, answer, Ask::Act),
         }
     }
 
@@ -1668,16 +1659,6 @@ impl Model {
         ];
         out.extend(self.lower());
         out
-    }
-
-    fn lined(todo: String, acting: Acting, answer: Answer) -> Vec<Fx> {
-        match answered::<runtime::Kept>(answer) {
-            Ok(runtime::Kept {}) => said(acting, Ask::Undo { todo }),
-            Err(words) => vec![Effect::Toast {
-                words,
-                kind: ToastKind::Error,
-            }],
-        }
     }
 
     fn read_at(&mut self, at: &str, answer: Answer) -> Vec<Fx> {
@@ -1819,39 +1800,20 @@ impl Model {
             Keyed::Open => self.open_at(here.map(|i| &stops[i].1)),
             Keyed::Close => self.close_at(here.map(|i| &stops[i].1)),
             Keyed::Act { name } => {
-                let Some(e) = todo_here.as_deref().and_then(|id| self.entry(id)).cloned() else {
+                let Some(e) = todo_here.as_deref().and_then(|id| self.entry(id)) else {
                     return Vec::new();
                 };
                 let verb = match name {
-                    ActName::Done => finish(&e),
+                    ActName::Done => finish(e),
                     ActName::Tend => Verb::Tend,
                     ActName::Cancel => Verb::Cancel,
                     ActName::Reopen => Verb::Reopen,
                     ActName::Confirm => Verb::Confirm,
                 };
-                if applicable(&e).contains(&verb) {
-                    self.act(&e.todo, Acting::Verb(verb))
-                } else {
-                    let state = serde_json::to_value(e.state)
-                        .ok()
-                        .and_then(|v| v.as_str().map(str::to_owned))
-                        .unwrap_or_default();
-                    vec![Effect::Toast {
-                        words: format!(
-                            "{} is {state} — nothing to {}",
-                            e.todo,
-                            if verb == Verb::Done {
-                                "complete"
-                            } else {
-                                verb.label()
-                            }
-                        ),
-                        kind: ToastKind::Error,
-                    }]
-                }
+                self.press(&e.todo, verb)
             }
             Keyed::Undo => todo_here
-                .map(|t| self.act(&t, Acting::Undo))
+                .map(|t| self.act(&t, Acting::UndoLast))
                 .unwrap_or_default(),
             Keyed::Redo => todo_here
                 .map(|t| self.act(&t, Acting::Redo))
@@ -2114,15 +2076,9 @@ impl Model {
             .as_ref()
             .map(|a| a.waiting_on.as_str())
             .filter(|w| !w.is_empty());
-        let acts: Vec<Node<Msg>> = if self.writes() {
-            applicable(e)
-                .into_iter()
-                .filter(|v| matches!(v, Verb::Done | Verb::Tend | Verb::Reopen))
-                .map(|v| view! { Button {Type => "button", Class => format!("{} capsule tap", v.class())} @click(Msg::Act(id.to_owned(), v)) [v.label()] })
-                .collect()
-        } else {
-            Vec::new()
-        };
+        let acts = acts(e, self.context.gate, "capsule tap", |v| {
+            Msg::Act(id.to_owned(), v)
+        });
         let ask = format!("todo:{}/{id}", self.chain);
         view! { Div "rowopen" {Data("depth") => depth.to_string(), Data("todo") => id.to_owned()} [
             waiting.map(|w| view! { P "waiting" [view! { Span "waitlabel" ["waiting on "] }, view! { Span "waitingtext" [crate::todoparts::preview(w)] }] }),
