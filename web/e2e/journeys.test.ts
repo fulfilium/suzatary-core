@@ -134,8 +134,8 @@ async function pressEveryAct(key: string, acts: readonly string[]): Promise<void
   const press = (selector: string, what: string): Promise<void> => answered(page, `${what} on ${key}`, () => page.click(selector));
   const asks = (selector: string): Promise<boolean> => page.evaluate<boolean>(`document.querySelector('${card} ${selector}') !== null`);
   const heldHere = async (act: string): Promise<void> =>
-    page.waitFor(`(document.querySelector('${card} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 5000 }).catch(async () => {
-      assert.fail(`${key} ${act}: the card does not say the box has not taken the tap (${await seen(key)})`);
+    page.waitFor(`document.querySelector('${card}') === null`, { timeout: 5000 }).catch(async () => {
+      assert.fail(`${key} ${act}: the card does not leave at the tap (${await seen(key)})`);
     });
   for (const act of acts) {
     await press(`${card} .${act}`, act);
@@ -255,7 +255,8 @@ app.scene("journey 7: a confirm tapped with the box out of reach is held, lands 
     await answered(page, "Confirm", () => page.click(`${confirmed} .act-confirm`));
     await page.waitFor(`document.querySelector('${confirmed} .proposalconfirm') !== null`);
     await answered(page, "Confirm, asked", () => page.click(`${confirmed} .act-confirm.confirming`));
-    await page.waitFor(`(document.querySelector('${confirmed} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 5000 });
+    await page.waitFor(`document.querySelector('${confirmed}') === null`, { timeout: 5000 });
+    await page.waitFor(`(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`, { timeout: 15000 });
     assert.deepEqual(await written(closed, null), [], "the box holds nothing while it takes no tap");
   } finally {
     await page.block([]);
