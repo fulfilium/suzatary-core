@@ -48,6 +48,10 @@ pub struct HeldReplica {
     /// The own lines refused for good whose refusal the person acted on (dismissed it, or took its
     /// words back into the composer): a set that only grows, read from the device's row.
     acted: BTreeSet<Hash>,
+    /// The own lines the box took before a later epoch of the rows, which that epoch does not hold: the
+    /// box rewrote them away. Each is read as gone, and its record may be let go, so no line sealed now
+    /// rests on a name the box no longer holds.
+    overtaken: BTreeSet<Hash>,
 }
 
 /// The box's last ruling on a line this device wrote and the box does not hold: the line stays a
@@ -888,12 +892,13 @@ impl HeldReplica {
             .iter()
             .filter(|own| own.answer == Answer::Taken || self.holds(own.node.name()))
             .map(|own| {
-                let free = match &own.node {
-                    OwnLine::Line { keys: opens, .. } => opens
-                        .iter()
-                        .all(|(name, _)| keys.holds(name) || retired.contains(name)),
-                    OwnLine::Signature { .. } => true,
-                };
+                let free = self.overtaken.contains(own.node.name())
+                    || match &own.node {
+                        OwnLine::Line { keys: opens, .. } => opens
+                            .iter()
+                            .all(|(name, _)| keys.holds(name) || retired.contains(name)),
+                        OwnLine::Signature { .. } => true,
+                    };
                 (&own.node, free)
             })
             .collect()
@@ -1262,11 +1267,21 @@ impl HeldReplica {
         let was = (landed.generation(), landed.replica().epoch());
         let taken = step(&mut self.kept.rows);
         let landed = self.kept.rows.landed();
+        if landed.replica().epoch() != was.1 {
+            self.overtaken.extend(
+                self.own
+                    .iter()
+                    .filter(|own| own.answer == Answer::Taken)
+                    .map(|own| *own.node.name()),
+            );
+        }
         let reading = landed.replica().read();
         let mut own: BTreeMap<&Hash, &Parsed> = BTreeMap::new();
         for line in self
             .own
             .believed(|name| reading.holds(name), reading.gone())
+            .into_iter()
+            .filter(|line| !self.overtaken.contains(line.name()))
         {
             if let OwnLine::Line { node, .. } = line {
                 own.insert(node.name(), node);

@@ -158,6 +158,7 @@ export namespace storeset {
       const written = WRITTEN.find(w => w === name)
       if (written !== undefined) void rebase(written).catch(failed(written))
       if (name === "inbox" || name === "asks") void restart(name).catch(failed(name))
+      if (name === "lines") void reseal().catch(failed(name))
     }
     const objectStore = <S extends ObjectStore>(name: Exclude<stores.Name, "lines">, store: S, after: () => void = () => {}): { readonly store: S; readonly sync: replicasync.T } => ({
       store,
@@ -377,6 +378,23 @@ export namespace storeset {
       settling(name)
     }
 
+    // The lines this tab sealed and the box has not taken, as they were asked: a later epoch of the lines holds none of what
+    // they rest on, so each is let go, as a line the box refused for good is, and sealed again over the new reading, in order.
+    // Kept in this tab alone: a reload before the epoch moves forgets them, which the held answers do not (`decisions`).
+    const unsentLines: { readonly line: Line; readonly at: string; readonly actor: string; readonly names: readonly string[] }[] = []
+    const reseal = async (): Promise<void> => {
+      await readies.All.get()
+      const unsent = new Set(writes.held("lines"))
+      const live = unsentLines.splice(0).filter(k => k.names.some(n => unsent.has(n)))
+      if (live.length === 0) return
+      const names = live.flatMap(k => k.names.filter(n => unsent.has(n)))
+      const gone = held.refuse(JSON.stringify(names), "the box rewrote the conversation these lines rest on")
+      if (gone !== undefined) await lines.ownStepped(gone)
+      await acted(names)
+      await lines.ownHeard()
+      for (const k of live) await seal(k.line, k.at, k.actor)
+    }
+
     // Each event planned for `w`, sealed, signed and kept in one move; handed over behind the answer.
     const write = async (w: topics.Write, at: string, actor: string): Promise<void> => {
       const name = topics.store(w)
@@ -458,6 +476,7 @@ export namespace storeset {
       const attempt = first.type === "Sealed" ? first : await part("pull", () => lines.engine.want().catch(() => false)).then(sealOnce)
       if (attempt.type === "Unheld") throw new Error(attempt.why)
       const answer = attempt.sealed
+      unsentLines.push({ line, at, actor, names: [answer.name] })
       measure("write:seal", start, { store: "lines" })
       if (line.type !== "SetUp") {
         void handOverLines().catch(failed("lines"))
