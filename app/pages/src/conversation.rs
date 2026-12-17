@@ -15,7 +15,7 @@ use suzatary_lines::secretary::skew::Skew;
 use suzatary_memory::secretary::erasure::Erasure;
 use suzatary_topics::secretary::rounds::{About, Above, Grouped, Round};
 use suzatary_topics::wire::topics::{
-    ConversationPayload, Doing, ProposalRow, Receipt, Ruling, Speaker, TurnGone, TurnRow,
+    Attempt, ConversationPayload, Doing, ProposalRow, Receipt, Ruling, Speaker, TurnGone, TurnRow,
     VerbOutcome,
 };
 use ts_rs::TS;
@@ -1273,7 +1273,7 @@ fn mentioned(m: &Model) -> Vec<Reference> {
     crate::named::once(grouped.payload.turns.iter().flat_map(|t| {
         let listed: &[Reference] = match &t.who {
             Speaker::Person { references, .. }
-            | Speaker::Act { references }
+            | Speaker::Act { references, .. }
             | Speaker::Box { references } => references,
             Speaker::Model { .. } | Speaker::Verb { .. } => &[],
         };
@@ -1515,11 +1515,38 @@ fn panel_header(m: &Model, about: &str) -> Node<Msg> {
     ] }
 }
 
-fn speaker(t: &TurnRow) -> String {
+/// Whether `by`, the actor an act names, is the person reading.
+fn reader(m: &Model, by: &str) -> bool {
+    m.context.actor.as_deref() == Some(by)
+}
+
+/// The words of a turn as the reader reads them: their own act begins "You" where the stored words
+/// begin with their name.
+fn words<'a>(m: &Model, t: &'a TurnRow) -> std::borrow::Cow<'a, str> {
+    match &t.who {
+        Speaker::Act { by, .. } if reader(m, by) => {
+            match t
+                .text
+                .strip_prefix(&suzatary_base::spelling::capitalised(by))
+            {
+                Some(rest) => format!("You{rest}").into(),
+                None => t.text.as_str().into(),
+            }
+        }
+        Speaker::Person { .. }
+        | Speaker::Model { .. }
+        | Speaker::Verb { .. }
+        | Speaker::Act { .. }
+        | Speaker::Box { .. } => t.text.as_str().into(),
+    }
+}
+
+fn speaker(m: &Model, t: &TurnRow) -> String {
     match &t.who {
         Speaker::Person { .. } => "You".to_owned(),
         Speaker::Model { .. } => "Secretary".to_owned(),
-        Speaker::Act { .. } => "You did".to_owned(),
+        Speaker::Act { by, .. } if reader(m, by) => "You".to_owned(),
+        Speaker::Act { by, .. } => suzatary_base::spelling::capitalised(by),
         Speaker::Box { .. } => "The box".to_owned(),
         Speaker::Verb {
             verb,
@@ -1729,7 +1756,7 @@ fn turn_body(
         (None, None) => prose(
             crate::part::Tag::Div,
             "turntext",
-            &t.text,
+            &words(m, t),
             Some((crate::part::Who::of(&t.who), names)),
             Chips::Conversation(&m.id),
         ),
@@ -1779,7 +1806,7 @@ fn turn(
             attachments,
             ..
         } => (attachments, references),
-        Speaker::Act { references } | Speaker::Box { references } => (&[], references),
+        Speaker::Act { references, .. } | Speaker::Box { references } => (&[], references),
         Speaker::Model { .. } | Speaker::Verb { .. } => (&[], &[]),
     };
     let photos = (!files.is_empty()).then(|| {
@@ -1835,7 +1862,7 @@ fn turn(
         })
         .map(|words| para("turnwaits", words));
     view! { Div {Class => class, Data("who") => Who::of(&t.who).name()} [
-        view! { Div "turnwho" [speaker(t)] },
+        view! { Div "turnwho" [speaker(m, t)] },
         body,
         photos,
         refs,
@@ -2051,14 +2078,26 @@ fn phrase(verb: &str) -> &str {
     }
 }
 
+/// When the question the box is answering was sent: its stored instant, in epoch milliseconds.
+fn asked_at(m: &Model) -> Option<i64> {
+    payload(m)?
+        .turns
+        .iter()
+        .rfind(|t| matches!(t.who, Speaker::Person { .. }) && t.attempt == Attempt::Current)
+        .and_then(|t| zone::ms(&t.at))
+}
+
 fn place(m: &Model) -> Node<Msg> {
     let writes = writes(m);
     let stop = writes && running(m) && (m.pressed.stopping == Stopping::Sealed || !unsent(m));
     let offered = editable(m);
     let landing = match &m.landing {
-        Landing::Thinking | Landing::Working(..) => {
-            vec![view! { P "answerstate" [chrome::clock(&m.id, &label(&m.landing))] }]
-        }
+        Landing::Thinking | Landing::Working(..) => asked_at(m)
+            .map(
+                |since| view! { P "answerstate" [chrome::clock(&m.id, &label(&m.landing), since)] },
+            )
+            .into_iter()
+            .collect(),
         Landing::Streaming(blocks, tail) => vec![
             view! { Div "turnwho" ["Secretary"] },
             view! { Div "turnanswer streaming" [

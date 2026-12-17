@@ -1064,12 +1064,26 @@ const shown = (selector: string): string =>
 const said = (who: string, within = ".turns"): string =>
   `[...document.querySelectorAll(${JSON.stringify(`${within} .turn-${who}`)})].map((t) => t.textContent).join("\\n")`;
 
+app.scene("the thinking count runs from the question, not from the page's first draw", async () => {
+  await app.resize(PHONE);
+  const id = await converse(app.page, WRITE_BASE, "take your time");
+  await app.page.waitFor(shown(".answerstate .elapsed"), { timeout: 15000 });
+  await new Promise((done) => setTimeout(done, 3000));
+  await app.page.navigate(`${WRITE_BASE}/#/inbox`);
+  await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+  await app.page.waitFor(shown(".answerstate .elapsed"), { timeout: 15000 });
+  const seconds = await app.page.evaluate<number>(`Number(/(\\d+) s$/.exec(document.querySelector(".answerstate .elapsed").textContent)?.[1])`);
+  assert.ok(seconds >= 3, `the count read ${seconds} s after a 3 s wait and a return`);
+  await app.page.click(".stopanswer");
+  await app.page.waitFor(`${said("act")}.includes("stopped the answer")`, { timeout: 20000 });
+});
+
 app.scene("Stop ends the running answer, and its reply never lands", async () => {
   await app.resize(PHONE);
   await converse(app.page, WRITE_BASE, "take your time");
   await app.page.waitFor(shown(".stopanswer"), { timeout: 15000 });
   await app.page.click(".stopanswer");
-  await app.page.waitFor(`${said("act")}.includes("stopped the answer")`, { timeout: 20000 });
+  await app.page.waitFor(`${said("act")}.includes("You stopped the answer")`, { timeout: 20000 });
   await app.page.waitFor(`!${shown(".stopanswer")}`, { timeout: 15000 });
   await app.page.waitFor(shown(".againbutton"), { timeout: 15000 });
   assert.equal(

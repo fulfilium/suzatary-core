@@ -62,6 +62,7 @@ pub(crate) fn context(writes: bool) -> Context {
             suzatary_pages::runtime::Opens::Over
         },
         clock: None,
+        actor: None,
     }
 }
 

@@ -768,6 +768,33 @@ check before a row is filed.
 4. **A reading page ignores a fold press once 64 folds are set.** `reading.rs:201-203` drops the
    `Full` error of `Folds::set` with `.ok()`.
 
+## What the person sees in a turn: thinking after a return, and stopped
+
+Finding 12 of `AUDIT-WRITES-2026-12-14.md`. Two lines of a conversation turn, designed as the person reads them.
+
+**Thinking.** The count is the time since the question was sent, read from the question's stored
+instant (`Part::Elapsed { since }`). It is not the time since the page first drew the line.
+
+- Before: nothing is asked; no line.
+- Just tapped: the question stands in the transcript and the line reads "Thinking · 0 s".
+- On its way: the count rises by a second each second; "Searching mail · 2 checked · 7 s" keeps the same count.
+- Back after a visit to the Inbox: the line carries on from where the question started ("Thinking · 3 s"), never from 0.
+- Box out of reach: the question is kept on the device, and the page shows no count, since no box is answering.
+- Refused: unchanged; the toast names the refusal.
+- Done: the line goes and the answer stands.
+
+**Stopped.** The turn reads from the entry's actor, `by` in the stored `Stopped` line.
+
+- Stopped by the person reading: the heading "You" over "You stopped the answer".
+- Stopped by another person who writes to the box: that person's name over "<Name> stopped the answer".
+- Undo: Regenerate or Edit question asks again; nothing else is needed.
+
+The stored line holds the actor already, and its words are the box's own derivation, so no data migrates.
+The words of every act begin with the actor's capitalised name; the page replaces that name with "You" for the reader's own act.
+
+Simpler for the person: one heading rule for every act ("You", or the actor's name), where "You did" sat over another's name.
+Simpler in code: the per-node start state in `parts.ts` is deleted.
+
 ## How the figures were counted
 
 Each table row's seven state cells start with its code. The readings count every row of the five

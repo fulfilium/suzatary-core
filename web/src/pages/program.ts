@@ -90,6 +90,7 @@ export namespace program {
       reach: w.reach.type === "Reads" ? { type: "Reads", said: w.reach.said, settings: w.reach.settings, key } : { type: w.reach.type },
       offsets: [...rehearsal.offsetsOf(a.zone)],
       clock: http.ahead(),
+      actor: w.me,
     }
   }
 

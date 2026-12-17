@@ -212,6 +212,7 @@ mod tests {
                 },
                 Who::Act => Speaker::Act {
                     references: Vec::new(),
+                    by: "ada".to_owned(),
                 },
                 Who::Box => Speaker::Box {
                     references: Vec::new(),

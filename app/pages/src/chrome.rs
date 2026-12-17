@@ -362,11 +362,12 @@ fn grammars<'a>(who: Option<(Who, Names<'a>)>, chips: Chips<'_>) -> Vec<Grammar<
 
 /// Counted by the host, so a clock asks no step of the page.
 #[must_use]
-pub(crate) fn clock<M>(key: &str, lead: &str) -> Node<M> {
+pub(crate) fn clock<M>(key: &str, lead: &str, since: i64) -> Node<M> {
     part(
         key,
         &Part::Elapsed {
             lead: lead.to_owned(),
+            since,
         },
     )
 }
