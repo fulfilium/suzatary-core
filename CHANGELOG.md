@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.526] - 2026-12-17
+
+### Changed
+- The device answers a repeated `List` of one chain version from the reading it already made, so the open chain's rows, notes and next changes are made once per version and not again at each ask.
+
+### Fixed
+- A tab first opened on the home page or the mail page now hears the box's answer to an ask it sent, such as a watch's Cancel: it showed "Cancelling…" and "1 not sent yet" after the box had acted.
+
 ## [2.1.525] - 2026-12-17
 
 ### Changed
