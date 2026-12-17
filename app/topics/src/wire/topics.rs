@@ -33,6 +33,8 @@ pub enum Speaker {
     Act {
         #[ts(type = "Array<string>")]
         references: Vec<Reference>,
+        /// The actor the gate admitted; the page says "You" when it is the reader.
+        by: String,
     },
     /// A note of the box's own state, or another's words it relays; never the owner's.
     Box {

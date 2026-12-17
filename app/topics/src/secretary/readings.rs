@@ -798,10 +798,12 @@ fn acted_by(
     by: Option<&Stamp>,
     references: Vec<suzatary_base::reference::Reference>,
 ) -> wire::Speaker {
-    if Stamp::owners(by) {
-        wire::Speaker::Act { references }
-    } else {
-        wire::Speaker::Box { references }
+    match by.and_then(Stamp::actor) {
+        Some(actor) => wire::Speaker::Act {
+            references,
+            by: actor.to_owned(),
+        },
+        None => wire::Speaker::Box { references },
     }
 }
 

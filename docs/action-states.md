@@ -768,6 +768,24 @@ check before a row is filed.
 4. **A reading page ignores a fold press once 64 folds are set.** `reading.rs:201-203` drops the
    `Full` error of `Folds::set` with `.ok()`.
 
+## What the person sees in a turn: thinking after a return, and stopped
+
+Finding 12 of `AUDIT-WRITES-2026-12-14.md`.
+
+**Thinking.** The count is the time since the question was sent, read from its stored instant, so it does not restart when the page is drawn again.
+
+- Just tapped: "Thinking · 0 s". On its way: the count rises each second, and "Searching mail · 2 checked · 7 s" keeps it.
+- Back from the Inbox: it carries on ("Thinking · 3 s"), never from 0.
+- Box out of reach: the question stays on the device and no count shows, since no box answers it.
+- Refused, done: unchanged; a toast names a refusal, and the line goes when the answer lands.
+
+**Stopped.** The turn is drawn from the stored actor of the `Stopped` line.
+
+- The reader stopped it: "You" over "You stopped the answer". Another person: their name over "<Name> stopped the answer".
+- Undone by Regenerate or Edit question, as before.
+
+Simpler for the person: one heading rule for every act, "You" or the actor's name, where "You did" sat over another's name. Simpler in code: the per-node start state in `parts.ts` is gone. Nothing migrates, since the stored line already holds the actor.
+
 ## How the figures were counted
 
 Each table row's seven state cells start with its code. The readings count every row of the five

@@ -35,8 +35,11 @@ pub enum Part {
         /// The conversation a chip's tap reveals its value in; none for mail.
         conversation: Option<String>,
     },
+    /// Seconds since `since`, epoch milliseconds.
     Elapsed {
         lead: String,
+        #[ts(type = "number")]
+        since: i64,
     },
     Editor {
         field: String,

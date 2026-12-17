@@ -11,7 +11,7 @@ const rows: readonly TurnRow[] = [
   { ...shared, who: "person", references: ["todo:life/x"], attachments: [], queued: true },
   { ...shared, who: "model", blocks: [] },
   { ...shared, who: "verb", verb: "remember", outcome: { is: "remembered", receipt: { state: "forgotten", fact: 2 } } },
-  { ...shared, who: "act", references: ["todo:life/y"] },
+  { ...shared, who: "act", references: ["todo:life/y"], by: "ada" },
   { ...shared, who: "box", references: [] },
 ]
 

@@ -34,6 +34,8 @@ pub struct Context {
     /// the last answer said; none before any did.
     #[ts(type = "number | null")]
     pub clock: Option<i64>,
+    /// The actor this device writes as.
+    pub actor: Option<String>,
 }
 
 /// Whether the device has a keyboard beside a fine pointer, or is touched.
@@ -754,6 +756,7 @@ impl Context {
             keys,
             opens: Opens::Over,
             clock: None,
+            actor: None,
         }
     }
 }
