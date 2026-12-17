@@ -20,6 +20,9 @@ pub mod fixture_copy;
 #[cfg(feature = "fixture")]
 #[path = "../../tests/support/fixture_live.rs"]
 pub mod fixture_live;
+#[cfg(feature = "fixture")]
+#[path = "../../tests/support/fixture_rewrite.rs"]
+pub mod fixture_rewrite;
 pub mod guide;
 pub mod heartbeat;
 pub mod init;

@@ -397,6 +397,17 @@ impl Lines {
         crate::object_rows::held_json(self.0.held(), |own| matches!(own, OwnLine::Line { .. }))
     }
 
+    pub fn stranded(&self) -> Result<String, JsError> {
+        json(
+            &self
+                .0
+                .stranded()
+                .iter()
+                .map(|name| name.to_hex())
+                .collect::<Vec<_>>(),
+        )
+    }
+
     /// `[<name>, …]`: the own lines no signature written here covers.
     pub fn unsigned(&self) -> Result<String, JsError> {
         json(

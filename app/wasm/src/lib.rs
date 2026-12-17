@@ -1,7 +1,6 @@
 //! Suzatary's browser module: the Prodrome's exports at this application's schemas; every method
-//! calls the core once, so the tab and the box are one reading. A refusal is the JS exception,
-//! never a panic, which would poison the module. No clock: every instant is an argument. A print
-//! that does not parse at the schema is left out with what rests on it (SPEC law 44).
+//! calls the core once, so the tab and the box are one reading. A print that does not parse at the
+//! schema is left out with what rests on it (SPEC law 44).
 #![forbid(unsafe_code)]
 
 mod asks;
