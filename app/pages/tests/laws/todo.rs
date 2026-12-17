@@ -252,3 +252,58 @@ proptest! {
         prop_assert_eq!(last.matches("done: false").count(), 0, "the writes were {:?}", writes);
     }
 }
+
+/// The page of `payload` with the fold holding `entry` for the todo, drawn.
+fn drawn_with_fold(payload: &Value, entry: &Value) -> String {
+    let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
+        context: context(true),
+        chain: "life".to_owned(),
+        id: "renewcard".to_owned(),
+        now: 1_788_000_000_000,
+    });
+    page.step(todo::Msg::Host(Box::new(Input::Held {
+        ask: todo::Hold::Page,
+        reading: Reading::Val {
+            v: Answer::Done {
+                body: Text::printed(payload),
+            },
+        },
+        behind: None,
+    })));
+    page.step(todo::Msg::Host(Box::new(Input::Held {
+        ask: todo::Hold::Fold,
+        reading: Reading::Val {
+            v: Answer::Done {
+                body: Text::printed(&json!({"entries": [entry], "at": "2026-09-04T13:00:00"})),
+            },
+        },
+        behind: None,
+    })));
+    let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(
+        page.model(),
+    ));
+    text_of(&seen)
+}
+
+proptest! {
+    /// Law: an edit this device kept after the box's page was read draws as the edit, its parts from
+    /// the page dated by the page's reading, and never says Typst could not draw it; the same text
+    /// the page holds with no HTML for it still says so, undated.
+    #[test]
+    fn a_kept_edit_draws_as_the_edit_and_dates_the_page(payload in todo_payload(), kept: bool) {
+        let mut payload = payload;
+        payload["entry"]["unconfirmed"] = json!(false);
+        payload["links"] = json!({"out": [], "in": []});
+        let mut entry = payload["entry"].clone();
+        entry["authored"]["rich"]["body"] = Value::Null;
+        entry["authored"]["rich"]["keys"]["body"] = json!("k-new");
+        entry["authored"]["body"] = json!("Renew the card *today*");
+        if kept {
+            entry["stream"] = json!(["a1", "a3"]);
+        }
+        let drawn = drawn_with_fold(&payload, &entry);
+        prop_assert!(drawn.contains("*today*"), "drawn: {}", drawn);
+        prop_assert_eq!(drawn.contains("As of ") && drawn.contains("on 2026-09-04"), kept, "drawn: {}", drawn);
+        prop_assert_eq!(drawn.contains("Typst could not draw it"), !kept, "drawn: {}", drawn);
+    }
+}
