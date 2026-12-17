@@ -278,6 +278,22 @@ const NO_BODY = [204, 304];
 export type Input = "Mouse" | "Finger";
 
 /**
+ * Until half a second has passed since an element last left the page: the page ignores a press on a control that moved
+ * in that time (`web/src/view/stay.ts`), as it ignores a second aim at what stood there before, and a press of a scene
+ * is aimed at what the scene saw. The observer is put in at the first press, so a page that has never lost an element
+ * waits for nothing.
+ */
+const QUIET = `new Promise((done) => {
+  window.__removed ??= (() => {
+    let at = -1e9;
+    new MutationObserver((records) => { if (records.some((r) => [...r.removedNodes].some((n) => n instanceof Element))) at = performance.now(); }).observe(document.body, { childList: true, subtree: true });
+    return () => at;
+  })();
+  const wait = () => { const left = 520 - (performance.now() - window.__removed()); if (left <= 0) done(true); else setTimeout(wait, left); };
+  wait();
+})`;
+
+/**
  * One page: every method takes a CSS selector or a JavaScript expression, never a statement, since `evaluate` hands
  * the string to `Runtime.evaluate`.
  */
@@ -531,6 +547,7 @@ export class Page {
         last = error instanceof Error ? error.message : String(error);
       }
       if (settled !== null) {
+        await this.evaluate(QUIET);
         const landed = await this.pressAt(finder, settled.x, settled.y);
         if (landed === null) return;
         last = landed;

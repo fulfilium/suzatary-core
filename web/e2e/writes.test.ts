@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { CHAIN_LITERALS, INBOX_HELD, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, openInPlace, openTodo, reveal, row, suite, tapped, untilReplica } from "./harness";
+import { CHAIN_LITERALS, INBOX_HELD, ON_ITS_WAY, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, openInPlace, openTodo, piledSays, reveal, row, suite, tapped, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -53,7 +53,7 @@ const DEFAULT = `(async () => {
   }
 })()`;
 
-app.scene("Done marks only its line as sending, raises no banner, and the line leaves once the box takes it", async () => {
+app.scene("Done moves its line into the pile at the tap, raises no banner, and the pile holds it once the box takes it", async () => {
   await app.open(WRITE_BASE);
   assert.ok((await everyTodo(app.page)).includes(todos.high.id));
   assert.equal(await stateOf(todos.high.id), "open");
@@ -67,13 +67,12 @@ app.scene("Done marks only its line as sending, raises no banner, and the line l
   });
   const release = await app.page.holdRequests(["/objects"]);
   await tapped(app.page, `.rowopen[data-todo="${todos.high.id}"] .act-done`);
-  // The row says it, and nothing else does: the line stays where it was until the box has it.
-  await app.page.waitFor(`document.querySelector('${row(todos.high.id)}.pending .queuedmark')?.textContent === "done · sending"`, {
-    timeout: 4000,
-  });
+  // The line left at the tap, and the pile says it is on its way.
+  await app.page.waitFor(`document.querySelector('${row(todos.high.id)}') === null`, { timeout: 4000 });
+  await app.page.waitFor(`${piledSays(todos.high.id)} === "on its way"`, { timeout: 4000 });
   assert.equal(await stateOf(todos.high.id), "open", "the chain must not have moved while the post is in flight");
   assert.equal(await app.page.evaluate<boolean>(`document.getElementById("stale").hidden`), true, "no banner for an act on its way");
-  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".tree .row.pending").length`), 1, "only its own row is marked");
+  assert.equal(await app.page.evaluate<number>(ON_ITS_WAY), 1, "only its own item is on its way");
   await release();
 
   await app.page.waitFor(
@@ -82,7 +81,7 @@ app.scene("Done marks only its line as sending, raises no banner, and the line l
   );
   const entry = (await fold(app.page)).find((candidate) => candidate.todo === todos.high.id);
   assert.equal(entry?.value, 1, "a resolved todo reads 1.0 from the instant it was resolved");
-  await app.page.waitFor(`document.querySelector('${row(todos.high.id)}') === null`, { timeout: 15000 });
+  assert.equal(await app.page.evaluate<number>(ON_ITS_WAY), 0, "the box took it");
 
   // The tab's write is a change named by the chain's genesis, resting on this todo's own writes, never the box's head.
   const written = await app.page.evaluate<string>(
@@ -168,7 +167,10 @@ app.scene("a recurring todo offers Did it instead of Done, and stays open once t
     { timeout: 15000 },
   );
   assert.notEqual(await stateOf(id), "completed");
-  assert.ok(await app.page.evaluate<boolean>(`document.querySelector('${row(id)}') !== null`), "the row stayed open");
+  // It stays open, and its row is out of the list for the day: the pile holds it, and offers no Undo of a pass.
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${row(id)}') === null`), true, "the row went to the pile");
+  await app.page.waitFor(`${piledSays(id)} !== ""`, { timeout: 8000 });
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector('.settledbatch[data-pile="${id}"] .capsule') === null`), true, "a pass offers no Undo");
 });
 
 // The subtodo scene takes `pack-bags`, the one fixture todo with a checklist: `authoring::update_todo` edits content,

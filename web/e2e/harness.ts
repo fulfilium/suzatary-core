@@ -984,3 +984,44 @@ export const INBOX_HELD = `
         const answer = await (await fetch("/api/stores/inbox/content?hashes=" + read.slice(at, at + 64).join(","))).json();
         inbox.hold(JSON.stringify(answer.objects.map((o) => ({ hash: o.hash, text: o.literal }))), "[]");
       }`
+
+/** Opens the pile of what was settled, if it is shut. */
+export const OPEN_PILE = `(() => { const f = document.querySelector(".settledtoday .fold"); if (f !== null && f.getAttribute("aria-expanded") !== "true") f.click(); })()`;
+
+/** What the pile says of a todo this tab settled: "on its way", or the minute the box took it; "" where it holds none. */
+export const piledSays = (todo: string): string =>
+  `(${OPEN_PILE}, document.querySelector('.settledbatch[data-pile="${todo}"] .settledwhen')?.textContent ?? "")`;
+
+/** How many items of the pile are on their way to the box. */
+export const ON_ITS_WAY = `(${OPEN_PILE}, [...document.querySelectorAll(".settledbatch[data-pile] .settledwhen")].filter((w) => w.textContent === "on its way").length)`;
+
+/** What the reader can see, by what names it, and where it is in the viewport. */
+const IN_THE_WINDOW = `(() => {
+  const named = (e) => e.dataset.todo ? "todo:" + e.dataset.todo : e.dataset.pile ? "pile:" + e.dataset.pile : e.dataset.group ? "group:" + e.dataset.group : "pile";
+  return Object.fromEntries([...document.querySelectorAll(".tree .row[data-todo], .tree section[data-group], .settledtoday, .settledbatch[data-pile]")]
+    .map((e) => [named(e), e.getBoundingClientRect()])
+    .filter(([, r]) => r.bottom > 0 && r.top < innerHeight)
+    .map(([k, r]) => [k, Math.round(r.top)]));
+})()`;
+
+/**
+ * Runs `act` and fails if anything the reader could see moved because of it: each named element in the window keeps its
+ * top to the pixel, except those in `gone`, which the scene's own tap removed, and no layout shift lacks an input.
+ */
+export async function stillAround(page: Page, act: () => Promise<void>, gone: readonly string[] = []): Promise<void> {
+  await page.evaluate(`(() => {
+    window.__shifter?.disconnect();
+    window.__shifts = [];
+    const where = (r) => [r.left, r.top, r.width, r.height].map(Math.round).join(",");
+    const named = (n) => n instanceof Element ? n.tagName.toLowerCase() + [...n.classList].map((c) => "." + c).join("") : String(n);
+    window.__shifter = new PerformanceObserver((l) => window.__shifts.push(...l.getEntries().filter((e) => !e.hadRecentInput && e.value > 0).map((e) => e.value + " " + e.sources.map((s) => named(s.node) + " from " + where(s.previousRect) + " to " + where(s.currentRect)).join("; "))));
+    window.__shifter.observe({ type: "layout-shift" });
+    return true;
+  })()`);
+  const before = await page.evaluate<Record<string, number>>(IN_THE_WINDOW);
+  await act();
+  await page.evaluate(SETTLED);
+  const later = await page.evaluate<Record<string, number>>(IN_THE_WINDOW);
+  for (const [name, top] of Object.entries(before)) if (!gone.includes(name)) assert.equal(later[name], top, `${name} was at ${top} and is now at ${later[name]}`);
+  assert.deepEqual(await page.evaluate<string[]>(`window.__shifts`), [], "a layout shift with no input of the reader's");
+}

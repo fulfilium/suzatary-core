@@ -118,17 +118,20 @@ The simple behavior is one rule: **a tap takes**. The item leaves the list at on
 pile. Only a refusal or a loss speaks. The pile is where a person looks if they want to know more.
 They do not have to look.
 
-### Todos: Done (also Cancel, Reopen and Did it)
+Stage 2 built the Todos half. Stage 3 builds the Inbox half, with the hold, and stage 4 builds the
+updates control; their tables below are still the design.
+
+### Todos: Done (also Cancel, Reopen and Did it), as built in stage 2
 
 | State | What the person sees | Picture |
 |---|---|---|
 | before | The list. The opened row shows Done and Cancel at the two ends of one row, then Open, Ask and "Add a subtodo". At the end of the list: "Settled today: 2 todos", closed. | [todos-1-before](stillpage/todos-1-before.svg) |
-| just tapped (100 ms) | The row is gone, and the list closes up in the same frame. The pile's header reads "Settled today: 3 todos", at the same height. The foot notice reads "Done: Return the library books · Undo" for 8 s. | [todos-2-tapped](stillpage/todos-2-tapped.svg) |
+| just tapped (100 ms) | The row is gone, and the list closes up in the same frame; a group that has no open todo left goes with it. The pile's header reads "Settled today: 3 todos", at the same height. The foot notice reads "Done: Return the library books · Undo" for 8 s. A fast second press on a control below the row that left, within 500 ms, never reaches the page (`web/src/view/stay.ts`). | [todos-2-tapped](stillpage/todos-2-tapped.svg) |
 | on its way | Nothing else moves. In the pile, when the person opens it, the item has a ring, "on its way" and Undo. | [todos-3-onway](stillpage/todos-3-onway.svg) |
-| kept on the device, box out of reach | The same. After 5 s the shell's mark reads "1 not sent yet" (`outbox.rs`, as today). | (as 3) |
-| done | The ring becomes a tick and the time. Nothing else changes. | [todos-4-done](stillpage/todos-4-done.svg) |
-| refused | The item leaves the pile and is back in the list, where its price puts it, with the line "Not taken by the box: this device may not complete todos here." If its place is off the screen, it is there at once and the reading place is kept. If its place is on the screen, it waits behind "1 update". | [todos-5-refused](stillpage/todos-5-refused.svg) |
-| undone (Undo in the notice or in the pile) | The item is back in the list at once (the person's own step), and the pile's count falls. The notice reads "Undid: Return the library books". | [todos-6-undone](stillpage/todos-6-undone.svg) |
+| kept on the device, box out of reach | The same, including a todo kept until this device is trusted. After 5 s the shell's mark reads "1 not sent yet" (`outbox.rs`, as today). | (as 3) |
+| done | The ring becomes the time, and the item offers Reopen. Nothing else changes. A recurring todo that was done again stays in the pile for the rest of the page's life, with no Undo (the box refuses to undo a tending). | [todos-4-done](stillpage/todos-4-done.svg) |
+| refused | The item leaves the pile and is back in the list where the last tree puts it, with the line "Not taken by the box: this device may not complete todos here." under its title. The refusal is no longer said in a notice; the shell's left-out panel still names it with its way out. The row returns when the reading comes, at the position its price gives, which may move a line on the screen until stage 4 holds it behind "1 update". | [todos-5-refused](stillpage/todos-5-refused.svg) |
+| undone (Undo in the notice or in the pile) | The item is back in the list, and the pile's count falls. The notice reads "Undid: Return the library books". | [todos-6-undone](stillpage/todos-6-undone.svg) |
 
 <img src="stillpage/todos-1-before.svg" width="190" alt="todos-1-before">
 <img src="stillpage/todos-2-tapped.svg" width="190" alt="todos-2-tapped">

@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, openFinder, openInPlace, PHONE, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot } from "./harness";
+import { BASE, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot } from "./harness";
 import type { Press } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -29,8 +29,7 @@ const click: Press = (page, selector) => page.click(selector);
 const ROUND_ENDED = `document.querySelector("#view .round .turn-model, #view .round .turn-box") !== null && document.querySelector(".answerplace .answerstate") === null`;
 const STREAM_READY = `document.querySelector(".column.secretarystream:not(.pagewaiting) .streamrounds") !== null`;
 
-/** The post a row's Done makes, held while its picture is taken; each run marks a todo of its own done. */
-let sendingRun = 0;
+/** The post a row's Done makes, held while its picture is taken. */
 let releaseSending: () => Promise<void> = async () => {};
 let releaseOffline: () => Promise<void> = async () => {};
 
@@ -70,30 +69,43 @@ async function dropReplica(page: Page, store: "inbox" | "lines", content: boolea
   })`);
 }
 
-/** A todo added and marked done while the box refuses every object for good; resolves once the line names the refusal. */
-let refusedRun = 0;
-async function doneThenRefused(page: Page): Promise<string> {
-  const word = ["one", "two", "three", "four", "five", "six"][refusedRun] ?? `more${refusedRun}`;
-  refusedRun += 1;
-  const id = `refuseddemo${word}`;
+/** One word per scene (two themes at each of three widths), so no run adds a todo another already added. */
+const runs = new Map<string, number>();
+
+/** A todo of the `demo` kind added through the sheet and reached by the box, so a Done on it is the next write. */
+async function addedForDemo(page: Page, demo: string): Promise<string> {
+  const run = runs.get(demo) ?? 0;
+  runs.set(demo, run + 1);
+  const word = ["one", "two", "three", "four", "five", "six"][run] ?? `more${run}`;
+  const id = `${demo}demo${word}`;
   await page.click(".picker .pickerhandle");
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
-  await page.type(".draftbody", `Refused demo ${word}`);
+  await page.type(".draftbody", `${demo[0]?.toUpperCase()}${demo.slice(1)} demo ${word}`);
   await page.click(".addbtn");
   await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
-  // The add reaches the box first, whole, so only the Done is refused.
-  await page.waitFor(`document.querySelector('${row(id)}') !== null && document.querySelector(".tree .row.pending") === null`, { timeout: 15000 });
+  await page.waitFor(`document.querySelector('${row(id)}') !== null && ${ON_ITS_WAY} === 0`, { timeout: 15000 });
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "${id}"))`, { timeout: 15000 });
-  await page.refuseObjects(["/objects"], "this device may not complete todos here");
+  return id;
+}
+
+/** Done on a todo of the list, by the phone's opened line or the wide window's pane. */
+async function doneOn(page: Page, id: string): Promise<void> {
   if (await page.evaluate<boolean>(`window.innerWidth < 992`)) await doneFromList(page, id, click);
   else {
     await page.click(`${row(id)} .rowmain`);
     await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
     await page.click(".actrow .act-done");
   }
+}
+
+/** A todo added and marked done while the box refuses every object for good; resolves once the line names the refusal. */
+async function doneThenRefused(page: Page): Promise<string> {
+  const id = await addedForDemo(page, "refused");
+  await page.refuseObjects(["/objects"], "this device may not complete todos here");
+  await doneOn(page, id);
   await page.waitFor(`(document.getElementById("excluded")?.textContent ?? "").includes("was refused by the remote: this device may not complete todos here")`, { timeout: 15000 });
-  await page.waitFor(`document.querySelector('${row(id)}') !== null && document.querySelector('${row(id)} .queuedmark') === null`, { timeout: 8000 });
+  await page.waitFor(`document.querySelector('${row(id)} .rowrefused') !== null`, { timeout: 15000 });
   // The line's open state is kept across pages, so it is set, not toggled.
   await page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.open = true; return true; })()`);
   await page.waitFor(`document.querySelector("#excluded details")?.open === true`, { timeout: 4000 });
@@ -144,7 +156,7 @@ const toastSays = (words: string): string => `(document.getElementById("toast")?
 /** Undo from the toast of the act just done; the toast then says what it reversed. */
 const undoFromToast = async (page: Page): Promise<void> => {
   await page.click("#toast .toastact");
-  await page.waitFor(toastSays("undid completion"), { timeout: 8000 });
+  await page.waitFor(toastSays("Undid: "), { timeout: 8000 });
 };
 
 /** The first fixture message, whose card is the triage agent's todo. */
@@ -461,7 +473,7 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await doneFromList(page, todos.high.id, click);
-      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
     },
     undo: undoFromToast,
   },
@@ -473,7 +485,7 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await doneFromList(page, todos.high.id, click);
-      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
       await undoFromToast(page);
     },
   },
@@ -486,7 +498,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       await page.click(".actrow .act-done");
       await page.waitFor(`document.querySelector(".actrow .act-reopen") !== null`, { timeout: 8000 });
-      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
       await undoFromToast(page);
       await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
     },
@@ -511,7 +523,7 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await page.click(`${CARD} .act-done`);
-      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
     },
     undo: undoFromToast,
   },
@@ -523,7 +535,7 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await page.click(`${CARD} .act-done`);
-      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
       await undoFromToast(page);
     },
   },
@@ -737,36 +749,84 @@ const SHOTS: readonly Shot[] = [
       await page.click(".inboxpage .act-canceldismiss");
     },
   },
-  // Done, on its way: the row says so, quietly, and nothing else on the page does.
+  // Done, before: the line opened in place, Done and Cancel at the two ends of one row.
   {
-    name: "todos-sending",
+    name: "todos-before",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await openInPlace(page, todos.high.id);
+      await page.waitFor(`document.querySelector('.rowopen[data-todo="${todos.high.id}"] .act-done') !== null`, { timeout: 8000 });
+      await panelShown(page);
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.click(`${row(todos.high.id)} .rowmain`);
+    },
+  },
+  // Done, just tapped: the line is gone, the list has closed up, the pile counts it, and the notice offers Undo.
+  {
+    name: "todos-tapped",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      releaseSending = await page.holdRequests(["/objects"]);
+      await doneFromList(page, todos.urgent.id, click);
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await undoFromToast(page);
+      await releaseSending();
+    },
+  },
+  // Done, on its way: the pile, opened, holds the item with a ring; nothing else on the page says so.
+  {
+    name: "todos-onway",
     hash: "#/",
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
-      // One word per scene (two themes at each of three widths), so no run adds a todo another already added.
-      const word = ["one", "two", "three", "four", "five", "six"][sendingRun] ?? `more${sendingRun}`;
-      sendingRun += 1;
-      const id = `sendingdemo${word}`;
-      await page.click(".picker .pickerhandle");
-      await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
-      await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
-      await page.type(".draftbody", `Sending demo ${word}`);
-      await page.click(".addbtn");
-      await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
+      const id = await addedForDemo(page, "sending");
       releaseSending = await page.holdRequests(["/objects"]);
-      // A phone opens the line in place; a wide window selects it into the pane beside the list.
-      if (await page.evaluate<boolean>(`window.innerWidth < 992`)) await doneFromList(page, id, click);
-      else {
-        await page.click(`${row(id)} .rowmain`);
-        await page.waitFor(`document.querySelector(".actrow .act-done") !== null`, { timeout: 8000 });
-        await page.click(".actrow .act-done");
-      }
-      await page.waitFor(`document.querySelector('${row(id)} .queuedmark')?.textContent === "done · sending"`, { timeout: 8000 });
+      await doneOn(page, id);
+      await toastAway(page);
+      await page.waitFor(`${piledSays(id)} === "on its way"`, { timeout: 8000 });
+      await page.evaluate(`document.querySelector(".settledtoday").scrollIntoView({ block: "center" })`);
     },
     undo: async (page: Page): Promise<void> => {
       await releaseSending();
-      await page.waitFor(`document.querySelector(".tree .row.pending") === null`, { timeout: 15000 });
+      await page.waitFor(`${ON_ITS_WAY} === 0`, { timeout: 15000 });
+    },
+  },
+  // Done, taken by the box: the ring is the minute.
+  {
+    name: "todos-done",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      const id = await addedForDemo(page, "taken");
+      await doneOn(page, id);
+      await toastAway(page);
+      await page.waitFor(`${piledSays(id)} !== "" && ${piledSays(id)} !== "on its way"`, { timeout: 15000 });
+      await page.evaluate(`document.querySelector(".settledtoday").scrollIntoView({ block: "center" })`);
+    },
+  },
+  // Done, then undone from the notice: the line is back in the list at once and the pile has let go of it.
+  {
+    name: "todos-undone",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await doneFromList(page, todos.flat.id, click);
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
+      await undoFromToast(page);
+      await page.waitFor(`document.querySelector('${row(todos.flat.id)}') !== null`, { timeout: 8000 });
     },
   },
   // Done, refused for good: the row is open again, and the left-out line names the refusal once, in the box's words.
@@ -1136,7 +1196,7 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await page.click(PANE_DONE);
-      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
     },
     undo: undoFromToast,
   },
@@ -1148,7 +1208,7 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await page.click(PANE_DONE);
-      await page.waitFor(toastSays("marked done"), { timeout: 8000 });
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
       await undoFromToast(page);
       await page.waitFor(`document.querySelector('${PANE_DONE}') !== null`, { timeout: 8000 });
     },
