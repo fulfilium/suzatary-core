@@ -12,9 +12,9 @@
 //! 3. A decision is never lost: the box holds it, or the box refused it, or the person let it go,
 //!    or the journal still holds it.
 //! 4. A reset costs nothing: what it drops is spelled again over the new heads.
-//! 5. A refused row waits and keeps the box's words, and its owner ends it: the card it answers no
-//!    longer stands, or the person answers again, or the store has no card and drops it at once. An
-//!    ended row is never spelled again, whatever a reset does to the refused object.
+//! 5. A refused row keeps the box's words while the card it answers asks for an answer, and goes
+//!    when the card stops asking (or the store has no card): an ended row is never spelled again,
+//!    whatever a reset does to the refused object.
 
 use serde::{Deserialize, Serialize};
 
@@ -150,6 +150,8 @@ mod tests {
         boxed: BTreeSet<(u8, u32)>,
         refused: BTreeSet<u8>,
         let_go: BTreeSet<u8>,
+        /// Decisions whose cards no longer ask for an answer.
+        closed: BTreeSet<u8>,
         kept: BTreeSet<u8>,
         /// The store's reading throws, so nothing is spelled.
         unreadable: bool,
@@ -170,8 +172,8 @@ mod tests {
         Break,
         Mend,
         LetGo(u8),
-        /// The owner of a refused decision's row ends it.
-        Ends(u8),
+        /// The card of a decision stops asking for an answer.
+        Closes(u8),
     }
 
     fn act() -> impl Strategy<Value = Act> {
@@ -188,7 +190,7 @@ mod tests {
             1 => Just(Act::Break),
             1 => Just(Act::Mend),
             1 => n.clone().prop_map(Act::LetGo),
-            1 => n.prop_map(Act::Ends),
+            1 => n.prop_map(Act::Closes),
         ]
     }
 
@@ -218,7 +220,14 @@ mod tests {
             }
             for n in self.rows.keys().copied().collect::<Vec<_>>() {
                 let tried = self.rows[&n].clone();
-                match reading(&tried, &self.seen(n)).settling {
+                let read = reading(&tried, &self.seen(n));
+                // A refused row ends with its card.
+                let ended =
+                    matches!(read.standing, Standing::Refused { .. }) && self.closed.contains(&n);
+                match read.settling {
+                    Settling::Wait if ended => {
+                        self.rows.remove(&n);
+                    }
                     Settling::Drop => {
                         self.rows.remove(&n);
                     }
@@ -305,17 +314,8 @@ mod tests {
                 }
                 Act::Break => self.unreadable = true,
                 Act::Mend => self.unreadable = false,
-                Act::Ends(n) => {
-                    if matches!(
-                        reading(
-                            &self.rows.get(&n).cloned().unwrap_or(Tried::Untried),
-                            &self.seen(n)
-                        )
-                        .standing,
-                        Standing::Refused { .. }
-                    ) {
-                        self.rows.remove(&n);
-                    }
+                Act::Closes(n) => {
+                    self.closed.insert(n);
                 }
                 // The person lets go of a decision the device could not make: the only way a row leaves unspelled.
                 Act::LetGo(n) => {

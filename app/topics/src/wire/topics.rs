@@ -675,6 +675,20 @@ impl From<&words::Gone> for TurnGone {
     }
 }
 
+impl ProposalState {
+    /// The card still asks the owner for an answer.
+    #[must_use]
+    pub const fn asks(self) -> bool {
+        matches!(
+            self,
+            ProposalState::Standing
+                | ProposalState::Failed
+                | ProposalState::Refused
+                | ProposalState::Unfinished
+        )
+    }
+}
+
 impl ProposalRow {
     /// Whether the box draws this card against its chain, so its whole row is the box's: a
     /// changeset, a secret and a connection count what they draw, a bundle's words are the

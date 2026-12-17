@@ -16,6 +16,7 @@ use suzatary_stores::asks::{AskEvent, read, waits};
 use suzatary_topics::wire::topics::CardStanding;
 use wasm_bindgen::prelude::*;
 
+use crate::Proposals;
 use crate::asks::{Asks, Spelled, ask_from};
 use crate::seal::Drawn;
 use crate::{json, parsed, refused};
@@ -163,6 +164,22 @@ impl Asks {
         let ask = ask_from(ask)?;
         let reading = self.0.reading()?.read().map_err(refused)?;
         Ok(waits(&read(reading.nodes), &ask))
+    }
+}
+
+#[wasm_bindgen]
+impl Proposals {
+    /// Whether the card `decision` answers no longer asks, or is gone. Throws where the inbox does not read.
+    pub fn card_ended(&self, decision: &str) -> Result<bool, JsError> {
+        let Decision::Answer { proposal, .. } = parsed("a decision", decision)? else {
+            return Err(refused("an ask has no card"));
+        };
+        let id = ProposalId::new(&proposal).map_err(|e| refused(format!("proposal: {e}")))?;
+        Ok(self.fold()?.get(&id).is_none_or(|object| {
+            !suzatary_topics::secretary::readings::state(&object.reading)
+                .0
+                .asks()
+        }))
     }
 }
 

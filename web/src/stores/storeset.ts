@@ -255,6 +255,7 @@ export namespace storeset {
           holds: event => proposals.holds_event(event),
           // A landing that came while a tap waited has its literals fetched before the heads are read.
           own: async events => (await inbox.whole(), writes.own("inbox", proposals, events, frame => inbox.engine.kept(frame))),
+          ended: decision => proposals.card_ended(decision),
         },
         asks: {
           turn: asks.sync.exclusive,

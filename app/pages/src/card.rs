@@ -285,17 +285,6 @@ fn coding_state(c: &CodingSession) -> &'static str {
     }
 }
 
-#[must_use]
-pub const fn answerable(s: ProposalState) -> bool {
-    matches!(
-        s,
-        ProposalState::Standing
-            | ProposalState::Failed
-            | ProposalState::Refused
-            | ProposalState::Unfinished
-    )
-}
-
 fn tried(n: u32) -> String {
     match n {
         0 => String::new(),
@@ -1036,7 +1025,7 @@ enum Acting<'a> {
 
 fn acting<'a>(d: Drawn<'a>, ui: &Ui, shown: &Pending, stance: &Stance<'a>) -> Acting<'a> {
     let row = d.row;
-    if !answerable(row.state) || stance.took() {
+    if !row.state.asks() || stance.took() {
         Acting::Settled
     } else if !matches!(d.reach, Reach::Writes) {
         Acting::Readonly
@@ -1061,7 +1050,7 @@ fn acting<'a>(d: Drawn<'a>, ui: &Ui, shown: &Pending, stance: &Stance<'a>) -> Ac
 fn asked_value(d: Drawn<'_>, acting: &Acting<'_>, key: &Key, entry: Entry) -> Option<Node<Ev>> {
     let card = &d.row.card;
     let asking = matches!(acting, Acting::Idle) && card.problem.is_empty();
-    (answerable(d.row.state) && matches!(d.reach, Reach::Writes))
+    (d.row.state.asks() && matches!(d.reach, Reach::Writes))
         .then(|| {
             card.answers
                 .iter()
@@ -1295,7 +1284,7 @@ fn view(
     let acting = acting(d, ui, &shown, stance);
     let asked = asked_value(d, &acting, key, entry);
     let acts = acts(d, &acting, ui, key, entry, &shown, reply.as_ref());
-    let session = (!answerable(row.state))
+    let session = (!row.state.asks())
         .then(|| {
             row.coding
                 .as_ref()
