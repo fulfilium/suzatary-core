@@ -51,10 +51,8 @@ pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
             price::PERIODIC_PRICE,
         ],
         SubTodo::CONSTRUCTORS,
+        &Slot::ALL.map(Slot::constructor),
         &[
-            Slot::Imap.constructor(),
-            Slot::Smtp.constructor(),
-            Slot::Calendar.constructor(),
             acts::SECRET,
             acts::WEB,
             acts::PATCH,

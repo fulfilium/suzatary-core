@@ -1114,9 +1114,14 @@ pub(crate) mod tests {
                         world.grants.insert(
                             account.clone(),
                             MailGrants {
-                                imap: *imap,
-                                smtp: *smtp,
-                                calendar: *calendar,
+                                slots: [
+                                    (MailSlot::Imap, *imap),
+                                    (MailSlot::Smtp, *smtp),
+                                    (MailSlot::Calendar, *calendar),
+                                ]
+                                .into_iter()
+                                .filter_map(|(slot, held)| held.then_some(slot))
+                                .collect(),
                                 ..MailGrants::default()
                             },
                         );
