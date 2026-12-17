@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.528] - 2026-12-17
+
+- Completes `heldquestionreload`: A question typed offline survives a reload before the phone meets a rewritten store
+
+### Fixed
+- A question typed offline is still sent after the tab is reloaded and the box has rewritten its store in between: the device keeps the question beside its record in the own-lines row, as it keeps the answers.
+
 ## [2.1.527] - 2026-12-17
 
 ### Fixed
