@@ -5082,6 +5082,7 @@ dependencies = [
  "prodrome-json",
  "prodrome-reading",
  "prodrome-term",
+ "prodrome-todo",
  "proptest",
  "prosopon",
  "qrcode",

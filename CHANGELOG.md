@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.520] - 2026-12-17
+
+### Changed
+- A group's first rule line, in the todo's detail and the plan, reads in the Prodrome's words, for example `all of flights, hotel (weight 2)`, where it read `all of: flights, hotel ×2`. The notes under a group's heading on the Todos page keep their words. The core no longer keeps a second reading of a group's term: it reads groups, their root and their members from the Prodrome.
+
+### Fixed
+- The Inbox and the other pages draw faster when a todo has a long history: the box keeps, for each row, when it next changes, so a page that asks for the same fold again no longer works that out again.
+
 ## [2.1.519] - 2026-12-17
 
 ### Changed

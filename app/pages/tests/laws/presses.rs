@@ -27,11 +27,6 @@ const KNOWN: &[(&[&str], &[&str], &str)] = &[
         "the law's sample words are no number, and the host sends a range only a number",
     ),
     (
-        &["Todo"],
-        &[""],
-        "the detail and body editors' input handler on a `div`, which draws what it was handed only in an edit that has begun",
-    ),
-    (
         &["Todos"],
         &["Retry"],
         "asks again only the reading of a fold the page holds; one whose fold failed has none to ask, so it needs a held reading that can be asked again",

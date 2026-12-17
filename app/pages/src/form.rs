@@ -134,7 +134,12 @@ impl Markup {
             rows,
             text: self.opening.clone(),
         };
-        view! { Div "markupfield" @input(typed) [crate::part::part(format!("{name}/{}", self.openings), &p)] }
+        let wears = if self.text == self.opening {
+            "markupfield"
+        } else {
+            "markupfield changed"
+        };
+        view! { Div {Class => wears} @input(typed) [crate::part::part(format!("{name}/{}", self.openings), &p)] }
     }
 }
 
