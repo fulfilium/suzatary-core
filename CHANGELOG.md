@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.518] - 2026-12-17
+
+### Fixed
+- A card you dismiss no longer draws an "Ask again" turn when the model has nothing to say about it. You asked nothing, so the page now shows no new turn; when the model does answer, its words show as before.
+- Add a subtodo keeps the words already typed in the new-todo sheet, and removing a draft's parent with `×` is kept across a reload.
+- Two checklist lines ticked in quick succession both stay ticked.
+
 ## [2.1.517] - 2026-12-16
 
 ### Added
