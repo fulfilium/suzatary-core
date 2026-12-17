@@ -63,6 +63,8 @@ export interface Core {
   own_lines_join: (a: string, b: string) => string;
   /** The own lines' row with the records of the prints `free` (`[<print>]`) let go. */
   own_lines_let_go: (lines: string, free: string) => string;
+  /** The asks the own lines' row `lines` keeps beside the lines `names` (`[<name>]`): `[{name, line, at, actor}]`. */
+  own_lines_asked: (lines: string, names: string) => string;
   /** Two rows of a set of texts, `{literals}`, joined: their union. */
   own_set_join: (a: string, b: string) => string;
   /** The told set's row, `{literals}`, kept to the keys of the records the own lines' row `lines` keeps. */

@@ -37,6 +37,8 @@ export namespace linesync {
     // Of them, those whose every line and every node they rest on is now held: what a search over part reads more of.
     readonly came: (conversations: readonly string[], whole: readonly string[]) => void
     readonly replaced: () => void
+    // The first pull since this tab loaded ended whole: a line kept from an earlier load may rest on a store the box rewrote.
+    readonly firstWhole: () => void
     // The device's content rows no store keeps dropped, once every store has heard the box (`content.keepOnly`).
     readonly sweep: () => Promise<lo.Settled<null>>
   }
@@ -318,7 +320,7 @@ export namespace linesync {
           },
           restored: async () => void (await ownRead()),
           // A reading that says whether a pull has ended whole reads differently once one has.
-          firstWhole: () => fx.moved("All"),
+          firstWhole: () => (fx.moved("All"), fx.firstWhole()),
           replaced: () => void (titlesOwed = true),
           husked: () => husksOf(held),
           swept: s => blocks.swept(s),

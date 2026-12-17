@@ -158,7 +158,7 @@ export namespace storeset {
       const written = WRITTEN.find(w => w === name)
       if (written !== undefined) void rebase(written).catch(failed(written))
       if (name === "inbox" || name === "asks") void restart(name).catch(failed(name))
-      if (name === "lines") void reseal().catch(failed(name))
+      if (name === "lines") void reseal(() => readies.All.get()).catch(failed(name))
     }
     const objectStore = <S extends ObjectStore>(name: Exclude<stores.Name, "lines">, store: S, after: () => void = () => {}): { readonly store: S; readonly sync: replicasync.T } => ({
       store,
@@ -192,6 +192,7 @@ export namespace storeset {
         moved: conversations => say({ type: "Moved", conversations }),
         came: (conversations, whole) => say({ type: "Came", conversations, whole }),
         replaced: replaced("lines"),
+        firstWhole: () => void reseal(() => Promise.resolve()).catch(failed("lines")),
         sweep,
       },
       blocks,
@@ -283,7 +284,7 @@ export namespace storeset {
     // brought something new.
     ownlines.heard(() => void lines.ownHeard().then(fresh => (fresh ? writes.handOver("lines") : undefined)).catch(failed("lines")))
     // Every other hand-over of the lines reads the device's row first, so a missed wake waits for no load.
-    const handOverLines = (): Promise<void> => lines.ownHeard().then(() => writes.handOver("lines")).finally(() => pruneLines())
+    const handOverLines = (): Promise<void> => lines.ownHeard().then(() => writes.handOver("lines"))
 
     // Which stores a reading has asked for so far: a reconnect pulls those alone.
     const wanted = new Set<"Inbox" | "Asks" | "All">()
@@ -388,31 +389,30 @@ export namespace storeset {
       settling(name)
     }
 
-    // The lines this tab sealed and the box has not taken, as they were asked: a later epoch of the lines holds none of what
-    // they rest on, so each is let go, as a line the box refused for good is, and sealed again over the new reading, in order.
-    // Kept in this tab alone: a reload before the epoch moves forgets them, which the held answers do not (`decisions`).
-    type Asked = { readonly line: Line; readonly at: string; readonly actor: string; readonly names: readonly string[] }
-    let unsentLines: readonly Asked[] = []
+    // The lines this tab sealed and the box has not taken, as they were asked, are kept in the device's row beside their
+    // records. A later epoch of the lines holds none of what they rest on, so each stranded one is let go, as a line the box
+    // refused for good is, and sealed again over the new reading, in order. Only a line that rests on a line the box no
+    // longer holds is sealed again: one whose parents stayed may be on its way, and no question is asked twice.
     const Stranded = d.json(d.arr(d.str))
-    // Only the lines the box has not taken are kept, so the list holds the words of what is unsent and no more.
-    const pruneLines = (): void => {
-      const unsent = new Set(writes.held("lines"))
-      unsentLines = unsentLines.filter(k => k.names.some(n => unsent.has(n)))
-    }
-    // Only a line that rests on a line the box no longer holds is sealed again: one whose parents stayed may be on its way,
-    // and the box may take it, so it is left to be posted, and no question is asked twice.
-    const reseal = async (): Promise<void> => {
-      await readies.All.get()
+    // `ready` settles once the new epoch is whole: a pull that has just ended whole is that already, and asking readiness of
+    // it would start another pull of every store.
+    const reseal = async (ready: () => Promise<void>): Promise<void> => {
+      await ready()
       const stranded = Stranded(held.stranded())
       if (stranded.type === "Error") throw new CoreError(`the stranded own lines: unexpected shape (${stranded.e})`)
-      const gone = new Set(stranded.v)
-      const live = unsentLines.filter(k => k.names.some(n => gone.has(n)))
+      // Claimed under the device's lock: a second tab of the device that meets the new epoch finds the asks acted on.
+      const live = await ownlines.device(ownlines.LOCK, async () => {
+        const [records, done] = await Promise.all([ownlines.kept(), ownlines.actedOn()])
+        if (records.type === "Error") throw new CoreError(`the device's own lines do not read: ${records.e}`)
+        const live = ownlines.askedOf(core, records.v, stranded.v.filter(n => !done.has(n)))
+        const claimed = await ownlines.acted(core, live.map(k => k.name))
+        if (claimed.type === "Error") throw new CoreError(`the stranded asks were not marked acted on: ${claimed.e}`)
+        return live
+      })
       if (live.length === 0) return
-      unsentLines = unsentLines.filter(k => !live.includes(k))
-      const names = live.flatMap(k => k.names.filter(n => gone.has(n)))
-      await acted(names)
+      await acted(live.map(k => k.name))
       await lines.ownHeard()
-      for (const k of live) await seal(k.line, k.at, k.actor)
+      for (const k of live) await sealAsked(k.line, false, k.at, k.actor)
     }
 
     // Each event planned for `w`, sealed, signed and kept in one move; handed over behind the answer.
@@ -442,7 +442,9 @@ export namespace storeset {
     // Sealed in the worker, so the first seal's compiling of the scrub's patterns is off the page's thread. A rename, a
     // question, a stop, an `Again` and a topic begun with its question are answered at once and handed over behind the
     // answer. A setup is answered once the box holds it, since what a page does next (the setup's note) is the box's.
-    const seal = async (line: Line, at: string, actor: string): Promise<Told> => {
+    const seal = (line: Line, at: string, actor: string): Promise<Told> => sealAsked(JSON.stringify(line), line.type === "SetUp", at, actor)
+    // `text` is a line's JSON as the device's row keeps it; a setup is answered once the box holds it.
+    const sealAsked = async (text: string, setUp: boolean, at: string, actor: string): Promise<Told> => {
       const start = performance.now()
       // Each part of a seal timed on its own (`seal:*`), so a slow Send says which part it waited on.
       const part = async <A>(name: string, f: () => Promise<A>): Promise<A> => {
@@ -473,7 +475,7 @@ export namespace storeset {
           await part("row", () => lines.ownNow())
           // Its keys drawn here; kept on the device and read at once, a begun topic's two lines and an edit's in one move.
           const sealing = performance.now()
-          const sealed = held.seal(JSON.stringify(line), at, actor, crypto.getRandomValues(new Uint8Array(ENTROPY)))
+          const sealed = held.seal(text, at, actor, crypto.getRandomValues(new Uint8Array(ENTROPY)))
           measure("seal:core", sealing, { store: "lines" })
           switch (sealed.type) {
             case "Unheld": {
@@ -496,10 +498,8 @@ export namespace storeset {
       const attempt = first.type === "Sealed" ? first : await part("pull", () => lines.engine.want().catch(() => false)).then(sealOnce)
       if (attempt.type === "Unheld") throw new Error(attempt.why)
       const answer = attempt.sealed
-      pruneLines()
-      unsentLines = [...unsentLines, { line, at, actor, names: [answer.name] }]
       measure("write:seal", start, { store: "lines" })
-      if (line.type !== "SetUp") {
+      if (!setUp) {
         void handOverLines().catch(failed("lines"))
         return answer
       }

@@ -4,7 +4,8 @@
  * box after it rewrote both stores in place (`suzatary-dev fixture-rewrite`, a plan of this scene's own). The tab starts
  * over on the second world. The tap on the card that stands is performed; the question is written again over the new
  * lines and performed; the dismissal, whose card is gone, is refused on the phone with the box's words, once; and a new tap
- * and a new question are performed. The scene names no migration, so it stays after the migration is deleted.
+ * and a new question are performed. The tab is reloaded after the rewrite and before it meets the box, and the question
+ * is still written again, from the device's own-lines row. The scene names no migration, so it stays after the migration is deleted.
  */
 
 import assert from "node:assert/strict";
@@ -68,8 +69,13 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   await ask("retired", "and when is it due");
   await picture("2-held-offline");
 
-  // The box rewrites its stores under the tab, and the tab reaches it again.
+  // The box rewrites its stores under the tab, and the tab is reloaded before it reaches the box: the question stays
+  // where it was asked, and nothing new is said.
   atTheTerminal(["fixture-rewrite"]);
+  await app.page.reload();
+  await app.page.waitFor(`document.querySelectorAll(".turn-person").length === 2`, { timeout: 20000 });
+  assert.match((await asked()).join(" | "), /and when is it due/);
+  await picture("2b-reloaded");
   await app.page.resumeRequests();
 
   // The question is written again over the new lines and performed: both questions stand in the conversation, and the
