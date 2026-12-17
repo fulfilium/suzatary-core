@@ -157,6 +157,7 @@ export namespace storeset {
       for (const s of SCOPE_NAMES) if (SCOPES[s].includes(name)) readies[s].forget()
       const written = WRITTEN.find(w => w === name)
       if (written !== undefined) void rebase(written).catch(failed(written))
+      if (name === "inbox" || name === "asks") void restart(name).catch(failed(name))
     }
     const objectStore = <S extends ObjectStore>(name: Exclude<stores.Name, "lines">, store: S, after: () => void = () => {}): { readonly store: S; readonly sync: replicasync.T } => ({
       store,
@@ -343,7 +344,7 @@ export namespace storeset {
     // The writes of each topic store whose events the box has not taken: a later epoch of the store holds none of what
     // those events rest on, so each is planned again over the new epoch's reading (`rebase`).
     const unsentWrites: { [N in topics.Store]: Kept[] } = { topics: [], "topic-aliases": [] }
-    const unsentNames = (store: TopicStore): ReadonlySet<string> => {
+    const unsentNames = (store: { readonly unsent: () => string }): ReadonlySet<string> => {
       const posts = Unsent(store.unsent())
       if (posts.type === "Error") throw new CoreError(`a topic store's unsent objects: unexpected shape (${posts.e})`)
       return new Set(posts.v.flatMap(piece => piece.map(o => o.hash)))
@@ -361,6 +362,19 @@ export namespace storeset {
         return live
       })
       for (const k of again) await write(k.write, k.at, k.actor)
+    }
+
+    // The decisions of the inbox and the asks are kept in the journal, which spells each into its store. Once the store's new
+    // epoch is whole, the objects of those the box has not taken are let go, and the journal spells them again over the new
+    // reading; a decision whose target the new epoch no longer holds is refused with the box's sentence (`decisions`).
+    const restart = async (name: decisions.Name): Promise<void> => {
+      await readies.All.get()
+      const { store, exclusive, kept } = name === "inbox" ? { store: proposals, exclusive: inbox.engine.exclusive, kept: inbox.engine.kept } : { store: asks.store, exclusive: asks.sync.exclusive, kept: asks.sync.kept }
+      await exclusive(async () => {
+        const unsent = unsentNames(store)
+        if (unsent.size > 0) await kept(store.let_go(JSON.stringify([...unsent])))
+      })
+      settling(name)
     }
 
     // Each event planned for `w`, sealed, signed and kept in one move; handed over behind the answer.
