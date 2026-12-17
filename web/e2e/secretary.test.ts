@@ -316,19 +316,27 @@ app.scene("a tap whose receipt is lost is taken once, and the card follows what 
   assert.equal(sentOnce(), 1, "it went once");
 });
 
-app.scene("the brand, a history's hash links and an answer's Copy, Reply and its menu are each 44 px tall", async () => {
+app.scene("the brand, a history's hash links and an answer's Copy, Reply and its menu are each 44 px tall, and Reply and the menu 44 px wide", async () => {
   await app.resize(PHONE);
   const heights = (selector: string): string =>
     `[...document.querySelectorAll(${JSON.stringify(selector)})].map((n) => n.getBoundingClientRect().height)`;
+  const widths = (selector: string): string =>
+    `[...document.querySelectorAll(${JSON.stringify(selector)})].map((n) => n.getBoundingClientRect().width)`;
   const tall = async (selector: string): Promise<void> => {
     await app.page.waitFor(`document.querySelector(${JSON.stringify(selector)}) !== null`, { timeout: 15000 });
     const short = (await app.page.evaluate<number[]>(heights(selector))).filter((h) => h < 44);
     assert.deepEqual(short, [], `${selector}: every one is at least 44 px tall`);
   };
+  const wide = async (selector: string): Promise<void> => {
+    const narrow = (await app.page.evaluate<number[]>(widths(selector))).filter((w) => w < 44);
+    assert.deepEqual(narrow, [], `${selector}: every one is at least 44 px wide`);
+  };
   await converse(app.page, WRITE_BASE, "give me a rendered answer");
   // Copy is behind the answer's "…", so the menu is opened and its items measured with it.
   await tall(".turn-model .turnmore > .fold");
   await tall(".turnreply");
+  await wide(".turn-model .turnmore > .fold");
+  await wide(".turnreply");
   await app.page.click(".turn-model .turnmore > .fold");
   await app.page.waitFor(`document.querySelector(".turn-model .turnmore .copyanswer") !== null`, { timeout: 15000 });
   await tall(".turn-model .turnmore .copyanswer");

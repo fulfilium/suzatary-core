@@ -529,7 +529,7 @@ header::before {
   padding: var(--s-2) var(--s-3);
   border: 1px solid var(--primary);
   border-radius: var(--r-sm);
-  background: var(--sheet);
+  background: var(--sheet-solid);
   font-size: var(--t-small);
 }
 
@@ -3594,6 +3594,7 @@ h1[tabindex="-1"]:focus {
    rather than an act: it changes nothing and reaches nothing. */
 .turnreply {
   margin-top: var(--s-1h);
+  min-width: var(--tap);
   padding: 0 var(--s-1h);
   border: 0;
   background: none;
@@ -3638,6 +3639,8 @@ h1[tabindex="-1"]:focus {
   display: inline-flex;
   width: auto;
   align-items: center;
+  justify-content: center;
+  min-width: var(--tap);
   min-height: var(--tap);
   padding: 0 var(--s-2h);
   border: 0;
