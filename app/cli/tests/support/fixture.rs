@@ -233,6 +233,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
         a_calendar(&read)?;
     }
     bulk.write(&read)?;
+    a_watch(&read)?;
     read.adopt(&signers)
         .whole()
         .context("adopting signatures on every chain")?;
@@ -273,6 +274,19 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
             "mailSubjects": if mail_config.is_some() { CAST.mail.iter().map(|m| m.subject).collect() } else { vec![] },
         })
     );
+    Ok(())
+}
+
+/// One watch on expected mail, so `/api/mail/watches` serves a row to draw.
+fn a_watch(read: &crate::instance::Instance) -> anyhow::Result<()> {
+    use suzatary_triage::mail::watch;
+    let watches = suzatary_io_chains::watches::Watches::open(read.local.watches());
+    let on = watch::On {
+        part: watch::Part::Sender,
+        text: watch::Pattern::new("ada@example.test")?,
+    };
+    let now = prodrome_data::instant::instant_of(SystemClock.now());
+    watch::set(&watches, on, watch::Days::new(30)?, &[], now)?;
     Ok(())
 }
 

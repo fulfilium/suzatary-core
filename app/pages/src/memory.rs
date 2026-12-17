@@ -9,8 +9,8 @@ use viewtree::Attr::{Class, Data, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, callout, counted, empty, inline_wait, link};
-use crate::pending::{Asks, Heard, Pending};
+use crate::chrome::{self, Chrome, Masthead, Shape, callout, counted, empty, link};
+use crate::pending::{Asks, Heard};
 use crate::places::{Place, Question};
 use crate::runtime::Opened;
 use crate::runtime::{
@@ -357,19 +357,16 @@ fn provenance(s: &FactSaid) -> Node<Msg> {
     }
 }
 
-/// Offered only to a login that writes. While the box has not answered the ask it says so; a refusal
-/// stays beside the control, in the box's words, until the person asks again.
+/// Offered only to a login that writes; see `Heard::control` for what it says while the box answers.
 fn act(m: &Model, class: &str, label: &str, a: Act) -> Option<Node<Msg>> {
     let idle =
         |a: Act| view! { Button {Type => "button", Class => class} @click(Msg::Run(a)) [label] };
-    (m.context.gate == Gate::Writes).then(|| {
-        let asked = a.asked();
-        match m.asks.about(&asked) {
-            Pending::Waiting => view! { Span "memorydoing" [inline_wait(), a.doing()] },
-            Pending::Refused { e } => view! { Span "memorydoing" [para("problem", e), idle(a)] },
-            Pending::Quiet => idle(a),
-        }
-    })
+    if m.context.gate != Gate::Writes {
+        return None;
+    }
+    let asked = a.asked();
+    let doing = a.doing();
+    m.asks.control(&asked, "memorydoing", doing, || idle(a))
 }
 
 fn row(

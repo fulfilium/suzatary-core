@@ -12,10 +12,10 @@ use viewtree::Attr::{AriaLabel, Data, Disabled, Href, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::{Node, Program, view};
 
-use crate::chrome::{self, Chrome, Masthead, Shape, inline_wait, mark};
+use crate::chrome::{self, Chrome, Masthead, Shape, mark};
 use crate::form;
 use crate::mailrow::{account, arrived, decided, folder, held, remembered, sender, subject, todo};
-use crate::pending::{Asks, Heard, Pending};
+use crate::pending::{Asks, Heard};
 use crate::places::{PAGE, Place, Question};
 use crate::runtime::{
     self, AppEffect, Context, Effect, Gate, Input, Kept, Listening, Local, Secret,
@@ -363,25 +363,20 @@ fn what(w: &MailWatch) -> String {
     }
 }
 
-/// The control closes the watch; while the box has not answered it says so, and a refusal stays
-/// beside it, in the box's words, until the person asks again.
-fn cancel(m: &Model, w: &MailWatch) -> Node<Msg> {
+/// The control closes the watch; see `Heard::control` for what it says while the box answers.
+fn cancel(m: &Model, w: &MailWatch) -> Option<Node<Msg>> {
     let idle = || {
         view! { Button "act act-cancel" {Type => "button", AriaLabel => format!("Stop watching for {}", what(w))} @click(Msg::Cancel(w.id.clone())) ["Cancel"] }
     };
     let asked = runtime::Act::CancelWatch {
         watch: w.id.clone(),
     };
-    match m.asks.about(&asked) {
-        Pending::Waiting => view! { Span "watchdoing" [inline_wait(), "Cancelling…"] },
-        Pending::Refused { e } => view! { Span "watchdoing" [para("problem", e), idle()] },
-        Pending::Quiet => idle(),
-    }
+    m.asks.control(&asked, "watchdoing", "Cancelling…", idle)
 }
 
 fn watch_row(m: &Model, w: &MailWatch) -> Node<Msg> {
     let cancel = match m.flags.context.gate {
-        Gate::Writes => Some(cancel(m, w)),
+        Gate::Writes => cancel(m, w),
         Gate::Reads | Gate::Views => None,
     };
     let until = when(&m.flags.context.offsets, &w.until);

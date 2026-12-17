@@ -27,7 +27,27 @@ pub(super) fn pass(state: &State) -> Result<bool, Refusal> {
     let held = asks::read(&state.asks.nodes()?);
     let due = asks::due(&held, |held| look(state, held));
     let caps = state.first.caps;
+    #[cfg(feature = "fixture")]
+    let switch = switch::read();
     for (held, act) in &due.acts {
+        #[cfg(feature = "fixture")]
+        if matches!(act, Act::Perform) {
+            match &switch {
+                switch::Switch::Answer => {}
+                switch::Switch::Hold => return Ok(true),
+                switch::Switch::Refuse(words) => {
+                    let answer = Answer::Declined {
+                        reason: words.clone(),
+                    };
+                    if let Err(refusal) =
+                        record(state, &held.name, answer, caps.secretary.clock.now())
+                    {
+                        tracing::warn!(ask = %held.name, refused = %refusal, "executor: an ask is not answered");
+                    }
+                    continue;
+                }
+            }
+        }
         let answer = match act {
             Act::Record(answer) => answer.clone(),
             Act::Perform => match perform(state, held) {
@@ -153,4 +173,28 @@ fn record(state: &State, name: &Hash, answer: Answer, at: Datetime) -> Result<()
 fn signing_key(state: &State, held: &Held) -> Option<prodrome_data::sign::PublicKey> {
     let graph = state.asks.graph().ok()?;
     asks::signers(graph.dag(), &held.name).into_iter().next()
+}
+
+/// A browser test's switch on the executor, read at each pass from the file `E2E_ASKS_SWITCH` names:
+/// empty answers as usual, `hold` leaves each ask waiting until the file changes, and
+/// `refuse <words>` declines each ask in those words.
+#[cfg(feature = "fixture")]
+mod switch {
+    pub(super) enum Switch {
+        Answer,
+        Hold,
+        Refuse(String),
+    }
+
+    pub(super) fn read() -> Switch {
+        let Some(path) = std::env::var_os("E2E_ASKS_SWITCH") else {
+            return Switch::Answer;
+        };
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        match text.trim().split_once(' ') {
+            Some(("refuse", words)) => Switch::Refuse(words.to_owned()),
+            _ if text.trim() == "hold" => Switch::Hold,
+            _ => Switch::Answer,
+        }
+    }
 }

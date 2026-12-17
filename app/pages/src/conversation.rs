@@ -26,12 +26,12 @@ use viewtree::{Node, Program, view};
 use crate::answer::{self, Dressable, Dressed, Worn};
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chats;
-use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, inline_wait, link, mark, prose};
+use crate::chrome::{self, Chips, Chrome, Masthead, Shape, Status, link, mark, prose};
 use crate::composer::{self, Composer};
 
 use crate::named::{Known, Names};
 use crate::part::Who;
-use crate::pending::{Asks, Heard, Pending};
+use crate::pending::{Asks, Heard};
 use crate::places::Place;
 use crate::refused;
 use crate::restore::{self, Ends, Restore, Restoring};
@@ -1044,13 +1044,21 @@ fn host(m: &mut Model, input: Input) -> Vec<Effect> {
     }
 }
 
-/// What the stream said of the box, kept for the words of the lines it does not hold. A stream that
-/// opens again may mean the box answers again, and takes what waits unsent.
+/// What the stream said of the box, kept for the words of the lines it does not hold. A fact the
+/// box has forgotten since the last reading changes a receipt in the window, so the window is read again.
 fn hear_asks(m: &mut Model, reading: Reading<Answer>) -> Vec<Effect> {
-    if let Reading::Val { v } = read::<Asks>(reading) {
-        m.asks.hear(v);
+    let Reading::Val { v } = read::<Asks>(reading) else {
+        return Vec::new();
+    };
+    if m.asks
+        .hear(v)
+        .iter()
+        .any(|act| matches!(act, Act::Forget { .. }))
+    {
+        vec![again_window(m)]
+    } else {
+        Vec::new()
     }
-    Vec::new()
 }
 
 /// The lines the shell says are still on their way.
@@ -1918,16 +1926,9 @@ fn receipt(m: &Model, r: &Receipt) -> Node<Msg> {
             let asked = Act::Forget {
                 fact: suzatary_memory::secretary::memory::FactId(fact),
             };
-            Some(vec![
-                mark(Mark::Diamond),
-                match m.asks.about(&asked) {
-                    Pending::Waiting => view! { Span "memorydoing" [inline_wait(), "Forgetting…"] },
-                    Pending::Refused { e } => {
-                        view! { Span "memorydoing" [para("problem", e), idle()] }
-                    }
-                    Pending::Quiet => idle(),
-                },
-            ])
+            m.asks
+                .control(&asked, "memorydoing", "Forgetting…", idle)
+                .map(|control| vec![mark(Mark::Diamond), control])
         }
         Receipt::Standing { .. } | Receipt::Unread { .. } => None,
     };
