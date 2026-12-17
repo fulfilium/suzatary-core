@@ -62,16 +62,28 @@ app.scene("a fact's and a receipt's Forget at rest, waiting and done before the 
   await shot("receipt-done")
 })
 
-app.scene("a watch's Cancel at rest and waiting", async () => {
+app.scene("a watch's Cancel at rest, waiting, refused and done before the watches are read again", async () => {
   await app.resize(PHONE)
   box("")
-  await app.open(WRITE_BASE)
+  // A tab that loaded a conversation first hears the box's answers; one loaded on the home page or the mail page did not.
+  await converse(app.page, WRITE_BASE, "remember that I like tea")
   await app.page.evaluate(`location.hash = "#/mail"`)
   await app.page.waitFor(`document.querySelector(".watchrow .act-cancel") !== null`, { timeout: 20000 })
   await shot("watch-rest")
+  box("refuse The box holds no such watch.")
+  await app.page.click(".watchrow .act-cancel")
+  await nudged(`document.querySelector(".watchrow .watchdoing .problem") !== null`)
+  await shot("watch-refused")
   box("hold")
   await app.page.click(".watchrow .act-cancel")
   await nudged(`document.querySelector(".watchrow .watchdoing")?.textContent.includes("Cancelling")`)
   await shot("watch-waiting")
-  box("")
+  const release = await app.page.holdRequests(["/api/mail/watches"])
+  try {
+    box("")
+    await nudged(`document.querySelector(".watchrow") !== null && document.querySelector(".watchrow .watchdoing") === null && document.querySelector(".watchrow .act-cancel") === null`)
+    await shot("watch-done")
+  } finally {
+    await release()
+  }
 })
