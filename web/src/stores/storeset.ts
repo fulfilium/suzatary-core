@@ -158,7 +158,7 @@ export namespace storeset {
       const written = WRITTEN.find(w => w === name)
       if (written !== undefined) void rebase(written).catch(failed(written))
       if (name === "inbox" || name === "asks") void restart(name).catch(failed(name))
-      if (name === "lines") void reseal().catch(failed(name))
+      if (name === "lines") void reseal(() => readies.All.get()).catch(failed(name))
     }
     const objectStore = <S extends ObjectStore>(name: Exclude<stores.Name, "lines">, store: S, after: () => void = () => {}): { readonly store: S; readonly sync: replicasync.T } => ({
       store,
@@ -192,7 +192,7 @@ export namespace storeset {
         moved: conversations => say({ type: "Moved", conversations }),
         came: (conversations, whole) => say({ type: "Came", conversations, whole }),
         replaced: replaced("lines"),
-        firstWhole: () => void reseal().catch(failed("lines")),
+        firstWhole: () => void reseal(() => Promise.resolve()).catch(failed("lines")),
         sweep,
       },
       blocks,
@@ -387,8 +387,10 @@ export namespace storeset {
     // refused for good is, and sealed again over the new reading, in order. Only a line that rests on a line the box no
     // longer holds is sealed again: one whose parents stayed may be on its way, and no question is asked twice.
     const Stranded = d.json(d.arr(d.str))
-    const reseal = async (): Promise<void> => {
-      await readies.All.get()
+    // `ready` settles once the new epoch is whole: a pull that has just ended whole is that already, and asking readiness of
+    // it would start another pull of every store.
+    const reseal = async (ready: () => Promise<void>): Promise<void> => {
+      await ready()
       const stranded = Stranded(held.stranded())
       if (stranded.type === "Error") throw new CoreError(`the stranded own lines: unexpected shape (${stranded.e})`)
       // Claimed under the device's lock: a second tab of the device that meets the new epoch finds the asks acted on.
