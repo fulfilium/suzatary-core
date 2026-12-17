@@ -21,7 +21,8 @@ fn typst_msg() -> impl Strategy<Value = typstlist::Msg> {
         Just(host(Input::Answered {
             ask: Ask::Act {
                 todo: "a".to_owned(),
-                acting: suzatary_pages::todoparts::Acting::Verb(Verb::Done)
+                acting: suzatary_pages::todoparts::Acting::Verb(Verb::Done),
+                title: String::new()
             },
             answer: Answer::Done {
                 body: Text::printed(
