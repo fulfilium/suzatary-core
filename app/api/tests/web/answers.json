@@ -5967,6 +5967,7 @@
             "opening": {
               "at": "2026-09-02T12:03:25",
               "attempt": "current",
+              "by": "ada",
               "gone": null,
               "index": 3,
               "references": [],
@@ -6207,6 +6208,7 @@
             "opening": {
               "at": "2026-09-02T12:03:25",
               "attempt": "current",
+              "by": "ada",
               "gone": null,
               "index": 3,
               "references": [],
