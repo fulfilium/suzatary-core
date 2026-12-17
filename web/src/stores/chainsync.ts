@@ -116,6 +116,7 @@ export namespace chainsync {
         const c = of1(name)
         return {
           noun: "act",
+          drawn: true,
           store: c.store,
           exclusive: c.sync.exclusive,
           stepped: step => c.sync.stepped(step),
