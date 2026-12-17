@@ -149,7 +149,8 @@ impl Chains {
         }
     }
 
-    /// The set at `at`: these chains, with `own` in place of the one of its name.
+    /// The set at `at`: these chains, with `own` in place of the one of its name, read through that chain's memo, so
+    /// `own` must hold the objects the chain was held with.
     pub(crate) fn set<'s>(
         &'s self,
         at: Datetime,
@@ -177,7 +178,10 @@ impl Chains {
             },
         );
         match own {
-            Some(own) => set.hold(own),
+            Some(own) => match self.0.iter().find(|(name, ..)| *name == *own.name) {
+                Some((.., remembered)) => set.hold_remembered(own, remembered),
+                None => set.hold(own),
+            },
             None => set,
         }
     }

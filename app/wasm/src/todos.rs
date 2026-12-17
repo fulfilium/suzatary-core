@@ -304,16 +304,10 @@ fn streams(nodes: &[Node]) -> BTreeMap<&str, Vec<(&Hash, &TodoEvent)>> {
 
 #[cfg(test)]
 mod tests {
-    use crate::Todos;
+    use crate::{Chains, Todos};
 
-    /// The fixture `suzatary-io-chains`' `a_chain_the_last_pin_wrote_reads_the_same_at_the_composed_schema`
-    /// reads: a chain the box wrote at Prodrome 0.11.0, and that box's readings of it. The tab's
-    /// module, at the composed schema, reads every row of it at every instant as that box did.
-    #[test]
-    fn a_chain_the_last_pin_wrote_reads_the_same_in_the_tab() {
-        let written = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../io-chains/tests/fixtures/written-0.11");
-        let pinned = std::fs::read_to_string(written.join("readings.txt")).expect("the pin");
+    /// The objects of the chain written under `written`, as `Todos::new` takes them.
+    fn written_objects(written: &std::path::Path) -> String {
         let objects: Vec<serde_json::Value> = std::fs::read_dir(written.join("events/objects"))
             .expect("the objects")
             .map(|entry| {
@@ -327,7 +321,52 @@ mod tests {
                 serde_json::json!({ "hash": hash, "text": text })
             })
             .collect();
-        let todos = Todos::new(&serde_json::Value::Array(objects).to_string()).expect("reads");
+        serde_json::Value::Array(objects).to_string()
+    }
+
+    /// A `List` after other asks of the same chain, at other instants, answers as the first `List` of
+    /// a chain held again: the memo the chain keeps between asks changes no answer.
+    #[test]
+    fn a_list_after_others_answers_as_a_fresh_one() {
+        let written = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../io-chains/tests/fixtures/written-0.11");
+        let objects = written_objects(&written);
+        let untrusted = r#"["triage"]"#;
+        let held = || {
+            let mut chains = Chains::new();
+            chains.hold("life", &objects, untrusted).expect("holds");
+            (Todos::new(&objects).expect("reads"), chains)
+        };
+        let (todos, chains) = held();
+        let pinned = std::fs::read_to_string(written.join("readings.txt")).expect("the pin");
+        let mut instants: Vec<&str> = pinned
+            .lines()
+            .filter_map(|l| l.split('\t').next())
+            .collect();
+        instants.dedup();
+        instants.reverse();
+        for at in instants {
+            let (fresh, again) = held();
+            let kept = todos
+                .list(Some(at.to_owned()), untrusted, "life", &chains)
+                .expect("lists");
+            let new = fresh
+                .list(Some(at.to_owned()), untrusted, "life", &again)
+                .expect("lists");
+            assert_eq!(kept, new, "at {at}");
+        }
+    }
+
+    /// The fixture `suzatary-io-chains`' `a_chain_the_last_pin_wrote_reads_the_same_at_the_composed_schema`
+    /// reads: a chain the box wrote at Prodrome 0.11.0, and that box's readings of it. The tab's
+    /// module, at the composed schema, reads every row of it at every instant as that box did.
+    #[test]
+    fn a_chain_the_last_pin_wrote_reads_the_same_in_the_tab() {
+        let written = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../io-chains/tests/fixtures/written-0.11");
+        let pinned = std::fs::read_to_string(written.join("readings.txt")).expect("the pin");
+        let objects = written_objects(&written);
+        let todos = Todos::new(&objects).expect("reads");
         let instants: std::collections::BTreeSet<&str> = pinned
             .lines()
             .filter_map(|line| line.split('\t').next())
