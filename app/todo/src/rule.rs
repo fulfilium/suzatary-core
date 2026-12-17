@@ -13,14 +13,15 @@ pub fn lines(group: &Group, name: &dyn Fn(&str) -> String) -> Vec<String> {
             .total_cmp(&1.0)
             .is_ne()
             .then(|| format!("weight {}", edge.weight));
-        let offset = edge
-            .offset
-            .total_cmp(&0.0)
-            .is_ne()
-            .then(|| format!("offset {}", edge.offset));
+        let offset = edge.offset.total_cmp(&0.0).is_ne().then(|| {
+            format!(
+                "matters little: cannot pull the group below {}",
+                edge.offset
+            )
+        });
         let said: Vec<String> = weight.into_iter().chain(offset).collect();
         (!said.is_empty())
-            .then(|| format!("{}: {}", name(&edge.member.to_string()), said.join(", ")))
+            .then(|| format!("{}: {}", name(&edge.member.to_string()), said.join("; ")))
     });
     std::iter::once(group.rule()).chain(notes).collect()
 }
