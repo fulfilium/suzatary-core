@@ -1268,9 +1268,12 @@ impl Model {
             Msg::Act(todo, verb) => self.press(&todo, verb),
             Msg::Under(todo) => {
                 let title = self.entry(&todo).map_or_else(|| todo.clone(), headline);
-                self.sheet.open_on(String::new());
                 self.sheet.parent = Some(Parent { todo, title });
-                self.raise()
+                // The field draws what it was opened on, so a new editor opens on what is typed.
+                self.sheet.body.reset(self.sheet.body.text.clone());
+                let mut out = self.raise();
+                out.push(self.draft());
+                out
             }
             Msg::Sheet(m) => self.sheeted(m),
             Msg::Retry => self.reread(),
@@ -1321,16 +1324,20 @@ impl Model {
     fn sheeted(&mut self, m: SheetMsg) -> Vec<Fx> {
         let typed = matches!(
             m,
-            SheetMsg::Body(_) | SheetMsg::Group(_) | SheetMsg::Rationale(_)
+            SheetMsg::Body(_) | SheetMsg::Group(_) | SheetMsg::Rationale(_) | SheetMsg::Unparent
         );
         let mut out = self.sheet_step(m);
         if typed {
-            out.push(self.keep(
-                Kept::Draft,
-                json!({"body": self.sheet.body.text, "group": self.sheet.parent.as_ref().map(|p| p.todo.as_str()), "rationale": self.sheet.rationale}),
-            ));
+            out.push(self.draft());
         }
         out
+    }
+
+    fn draft(&self) -> Fx {
+        self.keep(
+            Kept::Draft,
+            json!({"body": self.sheet.body.text, "group": self.sheet.parent.as_ref().map(|p| p.todo.as_str()), "rationale": self.sheet.rationale}),
+        )
     }
 
     fn sheet_step(&mut self, m: SheetMsg) -> Vec<Fx> {

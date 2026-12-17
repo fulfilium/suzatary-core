@@ -119,6 +119,8 @@ interface Shot {
   readonly act?: (page: Page) => Promise<void>;
   /** Whatever `act` opened is still open when the next shot arrives on the same hash, which is no route change. */
   readonly undo?: (page: Page) => Promise<void>;
+  /** Drawn in the scene of the small fixes, not the width's own. */
+  readonly split?: true;
 }
 
 /** The fixture by the DNS name `gate::fixture_name` answers to, which `web/e2e/cdp.ts` maps to the writer's server. */
@@ -159,12 +161,18 @@ const checklistShown = async (page: Page): Promise<void> => {
   await page.scrollSettled();
 };
 
-/** The words of the checklist line that `todo-checklist-ticked` ticked, which its undo ticks back. */
-let ticked = "";
+/** The checklist line that `todo-checklist-ticked` ticked, which its undo ticks back. */
+let ticked = 0;
 
-/** The `aria-checked` of the checklist line with these words. */
-const checkedOf = (words: string): string =>
-  `[...document.querySelectorAll(".checklist .checkbox")].find((c) => c.textContent === ${JSON.stringify(words)}).getAttribute("aria-checked")`;
+/** True once the box holds checklist line `line` as `done`. */
+const boxHolds = (line: number, done: boolean): string =>
+  `fetch("/api/todo/${todos.checklist.id}").then((r) => r.json()).then((b) => b.entry.authored.subtodos[${line}].done === ${done})`;
+
+/** Taps the checklist's line `line` and waits for the box to hold it as `done`. */
+const tickedTo = async (page: Page, line: number, done: boolean): Promise<void> => {
+  await page.click(`.checklist li:nth-child(${line + 1}) .checkbox`);
+  await page.waitFor(boxHolds(line, done), { timeout: 15000 });
+};
 
 /** The device reading is asked again as the page settles, so the last line is scrolled to once it has. */
 const lastLine = async (page: Page): Promise<void> => {
@@ -348,13 +356,57 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await checklistShown(page);
-      ticked = await page.evaluate<string>(`document.querySelector('.checklist .checkbox[aria-checked="false"]').textContent`);
-      await page.clickText(".checklist .checkbox", ticked);
-      await page.waitFor(`${checkedOf(ticked)} === "true"`, { timeout: 8000 });
+      ticked = await page.evaluate<number>(`[...document.querySelectorAll(".checklist .checkbox")].findIndex((c) => c.getAttribute("aria-checked") === "false")`);
+      await page.click(`.checklist li:nth-child(${ticked + 1}) .checkbox`);
+      await page.waitFor(boxHolds(ticked, true), { timeout: 15000 });
     },
     undo: async (page: Page): Promise<void> => {
-      await page.clickText(".checklist .checkbox", ticked);
-      await page.waitFor(`${checkedOf(ticked)} === "false"`, { timeout: 8000 });
+      await page.click(`.checklist li:nth-child(${ticked + 1}) .checkbox`);
+      await page.waitFor(boxHolds(ticked, false), { timeout: 15000 });
+    },
+  },
+  // The checklist starts with its first line ticked. Each tap waits for the box, so the world is left as it was found; the
+  // quick pair is the page law `two_quick_ticks_keep_both`. The picture is of both lines ticked.
+  {
+    name: "todo-checklist-two-ticked",
+    split: true,
+    hash: `#/todo/${todos.checklist.id}`,
+    ready: `document.querySelector(".checklist .checkbox") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await checklistShown(page);
+      for (const [line, done] of [[0, false], [0, true], [1, true]] as const) await tickedTo(page, line, done);
+      for (const line of [0, 1]) await page.waitFor(boxHolds(line, true), { timeout: 15000 });
+      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+    },
+    undo: async (page: Page): Promise<void> => tickedTo(page, 1, false),
+  },
+  // Add a subtodo over typed words: the sheet keeps them.
+  {
+    name: "add-subtodo-kept",
+    split: true,
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.click(".picker .pickerhandle");
+      await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
+      await page.type(".draftbody", "Renew the lease");
+      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+      await openInPlace(page, todos.checklist.id);
+      await page.click(`.rowopen[data-todo="${todos.checklist.id}"] .addsub`);
+      await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+      await page.waitFor(`document.querySelector(".draftbody").value === "Renew the lease"`);
+    },
+    undo: async (page: Page): Promise<void> => {
+      // The words typed are a draft the device keeps, so they are deleted before the sheet is closed.
+      await page.evaluate(`(() => { const f = document.querySelector(".draftbody"); f.focus(); f.select(); return true; })()`);
+      await page.press("Backspace");
+      await page.waitFor(`document.querySelector(".draftbody").value === ""`);
+      await page.evaluate(`document.querySelector(".scrim").click()`);
+      await page.waitFor(`document.querySelector(".addsheet.open") === null`);
     },
   },
   // The list's one control opened: the search, the filters and the grouping under the title.
@@ -1593,6 +1645,49 @@ app.page.endWaitsWhen({
   },
 });
 
+/** One scene's pictures: the shots `pick` keeps, at one width and theme. */
+const gallery = async (stop: AbortSignal, label: string, size: readonly [number, number], theme: "light" | "dark", pick: (shot: Shot) => boolean): Promise<void> => {
+  assert.ok(
+    ONLY === undefined || ONLY.every((name) => SHOTS.some((shot) => shot.name === name)),
+    `no page named among "${ONLY?.join(",")}"; the pages are ${SHOTS.map((shot) => shot.name).join(", ")}`,
+  );
+  await app.resize(size);
+  await app.page.colorScheme(theme);
+  let taken = 0;
+  for (const shot of SHOTS) {
+    // A scene past its time ends between two shots, each of which undoes what it did, so the next scene finds the store as it was.
+    stop.throwIfAborted();
+    if (!pick(shot)) continue;
+    if (ONLY !== undefined && !ONLY.includes(shot.name)) continue;
+    if (shot.phoneOnly === true && label !== "phone") continue;
+    const resized = shot.width !== undefined || shot.height !== undefined;
+    if (resized && label !== "phone") continue;
+    if (resized) await app.resize([shot.width ?? size[0], shot.height ?? size[1]]);
+    if (shot.base === WRITE_BASE) await app.trust();
+    await app.page.navigate(`${shot.base ?? BASE}/${shot.hash}`);
+    if (!(await routed(app.page, shot.ready))) {
+      // Not built yet on this branch: said once, and the rest of the gallery goes on.
+      console.log(`shots: ${shot.hash} is not routed in this build — no ${shot.name} picture`);
+      continue;
+    }
+    const path = join(OUT, `${label}-${theme}-${shot.name}.png`);
+    try {
+      if (shot.act !== undefined) await shot.act(app.page);
+      await painted(app.page);
+      await app.page.screenshot(path);
+      if (shot.undo !== undefined) await shot.undo(app.page);
+    } finally {
+      // A shot that failed still lets its held requests through, so the next scene's pages can load.
+      await held();
+      held = async () => {};
+      if (resized) await app.resize(size);
+    }
+    taken += 1;
+  }
+  assert.ok(taken > 0 || ONLY !== undefined, "the gallery is empty — nothing this suite asked for was routed (a phoneOnly page has no picture at other widths)");
+  assert.equal(await app.page.evaluate<boolean>(LOST), false);
+};
+
 // The widths the audit reads a page at: a phone, a small laptop and a wide window.
 for (const [size, label] of [
   [PHONE, "phone"],
@@ -1600,45 +1695,9 @@ for (const [size, label] of [
   [WIDE, "wide"],
 ] as const) {
   for (const theme of ["light", "dark"] as const) {
-    app.scene(`${label}, ${theme}`, async (stop) => {
-      assert.ok(
-        ONLY === undefined || ONLY.every((name) => SHOTS.some((shot) => shot.name === name)),
-        `no page named among "${ONLY?.join(",")}"; the pages are ${SHOTS.map((shot) => shot.name).join(", ")}`,
-      );
-      await app.resize(size);
-      await app.page.colorScheme(theme);
-      let taken = 0;
-      for (const shot of SHOTS) {
-        // A scene past its time ends between two shots, each of which undoes what it did, so the next scene finds the store as it was.
-        stop.throwIfAborted();
-        if (ONLY !== undefined && !ONLY.includes(shot.name)) continue;
-        if (shot.phoneOnly === true && label !== "phone") continue;
-        const resized = shot.width !== undefined || shot.height !== undefined;
-        if (resized && label !== "phone") continue;
-        if (resized) await app.resize([shot.width ?? size[0], shot.height ?? size[1]]);
-        if (shot.base === WRITE_BASE) await app.trust();
-        await app.page.navigate(`${shot.base ?? BASE}/${shot.hash}`);
-        if (!(await routed(app.page, shot.ready))) {
-          // Not built yet on this branch: said once, and the rest of the gallery goes on.
-          console.log(`shots: ${shot.hash} is not routed in this build — no ${shot.name} picture`);
-          continue;
-        }
-        const path = join(OUT, `${label}-${theme}-${shot.name}.png`);
-        try {
-          if (shot.act !== undefined) await shot.act(app.page);
-          await painted(app.page);
-          await app.page.screenshot(path);
-          if (shot.undo !== undefined) await shot.undo(app.page);
-        } finally {
-          // A shot that failed still lets its held requests through, so the next scene's pages can load.
-          await held();
-          held = async () => {};
-          if (resized) await app.resize(size);
-        }
-        taken += 1;
-      }
-      assert.ok(taken > 0, "the gallery is empty — nothing this suite asked for was routed (a phoneOnly page has no picture at other widths)");
-      assert.equal(await app.page.evaluate<boolean>(LOST), false);
-    });
+    app.scene(`${label}, ${theme}`, (stop) => gallery(stop, label, size, theme, (shot) => shot.split !== true));
   }
 }
+
+// The small fixes' pictures take a scene of their own: the phone scene alone runs close to the test's time limit.
+app.scene("phone, light, small fixes", (stop) => gallery(stop, "phone", PHONE, "light", (shot) => shot.split === true));
