@@ -6224,3 +6224,9 @@ h1[tabindex="-1"]:focus {
   text-align: left;
   cursor: pointer;
 }
+
+/* A Typst field whose text differs from what it opened on. */
+.markupfield.changed {
+  border-inline-start: 3px solid currentColor;
+  padding-inline-start: var(--s-2);
+}
