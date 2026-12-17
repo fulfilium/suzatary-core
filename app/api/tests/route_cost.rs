@@ -302,12 +302,12 @@ fn measure_the_read_routes_over_a_store_of_the_live_shape() {
 
 const PARENTS: usize = 20;
 const KIDS: usize = 10;
-const REWRITES: u32 = 10;
+const DEPTHS: [u32; 2] = [10, 20];
 
-/// `PARENTS` groups of `KIDS` open todos, each todo rewritten `REWRITES` times, so every row's term
+/// `PARENTS` groups of `KIDS` open todos, each todo rewritten `rewrites` times, so every row's term
 /// holds that many past pieces. With `windows`, every seventh kid is a `Within`, which the core
 /// answers with a bound; the rest of the kids answer exactly.
-fn deep_groups(windows: bool) -> Vec<(Hash, Envelope)> {
+fn deep_groups(windows: bool, rewrites: u32) -> Vec<(Hash, Envelope)> {
     let (home, objects) = begun(13);
     let spec = |t: usize| {
         if windows && t % 7 == 3 {
@@ -325,7 +325,7 @@ fn deep_groups(windows: bool) -> Vec<(Hash, Envelope)> {
         events.push(component(&format!("g{g}"), &names));
     }
     let mut preview = with(home, objects, events);
-    for d in 0..REWRITES {
+    for d in 0..rewrites {
         let when = Datetime::new(2026, 9, 2, 1, d, 0, 0).expect("an instant");
         for t in 0..PARENTS * KIDS {
             let id = format!("g{}k{}", t / KIDS, t % KIDS);
@@ -358,8 +358,15 @@ fn deep_groups(windows: bool) -> Vec<(Hash, Envelope)> {
 #[ignore = "a measurement, printed, not a law"]
 fn measure_next_over_rows_with_a_history() {
     let life = name("life");
-    for windows in [false, true] {
-        let read = Read::of_objects([(life.clone(), Untrusted::none(), deep_groups(windows))]);
+    for (windows, rewrites) in DEPTHS
+        .into_iter()
+        .flat_map(|depth| [(false, depth), (true, depth)])
+    {
+        let read = Read::of_objects([(
+            life.clone(),
+            Untrusted::none(),
+            deep_groups(windows, rewrites),
+        )]);
         let set = read.set(at(3));
         let rows = set.entries(&life).expect("rows");
         let mut kinds: BTreeMap<&str, (usize, Duration)> = BTreeMap::new();
@@ -377,7 +384,7 @@ fn measure_next_over_rows_with_a_history() {
             *spent += started.elapsed();
         }
         eprintln!(
-            "windows {windows}: {} rows, plain next change per row {kinds:?}",
+            "windows {windows}, {rewrites} rewrites: {} rows, plain next change per row {kinds:?}",
             rows.len()
         );
         for minute in 0..3 {
