@@ -133,8 +133,7 @@ pub fn own_lines_let_go(lines: &str, free: &str) -> Result<String, JsError> {
     json(&row)
 }
 
-/// `[{name, line, at, actor}]`: the asks the row `row` keeps beside the records of the lines
-/// `names` (`[<name>, …]`), each named by the line it sealed; refused where either does not read.
+/// `[{name, line, at, actor}]`: the asks `row` keeps beside the lines `names` (`[<name>, …]`).
 #[wasm_bindgen]
 pub fn own_lines_asked(row: &str, names: &str) -> Result<String, JsError> {
     let row = Row::read(row)?;
