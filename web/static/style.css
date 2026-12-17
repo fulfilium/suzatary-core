@@ -6173,9 +6173,10 @@ h1[tabindex="-1"]:focus {
   gap: var(--s-2);
 }
 
+/* The words and a refusal share one cell, so the row keeps its height. */
 .watchrow {
-  display: flex;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: 1fr auto;
   align-items: center;
   gap: var(--s-3);
   background: var(--tint);
@@ -6183,6 +6184,19 @@ h1[tabindex="-1"]:focus {
   border-radius: var(--r-card);
   padding: var(--s-2) var(--s-3);
   font-size: var(--t-small);
+}
+
+.watchrow .watchwhat,
+.watchrow .problem {
+  grid-area: 1 / 1;
+}
+
+.watchrow .watchdoing:has(.problem) {
+  display: contents;
+}
+
+.watchrow:has(.problem) .watchwhat {
+  visibility: hidden;
 }
 
 .rowrule {
