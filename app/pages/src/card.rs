@@ -15,7 +15,7 @@ use suzatary_inbox::wire::inbox::{
     Asker, Asks, CardAnswer, CardFile, CardLink, CodingFile, CodingSession, FileFrom, FixThen,
     ProposedAct, ProposedObject, Reaches, Subject,
 };
-use suzatary_topics::wire::topics::{ProposalRow, ProposalState, TapDrawn};
+use suzatary_topics::wire::topics::{CardStanding, Decided, ProposalRow, ProposalState};
 use viewtree::Attr::{Class, Data, Hidden, Href, Title, Type};
 use viewtree::kit::para;
 use viewtree::node::slot;
@@ -157,41 +157,16 @@ pub enum Ev {
     Drop,
     Reply,
     Fix,
+    /// Drops a decision the device keeps and could not write.
+    LetGo,
 }
 
-/// A link's card follows a yes by sending the link again.
+/// What the page does with a tap once the device holds it. A tap that took says nothing: the
+/// card leaves, or it comes back with words.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Then {
-    pub after: After,
+    /// A link's card follows a yes by sending the link again.
     pub yes: bool,
-}
-
-/// What the page does once the box took a tap.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub enum After {
-    /// Says what was done.
-    Toast { done: String },
-    /// Goes to the place of the app a fix continues on.
-    Go { href: String },
-}
-
-impl After {
-    /// A card's `done` words may start without a capital; the toast is a sentence.
-    fn toast(done: impl Into<String>) -> Self {
-        let done = done.into();
-        let mut chars = done.chars();
-        let done = chars.next().map_or_else(String::new, |first| {
-            first.to_uppercase().chain(chars).collect()
-        });
-        After::Toast { done }
-    }
-
-    fn out(&self) -> Out {
-        match self {
-            After::Toast { done } => Out::Toast(ToastKind::Info, done.clone()),
-            After::Go { href } => Out::Go(href.clone()),
-        }
-    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -216,26 +191,55 @@ pub(crate) struct Cards {
     entries: BTreeMap<Key, Entry>,
     /// The details the viewer opened or shut.
     details: Folds<Details, 256>,
-    /// Fixes the page sent: it goes on once the tab has kept the fix and the card has moved, in
-    /// either order, since the place it goes on to is served only once the box has performed it.
+    /// Fixes the page sent: each goes on once its card has moved, since the place it goes on to is
+    /// served only once the box has performed it.
     following: BTreeMap<Key, Follow>,
+    /// The answers the page sent that its row does not show a standing for yet.
+    made: BTreeMap<Key, Made>,
 }
 
-/// How far a fix has come, with the card's signature when it was tapped.
+/// A fix, with the card's signature when it was tapped.
 #[derive(Debug, Clone)]
-enum Follow {
-    Sealing {
-        was: String,
-        after: After,
-    },
-    Kept {
-        was: String,
-        after: After,
-    },
-    /// The card moved before the tab kept the fix.
-    Moved {
-        after: After,
-    },
+struct Follow {
+    was: String,
+    go: String,
+}
+
+/// What the page knows of an answer it sent, until the row says where the decision stands.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Made {
+    /// The journal kept it, and the row does not say so yet.
+    Kept,
+    /// The journal would not keep it, in its own words.
+    Unkept(String),
+}
+
+/// Where the decision on a card stands, as the card draws it: the row's standing, or what the page
+/// knows while the row has none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Stance<'a> {
+    Undecided,
+    Made,
+    Unkept(&'a str),
+    Journal(&'a CardStanding),
+}
+
+impl Stance<'_> {
+    /// The decision took: the card has nothing more to ask.
+    pub(crate) const fn took(&self) -> bool {
+        match self {
+            Stance::Made
+            | Stance::Journal(
+                CardStanding::Kept {}
+                | CardStanding::Sending {}
+                | CardStanding::AwaitingTrust {}
+                | CardStanding::Taken {},
+            ) => true,
+            Stance::Undecided
+            | Stance::Unkept(_)
+            | Stance::Journal(CardStanding::Unmade {} | CardStanding::Refused { .. }) => false,
+        }
+    }
 }
 
 /// The card as its row showed it.
@@ -279,17 +283,6 @@ fn coding_state(c: &CodingSession) -> &'static str {
         CodingSession::Merged { .. } => "merged",
         CodingSession::Dropped { .. } => "dropped",
     }
-}
-
-#[must_use]
-pub const fn answerable(s: ProposalState) -> bool {
-    matches!(
-        s,
-        ProposalState::Standing
-            | ProposalState::Failed
-            | ProposalState::Refused
-            | ProposalState::Unfinished
-    )
 }
 
 fn tried(n: u32) -> String {
@@ -408,25 +401,32 @@ impl Cards {
         self.uis.get(key).cloned().unwrap_or_default()
     }
 
-    /// A fix goes on once its card moves.
+    /// A fix goes on once its card moves, and an answer the row now stands for is the row's to say.
     pub(crate) fn settled<'a>(
         &mut self,
         row: impl Fn(&Key) -> Option<&'a ProposalRow>,
     ) -> Vec<Out> {
+        self.made
+            .retain(|k, _| !row(k).is_some_and(|r| matches!(r.decided, Decided::Decided { .. })));
         let mut out = Vec::new();
-        let moved = |k: &Key, was: &str| row(k).is_some_and(|r| signature(r) != was);
         for (k, follow) in std::mem::take(&mut self.following) {
-            match follow {
-                Follow::Sealing { was, after } if moved(&k, &was) => {
-                    self.following.insert(k, Follow::Moved { after });
-                }
-                Follow::Kept { was, after } if moved(&k, &was) => out.push(after.out()),
-                Follow::Sealing { .. } | Follow::Kept { .. } | Follow::Moved { .. } => {
-                    self.following.insert(k, follow);
-                }
+            if row(&k).is_some_and(|r| signature(r) != follow.was) {
+                out.push(Out::Go(follow.go));
+            } else {
+                self.following.insert(k, follow);
             }
         }
         out
+    }
+
+    /// Where the decision on the card stands, as the card draws it.
+    pub(crate) fn stance<'a>(&'a self, key: &Key, row: &'a ProposalRow) -> Stance<'a> {
+        match (&row.decided, self.made.get(key)) {
+            (Decided::Decided { standing }, _) => Stance::Journal(standing),
+            (Decided::Undecided {}, Some(Made::Kept)) => Stance::Made,
+            (Decided::Undecided {}, Some(Made::Unkept(words))) => Stance::Unkept(words),
+            (Decided::Undecided {}, None) => Stance::Undecided,
+        }
     }
 
     pub(crate) fn held(&mut self, key: Key, v: &serde_json::Value) {
@@ -458,20 +458,21 @@ impl Cards {
         let (ui, out) = match wants(key, row, &was, ev) {
             Wants::Ui(ui) => (ui, Vec::new()),
             Wants::Out(o) => (was.clone(), o),
-            Wants::Answer(answer, after, secret) => {
+            Wants::Answer(answer, go, secret) => {
                 self.entries.remove(key);
                 let yes = matches!(answer, Answering::Tap { .. });
                 let at = asked(key, row);
-                if matches!(answer, Answering::Fix) {
+                self.made.remove(key);
+                if let Some(href) = &go {
                     self.following.insert(
                         key.clone(),
-                        Follow::Sealing {
+                        Follow {
                             was: signature(row),
-                            after: after.clone(),
+                            go: href.clone(),
                         },
                     );
                 }
-                let then = Then { after, yes };
+                let then = Then { yes };
                 (
                     rest,
                     vec![Out::Act(
@@ -503,8 +504,13 @@ impl Cards {
         out
     }
 
-    #[must_use]
-    pub(crate) fn endorsed(key: &Key, at: Asked, note: String, then: Then, a: Answer) -> Vec<Out> {
+    /// The registration signed, the card is tapped; a signature that failed is said on the card.
+    pub(crate) fn endorsed(
+        &mut self,
+        key: &Key,
+        (at, note, then): (Asked, String, Then),
+        a: Answer,
+    ) -> Vec<Out> {
         match answered::<crate::runtime::Endorsement>(a) {
             Ok(endorsement) => vec![Out::Act(
                 key.clone(),
@@ -519,25 +525,39 @@ impl Cards {
                 Secret::None,
                 then,
             )],
-            Err(e) => vec![Out::Toast(ToastKind::Error, e)],
+            Err(e) => {
+                self.made.insert(key.clone(), Made::Unkept(e));
+                Vec::new()
+            }
         }
     }
 
-    pub(crate) fn answered(&mut self, key: &Key, then: &Then, a: Answer) -> Vec<Out> {
-        let follow = self.following.remove(key);
-        match (answered::<Kept>(a), follow) {
-            (Ok(Kept {}), None) => vec![then.after.out()],
-            (Ok(Kept {}), Some(Follow::Sealing { was, after })) => {
-                self.following
-                    .insert(key.clone(), Follow::Kept { was, after });
+    /// An answer the device kept says nothing. One it did not keep is said on the card, which
+    /// keeps its buttons; where the card no longer asks (a decision let go), it is a toast.
+    pub(crate) fn answered<'a>(
+        &mut self,
+        key: &Key,
+        a: Answer,
+        row: impl Fn(&Key) -> Option<&'a ProposalRow>,
+    ) -> Vec<Out> {
+        match answered::<Kept>(a) {
+            Ok(Kept {}) => {
+                // The card leaves once the device holds the answer, which is after the page has read its field.
+                if row(key).is_some_and(|r| matches!(r.decided, Decided::Undecided {})) {
+                    self.made.insert(key.clone(), Made::Kept);
+                }
                 Vec::new()
             }
-            (Ok(Kept {}), Some(Follow::Moved { after })) => vec![after.out()],
-            (Ok(Kept {}), Some(kept @ Follow::Kept { .. })) => {
-                self.following.insert(key.clone(), kept);
-                Vec::new()
+            Err(e) => {
+                self.following.remove(key);
+                if row(key).is_some_and(|r| matches!(r.decided, Decided::Undecided {})) {
+                    self.made.insert(key.clone(), Made::Unkept(e));
+                    Vec::new()
+                } else {
+                    self.made.remove(key);
+                    vec![Out::Toast(ToastKind::Error, e)]
+                }
             }
-            (Err(e), _) => vec![Out::Toast(ToastKind::Error, e)],
         }
     }
 
@@ -551,13 +571,12 @@ impl Cards {
         lift: fn(Key, Ev) -> M,
     ) -> Node<M> {
         let key = Key::of(d.conversation, d.row);
-        let sending = self.following.contains_key(&key);
         let (attrs, parts) = view(
             d,
             &self.ui(&key),
             self.entry(&key),
             &key,
-            sending,
+            &self.stance(&key, d.row),
             self.details_of(&key),
         );
         let mut el = viewtree::node::el(viewtree::Tag::Div);
@@ -579,7 +598,7 @@ impl Cards {
 enum Wants {
     Ui(Ui),
     Out(Vec<Out>),
-    Answer(Answering, After, Secret),
+    Answer(Answering, Option<String>, Secret),
     Endorse(Out),
 }
 
@@ -593,7 +612,7 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
         &[]
     };
     let note = || ui.text.trim().to_owned();
-    let reason = |answer: fn(String) -> Answering, done: &str| {
+    let reason = |answer: fn(String) -> Answering| {
         let r = note();
         if r.is_empty() {
             Wants::Out(vec![
@@ -601,7 +620,7 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
                 Out::Toast(ToastKind::Error, WHY_FIRST.to_owned()),
             ])
         } else {
-            Wants::Answer(answer(r), After::toast(done), Secret::None)
+            Wants::Answer(answer(r), None, Secret::None)
         }
     };
     match ev {
@@ -616,14 +635,22 @@ fn wants(key: &Key, row: &ProposalRow, ui: &Ui, ev: Ev) -> Wants {
             Some(a) => yes(key, row, a, ui),
             None => Wants::Ui(ui.clone()),
         },
-        Ev::Dismiss => reason(|reason| Answering::Dismiss { reason }, "dismissed"),
-        Ev::Drop => reason(|reason| Answering::Drop { reason }, "Dropped"),
+        Ev::Dismiss => reason(|reason| Answering::Dismiss { reason }),
+        Ev::Drop => reason(|reason| Answering::Drop { reason }),
         Ev::Reply => Wants::Out(vec![Out::Reply(key.clone())]),
+        Ev::LetGo => Wants::Out(vec![Out::Act(
+            key.clone(),
+            Act::LetGo {
+                at: asked(key, row),
+            },
+            Secret::None,
+            Then { yes: false },
+        )]),
         Ev::Fix => match &row.card.link {
             Some(CardLink::Fix { then, .. }) => Wants::Answer(
                 Answering::Fix,
                 match then {
-                    FixThen::Place { href } => After::Go { href: href.clone() },
+                    FixThen::Place { href } => Some(href.clone()),
                 },
                 Secret::None,
             ),
@@ -642,26 +669,25 @@ fn asks_value(row: &ProposalRow, n: usize) -> bool {
 }
 
 fn yes(key: &Key, row: &ProposalRow, a: &CardAnswer, ui: &Ui) -> Wants {
-    let done = After::toast(a.done.clone());
     let note = ui.text.trim().to_owned();
     match &a.asks {
-        Asks::Now => Wants::Answer(tap(String::new(), false), done, Secret::None),
+        Asks::Now => Wants::Answer(tap(String::new(), false), None, Secret::None),
         Asks::Value { .. } => Wants::Answer(
             tap(String::new(), false),
-            done,
+            None,
             Secret::Field {
                 field: key.field("secret"),
                 keep: key.print(),
             },
         ),
-        Asks::Confirm { .. } => Wants::Answer(tap(note, false), done, Secret::None),
-        Asks::Always { .. } => Wants::Answer(tap(note, true), done, Secret::None),
+        Asks::Confirm { .. } => Wants::Answer(tap(note, false), None, Secret::None),
+        Asks::Always { .. } => Wants::Answer(tap(note, true), None, Secret::None),
         Asks::Endorse { .. } => match &row.act {
             ProposedAct::Device { actor, key: device, .. } => Wants::Endorse(Out::Endorse(
                 key.clone(),
                 actor.clone(),
                 device.clone(),
-                Then { after: done, yes: true },
+                Then { yes: true },
                 note,
                 asked(key, row),
             )),
@@ -990,32 +1016,23 @@ enum Acting<'a> {
     Settled,
     Readonly,
     Waiting,
-    /// The owner's tap is in the replica and no response answers it: what is said of where it is.
-    Tapped(String),
+    /// The device could not write the decision, and keeps it: said, with a way to let it go.
+    Unmade,
     Confirming(usize, &'a CardAnswer),
     Saying,
     Idle,
 }
 
-/// Where the owner's tap stands, from the replica's objects alone.
-fn tapped_line(row: &ProposalRow, offsets: &[Offset]) -> Option<String> {
-    match &row.tapped {
-        TapDrawn::Held { at } => Some(format!("Tapped {} · not at the box yet", when(offsets, at))),
-        TapDrawn::AtBox { at } => Some(format!("Tapped {} · at the box", when(offsets, at))),
-        TapDrawn::Quiet {} | TapDrawn::Refused { .. } => None,
-    }
-}
-
-fn acting<'a>(d: Drawn<'a>, ui: &Ui, shown: &Pending) -> Acting<'a> {
+fn acting<'a>(d: Drawn<'a>, ui: &Ui, shown: &Pending, stance: &Stance<'a>) -> Acting<'a> {
     let row = d.row;
-    if !answerable(row.state) {
+    if !row.state.asks() || stance.took() {
         Acting::Settled
     } else if !matches!(d.reach, Reach::Writes) {
         Acting::Readonly
     } else if shown.waits() {
         Acting::Waiting
-    } else if let Some(line) = tapped_line(row, d.offsets) {
-        Acting::Tapped(line)
+    } else if matches!(stance, Stance::Journal(CardStanding::Unmade {})) {
+        Acting::Unmade
     } else {
         match (
             yes_of(row, ui).filter(|_| row.card.problem.is_empty()),
@@ -1033,7 +1050,7 @@ fn acting<'a>(d: Drawn<'a>, ui: &Ui, shown: &Pending) -> Acting<'a> {
 fn asked_value(d: Drawn<'_>, acting: &Acting<'_>, key: &Key, entry: Entry) -> Option<Node<Ev>> {
     let card = &d.row.card;
     let asking = matches!(acting, Acting::Idle) && card.problem.is_empty();
-    (answerable(d.row.state) && matches!(d.reach, Reach::Writes))
+    (d.row.state.asks() && matches!(d.reach, Reach::Writes))
         .then(|| {
             card.answers
                 .iter()
@@ -1065,10 +1082,12 @@ fn acts(
         Acting::Waiting => {
             return Some(view! { Div "proposalact-row" [asked_line(shown), reply.cloned()] });
         }
-        Acting::Tapped(line) => {
-            return Some(
-                view! { Div "proposalact-row" [view! { Span "proposaltapped" [line.as_str()] }, reply.cloned()] },
-            );
+        Acting::Unmade => {
+            return Some(view! { Div "proposalact-row" [
+                view! { Span "proposalunmade" ["Not sent yet: this phone could not write your answer. It is kept here and tried again, or you can let it go."] },
+                button("act act-letgo", "Let it go", Ev::LetGo),
+                reply.cloned(),
+            ] });
         }
         Acting::Confirming(n, a) => {
             let (question, yes) = match &a.asks {
@@ -1197,17 +1216,40 @@ fn details(d: Drawn<'_>, key: &Key, open: Fold, carried: usize) -> Node<Ev> {
 /// A card's parts in their places, each present or not.
 type Parts = Vec<Option<Node<Ev>>>;
 
+impl Pending {
+    /// What the card says of the decision on it: the words of a refusal, or of an answer that was not kept.
+    fn of(stance: &Stance<'_>) -> Pending {
+        match stance {
+            Stance::Journal(CardStanding::Refused { why }) => Pending::Refused {
+                e: format!("Not taken by the box: {why}"),
+            },
+            Stance::Unkept(words) => Pending::Refused {
+                e: (*words).to_owned(),
+            },
+            Stance::Undecided
+            | Stance::Made
+            | Stance::Journal(
+                CardStanding::Kept {}
+                | CardStanding::Unmade {}
+                | CardStanding::Sending {}
+                | CardStanding::AwaitingTrust {}
+                | CardStanding::Taken {},
+            ) => Pending::Quiet,
+        }
+    }
+}
+
 fn view(
     d: Drawn<'_>,
     ui: &Ui,
     entry: Entry,
     key: &Key,
-    sending: bool,
+    stance: &Stance<'_>,
     open: Fold,
 ) -> (Vec<(viewtree::Attr, String)>, Parts) {
     let row = d.row;
     let card = &row.card;
-    let shown = Pending::of_tap(&row.tapped).or(sending);
+    let shown = Pending::of(stance);
     let writes = matches!(d.reach, Reach::Writes);
     let tag = match d.placed {
         Placed::Setup => None,
@@ -1239,10 +1281,10 @@ fn view(
     let details = details(d, key, open, carried);
     let outcome =
         (row.state != ProposalState::Standing).then(|| para("proposaloutcome", said(row)));
-    let acting = acting(d, ui, &shown);
+    let acting = acting(d, ui, &shown, stance);
     let asked = asked_value(d, &acting, key, entry);
     let acts = acts(d, &acting, ui, key, entry, &shown, reply.as_ref());
-    let session = (!answerable(row.state))
+    let session = (!row.state.asks())
         .then(|| {
             row.coding
                 .as_ref()
@@ -1284,7 +1326,7 @@ fn view(
             CardLink::Page { label, href } => {
                 Some(view! { A "act act-help proposallink" {Href => href} [label.as_str()] })
             }
-            CardLink::Fix { label, .. } => writes.then(|| {
+            CardLink::Fix { label, .. } => (writes && !stance.took()).then(|| {
                 view! { Button "act act-fix proposallink" {Type => "button"} @click(Ev::Fix) [label.as_str()] }
             }),
         }),
@@ -1386,8 +1428,8 @@ impl Cards {
         row: impl Fn(&Key) -> Option<&'a ProposalRow>,
     ) -> Vec<Out> {
         match asking {
-            Asking::Act { key, then } => {
-                let mut out = self.answered(&key, &then, a);
+            Asking::Act { key, .. } => {
+                let mut out = self.answered(&key, a, &row);
                 out.extend(self.settled(row));
                 out
             }
@@ -1396,20 +1438,13 @@ impl Cards {
                 then,
                 note,
                 at,
-            } => Cards::endorsed(&key, at, note, then, a),
+            } => self.endorsed(&key, (at, note, then), a),
         }
     }
 
     /// Taps the link's card again with the link it was last tapped with.
     #[must_use]
     pub(crate) fn resend(link: &Key, row: &ProposalRow) -> Out {
-        let done = row
-            .card
-            .answers
-            .iter()
-            .find(|a| matches!(a.asks, Asks::Value { .. }))
-            .map_or_else(String::new, |a| a.done.clone());
-        let done = After::toast(done);
         Out::Act(
             link.clone(),
             Act::Answer {
@@ -1417,10 +1452,7 @@ impl Cards {
                 answer: tap(String::new(), false),
             },
             Secret::Kept { kept: link.print() },
-            Then {
-                after: done,
-                yes: false,
-            },
+            Then { yes: false },
         )
     }
 }
@@ -1433,6 +1465,7 @@ pub(crate) fn taken(a: &Answer) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
     use serde_json::json;
     use viewtree::Text;
 
@@ -1457,7 +1490,7 @@ mod tests {
     /// A row of the sign-in card at `state`, with `outcome`.
     fn row(state: &str, outcome: &str) -> ProposalRow {
         serde_json::from_value(serde_json::json!({
-            "index": 0, "proposal": "p0", "tapped": {"kind": "quiet"},
+            "index": 0, "proposal": "p0", "decided": {"kind": "undecided"},
             "act": {"kind": "auth", "account": "ada@example.test", "sentence": "Sign in."},
             "why": "Because", "sources": ["todo:life/renewcard"], "at": "2026-11-13T09:00:00",
             "state": state, "outcome": outcome, "tries": 0, "turn": 1, "coding": null,
@@ -1471,71 +1504,127 @@ mod tests {
     }
 
     /// A fix is kept before the box performs it, and the place it goes on to is served only once it
-    /// has: the page goes on once, when the tab has kept the fix and its card has moved, in either
-    /// order, and not when the fix is only kept.
+    /// has: the page goes on once, when its card has moved, and never for a fix the device did not
+    /// keep.
     #[test]
-    fn a_fix_goes_on_once_it_is_kept_and_its_card_has_moved() {
+    fn a_fix_goes_on_once_its_card_has_moved() {
         let key = Key {
             conversation: "setup".to_owned(),
             index: 0,
         };
         let standing = row("standing", "");
         let started = row("started", "started at 09:00, open until 09:30");
-        let after = After::Go {
-            href: "#/conversation/setup".to_owned(),
-        };
-        let then = Then {
-            after: after.clone(),
-            yes: false,
-        };
-        let kept = || Answer::Done {
-            body: Text::printed(&serde_json::json!({})),
-        };
         let tapped = || {
             let mut cards = Cards::default();
             cards.following.insert(
                 key.clone(),
-                Follow::Sealing {
+                Follow {
                     was: signature(&standing),
-                    after: after.clone(),
+                    go: "#/conversation/setup".to_owned(),
                 },
             );
             cards
         };
         let gone = vec![Out::Go("#/conversation/setup".to_owned())];
+        let kept = Answer::Done {
+            body: Text::printed(&serde_json::json!({})),
+        };
 
         let mut cards = tapped();
         assert!(
-            cards.answered(&key, &then, kept()).is_empty(),
+            cards.answered(&key, kept, |_| Some(&standing)).is_empty(),
             "kept is not performed"
         );
         assert!(cards.settled(|_| Some(&standing)).is_empty());
         assert_eq!(cards.settled(|_| Some(&started)), gone);
         assert!(cards.settled(|_| Some(&started)).is_empty(), "said once");
 
-        let mut early = tapped();
-        assert!(
-            early.settled(|_| Some(&started)).is_empty(),
-            "not before it is kept"
-        );
-        assert_eq!(early.answered(&key, &then, kept()), gone);
-        assert!(early.settled(|_| Some(&started)).is_empty(), "said once");
-
         let mut refused = tapped();
         let words = Answer::Refused {
             status: 0,
             words: "this device only reads".to_owned(),
         };
+        assert!(
+            refused
+                .answered(&key, words, |_| Some(&standing))
+                .is_empty()
+        );
         assert_eq!(
-            refused.answered(&key, &then, words),
-            vec![Out::Toast(
-                ToastKind::Error,
-                "this device only reads".to_owned()
-            )]
+            refused.made.get(&key),
+            Some(&Made::Unkept("this device only reads".to_owned())),
+            "the card says it did not keep the answer"
         );
         assert!(
             refused.settled(|_| Some(&started)).is_empty(),
             "a fix not kept goes nowhere"
         );
+    }
+
+    fn decided() -> impl Strategy<Value = Decided> {
+        let words = || prop::sample::select(vec!["a", "the box said no"]).prop_map(str::to_owned);
+        let standing = prop_oneof![
+            Just(CardStanding::Kept {}),
+            Just(CardStanding::Unmade {}),
+            Just(CardStanding::Sending {}),
+            Just(CardStanding::AwaitingTrust {}),
+            words().prop_map(|why| CardStanding::Refused { why }),
+            Just(CardStanding::Taken {}),
+        ];
+        prop_oneof![
+            Just(Decided::Undecided {}),
+            standing.prop_map(|standing| Decided::Decided { standing }),
+        ]
+    }
+
+    /// What a card of `row` draws, from a page that remembers `made` of its answer.
+    fn drawn_with(row: &ProposalRow, made: Option<&Made>) -> String {
+        let mut cards = Cards::default();
+        let key = Key::of("setup", row);
+        if let Some(made) = made {
+            cards.made.insert(key, made.clone());
+        }
+        let names = crate::named::Known::default();
+        let drawn = Drawn {
+            conversation: "setup",
+            row,
+            placed: Placed::Conversation,
+            reach: &Reach::Writes,
+            offsets: &[],
+            names: names.names(None),
+            opened: false,
+        };
+        format!("{:?}", cards.view(drawn, None, Vec::new(), |_, ev| ev))
+    }
+
+    proptest::proptest! {
+        /// A card offers what its row and the standing of the decision on it say. What the page
+        /// remembers of an answer shows only until the row has a standing of its own.
+        #[test]
+        fn a_card_is_a_function_of_its_row_and_standing(
+            decided in decided(),
+            made in prop::option::of(prop_oneof![
+                Just(Made::Kept),
+                Just(Made::Unkept("not kept".to_owned())),
+            ]),
+        ) {
+            let mut row = row("standing", "");
+            row.decided = decided.clone();
+            let key = Key::of("setup", &row);
+            let mut cards = Cards::default();
+            if let Some(made) = &made {
+                cards.made.insert(key.clone(), made.clone());
+            }
+            let stance = cards.stance(&key, &row);
+            let tree = drawn_with(&row, made.as_ref());
+            if matches!(decided, Decided::Decided { .. }) {
+                prop_assert_eq!(&tree, &drawn_with(&row, None), "the row's standing shadows the page's memory");
+            }
+            let (dismiss, let_go) = (tree.contains("act-dismiss"), tree.contains("act-letgo"));
+            match stance {
+                Stance::Journal(CardStanding::Unmade {}) => prop_assert!(let_go && !dismiss),
+                s if s.took() => prop_assert!(!let_go && !dismiss),
+                _ => prop_assert!(dismiss && !let_go),
+            }
+        }
     }
 }

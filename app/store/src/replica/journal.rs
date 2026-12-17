@@ -12,6 +12,9 @@
 //! 3. A decision is never lost: the box holds it, or the box refused it, or the person let it go,
 //!    or the journal still holds it.
 //! 4. A reset costs nothing: what it drops is spelled again over the new heads.
+//! 5. A refused row keeps the box's words while the card it answers asks for an answer, and goes
+//!    when the card stops asking (or the store has no card): an ended row is never spelled again,
+//!    whatever a reset does to the refused object.
 
 use serde::{Deserialize, Serialize};
 
@@ -72,9 +75,10 @@ pub enum Standing<W> {
 pub enum Settling {
     /// Spell it as an object.
     Spell,
-    /// Leave it: an object spells it, and the box has not landed its copy.
+    /// Leave it: an object spells it and the box has not landed its copy, or the box refused it and
+    /// the row keeps its words until the person answers again.
     Wait,
-    /// Let the row go: the box holds it, or refused it for good.
+    /// Let the row go: the box holds it.
     Drop,
 }
 
@@ -102,7 +106,7 @@ pub fn reading<W: Clone>(tried: &Tried<W>, seen: &Seen) -> Reading<W> {
         Seen::Unsent { standing } => match standing {
             Writing::Sending => (Standing::Sending, Settling::Wait),
             Writing::AwaitingTrust => (Standing::AwaitingTrust, Settling::Wait),
-            Writing::Refused { why } => (Standing::Refused { why: why.clone() }, Settling::Drop),
+            Writing::Refused { why } => (Standing::Refused { why: why.clone() }, Settling::Wait),
         },
         Seen::Taken => (Standing::Taken, Settling::Wait),
         Seen::Landed => (Standing::Taken, Settling::Drop),
@@ -146,6 +150,8 @@ mod tests {
         boxed: BTreeSet<(u8, u32)>,
         refused: BTreeSet<u8>,
         let_go: BTreeSet<u8>,
+        /// Decisions whose cards no longer ask for an answer.
+        closed: BTreeSet<u8>,
         kept: BTreeSet<u8>,
         /// The store's reading throws, so nothing is spelled.
         unreadable: bool,
@@ -166,6 +172,8 @@ mod tests {
         Break,
         Mend,
         LetGo(u8),
+        /// The card of a decision stops asking for an answer.
+        Closes(u8),
     }
 
     fn act() -> impl Strategy<Value = Act> {
@@ -181,7 +189,8 @@ mod tests {
             3 => Just(Act::Landing),
             1 => Just(Act::Break),
             1 => Just(Act::Mend),
-            1 => n.prop_map(Act::LetGo),
+            1 => n.clone().prop_map(Act::LetGo),
+            1 => n.prop_map(Act::Closes),
         ]
     }
 
@@ -211,7 +220,14 @@ mod tests {
             }
             for n in self.rows.keys().copied().collect::<Vec<_>>() {
                 let tried = self.rows[&n].clone();
-                match reading(&tried, &self.seen(n)).settling {
+                let read = reading(&tried, &self.seen(n));
+                // A refused row ends with its card.
+                let ended =
+                    matches!(read.standing, Standing::Refused { .. }) && self.closed.contains(&n);
+                match read.settling {
+                    Settling::Wait if ended => {
+                        self.rows.remove(&n);
+                    }
                     Settling::Drop => {
                         self.rows.remove(&n);
                     }
@@ -298,7 +314,10 @@ mod tests {
                 }
                 Act::Break => self.unreadable = true,
                 Act::Mend => self.unreadable = false,
-                // The person lets go of a refused decision's row: the only way a row leaves unspelled.
+                Act::Closes(n) => {
+                    self.closed.insert(n);
+                }
+                // The person lets go of a decision the device could not make: the only way a row leaves unspelled.
                 Act::LetGo(n) => {
                     if matches!(
                         reading(

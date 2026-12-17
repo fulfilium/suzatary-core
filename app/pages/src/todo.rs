@@ -9,6 +9,7 @@ use components::{
     Checkbox, Component, Disclosure, Fold, Folds, Press, Role as ToggleRole, Switch, Tick, Toggle,
 };
 use prodrome_json::FromJson;
+use std::collections::BTreeMap;
 use suzatary_api::wire::{Attachment, Levelled, Membership, Moved, TodoPayload, UpdateTodo};
 use suzatary_base::escape::{Escaped, unescape_markup};
 use suzatary_base::reference::TodoRef;
@@ -229,6 +230,7 @@ pub struct Model {
     moving: Moving,
     folds: Folds<Part, 3>,
     owed: Owed,
+    ticking: BTreeMap<usize, bool>,
     restore: Restore,
 }
 
@@ -318,6 +320,7 @@ impl Model {
             moving: Moving::Shut,
             folds: Folds::new(),
             owed: Owed::Nothing,
+            ticking: BTreeMap::new(),
             restore,
         }
     }
@@ -546,21 +549,25 @@ impl Model {
     }
 
     fn tick(&mut self, line: usize) -> Vec<Fx> {
-        let Some(subs) = self
-            .entry()
-            .and_then(|e| e.authored.as_ref())
-            .map(|a| a.subtodos.clone())
-        else {
+        if !self.writes() {
+            return Vec::new();
+        }
+        let Some(authored) = self.entry().and_then(|e| e.authored.as_ref()) else {
             return Vec::new();
         };
-        let subtodos: Vec<suzatary_record::record::SubTodo> = subs
+        let lines = self.ticked(&authored.subtodos);
+        let Some(now) = lines.get(line).map(|s| s.done) else {
+            return Vec::new();
+        };
+        let subtodos: Vec<suzatary_record::record::SubTodo> = lines
             .into_iter()
             .enumerate()
             .map(|(i, s)| suzatary_record::record::SubTodo {
-                done: if i == line { !s.done } else { s.done },
+                done: if i == line { !now } else { s.done },
                 body: s.body,
             })
             .collect();
+        self.ticking.insert(line, !now);
         self.update_todo(
             Write::Tick { line },
             TodoPatch {
@@ -569,6 +576,19 @@ impl Model {
             },
             String::new(),
         )
+    }
+
+    /// The checklist as the person left it: a line ticked since the page's reading stands as the tick set it, until a
+    /// reading holds it.
+    fn ticked(&self, lines: &[SubTodo]) -> Vec<SubTodo> {
+        lines
+            .iter()
+            .enumerate()
+            .map(|(i, s)| SubTodo {
+                done: self.ticking.get(&i).copied().unwrap_or(s.done),
+                body: s.body.clone(),
+            })
+            .collect()
     }
 
     fn edited(&mut self, m: EditMsg) -> Vec<Fx> {
@@ -780,8 +800,16 @@ impl Model {
         }
     }
 
-    /// An edit opened over content another writer has since changed starts afresh.
-    fn restart_edit(&mut self) {
+    /// A new reading of the todo: an edit opened over content another writer has since changed starts afresh, and a tick
+    /// the reading holds is no longer pending.
+    fn reread(&mut self) {
+        let held: Vec<bool> = self
+            .entry()
+            .and_then(|e| e.authored.as_ref())
+            .map(|a| a.subtodos.iter().map(|s| s.done).collect())
+            .unwrap_or_default();
+        self.ticking
+            .retain(|&line, done| held.get(line) != Some(&*done));
         let now = self.payload().and_then(|p| p.entry.authored.clone());
         if let (Editing::Open(e), Some(now)) = (&mut self.edit, now)
             && now != e.of
@@ -805,6 +833,28 @@ impl Model {
         }
     }
 
+    /// What the tab's asks of the box now say of this page's build.
+    fn asks_heard(&mut self, reading: Reading<Answer>) -> Vec<Fx> {
+        let Reading::Val { v } = read::<Asks>(reading) else {
+            return Vec::new();
+        };
+        let build = self.build();
+        let filed = self.asks.hear(v).contains(&build);
+        match self.asks.about(&build) {
+            _ if self.filing && filed => {
+                self.filing = false;
+                vec![Effect::Go {
+                    href: Place::conversation(build::CONVERSATION.as_str()).href(),
+                }]
+            }
+            Pending::Refused { .. } => {
+                self.filing = false;
+                Vec::new()
+            }
+            Pending::Waiting | Pending::Quiet => Vec::new(),
+        }
+    }
+
     fn heard(&mut self, input: Input<Hold, Ask>) -> Vec<Fx> {
         match input {
             Input::Context(c) => {
@@ -817,7 +867,7 @@ impl Model {
                 behind,
             } => {
                 self.page = Held::of(reading, behind);
-                self.restart_edit();
+                self.reread();
                 let mut effects = self.rendered();
                 if self.payload().is_some() {
                     let restoring = self.restore.drawn();
@@ -831,10 +881,12 @@ impl Model {
                 ..
             } => {
                 self.fold = priced(read(reading), &self.prices);
-                // A fold that moved moves the prices with it.
-                let mut effects = self.resample();
-                effects.extend(self.prices.again(&self.chain));
+                self.reread();
+                let effects = self.resample();
                 effects
+                    .into_iter()
+                    .chain(self.prices.again(&self.chain))
+                    .collect()
             }
             Input::Held {
                 ask: Hold::Prices,
@@ -864,26 +916,7 @@ impl Model {
                 ask: Hold::Asks,
                 reading,
                 ..
-            } => {
-                let Reading::Val { v } = read::<Asks>(reading) else {
-                    return Vec::new();
-                };
-                let build = self.build();
-                let filed = self.asks.hear(v).contains(&build);
-                match self.asks.about(&build) {
-                    _ if self.filing && filed => {
-                        self.filing = false;
-                        vec![Effect::Go {
-                            href: Place::conversation(build::CONVERSATION.as_str()).href(),
-                        }]
-                    }
-                    Pending::Refused { .. } => {
-                        self.filing = false;
-                        Vec::new()
-                    }
-                    Pending::Waiting | Pending::Quiet => Vec::new(),
-                }
-            }
+            } => self.asks_heard(reading),
             Input::Held {
                 ask: Hold::Shelf,
                 reading,
@@ -940,6 +973,9 @@ impl Model {
     }
 
     fn refused(&mut self, write: Write, words: String) -> Vec<Fx> {
+        if let Write::Tick { line } = write {
+            self.ticking.remove(&line);
+        }
         let form = match (write, &mut self.edit, &mut self.level, &mut self.moving) {
             (Write::Save, Editing::Open(e), _, _) => Some(&mut e.said),
             (Write::Level, _, Levelling::Open { said, .. }, _) => Some(said),
@@ -1384,7 +1420,7 @@ impl Model {
             };
             view! { Li {Class => if s.done { "done" } else { "" }} [item] }
         };
-        view! { Ul "checklist" [a.subtodos.iter().enumerate().map(line).collect::<Vec<_>>()] }
+        view! { Ul "checklist" [self.ticked(&a.subtodos).iter().enumerate().map(line).collect::<Vec<_>>()] }
     }
 
     fn provenance(&self, e: &Entry) -> Option<Node<Msg>> {

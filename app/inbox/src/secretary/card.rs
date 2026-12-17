@@ -192,7 +192,6 @@ pub fn of(act: &ProposedAct) -> Card {
 fn auth_code(account: &str, consent: Option<&str>, sentence: &str) -> Card {
     Card {
         answers: vec![CardAnswer {
-            done: "opening the consent: press Continue".to_owned(),
             asks: Asks::Confirm {
                 question: format!(
                     "Sign {account} in? The box opens the provider's consent page; choose {account} there and allow every part it lists."
@@ -222,7 +221,6 @@ fn retired(sentence: &str) -> Card {
 fn calendar_event(account: &str, event: &str, sentence: &str) -> Card {
     Card {
         answers: vec![CardAnswer {
-            done: "adding to the calendar".to_owned(),
             asks: Asks::Confirm {
                 question: format!("Add {event} to {account}'s calendar?"),
                 yes: "Yes, add it".to_owned(),
@@ -244,7 +242,6 @@ fn consent(slot: Slot, account: &str, sentence: &str) -> Card {
     let words = slot.card(account, sentence);
     Card {
         answers: vec![CardAnswer {
-            done: words.done,
             asks: Asks::Confirm {
                 question: words.question,
                 yes: words.yes.to_owned(),
@@ -275,7 +272,6 @@ fn connect(
     ];
     Card {
         answers: vec![CardAnswer {
-            done: "connecting".to_owned(),
             asks: Asks::Confirm { question: "Connect it? The box writes it into the instance file, then files a card for each step." .to_owned(), yes: "Yes, connect it".to_owned() },
             ..answer("connect", "Connect")
         }],
@@ -297,7 +293,6 @@ fn disconnect(
     sentence: &str,
 ) -> Card {
     let remove = CardAnswer {
-        done: "removing".to_owned(),
         asks: Asks::Confirm {
             question: "Remove it from the instance file?".to_owned(),
             yes: "Yes, remove it".to_owned(),
@@ -319,7 +314,6 @@ fn disconnect(
                     ..remove
                 },
                 CardAnswer {
-                    done: "removing it and deleting its mail".to_owned(),
                     asks: Asks::Always {
                         question: "Remove it, and delete the mail kept for it on the box?"
                             .to_owned(),
@@ -351,7 +345,6 @@ fn disconnect(
 fn grant(plugin: &str, called: &str, origin: &str, sentence: &str) -> Card {
     Card {
         answers: vec![CardAnswer {
-            done: "allowing".to_owned(),
             asks: Asks::Confirm {
                 question: format!("Let {called} fetch from {origin}?"),
                 yes: "Yes, allow it".to_owned(),
@@ -432,7 +425,6 @@ fn coding_session(task: &str, sentence: &str) -> Card {
     Card {
         body: task.to_owned(),
         answers: vec![CardAnswer {
-            done: "starting".to_owned(),
             asks: Asks::Confirm { question: "Start a cloud coding session on this task? It spends the account's usage and hands the repository to an agent, which pushes a claude/ branch and a report; nothing is merged." .to_owned(), yes: "Yes, start it".to_owned() },
             ..answer("start", "Start")
         }],
@@ -447,7 +439,6 @@ fn coding_session(task: &str, sentence: &str) -> Card {
 fn device(actor: &str, key: &str, sentence: &str) -> Card {
     Card {
         answers: vec![CardAnswer {
-            done: "trusting the device".to_owned(),
             asks: Asks::Endorse {
                 question: format!(
                     "Trust this device to write as {actor}? Say yes only for a device you added yourself: what it signs will stand as yours."
@@ -479,7 +470,6 @@ fn decision(
     Card {
         body: body.to_owned(),
         answers: vec![CardAnswer {
-            done: "recording the decision".to_owned(),
             asks: Asks::Confirm {
                 question: if supersedes.is_empty() {
                     "Record this decision as yours?".to_owned()
@@ -508,7 +498,6 @@ fn remember(words: &RememberWords, about: memory::Kind, sentence: &str) -> Card 
     match words {
         RememberWords::Kept { fact } => Card {
             answers: vec![CardAnswer {
-                done: "remembering".to_owned(),
                 asks: Asks::Confirm {
                     question: format!(
                         "Remember this? Every conversation from now on reads it as background: {fact}"
@@ -546,7 +535,6 @@ fn consolidate(
     match words {
         RememberWords::Kept { fact } => Card {
             answers: vec![CardAnswer {
-                done: "merging".to_owned(),
                 asks: Asks::Confirm {
                     question: format!(
                         "Merge them? The facts it replaces leave the memory and their words are \
@@ -586,7 +574,6 @@ fn patch(
     Card {
         body: diff.to_owned(),
         answers: vec![CardAnswer {
-            done: format!("opening a pull request on {repo}"),
             asks: Asks::Confirm {
                 question: if visibility == Visibility::Public {
                     format!(
@@ -622,7 +609,6 @@ fn document(name: &str, folder: &str, size: &str, sentence: &str) -> Card {
     Card {
         answers: vec![
             CardAnswer {
-                done: format!("reading {name}"),
                 asks: Asks::Confirm {
                     question: format!(
                         "Allow {name} once? It is read into this conversation, with any SSN, ITIN, TIN or EIN, code, or card or bank number replaced by a placeholder that names its kind and last four digits, and the copy read can go on an email you tap."
@@ -632,7 +618,6 @@ fn document(name: &str, folder: &str, size: &str, sentence: &str) -> Card {
                 ..answer("read", "Allow once")
             },
             CardAnswer {
-                done: format!("allowing: {folder}"),
                 asks: Asks::Always {
                     question: format!(
                         "Always allow {folder}? This file is read now, and any later file under that folder is read without asking."
@@ -658,7 +643,6 @@ fn document(name: &str, folder: &str, size: &str, sentence: &str) -> Card {
 /// Always allow only when a rule was drafted.
 fn web(request: WebKind, target: &str, host: &str, always: &str, sentence: &str) -> Card {
     let mut answers = vec![CardAnswer {
-        done: format!("reading {host}"),
         asks: Asks::Confirm {
             question: question(sentence),
             yes: "Yes, allow it".to_owned(),
@@ -667,7 +651,6 @@ fn web(request: WebKind, target: &str, host: &str, always: &str, sentence: &str)
     }];
     if !always.is_empty() {
         answers.push(CardAnswer {
-            done: format!("allowing: {always}"),
             asks: Asks::Always { question: format!( "Always allow {always}? This request goes now, and any later one it covers runs without asking." ), yes: "Yes, always".to_owned() },
             ..answer("always", "Always allow")
         });
@@ -748,7 +731,6 @@ fn email(
         .cloned()
         .collect::<Vec<_>>()
         .join(", ");
-    let to = envelope.to.join(", ");
     let mut fields = vec![
         field("From", envelope.account),
         field("To", &envelope.to.join(", ")),
@@ -793,7 +775,6 @@ fn email(
     Card {
         body: body.to_owned(),
         answers: vec![CardAnswer {
-            done: format!("sending to {to}"),
             asks: Asks::Confirm {
                 question: format!("Send to {}{carrying}?", envelope.named()),
                 yes: "Yes, send it".to_owned(),
@@ -833,7 +814,6 @@ fn forward(
         title: "Proposed forward".to_owned(),
         files: files.to_vec(),
         answers: vec![CardAnswer {
-            done: format!("forwarding to {}", envelope.to.join(", ")),
             asks: Asks::Confirm {
                 question: format!("Forward {original} to {}?{holding}", envelope.named()),
                 yes: "Yes, forward it".to_owned(),
@@ -871,7 +851,6 @@ fn card(title: &str, sentence: &str, fields: Vec<CardField>, verb: &str) -> Card
 fn secret(label: &str, found: Option<&str>, link: Option<&str>) -> Card {
     Card {
         answers: vec![CardAnswer {
-            done: format!("storing {label}"),
             asks: Asks::Value {
                 input: suzatary_base::spelling::capitalised(label),
             },
@@ -917,7 +896,6 @@ pub fn secret_act(
 fn sign_in(sentence: &str) -> Card {
     Card {
         answers: vec![CardAnswer {
-            done: "starting the sign-in".to_owned(),
             asks: Asks::Confirm { question: "Start the sign-in? The box runs the model's sign-in and gives you its link to open." .to_owned(), yes: "Yes, start it".to_owned() },
             ..answer("connect", "Connect")
         }],
@@ -929,7 +907,6 @@ fn sign_in(sentence: &str) -> Card {
 fn unlock_store(sentence: &str) -> Card {
     Card {
         answers: vec![CardAnswer {
-            done: "asking the store again".to_owned(),
             asks: Asks::Now,
             ..answer("check", "Check again")
         }],
@@ -943,7 +920,6 @@ fn changeset(changes: &[crate::wire::inbox::ProposedObject], problem: &str) -> C
         rows: changes.to_vec(),
         problem: problem.to_owned(),
         answers: vec![CardAnswer {
-            done: "applying".to_owned(),
             asks: Asks::Confirm {
                 question: if n == 1 {
                     "Apply this change?".to_owned()
@@ -963,7 +939,6 @@ fn changeset(changes: &[crate::wire::inbox::ProposedObject], problem: &str) -> C
 fn erase(sentence: &str) -> Card {
     Card {
         answers: vec![CardAnswer {
-            done: "erasing".to_owned(),
             asks: Asks::Confirm {
                 question: format!(
                     "{} {}",
@@ -986,7 +961,6 @@ fn erase(sentence: &str) -> Card {
 fn retract(sentence: &str) -> Card {
     Card {
         answers: vec![CardAnswer {
-            done: "retracting".to_owned(),
             asks: Asks::Confirm {
                 question: question(sentence),
                 yes: "Yes, it is wrong".to_owned(),
@@ -1009,7 +983,6 @@ fn retract(sentence: &str) -> Card {
 fn noise(sender: &str, message: &str, sentence: &str) -> Card {
     Card {
         answers: vec![CardAnswer {
-            done: "ignoring it".to_owned(),
             asks: Asks::Confirm {
                 question: question(sentence),
                 yes: format!("Yes, ignore {sender}"),
@@ -1033,7 +1006,6 @@ fn noise(sender: &str, message: &str, sentence: &str) -> Card {
 fn afresh(sentence: &str) -> Card {
     Card {
         answers: vec![CardAnswer {
-            done: "starting afresh".to_owned(),
             ..answer("start", "Start it in a fresh conversation")
         }],
         ..card(
@@ -1049,7 +1021,6 @@ fn afresh(sentence: &str) -> Card {
 fn sign_in_code(url: &str, sentence: &str) -> Card {
     Card {
         answers: vec![CardAnswer {
-            done: "signing in".to_owned(),
             asks: Asks::Value {
                 input: "Code from the sign-in page".to_owned(),
             },
@@ -1075,7 +1046,6 @@ fn answer(verb: &str, label: &str) -> CardAnswer {
     CardAnswer {
         verb: verb.to_owned(),
         label: label.to_owned(),
-        done: String::new(),
         asks: Asks::Now,
     }
 }

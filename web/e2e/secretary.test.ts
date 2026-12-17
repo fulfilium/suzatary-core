@@ -305,11 +305,15 @@ app.scene("a tap whose receipt is lost is taken once, and the card follows what 
   } finally {
     await app.page.resumeRequests();
   }
-  const recorded = readFileSync(process.env["SUZATARY_E2E_SENT"] ?? "", "utf8")
-    .split("\n")
-    .filter(Boolean)
-    .filter((line) => (JSON.parse(line) as { subject?: string }).subject === lost);
-  assert.equal(recorded.length, 1, "it went once");
+  // The card leaves at the tap, so the box performs it after this point: wait for the send, then see it was not repeated.
+  const sentOnce = (): number =>
+    readFileSync(process.env["SUZATARY_E2E_SENT"] ?? "", "utf8")
+      .split("\n")
+      .filter(Boolean)
+      .filter((line) => (JSON.parse(line) as { subject?: string }).subject === lost).length;
+  for (let waited = 0; sentOnce() === 0 && waited < 30000; waited += 250) await new Promise((done) => setTimeout(done, 250));
+  await new Promise((done) => setTimeout(done, 3000));
+  assert.equal(sentOnce(), 1, "it went once");
 });
 
 app.scene("the brand, a history's hash links and an answer's Copy, Reply and its menu are each 44 px tall", async () => {
@@ -862,8 +866,8 @@ app.scene("a new request pops up in an open app and Open lands on its row", asyn
   const conversation = await app.page.evaluate<string>(`document.querySelector(".opened").getAttribute("data-conversation")`);
   await app.page.click(".opened .act-always");
   await app.page.click(".opened .act-always.confirming");
-  // The toast says what the tap set going; the box's own record says what it did.
-  await app.page.waitFor(`(document.querySelector("#toast")?.textContent ?? "") !== ""`, { timeout: 15000 });
+  // The card leaves the list at the tap; the box's own record says what it did.
+  await app.page.waitFor(`document.querySelector(".inboxpage .opened") === null`, { timeout: 15000 });
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${conversation}`);
   await app.page.waitFor(`document.querySelector(".proposal.proposal-acted") !== null`, { timeout: 30000 });
 });

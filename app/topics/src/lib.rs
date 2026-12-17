@@ -7,13 +7,13 @@ pub mod secretary {
     pub mod answers;
     pub mod build;
     pub mod coding;
+    pub mod decided;
     pub mod filed;
     pub mod readings;
     pub mod rounds;
     pub mod rules;
     pub mod set_up;
     pub mod stream;
-    pub mod tap_drawn;
     pub mod title;
     pub mod topics;
 }

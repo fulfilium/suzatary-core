@@ -128,6 +128,7 @@ const panelOpen = async (open: boolean): Promise<void> => {
     await app.page.click(await app.page.evaluate<string>(door));
     await app.page.waitFor(`(document.querySelector("#view > .tile .panelbody .frameheader")?.textContent ?? "") !== ""`);
   } else {
+    await app.page.waitFor(`${drawnAside} && document.querySelector("#view > .tile .hidesecretary") !== null`);
     await tapped(app.page, "#view > .tile .hidesecretary");
     await app.page.waitFor(`!(${drawnAside})`);
   }

@@ -193,3 +193,62 @@ proptest! {
         prop_assert!(classed(&seen, "pie").is_none(), "no number is drawn: {:?}", seen);
     }
 }
+
+proptest! {
+    /// Law: two checklist lines ticked before the first tick is answered both end up done and drawn done,
+    /// whichever is ticked first and whether the box has answered the first and the page has read it again, in either order or neither.
+    #[test]
+    fn two_quick_ticks_keep_both(payload in todo_payload(), first in 0usize..2, kept: bool, read: bool) {
+        let mut payload = payload;
+        payload["entry"]["authored"]["subtodos"] = json!([
+            {"body": "step 0", "done": false}, {"body": "step 1", "done": false}
+        ]);
+        payload["links"] = json!({"out": [], "in": []});
+        let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
+            context: context(true),
+            chain: "life".to_owned(),
+            id: "renewcard".to_owned(),
+            now: 1_788_000_000_000,
+        });
+        page.step(todo::Msg::Host(Box::new(Input::Held {
+            ask: todo::Hold::Page,
+            reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
+            behind: None,
+        })));
+        // After the first tick the box may answer it, and the page may read the box's page again, already holding
+        // that tick, in either order or neither.
+        let mut reread = payload.clone();
+        reread["entry"]["authored"]["subtodos"][first]["done"] = json!(true);
+        let mut writes: Vec<String> = Vec::new();
+        let mut act = |page: &mut Runtime<todo::Todo>, line: usize| {
+            writes.extend(
+                page.step(todo::Msg::Tick(line))
+                    .1
+                    .into_iter()
+                    .filter(|e| matches!(e, Effect::Other(AppEffect::Act { .. })))
+                    .map(|e| format!("{e:?}")),
+            );
+        };
+        act(&mut page, first);
+        if kept {
+            page.step(todo::Msg::Host(Box::new(Input::Answered {
+                ask: todo::Ask::Written { write: todo::Write::Tick { line: first } },
+                answer: Answer::Done { body: Text::printed(&json!({})) },
+            })));
+        }
+        if read {
+            page.step(todo::Msg::Host(Box::new(Input::Held {
+                ask: todo::Hold::Page,
+                reading: Reading::Val { v: Answer::Done { body: Text::printed(&reread) } },
+                behind: None,
+            })));
+        }
+        act(&mut page, 1 - first);
+        let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
+        let boxes = format!("{:?}", classed(&seen, "checklist").expect("the page draws its checklist"));
+        prop_assert_eq!(boxes.matches("\"aria-checked\": \"true\"").count(), 2, "drawn: {}", boxes);
+        let last = writes.last().expect("a tick writes");
+        prop_assert_eq!(last.matches("done: true").count(), 2, "the writes were {:?}", writes);
+        prop_assert_eq!(last.matches("done: false").count(), 0, "the writes were {:?}", writes);
+    }
+}

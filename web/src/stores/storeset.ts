@@ -257,6 +257,7 @@ export namespace storeset {
           holds: event => proposals.holds_event(event),
           // A landing that came while a tap waited has its literals fetched before the heads are read.
           own: async events => (await inbox.whole(), writes.own("inbox", proposals, events, frame => inbox.engine.kept(frame))),
+          ended: decision => proposals.card_ended(decision),
         },
         asks: {
           turn: asks.sync.exclusive,
@@ -269,13 +270,15 @@ export namespace storeset {
       },
       time.now,
     )
+    // The cards draw from where each decision stands, so a decision kept, spelled or let go moves them.
+    decided.changed(() => say({ type: "Moved", conversations: "All" }))
     // A hand-over that failed is said, and the next sync tries it again.
     const failed = (name: stores.Written) => (e: unknown): void =>
       say({ type: "Refused", why: `This tab's ${name === "lines" ? LINE : name === "inbox" ? TAP : name === "asks" ? ASK : NOUNS[name]} writes were not handed over (${lo.reason(e)}); the next sync tries again.` })
     // A store that heard the box settles its kept decisions: those whose box copy landed are let go, and those a reset undid
     // are spelled again and handed over.
     const settling = (name: decisions.Name): void =>
-      void decided.settle(name).then(s => (s.spelled > 0 ? writes.handOver(name) : undefined)).catch(failed(name))
+      void decided.settle(name).then(s => (s.spelled > 0 ? void writes.handOver(name).catch(() => {}) : undefined)).catch(failed(name))
     // A line another tab kept is handed over here too (the box answers `already` to the second), only when the row
     // brought something new.
     ownlines.heard(() => void lines.ownHeard().then(fresh => (fresh ? writes.handOver("lines") : undefined)).catch(failed("lines")))
@@ -491,16 +494,17 @@ export namespace storeset {
     }
 
     // The owner's tap, kept in the journal before any store is read: it answers once the device holds it. The inbox then
-    // spells it over the heads of the proposal's register, signs it and hands it over, as it does every decision it holds.
+    // spells it over the heads of the proposal's register, signs it and hands it over, as it does every decision it holds. A
+    // hand-over that fails is tried again by the pacer, and the shell's mark says so once it is late: no toast speaks for it.
     const tap = async (proposal: string, answer: Tap, at: string, actor: string): Promise<void> => {
       await decided.answer(proposal, answer, at, actor)
-      void writes.handOver("inbox").catch(failed("inbox"))
+      void writes.handOver("inbox").catch(() => {})
     }
 
     // The ask, kept the same way; the box performs it once and answers it, and the answer is read from the store.
     const ask = async (text: string, at: string, actor: string): Promise<void> => {
       await decided.ask(text, at, actor)
-      void writes.handOver("asks").catch(failed("asks"))
+      void writes.handOver("asks").catch(() => {})
     }
 
     const asked = async (): Promise<string> => {

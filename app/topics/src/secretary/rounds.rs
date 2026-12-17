@@ -222,7 +222,7 @@ mod tests {
 
     fn card(index: usize, turn: usize) -> ProposalRow {
         serde_json::from_value(json!({
-            "index": index, "proposal": "p0", "tapped": {"kind": "quiet"}, "turn": turn,
+            "index": index, "proposal": "p0", "decided": {"kind": "undecided"}, "turn": turn,
             "why": "because", "sources": ["briefing:2026-09-02"],
             "at": "2026-09-15T09:00:05", "state": "standing", "outcome": "", "tries": 0,
             "coding": null, "announced": null, "revises": null,

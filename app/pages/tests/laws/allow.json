@@ -358,7 +358,7 @@
          "answers": [
           {
            "asks": "value",
-           "done": "stored your Work calendar's secret link",
+           
            "input": "Your Work calendar's secret link",
            "label": "Try again",
            "verb": "store"
@@ -391,7 +391,7 @@
         ],
         "state": "failed",
         "proposal": "p0",
-        "tapped": {"kind": "quiet"},
+        "decided":{"kind":"undecided"},
         "tries": 1,
         "turn": 1,
         "why": "Nothing is stored for it yet, so what needs it cannot work."
@@ -408,7 +408,7 @@
          "answers": [
           {
            "asks": "confirm",
-           "done": "running: authorising ada-work@example.test to send",
+           
            "label": "Sign in to send",
            "question": "Sign ada-work@example.test in to send mail? The box shows a code to enter on Microsoft's page; reading is not touched.",
            "verb": "run",
@@ -447,7 +447,7 @@
         ],
         "state": "standing",
         "proposal": "p0",
-        "tapped": {"kind": "quiet"},
+        "decided":{"kind":"undecided"},
         "tries": 0,
         "turn": 2,
         "why": "Ada-work@example.test reads its mail and holds no sign-in to send it."
@@ -469,7 +469,7 @@
          "answers": [
           {
            "asks": "confirm",
-           "done": "removed",
+           
            "label": "Remove",
            "question": "Remove it from the instance file?",
            "verb": "remove",
@@ -520,7 +520,7 @@
         ],
         "state": "standing",
         "proposal": "p0",
-        "tapped": {"kind": "quiet"},
+        "decided":{"kind":"undecided"},
         "tries": 0,
         "turn": 3,
         "why": "Your Work calendar synced last at 2026-10-08 09:00 UTC and holds nothing within 90 days of today."
@@ -539,7 +539,7 @@
          "answers": [
           {
            "asks": "confirm",
-           "done": "allowed",
+           
            "label": "Allow",
            "question": "Let the calendar fetch from https://cal.example.test?",
            "verb": "allow",
@@ -586,7 +586,7 @@
         ],
         "state": "standing",
         "proposal": "p0",
-        "tapped": {"kind": "quiet"},
+        "decided":{"kind":"undecided"},
         "tries": 0,
         "turn": 4,
         "why": "The link is served from https://cal.example.test, which the calendar may not reach yet."
