@@ -73,12 +73,17 @@ export namespace decisions {
     // A decision some object spells is the box's to take, and no one lets it go.
     readonly letGo: (proposal: string) => Promise<void>
     readonly letGoRow: (id: string) => Promise<void>
+    // The refused answers whose cards no longer ask let go: the box's words are kept only while the card stands.
+    readonly ended: (cards: readonly { readonly proposal: string; readonly state: string }[]) => Promise<void>
     // The decisions no object spells yet, for the mark: a kept one waits for the box, an unmade one says why.
     readonly held: () => Promise<readonly Held[]>
     readonly changed: (f: () => void) => void
   }
 
   const PLACE: { readonly [N in Name]: HeldStore } = { inbox: { type: "Inbox" }, asks: { type: "Asks" } }
+
+  // The states of a card that still asks for an answer (`card::answerable`).
+  const STANDS: ReadonlySet<string> = new Set(["standing", "failed", "refused", "unfinished"])
 
   const Answered = d.json(d.obj<{ proposal: string }>({ proposal: d.str }))
   const answered = (decision: string): string | null => {
@@ -110,10 +115,11 @@ export namespace decisions {
       }
     }
 
-    const reading = (tried: journal.Tried<Why>, seen: journal.Seen): journal.Reading<Why> => {
-      const read = Reading(JSON.parse(core.decision_reading(JSON.stringify(tried), JSON.stringify(seen))))
+    // A refused ask has no card to keep the box's words on, so its row goes at once; a refused card answer waits (see `ended`).
+    const reading = (e: journal.Entry<Name, Why>, seen: journal.Seen): journal.Reading<Why> => {
+      const read = Reading(JSON.parse(core.decision_reading(JSON.stringify(e.tried), JSON.stringify(seen))))
       if (read.type === "Error") throw new Error(`where a decision stands: unexpected shape (${read.e})`)
-      return read.v
+      return e.store === "asks" && read.v.standing.type === "Refused" ? { ...read.v, settling: "Drop" } : read.v
     }
 
     const settle = (name: Name): Promise<journal.Settled> => {
@@ -151,7 +157,7 @@ export namespace decisions {
 
     const standingOf = (e: journal.Entry<Name, Why>): journal.Standing<Why> => {
       const observed = observe(e)
-      return reading(e.tried, observed.type === "Seen" ? observed.seen : { type: "Nowhere" }).standing
+      return reading(e, observed.type === "Seen" ? observed.seen : { type: "Nowhere" }).standing
     }
     const unsent = (e: journal.Entry<Name, Why>): boolean => ((t: string) => t === "Kept" || t === "Unmade")(standingOf(e).type)
     const standings = async (): Promise<readonly journal.Standing<Why>[]> => (await j.all()).map(standingOf)
@@ -178,6 +184,14 @@ export namespace decisions {
       },
       letGo: async proposal => {
         for (const e of await j.rows("inbox")) if (answered(e.decision) === proposal && unsent(e)) await j.drop(e.id)
+      },
+      ended: async cards => {
+        const standing = new Set(cards.filter(c => STANDS.has(c.state)).map(c => c.proposal))
+        const gone = new Set(cards.map(c => c.proposal).filter(p => !standing.has(p)))
+        for (const e of await j.rows("inbox")) {
+          const proposal = answered(e.decision)
+          if (proposal !== null && gone.has(proposal) && standingOf(e).type === "Refused") await j.drop(e.id)
+        }
       },
       letGoRow: async id => {
         for (const e of await j.all()) if (e.id === id && unsent(e)) await j.drop(e.id)

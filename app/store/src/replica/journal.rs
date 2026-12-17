@@ -12,6 +12,9 @@
 //! 3. A decision is never lost: the box holds it, or the box refused it, or the person let it go,
 //!    or the journal still holds it.
 //! 4. A reset costs nothing: what it drops is spelled again over the new heads.
+//! 5. A refused row waits and keeps the box's words, and its owner ends it: the card it answers no
+//!    longer stands, or the person answers again, or the store has no card and drops it at once. An
+//!    ended row is never spelled again, whatever a reset does to the refused object.
 
 use serde::{Deserialize, Serialize};
 
@@ -167,6 +170,8 @@ mod tests {
         Break,
         Mend,
         LetGo(u8),
+        /// The owner of a refused decision's row ends it.
+        Ends(u8),
     }
 
     fn act() -> impl Strategy<Value = Act> {
@@ -182,7 +187,8 @@ mod tests {
             3 => Just(Act::Landing),
             1 => Just(Act::Break),
             1 => Just(Act::Mend),
-            1 => n.prop_map(Act::LetGo),
+            1 => n.clone().prop_map(Act::LetGo),
+            1 => n.prop_map(Act::Ends),
         ]
     }
 
@@ -299,7 +305,19 @@ mod tests {
                 }
                 Act::Break => self.unreadable = true,
                 Act::Mend => self.unreadable = false,
-                // The person lets go of a refused decision's row: the only way a row leaves unspelled.
+                Act::Ends(n) => {
+                    if matches!(
+                        reading(
+                            &self.rows.get(&n).cloned().unwrap_or(Tried::Untried),
+                            &self.seen(n)
+                        )
+                        .standing,
+                        Standing::Refused { .. }
+                    ) {
+                        self.rows.remove(&n);
+                    }
+                }
+                // The person lets go of a decision the device could not make: the only way a row leaves unspelled.
                 Act::LetGo(n) => {
                     if matches!(
                         reading(

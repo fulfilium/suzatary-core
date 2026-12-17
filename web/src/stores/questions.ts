@@ -579,7 +579,7 @@ export namespace questions {
         case "Acted":
           return stores.acted(q.lines).then(() => null)
         case "Taps":
-          return stores.decisions.standings().then(own => text.said<readonly ProposalRow[]>(proposals().taps(JSON.stringify(q.rows), JSON.stringify(own))))
+          return stores.decisions.ended(q.rows).then(() => stores.decisions.standings()).then(own => text.said<readonly ProposalRow[]>(proposals().taps(JSON.stringify(q.rows), JSON.stringify(own))))
         case "LetGo":
           return stores.decisions.letGo(q.proposal).then(() => null)
         case "LetGoRow":

@@ -132,7 +132,7 @@ export namespace journal {
     // not heard the box since it started over, which a settling waits for.
     readonly turn: <R>(f: () => Promise<R>) => Promise<R | null>
     readonly observe: (e: Entry<S, W>) => Observed<W>
-    readonly reading: (tried: Tried<W>, seen: Seen) => Reading<W>
+    readonly reading: (e: Entry<S, W>, seen: Seen) => Reading<W>
     // Never throws: a failure is the reason it came to.
     readonly spell: (e: Entry<S, W>) => Promise<Spelling<W>>
     readonly now: () => number
@@ -156,7 +156,7 @@ export namespace journal {
           unmade += 1
           continue
         }
-        switch (fx.reading(e.tried, seen.seen).settling) {
+        switch (fx.reading(e, seen.seen).settling) {
           case "Drop":
             await j.drop(e.id)
             break
