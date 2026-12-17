@@ -887,15 +887,21 @@ impl Model {
             .retain(|&line, done| held.get(line) != Some(&*done));
         let now = self.payload().and_then(|p| p.entry.authored.clone());
         if let (Editing::Open(e), Some(now)) = (&mut self.edit, now) {
-            // Typst's HTML arriving for the words the edit opened on changes no word.
-            let words_moved = Authored {
-                rich: e.of.rich.clone(),
-                ..now.clone()
-            } != e.of;
-            if words_moved {
-                **e = Edit::of(now);
-            } else {
+            // Only a change to what the edit reads starts it afresh: Typst's HTML arriving, or a
+            // field it never reads moving, does not.
+            let read = |a: &Authored| {
+                (
+                    a.body.clone(),
+                    a.detail.clone(),
+                    a.waiting_on.clone(),
+                    a.rationale.clone(),
+                    a.spec.clone(),
+                )
+            };
+            if read(&now) == read(&e.of) {
                 e.of = now;
+            } else {
+                **e = Edit::of(now);
             }
         }
     }

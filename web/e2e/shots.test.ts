@@ -186,7 +186,14 @@ async function keptSteps(page: Page, stage: Stage): Promise<void> {
   await page.scrollSettled();
   releaseKept = await page.holdRequests(["/objects"]);
   await page.click(`${EDIT_BOX} .addbtn`);
-  await page.waitFor(`document.querySelector(".todolead")?.textContent?.includes("!") === true`, { timeout: 15000 });
+  await page
+    .waitFor(`document.querySelector(".todolead")?.textContent?.includes("!") === true`, { timeout: 15000 })
+    .catch(async (e: unknown) => {
+      const state = await page.evaluate<string>(
+        `JSON.stringify({ lead: document.querySelector(".todolead")?.textContent, refusal: document.querySelector(".formrefusal")?.textContent, toast: document.getElementById("toast")?.textContent, field: document.querySelector("${EDIT_BOX} .markupfield")?.className, save: document.querySelector("${EDIT_BOX} .addbtn")?.getBoundingClientRect().toJSON(), height: innerHeight })`,
+      );
+      throw new Error(`${String(e)}; the page was ${state}`);
+    });
   await page.waitFor(`document.querySelector(".todoview .legend.stale") !== null`, { timeout: 15000 });
   await toastAway(page);
   if (stage === "kept") return;
