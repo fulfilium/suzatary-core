@@ -11,11 +11,12 @@ use ts_rs::TS;
 use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width};
-use crate::held::Folded;
+use crate::held::{Folded, Unsents};
 use crate::needsyou::{Named, Route};
+use crate::pile::Taps;
 use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Gate, Input, Listening, Local, Opens};
-use crate::todoparts::{Asked, Verb, offered, press, preview};
+use crate::todoparts::{Acting, Asked, Verb, applicable, headline, offered, press, preview};
 use crate::todos::{Filter, Worth};
 use crate::zone::ms;
 use prosopon::{Slot, read, watch};
@@ -35,9 +36,10 @@ pub enum Hold {
     Fold,
     /// Where the app is: the todo the view has open.
     Route,
+    Unsent,
 }
 
-viewtree::kinded!(Hold: Fold, Route);
+viewtree::kinded!(Hold: Fold, Route, Unsent);
 
 pub type Ask = Asked;
 
@@ -169,7 +171,7 @@ fn row(chain: &str, gate: Gate, f: &Folded, e: &Entry) -> Row {
 /// The rows the list shows by default (`todos::Filter`), ordered as the list page orders its
 /// lines (`todos::Worth`, at the shown price), ties by reference so a redraw never shuffles.
 #[must_use]
-pub(crate) fn shown<'a>(f: &'a Folded, chain: &str) -> Vec<&'a Entry> {
+pub(crate) fn shown<'a>(f: &'a Folded, chain: &str, taps: &Taps) -> Vec<&'a Entry> {
     let needs = f.needs(chain);
     let worth = |e: &Entry| {
         needs
@@ -178,7 +180,11 @@ pub(crate) fn shown<'a>(f: &'a Folded, chain: &str) -> Vec<&'a Entry> {
     };
     let filter = Filter::default();
     let now = ms(&f.at).unwrap_or_default();
-    let mut rows: Vec<&Entry> = f.entries.iter().filter(|e| filter.takes(e, now)).collect();
+    let mut rows: Vec<&Entry> = f
+        .entries
+        .iter()
+        .filter(|e| filter.takes(e, now) && taps.piled(&e.todo).is_none())
+        .collect();
     rows.sort_by(|a, b| {
         worth(a)
             .by_urgency(&worth(b))
@@ -188,7 +194,7 @@ pub(crate) fn shown<'a>(f: &'a Folded, chain: &str) -> Vec<&'a Entry> {
 }
 
 #[must_use]
-pub(crate) fn state(f: &Folded, chain: &str, open: &str, gate: Gate) -> State {
+pub(crate) fn state(f: &Folded, chain: &str, open: &str, gate: Gate, taps: &Taps) -> State {
     let opened = f.entry(open).map_or(Opened::None, |e| {
         let a = e.authored.as_ref();
         Opened::Todo {
@@ -214,7 +220,7 @@ pub(crate) fn state(f: &Folded, chain: &str, open: &str, gate: Gate) -> State {
         schema: "suzatary.view/1",
         at: f.at.clone(),
         chain: chain.to_owned(),
-        rows: shown(f, chain)
+        rows: shown(f, chain, taps)
             .into_iter()
             .map(|e| row(chain, gate, f, e))
             .collect(),
@@ -227,7 +233,22 @@ pub struct Model {
     context: Context,
     chain: String,
     fold: Option<Folded>,
+    taps: Taps,
+    unsent: Unsents,
     open: String,
+}
+
+impl Model {
+    fn read_taps(&mut self) {
+        self.taps.read(self.fold.as_ref(), &self.unsent);
+    }
+
+    fn at_ms(&self) -> i64 {
+        self.fold
+            .as_ref()
+            .and_then(|f| ms(&f.at))
+            .unwrap_or_default()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -255,6 +276,8 @@ impl Program for Typst {
             context: f.context,
             chain: f.chain,
             fold: None,
+            taps: Taps::default(),
+            unsent: Unsents::default(),
             open: String::new(),
         };
         (m, Vec::new())
@@ -264,6 +287,7 @@ impl Program for Typst {
         [
             watch(Hold::Fold, Local::Fold),
             watch(Hold::Route, Local::Route),
+            watch(Hold::Unsent, Local::Unsent),
         ]
         .into_iter()
         .collect()
@@ -280,6 +304,17 @@ impl Program for Typst {
                 } => {
                     if let Reading::Val { v } = read::<Option<Folded>>(reading) {
                         m.fold = v;
+                        m.read_taps();
+                    }
+                }
+                Input::Held {
+                    ask: Hold::Unsent,
+                    reading,
+                    ..
+                } => {
+                    if let Reading::Val { v } = read::<Unsents>(reading) {
+                        m.unsent = v;
+                        m.read_taps();
                     }
                 }
                 Input::Held {
@@ -297,6 +332,8 @@ impl Program for Typst {
                     }
                 }
                 Input::Answered { ask, answer } => {
+                    let at = m.at_ms();
+                    m.taps.heard(&ask, &answer, at);
                     return ask.answered(&m.chain, answer, |asked| asked);
                 }
                 Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
@@ -315,7 +352,16 @@ impl Program for Typst {
                 }
                 Some(Intent::Act(verb, id)) => {
                     return match m.fold.as_ref().and_then(|f| f.entry(&id)) {
-                        Some(e) => press(&m.chain, e, m.context.gate, verb, |asked| asked),
+                        Some(e) => {
+                            let effects = press(&m.chain, e, m.context.gate, verb, |asked| asked);
+                            let applies =
+                                m.context.gate == Gate::Writes && applicable(e).contains(&verb);
+                            if applies {
+                                let (at, title) = (m.at_ms(), headline(e));
+                                m.taps.take(&id, Acting::Verb(verb), &title, at);
+                            }
+                            effects
+                        }
                         None => vec![Effect::Toast {
                             words: format!("{id} is not on this list"),
                             kind: ToastKind::Error,
@@ -344,7 +390,7 @@ impl Program for Typst {
             None => chrome::Status::Waiting,
         };
         let state = m.fold.as_ref().map(|f| crate::part::Part::TypstView {
-            state: state(f, &m.chain, &m.open, m.context.gate),
+            state: state(f, &m.chain, &m.open, m.context.gate, &m.taps),
         });
         let body = state
             .map(|s| view! { Div "typstview" @intent(Msg::Intent) [crate::part::part(&m.chain, &s)] })
@@ -443,7 +489,7 @@ mod tests {
             reversed.reverse();
             let g = fold(&reversed);
             prop_assert_eq!(shown_ids(&f), shown_ids(&g));
-            for w in shown(&f, "life").windows(2) {
+            for w in shown(&f, "life", &Taps::default()).windows(2) {
                 let (a, b) = (Worth::of(w[0]), Worth::of(w[1]));
                 prop_assert_ne!(a.by_urgency(&b), std::cmp::Ordering::Greater);
                 if a.by_urgency(&b) == std::cmp::Ordering::Equal {
@@ -466,7 +512,7 @@ mod tests {
             let f = fold(&named.collect::<Vec<_>>());
             let open = f.entries.first().map(|e| e.todo.clone()).unwrap_or_default();
             let gate = if writes { Gate::Writes } else { Gate::Reads };
-            let s = state(&f, "life", &open, gate);
+            let s = state(&f, "life", &open, gate, &Taps::default());
             for r in &s.rows {
                 let e = f.entries.iter().find(|e| format!("todo:life/{}", e.todo) == r.reference).expect("a row is a fold's");
                 let a = e.authored.as_ref().expect("every generated row has a record");
@@ -495,7 +541,7 @@ mod tests {
         #[test]
         fn the_filter_keeps_what_it_kept(entries in proptest::collection::vec(entry(), 0..10)) {
             let f = fold(&entries);
-            let kept: Vec<Value> = shown(&f, "life")
+            let kept: Vec<Value> = shown(&f, "life", &Taps::default())
                 .iter()
                 .map(|e| serde_json::to_value(e).expect("an entry prints"))
                 .collect();
@@ -525,7 +571,7 @@ mod tests {
         let want: Answer =
             serde_json::from_str(&read("fold.answer.json")).expect("its answer reads");
         assert_eq!(shown_ids(&folded), want.open_ascending);
-        assert_eq!(shown(&folded, "life").len(), want.count);
+        assert_eq!(shown(&folded, "life", &Taps::default()).len(), want.count);
     }
 
     /// The order a raised todo is listed in: at the price of the todo that waits on it, then by
@@ -606,6 +652,9 @@ mod tests {
     }
 
     fn shown_ids(f: &Folded) -> Vec<&str> {
-        shown(f, "life").iter().map(|e| e.todo.as_str()).collect()
+        shown(f, "life", &Taps::default())
+            .iter()
+            .map(|e| e.todo.as_str())
+            .collect()
     }
 }

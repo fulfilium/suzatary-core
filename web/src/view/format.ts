@@ -9,7 +9,7 @@ export function percent(value: number): string {
 }
 
 /** Every modifier `style.css` gives `.chip`, closed so a class the stylesheet lacks is a compile error. */
-export type ChipKind = "" | "prov" | "ok" | "cat" | "kind" | "done" | "queuedmark";
+export type ChipKind = "" | "prov" | "ok" | "cat" | "kind" | "done";
 
 export function chip(label: string, kind: ChipKind = ""): HTMLElement {
   return el("span", { class: kind === "" ? "chip" : `chip ${kind}` }, label);

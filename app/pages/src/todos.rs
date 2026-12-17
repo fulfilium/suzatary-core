@@ -33,9 +33,10 @@ use viewtree::{Node, Program, view};
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, value};
 
 use crate::form::{self, Markup, PriceMsg, Pricing};
-use crate::held::{Folded, Own, Prices, Unsent, Unsents};
+use crate::held::{Folded, Prices, Unsents};
 use crate::needs::{Listed, Needs};
 use crate::needsyou::Route;
+use crate::pile::{self, Item, Taps};
 use crate::places::{Place as To, Question};
 use crate::runtime::{
     self, Act, ActName, Added, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed,
@@ -43,8 +44,8 @@ use crate::runtime::{
 };
 use crate::settings::Section;
 use crate::todoparts::{
-    self as parts, Acting, Standing, Verb, acts, conflicts, finish, gained, headline, is_open,
-    kind, moving, press, title,
+    self as parts, Acting, Goes, Standing, Verb, acts, applicable, conflicts, finish, gained,
+    headline, is_open, kind, moving, press, title,
 };
 use crate::zone::{day_ms, ms as ms_of};
 use prosopon::{Slot, answered, hold, keys, read, watch};
@@ -542,9 +543,6 @@ struct Asked {
     of: Of,
     members: Vec<Placed>,
     by: Grouping,
-    /// The todos owed an act when this was asked: a tree drawn from it keeps their cards open, so
-    /// a reading that settles an act keeps the line in sight until the tree it prices is drawn.
-    owed: BTreeSet<String>,
     /// What the todos wait on: a wait that moves draws the tree again.
     needs: Needs,
 }
@@ -732,9 +730,7 @@ pub struct Model {
     /// The box's last prices, kept for each fold that arrives after them.
     prices: Prices,
     unsent: Unsents,
-    /// This tab's acts that left `unsent` and that no reading drawn since holds: each keeps its
-    /// todo's line on the list until a reading drawn holds it, or no longer names it.
-    owed: Vec<Own>,
+    taps: Taps,
     /// The todos this tab added: a card holding one stays open until the viewer folds it.
     added: BTreeSet<String>,
     waiting: usize,
@@ -783,6 +779,7 @@ pub enum Msg {
     By(Grouping),
     Narrow(Narrow),
     Act(String, Verb),
+    Undo(String, Verb),
     Under(String),
     Sheet(SheetMsg),
     Retry,
@@ -838,7 +835,7 @@ impl Model {
             fold: None,
             prices: Prices::default(),
             unsent: Unsents::default(),
-            owed: Vec::new(),
+            taps: Taps::default(),
             added: BTreeSet::new(),
             waiting: 0,
             route: Route::default(),
@@ -941,23 +938,12 @@ impl Model {
         }
     }
 
-    /// Each todo this tab wrote an act on that the box has not taken or the reading drawn does not
-    /// hold: its line stays on the list until neither is so.
-    fn owed_todos(&self) -> BTreeSet<String> {
-        self.unsent
-            .todos
-            .keys()
-            .chain(self.owed.iter().map(|a| &a.todo))
-            .cloned()
-            .collect()
-    }
-
-    /// The rows with content that are not decisions and pass the filter or are `owed`.
-    fn members(&self, owed: &BTreeSet<String>) -> Vec<Placed> {
+    /// The rows with content that are not decisions and pass the filter.
+    fn members(&self) -> Vec<Placed> {
         let now = self.at_ms();
         self.entries()
             .iter()
-            .filter(|e| self.filter.takes(e, now) || owed.contains(&e.todo))
+            .filter(|e| self.filter.takes(e, now))
             .filter_map(|e| {
                 let a = e.authored.as_ref().filter(|a| kind(a) != "decision")?;
                 let specs = match &self.basis {
@@ -981,13 +967,64 @@ impl Model {
             .collect()
     }
 
+    fn closed_today(&self, e: &Entry) -> Option<i64> {
+        let at = ms_of(&e.at).filter(|_| !is_open(e))?;
+        let offsets = &self.context.offsets;
+        (day_ms(offsets, at) == day_ms(offsets, self.at_ms())).then_some(at)
+    }
+
+    fn placed(&self, e: &Entry) -> Option<pile::Placed> {
+        pile::stands(&self.taps, &self.unsent, e, self.closed_today(e)).map(pile::Placed::of)
+    }
+
+    fn in_pile(&self, e: &Entry) -> bool {
+        matches!(self.placed(e), Some(pile::Placed::Pile(_)))
+    }
+
+    fn settled(&self) -> Vec<Item<Msg>> {
+        let mut items: Vec<Item<Msg>> = self
+            .entries()
+            .iter()
+            .filter_map(|e| {
+                let pile::Placed::Pile(way) = self.placed(e)? else {
+                    return None;
+                };
+                let tap = self.taps.piled(&e.todo);
+                let said = match (tap.map(|t| t.goes), e.state) {
+                    (Some(Goes::Pile { said }), _) => said,
+                    (Some(Goes::List | Goes::Stays) | None, EntryState::Cancelled) => "cancelled",
+                    (
+                        Some(Goes::List | Goes::Stays) | None,
+                        EntryState::Completed | EntryState::Open,
+                    ) => "done",
+                };
+                let act = match (way, tap.map(|t| t.acting)) {
+                    (pile::Way::Going, Some(Acting::Verb(v))) if v.undoable() => {
+                        Some(("Undo", Msg::Undo(e.todo.clone(), v)))
+                    }
+                    (pile::Way::Done { .. }, _) if !is_open(e) => {
+                        Some(("Reopen", Msg::Act(e.todo.clone(), Verb::Reopen)))
+                    }
+                    (pile::Way::Held { .. } | pile::Way::Going | pile::Way::Done { .. }, _) => None,
+                };
+                Some(Item {
+                    key: e.todo.clone(),
+                    title: headline(e),
+                    said,
+                    way,
+                    act: act.filter(|_| self.writes()),
+                })
+            })
+            .collect();
+        items.sort_by_key(|i| i.way.rank());
+        items
+    }
+
     fn question(&self) -> Asked {
-        let owed = self.owed_todos();
         Asked {
             of: self.of(),
-            members: self.members(&owed),
+            members: self.members(),
             by: self.by,
-            owed,
             needs: self
                 .fold
                 .as_ref()
@@ -1098,18 +1135,16 @@ impl Model {
         }
     }
 
-    /// A card holding a line that was owed an act when its tree was asked, or a todo this tab added,
-    /// stays open, unless the viewer set it.
+    /// A card holding a todo this tab added stays open, unless the viewer set it.
     fn shown_folds(&self) -> Folds<FoldKey, FOLDS> {
         let mut out = Folds::new();
-        if let Drawn::Tree(t, _, q) = &self.grown {
-            let owed = |t: &Tree<Line>| {
-                t.nodes().iter().any(|n| {
-                    todo_of(&n.place)
-                        .is_some_and(|id| q.owed.contains(id) || self.added.contains(id))
-                })
+        if let Drawn::Tree(t, ..) = &self.grown {
+            let added = |t: &Tree<Line>| {
+                t.nodes()
+                    .iter()
+                    .any(|n| todo_of(&n.place).is_some_and(|id| self.added.contains(id)))
             };
-            for t in std::iter::once(t).chain(&t.children).filter(|t| owed(t)) {
+            for t in std::iter::once(t).chain(&t.children).filter(|t| added(t)) {
                 out.set(FoldKey::Place(key(&t.node.place)), Fold::Open).ok();
             }
         }
@@ -1174,10 +1209,22 @@ impl Model {
         self.keep(Kept::Opened, json!(to.unwrap_or_default()))
     }
 
-    fn cards(&self) -> Vec<Card<'_>> {
+    fn listed(&self) -> Option<Tree<Line>> {
         let Drawn::Tree(root, ..) = &self.grown else {
-            return Vec::new();
+            return None;
         };
+        let piled = |todo: &str| self.entry(todo).is_some_and(|e| self.in_pile(e));
+        Some(Tree {
+            node: root.node.clone(),
+            children: root
+                .children
+                .iter()
+                .flat_map(|c| without(c, &piled))
+                .collect(),
+        })
+    }
+
+    fn cards<'a>(&self, root: &'a Tree<Line>) -> Vec<Card<'a>> {
         let folds = self.shown_folds();
         match self.by {
             Grouping::Flat if root.children.is_empty() => Vec::new(),
@@ -1194,8 +1241,10 @@ impl Model {
 
     /// Where the cursor can stand: each card's head, then its lines.
     fn stops(&self) -> Vec<Stop> {
-        self.cards()
-            .into_iter()
+        let listed = self.listed();
+        listed
+            .iter()
+            .flat_map(|root| self.cards(root))
             .flat_map(|c| {
                 let head = match c.face {
                     Face::Folded | Face::Unfolded => Some(Stop {
@@ -1266,6 +1315,7 @@ impl Model {
                 vec![self.keep(Kept::Filter, self.filter.print())]
             }
             Msg::Act(todo, verb) => self.press(&todo, verb),
+            Msg::Undo(todo, of) => self.act(&todo, Acting::Undo(of)),
             Msg::Under(todo) => {
                 let title = self.entry(&todo).map_or_else(|| todo.clone(), headline);
                 self.sheet.parent = Some(Parent { todo, title });
@@ -1411,14 +1461,30 @@ impl Model {
         if !self.writes() {
             return Vec::new();
         }
-        vec![parts::Asked::begin(&self.chain, todo, acting, Ask::Act)]
+        let title = self.entry(todo).map_or_else(|| todo.to_owned(), headline);
+        self.taps.take(todo, acting, &title, self.at_ms());
+        vec![parts::Asked::begin(
+            &self.chain,
+            todo,
+            acting,
+            title,
+            Ask::Act,
+        )]
     }
 
     /// An act of the panel or a key: the todo's own check that it still applies.
-    fn press(&self, todo: &str, verb: Verb) -> Vec<Fx> {
-        self.entry(todo).map_or_else(Vec::new, |e| {
-            press(&self.chain, e, self.context.gate, verb, Ask::Act)
-        })
+    fn press(&mut self, todo: &str, verb: Verb) -> Vec<Fx> {
+        let Some(e) = self.entry(todo) else {
+            return Vec::new();
+        };
+        let applies = self.writes() && applicable(e).contains(&verb);
+        let title = headline(e);
+        let effects = press(&self.chain, e, self.context.gate, verb, Ask::Act);
+        if applies {
+            self.taps
+                .take(todo, Acting::Verb(verb), &title, self.at_ms());
+        }
+        effects
     }
 
     fn heard(&mut self, input: Input<Hold, Ask, Listen>) -> Vec<Fx> {
@@ -1496,13 +1562,7 @@ impl Model {
                             != v.as_ref().map(|f| f.at.clone());
                         self.fold = v.map(|fold| self.prices.on(fold));
                         self.problem = None;
-                        // An act stays owed while the reading drawn names it and does not yet hold it; a
-                        // fold that unloads names nothing.
-                        self.owed.retain(|a| {
-                            self.fold
-                                .as_ref()
-                                .is_some_and(|f| f.names(a) && !f.holds(a))
-                        });
+                        self.read_taps();
                         self.follow_folds();
                         if moved {
                             return self.reread();
@@ -1515,14 +1575,8 @@ impl Model {
             }
             Hold::Unsent => {
                 if let Reading::Val { v } = read::<Unsents>(reading) {
-                    let fold = self.fold.as_ref();
-                    let left = self
-                        .unsent
-                        .acts
-                        .iter()
-                        .filter(|a| !v.acts.contains(a) && !fold.is_some_and(|f| f.holds(a)));
-                    self.owed.extend(left.cloned());
                     self.unsent = v;
+                    self.read_taps();
                     return self.reread();
                 }
                 Vec::new()
@@ -1584,6 +1638,10 @@ impl Model {
         }
     }
 
+    fn read_taps(&mut self) {
+        self.taps.read(self.fold.as_ref(), &self.unsent);
+    }
+
     /// The reading asked again of the fold that moved; so are the prices, once the box has sent
     /// any, since a todo's price moves with the fold.
     fn reread(&self) -> Vec<Fx> {
@@ -1634,7 +1692,11 @@ impl Model {
                     vec![alert(words)]
                 }
             },
-            Ask::Act(asked) => asked.answered(&self.chain, answer, Ask::Act),
+            Ask::Act(asked) => {
+                let at = self.at_ms();
+                self.taps.heard(&asked, &answer, at);
+                asked.answered(&self.chain, answer, Ask::Act)
+            }
         }
     }
 
@@ -1817,7 +1879,8 @@ impl Model {
                     ActName::Reopen => Verb::Reopen,
                     ActName::Confirm => Verb::Confirm,
                 };
-                self.press(&e.todo, verb)
+                let todo = e.todo.clone();
+                self.press(&todo, verb)
             }
             Keyed::Undo => todo_here
                 .map(|t| self.act(&t, Acting::UndoLast))
@@ -1935,6 +1998,22 @@ fn unheld(
     }
 }
 
+const PILE: &str = "pile";
+
+/// What stands in `t`'s place once the todos `piled` holds are gone: its children where it is one
+/// of them, nothing where a group is left with none, else itself.
+fn without(t: &Tree<Line>, piled: &dyn Fn(&str) -> bool) -> Vec<Tree<Line>> {
+    let children: Vec<Tree<Line>> = t.children.iter().flat_map(|c| without(c, piled)).collect();
+    match todo_of(&t.node.place) {
+        Some(todo) if piled(todo) => children,
+        Some(_) | None if children.is_empty() && !t.children.is_empty() => Vec::new(),
+        Some(_) | None => vec![Tree {
+            node: t.node.clone(),
+            children,
+        }],
+    }
+}
+
 /// A fold nobody has touched is open exactly when its worth is short of Fine.
 fn is_open_at(folds: &Folds<FoldKey, FOLDS>, k: &str, w: &Worth) -> bool {
     let unset = Fold::of_open(matches!(w.band(), Band::Problem | Band::Watch));
@@ -1991,33 +2070,22 @@ fn peek(t: &Tree<Line>) -> Option<&Line> {
 }
 
 impl Model {
-    fn said(u: Unsent, e: Option<&Entry>) -> &'static str {
-        match (u, e.map(|e| e.state)) {
-            (Unsent::AwaitingTrust, _) => "waits for this device to be trusted",
-            (Unsent::Sending, Some(EntryState::Completed)) => "done · sending",
-            (Unsent::Sending, Some(EntryState::Cancelled)) => "cancelled · sending",
-            (Unsent::Sending, Some(EntryState::Open) | None) => "sending",
-        }
-    }
-
     fn line(&self, l: &Shown) -> Vec<(String, Node<Msg>)> {
         let id = todo_of(&l.place).unwrap_or_default();
         let e = self.entry(id);
         let folds = self.shown_folds();
         let fk = key(&l.place);
         let open = is_open_at(&folds, &fk, &l.worth);
-        let pending = self.unsent.todos.get(id).copied();
+        let back = e.and_then(|e| match self.placed(e)? {
+            pile::Placed::Back(pile::Why::Refused(why) | pile::Why::Unmade(why)) => Some(why),
+            pile::Placed::Pile(_) => None,
+        });
         let below = l.count.saturating_sub(1);
         let opened = self.opened().as_deref() == Some(id);
         let selected = self.route.selected == id;
         let class = [
             Some("row"),
             (below > 0).then_some("parent"),
-            pending.map(|_| "pending"),
-            pending.map(|u| match u {
-                Unsent::Sending => "act-Sending",
-                Unsent::AwaitingTrust => "act-AwaitingTrust",
-            }),
             opened.then_some("inplace"),
             selected.then_some("selected"),
         ]
@@ -2050,7 +2118,7 @@ impl Model {
             self.waits(id).then(|| chip("waiting", "")),
             e.filter(|e| e.unconfirmed).map(|_| view! { Span "chip prov" {Title => "Not confirmed yet. The list shows its words; open it to read what was written and confirm it."} ["unconfirmed"] }),
             e.filter(|e| !conflicts(e).is_empty()).map(|_| chip("conflict", "prov")),
-            pending.map(|u| chip(Self::said(u, e), "queuedmark")),
+            back.map(|why| view! { Span "rowrefused" [format!("Not taken by the box: {why}")] }),
         ]
         .into_iter()
         .flatten()
@@ -2420,6 +2488,16 @@ impl Model {
         }
     }
 
+    fn pile_view(&self) -> Option<Node<Msg>> {
+        let open = self.folds.of(&FoldKey::Place(PILE.to_owned()), Fold::Shut);
+        pile::drawn(
+            &self.context.offsets,
+            &self.settled(),
+            open,
+            Msg::Fold(PILE.to_owned(), open.flip()),
+        )
+    }
+
     fn view(&self) -> Node<Msg> {
         let waiting = self.fold.is_none() || matches!(self.grown, Drawn::Unpriced);
         let status = match (&self.problem, waiting) {
@@ -2440,7 +2518,11 @@ impl Model {
             now: Vec::new(),
             shape: Shape::Rows,
         };
-        let cards = self.cards();
+        let listed = self.listed();
+        let cards = listed
+            .iter()
+            .flat_map(|root| self.cards(root))
+            .collect::<Vec<_>>();
         let tree = view! { Div "tree" {Data("at") => match &self.grown { Drawn::Tree(_, PricedBy::Read(at), _) => at.clone(), Drawn::Tree(_, PricedBy::Rows, _) | Drawn::Unpriced => String::new() }, Data("by") => self.drawn_by()} => cards.iter().map(|c| (c.key.clone(), self.card(c))) };
         // The notices stand in one node ahead of the list, so one answering late never moves the
         // list, which would be drawn anew with its focused cursor.
@@ -2462,6 +2544,7 @@ impl Model {
             Some(view! { Div "listnotes" [notes] }),
             Some(tree),
             (!waiting && cards.is_empty()).then(|| empty(self.nothing())),
+            self.pile_view(),
             Some(view! { Div "sheetspacer" }),
         ]
         .into_iter()

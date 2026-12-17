@@ -64,23 +64,6 @@ impl Folded {
     pub(crate) fn entry(&self, todo: &str) -> Option<&Entry> {
         self.entries.iter().find(|e| e.todo == todo)
     }
-
-    /// Whether `act`'s object is in its todo's stream. A reading the tab draws while it holds an act
-    /// is folded from its own replica, which keeps the act's object until it drops it (a reset, or a
-    /// store the box no longer serves), so a reading without it is one no later reading will hold.
-    #[must_use]
-    pub(crate) fn names(&self, act: &Own) -> bool {
-        self.entry(&act.todo)
-            .is_some_and(|e| e.stream.contains(&act.name))
-    }
-
-    /// Whether this reading believes `act`: it names it and its instant is not after the reading's.
-    /// A reading holds the object of an act the box stamped ahead of this device's clock some time
-    /// before it believes it.
-    #[must_use]
-    pub(crate) fn holds(&self, act: &Own) -> bool {
-        self.names(act) && Instant::of(&self.at).is_some_and(|t| act.at <= t)
-    }
 }
 
 /// The prices the box last sent for a chain's open todos. A page applies them to each fold that
@@ -131,7 +114,6 @@ pub(crate) struct Refused {
     /// The todo it was about.
     pub(crate) todo: String,
     /// The box's reason.
-    #[allow(dead_code)]
     pub(crate) why: String,
 }
 
@@ -149,10 +131,10 @@ pub(crate) enum Unsent {
 pub(crate) struct Unsents {
     /// Each todo an unsent act names, and where its acts stand.
     pub(crate) todos: BTreeMap<String, Unsent>,
-    /// Each unsent act whose todo and instant the tab read off its object.
-    pub(crate) acts: Vec<Own>,
-    /// Each act the box refused for good, which the reading leaves out: read by the shell's left-out line, not by a page.
+    /// Each unsent act whose todo and instant the tab read off its object, read by the shell's TypeScript.
     #[allow(dead_code)]
+    pub(crate) acts: Vec<Own>,
+    /// Each act the box refused for good, which the reading leaves out of `todos` and `acts`.
     pub(crate) refused: Vec<Refused>,
     /// How many unsent acts were written in a store the box no longer serves.
     pub(crate) stranded: u32,
