@@ -34,7 +34,7 @@ pub struct Context {
     /// the last answer said; none before any did.
     #[ts(type = "number | null")]
     pub clock: Option<i64>,
-    /// The actor this device writes as; none for a login that names none.
+    /// The actor this device writes as.
     pub actor: Option<String>,
 }
 

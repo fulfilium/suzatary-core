@@ -35,7 +35,7 @@ pub enum Part {
         /// The conversation a chip's tap reveals its value in; none for mail.
         conversation: Option<String>,
     },
-    /// A count of seconds since `since`, the question's stored instant in epoch milliseconds.
+    /// Seconds since `since`, epoch milliseconds.
     Elapsed {
         lead: String,
         #[ts(type = "number")]
