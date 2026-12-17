@@ -283,7 +283,7 @@ export namespace storeset {
     // brought something new.
     ownlines.heard(() => void lines.ownHeard().then(fresh => (fresh ? writes.handOver("lines") : undefined)).catch(failed("lines")))
     // Every other hand-over of the lines reads the device's row first, so a missed wake waits for no load.
-    const handOverLines = (): Promise<void> => lines.ownHeard().then(() => writes.handOver("lines"))
+    const handOverLines = (): Promise<void> => lines.ownHeard().then(() => writes.handOver("lines")).finally(() => pruneLines())
 
     // Which stores a reading has asked for so far: a reconnect pulls those alone.
     let wanted: "None" | Scope = "None"
@@ -384,15 +384,25 @@ export namespace storeset {
     // The lines this tab sealed and the box has not taken, as they were asked: a later epoch of the lines holds none of what
     // they rest on, so each is let go, as a line the box refused for good is, and sealed again over the new reading, in order.
     // Kept in this tab alone: a reload before the epoch moves forgets them, which the held answers do not (`decisions`).
-    const unsentLines: { readonly line: Line; readonly at: string; readonly actor: string; readonly names: readonly string[] }[] = []
+    type Asked = { readonly line: Line; readonly at: string; readonly actor: string; readonly names: readonly string[] }
+    let unsentLines: readonly Asked[] = []
+    const Stranded = d.json(d.arr(d.str))
+    // Only the lines the box has not taken are kept, so the list holds the words of what is unsent and no more.
+    const pruneLines = (): void => {
+      const unsent = new Set(writes.held("lines"))
+      unsentLines = unsentLines.filter(k => k.names.some(n => unsent.has(n)))
+    }
+    // Only a line that rests on a line the box no longer holds is sealed again: one whose parents stayed may be on its way,
+    // and the box may take it, so it is left to be posted, and no question is asked twice.
     const reseal = async (): Promise<void> => {
       await readies.All.get()
-      const unsent = new Set(writes.held("lines"))
-      const live = unsentLines.splice(0).filter(k => k.names.some(n => unsent.has(n)))
+      const stranded = Stranded(held.stranded())
+      if (stranded.type === "Error") throw new CoreError(`the stranded own lines: unexpected shape (${stranded.e})`)
+      const gone = new Set(stranded.v)
+      const live = unsentLines.filter(k => k.names.some(n => gone.has(n)))
       if (live.length === 0) return
-      const names = live.flatMap(k => k.names.filter(n => unsent.has(n)))
-      const gone = held.refuse(JSON.stringify(names), "the box rewrote the conversation these lines rest on")
-      if (gone !== undefined) await lines.ownStepped(gone)
+      unsentLines = unsentLines.filter(k => !live.includes(k))
+      const names = live.flatMap(k => k.names.filter(n => gone.has(n)))
       await acted(names)
       await lines.ownHeard()
       for (const k of live) await seal(k.line, k.at, k.actor)
@@ -479,7 +489,8 @@ export namespace storeset {
       const attempt = first.type === "Sealed" ? first : await part("pull", () => lines.engine.want().catch(() => false)).then(sealOnce)
       if (attempt.type === "Unheld") throw new Error(attempt.why)
       const answer = attempt.sealed
-      unsentLines.push({ line, at, actor, names: [answer.name] })
+      pruneLines()
+      unsentLines = [...unsentLines, { line, at, actor, names: [answer.name] }]
       measure("write:seal", start, { store: "lines" })
       if (line.type !== "SetUp") {
         void handOverLines().catch(failed("lines"))

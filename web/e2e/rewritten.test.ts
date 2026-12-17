@@ -77,7 +77,10 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   await app.page.navigate(`${WRITE_BASE}/#/secretary/retired`);
   await app.page.waitFor(`document.querySelectorAll(".turn-person").length === 2`, { timeout: 60000 });
   assert.match((await asked()).join(" | "), /and when is it due/);
-  await app.page.waitFor(`document.querySelectorAll(".turn-person").length === 2 && !document.body.innerText.includes("Sending…")`, { timeout: 60000 });
+  await app.page.waitFor(`document.querySelectorAll(".turn-person").length === 2 && !document.body.innerText.includes("Sending…") && !document.body.innerText.includes("Thinking") && document.body.innerText.split("Nothing has changed").length > 2`, { timeout: 90000 });
+  // The first post after the reconnect is answered "not taken yet" and says so for a moment; it goes again once sealed again.
+  await app.page.waitFor(`!document.body.innerText.includes("The box has not taken")`, { timeout: 30000 });
+  assert.ok(!(await app.page.evaluate<string>("document.body.innerText")).includes("The box refused a line"), "a question written again does not say it was refused");
   await picture("3-after");
 
   // The dismissal of the card that is gone is refused with the box's words, once, and nothing waits.
@@ -88,6 +91,9 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   await app.page.navigate(`${WRITE_BASE}/#/inbox`);
   await app.page.waitFor(`document.querySelector(".inboxpage .proposals[data-box='Answered']") !== null`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${RETIRED}').length`), 0, "and the retired card is gone");
+  await app.page.evaluate(`document.querySelector(".outboxbar summary")?.click()`);
+  await app.page.evaluate(`document.querySelector(".outboxbar").scrollIntoView({ block: "start" })`);
+  await picture("4-refused");
 
   // The tap on the card that stands was sent as it was.
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${standing}`);
@@ -103,5 +109,5 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
   await tapped(app.page, `${card} .act-confirm.confirming`);
   await app.page.waitFor(`document.querySelector('${card}').textContent.includes("Applied")`, { timeout: 30000 });
-  await picture("4-new-writes");
+  await picture("5-new-writes");
 });

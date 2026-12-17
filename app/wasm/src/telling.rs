@@ -9,6 +9,8 @@ use suzatary_base::spelling::with_article;
 use suzatary_store::receipt::Unreceipted;
 use wasm_bindgen::prelude::*;
 
+use suzatary_lines::secretary::held_replica::LET_GO;
+
 use crate::told::Told;
 use crate::{json, parsed};
 
@@ -83,15 +85,19 @@ fn untaken(text: &str, what: &str) -> Result<Vec<Untaken>, JsError> {
     let spelled: Vec<Spelled> = parsed(what, text)?;
     Ok(spelled
         .into_iter()
-        .map(|s| Untaken {
-            name: s.hash,
-            reason: s.reason,
-            print: s.literal,
-            voice: if s.signature || s.act {
-                Voice::Silent
-            } else {
-                Voice::Says(s.words.filter(|w| !w.is_empty()))
-            },
+        .map(|s| {
+            // A write the person or the device let go says nothing: the refusal is the let-go itself.
+            let silent = s.signature || s.act || s.reason == LET_GO;
+            Untaken {
+                name: s.hash,
+                reason: s.reason,
+                print: s.literal,
+                voice: if silent {
+                    Voice::Silent
+                } else {
+                    Voice::Says(s.words.filter(|w| !w.is_empty()))
+                },
+            }
         })
         .collect())
 }
