@@ -245,19 +245,32 @@ pub enum ProposalState {
     Unreadable,
 }
 
-/// What a card says of the owner's latest tap on it, from the objects a replica holds
-/// (`secretary::tap_drawn`).
+/// Where the owner's decision on a card stands on one device, as that device's journal reads it
+/// (`suzatary_store::replica::journal`). The box draws every row `Undecided`, or `Taken` once it
+/// holds a tap that no response answers; the device sets the rest.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
-pub enum TapDrawn {
-    /// No tap awaits a response.
-    Quiet {},
-    /// This device holds the tap and the box does not yet.
-    Held { at: String },
-    /// The box holds the tap and no response answers it.
-    AtBox { at: String },
-    /// The box refused the tap for good, in its own words.
-    Refused { at: String, why: String },
+pub enum Decided {
+    Undecided {},
+    Decided { standing: CardStanding },
+}
+
+/// What a card says of a decision the device holds.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum CardStanding {
+    /// The journal holds it and no object spells it yet.
+    Kept {},
+    /// The core would not spell it as an object, so the device keeps it until the person lets it go.
+    Unmade {},
+    /// An object spells it and the box has not taken it.
+    Sending {},
+    /// The box keeps it until this device is trusted.
+    AwaitingTrust {},
+    /// The box refused it for good, in its own words.
+    Refused { why: String },
+    /// The box holds it and no response answers it.
+    Taken {},
 }
 
 /// Every field whole: the tap names an index, so what is shown is exactly what is sent.
@@ -275,7 +288,7 @@ pub struct ProposalRow {
     pub sources: Vec<Reference>,
     pub at: String,
     pub state: ProposalState,
-    pub tapped: TapDrawn,
+    pub decided: Decided,
     /// The transport's words, the recipients, or the owner's reason; `""` while standing.
     pub outcome: String,
     pub tries: u32,
@@ -659,6 +672,20 @@ impl From<&words::Gone> for TurnGone {
             Gone::Missing => Self::Missing,
             Gone::Withheld => Self::Withheld,
         }
+    }
+}
+
+impl ProposalState {
+    /// The card still asks the owner for an answer.
+    #[must_use]
+    pub const fn asks(self) -> bool {
+        matches!(
+            self,
+            ProposalState::Standing
+                | ProposalState::Failed
+                | ProposalState::Refused
+                | ProposalState::Unfinished
+        )
     }
 }
 

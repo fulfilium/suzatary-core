@@ -1,7 +1,6 @@
 //! The box's proposals (`app/api/tests/web/proposals.json`) read by the card: an open one has
 //! something to press, a closed one nothing.
 
-use suzatary_pages::card::answerable;
 use suzatary_topics::wire::topics::{ProposalRow, ProposalState};
 
 #[derive(serde::Deserialize)]
@@ -21,7 +20,7 @@ fn the_page_and_the_box_agree_which_proposals_are_open() {
     let wants: Vec<Open> = read("proposals.answer.json");
     assert_eq!(rows.len(), wants.len());
     for (row, want) in rows.iter().zip(&wants) {
-        let open = answerable(row.state)
+        let open = row.state.asks()
             || matches!(row.state, ProposalState::Started | ProposalState::Unknown);
         assert_eq!(open, want.open, "{:?}", row.state);
     }

@@ -5,14 +5,18 @@
 use prodrome_data::event::{Actor, canonical};
 use prodrome_data::instant::datetime_of;
 use prodrome_wasm_exports::wire::parse_instant;
+use std::collections::BTreeMap;
 use suzatary_inbox::secretary::inbox::ProposalId;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::sealed_value::CardPublic;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
-use suzatary_store::replica::journal::{Seen, Tried, reading};
+
+use suzatary_store::replica::journal::{self, Seen, Tried, reading};
 use suzatary_stores::asks::{AskEvent, read, waits};
+use suzatary_topics::wire::topics::CardStanding;
 use wasm_bindgen::prelude::*;
 
+use crate::Proposals;
 use crate::asks::{Asks, Spelled, ask_from};
 use crate::seal::Drawn;
 use crate::{json, parsed, refused};
@@ -161,4 +165,59 @@ impl Asks {
         let reading = self.0.reading()?.read().map_err(refused)?;
         Ok(waits(&read(reading.nodes), &ask))
     }
+}
+
+#[wasm_bindgen]
+impl Proposals {
+    /// Whether the card `decision` answers no longer asks, or is gone. Throws where the inbox does not read.
+    pub fn card_ended(&self, decision: &str) -> Result<bool, JsError> {
+        let Decision::Answer { proposal, .. } = parsed("a decision", decision)? else {
+            return Err(refused("an ask has no card"));
+        };
+        let id = ProposalId::new(&proposal).map_err(|e| refused(format!("proposal: {e}")))?;
+        Ok(self.fold()?.get(&id).is_none_or(|object| {
+            !suzatary_topics::secretary::readings::state(&object.reading)
+                .0
+                .asks()
+        }))
+    }
+}
+
+/// Why a decision could not be made into an object, as the page's journal keeps it. A store that does
+/// not read is a delay; a decision the core will not spell is a loss. The core's own words of either name
+/// objects by hash and stay in the journal and the device's report.
+#[derive(serde::Deserialize)]
+#[serde(tag = "type")]
+pub(crate) enum Why {
+    Unreadable {},
+    Spelling {},
+}
+
+/// A journal's standing of a decision as a card says it: a delay reads as a decision kept.
+pub(crate) fn card_standing(standing: journal::Standing<Why>) -> CardStanding {
+    match standing {
+        journal::Standing::Kept
+        | journal::Standing::Unmade {
+            why: Why::Unreadable {},
+            ..
+        } => CardStanding::Kept {},
+        journal::Standing::Unmade {
+            why: Why::Spelling {},
+            ..
+        } => CardStanding::Unmade {},
+        journal::Standing::Sending => CardStanding::Sending {},
+        journal::Standing::AwaitingTrust => CardStanding::AwaitingTrust {},
+        journal::Standing::Refused { why } => CardStanding::Refused { why },
+        journal::Standing::Taken => CardStanding::Taken {},
+    }
+}
+
+/// The standings of the cards this device holds a decision on, `{proposal: Standing}`, as the
+/// journal's page reads them.
+pub(crate) fn card_standings(
+    own: BTreeMap<String, journal::Standing<Why>>,
+) -> BTreeMap<String, CardStanding> {
+    own.into_iter()
+        .map(|(proposal, standing)| (proposal, card_standing(standing)))
+        .collect()
 }

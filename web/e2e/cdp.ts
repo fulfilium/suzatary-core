@@ -312,6 +312,7 @@ export class Page {
   private listening = false;
   private held: string[] = [];
   private heldAt: string[] = [];
+  private failedAt: string[] = [];
   private attaching = false;
   /** What runs in every dedicated worker as it starts, before its own script (`beforeEveryWorker`). */
   private readonly workerScripts = new Set<string>();
@@ -764,6 +765,7 @@ export class Page {
       return;
     }
     if (verdict === "unprocessable") this.unprocessed.push(url);
+    if (verdict === "fail") this.failedAt.push(url);
     const unprocessable = { responseCode: 422, responseHeaders: [{ name: "content-type", value: "application/json" }], body: btoa(JSON.stringify({ error: this.refusal })) };
     const [method, args] =
       verdict === "fail"
@@ -852,6 +854,7 @@ export class Page {
 
   /** Fail every request whose URL contains one of these. */
   async failRequests(fragments: readonly string[]): Promise<void> {
+    this.failedAt = [];
     await this.intercept(fragments, "fail");
   }
 
@@ -866,6 +869,15 @@ export class Page {
     const until = Date.now() + timeout * STRETCH;
     while (this.held.length < count) {
       if (Date.now() >= until) throw new Error(`waited for ${count} held request(s); ${this.held.length} arrived`);
+      await sleep(50);
+    }
+  }
+
+  /** Until the page has made a request `failRequests` failed: the sign that it has heard of what it asks for. */
+  async untilFailed(timeout = WAIT_MS): Promise<void> {
+    const until = Date.now() + timeout * STRETCH;
+    while (this.failedAt.length === 0) {
+      if (Date.now() >= until) throw new Error("waited for a request to fail; none was made");
       await sleep(50);
     }
   }

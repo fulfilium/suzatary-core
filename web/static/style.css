@@ -3485,7 +3485,8 @@ h1[tabindex="-1"]:focus {
   margin-top: var(--s-2h);
 }
 
-.proposalconfirm {
+.proposalconfirm,
+.proposalunmade {
   font-size: var(--t-small);
   color: var(--ink-muted);
 }

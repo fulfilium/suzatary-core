@@ -28,6 +28,8 @@ pub(crate) struct Outbox {
 pub(crate) struct Entry {
     words: String,
     href: String,
+    /// The decision the person may let go of, where this is one the device keeps and has not sent.
+    let_go: Option<String>,
 }
 
 /// The one standing mark of the shell: none while nothing is held.
@@ -87,7 +89,9 @@ impl Held {
 
     fn entry(&self) -> Entry {
         let (state, place) = match &self.standing {
-            Standing::Sending => ("waiting for the box.".to_owned(), self.place()),
+            Standing::Sending | Standing::Kept {} => {
+                ("waiting for the box.".to_owned(), self.place())
+            }
             Standing::AwaitingTrust => (
                 "waits until this device is trusted, in Settings.".to_owned(),
                 Place::Settings(Section::Device),
@@ -96,11 +100,27 @@ impl Held {
                 format!("the box refused it: {}.", why.trim_end_matches('.')),
                 self.place(),
             ),
+            Standing::Unmade {} => (
+                "this phone could not write it. It is kept here and goes by itself when it can."
+                    .to_owned(),
+                self.place(),
+            ),
         };
         Entry {
             words: format!("{}: {state}", noun(&self.store)),
             href: place.href(),
+            let_go: self.lets_go().then(|| self.name.clone()),
         }
+    }
+
+    /// The device alone holds it, so the person may let it go.
+    fn lets_go(&self) -> bool {
+        matches!(self.standing, Standing::Kept {} | Standing::Unmade {})
+    }
+
+    /// On its way to the box, and so marked only once it is late.
+    fn on_its_way(&self) -> bool {
+        matches!(self.standing, Standing::Sending | Standing::Kept {})
     }
 
     /// The page where the person made it.
@@ -135,7 +155,7 @@ impl Outbox {
     fn step(&self, held: &[Held], now: i64) -> Stepped {
         let since: BTreeMap<String, i64> = held
             .iter()
-            .filter(|h| h.standing == Standing::Sending)
+            .filter(|h| h.on_its_way())
             .map(|h| {
                 (
                     h.name.clone(),
@@ -146,11 +166,11 @@ impl Outbox {
         let late_by = |h: &Held| since.get(&h.name).is_some_and(|at| now - at >= LATE_MS);
         let shown: Vec<&Held> = held
             .iter()
-            .filter(|h| h.marked() && (h.standing != Standing::Sending || late_by(h)))
+            .filter(|h| h.marked() && (!h.on_its_way() || late_by(h)))
             .collect();
         let late = shown
             .iter()
-            .filter(|h| h.standing == Standing::Sending)
+            .filter(|h| h.on_its_way())
             .map(|h| h.name.clone())
             .collect();
         let next = since

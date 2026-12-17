@@ -239,7 +239,8 @@ fn secret_card(state: &str) -> Value {
     secret["state"] = json!(state);
     secret["act"] =
         json!({"kind": "secret", "label": "the calendar's link", "found": null, "link": null});
-    secret["card"]["answers"] = json!([{"verb": "store", "label": "Store", "done": "Stored", "asks": "value", "input": "The link"}]);
+    secret["card"]["answers"] =
+        json!([{"verb": "store", "label": "Store", "asks": "value", "input": "The link"}]);
     secret["card"]["by"] = json!({"kind": "secretary"});
     secret["card"]["problem"] = json!("");
     secret["card"]["link"] = json!(null);
@@ -316,7 +317,7 @@ proptest! {
                 Standing::Answer(answer) => inbox::Msg::Host(Box::new(Input::Answered {
                     ask: card::Asking::Act {
                         key: key.clone(),
-                        then: card::Then { after: card::After::Toast { done: "Stored".to_owned() }, yes: true },
+                        then: card::Then { yes: true },
                     },
                     answer: match answer {
                         Some(true) => Answer::Done { body: Text::printed(&json!({})) },

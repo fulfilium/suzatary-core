@@ -39,8 +39,6 @@ pub struct CardWords {
     pub button: &'static str,
     pub question: String,
     pub yes: &'static str,
-    /// The running line.
-    pub done: String,
 }
 
 impl Slot {
@@ -191,12 +189,11 @@ impl Slot {
     /// The card that asks for this consent.
     #[must_use]
     pub fn card(self, account: &str, sentence: &str) -> CardWords {
-        let signing_in = |title, question: &str, yes, done: &str| CardWords {
+        let signing_in = |title, question: &str, yes| CardWords {
             heading: title,
             button: title,
             question: format!("Sign {account} in to {question}"),
             yes,
-            done: format!("running: authorising {account} {done}"),
         };
         match self {
             Slot::Imap => CardWords {
@@ -204,19 +201,16 @@ impl Slot {
                 button: "Run",
                 question: question_of(sentence),
                 yes: "Yes, run it",
-                done: format!("running: authorising {account}"),
             },
             Slot::Smtp => signing_in(
                 "Sign in to send",
                 "send mail? The box shows a code to enter on Microsoft's page; reading is not touched.",
                 "Yes, sign in to send",
-                "to send",
             ),
             Slot::Calendar => signing_in(
                 "Sign in for calendars",
                 "read and edit its calendars? The box shows a code to enter on Microsoft's page; mail is not touched. An administrator of the account's organisation may have to approve the app first.",
                 "Yes, sign in for calendars",
-                "for calendars",
             ),
         }
     }
