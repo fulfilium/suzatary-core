@@ -453,6 +453,44 @@ proptest::proptest! {
     }
 }
 
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+
+    /// The facts a chain keeps between folds save the asking of rows, never the answer: asked at
+    /// any instants in any order, `next` is never later than the meet of the rows' own next
+    /// changes, and the first ask, which keeps nothing yet, is that meet.
+    #[test]
+    fn a_kept_next_change_is_never_later_than_the_rows_own(
+        todos in proptest::collection::vec((0u8..4, 1.0f64..48.0, 0.0f64..0.98, 0.0f64..0.9), 1..8),
+        asked in proptest::collection::vec(0.0f64..120.0, 1..6),
+    ) {
+        let kept = pricing(&todos);
+        let fresh = pricing(&todos);
+        let life = name("life");
+        for (n, from) in asked.into_iter().enumerate() {
+            let t = hours_after(at(0), from);
+            let (kept, fresh) = (kept.set(t), fresh.set(t));
+            let rows = kept.entries(&life).expect("rows");
+            let answer = kept.next(&life, &rows, Observation::PERCENT).expect("held");
+            let own = fresh.entries(&life).expect("rows").iter().fold(
+                fresh.next(&life, &[], Observation::PERCENT).expect("held"),
+                |first, row| first.sooner(
+                    fresh.next_change(&life, row, Observation::PERCENT).expect("held").expect("links"),
+                ),
+            );
+            let never_late = match (answer.at, own.at) {
+                (_, None) => true,
+                (None, Some(_)) => false,
+                (Some(answered), Some(owned)) => answered <= owned,
+            };
+            proptest::prop_assert!(never_late, "{answer:?} after {own:?} at {from}h");
+            if n == 0 {
+                proptest::prop_assert_eq!(answer, own);
+            }
+        }
+    }
+}
+
 /// The cost of `next` per row shape over about 150 todos, printed, not asserted:
 /// `cargo test --release -p suzatary-stores --test all chain_set -- --ignored --nocapture`
 #[test]
