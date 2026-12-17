@@ -1069,8 +1069,9 @@ app.scene("the thinking count runs from the question, not from the page's first 
   const id = await converse(app.page, WRITE_BASE, "take your time");
   await app.page.waitFor(shown(".answerstate .elapsed"), { timeout: 15000 });
   await new Promise((done) => setTimeout(done, 3000));
-  await app.page.navigate(`${WRITE_BASE}/#/inbox`);
-  await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+  await app.page.evaluate(`location.hash = "#/inbox"`);
+  await app.page.waitFor(`document.querySelector(".answerplace") === null`, { timeout: 8000 });
+  await app.page.evaluate(`location.hash = "#/secretary/${id}"`);
   await app.page.waitFor(shown(".answerstate .elapsed"), { timeout: 15000 });
   const seconds = await app.page.evaluate<number>(`Number(/(\\d+) s$/.exec(document.querySelector(".answerstate .elapsed").textContent)?.[1])`);
   assert.ok(seconds >= 3, `the count read ${seconds} s after a 3 s wait and a return`);

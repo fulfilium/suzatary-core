@@ -1275,6 +1275,39 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
     },
   },
+  // The same line after a visit to the Inbox: the count carries on from the question, never from 0.
+  {
+    name: "conversation-thinking-returned",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await ask(page, "take your time");
+      await page.waitFor(`/^Thinking · \\d+ s$/.test(document.querySelector(".answerplace .answerstate")?.textContent ?? "")`, { timeout: 8000 });
+      await new Promise((done) => setTimeout(done, 3000));
+      await page.evaluate(`location.hash = "#/inbox"`);
+      await page.waitFor(`document.querySelector(".answerplace") === null`, { timeout: 8000 });
+      await page.evaluate(`location.hash = "#/secretary/default"`);
+      await page.waitFor(`/^Thinking · ([3-9]|\\d\\d+) s$/.test(document.querySelector(".answerplace .answerstate")?.textContent ?? "")`, { timeout: 8000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      releaseModel();
+      await page.waitFor(`document.querySelector(".answerplace .answerstate") === null`, { timeout: 20000 });
+    },
+  },
+  // A stopped answer: the reader's own act, under "You".
+  {
+    name: "conversation-stopped",
+    hash: "#/secretary/default",
+    ready: `document.querySelector("#view .pagetitle") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      await ask(page, "take your time");
+      await page.waitFor(`document.querySelector(".answerplace .stopanswer") !== null`, { timeout: 8000 });
+      await page.click(".answerplace .stopanswer");
+      await page.waitFor(`[...document.querySelectorAll(".turn-act .turntext")].some((n) => n.textContent === "You stopped the answer")`, { timeout: 20000 });
+    },
+  },
   // Stop pressed on a slow answer while the box is out of reach: the line is kept on the device and its turn says it is
   // sending. The tab's own fold reads the answer stopped as the Stop is sealed, so "Stopping…" is gone before a picture can be taken.
   {
