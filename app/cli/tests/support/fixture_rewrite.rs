@@ -4,7 +4,7 @@
 //! so every later line of that conversation takes a new name. The plan is the scene's own, and
 //! the scene stays when the migration command is deleted.
 
-use std::path::PathBuf;
+use std::path::Path;
 
 use anyhow::Context as _;
 use prodrome_dag::sign::Secret;
@@ -19,18 +19,11 @@ use suzatary_store::store::Reads as _;
 use super::fixture::RETIRED_CONVERSATION;
 use crate::instance::Instance;
 
-#[derive(Debug, clap::Args)]
-pub struct Args {
-    /// The fixture's instance file, whose stores are rewritten in place.
-    #[arg(long)]
-    instance: PathBuf,
-}
-
-/// Rewrite the inbox and the lines of the fixture at `args.instance`, and print what was left out.
+/// Rewrite the inbox and the lines of the fixture at `instance`, and print what was left out.
 ///
 /// # Errors
 /// An instance that does not open, a fixture with no retired card, or a rewrite that refuses.
-pub fn run(args: &Args) -> anyhow::Result<()> {
+pub fn run(instance: &Path) -> anyhow::Result<()> {
     use suzatary_connect::cast::keys::{AGENT, ROOT};
     let signers: Signers = [ROOT, AGENT]
         .into_iter()
@@ -38,7 +31,7 @@ pub fn run(args: &Args) -> anyhow::Result<()> {
         .collect::<anyhow::Result<Vec<_>>>()?
         .into_iter()
         .collect();
-    let instance = Instance::open(&args.instance)?;
+    let instance = Instance::open(instance)?;
     let stores = instance.conversation_stores();
     let read = transcript::read(
         stores.conversations(),
