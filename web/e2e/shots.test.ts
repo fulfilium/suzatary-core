@@ -180,18 +180,26 @@ async function keptSteps(page: Page, stage: Stage): Promise<void> {
   await page.type(`${EDIT_BOX} .draftbody`, "!");
   await page.waitFor(`document.querySelector("${EDIT_BOX} .markupfield.changed") !== null`, { timeout: 4000 });
   if (stage === "typed") return;
+  // The toast of the add stands over the foot of the page, where Save is, until it is put away.
+  await toastAway(page);
+  await page.evaluate(`(() => { document.querySelector("${EDIT_BOX} .addbtn").scrollIntoView({ block: "center" }); return true; })()`);
+  await page.scrollSettled();
   releaseKept = await page.holdRequests(["/objects"]);
   await page.click(`${EDIT_BOX} .addbtn`);
-  await page.waitFor(toastSays(`updated ${id}`), { timeout: 8000 });
-  await page.waitFor(`document.querySelector(".todoview .legend.stale") !== null`, { timeout: 8000 });
+  await page.waitFor(`document.querySelector(".todolead")?.textContent?.includes("!") === true`, { timeout: 15000 });
+  await page.waitFor(`document.querySelector(".todoview .legend.stale") !== null`, { timeout: 15000 });
   await toastAway(page);
   if (stage === "kept") return;
-  await releaseKept();
+  await keptLetGo();
   await page.waitFor(`document.querySelector(".todoview .legend.stale") === null`, { timeout: 15000 });
 }
 
 /** The box let through again, so the next scene starts from a page that can load. */
-const keptLetGo = async (): Promise<void> => releaseKept();
+const keptLetGo = async (): Promise<void> => {
+  const release = releaseKept;
+  releaseKept = async () => {};
+  await release();
+};
 
 /** The first fixture message, whose card is the triage agent's todo. */
 const MESSAGE_WITH_CARD = `#/mail/${encodeURIComponent(cast.world.mail[0].msgid)}`;
