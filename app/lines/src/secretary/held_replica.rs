@@ -286,6 +286,19 @@ pub enum Moved {
     These(BTreeSet<ConversationId>),
 }
 
+impl Moved {
+    /// This move, and the conversations `more` as moved too.
+    fn and(self, more: BTreeSet<ConversationId>) -> Self {
+        match self {
+            Moved::All => Moved::All,
+            Moved::These(mut ids) => {
+                ids.extend(more);
+                Moved::These(ids)
+            }
+        }
+    }
+}
+
 /// What a record raised by [`HeldReplica::acted`] is refused as.
 pub const LET_GO: &str = "the box refused it for good, and another tab of this device let it go";
 
@@ -625,13 +638,7 @@ impl HeldReplica {
             return Moved::These(touched);
         }
         let _ = self.own.answered(raised);
-        match self.moving(|_| ()).1 {
-            Moved::All => Moved::All,
-            Moved::These(more) => {
-                touched.extend(more);
-                Moved::These(touched)
-            }
-        }
+        self.moving(|_| ()).1.and(touched)
     }
 
     /// `sealing`'s lines, held and read at once in one move.
@@ -905,13 +912,20 @@ impl HeldReplica {
         (self.moving(|_| ()).1, fresh)
     }
 
-    /// A move of the own writes made by `step`: what it joined in, and what it moved.
+    /// A move of the own writes made by `step`: what it joined in, and what it moved, the
+    /// conversations of those among them included: a box's answer to a line changes what the
+    /// conversation says of it (its ruling) while it changes no line the outlines hold.
     pub fn answer_own(
         &mut self,
         step: impl FnOnce(&mut Writes<OwnLine>) -> Vec<Own<OwnLine>>,
     ) -> (Vec<Own<OwnLine>>, Moved) {
         let owned = step(&mut self.own);
-        let moved = self.moving(|_| ()).1;
+        let answered = owned
+            .iter()
+            .filter_map(|own| own.node.conversation())
+            .filter_map(|id| ConversationId::new(id).ok())
+            .collect();
+        let moved = self.moving(|_| ()).1.and(answered);
         (owned, moved)
     }
 

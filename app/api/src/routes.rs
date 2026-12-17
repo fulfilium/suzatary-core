@@ -2095,7 +2095,7 @@ mod tests {
         ) -> suzatary_connect::secrets::MailGrants {
             self.grants
                 .get(account.email.as_str())
-                .copied()
+                .cloned()
                 .unwrap_or_default()
         }
     }
