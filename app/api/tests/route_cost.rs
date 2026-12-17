@@ -16,6 +16,7 @@ use prodrome_data::literal::Datetime;
 use prodrome_data::moves::{Bound, Move, mk_outcome};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::{self as linking, Prodrome};
+use prodrome_fpl::observe::Observation;
 use prodrome_term::fpl;
 use prodrome_term::term::{Term, TermF};
 use prodrome_todo::event::{Effects, mk_cancelled, mk_completed, mk_effects_revised};
@@ -296,5 +297,97 @@ fn measure_the_read_routes_over_a_store_of_the_live_shape() {
             listed(&set, &stores, &Objective::Own).rows.len()
         });
         eprintln!("  {PROPOSALS} served proposals   {:?}", served(&set));
+    }
+}
+
+const PARENTS: usize = 20;
+const KIDS: usize = 10;
+const REWRITES: u32 = 10;
+
+/// `PARENTS` groups of `KIDS` open todos, each todo rewritten `REWRITES` times, so every row's term
+/// holds that many past pieces. With `windows`, every seventh kid is a `Within`, which the core
+/// answers with a bound; the rest of the kids answer exactly.
+fn deep_groups(windows: bool) -> Vec<(Hash, Envelope)> {
+    let (home, objects) = begun(13);
+    let spec = |t: usize| {
+        if windows && t % 7 == 3 {
+            priced_as(3)
+        } else {
+            priced_as(t * 4 % 3 * 4)
+        }
+    };
+    let mut events = Vec::new();
+    for g in 0..PARENTS {
+        let names: Vec<String> = (0..KIDS).map(|k| format!("g{g}k{k}")).collect();
+        for (k, n) in names.iter().enumerate() {
+            events.push(record("todo", n, spec(g * KIDS + k)));
+        }
+        events.push(component(&format!("g{g}"), &names));
+    }
+    let mut preview = with(home, objects, events);
+    for d in 0..REWRITES {
+        let when = Datetime::new(2026, 9, 2, 1, d, 0, 0).expect("an instant");
+        for t in 0..PARENTS * KIDS {
+            let id = format!("g{}k{}", t / KIDS, t % KIDS);
+            let rewritten = mk_authored(
+                &id,
+                when,
+                "ada",
+                "todo",
+                at(1),
+                MarkupSource::escaped(&format!("Do {id}")),
+                spec(t + usize::try_from(d).expect("small") + 1),
+                vec![],
+                "",
+                MarkupSource::empty(),
+                None,
+                vec![],
+                vec![],
+                "",
+            );
+            preview.ahead(rewritten.expect("a rewrite")).expect("ahead");
+        }
+    }
+    preview.objects().to_vec()
+}
+
+/// What `ChainSet::next` costs over rows whose terms hold a long history, the shape of the live
+/// Inbox's fold: the stage `next` of three folds a minute apart, and the plain next change of each
+/// row kind.
+#[test]
+#[ignore = "a measurement, printed, not a law"]
+fn measure_next_over_rows_with_a_history() {
+    let life = name("life");
+    for windows in [false, true] {
+        let read = Read::of_objects([(life.clone(), Untrusted::none(), deep_groups(windows))]);
+        let set = read.set(at(3));
+        let rows = set.entries(&life).expect("rows");
+        let mut kinds: BTreeMap<&str, (usize, Duration)> = BTreeMap::new();
+        for row in &rows {
+            let kind = if row.key.as_str().contains('k') {
+                "todo"
+            } else {
+                "group"
+            };
+            let started = Instant::now();
+            set.next_change(&life, row, Observation::PERCENT)
+                .expect("a member");
+            let (count, spent) = kinds.entry(kind).or_default();
+            *count += 1;
+            *spent += started.elapsed();
+        }
+        eprintln!(
+            "windows {windows}: {} rows, plain next change per row {kinds:?}",
+            rows.len()
+        );
+        for minute in 0..3 {
+            let set = read.set(Datetime::new(2026, 9, 3, 12, minute, 0, 0).expect("an instant"));
+            let rows = set.entries(&life).expect("rows");
+            let started = Instant::now();
+            let next = set
+                .next(&life, &rows, Observation::PERCENT)
+                .expect("a member");
+            eprintln!("  fold {minute}: next {:?} -> {next:?}", started.elapsed());
+        }
     }
 }
