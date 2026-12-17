@@ -37,7 +37,7 @@ export namespace storeset {
     | { readonly type: "Came"; readonly conversations: readonly string[]; readonly whole: readonly string[] }
     | { readonly type: "Refused"; readonly why: string }
 
-  export type Scope = "Inbox" | "Stream" | "All"
+  export type Scope = "Inbox" | "Asks" | "Stream" | "All"
 
   // A line this tab seals, as a page asks it.
   export type Line = Sealing
@@ -53,8 +53,8 @@ export namespace storeset {
     | { readonly type: "Dismiss"; readonly reason: string }
     | { readonly type: "Drop"; readonly reason: string }
   // The stream reads the lines and the topics, never the inbox or the asks, so it does not wait for their restore.
-  const SCOPES: { readonly [S in Scope]: readonly stores.Name[] } = { Inbox: ["inbox"], Stream: ["lines", "topics", "topic-aliases"], All: stores.NAMES }
-  const SCOPE_NAMES: readonly Scope[] = ["Inbox", "Stream", "All"]
+  const SCOPES: { readonly [S in Scope]: readonly stores.Name[] } = { Inbox: ["inbox"], Asks: ["asks"], Stream: ["lines", "topics", "topic-aliases"], All: stores.NAMES }
+  const SCOPE_NAMES: readonly Scope[] = ["Inbox", "Asks", "Stream", "All"]
 
   // A topic write and the names of the objects its events made, kept while the box has not taken them.
   type Kept = { readonly write: topics.Write; readonly at: string; readonly actor: string; readonly names: readonly string[] }
@@ -286,12 +286,12 @@ export namespace storeset {
     const handOverLines = (): Promise<void> => lines.ownHeard().then(() => writes.handOver("lines")).finally(() => pruneLines())
 
     // Which stores a reading has asked for so far: a reconnect pulls those alone.
-    let wanted: "None" | Scope = "None"
+    const wanted = new Set<"Inbox" | "Asks" | "All">()
 
     // The inbox beside the lines, and again once the lines are pulled, since the box files a proposal before the line
     // naming it. The topic stores beside them after their hand-over, and the asks after those posts.
     const all = (): Promise<boolean> => {
-      wanted = "All"
+      wanted.add("All")
       const topicPulls = Promise.all(
         WRITTEN.map(name =>
           topicStores[name].sync.sync.restored
@@ -301,14 +301,7 @@ export namespace storeset {
             .then(() => topicStores[name].sync.want()),
         ),
       )
-      const asked = topicPulls.then(ts =>
-        asks.sync.sync.restored
-          .get()
-          .then(() => writes.handOver("asks"))
-          .catch(failed("asks"))
-          .then(() => asks.sync.want())
-          .then(a => ts.every(t => t) && a),
-      )
+      const asked = topicPulls.then(ts => asksPulled().then(a => ts.every(t => t) && a))
       // A refusal the load found that the person was not told of yet is said once the lines are pulled, their words with it.
       const linesPulled = lines.engine.sync.restored
         .get()
@@ -324,11 +317,25 @@ export namespace storeset {
     }
     // The taps this device kept are handed over before the inbox is pulled again, so the pull holds them as the box's.
     const inboxHandedOver = (): Promise<void> => inbox.engine.sync.restored.get().then(() => writes.handOver("inbox")).catch(failed("inbox"))
+    // The asks after what this tab asked is handed over, so the pull holds it as the box's.
+    const asksPulled = (): Promise<boolean> =>
+      asks.sync.sync.restored
+        .get()
+        .then(() => writes.handOver("asks"))
+        .catch(failed("asks"))
+        .then(() => asks.sync.want())
+    // The asks alone, for a page that draws the box's answers to asks: the box's answer comes only by a pull.
+    const asksOnly = (): Promise<boolean> => {
+      wanted.add("Asks")
+      return asksPulled()
+    }
     // The inbox alone; a move pulls the rest too once a reading asked for all.
     const inboxOnly = (): Promise<boolean> => {
-      if (wanted === "None") wanted = "Inbox"
+      wanted.add("Inbox")
       return inboxHandedOver().then(() => inbox.engine.want())
     }
+
+    const pulls: { readonly [W in "Inbox" | "Asks" | "All"]: () => Promise<boolean> } = { Inbox: inboxOnly, Asks: asksOnly, All: all }
 
     // A store is ready once it is restored, and, where it never landed, once a pull of it ended whole.
     const readyOf = (names: readonly stores.Name[], pulling: () => Promise<boolean>): once.T<void> =>
@@ -343,7 +350,7 @@ export namespace storeset {
           return Promise.all(unlanded.flat().map(name => engines[name].sync.whole())).then(() => undefined)
         }),
       )
-    const readies: { readonly [S in Scope]: once.T<void> } = { Inbox: readyOf(SCOPES.Inbox, inboxOnly), Stream: readyOf(SCOPES.Stream, all), All: readyOf(SCOPES.All, all) }
+    const readies: { readonly [S in Scope]: once.T<void> } = { Inbox: readyOf(SCOPES.Inbox, inboxOnly), Asks: readyOf(SCOPES.Asks, asksOnly), Stream: readyOf(SCOPES.Stream, all), All: readyOf(SCOPES.All, all) }
 
     // The writes of each topic store whose events the box has not taken: a later epoch of the store holds none of what
     // those events rest on, so each is planned again over the new epoch's reading (`rebase`).
@@ -512,9 +519,9 @@ export namespace storeset {
       void writes.handOver("inbox").catch(() => {})
     }
 
-    // A tab whose page reads the asks wants every store pulled, as any reading of one does: the box's answer comes only by
-    // a pull, and a tab that wanted the inbox alone (the home page) or nothing (the mail page) would never pull it.
-    const hearsAsks = (): void => void readies.All.get().catch(() => {})
+    // An ask kept or read in this tab wants the asks pulled: a tab that wanted the inbox alone (the home page) or nothing
+    // (the mail page) would never hear the box's answer.
+    const hearsAsks = (): void => void readies.Asks.get().catch(() => {})
 
     // The ask, kept the same way; the box performs it once and answers it, and the answer is read from the store.
     const ask = async (text: string, at: string, actor: string): Promise<void> => {
@@ -545,7 +552,7 @@ export namespace storeset {
       ready: scope => readies[scope].get(),
       pull: all,
       heard: (store, box) => engines[store].heard(box),
-      opened: () => void (wanted === "All" ? all() : wanted === "Inbox" ? inboxOnly() : undefined),
+      opened: () => void (wanted.has("All") ? all() : Promise.all([...wanted].map(w => pulls[w]()))),
       shown: on => Promise.all([lines.shown(on), inbox.shown(on), asks.sync.shown(on), ...WRITTEN.map(name => topicStores[name].sync.shown(on))]).then(() => undefined),
       reset: store => engines[store].reset(),
       write,
