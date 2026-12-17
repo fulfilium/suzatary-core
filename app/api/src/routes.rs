@@ -302,7 +302,7 @@ pub fn todo(
             .filter_map(|name| by_hash.get(name).map(|e| view::link(name, e)))
             .collect(),
         diffs: view::diffs(&row.stream, &by_hash, &titled),
-        rule: view::rule(row, &by_hash),
+        rule: view::rule(row, &by_hash, &titled),
         calibrated: view::calibrated(id, &rows, &by_hash, &titled),
         moves: suzatary_record::moves::shown(&row.reading.effects),
         context,

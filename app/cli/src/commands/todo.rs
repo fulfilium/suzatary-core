@@ -980,7 +980,7 @@ fn show(
         }
         .to_string(),
         reading,
-        rule: suzatary_todo::view::rule(entry, &by_hash),
+        rule: suzatary_todo::view::rule(entry, &by_hash, &titled),
         calibrated: suzatary_todo::view::calibrated(id, &entries, &by_hash, &titled),
         moves: suzatary_record::moves::shown(&entry.reading.effects),
         context: suzatary_record::context::of(held.sides, held.untrusted, &entry.key, at),

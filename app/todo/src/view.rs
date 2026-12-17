@@ -1015,12 +1015,16 @@ pub fn by_hash(objects: &[(Hash, Envelope)]) -> BTreeMap<Hash, &Envelope> {
         .collect()
 }
 
-/// The rule of `entry`'s group in words; empty where its content is no group.
+/// The rule of `entry`'s group in words, one line each; empty where its content is no group.
 #[must_use]
-pub fn rule(entry: &Entry, by_hash: &BTreeMap<Hash, &Envelope>) -> Vec<String> {
+pub fn rule(
+    entry: &Entry,
+    by_hash: &BTreeMap<Hash, &Envelope>,
+    titled: &dyn Fn(&str) -> String,
+) -> Vec<String> {
     content_of(entry, by_hash)
         .and_then(|record| Group::of_term(&record.payload.spec))
-        .map(|group| vec![group.rule()])
+        .map(|group| crate::rule::lines(&group, titled))
         .unwrap_or_default()
 }
 

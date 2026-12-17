@@ -12,6 +12,7 @@ pub mod pages;
 pub mod reading;
 pub mod render;
 pub mod rendering;
+pub mod rule;
 pub mod shown;
 pub mod template;
 pub mod todos;
