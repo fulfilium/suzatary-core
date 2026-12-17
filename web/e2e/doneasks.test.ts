@@ -1,6 +1,6 @@
 /**
  * Photographs of a box ask's states on the controls that ask it: a watch's Cancel at rest and waiting, a fact's and a
- * receipt's Forget at rest, waiting and done before the page reads again. `E2E_ASKS_SWITCH` is the file the fixture box
+ * receipt's Forget at rest, waiting and done before the page reads again, and a fact's Forget refused. `E2E_ASKS_SWITCH` is the file the fixture box
  * reads at each pass of its executor: empty answers, `hold` leaves each ask waiting, `refuse <words>` declines it. The
  * pictures go to `$SUZATARY_SHOTS` beside the gallery's, or else a temp directory.
  */
@@ -41,6 +41,10 @@ app.scene("a fact's and a receipt's Forget at rest, waiting and done before the 
   await app.page.click(".receipt a")
   await app.page.waitFor(`document.querySelector(".memoryfact .act.forget") !== null`, { timeout: 20000 })
   await shot("fact-rest")
+  box("refuse No such fact.")
+  await app.page.click(".memoryfact .act.forget")
+  await nudged(`document.querySelector(".memoryfact .memorydoing .problem") !== null`)
+  await shot("fact-refused")
   box("hold")
   await app.page.click(".memoryfact .act.forget")
   await app.page.waitFor(`document.querySelector(".memorydoing")?.textContent.includes("Forgetting")`, { timeout: 20000 })
