@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.525] - 2026-12-17
+
+### Changed
+- A consent an account gives the box is one `Slot`: a stored lack, the fix card, the vocabulary of stored acts and the settings grants all read it, with no second list of the same consents. Every stored and sent word stays the same.
+
+### Fixed
+- A turn you erased no longer stays on "Erasing…" after the box has taken the erase. The page now reads the conversation again when the box answers one of this device's lines, not only when a line comes or goes.
+
 ## [2.1.524] - 2026-12-17
 
 ### Changed
