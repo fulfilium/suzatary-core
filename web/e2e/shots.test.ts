@@ -149,6 +149,67 @@ const undoFromToast = async (page: Page): Promise<void> => {
   await page.waitFor(toastSays("undid completion"), { timeout: 8000 });
 };
 
+/** How far `keptEdit` takes a todo's edit: the editor open, one character typed, saved with the box out of reach, then the box back. */
+type Stage = "open" | "typed" | "kept" | "done";
+
+let keptRun = 0;
+let releaseKept: () => Promise<void> = async () => {};
+const EDIT_BOX = ".editbox:not(.deferbox):not(.levelbox):not(.movesbox)";
+
+/** A todo added from the list, opened on its own page, and its body edited as far as `stage`. */
+async function keptEdit(page: Page, stage: Stage): Promise<void> {
+  await keptSteps(page, stage);
+  await toastAway(page);
+  await page.evaluate(`(() => { window.scrollTo(0, 0); return true; })()`);
+}
+
+async function keptSteps(page: Page, stage: Stage): Promise<void> {
+  const word = ["one", "two", "three", "four", "five", "six"][keptRun] ?? `more${keptRun}`;
+  keptRun += 1;
+  const id = `keptdemo${word}`;
+  await page.click(".picker .pickerhandle");
+  await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
+  await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
+  await page.type(".draftbody", `Kept demo ${word}`);
+  await page.click(".addbtn");
+  await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
+  await page.waitFor(`fetch("/api/todo/${id}").then((r) => r.ok)`, { timeout: 15000 });
+  await page.evaluate(`(() => { location.hash = "#/todo/${id}"; return true; })()`);
+  await page.waitFor(`document.querySelector(".todoview .todobody") !== null`, { timeout: 8000 });
+  await page.click(`${EDIT_BOX} .fold`);
+  await page.waitFor(`document.querySelector("${EDIT_BOX} .draftbody") !== null`, { timeout: 8000 });
+  if (stage === "open") return;
+  await page.type(`${EDIT_BOX} .draftbody`, "!");
+  await page.waitFor(`document.querySelector("${EDIT_BOX} .markupfield.changed") !== null`, { timeout: 4000 });
+  if (stage === "typed") return;
+  // The toast of the add stands over the foot of the page, where Save is, until it is put away.
+  await toastAway(page);
+  await page.evaluate(`(() => { document.querySelector("${EDIT_BOX} .addbtn").scrollIntoView({ block: "center" }); return true; })()`);
+  await page.scrollSettled();
+  releaseKept = await page.holdRequests(["/objects"]);
+  await page.click(`${EDIT_BOX} .addbtn`);
+  await page
+    .waitFor(`document.querySelector(".todolead")?.textContent?.includes("!") === true`, { timeout: 15000 })
+    .catch(async (e: unknown) => {
+      const state = await page.evaluate<string>(
+        `JSON.stringify({ lead: document.querySelector(".todolead")?.textContent, refusal: document.querySelector(".formrefusal")?.textContent, toast: document.getElementById("toast")?.textContent, field: document.querySelector("${EDIT_BOX} .markupfield")?.className, save: document.querySelector("${EDIT_BOX} .addbtn")?.getBoundingClientRect().toJSON(), height: innerHeight })`,
+      );
+      throw new Error(`${String(e)}; the page was ${state}`);
+    });
+  await page.waitFor(`document.querySelector(".todoview .legend.stale") !== null`, { timeout: 15000 });
+  await toastAway(page);
+  if (stage === "kept") return;
+  await keptLetGo();
+  await page.waitFor(`document.querySelector(".todoview .legend.stale") === null`, { timeout: 15000 });
+}
+
+/** The box let through again, so the next scene starts from a page that can load. */
+const keptLetGo = async (): Promise<void> => {
+  const release = releaseKept;
+  releaseKept = async () => {};
+  await release();
+};
+
 /** The first fixture message, whose card is the triage agent's todo. */
 const MESSAGE_WITH_CARD = `#/mail/${encodeURIComponent(cast.world.mail[0].msgid)}`;
 const CARD = `.mailmessage .card[data-todo="${todos.agents.id}"]`;
@@ -400,6 +461,19 @@ const SHOTS: readonly Shot[] = [
     },
     undo: async (page: Page): Promise<void> => tickedTo(page, 1, false),
   },
+  // A todo's body edited on its page: the field before and after its first keystroke, the edit kept on the device
+  // with the box out of reach (the head shows it with no note, and the box's parts say when they were read), and the
+  // box back (the page is read again and the dates go).
+  ...(["open", "typed", "kept", "done"] as const).map(
+    (stage): Shot => ({
+      name: `todo-edit-${stage}`,
+      hash: "#/",
+      ready: `document.querySelectorAll(".tree .row").length > 0`,
+      base: WRITE_BASE,
+      act: (page: Page): Promise<void> => keptEdit(page, stage),
+      undo: keptLetGo,
+    }),
+  ),
   // Add a subtodo over typed words: the sheet keeps them.
   {
     name: "add-subtodo-kept",
