@@ -553,7 +553,6 @@ pub struct CardAnswer {
     /// `send`, `confirm`, `run`, …; the button's class is `act-<verb>`.
     pub verb: String,
     pub label: String,
-    pub done: String,
     #[serde(flatten)]
     #[ts(flatten)]
     pub asks: Asks,

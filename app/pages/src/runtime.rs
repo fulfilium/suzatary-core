@@ -586,6 +586,10 @@ pub(crate) enum Act {
         at: Asked,
         answer: Answering,
     },
+    /// A decision the device keeps and could not write, dropped by the person.
+    LetGo {
+        at: Asked,
+    },
     Forget {
         fact: suzatary_memory::secretary::memory::FactId,
     },

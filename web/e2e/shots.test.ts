@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot } from "./harness";
+import { BASE, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
 import type { Press } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -123,6 +123,8 @@ interface Shot {
   readonly base?: string;
   /** Phone only: the sheet is photographed where a thumb opens it. */
   readonly phoneOnly?: boolean;
+  /** Phone only, taken in a scene of their own: each files a card and waits on the box, so the gallery stays inside its time. */
+  readonly cards?: true;
   /** Phone only, drawn at this width in place of the phone's own. */
   readonly width?: number;
   /** Phone only, drawn in a window this tall in place of the phone's own: a short window stands in for the keyboard. */
@@ -277,6 +279,21 @@ function sendingToast(width: number): Shot {
       await page.waitFor(`(document.querySelector("#toast")?.textContent ?? "") !== ""`, { timeout: 8000 });
     },
   };
+}
+
+/** Each card-state shot taps a card of changes of its own, filed for it. */
+let cardRun = 0;
+
+/** The selector of a fresh card of changes in the Inbox, opened at it. */
+async function cardOfChanges(page: Page): Promise<string> {
+  cardRun += 1;
+  const name = `e2ecardstate${cardRun}`;
+  rerunTriage("--hold", name);
+  await openInbox(page, WRITE_BASE);
+  const key = await page.evaluate<string>(
+    `new Promise((found) => { const look = () => { const key = [...document.querySelectorAll('.inboxpage .proposal[data-conversation="triage"]')].find((c) => c.textContent.includes("${name}"))?.dataset.key; key ? found(key) : setTimeout(look, 100); }; look(); })`,
+  );
+  return `.inboxpage .proposal[data-key="${key}"]`;
 }
 
 /** The same card in the Inbox. */
@@ -701,7 +718,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".inboxpage .proposals > .proposal .proposaldetails .fold").getAttribute("aria-expanded") === "false"`);
     },
   },
-  // A dismissal the box has not taken: the hand-over fails, and the card says the tap is on this device alone.
+  // A dismissal the box has not taken: the hand-over fails, and the card leaves while the tap stays on this device alone.
   {
     name: "inbox-tap-unsent",
     hash: "#/inbox",
@@ -715,19 +732,20 @@ const SHOTS: readonly Shot[] = [
       await page.block(["*/api/stores/inbox/objects*"]);
       try {
         await page.click(`${card} .act-dismiss.confirming`);
-        await page.waitFor(`(document.querySelector('${card} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 8000 });
+        await page.waitFor(`document.querySelector('${card}') === null`, { timeout: 8000 });
       } catch (error: unknown) {
         // The next shot's pages hand their writes over again.
         await page.block([]);
         throw error;
       }
-      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+      await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
+      await page.evaluate(`window.scrollTo(0, 0)`);
     },
     // The box takes the dismissal before the next shot, whose page a move of the stores would draw again under it.
     undo: async (page: Page): Promise<void> => {
       await page.block([]);
       await page.reload();
-      await page.waitFor(`document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null && ![...document.querySelectorAll(".inboxpage .proposalact-row")].some((r) => r.textContent.includes("not at the box yet"))`, { timeout: 15000 });
+      await page.waitFor(`document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null && document.getElementById("outbox")?.hidden !== false`, { timeout: 15000 });
     },
   },
   // A dismissal pressed with no reason: the card keeps its question, and the toast says what it lacks.
@@ -1567,7 +1585,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector('${card} .proposalsecretfield input') !== null`, { timeout: 15000 });
       await page.type(`${card} .proposalsecretfield input`, "a value typed on a phone");
       await page.click(`${card} .act-store`);
-      await page.waitFor(`(document.querySelector("#toast")?.textContent ?? "").includes("has not reached the box since the card came")`, { timeout: 8000 });
+      await page.waitFor(`(document.querySelector('${card}')?.textContent ?? "").includes("has not reached the box since the card came")`, { timeout: 8000 });
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
     },
     undo: async (page: Page): Promise<void> => {
@@ -1575,7 +1593,8 @@ const SHOTS: readonly Shot[] = [
       await page.reload();
     },
   },
-  // A dismissal made while the inbox does not read: the card is drawn as before, and the device keeps the answer.
+  // A dismissal made while the inbox does not read: the device keeps the answer, the card in its conversation loses its buttons
+  // (that conversation cannot be read again until the inbox reads), and the mark says the answer is not sent.
   {
     name: "conversation-tap-kept",
     hash: "#/secretary/default",
@@ -1595,10 +1614,81 @@ const SHOTS: readonly Shot[] = [
       await page.type(`${card} [data-field^=reason]`, "not this week");
       await page.click(`${card} .act-dismiss.confirming`);
       await page.waitFor(`new Promise((ok) => { const o = indexedDB.open("suzatary-decisions"); o.onsuccess = () => { const r = o.result.transaction("decisions").objectStore("decisions").getAll(); r.onsuccess = () => ok(r.result.length === 1 && r.result[0].tried.type === "Failed"); }; })`, { timeout: 15000 });
+      await page.waitFor(`document.querySelector('${card} .act-dismiss') === null && document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 8000 });
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
     },
     undo: (page: Page): Promise<void> => dropReplica(page, "inbox", false),
   },
+  // The states of a card answer at phone width, each on a card of changes the triage agent files for it: the card with its
+  // buttons; just tapped, when it has left the list; kept on the device while the box takes no post, when the mark says so;
+  // and, once the box answers, done and under "Settled today". The refused and trust states are `outbox-refused` and
+  // `outbox-trust`; an answer the phone holds while the inbox does not read, and its being let go, are the next two.
+  ...(["card-before", "card-tapped", "card-kept-away", "card-done"] as const).map((name): Shot => ({
+    name,
+    hash: "#/inbox",
+    ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    cards: true,
+    act: async (page: Page): Promise<void> => {
+      const card = await cardOfChanges(page);
+      if (name === "card-before") return void (await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`));
+      if (name !== "card-done") await page.failRequests(["/api/stores/inbox/objects"]);
+      // The place the card stands in, kept so that the picture after the tap frames its neighbours as card-before does.
+      const place = await page.evaluate<number>(`(() => { document.querySelector('${card}').scrollIntoView({ block: "center" }); return window.scrollY; })()`);
+      await tapped(page, `${card} .act-confirm`);
+      await page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
+      await tapped(page, `${card} .act-confirm.confirming`);
+      await page.waitFor(`document.querySelector('${card}') === null`, { timeout: 4000 });
+      if (name === "card-tapped") await page.evaluate(`window.scrollTo(0, ${place})`);
+      if (name === "card-kept-away") {
+        await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
+        await page.evaluate(`document.querySelector("#outbox details").open = true; window.scrollTo(0, 0)`);
+      }
+      if (name === "card-done") {
+        await page.waitFor(`document.querySelector(".inboxpage").innerText.includes("Settled today")`, { timeout: 30000 });
+        await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+        await page.evaluate(`[...document.querySelectorAll(".inboxpage *")].filter((n) => (n.textContent ?? "").trim().startsWith("Settled today")).pop()?.scrollIntoView({ block: "center" })`);
+      }
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await dropReplica(page, "inbox", false);
+    },
+  })),
+  // A card answered while the inbox does not read: the phone keeps the answer, the card stays gone and the mark lists it with
+  // "Let it go"; and after that button, the card as it was.
+  ...(["card-unmade", "card-let-go"] as const).map((name): Shot => ({
+    name,
+    hash: "#/inbox",
+    ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    cards: true,
+    act: async (page: Page): Promise<void> => {
+      const card = await cardOfChanges(page);
+      await page.failRequests(["/api/stores/inbox/content"]);
+      unreadRun += 1;
+      rerunTriage("--hold", `e2eshotunread${unreadRun}`);
+      // The tab hears of the new card and asks for its literal, which fails.
+      await page.untilFailed();
+      await tapped(page, `${card} .act-confirm`);
+      await page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
+      await tapped(page, `${card} .act-confirm.confirming`);
+      // A store that does not read is a delay: the card stays gone, and the mark says the answer is not sent, with a way to let it go.
+      await page.waitFor(`document.querySelector('${card}') === null && document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
+      await page.evaluate(`document.querySelector("#outbox details").open = true; window.scrollTo(0, 0)`);
+      if (name === "card-let-go") {
+        await tapped(page, "#outbox .act-letgo");
+        await page.waitFor(`document.querySelector('${card} .act-confirm') !== null && document.querySelector("#outbox").hidden`, { timeout: 8000 });
+        await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+      }
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.resumeRequests();
+      await dropReplica(page, "inbox", false);
+    },
+  })),
   /** The second chain's list, reached by the chain picker in More. */
   {
     name: "otherchain",
@@ -1755,8 +1845,13 @@ for (const [size, label] of [
   [WIDE, "wide"],
 ] as const) {
   for (const theme of ["light", "dark"] as const) {
-    app.scene(`${label}, ${theme}`, (stop) => gallery(stop, label, size, theme, (shot) => shot.split !== true));
+    app.scene(`${label}, ${theme}`, (stop) => gallery(stop, label, size, theme, (shot) => shot.split !== true && shot.cards !== true));
   }
+}
+
+// The card states file a card each and wait on the box, so they take a scene of their own.
+for (const theme of ["light", "dark"] as const) {
+  app.scene(`phone cards, ${theme}`, (stop) => gallery(stop, "phone", PHONE, theme, (shot) => shot.cards === true));
 }
 
 // The small fixes' pictures take a scene of their own: the phone scene alone runs close to the test's time limit.

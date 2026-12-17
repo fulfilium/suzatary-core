@@ -699,7 +699,7 @@ fn allowing<'a>(rows: &[&'a ProposalRow]) -> Option<(&'a ProposalRow, &'a Propos
     let open = |k| {
         rows.iter()
             .copied()
-            .find(|r| kind(r) == k && card::answerable(r.state))
+            .find(|r| kind(r) == k && r.state.asks())
     };
     open(Kind::Link).zip(open(Kind::Grant))
 }
@@ -729,14 +729,14 @@ fn performed(m: &mut Model) -> Vec<card::Out> {
         .filter(|grant| {
             m.rows
                 .card(grant)
-                .is_some_and(|r| kind(r) == Kind::Grant && !card::answerable(r.state))
+                .is_some_and(|r| kind(r) == Kind::Grant && !r.state.asks())
         })
         .cloned()
         .collect();
     done.into_iter()
         .filter_map(|grant| m.following.remove(&grant))
         .filter_map(|link| match m.rows.card(&link) {
-            Some(asked) if kind(asked) == Kind::Link && card::answerable(asked.state) => {
+            Some(asked) if kind(asked) == Kind::Link && asked.state.asks() => {
                 Some(Cards::resend(&link, asked))
             }
             Some(_) | None => None,
@@ -782,7 +782,7 @@ impl Model {
                 keys.iter().copied().find(|k| {
                     self.rows
                         .card(k)
-                        .is_some_and(|r| kind(r) == want && card::answerable(r.state))
+                        .is_some_and(|r| kind(r) == want && r.state.asks())
                 })
             };
             if let (Some(grant), Some(link)) = (of(Kind::Grant), of(Kind::Link)) {

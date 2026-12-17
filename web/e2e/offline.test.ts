@@ -207,11 +207,9 @@ app.scene("a tap made while the inbox does not read is kept, survives a reload a
   await app.page.waitFor(`${JOURNAL}.then((tries) => tries.length === 1 && tries[0] === "Failed")`, { timeout: 15000 });
   assert.equal((await fold(app.page)).some((entry) => entry.todo === "e2epulledtap"), false, "nothing reached the box yet");
 
-  // The card draws as before while the inbox does not read, so the person taps it again.
-  await tapped(app.page, `${card} .act-confirm`);
-  await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
-  await tapped(app.page, `${card} .act-confirm.confirming`);
-  assert.deepEqual(await journal(), ["Failed"], "a second tap of the card keeps nothing new");
+  // The card takes no second tap, and the mark says the answer is not sent. (This conversation cannot be read again while the inbox does not, so it cannot say why; the Inbox does.)
+  await app.page.waitFor(`document.querySelector('${card} .act-confirm') === null && document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
+  assert.deepEqual(await journal(), ["Failed"], "the card keeps the one decision");
 
   await app.page.reload();
   assert.deepEqual(await journal(), ["Failed"], "the decision outlives a reload");

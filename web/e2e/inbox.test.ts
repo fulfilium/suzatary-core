@@ -357,10 +357,12 @@ app.scene("a tap the box refused for now is posted again and reaches the box", a
     await app.page.click(`${row} .act-confirm`);
     await app.page.waitFor(`document.querySelector(".inboxpage .proposalconfirm") !== null`, { timeout: 4000 });
     await app.page.click(`${row} .act-confirm.confirming`);
-    await app.page.waitFor(`(document.querySelector('${row} .proposalact-row')?.textContent ?? "").includes("not at the box yet")`, { timeout: 5000 });
+    // The tap took: the card leaves at once, and the mark says the box has not taken it once it is late.
+    await app.page.waitFor(`document.querySelector('${row}') === null`, { timeout: 5000 });
+    await app.page.waitFor(`(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`, { timeout: 15000 });
   } finally {
     await app.page.resumeRequests();
   }
-  await app.page.waitFor(`document.querySelector('${row}') === null`, { timeout: 40000 });
+  await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "e2epulledtap"))`, { timeout: 40000 });
   assert.ok((await fold(app.page)).some((entry) => entry.todo === "e2epulledtap"), "the box performed the tap once it took posts again");
 });

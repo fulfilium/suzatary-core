@@ -252,7 +252,9 @@ export interface Proposals extends Replicated, Written, Literals {
   readings: (at: string | null, untrusted: string) => string;
   inbox: (at: string, chains: Chains, memory?: string) => Printed;
   /** `rows` (`[ProposalRow]`, as the box drew them) with each tap as this tab holds it. */
-  taps: (rows: string) => string;
+  taps: (rows: string, decisions: string) => string;
+  /** Whether the card `decision` answers no longer asks for an answer, or is gone; throws where the inbox does not read. */
+  card_ended: (decision: string) => boolean;
 }
 
 export interface Chains {
@@ -862,8 +864,9 @@ export const windowOf = (
   offsets: readonly Offset[],
   whole: boolean,
   given: readonly Drawing[],
+  decisions: object,
 ): Beside<GroupedWindow, WindowSaid> =>
-  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify({ offsets, given }), whole), WindowSaid);
+  said("window", lines.window(id, inbox, JSON.stringify(asked), memoryOf(memory), JSON.stringify({ offsets, given, decisions }), whole), WindowSaid);
 
 /** Whether conversation `id` holds a round about `about`: one boolean crosses, whatever the conversation holds. */
 export const talksOf = (lines: Lines, id: string, about: string): boolean => lines.talks(id, about);

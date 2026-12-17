@@ -2172,7 +2172,7 @@ fn the_answers_vector_holds_every_answer() {
             sources: vec!["briefing:2026-09-02".parse().expect("a reference")],
             at: stamp(at),
             state: wire::ProposalState::Standing,
-            tapped: wire::TapDrawn::Quiet {},
+            decided: wire::Decided::Undecided {},
             outcome: String::new(),
             tries: 0,
             turn: 0,

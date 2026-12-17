@@ -8,6 +8,19 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.519] - 2026-12-17
+
+### Changed
+- A card you answered leaves the Inbox at once, and no toast follows. Only a refusal or a loss speaks, on the card: the box's words, or "Not sent yet" with a button, "Let it go". The mark at the top counts an answer this phone could not write.
+- The conversation page and Settings draw a card you answered without its buttons, and "Tapped … at the box" is gone.
+
+## [2.1.518] - 2026-12-17
+
+### Fixed
+- A card you dismiss no longer draws an "Ask again" turn when the model has nothing to say about it. You asked nothing, so the page now shows no new turn; when the model does answer, its words show as before.
+- Add a subtodo keeps the words already typed in the new-todo sheet, and removing a draft's parent with `×` is kept across a reload.
+- Two checklist lines ticked in quick succession both stay ticked.
+
 ## [2.1.517] - 2026-12-16
 
 ### Added

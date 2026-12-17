@@ -97,9 +97,10 @@ export namespace written {
     }
 
     const telling = new core.Telling()
-    // Said, and only then marked told on the device, so a record's words go only after.
+    // Said, and only then marked told on the device, so a record's words go only after. A store a person's decisions go to is
+    // spoken for by the card and the shell's mark, so no toast says its refusals.
     const told = async (e: Entry, made: Told): Promise<void> => {
-      for (const sentence of made.said) say(sentence)
+      if (e.settle === undefined) for (const sentence of made.said) say(sentence)
       if (made.seen.length > 0) await e.told?.seen(made.seen)
     }
 

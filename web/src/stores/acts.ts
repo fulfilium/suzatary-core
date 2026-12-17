@@ -80,6 +80,8 @@ export namespace acts {
         const value = secret === undefined ? undefined : { text: secret, to: await keyOf(`${conversation}/${index}`) }
         return storesync.tap(proposal, taking(a.answer, value), time.moment())
       }
+      case "LetGo":
+        return void (await storesync.letGo(a.at.proposal))
       case "Forget":
       case "Retract":
       case "CancelWatch":

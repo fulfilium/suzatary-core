@@ -154,7 +154,9 @@ app.scene("the line stays open while a reset moves it; a log that does not read 
   await app.page.waitFor(`document.querySelector('${row("life")}') !== null && document.querySelector('${row("suzatary")}') !== null`, { timeout: 15000 });
   await app.page.waitFor(`[...document.querySelectorAll('${row("life")}')].some((li) => /kept aside/.test(li.textContent))`, { timeout: 15000 });
   await untilInbox();
-  await app.page.click("#excluded summary");
+  // The line opens as the reader left it in the scene before, so it is opened only where it stands shut.
+  await app.page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.querySelector("summary").click(); })()`);
+  await app.page.waitFor(`document.querySelector("#excluded details")?.open === true`, { timeout: 4000 });
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('#excluded li[data-row="store/inbox"]').length`), 0, "the inbox's earlier copy is named nowhere");
   await app.page.click(`${row("life")} button`);
   await app.page.waitFor(`document.querySelector('${row("life")}') === null`, { timeout: 15000 });

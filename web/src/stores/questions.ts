@@ -158,6 +158,10 @@ export namespace questions {
     Proposals: { q: { readonly at: string; readonly memory: MemoryPayload | null }; a: text.Text<{ readonly payload: InboxProposalsPayload; readonly held: readonly string[] }> }
     // Cards the box drew, each with its tap as this tab's inbox holds it: the box knows only the taps it holds.
     Taps: { q: { readonly rows: readonly ProposalRow[] }; a: text.Text<readonly ProposalRow[]> }
+    // The decision on a card the device could not make, let go.
+    LetGo: { q: { readonly proposal: string }; a: null }
+    // The same for the row the mark names.
+    LetGoRow: { q: { readonly id: string }; a: null }
     // Every conversation the skeleton holds, each row as far as the device holds its words, asked for behind it.
     Conversations: { q: Record<never, never>; a: ConversationsPayload }
     Conversation: { q: { readonly id: string; readonly window: Window; readonly memory: MemoryPayload | null }; a: One }
@@ -505,7 +509,11 @@ export namespace questions {
           const { id, window, memory, drawn, offsets } = q
           // A window about a reference no round held touches is the whole conversation, and says whether a pull has
           // ended whole since: a reading of the lines held now, asked again as they move.
-          return conversation(id, turn, () => whole(() => sync.over(() => conversationScope(id), () => windowOf(held, proposals(), id, window, memory, offsets, sync.whole(), drawn))))
+          const standings = stores.decisions.standings()
+          return conversation(id, turn, async () => {
+            const own = await standings
+            return whole(() => sync.over(() => conversationScope(id), () => windowOf(held, proposals(), id, window, memory, offsets, sync.whole(), drawn, own)))
+          })
             .then(async (w): Promise<Grouped> => {
               if ("type" in w) return w
               const { about, blocks, drawn: given, drawing, receipts } = w.said
@@ -536,7 +544,7 @@ export namespace questions {
             stores.owed(),
           ]).then(([a, b]) => a + b)
         case "Held":
-          return Promise.all(chains.held().map(c => chains.ready(c.name))).then(cs => [...cs.flatMap(c => heldIn(c.store)), ...stores.held()])
+          return Promise.all([Promise.all(chains.held().map(c => chains.ready(c.name))), stores.decisions.held()]).then(([cs, decided]) => [...cs.flatMap(c => heldIn(c.store)), ...stores.held(), ...decided])
         case "Blocks":
           return blocks.get(q.keys)
         case "KeepBlocks":
@@ -571,7 +579,11 @@ export namespace questions {
         case "Acted":
           return stores.acted(q.lines).then(() => null)
         case "Taps":
-          return text.said<readonly ProposalRow[]>(proposals().taps(JSON.stringify(q.rows)))
+          return stores.decisions.standings().then(own => text.said<readonly ProposalRow[]>(proposals().taps(JSON.stringify(q.rows), JSON.stringify(own))))
+        case "LetGo":
+          return stores.decisions.letGo(q.proposal).then(() => null)
+        case "LetGoRow":
+          return stores.decisions.letGoRow(q.id).then(() => null)
         case "Tap":
           return stores.tap(q.proposal, q.tap, q.at, q.actor).then(() => null)
         case "Ask":

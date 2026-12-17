@@ -14,7 +14,7 @@ export function aCard(over: Partial<Card> = {}): Card {
     files: [],
     problem: "",
     answers: [
-      { verb: "send", label: "Send", done: "sent", asks: "confirm", question: "Send?", yes: "Yes, send it" },
+      { verb: "send", label: "Send", asks: "confirm", question: "Send?", yes: "Yes, send it" },
     ],
     uncertain: "It may have been sent. Check Sent; it is never sent again.",
     failed: "Not sent",

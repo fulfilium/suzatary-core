@@ -1,10 +1,9 @@
-//! What a control draws of a write whose result the history does not show yet, read from the
-//! replicas alone: the asks store for an ask of the box, the card's own row for a tap.
+//! What a control draws of an ask of the box whose result the history does not show yet, read
+//! from the asks store. A card answer is drawn from its decision's standing (`card::Stance`).
 //! A write a page has sent and the tab has not yet kept is the page's own effect in flight,
 //! which no replica holds.
 
 use prodrome_json::FromJson;
-use suzatary_topics::wire::topics::TapDrawn;
 use ts_rs::TS;
 
 use crate::runtime::Act;
@@ -101,18 +100,6 @@ impl Heard {
 }
 
 impl Pending {
-    /// The words the box's door gave a refused tap are the card's own; a tap kept or at the box
-    /// is drawn as its own line.
-    #[must_use]
-    pub(crate) fn of_tap(tapped: &TapDrawn) -> Pending {
-        match tapped {
-            TapDrawn::Refused { why, .. } => Pending::Refused {
-                e: format!("Not taken by the box: {why}"),
-            },
-            TapDrawn::Quiet {} | TapDrawn::Held { .. } | TapDrawn::AtBox { .. } => Pending::Quiet,
-        }
-    }
-
     /// Waiting while a write is in flight from this page, else what the replicas say.
     #[must_use]
     pub(crate) fn or(self, sending: bool) -> Pending {
