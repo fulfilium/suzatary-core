@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.522] - 2026-12-17
+
+### Changed
+- A fold's `next` stage is cheaper for a todo that was rewritten many times, because the Prodrome now cuts a term to the instants from now on before it looks for the next change.
+
 ## [2.1.521] - 2026-12-17
 
 ### Fixed
