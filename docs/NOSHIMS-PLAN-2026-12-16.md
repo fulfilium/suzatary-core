@@ -59,8 +59,8 @@ The migration is not an action the person takes. The one action near it is the t
 | During the live run | What a deploy shows: the box is out of reach for a few minutes, and the app reads what it holds. |
 | After, the tab reaches the box | The Inbox and the conversations fill again from the box (the epoch moved, so the tab fetches each store whole). The waiting cards and every conversation read the same; the settled list no longer holds the retired cards. |
 | A tap made offline before the run, on any card that still stands | Sent and performed as usual: the card kept its name. |
-| A dismissal made offline on a retired card that another device already dismissed | The tab sends it; the box refuses it for good with its existing sentence, "rests on …, which this box does not hold", and the tab keeps it named, as any refused write. The card is gone either way. |
-| A question typed offline in a conversation whose later lines were rewritten | Refused the same way, and kept named on the device; the person asks again. Section 2.3 counts how many conversations this can touch. |
+| A dismissal made offline on a retired card that another device already dismissed | The tab spells it again over the new reading; the card is gone, so the phone refuses it with the box's sentence, "this proposal is not one the box holds", once, and never posts it. The card is gone either way. |
+| A question typed offline in a conversation whose later lines were rewritten | Written again over the new lines and performed; the person sees "Sending…" until then and asks nothing twice. A reload before the tab meets the new epoch forgets it. |
 | Just tapped, on its way, kept on the device, refused, done | As today for every tap: nothing here changes them. |
 
 **Two simplicities.** Behavior: simpler. The person never again meets a card that can only be
@@ -210,13 +210,23 @@ What happens to:
   `suzatary verify` there. A renamed line names its original in `carried`, so a reader matches a
   live line to the signed one.
 - **Phones that hold the old objects.** The box's answer no longer extends the last one, so its
-  epoch moves (`Served::after`) and every replica starts over and fetches the store again. An
-  own write that rests on a removed or renamed object is posted, and the door refuses it for good
-  (`Reason::MissingParent`, `RefusalKind::Final`); the tab keeps it named and never posts it
-  again. An old object is never taken back: the door takes only a change whose parents it holds.
+  epoch moves (`Served::after`) and every replica starts over and fetches the store again. The
+  door cannot tell an object a write rests on that is gone from one that has not arrived, so it
+  answers `NotYetHeld` (`RefusalKind::Later`): left alone, the write waits for ever and holds back
+  every later write of the store. So the tab decides, once the new epoch of a store is whole
+  (`web/src/stores/storeset.ts`): it lets go of each write the box has not taken and writes it
+  again over the new reading. A decision of the journal (the answer to a card, an ask) is spelled
+  again from the journal. A question is sealed again from what the page asked, and an own record
+  of a line the box took and the new epoch does not hold is let go (`HeldReplica::overtaken`), so
+  the new line rests on a name the box holds. A decision whose card is gone is refused on the
+  phone with the box's sentence, once, and never posted. An old object is never taken back.
 - **Taps held on a device.** A tap on a card that still stands rests on that card's heads, which
-  kept their names: it is posted and performed. A tap on a removed card can only be a dismissal
-  of a card already dismissed (the run waits until none stands), and it is refused as above.
+  kept their names: it is spelled again over the new reading, posted and performed. An answer to a
+  removed card (the owner dismisses each retired card before the run, so only a dismissal that
+  another device made first can be left) is refused on the phone as above. A question typed
+  offline in a conversation that is rewritten is written again and performed; it is held in the
+  tab's memory, so a reload before the tab meets the new epoch forgets it, which the journal's
+  answers do not (a departure that has a task of its own).
 
 ### 2.2 Option (b): a new store start that holds the current state
 
@@ -312,9 +322,9 @@ digests only: no card text and no id of a real deployment.
    the same stores after it. A tab syncs the first world, goes offline, taps one standing card,
    dismisses one retired card and asks one question in a conversation that the rewrite renames,
    then meets the second world. It must: start over and show the cards and conversations of the
-   second world; perform the tap on the standing card; show the dismissal and the question as
-   refused with the box's sentence, once each; take a new tap and a new question, which the box
-   performs. The second world is built with `rewrite` and a plan of the scene's own, not with the
+   second world; perform the tap on the standing card; write the question again over the
+   new lines, and the box performs it; show the dismissal as refused with the box's sentence,
+   once; take a new tap and a new question, which the box performs (`web/e2e/rewritten.test.ts`). The second world is built with `rewrite` and a plan of the scene's own, not with the
    migration's plan, so the scene stays when the migration is deleted: it is the standing test of
    "a store rewritten under a replica".
 
