@@ -2346,7 +2346,7 @@ mod tests {
             .map(|f| json!({"id": format!("{f:064x}"), "media_type": "image/jpeg", "name": format!("f{f}.jpg"), "private": ""}))
             .collect();
         let rows: Vec<_> = (0..turns)
-            .map(|i| json!({"index": i, "text": format!("t{i}"), "at": "", "attempt": "current", "gone": null,
+            .map(|i| json!({"index": i, "text": format!("t{i}"), "at": "2026-09-15T09:00:00", "attempt": "current", "gone": null,
                 "who": "person", "references": [], "attachments": if i + 1 == turns { json!(attachments) } else { json!([]) },
                 "queued": state != "idle" && i + 1 == turns}))
             .collect();
