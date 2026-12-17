@@ -44,8 +44,7 @@ impl Way {
 pub(crate) enum Why {
     /// The box's door said no, in its words.
     Refused(String),
-    /// The device could not make the object, in its words. The Inbox's decisions build it.
-    #[allow(dead_code)]
+    /// The device could not make the object, in its words.
     Unmade(String),
 }
 
@@ -70,10 +69,13 @@ impl Placed {
     #[must_use]
     pub(crate) fn of(stands: Stands) -> Placed {
         match stands {
-            Stands::Unsettled(Standing::Sending | Standing::AwaitingTrust) => {
+            Stands::Unsettled(Standing::Sending | Standing::AwaitingTrust | Standing::Kept {}) => {
                 Placed::Pile(Way::Going)
             }
             Stands::Unsettled(Standing::Refused { why }) => Placed::Back(Why::Refused(why)),
+            Stands::Unsettled(Standing::Unmade {}) => {
+                Placed::Back(Why::Unmade("this device could not write it yet".to_owned()))
+            }
             Stands::Taken { at } => Placed::Pile(Way::Done { at }),
         }
     }
