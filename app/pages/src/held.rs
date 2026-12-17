@@ -119,14 +119,20 @@ pub(crate) struct Own {
     pub(crate) at: Instant,
 }
 
-/// An act the box refused for good, in what the person did.
+/// An act the box refused for good.
 #[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 pub(crate) struct Refused {
-    /// Its object's name.
+    /// Its object's name, read by the shell's left-out line.
+    #[allow(dead_code)]
     pub(crate) name: String,
+    /// What the person did, read by the shell's left-out line.
+    #[allow(dead_code)]
     pub(crate) words: String,
     /// The todo it was about.
     pub(crate) todo: String,
+    /// The box's reason.
+    #[allow(dead_code)]
+    pub(crate) why: String,
 }
 
 /// Where a todo's last act this tab holds stands, when the box has not taken it.
