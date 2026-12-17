@@ -10,10 +10,10 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use suzatary_base::escape::{markup_text, string_text};
 use suzatary_base::refusal::Refusal;
-use suzatary_record::group;
 use suzatary_record::record::{Authored, Entry, Envelope, TodoEvent, todo_event};
 use suzatary_signatures::believed::one_outcome;
 
+use crate::one_store;
 use crate::wire::todo::{FieldChange, Holds};
 
 /// One open todo, as `todos open` prints it and the list page draws it.
@@ -97,9 +97,9 @@ pub fn open<'a>(
 }
 
 fn groups_of(open: &[(&Entry, &Authored)]) -> Groups {
-    group::of_one_store(
+    one_store::groups(
         open.iter()
-            .map(|(entry, _)| (entry.key.clone(), group::in_force(entry))),
+            .map(|(entry, _)| (entry.key.clone(), one_store::in_force(entry))),
     )
 }
 
@@ -119,7 +119,7 @@ pub fn open_row(entry: &Entry, record: &Authored, groups: &Groups) -> OpenRow {
         priority: price(entry),
         kind: record.payload.kind.as_str().to_owned(),
         groups: groups
-            .groups_of(&group::at(&entry.key))
+            .groups_of(&one_store::at(&entry.key))
             .map(|(_, group)| group.as_str().to_owned())
             .collect(),
         body: markup_text(record.payload.body.as_str()),

@@ -10,9 +10,9 @@ use prodrome_data::policy::Untrusted;
 use prodrome_term::fpl;
 use prodrome_term::term::Term;
 use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
+use prodrome_todo::group::Group;
 use proptest::prelude::*;
 use std::collections::BTreeMap;
-use suzatary_record::group::Group;
 use suzatary_record::record::TodoEvent;
 use suzatary_release::release::{
     Changelog, Completed, Completes, Counted, Fragment, Items, Lot, Plan, Reading, Release,
@@ -81,7 +81,7 @@ fn composes(items: &[&str]) -> Term {
 /// A release in this form is no group, so the roadmap lists it as an action and not as a heading.
 #[test]
 fn a_release_is_no_group() {
-    assert!(Group::of(&composes(&["alpha", "bravo"])).is_none());
+    assert!(Group::of_term(&composes(&["alpha", "bravo"])).is_none());
 }
 
 /// One object of a random history.

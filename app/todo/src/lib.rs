@@ -4,12 +4,15 @@
 #![forbid(unsafe_code)]
 
 pub mod authoring;
+pub mod calibration;
 pub mod decisions;
 pub mod members;
+pub mod one_store;
 pub mod pages;
 pub mod reading;
 pub mod render;
 pub mod rendering;
+pub mod rule;
 pub mod shown;
 pub mod template;
 pub mod todos;
