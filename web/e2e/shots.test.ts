@@ -1285,9 +1285,10 @@ const SHOTS: readonly Shot[] = [
       await ask(page, "take your time");
       await page.waitFor(`/^Thinking · \\d+ s$/.test(document.querySelector(".answerplace .answerstate")?.textContent ?? "")`, { timeout: 8000 });
       await new Promise((done) => setTimeout(done, 3000));
+      const here = await page.evaluate<string>("location.hash");
       await page.evaluate(`location.hash = "#/inbox"`);
       await page.waitFor(`document.querySelector(".answerplace") === null`, { timeout: 8000 });
-      await page.evaluate(`location.hash = "#/secretary/default"`);
+      await page.evaluate(`location.hash = ${JSON.stringify(here)}`);
       await page.waitFor(`/^Thinking · ([3-9]|\\d\\d+) s$/.test(document.querySelector(".answerplace .answerstate")?.textContent ?? "")`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {
