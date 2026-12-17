@@ -65,9 +65,7 @@ app.scene("a fact's and a receipt's Forget at rest, waiting and done before the 
 app.scene("a watch's Cancel at rest, waiting, refused and done before the watches are read again", async () => {
   await app.resize(PHONE)
   box("")
-  // A tab that loaded a conversation first hears the box's answers; one loaded on the home page or the mail page did not.
-  await converse(app.page, WRITE_BASE, "remember that I like tea")
-  await app.page.evaluate(`location.hash = "#/mail"`)
+  await app.page.navigate(`${WRITE_BASE}/#/mail`)
   await app.page.waitFor(`document.querySelector(".watchrow .act-cancel") !== null`, { timeout: 20000 })
   await shot("watch-rest")
   box("refuse The box holds no such watch.")
