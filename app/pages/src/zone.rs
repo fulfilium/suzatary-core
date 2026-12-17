@@ -27,6 +27,14 @@ pub(crate) fn when(offsets: &[Offset], at: &str) -> String {
     }
 }
 
+/// Its minute of the owner's day, `11:32`; empty for a time no calendar holds.
+#[must_use]
+pub(crate) fn clock_ms(offsets: &[Offset], ms: i64) -> String {
+    DateTime::from_timestamp_millis(ms).map_or_else(String::new, |t| {
+        wall(offsets, t.naive_utc()).format("%H:%M").to_string()
+    })
+}
+
 #[must_use]
 pub(crate) fn when_ms(offsets: &[Offset], ms: i64) -> String {
     match DateTime::from_timestamp_millis(ms) {

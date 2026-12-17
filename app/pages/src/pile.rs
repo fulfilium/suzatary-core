@@ -1,0 +1,240 @@
+//! The items a person settled on a page: the one place a store's standing becomes what the person
+//! sees, and the pile that draws them.
+
+use std::collections::BTreeMap;
+
+use components::{Disclosure, Fold};
+use suzatary_todo::wire::todo::Entry;
+use viewtree::Attr::{Class, Data};
+use viewtree::kit::button;
+use viewtree::{Node, view};
+
+use crate::chrome;
+use crate::held::{Folded, Refused, Standing, Unsent, Unsents};
+use crate::runtime::Kept;
+use crate::todoparts::{Acting, Asked, Goes, is_open};
+use crate::zone::{self, Offset};
+use prosopon::answered;
+use viewtree::Answer;
+
+/// How far an item a person settled has got. Instants are milliseconds since the epoch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Way {
+    /// The device holds the decision until `until`; Undo drops it. The Inbox's hold builds it.
+    #[allow(dead_code)]
+    Held { until: i64 },
+    /// Kept, spelled, signed or sent: the box has not taken it.
+    Going,
+    /// The box took it, at `at`.
+    Done { at: i64 },
+}
+
+impl Way {
+    /// Items on their way stand first, then the ones the box took, the newest first.
+    pub(crate) fn rank(self) -> (bool, std::cmp::Reverse<i64>) {
+        match self {
+            Way::Held { .. } | Way::Going => (false, std::cmp::Reverse(0)),
+            Way::Done { at } => (true, std::cmp::Reverse(at)),
+        }
+    }
+}
+
+/// Why an item is back in the open list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Why {
+    /// The box's door said no, in its words.
+    Refused(String),
+    /// The device could not make the object, in its words. The Inbox's decisions build it.
+    #[allow(dead_code)]
+    Unmade(String),
+}
+
+/// Where an item is drawn: in the pile with its way, or back in the open list with why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Placed {
+    Pile(Way),
+    Back(Why),
+}
+
+/// What a store says of an item the person settled.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Stands {
+    /// A write the device holds and the box has not taken.
+    Unsettled(Standing),
+    /// The box took it, at `at`.
+    Taken { at: i64 },
+}
+
+impl Placed {
+    /// The one map from a store's standing to what the person sees.
+    #[must_use]
+    pub(crate) fn of(stands: Stands) -> Placed {
+        match stands {
+            Stands::Unsettled(Standing::Sending | Standing::AwaitingTrust) => {
+                Placed::Pile(Way::Going)
+            }
+            Stands::Unsettled(Standing::Refused { why }) => Placed::Back(Why::Refused(why)),
+            Stands::Taken { at } => Placed::Pile(Way::Done { at }),
+        }
+    }
+}
+
+/// One item of the pile.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Item<M> {
+    pub(crate) key: String,
+    pub(crate) title: String,
+    /// What was done: `done`, `cancelled` or `did it`.
+    pub(crate) said: &'static str,
+    pub(crate) way: Way,
+    /// The one control it offers: its label and what pressing it says.
+    pub(crate) act: Option<(&'static str, M)>,
+}
+
+impl<M> Item<M> {
+    fn drawn(&self, offsets: &[Offset]) -> Node<M>
+    where
+        M: Clone + 'static,
+    {
+        let (way, wait) = match self.way {
+            Way::Held { .. } => ("sends in a moment".to_owned(), None),
+            Way::Going => ("on its way".to_owned(), Some(chrome::inline_wait())),
+            Way::Done { at } => (zone::clock_ms(offsets, at), None),
+        };
+        view! { Div {Class => "settledbatch".to_owned(), Data("pile") => self.key.clone()} [
+            view! { P "settledhead" [
+                view! { Span "settledwhat" [self.said] },
+                view! { Span "settledwhen" [way] },
+                wait,
+            ] },
+            view! { P "settledwhy" [self.title.clone()] },
+            self.act.as_ref().map(|(label, m)| button("capsule tap", label, m.clone())),
+        ] }
+    }
+}
+
+/// The pile: a closed header with the count, and the items under it when it is open. `flip` is
+/// what pressing the header says. None while nothing is settled.
+#[must_use]
+pub(crate) fn drawn<M: Clone + 'static>(
+    offsets: &[Offset],
+    items: &[Item<M>],
+    fold: Fold,
+    flip: M,
+) -> Option<Node<M>> {
+    (!items.is_empty()).then(|| {
+        let label = format!(
+            "Settled today: {}",
+            chrome::counted(items.len(), "todo", "todos")
+        );
+        let body = || {
+            vec![view! { Div "settledbody" [
+                items.iter().map(|i| i.drawn(offsets)).collect::<Vec<_>>(),
+            ] }]
+        };
+        let group = Disclosure::new(label, fold, "settledbody").drawn("", flip, body);
+        view! { Div "settledtoday" [group] }
+    })
+}
+
+/// What a person did to a todo on this page, which the page shows before the box answers.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Tap {
+    pub(crate) acting: Acting,
+    pub(crate) goes: Goes,
+    pub(crate) title: String,
+    pub(crate) at: i64,
+}
+
+impl Tap {
+    /// Whether a reading's row for the todo already shows the act's effect. A tending changes no
+    /// state, so it never does.
+    fn landed(&self, e: &Entry) -> bool {
+        match self.goes {
+            Goes::Pile { .. } => !is_open(e),
+            Goes::List => is_open(e),
+            Goes::Stays => true,
+        }
+    }
+}
+
+/// The taps of one page: each todo's last, until a reading holds its effect or the box refuses it.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Taps(BTreeMap<String, Tap>);
+
+impl Taps {
+    pub(crate) fn take(&mut self, todo: &str, acting: Acting, title: &str, at: i64) {
+        match acting.goes() {
+            Goes::Stays => {}
+            goes => {
+                self.0.insert(
+                    todo.to_owned(),
+                    Tap {
+                        acting,
+                        goes,
+                        title: title.to_owned(),
+                        at,
+                    },
+                );
+            }
+        }
+    }
+
+    pub(crate) fn get(&self, todo: &str) -> Option<&Tap> {
+        self.0.get(todo)
+    }
+
+    /// An act the device did not keep moved nothing; an Undo the notice offered moves its todo back.
+    pub(crate) fn heard(&mut self, asked: &Asked, answer: &Answer, at: i64) {
+        match asked {
+            Asked::Act { todo, .. } if answered::<Kept>(answer.clone()).is_err() => {
+                self.0.remove(todo);
+            }
+            Asked::Undo { todo, of, title } => {
+                self.take(todo, Acting::Undo(*of), title, at);
+            }
+            Asked::Act { .. } => {}
+        }
+    }
+
+    /// A reading holds the taps whose effect its rows show, and the box's refusals end theirs.
+    pub(crate) fn read(&mut self, fold: Option<&Folded>, unsent: &Unsents) {
+        self.0.retain(|todo, tap| {
+            fold.and_then(|f| f.entry(todo))
+                .is_none_or(|e| !tap.landed(e))
+                && !unsent.refused.iter().any(|r| r.todo == *todo)
+        });
+    }
+
+    pub(crate) fn piled(&self, todo: &str) -> Option<&Tap> {
+        self.get(todo)
+            .filter(|t| matches!(t.goes, Goes::Pile { .. }))
+    }
+}
+
+/// What the readings say of a todo: the tap first, then the unsent act, the refusal, the row.
+pub(crate) fn stands(
+    taps: &Taps,
+    unsent: &Unsents,
+    e: &Entry,
+    closed_today: Option<i64>,
+) -> Option<Stands> {
+    let refusal = || -> Option<&Refused> { unsent.refused.iter().find(|r| r.todo == e.todo) };
+    let tap = taps.get(&e.todo);
+    let piled = match tap {
+        Some(t) => matches!(t.goes, Goes::Pile { .. }),
+        None => closed_today.is_some(),
+    };
+    if !piled {
+        return refusal()
+            .filter(|_| is_open(e) && tap.is_none())
+            .map(|r| Stands::Unsettled(Standing::Refused { why: r.why.clone() }));
+    }
+    let at = tap.map(|t| t.at).or(closed_today).unwrap_or_default();
+    Some(match (unsent.todos.get(&e.todo), refusal()) {
+        (Some(Unsent::Sending), _) => Stands::Unsettled(Standing::Sending),
+        (Some(Unsent::AwaitingTrust), _) => Stands::Unsettled(Standing::AwaitingTrust),
+        (None, Some(r)) => Stands::Unsettled(Standing::Refused { why: r.why.clone() }),
+        (None, None) => Stands::Taken { at },
+    })
+}
