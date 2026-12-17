@@ -333,7 +333,7 @@ impl Program for Typst {
                 }
                 Input::Answered { ask, answer } => {
                     let at = m.at_ms();
-                    m.taps.heard(&ask, &answer, at);
+                    m.taps.heard(&ask, &answer, at, &m.unsent);
                     return ask.answered(&m.chain, answer, |asked| asked);
                 }
                 Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
@@ -358,7 +358,7 @@ impl Program for Typst {
                                 m.context.gate == Gate::Writes && applicable(e).contains(&verb);
                             if applies {
                                 let (at, title) = (m.at_ms(), headline(e));
-                                m.taps.take(&id, Acting::Verb(verb), &title, at);
+                                m.taps.take(&id, Acting::Verb(verb), &title, at, &m.unsent);
                             }
                             effects
                         }

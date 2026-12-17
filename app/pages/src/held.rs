@@ -106,7 +106,6 @@ pub(crate) struct Own {
 #[derive(Debug, Clone, PartialEq, Eq, FromJson, TS)]
 pub(crate) struct Refused {
     /// Its object's name, read by the shell's left-out line.
-    #[allow(dead_code)]
     pub(crate) name: String,
     /// What the person did, read by the shell's left-out line.
     #[allow(dead_code)]

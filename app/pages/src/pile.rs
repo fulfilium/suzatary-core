@@ -1,7 +1,7 @@
 //! The items a person settled on a page: the one place a store's standing becomes what the person
 //! sees, and the pile that draws them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use components::{Disclosure, Fold};
 use suzatary_todo::wire::todo::Entry;
@@ -20,9 +20,6 @@ use viewtree::Answer;
 /// How far an item a person settled has got. Instants are milliseconds since the epoch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Way {
-    /// The device holds the decision until `until`; Undo drops it. The Inbox's hold builds it.
-    #[allow(dead_code)]
-    Held { until: i64 },
     /// Kept, spelled, signed or sent: the box has not taken it.
     Going,
     /// The box took it, at `at`.
@@ -33,7 +30,7 @@ impl Way {
     /// Items on their way stand first, then the ones the box took, the newest first.
     pub(crate) fn rank(self) -> (bool, std::cmp::Reverse<i64>) {
         match self {
-            Way::Held { .. } | Way::Going => (false, std::cmp::Reverse(0)),
+            Way::Going => (false, std::cmp::Reverse(0)),
             Way::Done { at } => (true, std::cmp::Reverse(at)),
         }
     }
@@ -99,7 +96,6 @@ impl<M> Item<M> {
         M: Clone + 'static,
     {
         let (way, wait) = match self.way {
-            Way::Held { .. } => ("sends in a moment".to_owned(), None),
             Way::Going => ("on its way".to_owned(), Some(chrome::inline_wait())),
             Way::Done { at } => (zone::clock_ms(offsets, at), None),
         };
@@ -146,9 +142,16 @@ pub(crate) struct Tap {
     pub(crate) goes: Goes,
     pub(crate) title: String,
     pub(crate) at: i64,
+    /// The refusals of this todo that stood when the tap was made: only a later one is the tap's.
+    refused: BTreeSet<String>,
 }
 
 impl Tap {
+    /// The box's refusal of an act made after this tap was, if any: an older one is of another act.
+    fn fresh_refusal<'u>(&self, unsent: &'u Unsents, todo: &'u str) -> Option<&'u Refused> {
+        refusals(unsent, todo).find(|r| !self.refused.contains(&r.name))
+    }
+
     /// Whether a reading's row for the todo already shows the act's effect. A tending changes no
     /// state, so it never does.
     fn landed(&self, e: &Entry) -> bool {
@@ -165,7 +168,14 @@ impl Tap {
 pub(crate) struct Taps(BTreeMap<String, Tap>);
 
 impl Taps {
-    pub(crate) fn take(&mut self, todo: &str, acting: Acting, title: &str, at: i64) {
+    pub(crate) fn take(
+        &mut self,
+        todo: &str,
+        acting: Acting,
+        title: &str,
+        at: i64,
+        unsent: &Unsents,
+    ) {
         match acting.goes() {
             Goes::Stays => {}
             goes => {
@@ -176,6 +186,7 @@ impl Taps {
                         goes,
                         title: title.to_owned(),
                         at,
+                        refused: refusals(unsent, todo).map(|r| r.name.clone()).collect(),
                     },
                 );
             }
@@ -187,13 +198,13 @@ impl Taps {
     }
 
     /// An act the device did not keep moved nothing; an Undo the notice offered moves its todo back.
-    pub(crate) fn heard(&mut self, asked: &Asked, answer: &Answer, at: i64) {
+    pub(crate) fn heard(&mut self, asked: &Asked, answer: &Answer, at: i64, unsent: &Unsents) {
         match asked {
             Asked::Act { todo, .. } if answered::<Kept>(answer.clone()).is_err() => {
                 self.0.remove(todo);
             }
             Asked::Undo { todo, of, title } => {
-                self.take(todo, Acting::Undo(*of), title, at);
+                self.take(todo, Acting::Undo(*of), title, at, unsent);
             }
             Asked::Act { .. } => {}
         }
@@ -204,7 +215,7 @@ impl Taps {
         self.0.retain(|todo, tap| {
             fold.and_then(|f| f.entry(todo))
                 .is_none_or(|e| !tap.landed(e))
-                && !unsent.refused.iter().any(|r| r.todo == *todo)
+                && tap.fresh_refusal(unsent, todo).is_none()
         });
     }
 
@@ -214,26 +225,32 @@ impl Taps {
     }
 }
 
-/// What the readings say of a todo: the tap first, then the unsent act, the refusal, the row.
+fn refusals<'u>(unsent: &'u Unsents, todo: &'u str) -> impl Iterator<Item = &'u Refused> {
+    unsent.refused.iter().filter(move |r| r.todo == todo)
+}
+
+/// What the readings say of a todo: the tap first, then the unsent act, the refusal, the row. A
+/// closed row is a later act the box took, so a refusal of an earlier one does not stand on it.
 pub(crate) fn stands(
     taps: &Taps,
     unsent: &Unsents,
     e: &Entry,
     closed_today: Option<i64>,
 ) -> Option<Stands> {
-    let refusal = || -> Option<&Refused> { unsent.refused.iter().find(|r| r.todo == e.todo) };
     let tap = taps.get(&e.todo);
     let piled = match tap {
         Some(t) => matches!(t.goes, Goes::Pile { .. }),
         None => closed_today.is_some(),
     };
     if !piled {
-        return refusal()
+        return refusals(unsent, &e.todo)
+            .next()
             .filter(|_| is_open(e) && tap.is_none())
             .map(|r| Stands::Unsettled(Standing::Refused { why: r.why.clone() }));
     }
+    let fresh = tap.and_then(|t| t.fresh_refusal(unsent, &e.todo));
     let at = tap.map(|t| t.at).or(closed_today).unwrap_or_default();
-    Some(match (unsent.todos.get(&e.todo), refusal()) {
+    Some(match (unsent.todos.get(&e.todo), fresh) {
         (Some(Unsent::Sending), _) => Stands::Unsettled(Standing::Sending),
         (Some(Unsent::AwaitingTrust), _) => Stands::Unsettled(Standing::AwaitingTrust),
         (None, Some(r)) => Stands::Unsettled(Standing::Refused { why: r.why.clone() }),

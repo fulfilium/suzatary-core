@@ -778,6 +778,7 @@ const SHOTS: readonly Shot[] = [
       await openInPlace(page, todos.high.id);
       await page.waitFor(`document.querySelector('.rowopen[data-todo="${todos.high.id}"] .act-done') !== null`, { timeout: 8000 });
       await panelShown(page);
+      await toastAway(page);
     },
     undo: async (page: Page): Promise<void> => {
       await page.click(`${row(todos.high.id)} .rowmain`);
@@ -810,6 +811,7 @@ const SHOTS: readonly Shot[] = [
       const id = await addedForDemo(page, "sending");
       releaseSending = await page.holdRequests(["/objects"]);
       await doneOn(page, id);
+      await page.waitFor(toastSays("Done: "), { timeout: 8000 });
       await toastAway(page);
       await page.waitFor(`${piledSays(id)} === "on its way"`, { timeout: 8000 });
       await page.evaluate(`document.querySelector(".settledtoday").scrollIntoView({ block: "center" })`);

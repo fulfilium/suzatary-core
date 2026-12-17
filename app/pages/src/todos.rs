@@ -1002,10 +1002,21 @@ impl Model {
                     (pile::Way::Going, Some(Acting::Verb(v))) if v.undoable() => {
                         Some(("Undo", Msg::Undo(e.todo.clone(), v)))
                     }
+                    // The tap is retired once a reading shows the act; the row says what it was.
+                    (pile::Way::Going, None) => match e.state {
+                        EntryState::Completed => {
+                            Some(("Undo", Msg::Undo(e.todo.clone(), Verb::Done)))
+                        }
+                        EntryState::Cancelled => {
+                            Some(("Undo", Msg::Undo(e.todo.clone(), Verb::Cancel)))
+                        }
+                        EntryState::Open => None,
+                    },
                     (pile::Way::Done { .. }, _) if !is_open(e) => {
                         Some(("Reopen", Msg::Act(e.todo.clone(), Verb::Reopen)))
                     }
-                    (pile::Way::Held { .. } | pile::Way::Going | pile::Way::Done { .. }, _) => None,
+                    (pile::Way::Going | pile::Way::Done { .. }, Some(_))
+                    | (pile::Way::Done { .. }, None) => None,
                 };
                 Some(Item {
                     key: e.todo.clone(),
@@ -1462,7 +1473,8 @@ impl Model {
             return Vec::new();
         }
         let title = self.entry(todo).map_or_else(|| todo.to_owned(), headline);
-        self.taps.take(todo, acting, &title, self.at_ms());
+        self.taps
+            .take(todo, acting, &title, self.at_ms(), &self.unsent);
         vec![parts::Asked::begin(
             &self.chain,
             todo,
@@ -1482,7 +1494,7 @@ impl Model {
         let effects = press(&self.chain, e, self.context.gate, verb, Ask::Act);
         if applies {
             self.taps
-                .take(todo, Acting::Verb(verb), &title, self.at_ms());
+                .take(todo, Acting::Verb(verb), &title, self.at_ms(), &self.unsent);
         }
         effects
     }
@@ -1694,7 +1706,7 @@ impl Model {
             },
             Ask::Act(asked) => {
                 let at = self.at_ms();
-                self.taps.heard(&asked, &answer, at);
+                self.taps.heard(&asked, &answer, at, &self.unsent);
                 asked.answered(&self.chain, answer, Ask::Act)
             }
         }

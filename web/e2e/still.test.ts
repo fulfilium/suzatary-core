@@ -73,3 +73,19 @@ app.scene("a fast double tap on Done never reaches the row that moved under it",
     await app.page.viewport(PHONE[0], PHONE[1], "Mouse");
   }
 });
+
+app.scene("a Done pressed after a refused Done goes to the pile and stays there, and the pile shows its time once the box takes it", async () => {
+  await app.open(WRITE_BASE);
+  await untilReplica(app.page);
+  await app.page.refuseObjects(["/objects"], "this device may not complete todos here.");
+  await doneFromList(app.page, todos.urgent.id);
+  await app.page.waitFor(`document.querySelector('${row(todos.urgent.id)} .rowrefused') !== null`, { timeout: 15000 });
+  // The old refusal stays in every reading until it is let go; the box takes what is sent now.
+  await app.page.resumeRequests();
+  await doneFromList(app.page, todos.urgent.id);
+  await app.page.waitFor(`${piledSays(todos.urgent.id)} !== ""`, { timeout: 8000 });
+  await app.page.waitFor(`${piledSays(todos.urgent.id)} !== "" && ${piledSays(todos.urgent.id)} !== "on its way"`, { timeout: 15000 });
+  await new Promise((later) => setTimeout(later, 1000));
+  assert.ok(await gone(todos.urgent.id), "the row stays out of the list");
+  assert.match(await app.page.evaluate<string>(piledSays(todos.urgent.id)), /^\d\d:\d\d$/, "the pile shows the time the box took it");
+});
