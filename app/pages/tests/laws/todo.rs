@@ -307,3 +307,38 @@ proptest! {
         prop_assert_eq!(drawn.contains("Typst could not draw it"), !kept, "drawn: {}", drawn);
     }
 }
+
+proptest! {
+    /// Law: an edit with text typed in it keeps what was typed when the box's page is read again with
+    /// Typst's HTML for the same words, and loses it when a word changed under it.
+    #[test]
+    fn a_reread_with_only_new_html_keeps_the_typed_edit(payload in todo_payload(), moved: bool) {
+        let mut payload = payload;
+        payload["entry"]["unconfirmed"] = json!(false);
+        payload["links"] = json!({"out": [], "in": []});
+        let (mut page, _) = Runtime::<todo::Todo>::start(todo::Flags {
+            context: context(true),
+            chain: "life".to_owned(),
+            id: "renewcard".to_owned(),
+            now: 1_788_000_000_000,
+        });
+        let read = |page: &mut Runtime<todo::Todo>, payload: &Value| {
+            page.step(todo::Msg::Host(Box::new(Input::Held {
+                ask: todo::Hold::Page,
+                reading: Reading::Val { v: Answer::Done { body: Text::printed(payload) } },
+                behind: None,
+            })));
+        };
+        read(&mut page, &payload);
+        page.step(todo::Msg::Edit(todo::EditMsg::Toggle(true)));
+        page.step(todo::Msg::Edit(todo::EditMsg::Body("typed".to_owned())));
+        let mut later = payload.clone();
+        later["entry"]["authored"]["rich"]["body"] = json!("<p>drawn later</p>");
+        if moved {
+            later["entry"]["authored"]["detail"] = json!("changed under the edit");
+        }
+        read(&mut page, &later);
+        let seen = viewtree::dom::fresh(&<todo::Todo as viewtree::program::Program>::view(page.model()));
+        prop_assert_eq!(classed(&seen, "changed").is_some(), !moved);
+    }
+}

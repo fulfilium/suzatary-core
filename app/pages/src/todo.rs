@@ -886,10 +886,17 @@ impl Model {
         self.ticking
             .retain(|&line, done| held.get(line) != Some(&*done));
         let now = self.payload().and_then(|p| p.entry.authored.clone());
-        if let (Editing::Open(e), Some(now)) = (&mut self.edit, now)
-            && now != e.of
-        {
-            **e = Edit::of(now);
+        if let (Editing::Open(e), Some(now)) = (&mut self.edit, now) {
+            // Typst's HTML arriving for the words the edit opened on changes no word.
+            let words_moved = Authored {
+                rich: e.of.rich.clone(),
+                ..now.clone()
+            } != e.of;
+            if words_moved {
+                **e = Edit::of(now);
+            } else {
+                e.of = now;
+            }
         }
     }
 
