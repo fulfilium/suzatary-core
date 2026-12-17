@@ -4,7 +4,7 @@
 #![forbid(unsafe_code)]
 
 use clap::{CommandFactory, FromArgMatches, Parser, Subcommand};
-use suzatary_cli::commands::{fixture, fixture_copy, fixture_live, guide};
+use suzatary_cli::commands::{fixture, fixture_copy, fixture_live, fixture_rewrite, guide};
 use suzatary_cli::instance::Instance;
 use suzatary_cli::verb::{Verb, exit_on};
 
@@ -29,6 +29,8 @@ enum Dev {
     FixtureCopy(fixture_copy::Args),
     /// Copy a deployment's data tree for a server the browser suite reads it through.
     FixtureLive(fixture_live::Args),
+    /// Rewrite a fixture deployment's stores in place, leaving its retired card out.
+    FixtureRewrite(fixture_rewrite::Args),
     /// Run the agent's writer once against a fixture deployment.
     FixtureTriage(fixture::TriageArgs),
     /// Assemble the guide around the cast's deployment: its HTML and its PDF's source.
@@ -53,6 +55,7 @@ fn main() {
             Dev::FixtureChain(args) => fixture::run(&args),
             Dev::FixtureCopy(args) => fixture_copy::run(&args),
             Dev::FixtureLive(args) => fixture_live::run(&args),
+            Dev::FixtureRewrite(args) => fixture_rewrite::run(&args),
             Dev::FixtureTriage(args) => fixture::triage(&args),
             Dev::Guide(args) => guide::run(&args),
             Dev::App(verb) => verb.run(&path),
