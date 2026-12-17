@@ -29,7 +29,7 @@ async function ask(id: string, said: string): Promise<void> {
   await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
   await app.page.waitFor(`document.querySelector("#compose") !== null`, { timeout: 15000 });
   await app.page.type("#compose", said);
-  await tapped(app.page, ".composesend");
+  await app.page.click(".composesend");
   await app.page.waitFor(`document.querySelector("#compose")?.value === ""`, { timeout: 8000 });
 }
 

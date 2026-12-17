@@ -397,8 +397,6 @@ impl Lines {
         crate::object_rows::held_json(self.0.held(), |own| matches!(own, OwnLine::Line { .. }))
     }
 
-    /// `[<name>, …]`: the own lines the box does not hold that rest on a line a later epoch removed: the
-    /// box can never take them as they are.
     pub fn stranded(&self) -> Result<String, JsError> {
         json(
             &self
