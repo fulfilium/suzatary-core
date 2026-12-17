@@ -512,11 +512,10 @@ fn measured_chip(e: &Entry) -> Option<Node<Msg>> {
     Some(view! { Span "chip" {Title => title} ["measured"] })
 }
 
-/// A group's rule under its line: a line for each member the rule calls out. The first line of
-/// `Group::rule` lists every member by id, and the heading already stands over them.
+/// A group's rule under its line, in the words of `Group::rule`.
 fn rule_lines(lines: &[String], depth: usize) -> Node<Msg> {
     view! { Div "rowrule" {Data("depth") => depth.to_string()} [
-        lines.iter().skip(1).map(|l| view! { P [l.as_str()] }).collect::<Vec<_>>(),
+        lines.iter().map(|l| view! { P [l.as_str()] }).collect::<Vec<_>>(),
     ] }
 }
 
@@ -2065,7 +2064,7 @@ impl Model {
         ] };
         let row = view! { Div {Class => class, Data("depth") => l.depth.to_string(), Data("todo") => id.to_owned(), Data("key") => l.key.clone(), Data("worth") => l.worth.number().map_or_else(|| "null".to_owned(), |v| v.to_string()), AriaCurrent => selected.then_some("true")} [fold, main] };
         let mut out = vec![(l.key.clone(), row)];
-        if l.rule.len() > 1 {
+        if !l.rule.is_empty() {
             out.push((format!("{}#rule", l.key), rule_lines(&l.rule, l.depth)));
         }
         if let Some(e) = e.filter(|_| opened) {
@@ -2140,7 +2139,7 @@ impl Model {
                         view! { Span "groupcount" [format!("{count} open")] },
                     ],
                 );
-                let mut below: Vec<Node<Msg>> = (n.rule.len() > 1)
+                let mut below: Vec<Node<Msg>> = (!n.rule.is_empty())
                     .then(|| rule_lines(&n.rule, 0))
                     .into_iter()
                     .collect();
