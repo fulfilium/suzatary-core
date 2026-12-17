@@ -5,27 +5,44 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use suzatary_lines::secretary::own_line::OwnLine;
 use suzatary_memory::secretary::locked_text::KeyName;
+use suzatary_store::replica::held::Node as _;
 use suzatary_store::replica::writes::Answer;
 use wasm_bindgen::prelude::*;
 
 use crate::{json, parsed};
 
-/// One own line or signature as the row spells it: its print, its slots' keys in hex by name, and
-/// the box's answer.
+/// What a page asked the tab to seal (its JSON, as the worker reads it), with the instant and the
+/// actor it was sealed under. The row keeps it beside the record of the first line the ask sealed,
+/// so a reload can seal the ask again over a store the box rewrote.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
+pub(crate) struct Asked {
+    pub(crate) line: String,
+    pub(crate) at: String,
+    pub(crate) actor: String,
+}
+
+/// One own line or signature as the row spells it: its print, its slots' keys in hex by name, the
+/// box's answer, and the ask that sealed it where it is the first line of one (a signature is
+/// none).
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub(crate) struct Record {
     pub(crate) literal: String,
     pub(crate) keys: BTreeMap<KeyName, String>,
     pub(crate) answer: Answer,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) asked: Option<Asked>,
 }
 
-/// A record's part below its print. The field order is the join's: the answer decides, and the
-/// keys decide only between two equal answers to one print.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+/// A record's part below its print. The join takes the answer, and between two equal answers the
+/// keys; the ask is joined apart from them, as the furthest of the two, so an answer that raises
+/// a record never drops the ask beside it.
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct Kept {
     answer: Answer,
     keys: BTreeMap<KeyName, String>,
+    asked: Option<Asked>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -54,6 +71,7 @@ impl From<Row> for Spelled {
                 literal,
                 keys: kept.keys,
                 answer: kept.answer,
+                asked: kept.asked,
             })
             .collect();
         Spelled { records }
@@ -66,12 +84,15 @@ impl Row {
             let kept = Kept {
                 answer: record.answer,
                 keys: record.keys,
+                asked: record.asked,
             };
             match self.0.get_mut(&record.literal) {
                 Some(held) => {
-                    if kept > *held {
+                    let asked = std::cmp::max(held.asked.take(), kept.asked.clone());
+                    if (&kept.answer, &kept.keys) > (&held.answer, &held.keys) {
                         *held = kept;
                     }
+                    held.asked = asked;
                 }
                 None => {
                     self.0.insert(record.literal, kept);
@@ -112,6 +133,26 @@ pub fn own_lines_let_go(lines: &str, free: &str) -> Result<String, JsError> {
     json(&row)
 }
 
+/// `[{name, line, at, actor}]`: the asks the row `row` keeps beside the records of the lines
+/// `names` (`[<name>, …]`), each named by the line it sealed; refused where either does not read.
+#[wasm_bindgen]
+pub fn own_lines_asked(row: &str, names: &str) -> Result<String, JsError> {
+    let row = Row::read(row)?;
+    let names: BTreeSet<String> = parsed("the names of the lines", names)?;
+    let asked: Vec<serde_json::Value> = row
+        .0
+        .into_iter()
+        .filter_map(|(literal, kept)| {
+            let name = OwnLine::read(literal, &kept.keys).ok()?.name().to_hex();
+            let Asked { line, at, actor } = kept.asked?;
+            names.contains(&name).then(
+                || serde_json::json!({ "name": name, "line": line, "at": at, "actor": actor }),
+            )
+        })
+        .collect();
+    json(&asked)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -145,14 +186,25 @@ mod tests {
 
     /// Few prints and few keys, so two rows often hold two records of one print.
     fn record() -> impl Strategy<Value = Record> {
-        (0..3u8, prop::option::of(0..2u8), answer()).prop_map(|(print, key, answer)| Record {
-            literal: format!("Titled(… {print})"),
-            keys: key
-                .into_iter()
-                .map(|k| (key_name(char::from(b'1' + k)), "7".repeat(64)))
-                .collect(),
-            answer,
-        })
+        (
+            0..3u8,
+            prop::option::of(0..2u8),
+            answer(),
+            prop::option::of(0..2u8),
+        )
+            .prop_map(|(print, key, answer, asked)| Record {
+                literal: format!("Titled(… {print})"),
+                keys: key
+                    .into_iter()
+                    .map(|k| (key_name(char::from(b'1' + k)), "7".repeat(64)))
+                    .collect(),
+                answer,
+                asked: asked.map(|n| Asked {
+                    line: format!(r#"{{"type":"Stop","conversation":"c{n}"}}"#),
+                    at: "2026-01-01T00:00:00Z".to_owned(),
+                    actor: "phone".to_owned(),
+                }),
+            })
     }
 
     fn row() -> impl Strategy<Value = Row> {
@@ -193,6 +245,16 @@ mod tests {
             }
             prop_assert!(a.0.keys().chain(b.0.keys()).all(|l| row.0.contains_key(l)));
         }
+
+        /// A record raised by a later answer keeps the ask a row held beside it.
+        #[test]
+        fn the_join_keeps_an_ask(a in row(), b in row()) {
+            let row = joined(&a, &b);
+            for (literal, kept) in &row.0 {
+                let held = [a.0.get(literal), b.0.get(literal)].into_iter().flatten().any(|k| k.asked.is_some());
+                prop_assert_eq!(kept.asked.is_some(), held);
+            }
+        }
     }
 
     /// A row as today's build writes it reads and prints back byte for byte: every spelling of an
@@ -210,7 +272,8 @@ mod tests {
                 r#"{{"literal":"Opened(… 3)","keys":{{}},"answer":{{"Refused":{{"kind":"Final","reason":"never"}}}}}},"#,
                 r#"{{"literal":"Opened(… 4)","keys":{{}},"answer":{{"Refused":{{"kind":"Outdated","reason":"reload"}}}}}},"#,
                 r#"{{"literal":"Opened(… 5)","keys":{{}},"answer":"Taken"}},"#,
-                r#"{{"literal":"Opened(… 6)","keys":{{}},"answer":"LetGo"}}"#,
+                r#"{{"literal":"Opened(… 6)","keys":{{}},"answer":"LetGo"}},"#,
+                r#"{{"literal":"Opened(… 7)","keys":{{}},"answer":"Unsent","asked":{{"line":"{{}}","at":"2026-01-01T00:00:00Z","actor":"phone"}}}}"#,
                 r#"]}}"#,
             ),
             k = key,
