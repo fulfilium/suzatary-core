@@ -5,7 +5,11 @@
 
 use prodrome_json::FromJson;
 use ts_rs::TS;
+use viewtree::Attr::Class;
+use viewtree::kit::para;
+use viewtree::{Node, view};
 
+use crate::chrome::inline_wait;
 use crate::runtime::Act;
 
 /// The latest asking of each ask a page draws, as the tab's asks store holds them.
@@ -45,8 +49,8 @@ impl Standing {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) enum Pending {
-    /// Nothing waits and nothing was refused: the control is drawn from the history alone, which
-    /// shows an answered ask's effect.
+    /// Nothing waits and nothing was refused: the control is drawn from the history alone. `Heard::control`
+    /// hides a control whose ask the box has done.
     Quiet,
     Waiting,
     /// Nothing was done; shown until the person asks again.
@@ -81,14 +85,19 @@ impl Heard {
             .collect()
     }
 
-    /// Where the latest asking of `act` stands, as `Quiet` where there is none.
-    #[must_use]
-    pub(crate) fn about(&self, act: &Act) -> Pending {
+    fn latest(&self, act: &Act) -> Option<&Standing> {
         self.0
             .iter()
             .flat_map(|asks| &asks.asked)
             .find(|asking| asking.act == *act)
-            .map_or(Pending::Quiet, |asking| match &asking.standing {
+            .map(|asking| &asking.standing)
+    }
+
+    /// Where the latest asking of `act` stands, as `Quiet` where there is none.
+    #[must_use]
+    pub(crate) fn about(&self, act: &Act) -> Pending {
+        self.latest(act)
+            .map_or(Pending::Quiet, |standing| match standing {
                 Standing::Waiting => Pending::Waiting,
                 Standing::Done | Standing::Found => Pending::Quiet,
                 Standing::Declined { reason } => Pending::Refused { e: reason.clone() },
@@ -96,6 +105,26 @@ impl Heard {
                     e: "The box answered this two ways; the owner reads both.".to_owned(),
                 },
             })
+    }
+
+    /// The control that asks `act`: `idle` at rest, `doing` in a span of `class` while the box has
+    /// not answered, the box's refusal beside `idle` until the person asks again, and nothing once
+    /// the box has done it, whether or not the history has been read again.
+    pub(crate) fn control<M>(
+        &self,
+        act: &Act,
+        class: &'static str,
+        doing: &str,
+        idle: impl FnOnce() -> Node<M>,
+    ) -> Option<Node<M>> {
+        if self.latest(act).is_some_and(Standing::did) {
+            return None;
+        }
+        Some(match self.about(act) {
+            Pending::Quiet => idle(),
+            Pending::Waiting => view! { Span {Class => class} [inline_wait(), doing] },
+            Pending::Refused { e } => view! { Span {Class => class} [para("problem", e), idle()] },
+        })
     }
 }
 
