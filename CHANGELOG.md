@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.521] - 2026-12-17
+
+### Fixed
+- The todo page draws a todo you edited on this device as the edit. It no longer says "Typst could not draw it" while the box has not drawn the new text yet, and a field you changed in the editor is marked. The parts the page reads from the box (Why this number, What doing it moves, History) say "As of" the time the box's page was read while this device holds a newer change.
+
 ## [2.1.520] - 2026-12-17
 
 ### Changed
