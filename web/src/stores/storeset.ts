@@ -512,13 +512,19 @@ export namespace storeset {
       void writes.handOver("inbox").catch(() => {})
     }
 
+    // A tab whose page reads the asks wants every store pulled, as any reading of one does: the box's answer comes only by
+    // a pull, and a tab that wanted the inbox alone (the home page) or nothing (the mail page) would never pull it.
+    const hearsAsks = (): void => void readies.All.get().catch(() => {})
+
     // The ask, kept the same way; the box performs it once and answers it, and the answer is read from the store.
     const ask = async (text: string, at: string, actor: string): Promise<void> => {
+      hearsAsks()
       await decided.ask(text, at, actor)
       void writes.handOver("asks").catch(() => {})
     }
 
     const asked = async (): Promise<string> => {
+      hearsAsks()
       await asks.sync.sync.restored.get()
       return asks.store.asked()
     }
