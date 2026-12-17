@@ -99,9 +99,11 @@ impl suzatary_connect::secrets::Secrets for Decrypting {
         _: &suzatary_mail::mail::account::MailAccount,
     ) -> suzatary_connect::secrets::MailGrants {
         suzatary_connect::secrets::MailGrants {
-            imap: self.decrypt(),
-            smtp: false,
-            calendar: false,
+            slots: self
+                .decrypt()
+                .then_some(suzatary_mail::mail::slot::Slot::Imap)
+                .into_iter()
+                .collect(),
             ..suzatary_connect::secrets::MailGrants::default()
         }
     }

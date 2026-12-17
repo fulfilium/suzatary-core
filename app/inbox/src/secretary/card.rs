@@ -1262,12 +1262,10 @@ mod tests {
             &one(Responded::Tried {
                 attempt: 1,
                 tried: Tried::Lacks {
-                    lacking: suzatary_mail::mail::lacking::Lacking::Grant {
+                    lacking: suzatary_mail::mail::lacking::Lacking::Consent {
                         account: suzatary_mail::mail::address::EmailAddress::new("me@example.test")
                             .expect("an address"),
-                        grant: suzatary_mail::mail::lacking::Grant::Microsoft(
-                            suzatary_mail::mail::slot::Slot::Smtp,
-                        ),
+                        slot: suzatary_mail::mail::slot::Slot::Smtp,
                     },
                 },
             }),
