@@ -278,7 +278,7 @@ const NO_BODY = [204, 304];
 export type Input = "Mouse" | "Finger";
 
 /**
- * Until half a second has passed since an element last left the page: the page ignores a press on a control that moved
+ * Until half a second has passed since an element last left the page or an act on an opened line was pressed: the page ignores a press on a control that moved
  * in that time (`web/src/view/stay.ts`), as it ignores a second aim at what stood there before, and a press of a scene
  * is aimed at what the scene saw. The observer is put in at the first press, so a page that has never lost an element
  * waits for nothing.
@@ -287,6 +287,7 @@ const QUIET = `new Promise((done) => {
   window.__removed ??= (() => {
     let at = -1e9;
     new MutationObserver((records) => { if (records.some((r) => [...r.removedNodes].some((n) => n instanceof Element))) at = performance.now(); }).observe(document.body, { childList: true, subtree: true });
+    document.addEventListener("click", (e) => { if (e.target instanceof Element && e.target.closest(".rowopen .act")) at = performance.now(); }, { capture: true });
     return () => at;
   })();
   const wait = () => { const left = 520 - (performance.now() - window.__removed()); if (left <= 0) done(true); else setTimeout(wait, left); };

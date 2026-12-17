@@ -64,6 +64,8 @@ app.scene("a fast double tap on Done never reaches the row that moved under it",
       await app.page.pointer("Down", at, "Finger");
       await app.page.pointer("Up", at, "Finger");
     }
+    // The box takes the one act; then the page is given the time the second tap would have needed.
+    await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.filter((e) => e.state === "completed").length === ${before + 1})`, { timeout: 15000 });
     await new Promise((later) => setTimeout(later, 700));
     assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".rowopen").length`), 0, "the second tap opened no row");
     assert.equal((await fold(app.page)).filter((e) => e.state === "completed").length, before + 1, "one act was kept");

@@ -3,7 +3,7 @@
 export namespace stay {
   export const WINDOW_MS = 500
 
-  // Where an element left the page and when: what stood at or below `top` has moved up since.
+  // Where an act's own row stood and when it was pressed: what is at or below `top` moves up once the row leaves.
   export type Moved = { readonly at: number; readonly top: number }
 
   export type Press = { readonly at: number; readonly top: number }
@@ -12,27 +12,18 @@ export namespace stay {
 
   const control = (t: EventTarget | null): Element | null => (t instanceof Element ? t.closest("button, a[href], [data-intent]") : null)
 
-  const element = (n: Node | null): Element | null => (n === null ? null : n instanceof Element ? n : element(n.nextSibling))
-
-  // The line a removal left: the top of what followed the removed node, or the bottom of its parent.
-  const line = (r: MutationRecord): number => (r.target instanceof Element ? (element(r.nextSibling)?.getBoundingClientRect().top ?? r.target.getBoundingClientRect().bottom) : Infinity)
-
-  // Only a removal that follows a press of the person's own counts: what a reading moves is the updates gate's, not this guard's.
+  // An act on a line opened in place takes the line off the list, so the press itself marks where the list will close up.
   // Keys are not guarded: focus does not move under a finger, and a keyboard's click has no detail.
-  export const install = (root: Node, now: () => number = () => performance.now()): void => {
-    let pressed = -Infinity
+  export const install = (): void => {
     let moved: Moved | null = null
-    new MutationObserver(records => {
-      const lines = records.filter(r => [...r.removedNodes].some(n => n instanceof Element)).map(line)
-      if (lines.length > 0 && now() - pressed < WINDOW_MS) moved = { at: now(), top: Math.min(...lines) }
-    }).observe(root, { childList: true, subtree: true })
     document.addEventListener(
       "click",
       ev => {
         const c = control(ev.target)
         if (c === null || ev.detail === 0) return
         if (drops(moved, { at: ev.timeStamp, top: c.getBoundingClientRect().top })) return void (ev.stopImmediatePropagation(), ev.preventDefault())
-        pressed = ev.timeStamp
+        const panel = c.closest(".rowopen")
+        if (panel !== null && c.classList.contains("act")) moved = { at: ev.timeStamp, top: panel.getBoundingClientRect().top }
       },
       { capture: true },
     )

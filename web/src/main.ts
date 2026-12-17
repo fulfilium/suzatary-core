@@ -560,7 +560,7 @@ window.addEventListener("pageshow", (e) => void (e.persisted ? woke() : undefine
 draw(app.now());
 connect();
 installPresence();
-stay.install(document.body);
+stay.install();
 signer.watch(keyed);
 // The loader brings the app in after the document's own load.
 document.documentElement.dataset["started"] = "app";
