@@ -932,7 +932,7 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelectorAll(".tree .row").length > 0`,
     phoneOnly: true,
     act: async (page: Page): Promise<void> => void (await foldRefused(page)),
-    undo: async (page: Page): Promise<void> => page.resumeRequests(),
+    undo: foldRestored,
   },
   // Retry just pressed: the box has not answered, and the button is busy.
   {
@@ -949,7 +949,7 @@ const SHOTS: readonly Shot[] = [
       // The busy mark dims the control only after 300 ms.
       await new Promise((done) => setTimeout(done, 700));
     },
-    undo: async (page: Page): Promise<void> => page.resumeRequests(),
+    undo: foldRestored,
   },
   // Retry answered with the same refusal: the same words, and Retry is there to press again.
   {
@@ -963,7 +963,7 @@ const SHOTS: readonly Shot[] = [
       await page.untilFailed();
       await page.waitFor(FOLD_REFUSED, { timeout: 15000 });
     },
-    undo: async (page: Page): Promise<void> => page.resumeRequests(),
+    undo: foldRestored,
   },
   // The box answers on the next press: the list is drawn and the line is gone.
   {
@@ -978,6 +978,7 @@ const SHOTS: readonly Shot[] = [
       // Polled inside the page: `waitFor` stops a page that says "Could not load", which this one does until the box answers.
       await page.evaluate(`new Promise((done) => { const t = setInterval(() => { if (document.querySelectorAll(".tree .row").length > 0 && document.querySelector("#view .problem") === null) { clearInterval(t); done(true); } }, 50); })`);
     },
+    undo: foldRestored,
   },
   // Done, refused for good: the row is open again, and the left-out line names the refusal once, in the box's words.
   {
@@ -1888,6 +1889,14 @@ async function foldRefused(page: Page): Promise<void> {
   await page.waitFor(FOLD_REFUSED, { timeout: 30000 });
 }
 
+
+/** What the next shot expects: the box answers again and the page is loaded afresh, so its list is drawn from a held fold. */
+async function foldRestored(page: Page): Promise<void> {
+  await page.resumeRequests();
+  await page.navigate(`${BASE}/manifest.webmanifest`);
+  await page.navigate(`${BASE}/#/`);
+  await page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: 30000 });
+}
 
 function release(drawn: string): (page: Page) => Promise<void> {
   return async (page: Page): Promise<void> => {
