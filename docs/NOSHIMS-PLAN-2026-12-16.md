@@ -175,10 +175,13 @@ Four facts decide it (Prodrome `SPEC.md` §3, and this repository's code):
 
 `rewrite(store, plan)` under the store's lock, in the same genesis. What it touches:
 
-- **Inbox.** Each retired card is settled first (section 2.3). Its whole history (the asking,
-  its responses, its taps, their signatures) is up-closed: deps stay within the proposal. So the
-  plan leaves those objects out and renames nothing. If a root-signed `Snapshot` rests on one of
-  them, it is renamed (its tips change) and the root signs it again; the root's key is the box's.
+- **Inbox.** Each retired card is settled first (section 2.3). Its history (the asking, its
+  responses, its taps, their signatures) stays within the proposal, so the rest of the store does
+  not move. The plan writes the asking again as a `Removed` event (section 2.3) and leaves the
+  responses and taps out. The new `Removed` object gets a new name. The secretary or the box
+  signed the asking, and the box holds both keys, so it signs the `Removed` object again with the
+  same key. If a root-signed `Snapshot` rests on a removed object, the snapshot is renamed (its
+  tips change) and the root signs it again; the root's key is the box's.
 - **Lines.** A retired line is not up-closed: the later lines of its conversation rest on it.
   The plan leaves it out, and every later line of that conversation is written again, resting on
   what the retired line rested on. The optional fields of section 1.1 are filled on the lines
@@ -199,7 +202,8 @@ Four facts decide it (Prodrome `SPEC.md` §3, and this repository's code):
 
 What happens to:
 
-- **Device signatures.** Inbox: none is lost, since nothing is renamed. Lines: a renamed line
+- **Device signatures.** Inbox: none is lost. Only the askings of removed cards are renamed, and
+  a box key signed each of them. Lines: a renamed line
   signed by a device loses its signature in the live store and stands on a new root-signed
   `Snapshot`, as an object written before signatures does today. The `Provenance::Predates`
   sentence changes from "written before signatures" to "attested by the box's root", which is
@@ -249,10 +253,9 @@ keeps them.
 
 Option (a), because it renames only what must change:
 
-1. **The inbox renames nothing.** The 91 known objects and their histories leave; every other
-   card keeps its name, its signatures and the taps that phones hold for it. This is the
-   rewrite that the decision `forgetappends` allows: it "drops whole paths rather than editing
-   objects, so no surviving object is renamed".
+1. **The inbox renames only the removed cards.** The askings of the 89 settled retired cards are
+   written again as `Removed`, and the rest of their histories leave. Every other card keeps its
+   name, its signatures and the taps that phones hold for it.
 2. **The lines rename only the conversations that hold an old form**, and in each only the lines
    after the first one. (b) renames every object of both stores.
 3. **The store keeps its identity**, so nothing that names a genesis moves (`storegenesis`).
@@ -276,8 +279,18 @@ the count of conversations and lines it renames, which the dry run prints.
   old-form act is settled, and its history leaves. Today such a card draws only one sentence.
   What its add or update did is on the todo chain, which does not move. No act is converted: an
   old price has no meaning in the current price types (`Price` is `Recur` or `Periodic`), and a
-  converted act would claim a price the card never had. A conversation line that names a removed
-  proposal keeps its words; the proof checks how its row reads.
+  converted act would claim a price the card never had.
+- **A line that names a removed card.** The line keeps its words. The inbox keeps one fact of the
+  card: a `Removed` event in place of its asking, with the same proposal id and no act. The
+  inbox's fold collects these ids, and a line that names one reads as `Line::Removed`. It is not
+  a lost card, so verify reports nothing, and it is not waiting, so the Inbox does not show it.
+  A plain leave-out would make each such line look like damage (`Unheld::NotHeld`). The door
+  takes no `Removed` from a tab: only the migration writes one.
+  
+  Why not `Provenance::Predates` or a new epoch: both say who stands behind an object that the
+  store holds. Here the store does not hold the object, and the line that names it is new, since
+  it is renamed. A rule that excuses a missing card would also excuse a card lost by damage. The
+  `Removed` event says, in the store, that the card was removed on purpose.
 - **Lines.** Each retired line leaves. No reader folds one into a conversation and no page draws
   one (the doc of `Entry::Retired`). A `Coding` line of an `Unlinked` session leaves too, since
   it reads as a retired line today.
@@ -309,11 +322,20 @@ digests only: no card text and no id of a real deployment.
    digests.
 3. **Run.** `--apply` on the copy.
 4. **verify has 0 findings.** `suzatary verify` on the copy, and `suzatary verify --pins` for the
-   chains, which do not move.
-5. **The readings after are the same.** The same fingerprint, except: the settled cards are
-   fewer by exactly the count of settled retired cards from step 1, and the lines' skeleton and
-   content answers differ by exactly the renamed lines. Every conversation as the box reads it,
-   the digest's census, the waiting cards and the trust are equal byte for byte.
+   chains, which do not move. A line that names a removed card reads as removed, because the
+   inbox holds a `Removed` event in place of its asking (section 2.3).
+5. **The readings a person reads are the same.** Every conversation as the box reads it
+   (`lines`) and the waiting cards (`waiting`) are equal byte for byte. These readings move, and
+   no person reads them:
+   - `settled`: fewer by exactly the settled retired cards of step 1.
+   - `skeleton` and `content`: they change by exactly the renamed objects of both stores.
+   - `trust-inbox` and `trust-lines`: each class falls by the left-out objects of that class, and
+     the falls add up to the "left out" count that the dry run prints for that store. Renamed
+     objects keep their class, and no class grows.
+   - `digest`: the census can move. A retired line is a leaf of the digest's tree. Every node
+     above it is renamed, so its summary is orphaned and the compactor writes it again. The
+     leaves of renamed lines keep their names, through `carried`. The digest is the secretary's
+     memory; no page draws it.
 6. **The old objects verify in history.** Check out the data commit before step 3 and the binary
    of the pin of step 1, and run `suzatary verify`: the same findings as step 1. Match ten
    renamed lines to their signed originals by `carried`.

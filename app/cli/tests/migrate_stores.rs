@@ -163,3 +163,114 @@ fn a_retired_line_leaves_and_every_line_that_names_a_renamed_line_follows_it() {
     let said = migrated(&instance, false);
     assert!(said.contains("written again: 0"), "{said}");
 }
+
+/// Each reading `secretary readings` prints, by name: its digest.
+fn readings(instance: &Instance) -> std::collections::BTreeMap<String, String> {
+    let mut said = Vec::new();
+    suzatary_cli::commands::secretary::readings(instance, &mut said).expect("the readings read");
+    let said = String::from_utf8(said).expect("utf-8");
+    said.lines()
+        .next()
+        .expect("a line of digests")
+        .split(' ')
+        .filter_map(|reading| reading.split_once('='))
+        .map(|(name, digest)| (name.to_owned(), digest.to_owned()))
+        .collect()
+}
+
+/// A card of each old form the inbox keeps as a retired act, filed in `id` and dismissed: each
+/// leaves a line in the conversation that names it.
+fn settled_retired_cards(instance: &Instance, id: &ConversationId) {
+    use prodrome_data::literal::codec::Literal as _;
+    use suzatary_inbox::secretary::changes::Changeset;
+    use suzatary_inbox::secretary::inbox;
+    use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
+    use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
+    use suzatary_topics::secretary::filed;
+
+    let words = prodrome_data::event::EventVocabulary::<InboxEvent>::new(&InboxVocabulary);
+    let read =
+        |stored: &str| prodrome_data::literal::parse_literal(stored, &words).expect("a literal");
+    let act = |stored: &str| {
+        suzatary_inbox::secretary::changes::Act::from_value(&read(stored)).expect("an act")
+    };
+    let changes = |stored: &str| {
+        Proposal::Changes(Changeset::new("life", vec![act(stored)]).expect("a changeset"))
+    };
+    let proposals = [
+        changes(
+            "Add(todo='lease', body='Renew the lease', rationale='it lapses', kind='todo', \
+             category='home', priority=FlatPrice(percent=40), detail='', waiting_on='')",
+        ),
+        changes(
+            "Reprice(todo='lease', priority=RecurPrice(days=7, from_percent=80, to_percent=40), \
+             rationale='weekly')",
+        ),
+        Proposal::from_value(&read(
+            "GoogleClient(redirect='https://box.example.test/api/oauth/google/callback')",
+        ))
+        .expect("a proposal"),
+    ];
+    let stores = instance.conversation_stores();
+    let inbox_store = instance.inbox_store();
+    let owner = Actor::new("ada").expect("an actor");
+    for (minute, proposal) in (10..).zip(proposals) {
+        let (_, card) = filed::file(
+            stores.conversations(),
+            &inbox_store,
+            &[],
+            at(minute),
+            filed::Filing {
+                conversation: id,
+                proposer: suzatary_inbox::secretary::proposer::Proposer::Secretary,
+                proposal,
+                reasons: Reasons::new(
+                    "the lease letter asks",
+                    vec!["todo:life/lease".parse().expect("a reference")],
+                )
+                .expect("reasons"),
+                serves: None,
+                revises: None,
+            },
+        )
+        .unwrap_or_else(|refusal| panic!("{}", refusal.message()));
+        inbox::dismiss(&inbox_store, &card, &owner, at(minute), "done by hand")
+            .unwrap_or_else(|refusal| panic!("{}", refusal.message()));
+    }
+}
+
+/// The migration over settled cards of every retired form, the lines that name them and a retired
+/// line: verify finds nothing after it, and the Inbox waits on what it waited on.
+#[test]
+fn after_the_migration_verify_finds_nothing_and_the_waiting_list_reads_the_same() {
+    let instance = fresh_instance("migrate-stores-settled");
+    let id = ConversationId::new("2026-12-16-2").expect("a slug");
+    written(&instance, &id);
+    settled_retired_cards(&instance, &id);
+    let before = readings(&instance);
+
+    let said = migrated(&instance, false);
+    for old in [
+        "an add or an update with an old price: 0 standing, 1 settled",
+        "a reprice whose price is not a flat one: 0 standing, 1 settled",
+        "an old Google client act: 0 standing, 1 settled",
+    ] {
+        assert!(said.contains(old), "{said}");
+    }
+    migrated(&instance, true);
+
+    let verified = crate::secretary_cli::verify(&instance);
+    let printed = String::from_utf8_lossy(&verified.stdout);
+    assert!(verified.status.success(), "{printed}");
+    let after = readings(&instance);
+    assert_eq!(
+        after.get("waiting"),
+        before.get("waiting"),
+        "the Inbox waits on the same"
+    );
+    assert_eq!(
+        after.get("lines"),
+        before.get("lines"),
+        "every conversation reads the same"
+    );
+}
