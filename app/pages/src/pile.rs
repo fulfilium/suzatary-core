@@ -104,7 +104,7 @@ impl<M> Item<M> {
         M: Clone + 'static,
     {
         let (way, wait) = match self.way {
-            Way::Held { .. } => ("held".to_owned(), None),
+            Way::Held { .. } => ("sends in a moment".to_owned(), None),
             Way::Going => ("on its way".to_owned(), Some(chrome::inline_wait())),
             Way::Done { at } => (zone::clock_ms(offsets, at), None),
         };
