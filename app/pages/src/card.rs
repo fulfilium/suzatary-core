@@ -6,6 +6,7 @@ use prosopon::ToastKind;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::str::FromStr;
+use std::time::Duration;
 
 use prodrome_json::FromJson;
 use serde::Serialize;
@@ -180,6 +181,7 @@ pub(crate) enum Out {
     /// Brings the element marked `data-field` into the middle of the window.
     Reveal(String),
     Toast(ToastKind, String),
+    Offer(String, Key, u64),
     Go(String),
 }
 
@@ -230,7 +232,8 @@ impl Stance<'_> {
         match self {
             Stance::Made
             | Stance::Journal(
-                CardStanding::Kept {}
+                CardStanding::Held { .. }
+                | CardStanding::Kept {}
                 | CardStanding::Sending {}
                 | CardStanding::AwaitingTrust {}
                 | CardStanding::Taken {},
@@ -462,6 +465,7 @@ impl Cards {
                 self.entries.remove(key);
                 let yes = matches!(answer, Answering::Tap { .. });
                 let at = asked(key, row);
+                let hold_ms = millis(hold(&row.act, &answer));
                 self.made.remove(key);
                 if let Some(href) = &go {
                     self.following.insert(
@@ -472,15 +476,39 @@ impl Cards {
                         },
                     );
                 }
+                let notice = (hold_ms > 0).then(|| {
+                    let said = if matches!(
+                        (&answer, &row.act),
+                        (
+                            Answering::Tap { .. },
+                            ProposedAct::Email { .. } | ProposedAct::Forward { .. }
+                        )
+                    ) {
+                        "Sending"
+                    } else {
+                        "Answered"
+                    };
+                    Out::Offer(
+                        format!("{said}: {}", row.card.title),
+                        key.clone(),
+                        u64::from(hold_ms),
+                    )
+                });
                 let then = Then { yes };
                 (
                     rest,
-                    vec![Out::Act(
+                    std::iter::once(Out::Act(
                         key.clone(),
-                        Act::Answer { at, answer },
+                        Act::Answer {
+                            at,
+                            answer,
+                            hold_ms,
+                        },
                         secret,
                         then,
-                    )],
+                    ))
+                    .chain(notice)
+                    .collect(),
                 )
             }
             Wants::Endorse(o) => (rest, vec![o]),
@@ -521,6 +549,7 @@ impl Cards {
                         always: false,
                         endorsement: Some(endorsement),
                     },
+                    hold_ms: millis(HOLD),
                 },
                 Secret::None,
                 then,
@@ -722,6 +751,54 @@ fn yes(key: &Key, row: &ProposalRow, a: &CardAnswer, ui: &Ui) -> Wants {
             | ProposedAct::Decision { .. } => Wants::Ui(ui.clone()),
         },
     }
+}
+
+/// How long a one-press answer waits on the device, where Undo still works.
+const HOLD: Duration = Duration::from_secs(5);
+/// How long a mail to someone waits: nobody can take it back.
+const HOLD_MAIL: Duration = Duration::from_secs(10);
+
+/// How long the device keeps `answer` to `act` before it is spelled; nothing is kept for Fix.
+#[must_use]
+pub(crate) fn hold(act: &ProposedAct, answer: &Answering) -> Duration {
+    match answer {
+        Answering::Fix => Duration::ZERO,
+        Answering::Dismiss { .. } | Answering::Drop { .. } => HOLD,
+        Answering::Tap { .. } => match act {
+            ProposedAct::Email { .. } | ProposedAct::Forward { .. } => HOLD_MAIL,
+            ProposedAct::Device { .. }
+            | ProposedAct::Changes { .. }
+            | ProposedAct::Auth { .. }
+            | ProposedAct::AuthSend { .. }
+            | ProposedAct::AuthCalendar { .. }
+            | ProposedAct::Secret { .. }
+            | ProposedAct::Web { .. }
+            | ProposedAct::Patch { .. }
+            | ProposedAct::Drive { .. }
+            | ProposedAct::CodingSession { .. }
+            | ProposedAct::Afresh { .. }
+            | ProposedAct::Noise { .. }
+            | ProposedAct::Restore { .. }
+            | ProposedAct::SignIn { .. }
+            | ProposedAct::UnlockStore { .. }
+            | ProposedAct::Erase { .. }
+            | ProposedAct::Retract { .. }
+            | ProposedAct::SignInCode { .. }
+            | ProposedAct::Retired { .. }
+            | ProposedAct::AuthCode { .. }
+            | ProposedAct::CalendarEvent { .. }
+            | ProposedAct::Connect { .. }
+            | ProposedAct::Disconnect { .. }
+            | ProposedAct::Grant { .. }
+            | ProposedAct::Remember { .. }
+            | ProposedAct::Consolidate { .. }
+            | ProposedAct::Decision { .. } => HOLD,
+        },
+    }
+}
+
+fn millis(d: Duration) -> u32 {
+    u32::try_from(d.as_millis()).unwrap_or(u32::MAX)
 }
 
 const fn tap(note: String, always: bool) -> Answering {
@@ -1229,7 +1306,8 @@ impl Pending {
             Stance::Undecided
             | Stance::Made
             | Stance::Journal(
-                CardStanding::Kept {}
+                CardStanding::Held { .. }
+                | CardStanding::Kept {}
                 | CardStanding::Unmade {}
                 | CardStanding::Sending {}
                 | CardStanding::AwaitingTrust {}
@@ -1357,9 +1435,12 @@ pub enum Asking {
         note: String,
         at: Asked,
     },
+    LetGo {
+        key: Key,
+    },
 }
 
-viewtree::kinded!(Asking: Act, Endorse);
+viewtree::kinded!(Asking: Act, Endorse, LetGo);
 
 /// Each card's own register, read while the card is drawn and not once it goes.
 pub(crate) fn listening<'a, H, A, S>(
@@ -1413,6 +1494,13 @@ pub(crate) fn effects<A>(
                 to: viewtree::Scroll::Into { field },
             }),
             Out::Toast(kind, words) => effects.push(Effect::Toast { words, kind }),
+            Out::Offer(words, key, lasts_ms) => {
+                effects.push(Effect::Other(AppEffect::Undoable {
+                    words,
+                    lasts_ms,
+                    ask: ask(Asking::LetGo { key }),
+                }));
+            }
             Out::Go(href) => effects.push(Effect::Go { href }),
         }
     }
@@ -1439,6 +1527,18 @@ impl Cards {
                 note,
                 at,
             } => self.endorsed(&key, (at, note, then), a),
+            Asking::LetGo { key } => row(&key)
+                .map(|row| {
+                    vec![Out::Act(
+                        key.clone(),
+                        Act::LetGo {
+                            at: asked(&key, row),
+                        },
+                        Secret::None,
+                        Then { yes: false },
+                    )]
+                })
+                .unwrap_or_default(),
         }
     }
 
@@ -1450,6 +1550,7 @@ impl Cards {
             Act::Answer {
                 at: asked(link, row),
                 answer: tap(String::new(), false),
+                hold_ms: 0,
             },
             Secret::Kept { kept: link.print() },
             Then { yes: false },
@@ -1563,6 +1664,7 @@ mod tests {
     fn decided() -> impl Strategy<Value = Decided> {
         let words = || prop::sample::select(vec!["a", "the box said no"]).prop_map(str::to_owned);
         let standing = prop_oneof![
+            (1..1000i64).prop_map(|until| CardStanding::Held { until }),
             Just(CardStanding::Kept {}),
             Just(CardStanding::Unmade {}),
             Just(CardStanding::Sending {}),

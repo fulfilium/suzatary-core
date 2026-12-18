@@ -13,6 +13,9 @@ import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
 
+// `HOLD_MAIL` in `app/pages/src/card.rs`: the longest a held answer, and so its notice, lasts.
+const LONGEST_HOLD_MS = 10_000;
+
 const app = await suite("journeys");
 const page = app.page;
 
@@ -144,8 +147,8 @@ async function pressEveryAct(key: string, acts: readonly string[]): Promise<void
   for (const act of acts) {
     await press(`${card} .${act}`, act);
     if (act === "act-dismiss") {
-      // An earlier card's toast of the same words would leave the page as it was, so it goes first.
-      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 8000 });
+      // An earlier card's notice lasts as long as its hold, so it goes first, as late as the longest hold (`HOLD_MAIL`).
+      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: LONGEST_HOLD_MS + 5000 });
       await press(`${card} .act-dismiss.confirming`, "a dismissal with no reason");
       assert.match(await seen(key), /Say why first/);
       await press(`${card} .act-canceldismiss`, "keeping the card");
@@ -196,6 +199,9 @@ async function tapForReal(closed: string): Promise<void> {
   await answered(page, "Confirm, asked", () => page.click(`${confirmed} .act-confirm.confirming`));
   await page.waitFor(`document.querySelector('${confirmed}') === null`, { timeout: 15000 });
   assert.equal((await ofKind("changes")).length, waiting - 2, "and one more");
+  // The answer leaves its card at the tap and reaches the chain when its hold ends.
+  const end = Date.now() + 25000;
+  while (!(await states()).includes(`${closed} completed`) && Date.now() < end) await new Promise((r) => setTimeout(r, 250));
   assert.ok((await states()).includes(`${closed} completed`), "the chain holds the todo the confirmed card closed");
 }
 

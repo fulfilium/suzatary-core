@@ -19,6 +19,7 @@ import host from "../prosopon/host"
 import { VERDICTS } from "../wire/generated/pages"
 import address from "../shell/address"
 import effects from "../prosopon/effects"
+import announce from "../prosopon/announce"
 import sources from "../prosopon/sources"
 import blocks from "../app/blocks"
 import rendered from "../app/rendered"
@@ -232,6 +233,12 @@ export namespace program {
     Core: (e, at) => void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)),
     Reset: e => void resetReplica(new Set(e.losses)),
     Release: (_e, at) => at.around.placed.release(),
+    Undoable: (e, at) => {
+      at.lived("Offered")
+      setTimeout(() => (at.unasked(e.ask), at.lived("Expired")), Number(e.lasts_ms))
+      toast(e.words, { label: "Undo", lasts: Number(e.lasts_ms), onClick: () => answered(at, e.ask)(effects.done(null)) }, at.root)
+      announce.shared().say(e.words, "Polite")
+    },
     Restore: (e, at) => rested.restore(at.around.box(), e),
     // The page below holds the keys again once this one is let go, and gets this one after the sheet has gone, so its focus is not on the sheet.
     Press: (e, at) => (at.around.placed.release(), queueMicrotask(() => void pass(e.key))),

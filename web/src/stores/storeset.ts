@@ -87,7 +87,7 @@ export namespace storeset {
     readonly seal: (line: Line, at: string, actor: string) => Promise<Told>
     // The owner's `tap` of the proposal `proposal`, kept in the journal before any store is read, spelled into the inbox and
     // handed over behind the answer. The card's outcome is the box's, never this tab's.
-    readonly tap: (proposal: string, tap: Tap, at: string, actor: string) => Promise<void>
+    readonly tap: (proposal: string, tap: Tap, at: string, actor: string, holdMs: number) => Promise<void>
     // The ask `ask` (a page's `Act` of the box, as JSON), kept the same way; the box performs it once, so an ask whose
     // latest asking still waits for the box is no new ask.
     readonly ask: (ask: string, at: string, actor: string) => Promise<void>
@@ -280,6 +280,9 @@ export namespace storeset {
     // are spelled again and handed over.
     const settling = (name: decisions.Name): void =>
       void decided.settle(name).then(s => (s.spelled > 0 ? void writes.handOver(name).catch(() => {}) : undefined)).catch(failed(name))
+    // The hold on an answer ends when it runs out, and at once when the page is hidden: a hidden page may be closed.
+    decided.due(() => settling("inbox"))
+    const released = (): Promise<void> => decided.release().then(() => settling("inbox"))
     // A line another tab kept is handed over here too (the box answers `already` to the second), only when the row
     // brought something new.
     ownlines.heard(() => void lines.ownHeard().then(fresh => (fresh ? writes.handOver("lines") : undefined)).catch(failed("lines")))
@@ -514,8 +517,8 @@ export namespace storeset {
     // The owner's tap, kept in the journal before any store is read: it answers once the device holds it. The inbox then
     // spells it over the heads of the proposal's register, signs it and hands it over, as it does every decision it holds. A
     // hand-over that fails is tried again by the pacer, and the shell's mark says so once it is late: no toast speaks for it.
-    const tap = async (proposal: string, answer: Tap, at: string, actor: string): Promise<void> => {
-      await decided.answer(proposal, answer, at, actor)
+    const tap = async (proposal: string, answer: Tap, at: string, actor: string, holdMs: number): Promise<void> => {
+      await decided.answer(proposal, answer, at, actor, holdMs)
       void writes.handOver("inbox").catch(() => {})
     }
 
@@ -553,7 +556,7 @@ export namespace storeset {
       pull: all,
       heard: (store, box) => engines[store].heard(box),
       opened: () => void (wanted.has("All") ? all() : Promise.all([...wanted].map(w => pulls[w]()))),
-      shown: on => Promise.all([lines.shown(on), inbox.shown(on), asks.sync.shown(on), ...WRITTEN.map(name => topicStores[name].sync.shown(on))]).then(() => undefined),
+      shown: on => Promise.all([on ? Promise.resolve() : released(), lines.shown(on), inbox.shown(on), asks.sync.shown(on), ...WRITTEN.map(name => topicStores[name].sync.shown(on))]).then(() => undefined),
       reset: store => engines[store].reset(),
       write,
       seal,
