@@ -310,9 +310,10 @@ changing content (a page's body) is a row that differs at every reading and noth
 comes and goes moves nothing. A page that keys its container must key what a person can tell apart,
 the rows, and nothing around them.
 
-A reading that the person's own act causes, a refusal or an Undo's return, is still a reading, and
-when it would move the window it waits behind the line like any other; the shared e2e scenes press
-Show where they wait for one (`afterShow`).
+A reading that the person's own act causes, a refusal or an Undo's return, must show at once, and a
+fresh page's first readings must apply at once. The framework at the pinned revision cannot tell
+them from any other reading (see the pull request's "Framework needs"), so the scenes for them
+fail until it can. They are kept failing on purpose; no scene presses Show for them.
 
 ## The shared e2e check
 
