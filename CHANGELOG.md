@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.533] - 2026-12-18
+
+### Fixed
+- The todo's action line and detail fields in the Edit form, and the add sheet's body field, are now labelled groups, so a screen reader names them. Nothing else on the page is drawn differently.
+
 ## [2.1.532] - 2026-12-18
 
 ### Changed
