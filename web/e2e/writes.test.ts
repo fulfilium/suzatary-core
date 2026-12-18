@@ -81,7 +81,9 @@ app.scene("Done moves its line into the pile at the tap, raises no banner, and t
   );
   const entry = (await fold(app.page)).find((candidate) => candidate.todo === todos.high.id);
   assert.equal(entry?.value, 1, "a resolved todo reads 1.0 from the instant it was resolved");
-  assert.equal(await app.page.evaluate<number>(ON_ITS_WAY), 0, "the box took it");
+  // The fold can read the todo completed before the page has taken the answer to its own post.
+  await app.page.waitFor(`${ON_ITS_WAY} === 0`, { timeout: 15000 });
+  assert.equal(await app.page.evaluate<number>(ON_ITS_WAY), 0, "no item stays on its way once the box took it");
 
   // The tab's write is a change named by the chain's genesis, resting on this todo's own writes, never the box's head.
   const written = await app.page.evaluate<string>(
