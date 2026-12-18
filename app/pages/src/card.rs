@@ -181,6 +181,8 @@ pub(crate) enum Out {
     /// Brings the element marked `data-field` into the middle of the window.
     Reveal(String),
     Toast(ToastKind, String),
+    /// The foot notice that names an answer the device still holds, with an Undo that lets it go.
+    Offer(String, Key),
     Go(String),
 }
 
@@ -475,10 +477,18 @@ impl Cards {
                         },
                     );
                 }
+                let notice = (hold_ms > 0).then(|| {
+                    let said = if hold_ms == millis(HOLD_MAIL) {
+                        "Sending"
+                    } else {
+                        "Answered"
+                    };
+                    Out::Offer(format!("{said}: {}", row.card.title), key.clone())
+                });
                 let then = Then { yes };
                 (
                     rest,
-                    vec![Out::Act(
+                    std::iter::once(Out::Act(
                         key.clone(),
                         Act::Answer {
                             at,
@@ -487,7 +497,9 @@ impl Cards {
                         },
                         secret,
                         then,
-                    )],
+                    ))
+                    .chain(notice)
+                    .collect(),
                 )
             }
             Wants::Endorse(o) => (rest, vec![o]),
@@ -1414,9 +1426,13 @@ pub enum Asking {
         note: String,
         at: Asked,
     },
+    /// The Undo of the foot notice: the answer the device holds is let go.
+    LetGo {
+        key: Key,
+    },
 }
 
-viewtree::kinded!(Asking: Act, Endorse);
+viewtree::kinded!(Asking: Act, Endorse, LetGo);
 
 /// Each card's own register, read while the card is drawn and not once it goes.
 pub(crate) fn listening<'a, H, A, S>(
@@ -1470,6 +1486,11 @@ pub(crate) fn effects<A>(
                 to: viewtree::Scroll::Into { field },
             }),
             Out::Toast(kind, words) => effects.push(Effect::Toast { words, kind }),
+            Out::Offer(words, key) => effects.push(Effect::Offer {
+                words,
+                label: "Undo".to_owned(),
+                ask: ask(Asking::LetGo { key }),
+            }),
             Out::Go(href) => effects.push(Effect::Go { href }),
         }
     }
@@ -1496,6 +1517,18 @@ impl Cards {
                 note,
                 at,
             } => self.endorsed(&key, (at, note, then), a),
+            Asking::LetGo { key } => row(&key)
+                .map(|row| {
+                    vec![Out::Act(
+                        key.clone(),
+                        Act::LetGo {
+                            at: asked(&key, row),
+                        },
+                        Secret::None,
+                        Then { yes: false },
+                    )]
+                })
+                .unwrap_or_default(),
         }
     }
 
