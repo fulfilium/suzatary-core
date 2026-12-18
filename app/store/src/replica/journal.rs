@@ -15,6 +15,8 @@
 //! 5. A refused row keeps the box's words while the card it answers asks for an answer, and goes
 //!    when the card stops asking (or the store has no card): an ended row is never spelled again,
 //!    whatever a reset does to the refused object.
+//! 6. A held row is never spelled before its instant, and a row the person undid inside the hold
+//!    is never spelled.
 
 use serde::{Deserialize, Serialize};
 
@@ -32,6 +34,16 @@ pub enum Tried<W> {
         since: i64,
         tries: u32,
     },
+}
+
+/// Whether the device holds a decision back, so the person can let it go before anything is spelled.
+/// `at` is milliseconds on the device's clock. A page that is hidden ends the hold early; the
+/// caller then sets the row's hold to `Free`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "type")]
+pub enum Hold {
+    Free,
+    Until { at: i64 },
 }
 
 /// What a store says of the object that spells a decision's event.
@@ -54,6 +66,10 @@ pub enum Seen {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "type")]
 pub enum Standing<W> {
+    /// The journal holds it until `until`, so Undo can still drop it. Nothing is spelled.
+    Held {
+        until: i64,
+    },
     /// The journal holds it, no object spells it, and no try has failed.
     Kept,
     /// The journal holds it, and the last try to spell it failed.
@@ -90,19 +106,22 @@ pub struct Reading<W> {
 
 /// Both readings of a decision from its row and what its store says. Total.
 #[must_use]
-pub fn reading<W: Clone>(tried: &Tried<W>, seen: &Seen) -> Reading<W> {
+pub fn reading<W: Clone>(tried: &Tried<W>, seen: &Seen, hold: Hold, now: i64) -> Reading<W> {
     let (standing, settling) = match seen {
-        Seen::Nowhere => (
-            match tried {
-                Tried::Untried => Standing::Kept,
-                Tried::Failed { why, since, tries } => Standing::Unmade {
-                    why: why.clone(),
-                    since: *since,
-                    tries: *tries,
+        Seen::Nowhere => match hold {
+            Hold::Until { at } if now < at => (Standing::Held { until: at }, Settling::Wait),
+            Hold::Until { .. } | Hold::Free => (
+                match tried {
+                    Tried::Untried => Standing::Kept,
+                    Tried::Failed { why, since, tries } => Standing::Unmade {
+                        why: why.clone(),
+                        since: *since,
+                        tries: *tries,
+                    },
                 },
-            },
-            Settling::Spell,
-        ),
+                Settling::Spell,
+            ),
+        },
         Seen::Unsent { standing } => match standing {
             Writing::Sending => (Standing::Sending, Settling::Wait),
             Writing::AwaitingTrust => (Standing::AwaitingTrust, Settling::Wait),
@@ -142,6 +161,11 @@ mod tests {
     #[derive(Default)]
     struct World {
         rows: std::collections::BTreeMap<u8, Tried<String>>,
+        /// The hold of each row that has one, and the device's clock.
+        holds: std::collections::BTreeMap<u8, Hold>,
+        now: i64,
+        /// Decisions the person undid inside the hold, and the ones kept again since.
+        undone: BTreeSet<u8>,
         own: Vec<Object>,
         serial: u32,
         /// Landed: the box's objects this replica holds since its last pull.
@@ -162,6 +186,13 @@ mod tests {
     #[derive(Debug, Clone)]
     enum Act {
         Keep(u8),
+        /// A keep that holds for this many milliseconds.
+        KeepHeld(u8, i64),
+        Tick(i64),
+        /// The page is hidden, so every hold ends.
+        Hide,
+        /// The person presses Undo.
+        Undo(u8),
         Settle,
         Reset,
         /// The box takes the post; this replica may or may not hear the receipt.
@@ -181,6 +212,10 @@ mod tests {
         let i = 0..4usize;
         prop_oneof![
             4 => n.clone().prop_map(Act::Keep),
+            3 => (n.clone(), 1..40i64).prop_map(|(n, ms)| Act::KeepHeld(n, ms)),
+            3 => (1..30i64).prop_map(Act::Tick),
+            1 => Just(Act::Hide),
+            2 => n.clone().prop_map(Act::Undo),
             4 => Just(Act::Settle),
             2 => Just(Act::Reset),
             3 => i.clone().prop_map(Act::Posted),
@@ -220,16 +255,19 @@ mod tests {
             }
             for n in self.rows.keys().copied().collect::<Vec<_>>() {
                 let tried = self.rows[&n].clone();
-                let read = reading(&tried, &self.seen(n));
+                let hold = self.hold(n);
+                let read = reading(&tried, &self.seen(n), hold, self.now);
                 // A refused row ends with its card.
                 let ended =
                     matches!(read.standing, Standing::Refused { .. }) && self.closed.contains(&n);
                 match read.settling {
                     Settling::Wait if ended => {
                         self.rows.remove(&n);
+                        self.holds.remove(&n);
                     }
                     Settling::Drop => {
                         self.rows.remove(&n);
+                        self.holds.remove(&n);
                     }
                     Settling::Wait => {}
                     Settling::Spell if self.unreadable => {
@@ -247,6 +285,13 @@ mod tests {
                         );
                     }
                     Settling::Spell => {
+                        assert!(
+                            match hold {
+                                Hold::Free => true,
+                                Hold::Until { at } => at <= self.now,
+                            },
+                            "decision {n} spelled inside its hold"
+                        );
                         self.serial += 1;
                         self.own.push(Object {
                             decision: n,
@@ -258,6 +303,31 @@ mod tests {
             }
         }
 
+        fn keep(&mut self, n: u8, hold: Hold) {
+            if self.rows.contains_key(&n) {
+                return;
+            }
+            self.rows.insert(n, Tried::Untried);
+            self.holds.insert(n, hold);
+            self.kept.insert(n);
+            self.undone.remove(&n);
+            // Law 1: the keep read no store, and the decision stands `Kept` or `Held` over a store that does not read.
+            if self.seen(n) == Seen::Nowhere {
+                let want = match hold {
+                    Hold::Until { at } if self.now < at => Standing::Held { until: at },
+                    Hold::Until { .. } | Hold::Free => Standing::Kept,
+                };
+                assert_eq!(
+                    reading(&Tried::<String>::Untried, &Seen::Nowhere, hold, self.now).standing,
+                    want
+                );
+            }
+        }
+
+        fn hold(&self, n: u8) -> Hold {
+            self.holds.get(&n).copied().unwrap_or(Hold::Free)
+        }
+
         fn at(&mut self, i: usize) -> Option<&mut Object> {
             let len = self.own.len();
             (len > 0).then(|| &mut self.own[i % len])
@@ -265,15 +335,29 @@ mod tests {
 
         fn apply(&mut self, a: &Act) {
             match *a {
-                Act::Keep(n) => {
-                    self.rows.entry(n).or_insert(Tried::Untried);
-                    self.kept.insert(n);
-                    // Law 1: the keep read no store, and the decision stands `Kept` over a store that does not read.
-                    if self.seen(n) == Seen::Nowhere && self.rows[&n] == Tried::Untried {
-                        assert_eq!(
-                            reading(&self.rows[&n], &self.seen(n)).standing,
-                            Standing::Kept
-                        );
+                Act::Keep(n) => self.keep(n, Hold::Free),
+                Act::KeepHeld(n, ms) => {
+                    let at = self.now + ms;
+                    self.keep(n, Hold::Until { at });
+                }
+                Act::Tick(ms) => self.now += ms,
+                Act::Hide => {
+                    for h in self.holds.values_mut() {
+                        *h = Hold::Free;
+                    }
+                }
+                Act::Undo(n) => {
+                    let held = self.rows.get(&n).is_some_and(|t| {
+                        matches!(
+                            reading(t, &self.seen(n), self.hold(n), self.now).standing,
+                            Standing::Held { .. }
+                        )
+                    });
+                    if held {
+                        self.rows.remove(&n);
+                        self.holds.remove(&n);
+                        self.undone.insert(n);
+                        self.let_go.insert(n);
                     }
                 }
                 Act::Settle => self.settle(),
@@ -322,12 +406,15 @@ mod tests {
                     if matches!(
                         reading(
                             &self.rows.get(&n).cloned().unwrap_or(Tried::Untried),
-                            &self.seen(n)
+                            &self.seen(n),
+                            self.hold(n),
+                            self.now
                         )
                         .standing,
                         Standing::Unmade { .. }
                     ) && self.rows.remove(&n).is_some()
                     {
+                        self.holds.remove(&n);
                         self.let_go.insert(n);
                     }
                 }
@@ -359,6 +446,7 @@ mod tests {
     /// Everything that can happen once the reading is mended and the box answers.
     fn drain(w: &mut World) {
         w.unreadable = false;
+        w.apply(&Act::Tick(1000));
         for _ in 0..3 {
             w.apply(&Act::Landing);
             w.apply(&Act::Settle);
@@ -384,6 +472,9 @@ mod tests {
             drain(&mut w);
             w.replica_holds_one_object_a_decision();
             w.box_holds_one_object_a_decision();
+            for n in &w.undone {
+                prop_assert!(!w.own.iter().any(|o| o.decision == *n), "undone decision {n} was spelled");
+            }
             for n in &w.kept {
                 let box_has = w.boxed.iter().any(|(m, _)| m == n);
                 prop_assert!(

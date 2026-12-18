@@ -230,7 +230,8 @@ impl Stance<'_> {
         match self {
             Stance::Made
             | Stance::Journal(
-                CardStanding::Kept {}
+                CardStanding::Held { .. }
+                | CardStanding::Kept {}
                 | CardStanding::Sending {}
                 | CardStanding::AwaitingTrust {}
                 | CardStanding::Taken {},
@@ -1229,7 +1230,8 @@ impl Pending {
             Stance::Undecided
             | Stance::Made
             | Stance::Journal(
-                CardStanding::Kept {}
+                CardStanding::Held { .. }
+                | CardStanding::Kept {}
                 | CardStanding::Unmade {}
                 | CardStanding::Sending {}
                 | CardStanding::AwaitingTrust {}
@@ -1563,6 +1565,7 @@ mod tests {
     fn decided() -> impl Strategy<Value = Decided> {
         let words = || prop::sample::select(vec!["a", "the box said no"]).prop_map(str::to_owned);
         let standing = prop_oneof![
+            (1..1000i64).prop_map(|until| CardStanding::Held { until }),
             Just(CardStanding::Kept {}),
             Just(CardStanding::Unmade {}),
             Just(CardStanding::Sending {}),
