@@ -217,7 +217,7 @@ nothing needs taking back.
 **Why 5 s and 10 s.** Gmail's undo-send defaults to 5 s and offers up to 30 s ([Gmail help][gmail]).
 Five seconds is long enough to see the notice and short enough that a person who walks away does not
 leave much waiting. A message to another person is the act nobody can take back, so it gets twice
-that. The pile row shows Undo exactly while it can work: as long as the hold. The foot notice stays its usual 8 s, so a late click on it lets go of nothing. A hold ends when its instant comes, or when the page is hidden.
+that. The pile row shows Undo exactly while it can work: as long as the hold. The foot notice lasts as long as the hold, so its Undo never outlives it (`AppEffect::Undoable` carries the length). The tab-bar badge is counted on the box (`refreshWaiting`), so it does not fall at the tap; the page's own sentence does. A hold ends when its instant comes, or when the page is hidden.
 
 **A closed app.** The journal is IndexedDB, so the decision survives a closed tab, a killed portal and
 a reload. The hold ends at its instant **or when the page is hidden** (`visibilitychange`), whichever
