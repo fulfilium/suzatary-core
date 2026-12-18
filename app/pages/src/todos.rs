@@ -118,11 +118,12 @@ pub enum Ask {
     Tree {
         n: u32,
     },
+    Fold,
     Added,
     Act(parts::Asked),
 }
 
-viewtree::kinded!(Ask: Reading, Tree, Added, Act);
+viewtree::kinded!(Ask: Reading, Tree, Fold, Added, Act);
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Listen {
@@ -1339,7 +1340,7 @@ impl Model {
                 out
             }
             Msg::Sheet(m) => self.sheeted(m),
-            Msg::Retry => self.reread(),
+            Msg::Retry => self.retry(),
         }
     }
 
@@ -1656,6 +1657,17 @@ impl Model {
         self.taps.read(self.fold.as_ref(), &self.unsent);
     }
 
+    /// Retry asks again what the page asked on opening: the fold when it never arrived, else the reading.
+    fn retry(&self) -> Vec<Fx> {
+        match self.fold {
+            None => vec![Effect::Other(AppEffect::Core {
+                ask: Ask::Fold,
+                question: Core::Fold,
+            })],
+            Some(_) => self.reread(),
+        }
+    }
+
     /// The reading asked again of the fold that moved; so are the prices, once the box has sent
     /// any, since a todo's price moves with the fold.
     fn reread(&self) -> Vec<Fx> {
@@ -1698,6 +1710,8 @@ impl Model {
         match ask {
             Ask::Reading { at } => self.read_at(&at, answer),
             Ask::Tree { n } => self.tree(n, answer),
+            // The fold, or its refusal, arrives through the fold's own watch; the answer only ends the wait.
+            Ask::Fold => Vec::new(),
             Ask::Added => match answered::<Added>(answer) {
                 Ok(Added { todo }) => self.added(&todo),
                 Err(words) => {

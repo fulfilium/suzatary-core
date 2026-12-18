@@ -926,6 +926,61 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector('${row(todos.flat.id)}') !== null`, { timeout: 8000 });
     },
   },
+  // A device that never heard the fold, and the box refuses it: the list says why and offers Retry.
+  {
+    name: "todos-fold-failed",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => void (await foldRefused(page)),
+    undo: foldRestored,
+  },
+  // Retry just pressed: the box has not answered, and the button is busy.
+  {
+    name: "todos-fold-retrying",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await foldRefused(page);
+      await page.resumeRequests();
+      held = await page.holdRequests(["/api/"]);
+      await page.click("#view .problem .retry");
+      await page.untilHeld();
+      // The busy mark dims the control only after 300 ms.
+      await new Promise((done) => setTimeout(done, 700));
+    },
+    undo: foldRestored,
+  },
+  // Retry answered with the same refusal: the same words, and Retry is there to press again.
+  {
+    name: "todos-fold-refused-again",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await foldRefused(page);
+      await page.click("#view .problem .retry");
+      await page.untilFailed();
+      await page.waitFor(FOLD_REFUSED, { timeout: 15000 });
+    },
+    undo: foldRestored,
+  },
+  // The box answers on the next press: the list is drawn and the line is gone.
+  {
+    name: "todos-fold-done",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await foldRefused(page);
+      await page.resumeRequests();
+      await page.click("#view .problem .retry");
+      // Polled inside the page: `waitFor` stops a page that says "Could not load", which this one does until the box answers.
+      await page.evaluate(`new Promise((done) => { const t = setInterval(() => { if (document.querySelectorAll(".tree .row").length > 0 && document.querySelector("#view .problem") === null) { clearInterval(t); done(true); } }, 50); })`);
+    },
+    undo: foldRestored,
+  },
   // Done, refused for good: the row is open again, and the left-out line names the refusal once, in the box's words.
   {
     name: "todos-refused",
@@ -1848,6 +1903,30 @@ const SHOTS: readonly Shot[] = [
 
 /** What a waiting shot holds at the box, let through by its `undo` once the picture is taken. */
 let held: () => Promise<void> = async () => {};
+/** The Todos list's own refusal line, with its Retry. */
+const FOLD_REFUSED = `document.querySelector("#view .problem .retry") !== null`;
+
+/** A device that holds nothing, opening the list while the box refuses the fold: the page is reloaded cold. */
+async function foldRefused(page: Page): Promise<void> {
+  // Forgotten from a page that holds nothing open, or the tab writes its copy back as it leaves.
+  await page.navigate(`${BASE}/manifest.webmanifest`);
+  await page.forget(new URL(BASE).origin);
+  // The fold is the worker's request, so the worker is attached before the page starts it.
+  await page.attachWorkers();
+  await page.failRequests(["/api/"]);
+  await page.navigate(`${BASE}/#/`);
+  await page.waitFor(FOLD_REFUSED, { timeout: 30000 });
+}
+
+
+/** What the next shot expects: the box answers again and the page is loaded afresh, so its list is drawn from a held fold. */
+async function foldRestored(page: Page): Promise<void> {
+  await page.resumeRequests();
+  await page.navigate(`${BASE}/manifest.webmanifest`);
+  await page.navigate(`${BASE}/#/`);
+  await page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: 30000 });
+}
+
 function release(drawn: string): (page: Page) => Promise<void> {
   return async (page: Page): Promise<void> => {
     await held();
