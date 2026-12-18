@@ -17,7 +17,7 @@ use viewtree::node::slot;
 use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
-use crate::chrome::{self, Chrome, Masthead, Shape};
+use crate::chrome::{self, Chrome, Masthead, Pressing, Shape};
 use crate::form;
 use crate::pairlink::PairLink;
 use crate::part::part;
@@ -28,7 +28,6 @@ use crate::zone::when;
 use prosopon::{Held, Slot, hold, read, stream, watch};
 use viewtree::Answer;
 
-/// Where on the page it opens: a link to `Device` brings the device controls into view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, FromJson, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "SettingsSection")]
@@ -47,7 +46,6 @@ impl Section {
     }
 }
 
-/// The `data-field` of the device section's first control.
 const FIRST_CONTROL: &str = "device";
 
 #[derive(Debug, Clone, FromJson, TS)]
@@ -117,21 +115,11 @@ pub(crate) enum KeyStanding {
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Act {
-    Begin {
-        template: String,
-        title: String,
-    },
-    AskTrust {
-        key: String,
-    },
+    Begin { template: String, title: String },
+    AskTrust { key: String },
     Renew,
-    Pair {
-        code: String,
-    },
-    /// A card asking for a new value of the stored secret `handle`.
-    Replace {
-        handle: String,
-    },
+    Pair { code: String },
+    Replace { handle: String },
 }
 
 impl Act {
@@ -199,7 +187,6 @@ pub enum Pairing {
     },
 }
 
-/// The two ways to ask the box to trust this device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Trust {
     Code(String),
@@ -208,9 +195,7 @@ pub enum Trust {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reply {
-    /// No answer yet, or the box took the ask and the chain has not shown it.
     Awaited,
-    /// No answer came. The same ask may be posted again.
     Lost,
 }
 
@@ -238,7 +223,6 @@ impl Pairing {
         }
     }
 
-    /// The box refused the ask: the form is as the person left it.
     fn refused(&mut self) {
         if let Pairing::Asked { trust, .. } = self {
             *self = match trust {
@@ -252,13 +236,13 @@ impl Pairing {
 #[derive(Debug, Clone)]
 pub struct Model {
     context: Context,
-    /// The section still to be brought into view: `Top` once it has been.
     arriving: Section,
     overview: Held<Overview>,
     device: Reading<Option<Device>>,
     rows: Readings,
     cards: Cards,
     pairing: Pairing,
+    renewal: Pressing,
     /// Each open grant's link, as a line drew the two together: kept until the grant's yes is
     /// taken, since the overview the box answers once the grant is performed names it no more.
     beside: BTreeMap<card::Key, card::Key>,
@@ -279,6 +263,7 @@ pub enum Msg {
     Host(Box<Input>),
     Run(Act),
     Pairing(Pairing),
+    Renewal(Pressing),
     Retry,
     Card(card::Key, card::Ev),
 }
@@ -304,6 +289,7 @@ impl Program for Settings {
             rows,
             cards: Cards::default(),
             pairing: Pairing::Closed,
+            renewal: Pressing::Idle,
             beside: BTreeMap::new(),
             following: BTreeMap::new(),
             registers: Registers::Unheard,
@@ -398,6 +384,12 @@ impl Program for Settings {
                 }
             },
             Msg::Run(act) => {
+                if act == Act::Renew {
+                    if m.renewal == Pressing::Running {
+                        return Vec::new();
+                    }
+                    m.renewal = Pressing::Running;
+                }
                 if let Some(trust) = Trust::of(&act) {
                     m.pairing = Pairing::Asked {
                         trust,
@@ -408,6 +400,10 @@ impl Program for Settings {
             }
             Msg::Pairing(p) => {
                 m.pairing = p;
+                Vec::new()
+            }
+            Msg::Renewal(r) => {
+                m.renewal = r;
                 Vec::new()
             }
             Msg::Retry => vec![again()],
@@ -449,7 +445,6 @@ impl Program for Settings {
     }
 }
 
-/// Focuses the device section's first control once the page draws it, for a page opened at it.
 fn arrived(m: &mut Model) -> Vec<Effect> {
     let drawn = matches!(m.overview.reading, Reading::Val { .. })
         && matches!(m.device, Reading::Val { v: Some(_) });
@@ -464,7 +459,6 @@ fn arrived(m: &mut Model) -> Vec<Effect> {
     }
 }
 
-/// The first word names the registers the opening read; a later one that differs reads again.
 fn moved(m: &mut Model, frame: &str) -> Vec<Effect> {
     let Ok(wire::OverviewFrame { digest }) = prodrome_json::from_str(frame) else {
         return Vec::new();
@@ -541,6 +535,9 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
 /// again after the acts that move it. An ask to trust this device that got no answer is left
 /// standing to be asked again; one the box took waits for the chain to say the key is trusted.
 fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
+    if *act == Act::Renew {
+        m.renewal = Pressing::Idle;
+    }
     match answer {
         Answer::Refused { status: 0, .. } if matches!(act, Act::Pair { .. } | Act::AskTrust { .. }) => {
             m.pairing.lost();
@@ -693,7 +690,6 @@ fn kind(row: &ProposalRow) -> Kind {
     }
 }
 
-/// The grant is drawn inside the link's card it was asked for, and its yes sends the link again.
 fn allowing<'a>(rows: &[&'a ProposalRow]) -> Option<(&'a ProposalRow, &'a ProposalRow)> {
     let open = |k| {
         rows.iter()
@@ -703,7 +699,6 @@ fn allowing<'a>(rows: &[&'a ProposalRow]) -> Option<(&'a ProposalRow, &'a Propos
     open(Kind::Link).zip(open(Kind::Grant))
 }
 
-/// A grant's yes was taken: its link follows it once the grant is performed.
 fn grant_taken(m: &mut Model, asking: &card::Asking, a: &Answer) {
     let card::Asking::Act { key, then, .. } = asking else {
         return;
@@ -744,7 +739,6 @@ fn performed(m: &mut Model) -> Vec<card::Out> {
 }
 
 impl Model {
-    /// Whether the chain this device reads trusts its key.
     fn trusted(&self) -> bool {
         matches!(
             self.device,
@@ -760,7 +754,6 @@ impl Model {
         )
     }
 
-    /// Each line's open grant beside its open link, kept by the grant.
     fn pair(&mut self) {
         let Reading::Val { v } = &self.overview.reading else {
             return;
@@ -793,7 +786,6 @@ impl Model {
 
 static NO_TITLES: crate::named::Titles = crate::named::Titles::new();
 
-/// A link's card and the grant its origin needs, when both stand, as one card holding the other.
 fn line_cards(m: &Model, l: &OverviewLine) -> Vec<(String, Node<Msg>)> {
     let rows = m.rows.rows();
     let cards: Vec<(&str, &ProposalRow)> = l
@@ -862,7 +854,6 @@ fn and(xs: &[String]) -> String {
     }
 }
 
-/// `None` for a standing in place with nothing to say.
 fn health<'a>(
     s: &'a Standing,
     at: &dyn Fn(&str) -> String,
@@ -1103,9 +1094,29 @@ fn para_wait(words: &str) -> Node<Msg> {
     view! { P "settingsmeta settingsasked" [crate::chrome::inline_wait(), words] }
 }
 
-/// A button that is the first control of the device section, so a link to it can focus it.
 fn leading(class: &str, label: &str, msg: Msg) -> Node<Msg> {
     view! { Button {Type => "button", Class => class.to_owned(), Data("field") => FIRST_CONTROL} @click(msg) [label] }
+}
+
+/// The button for a new key, which asks first and is busy while the key is made. `first` makes it the
+/// device section's first control, so a link can focus it.
+fn renewal(m: &Model, first: bool, label: &str) -> Node<Msg> {
+    match m.renewal {
+        Pressing::Idle if first => {
+            leading("act act-renewkey", label, Msg::Renewal(Pressing::Asking))
+        }
+        Pressing::Idle => button("act act-renewkey", label, Msg::Renewal(Pressing::Asking)),
+        Pressing::Asking => view! { Div "renewask" [
+            view! { Div "proposalconfirm" ["Make a new key for this device? The new key must be trusted again before this device writes; until then its changes wait here."] },
+            view! { Div "answers" [
+                view! { Button "act act-renewkey confirming" {Type => "button"} @click(Msg::Run(Act::Renew)) ["Make a new key"] },
+                button("act act-keep", "Keep this key", Msg::Renewal(Pressing::Idle)),
+            ] },
+        ] },
+        Pressing::Running => view! { Div "renewask" [
+            view! { Button "act act-renewkey" {Type => "button", Disabled => true} [crate::chrome::inline_wait(), "Making a new key…"] },
+        ] },
+    }
 }
 
 fn device(m: &Model, d: &Device) -> Node<Msg> {
@@ -1117,8 +1128,8 @@ fn device(m: &Model, d: &Device) -> Node<Msg> {
         Persist::Unsupported => "This browser cannot make storage persistent.",
     };
     let run = |class, label, act: Act| button(class, label, Msg::Run(act));
-    let renew = |label| run("act act-renewkey", label, Act::Renew);
-    let first_renew = |label| leading("act act-renewkey", label, Msg::Run(Act::Renew));
+    let renew = |label| renewal(m, false, label);
+    let first_renew = |label| renewal(m, true, label);
     let (key, acts) = match &d.signing {
         Signing::Keyed {
             key,

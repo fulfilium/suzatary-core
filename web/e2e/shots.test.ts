@@ -378,6 +378,40 @@ function sendInInbox(width: number): Shot {
   };
 }
 
+/**
+ * A script that answers the worker's questions of the kinds `kinds` itself: held until `window.__release()` (then asked
+ * of the real worker when `replay`), or answered with one failure in words. With `strand`, the unsent reading says two
+ * unsent acts were written in a store the box no longer serves, as the box's skeleton cannot be made to say it here.
+ */
+const workerAnswers = (mode: "hold" | "refuse", kinds: readonly string[], replay: boolean, strand = false): string => `(() => {
+  const orig = Worker.prototype.postMessage;
+  const held = [];
+  const say = (w, id, v) => setTimeout(() => w.dispatchEvent(new MessageEvent("message", { data: { id, answer: { type: "Val", v } } })), 30);
+  window.__release = () => {
+    Worker.prototype.postMessage = orig;
+    if (${replay}) for (const [w, m] of held) orig.call(w, m);
+    held.length = 0;
+    return true;
+  };
+  Worker.prototype.postMessage = function (m, ...rest) {
+    const t = m && m.question && m.question.type;
+    if (${JSON.stringify(kinds)}.includes(t)) {
+      if ("${mode}" === "hold") held.push([this, m]);
+      else say(this, m.id, ["this browser kept 1 more unsent act since the reset was offered, so nothing was reset: look again at what it loses"]);
+      return;
+    }
+    if (${strand} && t === "Unsent") {
+      say(this, m.id, { todos: {}, acts: [], refused: [], stranded: 2, losses: ["a1", "a2"], waiting: 0 });
+      return;
+    }
+    return orig.call(this, m, ...rest);
+  };
+  return true;
+})()`;
+
+/** The undo of the script a todo-page reset shot put before every document, while that shot is up. */
+let forget: (() => Promise<void>) | null = null;
+
 const SHOTS: readonly Shot[] = [
   { name: "list", hash: "#/", ready: `document.querySelectorAll(".tree .row").length > 0` },
   // A store that prices: each row's gain, and under its title each situation it moves, a line each.
@@ -1115,6 +1149,142 @@ const SHOTS: readonly Shot[] = [
     base: NAMED_BASE,
     act: lastLine,
   },
+  // The new key on this device, in the states a person sees: asked (what is lost is named), cancelled (the button is back
+  // as before), and just pressed (the key is being made; held here by a stalled key generator).
+  ...(["asked", "cancelled", "running", "refused"] as const).map((state): Shot => ({
+    name: `settings-renew-${state}`,
+    hash: "#/settings?at=device",
+    ready: `document.querySelector(".settingshere .act-renewkey") !== null`,
+    base: NAMED_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      if (state === "running") {
+        await page.evaluate(`(() => { const real = crypto.subtle.generateKey.bind(crypto.subtle); window.__stalled = new Promise((go) => { window.__go = go; }); crypto.subtle.generateKey = async (...a) => { await window.__stalled; return real(...a); }; return true; })()`);
+      }
+      if (state === "refused") {
+        await page.evaluate(`(() => { crypto.subtle.generateKey = async () => { throw new Error("the browser refused to make a key"); }; return true; })()`);
+      }
+      await page.click(".settingshere .act-renewkey");
+      await page.waitFor(`document.querySelector(".settingshere .act-renewkey.confirming") !== null`, { timeout: 4000 });
+      if (state === "refused") {
+        await page.click(".settingshere .act-renewkey.confirming");
+        await page.waitFor(`(document.getElementById("toast")?.textContent ?? "") !== "" && document.querySelector(".settingshere .act-renewkey.confirming") === null && document.querySelector(".settingshere .act-renewkey[disabled]") === null`, { timeout: 6000 });
+      }
+      if (state === "cancelled") {
+        await page.click(".settingshere .renewask .act-keep");
+        await page.waitFor(`document.querySelector(".settingshere .act-renewkey.confirming") === null && document.querySelector(".settingshere .act-renewkey") !== null`, { timeout: 4000 });
+      }
+      if (state === "running") {
+        await page.click(".settingshere .act-renewkey.confirming");
+        await page.waitFor(`document.querySelector(".settingshere .act-renewkey[disabled]") !== null`, { timeout: 4000 });
+      }
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.evaluate(`(() => { if (window.__go) window.__go(true); return true; })()`);
+      await page.navigate(`${NAMED_BASE}/#/about`);
+      await page.waitFor(`document.querySelector(".aboutversion") !== null`, { timeout: 8000 });
+    },
+  })),
+  // The reset of a copy that does not read, on the left-out line: asked and cancelled. Its running and
+  // refused states pass in a moment: the row is let go of as the copy is written over, and the box is not asked.
+  ...(["asked", "cancelled", "running", "refused"] as const).map((state): Shot => ({
+    name: `leftout-reset-${state}`,
+    hash: "#/",
+    ready: `document.querySelector("#view") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await new Promise((done) => setTimeout(done, 3000));
+      await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
+      await page.evaluate(`new Promise((resolve, reject) => {
+        const request = indexedDB.open("suzatary");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction(["replica"], "readwrite");
+          tx.objectStore("replica").put({ through: 1, bytes: new Uint8Array([4, 0, 0, 0, 255, 255, 255, 255]) }, "chain/life/snapshot");
+          tx.oncomplete = () => { db.close(); resolve(true); };
+          tx.onerror = () => reject(tx.error);
+        };
+      })`);
+      await page.navigate(`${WRITE_BASE}/#/`);
+      const copy = `#excluded li[data-row="store/chain/life"]`;
+      await page.waitFor(`document.querySelector('${copy}') !== null`, { timeout: 20000 });
+      await page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.querySelector("summary").click(); document.getElementById("excluded").scrollIntoView({ block: "center" }); return true; })()`);
+      await page.click(`${copy} button`);
+      await page.waitFor(`document.querySelector('${copy} .confirming') !== null`, { timeout: 4000 });
+      if (state === "cancelled") {
+        await page.click(`${copy} .act-keep`);
+        await page.waitFor(`document.querySelector('${copy} .confirming') === null`, { timeout: 4000 });
+      }
+      if (state === "running" || state === "refused") {
+        // The worker's answer to the reset is held, or is a refusal in the worker's own words.
+        await page.evaluate(workerAnswers(state === "running" ? "hold" : "refuse", ["ResetChain"], state === "running"));
+        await page.click(`${copy} .confirming`);
+        await page.waitFor(
+          state === "running"
+            ? `document.querySelector('${copy} button[disabled]') !== null`
+            : `(document.getElementById("toast")?.textContent ?? "") !== "" && document.querySelector('${copy} button:not([disabled])') !== null`,
+          { timeout: 6000 },
+        );
+      }
+    },
+    // The copy is written over, so the shots after this one start from a store that reads.
+    undo: async (page: Page): Promise<void> => {
+      await page.evaluate(`window.__release ? window.__release() : true`);
+      const copy = `#excluded li[data-row="store/chain/life"]`;
+      if (state === "running") {
+        await page.waitFor(`document.querySelector('${copy}') === null`, { timeout: 15000 });
+        return;
+      }
+      if ((await page.evaluate<boolean>(`document.querySelector('${copy} .confirming') === null`)) === true) await page.click(`${copy} button`);
+      await page.waitFor(`document.querySelector('${copy} .confirming') !== null`, { timeout: 4000 });
+      await page.click(`${copy} .confirming`);
+      await page.waitFor(`document.querySelector('${copy}') === null`, { timeout: 15000 });
+    },
+  })),
+  // The reset on the todo page, where unsent acts were written in a store the box no longer serves: before, asked,
+  // cancelled, running (the worker's answer held) and refused (the worker says it did not reset). The unsent reading is
+  // given by the shot, and the reset is never run for real here.
+  ...(["before", "asked", "cancelled", "running", "refused"] as const).map((state): Shot => ({
+    name: `todo-reset-${state}`,
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row[data-todo]").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      const id = await page.evaluate<string>(`document.querySelector(".tree .row[data-todo]").getAttribute("data-todo")`);
+      // The script runs in the next document, so the first unsent reading is the staged one.
+      forget = await page.beforeEveryDocument(workerAnswers(state === "refused" ? "refuse" : "hold", ["ResetChain"], false, true));
+      await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
+      await page.navigate(`${WRITE_BASE}/#/todo/${id}`);
+      await page.waitFor(`document.querySelector(".refusedbox") !== null`, { timeout: 8000 });
+      if (state === "before") return;
+      await page.click(".refusedbox .sincedismiss");
+      await page.waitFor(`document.querySelector(".refusedbox .confirming") !== null`, { timeout: 4000 });
+      if (state === "cancelled") {
+        await page.click(".refusedbox .act-keep");
+        await page.waitFor(`document.querySelector(".refusedbox .confirming") === null && document.querySelector(".refusedbox .sincedismiss") !== null`, { timeout: 4000 });
+      }
+      if (state === "running" || state === "refused") {
+        await page.click(".refusedbox .confirming");
+        await page.waitFor(
+          state === "running"
+            ? `document.querySelector(".refusedbox button[disabled]") !== null`
+            : `(document.getElementById("toast")?.textContent ?? "") !== "" && document.querySelector(".refusedbox .sincedismiss:not([disabled])") !== null`,
+          { timeout: 6000 },
+        );
+      }
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.evaluate(`window.__release ? window.__release() : true`);
+      if (forget !== null) await forget();
+      forget = null;
+      await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
+      await page.navigate(`${WRITE_BASE}/#/`);
+      await page.waitFor(`document.querySelector("#view") !== null`, { timeout: 8000 });
+    },
+  })),
   // A press that waits on the box, in the states a person sees: just tapped, held at the box past 300 ms, and refused
   // in the box's words. The wait is the line that replaces the pressed button, not a spinner on it.
   ...(["tapped", "held", "refused"] as const).map((state): Shot => ({
@@ -1125,6 +1295,8 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       // An ask the box took stands for this device's key, so each shot starts from a new key.
       await page.click(".settingshere .act-renewkey");
+      await page.waitFor(`document.querySelector(".settingshere .act-renewkey.confirming") !== null`, { timeout: 4000 });
+      await page.click(".settingshere .act-renewkey.confirming");
       await page.waitFor(`document.querySelector(".settingshere .act-asktrust") !== null`, { timeout: 8000 });
       const unmarked = `document.querySelector('[aria-busy="true"]') === null`;
       if (state === "refused") await page.refuseRequests(["/api/devices/ask"], "The box does not take this ask now.");

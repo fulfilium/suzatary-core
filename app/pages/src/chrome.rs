@@ -55,7 +55,6 @@ pub(crate) enum Status<M> {
     },
     Behind {
         since: String,
-        /// `None` while an ask is on its way.
         failed: Option<(String, M)>,
     },
     Quiet,
@@ -84,11 +83,9 @@ pub(crate) fn status<T, M>(
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Masthead {
     Page,
-    /// A destination of the bar's (the briefings), drawn larger.
     Destination,
 }
 
-/// How wide a page stands: in the reading column, or across the screen (a list with its pane).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Width {
     Column,
@@ -140,7 +137,6 @@ pub(crate) fn page<M: Clone>(c: Chrome<M>, status: Status<M>, body: Vec<Node<M>>
     page_headed(c, title, status, body)
 }
 
-/// `page`, its title drawn as `head` (a heading that becomes a field).
 #[must_use]
 pub(crate) fn page_headed<M: Clone>(
     c: Chrome<M>,
@@ -197,7 +193,6 @@ pub(crate) fn page_headed<M: Clone>(
     view! { Div {Class => column} => parts.into_iter().flatten().map(|(k, n)| (k.to_owned(), n)) }
 }
 
-/// `kind` is one of the modifiers `style.css` gives `.chip` (`""`, `ok`, `cat`, `kind`).
 #[must_use]
 pub(crate) fn chip<M>(label: &str, kind: &str) -> Node<M> {
     let class = if kind.is_empty() {
@@ -208,13 +203,11 @@ pub(crate) fn chip<M>(label: &str, kind: &str) -> Node<M> {
     view! { Span {Class => class} [label] }
 }
 
-/// A fraction as its whole percent, `0.129` as `13%`.
 #[must_use]
 pub(crate) fn percent(share: f64) -> String {
     format!("{}%", (share * 100.0).round())
 }
 
-/// A fraction to a tenth of a percent, `62.3%` (`site::pct`).
 #[must_use]
 pub(crate) fn pct(share: f64) -> String {
     format!("{:.1}%", share * 100.0)
@@ -265,7 +258,6 @@ pub(crate) fn rich<M>(html: Option<&str>, text: &str, class: &'static str) -> No
     part(class, &p)
 }
 
-/// One block of an answer, as `rich` draws it, marked with its kind.
 #[must_use]
 pub(crate) fn rich_block<M>(
     html: Option<&str>,
@@ -301,13 +293,18 @@ pub(crate) fn counted(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", suzatary_base::spelling::plural(n, one, many))
 }
 
-/// The mark beside a control waiting on the box, shown at once, since the person pressed it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pressing {
+    Idle,
+    Asking,
+    Running,
+}
+
 #[must_use]
 pub(crate) fn inline_wait<M>() -> Node<M> {
     view! { Span "placeholder phinline" {Role => "status", AriaLabel => "Waiting"} [mark(crate::part::Mark::Loadmark)] }
 }
 
-/// Whether a held value's placeholder in a text becomes the chip a tap reveals, and where from.
 #[derive(Debug, Clone, Copy)]
 pub(crate) enum Chips<'a> {
     None,
@@ -360,7 +357,6 @@ fn grammars<'a>(who: Option<(Who, Names<'a>)>, chips: Chips<'_>) -> Vec<Grammar<
     [held, references, urls].into_iter().flatten().collect()
 }
 
-/// Counted by the host, so a clock asks no step of the page.
 #[must_use]
 pub(crate) fn clock<M>(key: &str, lead: &str, since: i64) -> Node<M> {
     part(

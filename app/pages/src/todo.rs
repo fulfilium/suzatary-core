@@ -23,13 +23,14 @@ use suzatary_todo::wire::todo::{
 use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Class, Data, Href, Role, Title, Type};
+use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Role, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::node::text;
 use viewtree::{Node, Program, view};
 
 use crate::chrome::{
-    self, Chrome, Masthead, Shape, Status, Width, chip, inline_wait, link, mark, placeholder, value,
+    self, Chrome, Masthead, Pressing, Shape, Status, Width, chip, inline_wait, link, mark,
+    placeholder, value,
 };
 
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
@@ -57,7 +58,6 @@ pub struct Flags {
     pub context: Context,
     pub chain: String,
     pub id: String,
-    /// When it was opened, in epoch milliseconds.
     #[ts(type = "number")]
     pub now: i64,
 }
@@ -65,13 +65,9 @@ pub struct Flags {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Hold {
     Page,
-    /// The tab's fold, the row the page falls back on.
     Fold,
-    /// What this tab wrote that the box has not taken.
     Unsent,
-    /// The Inbox's proposals, for those that serve this todo.
     Proposals,
-    /// The asks of the box this tab made, where the build of this todo stands.
     Asks,
     Prices,
     Shelf,
@@ -110,32 +106,21 @@ enum Owed {
     Write,
 }
 
-/// Whether the parts of the box's page (why, moves, history) are as new as the fold.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Parts {
     Level,
-    /// The fold holds an event the page was read without; `read` is when the page was.
-    Ahead {
-        read: String,
-    },
+    Ahead { read: String },
 }
 
-/// How a field of the todo is drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Shown<'a> {
-    /// As the box's typst, under this key.
     Typst(&'a str),
-    /// As its source, until it is confirmed.
     Unconfirmed,
-    /// As its source: this tab holds no page of the box for the todo.
     NoPage,
-    /// As its source: the text was kept on this device after the box's page was read.
     Kept,
-    /// As its source: the box's page holds this text and no HTML for it.
     Undrawn,
 }
 
-/// What the shelf calls an edit and a deferral under way.
 const EDIT: &str = "edit";
 const DEFER: &str = "defer";
 
@@ -150,7 +135,6 @@ pub(crate) enum Part {
 impl Part {
     const ALL: [Part; 4] = [Part::Detail, Part::Context, Part::Provenance, Part::History];
 
-    /// How a part stands before the reader sets it.
     fn unset(self) -> Fold {
         match self {
             Part::Detail => Fold::Open,
@@ -168,14 +152,12 @@ impl Part {
     }
 }
 
-/// A price needs a rationale to move, so its controls stay closed until asked for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Reprice {
     Kept,
     Moved,
 }
 
-/// The edit as typed, over the record it was opened on.
 #[derive(Debug, Clone)]
 struct Edit {
     of: Authored,
@@ -197,14 +179,12 @@ enum Editing {
     Open(Box<Edit>),
 }
 
-/// The deferral's panel: shut, or the day typed and why it was refused.
 #[derive(Debug, Clone)]
 enum Deferring {
     Shut,
     Open { day: String, said: Option<String> },
 }
 
-/// A situation's level form: shut, or the percent and the reason as typed, and why the box refused them.
 #[derive(Debug, Clone)]
 enum Levelling {
     Shut,
@@ -215,14 +195,12 @@ enum Levelling {
     },
 }
 
-/// A todo's moves form: shut, or what is typed.
 #[derive(Debug, Clone)]
 enum Moving {
     Shut,
     Open(Box<Giving>),
 }
 
-/// The thirty days as the core sampled them.
 #[derive(Debug, Clone, PartialEq)]
 enum Thirty {
     Sampling,
@@ -242,9 +220,9 @@ pub struct Model {
     fold: Reading<Option<Folded>>,
     prices: Prices,
     unsent: Reading<Unsents>,
+    resetting: Pressing,
     proposed: usize,
     asks: Heard,
-    /// Build was pressed here and its card is not filed yet: the page goes to the conversation when it is.
     filing: bool,
     thirty: Thirty,
     sampled: Option<i64>,
@@ -313,6 +291,7 @@ pub enum Msg {
     Regroup(String, Attachment),
     Flip(Part),
     Reset,
+    Resetting(Pressing),
 }
 
 #[derive(Debug)]
@@ -333,6 +312,7 @@ impl Model {
             fold: Reading::Loading,
             prices: Prices::default(),
             unsent: Reading::Loading,
+            resetting: Pressing::Idle,
             proposed: 0,
             asks: Heard::default(),
             filing: false,
@@ -378,7 +358,6 @@ impl Model {
         self.context.gate == Gate::Writes
     }
 
-    /// The fold's row, else the box's page's.
     fn entry(&self) -> Option<&Entry> {
         self.folded().or(self.payload().map(|p| &p.entry))
     }
@@ -401,7 +380,6 @@ impl Model {
         }
     }
 
-    /// The legend over a part of the box's page the fold has moved ahead of.
     fn dated(&self) -> Option<Node<Msg>> {
         match self.parts() {
             Parts::Ahead { read } => Some(para("legend stale", format!("As of {read}"))),
@@ -444,7 +422,6 @@ impl Model {
         }
     }
 
-    /// The instant the thirty days are sampled at: the fold's, else when the page opened.
     fn sample_at(&self) -> Option<i64> {
         match &self.fold {
             Reading::Val { v: Some(f) } => crate::zone::ms(&f.at),
@@ -468,7 +445,6 @@ impl Model {
             )
     }
 
-    /// The thirty days asked again when the instant they are read at moved.
     fn resample(&mut self) -> Vec<Fx> {
         let at = self.sample_at();
         if at.is_none() || at == self.sampled {
@@ -489,7 +465,6 @@ impl Model {
         self.folds.of(&part, part.unset())
     }
 
-    /// What is open on the page, as the shelf names it: its parts, and an edit or a deferral under way.
     fn open_names(&self) -> Vec<String> {
         let parts = Part::ALL
             .into_iter()
@@ -500,13 +475,11 @@ impl Model {
         parts.chain(edit).chain(defer).map(str::to_owned).collect()
     }
 
-    /// The shelf follows what is open.
     fn shelved(&mut self) -> Vec<Fx> {
         let names = self.open_names();
         self.restore.opened(names)
     }
 
-    /// The box goes back where it was, and what was open opens.
     fn restored(&mut self, restoring: Option<Restoring>) -> Vec<Fx> {
         let Some(restoring) = restoring else {
             return self.shelved();
@@ -556,11 +529,20 @@ impl Model {
                 self.folds.set(part, self.fold(part).flip()).ok();
                 Vec::new()
             }
-            Msg::Reset => match &self.unsent {
-                Reading::Val { v } => vec![Effect::Other(AppEffect::Reset {
-                    losses: v.losses.clone(),
-                })],
-                Reading::Loading | Reading::Error { .. } => Vec::new(),
+            Msg::Resetting(p) => {
+                self.resetting = p;
+                Vec::new()
+            }
+            Msg::Reset => match (&self.unsent, self.resetting) {
+                (_, Pressing::Running) | (Reading::Loading | Reading::Error { .. }, _) => {
+                    Vec::new()
+                }
+                (Reading::Val { v }, Pressing::Idle | Pressing::Asking) => {
+                    self.resetting = Pressing::Running;
+                    vec![Effect::Other(AppEffect::Reset {
+                        losses: v.losses.clone(),
+                    })]
+                }
             },
         }
     }
@@ -584,7 +566,6 @@ impl Model {
         })]
     }
 
-    /// This todo joined to a group or taken out of it.
     fn regroup(&mut self, group: String, how: Attachment) -> Vec<Fx> {
         let act = Act::Membership {
             chain: self.chain.clone(),
@@ -697,7 +678,6 @@ impl Model {
         }
     }
 
-    /// The first day a deferral may name, on the owner's clock.
     fn tomorrow(&self) -> String {
         day_ms(
             &self.context.offsets,
@@ -751,7 +731,6 @@ impl Model {
         }
     }
 
-    /// The situation's level as the form first shows it: the whole percent it stands at.
     fn level_now(&self) -> String {
         match self.entry().and_then(|e| e.value) {
             Some(Fulfillment::Number(v)) => format!("{:.0}", v * 100.0),
@@ -858,7 +837,6 @@ impl Model {
         }
     }
 
-    /// The instant on the owner's clock the page reads as now: the fold's.
     fn page_now(&self) -> i64 {
         self.sample_at().unwrap_or_else(|| {
             self.today
@@ -867,7 +845,6 @@ impl Model {
         })
     }
 
-    /// Every group of the fold but this todo, each with what a tap on it does.
     fn group_chips(&self) -> Vec<Chip> {
         match &self.fold {
             Reading::Val { v: Some(f) } => f.groups().chips(&self.id),
@@ -906,7 +883,6 @@ impl Model {
         }
     }
 
-    /// How many open cards of the Inbox serve this todo.
     fn proposals(&self, reading: Reading<Answer>) -> usize {
         let serves = self.reference();
         match read::<InboxRead>(reading) {
@@ -921,7 +897,6 @@ impl Model {
         }
     }
 
-    /// What the tab's asks of the box now say of this page's build.
     fn asks_heard(&mut self, reading: Reading<Answer>) -> Vec<Fx> {
         let Reading::Val { v } = read::<Asks>(reading) else {
             return Vec::new();
@@ -994,6 +969,9 @@ impl Model {
                 ..
             } => {
                 self.unsent = read(reading);
+                if self.resetting == Pressing::Running {
+                    self.resetting = Pressing::Idle;
+                }
                 // A commit to the replica moves the thirty days.
                 self.sampled = None;
                 let mut out = self.resample();
@@ -1147,7 +1125,6 @@ impl Model {
         out
     }
 
-    /// What a write the tab kept says.
     fn told(&mut self, write: Write) -> Vec<Fx> {
         match write {
             Write::Act { acting } => {
@@ -1236,7 +1213,6 @@ impl Model {
         }
     }
 
-    /// The key a field's block is drawn under: none where its source is drawn.
     fn block<'a>(&self, e: &Entry, key: Option<&'a str>) -> Option<&'a str> {
         match self.shown(e, key) {
             Shown::Typst(k) => Some(k),
@@ -1266,7 +1242,6 @@ impl Model {
         ] }
     }
 
-    /// The groups that name this todo, each a link to its page.
     fn held_by(&self) -> Option<Node<Msg>> {
         let Reading::Val { v: Some(f) } = &self.fold else {
             return None;
@@ -1390,7 +1365,6 @@ impl Model {
         Some(view! { Div "editpanels" [editbox, defer, self.level_box(e), self.moves_box(e)] })
     }
 
-    /// The situations a todo moves, given and dated.
     fn moves_box(&self, e: &Entry) -> Option<Node<Msg>> {
         if !is_open(e) {
             return None;
@@ -1410,7 +1384,6 @@ impl Model {
         ] })
     }
 
-    /// A situation's level, set with the reason.
     fn level_box(&self, e: &Entry) -> Option<Node<Msg>> {
         e.authored.as_ref().filter(|a| kind(a) == "situation")?;
         let (open, percent, why, said) = match &self.level {
@@ -1530,6 +1503,26 @@ impl Model {
         ] })
     }
 
+    /// The reset of this copy from the box: it asks first, naming what it drops, and is busy until the
+    /// replica's unsent reading comes again.
+    fn reset(&self, lost: usize) -> Node<Msg> {
+        match self.resetting {
+            Pressing::Idle => {
+                view! { Button "sincedismiss" {Type => "button"} @click(Msg::Resetting(Pressing::Asking)) ["Reset this copy from the box"] }
+            }
+            Pressing::Asking => view! { Div "renewask" [
+                view! { Div "proposalconfirm" [format!("Reset this copy from the box? {} not yet sent to the box will be lost.", chrome::counted(lost, "change", "changes"))] },
+                view! { Div "answers" [
+                    view! { Button "act act-erase confirming" {Type => "button"} @click(Msg::Reset) ["Reset this copy"] },
+                    view! { Button "act act-keep" {Type => "button"} @click(Msg::Resetting(Pressing::Idle)) ["Keep this copy"] },
+                ] },
+            ] },
+            Pressing::Running => {
+                view! { Button "sincedismiss" {Type => "button", Disabled => true} [inline_wait(), "Resetting this copy…"] }
+            }
+        }
+    }
+
     /// What this tab wrote in a store the box no longer serves, and what waits for this device's
     /// trust. A refusal is named on the left-out line, not here.
     fn news(&self) -> Option<Node<Msg>> {
@@ -1540,7 +1533,7 @@ impl Model {
             view! { Div "sincebox refusedbox" {Role => "alert"} [
                 view! { P "sincewhat" [format!("{} of this browser's unsent {} written in a store the box no longer serves.", u.stranded, suzatary_base::spelling::plural(u.stranded, "acts was", "acts were"))] },
                 view! { P "sincewhat losses" [format!("A reset drops every change this browser holds that has not reached the box: {} in all.", u.losses.len())] },
-                view! { Button "sincedismiss" {Type => "button"} @click(Msg::Reset) ["Reset this replica from the box"] },
+                self.reset(u.losses.len()),
             ] }
         });
         let waiting = (u.waiting > 0).then(|| {
@@ -1590,7 +1583,6 @@ impl Model {
         ] }
     }
 
-    /// The notes, decisions and rules recorded on the todo and on the groups above it.
     fn noted(&self, p: &TodoPayload) -> Option<Node<Msg>> {
         let held = crate::todoparts::reaching(
             &p.context,
@@ -1701,7 +1693,6 @@ fn short(hash: &str) -> Node<Msg> {
     view! { Code "hash" {Title => hash.to_owned()} [hash.get(..12).unwrap_or(hash)] }
 }
 
-/// Every candidate of a conflict is drawn; no version is the page's pick.
 fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
     let cs = conflicts(e);
     if cs.is_empty() {
@@ -1761,7 +1752,6 @@ fn neighbour(n: &Neighbour) -> Node<Msg> {
     ] }
 }
 
-/// Links are derived from content, an explicit link or an id in prose; the chain stores none.
 fn links(p: &TodoPayload) -> Option<Node<Msg>> {
     let half = |ns: &[Neighbour], head: &str| {
         (!ns.is_empty()).then(|| {
@@ -1797,7 +1787,6 @@ fn printed(v: &str) -> Node<Msg> {
     }
 }
 
-/// A group's rule in words: its first line says how strict it is, the rest what is not default.
 fn rule(lines: &[String]) -> Option<Node<Msg>> {
     let (first, rest) = lines.split_first()?;
     Some(view! { Section "grouprule" [
@@ -1807,7 +1796,6 @@ fn rule(lines: &[String]) -> Option<Node<Msg>> {
     ] })
 }
 
-/// What doing the todo moves: the situations, in words, and every candidate where writers differ.
 fn moves(candidates: &[Vec<String>], dated: Option<Node<Msg>>) -> Option<Node<Msg>> {
     let list = |lines: &Vec<String>| view! { Ul "rationale" [lines.iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] };
     let (first, rest) = candidates.split_first()?;
@@ -1820,7 +1808,6 @@ fn moves(candidates: &[Vec<String>], dated: Option<Node<Msg>>) -> Option<Node<Ms
     ] })
 }
 
-/// One calibration of a group that holds the todo: by whom, when, and what was and is now.
 fn calibration(offsets: &[Offset], c: &Calibrated) -> Node<Msg> {
     view! { Li "tlitem" [
         view! { Div "tlhead" [
@@ -1852,7 +1839,6 @@ fn diff(changes: Option<&Vec<FieldChange>>) -> Option<Node<Msg>> {
     )
 }
 
-/// What an undo or a redo says of the event it reverses, by that event's kind in `stream`.
 fn reversal(r: &Reverses, stream: &[Link]) -> Option<&'static str> {
     match r {
         Reverses::Nothing => None,
@@ -1896,7 +1882,6 @@ fn event(
 }
 
 impl Edit {
-    /// A title stored as escaped prose opens as that prose, without the escape's backslashes.
     fn of(a: Authored) -> Edit {
         let opened = |stored: &str| match unescape_markup(&Escaped::from_chain(stored.to_owned())) {
             Ok(p) if p != stored => (p, true),
@@ -1938,7 +1923,6 @@ impl Edit {
         }
     }
 
-    /// Only what moved, so the patch never overwrites what moved on the chain meanwhile.
     fn read(&self) -> Result<TodoPatch, String> {
         let a = &self.of;
         let (body, detail, waiting) = (
@@ -2007,7 +1991,6 @@ impl Edit {
     }
 }
 
-/// A chip for each group, lit where the todo is in it; a tap attaches it or detaches it.
 fn groups_row(groups: &[Chip]) -> Option<Node<Msg>> {
     let chip = |c: &Chip| {
         let (group, tap) = (c.group.clone(), c.tap);
@@ -2021,7 +2004,6 @@ fn groups_row(groups: &[Chip]) -> Option<Node<Msg>> {
     ] })
 }
 
-/// A `Recur` or `Periodic` term's cycle: its ramp's two points, their days apart and values.
 fn cycle_of(spec: &serde_json::Value) -> Option<(Kind, Cycle)> {
     let own = |t: &serde_json::Value| -> Option<(Kind, Cycle)> {
         let kind = match t.get("kind")?.as_str()? {
@@ -2090,7 +2072,6 @@ impl Program for Todo {
     }
 }
 
-/// `fold` with its todos priced at `prices`.
 fn priced(fold: Reading<Option<Folded>>, prices: &Prices) -> Reading<Option<Folded>> {
     match fold {
         Reading::Val { v: Some(f) } => Reading::Val {
@@ -2104,7 +2085,6 @@ fn priced(fold: Reading<Option<Folded>>, prices: &Prices) -> Reading<Option<Fold
 mod tests {
     use super::*;
 
-    /// A writer's page on `renewcard`, the box's page drawn.
     fn opened() -> Model {
         let context = crate::runtime::Context::writer(crate::runtime::Keys::Physical);
         Model::open(Flags {
