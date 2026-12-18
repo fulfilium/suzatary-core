@@ -196,19 +196,26 @@ app.scene("a frame of the stream lays out one slice, and the rehearsal compiled 
     const rehearsed = lazy(workerThread(events, "/pagework.js")).length
     const drawn = measured(events, "page:draw").find(([, , d]) => (JSON.parse(d) as { readonly page?: string } | null)?.page === "SecretaryPage")
     assert.ok(drawn !== undefined, "the stream's page was drawn")
-    const slices = measured(events, "painter:step").filter(([, , d]) => SLICE.test((JSON.parse(d) as { readonly step?: string } | null)?.step ?? ""))
+    const steps = measured(events, "painter:step")
+    const slices = steps.filter(([, , d]) => SLICE.test((JSON.parse(d) as { readonly step?: string } | null)?.step ?? ""))
     // A layout inside a step is a keeping step's (`run.start`), which lays out what an earlier step left, so only those after count.
+    // A task lays out once, after every animation-frame callback in it: a store's move heard in the same frame
+    // (`storesync.ts`) is another step whose patches that layout holds too, so a frame counts for the stream only
+    // when its slice is the task's one step, and a shared frame is `null`.
     const frames = slices.map(([, end]) => {
       const task = complete.find((t) => t.name === "RunTask" && t.ts <= end && end <= t.ts + (t.dur ?? 0))
-      const after = complete.filter((e) => task !== undefined && e.ts >= end && e.ts + (e.dur ?? 0) <= task.ts + (task.dur ?? 0))
+      if (task === undefined) return null
+      const inside = (at: number): boolean => task.ts <= at && at <= task.ts + (task.dur ?? 0)
+      if (steps.filter(([, stepEnd]) => inside(stepEnd)).length > 1) return null
+      const after = complete.filter((e) => e.ts >= end && e.ts + (e.dur ?? 0) <= task.ts + (task.dur ?? 0))
       return layoutsOf(after).reduce((n, l) => n + l.dirty, 0)
     })
     const compiled = lazy(main).filter((e) => e.ts >= drawn[0]).map((e) => e.args?.func_index ?? -1)
     console.log(JSON.stringify({ sliceFrames: frames, rehearsed, compiledOnThePage: compiled }))
     assert.ok(rehearsed > 0, "the rehearsal compiled nothing: the page was handed a views module an earlier page compiled and ran")
     // The first slice's frame also lays out what the page's own first step left, its topic bar among it.
-    const later = frames.slice(1)
-    assert.ok(later.length > 0, "the stream drew its rounds in slices")
+    const later = frames.slice(1).filter((n): n is number => n !== null)
+    assert.ok(later.length > 0, "the stream drew its rounds in slices, a frame of its own to a slice")
     assert.ok(Math.max(...later) <= SLICE_OBJECTS, `a frame of the stream laid out ${Math.max(...later)} objects (at most ${SLICE_OBJECTS}): ${frames.join(", ")}`)
     assert.ok(compiled.length <= COMPILED_ON_THE_PAGE, `the page's thread compiled ${compiled.length} wasm functions as the stream drew (at most ${COMPILED_ON_THE_PAGE}): ${compiled.join(", ")}`)
   } finally {
