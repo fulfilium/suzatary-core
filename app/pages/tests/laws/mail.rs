@@ -98,8 +98,8 @@ fn mail_msg() -> impl Strategy<Value = mail::Msg> {
 }
 
 /// A cancel the tab asked is drawn from the asks store: waiting while the box has not answered,
-/// its refusal beside the control until the person asks again, and nothing once the box has done
-/// it, when the watches are read again.
+/// its refusal beside the control until the person asks again, and no control once the box has
+/// done it, before the watches are read again.
 #[test]
 fn a_cancel_is_drawn_from_where_its_asking_stands() {
     let (mut rt, _) = Runtime::<mail::Mail>::start(mail::Flags {
@@ -161,10 +161,14 @@ fn a_cancel_is_drawn_from_where_its_asking_stands() {
         format!("{effects:?}").contains("Again"),
         "the box did it, so the watches are read again: {effects:?}"
     );
-    let held_by_history = drawn(&rt);
+    let done = drawn(&rt);
     assert!(
-        !held_by_history.contains("Cancelling") && !held_by_history.contains("No such watch."),
-        "{held_by_history}"
+        !done.contains("Cancelling") && !done.contains("No such watch."),
+        "{done}"
+    );
+    assert!(
+        done.contains("w0") && !done.contains("act-cancel"),
+        "the row waits for the reread, without its control: {done}"
     );
 }
 

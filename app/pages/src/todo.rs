@@ -110,6 +110,31 @@ enum Owed {
     Write,
 }
 
+/// Whether the parts of the box's page (why, moves, history) are as new as the fold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Parts {
+    Level,
+    /// The fold holds an event the page was read without; `read` is when the page was.
+    Ahead {
+        read: String,
+    },
+}
+
+/// How a field of the todo is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Shown<'a> {
+    /// As the box's typst, under this key.
+    Typst(&'a str),
+    /// As its source, until it is confirmed.
+    Unconfirmed,
+    /// As its source: this tab holds no page of the box for the todo.
+    NoPage,
+    /// As its source: the text was kept on this device after the box's page was read.
+    Kept,
+    /// As its source: the box's page holds this text and no HTML for it.
+    Undrawn,
+}
+
 /// What the shelf calls an edit and a deferral under way.
 const EDIT: &str = "edit";
 const DEFER: &str = "defer";
@@ -355,11 +380,61 @@ impl Model {
 
     /// The fold's row, else the box's page's.
     fn entry(&self) -> Option<&Entry> {
-        let folded = match &self.fold {
+        self.folded().or(self.payload().map(|p| &p.entry))
+    }
+
+    fn folded(&self) -> Option<&Entry> {
+        match &self.fold {
             Reading::Val { v: Some(f) } => f.entry(&self.id),
             Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => None,
+        }
+    }
+
+    /// Whether the parts the box's page holds (why, moves, history) say what the fold says: they
+    /// do not once the fold holds an event the page was read without.
+    fn parts(&self) -> Parts {
+        match (self.folded(), self.payload()) {
+            (Some(f), Some(p)) if f.stream != p.entry.stream => Parts::Ahead {
+                read: crate::zone::when(&self.context.offsets, &p.at),
+            },
+            (Some(_) | None, Some(_) | None) => Parts::Level,
+        }
+    }
+
+    /// The legend over a part of the box's page the fold has moved ahead of.
+    fn dated(&self) -> Option<Node<Msg>> {
+        match self.parts() {
+            Parts::Ahead { read } => Some(para("legend stale", format!("As of {read}"))),
+            Parts::Level => None,
+        }
+    }
+
+    /// How a field of the fold's row is drawn: as the box's typst where the box's page holds the
+    /// HTML of this very text, else as its source.
+    fn shown<'a>(&self, e: &Entry, key: Option<&'a str>) -> Shown<'a> {
+        let drawn = |k: &str| {
+            self.payload()
+                .and_then(|p| p.entry.authored.as_ref())
+                .is_some_and(|a| {
+                    [
+                        (&a.rich.keys.body, &a.rich.body),
+                        (&a.rich.keys.detail, &a.rich.detail),
+                        (&a.rich.keys.rationale, &a.rich.rationale),
+                        (&a.rich.keys.waiting_on, &a.rich.waiting_on),
+                    ]
+                    .into_iter()
+                    .any(|(key, html)| key.as_deref() == Some(k) && html.is_some())
+                })
         };
-        folded.or(self.payload().map(|p| &p.entry))
+        match (e.unconfirmed, key, self.payload()) {
+            (true, _, _) => Shown::Unconfirmed,
+            (false, Some(k), Some(_)) if drawn(k) => Shown::Typst(k),
+            (false, _, None) => Shown::NoPage,
+            (false, _, Some(_)) => match self.parts() {
+                Parts::Ahead { .. } => Shown::Kept,
+                Parts::Level => Shown::Undrawn,
+            },
+        }
     }
 
     fn payload(&self) -> Option<&TodoPayload> {
@@ -811,10 +886,23 @@ impl Model {
         self.ticking
             .retain(|&line, done| held.get(line) != Some(&*done));
         let now = self.payload().and_then(|p| p.entry.authored.clone());
-        if let (Editing::Open(e), Some(now)) = (&mut self.edit, now)
-            && now != e.of
-        {
-            **e = Edit::of(now);
+        if let (Editing::Open(e), Some(now)) = (&mut self.edit, now) {
+            // Only a change to what the edit reads starts it afresh: Typst's HTML arriving, or a
+            // field it never reads moving, does not.
+            let read = |a: &Authored| {
+                (
+                    a.body.clone(),
+                    a.detail.clone(),
+                    a.waiting_on.clone(),
+                    a.rationale.clone(),
+                    a.spec.clone(),
+                )
+            };
+            if read(&now) == read(&e.of) {
+                e.of = now;
+            } else {
+                **e = Edit::of(now);
+            }
         }
     }
 
@@ -1148,33 +1236,26 @@ impl Model {
         }
     }
 
-    /// Whether the body is drawn from the box's page, rendered, or from the fold as its source.
-    fn fetched(&self) -> bool {
-        self.payload().is_some()
-    }
-
-    /// Typst for a confirmed record on a page the box answered; plain text otherwise.
-    fn trusted(&self, e: &Entry) -> bool {
-        self.fetched() && !e.unconfirmed
+    /// The key a field's block is drawn under: none where its source is drawn.
+    fn block<'a>(&self, e: &Entry, key: Option<&'a str>) -> Option<&'a str> {
+        match self.shown(e, key) {
+            Shown::Typst(k) => Some(k),
+            Shown::Unconfirmed | Shown::NoPage | Shown::Kept | Shown::Undrawn => None,
+        }
     }
 
     fn head(&self, e: &Entry) -> Node<Msg> {
         let a = e.authored.as_ref();
         let body = a.map(|a| {
-            let key = a.rich.keys.body.as_deref().filter(|_| self.trusted(e));
+            let key = self.block(e, a.rich.keys.body.as_deref());
             view! { Div "todolead" [markup("todobody", key, &a.body)] }
         });
-        let rendered = a.is_some_and(|a| self.fetched() && !e.unconfirmed && a.rich.body.is_some());
-        let note = match (a, e.unconfirmed, rendered, self.fetched()) {
-            (None, _, _, _) | (Some(_), false, true, _) => None,
-            (Some(_), true, _, _) => Some("Shown the way it was written until you confirm it."),
-            (Some(_), false, false, true) => {
-                Some("Shown the way it was written: Typst could not draw it.")
-            }
-            (Some(_), false, false, false) => {
-                Some("Plain text: this tab has no rendered page for this todo yet.")
-            }
-        };
+        let note = a.and_then(|a| match self.shown(e, a.rich.keys.body.as_deref()) {
+            Shown::Typst(_) | Shown::Kept => None,
+            Shown::Unconfirmed => Some("Shown the way it was written until you confirm it."),
+            Shown::Undrawn => Some("Shown the way it was written: Typst could not draw it."),
+            Shown::NoPage => Some("Plain text: this tab has no rendered page for this todo yet."),
+        });
         view! { Div "todohead" [
             self.fulfil(e),
             body,
@@ -1236,7 +1317,7 @@ impl Model {
             self.edit_panel(e),
             Some(self.reading(e)),
             Some(self.content(e)),
-            payload.and_then(|p| moves(&p.moves)),
+            payload.and_then(|p| moves(&p.moves, self.dated())),
             payload.and_then(|p| self.noted(p)),
             self.provenance(e),
             conflicts_block(e),
@@ -1358,14 +1439,14 @@ impl Model {
             .as_ref()
             .filter(|a| !a.detail.is_empty())
             .map(|a| {
-                let key = a.rich.keys.detail.as_deref().filter(|_| self.trusted(e));
+                let key = self.block(e, a.rich.keys.detail.as_deref());
                 view! { Div "why" [
                     Disclosure::new("Detail", self.fold(Part::Detail), "detailbody")
                         .drawn("", Msg::Flip(Part::Detail), || vec![markup("todobody", key, &a.detail)]),
                 ] }
             });
         let rule = self.payload().and_then(|p| rule(&p.rule));
-        let why = self.payload().map(|p| why(&p.why));
+        let why = self.payload().map(|p| why(&p.why, self.dated()));
         view! { Div "reading" [detail, rule, why] }
     }
 
@@ -1374,7 +1455,7 @@ impl Model {
             return view! { Section [para("legend", "The chain holds no Authored record for this todo — only lifecycle events.")] };
         };
         let rich = |key: Option<&str>, source: &str, class: &str| {
-            markup(class, key.filter(|_| self.trusted(e)), source)
+            markup(class, self.block(e, key), source)
         };
         let waiting = (!a.waiting_on.is_empty()).then(|| {
             vec![
@@ -1530,6 +1611,7 @@ impl Model {
             links(p),
             view! { Div "history" [
                 Disclosure::new(format!("History ({n} {})", suzatary_base::spelling::plural(n, "event", "events")), self.fold(Part::History), "historybody").drawn("", Msg::Flip(Part::History), || vec![view! { Div "historybody" [
+                self.dated(),
                 para("legend", "Oldest first."),
                 view! { Ol "timeline" [p.stream.iter().map(|l| event(&self.context.offsets, l, p.diffs.get(&l.hash), &p.stream)).collect::<Vec<_>>()] },
                 (!p.calibrated.is_empty()).then(|| view! { Div "calibrated" [
@@ -1554,7 +1636,7 @@ impl Kinded for Link {
     }
 }
 
-fn why(w: &suzatary_todo::reading::Why) -> Node<Msg> {
+fn why(w: &suzatary_todo::reading::Why, dated: Option<Node<Msg>>) -> Node<Msg> {
     use suzatary_todo::reading::{Part, Why};
     fn item(p: &Part) -> Node<Msg> {
         view! { Li [
@@ -1564,7 +1646,7 @@ fn why(w: &suzatary_todo::reading::Why) -> Node<Msg> {
     }
     match w {
         Why::Unpriced { says } => {
-            view! { Section "whytree" [view! { H2 ["Why this number"] }, view! { P [says.as_str()] }] }
+            view! { Section "whytree" [view! { H2 ["Why this number"] }, dated, view! { P [says.as_str()] }] }
         }
         Why::Priced {
             heading,
@@ -1573,6 +1655,7 @@ fn why(w: &suzatary_todo::reading::Why) -> Node<Msg> {
             parts,
         } => view! { Section "whytree" [
             view! { H2 [heading.as_str()] },
+            dated,
             para("says", says.as_str()),
             passes.iter().map(|l| para("pass", l.as_str())).collect::<Vec<_>>(),
             (!parts.is_empty()).then(|| view! { Ul "tree" [parts.iter().map(item).collect::<Vec<_>>()] }),
@@ -1725,11 +1808,12 @@ fn rule(lines: &[String]) -> Option<Node<Msg>> {
 }
 
 /// What doing the todo moves: the situations, in words, and every candidate where writers differ.
-fn moves(candidates: &[Vec<String>]) -> Option<Node<Msg>> {
+fn moves(candidates: &[Vec<String>], dated: Option<Node<Msg>>) -> Option<Node<Msg>> {
     let list = |lines: &Vec<String>| view! { Ul "rationale" [lines.iter().map(|l| view! { Li [l.as_str()] }).collect::<Vec<_>>()] };
     let (first, rest) = candidates.split_first()?;
     Some(view! { Section "todomoves" [
         view! { H2 ["What doing it moves"] },
+        dated,
         (!rest.is_empty()).then(|| para("legend", "Two writes disagree. Each is shown; the next write settles it.")),
         list(first),
         rest.iter().map(list).collect::<Vec<_>>(),

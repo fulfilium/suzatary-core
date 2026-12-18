@@ -1,19 +1,18 @@
 //! Where a secret stands, never what it is: the only answer this crate can see is a
 //! [`SecretState`].
 
+use std::collections::BTreeSet;
+
 use crate::settings::Settable;
 use suzatary_mail::mail::account::{MailAccount, Sync};
 use suzatary_mail::mail::slot::Slot;
 
 /// One account's OAuth consents: a plugin's IMAP, SMTP and calendar grants sit in separate
 /// slots, so a leaked IMAP token cannot send and neither mail token reaches a calendar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct MailGrants {
-    /// The IMAP slot.
-    pub imap: bool,
-    pub smtp: bool,
-    /// The calendar slot, a Microsoft account's consent to read and edit its calendars.
-    pub calendar: bool,
+    /// The slots whose consent the account holds.
+    pub slots: BTreeSet<Slot>,
     /// The one grant an authorization code gives, which no slot names.
     pub account: CodeGrant,
 }
@@ -30,12 +29,8 @@ pub struct CodeGrant {
 impl MailGrants {
     /// Whether the account holds `slot`'s consent.
     #[must_use]
-    pub const fn holds(self, slot: Slot) -> bool {
-        match slot {
-            Slot::Imap => self.imap,
-            Slot::Smtp => self.smtp,
-            Slot::Calendar => self.calendar,
-        }
+    pub fn holds(&self, slot: Slot) -> bool {
+        self.slots.contains(&slot)
     }
 }
 

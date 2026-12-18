@@ -9,6 +9,7 @@
  },
  "before": [
   {
+   "actor": null,
    "clock": null,
    "gate": "writes",
    "keys": "Touch",

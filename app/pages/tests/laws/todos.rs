@@ -608,61 +608,6 @@ proptest! {
     }
 }
 
-proptest! {
-    /// Law: a group's line shows the rule `Group::rule` words for its term, under the line.
-    #[test]
-    fn a_group_line_shows_its_rule(entry in list_entry("c", &[])) {
-        use prodrome_term::term::{KernelF, Term, TermF};
-        let member = |entity: &str| prodrome_term::term::Member {
-            weight: 1.0,
-            term: Term::new(TermF::Ref { store: None, entity: entity.to_owned() }),
-        };
-        let term = Term::new(TermF::Kernel(KernelF::Mean { members: vec![member("a"), member("b")], p: -4.0 }));
-        let rule = suzatary_record::group::Group::of(&term).expect("a group").rule(&|id| id.to_owned());
-        let mut entry = entry;
-        entry["state"] = json!("open");
-        entry["states"] = json!(["open"]);
-        entry["value"] = json!("absent");
-        entry["unconfirmed"] = json!(true);
-        let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
-            context: context(true),
-            chain: "life".to_owned(),
-            served: Vec::new(),
-            now: 1_788_000_000_000,
-        });
-        let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held {
-            ask: todos::Hold::Fold,
-            reading: Reading::Val { v: Answer::Done { body: Text::printed(&json!({"entries": [entry], "at": "2026-08-29T10:00:00"})) } },
-            behind: None,
-        })));
-        let n = asked
-            .iter()
-            .find_map(|e| match e {
-                Effect::Other(AppEffect::Core { ask: todos::Ask::Tree { n }, .. }) => Some(*n),
-                _ => None,
-            })
-            .expect("the page asks for its tree");
-        let node = |place: Value, rule: &[String], children: Vec<Value>| {
-            json!({"place": place, "term": {"kind": "ref", "todo": "c"}, "rule": rule, "priced": {"type": "Value", "v": 0.4}, "children": children})
-        };
-        let tree = node(json!({"type": "All"}), &[], vec![node(
-            json!({"type": "Unattached"}),
-            &[],
-            vec![node(json!({"type": "Todo", "v": "c"}), &rule, Vec::new())],
-        )]);
-        page.step(todos::Msg::Host(Box::new(Input::Answered {
-            ask: todos::Ask::Tree { n },
-            answer: Answer::Done { body: Text::printed(&tree) },
-        })));
-        let seen = viewtree::dom::fresh(&<todos::Todos as viewtree::program::Program>::view(page.model()));
-        let shown = text_of(&seen);
-        // The first line lists every member by id; the heading stands over them.
-        for line in rule.iter().skip(1) {
-            prop_assert!(shown.contains(line.as_str()), "{} in {}", line, shown);
-        }
-    }
-}
-
 /// How many rows of the list stand for `todo`.
 fn rows_of(seen: &[viewtree::dom::Seen], todo: &str) -> usize {
     seen.iter()

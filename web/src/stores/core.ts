@@ -63,6 +63,8 @@ export interface Core {
   own_lines_join: (a: string, b: string) => string;
   /** The own lines' row with the records of the prints `free` (`[<print>]`) let go. */
   own_lines_let_go: (lines: string, free: string) => string;
+  /** The asks the own lines' row `lines` keeps beside the lines `names` (`[<name>]`): `[{name, line, at, actor}]`. */
+  own_lines_asked: (lines: string, names: string) => string;
   /** Two rows of a set of texts, `{literals}`, joined: their union. */
   own_set_join: (a: string, b: string) => string;
   /** The told set's row, `{literals}`, kept to the keys of the records the own lines' row `lines` keeps. */
@@ -346,6 +348,8 @@ export interface Lines extends Written, Refusable, Pulls {
   take_own: (records: string) => string;
   /** `[{hash, literal, line}]`: each own write the box took, by its answer or by the rows. */
   own_taken: () => string;
+  /** `[<name>, …]`: the own lines the box does not hold that rest on a line a later epoch removed. */
+  stranded: () => string;
   /** The box's answer to an own line: `"Unsent"`, `{"Refused": {kind, reason}}` or `"Taken"`. */
   answer: (name: string) => string;
   /** The person acted on the refusals of the own lines `[<name>]`: what it moved. */

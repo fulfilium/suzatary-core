@@ -2,7 +2,7 @@
 
 use crate::secretary::acts::Act;
 use suzatary_mail::mail::address::EmailAddress;
-use suzatary_mail::mail::lacking::{Grant, Lacking};
+use suzatary_mail::mail::lacking::Lacking;
 use suzatary_mail::mail::slot::Slot;
 
 /// The device-code consent of one slot, whose card shows a code.
@@ -27,18 +27,11 @@ impl Fix {
 #[must_use]
 pub fn of(lacking: &Lacking) -> Option<Fix> {
     match lacking {
-        Lacking::Grant {
-            account,
-            grant: Grant::Microsoft(slot),
-        } => Some(Fix {
+        Lacking::Consent { account, slot } => Some(Fix {
             slot: *slot,
             account: account.clone(),
         }),
-        Lacking::Grant {
-            grant: Grant::GoogleCalendar | Grant::GoogleSend,
-            ..
-        }
-        | Lacking::GoogleClient => None,
+        Lacking::GoogleCalendar(_) | Lacking::GoogleSend(_) | Lacking::GoogleClient => None,
     }
 }
 
@@ -62,20 +55,19 @@ mod tests {
     /// earlier boxes stored, is fixed by no card.
     #[test]
     fn a_lack_is_fixed_by_its_slots_consent_and_the_google_ones_by_none() {
-        let lacks = |grant| Lacking::Grant {
-            account: ada(),
-            grant,
-        };
         assert_eq!(
-            of(&lacks(Grant::Microsoft(Slot::Smtp))),
+            of(&Lacking::Consent {
+                account: ada(),
+                slot: Slot::Smtp
+            }),
             Some(Fix {
                 slot: Slot::Smtp,
                 account: ada()
             })
         );
         for retired in [
-            lacks(Grant::GoogleCalendar),
-            lacks(Grant::GoogleSend),
+            Lacking::GoogleCalendar(ada()),
+            Lacking::GoogleSend(ada()),
             Lacking::GoogleClient,
         ] {
             assert_eq!(of(&retired), None, "{retired}");

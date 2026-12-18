@@ -48,6 +48,7 @@ fn on(signing: &serde_json::Value) -> Model {
             keys: suzatary_pages::runtime::Keys::Touch,
             opens: suzatary_pages::runtime::Opens::Over,
             clock: None,
+            actor: None,
         },
     });
     let overview = serde_json::json!({ "groups": [], "ask": "default", "offers": [] });

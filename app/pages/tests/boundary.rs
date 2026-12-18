@@ -97,6 +97,7 @@ fn a_refused_act_says_so_and_may_be_tapped_again() {
             keys: suzatary_pages::runtime::Keys::Touch,
             opens: suzatary_pages::runtime::Opens::Over,
             clock: None,
+            actor: None,
         },
     });
     let pair = || Act::Pair {

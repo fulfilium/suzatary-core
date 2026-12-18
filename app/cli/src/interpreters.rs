@@ -138,9 +138,10 @@ impl suzatary_connect::secrets::Secrets for Declared {
         use suzatary_mail::mail::slot::Slot;
         match account.sync {
             Sync::Plugin(ref by) => MailGrants {
-                imap: self.tables.holds(by, Slot::Imap),
-                smtp: self.tables.holds(by, Slot::Smtp),
-                calendar: self.tables.holds(by, Slot::Calendar),
+                slots: Slot::ALL
+                    .into_iter()
+                    .filter(|slot| self.tables.holds(by, *slot))
+                    .collect(),
                 account: CodeGrant {
                     held: self.tables.holds_account(by),
                     client: self

@@ -6214,3 +6214,13 @@ h1[tabindex="-1"]:focus {
   text-align: left;
   cursor: pointer;
 }
+
+/* A Typst field whose text differs from what it opened on is marked by the colour of a border it always has, so the text does not move. */
+.markupfield {
+  border-inline-start: 3px solid transparent;
+  padding-inline-start: var(--s-2);
+}
+
+.markupfield.changed {
+  border-inline-start-color: currentColor;
+}

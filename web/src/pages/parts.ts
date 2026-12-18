@@ -22,20 +22,12 @@ import viewtree from "../typst/tree"
 export namespace parts {
   const stops = new WeakMap<Node, () => void>()
 
-  // By key, so new words (a verb, a count) keep its count; forgotten once no node stands for it.
-  const clocks = new Map<string, { readonly from: number; node: Node }>()
-  const elapsed = (key: string, lead: string): Node => {
+  const elapsed = (lead: string, since: number): Node => {
     const node = el("span", { class: "elapsed" })
-    const known = clocks.get(key)
-    const from = known?.from ?? time.now()
-    clocks.set(key, { from, node })
-    const tell = (): void => void (node.textContent = `${lead}${Math.max(0, Math.floor((time.now() - from) / 1000))} s`)
+    const tell = (): void => void (node.textContent = `${lead}${Math.max(0, Math.floor((time.now() - since) / 1000))} s`)
     tell()
     const every = setInterval(tell, 1000)
-    stops.set(node, () => {
-      clearInterval(every)
-      if (clocks.get(key)?.node === node) clocks.delete(key)
-    })
+    stops.set(node, () => clearInterval(every))
     return node
   }
 
@@ -108,7 +100,7 @@ export namespace parts {
     return true
   }
 
-  export const draw = (_kind: string, key: string, props: string): Node => {
+  export const draw = (_kind: string, _key: string, props: string): Node => {
     const p = parsed(props)
     switch (p.type) {
       case "Mark":
@@ -141,7 +133,7 @@ export namespace parts {
         }))
       }
       case "Elapsed":
-        return elapsed(key, p.lead)
+        return elapsed(p.lead, p.since)
       case "Editor": {
         const c = editor.control({ cls: p.class, label: p.label }, p.rows)
         c.paint(p.text)

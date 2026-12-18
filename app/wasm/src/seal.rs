@@ -26,7 +26,7 @@ use suzatary_store::replica::writes::{Answer, Own, Refusal};
 use wasm_bindgen::prelude::*;
 
 use crate::line_rows::{Step, hashes};
-use crate::own_row::Record;
+use crate::own_row::{Asked as Origin, Record};
 use crate::secretary::Lines;
 use crate::told::Told;
 use crate::{json, parsed, refused};
@@ -203,10 +203,9 @@ impl Unheld {
 
 #[wasm_bindgen]
 impl Lines {
-    /// `asked` (an `app/pages` `Sealing`, as `Asked` reads it) sealed by `actor` at `at` (ISO),
-    /// its keys drawn from `entropy`, bytes the worker drew: kept unsent and read at once, a begun
-    /// topic's two lines and an edit's in one move: [`Sealed`]. Where nothing was sealed for a
-    /// cause a pull may cure, [`Unheld`]; any other refusal throws.
+    /// `asked` (a `Sealing`, as `Asked` reads it) sealed by `actor` at `at` (ISO) under keys
+    /// drawn from `entropy`: [`Sealed`], or [`Unheld`] where a pull may cure the cause; any other
+    /// refusal throws.
     pub fn seal(
         &mut self,
         asked: &str,
@@ -214,6 +213,7 @@ impl Lines {
         actor: &str,
         entropy: &[u8],
     ) -> Result<JsValue, JsError> {
+        let asked_text = asked;
         let asked: Asked = parsed("a seal", asked)?;
         let sealing = match asked {
             Asked::Rename {
@@ -271,6 +271,11 @@ impl Lines {
                 seen,
             } => self.again(&conversation, &question, how, seen)?,
         };
+        let origin = Origin {
+            line: asked_text.to_owned(),
+            at: at.to_owned(),
+            actor: actor.to_owned(),
+        };
         let at = datetime_of(parse_instant("at", at).map_err(refused)?)
             .map_err(|e| refused(format!("at: {e}")))?;
         let actor = Actor::new(actor).map_err(|e| refused(format!("actor: {e}")))?;
@@ -291,7 +296,9 @@ impl Lines {
             .unwrap_or_default()
             .to_owned();
         Ok(Sealed {
-            delta: records(&owned)?,
+            delta: records(&owned, |own| {
+                (*own.node.name() == name).then(|| origin.clone())
+            })?,
             moved: said(&moved)?,
             name: name.to_hex(),
             conversation,
@@ -395,6 +402,17 @@ impl Lines {
     /// with the line it signs.
     pub fn held_writes(&self) -> Result<String, JsError> {
         crate::object_rows::held_json(self.0.held(), |own| matches!(own, OwnLine::Line { .. }))
+    }
+
+    pub fn stranded(&self) -> Result<String, JsError> {
+        json(
+            &self
+                .0
+                .stranded()
+                .iter()
+                .map(|name| name.to_hex())
+                .collect::<Vec<_>>(),
+        )
     }
 
     /// `[<name>, …]`: the own lines no signature written here covers.
@@ -608,17 +626,21 @@ pub(crate) const POST_FITS: suzatary_store::replica::writes::Fit =
     };
 
 fn own_step(owned: &[Own<OwnLine>], moved: &Moved) -> Result<Step, JsError> {
-    Ok(Step::of(records(owned)?, said(moved)?))
+    Ok(Step::of(records(owned, |_| None)?, said(moved)?))
 }
 
-/// The device's record of `owned`, as UTF-8 JSON.
-fn records(owned: &[Own<OwnLine>]) -> Result<Vec<u8>, JsError> {
+/// The device's record of `owned`, as UTF-8 JSON, each beside the ask `asked` names for it.
+fn records(
+    owned: &[Own<OwnLine>],
+    asked: impl Fn(&Own<OwnLine>) -> Option<Origin>,
+) -> Result<Vec<u8>, JsError> {
     let records: Vec<Record> = owned
         .iter()
         .map(|own| Record {
             literal: own.node.print().to_owned(),
             keys: own.node.keys(),
             answer: own.answer.clone(),
+            asked: asked(own),
         })
         .collect();
     Ok(json(&records)?.into_bytes())

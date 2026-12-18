@@ -439,7 +439,7 @@ scripts = ["scripts/web-inputs.sh"]
 name = "pages"
 path = "app/pages"
 shape = "crate"
-depends = ["api", "base", "cards", "components", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-data", "prodrome-json", "prosopon", "record", "release", "tiles", "todo", "topics", "triage", "viewtree"]
+depends = ["api", "base", "cards", "components", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-data", "prodrome-json", "prodrome-todo", "prosopon", "record", "release", "tiles", "todo", "topics", "triage", "viewtree"]
 scripts = ["scripts/wire.sh", "scripts/web-inputs.sh"]
 
 [[unit]]
@@ -504,7 +504,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "f7f1062f97637c0a212d083365fed29e602c6747"
+rev = "95a15254577fe2b26de8c9429e413d0a90c4ed5e"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]

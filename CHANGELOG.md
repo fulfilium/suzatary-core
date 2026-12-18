@@ -8,6 +8,63 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.528] - 2026-12-17
+
+- Completes `heldquestionreload`: A question typed offline survives a reload before the phone meets a rewritten store
+
+### Fixed
+- A question typed offline is still sent after the tab is reloaded and the box has rewritten its store in between: the device keeps the question beside its record in the own-lines row, as it keeps the answers.
+
+## [2.1.527] - 2026-12-17
+
+### Fixed
+- The "Thinking" count of a conversation turn runs from the instant the question was sent, so it keeps its place when the person leaves the page and comes back.
+- A stopped answer reads "You stopped the answer" under "You" for the person who stopped it, and names the other person otherwise.
+
+## [2.1.526] - 2026-12-17
+
+### Changed
+- The device answers a repeated `List` of one chain version from the reading it already made, so the open chain's rows, notes and next changes are made once per version and not again at each ask.
+
+### Fixed
+- A tab first opened on the home page or the mail page now hears the box's answer to an ask it sent, such as a watch's Cancel: it showed "Cancelling…" and "1 not sent yet" after the box had acted.
+
+## [2.1.525] - 2026-12-17
+
+### Changed
+- A consent an account gives the box is one `Slot`: a stored lack, the fix card, the vocabulary of stored acts and the settings grants all read it, with no second list of the same consents. Every stored and sent word stays the same.
+
+### Fixed
+- A turn you erased no longer stays on "Erasing…" after the box has taken the erase. The page now reads the conversation again when the box answers one of this device's lines, not only when a line comes or goes.
+
+## [2.1.524] - 2026-12-17
+
+### Changed
+- A watch, a fact or a summary the box has dealt with no longer draws its Cancel, Forget or Wrong button again while the page catches up. The conversation's "Remembered" receipt reads again at once and shows "forgotten".
+
+## [2.1.523] - 2026-12-17
+
+### Fixed
+- After the box rewrites its stores in place, a phone's held writes are written again over the new reading instead of waiting for ever: the answer to a card that stands is sent, a question typed offline is sealed again and performed, and the answer to a card that went is refused on the phone with the box's sentence, once.
+
+## [2.1.522] - 2026-12-17
+
+### Changed
+- A fold's `next` stage is cheaper for a todo that was rewritten many times, because the Prodrome now cuts a term to the instants from now on before it looks for the next change.
+
+## [2.1.521] - 2026-12-17
+
+### Fixed
+- The todo page draws a todo you edited on this device as the edit. It no longer says "Typst could not draw it" while the box has not drawn the new text yet, and a field you changed in the editor is marked. The parts the page reads from the box (Why this number, What doing it moves, History) say "As of" the time the box's page was read while this device holds a newer change.
+
+## [2.1.520] - 2026-12-17
+
+### Changed
+- A group's first rule line, in the todo's detail and the plan, reads in the Prodrome's words, for example `all of flights, hotel (weight 2)`, where it read `all of: flights, hotel ×2`. The notes under a group's heading on the Todos page keep their words. The core no longer keeps a second reading of a group's term: it reads groups, their root and their members from the Prodrome.
+
+### Fixed
+- The Inbox and the other pages draw faster when a todo has a long history: the box keeps, for each row, when it next changes, so a page that asks for the same fold again no longer works that out again.
+
 ## [2.1.519] - 2026-12-17
 
 ### Changed

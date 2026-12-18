@@ -434,6 +434,9 @@ SCRIPT
 # A "take your time" round waits for this file, which a scene writes; a Stop ends the wait too.
 release="$work/model-release"
 sed -i "s|MODEL_RELEASE|$release|" "$script"
+# The fixture box's executor reads this file at each pass: empty answers, `hold` leaves asks waiting, `refuse <words>` declines.
+asks_switch="$work/asks-switch"
+: >"$asks_switch"
 sent="$work/would-have-sent.jsonl"
 
 fake_bin="$work/fake-bin"
@@ -469,7 +472,7 @@ start() { # name [fixture-chain flags…] [-- serve flags…]
     >"$work/$name.json" 2>"$work/$name.log"
   local login; login="$(node -p "require('$work/$name.json').login")"
   # Every server has its own state directory: writing into this box's would move the live epochs.
-  local serve_env=(env "XDG_STATE_HOME=$work/$name/state")
+  local serve_env=(env "XDG_STATE_HOME=$work/$name/state" "E2E_ASKS_SWITCH=$asks_switch")
   # A tapped secret card really runs `secretspec set`, so each `--settings` server gets its own
   # `$HOME` and dotenv store under `$work`, never this box's `pass`: secretspec rewrites a dotenv
   # file unlocked, so two servers sharing one can leave it unparseable.
@@ -753,6 +756,7 @@ e2e_env=(
   "E2E_TRIAGE_BIN=$fixture_bin"
   "E2E_SETTINGS_KEY=SUZATARY_ROUTINE_TOKEN"
   "E2E_MODEL_RELEASE=$release"
+  "E2E_ASKS_SWITCH=$asks_switch"
 )
 for name in "${fixtures[@]:1}"; do
   e2e_env+=("E2E_BASE_${name^^}=$(base "$name")" "E2E_${name^^}_INSTANCE=$work/$name/instance.toml" "E2E_${name^^}_LOG=$work/$name.log")

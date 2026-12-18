@@ -2,9 +2,9 @@
 
 use std::collections::BTreeMap;
 
+use prodrome_todo::group::{Group, Referent};
 use suzatary_api::wire::Attachment;
 use suzatary_base::term_json;
-use suzatary_record::group::Group;
 use suzatary_todo::wire::todo::{Entry, EntryState};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,8 +26,15 @@ impl Groups {
                 .filter_map(|e| {
                     let spec = e.authored.as_ref()?.spec.as_deref()?;
                     let term = term_json::from_json(spec).ok()?;
-                    let group = Group::of(&term)?;
-                    let members = group.members.iter().map(|m| m.id.to_owned()).collect();
+                    let group = Group::of_term(&term)?;
+                    let members = group
+                        .edges()
+                        .iter()
+                        .filter_map(|edge| match &edge.member {
+                            Referent::Here(todo) => Some(todo.as_str().to_owned()),
+                            Referent::In { .. } => None,
+                        })
+                        .collect();
                     Some((e.todo.clone(), members))
                 })
                 .collect(),

@@ -90,7 +90,7 @@ fn every_arm_of_an_input_and_a_reply_is_read() {
 
     let refused = json!({"type": "Refused", "status": 404, "words": "no"});
     let context = json!({"type": "Context", "gate": "views", "reach": {"type": "Waits"},
-        "offsets": [], "keys": "Physical", "opens": "Beside", "clock": -3});
+        "offsets": [], "keys": "Physical", "opens": "Beside", "clock": -3, "actor": null});
     let inputs = [
         context,
         json!({"type": "Held", "ask": 1, "behind": {"why": null, "since": 5}, "reading": {"type": "Loading"}}),

@@ -278,7 +278,7 @@ One table per page or part. Line numbers are in `app/pages/src/<file>` unless a 
 | 17 | "Why the new cycle" field | `Edit(Rationale)` | R: (1922) | R | X | X | X | R | X | 2 | — |
 | 18 | Edit note field | `Edit(Note)` | R: (1927) | R | X | X | X | R | X | 2 | #6 |
 | 19 | "Cancel" (edit) | `Edit(Cancel)` | R: (1925) | R: form shuts; typed text dropped without asking (588-591) | X | X | X | R | X | 2 | — |
-| 20 | "Save changes" | `Edit(Save)` | R: (1926) | R: Disabled (1265, 1926) | R: disabled | W: head shows source with "Shown the way it was written: Typst could not draw it." (1142-1143), which is false: the fold has no HTML for the new text yet; Why, History and Links are the old page's | W: check failed or tab-refused → words under the form + announce (592-596, 951, 1929) R; box-refused → generic box, the edit still shown as made | R: form shuts, toast "updated id" (1041-1046) | X: no undo offered | 5 | — |
+| 20 | "Save changes" | `Edit(Save)` | R: (1926) | R: Disabled (1265, 1926) | R: disabled | R: the head shows the edit as its source with no note, and Why, Moves and History say "As of" the time the box's page was read (`Model::shown`, `Model::dated`) | W: check failed or tab-refused → words under the form + announce (592-596, 951, 1929) R; box-refused → generic box, the edit still shown as made | R: form shuts, toast "updated id" (1041-1046) | X: no undo offered | 5 | — |
 | 21 | Group chip (Groups row in the edit form) | `Regroup(group, how)` | R: switch lit where it is a member (1935-1945) | N: chip unchanged until the fold moves; another chip's tap is dropped while one is in flight (492-493, 525) | N | R: no mark on the page; the shell's outbox says it once after 5 s (outbox.rs) | W: tab-refused → toast R; box-refused → generic box | R: toast "regrouped id" (1060-1063), names no group and no join/leave | X | 3 | — |
 
 #### 4.2c Todo page: Defer, Level, Moves (todo.rs, gives.rs)
@@ -291,13 +291,13 @@ One table per page or part. Line numbers are in `app/pages/src/<file>` unless a 
 | 25 | "Set the level…" disclosure (situation) | `Level(Toggle)` | R: (1331-1333) | R: opens with the current % (725-731) | X | X | X | R | X | 2 | — |
 | 26 | Level percent field | `Level(Percent)` | R: (1325) | R | X | X | X | R | X | 2 | — |
 | 27 | "Why this level" field | `Level(Why)` | R: (1326) | R | X | X | X | R | X | 2 | — |
-| 28 | "Set level" | `Level(Send)` | R: (1327) | R: Disabled | R: disabled | W: head % from the fold is new; "Why this number" tree is the old page's (1349-1350) | W: "Give the level as a whole percent, from 0 to 100." / tab words under the form (750-754, 952, 1329) R; box-refused → generic box | R: toast "set the level of id", form shuts (1064-1069) | X | 5 | — |
+| 28 | "Set level" | `Level(Send)` | R: (1327) | R: Disabled | R: disabled | R: head % from the fold is new; "Why this number" says "As of" the time the box's page was read (`Model::dated`) | W: "Give the level as a whole percent, from 0 to 100." / tab words under the form (750-754, 952, 1329) R; box-refused → generic box | R: toast "set the level of id", form shuts (1064-1069) | X | 5 | — |
 | 29 | "Moves…" disclosure | `Moves(Toggle)` | R: (1308-1310) | R: opens empty (674-676) | X | X | X | R | X | 2 | — |
 | 30 | Situation chip | `Moves(Pick)` | R: (gives.rs:112-117) | R: row of levels appears | X | X | X | R | X | 2 | — |
 | 31 | "done level" field | `Moves(Done)` | R: (gives.rs:122-128) | R | X | X | X | R | X | 2 | — |
 | 32 | "missed level" field (dated) | `Moves(Missed)` | R: (gives.rs:129-135) | R | X | X | X | R | X | 2 | — |
 | 33 | Moves date field | `Moves(Due)` | R: (gives.rs:145) | R: missed fields appear | X | X | X | R | X | 2 | — |
-| 34 | "Set moves" | `Moves(Send)` | R: (gives.rs:146) | R: Disabled (1306) | R: disabled | W: "What doing it moves" still lists the old moves (1210, 1736-1745) after the toast said they were set | W: validation/tab words under the form (gives.rs:77-108, 703-707, 953) R; box-refused → generic box | R: toast "set the moves of id", form shuts (1071-1077) | X | 5 | — |
+| 34 | "Set moves" | `Moves(Send)` | R: (gives.rs:146) | R: Disabled (1306) | R: disabled | R: "What doing it moves" says "As of" the time the box's page was read while the fold is ahead of it (`Model::dated`) | W: validation/tab words under the form (gives.rs:77-108, 703-707, 953) R; box-refused → generic box | R: toast "set the moves of id", form shuts (1071-1077) | X | 5 | — |
 
 #### 4.2d Todo page: checklist, folds, page controls
 
@@ -417,7 +417,7 @@ One table per page or part. Line numbers are in `app/pages/src/<file>` unless a 
 | A14 | Stop button; Escape in composer | `Stop`, `Ev::Stop` | R: only while running (1854,1879) | N: nothing changes (784-796) | N: Stop stays; each tap seals another Stop | N: Stop and "Thinking ·" stay, no word; not a turn | R: toast with seal error (1282) | R: state Idle frame hides Stop (200-201) | X | 2 | Escape cancels an edit instead when editing (composer.rs:499) |
 | A15 | Regenerate | `Regenerate` | R: idle with an again question (1855,1880) | N: nothing changes (829-847) | N: same | N: no turn carries the line, so no "Sending…" (1625) | R: toast with seal error (1282); for good, nothing | R: "Thinking ·" clock, new answer (1858) | X | 3 | Edit question, then Send unchanged |
 | A16 | Edit question button; ArrowUp in empty box | `Edit`, `Ev::Up` | R: "Edit question" (1881) | R: words in box, banner "Editing your question — Send asks it again" (767) | X | X | X | X | R: Cancel empties the box (538-543) | 2 | ArrowUp does nothing on the secretary page (secretary.rs:500) |
-| A17 | Forget, on a "Remembered" receipt | `Forget(fact)` | R: "Forget" (1716) | N: nothing until the asks store moves (647-653) | R: spinner "Forgetting…" (1723) | W: "Forgetting…" forever; failed post silent (telling.rs:173) | R: toast "Could not forget fact N: …" (1304); declined: problem + Forget (1725) | W: "Forget" returns; receipt stays until window rereads; none asked (909-911) | X | 4 | Memory page Forget rereads memory; its toast has no prefix |
+| A17 | Forget, on a "Remembered" receipt | `Forget(fact)` | R: "Forget" (1716) | N: nothing until the asks store moves (647-653) | R: spinner "Forgetting…" (1723) | W: "Forgetting…" forever; failed post silent (telling.rs:173) | R: toast "Could not forget fact N: …" (1304); declined: problem + Forget (1725) | R: no Forget once the box has done it; the window is read again and the receipt reads "forgotten" | X | 4 | Memory page Forget rereads memory; its toast has no prefix |
 | A18 | Dismiss, refused own line | `Dismissed` | R: "The box refused what you wrote: why" + words + Copy/Dismiss (refused.rs:80-85) | N: nothing until the device row moves (673) | N: brief | X (device only) | R: toast "What you did with a refused line was not kept on this device (…); a reload shows it again." (storeset.ts:458) | R: row leaves | X | 2 | Auto take-back acts on a question refusal with no press (1501-1511) |
 
 #### B. Composer (composer.rs, on the conversation page, the panel and the secretary page)
@@ -461,8 +461,8 @@ One table per page or part. Line numbers are in `app/pages/src/<file>` unless a 
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | D1 | Back "Secretary" | `Back` | R: back control (208) | R: goes back (171-175) | X | X | X | X | X | 1 | — |
 | D2 | Retry (status, summaries) | `Retry` | R: retry in the failed status (213; 272) | N: no synchronous change (176) | N: the last reading stays until the answer | X | R: Behind "since…" with why and Retry; "The summaries did not read: …" (77-79, 271) | R: facts and summaries | X | 3 | — |
-| D3 | Forget, on a fact | `Run(Forget)` | R: "Forget" (384) | N: nothing until the asks store moves; `Pending::or` unused (178-182) | R: spinner "Forgetting…" (367) | W: "Forgetting…" forever; failed post silent (telling.rs:173) | R: raw keep error toast (164); declined: box's reason + Forget (368) | W: "Forget" returns on the fact until the reread removes the row (149-155; pending.rs:94) | X | 4 | Receipt Forget (A17) never rereads; its toast is prefixed |
-| D4 | Wrong, on a summary | `Run(Retract)` | R: "Wrong" (394) | N: as D3 | R: "Retracting…" (367) | W: as D3 | R: as D3 | W: "Wrong" returns until Record rereads (53, 149) | X | 4 | — |
+| D3 | Forget, on a fact | `Run(Forget)` | R: "Forget" (384) | N: nothing until the asks store moves; `Pending::or` unused (178-182) | R: spinner "Forgetting…" (367) | W: "Forgetting…" forever; failed post silent (telling.rs:173) | R: raw keep error toast (164); declined: box's reason + Forget (368) | R: no Forget once the box has done it; the memory is read again and the row goes | X | 4 | Receipt Forget (A17) never rereads; its toast is prefixed |
+| D4 | Wrong, on a summary | `Run(Retract)` | R: "Wrong" (394) | N: as D3 | R: "Retracting…" (367) | W: as D3 | R: as D3 | R: no Wrong once the box has done it; the record is read again | X | 4 | — |
 
 ### 4.5 Mail, the reading pages, the palette and the web shell
 #### Mail page (`mail.rs`)
@@ -474,7 +474,7 @@ One table per page or part. Line numbers are in `app/pages/src/<file>` unless a 
 | M3 | Escape in the search field | `Typed(current)` | X | N: sets the words to themselves, nothing changes (218, 224) | X | X | X | N: query not restored | X | 0 | `form::field` Escape restores; this one does not |
 | M4 | Account chip (All / account) | link → desk `Requested` | R: chip row, the chosen one lit (400-405) | R: address moves | R: placeholder | X | R: Could not load + Retry | R: filtered list | X | 3 | — |
 | M5 | Tap a mail row | link → `Requested` | R: row with sender, time, chips (377-386) | R: page moves (tiles.ts:328-333) | R: message placeholder | X | R: "Could not load…" / Gone text (message.rs:266-278) | R: message | X | 3 | P4 palette mail row (same route); thread "open" link |
-| M6 | Cancel a watch ("Cancel" on watch row) | `Cancel(id)` | R: "Watching for …, until …" + Cancel (364-373) | N: no model change; Cancel stays enabled until the tab keeps the ask (195-199) | R: spinner "Cancelling…" once asks store says Waiting (358) | N: same "Cancelling…" forever; only storeset's one-time toast (storeset.ts:233-235) | R: tab: toast in its words (323); box: reason beside Cancel (359) | W: Done reads as Quiet, so Cancel is drawn again until the watches re-read lands (pending.rs Done→Quiet; 310-313) | X | 5 | — |
+| M6 | Cancel a watch ("Cancel" on watch row) | `Cancel(id)` | R: "Watching for …, until …" + Cancel (364-373) | N: no model change; Cancel stays enabled until the tab keeps the ask (195-199) | R: spinner "Cancelling…" once asks store says Waiting (358) | N: same "Cancelling…" forever; only storeset's one-time toast (storeset.ts:233-235) | R: tab: toast in its words (323); box: reason beside Cancel (359) | R: no Cancel once the box has done it; the watches are read again (`Heard::control`) | X | 5 | — |
 | M7 | Load more | `More` | R: "Load more ›" (435) | R: button disabled (182, 435) | R: disabled, no word or spinner | X | R: box words under button, button live again (301, 431) | W: rows appended (296), then dropped whenever the first page is read again (266-268) | X | 3 | — |
 | M8 | Retry (load failed / could not refresh) | `Retry` | R: "Could not load: e Retry" or "Could not refresh: … Retry" (chrome.rs:155,165) | R: Again → placeholder or "As of …; asking the box again…" (200-207, chrome.rs:160) | R: same | X | R: failure line again | R: list | X | 3 | S18 stale-bar Retry (disables itself, says nothing on failure) |
 
@@ -737,7 +737,7 @@ before any other row lands.
 | W5 | The law "every press answers" over every page's rehearsal worlds (G4), and the fixes it finds: "Say why first" for an empty reason; Escape in the mail search restores the query; Retry draws at the press and works when the fold failed; Earlier draws at the press; the `g` prefix shows that it waits; Reload shows that it waits | C14, C20, M3, todos 30, S1, D2, todo 40, A11, C10, S15, S21, P4 | About 20 N | 2 PRs (Prosopon's law kit; the fixes here) |
 | W6 | One act row for a todo everywhere: the list's panel offers Cancel; the Typst list and the message card use the same verbs, labels ("Did it" for a recurring todo) and busy state; Undo and Redo say what they undid | todos 5-7, 31, 35-38; todo 1-5; G4 message card; Typst list T2, T3 | About 12 N or W; twins 1, 2 and 3 removed | 1 PR |
 | W7 | A box ask that is done reads as done: `Standing::Done` hides the control at once, and the conversation reads again what `Heard::hear` names | M6, A17, D3, D4 | 4 done W | 1 PR |
-| W8 | The todo page draws its own todo's state from the fold, not a browser-wide block; the parts it reads from the box's page (Why this number, What doing it moves, History) are dated while the fold is ahead of them; a kept edit no longer reads "Typst could not draw it" | todo 1-5, 20, 21, 24, 28, 34, 35 | About 8 W | 1 PR |
+| W8 | The todo page draws its own todo's state from the fold, not a browser-wide block; the parts it reads from the box's page (Why this number, What doing it moves, History) are dated while the fold is ahead of them; a kept edit no longer reads "Typst could not draw it" | todo 1-5, 20, 21, 24, 28, 34, 35 | Held W of todo 20, 28, 34 turn to R; the box-refused W cells of todo 1-5, 20, 21, 24, 28, 34, 35 stay for W3, which holds a refused act out of the fold | 1 PR, landed except one part: Retry on the Todos list when its fold failed (todos 30), which needs `todos.rs`; row W5 owns it and its `KNOWN` entry in `presses.rs` stays until W5 lands |
 | W9 | One place for a form's refusal, under its field and cleared on the next edit (Add, Defer, Save, Level, Moves, Rename); Enter submits a one-line field that has one action (reason, note, code); the conversation's rename gets Cancel | todos 21, 24, 29; todo 24; C4, C11, C13, S5; A3, A4 | About 8 W or N; twins 6, 7 and 9 removed | 1 PR |
 | W10 | A reset of the device's copy, and a new key on a trusted device, ask first and say when they fail; one name for the two resets | todo 41, S20, S10 | 6 N, 1 W; twin 11 removed | 1 PR |
 | W11 | The conversation: Stop, Regenerate and Erase are busy at the press; an erase held on the device is not drawn as erased; a refused erase is named; the stream page's Send draws as the conversation's does | A7, A14, A15, B2, B3 | About 12 N or W; twin 8 removed | 1 PR, after #355 |
@@ -767,6 +767,24 @@ check before a row is filed.
    page, which shows a browser-wide block. Row W3 removes both.
 4. **A reading page ignores a fold press once 64 folds are set.** `reading.rs:201-203` drops the
    `Full` error of `Folds::set` with `.ok()`.
+
+## What the person sees in a turn: thinking after a return, and stopped
+
+Finding 12 of `AUDIT-WRITES-2026-12-14.md`.
+
+**Thinking.** The count is the time since the question was sent, read from its stored instant, so it does not restart when the page is drawn again.
+
+- Just tapped: "Thinking · 0 s". On its way: the count rises each second, and "Searching mail · 2 checked · 7 s" keeps it.
+- Back from the Inbox: it carries on ("Thinking · 3 s"), never from 0.
+- Box out of reach: the question stays on the device and no count shows, since no box answers it.
+- Refused, done: unchanged; a toast names a refusal, and the line goes when the answer lands.
+
+**Stopped.** The turn is drawn from the stored actor of the `Stopped` line.
+
+- The reader stopped it: "You" over "You stopped the answer". Another person: their name over "<Name> stopped the answer".
+- Undone by Regenerate or Edit question, as before.
+
+Simpler for the person: one heading rule for every act, "You" or the actor's name, where "You did" sat over another's name. Simpler in code: the per-node start state in `parts.ts` is gone. Nothing migrates, since the stored line already holds the actor.
 
 ## How the figures were counted
 

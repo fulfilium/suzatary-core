@@ -8,9 +8,11 @@
 //! The Prodrome's `fold::stores` takes one policy and leaves out the legacy prodrome, so each
 //! member is keyed here as `nest::Set` keys it, by `Dag::geneses`.
 
+mod nexts;
 mod read;
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use prodrome_dag::dag::Dag;
@@ -24,6 +26,7 @@ use prodrome_fpl::observe::{self, NextChange, Observation};
 use prodrome_reading::fold;
 use prodrome_reading::view::Price;
 
+use nexts::{Fact, Kept, Nexts};
 pub use read::Read;
 
 /// A member's reading at one instant; `None` for a chain nothing has begun.
@@ -35,12 +38,16 @@ pub struct Remembered(Mutex<Option<(Option<Datetime>, Memo)>>);
 
 /// What a chain's events up to one instant fix, each made once however many requests ask: the
 /// member's reading, the chain's rows and the words its todos hold. A row reads only its price
-/// from the instant asked, so a set prices the kept rows again.
+/// from the instant asked, so a set prices the kept rows again. Its `nexts` are the rows' next
+/// changes, which also read the other chains' readings.
 #[derive(Debug, Clone)]
 pub struct Memo {
+    /// Names this reading among all the memos made, so a set of readings can be told from another.
+    id: u64,
     reading: Reading,
     rows: Arc<OnceLock<Result<Vec<Entry>, NotAMember>>>,
     noted: Arc<OnceLock<Noted>>,
+    nexts: Arc<Nexts>,
 }
 
 /// The entries each todo of a chain holds itself, as [`suzatary_record::context::own`] reads them.
@@ -48,10 +55,13 @@ pub type Noted = BTreeMap<String, Vec<Reaching>>;
 
 impl Memo {
     fn of(reading: Reading) -> Memo {
+        static MADE: AtomicU64 = AtomicU64::new(0);
         Memo {
+            id: MADE.fetch_add(1, Ordering::Relaxed),
             reading,
             rows: Arc::default(),
             noted: Arc::default(),
+            nexts: Arc::default(),
         }
     }
 }
@@ -134,6 +144,15 @@ impl<'a> Member<'a> {
         match self {
             Member::Priced(..) => None,
             Member::Failed(_, why) | Member::Unread(why) => Some(why),
+        }
+    }
+
+    /// The memo of a member that holds a reading: the stores of the set are made of these, and
+    /// every other member keeps the prices it was read at.
+    fn read_memo(&self) -> Option<&Memo> {
+        match self {
+            Member::Priced(_, memo) if matches!(memo.reading, Ok(Some(_))) => Some(memo),
+            Member::Priced(..) | Member::Failed(..) | Member::Unread(_) => None,
         }
     }
 
@@ -439,35 +458,70 @@ impl<'a> ChainSet<'a> {
         };
         let home = home_of(self.held(name)?.dag);
         let stores = self.stores_of(name);
+        let scratch = Nexts::default();
+        let nexts = self
+            .member(name)?
+            .read_memo()
+            .map_or(&scratch, |memo| &*memo.nexts);
+        let witness: Vec<u64> = self
+            .members
+            .values()
+            .filter_map(|member| Some(member.read_memo()?.id))
+            .collect();
+        let mut kept = nexts.lock(&witness);
         Ok(rows.iter().fold(stamped, |first, row| {
             let Some((_, member)) = node_of(&stores, row, home.as_ref()) else {
                 return first;
             };
-            if cannot_improve(first, row.linked(), now, &member.env, observation) {
-                return first;
-            }
-            first.sooner(observe::linked_next_change_before(
-                row.linked(),
-                now,
-                &member.env,
-                observation,
-                first.at,
-            ))
+            meet_row(first, row, now, &member.env, observation, &mut kept)
         }))
     }
 }
 
+/// The first of `first` and the next change of `row`, asking the row only where `first` does not
+/// already settle it and no fact kept for it holds.
+fn meet_row(
+    first: NextChange,
+    row: &Entry,
+    now: Instant,
+    env: &fpl::Env,
+    observation: Observation,
+    kept: &mut Kept,
+) -> NextChange {
+    let key = row.key.as_str();
+    let linked = row.linked();
+    let held = kept.holding(key, now);
+    if let Some(Fact::Moves(answer)) = held {
+        return first.sooner(answer);
+    }
+    let loose = || {
+        matches!(held, Some(Fact::Loose)) || {
+            let loose = matches!(linked.at(now), fpl::Standing::Term(closed)
+                if observe::observed(closed, now, env, observation).is_none());
+            if loose {
+                kept.keep(key, now, linked.stretch(now).1, Fact::Loose);
+            }
+            loose
+        }
+    };
+    if cannot_improve(first, linked, now, loose) {
+        return first;
+    }
+    let answer = observe::linked_next_change_before(linked, now, env, observation, first.at);
+    kept.keep(key, now, answer.at, Fact::Moves(answer));
+    first.sooner(answer)
+}
+
 /// Whether `first.sooner(answer)` is `first` for the answer of `linked`, known without asking
 /// it. Nothing answers before the microsecond after `now`. A row whose stretch at `now` the exact
-/// fragment does not cover, with no knot up to that microsecond, answers a bound, which is never exact, and the bound search is the
-/// slow part of a fold; where `first` already stands at that microsecond it can neither move
-/// `first.at` nor make it exact.
+/// fragment does not cover (`loose`), with no knot up to that microsecond, answers a bound, which
+/// is never exact, and the bound search is the slow part of a fold; where `first` already stands
+/// at that microsecond it can neither move `first.at` nor make it exact.
 fn cannot_improve(
     first: NextChange,
     linked: &fpl::Linked,
     now: Instant,
-    env: &fpl::Env,
-    observation: Observation,
+    loose: impl FnOnce() -> bool,
 ) -> bool {
     let Some(at) = first.at else {
         return false;
@@ -482,8 +536,7 @@ fn cannot_improve(
             .knots()
             .iter()
             .all(|(knot, _)| *knot <= now || *knot > least)
-            && matches!(linked.at(now), fpl::Standing::Term(closed)
-                if observe::observed(closed, now, env, observation).is_none()))
+            && loose())
 }
 
 #[cfg(test)]
