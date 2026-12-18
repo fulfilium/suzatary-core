@@ -8,7 +8,6 @@
 use std::borrow::Borrow;
 use std::collections::BTreeSet;
 
-use suzatary_base::conversation_id::{ConversationId, DEFAULT};
 use suzatary_base::repo_ids::CommitId;
 /// The connection a setup line names, as a sealing reads it.
 pub use suzatary_connect::connect::TemplateId;
@@ -33,9 +32,8 @@ pub enum LineShape {
     Opened {
         /// The model's name for itself.
         model: String,
-        /// What it is for; `None` on a line that stores no kind, whose kind [`unkinded`] reads
-        /// off its conversation's id.
-        kind: Option<Kind>,
+        /// What it is for.
+        kind: Kind,
     },
     /// A conversation begun on a template's opening, for a topic. Words: its title.
     SetUp { template: TemplateId },
@@ -199,7 +197,7 @@ pub fn split<T: Borrow<Turn>>(entry: &Entry<T>) -> (LineShape, Option<Vec<LineWo
         } => (
             LineShape::Opened {
                 model: model.clone(),
-                kind: Some(*kind),
+                kind: *kind,
             },
             one(title.get().map(|title| LineWords::Title {
                 title: title.clone(),
@@ -361,25 +359,11 @@ fn coding(session: &Session) -> (CodingShape, Option<Vec<LineWords>>) {
     }
 }
 
-/// What a conversation whose opening stores no kind is for, read off its id: the box's rounds
-/// are `<day>-review` and `<day>-sweep`, and any other but [`DEFAULT`] a person opened.
-#[must_use]
-pub fn unkinded(id: &ConversationId) -> Kind {
-    if id == &*DEFAULT {
-        Kind::Default
-    } else if id.daily_round().is_some() {
-        Kind::Review
-    } else {
-        Kind::Topic
-    }
-}
-
-/// The entry a shape of conversation `id`'s, its instant and its slots' words make: a slot whose
+/// The entry a shape, its instant and its slots' words make: a slot whose
 /// words are not of its kind reads as [`Gone::Missing`], since no writer made it.
 #[must_use]
 #[expect(clippy::too_many_lines, reason = "one arm per kind of line")]
 pub fn join(
-    id: &ConversationId,
     shape: LineShape,
     at: suzatary_base::capability::Datetime,
     mut words: Vec<Words<LineWords>>,
@@ -394,7 +378,7 @@ pub fn join(
                 _ => None,
             }),
             model,
-            kind: kind.unwrap_or_else(|| unkinded(id)),
+            kind,
         },
         LineShape::SetUp { template } => Entry::SetUp {
             at,
@@ -511,54 +495,5 @@ fn take<T>(
     match slot.next().unwrap_or_else(|| Gone::Missing.into()) {
         Words::Kept { kept } => fits(kept).map_or_else(|| Gone::Missing.into(), Words::kept),
         Words::Gone { gone } => gone.into(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A line that stores no kind reads its kind off its conversation's id; one that stores a
-    /// kind prints it.
-    #[test]
-    fn an_unkinded_opening_reads_its_kind_off_its_id() {
-        let opened = |id: &str| {
-            let id = ConversationId::new(id).expect("a slug");
-            let shape = LineShape::Opened {
-                model: "m".to_owned(),
-                kind: None,
-            };
-            let title = Words::kept(LineWords::Title {
-                title: "t".to_owned(),
-            });
-            match join(
-                &id,
-                shape,
-                suzatary_base::capability::Datetime::new(2026, 10, 11, 9, 0, 0, 0)
-                    .expect("an instant"),
-                vec![title],
-            ) {
-                Entry::Opened { kind, .. } => kind,
-                other => panic!("an opening joins as one, got {other:?}"),
-            }
-        };
-        assert_eq!(opened("default"), Kind::Default);
-        assert_eq!(opened("2026-10-11-review"), Kind::Review);
-        assert_eq!(opened("2026-10-11-sweep"), Kind::Review);
-        assert_eq!(opened("2026-10-11-1"), Kind::Topic);
-        let (shape, _) = split::<Turn>(&Entry::Opened {
-            at: suzatary_base::capability::Datetime::new(2026, 10, 11, 9, 0, 0, 0)
-                .expect("an instant"),
-            title: Words::kept("t".to_owned()),
-            model: "m".to_owned(),
-            kind: Kind::Topic,
-        });
-        assert!(matches!(
-            shape,
-            LineShape::Opened {
-                kind: Some(Kind::Topic),
-                ..
-            }
-        ));
     }
 }

@@ -20,10 +20,9 @@ use suzatary_memory::secretary::locked_text::KeyName;
 #[ts(rename = "LineStep")]
 pub enum Step {
     /// Opens the conversation; a later opening line moves nothing. `kind` is what it is for, as
-    /// its unsealed shape stores it; none on a line that stores no kind, whose kind its
-    /// conversation's id says (`line_shape::unkinded`).
+    /// its unsealed shape stores it.
     Opened {
-        kind: Option<suzatary_conversations::secretary::store::Kind>,
+        kind: suzatary_conversations::secretary::store::Kind,
     },
     /// A turn that opens a round: a person's.
     Asks,
@@ -121,7 +120,7 @@ impl Step {
         match shape {
             LineShape::Opened { kind, .. } => Step::Opened { kind: *kind },
             LineShape::SetUp { .. } => Step::Opened {
-                kind: Some(suzatary_conversations::secretary::store::Kind::Topic),
+                kind: suzatary_conversations::secretary::store::Kind::Topic,
             },
             LineShape::Said { turn, by, saying } => match (turn, saying) {
                 (TurnShape::Act { .. }, _) if *by == Some(Stamp::Box) => Step::Noted,

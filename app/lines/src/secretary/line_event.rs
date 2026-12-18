@@ -556,7 +556,7 @@ impl LineEvent {
                 .map(|slot| self.slot_words(slot, slots))
                 .collect()
         };
-        line_shape::join(&self.conversation, self.shape.clone(), self.at, words)
+        line_shape::join(self.shape.clone(), self.at, words)
     }
 
     /// Slot `slot`'s binding: this line's print without its words, the slot's number, and the

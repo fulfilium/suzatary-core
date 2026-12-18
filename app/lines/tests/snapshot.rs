@@ -64,7 +64,7 @@ fn held() -> LineReplica {
     let root = vec![name(0)];
     let steps = [
         Step::Opened {
-            kind: Some(suzatary_conversations::secretary::store::Kind::Review),
+            kind: suzatary_conversations::secretary::store::Kind::Review,
         },
         Step::Asks,
         Step::Noted,

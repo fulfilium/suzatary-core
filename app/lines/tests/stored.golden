@@ -1,5 +1,4 @@
 opened	Opened(conversation='2026-11-03-1', at=datetime(2026, 11, 3, 9, 30, 0), actor='assistant', held=0, carried=None, model='a-cli/small', kind='topic', words=(Scrubbed(key='<hash>', box='<box 364>', rules='<hash>'),))
-opened, no kind	Opened(conversation='2026-11-03-1', at=datetime(2026, 11, 3, 9, 30, 0), actor='assistant', held=0, carried=None, model='a-cli/small', kind=None, words=(Scrubbed(key='<hash>', box='<box 364>', rules='<hash>'),))
 set up	SetUp(conversation='2026-11-03-1', at=datetime(2026, 11, 3, 9, 30, 0), actor='assistant', held=0, carried=None, template='bridge', words=(Scrubbed(key='<hash>', box='<box 364>', rules='<hash>'),))
 titled	Titled(conversation='2026-11-03-1', at=datetime(2026, 11, 3, 9, 30, 0), actor='assistant', held=1, carried=None, by='{"who":"person","actor":"ada"}', words=(Scrubbed(key='<hash>', box='<box 364>', rules='<hash>'),))
 said	Said(conversation='2026-11-03-1', at=datetime(2026, 11, 3, 9, 30, 0), actor='assistant', held=2, carried=None, turn='{"who":"person","references":[],"attachments":[]}', by='ada', words=(Scrubbed(key='<hash>', box='<box 364>', rules='<hash>'),))

@@ -73,16 +73,16 @@ fn at(n: u32) -> Datetime {
     Datetime::new(2026, 9, 30, 9, n / 60, n % 60, 0).expect("an instant")
 }
 
-/// Line `entry` of conversation `id` as the store keeps it: each slot of its words through the
+/// Line `entry` as the store keeps it: each slot of its words through the
 /// redaction door, as `LineEvent::write` sends them.
-fn scrubbed(id: &ConversationId, entry: &Entry<impl std::borrow::Borrow<Turn>>) -> Entry {
+fn scrubbed(entry: &Entry<impl std::borrow::Borrow<Turn>>) -> Entry {
     let (shape, words) = line_shape::split(entry);
     let words = words
         .expect("a line with its words")
         .iter()
         .map(|words| Words::kept(words.scrubbed().expect("scrubs")))
         .collect();
-    line_shape::join(id, shape, entry.at(), words)
+    line_shape::join(shape, entry.at(), words)
 }
 
 fn opened<T>() -> Entry<T> {
@@ -430,7 +430,7 @@ fn inbox_of(proposals: usize, answers: &[u8], dropped: &[bool]) -> inbox::Fold {
 
 /// The lines through the door: what the store holds and what `Stored::of` is asked about.
 fn through_the_door(lines: &[Entry]) -> Vec<Entry> {
-    lines.iter().map(|line| scrubbed(&id(), line)).collect()
+    lines.iter().map(|line| scrubbed(line)).collect()
 }
 
 /// The lines written into a fresh store, one push each, and read back.
@@ -698,12 +698,12 @@ proptest! {
             let words = words.expect("a line the box writes holds its words");
             prop_assert_eq!(words.len(), shape.slots());
             let kept: Vec<_> = words.iter().cloned().map(Words::kept).collect();
-            prop_assert_eq!(join(&id(), shape.clone(), entry.at(), kept.clone()), entry.clone());
+            prop_assert_eq!(join(shape.clone(), entry.at(), kept.clone()), entry.clone());
             if !kept.is_empty() {
                 let mut lost = kept;
                 let at = gone.index(lost.len());
                 lost[at] = Gone::Missing.into();
-                let read = join(&id(), shape.clone(), entry.at(), lost);
+                let read = join(shape.clone(), entry.at(), lost);
                 prop_assert_ne!(&read, &entry);
                 prop_assert_eq!(split(&read).0, shape.clone());
             }

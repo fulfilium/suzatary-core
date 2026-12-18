@@ -125,18 +125,7 @@ fn opening_lines() -> Vec<(&'static str, LineEvent)> {
                 0,
                 LineShape::Opened {
                     model: "a-cli/small".to_owned(),
-                    kind: Some(Kind::Topic),
-                },
-                &[title("The garden")],
-            ),
-        ),
-        (
-            "opened, no kind",
-            line(
-                0,
-                LineShape::Opened {
-                    model: "a-cli/small".to_owned(),
-                    kind: None,
+                    kind: Kind::Topic,
                 },
                 &[title("The garden")],
             ),
