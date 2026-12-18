@@ -3,7 +3,6 @@
 use crate::commands::ask::Conversation;
 use crate::commands::coding::Coder;
 use crate::commands::coding::Firing;
-use crate::commands::migrate_stores;
 use crate::commands::plugin::calendar_sink;
 use crate::commands::plugin::mailboxes::Deployed;
 use crate::interpreters::Brain;
@@ -59,7 +58,6 @@ use suzatary_secretary::secretary::system_prompt;
 use suzatary_server::secretary::routes::Post;
 
 use crate::instance::Instance;
-use suzatary_api::routes;
 use suzatary_base::capability;
 use suzatary_base::refusal::Refusal;
 use suzatary_conversations::secretary::{model, store};
@@ -1320,10 +1318,6 @@ enum Action {
         #[arg(long)]
         apply: bool,
     },
-    /// One line, a fingerprint of each reading of the conversations' stores: every conversation
-    /// as the box reads it, the digest's census, the waiting count, the lines' whole skeleton and
-    /// every line's content answer. Two runs over stores that read the same print the same line.
-    Readings,
     /// The memory's digest of the conversations.
     Digest {
         /// What to read of it.
@@ -1491,7 +1485,6 @@ fn act(instance: &Instance, action: &Action) -> anyhow::Result<()> {
             print!("{}", compact_eval::table(&rows));
             Ok(())
         }
-        Action::Readings => readings(instance, &mut std::io::stdout()),
         Action::PruneLines { large, apply } => {
             prune_lines(instance, *large, *apply, &mut std::io::stdout())
         }
@@ -1575,45 +1568,6 @@ fn husk_dead(
         bytes / 1_000_000,
         bytes % 1_000_000 / 100_000
     )?;
-    Ok(())
-}
-
-/// `readings`: `name=<sha-256>` for each reading, on one line, the lines' readings
-/// ([`suzatary_api::routes::lines_readings`]) beside the digest's census and the waiting count,
-/// read at one fixed instant so it is a function of the stores alone.
-pub fn readings(instance: &Instance, out: &mut impl std::io::Write) -> anyhow::Result<()> {
-    use sha2::Digest as _;
-    let refused = |refusal: Refusal| anyhow::anyhow!("{}", refusal.message());
-    let stores = conversations(instance);
-    let conversations = stores.conversations();
-    let at = prodrome_data::literal::Datetime::new(2026, 1, 1, 0, 0, 0, 0)?;
-    let mut digest = Vec::new();
-    census(instance, &mut digest)?;
-    let read = super::chains_read(instance);
-    let chains: Vec<_> = instance
-        .chains
-        .iter()
-        .map(|chain| chain.policy.name.clone())
-        .collect();
-    let inbox = inbox::fold(&inbox(instance)).map_err(refused)?;
-    let waiting =
-        routes::waiting(&inbox, conversations.reads(), &read.set(at), &chains).map_err(refused)?;
-    let [lines, skeleton, content] = routes::lines_readings(conversations, at).map_err(refused)?;
-    let proof = migrate_stores::readings::of(instance)?;
-    let read = [
-        lines,
-        ("digest", String::from_utf8(digest)?),
-        ("waiting", serde_json::to_string(&waiting)?),
-        skeleton,
-        content,
-    ];
-    let printed: Vec<String> = read
-        .iter()
-        .chain(&proof)
-        .map(|(name, text)| format!("{name}={}", hex::encode(sha2::Sha256::digest(text))))
-        .collect();
-    writeln!(out, "{}", printed.join(" "))?;
-    migrate_stores::readings::print(&proof, out)?;
     Ok(())
 }
 
