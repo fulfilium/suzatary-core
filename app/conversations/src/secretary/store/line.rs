@@ -39,6 +39,8 @@ pub struct Unplaced {
 pub enum Line {
     Placed(Box<Standing>),
     Unplaced(Unplaced),
+    /// Its card was removed on purpose (`Said::Removed`).
+    Removed(Asking),
 }
 
 impl Line {
@@ -47,6 +49,7 @@ impl Line {
         match self {
             Line::Placed(standing) => &standing.asking,
             Line::Unplaced(unplaced) => &unplaced.asking,
+            Line::Removed(asking) => asking,
         }
     }
 }

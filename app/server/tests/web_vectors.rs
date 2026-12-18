@@ -1067,6 +1067,7 @@ fn a_proposal_line_the_inbox_does_not_hold_is_reported_not_skipped() {
         .map(|line| match line {
             Line::Placed(standing) => (standing.asking.index, None),
             Line::Unplaced(unplaced) => (unplaced.asking.index, Some(unplaced.why)),
+            Line::Removed(_) => unreachable!("this fixture removes no card"),
         })
         .collect();
     assert_eq!(

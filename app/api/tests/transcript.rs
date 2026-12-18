@@ -965,6 +965,9 @@ proptest! {
                 (Line::Placed(_), Line::Unplaced(_)) => {
                     prop_assert!(false, "the whole inbox places every line");
                 }
+                (Line::Removed(_), _) | (Line::Placed(_), Line::Removed(_)) => {
+                    prop_assert!(false, "nothing here removes a card");
+                }
             }
         }
     }
