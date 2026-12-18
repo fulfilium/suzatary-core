@@ -197,7 +197,7 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Core {
-    /// The chain's fold, asked as the page asks it on opening (`ensureFold`); answered `{}` once the tab holds one.
+    /// The chain's fold, as the page asks it on opening.
     Fold,
     /// A chain's reading at an instant (`Read`).
     Reading { chain: String, at: String },

@@ -118,7 +118,6 @@ pub enum Ask {
     Tree {
         n: u32,
     },
-    /// The fold, asked again by Retry when none has arrived.
     Fold,
     Added,
     Act(parts::Asked),
