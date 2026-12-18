@@ -151,7 +151,12 @@ pub fn decision_reading(tried: &str, seen: &str, hold: &str, now: f64) -> Result
     let tried: Tried<serde_json::Value> = parsed("tried", tried)?;
     let seen: Seen = parsed("seen", seen)?;
     let hold: Hold = parsed("hold", hold)?;
-    json(&reading(&tried, &seen, hold, now as i64))
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a clock in milliseconds, far inside i64"
+    )]
+    let now = now.round() as i64;
+    json(&reading(&tried, &seen, hold, now))
 }
 
 #[wasm_bindgen]
