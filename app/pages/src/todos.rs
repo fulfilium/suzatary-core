@@ -1708,13 +1708,8 @@ impl Model {
         match ask {
             Ask::Reading { at } => self.read_at(&at, answer),
             Ask::Tree { n } => self.tree(n, answer),
-            Ask::Fold => {
-                // The fold itself arrives through its watch; only a refusal is left to say.
-                if let Err(e) = answered::<crate::runtime::Kept>(answer) {
-                    self.problem = Some(e);
-                }
-                Vec::new()
-            }
+            // The fold, or its refusal, arrives through the fold's own watch; the answer only ends the wait.
+            Ask::Fold => Vec::new(),
             Ask::Added => match answered::<Added>(answer) {
                 Ok(Added { todo }) => self.added(&todo),
                 Err(words) => {

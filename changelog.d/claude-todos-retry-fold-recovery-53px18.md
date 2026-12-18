@@ -1,3 +1,3 @@
 ### Fixed
 
-- The Todos list's Retry asks the fold again when it never arrived, and shows the busy state while it waits.
+- The Todos list says "Could not load" with a Retry when the box refuses its first fold, and Retry fetches the fold again and shows the busy state while it waits.

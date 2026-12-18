@@ -28,7 +28,7 @@ import acts from "../stores/acts"
 import uploads from "../stores/uploads"
 import vouch from "../stores/vouch"
 import storesync from "../stores/storesync"
-import chains, { ensureFold, resetReplica } from "../stores/sync"
+import chains, { refetchFold, resetReplica } from "../stores/sync"
 import lanes from "../prodrome/lanes"
 import parts from "./parts"
 import loaded from "./loaded"
@@ -136,7 +136,7 @@ export namespace program {
   const core = (q: Core, lane: lanes.Lane): Promise<text.Text<unknown>> => {
     switch (q.type) {
       case "Fold":
-        return ensureFold().then(() => text.printed({}))
+        return local.foldAsked(refetchFold).then(() => text.printed({}))
       case "Reading":
         return chains.ask({ type: "Reading", chain: q.chain, at: q.at }, lane)
       case "Thirty":
