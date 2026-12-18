@@ -541,6 +541,34 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".rowopen") === null`);
     },
   },
+  // The last line of the list at the window's foot, before and after it is opened: its acts stand above the add bar.
+  {
+    name: "list-foot",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 1`,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
+      await page.scrollSettled();
+    },
+  },
+  {
+    name: "list-foot-opened",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 1`,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
+      await page.scrollSettled();
+      const last = await page.evaluate<string>(`(() => { const rows = [...document.querySelectorAll(".tree .row")]; return rows[rows.length - 1].getAttribute("data-todo"); })()`);
+      await openInPlace(page, last);
+      await page.scrollSettled();
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.click(`.tree .row .rowmain[aria-expanded="true"]`);
+      await page.waitFor(`document.querySelector(".rowopen") === null`);
+    },
+  },
   // The acts of a todo, drawn alike in the list's panel, on the todo's page and on a message's card: the same buttons
   // before, a toast with Undo once Done, and a toast that says what the Undo reversed. Undo from the toast restores the
   // todo, so the next scene starts from the box's own state.

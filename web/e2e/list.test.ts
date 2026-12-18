@@ -217,3 +217,26 @@ app.scene("at phone width the thirty days' dates are short and no two overlap", 
     assert.ok(right <= left, `${before} ends at ${right}, ${said} starts at ${left}`);
   });
 });
+
+app.scene("at 360 px the acts of the last row opened in place stand above the add bar and the tab bar", async () => {
+  await app.page.viewport(360, 640);
+  await app.open(WRITE_BASE);
+  await app.page.waitFor(`document.querySelectorAll(".tree .row").length > 1`);
+  await app.page.evaluate(`window.scrollTo(0, document.documentElement.scrollHeight)`);
+  await app.page.scrollSettled();
+  const last = await app.page.evaluate<string>(
+    `(() => { const rows = [...document.querySelectorAll(".tree .row")]; return rows[rows.length - 1].getAttribute("data-todo"); })()`,
+  );
+  await openInPlace(app.page, last);
+  await app.page.waitFor(`document.querySelector('.rowopen[data-todo="${last}"] .rowacts') !== null`, { timeout: 8000 });
+  await app.page.scrollSettled();
+  const [acts, picker, tabbar] = await app.page.evaluate<[number, number, number]>(
+    `(() => {
+       const top = (s) => document.querySelector(s).getBoundingClientRect().top;
+       return [document.querySelector('.rowopen[data-todo="${last}"] .rowacts').getBoundingClientRect().bottom, top(".picker"), top(".tabbar")];
+     })()`,
+  );
+  assert.ok(acts <= picker, `the acts end at ${acts}, the add bar starts at ${picker}`);
+  assert.ok(acts <= tabbar, `the acts end at ${acts}, the tab bar starts at ${tabbar}`);
+  await app.page.viewport(...PHONE);
+});
