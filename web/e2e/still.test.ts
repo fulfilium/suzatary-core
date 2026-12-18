@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { OPEN_PILE, ON_ITS_WAY, PHONE, SETTLED, WRITE_BASE, doneFromList, fold, openInPlace, piledSays, row, stillAround, suite, untilReplica } from "./harness";
+import { OPEN_PILE, ON_ITS_WAY, PHONE, SETTLED, WRITE_BASE, converse, doneFromList, fold, openInPlace, openInbox, piledSays, row, stillAround, suite, tapped, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -88,4 +88,92 @@ app.scene("a Done pressed after a refused Done goes to the pile and stays there,
   await new Promise((later) => setTimeout(later, 1000));
   assert.ok(await gone(todos.urgent.id), "the row stays out of the list");
   assert.match(await app.page.evaluate<string>(piledSays(todos.urgent.id)), /^\d\d:\d\d$/, "the pile shows the time the box took it");
+});
+
+// The Inbox half. A changeset card is a one-press answer, so its hold is 5 s; each scene has its own scripted card.
+const HOLD_MS = 5000;
+const card = (id: string): string => `.inboxpage .proposal[data-conversation="${id}"]`;
+const pileWhen = (said: string): string =>
+  `(${OPEN_PILE}, [...document.querySelectorAll(".settledtoday .settledbatch .settledwhen")].filter((w) => w.textContent === ${JSON.stringify(said)}).length)`;
+const HELD = "sends in a moment";
+
+async function cardProposed(said: string): Promise<string> {
+  const id = await converse(app.page, WRITE_BASE, said);
+  await app.page.waitFor(`document.querySelector('.proposal[data-conversation="${id}"]') !== null`, { timeout: 20000 });
+  await openInbox(app.page, WRITE_BASE);
+  return id;
+}
+
+/** The two presses of Confirm: the first asks, the second answers. */
+async function confirmed(id: string): Promise<void> {
+  await tapped(app.page, `${card(id)} .act-confirm`);
+  await app.page.waitFor(`document.querySelector('${card(id)} .act-confirm.confirming') !== null`, { timeout: 4000 });
+  await new Promise((later) => setTimeout(later, 600));
+  await tapped(app.page, `${card(id)} .act-confirm.confirming`);
+}
+
+const todoIn = async (todo: string): Promise<boolean> => (await fold(app.page)).some((e) => e.todo === todo);
+
+app.scene("an Inbox answer leaves the list at the tap, is held, and a late answer moves nothing the reader can see", async () => {
+  const id = await cardProposed("propose a held late answer");
+  await confirmed(id);
+  await app.page.evaluate(SETTLED);
+  assert.equal(await app.page.evaluate<number>(`document.querySelector('${card(id)}') === null ? 1 : 0`), 1, "the card is out of the list");
+  await app.page.waitFor(`${pileWhen(HELD)} === 1`, { timeout: 4000 });
+  assert.equal(await todoIn("e2eholdlate"), false, "nothing reached the box during the hold");
+  const release = await app.page.holdRequests(["/objects"]);
+  await app.page.waitFor(`${pileWhen("on its way")} === 1`, { timeout: HOLD_MS + 8000 });
+  await stillAround(app.page, release);
+  await app.page.waitFor(`${pileWhen("on its way")} === 0`, { timeout: 15000 });
+  assert.equal(await todoIn("e2eholdlate"), true, "the box took it");
+});
+
+app.scene("a refused Inbox answer brings the card back in the box's words", async () => {
+  const id = await cardProposed("propose a held refused answer");
+  await app.page.refuseObjects(["/objects"], "this device may not answer cards here.");
+  await confirmed(id);
+  await app.page.waitFor(`document.querySelector('${card(id)} .problem') !== null`, { timeout: HOLD_MS + 15000 });
+  assert.match(await app.page.evaluate<string>(`document.querySelector('${card(id)}').textContent`), /Not taken by the box: this device may not answer cards here\./);
+  assert.equal(await app.page.evaluate<number>(`${pileWhen(HELD)} + ${pileWhen("on its way")}`), 0, "a refused answer leaves the pile");
+  await app.page.resumeRequests();
+});
+
+app.scene("a fast double tap on Confirm answers nothing", async () => {
+  const id = await cardProposed("propose a held double tap");
+  await app.page.viewport(PHONE[0], PHONE[1], "Finger");
+  try {
+    await app.page.evaluate(`document.querySelector('${card(id)}').scrollIntoView({ block: "center" })`);
+    const at = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector('${card(id)} .act-confirm').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
+    for (const turn of [0, 1]) {
+      if (turn > 0) await new Promise((later) => setTimeout(later, 120));
+      await app.page.pointer("Down", at, "Finger");
+      await app.page.pointer("Up", at, "Finger");
+    }
+    await new Promise((later) => setTimeout(later, HOLD_MS + 1000));
+    assert.equal(await app.page.evaluate<number>(`document.querySelector('${card(id)}') === null ? 1 : 0`), 0, "the card is still open");
+    assert.equal(await todoIn("e2eholdtwice"), false, "no answer was made");
+  } finally {
+    await app.page.viewport(PHONE[0], PHONE[1], "Mouse");
+  }
+});
+
+app.scene("a held Inbox answer survives a reload and is sent at its end", async () => {
+  const id = await cardProposed("propose a held reload");
+  await confirmed(id);
+  await app.page.waitFor(`${pileWhen(HELD)} === 1`, { timeout: 4000 });
+  await app.page.reload();
+  await app.page.waitFor(`document.querySelector('.inboxpage') !== null && document.querySelector('${card(id)}') === null`, { timeout: 15000 });
+  await app.page.waitFor(`${pileWhen(HELD)} + ${pileWhen("on its way")} + document.querySelectorAll(".settledtoday .settledbatch").length > 0`, { timeout: 8000 });
+  await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "e2eholdreload"))`, { timeout: HOLD_MS + 15000 });
+});
+
+app.scene("Undo inside the hold brings the card back and nothing reaches the box", async () => {
+  const id = await cardProposed("propose a held undo");
+  await confirmed(id);
+  await app.page.waitFor(`${pileWhen(HELD)} === 1`, { timeout: 4000 });
+  await app.page.evaluate(`(${OPEN_PILE}, [...document.querySelectorAll(".settledtoday .settledbatch")].find((b) => b.querySelector(".settledwhen").textContent === ${JSON.stringify(HELD)}).querySelector("button").click())`);
+  await app.page.waitFor(`document.querySelector('${card(id)} .act-confirm') !== null`, { timeout: 4000 });
+  await new Promise((later) => setTimeout(later, HOLD_MS + 1500));
+  assert.equal(await todoIn("e2eholdundo"), false, "the answer never reached the box");
+  assert.equal(await app.page.evaluate<number>(pileWhen(HELD)), 0, "the pile holds nothing of it");
 });
