@@ -1,10 +1,10 @@
 /**
- * Photographs of a box ask's states on the controls that ask it: a watch's Cancel at rest and waiting, a fact's and a
- * receipt's Forget at rest, waiting and done before the page reads again, and a fact's Forget refused. `E2E_ASKS_SWITCH` is the file the fixture box
- * reads at each pass of its executor: empty answers, `hold` leaves each ask waiting, `refuse <words>` declines it. The
- * pictures go to `$SUZATARY_SHOTS` beside the gallery's, or else a temp directory.
+ * Photographs of a box ask's states, and the watch row's height across them. `E2E_ASKS_SWITCH` is the file the fixture
+ * box reads at each pass of its executor: empty answers, `hold` leaves each ask waiting, `refuse <words>` declines it.
+ * The pictures go to `$SUZATARY_SHOTS`, else a temp directory.
  */
 
+import assert from "node:assert/strict"
 import { mkdirSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
@@ -68,10 +68,13 @@ app.scene("a watch's Cancel at rest, waiting, refused and done before the watche
   await app.page.navigate(`${WRITE_BASE}/#/mail`)
   await app.page.waitFor(`document.querySelector(".watchrow .act-cancel") !== null`, { timeout: 20000 })
   await shot("watch-rest")
+  const switchTop = (): Promise<number> => app.page.evaluate<number>(`document.querySelector(".facets").getBoundingClientRect().top`)
+  const resting = await switchTop()
   box("refuse The box holds no such watch.")
   await app.page.click(".watchrow .act-cancel")
   await nudged(`document.querySelector(".watchrow .watchdoing .problem") !== null`)
   await shot("watch-refused")
+  assert.equal(await switchTop(), resting, "a refusal in the watch row moves the account switch")
   box("hold")
   await app.page.click(".watchrow .act-cancel")
   await nudged(`document.querySelector(".watchrow .watchdoing")?.textContent.includes("Cancelling")`)
