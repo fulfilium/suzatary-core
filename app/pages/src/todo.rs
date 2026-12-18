@@ -23,13 +23,14 @@ use suzatary_todo::wire::todo::{
 use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
 use ts_rs::TS;
-use viewtree::Attr::{AriaLabel, Class, Data, Href, Role, Title, Type};
+use viewtree::Attr::{AriaLabel, Class, Data, Disabled, Href, Role, Title, Type};
 use viewtree::kit::{Reading, para};
 use viewtree::node::text;
 use viewtree::{Node, Program, view};
 
 use crate::chrome::{
-    self, Chrome, Masthead, Shape, Status, Width, chip, inline_wait, link, mark, placeholder, value,
+    self, Chrome, Masthead, Pressing, Shape, Status, Width, chip, inline_wait, link, mark,
+    placeholder, value,
 };
 
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
@@ -242,6 +243,7 @@ pub struct Model {
     fold: Reading<Option<Folded>>,
     prices: Prices,
     unsent: Reading<Unsents>,
+    resetting: Pressing,
     proposed: usize,
     asks: Heard,
     /// Build was pressed here and its card is not filed yet: the page goes to the conversation when it is.
@@ -313,6 +315,7 @@ pub enum Msg {
     Regroup(String, Attachment),
     Flip(Part),
     Reset,
+    Resetting(Pressing),
 }
 
 #[derive(Debug)]
@@ -333,6 +336,7 @@ impl Model {
             fold: Reading::Loading,
             prices: Prices::default(),
             unsent: Reading::Loading,
+            resetting: Pressing::Idle,
             proposed: 0,
             asks: Heard::default(),
             filing: false,
@@ -556,11 +560,20 @@ impl Model {
                 self.folds.set(part, self.fold(part).flip()).ok();
                 Vec::new()
             }
-            Msg::Reset => match &self.unsent {
-                Reading::Val { v } => vec![Effect::Other(AppEffect::Reset {
-                    losses: v.losses.clone(),
-                })],
-                Reading::Loading | Reading::Error { .. } => Vec::new(),
+            Msg::Resetting(p) => {
+                self.resetting = p;
+                Vec::new()
+            }
+            Msg::Reset => match (&self.unsent, self.resetting) {
+                (_, Pressing::Running) | (Reading::Loading | Reading::Error { .. }, _) => {
+                    Vec::new()
+                }
+                (Reading::Val { v }, Pressing::Idle | Pressing::Asking) => {
+                    self.resetting = Pressing::Running;
+                    vec![Effect::Other(AppEffect::Reset {
+                        losses: v.losses.clone(),
+                    })]
+                }
             },
         }
     }
@@ -994,6 +1007,9 @@ impl Model {
                 ..
             } => {
                 self.unsent = read(reading);
+                if self.resetting == Pressing::Running {
+                    self.resetting = Pressing::Idle;
+                }
                 // A commit to the replica moves the thirty days.
                 self.sampled = None;
                 let mut out = self.resample();
@@ -1530,6 +1546,24 @@ impl Model {
         ] })
     }
 
+    /// The reset of this copy from the box: it asks first, naming what it drops, and is busy until the
+    /// replica's unsent reading comes again.
+    fn reset(&self, lost: usize) -> Node<Msg> {
+        match self.resetting {
+            Pressing::Idle => {
+                view! { Button "sincedismiss" {Type => "button"} @click(Msg::Resetting(Pressing::Asking)) ["Reset this copy from the box"] }
+            }
+            Pressing::Asking => view! { Div "renewask" [
+                view! { Span "proposalconfirm" [format!("Reset this copy from the box? {} not yet sent to the box will be lost.", chrome::counted(lost, "change", "changes"))] },
+                view! { Button "act act-erase confirming" {Type => "button"} @click(Msg::Reset) ["Reset this copy"] },
+                view! { Button "act act-keep" {Type => "button"} @click(Msg::Resetting(Pressing::Idle)) ["Keep this copy"] },
+            ] },
+            Pressing::Running => {
+                view! { Button "sincedismiss" {Type => "button", Disabled => true} [inline_wait(), "Resetting this copy…"] }
+            }
+        }
+    }
+
     /// What this tab wrote in a store the box no longer serves, and what waits for this device's
     /// trust. A refusal is named on the left-out line, not here.
     fn news(&self) -> Option<Node<Msg>> {
@@ -1540,7 +1574,7 @@ impl Model {
             view! { Div "sincebox refusedbox" {Role => "alert"} [
                 view! { P "sincewhat" [format!("{} of this browser's unsent {} written in a store the box no longer serves.", u.stranded, suzatary_base::spelling::plural(u.stranded, "acts was", "acts were"))] },
                 view! { P "sincewhat losses" [format!("A reset drops every change this browser holds that has not reached the box: {} in all.", u.losses.len())] },
-                view! { Button "sincedismiss" {Type => "button"} @click(Msg::Reset) ["Reset this replica from the box"] },
+                self.reset(u.losses.len()),
             ] }
         });
         let waiting = (u.waiting > 0).then(|| {

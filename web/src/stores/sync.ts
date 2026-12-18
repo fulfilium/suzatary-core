@@ -219,13 +219,19 @@ export async function resetReplica(shown: ReadonlySet<string>): Promise<void> {
   await resetChain(app.now().chain, shown)
 }
 
-/** `chain` reset from the box, letting go of the unsent acts `shown`; what it could not do is said. */
+/** `chain` reset from the box, letting go of the unsent acts `shown`; what it could not do is said, and the unsent reading is taken again so a page waiting on the reset sees its end. */
 export async function resetChain(chain: string, shown: ReadonlySet<string>): Promise<void> {
-  const failed = await ask({ type: "ResetChain", chain, shown: [...shown] }, "Page")
-  failed.forEach(told)
-  if (failed.length > 0 || chain !== app.now().chain) return
-  store.dispatch({ type: "Reset" })
-  await foldHeld()
+  try {
+    const failed = await ask({ type: "ResetChain", chain, shown: [...shown] }, "Page")
+    failed.forEach(told)
+    if (failed.length > 0 || chain !== app.now().chain) return
+    store.dispatch({ type: "Reset" })
+    await foldHeld()
+  } catch {
+    told("The reset did not finish. This copy was not changed. Try again.")
+  } finally {
+    await readUnsent()
+  }
 }
 
 /** What this device's key is to the chain this tab holds, read by the core. */
