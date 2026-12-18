@@ -587,30 +587,22 @@ pub(crate) enum Act {
     Answer {
         at: Asked,
         answer: Answering,
+        /// How long the device keeps the answer before it is spelled, in milliseconds.
+        hold_ms: u32,
     },
     /// A decision the device keeps and could not write, dropped by the person.
-    LetGo {
-        at: Asked,
-    },
+    LetGo { at: Asked },
     Forget {
         fact: suzatary_memory::secretary::memory::FactId,
     },
     /// A summary and every one above it, written again from the owner's lines.
-    Retract {
-        node: String,
-    },
+    Retract { node: String },
     /// A watch on expected mail, closed.
-    CancelWatch {
-        watch: String,
-    },
+    CancelWatch { watch: String },
     /// A todo, by its reference, for which the box files the coding-session card.
-    Build {
-        todo: String,
-    },
+    Build { todo: String },
     /// A stored secret, by its handle, for which the box files the card asking for a new value.
-    Replace {
-        handle: String,
-    },
+    Replace { handle: String },
     /// A todo attached to a group or detached from it, spelled and sealed likewise.
     Membership {
         chain: String,
@@ -651,9 +643,7 @@ pub(crate) enum Act {
         how: Revision,
     },
     /// Sealed into the tab's replica of the topic store.
-    Topic {
-        write: TopicWrite,
-    },
+    Topic { write: TopicWrite },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
