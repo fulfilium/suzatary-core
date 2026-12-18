@@ -20,6 +20,7 @@ use prosopon::Never;
 
 pub struct Desk;
 
+#[derive(Clone)]
 pub struct Model {
     tiles: Tiles<Route>,
     /// The shares set at dividers in this tab, each row a resize left, drawn on every node whose
@@ -200,6 +201,7 @@ impl viewtree::host::Hosted for Desk {
 /// A row of shares a resize left, keyed by the kinds of the node's free children, so the
 /// secretary docked beside them or not changes nothing a person set; the share of the child that
 /// holds the secretary is kept beside them.
+#[derive(Clone)]
 struct Resized {
     kinds: Vec<Kind>,
     free: Vec<Share>,

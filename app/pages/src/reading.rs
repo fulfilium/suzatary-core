@@ -18,7 +18,7 @@ use crate::zone::Offset;
 use prosopon::{Behind, Never, Slot, hold};
 use viewtree::Answer;
 
-pub trait View {
+pub trait View: Clone {
     type At: std::fmt::Debug + Clone + FromMembers;
     type Of: std::fmt::Debug + Clone;
     const CLASS: &'static str;
