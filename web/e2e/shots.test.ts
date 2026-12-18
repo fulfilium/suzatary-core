@@ -130,7 +130,7 @@ interface Shot {
   /** Phone only, drawn in a window this tall in place of the phone's own: a short window stands in for the keyboard. */
   readonly height?: number;
   /** Something to press before the shutter: no hash opens a sheet. */
-  readonly act?: (page: Page) => Promise<void>;
+  readonly act?: (page: Page, snap: (name: string) => Promise<void>) => Promise<void>;
   /** Whatever `act` opened is still open when the next shot arrives on the same hash, which is no route change. */
   readonly undo?: (page: Page) => Promise<void>;
   /** Drawn in the scene of the small fixes, not the width's own. */
@@ -1738,17 +1738,22 @@ const SHOTS: readonly Shot[] = [
   // buttons; just tapped, when it has left the list; kept on the device while the box takes no post, when the mark says so;
   // and, once the box answers, done and under "Settled today". The refused and trust states are `outbox-refused` and
   // `outbox-trust`; an answer the phone holds while the inbox does not read, and its being let go, are the next two.
-  ...(["card-before", "card-tapped", "card-kept-away", "card-held", "card-going", "card-done"] as const).map((name): Shot => ({
+  ...(["card-tapped", "card-refused", "card-kept-away", "card-held", "card-going", "card-done"] as const).map((name): Shot => ({
     name,
     hash: "#/inbox",
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     cards: true,
-    act: async (page: Page): Promise<void> => {
+    act: async (page: Page, snap): Promise<void> => {
       const card = await cardOfChanges(page);
-      if (name === "card-before") return void (await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`));
+      // Taken in the world of the tap, so that the badge's falling by one is the whole difference between the two pictures.
+      if (name === "card-tapped") {
+        await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+        await snap("card-before");
+      }
       if (name === "card-going") releaseGoing = await page.holdRequests(["/objects"]);
+      else if (name === "card-refused") await page.refuseObjects(["/objects"], "this device may not answer cards here.");
       else if (name !== "card-done" && name !== "card-held") await page.failRequests(["/api/stores/inbox/objects"]);
       // The place the card stands in, kept so that the picture after the tap frames its neighbours as card-before does.
       const place = await page.evaluate<number>(`(() => { document.querySelector('${card}').scrollIntoView({ block: "center" }); return window.scrollY; })()`);
@@ -1757,6 +1762,11 @@ const SHOTS: readonly Shot[] = [
       await tapped(page, `${card} .act-confirm.confirming`);
       await page.waitFor(`document.querySelector('${card}') === null`, { timeout: 4000 });
       if (name === "card-tapped") await page.evaluate(`window.scrollTo(0, ${place})`);
+      if (name === "card-refused") {
+        await page.waitFor(`document.querySelector('${card} .problem')?.textContent?.startsWith("Not taken by the box")`, { timeout: 20000 });
+        await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+        await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+      }
       if (name === "card-kept-away") {
         await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
         await page.evaluate(`document.querySelector("#outbox details").open = true; window.scrollTo(0, 0)`);
@@ -1764,12 +1774,14 @@ const SHOTS: readonly Shot[] = [
       if (name === "card-held" || name === "card-going") {
         const said = name === "card-held" ? "sends in a moment" : "on its way";
         await page.waitFor(`(${OPEN_PILE}, [...document.querySelectorAll(".settledbatch .settledwhen")].some((w) => w.textContent === ${JSON.stringify(said)}))`, { timeout: 15000 });
-        await page.evaluate(`document.querySelector(".settledtoday").scrollIntoView({ block: "center" })`);
+        await page.evaluate(`[...document.querySelectorAll(".settledbatch .settledwhen")].find((w) => w.textContent === ${JSON.stringify(said)}).scrollIntoView({ block: "center" })`);
       }
       if (name === "card-done") {
-        await page.waitFor(`document.querySelector(".inboxpage").innerText.includes("Settled today")`, { timeout: 30000 });
+        // A done row says the time it settled, never one of the two words a row says while it waits.
+        const waits = JSON.stringify(["sends in a moment", "on its way"]);
+        await page.waitFor(`(${OPEN_PILE}, [...document.querySelectorAll(".settledbatch .settledwhen")].some((w) => !${waits}.includes(w.textContent)))`, { timeout: 30000 });
         await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
-        await page.evaluate(`[...document.querySelectorAll(".inboxpage *")].filter((n) => (n.textContent ?? "").trim().startsWith("Settled today")).pop()?.scrollIntoView({ block: "center" })`);
+        await page.evaluate(`[...document.querySelectorAll(".settledbatch .settledwhen")].find((w) => !${waits}.includes(w.textContent)).scrollIntoView({ block: "center" })`);
       }
     },
     undo: async (page: Page): Promise<void> => {
@@ -1945,7 +1957,7 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
     }
     const path = join(OUT, `${label}-${theme}-${shot.name}.png`);
     try {
-      if (shot.act !== undefined) await shot.act(app.page);
+      if (shot.act !== undefined) await shot.act(app.page, async (name) => { await painted(app.page); await app.page.screenshot(join(OUT, `${label}-${theme}-${name}.png`)); });
       await painted(app.page);
       await app.page.screenshot(path);
       if (shot.undo !== undefined) await shot.undo(app.page);
