@@ -23,6 +23,7 @@ pub enum Kind {
     LetGo,
     Core,
     Reset,
+    Undoable,
     Press,
     Restore,
 }
@@ -46,7 +47,7 @@ const fn gone(hidden: viewtree::Verdict) -> Verdicts {
 }
 
 impl Kind {
-    const OWN: [Kind; 13] = [
+    const OWN: [Kind; 14] = [
         Kind::AgainWindow,
         Kind::NewKey,
         Kind::Keep,
@@ -58,6 +59,7 @@ impl Kind {
         Kind::LetGo,
         Kind::Core,
         Kind::Reset,
+        Kind::Undoable,
         Kind::Press,
         Kind::Restore,
     ];
@@ -77,7 +79,7 @@ impl Kind {
         match self {
             Kind::Framework(k) => k.verdicts(),
             Kind::NewKey | Kind::Act | Kind::Endorse | Kind::Put => kept(Performs, Owing::Answer),
-            Kind::Hold | Kind::LetGo => kept(Performs, Owing::Nothing),
+            Kind::Hold | Kind::LetGo | Kind::Undoable => kept(Performs, Owing::Nothing),
             Kind::AgainWindow | Kind::Keep | Kind::Sync | Kind::Core | Kind::Reset => {
                 gone(Performs)
             }
@@ -111,6 +113,7 @@ impl Kind {
             Case::Application(AppEffect::LetGo { .. }) => Kind::LetGo,
             Case::Application(AppEffect::Core { .. }) => Kind::Core,
             Case::Application(AppEffect::Reset { .. }) => Kind::Reset,
+            Case::Application(AppEffect::Undoable { .. }) => Kind::Undoable,
             Case::Application(AppEffect::Press { .. }) => Kind::Press,
             Case::Application(AppEffect::Restore { .. }) => Kind::Restore,
         }
@@ -180,7 +183,7 @@ mod tests {
             named(|x| x.leaving == Verdict::Performs),
             [
                 "Act", "Announce", "Endorse", "Hold", "LetGo", "NewKey", "Offer", "Post", "Put",
-                "Toast"
+                "Toast", "Undoable"
             ]
         );
         assert_eq!(

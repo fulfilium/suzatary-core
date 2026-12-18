@@ -1,6 +1,8 @@
 //! The Inbox: what waits on the owner, ascending in urgency, then what was settled today. A row
 //! this app cannot resolve is plain text with no control.
 
+use crate::held;
+use crate::pile::{self, Item, Stands};
 use crate::waiting::Standing;
 use prodrome_json::FromJson;
 use suzatary_base::opaque::Opaque;
@@ -276,8 +278,8 @@ impl Program for Inbox {
 
 /// The count of what waits, and every keyed child of the list, for rows whose cards have all arrived.
 fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, Node<Msg>)>) {
-    // A card whose answer took leaves the list at once.
-    let rows: Vec<Row<'_>> = rows.iter().copied().filter(|r| !took(m, *r)).collect();
+    let (answered_rows, rows): (Vec<Row<'_>>, Vec<Row<'_>>) =
+        rows.iter().copied().partition(|r| took(m, *r));
     let (work, setup): (Vec<Row<'_>>, Vec<Row<'_>>) = rows.iter().partition(|r| !r.setup());
     let unplaced = m.readings.unplaced();
     let owed = rows.len() + unplaced.len();
@@ -304,7 +306,7 @@ fn answered(m: &Model, rows: &[Row<'_>], whole: bool) -> (String, Vec<(String, N
     let sections = [
         ("unplaced", unplaced_section(&unplaced)),
         ("unreadable", unreadable_section(&unreadable)),
-        ("settled", settled_section(m, &settled)),
+        ("settled", settled_section(m, &answered_rows, &settled)),
     ]
     .into_iter()
     .filter_map(|(k, n)| n.map(|n| (k.to_owned(), n)));
@@ -560,31 +562,75 @@ fn unreadable_section(ws: &[Waiting<'_>]) -> Option<Node<Msg>> {
     })
 }
 
-fn settled_section(m: &Model, settled: &[(Waiting<'_>, &'static str, &str)]) -> Option<Node<Msg>> {
-    (!settled.is_empty()).then(|| {
-        let n = settled.len();
-        let label = format!("Settled today: {}", chrome::counted(n, "decision", "decisions"));
-        let batches = || vec![view! { Div "settledbody" [
-            settled.iter().map(|(w, how, at)| {
-                let why = match w {
-                    Waiting::Proposal(p, _) => para("settledwhy", p.headline.as_str()),
-                    Waiting::Decision(_, e) => match &e.authored {
-                        None => para("settledwhy", e.todo.as_str()),
-                        Some(a) => chrome::rich(a.rich.body.as_deref(), &a.body, "settledwhy"),
-                    },
-                };
-                view! { Div {Class => format!("settledbatch settled-{how}"), Data("settled") => w.key()} [
-                    view! { P "settledhead" [
-                        view! { Span "settledwhat" [*how] },
-                        view! { Span "settledchain" [w.source()] },
-                        view! { Span "settledwhen" [zone::minute(&m.context.offsets, at)] },
-                    ] },
-                    why,
-                ] }
-            }).collect::<Vec<_>>(),
-        ] }];
-        let open = m.folds.of(&Group::Settled, Fold::Shut);
-        let group = Disclosure::new(label, open, "settledbody").drawn("", Msg::Fold(Group::Settled, open.flip()), batches);
-        view! { Div "settledtoday" [group] }
-    })
+/// What the page knows of an answered card: held on the device, or on its way to the box. A card
+/// the box has taken is in the settled list by its own state.
+fn kept_stands(stance: &card::Stance<'_>, asks: bool) -> Option<Stands> {
+    use suzatary_topics::wire::topics::CardStanding as S;
+    match stance {
+        card::Stance::Journal(S::Held { until }) => Some(Stands::Held { until: *until }),
+        card::Stance::Made | card::Stance::Journal(S::Kept {}) => {
+            Some(Stands::Unsettled(held::Standing::Kept {}))
+        }
+        card::Stance::Journal(S::Sending {}) => Some(Stands::Unsettled(held::Standing::Sending)),
+        card::Stance::Journal(S::AwaitingTrust {}) => {
+            Some(Stands::Unsettled(held::Standing::AwaitingTrust))
+        }
+        card::Stance::Journal(S::Taken {}) => {
+            asks.then_some(Stands::Unsettled(held::Standing::Sending))
+        }
+        card::Stance::Undecided
+        | card::Stance::Unkept(_)
+        | card::Stance::Journal(S::Unmade {} | S::Refused { .. }) => None,
+    }
+}
+
+/// Today's settled decisions, and the answers the device holds or has sent, in one pile.
+fn settled_section(
+    m: &Model,
+    answered: &[Row<'_>],
+    settled: &[(Waiting<'_>, &'static str, &str)],
+) -> Option<Node<Msg>> {
+    let kept = answered.iter().filter_map(|r| {
+        let Row::Card(w, conversation, card) = *r else {
+            return None;
+        };
+        let key = card::Key::of(conversation.id, card);
+        let stands = kept_stands(&m.cards.stance(&key, card), card.state.asks())?;
+        let way = match pile::Placed::of(stands) {
+            pile::Placed::Pile(way) => way,
+            pile::Placed::Back(_) => return None,
+        };
+        let act = match way {
+            pile::Way::Held { .. } => Some(("Undo", Msg::Card(key, card::Ev::LetGo))),
+            pile::Way::Going | pile::Way::Done { .. } => None,
+        };
+        Some(Item {
+            key: w.key().to_owned(),
+            title: w.asked(),
+            said: "answered",
+            source: Some(w.source()),
+            way,
+            act,
+        })
+    });
+    let taken = settled.iter().filter_map(|(w, how, at)| {
+        Some(Item {
+            key: w.key().to_owned(),
+            title: w.asked(),
+            said: how,
+            source: Some(w.source()),
+            way: pile::Way::Done { at: zone::ms(at)? },
+            act: None,
+        })
+    });
+    let mut items: Vec<Item<Msg>> = kept.chain(taken).collect();
+    items.sort_by_key(|i| i.way.rank());
+    let open = m.folds.of(&Group::Settled, Fold::Shut);
+    pile::drawn(
+        &m.context.offsets,
+        &items,
+        ("decision", "decisions"),
+        open,
+        Msg::Fold(Group::Settled, open.flip()),
+    )
 }

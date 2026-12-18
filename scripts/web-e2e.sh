@@ -329,6 +329,30 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"I will propose adding a test todo.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2einboxtaptest\", \"body\": \"An inbox tap test todo\", \"rationale\": \"testing that a tap in the Inbox settles its decision\"}], \"why\": \"Testing that tapping a proposal in the Inbox drops the count.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
+    "when": "propose a held late answer",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdlate\", \"body\": \"A held late answer todo\", \"rationale\": \"an answer the box takes late\"}], \"why\": \"An answer the box takes late.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose a held refused answer",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdrefused\", \"body\": \"A held refused answer todo\", \"rationale\": \"an answer the box refuses\"}], \"why\": \"An answer the box refuses.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose a held notice end",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdnoticeend\", \"body\": \"A held notice end todo\", \"rationale\": \"a notice that ends with the hold\"}], \"why\": \"A notice that ends with the hold.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose a held reload",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdreload\", \"body\": \"A held reload todo\", \"rationale\": \"an answer held across a reload\"}], \"why\": \"An answer held across a reload.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose a held notice undo",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdnotice\", \"body\": \"A held notice todo\", \"rationale\": \"an answer called back by the notice\"}], \"why\": \"An answer called back.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose a held undo",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdundo\", \"body\": \"A held undo todo\", \"rationale\": \"an answer called back\"}], \"why\": \"An answer called back.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
     "when": "propose a pulled inbox tap changeset",
     "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2epulledtap\", \"body\": \"A pulled tap todo\", \"rationale\": \"a tap after a refused post\"}], \"why\": \"A tap after a refused post.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },

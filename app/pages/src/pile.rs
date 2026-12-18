@@ -20,18 +20,21 @@ use viewtree::Answer;
 /// How far an item a person settled has got. Instants are milliseconds since the epoch.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Way {
-    /// Kept, spelled, signed or sent: the box has not taken it.
+    /// Kept on the device until `until`, where Undo still drops it: nothing has left.
+    Held { until: i64 },
+    /// Spelled, signed or sent: the box has not taken it.
     Going,
     /// The box took it, at `at`.
     Done { at: i64 },
 }
 
 impl Way {
-    /// Items on their way stand first, then the ones the box took, the newest first.
-    pub(crate) fn rank(self) -> (bool, std::cmp::Reverse<i64>) {
+    /// Held items stand first, then those on their way, then the ones the box took, the newest first.
+    pub(crate) fn rank(self) -> (u8, std::cmp::Reverse<i64>) {
         match self {
-            Way::Going => (false, std::cmp::Reverse(0)),
-            Way::Done { at } => (true, std::cmp::Reverse(at)),
+            Way::Held { until } => (0, std::cmp::Reverse(until)),
+            Way::Going => (1, std::cmp::Reverse(0)),
+            Way::Done { at } => (2, std::cmp::Reverse(at)),
         }
     }
 }
@@ -57,6 +60,8 @@ pub(crate) enum Placed {
 pub(crate) enum Stands {
     /// A write the device holds and the box has not taken.
     Unsettled(Standing),
+    /// The device keeps an answer until `until`, and Undo drops it.
+    Held { until: i64 },
     /// The box took it, at `at`.
     Taken { at: i64 },
 }
@@ -66,6 +71,7 @@ impl Placed {
     #[must_use]
     pub(crate) fn of(stands: Stands) -> Placed {
         match stands {
+            Stands::Held { until } => Placed::Pile(Way::Held { until }),
             Stands::Unsettled(Standing::Sending | Standing::AwaitingTrust | Standing::Kept {}) => {
                 Placed::Pile(Way::Going)
             }
@@ -85,6 +91,8 @@ pub(crate) struct Item<M> {
     pub(crate) title: String,
     /// What was done: `done`, `cancelled` or `did it`.
     pub(crate) said: &'static str,
+    /// Whose it is, where the page mixes several: a chain or an asker.
+    pub(crate) source: Option<String>,
     pub(crate) way: Way,
     /// The one control it offers: its label and what pressing it says.
     pub(crate) act: Option<(&'static str, M)>,
@@ -96,12 +104,14 @@ impl<M> Item<M> {
         M: Clone + 'static,
     {
         let (way, wait) = match self.way {
+            Way::Held { .. } => ("sends in a moment".to_owned(), None),
             Way::Going => ("on its way".to_owned(), Some(chrome::inline_wait())),
             Way::Done { at } => (zone::clock_ms(offsets, at), None),
         };
         view! { Div {Class => "settledbatch".to_owned(), Data("pile") => self.key.clone()} [
             view! { P "settledhead" [
                 view! { Span "settledwhat" [self.said] },
+                self.source.as_ref().map(|s| view! { Span "settledchain" [s.as_str()] }),
                 view! { Span "settledwhen" [way] },
                 wait,
             ] },
@@ -117,13 +127,14 @@ impl<M> Item<M> {
 pub(crate) fn drawn<M: Clone + 'static>(
     offsets: &[Offset],
     items: &[Item<M>],
+    noun: (&str, &str),
     fold: Fold,
     flip: M,
 ) -> Option<Node<M>> {
     (!items.is_empty()).then(|| {
         let label = format!(
             "Settled today: {}",
-            chrome::counted(items.len(), "todo", "todos")
+            chrome::counted(items.len(), noun.0, noun.1)
         );
         let body = || {
             vec![view! { Div "settledbody" [

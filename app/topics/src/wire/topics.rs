@@ -261,6 +261,11 @@ pub enum Decided {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, FromJson, TS)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum CardStanding {
+    /// The device holds it back until `until` (milliseconds on its clock), so Undo can drop it.
+    Held {
+        #[ts(type = "number")]
+        until: i64,
+    },
     /// The journal holds it and no object spells it yet.
     Kept {},
     /// The core would not spell it as an object, so the device keeps it until the person lets it go.

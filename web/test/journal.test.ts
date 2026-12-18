@@ -1,0 +1,51 @@
+// A decision the device holds waits until its instant, and a hidden page ends the wait.
+
+import { test } from "node:test"
+import assert from "node:assert/strict"
+
+import idb from "../src/app/idb"
+import d from "../src/wire/decoder"
+import { journal } from "../src/prodrome/journal"
+import decisions from "../src/stores/decisions"
+import { fakeIndexedDB } from "./fakeidb"
+
+type W = string
+const DB: idb.Db = { name: "journal-test", version: 1, store: "rows", upgrade: db => void db.createObjectStore("rows") }
+const open = (now: () => number) => journal.of<"inbox", W>(DB, d.oneOf<"inbox">({ inbox: null }), d.str, now)
+
+test("a decision kept with a hold reads back with it, and release frees every hold", async () => {
+  fakeIndexedDB()
+  const j = open(() => 1_000)
+  await j.keep("inbox", "answer(a)", { type: "Until", at: 6_000 })
+  await j.keep("inbox", "answer(b)", { type: "Free" })
+  const held = (await j.all()).map(e => e.hold)
+  assert.deepEqual(held.map(h => h.type).sort(), ["Free", "Until"])
+  await j.release()
+  assert.deepEqual((await j.all()).map(e => e.hold.type), ["Free", "Free"])
+})
+
+test("the journal says when the earliest hold ends, and not for one already over", async () => {
+  fakeIndexedDB()
+  let now = 1_000
+  const j = open(() => now)
+  let rang = 0
+  j.due(() => void (rang += 1))
+  await j.keep("inbox", "answer(a)", { type: "Until", at: 1_030 })
+  assert.equal(rang, 0)
+  await new Promise(r => setTimeout(r, 60))
+  assert.equal(rang, 1, "the hold's end was said once")
+  now = 2_000
+  await j.keep("inbox", "answer(b)", { type: "Until", at: 1_500 })
+  await new Promise(r => setTimeout(r, 30))
+  assert.equal(rang, 1, "a hold already over sets no timer")
+})
+
+test("a row an earlier build kept is kept free when the database moves to its next version", async () => {
+  const fake = fakeIndexedDB()
+  const before: idb.Db = { ...decisions.DATABASE, version: 1, upgrade: db => void db.createObjectStore(decisions.STORE) }
+  await idb.within(before, "readwrite", s => idb.done(s.put({ store: "inbox", decision: "answer(a)", tried: { type: "Untried" } }, "k")))
+  idb.reset()
+  const j = journal.of<"inbox" | "asks", string>(decisions.DATABASE, d.oneOf<"inbox" | "asks">({ inbox: null, asks: null }), d.str, () => 0)
+  assert.deepEqual((await j.all()).map(e => e.hold), [{ type: "Free" }])
+  assert.equal(fake.rows(decisions.DB, decisions.STORE).size, 1)
+})

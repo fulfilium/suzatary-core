@@ -9,7 +9,7 @@ export namespace idb {
     readonly version: number
     readonly store: string
     // Run in the version change's own transaction, over whatever stores the device held.
-    readonly upgrade: (db: IDBDatabase) => void
+    readonly upgrade: (db: IDBDatabase, tx: IDBTransaction, from: number) => void
   }
 
   export type Row<A> =
@@ -37,7 +37,10 @@ export namespace idb {
     const known = opened.get(d.name)
     if (known !== undefined) return known
     const r = indexedDB.open(d.name, d.version)
-    r.onupgradeneeded = () => d.upgrade(r.result)
+    r.onupgradeneeded = e => {
+      if (r.transaction === null) throw new Error("a version change has no transaction")
+      d.upgrade(r.result, r.transaction, e.oldVersion)
+    }
     // Another context that holds an older version open and does not let it go (a frozen tab) blocks the upgrade: that is
     // said rather than waited on, and the connection the request opens once it is let go is closed, since nothing holds it.
     let refused = false

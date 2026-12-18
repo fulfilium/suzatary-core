@@ -19,7 +19,7 @@ const created = (): Set<string> => {
     createObjectStore: (n: string) => (stores.add(n), { createIndex: () => {} }),
     deleteObjectStore: (n: string) => void stores.delete(n),
   }
-  REPLICA.upgrade(db as unknown as IDBDatabase)
+  REPLICA.upgrade(db as unknown as IDBDatabase, undefined as unknown as IDBTransaction, 0)
   return stores
 }
 
