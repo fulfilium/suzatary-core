@@ -337,7 +337,7 @@ function sendingToast(width: number): Shot {
       await tapAtTheFoot(page, ".proposal .act-send");
       await page.waitFor(`document.querySelector(".proposal .act-send.confirming") !== null`, { timeout: 4000 });
       await page.click(".proposal .act-send.confirming");
-      await page.waitFor(`(document.querySelector("#toast")?.textContent ?? "") !== ""`, { timeout: 8000 });
+      await page.waitFor(`(document.querySelector("#toast")?.textContent ?? "") !== ""`, { timeout: 20000 });
     },
   };
 }
@@ -1717,6 +1717,8 @@ const SHOTS: readonly Shot[] = [
       await proposedSend(page);
       const card = ".proposal";
       await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 20000 });
+      // An answer an earlier shot gave is held until its time ends: it must reach the box before the inbox stops reading.
+      await page.waitFor(`new Promise((ok) => { const o = indexedDB.open("suzatary-decisions"); o.onsuccess = () => { const r = o.result.transaction("decisions").objectStore("decisions").count(); r.onsuccess = () => ok(r.result === 0); }; })`, { timeout: 25000 });
       await page.failRequests(["/api/stores/inbox/content"]);
       unreadRun += 1;
       rerunTriage("--hold", `e2eshotunread${unreadRun}`);
@@ -1725,7 +1727,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
       await page.type(`${card} [data-field^=reason]`, "not this week");
       await page.click(`${card} .act-dismiss.confirming`);
-      await page.waitFor(`new Promise((ok) => { const o = indexedDB.open("suzatary-decisions"); o.onsuccess = () => { const r = o.result.transaction("decisions").objectStore("decisions").getAll(); r.onsuccess = () => ok(r.result.length === 1 && r.result[0].tried.type === "Failed"); }; })`, { timeout: 15000 });
+      await page.waitFor(`new Promise((ok) => { const o = indexedDB.open("suzatary-decisions"); o.onsuccess = () => { const r = o.result.transaction("decisions").objectStore("decisions").getAll(); r.onsuccess = () => ok(r.result.length === 1 && r.result[0].tried.type === "Failed"); }; })`, { timeout: 25000 });
       await page.waitFor(`document.querySelector('${card} .act-dismiss') === null && document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 8000 });
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
     },

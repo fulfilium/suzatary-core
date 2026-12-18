@@ -196,6 +196,9 @@ async function tapForReal(closed: string): Promise<void> {
   await answered(page, "Confirm, asked", () => page.click(`${confirmed} .act-confirm.confirming`));
   await page.waitFor(`document.querySelector('${confirmed}') === null`, { timeout: 15000 });
   assert.equal((await ofKind("changes")).length, waiting - 2, "and one more");
+  // The answer leaves its card at the tap and reaches the chain when its hold ends.
+  const end = Date.now() + 25000;
+  while (!(await states()).includes(`${closed} completed`) && Date.now() < end) await new Promise((r) => setTimeout(r, 250));
   assert.ok((await states()).includes(`${closed} completed`), "the chain holds the todo the confirmed card closed");
 }
 
