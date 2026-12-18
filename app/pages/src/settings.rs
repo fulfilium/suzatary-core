@@ -28,7 +28,6 @@ use crate::zone::when;
 use prosopon::{Held, Slot, hold, read, stream, watch};
 use viewtree::Answer;
 
-/// Where on the page it opens: a link to `Device` brings the device controls into view.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize, FromJson, TS)]
 #[serde(tag = "type")]
 #[ts(rename = "SettingsSection")]
@@ -47,7 +46,6 @@ impl Section {
     }
 }
 
-/// The `data-field` of the device section's first control.
 const FIRST_CONTROL: &str = "device";
 
 #[derive(Debug, Clone, FromJson, TS)]
@@ -117,21 +115,11 @@ pub(crate) enum KeyStanding {
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Act {
-    Begin {
-        template: String,
-        title: String,
-    },
-    AskTrust {
-        key: String,
-    },
+    Begin { template: String, title: String },
+    AskTrust { key: String },
     Renew,
-    Pair {
-        code: String,
-    },
-    /// A card asking for a new value of the stored secret `handle`.
-    Replace {
-        handle: String,
-    },
+    Pair { code: String },
+    Replace { handle: String },
 }
 
 impl Act {
@@ -199,7 +187,6 @@ pub enum Pairing {
     },
 }
 
-/// The two ways to ask the box to trust this device.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Trust {
     Code(String),
@@ -208,9 +195,7 @@ pub enum Trust {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reply {
-    /// No answer yet, or the box took the ask and the chain has not shown it.
     Awaited,
-    /// No answer came. The same ask may be posted again.
     Lost,
 }
 
@@ -238,7 +223,6 @@ impl Pairing {
         }
     }
 
-    /// The box refused the ask: the form is as the person left it.
     fn refused(&mut self) {
         if let Pairing::Asked { trust, .. } = self {
             *self = match trust {
@@ -252,7 +236,6 @@ impl Pairing {
 #[derive(Debug, Clone)]
 pub struct Model {
     context: Context,
-    /// The section still to be brought into view: `Top` once it has been.
     arriving: Section,
     overview: Held<Overview>,
     device: Reading<Option<Device>>,
@@ -462,7 +445,6 @@ impl Program for Settings {
     }
 }
 
-/// Focuses the device section's first control once the page draws it, for a page opened at it.
 fn arrived(m: &mut Model) -> Vec<Effect> {
     let drawn = matches!(m.overview.reading, Reading::Val { .. })
         && matches!(m.device, Reading::Val { v: Some(_) });
@@ -477,7 +459,6 @@ fn arrived(m: &mut Model) -> Vec<Effect> {
     }
 }
 
-/// The first word names the registers the opening read; a later one that differs reads again.
 fn moved(m: &mut Model, frame: &str) -> Vec<Effect> {
     let Ok(wire::OverviewFrame { digest }) = prodrome_json::from_str(frame) else {
         return Vec::new();
@@ -710,7 +691,6 @@ fn kind(row: &ProposalRow) -> Kind {
     }
 }
 
-/// The grant is drawn inside the link's card it was asked for, and its yes sends the link again.
 fn allowing<'a>(rows: &[&'a ProposalRow]) -> Option<(&'a ProposalRow, &'a ProposalRow)> {
     let open = |k| {
         rows.iter()
@@ -720,7 +700,6 @@ fn allowing<'a>(rows: &[&'a ProposalRow]) -> Option<(&'a ProposalRow, &'a Propos
     open(Kind::Link).zip(open(Kind::Grant))
 }
 
-/// A grant's yes was taken: its link follows it once the grant is performed.
 fn grant_taken(m: &mut Model, asking: &card::Asking, a: &Answer) {
     let card::Asking::Act { key, then, .. } = asking else {
         return;
@@ -761,7 +740,6 @@ fn performed(m: &mut Model) -> Vec<card::Out> {
 }
 
 impl Model {
-    /// Whether the chain this device reads trusts its key.
     fn trusted(&self) -> bool {
         matches!(
             self.device,
@@ -777,7 +755,6 @@ impl Model {
         )
     }
 
-    /// Each line's open grant beside its open link, kept by the grant.
     fn pair(&mut self) {
         let Reading::Val { v } = &self.overview.reading else {
             return;
@@ -810,7 +787,6 @@ impl Model {
 
 static NO_TITLES: crate::named::Titles = crate::named::Titles::new();
 
-/// A link's card and the grant its origin needs, when both stand, as one card holding the other.
 fn line_cards(m: &Model, l: &OverviewLine) -> Vec<(String, Node<Msg>)> {
     let rows = m.rows.rows();
     let cards: Vec<(&str, &ProposalRow)> = l
@@ -879,7 +855,6 @@ fn and(xs: &[String]) -> String {
     }
 }
 
-/// `None` for a standing in place with nothing to say.
 fn health<'a>(
     s: &'a Standing,
     at: &dyn Fn(&str) -> String,
@@ -1120,7 +1095,6 @@ fn para_wait(words: &str) -> Node<Msg> {
     view! { P "settingsmeta settingsasked" [crate::chrome::inline_wait(), words] }
 }
 
-/// A button that is the first control of the device section, so a link to it can focus it.
 fn leading(class: &str, label: &str, msg: Msg) -> Node<Msg> {
     view! { Button {Type => "button", Class => class.to_owned(), Data("field") => FIRST_CONTROL} @click(msg) [label] }
 }
