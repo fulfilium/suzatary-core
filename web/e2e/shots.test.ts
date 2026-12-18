@@ -1738,7 +1738,7 @@ const SHOTS: readonly Shot[] = [
   // buttons; just tapped, when it has left the list; kept on the device while the box takes no post, when the mark says so;
   // and, once the box answers, done and under "Settled today". The refused and trust states are `outbox-refused` and
   // `outbox-trust`; an answer the phone holds while the inbox does not read, and its being let go, are the next two.
-  ...(["card-tapped", "card-refused", "card-kept-away", "card-held", "card-going", "card-done"] as const).map((name): Shot => ({
+  ...(["card-tapped", "card-refused", "card-kept-away", "card-held", "card-going", "card-done", "card-undone"] as const).map((name): Shot => ({
     name,
     hash: "#/inbox",
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
@@ -1754,7 +1754,7 @@ const SHOTS: readonly Shot[] = [
       }
       if (name === "card-going") releaseGoing = await page.holdRequests(["/objects"]);
       else if (name === "card-refused") await page.refuseObjects(["/objects"], "this device may not answer cards here.");
-      else if (name !== "card-done" && name !== "card-held") await page.failRequests(["/api/stores/inbox/objects"]);
+      else if (name !== "card-done" && name !== "card-held" && name !== "card-undone") await page.failRequests(["/api/stores/inbox/objects"]);
       // The place the card stands in, kept so that the picture after the tap frames its neighbours as card-before does.
       const place = await page.evaluate<number>(`(() => { document.querySelector('${card}').scrollIntoView({ block: "center" }); return window.scrollY; })()`);
       await tapped(page, `${card} .act-confirm`);
@@ -1775,6 +1775,12 @@ const SHOTS: readonly Shot[] = [
         const said = name === "card-held" ? "sends in a moment" : "on its way";
         await page.waitFor(`(${OPEN_PILE}, [...document.querySelectorAll(".settledbatch .settledwhen")].some((w) => w.textContent === ${JSON.stringify(said)}))`, { timeout: 15000 });
         await page.evaluate(`[...document.querySelectorAll(".settledbatch .settledwhen")].find((w) => w.textContent === ${JSON.stringify(said)}).scrollIntoView({ block: "center" })`);
+      }
+      if (name === "card-undone") {
+        await page.waitFor(`document.querySelector("#toast button") !== null`, { timeout: 4000 });
+        await tapped(page, "#toast button");
+        await page.waitFor(`document.querySelector('${card} .act-confirm') !== null && document.getElementById("toast")?.hidden !== false`, { timeout: 4000 });
+        await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
       }
       if (name === "card-done") {
         // A done row says the time it settled, never one of the two words a row says while it waits.

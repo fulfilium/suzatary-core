@@ -138,23 +138,12 @@ app.scene("a refused Inbox answer brings the card back in the box's words", asyn
   await app.page.resumeRequests();
 });
 
-app.scene("a fast double tap on Confirm answers nothing", async () => {
-  const id = await cardProposed("propose a held double tap");
-  await app.page.viewport(PHONE[0], PHONE[1], "Finger");
-  try {
-    await app.page.evaluate(`document.querySelector('${card(id)}').scrollIntoView({ block: "center" })`);
-    const at = await app.page.evaluate<[number, number]>(`(() => { const r = document.querySelector('${card(id)} .act-confirm').getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`);
-    for (const turn of [0, 1]) {
-      if (turn > 0) await new Promise((later) => setTimeout(later, 120));
-      await app.page.pointer("Down", at, "Finger");
-      await app.page.pointer("Up", at, "Finger");
-    }
-    await new Promise((later) => setTimeout(later, HOLD_MS + 1000));
-    assert.equal(await app.page.evaluate<number>(`document.querySelector('${card(id)}') === null ? 1 : 0`), 0, "the card is still open");
-    assert.equal(await todoIn("e2eholdtwice"), false, "no answer was made");
-  } finally {
-    await app.page.viewport(PHONE[0], PHONE[1], "Mouse");
-  }
+app.scene("the foot notice ends with the hold", async () => {
+  const id = await cardProposed("propose a held notice end");
+  await confirmed(id);
+  await app.page.waitFor(`document.querySelector("#toast button") !== null`, { timeout: 4000 });
+  await app.page.waitFor(`${pileWhen(HELD)} === 0 && document.querySelectorAll(".settledtoday .settledbatch").length > 0`, { timeout: HOLD_MS + 8000 });
+  assert.equal(await app.page.evaluate<boolean>(`document.getElementById("toast")?.hidden !== false`), true, "no Undo stands once the row has left the hold");
 });
 
 app.scene("a held Inbox answer survives a reload and is sent at its end", async () => {

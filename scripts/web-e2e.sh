@@ -337,8 +337,8 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdrefused\", \"body\": \"A held refused answer todo\", \"rationale\": \"an answer the box refuses\"}], \"why\": \"An answer the box refuses.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
-    "when": "propose a held double tap",
-    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdtwice\", \"body\": \"A held double tap todo\", \"rationale\": \"a card tapped twice\"}], \"why\": \"A card tapped twice.\", \"sources\": \"todo:life/file-permit\"}}]}"
+    "when": "propose a held notice end",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdnoticeend\", \"body\": \"A held notice end todo\", \"rationale\": \"a notice that ends with the hold\"}], \"why\": \"A notice that ends with the hold.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
     "when": "propose a held reload",
