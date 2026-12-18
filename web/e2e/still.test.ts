@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { OPEN_PILE, ON_ITS_WAY, PHONE, SETTLED, WRITE_BASE, converse, doneFromList, fold, openInPlace, openInbox, piledSays, row, stillAround, suite, tapped, untilReplica } from "./harness";
+import { OPEN_PILE, afterShow, ON_ITS_WAY, PHONE, SETTLED, WRITE_BASE, atTheTerminal, converse, doneFromList, fold, openInPlace, openInbox, piledSays, row, stillAround, suite, tapped, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
@@ -45,7 +45,7 @@ app.scene("a refused Done brings the row back in the box's words", async () => {
   await untilReplica(app.page);
   await app.page.refuseObjects(["/objects"], "this device may not complete todos here.");
   await doneFromList(app.page, todos.flat.id);
-  await app.page.waitFor(`document.querySelector('${row(todos.flat.id)} .rowrefused')?.textContent === "Not taken by the box: this device may not complete todos here."`, { timeout: 15000 });
+  await app.page.waitFor(afterShow(`document.querySelector('${row(todos.flat.id)} .rowrefused')?.textContent === "Not taken by the box: this device may not complete todos here."`), { timeout: 15000 });
   assert.equal(await app.page.evaluate<string>(piledSays(todos.flat.id)), "", "a refused item leaves the pile");
 });
 
@@ -79,7 +79,7 @@ app.scene("a Done pressed after a refused Done goes to the pile and stays there,
   await untilReplica(app.page);
   await app.page.refuseObjects(["/objects"], "this device may not complete todos here.");
   await doneFromList(app.page, todos.urgent.id);
-  await app.page.waitFor(`document.querySelector('${row(todos.urgent.id)} .rowrefused') !== null`, { timeout: 15000 });
+  await app.page.waitFor(afterShow(`document.querySelector('${row(todos.urgent.id)} .rowrefused') !== null`), { timeout: 15000 });
   // The old refusal stays in every reading until it is let go; the box takes what is sent now.
   await app.page.resumeRequests();
   await doneFromList(app.page, todos.urgent.id);
@@ -132,7 +132,7 @@ app.scene("a refused Inbox answer brings the card back in the box's words", asyn
   const id = await cardProposed("propose a held refused answer");
   await app.page.refuseObjects(["/objects"], "this device may not answer cards here.");
   await confirmed(id);
-  await app.page.waitFor(`document.querySelector('${card(id)} .problem') !== null`, { timeout: HOLD_MS + 15000 });
+  await app.page.waitFor(afterShow(`document.querySelector('${card(id)} .problem') !== null`), { timeout: HOLD_MS + 15000 });
   assert.match(await app.page.evaluate<string>(`document.querySelector('${card(id)}').textContent`), /Not taken by the box: this device may not answer cards here\./);
   assert.equal(await app.page.evaluate<number>(`${pileWhen(HELD)} + ${pileWhen("on its way")}`), 0, "a refused answer leaves the pile");
   await app.page.resumeRequests();
@@ -161,7 +161,7 @@ app.scene("Undo inside the hold brings the card back and nothing reaches the box
   await confirmed(id);
   await app.page.waitFor(`${pileWhen(HELD)} === 1`, { timeout: 4000 });
   await app.page.evaluate(`(${OPEN_PILE}, [...document.querySelectorAll(".settledtoday .settledbatch")].find((b) => b.querySelector(".settledwhen").textContent === ${JSON.stringify(HELD)}).querySelector("button").click())`);
-  await app.page.waitFor(`document.querySelector('${card(id)} .act-confirm') !== null`, { timeout: 4000 });
+  await app.page.waitFor(afterShow(`document.querySelector('${card(id)} .act-confirm') !== null`), { timeout: 4000 });
   await new Promise((later) => setTimeout(later, HOLD_MS + 1500));
   assert.equal(await todoIn("e2eholdundo"), false, "the answer never reached the box");
   assert.equal(await app.page.evaluate<number>(pileWhen(HELD)), 0, "the pile holds nothing of it");
@@ -172,7 +172,30 @@ app.scene("the foot notice offers Undo for the hold, and its Undo brings the car
   await confirmed(id);
   await app.page.waitFor(`(document.getElementById("toast")?.textContent ?? "").startsWith("Answered:") || (document.getElementById("toast")?.textContent ?? "").startsWith("Sending:")`, { timeout: 4000 });
   await app.page.evaluate(`document.querySelector("#toast button").click()`);
-  await app.page.waitFor(`document.querySelector('${card(id)} .act-confirm') !== null`, { timeout: 4000 });
+  await app.page.waitFor(afterShow(`document.querySelector('${card(id)} .act-confirm') !== null`), { timeout: 4000 });
   await new Promise((later) => setTimeout(later, HOLD_MS + 1500));
   assert.equal(await todoIn("e2eholdnotice"), false, "the answer never reached the box");
+});
+
+// The updates control, on a page that is scrolled: what the box adds beside the reader waits behind one standing line.
+const WORDS = `document.getElementById("toast")?.hidden === false ? document.getElementById("toast").textContent : ""`;
+
+app.scene("the updates control", async () => {
+  await app.open(WRITE_BASE);
+  await untilReplica(app.page);
+  await scrolled();
+  const first = await app.page.evaluate<Record<string, number>>(`Object.fromEntries([...document.querySelectorAll(".tree .row[data-todo]")].filter((r) => r.getBoundingClientRect().bottom < window.innerHeight - 40).map((r) => [r.dataset.todo, Math.round(r.getBoundingClientRect().top)]))`);
+  const seen = Object.keys(first).find((todo) => first[todo]! > 0);
+  assert.ok(seen !== undefined, "the scene reads a window with a row in it");
+  // A reading written at the terminal, a writer other than this tab, that changes a row in the window.
+  atTheTerminal(["todo", "update", seen, "--body", "Changed elsewhere"]);
+  await app.page.waitFor(`/^\\d+ update/.test(${WORDS})`, { timeout: 15000 });
+  assert.match(await app.page.evaluate<string>(WORDS), /^1 update/, "one reading would change the window, and the line says so");
+  assert.equal(await app.page.evaluate<number>(`document.querySelector('${row(seen)}').textContent.includes("Changed elsewhere") ? 1 : 0`), 0, "nothing was put into the window");
+  const top = await app.page.evaluate<number>(`Math.round(document.querySelector('${row(seen)}').getBoundingClientRect().top)`);
+  assert.equal(top, first[seen]!, "the row in the window kept its top while the line stood");
+  await app.page.click("#toast .toastact");
+  await app.page.waitFor(`document.querySelector('${row(seen)}').textContent.includes("Changed elsewhere")`, { timeout: 8000 });
+  assert.equal(await app.page.evaluate<string>(WORDS), "", "the line is gone once Show is pressed");
+  assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${row(seen)}').getBoundingClientRect().top)`), top, "the row keeps its top after Show");
 });

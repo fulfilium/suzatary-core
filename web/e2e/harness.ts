@@ -576,7 +576,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
       if (process.env["SUZATARY_E2E_TRACE_REQUESTS"] === "1") await page.evaluate(`localStorage.setItem("suzatary.debug.requests", "1")`);
       // A fresh profile draws the fold's own rows first and the composed groups once the replica has pulled.
       await page.waitFor(
-        `document.querySelectorAll(".tree .row").length > 0 && (document.querySelector(".tree")?.getAttribute("data-at") ?? "") !== ""`,
+        afterShow(`document.querySelectorAll(".tree .row").length > 0 && (document.querySelector(".tree")?.getAttribute("data-at") ?? "") !== ""`),
       );
     },
     trust: () => (trusted ??= trustThisDevice(page, WRITE_BASE)),
@@ -670,6 +670,10 @@ export async function shownTodos(page: Page): Promise<string[]> {
 }
 
 /** A todo's line in the list, as a selector. */
+/** A condition that first presses Show if the updates line stands, as a reader would: a reading that would move the window waits behind it. */
+export const afterShow = (cond: string): string =>
+  `(() => { const t = document.getElementById("toast"); if (t && !t.hidden && /^\\d+ update/.test(t.textContent ?? "")) t.querySelector(".toastact")?.click(); return ${cond}; })()`;
+
 export const row = (todo: string): string => `.tree .row[data-todo="${todo}"]`;
 
 /** Unfold what hides a todo's line: a Fine fold nobody touched is closed. */
