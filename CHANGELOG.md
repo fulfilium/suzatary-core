@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.535] - 2026-12-18
+
+### Removed
+- The `migrate-stores` command, and the readers of the old stored forms it migrated: the retired inbox acts and their card, the old line shapes, the unkinded opening and the session-file holder. The erase card now names six holders.
+
 ## [2.1.534] - 2026-12-18
 
 ### Fixed
