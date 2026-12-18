@@ -11,7 +11,9 @@ import d from "../wire/decoder"
 export namespace journal {
   // `since` is the first failure since the last success, in epoch milliseconds.
   export type Tried<W> = { readonly type: "Untried" } | { readonly type: "Failed"; readonly why: W; readonly since: number; readonly tries: number }
-  export type Row<S extends string, W> = { readonly store: S; readonly decision: string; readonly tried: Tried<W> }
+  // A hold keeps a decision from being spelled until `at`, in epoch milliseconds: the person may still let it go.
+  export type Hold = { readonly type: "Free" } | { readonly type: "Until"; readonly at: number }
+  export type Row<S extends string, W> = { readonly store: S; readonly decision: string; readonly tried: Tried<W>; readonly hold: Hold }
   // `id` is the hash of the decision's print, so a decision kept twice is kept once.
   export type Entry<S extends string, W> = Row<S, W> & { readonly id: string }
 
@@ -22,6 +24,7 @@ export namespace journal {
     | { readonly type: "Landed" }
 
   export type Standing<W> =
+    | { readonly type: "Held"; readonly until: number }
     | { readonly type: "Kept" }
     | { readonly type: "Unmade"; readonly why: W; readonly since: number; readonly tries: number }
     | { readonly type: "Sending" }
@@ -31,12 +34,15 @@ export namespace journal {
   export type Settling = "Spell" | "Wait" | "Drop"
   export type Reading<W> = { readonly standing: Standing<W>; readonly settling: Settling }
 
+  export const hold: d.Decoder<Hold> = d.sum<Hold, "type">("type", { Free: {}, Until: { at: d.num } })
+
   export const tried = <W>(why: d.Decoder<W>): d.Decoder<Tried<W>> =>
     d.sum<Tried<W>, "type">("type", { Untried: {}, Failed: { why, since: d.num, tries: d.num } })
 
   export const reading = <W>(why: d.Decoder<W>): d.Decoder<Reading<W>> =>
     d.obj<Reading<W>>({
       standing: d.sum<Standing<W>, "type">("type", {
+        Held: { until: d.num },
         Kept: {},
         Unmade: { why, since: d.num, tries: d.num },
         Sending: {},
@@ -52,10 +58,14 @@ export namespace journal {
 
   export type T<S extends string, W> = {
     // The decision kept for `store`, once: answers when the device holds it, throws where it could not keep it.
-    readonly keep: (store: S, decision: string) => Promise<void>
+    readonly keep: (store: S, decision: string, hold: Hold) => Promise<void>
     // Every row for `store`, in the order of their keys.
     readonly rows: (store: S) => Promise<readonly Entry<S, W>[]>
     readonly all: () => Promise<readonly Entry<S, W>[]>
+    // Every hold ended at once, as when the page is hidden: what was held is spelled at the next settling.
+    readonly release: () => Promise<void>
+    // `f` is called when the earliest hold ends.
+    readonly due: (f: () => void) => void
     // The row `id` let go: the box holds it, or the person let it go or answered the card again.
     readonly drop: (id: string) => Promise<void>
     // The row `id` marked as failed to spell for `why`, at `now`; its first failure's `since` stays.
@@ -67,7 +77,7 @@ export namespace journal {
     readonly notify: () => void
   }
 
-  const Row = <S extends string, W>(store: d.Decoder<S>, why: d.Decoder<W>): d.Decoder<Row<S, W>> => d.obj<Row<S, W>>({ store, decision: d.str, tried: tried(why) })
+  const Row = <S extends string, W>(store: d.Decoder<S>, why: d.Decoder<W>): d.Decoder<Row<S, W>> => d.obj<Row<S, W>>({ store, decision: d.str, tried: tried(why), hold })
 
   // Read whole or not at all: a row that does not read is said, never dropped here.
   const readRows = async <S extends string, W>(db: idb.Db, store: d.Decoder<S>, why: d.Decoder<W>, only: S | null): Promise<readonly Entry<S, W>[]> =>
@@ -81,13 +91,28 @@ export namespace journal {
     })
 
   // The journal in the database `db`, one object store of rows keyed by the hash of the decision's print.
-  export const of = <S extends string, W>(db: idb.Db, store: d.Decoder<S>, why: d.Decoder<W>): T<S, W> => {
+  export const of = <S extends string, W>(db: idb.Db, store: d.Decoder<S>, why: d.Decoder<W>, now: () => number): T<S, W> => {
     const heard: (() => void)[] = []
-    const notify = (): void => heard.forEach(f => f())
+    const ended: (() => void)[] = []
+    // One timer, for the earliest hold still to end: every change of the journal sets it again.
+    let timer: ReturnType<typeof setTimeout> | null = null
+    const arm = (): void => {
+      if (timer !== null) clearTimeout(timer)
+      timer = null
+      void readRows(db, store, why, null).then(rows => {
+        const at = rows.flatMap(e => (e.hold.type === "Until" && e.hold.at > now() ? [e.hold.at] : []))
+        if (at.length === 0) return
+        timer = setTimeout(() => ended.forEach(f => f()), Math.min(...at) - now())
+      }, () => {})
+    }
+    const notify = (): void => {
+      heard.forEach(f => f())
+      arm()
+    }
     return {
-      keep: async (name, decision) => {
+      keep: async (name, decision, hold) => {
         const id = await sha256Hex(decision)
-        const row: Row<S, W> = { store: name, decision, tried: { type: "Untried" } }
+        const row: Row<S, W> = { store: name, decision, tried: { type: "Untried" }, hold }
         // Added only where absent: a decision kept twice keeps its first try's failure.
         await idb.within(db, "readwrite", async s => {
           if ((await idb.done(s.count(id))) === 0) await idb.done(s.put(row, id))
@@ -96,6 +121,18 @@ export namespace journal {
       },
       rows: only => readRows(db, store, why, only),
       all: () => readRows(db, store, why, null),
+      release: async () => {
+        await idb.within(db, "readwrite", async s => {
+          const keys = await idb.done(s.getAllKeys())
+          const values = await idb.done(s.getAll())
+          for (const [i, v] of values.entries()) {
+            const row = Row(store, why)(v)
+            if (row.type === "Val" && row.v.hold.type === "Until") await idb.done(s.put({ ...row.v, hold: { type: "Free" } }, keys[i]))
+          }
+        })
+        notify()
+      },
+      due: f => void ended.push(f),
       drop: async id => {
         await idb.within(db, "readwrite", s => idb.done(s.delete(id)))
         notify()
