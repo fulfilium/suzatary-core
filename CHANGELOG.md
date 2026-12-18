@@ -8,6 +8,15 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.529] - 2026-12-18
+
+- Completes `toastsolid`: A toast is as opaque as the sheets, and the … and Reply buttons under a turn are each at least 44 px wide and tall
+
+### Fixed
+- A notice at the foot of the page is as solid as the sheets, so a row no longer shows through a Done notice.
+- The "…" and Reply buttons under a conversation turn are each at least 44 px wide as well as tall.
+- A refusal written in a watch row on the Mail page now takes the place of the row's words, so the account switch and the inbox below it stay where they were.
+
 ## [2.1.528] - 2026-12-17
 
 - Completes `heldquestionreload`: A question typed offline survives a reload before the phone meets a rewritten store
