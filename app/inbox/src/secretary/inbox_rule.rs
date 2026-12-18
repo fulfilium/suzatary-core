@@ -37,7 +37,7 @@ impl Admission for InboxRule {
             .filter_map(|object| object.event())
             .filter_map(|event| match &event.said {
                 Said::Asked(asked) => Some((event.proposal.clone(), Sending::of(&asked.proposal))),
-                Said::Responded(_) | Said::Tapped(_) => None,
+                Said::Responded(_) | Said::Tapped(_) | Said::Removed => None,
             })
             .collect()
     }
