@@ -30,8 +30,7 @@ pub struct Context {
     pub keys: Keys,
     /// Whether a page this tile opens would be drawn beside it (`tiles::Opens`).
     pub opens: Opens,
-    /// How many seconds this device's clock reads ahead of the box's (behind where negative), as
-    /// the last answer said; none before any did.
+    /// Seconds this device's clock reads ahead of the box's, as the last answer said.
     #[ts(type = "number | null")]
     pub clock: Option<i64>,
     /// The actor this device writes as.
@@ -115,8 +114,7 @@ pub enum AppEffect<A> {
     },
     /// Pull every store now.
     Sync,
-    /// A write kept in the tab's replica of the store it goes to, answered once with `Kept`. What it
-    /// does is read from the replicas, never from this answer.
+    /// A write kept in the tab's replica of its store, answered once with `Kept`.
     Act {
         ask: A,
         act: Act,
@@ -125,8 +123,7 @@ pub enum AppEffect<A> {
     },
     /// This device's signature of the registration of `key` for `actor`.
     Endorse { ask: A, actor: String, key: String },
-    /// A picked file's bytes kept on the device under their hash, until the box has them: the device
-    /// puts them before it hands over the line that names them.
+    /// A picked file's bytes kept on the device under their hash, until the box has them.
     Hold {
         #[ts(type = "string")]
         id: suzatary_held::attachment::AttachmentId,
@@ -150,6 +147,11 @@ pub enum AppEffect<A> {
     Core { ask: A, question: Core },
     /// Write the open chain's replica over from the box, dropping exactly the unsent objects named.
     Reset { losses: Vec<String> },
+    Undoable {
+        ask: A,
+        words: String,
+        lasts_ms: u64,
+    },
     /// Let this page go, then give the page below it this key.
     Press { key: Keyed },
     /// Put the box where its page was kept.
@@ -187,6 +189,15 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
                 question,
             },
             AppEffect::Reset { losses } => AppEffect::Reset { losses },
+            AppEffect::Undoable {
+                ask,
+                words,
+                lasts_ms,
+            } => AppEffect::Undoable {
+                ask: f(ask),
+                words,
+                lasts_ms,
+            },
             AppEffect::Press { key } => AppEffect::Press { key },
             AppEffect::Restore { lands } => AppEffect::Restore { lands },
         }

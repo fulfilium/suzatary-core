@@ -181,7 +181,7 @@ pub(crate) enum Out {
     /// Brings the element marked `data-field` into the middle of the window.
     Reveal(String),
     Toast(ToastKind, String),
-    Offer(String, Key),
+    Offer(String, Key, u64),
     Go(String),
 }
 
@@ -477,12 +477,22 @@ impl Cards {
                     );
                 }
                 let notice = (hold_ms > 0).then(|| {
-                    let said = if hold_ms == millis(HOLD_MAIL) {
+                    let said = if matches!(
+                        (&answer, &row.act),
+                        (
+                            Answering::Tap { .. },
+                            ProposedAct::Email { .. } | ProposedAct::Forward { .. }
+                        )
+                    ) {
                         "Sending"
                     } else {
                         "Answered"
                     };
-                    Out::Offer(format!("{said}: {}", row.card.title), key.clone())
+                    Out::Offer(
+                        format!("{said}: {}", row.card.title),
+                        key.clone(),
+                        u64::from(hold_ms),
+                    )
                 });
                 let then = Then { yes };
                 (
@@ -1484,11 +1494,13 @@ pub(crate) fn effects<A>(
                 to: viewtree::Scroll::Into { field },
             }),
             Out::Toast(kind, words) => effects.push(Effect::Toast { words, kind }),
-            Out::Offer(words, key) => effects.push(Effect::Offer {
-                words,
-                label: "Undo".to_owned(),
-                ask: ask(Asking::LetGo { key }),
-            }),
+            Out::Offer(words, key, lasts_ms) => {
+                effects.push(Effect::Other(AppEffect::Undoable {
+                    words,
+                    lasts_ms,
+                    ask: ask(Asking::LetGo { key }),
+                }));
+            }
             Out::Go(href) => effects.push(Effect::Go { href }),
         }
     }
