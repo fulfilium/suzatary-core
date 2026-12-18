@@ -8,6 +8,12 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.534] - 2026-12-18
+
+### Fixed
+- The writes scene for Done waits for the page to take the box's answer before it checks that nothing is still on its way.
+- The Todos list says "Could not load" with a Retry when the box refuses its first fold, and Retry fetches the fold again and shows the busy state while it waits.
+
 ## [2.1.533] - 2026-12-18
 
 ### Fixed
