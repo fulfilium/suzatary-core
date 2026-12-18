@@ -73,6 +73,7 @@ impl Program for Sheet {
     type Flags = Flags;
     type Slot = Slot<Hold, Ask, Never>;
     type Sub = Sub;
+    type Cause = std::convert::Infallible;
 
     fn init(f: Flags) -> (Model, Vec<Self::Effect>) {
         let (page, effects) = match f {

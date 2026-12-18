@@ -109,6 +109,7 @@ impl<V: View> Program for One<V> {
     type Flags = Opened<V::At>;
     type Slot = Slot<Hold, Never>;
     type Sub = runtime::Sub;
+    type Cause = std::convert::Infallible;
 
     fn init(Opened { context, at }: Opened<V::At>) -> (Model<V>, Vec<Self::Effect>) {
         let m = Model {

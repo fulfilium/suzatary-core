@@ -33,6 +33,7 @@ impl Program for Unknown {
     type Flags = Opened<At>;
     type Slot = Slot<Never, Never>;
     type Sub = runtime::Sub;
+    type Cause = std::convert::Infallible;
 
     fn init(o: Opened<At>) -> (String, Vec<Self::Effect>) {
         (o.at.hash, Vec::new())

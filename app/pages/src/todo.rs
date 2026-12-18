@@ -40,7 +40,8 @@ use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{
-    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret, alert,
+    self, Act, AppEffect, Context, Core, Due, Effect, Gate, Input, Kept, Listening, Local, Secret,
+    alert,
 };
 use crate::todoparts::{
     Acting, Standing, Verb, acts, begin, chips, conflicts, gained, headline, is_open, kind, markup,
@@ -2070,6 +2071,27 @@ impl Program for Todo {
     type Flags = Flags;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
+    type Cause = Due;
+
+    fn owes(effect: &Fx) -> Vec<Due> {
+        runtime::owes(effect)
+    }
+
+    fn settles(msg: &Msg) -> Vec<Due> {
+        let Msg::Host(input) = msg else {
+            return Vec::new();
+        };
+        let Input::Held { ask, reading, .. } = &**input else {
+            return Vec::new();
+        };
+        if matches!(ask, Hold::Fold) {
+            vec![Due::Landing]
+        } else if matches!(ask, Hold::Unsent) {
+            crate::held::refusal_owed(reading)
+        } else {
+            Vec::new()
+        }
+    }
 
     fn init(f: Flags) -> (Model, Vec<Fx>) {
         (Model::open(f), Vec::new())

@@ -39,7 +39,7 @@ use crate::needsyou::Route;
 use crate::pile::{self, Item, Taps};
 use crate::places::{Place as To, Question};
 use crate::runtime::{
-    self, Act, ActName, Added, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed,
+    self, Act, ActName, Added, AppEffect, Context, Core, Due, Effect, Gate, Input, KeyKind, Keyed,
     Listening, Local, Opens, Placed, PlacedWorth, Register, alert,
 };
 use crate::settings::Section;
@@ -2592,6 +2592,27 @@ impl Program for Todos {
     type Flags = Flags;
     type Slot = Slot<Hold, Ask, Listen>;
     type Sub = runtime::Sub;
+    type Cause = Due;
+
+    fn owes(effect: &Fx) -> Vec<Due> {
+        runtime::owes(effect)
+    }
+
+    fn settles(msg: &Msg) -> Vec<Due> {
+        let Msg::Host(input) = msg else {
+            return Vec::new();
+        };
+        let Input::Held { ask, reading, .. } = &**input else {
+            return Vec::new();
+        };
+        if matches!(ask, Hold::Fold) {
+            vec![Due::Landing]
+        } else if matches!(ask, Hold::Unsent) {
+            crate::held::refusal_owed(reading)
+        } else {
+            Vec::new()
+        }
+    }
 
     fn init(f: Flags) -> (Model, Vec<Fx>) {
         (Model::open(f), Vec::new())

@@ -485,6 +485,7 @@ impl Program for Conversation {
     type Flags = Flags;
     type Slot = Slot<Hold, Ask, Stream>;
     type Sub = runtime::Sub;
+    type Cause = std::convert::Infallible;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
         let (id, refs, focus, first) = match &flags.at {

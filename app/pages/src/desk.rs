@@ -117,6 +117,7 @@ impl Program for Desk {
     type Flags = Flags;
     type Slot = Never;
     type Sub = Never;
+    type Cause = std::convert::Infallible;
 
     fn init(f: Flags) -> (Model, Vec<Navigate<String>>) {
         let Flags { mut model, url } = f;

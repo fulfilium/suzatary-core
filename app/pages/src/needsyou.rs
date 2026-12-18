@@ -128,6 +128,7 @@ impl Program for NeedsYou {
     type Flags = Flags;
     type Slot = Slot<Hold, Never>;
     type Sub = runtime::Sub;
+    type Cause = std::convert::Infallible;
 
     fn init(_: Flags) -> (Model, Vec<Effect>) {
         let m = Model {

@@ -19,7 +19,7 @@ use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
 use crate::named::Known;
 use crate::places::Place;
 use crate::restore::{self, Ends, Restore, Restoring};
-use crate::runtime::{self, Context, Listening};
+use crate::runtime::{self, Context, Due, Listening};
 use crate::settings::Section;
 use crate::waiting::{CHAINS, Readings, Reply, Row, Waiting, Watched, unheld};
 use crate::zone;
@@ -128,6 +128,27 @@ impl Program for Inbox {
     type Flags = Flags;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
+    type Cause = Due;
+
+    fn owes(effect: &Effect) -> Vec<Due> {
+        runtime::owes(effect)
+    }
+
+    /// The reading of a conversation's cards carries the verdict on an answer, taken or refused,
+    /// in the one frame.
+    fn settles(msg: &Msg) -> Vec<Due> {
+        let Msg::Host(input) = msg else {
+            return Vec::new();
+        };
+        let Input::Held { ask, .. } = &**input else {
+            return Vec::new();
+        };
+        if matches!(ask, Hold::Rows(Watched::Cards(_))) {
+            vec![Due::Landing, Due::Refusal]
+        } else {
+            Vec::new()
+        }
+    }
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
         let readings = Readings::of(&CHAINS);

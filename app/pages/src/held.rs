@@ -183,3 +183,17 @@ pub(crate) struct Held {
     pub(crate) name: String,
     pub(crate) standing: Standing,
 }
+
+/// The refusal a reading of the unsent acts carries, if it carries one.
+pub(crate) fn refusal_owed(
+    reading: &viewtree::kit::Reading<viewtree::Answer>,
+) -> Vec<crate::runtime::Due> {
+    match prosopon::read::<Unsents>(reading.clone()) {
+        viewtree::kit::Reading::Val { v } if !v.refused.is_empty() => {
+            vec![crate::runtime::Due::Refusal]
+        }
+        viewtree::kit::Reading::Val { .. }
+        | viewtree::kit::Reading::Error { .. }
+        | viewtree::kit::Reading::Loading => Vec::new(),
+    }
+}

@@ -312,6 +312,7 @@ impl Program for Secretary {
     type Flags = Flags;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
+    type Cause = std::convert::Infallible;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
         let m = Model {

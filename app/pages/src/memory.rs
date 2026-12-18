@@ -106,6 +106,7 @@ impl Program for Memory {
     type Flags = Opened<Nothing>;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
+    type Cause = std::convert::Infallible;
 
     fn init(o: Opened<Nothing>) -> (Model, Vec<Self::Effect>) {
         let m = Model {

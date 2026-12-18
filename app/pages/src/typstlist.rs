@@ -270,6 +270,7 @@ impl Program for Typst {
     type Flags = Flags;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
+    type Cause = std::convert::Infallible;
 
     fn init(f: Flags) -> (Model, Vec<Fx>) {
         let m = Model {

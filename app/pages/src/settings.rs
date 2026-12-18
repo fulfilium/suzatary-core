@@ -293,6 +293,7 @@ impl Program for Settings {
     type Flags = Flags;
     type Slot = Slot<Hold, Ask, Stream>;
     type Sub = runtime::Sub;
+    type Cause = std::convert::Infallible;
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
         let rows = Readings::of(&[]);

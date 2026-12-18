@@ -762,3 +762,23 @@ impl Context {
         }
     }
 }
+
+/// What the box owes back after a person's act, so that its answer shows at once and is never held
+/// behind the updates line.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Due {
+    /// The act's landing in the fold, or the return of an undo.
+    Landing,
+    /// The box's refusal of the act, if it refuses.
+    Refusal,
+}
+
+/// The causes an effect owes: a person's act owes its landing and its possible refusal, and nothing
+/// else the page sends owes one.
+pub(crate) fn owes<A>(effect: &Effect<A>) -> Vec<Due> {
+    if matches!(effect, prosopon::Effect::Other(AppEffect::Act { .. })) {
+        vec![Due::Landing, Due::Refusal]
+    } else {
+        Vec::new()
+    }
+}

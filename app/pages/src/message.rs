@@ -119,6 +119,7 @@ impl Program for Message {
     type Flags = Opened<At>;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
+    type Cause = std::convert::Infallible;
 
     fn init(Opened { context, at }: Opened<At>) -> (Model, Vec<Fx>) {
         let m = Model {

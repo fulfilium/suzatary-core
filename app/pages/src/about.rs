@@ -83,6 +83,7 @@ impl Program for About {
     type Flags = Opened<Nothing>;
     type Slot = Slot<Hold, Never>;
     type Sub = runtime::Sub;
+    type Cause = std::convert::Infallible;
 
     fn init(o: Opened<Nothing>) -> (Model, Vec<Self::Effect>) {
         let m = Model {
