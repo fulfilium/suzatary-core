@@ -66,6 +66,12 @@ declare class Page {
   /** undefined when the input names an ask the page no longer holds. */
   input(json: string): Uint8Array | undefined;
   reply(json: string, text: Uint8Array): Uint8Array | undefined;
+  /** The painted elements in view, by id; the patches of the held readings that this lets through. */
+  look(ids: Uint32Array): Uint8Array | undefined;
+  /** Takes the held readings, in order, whatever they move. */
+  show(): Uint8Array | undefined;
+  /** How many rows the held readings would change; 0 when none is held. */
+  waiting(): number;
   /** undefined when no handler took the event. `at` is the element that took it, which the host marks busy. */
   event(id: number, on: number, words: string, at: number | undefined): Uint8Array | undefined;
   /** The current view drawn from nothing, for a new painter. */
