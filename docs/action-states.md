@@ -309,7 +309,7 @@ One table per page or part. Line numbers are in `app/pages/src/<file>` unless a 
 | 38 | "Written by …" provenance | `Flip(Provenance)` | R: (1427) | R | X | X | X | R | X | 2 | — |
 | 39 | "History (n events)" | `Flip(History)` | R: (1540) | R | X | X | X | R | X | 2 | — |
 | 40 | Retry (page status, failed fetch) | `Retry` | R: in the Failed/Behind status (chrome.rs:72-80) | N: nothing until slow mark (asked.ts:75-80) | N | R: status/offline note with the reason (1110-1117) | R: error status again | R: page drawn | X | 3 | — |
-| 41 | "Reset this replica from the box" | `Reset` | R: in the refusal box, losses counted (1469-1470) | N: no confirm, nothing drawn (483-488) | N | N: the page says nothing if the box cannot be reached (host) | N: no words on the page | R: the box goes once Unsent moves | X | 2 | — |
+| 41 | "Reset this copy from the box" | `Resetting`, `Reset` | R: in the refusal box, losses counted | R: asks first, naming how many unsent changes it drops; "Keep this copy" cancels | R: the button is busy ("Resetting this copy…") and a second press does nothing | R: busy until the replica's unsent reading comes again | R: a failure is toasted by the shell and the reading is taken again, so the page is idle | R: the box goes once Unsent moves | X | 2 | twin 11: the same name and question |
 
 #### 4.2e Typst editor (editor.rs, host web/src/typst/editor.ts): the body and detail fields
 
@@ -384,7 +384,7 @@ One table per page or part. Line numbers are in `app/pages/src/<file>` unless a 
 | S7 | "Cancel" (code form) | `Pairing(Closed)` | R (settings.rs:1087) | R: form shut | X | X | X | R | X | 1 | — |
 | S8 | "Ask to trust this device" | `Run(AskTrust)` | R (settings.rs:1161-1165) | R: "Waiting for a trusted device to tap the card in the Inbox." (settings.rs:1092-1093,1170) | R: same | X | R: as S6; 4xx closes and re-reads (settings.rs:560-562) | R: same words until trusted (settings.rs:580) | X | 3 | S6 |
 | S9 | "Ask again" | `Run(trust.act())` | R (settings.rs:1100-1107) | R: back to the waiting line | R | X | R: as S6 | R: as S6/S8 | X | 3 | S6/S8 |
-| S10 | "Use a new key on this device…" | `Run(Renew)` | R: label varies by standing (settings.rs:1147-1194) | R: disabled (settings.rs:1144,1153) | R: disabled (local key) | X | R: error toast + re-read (settings.rs:568) | R: new key, "not trusted yet" (settings.rs:581-584,1062) | X | 3 | No confirm even on a trusted key |
+| S10 | "Use a new key on this device…" | `Renewal(Asking)`, `Run(Renew)` | R: label varies by standing | R: asks first, naming that the new key must be trusted again; "Keep this key" cancels | R: the button is busy ("Making a new key…") and a second press does nothing | X | R: error toast + re-read, and the button is idle again | R: new key, "not trusted yet" | X | 3 | R: confirm on every standing, a trusted key too |
 | S11 | Card acts in Settings (C1–C16, C18; grant inside link card) | `Msg::Card` | R: as C rows, no Reply (card.rs:1221) | R: as C rows | R: spinner | W: as C2/C5; then the overview is read again (settings.rs:400-402) | W: as C2 | R: as C rows | X | 6 | Inbox card: Reply and conversation link only there |
 | S12 | "Ask to add or change anything"; "How to set this up at the box" | none (href / native details) | R (settings.rs:528,940-945) | R: navigates / opens | X | X | X | R | X | 1 | — |
 
@@ -540,7 +540,7 @@ One table per page or part. Line numbers are in `app/pages/src/<file>` unless a 
 | S17 | Toast "Undo" | toast.ts:73-79 → `Offer` answered | R: "{said}" + Undo for 8 s (toast.ts:37; undo.ts:3) | R: toast hides at once (76) | R: the page's own undo act (G4) | R: the reopened card shows no mark of its own; the shell's outbox says it once after 5 s (outbox.rs) | R: error toast in the tab's words | R: card reopens | X | 3 | keyboard Undo (`u`/Ctrl-Z, page-owned) gives no toast |
 | S18 | Stale bar "Retry" | stale.ts:12 via act.ts:26 | R: "Stale since … " / "Offline: …" + Retry (onscreen/stale.rs:52-54) | R: button disabled (act.ts:29) | R: disabled | X | N: button live again, banner unchanged, nothing said (stale.ts:12 `failed: () => {}`) | R: banner hides | X | 2 | M8 / G2 page Retry (says "Could not load …" again) |
 | S19 | Left-out line open / shut | leftout.ts, copied at each draw | R: "<said>." summary | R: opens; kept per tab | X | X | X | R | X | 2 | — |
-| S20 | "Write over this copy from the box" (left-out row) | leftout.ts:22 → main.ts:173-177 | W: no confirm for a destructive reset (leftout.ts:21-22) | N: button not disabled, nothing drawn; a second press resets again | N: nothing until the next reading | N: worker rejection is `void`ed, nothing said (storesync.ts:173-174) | R: failures toasted (storesync.ts:174; sync.ts:206-207) | R: the row leaves the line | X | 2 | — |
+| S20 | "Reset this copy from the box" (left-out row) | leftout.ts → main.ts | R: asks first, naming how many unsent changes it drops where that is known | R: the button is busy ("Resetting this copy…") and a second press does nothing | R: busy until the reset ends | R: a rejection is caught in main.ts and toasted | R: failures toasted | R: the row leaves the line | X | 2 | twin 11: the same name and question |
 | S21 | Update line "Reload" | newbuild.ts:79,125 | R: "Suzatary {v} is ready" + Reload + Dismiss (79) | N: nothing drawn while waiting for `inflight.settled` (125) | N: same | X | X | R: page reloads on the new build | X | 2 | main.ts:214 "Reload" after a failed page load (same act) |
 | S22 | Update line "Dismiss" | newbuild.ts:78-79 | R: "Updated to Suzatary {v} ({rev})" or "ready" line | R: line hides (55-56) | X | X | X | R: hidden until a newer build | X | 1 | — |
 
@@ -598,9 +598,8 @@ network's own words.
 10. **Retry.** A page's Retry says "Could not load" again on failure; the stale bar's Retry says
     nothing on failure (`stale.ts:12`); the list's Retry does nothing when the fold reading itself
     failed (`todos.rs:1594-1609`).
-11. **Reset the device's copy.** "Reset this replica from the box" (todo page) and "Write over this
-    copy from the box" (left-out line) are one act with two names; neither asks first, and neither
-    says when it fails.
+11. **Reset the device's copy.** "Reset this copy from the box" is one name on the todo page and on
+    the left-out line. Both ask first, name what is lost, are busy while they run, and say when they fail.
 12. **Go to a page.** The palette and the `g` keys push a history entry; a bar tab replaces when
     nothing new comes into view (`desk.rs:480-487`). Back after the same move does two things.
 13. **Earlier.** "Earlier…" (conversation), "N of M rounds · Earlier" (stream) and "Show older · N"
@@ -739,7 +738,7 @@ before any other row lands.
 | W7 | A box ask that is done reads as done: `Standing::Done` hides the control at once, and the conversation reads again what `Heard::hear` names | M6, A17, D3, D4 | 4 done W | 1 PR |
 | W8 | The todo page draws its own todo's state from the fold, not a browser-wide block; the parts it reads from the box's page (Why this number, What doing it moves, History) are dated while the fold is ahead of them; a kept edit no longer reads "Typst could not draw it" | todo 1-5, 20, 21, 24, 28, 34, 35 | Held W of todo 20, 28, 34 turn to R; the box-refused W cells of todo 1-5, 20, 21, 24, 28, 34, 35 stay for W3, which holds a refused act out of the fold | 1 PR, landed except one part: Retry on the Todos list when its fold failed (todos 30), which needs `todos.rs`; row W5 owns it and its `KNOWN` entry in `presses.rs` stays until W5 lands |
 | W9 | One place for a form's refusal, under its field and cleared on the next edit (Add, Defer, Save, Level, Moves, Rename); Enter submits a one-line field that has one action (reason, note, code); the conversation's rename gets Cancel | todos 21, 24, 29; todo 24; C4, C11, C13, S5; A3, A4 | About 8 W or N; twins 6, 7 and 9 removed | 1 PR |
-| W10 | A reset of the device's copy, and a new key on a trusted device, ask first and say when they fail; one name for the two resets | todo 41, S20, S10 | 6 N, 1 W; twin 11 removed | 1 PR |
+| W10 | A reset of the device's copy, and a new key on a trusted device, ask first and say when they fail; one name for the two resets | todo 41, S20, S10 | 3 asks first, 3 busy, 3 refused in words; twin 11 removed | 1 PR |
 | W11 | The conversation: Stop, Regenerate and Erase are busy at the press; an erase held on the device is not drawn as erased; a refused erase is named; the stream page's Send draws as the conversation's does | A7, A14, A15, B2, B3 | About 12 N or W; twin 8 removed | 1 PR, after #355 |
 | W12 | The list reads a todo's moves from its record, not from its price; "Moves no situation" holds only the todos with no move | The Todos list's tree | The suspect of section 6 | 1 PR |
 | W13 | Small, one each: Load more keeps its rows (M7); a mail's links open a new tab (G6); the palette and shortcuts have an opener a phone can reach (P1, P2); the divider's tap and keys agree (S11, S12); the palette and the bar push alike (twin 12); a copy failure is said in the app's words (B1, B3); Add a subtodo keeps the typed draft and `×` is drafted (todos 10, 28); two quick checklist ticks do not undo each other (todo 35); a full secret field is not "Paste the value first." (C10) | As named | About 14 W or N | 3 PRs |
