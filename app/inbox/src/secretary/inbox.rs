@@ -405,6 +405,8 @@ pub struct Unchecked;
 pub struct Fold {
     objects: BTreeMap<ProposalId, Object>,
     unasked: BTreeSet<ProposalId>,
+    /// Every settled proposal a migration removed, its kind no longer read: not a finding.
+    removed: BTreeSet<ProposalId>,
     /// Each object's id by its content's name and by its act's name, the least on a tie.
     named: BTreeMap<ProposalId, ProposalId>,
 }
@@ -412,7 +414,7 @@ pub struct Fold {
 fn responded(stamp: &Stamp<InboxEvent>) -> Option<&Responded> {
     match &stamp.event.said {
         Said::Responded(responded) => Some(responded),
-        Said::Asked(_) | Said::Tapped(_) => None,
+        Said::Asked(_) | Said::Tapped(_) | Said::Removed => None,
     }
 }
 
@@ -458,7 +460,7 @@ fn object(id: &ProposalId, stream: &[Stamp<InboxEvent>]) -> Option<Object> {
         .into_iter()
         .find_map(|stamp| match &stamp.event.said {
             Said::Asked(asked) => Some((stamp.event.at, asked.as_ref().clone())),
-            Said::Responded(_) | Said::Tapped(_) => None,
+            Said::Responded(_) | Said::Tapped(_) | Said::Removed => None,
         })?;
     // An asking is held, so no price here is an error.
     let price = prodrome_reading::fold::price::<InboxEvent>(&registers).and_then(|price| {
@@ -512,7 +514,7 @@ fn unanswered_taps(stream: &[Stamp<InboxEvent>], registers: &InboxRegisters<'_>)
                 actor: tap.event.actor.clone(),
                 answer: answer.clone(),
             }),
-            Said::Asked(_) | Said::Responded(_) => None,
+            Said::Asked(_) | Said::Responded(_) | Said::Removed => None,
         })
         .collect()
 }
@@ -534,6 +536,12 @@ impl Fold {
                         fold.named.entry(name).or_insert_with(|| id.clone());
                     }
                     fold.objects.insert(id.clone(), object);
+                }
+                None if stream
+                    .iter()
+                    .any(|stamp| matches!(stamp.event.said, Said::Removed)) =>
+                {
+                    fold.removed.insert(id.clone());
                 }
                 None => {
                     fold.unasked.insert(id.clone());
@@ -568,6 +576,13 @@ impl Fold {
     #[must_use]
     pub fn unasked(&self) -> &BTreeSet<ProposalId> {
         &self.unasked
+    }
+
+    /// Every settled proposal a migration of the stored forms removed, because no build reads its
+    /// kind: a line that names one reads as removed.
+    #[must_use]
+    pub fn removed(&self) -> &BTreeSet<ProposalId> {
+        &self.removed
     }
 
     /// Every proposal this reading cannot read, and why: what `verify` reports.

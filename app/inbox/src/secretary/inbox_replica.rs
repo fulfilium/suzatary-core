@@ -53,7 +53,8 @@ pub fn lacking_first<'r>(
         InboxHeader::Structure { .. } => true,
         InboxHeader::Asked { proposal }
         | InboxHeader::Responded { proposal, .. }
-        | InboxHeader::Tapped { proposal } => open.contains(proposal),
+        | InboxHeader::Tapped { proposal }
+        | InboxHeader::Removed { proposal } => open.contains(proposal),
     })
 }
 
@@ -75,7 +76,9 @@ pub fn open(landed: &[&Node]) -> BTreeSet<String> {
                 .entry(proposal)
                 .or_default()
                 .push((node_name(node), *phase)),
-            InboxHeader::Structure { .. } | InboxHeader::Tapped { .. } => {}
+            InboxHeader::Structure { .. }
+            | InboxHeader::Tapped { .. }
+            | InboxHeader::Removed { .. } => {}
         }
     }
     asked

@@ -195,6 +195,7 @@ mod tests {
             TappedValue(proposal, at, actor, note, sealed)
             TappedEndorsed(proposal, at, actor, note, key, signature)
             TappedFix(proposal, at, actor)
+            Removed(proposal, at, actor)
             Recurring(at, act)
             ";
 }

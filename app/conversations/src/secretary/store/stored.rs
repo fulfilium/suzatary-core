@@ -488,6 +488,9 @@ impl Lines {
             proposals
                 .iter()
                 .map(|asking| {
+                    if inbox.removed().contains(&asking.object) {
+                        return Line::Removed(asking.clone());
+                    }
                     joined(proposals, asking, inbox)
                         .map_or_else(Line::Unplaced, |standing| Line::Placed(Box::new(standing)))
                 })

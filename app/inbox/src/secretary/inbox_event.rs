@@ -36,6 +36,10 @@ pub enum Said {
     Responded(Responded),
     /// The owner's tap, which a tab writes; every other kind is the box's.
     Tapped(TapAnswer),
+    /// The card is gone from the store: settled, and of a kind no build reads, so a migration of
+    /// the stored forms wrote this in place of its asking and left out its answers. A line that
+    /// names it reads as removed, never as a card lost.
+    Removed,
 }
 
 /// The constructors and their declared fields, in print order, each after the event's head.
@@ -110,7 +114,7 @@ impl Schema for InboxEvent {
 
     fn writes(&self) -> impl Iterator<Item = InboxRegister> {
         std::iter::once(match self.said {
-            Said::Asked(_) => InboxRegister::Content,
+            Said::Asked(_) | Said::Removed => InboxRegister::Content,
             Said::Responded(_) => InboxRegister::State,
             Said::Tapped(_) => InboxRegister::Tap,
         })
@@ -125,7 +129,7 @@ impl Price for InboxEvent {
             .into_iter()
             .filter_map(|stamp| match &stamp.event.said {
                 Said::Asked(asked) => Some(asked.price.term()),
-                Said::Responded(_) | Said::Tapped(_) => None,
+                Said::Responded(_) | Said::Tapped(_) | Said::Removed => None,
             })
             .collect())
     }

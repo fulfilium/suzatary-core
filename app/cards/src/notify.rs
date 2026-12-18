@@ -70,7 +70,8 @@ pub fn needs_you(
         .filter_map(|event| match event.said {
             suzatary_inbox::secretary::inbox_event::Said::Asked(_) => Some(&event.proposal),
             suzatary_inbox::secretary::inbox_event::Said::Responded(_)
-            | suzatary_inbox::secretary::inbox_event::Said::Tapped(_) => None,
+            | suzatary_inbox::secretary::inbox_event::Said::Tapped(_)
+            | suzatary_inbox::secretary::inbox_event::Said::Removed => None,
         })
         .collect();
     let count = NonZeroUsize::new(decided.len() + proposals.len())?;

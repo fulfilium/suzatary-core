@@ -2533,6 +2533,13 @@ fn transcript(
                 );
                 continue;
             }
+            Line::Removed(asking) => {
+                println!(
+                    "\nPROPOSAL {} [REMOVED — settled, of a kind no build reads]",
+                    asking.index
+                );
+                continue;
+            }
         };
         let index = standing.asking.index;
         let (state, said) = suzatary_topics::secretary::readings::state(&standing.object.reading);

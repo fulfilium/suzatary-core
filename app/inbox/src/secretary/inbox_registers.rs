@@ -32,7 +32,7 @@ impl RegisterType<InboxEvent> for ContentRegister {
     type Value<'e> = Discrete<&'e InboxEvent>;
 
     fn value(event: &InboxEvent) -> Option<Discrete<&InboxEvent>> {
-        matches!(event.said, Said::Asked(_)).then_some(Discrete(event))
+        matches!(event.said, Said::Asked(_) | Said::Removed).then_some(Discrete(event))
     }
 }
 
@@ -50,7 +50,7 @@ impl RegisterType<InboxEvent> for StateRegister {
     fn value(event: &InboxEvent) -> Option<Phase> {
         match &event.said {
             Said::Responded(responded) => Some(responded.phase()),
-            Said::Asked(_) | Said::Tapped(_) => None,
+            Said::Asked(_) | Said::Tapped(_) | Said::Removed => None,
         }
     }
 }

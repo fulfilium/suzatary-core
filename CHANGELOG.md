@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.531] - 2026-12-18
+
+### Fixed
+- `suzatary migrate-stores` keeps one fact of each settled card of an old form: the inbox records that the card was removed. A conversation line that names one now reads as removed. Before, after the run, verify reported each such line as a lost card. The Inbox shows the same cards before and after the run.
+
 ## [2.1.530] - 2026-12-18
 
 ### Changed

@@ -3,7 +3,7 @@
 //! writes through the Prodrome's `rewrite`. This is the last code that parses the old forms, and
 //! stage 5 of the plan deletes this file with them.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use anyhow::{Context as _, bail};
@@ -16,7 +16,7 @@ use suzatary_inbox::secretary::acts::Act as ProposedAct;
 use suzatary_inbox::secretary::changes::Act as ChangeAct;
 use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox::ProposalId;
-use suzatary_inbox::secretary::inbox_event::InboxEvent;
+use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::inbox_reading::Reading;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_io_chains::objects::Objects;
@@ -70,7 +70,7 @@ pub fn migrate(
         writeln!(out, "wrote nothing; --apply writes both stores")?;
         return Ok(());
     }
-    let moved = inbox.rewritten(&settled.plan, InboxEvent::clone, signers)?;
+    let moved = inbox.rewritten(&settled.plan, |event| settled.event(event), signers)?;
     writeln!(out, "inbox: {}", Tally::of(&moved))?;
     let stores = conversations.conversations();
     let fresh: Vec<_> = restating.fresh().map(|key| (key.name(), key)).collect();
@@ -164,9 +164,13 @@ enum Old {
     Client,
 }
 
-/// The inbox's plan: every object of a proposal that holds a retired act is left out.
+/// The inbox's plan: every object of a proposal that holds a retired act is left out, but for a
+/// settled card's asking, which is written again as the box's record that the card was removed, so
+/// a line that names it reads as removed and not as a card lost.
 struct InboxPlan {
     plan: Plan,
+    /// The settled retired cards, whose askings are written again as removed.
+    removed: BTreeSet<ProposalId>,
     cards: BTreeMap<(Old, Stands), usize>,
     /// Standing cards, not retired, that name a proposal the plan leaves out.
     naming: usize,
@@ -199,21 +203,44 @@ impl InboxPlan {
             .filter(|id| retired.contains_key(*id))
             .count();
         let objects = inbox.objects()?;
+        let removed: BTreeSet<ProposalId> = retired
+            .iter()
+            .filter(|(_, (_, stands))| *stands == Stands::Settled)
+            .map(|(id, _)| id.clone())
+            .collect();
         let plan: Plan = objects
             .iter()
-            .filter(|(_, object)| {
-                object
-                    .event()
-                    .is_some_and(|event| retired.contains_key(&event.proposal))
+            .filter_map(|(name, object)| {
+                let event = object.event()?;
+                retired.contains_key(&event.proposal).then(|| {
+                    (
+                        *name,
+                        match (&event.said, removed.contains(&event.proposal)) {
+                            (Said::Asked(_), true) => Act::Again,
+                            (
+                                Said::Asked(_)
+                                | Said::Responded(_)
+                                | Said::Tapped(_)
+                                | Said::Removed,
+                                _,
+                            ) => Act::Leave,
+                        },
+                    )
+                })
             })
-            .map(|(name, _)| (*name, Act::Leave))
             .collect();
         let mut cards = BTreeMap::new();
         for key in retired.into_values() {
             *cards.entry(key).or_default() += 1;
         }
-        let moved = rewrite::dry_run(inbox.inner(), &plan, InboxEvent::clone, signers)?;
+        let moved = rewrite::dry_run(
+            inbox.inner(),
+            &plan,
+            |event| removing(&removed, event),
+            signers,
+        )?;
         Ok(Self {
+            removed,
             naming,
             lacks: objects
                 .iter()
@@ -228,6 +255,11 @@ impl InboxPlan {
             plan,
             cards,
         })
+    }
+
+    /// What the rewrite writes in place of `event`, which the plan writes again.
+    fn event(&self, event: &InboxEvent) -> InboxEvent {
+        removing(&self.removed, event)
     }
 
     fn standing(&self) -> usize {
@@ -276,6 +308,18 @@ impl InboxPlan {
                 "{standing} retired card(s) and {naming} card(s) naming a proposal that goes stand: dismiss each in the Inbox, then run this again"
             ),
         }
+    }
+}
+
+/// A settled retired card's asking becomes the box's record that the card was removed, with the
+/// asking's instant and actor, so the key that signed it signs it again; every other event is itself.
+fn removing(removed: &BTreeSet<ProposalId>, event: &InboxEvent) -> InboxEvent {
+    match (&event.said, removed.contains(&event.proposal)) {
+        (Said::Asked(_), true) => InboxEvent {
+            said: Said::Removed,
+            ..event.clone()
+        },
+        (Said::Asked(_) | Said::Responded(_) | Said::Tapped(_) | Said::Removed, _) => event.clone(),
     }
 }
 
