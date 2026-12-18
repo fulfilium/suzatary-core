@@ -430,7 +430,7 @@ fn inbox_of(proposals: usize, answers: &[u8], dropped: &[bool]) -> inbox::Fold {
 
 /// The lines through the door: what the store holds and what `Stored::of` is asked about.
 fn through_the_door(lines: &[Entry]) -> Vec<Entry> {
-    lines.iter().map(|line| scrubbed(line)).collect()
+    lines.iter().map(scrubbed).collect()
 }
 
 /// The lines written into a fresh store, one push each, and read back.
