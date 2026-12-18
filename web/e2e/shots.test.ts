@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
+import { OPEN_PILE, BASE, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
 import type { Press } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -166,6 +166,7 @@ type Stage = "open" | "typed" | "kept" | "done";
 
 let keptRun = 0;
 let releaseKept: () => Promise<void> = async () => {};
+let releaseGoing: () => Promise<void> = async () => {};
 const EDIT_BOX = ".editbox:not(.deferbox):not(.levelbox):not(.movesbox)";
 
 /** A todo added from the list, opened on its own page, and its body edited as far as `stage`. */
@@ -1737,7 +1738,7 @@ const SHOTS: readonly Shot[] = [
   // buttons; just tapped, when it has left the list; kept on the device while the box takes no post, when the mark says so;
   // and, once the box answers, done and under "Settled today". The refused and trust states are `outbox-refused` and
   // `outbox-trust`; an answer the phone holds while the inbox does not read, and its being let go, are the next two.
-  ...(["card-before", "card-tapped", "card-kept-away", "card-done"] as const).map((name): Shot => ({
+  ...(["card-before", "card-tapped", "card-kept-away", "card-held", "card-going", "card-done"] as const).map((name): Shot => ({
     name,
     hash: "#/inbox",
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
@@ -1747,7 +1748,8 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       const card = await cardOfChanges(page);
       if (name === "card-before") return void (await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`));
-      if (name !== "card-done") await page.failRequests(["/api/stores/inbox/objects"]);
+      if (name === "card-going") releaseGoing = await page.holdRequests(["/objects"]);
+      else if (name !== "card-done" && name !== "card-held") await page.failRequests(["/api/stores/inbox/objects"]);
       // The place the card stands in, kept so that the picture after the tap frames its neighbours as card-before does.
       const place = await page.evaluate<number>(`(() => { document.querySelector('${card}').scrollIntoView({ block: "center" }); return window.scrollY; })()`);
       await tapped(page, `${card} .act-confirm`);
@@ -1759,6 +1761,11 @@ const SHOTS: readonly Shot[] = [
         await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
         await page.evaluate(`document.querySelector("#outbox details").open = true; window.scrollTo(0, 0)`);
       }
+      if (name === "card-held" || name === "card-going") {
+        const said = name === "card-held" ? "sends in a moment" : "on its way";
+        await page.waitFor(`(${OPEN_PILE}, [...document.querySelectorAll(".settledbatch .settledwhen")].some((w) => w.textContent === ${JSON.stringify(said)}))`, { timeout: 15000 });
+        await page.evaluate(`document.querySelector(".settledtoday").scrollIntoView({ block: "center" })`);
+      }
       if (name === "card-done") {
         await page.waitFor(`document.querySelector(".inboxpage").innerText.includes("Settled today")`, { timeout: 30000 });
         await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
@@ -1766,6 +1773,8 @@ const SHOTS: readonly Shot[] = [
       }
     },
     undo: async (page: Page): Promise<void> => {
+      await releaseGoing();
+      releaseGoing = async () => {};
       await page.resumeRequests();
       await dropReplica(page, "inbox", false);
     },
