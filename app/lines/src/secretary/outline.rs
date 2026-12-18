@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use prodrome_data::event::Hash;
 use prodrome_data::literal::Datetime;
 
-use crate::secretary::line_shape::unkinded;
 use crate::secretary::step::Step;
 use crate::secretary::targets::rounds;
 use crate::wire::lines::LineWriter;
@@ -44,7 +43,7 @@ pub struct Line<'a> {
 pub struct Rounds {
     live: Vec<Round>,
     /// The line that opens the conversation, when it was written, and what the conversation is
-    /// for, as the fold reads it ([`unkinded`] where the opening stores no kind).
+    /// for, as the fold reads it.
     opening: Hash,
     opened: Datetime,
     kind: Kind,
@@ -253,7 +252,7 @@ pub(crate) fn of_steps(id: &ConversationId, lines: &[Line<'_>]) -> Outline {
             at,
             step: Step::Opened { kind },
             ..
-        }) => (*name, *at, kind.unwrap_or_else(|| unkinded(id))),
+        }) => (*name, *at, *kind),
         Some(_) | None => return Err(NotAConversation::Unopened(id.clone())),
     };
     let mut title = opening;

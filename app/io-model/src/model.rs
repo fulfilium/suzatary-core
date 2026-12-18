@@ -6,7 +6,6 @@
 
 use crate::prompt::Reads;
 pub mod failure;
-pub mod sessions;
 pub mod stream;
 pub mod stream_event;
 pub mod summary;
@@ -150,15 +149,6 @@ impl ClaudeCli {
     pub fn with_config_dir(mut self, config: PathBuf) -> Self {
         self.config = Some(config);
         self
-    }
-
-    #[must_use]
-    pub fn sessions(&self, default_config: &Path) -> sessions::CliSessions {
-        sessions::CliSessions::new(
-            self.config
-                .clone()
-                .unwrap_or_else(|| default_config.to_owned()),
-        )
     }
 
     /// A store that cannot answer refuses the call, so a locked store never runs the model under

@@ -31,7 +31,7 @@ pub fn of(lacking: &Lacking) -> Option<Fix> {
             slot: *slot,
             account: account.clone(),
         }),
-        Lacking::GoogleCalendar(_) | Lacking::GoogleSend(_) | Lacking::GoogleClient => None,
+        Lacking::GoogleCalendar(_) | Lacking::GoogleSend(_) => None,
     }
 }
 
@@ -65,11 +65,7 @@ mod tests {
                 account: ada()
             })
         );
-        for retired in [
-            Lacking::GoogleCalendar(ada()),
-            Lacking::GoogleSend(ada()),
-            Lacking::GoogleClient,
-        ] {
+        for retired in [Lacking::GoogleCalendar(ada()), Lacking::GoogleSend(ada())] {
             assert_eq!(of(&retired), None, "{retired}");
         }
     }

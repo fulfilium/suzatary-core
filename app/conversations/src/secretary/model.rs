@@ -19,7 +19,6 @@ use suzatary_base::reference::Reference;
 pub enum Turn {
     Person {
         text: String,
-        #[serde(default)]
         references: Vec<Reference>,
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         attachments: Vec<suzatary_held::attachment::Attachment>,
@@ -44,7 +43,6 @@ pub enum Turn {
     Act {
         /// What the owner did, in the box's words, never the model's.
         text: String,
-        #[serde(default)]
         references: Vec<Reference>,
     },
     /// A stored turn some of whose words are gone.

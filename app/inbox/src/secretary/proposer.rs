@@ -59,7 +59,6 @@ impl Proposer {
                     | Act::Erase { .. }
                     | Act::Retract { .. }
                     | Act::Afresh { .. }
-                    | Act::Retired(_)
                     | Act::AuthCode { .. }
                     | Act::CalendarEvent { .. }
                     | Act::Noise { .. }

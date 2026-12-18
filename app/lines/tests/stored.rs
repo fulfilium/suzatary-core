@@ -15,7 +15,6 @@ use prodrome_data::husk::Husking as _;
 use suzatary_base::capability::{Datetime, Entropy};
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_connect::connect::TemplateId;
-use suzatary_conversations::secretary::model::SessionId;
 use suzatary_conversations::secretary::store::{
     Covered, Decision, Entry, Kind, Namer, Rewind, RunId, Scope, Title,
 };
@@ -60,10 +59,6 @@ fn hash(digit: char) -> Hash {
 
 fn key(digit: char) -> KeyName {
     KeyName::new(digit.to_string().repeat(64)).expect("a key name")
-}
-
-fn session() -> SessionId {
-    SessionId::new("96f709a3-43d7-4453-bf59-6fb5291b5a3c").expect("a uuid")
 }
 
 fn coding_id() -> suzatary_inbox::coding::SessionId {
@@ -130,18 +125,7 @@ fn opening_lines() -> Vec<(&'static str, LineEvent)> {
                 0,
                 LineShape::Opened {
                     model: "a-cli/small".to_owned(),
-                    kind: Some(Kind::Topic),
-                },
-                &[title("The garden")],
-            ),
-        ),
-        (
-            "opened, no kind",
-            line(
-                0,
-                LineShape::Opened {
-                    model: "a-cli/small".to_owned(),
-                    kind: None,
+                    kind: Kind::Topic,
                 },
                 &[title("The garden")],
             ),
@@ -233,60 +217,16 @@ fn review_lines() -> Vec<(&'static str, LineEvent)> {
 }
 
 fn session_lines() -> Vec<(&'static str, LineEvent)> {
-    vec![
-        (
-            "memory seen",
-            line(11, LineShape::MemorySeen { version: 7 }, &[]),
+    vec![(
+        "scoped",
+        line(
+            15,
+            LineShape::Scoped {
+                scope: Scope::Transcript,
+            },
+            &[],
         ),
-        (
-            "session",
-            line(
-                12,
-                LineShape::Session {
-                    session: session(),
-                    model: "a-cli/small".to_owned(),
-                    cwd: "/srv".to_owned(),
-                    surface: Some("ab".repeat(32)),
-                },
-                &[],
-            ),
-        ),
-        (
-            "unheard",
-            line(
-                13,
-                LineShape::Unheard {
-                    session: session(),
-                    model: "a-cli/small".to_owned(),
-                },
-                &[],
-            ),
-        ),
-        (
-            "kept",
-            line(
-                14,
-                LineShape::Kept {
-                    session: session(),
-                    model: "a-cli/small".to_owned(),
-                    cwd: "/srv".to_owned(),
-                    surface: None,
-                    from: 3,
-                },
-                &[],
-            ),
-        ),
-        (
-            "scoped",
-            line(
-                15,
-                LineShape::Scoped {
-                    scope: Scope::Transcript,
-                },
-                &[],
-            ),
-        ),
-    ]
+    )]
 }
 
 fn coding_lines() -> Vec<(&'static str, LineEvent)> {
@@ -303,23 +243,6 @@ fn coding_lines() -> Vec<(&'static str, LineEvent)> {
                             .parse()
                             .expect("a url"),
                         link: "0123456789ab".to_owned().try_into().expect("a link"),
-                        at: "2026-11-30T23:38:36.133167".to_owned(),
-                    },
-                },
-                &[],
-            ),
-        ),
-        (
-            "coding, unlinked",
-            line(
-                17,
-                LineShape::Coding {
-                    proposal: 0,
-                    session: CodingShape::Unlinked {
-                        id: coding_id(),
-                        url: "https://claude.ai/code/cse_01fixture"
-                            .parse()
-                            .expect("a url"),
                         at: "2026-11-30T23:38:36.133167".to_owned(),
                     },
                 },

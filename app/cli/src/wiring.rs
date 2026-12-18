@@ -234,14 +234,9 @@ impl Remembering {
     #[must_use]
     pub fn of(instance: &Instance, renders: Arc<dyn RenderCache + Send + Sync>) -> Self {
         Self {
-            conversations: instance.secretary.conversation_stores(
-                instance.data(),
-                renders,
-                Arc::new(
-                    crate::interpreters::spawner(instance, "")
-                        .sessions(&instance.paths.claude_config),
-                ),
-            ),
+            conversations: instance
+                .secretary
+                .conversation_stores(instance.data(), renders),
             memory: instance.memory_store(),
             memory_texts: Texts::open(instance.secretary.memory_texts()),
             digests: instance.digest_store(),

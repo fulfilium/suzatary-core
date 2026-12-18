@@ -1018,7 +1018,6 @@ mod tests {
             keys,
             runs,
             std::sync::Arc::new(suzatary_base::capability::Nothing),
-            std::sync::Arc::new(suzatary_base::capability::Nothing),
         )
     }
 

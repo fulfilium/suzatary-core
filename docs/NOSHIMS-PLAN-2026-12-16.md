@@ -1,3 +1,5 @@
+Done: stages 1-5 landed; every 1.1 reader is gone except `TurnShape` `carries`, whose `None` also means a turn not split from a line (AGENTS.md known debt).
+
 # Migrate old stored forms, then delete their readers
 
 Roadmap task `noshims`, stage 1: this plan. It changes no code and runs no migration.

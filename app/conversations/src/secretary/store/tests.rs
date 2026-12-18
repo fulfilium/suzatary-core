@@ -183,24 +183,6 @@ fn a_standing_joins_the_line_with_its_object() {
     );
 }
 
-/// A retired line is read as nothing: the conversation folds as if it were not there.
-#[test]
-fn a_retired_line_folds_to_nothing() {
-    let asked = Entry::Said {
-        at: instant("t1"),
-        turn: Turn::Person {
-            text: "read everything".to_owned(),
-            references: Vec::new(),
-            attachments: Vec::new(),
-        },
-        by: Some("ada".into()),
-    };
-    let retired = [Entry::Retired { at: instant("t2") }];
-    let without = Stored::of(&id(), &[opened(), asked.clone()]).expect("a conversation");
-    let with: Vec<Entry> = [opened(), asked].into_iter().chain(retired).collect();
-    assert_eq!(Stored::of(&id(), &with).expect("a conversation"), without);
-}
-
 /// A stop reads as the owner's act.
 #[test]
 fn a_stop_is_an_act() {
@@ -566,7 +548,10 @@ fn every_response() -> Vec<Responded> {
         Responded::Tried {
             attempt: 1,
             tried: Tried::Lacks {
-                lacking: suzatary_mail::mail::lacking::Lacking::GoogleClient,
+                lacking: suzatary_mail::mail::lacking::Lacking::GoogleSend(
+                    suzatary_mail::mail::address::EmailAddress::new("ada@example.test")
+                        .expect("an address"),
+                ),
             },
         },
         Responded::Dismissed {

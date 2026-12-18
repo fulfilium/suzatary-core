@@ -99,22 +99,6 @@ app.scene("a viewer reads the Inbox and is offered nothing to press", async () =
   assert.equal(refused.status, 403);
 });
 
-// A card of a kind the box no longer performs is no fault: one plain line, and no yes to press: Dismiss, and Reply as every card has.
-app.scene("a card of a retired kind says so in one line and offers Dismiss and no yes", async () => {
-  const card = `.inboxpage .proposal.proposal-act-retired[data-conversation="retired"]`;
-  await openInbox(app.page, WRITE_BASE);
-  await app.page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 15000 });
-  assert.equal(
-    await app.page.evaluate<string>(`document.querySelector('${card} .proposalbody').textContent`),
-    "The box no longer makes this kind of change. Dismiss it.",
-  );
-  assert.deepEqual(
-    await app.page.evaluate<string[]>(`[...document.querySelectorAll('${card} .act')].map((a) => a.className.split(" ")[1])`),
-    ["act-dismiss", "act-replyto"],
-  );
-  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${card} .problem').length`), 0);
-});
-
 // Every scene from here scopes its queries by `[data-conversation="<id>"]`, never a bare count: `WRITE_BASE` is shared
 // across this file's scenes, so a decision one leaves standing must not be read by a later scene's total.
 app.scene("a card is drawn closed, and asking Send opens it whole before the question", async () => {

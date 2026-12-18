@@ -98,14 +98,6 @@ pub enum Entry<T = Turn> {
         /// Who asked again: the actor the gate admitted.
         by: String,
     },
-    /// A line of retired bookkeeping (a session opened, kept or unheard behind the conversation,
-    /// the memory told, a coding session fired before links). Later lines rest on it, so it stays
-    /// in every store that holds it; nothing writes it, no reader folds it into a conversation and
-    /// no page draws it.
-    Retired {
-        #[serde(serialize_with = "stamped")]
-        at: Datetime,
-    },
     /// How the asks from here on send their model this conversation, recorded when sent.
     Scoped {
         #[serde(serialize_with = "stamped")]
@@ -179,7 +171,6 @@ impl<T> Entry<T> {
             | Entry::ReviewFailed { .. }
             | Entry::Stopped { .. }
             | Entry::Rewound { .. }
-            | Entry::Retired { .. }
             | Entry::Scoped { .. }
             | Entry::Coding { .. }
             | Entry::Erased { .. }
@@ -201,7 +192,6 @@ impl<T> Entry<T> {
             | Entry::ReviewFailed { at, .. }
             | Entry::Stopped { at, .. }
             | Entry::Rewound { at, .. }
-            | Entry::Retired { at, .. }
             | Entry::Scoped { at, .. }
             | Entry::Coding { at, .. }
             | Entry::Erased { at, .. }
@@ -245,7 +235,6 @@ impl<T> Entry<T> {
             | Entry::ReviewFailed { .. }
             | Entry::Stopped { .. }
             | Entry::Rewound { .. }
-            | Entry::Retired { .. }
             | Entry::Scoped { .. }
             | Entry::Coding { .. }
             | Entry::Erased { .. }

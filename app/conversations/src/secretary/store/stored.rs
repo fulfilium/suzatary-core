@@ -168,12 +168,11 @@ impl Stored {
         match entry {
             // A second opening line is ignored, not refused, so one stray line does not cost a
             // whole transcript; an erasure's slots were read as gone where they stood, a reseal's
-            // words where its slot stands, a claim is never a turn, and a retired line is read as nothing.
+            // words where its slot stands, a claim is never a turn.
             Entry::Opened { .. }
             | Entry::SetUp { .. }
             | Entry::Erased { .. }
             | Entry::Resealed { .. }
-            | Entry::Retired { .. }
             | Entry::Began { .. } => {}
             Entry::Titled { title, .. } => self.title = super::entry::named(title),
             Entry::Said { .. } => self.said(Said::of(entry), weight, carries),

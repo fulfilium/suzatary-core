@@ -33,11 +33,13 @@ type Device = { readonly version: number; readonly stores: Record<string, Rows> 
 const read = <A>(file: string): A => JSON.parse(readFileSync(`web/test/v14/${file}`, "utf8")) as A
 // The inbox's and the chains' form is this build's own (a skeleton, its content by name): the engine before the pull
 // machine kept them whole, so the recording says nothing of what this build asks and writes for them. A carry row of
-// an earlier build is no row of this build's, and is left out the same way.
+// an earlier build is no row of this build's, and is left out the same way. The lines store's form is this build's own
+// too (its frames no longer carry the shapes the recorded device wrote), so its rows, its asks and its heads are left out.
 const INBOX = "inbox/"
 const CHAIN = "chain/"
 const CARRY = "carry:"
-const theirs = (key: IDBValidKey): boolean => [INBOX, CHAIN, CARRY].some(prefix => String(key).startsWith(prefix))
+const LINES = ["lines/", "floor/lines"]
+const theirs = (key: IDBValidKey): boolean => [INBOX, CHAIN, CARRY, ...LINES].some(prefix => String(key).startsWith(prefix))
 const withoutInbox = (d: Device): Device => ({
   ...d,
   stores: Object.fromEntries(Object.entries(d.stores).map(([name, rows]) => [name, { ...rows, rows: rows.rows.filter(([k]) => !theirs(k)) }])),
@@ -46,8 +48,8 @@ const device = withoutInbox(read<Device>("device.json"))
 const after = withoutInbox(read<Device>("after.json"))
 const box = read<Record<string, string>>("box.json")
 const recorded = read<Record<string, { since: string; heads: string[] }>>("heads.json")
-const stood = Object.fromEntries(Object.entries(recorded).filter(([name]) => name !== "inbox" && !name.startsWith(CHAIN)))
-const earlier = read<string[]>("asked.json").filter(path => !path.startsWith("/api/stores/inbox/") && !/^\/api\/[a-z][a-z0-9-]*\/objects/.test(path))
+const stood = Object.fromEntries(Object.entries(recorded).filter(([name]) => name !== "inbox" && name !== "lines" && !name.startsWith(CHAIN)))
+const earlier = read<string[]>("asked.json").filter(path => !path.startsWith("/api/stores/inbox/") && !path.startsWith("/api/stores/lines/") && !/^\/api\/[a-z][a-z0-9-]*\/objects/.test(path))
 
 const bytes = (hex: string): Uint8Array => Uint8Array.from(hex.match(/../g) ?? [], h => parseInt(h, 16))
 const hex = (b: Uint8Array): string => Array.from(b, x => x.toString(16).padStart(2, "0")).join("")
@@ -81,6 +83,9 @@ const EMPTY_INBOX = JSON.stringify({
   weight: 0,
 })
 
+// The lines store, likewise, is served empty: the recording's lines are in a form this build no longer reads.
+const EMPTY_LINES = JSON.stringify({ ...JSON.parse(EMPTY_INBOX), keys: {} })
+
 // The chains the box serves as empty: the recording has no answer for their skeletons either.
 const EMPTY_CHAIN = JSON.stringify({ ...JSON.parse(EMPTY_INBOX), untrusted: [], root: null })
 
@@ -91,6 +96,7 @@ Object.assign(globalThis, {
     const url = new URL(String(input), "http://box")
     const path = `${url.pathname}${url.search}`
     if ((init?.method ?? "GET") !== "GET") return new Response("", { status: 503 })
+    if (url.pathname === "/api/stores/lines/skeleton") return new Response(EMPTY_LINES, { status: 200, headers: { "content-type": "application/json" } })
     if (url.pathname === "/api/stores/inbox/skeleton") return new Response(EMPTY_INBOX, { status: 200, headers: { "content-type": "application/json" } })
     if (/^\/api\/[a-z][a-z0-9-]*\/skeleton$/.test(url.pathname)) return new Response(EMPTY_CHAIN, { status: 200, headers: { "content-type": "application/json" } })
     asked.push(path)
@@ -147,7 +153,7 @@ test("a device the engine before the pull machine kept is pulled as that engine 
     // What runs behind the answers (a prefetch, a landing's clean-up) settles as the earlier engine's had.
     await new Promise(done => setTimeout(done, 2000))
 
-    assert.deepEqual([...new Set(asked)].sort(), [...new Set(earlier)].sort(), "the same asks, from the same frontiers")
+    assert.deepEqual([...new Set(asked.filter(p => !p.startsWith("/api/stores/lines/")))].sort(), [...new Set(earlier)].sort(), "the same asks, from the same frontiers")
     const now = await rowsNow()
     for (const [name, store] of Object.entries(after.stores)) assert.deepEqual(now[name], store.rows, `${name}: the same rows, byte for byte`)
     for (const [name, was] of Object.entries(stood)) assert.deepEqual(await heldNow(name), { heads: was.heads, since: was.since }, `${name}: the same heads`)

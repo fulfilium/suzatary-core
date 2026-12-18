@@ -1,5 +1,4 @@
-//! A grant a card's effect needs and the box does not hold, stored as `<word>:<account>` or
-//! `google-client`.
+//! A grant a card's effect needs and the box does not hold, stored as `<word>:<account>`.
 
 use std::fmt;
 use std::str::FromStr;
@@ -18,12 +17,10 @@ pub enum Lacking {
     /// and a stored lack is read for ever, so each still prints and reads.
     GoogleCalendar(EmailAddress),
     GoogleSend(EmailAddress),
-    GoogleClient,
 }
 
 const GOOGLE_CALENDAR: &str = "google-calendar";
 const GOOGLE_SEND: &str = "google-send";
-const GOOGLE_CLIENT: &str = "google-client";
 
 impl Lacking {
     #[must_use]
@@ -40,13 +37,6 @@ impl Lacking {
                 "send its mail",
                 "press Allow on Google's page, then tap Try again to send",
             ),
-            Lacking::GoogleClient => {
-                return format!(
-                    "Nothing was done: the box keeps no Google client, through which every Google \
-                     account signs in. Tap {}: its card asks for the client once. Then tap Try again.",
-                    self.label()
-                );
-            }
         };
         format!(
             "Nothing was done: {account} has not let the box {lets}. Tap {}, then {then}.",
@@ -61,7 +51,6 @@ impl Lacking {
             Lacking::Consent { account, .. }
             | Lacking::GoogleCalendar(account)
             | Lacking::GoogleSend(account) => format!("Connect {account}"),
-            Lacking::GoogleClient => "Set up Google".to_owned(),
         }
     }
 }
@@ -72,22 +61,18 @@ impl fmt::Display for Lacking {
             Lacking::Consent { account, slot } => write!(f, "{}:{account}", slot.lack_word()),
             Lacking::GoogleCalendar(account) => write!(f, "{GOOGLE_CALENDAR}:{account}"),
             Lacking::GoogleSend(account) => write!(f, "{GOOGLE_SEND}:{account}"),
-            Lacking::GoogleClient => f.write_str(GOOGLE_CLIENT),
         }
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("a lacked grant is <grant>:<account> or {GOOGLE_CLIENT}, got {0:?}")]
+#[error("a lacked grant is <grant>:<account>, got {0:?}")]
 pub struct NotALack(pub String);
 
 impl FromStr for Lacking {
     type Err = NotALack;
 
     fn from_str(text: &str) -> Result<Self, NotALack> {
-        if text == GOOGLE_CLIENT {
-            return Ok(Lacking::GoogleClient);
-        }
         let refused = || NotALack(text.to_owned());
         let (word, account) = text.split_once(':').ok_or_else(refused)?;
         let account = EmailAddress::new(account).map_err(|_| refused())?;
@@ -132,7 +117,6 @@ mod tests {
             .chain([
                 Lacking::GoogleCalendar(account.clone()),
                 Lacking::GoogleSend(account.clone()),
-                Lacking::GoogleClient,
             ]);
         for lack in every {
             assert_eq!(

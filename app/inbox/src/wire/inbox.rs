@@ -282,10 +282,6 @@ pub enum ProposedAct {
         url: String,
         sentence: String,
     },
-    /// A card of a kind the box no longer files, drawn as it was stored.
-    Retired {
-        sentence: String,
-    },
     /// A sign-in to the authorization-code grant of an account's table.
     #[serde(rename = "auth_code")]
     AuthCode {

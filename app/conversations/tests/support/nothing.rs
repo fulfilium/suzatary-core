@@ -2,8 +2,7 @@
 
 use suzatary_base::capability::Nothing;
 
-use crate::secretary::model::{Conversation, Model, ModelError, Pick, Picker, Reply, SessionId};
-use crate::secretary::model_sessions::ModelSessions;
+use crate::secretary::model::{Conversation, Model, ModelError, Pick, Picker, Reply};
 
 impl Model for Nothing {
     fn name(&self) -> String {
@@ -23,12 +22,5 @@ impl Model for Nothing {
 impl Picker for Nothing {
     fn pick(&self) -> Pick<'_> {
         Box::new(self)
-    }
-}
-
-/// No session is kept, so none is forgotten.
-impl ModelSessions for Nothing {
-    fn forget(&self, _: &SessionId, _: &str) -> Result<(), String> {
-        Ok(())
     }
 }

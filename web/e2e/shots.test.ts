@@ -723,16 +723,6 @@ const SHOTS: readonly Shot[] = [
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"] .proposal') !== null`,
     base: WRITE_BASE,
   },
-  // A card of a kind the box no longer performs: one plain line, and only Dismiss.
-  {
-    name: "inbox-retired",
-    hash: "#/inbox",
-    ready: `document.querySelector('.inboxpage .proposal.proposal-act-retired') !== null`,
-    base: WRITE_BASE,
-    act: async (page: Page): Promise<void> => {
-      await page.evaluate(`document.querySelector('.inboxpage .proposal.proposal-act-retired').scrollIntoView({ block: "center" })`);
-    },
-  },
   // The secretary's withdrawals offered back: one whose changes build, one whose changes no longer build (no yes), and
   // one the box refused for good after a tap (no Try again).
   ...[
