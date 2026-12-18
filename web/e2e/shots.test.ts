@@ -1125,6 +1125,77 @@ const SHOTS: readonly Shot[] = [
     base: NAMED_BASE,
     act: lastLine,
   },
+  // The new key on this device, in the states a person sees: asked (what is lost is named), cancelled (the button is back
+  // as before), and just pressed (the key is being made; held here by a stalled key generator).
+  ...(["asked", "cancelled", "running"] as const).map((state): Shot => ({
+    name: `settings-renew-${state}`,
+    hash: "#/settings?at=device",
+    ready: `document.querySelector(".settingshere .act-renewkey") !== null`,
+    base: NAMED_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      if (state === "running") {
+        await page.evaluate(`(() => { const real = crypto.subtle.generateKey.bind(crypto.subtle); window.__stalled = new Promise((go) => { window.__go = go; }); crypto.subtle.generateKey = async (...a) => { await window.__stalled; return real(...a); }; return true; })()`);
+      }
+      await page.click(".settingshere .act-renewkey");
+      await page.waitFor(`document.querySelector(".settingshere .act-renewkey.confirming") !== null`, { timeout: 4000 });
+      if (state === "cancelled") {
+        await page.click(".settingshere .renewask .act-keep");
+        await page.waitFor(`document.querySelector(".settingshere .act-renewkey.confirming") === null && document.querySelector(".settingshere .act-renewkey") !== null`, { timeout: 4000 });
+      }
+      if (state === "running") {
+        await page.click(".settingshere .act-renewkey.confirming");
+        await page.waitFor(`document.querySelector(".settingshere .act-renewkey[disabled]") !== null`, { timeout: 4000 });
+      }
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.evaluate(`(() => { if (window.__go) window.__go(true); return true; })()`);
+      await page.navigate(`${NAMED_BASE}/#/about`);
+      await page.waitFor(`document.querySelector(".aboutversion") !== null`, { timeout: 8000 });
+    },
+  })),
+  // The reset of a copy that does not read, on the left-out line: asked and cancelled. Its running and
+  // refused states pass in a moment: the row is let go of as the copy is written over, and the box is not asked.
+  ...(["asked", "cancelled"] as const).map((state): Shot => ({
+    name: `leftout-reset-${state}`,
+    hash: "#/",
+    ready: `document.querySelector("#view") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await new Promise((done) => setTimeout(done, 3000));
+      await page.navigate(`${WRITE_BASE}/.well-known/assetlinks.json`);
+      await page.evaluate(`new Promise((resolve, reject) => {
+        const request = indexedDB.open("suzatary");
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const db = request.result;
+          const tx = db.transaction(["replica"], "readwrite");
+          tx.objectStore("replica").put({ through: 1, bytes: new Uint8Array([4, 0, 0, 0, 255, 255, 255, 255]) }, "chain/life/snapshot");
+          tx.oncomplete = () => { db.close(); resolve(true); };
+          tx.onerror = () => reject(tx.error);
+        };
+      })`);
+      await page.navigate(`${WRITE_BASE}/#/`);
+      const copy = `#excluded li[data-row="store/chain/life"]`;
+      await page.waitFor(`document.querySelector('${copy}') !== null`, { timeout: 20000 });
+      await page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.querySelector("summary").click(); document.getElementById("excluded").scrollIntoView({ block: "center" }); return true; })()`);
+      await page.click(`${copy} button`);
+      await page.waitFor(`document.querySelector('${copy} .confirming') !== null`, { timeout: 4000 });
+      if (state === "cancelled") {
+        await page.click(`${copy} .act-keep`);
+        await page.waitFor(`document.querySelector('${copy} .confirming') === null`, { timeout: 4000 });
+      }
+    },
+    // The copy is written over, so the shots after this one start from a store that reads.
+    undo: async (page: Page): Promise<void> => {
+      const copy = `#excluded li[data-row="store/chain/life"]`;
+      if ((await page.evaluate<boolean>(`document.querySelector('${copy} .confirming') === null`)) === true) await page.click(`${copy} button`);
+      await page.waitFor(`document.querySelector('${copy} .confirming') !== null`, { timeout: 4000 });
+      await page.click(`${copy} .confirming`);
+      await page.waitFor(`document.querySelector('${copy}') === null`, { timeout: 15000 });
+    },
+  })),
   // A press that waits on the box, in the states a person sees: just tapped, held at the box past 300 ms, and refused
   // in the box's words. The wait is the line that replaces the pressed button, not a spinner on it.
   ...(["tapped", "held", "refused"] as const).map((state): Shot => ({
