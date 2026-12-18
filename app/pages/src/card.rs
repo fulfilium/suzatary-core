@@ -739,7 +739,6 @@ fn yes(key: &Key, row: &ProposalRow, a: &CardAnswer, ui: &Ui) -> Wants {
             | ProposedAct::Erase { .. }
             | ProposedAct::Retract { .. }
             | ProposedAct::SignInCode { .. }
-            | ProposedAct::Retired { .. }
             | ProposedAct::AuthCode { .. }
             | ProposedAct::CalendarEvent { .. }
             | ProposedAct::Connect { .. }
@@ -784,7 +783,6 @@ pub(crate) fn hold(act: &ProposedAct, answer: &Answering) -> Duration {
             | ProposedAct::Erase { .. }
             | ProposedAct::Retract { .. }
             | ProposedAct::SignInCode { .. }
-            | ProposedAct::Retired { .. }
             | ProposedAct::AuthCode { .. }
             | ProposedAct::CalendarEvent { .. }
             | ProposedAct::Connect { .. }

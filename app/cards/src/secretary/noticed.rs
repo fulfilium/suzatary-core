@@ -236,7 +236,6 @@ pub(crate) fn owns(proposal: &Proposal) -> bool {
             | Act::SignIn { .. }
             | Act::SignInCode { .. }
             | Act::Consent { .. }
-            | Act::Retired(_)
             | Act::AuthCode { .. }
             | Act::Grant { .. }
             | Act::Connect { .. }

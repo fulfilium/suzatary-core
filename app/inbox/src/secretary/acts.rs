@@ -19,8 +19,6 @@ use suzatary_memory::secretary::locked_text;
 use suzatary_memory::secretary::memory;
 use suzatary_services::plugin::Release;
 
-use crate::secretary::retired::Retired;
-
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Act {
     /// No `value` field on purpose: the value travels only in the tap's body, never stored.
@@ -84,9 +82,6 @@ pub enum Act {
         plugin: suzatary_health::health::plugin::PluginName,
         origin: suzatary_health::health::plugin::Origin,
     },
-    /// `GoogleClient` and `GoogleSignIn`, which an earlier box stored: read, printed and drawn as
-    /// stored, and performed by nothing.
-    Retired(Retired),
     /// Sign an account in to the authorization-code grant its table declares, bound to the
     /// tapping owner. The grant is named as the table declares it, and the tap looks it up
     /// there, so a card cannot outlive its table.
@@ -155,7 +150,6 @@ impl Act {
             Act::Connect { .. } => "connect",
             Act::Disconnect { .. } => "disconnect",
             Act::Grant { .. } => "grant",
-            Act::Retired(_) => "retired",
             Act::AuthCode { .. } => "auth_code",
             Act::CalendarEvent { .. } => "calendar_event",
             Act::Erase { .. } => "erase",
@@ -234,7 +228,6 @@ impl Act {
                 "let {} reach {origin}",
                 suzatary_connect::connect::plugin_called(plugin.as_str(), release)
             ),
-            Act::Retired(_) => Retired::SENTENCE.to_owned(),
             Act::AuthCode { account, .. } => format!(
                 "sign {account} in to its provider: the box opens the provider's consent page, \
                  and the provider sends you back here"
@@ -313,8 +306,6 @@ pub const AFRESH: Constructor = ("Afresh", &["conversation", "turn"]);
 pub const RETRACT: Constructor = ("Retract", &["node"]);
 pub const NOISE: Constructor = ("Noise", &["sender", "message"]);
 pub const RESTORE: Constructor = ("Restore", &["card"]);
-pub const GOOGLE_CLIENT: Constructor = ("GoogleClient", &["redirect"]);
-pub const GOOGLE_SIGN_IN: Constructor = ("GoogleSignIn", &["account", "scopes"]);
 pub const AUTH_CODE: Constructor = ("AuthCode", &["grant", "account"]);
 pub const CALENDAR_EVENT: Constructor = ("CalendarEvent", &["account", "title", "when", "place"]);
 /// A Google event that invites people. A shipped kind's fields are frozen, so an event with
@@ -386,7 +377,6 @@ impl Literal for Act {
             Act::Grant { plugin, origin } => {
                 record(GRANT, vec![plugin.to_value(), origin.to_value()])
             }
-            Act::Retired(retired) => retired.to_value(),
             Act::AuthCode { grant, account } => {
                 record(AUTH_CODE, vec![Value::str(grant), account.to_value()])
             }
@@ -508,7 +498,6 @@ impl Literal for Act {
                     origin: fields.get("origin")?,
                 }
             }
-            "GoogleClient" | "GoogleSignIn" => Act::Retired(Retired::of(value)?),
             arm @ ("AuthCode" | "CalendarEvent" | "CalendarInvite" | "MicrosoftCalendarEvent") => {
                 google(value, arm)?
             }
@@ -717,32 +706,6 @@ mod tests {
             ],
         );
         assert!(Act::from_value(&untitled).is_err());
-    }
-
-    /// The acts of the retired Google sign-in, which earlier boxes stored, read and print back as
-    /// stored, and are the one `Retired` act.
-    #[test]
-    fn the_retired_google_acts_print_back_as_stored() {
-        let account = EmailAddress::new("ada@example.test").expect("an address");
-        for stored in [
-            record(
-                GOOGLE_CLIENT,
-                vec![Value::str(
-                    "https://box.example.test/api/oauth/google/callback",
-                )],
-            ),
-            record(
-                GOOGLE_SIGN_IN,
-                vec![
-                    account.to_value(),
-                    vec!["mail".to_owned(), "calendar".to_owned()].to_value(),
-                ],
-            ),
-        ] {
-            let act = Act::from_value(&stored).expect("reads");
-            assert!(matches!(act, Act::Retired(_)), "{act:?}");
-            assert_eq!(act.to_value(), stored);
-        }
     }
 
     /// A stored format: the act of a table's sign-in reads back as printed, and its stored name is

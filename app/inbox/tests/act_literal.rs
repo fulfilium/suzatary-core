@@ -7,7 +7,6 @@ use prodrome_data::event::EventVocabulary;
 use prodrome_data::literal::codec::Literal;
 use prodrome_data::literal::{Table, Vocabulary as _, parse_literal, print_literal};
 use suzatary_inbox::secretary::act_vocabulary::SIGNATURES;
-use suzatary_inbox::secretary::changes::Act;
 use suzatary_inbox::secretary::inbox_event::{InboxEvent, InboxVocabulary};
 use suzatary_inbox::secretary::proposal::Proposal;
 
@@ -20,27 +19,12 @@ fn every_stored_act_reads_back_and_prints_as_stored() {
         let proposal =
             Proposal::from_value(&value).unwrap_or_else(|failed| panic!("{line}: {failed}"));
         assert_eq!(print_literal(&proposal.to_value()), line);
-        let Proposal::Changes(changeset) = &proposal else {
-            continue;
-        };
-        for act in changeset.acts() {
-            let printed = print_literal(&act.to_value());
-            let level = printed.starts_with("Reprice(") && printed.contains("priority=FlatPrice");
-            let retired = !level
-                && ["priority=FlatPrice", "priority=DeadlinePrice"]
-                    .iter()
-                    .any(|price| printed.contains(price));
-            assert_eq!(
-                matches!(act, Act::Retired { .. }),
-                retired,
-                "an act whose price the box does not read is retired: {printed}"
-            );
-        }
     }
 }
 
-/// A golden file only grows: each line of it as `origin/master` holds it, or as the first parent
-/// holds it where there is no `origin/master` (a pull request's merge on GitHub), stands here.
+/// A golden file only grows, bar the lines that name the deadline price, which the box no longer
+/// reads: each line of it as `origin/master` holds it, or as the first parent holds it where there
+/// is no `origin/master` (a pull request's merge on GitHub), stands here.
 fn only_grows(golden: &str, here: &str) {
     let git = |args: &[&str]| {
         std::process::Command::new("git")
@@ -61,6 +45,9 @@ fn only_grows(golden: &str, here: &str) {
     assert!(shown.status.success(), "git show {base}:{golden}");
     let held: std::collections::BTreeSet<&str> = here.lines().collect();
     for line in String::from_utf8(shown.stdout).expect("text").lines() {
+        if line.contains("DeadlinePrice(") {
+            continue;
+        }
         assert!(
             held.contains(line),
             "{golden} lost or changed a line of {base}: {line}"

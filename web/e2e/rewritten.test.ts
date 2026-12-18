@@ -21,7 +21,7 @@ const app = await suite("rewritten");
 const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
 mkdirSync(SHOTS, { recursive: true });
 
-const RETIRED = `.inboxpage .proposal.proposal-act-retired[data-conversation="retired"]`;
+const LEASE = `.inboxpage .proposal.proposal-act-changes[data-conversation="lease"]`;
 const OFFLINE = ["/api/", "/events"];
 const GONE = "the box refused it: this proposal is not one the box holds";
 
@@ -47,8 +47,8 @@ const picture = (state: string): Promise<void> => app.page.screenshot(join(SHOTS
 app.scene("a tab holding writes across a rewrite starts over, keeps what stands and is told what is gone", async () => {
   await app.resize(PHONE);
   await app.open(WRITE_BASE);
-  // World one: a question in the retired card's conversation, so a line rests on the line that names the card.
-  await ask("retired", "what did the lease letter say");
+  // World one: a question in the lease card's conversation, so a line rests on the line that names the card.
+  await ask("lease", "what did the lease letter say");
   await app.page.waitFor(`document.querySelectorAll(".turn-person").length >= 1`, { timeout: 20000 });
   const standing = await converse(app.page, WRITE_BASE, "propose a pulled inbox tap changeset");
   const card = `.proposal[data-proposal="0"]`;
@@ -61,12 +61,12 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
   await tapped(app.page, `${card} .act-confirm.confirming`);
   await app.page.navigate(`${WRITE_BASE}/#/inbox`);
-  await app.page.waitFor(`document.querySelector('${RETIRED} .act-dismiss') !== null`, { timeout: 15000 });
-  await tapped(app.page, `${RETIRED} .act-dismiss`);
-  await app.page.waitFor(`document.querySelector('${RETIRED} [data-field^=reason]') !== null`, { timeout: 4000 });
-  await app.page.type(`${RETIRED} [data-field^=reason]`, "old");
-  await tapped(app.page, `${RETIRED} .act-dismiss.confirming`);
-  await ask("retired", "and when is it due");
+  await app.page.waitFor(`document.querySelector('${LEASE} .act-dismiss') !== null`, { timeout: 15000 });
+  await tapped(app.page, `${LEASE} .act-dismiss`);
+  await app.page.waitFor(`document.querySelector('${LEASE} [data-field^=reason]') !== null`, { timeout: 4000 });
+  await app.page.type(`${LEASE} [data-field^=reason]`, "old");
+  await tapped(app.page, `${LEASE} .act-dismiss.confirming`);
+  await ask("lease", "and when is it due");
   await picture("2-held-offline");
 
   // The box rewrites its stores under the tab, and the tab is reloaded before it reaches the box: the question stays
@@ -80,7 +80,7 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
 
   // The question is written again over the new lines and performed: both questions stand in the conversation, and the
   // box answered the second.
-  await app.page.navigate(`${WRITE_BASE}/#/secretary/retired`);
+  await app.page.navigate(`${WRITE_BASE}/#/secretary/lease`);
   await app.page.waitFor(`document.querySelectorAll(".turn-person").length === 2`, { timeout: 60000 });
   assert.match((await asked()).join(" | "), /and when is it due/);
   await app.page.waitFor(`document.querySelectorAll(".turn-person").length === 2 && !document.body.innerText.includes("Sending…") && !document.body.innerText.includes("Thinking") && document.body.innerText.split("Nothing has changed").length > 2`, { timeout: 90000 });
@@ -96,7 +96,7 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   assert.ok(!held[0]!.includes("waiting for the box"), "and it waits for nothing");
   await app.page.navigate(`${WRITE_BASE}/#/inbox`);
   await app.page.waitFor(`document.querySelector(".inboxpage .proposals[data-box='Answered']") !== null`, { timeout: 15000 });
-  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${RETIRED}').length`), 0, "and the retired card is gone");
+  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('${LEASE}').length`), 0, "and the lease card is gone");
   await app.page.evaluate(`document.querySelector(".outboxbar summary")?.click()`);
   await app.page.evaluate(`document.querySelector(".outboxbar").scrollIntoView({ block: "start" })`);
   await picture("4-refused");
@@ -106,7 +106,7 @@ app.scene("a tab holding writes across a rewrite starts over, keeps what stands 
   await app.page.waitFor(`document.querySelector('${card}')?.textContent.includes("Applied: 1 change")`, { timeout: 30000 });
 
   // A new question and a new tap are performed, as they were before the rewrite.
-  await ask("retired", "a new question after the rewrite");
+  await ask("lease", "a new question after the rewrite");
   await app.page.waitFor(`document.querySelectorAll(".turn-person").length === 3`, { timeout: 30000 });
   assert.equal((await outbox()).length, 1, "nothing new is held back");
   await converse(app.page, WRITE_BASE, "propose an inbox tap test changeset");

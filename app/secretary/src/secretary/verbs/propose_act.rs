@@ -143,7 +143,6 @@ impl Verb for ProposeAct {
             | Act::UnlockStore { .. }
             | Act::Disconnect { .. }
             | Act::Grant { .. }
-            | Act::Retired(_)
             | Act::AuthCode { .. }
             | Act::Erase { .. }
             | Act::Afresh { .. }

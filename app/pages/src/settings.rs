@@ -683,7 +683,6 @@ fn kind(row: &ProposalRow) -> Kind {
         | ProposedAct::UnlockStore { .. }
         | ProposedAct::Erase { .. }
         | ProposedAct::Retract { .. }
-        | ProposedAct::Retired { .. }
         | ProposedAct::AuthCode { .. }
         | ProposedAct::CalendarEvent { .. }
         | ProposedAct::Connect { .. }

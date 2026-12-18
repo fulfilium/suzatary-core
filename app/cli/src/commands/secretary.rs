@@ -580,7 +580,6 @@ fn begin_real(
         | Act::Disconnect { .. }
         | Act::Grant { .. }
         | Act::Retract { .. }
-        | Act::Retired(_)
         | Act::AuthCode { .. }
         | Act::CalendarEvent { .. }
         | Act::Erase { .. }
@@ -1041,7 +1040,6 @@ fn begin_recording(
         | Act::Disconnect { .. }
         | Act::Grant { .. }
         | Act::Retract { .. }
-        | Act::Retired(_)
         | Act::AuthCode { .. }
         | Act::CalendarEvent { .. }
         | Act::Erase { .. }

@@ -40,7 +40,6 @@ impl Sending {
                 | Act::Connect { .. }
                 | Act::Disconnect { .. }
                 | Act::Grant { .. }
-                | Act::Retired(_)
                 // A new event names no attendee, so the calendar invites nobody by mail.
                 | Act::CalendarEvent { .. }
                 | Act::Erase { .. }
