@@ -135,12 +135,12 @@ impl Markup {
             text: self.opening.clone(),
         };
         let field = crate::part::part(format!("{name}/{}", self.openings), &p);
-        if self.text == self.opening {
-            return view! { Div {Class => "markupfield", Role => "group", AriaLabel => label.to_owned()} @input(typed) [field] };
-        }
-        // Typing is answered on the page too, not only in the host's editor: what is typed is counted.
-        let size = format!("edited, {} characters", self.text.chars().count());
-        view! { Div {Class => "markupfield changed", Role => "group", AriaLabel => label.to_owned()} @input(typed) [field, view! { P "markupsize" [size.as_str()] }] }
+        let wears = if self.text == self.opening {
+            "markupfield"
+        } else {
+            "markupfield changed"
+        };
+        view! { Div {Class => wears, Role => "group", AriaLabel => label.to_owned()} @input(typed) [field] }
     }
 }
 
