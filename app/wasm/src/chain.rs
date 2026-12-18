@@ -96,15 +96,16 @@ impl Chain {
         let refused_acts: Vec<serde_json::Value> = replica
             .untaken()
             .into_iter()
-            .filter(|own| own.answer.refusal().is_some() && !own.node.is_signature())
+            .filter(|own| !own.node.is_signature())
             .filter_map(|own| {
+                let why = own.answer.refusal()?;
                 let (todo, words) = parse_envelope::<Event>(&schema, own.node.literal())
                     .ok()
                     .and_then(|e| {
                         todo_event(&e)
                             .map(|event| (event.todo().as_str().to_owned(), act_words(event)))
                     })?;
-                Some(serde_json::json!({ "name": own.node.name().to_hex(), "words": words, "todo": todo }))
+                Some(serde_json::json!({ "name": own.node.name().to_hex(), "words": words, "todo": todo, "why": why }))
             })
             .collect();
         json(&serde_json::json!({
@@ -447,6 +448,12 @@ mod tests {
         assert_eq!(excluded[0]["name"], sent[0].as_str());
         assert_eq!(excluded[0]["why"], "was refused by the remote: no");
         assert_eq!(excluded[0]["cure"], "Reset", "a reset lets go of it");
+        let refused = reading(&chain)["refused"].clone();
+        assert_eq!(refused[0]["todo"], "alpha");
+        assert_eq!(
+            refused[0]["why"], "no",
+            "the page draws the box's reason under the todo"
+        );
     }
 
     /// Under no root an act goes unsigned; a signature is this tab's when the change it signs

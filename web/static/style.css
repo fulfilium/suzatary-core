@@ -831,14 +831,10 @@ a {
   color: var(--primary);
 }
 
-/* An act this browser has taken and the box has not yet: quiet, on its own row (web/src/todo/row.ts). */
-.row.pending .rowmain {
-  color: var(--ink-muted);
-}
-
-.chip.queuedmark {
-  color: var(--ink-muted);
-  font-style: italic;
+/* The box refused an act on this todo: said under its title, where the person acted. */
+.rowrefused {
+  color: var(--primary);
+  font-size: var(--t-small);
 }
 
 .chip.ok {
@@ -2974,13 +2970,6 @@ h1[tabindex="-1"]:focus {
   border-color: var(--primary);
 }
 
-.queuedmark {
-  margin-left: 0.4em; /* em: beside a glyph */
-  font-weight: 400;
-  text-transform: none;
-  color: var(--ink-muted);
-}
-
 /* The model's reply while it streams: a dashed border, no second colour. */
 .turn.partial {
   border-style: dashed;
@@ -4424,6 +4413,11 @@ h1[tabindex="-1"]:focus {
   gap: var(--s-2);
   margin: 0;
   font-size: var(--t-small);
+}
+
+/* The ring of an item on its way is taller than the words that replace it, so the head keeps its height when the box answers. */
+.settledbatch[data-pile] .settledhead {
+  min-height: 1.65rem;
 }
 
 .settledwhat {

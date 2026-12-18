@@ -31,6 +31,8 @@ export namespace written {
     // pacer tries again. Only a store a person's decisions go to has one.
     readonly settle?: () => Promise<number>
     readonly told?: { readonly seen: (literals: readonly string[]) => Promise<void>; readonly told: () => Promise<ReadonlySet<string>> }
+    // A store whose refused and waiting writes a page draws beside the item they changed: the tab says none of them in a notice.
+    readonly drawn?: true
   }
 
   // Whether a hand-over posted every piece, or stopped at one the box did not take for now.
@@ -107,6 +109,7 @@ export namespace written {
       const made = step()
       if (made === undefined) return
       await e.stepped(made)
+      if (e.drawn !== undefined) return
       const device = e.told === undefined ? undefined : JSON.stringify([...(await e.told.told())])
       await told(e, read("told", Told(telling.settled(e.noun, before, e.store.refusals(), e.store.waiting(), device))))
     }

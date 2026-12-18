@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { CHAIN_LITERALS, fold, openInPlace, shownTodos, suite, untilReplica, WRITE_BASE, WRITE_HEADERS } from "./harness";
+import { CHAIN_LITERALS, fold, ON_ITS_WAY, openInPlace, piledSays, shownTodos, suite, untilReplica, WRITE_BASE, WRITE_HEADERS } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -19,9 +19,8 @@ await app.journal();
 const stateOf = async (todo: string): Promise<string | undefined> =>
   (await fold(app.page)).find((entry) => entry.todo === todo)?.state;
 
-/** What a line says while the box lacks this browser's act on it, or "" for a line that waits on nothing. */
-const sending = async (todo: string): Promise<string> =>
-  app.page.evaluate<string>(`document.querySelector('.tree .row[data-todo="${todo}"] .queuedmark')?.textContent ?? ""`);
+/** What the pile says of an act the box lacks, or "" for a todo it holds none of. */
+const sending = async (todo: string): Promise<string> => app.page.evaluate<string>(piledSays(todo));
 
 const tapDone = async (todo: string): Promise<void> => {
   // The button arrives with `GET /api/me`'s answer, after the list is drawn from the cached fold.
@@ -40,20 +39,20 @@ app.scene("two acts with no network reach the box on reconnect", async () => {
   await app.open(WRITE_BASE);
   // The replica has to be holding the chain before it can seal onto it.
   await untilReplica(app.page);
-  assert.equal(await app.page.evaluate<number>(`document.querySelectorAll(".tree .row.pending").length`), 0, "nothing is waiting before anything is tapped");
+  assert.equal(await app.page.evaluate<number>(ON_ITS_WAY), 0, "nothing is waiting before anything is tapped");
 
   await app.page.failRequests(["/objects"]);
   await tapDone(todos.flat.id);
   await tapDone(todos.checklist.id);
-  // Each line stays in sight, its card open, though the act made the card's value Fine.
+  // Each line left at its tap, and the pile says it is on its way.
   for (const todo of [todos.flat.id, todos.checklist.id])
-    await app.page.waitFor(`document.querySelector('.tree .row.pending[data-todo="${todo}"] .queuedmark')?.textContent === "done · sending"`, { timeout: 4000 });
+    await app.page.waitFor(`${piledSays(todo)} === "on its way"`, { timeout: 4000 });
 
   // The cards are gone because this browser folded the objects it holds; the chain has heard nothing.
   assert.equal(await stateOf(todos.flat.id), "open");
   assert.equal(await stateOf(todos.checklist.id), "open");
 
-  assert.deepEqual([await sending(todos.flat.id), await sending(todos.checklist.id)], ["done · sending", "done · sending"]);
+  assert.deepEqual([await sending(todos.flat.id), await sending(todos.checklist.id)], ["on its way", "on its way"]);
   assert.equal(await app.page.evaluate<boolean>(`document.getElementById("stale").hidden`), true, "the stream is up: no banner");
 
   await app.page.resumeRequests();
@@ -64,7 +63,7 @@ app.scene("two acts with no network reach the box on reconnect", async () => {
     `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.filter((e) => (e.todo === "${todos.flat.id}" || e.todo === "${todos.checklist.id}") && e.state === "completed").length === 2)`,
     { timeout: 15000 },
   );
-  await app.page.waitFor(`document.querySelectorAll(".tree .row.pending").length === 0`, { timeout: 15000 });
+  await app.page.waitFor(`${ON_ITS_WAY} === 0`, { timeout: 15000 });
   for (const todo of [todos.flat.id, todos.checklist.id]) {
     const entry = (await fold(app.page)).find((candidate) => candidate.todo === todo);
     assert.equal(entry?.state, "completed", todo);
@@ -83,7 +82,7 @@ app.scene("two replicas that diverged leave the box both heads, joined by nothin
 
   await app.page.failRequests(["/objects"]);
   await tapDone(mine);
-  await app.page.waitFor(`document.querySelector('.tree .row.pending[data-todo="${mine}"] .queuedmark')?.textContent === "done · sending"`, { timeout: 4000 });
+  await app.page.waitFor(`${piledSays(mine)} === "on its way"`, { timeout: 4000 });
   await app.page.resumeRequests();
 
   // A divergence is two objects resting on one parent, so the other replica may re-resolve a todo already closed.
@@ -128,7 +127,7 @@ app.scene("two replicas that diverged leave the box both heads, joined by nothin
 
   // The late branch's fact is believed though the box moved on before it arrived (SPEC §9.6), which last-writer-wins would fail.
   assert.equal(await stateOf(mine), "completed");
-  await app.page.waitFor(`document.querySelector('.tree .row.pending[data-todo="${mine}"]') === null`, { timeout: 4000 });
+  await app.page.waitFor(`${piledSays(mine)} !== "on its way"`, { timeout: 4000 });
   const holds = await app.page.evaluate<string>(
     `fetch("/api/skeleton").then((r) => r.json()).then((b) => JSON.stringify(b.nodes.map((o) => o.hash)))`,
   );

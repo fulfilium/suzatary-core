@@ -47,6 +47,7 @@ mod pairlink;
 pub mod palette;
 pub mod part;
 pub mod pending;
+mod pile;
 pub mod places;
 pub mod question;
 mod rank;

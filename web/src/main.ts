@@ -19,6 +19,7 @@ import stores from "./stores/stores";
 import once from "./algebra/once";
 import program from "./pages/program";
 import { installPresence } from "./app/presence";
+import stay from "./view/stay";
 import { byId, el } from "./view/dom";
 import { announce } from "./view/focus";
 import { aside, toast } from "./view/toast";
@@ -559,6 +560,7 @@ window.addEventListener("pageshow", (e) => void (e.persisted ? woke() : undefine
 draw(app.now());
 connect();
 installPresence();
+stay.install();
 signer.watch(keyed);
 // The loader brings the app in after the document's own load.
 document.documentElement.dataset["started"] = "app";

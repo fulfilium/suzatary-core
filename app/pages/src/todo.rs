@@ -1152,7 +1152,8 @@ impl Model {
         match write {
             Write::Act { acting } => {
                 self.note.clear();
-                said(acting, |of| Ask::Undo { of })
+                let title = self.entry().map_or_else(|| self.id.clone(), headline);
+                said(acting, &title, |of| Ask::Undo { of })
             }
             Write::Save => {
                 self.edit = Editing::Shut;
