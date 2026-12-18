@@ -144,7 +144,7 @@ fn the_cli_dismiss_cancels_the_proposal_the_route_would() {
     );
 }
 
-fn verify(instance: &Instance) -> std::process::Output {
+pub(crate) fn verify(instance: &Instance) -> std::process::Output {
     crate::binary::keyed()
         .args([
             "--instance",
