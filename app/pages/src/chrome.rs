@@ -182,19 +182,18 @@ pub(crate) fn page_headed<M: Clone>(
     let legend = c
         .legend
         .map(|l| view! { P "legend" {viewtree::Attr::Hidden => l.is_empty()} [l] });
-    // Keyed, so the status line coming and going moves the body and never draws it again.
-    let parts = [
-        back.map(|n| ("back", n)),
-        Some((
-            "head",
-            view! { Div "pagehead" [head, mark(crate::part::Mark::Rule)] },
-        )),
-        legend.map(|n| ("legend", n)),
-        Some(("now", view! { Div "pagenow" [c.now] })),
-        said.map(|n| ("status", n)),
-        Some(("body", view! { Div "pagebody" [body] })),
-    ];
-    view! { Div {Class => column} => parts.into_iter().flatten().map(|(k, n)| (k.to_owned(), n)) }
+    // Every slot is always drawn, hidden when empty, and none is keyed: a keyed node is a row of the still
+    // gate's window, and a body that is a row would differ at every reading. A slot that comes and goes
+    // moves nothing, since the others keep their places.
+    let hidden = || view! { Div {viewtree::Attr::Hidden => true} };
+    view! { Div {Class => column} [
+        back.unwrap_or_else(|| view! { Span {viewtree::Attr::Hidden => true} }),
+        view! { Div "pagehead" [head, mark(crate::part::Mark::Rule)] },
+        legend.unwrap_or_else(hidden),
+        view! { Div "pagenow" [c.now] },
+        said.unwrap_or_else(hidden),
+        view! { Div "pagebody" [body] },
+    ] }
 }
 
 /// `kind` is one of the modifiers `style.css` gives `.chip` (`""`, `ok`, `cat`, `kind`).
