@@ -30,8 +30,7 @@ pub struct Context {
     pub keys: Keys,
     /// Whether a page this tile opens would be drawn beside it (`tiles::Opens`).
     pub opens: Opens,
-    /// How many seconds this device's clock reads ahead of the box's (behind where negative), as
-    /// the last answer said; none before any did.
+    /// Seconds this device's clock reads ahead of the box's, as the last answer said.
     #[ts(type = "number | null")]
     pub clock: Option<i64>,
     /// The actor this device writes as.
@@ -115,8 +114,7 @@ pub enum AppEffect<A> {
     },
     /// Pull every store now.
     Sync,
-    /// A write kept in the tab's replica of the store it goes to, answered once with `Kept`. What it
-    /// does is read from the replicas, never from this answer.
+    /// A write kept in the tab's replica of its store, answered once with `Kept`.
     Act {
         ask: A,
         act: Act,
@@ -125,8 +123,7 @@ pub enum AppEffect<A> {
     },
     /// This device's signature of the registration of `key` for `actor`.
     Endorse { ask: A, actor: String, key: String },
-    /// A picked file's bytes kept on the device under their hash, until the box has them: the device
-    /// puts them before it hands over the line that names them.
+    /// A picked file's bytes kept on the device under their hash, until the box has them.
     Hold {
         #[ts(type = "string")]
         id: suzatary_held::attachment::AttachmentId,
@@ -150,6 +147,11 @@ pub enum AppEffect<A> {
     Core { ask: A, question: Core },
     /// Write the open chain's replica over from the box, dropping exactly the unsent objects named.
     Reset { losses: Vec<String> },
+    Undoable {
+        ask: A,
+        words: String,
+        lasts_ms: u64,
+    },
     /// Let this page go, then give the page below it this key.
     Press { key: Keyed },
     /// Put the box where its page was kept.
@@ -187,6 +189,15 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
                 question,
             },
             AppEffect::Reset { losses } => AppEffect::Reset { losses },
+            AppEffect::Undoable {
+                ask,
+                words,
+                lasts_ms,
+            } => AppEffect::Undoable {
+                ask: f(ask),
+                words,
+                lasts_ms,
+            },
             AppEffect::Press { key } => AppEffect::Press { key },
             AppEffect::Restore { lands } => AppEffect::Restore { lands },
         }
@@ -197,6 +208,8 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
 #[serde(tag = "type")]
 pub(crate) enum Core {
+    /// The chain's fold, as the page asks it on opening.
+    Fold,
     /// A chain's reading at an instant (`Read`).
     Reading { chain: String, at: String },
     /// The list's tree of `members`, grouped `by` (`groups`, `urgency` or `flat`).
@@ -587,30 +600,21 @@ pub(crate) enum Act {
     Answer {
         at: Asked,
         answer: Answering,
+        hold_ms: u32,
     },
     /// A decision the device keeps and could not write, dropped by the person.
-    LetGo {
-        at: Asked,
-    },
+    LetGo { at: Asked },
     Forget {
         fact: suzatary_memory::secretary::memory::FactId,
     },
     /// A summary and every one above it, written again from the owner's lines.
-    Retract {
-        node: String,
-    },
+    Retract { node: String },
     /// A watch on expected mail, closed.
-    CancelWatch {
-        watch: String,
-    },
+    CancelWatch { watch: String },
     /// A todo, by its reference, for which the box files the coding-session card.
-    Build {
-        todo: String,
-    },
+    Build { todo: String },
     /// A stored secret, by its handle, for which the box files the card asking for a new value.
-    Replace {
-        handle: String,
-    },
+    Replace { handle: String },
     /// A todo attached to a group or detached from it, spelled and sealed likewise.
     Membership {
         chain: String,
@@ -651,9 +655,7 @@ pub(crate) enum Act {
         how: Revision,
     },
     /// Sealed into the tab's replica of the topic store.
-    Topic {
-        write: TopicWrite,
-    },
+    Topic { write: TopicWrite },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]

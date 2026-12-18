@@ -78,7 +78,7 @@ export namespace acts {
       case "Answer": {
         const { conversation, index, proposal } = a.at
         const value = secret === undefined ? undefined : { text: secret, to: await keyOf(`${conversation}/${index}`) }
-        return storesync.tap(proposal, taking(a.answer, value), time.moment())
+        return storesync.tap(proposal, taking(a.answer, value), time.moment(), a.hold_ms)
       }
       case "LetGo":
         return void (await storesync.letGo(a.at.proposal))

@@ -11,6 +11,8 @@ const DWELL_MS = 6000;
 export interface ToastAction {
   readonly label: string;
   readonly onClick: () => void;
+  // How long the button stays (ms), where it is not `undo.ts`'s window.
+  readonly lasts?: number;
 }
 
 // An aside never replaces an act's notice while it dwells: it waits, the newest alone, until that notice ends. An act's
@@ -31,7 +33,7 @@ export namespace notice {
 
   export const HIDDEN: T = { type: "Hidden" };
 
-  const dwell = (n: Notice): number => (n.type === "Act" && n.action !== undefined ? UNDO_WINDOW_MS : DWELL_MS);
+  const dwell = (n: Notice): number => (n.type === "Act" && n.action !== undefined ? (n.action.lasts ?? UNDO_WINDOW_MS) : DWELL_MS);
   const shownFor = (n: Notice, at: number): T => ({ type: "Shown", notice: n, until: at + dwell(n) });
 
   const ended = (t: T, at: number): T => {

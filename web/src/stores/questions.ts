@@ -197,7 +197,7 @@ export namespace questions {
     // Sealed as this tab's line, read at once and handed over behind the answer: its name and its conversation.
     Line: { q: { readonly line: storeset.Line; readonly at: string; readonly actor: string }; a: storeset.Told }
     Acted: { q: { readonly lines: readonly string[] }; a: null }
-    Tap: { q: { readonly proposal: string; readonly tap: storeset.Tap; readonly at: string; readonly actor: string }; a: null }
+    Tap: { q: { readonly proposal: string; readonly tap: storeset.Tap; readonly at: string; readonly actor: string; readonly holdMs: number }; a: null }
     // Sealed as this tab's ask and handed over behind the answer; nothing where the ask waits already.
     Ask: { q: { readonly ask: string; readonly at: string; readonly actor: string }; a: null }
     // The asks a page draws, as JSON: each as its latest asking stands in the asks store this tab holds.
@@ -585,7 +585,7 @@ export namespace questions {
         case "LetGoRow":
           return stores.decisions.letGoRow(q.id).then(() => null)
         case "Tap":
-          return stores.tap(q.proposal, q.tap, q.at, q.actor).then(() => null)
+          return stores.tap(q.proposal, q.tap, q.at, q.actor, q.holdMs).then(() => null)
         case "Ask":
           return stores.ask(q.ask, q.at, q.actor).then(() => null)
         case "Asked":

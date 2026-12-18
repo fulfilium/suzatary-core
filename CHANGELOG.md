@@ -8,6 +8,24 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.534] - 2026-12-18
+
+### Fixed
+- The writes scene for Done waits for the page to take the box's answer before it checks that nothing is still on its way.
+- The Todos list says "Could not load" with a Retry when the box refuses its first fold, and Retry fetches the fold again and shows the busy state while it waits.
+
+## [2.1.533] - 2026-12-18
+
+### Fixed
+- The todo's action line and detail fields in the Edit form, and the add sheet's body field, are now labelled groups, so a screen reader names them. Nothing else on the page is drawn differently.
+
+## [2.1.532] - 2026-12-18
+
+### Changed
+- An answer to an Inbox card leaves the open list at your tap and goes into "Settled today". A card is held on your device first: 10 seconds for a mail to someone, 5 seconds for any other answer, and none for Fix. Undo in the pile brings the card back. Nothing has reached the box before the hold ends.
+- The hold ends early when you leave the page, so nothing waits where you cannot see it. A held answer survives a reload.
+- The two controls in a card's act row are 16 px apart.
+
 ## [2.1.531] - 2026-12-18
 
 ### Fixed

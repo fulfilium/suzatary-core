@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { BASE, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
+import { OPEN_PILE, BASE, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
 import type { Press } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -130,7 +130,7 @@ interface Shot {
   /** Phone only, drawn in a window this tall in place of the phone's own: a short window stands in for the keyboard. */
   readonly height?: number;
   /** Something to press before the shutter: no hash opens a sheet. */
-  readonly act?: (page: Page) => Promise<void>;
+  readonly act?: (page: Page, snap: (name: string) => Promise<void>) => Promise<void>;
   /** Whatever `act` opened is still open when the next shot arrives on the same hash, which is no route change. */
   readonly undo?: (page: Page) => Promise<void>;
   /** Drawn in the scene of the small fixes, not the width's own. */
@@ -166,6 +166,7 @@ type Stage = "open" | "typed" | "kept" | "done";
 
 let keptRun = 0;
 let releaseKept: () => Promise<void> = async () => {};
+let releaseGoing: () => Promise<void> = async () => {};
 const EDIT_BOX = ".editbox:not(.deferbox):not(.levelbox):not(.movesbox)";
 
 /** A todo added from the list, opened on its own page, and its body edited as far as `stage`. */
@@ -337,7 +338,7 @@ function sendingToast(width: number): Shot {
       await tapAtTheFoot(page, ".proposal .act-send");
       await page.waitFor(`document.querySelector(".proposal .act-send.confirming") !== null`, { timeout: 4000 });
       await page.click(".proposal .act-send.confirming");
-      await page.waitFor(`(document.querySelector("#toast")?.textContent ?? "") !== ""`, { timeout: 8000 });
+      await page.waitFor(`(document.querySelector("#toast")?.textContent ?? "") !== ""`, { timeout: 20000 });
     },
   };
 }
@@ -924,6 +925,61 @@ const SHOTS: readonly Shot[] = [
       await undoFromToast(page);
       await page.waitFor(`document.querySelector('${row(todos.flat.id)}') !== null`, { timeout: 8000 });
     },
+  },
+  // A device that never heard the fold, and the box refuses it: the list says why and offers Retry.
+  {
+    name: "todos-fold-failed",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => void (await foldRefused(page)),
+    undo: foldRestored,
+  },
+  // Retry just pressed: the box has not answered, and the button is busy.
+  {
+    name: "todos-fold-retrying",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await foldRefused(page);
+      await page.resumeRequests();
+      held = await page.holdRequests(["/api/"]);
+      await page.click("#view .problem .retry");
+      await page.untilHeld();
+      // The busy mark dims the control only after 300 ms.
+      await new Promise((done) => setTimeout(done, 700));
+    },
+    undo: foldRestored,
+  },
+  // Retry answered with the same refusal: the same words, and Retry is there to press again.
+  {
+    name: "todos-fold-refused-again",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await foldRefused(page);
+      await page.click("#view .problem .retry");
+      await page.untilFailed();
+      await page.waitFor(FOLD_REFUSED, { timeout: 15000 });
+    },
+    undo: foldRestored,
+  },
+  // The box answers on the next press: the list is drawn and the line is gone.
+  {
+    name: "todos-fold-done",
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await foldRefused(page);
+      await page.resumeRequests();
+      await page.click("#view .problem .retry");
+      // Polled inside the page: `waitFor` stops a page that says "Could not load", which this one does until the box answers.
+      await page.evaluate(`new Promise((done) => { const t = setInterval(() => { if (document.querySelectorAll(".tree .row").length > 0 && document.querySelector("#view .problem") === null) { clearInterval(t); done(true); } }, 50); })`);
+    },
+    undo: foldRestored,
   },
   // Done, refused for good: the row is open again, and the left-out line names the refusal once, in the box's words.
   {
@@ -1719,6 +1775,8 @@ const SHOTS: readonly Shot[] = [
       await proposedSend(page);
       const card = ".proposal";
       await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 20000 });
+      // An answer an earlier shot gave is held until its time ends: it must reach the box before the inbox stops reading.
+      await page.waitFor(`new Promise((ok) => { const o = indexedDB.open("suzatary-decisions"); o.onsuccess = () => { const r = o.result.transaction("decisions").objectStore("decisions").count(); r.onsuccess = () => ok(r.result === 0); }; })`, { timeout: 25000 });
       await page.failRequests(["/api/stores/inbox/content"]);
       unreadRun += 1;
       rerunTriage("--hold", `e2eshotunread${unreadRun}`);
@@ -1727,7 +1785,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector('${card} [data-field^=reason]') !== null`, { timeout: 4000 });
       await page.type(`${card} [data-field^=reason]`, "not this week");
       await page.click(`${card} .act-dismiss.confirming`);
-      await page.waitFor(`new Promise((ok) => { const o = indexedDB.open("suzatary-decisions"); o.onsuccess = () => { const r = o.result.transaction("decisions").objectStore("decisions").getAll(); r.onsuccess = () => ok(r.result.length === 1 && r.result[0].tried.type === "Failed"); }; })`, { timeout: 15000 });
+      await page.waitFor(`new Promise((ok) => { const o = indexedDB.open("suzatary-decisions"); o.onsuccess = () => { const r = o.result.transaction("decisions").objectStore("decisions").getAll(); r.onsuccess = () => ok(r.result.length === 1 && r.result[0].tried.type === "Failed"); }; })`, { timeout: 25000 });
       await page.waitFor(`document.querySelector('${card} .act-dismiss') === null && document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 8000 });
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
     },
@@ -1737,17 +1795,23 @@ const SHOTS: readonly Shot[] = [
   // buttons; just tapped, when it has left the list; kept on the device while the box takes no post, when the mark says so;
   // and, once the box answers, done and under "Settled today". The refused and trust states are `outbox-refused` and
   // `outbox-trust`; an answer the phone holds while the inbox does not read, and its being let go, are the next two.
-  ...(["card-before", "card-tapped", "card-kept-away", "card-done"] as const).map((name): Shot => ({
+  ...(["card-tapped", "card-refused", "card-kept-away", "card-held", "card-going", "card-done", "card-undone"] as const).map((name): Shot => ({
     name,
     hash: "#/inbox",
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
     base: WRITE_BASE,
     phoneOnly: true,
     cards: true,
-    act: async (page: Page): Promise<void> => {
+    act: async (page: Page, snap): Promise<void> => {
       const card = await cardOfChanges(page);
-      if (name === "card-before") return void (await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`));
-      if (name !== "card-done") await page.failRequests(["/api/stores/inbox/objects"]);
+      // Taken in the world of the tap, so that the badge's falling by one is the whole difference between the two pictures.
+      if (name === "card-tapped") {
+        await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+        await snap("card-before");
+      }
+      if (name === "card-going") releaseGoing = await page.holdRequests(["/objects"]);
+      else if (name === "card-refused") await page.refuseObjects(["/objects"], "this device may not answer cards here.");
+      else if (name !== "card-done" && name !== "card-held" && name !== "card-undone") await page.failRequests(["/api/stores/inbox/objects"]);
       // The place the card stands in, kept so that the picture after the tap frames its neighbours as card-before does.
       const place = await page.evaluate<number>(`(() => { document.querySelector('${card}').scrollIntoView({ block: "center" }); return window.scrollY; })()`);
       await tapped(page, `${card} .act-confirm`);
@@ -1755,17 +1819,37 @@ const SHOTS: readonly Shot[] = [
       await tapped(page, `${card} .act-confirm.confirming`);
       await page.waitFor(`document.querySelector('${card}') === null`, { timeout: 4000 });
       if (name === "card-tapped") await page.evaluate(`window.scrollTo(0, ${place})`);
+      if (name === "card-refused") {
+        await page.waitFor(`document.querySelector('${card} .problem')?.textContent?.startsWith("Not taken by the box")`, { timeout: 20000 });
+        await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+        await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+      }
       if (name === "card-kept-away") {
         await page.waitFor(`document.querySelector("#outbox summary")?.textContent === "1 not sent yet"`, { timeout: 15000 });
         await page.evaluate(`document.querySelector("#outbox details").open = true; window.scrollTo(0, 0)`);
       }
+      if (name === "card-held" || name === "card-going") {
+        const said = name === "card-held" ? "sends in a moment" : "on its way";
+        await page.waitFor(`(${OPEN_PILE}, [...document.querySelectorAll(".settledbatch .settledwhen")].some((w) => w.textContent === ${JSON.stringify(said)}))`, { timeout: 15000 });
+        await page.evaluate(`[...document.querySelectorAll(".settledbatch .settledwhen")].find((w) => w.textContent === ${JSON.stringify(said)}).scrollIntoView({ block: "center" })`);
+      }
+      if (name === "card-undone") {
+        await page.waitFor(`document.querySelector("#toast button") !== null`, { timeout: 4000 });
+        await tapped(page, "#toast button");
+        await page.waitFor(`document.querySelector('${card} .act-confirm') !== null && document.getElementById("toast")?.hidden !== false`, { timeout: 4000 });
+        await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+      }
       if (name === "card-done") {
-        await page.waitFor(`document.querySelector(".inboxpage").innerText.includes("Settled today")`, { timeout: 30000 });
+        // A done row says the time it settled, never one of the two words a row says while it waits.
+        const waits = JSON.stringify(["sends in a moment", "on its way"]);
+        await page.waitFor(`(${OPEN_PILE}, [...document.querySelectorAll(".settledbatch .settledwhen")].some((w) => !${waits}.includes(w.textContent)))`, { timeout: 30000 });
         await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
-        await page.evaluate(`[...document.querySelectorAll(".inboxpage *")].filter((n) => (n.textContent ?? "").trim().startsWith("Settled today")).pop()?.scrollIntoView({ block: "center" })`);
+        await page.evaluate(`[...document.querySelectorAll(".settledbatch .settledwhen")].find((w) => !${waits}.includes(w.textContent)).scrollIntoView({ block: "center" })`);
       }
     },
     undo: async (page: Page): Promise<void> => {
+      await releaseGoing();
+      releaseGoing = async () => {};
       await page.resumeRequests();
       await dropReplica(page, "inbox", false);
     },
@@ -1821,6 +1905,30 @@ const SHOTS: readonly Shot[] = [
 
 /** What a waiting shot holds at the box, let through by its `undo` once the picture is taken. */
 let held: () => Promise<void> = async () => {};
+/** The Todos list's own refusal line, with its Retry. */
+const FOLD_REFUSED = `document.querySelector("#view .problem .retry") !== null`;
+
+/** A device that holds nothing, opening the list while the box refuses the fold: the page is reloaded cold. */
+async function foldRefused(page: Page): Promise<void> {
+  // Forgotten from a page that holds nothing open, or the tab writes its copy back as it leaves.
+  await page.navigate(`${BASE}/manifest.webmanifest`);
+  await page.forget(new URL(BASE).origin);
+  // The fold is the worker's request, so the worker is attached before the page starts it.
+  await page.attachWorkers();
+  await page.failRequests(["/api/"]);
+  await page.navigate(`${BASE}/#/`);
+  await page.waitFor(FOLD_REFUSED, { timeout: 30000 });
+}
+
+
+/** What the next shot expects: the box answers again and the page is loaded afresh, so its list is drawn from a held fold. */
+async function foldRestored(page: Page): Promise<void> {
+  await page.resumeRequests();
+  await page.navigate(`${BASE}/manifest.webmanifest`);
+  await page.navigate(`${BASE}/#/`);
+  await page.waitFor(`document.querySelectorAll(".tree .row").length > 0`, { timeout: 30000 });
+}
+
 function release(drawn: string): (page: Page) => Promise<void> {
   return async (page: Page): Promise<void> => {
     await held();
@@ -1936,7 +2044,7 @@ const gallery = async (stop: AbortSignal, label: string, size: readonly [number,
     }
     const path = join(OUT, `${label}-${theme}-${shot.name}.png`);
     try {
-      if (shot.act !== undefined) await shot.act(app.page);
+      if (shot.act !== undefined) await shot.act(app.page, async (name) => { await painted(app.page); await app.page.screenshot(join(OUT, `${label}-${theme}-${name}.png`)); });
       await painted(app.page);
       await app.page.screenshot(path);
       if (shot.undo !== undefined) await shot.undo(app.page);

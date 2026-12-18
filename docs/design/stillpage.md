@@ -118,8 +118,8 @@ The simple behavior is one rule: **a tap takes**. The item leaves the list at on
 pile. Only a refusal or a loss speaks. The pile is where a person looks if they want to know more.
 They do not have to look.
 
-Stage 2 built the Todos half. Stage 3 builds the Inbox half, with the hold, and stage 4 builds the
-updates control; their tables below are still the design.
+Stage 2 built the Todos half. Stage 3 built the Inbox half, with the hold, as the Inbox table below
+says. Stage 4 builds the updates control; its table is still the design.
 
 ### Todos: Done (also Cancel, Reopen and Did it), as built in stage 2
 
@@ -143,22 +143,22 @@ updates control; their tables below are still the design.
 **Did it** on a recurring todo also goes to the pile ("Did it", then the tick). The todo stays out of
 the open list for the rest of the day: the list is the open todos minus today's pile. It comes back
 when the page is next opened on a later day. The box refuses to undo a tending (`Verb::undoable`), so
-until stage 3 Did it offers no Undo. Stage 3 holds it on the device for 5 s, like an Inbox answer,
-when the chain acts join the journal (`writepath.md` W5), and then it offers one.
+until the chain acts join the journal (`writepath.md` W5), Did it offers no Undo. Then it is held on
+the device for 5 s, like an Inbox answer, and offers one.
 
-### The Inbox: an answer that sends to another person
+### The Inbox: an answer that sends to another person, as built in stage 3
 
 The card asks "Send Ada the quote for the shelf?" with Confirm. The existing two-press confirm stays.
 
 | State | What the person sees | Picture |
 |---|---|---|
 | before | The card with its buttons. Confirm and Dismiss are at opposite ends of the act row. | [inbox-1-before](stillpage/inbox-1-before.svg) |
-| just tapped (100 ms) | The card is gone, and the cards below close up. "Settled today: 1 decision" reads "2 decisions". The foot notice reads "Sending: Send Ada the quote · Undo" for the hold (10 s). In the pile (drawn open in the picture), the item has a ring, "sends in a moment" and Undo. | [inbox-2-held](stillpage/inbox-2-held.svg) |
+| just tapped (100 ms) | The card is gone, and the cards below close up. "Settled today: 1 decision" reads "2 decisions". In the pile (drawn open in the picture), the item has a ring, "sends in a moment" and Undo, for the hold (10 s for a mail to someone, 5 s for the other answers). The foot notice reads "Sending: Send Ada the quote · Undo" (or "Answered: …"), and the pile row has the same Undo. | [inbox-2-held](stillpage/inbox-2-held.svg) |
 | on its way | After the hold, the pile row reads "on its way", with the ring. The Undo is gone, because nothing can call the answer back now. | [inbox-3-onway](stillpage/inbox-3-onway.svg) |
 | kept on the device, box out of reach | The same. After 5 s the shell's mark reads "1 not sent yet". | (as 3) |
 | done | The tick, "completed", and the time, as "Settled today" shows today. | [inbox-4-done](stillpage/inbox-4-done.svg) |
 | refused | The card is back in the open list with "Not taken by the box: <the door's words>" and its buttons, through the gate of rule 3. | [inbox-5-refused](stillpage/inbox-5-refused.svg) |
-| undone (within the hold) | The card is back where it was, with its buttons, at once. The notice reads "Not sent". Nothing reached the box. | [inbox-6-undone](stillpage/inbox-6-undone.svg) |
+| undone (within the hold) | The card is back where it was, with its buttons, at once. Nothing reached the box. | [inbox-6-undone](stillpage/inbox-6-undone.svg) |
 
 <img src="stillpage/inbox-1-before.svg" width="190" alt="inbox-1-before">
 <img src="stillpage/inbox-2-held.svg" width="190" alt="inbox-2-held">
@@ -217,8 +217,7 @@ nothing needs taking back.
 **Why 5 s and 10 s.** Gmail's undo-send defaults to 5 s and offers up to 30 s ([Gmail help][gmail]).
 Five seconds is long enough to see the notice and short enough that a person who walks away does not
 leave much waiting. A message to another person is the act nobody can take back, so it gets twice
-that. The notice and the pile show Undo exactly while it can work: the notice lasts as long as the
-hold.
+that. The pile row shows Undo exactly while it can work: as long as the hold. The foot notice lasts as long as the hold, so its Undo never outlives it (`AppEffect::Undoable` carries the length). The tab-bar badge is counted on the box (`refreshWaiting`), so it does not fall at the tap; the page's own sentence does. A hold ends when its instant comes, or when the page is hidden.
 
 **A closed app.** The journal is IndexedDB, so the decision survives a closed tab, a killed portal and
 a reload. The hold ends at its instant **or when the page is hidden** (`visibilitychange`), whichever

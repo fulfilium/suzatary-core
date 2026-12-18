@@ -11,7 +11,7 @@ use suzatary_inbox::secretary::inbox_event::{InboxEvent, Said};
 use suzatary_inbox::secretary::sealed_value::CardPublic;
 use suzatary_inbox::secretary::tap_answer::TapAnswer;
 
-use suzatary_store::replica::journal::{self, Seen, Tried, reading};
+use suzatary_store::replica::journal::{self, Hold, Seen, Tried, reading};
 use suzatary_stores::asks::{AskEvent, read, waits};
 use suzatary_topics::wire::topics::CardStanding;
 use wasm_bindgen::prelude::*;
@@ -145,12 +145,18 @@ pub fn decision_event(decision: &str) -> Result<String, JsError> {
 }
 
 /// Where a decision stands and what its store's next settling does with it, from the row's
-/// `tried` and what the store says (`Seen`), both as JSON; `why` of a failed try passes through.
+/// `tried`, its `hold` and what the store says (`Seen`), all as JSON, and the clock `now`; `why` of a failed try passes through.
 #[wasm_bindgen]
-pub fn decision_reading(tried: &str, seen: &str) -> Result<String, JsError> {
+pub fn decision_reading(tried: &str, seen: &str, hold: &str, now: f64) -> Result<String, JsError> {
     let tried: Tried<serde_json::Value> = parsed("tried", tried)?;
     let seen: Seen = parsed("seen", seen)?;
-    json(&reading(&tried, &seen))
+    let hold: Hold = parsed("hold", hold)?;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a clock in milliseconds, far inside i64"
+    )]
+    let now = now.round() as i64;
+    json(&reading(&tried, &seen, hold, now))
 }
 
 #[wasm_bindgen]
@@ -205,6 +211,7 @@ pub(crate) fn card_standing(standing: journal::Standing<Why>) -> CardStanding {
             why: Why::Spelling {},
             ..
         } => CardStanding::Unmade {},
+        journal::Standing::Held { until } => CardStanding::Held { until },
         journal::Standing::Sending => CardStanding::Sending {},
         journal::Standing::AwaitingTrust => CardStanding::AwaitingTrust {},
         journal::Standing::Refused { why } => CardStanding::Refused { why },

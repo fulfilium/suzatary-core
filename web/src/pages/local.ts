@@ -221,17 +221,36 @@ export namespace local {
     behind: () => null,
   }
 
-  // The open chain's rows as the tab's fold shows them; a kept copy asks the box for a fold about now.
-  const folded = reading.held(
+  // Why the box refused the fold, until one lands: the one place a failed ask of it becomes the page's problem. The
+  // opening and Retry both ask through it.
+  let refused: lo.Settled<never> | null = null
+  const refusal = new Set<() => void>()
+  export const foldAsked = (ask: () => Promise<void>): Promise<void> =>
+    ask()
+      .then(
+        () => void (refused = null),
+        (e: unknown) => void (refused = lo.error(lo.reason(e))),
+      )
+      .then(() => refusal.forEach(heard => heard()))
+
+  // The open chain's rows as the tab's fold shows them; a kept copy asks the box for a fold about now. A fold the tab
+  // does not hold, and the box refused, reads as the refusal.
+  const shown = reading.held(
     (): Answer<"Fold"> => {
       const f = store.state()
       return onscreen.loaded(f) ? { entries: f.entries, at: f.at } : null
     },
     heard => {
-      void ensureFold().catch(() => {})
-      return store.subscribe(() => heard())
+      void foldAsked(ensureFold)
+      refusal.add(heard)
+      const unheard = store.subscribe(() => heard())
+      return () => (refusal.delete(heard), unheard())
     },
   )
+  const folded: typeof shown = {
+    ...shown,
+    now: () => (refused !== null && !onscreen.loaded(store.state()) ? refused : shown.now()),
+  }
 
   // What this tab wrote that the box has not taken, as the worker last read it.
   // The files this device holds for the box, read again whenever a row moves.
