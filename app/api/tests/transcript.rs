@@ -76,7 +76,7 @@ fn at(n: u32) -> Datetime {
 /// Line `entry` of conversation `id` as the store keeps it: each slot of its words through the
 /// redaction door, as `LineEvent::write` sends them.
 fn scrubbed(id: &ConversationId, entry: &Entry<impl std::borrow::Borrow<Turn>>) -> Entry {
-    let (shape, words) = line_shape::split(entry).expect("a written kind");
+    let (shape, words) = line_shape::split(entry);
     let words = words
         .expect("a line with its words")
         .iter()
@@ -694,7 +694,7 @@ proptest! {
         use suzatary_lines::secretary::line_shape::{join, split};
         use suzatary_memory::secretary::words::{Gone, Words};
         for entry in through_the_door(&conversation(&script)) {
-            let (shape, words) = split(&entry).expect("a written kind");
+            let (shape, words) = split(&entry);
             let words = words.expect("a line the box writes holds its words");
             prop_assert_eq!(words.len(), shape.slots());
             let kept: Vec<_> = words.iter().cloned().map(Words::kept).collect();
@@ -705,7 +705,7 @@ proptest! {
                 lost[at] = Gone::Missing.into();
                 let read = join(&id(), shape.clone(), entry.at(), lost);
                 prop_assert_ne!(&read, &entry);
-                prop_assert_eq!(split(&read).map(|(shape, _)| shape), Some(shape.clone()));
+                prop_assert_eq!(split(&read).0, shape.clone());
             }
         }
     }

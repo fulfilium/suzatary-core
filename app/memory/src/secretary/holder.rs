@@ -10,8 +10,6 @@ pub enum Holder {
     Opened,
     /// The pages the box drew from the model's answers.
     Renders,
-    /// The model CLI's session files, by the session ids the lines record.
-    ModelSessions,
     /// The keys that open the sealed words, destroyed after every copy before them.
     Keys,
     /// The keys in the vault's daily snapshots, which open the data repository's ciphertext.
@@ -33,10 +31,9 @@ pub enum Fate {
 
 impl Holder {
     /// In the order the sweep empties them.
-    pub const ALL: [Holder; 7] = [
+    pub const ALL: [Holder; 6] = [
         Holder::Opened,
         Holder::Renders,
-        Holder::ModelSessions,
         Holder::Keys,
         Holder::Vault,
         Holder::DataHistory,
@@ -49,7 +46,6 @@ impl Holder {
         match self {
             Holder::Opened => "the words in memory",
             Holder::Renders => "the pages drawn from them",
-            Holder::ModelSessions => "the model's session files",
             Holder::Keys => "the keys that open them",
             Holder::Vault => "the keys in the vault's encrypted snapshots on Drive",
             Holder::DataHistory => {
@@ -62,9 +58,7 @@ impl Holder {
     #[must_use]
     pub const fn fate(self) -> Fate {
         match self {
-            Holder::Opened | Holder::Renders | Holder::ModelSessions | Holder::Keys => {
-                Fate::Deleted
-            }
+            Holder::Opened | Holder::Renders | Holder::Keys => Fate::Deleted,
             // `scripts/vault-backup.sh` keeps seven daily snapshots.
             Holder::Vault => Fate::Remains("for up to seven days"),
             Holder::DataHistory => Fate::Remains("until that history is rewritten"),

@@ -12,7 +12,6 @@ use suzatary_base::conversation_id::{ConversationId, DEFAULT};
 use suzatary_base::repo_ids::CommitId;
 /// The connection a setup line names, as a sealing reads it.
 pub use suzatary_connect::connect::TemplateId;
-use suzatary_conversations::secretary::model::SessionId;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{
     Covered, Decision, Entry, Kind, Namer, RunId, Scope,
@@ -73,31 +72,6 @@ pub enum LineShape {
         to: usize,
         by: String,
     },
-    /// The memory's version told.
-    MemorySeen { version: u64 },
-    Session {
-        session: SessionId,
-        model: String,
-        cwd: String,
-        /// Its surface digest.
-        surface: Option<String>,
-    },
-    /// A turn a session did not hear.
-    Unheard {
-        session: SessionId,
-        /// Who said it.
-        model: String,
-    },
-    /// A session kept from turn `from`.
-    Kept {
-        session: SessionId,
-        model: String,
-        cwd: String,
-        /// Its surface digest.
-        surface: Option<String>,
-        /// The first turn it was sent.
-        from: usize,
-    },
     /// How the asks send the conversation.
     Scoped { scope: Scope },
     /// A coding session moved on. Words: its report, or why it was dropped.
@@ -132,22 +106,13 @@ pub enum LineShape {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum CodingShape {
-    /// Fired, with the link its branch carries. Stored as `started`, since `fired` names the
-    /// older shape below.
+    /// Fired, with the link its branch carries. Stored as `started`.
     #[serde(rename = "started")]
     Fired {
         id: suzatary_inbox::coding::SessionId,
         /// Where it is watched.
         url: SessionUrl,
         link: Link,
-        at: String,
-    },
-    /// Fired before links, so no poll reads the repository it pushed to. Stored lines rest on it,
-    /// and it reads as a retired line.
-    #[serde(rename = "fired")]
-    Unlinked {
-        id: suzatary_inbox::coding::SessionId,
-        url: SessionUrl,
         at: String,
     },
     /// Reported on a branch.
@@ -184,10 +149,6 @@ impl LineShape {
             LineShape::Proposed { .. }
             | LineShape::Stopped { .. }
             | LineShape::Rewound { .. }
-            | LineShape::MemorySeen { .. }
-            | LineShape::Session { .. }
-            | LineShape::Kept { .. }
-            | LineShape::Unheard { .. }
             | LineShape::Scoped { .. }
             | LineShape::Coding { .. }
             | LineShape::Erased { .. }
@@ -216,10 +177,6 @@ impl LineShape {
             LineShape::ReviewFailed { .. } => "ReviewFailed",
             LineShape::Stopped { .. } => "Stopped",
             LineShape::Rewound { .. } => "Rewound",
-            LineShape::MemorySeen { .. } => "MemorySeen",
-            LineShape::Session { .. } => "Session",
-            LineShape::Kept { .. } => "Kept",
-            LineShape::Unheard { .. } => "Unheard",
             LineShape::Scoped { .. } => "Scoped",
             LineShape::Coding { .. } => "Coding",
             LineShape::Erased { .. } => "Erased",
@@ -231,12 +188,12 @@ impl LineShape {
 }
 
 /// A line's shape and its words, one per slot; no words for a line some of whose words are
-/// already gone, which is no line to write; `None` for a retired line, which nothing writes.
+/// already gone, which is no line to write.
 #[must_use]
 #[expect(clippy::too_many_lines, reason = "one arm per kind of line")]
-pub fn split<T: Borrow<Turn>>(entry: &Entry<T>) -> Option<(LineShape, Option<Vec<LineWords>>)> {
+pub fn split<T: Borrow<Turn>>(entry: &Entry<T>) -> (LineShape, Option<Vec<LineWords>>) {
     let one = |words: Option<LineWords>| words.map(|words| vec![words]);
-    Some(match entry {
+    match entry {
         Entry::Opened {
             title, model, kind, ..
         } => (
@@ -316,7 +273,6 @@ pub fn split<T: Borrow<Turn>>(entry: &Entry<T>) -> Option<(LineShape, Option<Vec
             },
             Some(Vec::new()),
         ),
-        Entry::Retired { .. } => return None,
         Entry::Scoped { scope, .. } => (LineShape::Scoped { scope: *scope }, Some(Vec::new())),
         Entry::Coding {
             proposal, session, ..
@@ -362,7 +318,7 @@ pub fn split<T: Borrow<Turn>>(entry: &Entry<T>) -> Option<(LineShape, Option<Vec
             },
             Some(Vec::new()),
         ),
-    })
+    }
 }
 
 fn coding(session: &Session) -> (CodingShape, Option<Vec<LineWords>>) {
@@ -498,10 +454,6 @@ pub fn join(
         },
         LineShape::Stopped { by } => Entry::Stopped { at, by },
         LineShape::Rewound { to, by } => Entry::Rewound { to, at, by },
-        LineShape::MemorySeen { .. }
-        | LineShape::Session { .. }
-        | LineShape::Kept { .. }
-        | LineShape::Unheard { .. } => Entry::Retired { at },
         LineShape::Scoped { scope } => Entry::Scoped { at, scope },
         LineShape::Coding { proposal, session } => {
             let coding = |session| Entry::Coding {
@@ -510,7 +462,6 @@ pub fn join(
                 session,
             };
             match session {
-                CodingShape::Unlinked { .. } => Entry::Retired { at },
                 CodingShape::Fired {
                     id,
                     url,
@@ -601,8 +552,7 @@ mod tests {
             title: Words::kept("t".to_owned()),
             model: "m".to_owned(),
             kind: Kind::Topic,
-        })
-        .expect("a written kind");
+        });
         assert!(matches!(
             shape,
             LineShape::Opened {

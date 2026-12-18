@@ -1931,7 +1931,7 @@ fn bulk_lines(
             }
             if share > 0 {
                 let words = suzatary_lines::secretary::line_shape::split(&entry.entry())
-                    .and_then(|(_, words)| words)
+                    .1
                     .unwrap_or_default();
                 let before = slots.len();
                 slots.extend(keys.into_iter().zip(words).take(share));

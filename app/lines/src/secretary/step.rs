@@ -145,10 +145,6 @@ impl Step {
             LineShape::Erased { keys, .. } => Step::Erased { keys: keys.clone() },
             LineShape::Reviewed { .. }
             | LineShape::ReviewFailed { .. }
-            | LineShape::MemorySeen { .. }
-            | LineShape::Session { .. }
-            | LineShape::Unheard { .. }
-            | LineShape::Kept { .. }
             | LineShape::Scoped { .. } => Step::Still,
             LineShape::Again { question, how, .. } => Step::Again {
                 question: *question,

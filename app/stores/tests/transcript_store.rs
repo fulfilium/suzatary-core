@@ -341,7 +341,6 @@ fn a_render_not_forgotten_keeps_its_key() {
     push_older(held.conversations(), &morning, &model(1, "An answer.")).expect("answered");
     let stuck = Conversations {
         renders: &Stuck,
-        sessions: &suzatary_base::capability::Nothing,
         ..held.conversations()
     };
     let keys: std::collections::BTreeSet<KeyName> = read(stuck, &morning).expect("read").lines()[1]

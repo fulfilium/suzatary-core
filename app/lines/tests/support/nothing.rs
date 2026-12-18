@@ -22,7 +22,6 @@ impl Conversations<'static> {
             keys: &Nothing,
             entropy: &Nothing,
             renders: &Nothing,
-            sessions: &Nothing,
             opened: &OPENED,
             runs: &*RUNS,
         }

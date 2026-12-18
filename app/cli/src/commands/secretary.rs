@@ -2553,7 +2553,6 @@ mod sign_in_completion {
             dir.path().join("lines-keys"),
             dir.path().join("lines-runs"),
             std::sync::Arc::new(suzatary_base::capability::Nothing),
-            std::sync::Arc::new(suzatary_base::capability::Nothing),
         );
         let inbox: super::ActingInbox = Box::leak(Box::new(InMemory::default()));
         let at =

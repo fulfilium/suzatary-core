@@ -278,7 +278,6 @@ pub fn whole(entry: &Entry) -> String {
         Entry::ReviewFailed { reason, .. } => format!("A review could not run: {reason}"),
         Entry::Stopped { .. } => "The owner stopped the answer.".to_owned(),
         Entry::Rewound { .. } | Entry::Again { .. } => "The owner asked again.".to_owned(),
-        Entry::Retired { .. } => "A line of retired bookkeeping.".to_owned(),
         Entry::Scoped { scope, .. } => format!("The model is asked over its {}.", scope.as_str()),
         Entry::Coding { .. } => "A coding session moved on.".to_owned(),
         Entry::Began { covers, .. } => format!(

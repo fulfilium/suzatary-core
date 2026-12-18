@@ -21,7 +21,6 @@ use crate::secretary::sequence;
 use crate::secretary::spoken::Plain;
 use crate::wire::lines::LineWriter;
 use suzatary_base::conversation_id::ConversationId;
-use suzatary_conversations::secretary::model::SessionId;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{
     ConversationState, Covered, Entry, Folded, NotAConversation, RunId, Said, Stored,
@@ -666,10 +665,6 @@ fn marks(lines: &[Written], stored: &Stored, turns: &[usize]) -> Vec<Mark<RunId>
             | LineShape::Reviewed { .. }
             | LineShape::ReviewFailed { .. }
             | LineShape::Rewound { .. }
-            | LineShape::MemorySeen { .. }
-            | LineShape::Session { .. }
-            | LineShape::Unheard { .. }
-            | LineShape::Kept { .. }
             | LineShape::Scoped { .. }
             | LineShape::Coding { .. }
             | LineShape::Erased { .. }
@@ -1482,7 +1477,6 @@ pub(crate) fn sweep_knowing(
         .filter_map(|line| line.keys().next().map(|key| (line, 0, key)));
     destroy(
         conversations,
-        &sessions(lines_of(graph.objects())),
         &waiting.read_elsewhere,
         dead_among(
             lines_of(graph.objects()),
@@ -1585,29 +1579,10 @@ impl<S: Slots> Slots for Sealed<'_, S> {
     }
 }
 
-/// Each conversation's model sessions, with the directory each was opened in.
-fn sessions<'l>(
-    lines: impl IntoIterator<Item = (&'l Hash, &'l LineEvent)>,
-) -> BTreeMap<&'l ConversationId, BTreeSet<(&'l SessionId, &'l str)>> {
-    let mut sessions: BTreeMap<_, BTreeSet<_>> = BTreeMap::new();
-    for (_, line) in lines {
-        if let LineShape::Session { session, cwd, .. } | LineShape::Kept { session, cwd, .. } =
-            line.shape()
-        {
-            sessions
-                .entry(line.conversation())
-                .or_default()
-                .insert((session, cwd.as_str()));
-        }
-    }
-    sessions
-}
-
 /// [`sweep`] of `slots` and of the `waiting` reseals' keys: every holder but the key store emptied
 /// of each, then every key whose holders are empty destroyed in one batch.
 fn destroy<'l>(
     conversations: Conversations<'_>,
-    sessions: &BTreeMap<&ConversationId, BTreeSet<(&SessionId, &str)>>,
     waiting: &'l [KeyName],
     slots: impl IntoIterator<Item = (&'l LineEvent, usize, &'l KeyName)>,
 ) -> Result<usize, StoreError> {
@@ -1632,11 +1607,6 @@ fn destroy<'l>(
                 Ok(())
             }
             Holder::Renders => conversations.renders.forget(slot_of(line, name)),
-            Holder::ModelSessions => sessions
-                .get(line.conversation())
-                .into_iter()
-                .flatten()
-                .try_for_each(|(id, cwd)| conversations.sessions.forget(id, cwd)),
             // The keys are destroyed below, together, once every other holder of each is
             // emptied; the rest are out of the box's reach, and the erase question names them.
             Holder::Keys | Holder::Vault | Holder::DataHistory | Holder::DeviceLines => Ok(()),
@@ -1823,25 +1793,6 @@ pub fn push_older(
     sealed(conversations, id, held, |id, actor, held, entropy| {
         LineEvent::older(id, actor, held, entry, entropy)
     })
-}
-
-/// A line of a retired kind appended to conversation `id`, as an older box wrote it, for the
-/// tests and fixtures that read a store holding one.
-#[cfg(any(test, feature = "nothing", feature = "fixture"))]
-pub fn push_retired(
-    conversations: Conversations<'_>,
-    id: &ConversationId,
-    at: Datetime,
-    shape: LineShape,
-) -> Result<(), StoreError> {
-    let _held = conversations.lines.locked()?;
-    let held = u32::try_from(read(conversations, id)?.lines().len())
-        .map_err(|_| StoreError::not_appended("conversation store", "too many lines"))?;
-    let line = LineEvent::retired(id.clone(), writer(), held, at, shape).ok_or_else(|| {
-        StoreError::not_appended("conversation store", "a shape still written is not retired")
-    })?;
-    conversations.lines.append(line)?;
-    Ok(())
 }
 
 /// The line `owed` answers on conversation `id`'s reading, appended under the lines' lock, where

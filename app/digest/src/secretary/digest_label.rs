@@ -37,7 +37,7 @@ pub enum Kind {
     ReviewFailed,
     Stopped,
     Rewound,
-    /// A line of the box's bookkeeping: a round's claim, a scope, a reseal, a retired line.
+    /// A line of the box's bookkeeping: a round's claim, a scope, a reseal
     Session,
     Coding,
     /// An erasure's line, or a line whose words were erased.
@@ -85,10 +85,7 @@ impl Kind {
             Entry::ReviewFailed { .. } => Kind::ReviewFailed,
             Entry::Stopped { .. } => Kind::Stopped,
             Entry::Rewound { .. } | Entry::Again { .. } => Kind::Rewound,
-            Entry::Retired { .. }
-            | Entry::Scoped { .. }
-            | Entry::Resealed { .. }
-            | Entry::Began { .. } => Kind::Session,
+            Entry::Scoped { .. } | Entry::Resealed { .. } | Entry::Began { .. } => Kind::Session,
             Entry::Coding { .. } => Kind::Coding,
             Entry::Erased { .. } => Kind::Erased,
         }

@@ -254,7 +254,6 @@ fn record_forms() -> Vec<String> {
             how: Rewind::Edit,
             by: "ada".to_owned(),
         },
-        Entry::Retired { at },
         Entry::Scoped {
             at,
             scope: Scope::Window,

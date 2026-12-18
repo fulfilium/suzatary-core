@@ -206,7 +206,6 @@ fn a_sweep_that_cannot_read_a_naming_deletes_nothing() {
                 keys: &suzatary_memory::secretary::locked_text::InMemoryKeys::default(),
                 entropy: &entropy,
                 renders: &suzatary_base::capability::Nothing,
-                sessions: &suzatary_base::capability::Nothing,
                 opened: &suzatary_lines::secretary::opened::Opened::default(),
             },
             owners: &std::collections::BTreeSet::new(),

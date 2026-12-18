@@ -14,7 +14,6 @@ use suzatary_base::capability::{Datetime, Entropy};
 use suzatary_base::conversation_id::ConversationId;
 use suzatary_base::refusal::{Refusal, Status};
 use suzatary_conversations::secretary::model::Model;
-use suzatary_conversations::secretary::model_sessions::ModelSessions;
 use suzatary_conversations::secretary::store;
 use suzatary_conversations::secretary::store::{Entry, Stored};
 use suzatary_memory::secretary::locked_text::{KeyName, TextKey};
@@ -32,8 +31,6 @@ pub struct Conversations<'a> {
     /// What the box keeps of the HTML the words were rendered to, emptied of a slot's copies
     /// before its key is destroyed.
     pub renders: &'a dyn RenderCache,
-    /// The model CLI's sessions, deleted before a key of their conversation is destroyed.
-    pub sessions: &'a dyn ModelSessions,
     /// The lines' fold, holding the words opened so far, forgotten before their key is destroyed.
     pub opened: &'a Opened,
     /// Where a round draws the run that claims it, and whether another's is gone.

@@ -120,8 +120,6 @@ pub enum NotALine {
     NoKey(String),
     #[error("an edit's question is a turn said, and this entry is none")]
     Unsaid,
-    #[error("a retired kind of line is never written")]
-    Retired,
 }
 
 /// The domain of a conversation's id.
@@ -302,7 +300,7 @@ impl LineEvent {
         held: u32,
         entry: &Entry<impl Borrow<Turn>>,
     ) -> Result<(Self, Vec<LineWords>), NotALine> {
-        let (shape, words) = line_shape::split(entry).ok_or(NotALine::Retired)?;
+        let (shape, words) = line_shape::split(entry);
         let words = words.ok_or(NotALine::Gone)?;
         let line = Self {
             conversation,
@@ -362,35 +360,6 @@ impl LineEvent {
         Ok((line, opens))
     }
 
-    /// A line of a retired kind with no words, as the session bookkeeping stored it, for the
-    /// tests and fixtures that read a store holding one; `None` for a shape still written.
-    #[cfg(any(test, feature = "nothing", feature = "fixture"))]
-    #[must_use]
-    pub fn retired(
-        conversation: ConversationId,
-        actor: Actor,
-        held: u32,
-        at: Datetime,
-        shape: LineShape,
-    ) -> Option<Self> {
-        matches!(
-            shape,
-            LineShape::MemorySeen { .. }
-                | LineShape::Session { .. }
-                | LineShape::Kept { .. }
-                | LineShape::Unheard { .. }
-        )
-        .then_some(Self {
-            conversation,
-            at,
-            actor,
-            held,
-            carried: Carried::Written,
-            shape,
-            words: Vec::new(),
-        })
-    }
-
     /// Line `entry` locked as scrubbed `under` rules other than the current ones, its words not
     /// scrubbed, for the tests and the fixture's stale store.
     #[cfg(any(test, feature = "nothing", feature = "fixture"))]
@@ -402,7 +371,7 @@ impl LineEvent {
         entry: &Entry,
         entropy: &dyn Entropy,
     ) -> Result<(Self, Vec<TextKey>), NotALine> {
-        let (shape, words) = line_shape::split(entry).ok_or(NotALine::Retired)?;
+        let (shape, words) = line_shape::split(entry);
         let words = words.ok_or(NotALine::Gone)?;
         let mut line = Self {
             conversation,
@@ -691,32 +660,6 @@ fn shape_fields(shape: &LineShape) -> Vec<Value> {
         LineShape::ReviewFailed { standing } => vec![standing.to_value()],
         LineShape::Stopped { by } => vec![by.to_value()],
         LineShape::Rewound { to, by } => vec![to.to_value(), by.to_value()],
-        LineShape::MemorySeen { version } => vec![version.to_value()],
-        LineShape::Session {
-            session,
-            model,
-            cwd,
-            surface,
-        } => vec![
-            session.to_value(),
-            model.to_value(),
-            cwd.to_value(),
-            surface.to_value(),
-        ],
-        LineShape::Unheard { session, model } => vec![session.to_value(), model.to_value()],
-        LineShape::Kept {
-            session,
-            model,
-            cwd,
-            surface,
-            from,
-        } => vec![
-            session.to_value(),
-            model.to_value(),
-            cwd.to_value(),
-            surface.to_value(),
-            from.to_value(),
-        ],
         LineShape::Scoped { scope } => vec![scope.to_value()],
         LineShape::Coding { proposal, session } => {
             vec![proposal.to_value(), json_field::to_value(session)]
@@ -775,26 +718,6 @@ fn shape_of(fields: Fields<'_>) -> Result<LineShape, ProdromeError> {
             to: fields.get("to")?,
             by: fields.get("by")?,
         },
-        "MemorySeen" => LineShape::MemorySeen {
-            version: fields.get("version")?,
-        },
-        "Session" => LineShape::Session {
-            session: fields.get("session")?,
-            model: fields.get("model")?,
-            cwd: fields.get("cwd")?,
-            surface: fields.get("surface")?,
-        },
-        "Unheard" => LineShape::Unheard {
-            session: fields.get("session")?,
-            model: fields.get("model")?,
-        },
-        "Kept" => LineShape::Kept {
-            session: fields.get("session")?,
-            model: fields.get("model")?,
-            cwd: fields.get("cwd")?,
-            surface: fields.get("surface")?,
-            from: fields.get("from")?,
-        },
         "Scoped" => LineShape::Scoped {
             scope: fields.get("scope")?,
         },
@@ -842,10 +765,6 @@ fn signature(shape: &LineShape) -> Constructor {
         LineShape::ReviewFailed { .. } => REVIEW_FAILED,
         LineShape::Stopped { .. } => STOPPED,
         LineShape::Rewound { .. } => REWOUND,
-        LineShape::MemorySeen { .. } => MEMORY_SEEN,
-        LineShape::Session { .. } => SESSION,
-        LineShape::Unheard { .. } => UNHEARD,
-        LineShape::Kept { .. } => KEPT,
         LineShape::Scoped { .. } => SCOPED,
         LineShape::Coding { .. } => CODING,
         LineShape::Erased { .. } => ERASED,
@@ -924,10 +843,6 @@ const UNWORDED: &[Constructor] = headed_constructors!(
         ("Proposed", &["object", "revises"]),
         ("Stopped", &["by"]),
         ("Rewound", &["to", "by"]),
-        ("MemorySeen", &["version"]),
-        ("Session", &["session", "model", "cwd", "surface"]),
-        ("Unheard", &["session", "model"]),
-        ("Kept", &["session", "model", "cwd", "surface", "from"]),
         ("Scoped", &["scope"]),
         ("Erased", &["keys", "erasure"]),
         ("Began", &["covers", "run"]),
@@ -990,10 +905,6 @@ const RESEALED: Constructor = named(WORDED, "Resealed");
 const PROPOSED: Constructor = named(UNWORDED, "Proposed");
 const STOPPED: Constructor = named(UNWORDED, "Stopped");
 const REWOUND: Constructor = named(UNWORDED, "Rewound");
-const MEMORY_SEEN: Constructor = named(UNWORDED, "MemorySeen");
-const SESSION: Constructor = named(UNWORDED, "Session");
-const UNHEARD: Constructor = named(UNWORDED, "Unheard");
-const KEPT: Constructor = named(UNWORDED, "Kept");
 const SCOPED: Constructor = named(UNWORDED, "Scoped");
 const ERASED: Constructor = named(UNWORDED, "Erased");
 const BEGAN: Constructor = named(UNWORDED, "Began");
@@ -1522,67 +1433,10 @@ mod tests {
         }
     }
 
-    /// THE RETIRED LINES: every shape the session bookkeeping stored still prints and reads
-    /// back as itself, its widest counts included, and reads as [`Entry::Retired`]; no entry of
-    /// that kind is written.
+    /// THE CODING LINE: a fired line stores its session's link under the word
+    /// `started` and reads back as itself.
     #[test]
-    fn a_retired_line_reads_back_and_is_never_written() {
-        use suzatary_conversations::secretary::model::SessionId;
-        let session = SessionId::new("96f709a3-43d7-4453-bf59-6fb5291b5a3c").expect("a uuid");
-        for shape in [
-            LineShape::MemorySeen { version: u64::MAX },
-            LineShape::Session {
-                session: session.clone(),
-                model: "a-cli/small".to_owned(),
-                cwd: "/srv".to_owned(),
-                surface: Some("ab".repeat(32)),
-            },
-            LineShape::Kept {
-                session: session.clone(),
-                model: "a-cli/small".to_owned(),
-                cwd: "/srv".to_owned(),
-                surface: None,
-                from: usize::MAX,
-            },
-            LineShape::Unheard {
-                session,
-                model: "a-cli/small".to_owned(),
-            },
-        ] {
-            let line = LineEvent {
-                conversation: id(),
-                at: at(),
-                actor: Actor::new("assistant").expect("an actor"),
-                held: u32::MAX,
-                carried: Carried::Written,
-                shape,
-                words: Vec::new(),
-            };
-            let print = canonical(&line);
-            let read: LineEvent =
-                parse_event(&LineVocabulary, &print).expect("a stored line reads");
-            assert_eq!(read, line, "{print}");
-            let entry = read.entry(&opened_by(&[]));
-            assert_eq!(entry, Entry::Retired { at: at() });
-            let plain: Plain = Entry::Retired { at: at() };
-            assert!(matches!(
-                LineEvent::write(
-                    id(),
-                    Actor::new("assistant").expect("an actor"),
-                    0,
-                    &plain,
-                    &Counting::default(),
-                ),
-                Err(NotALine::Retired)
-            ));
-        }
-    }
-
-    /// THE CODING LINE'S MIGRATION: a fired line stores its session's link under the word
-    /// `started` and reads back as itself; a line stored as `fired` before a fire drew a link
-    /// reads, from its stored bytes, as a retired session line, so its session leaves the fold.
-    #[test]
-    fn a_fired_line_carries_its_link_and_an_unlinked_one_reads_as_retired() {
+    fn a_fired_line_carries_its_link() {
         use crate::secretary::line_shape::CodingShape;
         use suzatary_inbox::coding::Session;
         let fired = CodingShape::Fired {
@@ -1620,13 +1474,6 @@ mod tests {
                 ..
             }
         ));
-
-        let unlinked = r#"{"state":"fired","id":"cse_01fixture","url":"https://claude.ai/code/cse_01fixture","at":"2026-11-30T23:38:36.133167"}"#;
-        let older = print.replace(&stored, unlinked);
-        let old: LineEvent =
-            parse_event(&LineVocabulary, &older).expect("an unlinked fired line reads");
-        assert_eq!(canonical(&old), older, "and prints as stored");
-        assert_eq!(old.entry(&opened_by(&[])), Entry::Retired { at: at() });
     }
 
     #[test]
@@ -1677,7 +1524,7 @@ mod tests {
                 by: None,
             };
             let (line, keys) = written(&entry);
-            let (_, words) = crate::secretary::line_shape::split(&entry).expect("a written kind");
+            let (_, words) = crate::secretary::line_shape::split(&entry);
             let words = words.expect("a whole turn has words");
             for (slot, said) in words.iter().enumerate() {
                 let opened = line.open(slot, &keys[slot]).expect("opens");
@@ -1714,7 +1561,7 @@ mod tests {
                 &Counting::default(),
             )
             .expect("a line");
-            let (_, words) = crate::secretary::line_shape::split(&entry).expect("a written kind");
+            let (_, words) = crate::secretary::line_shape::split(&entry);
             let said = words.expect("a whole turn has words").remove(0).scrubbed().expect("scrubs");
             proptest::prop_assert_eq!(line.open(0, &keys[0]), Some(said.clone()));
             let Entry::Said { turn: Turn::Model { text, .. }, .. } = line.entry(&opened_by(&keys)) else {

@@ -31,8 +31,6 @@ enum Step {
     Rewind(u8),
     /// The owner asks the last round again, editing its question or not.
     Again(Rewind, Vec<Inner>),
-    /// A line of the retired session bookkeeping.
-    Retired,
 }
 
 /// What happens between two asks of one round.
@@ -107,7 +105,6 @@ fn step() -> impl Strategy<Value = Step> {
             proptest::collection::vec(inner(), 0..2)
         )
             .prop_map(|(how, inner)| Step::Again(how, inner)),
-        2 => Just(Step::Retired),
     ]
 }
 
@@ -642,10 +639,6 @@ proptest! {
                     }
                     conversation.answer(n, inner, Asking::Digest, Written::Now)?;
                 }
-                Step::Retired => conversation.plain(
-                    Entry::Retired { at: at() },
-                    false,
-                )?,
             }
         }
         let (labels, carried) = read(&conversation.lines, &[]);

@@ -2417,7 +2417,6 @@ pub struct Fakes {
     >,
     pub conversations: Conversations,
     /// Every answer block an erasure emptied from the render cache, by source.
-    pub forgot: Arc<suzatary_stores::stores::conversations::Forgot>,
     pub memory:
         suzatary_io_chains::objects::Objects<suzatary_memory::secretary::memory_event::MemoryEvent>,
     pub decisions: suzatary_io_chains::objects::Objects<suzatary_todo::decisions::DecisionEvent>,
@@ -2482,7 +2481,6 @@ impl Fakes {
             root.join("secretary-lines-keys"),
             root.join("secretary-lines-runs"),
             Arc::clone(&forgot) as _,
-            Arc::clone(&forgot) as _,
         );
         conversations
             .lines
@@ -2525,7 +2523,6 @@ impl Fakes {
                 upload_store(&root),
             ),
             conversations,
-            forgot,
             memory: suzatary_io_chains::objects::Objects::open(root.join("memory")),
             decisions: suzatary_io_chains::objects::Objects::open(root.join("decisions")),
             memory_texts: suzatary_io_local::texts::Texts::open(

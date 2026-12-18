@@ -126,7 +126,6 @@ fn conversations_over<'a>(
         keys,
         entropy,
         renders: &suzatary_base::capability::Nothing,
-        sessions: &suzatary_base::capability::Nothing,
         opened: Box::leak(Box::default()),
     }
 }

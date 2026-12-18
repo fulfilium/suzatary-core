@@ -4,7 +4,6 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use suzatary_conversations::secretary::model_sessions::ModelSessions;
 use suzatary_lines::secretary::conversations::Conversations;
 use suzatary_lines::secretary::line_event::LineEvent;
 use suzatary_lines::secretary::opened::Opened;
@@ -23,7 +22,6 @@ pub struct ConversationStores {
     keys_at: PathBuf,
     /// The rendered answer blocks the server draws through, so an erasure empties it.
     renders: Arc<dyn RenderCache + Send + Sync>,
-    sessions: Arc<dyn ModelSessions + Send + Sync>,
     /// One cache per keys directory in the process, so a sweep by any holder forgets the words
     /// for every holder.
     opened: Arc<Opened>,
@@ -37,7 +35,6 @@ impl ConversationStores {
         keys: PathBuf,
         runs: PathBuf,
         renders: Arc<dyn RenderCache + Send + Sync>,
-        sessions: Arc<dyn ModelSessions + Send + Sync>,
     ) -> Self {
         Self {
             lines: objects::Objects::open(lines),
@@ -46,7 +43,6 @@ impl ConversationStores {
             keys_at: keys,
             runs: Locks::at(runs),
             renders,
-            sessions,
         }
     }
 
@@ -58,7 +54,6 @@ impl ConversationStores {
             self.keys_at.clone(),
             self.runs.dir().to_path_buf(),
             Arc::clone(&self.renders),
-            Arc::clone(&self.sessions),
         );
         again.lines = again.lines.watching_as(&self.lines);
         again
@@ -72,7 +67,6 @@ impl ConversationStores {
             keys: &self.keys,
             entropy: &SystemEntropy,
             renders: &*self.renders,
-            sessions: &*self.sessions,
             opened: &self.opened,
             runs: &self.runs,
         }
@@ -112,7 +106,6 @@ mod tests {
                 dir.path().join(keys),
                 dir.path().join("runs"),
                 Arc::clone(&renders),
-                Arc::new(suzatary_base::capability::Nothing),
             )
         };
         let (one, two, other) = (open("keys"), open("keys"), open("other-keys"));

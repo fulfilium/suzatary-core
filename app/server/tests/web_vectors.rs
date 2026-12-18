@@ -2958,7 +2958,7 @@ fn reseal_again(lines: &Conversations) {
         .filter(|written| !matches!(written.line.shape(), LineShape::Resealed { .. }))
         .flat_map(|written| {
             let words = suzatary_lines::secretary::line_shape::split(&written.entry)
-                .and_then(|(_, words)| words)
+                .1
                 .expect("words");
             written.line.keys().cloned().zip(words).collect::<Vec<_>>()
         })

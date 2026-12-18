@@ -1,6 +1,5 @@
 //! The conversations held in memory, for tests: never a store anyone relies on.
 
-use suzatary_conversations::secretary::model_sessions::ModelSessions;
 use suzatary_lines::nothing::Counting;
 use suzatary_lines::secretary::conversations::Conversations;
 use suzatary_lines::secretary::line_event::LineEvent;
@@ -53,20 +52,6 @@ impl RenderCache for Forgot {
     }
 }
 
-impl ModelSessions for Forgot {
-    fn forget(
-        &self,
-        id: &suzatary_conversations::secretary::model::SessionId,
-        cwd: &str,
-    ) -> Result<(), String> {
-        self.0
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner)
-            .push(format!("session {id} in {cwd}"));
-        Ok(())
-    }
-}
-
 impl InMemory {
     /// The stores as one value.
     #[must_use]
@@ -76,7 +61,6 @@ impl InMemory {
             keys: &self.keys,
             entropy: &self.entropy,
             renders: &self.forgot,
-            sessions: &self.forgot,
             opened: &self.opened,
             runs: &self.runs,
         }
