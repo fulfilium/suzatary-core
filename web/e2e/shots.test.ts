@@ -1079,6 +1079,8 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       // An ask the box took stands for this device's key, so each shot starts from a new key.
       await page.click(".settingshere .act-renewkey");
+      await page.waitFor(`document.querySelector(".settingshere .act-renewkey.confirming") !== null`, { timeout: 4000 });
+      await page.click(".settingshere .act-renewkey.confirming");
       await page.waitFor(`document.querySelector(".settingshere .act-asktrust") !== null`, { timeout: 8000 });
       const unmarked = `document.querySelector('[aria-busy="true"]') === null`;
       if (state === "refused") await page.refuseRequests(["/api/devices/ask"], "The box does not take this ask now.");
