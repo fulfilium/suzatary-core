@@ -177,3 +177,13 @@ app.scene("Undo inside the hold brings the card back and nothing reaches the box
   assert.equal(await todoIn("e2eholdundo"), false, "the answer never reached the box");
   assert.equal(await app.page.evaluate<number>(pileWhen(HELD)), 0, "the pile holds nothing of it");
 });
+
+app.scene("the foot notice offers Undo for the hold, and its Undo brings the card back", async () => {
+  const id = await cardProposed("propose a held notice undo");
+  await confirmed(id);
+  await app.page.waitFor(`(document.getElementById("toast")?.textContent ?? "").startsWith("Answered:") || (document.getElementById("toast")?.textContent ?? "").startsWith("Sending:")`, { timeout: 4000 });
+  await app.page.evaluate(`document.querySelector("#toast button").click()`);
+  await app.page.waitFor(`document.querySelector('${card(id)} .act-confirm') !== null`, { timeout: 4000 });
+  await new Promise((later) => setTimeout(later, HOLD_MS + 1500));
+  assert.equal(await todoIn("e2eholdnotice"), false, "the answer never reached the box");
+});

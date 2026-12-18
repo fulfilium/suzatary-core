@@ -345,6 +345,10 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdreload\", \"body\": \"A held reload todo\", \"rationale\": \"an answer held across a reload\"}], \"why\": \"An answer held across a reload.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
+    "when": "propose a held notice undo",
+    "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdnotice\", \"body\": \"A held notice todo\", \"rationale\": \"an answer called back by the notice\"}], \"why\": \"An answer called back.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
     "when": "propose a held undo",
     "reply": "{\"say\": \"Proposed.\", \"calls\": [{\"verb\": \"propose_changes\", \"args\": {\"chain\": \"life\", \"acts\": [{\"act\": \"add\", \"todo\": \"e2eholdundo\", \"body\": \"A held undo todo\", \"rationale\": \"an answer called back\"}], \"why\": \"An answer called back.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
