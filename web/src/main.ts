@@ -176,10 +176,14 @@ const hide = async (key: number): Promise<void> => {
   await focusAfter("Door");
 };
 
-const leftLine = leftout.install(byId("excluded"), (copy) => {
+const leftLine = leftout.install(byId("excluded"), async (copy) => {
   const named = storesync.named(copy);
-  if (named?.type === "Store") void storesync.reset(named.name, toast);
-  if (named?.type === "Chain") void resetChain(named.name, new Set());
+  try {
+    if (named?.type === "Store") await storesync.reset(named.name, toast);
+    if (named?.type === "Chain") await resetChain(named.name, new Set());
+  } catch {
+    toast("The reset did not finish. This copy was not changed. Try again.");
+  }
 }, {
   named: name => unsent().refused.find(r => r.name === name)?.words ?? null,
   // A reader is `chain/<name>` for a todo chain and `store/<name>` for a store of objects.
