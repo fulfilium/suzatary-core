@@ -97,9 +97,9 @@ export namespace journal {
     // One timer, for the earliest hold still to end: every change of the journal sets it again.
     let timer: ReturnType<typeof setTimeout> | null = null
     const arm = (): void => {
-      if (timer !== null) clearTimeout(timer)
-      timer = null
       void readRows(db, store, why, null).then(rows => {
+        if (timer !== null) clearTimeout(timer)
+        timer = null
         const at = rows.flatMap(e => (e.hold.type === "Until" && e.hold.at > now() ? [e.hold.at] : []))
         if (at.length === 0) return
         timer = setTimeout(() => ended.forEach(f => f()), Math.min(...at) - now())
