@@ -4412,6 +4412,11 @@ h1[tabindex="-1"]:focus {
   font-size: var(--t-small);
 }
 
+/* The ring of an item on its way is taller than the words that replace it, so the head keeps its height when the box answers. */
+.settledbatch[data-pile] .settledhead {
+  min-height: 1.65rem;
+}
+
 .settledwhat {
   font-weight: 600;
   color: var(--ink);
