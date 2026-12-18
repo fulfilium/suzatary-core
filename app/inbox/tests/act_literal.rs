@@ -22,8 +22,10 @@ fn every_stored_act_reads_back_and_prints_as_stored() {
     }
 }
 
-/// A golden file only grows, bar the lines that name the deadline price, which the box no longer
-/// reads: each line of it as `origin/master` holds it, or as the first parent holds it where there
+/// The stored forms whose lines left the golden files when their readers were deleted.
+const RETIRED: [&str; 2] = ["DeadlinePrice(", "lacking='google-client'"];
+
+/// A golden file only grows, bar the lines that name a stored form the box no longer reads: each line of it as `origin/master` holds it, or as the first parent holds it where there
 /// is no `origin/master` (a pull request's merge on GitHub), stands here.
 fn only_grows(golden: &str, here: &str) {
     let git = |args: &[&str]| {
@@ -45,7 +47,7 @@ fn only_grows(golden: &str, here: &str) {
     assert!(shown.status.success(), "git show {base}:{golden}");
     let held: std::collections::BTreeSet<&str> = here.lines().collect();
     for line in String::from_utf8(shown.stdout).expect("text").lines() {
-        if line.contains("DeadlinePrice(") {
+        if RETIRED.iter().any(|stored| line.contains(stored)) {
             continue;
         }
         assert!(

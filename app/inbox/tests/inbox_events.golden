@@ -4,7 +4,7 @@ Triaged(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', act=Auth
 Asked(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', act=Auth(account='her@example.test'), why='she asked', sources=('mail:abcdef012345',), asked='proposal:default/0', serves=None, spec=None)
 Offered(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', plugin='ics', act=Auth(account='her@example.test'), why='she asked', sources=('mail:abcdef012345',), asked='proposal:default/0', serves='todo:life/reply', spec=None)
 NotSent(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', attempt=1, reason='no network')
-Lacks(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', attempt=2, lacking='google-client')
+Lacks(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', attempt=2, lacking='microsoft-send:ada@example.test')
 Refused(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', attempt=3, reason='refused for good')
 Unfinished(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', attempt=4, reason='half sent', link='https://example.test/finish')
 Started(proposal='p0', at=datetime(2026, 10, 12, 9, 0, 0), actor='ada', attempt=5, began='2026-10-12T09:00:00', expires_at='2026-10-12T09:15:00')

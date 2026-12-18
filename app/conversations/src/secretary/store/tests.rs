@@ -566,7 +566,10 @@ fn every_response() -> Vec<Responded> {
         Responded::Tried {
             attempt: 1,
             tried: Tried::Lacks {
-                lacking: suzatary_mail::mail::lacking::Lacking::GoogleClient,
+                lacking: suzatary_mail::mail::lacking::Lacking::GoogleSend(
+                    suzatary_mail::mail::address::EmailAddress::new("ada@example.test")
+                        .expect("an address"),
+                ),
             },
         },
         Responded::Dismissed {
