@@ -301,6 +301,14 @@ pub(crate) fn counted(n: usize, one: &str, many: &str) -> String {
     format!("{n} {}", suzatary_base::spelling::plural(n, one, many))
 }
 
+/// Where a press that drops work stands: not asked, asked whether to, or running and not to be pressed again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Pressing {
+    Idle,
+    Asking,
+    Running,
+}
+
 /// The mark beside a control waiting on the box, shown at once, since the person pressed it.
 #[must_use]
 pub(crate) fn inline_wait<M>() -> Node<M> {
