@@ -228,7 +228,7 @@ export async function resetChain(chain: string, shown: ReadonlySet<string>): Pro
     store.dispatch({ type: "Reset" })
     await foldHeld()
   } catch {
-    told("The reset did not finish. This copy was not changed. Try again.")
+    told("The reset did not finish. Try again.")
   } finally {
     await readUnsent()
   }

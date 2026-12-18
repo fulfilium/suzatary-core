@@ -178,11 +178,13 @@ const hide = async (key: number): Promise<void> => {
 
 const leftLine = leftout.install(byId("excluded"), async (copy) => {
   const named = storesync.named(copy);
-  try {
-    if (named?.type === "Store") await storesync.reset(named.name, toast);
-    if (named?.type === "Chain") await resetChain(named.name, new Set());
-  } catch {
-    toast("The reset did not finish. This copy was not changed. Try again.");
+  if (named?.type === "Chain") await resetChain(named.name, new Set());
+  if (named?.type === "Store") {
+    try {
+      await storesync.reset(named.name, toast);
+    } catch {
+      toast("The reset did not finish. Try again.");
+    }
   }
 }, {
   named: name => unsent().refused.find(r => r.name === name)?.words ?? null,
