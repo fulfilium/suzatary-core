@@ -1511,9 +1511,11 @@ impl Model {
                 view! { Button "sincedismiss" {Type => "button"} @click(Msg::Resetting(Pressing::Asking)) ["Reset this copy from the box"] }
             }
             Pressing::Asking => view! { Div "renewask" [
-                view! { Span "proposalconfirm" [format!("Reset this copy from the box? {} not yet sent to the box will be lost.", chrome::counted(lost, "change", "changes"))] },
-                view! { Button "act act-erase confirming" {Type => "button"} @click(Msg::Reset) ["Reset this copy"] },
-                view! { Button "act act-keep" {Type => "button"} @click(Msg::Resetting(Pressing::Idle)) ["Keep this copy"] },
+                view! { Div "proposalconfirm" [format!("Reset this copy from the box? {} not yet sent to the box will be lost.", chrome::counted(lost, "change", "changes"))] },
+                view! { Div "answers" [
+                    view! { Button "act act-erase confirming" {Type => "button"} @click(Msg::Reset) ["Reset this copy"] },
+                    view! { Button "act act-keep" {Type => "button"} @click(Msg::Resetting(Pressing::Idle)) ["Keep this copy"] },
+                ] },
             ] },
             Pressing::Running => {
                 view! { Button "sincedismiss" {Type => "button", Disabled => true} [inline_wait(), "Resetting this copy…"] }

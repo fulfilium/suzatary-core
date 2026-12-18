@@ -52,11 +52,14 @@ export namespace leftout {
           const lost = refusals.loses(r.chain)
           const drops = lost === null ? "Every change not yet at the box" : `${lost} ${lost === 1 ? "change" : "changes"} not yet at the box`
           return [
-            el("span", { class: "proposalconfirm" }, `Reset this copy from the box? ${drops} will be lost.`),
-            " ",
-            el("button", { type: "button", class: "act act-erase confirming", onclick: () => reset(r.chain) }, "Reset this copy"),
-            " ",
-            el("button", { type: "button", class: "act act-keep", onclick: () => stand(r.chain, null) }, "Keep this copy"),
+            el("div", { class: "proposalconfirm" }, `Reset this copy from the box? ${drops} will be lost.`),
+            el(
+              "div",
+              null,
+              el("button", { type: "button", class: "act act-erase confirming", onclick: () => reset(r.chain) }, "Reset this copy"),
+              " ",
+              el("button", { type: "button", class: "act act-keep", onclick: () => stand(r.chain, null) }, "Keep this copy"),
+            ),
           ]
         }
         case undefined:

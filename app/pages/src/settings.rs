@@ -1108,9 +1108,11 @@ fn renewal(m: &Model, first: bool, label: &str) -> Node<Msg> {
         }
         Pressing::Idle => button("act act-renewkey", label, Msg::Renewal(Pressing::Asking)),
         Pressing::Asking => view! { Div "renewask" [
-            view! { Span "proposalconfirm" ["Make a new key for this device? The new key must be trusted again before this device writes; until then its changes wait here."] },
-            view! { Button "act act-renewkey confirming" {Type => "button"} @click(Msg::Run(Act::Renew)) ["Make a new key"] },
-            button("act act-keep", "Keep this key", Msg::Renewal(Pressing::Idle)),
+            view! { Div "proposalconfirm" ["Make a new key for this device? The new key must be trusted again before this device writes; until then its changes wait here."] },
+            view! { Div "answers" [
+                view! { Button "act act-renewkey confirming" {Type => "button"} @click(Msg::Run(Act::Renew)) ["Make a new key"] },
+                button("act act-keep", "Keep this key", Msg::Renewal(Pressing::Idle)),
+            ] },
         ] },
         Pressing::Running => view! { Div "renewask" [
             view! { Button "act act-renewkey" {Type => "button", Disabled => true} [crate::chrome::inline_wait(), "Making a new key…"] },
