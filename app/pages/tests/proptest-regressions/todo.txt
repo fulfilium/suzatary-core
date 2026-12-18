@@ -1,0 +1,7 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 4a068abdf2a867a205f77c66b24c5fca3eebd37d8192ba7c5a0dde44c388e7b1 # a held fold, then Edit Toggle(true) and Body edits: a press answers nothing

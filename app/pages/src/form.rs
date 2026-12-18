@@ -134,12 +134,13 @@ impl Markup {
             rows,
             text: self.opening.clone(),
         };
+        let field = crate::part::part(format!("{name}/{}", self.openings), &p);
         let wears = if self.text == self.opening {
             "markupfield"
         } else {
             "markupfield changed"
         };
-        view! { Div {Class => wears} @input(typed) [crate::part::part(format!("{name}/{}", self.openings), &p)] }
+        view! { Div {Class => wears, Role => "group", AriaLabel => label.to_owned()} @input(typed) [field] }
     }
 }
 
