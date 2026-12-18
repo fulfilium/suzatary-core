@@ -26,6 +26,14 @@ const KNOWN: &[(&[&str], &[&str], &str)] = &[
         ],
         "the law's sample words are no number, and the host sends a range only a number",
     ),
+    (
+        &["Todo"],
+        &[
+            "the todo's action line, in Typst markup",
+            "detail, in Typst markup — empty clears it",
+        ],
+        "after the first change, the host's editor (a part) draws each keystroke; the page's tree has nothing more to show",
+    ),
 ];
 
 /// The page's name as the table spells it: the last type in `P`'s path.

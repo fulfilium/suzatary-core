@@ -98,7 +98,7 @@ export interface Core {
   /** The event, a canonical print, that a decision's print makes as an object of its store. */
   decision_event: (decision: string) => string;
   /** `{standing, settling}` of a journal row's `tried` and what its store says (`Seen`), as JSON. */
-  decision_reading: (tried: string, seen: string) => string;
+  decision_reading: (tried: string, seen: string, hold: string, now: number) => string;
   /** `{hash, text}`: the `Signed`, refused unless `signature` verifies. */
   signed: (object: string, key: string, signature: string) => string;
   /** Why a text is no topic (`Topic::new`'s refusal), or `undefined` for a topic. */

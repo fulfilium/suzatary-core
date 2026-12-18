@@ -26,7 +26,23 @@ export namespace decisions {
   // The device's journal of decisions, a database of its own beside the keys: no replica's reset touches it.
   export const DB = "suzatary-decisions"
   export const STORE = "decisions"
-  const db: idb.Db = { name: DB, version: 1, store: STORE, upgrade: s => void s.createObjectStore(STORE) }
+  // Version 2 gave each row a hold: a row an earlier build kept was kept free.
+  export const DATABASE: idb.Db = {
+    name: DB,
+    version: 2,
+    store: STORE,
+    upgrade: (s, tx, from) => {
+      if (from === 0) return void s.createObjectStore(STORE)
+      const rows = tx.objectStore(STORE)
+      const cursor = rows.openCursor()
+      cursor.onsuccess = () => {
+        const at = cursor.result
+        if (at === null) return
+        rows.put({ ...at.value, hold: { type: "Free" } }, at.key)
+        at.continue()
+      }
+    },
+  }
 
   // The stores a decision is for.
   export type Name = "inbox" | "asks"
@@ -60,7 +76,7 @@ export namespace decisions {
 
   export type T = {
     // The card `proposal` answered with `tap`, kept before any store is read; throws, nothing kept, in the card's words.
-    readonly answer: (proposal: string, tap: storeset.Tap, at: string, actor: string) => Promise<void>
+    readonly answer: (proposal: string, tap: storeset.Tap, at: string, actor: string, holdMs: number) => Promise<void>
     // The ask `ask` (a page's act of the box, as JSON), kept the same way.
     readonly ask: (ask: string, at: string, actor: string) => Promise<void>
     // Each kept decision for `name` that no object spells, spelled; how many were, and how many could not be made. Rows whose
@@ -77,6 +93,10 @@ export namespace decisions {
     readonly letGoRow: (id: string) => Promise<void>
     // The decisions no object spells yet, for the mark: a kept one waits for the box, an unmade one says why.
     readonly held: () => Promise<readonly Held[]>
+    // Every hold ended at once, as when the page is hidden.
+    readonly release: () => Promise<void>
+    // `f` is called when the earliest hold ends.
+    readonly due: (f: () => void) => void
     readonly changed: (f: () => void) => void
   }
 
@@ -89,7 +109,7 @@ export namespace decisions {
   }
 
   export const of = (core: Core, places: { readonly [N in Name]: Place }, now: () => number): T => {
-    const j = journal.of<Name, Why>(db, d.oneOf<Name>(NAMES), Why)
+    const j = journal.of<Name, Why>(DATABASE, d.oneOf<Name>(NAMES), Why, now)
 
     // What the store says of the event the decision makes. A decision whose event the core cannot spell is `Spelling`, and a
     // store that cannot answer is `Unreadable`.
@@ -122,7 +142,7 @@ export namespace decisions {
     }
 
     const reading = (e: journal.Entry<Name, Why>, seen: journal.Seen): journal.Reading<Why> => {
-      const read = Reading(JSON.parse(core.decision_reading(JSON.stringify(e.tried), JSON.stringify(seen))))
+      const read = Reading(JSON.parse(core.decision_reading(JSON.stringify(e.tried), JSON.stringify(seen), JSON.stringify(e.hold), now())))
       if (read.type === "Error") throw new Error(`where a decision stands: unexpected shape (${read.e})`)
       return read.v.standing.type === "Refused" && (e.store === "asks" || cardEnded(e)) ? { ...read.v, settling: "Drop" } : read.v
     }
@@ -152,9 +172,9 @@ export namespace decisions {
     }
 
     // Kept, or the words of why not: a decision the device did not keep is one the person taps again.
-    const kept = async (store: Name, decision: string): Promise<void> => {
+    const kept = async (store: Name, decision: string, hold: journal.Hold): Promise<void> => {
       try {
-        await j.keep(store, decision)
+        await j.keep(store, decision, hold)
       } catch (x: unknown) {
         throw new Error(`This phone did not keep your answer (${lo.reason(x)}). Tap again.`)
       }
@@ -164,20 +184,20 @@ export namespace decisions {
       const observed = observe(e)
       return reading(e, observed.type === "Seen" ? observed.seen : { type: "Nowhere" }).standing
     }
-    const unsent = (e: journal.Entry<Name, Why>): boolean => ((t: string) => t === "Kept" || t === "Unmade")(standingOf(e).type)
+    const unsent = (e: journal.Entry<Name, Why>): boolean => ((t: string) => t === "Held" || t === "Kept" || t === "Unmade")(standingOf(e).type)
     const standings = async (): Promise<readonly journal.Standing<Why>[]> => (await j.all()).map(standingOf)
 
     return {
       // A card answered stands as it was answered, in this tab or another of the same browser; an answer the box refused is
       // replaced by this one.
-      answer: async (proposal, tap, at, actor) => {
+      answer: async (proposal, tap, at, actor, holdMs) => {
         const before = (await j.rows("inbox")).filter(e => answered(e.decision) === proposal)
         const refused = before.filter(e => standingOf(e).type === "Refused")
         if (refused.length < before.length) return
         for (const e of refused) await j.drop(e.id)
-        await kept("inbox", core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY))))
+        await kept("inbox", core.decide_answer(proposal, at, actor, JSON.stringify(tap), crypto.getRandomValues(new Uint8Array(ENTROPY))), holdMs === 0 ? { type: "Free" } : { type: "Until", at: now() + holdMs })
       },
-      ask: (ask, at, actor) => kept("asks", core.decide_ask(ask, at, actor)),
+      ask: (ask, at, actor) => kept("asks", core.decide_ask(ask, at, actor), { type: "Free" }),
       settle,
       standings: async () => {
         const own: { [proposal: string]: journal.Standing<Why> } = {}
@@ -197,6 +217,8 @@ export namespace decisions {
         (await j.all()).flatMap((e): readonly Held[] => {
           const s = standingOf(e)
           switch (s.type) {
+            case "Held":
+              return []
             case "Kept":
               return [{ store: PLACE[e.store], name: e.id, standing: { type: "Kept" } }]
             case "Unmade":
@@ -212,6 +234,8 @@ export namespace decisions {
         const held = { ...report.ZEROS }
         for (const standing of await standings()) {
           switch (standing.type) {
+            case "Held":
+              break
             case "Kept":
               held.kept += 1
               break
@@ -241,6 +265,8 @@ export namespace decisions {
               ? { class: "unreadable", store: why.store, since: report.naive(since), tries, error: why.error }
               : { class: "spelling", store: why.store, since: report.naive(since), tries, error: why.why },
           ),
+      release: j.release,
+      due: j.due,
       changed: j.changed,
     }
   }

@@ -1017,12 +1017,14 @@ impl Model {
                         Some(("Reopen", Msg::Act(e.todo.clone(), Verb::Reopen)))
                     }
                     (pile::Way::Going | pile::Way::Done { .. }, Some(_))
-                    | (pile::Way::Done { .. }, None) => None,
+                    | (pile::Way::Done { .. }, None)
+                    | (pile::Way::Held { .. }, _) => None,
                 };
                 Some(Item {
                     key: e.todo.clone(),
                     title: headline(e),
                     said,
+                    source: None,
                     way,
                     act: act.filter(|_| self.writes()),
                 })
@@ -2519,6 +2521,7 @@ impl Model {
         pile::drawn(
             &self.context.offsets,
             &self.settled(),
+            ("todo", "todos"),
             open,
             Msg::Fold(PILE.to_owned(), open.flip()),
         )

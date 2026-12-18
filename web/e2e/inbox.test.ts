@@ -261,6 +261,12 @@ async function decisionOf(conversation: string): Promise<string | undefined> {
   return proposals.find((p) => p.asked === `proposal:${conversation}/0`)?.state.kind;
 }
 
+/** Waits for what the hold sends: an answer leaves its card at the tap and reaches the box when the hold ends. */
+async function eventually(read: () => boolean | Promise<boolean>, within = 25000): Promise<void> {
+  const end = Date.now() + within;
+  while (!(await read()) && Date.now() < end) await new Promise((r) => setTimeout(r, 250));
+}
+
 async function answer(row: string, verb: string): Promise<void> {
   await tapped(app.page, `${row} .act-${verb}`);
   await app.page.waitFor(`document.querySelector('${row} .proposalconfirm') !== null`, { timeout: 4000 });
@@ -289,6 +295,7 @@ app.scene("a send that sent nothing offers Try again, and trying again sends it 
 
   await answer(row, "send");
   await app.page.waitFor(`document.querySelector('${row}') === null`, { timeout: 15000 });
+  await eventually(() => sentWith("The failing reply") === 1);
   assert.equal(sentWith("The failing reply"), 1, "the second tap sent it, once");
   assert.equal(await decisionOf(id), "completed", "sending it closed its decision");
 });
@@ -338,7 +345,11 @@ app.scene("a triage card and a changeset open on their summary, and a tap perfor
   await app.page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
   await tapped(app.page, `${card} .act-confirm.confirming`);
   await app.page.waitFor(`document.querySelector('${card}') === null`, { timeout: 15000 });
-  const entries = await fold(app.page);
+  let entries = await fold(app.page);
+  await eventually(async () => {
+    entries = await fold(app.page);
+    return entries.find((entry) => entry.todo === HELD)?.state === "completed";
+  });
   assert.equal(entries.find((entry) => entry.todo === HELD)?.state, "completed", "both acts are on the chain");
 
   // Nothing of this scene is left standing for a later file.

@@ -120,10 +120,10 @@ export namespace storesync {
 
   // The owner's `tap` of the proposal `proposal`, sealed and signed by the worker as this tab's actor and kept before this
   // answers; the box takes it behind the answer, and the card is drawn from what the replicas hold.
-  export const tap = async (proposal: string, tap: storeset.Tap, at: string): Promise<void> => {
+  export const tap = async (proposal: string, tap: storeset.Tap, at: string, holdMs: number): Promise<void> => {
     const actor = app.actor(app.now())
     if (actor === null) throw new Error("this device only reads, so it taps nothing")
-    await inflight.held(remote.ask({ type: "Tap", proposal, tap, at, actor }, "Page"))
+    await inflight.held(remote.ask({ type: "Tap", proposal, tap, at, actor, holdMs }, "Page"))
   }
 
   // The ask `ask` sealed by the worker as this tab's actor and kept before this answers; the box performs it behind the
