@@ -339,7 +339,7 @@ The scenes, at `PHONE` (390 × 844), over `WRITE_BASE` and `PROPOSED_BASE`:
 | fast double tap, Inbox | the same, on Confirm's second press | none | held, then refused | One answer is kept, and the next card is unanswered. |
 | the hold survives a reload | Confirm, then reload at 2 s | none | — | After the load the answer is handed over without a second tap, and the Undo is gone. |
 | Undo within the hold | Confirm, then Undo at 2 s | none | — | No request to `/objects` names the card, and the card is back. |
-| the updates control | none | to the middle | the scene changes a row in the window at the terminal (`atTheTerminal`, `todo update`) | Nothing moved. The foot notice reads "1 update" and the row keeps its old words and top. Pressing Show applies the reading, the row has the new words at the same top, and the line is gone. |
+| the updates control, once per page: the Todos list, a todo's page, the Inbox, a conversation, the mail list | none | to the middle | the scene changes what the page shows at the terminal (a todo update, a proposal, a remembered fact); the mail list has no such change and stays quiet | Nothing moved. The foot notice reads "1 update" and the window keeps its old words and top. Pressing Show applies the reading, the same top, the line gone. The mail list shows no line and moves nothing for three seconds. |
 
 Each tap scene runs twice, once with the answer held and once with it refused, as the brief asks;
 the two hold scenes need no answer from the box. The double tap uses touch events, not `click`, because the guard is measured on a pointer press.
@@ -453,7 +453,7 @@ notice, passed to the host as `updates`. The one deletion asked for, `todos.rs` 
 hold, is not a wait for a reading: the model must draw some tree until the worker answers, so
 `regrow`, `grown` and `wants` stay. The gate holds the reading before `regrow` runs, and the
 worker's answer after Show is the answer to an ask the page made, not a reading to hold again.
-Proof: Prosopon's laws 1 to 4 above; here the scene "the updates control", and the scenes of
+Proof: Prosopon's laws 1 to 4 above; here the scenes "the updates control: <page>", and the scenes of
 `still.test.ts`. Files here: `app/Cargo.toml`, `flake.nix`, `flake.lock`, `web/src/view/toast.ts`,
 `web/src/pages/program.ts`, `web/e2e/still.test.ts`.
 
