@@ -6246,3 +6246,9 @@ h1[tabindex="-1"]:focus {
 .markupfield.changed {
   border-inline-start-color: currentColor;
 }
+
+.markupsize {
+  margin: 0;
+  font-size: var(--t-small);
+  opacity: 0.7;
+}
