@@ -23,6 +23,8 @@ pub enum InboxHeader {
     Responded { proposal: String, phase: Phase },
     /// The owner's tap of a proposal.
     Tapped { proposal: String },
+    /// A settled proposal of a kind no build reads, removed by a migration of the stored forms.
+    Removed { proposal: String },
 }
 
 skeleton_wire! {
@@ -44,6 +46,7 @@ pub fn header_of(event: &InboxEvent) -> InboxHeader {
             phase: responded.phase(),
         },
         Said::Tapped(_) => InboxHeader::Tapped { proposal },
+        Said::Removed => InboxHeader::Removed { proposal },
     }
 }
 

@@ -18,7 +18,7 @@ impl Lines {
             .into_iter()
             .filter_map(|line| match line {
                 Line::Placed(standing) => Some(*standing),
-                Line::Unplaced(_) => None,
+                Line::Unplaced(_) | Line::Removed(_) => None,
             })
             .collect()
     }
@@ -27,14 +27,14 @@ impl Lines {
     pub fn standings(&self) -> impl Iterator<Item = &Standing> {
         self.0.iter().filter_map(|line| match line {
             Line::Placed(standing) => Some(&**standing),
-            Line::Unplaced(_) => None,
+            Line::Unplaced(_) | Line::Removed(_) => None,
         })
     }
 
     /// The lines it cannot place, in order, each with why.
     pub fn unplaced(&self) -> impl Iterator<Item = &Unplaced> {
         self.0.iter().filter_map(|line| match line {
-            Line::Placed(_) => None,
+            Line::Placed(_) | Line::Removed(_) => None,
             Line::Unplaced(unplaced) => Some(unplaced),
         })
     }

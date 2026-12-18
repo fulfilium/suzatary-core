@@ -26,14 +26,17 @@ impl Json for InboxEvent {
         }
     }
 
-    /// The content register's JSON is the `Asked` event's literal and the state register's is the
-    /// response's [`Phase`](crate::secretary::phase::Phase), and an event writes the one register
-    /// its kind names, so the event alone decides; the write's name says which response it was.
+    /// The content register's JSON is the `Asked` or `Removed` event's literal and the state
+    /// register's is the response's [`Phase`](crate::secretary::phase::Phase), and an event writes
+    /// the one register its kind names, so the event alone decides; the write's name says which
+    /// response it was.
     fn value(&self, _: InboxRegister) -> Value {
         match &self.said {
             Said::Responded(responded) => serde_json::to_value(responded.phase())
                 .expect("a phase is a tag and two scalars, which always serialise"),
-            Said::Asked(_) | Said::Tapped(_) => json_literal(&Schema::to_value(self)),
+            Said::Asked(_) | Said::Tapped(_) | Said::Removed => {
+                json_literal(&Schema::to_value(self))
+            }
         }
     }
 }
