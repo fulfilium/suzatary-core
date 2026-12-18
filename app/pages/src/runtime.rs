@@ -587,7 +587,6 @@ pub(crate) enum Act {
     Answer {
         at: Asked,
         answer: Answering,
-        /// How long the device keeps the answer before it is spelled, in milliseconds.
         hold_ms: u32,
     },
     /// A decision the device keeps and could not write, dropped by the person.

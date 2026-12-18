@@ -181,7 +181,6 @@ pub(crate) enum Out {
     /// Brings the element marked `data-field` into the middle of the window.
     Reveal(String),
     Toast(ToastKind, String),
-    /// The foot notice that names an answer the device still holds, with an Undo that lets it go.
     Offer(String, Key),
     Go(String),
 }
@@ -1426,7 +1425,6 @@ pub enum Asking {
         note: String,
         at: Asked,
     },
-    /// The Undo of the foot notice: the answer the device holds is let go.
     LetGo {
         key: Key,
     },
