@@ -1,3 +1,5 @@
+Done: stages 1-5 landed; the stored forms in 1.1 are gone.
+
 # Migrate old stored forms, then delete their readers
 
 Roadmap task `noshims`, stage 1: this plan. It changes no code and runs no migration.
