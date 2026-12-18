@@ -26,11 +26,6 @@ const KNOWN: &[(&[&str], &[&str], &str)] = &[
         ],
         "the law's sample words are no number, and the host sends a range only a number",
     ),
-    (
-        &["Todos"],
-        &["Retry"],
-        "asks again only the reading of a fold the page holds; one whose fold failed has none to ask, so it needs a held reading that can be asked again",
-    ),
 ];
 
 /// The page's name as the table spells it: the last type in `P`'s path.
