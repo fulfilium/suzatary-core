@@ -1042,7 +1042,7 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await foldRefused(page);
-      await page.resumeRequests();
+      // Held in place of the refusal with no gap between: a page the box answers again asks for itself, and the line would be gone.
       held = await page.holdRequests(["/api/"]);
       await page.click("#view .problem .retry");
       await page.untilHeld();
@@ -1073,8 +1073,10 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await foldRefused(page);
-      await page.resumeRequests();
+      // Held while Retry is pressed and let through after, for the same reason: no moment when the box answers and the line is not there.
+      const release = await page.holdRequests(["/api/"]);
       await page.click("#view .problem .retry");
+      await release();
       // Polled inside the page: `waitFor` stops a page that says "Could not load", which this one does until the box answers.
       await page.evaluate(`new Promise((done) => { const t = setInterval(() => { if (document.querySelectorAll(".tree .row").length > 0 && document.querySelector("#view .problem") === null) { clearInterval(t); done(true); } }, 50); })`);
     },
