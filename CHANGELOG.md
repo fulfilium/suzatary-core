@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.542] - 2026-12-19
+
+### Changed
+- The secretary's web search asks the plugin that declares a `lookup`, and says web search is not set up when none does. The built-in DuckDuckGo reader is gone.
+
 ## [2.1.541] - 2026-12-19
 
 ### Changed
