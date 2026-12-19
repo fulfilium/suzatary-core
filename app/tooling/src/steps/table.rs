@@ -37,9 +37,6 @@ pub(crate) const SCRIPT_GUARDS_MEMBERS: &[&str] = &["script-guards", "testkit", 
 const SCRIPT_GUARDS: Paths = Paths::AllBut(&[Part::Listed(RUST_BASE), Part::Listed(CLI_ONLY), Part::OtherMembers]);
 #[rustfmt::skip]
 const PUBLIC: Paths = Paths::AllBut(&[Part::PrivateHistory, Part::Listed(&["docs", "memory", "android"])]);
-/// The index of the pinned libraries reads the two locks, its own file and what writes it.
-#[rustfmt::skip]
-const LIBRARIES: Paths = Paths::Only(&[Part::Listed(&["docs/libraries.md", "flake.lock", "app/Cargo.lock", "scripts/libraries.sh", "scripts/libraries.jq"])]);
 const WEB_LIVE: Paths = Paths::AllBut(&[Part::Listed(UNREAD), Part::Listed(CLI_ONLY)]);
 
 /// The `all` modules that find the owner's data tree through `instance::ENV`.
@@ -220,7 +217,7 @@ pub const STEPS: &[Step] = &[
     tree(Lane::Check, "clippy", Reads::Paths(RUST), NOTHING, &["clippy_all"]),
     tree(Lane::Check, "clippy-fixture", Reads::Paths(RUST), NOTHING, &["clippy_all", "--features", "suzatary/fixture", "--features", "suzatary-tooling/seams"]),
     tree(Lane::Check, "doc", Reads::Paths(RUST), NOTHING, &["env", "RUSTDOCFLAGS=-D warnings", "cargo", "doc", "--manifest-path", "app/Cargo.toml", "-q", "--workspace", "--no-deps", "--features", "suzatary/fixture"]),
-    tree(Lane::Check, "libraries", Reads::Paths(LIBRARIES), NOTHING, &["scripts/libraries.sh", "--check"]),
+    tree(Lane::Check, "libraries", Reads::Paths(Paths::All), NOTHING, &["scripts/libraries.sh", "--check"]),
     tree(Lane::Tests, "build", Reads::Paths(RUST), NOTHING, &["build_once"]),
     tree(Lane::Tests, "fence-plugin", Reads::Paths(RUST), RUNNERS, &["suzatary_fence"]).running(NIX_RUNS),
     tree(Lane::Tests, "test", Reads::Units(Units::Crates), NOTHING, &["rust_test"]),
