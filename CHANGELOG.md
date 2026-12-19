@@ -8,6 +8,16 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.539] - 2026-12-19
+
+- Completes `openedrowinview`: A row opened in place brings its Open, Done and Ask buttons fully above the add bar and the tab bar
+
+### Added
+- `docs/libraries.md` lists what each pinned Prosopon and Prodrome crate exports, one line per module, and the gate refuses it stale after a pin moves. The gate's summary ends with the source lines without tests, before and after. A law in the pages' tests refuses a raw button or text field where `components` has the piece.
+
+### Fixed
+- A row opened in place near the foot of the Todos page at phone width scrolls just far enough that its Open, Done and Ask buttons stand above the add bar and the tab bar; a row already in sight does not move the page.
+
 ## [2.1.538] - 2026-12-19
 
 ### Fixed
