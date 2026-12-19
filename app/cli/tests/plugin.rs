@@ -241,6 +241,38 @@ fn synced(
         .and_then(suzatary_health::health::Health::succeeded)
 }
 
+/// What the first sync says of its two links, and never the link itself.
+fn the_first_line_is_said_without_the_link(first: &plugin::Report) {
+    assert!(first.line.starts_with("plugin ics: "), "{}", first.line);
+    assert!(first.line.contains("PLUGIN_ICS_HOME 200"), "{}", first.line);
+    assert!(
+        first
+            .line
+            .contains("PLUGIN_ICS_WORK refused (PLUGIN_ICS_WORK is declared and not set)"),
+        "{}",
+        first.line
+    );
+    assert!(!first.line.contains("s3cret"), "the link is never said");
+}
+
+/// The files a plugin's store and its directory hold after a sync.
+fn the_store_holds_its_files(ics: &Path) {
+    assert_eq!(
+        files(&ics.join("store")),
+        [
+            ".gitattributes",
+            ".gitignore",
+            ".heads",
+            ".lock",
+            ".writes",
+            "objects",
+            "schema",
+            "store.lock"
+        ]
+    );
+    assert_eq!(files(ics), [".store.lock", "cursor", "store"]);
+}
+
 #[test]
 fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
     let feed = Feed::serve(&calendar("confirmed"));
@@ -272,31 +304,9 @@ fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
     let learnt = |report: &plugin::Report| report.learnt.expect("stored");
     let first = sync();
     assert_eq!(learnt(&first).written, 2, "{}", first.line);
-    assert!(first.line.starts_with("plugin ics: "), "{}", first.line);
-    assert!(first.line.contains("PLUGIN_ICS_HOME 200"), "{}", first.line);
-    assert!(
-        first
-            .line
-            .contains("PLUGIN_ICS_WORK refused (PLUGIN_ICS_WORK is declared and not set)"),
-        "{}",
-        first.line
-    );
-    assert!(!first.line.contains("s3cret"), "the link is never said");
+    the_first_line_is_said_without_the_link(&first);
     let ics = plugins.cache.join("plugins/ics");
-    assert_eq!(
-        files(&ics.join("store")),
-        [
-            ".gitattributes",
-            ".gitignore",
-            ".heads",
-            ".lock",
-            ".writes",
-            "objects",
-            "schema",
-            "store.lock"
-        ]
-    );
-    assert_eq!(files(&ics), [".store.lock", "cursor", "store"]);
+    the_store_holds_its_files(&ics);
     let healths = health.healths().expect("the health reads");
     assert!(synced(&healths, manifest.name(), "PLUGIN_ICS_HOME").is_some());
     assert_eq!(synced(&healths, manifest.name(), "PLUGIN_ICS_WORK"), None);
