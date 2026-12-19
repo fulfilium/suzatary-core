@@ -4418,6 +4418,12 @@ h1[tabindex="-1"]:focus {
 /* The ring of an item on its way is taller than the words that replace it, so the head keeps its height when the box answers. */
 .settledbatch[data-pile] .settledhead {
   min-height: 1.65rem;
+  align-items: center;
+}
+
+/* "on its way" and the box's clock time share one width, so the answer moves nothing beside it. */
+.settledbatch[data-pile] .settledwhen {
+  min-width: 10ch;
 }
 
 .settledwhat {

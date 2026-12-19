@@ -117,6 +117,12 @@ Prosopon plus a revision bump here.
 
 The simple behavior is one rule: **a tap takes**. The item leaves the list at once and is in the
 pile. Only a refusal or a loss speaks. The pile is where a person looks if they want to know more.
+
+**The pile row keeps its place when the box answers.** The row of an item on its way holds a ring and
+the words "on its way"; the box's clock time replaces both. Two rules in `web/static/style.css` keep
+the line still: the head centres its content in a fixed minimum height, so a ring taller than the words
+no longer moves their baseline, and the time has the width of "on its way", so the answer narrows
+nothing beside it.
 They do not have to look.
 
 Stage 2 built the Todos half. Stage 3 built the Inbox half, with the hold, as the Inbox table below
