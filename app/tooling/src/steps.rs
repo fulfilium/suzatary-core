@@ -232,8 +232,7 @@ pub struct Step {
     /// Empty: nothing.
     pub beside: &'static [Beside],
     pub scripts: Scripts,
-    /// Paths it reads though its `Paths` skip them.
-    pub also: &'static [&'static str],
+    pub(crate) also: &'static [&'static str],
     pub command: Command,
 }
 

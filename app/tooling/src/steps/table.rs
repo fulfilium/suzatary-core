@@ -25,8 +25,7 @@ const WEB_APP_SKIPS: &[&str] = &[
     "app/tooling/tests", "app/wit/plugin.wit", "app/wit/actor.wit",
 ];
 
-/// The index of the libraries is read from the pins, never from this tree's Rust, nor from the
-/// other documents: what is skipped here is read again by the step's `also`.
+/// The index reads the pins, not this tree's Rust nor its other documents.
 #[rustfmt::skip]
 const LIBRARIES: Paths = Paths::AllBut(&[Part::Listed(&["web", "android", "memory", "docs"]), Part::Listed(CLI_ONLY), Part::OtherMembers]);
 
