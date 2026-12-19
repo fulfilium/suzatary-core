@@ -8,6 +8,12 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.537] - 2026-12-19
+
+### Fixed
+- The bigstore scene counts a slice frame only when the slice is the task's one step, so a store move heard in the same frame no longer pushes it over the bound.
+- A reload while the box is out of reach no longer says the box did not name the login. The device keeps the box's last answer about its login, so the composer stays and writes are kept on the device; a first open with no reach says the box is out of reach.
+
 ## [2.1.536] - 2026-12-18
 
 ### Changed

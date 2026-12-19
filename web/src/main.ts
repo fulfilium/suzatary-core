@@ -45,6 +45,7 @@ import heads from "./prodrome/heads";
 import { hearTheme, restoreTheme, theme } from "./app/theme";
 import { banner, store, wake } from "./app/store";
 import type { DeskSay, Here, Login, OutboxStepped, ShellHeader, StreamLink, Talk, UnsentOutbox } from "./wire/generated/pages";
+import type { MePayload } from "./wire/generated/wire";
 import desk from "./shell/desk";
 import outbox from "./shell/outbox";
 import { elsewhere, ensureFold, foldHeld, foldWhere, forgetChainReplica, keepObjects, refetchFold, resetChain, restoreChain, restoreFold, shellAsksAfter, heldWrites, readHeld, saidLate, watchHeld, signingHere, owed, sync, unsent, watchOthers, watchReplica, watchUnsent } from "./stores/sync";
@@ -52,7 +53,7 @@ import signer from "./stores/signer";
 import http from "./wire/http";
 import * as box from "./wire/box";
 import clock from "./algebra/clock";
-import ownerzone from "./app/ownerzone";
+import ownerme from "./app/ownerme";
 import page from "./shell/page";
 
 // How this application speaks to its box, before anything asks it.
@@ -273,7 +274,7 @@ function connect(): void {
       app.dispatch({ type: "Opened" });
       void sync();
       void builds.check().catch(() => {});
-      askAgain();
+      askWhoAndWhere();
     },
     frame: heardTip,
     // The live dot says the fold may be moving unheard.
@@ -304,25 +305,30 @@ function heardTip(data: string): void {
   }, reread);
 }
 
-function askWhoAndWhere(): void {
-  void Promise.all([me(), views])
-    .then(([answer, viewsGlue]) => {
-      const who = desk.ask<Login>(viewsGlue, { type: "Login", login: answer.login, actor: answer.actor });
-      ownerzone.remember({ name: answer.zone });
-      app.dispatch({
-        type: "Met",
-        me: who,
-        served: answer.chains,
-        zone: { name: answer.zone },
-      });
-      keyed();
-    })
-    .catch(() => app.dispatch({ type: "Unmet" }));
+// The box's answer, or where it gave none the last answer this device heard: the box checks each write's signature when it
+// takes it, so what this believes of the login decides only what the page offers, never what the box accepts.
+function met(answer: MePayload): void {
+  void views.then(viewsGlue => {
+    const who = desk.ask<Login>(viewsGlue, { type: "Login", login: answer.login, actor: answer.actor });
+    app.dispatch({ type: "Met", me: who, served: answer.chains, zone: { name: answer.zone } });
+    keyed();
+  });
 }
 
-// The `Unmet` line stands meanwhile, never a login with no actor.
-function askAgain(): void {
-  if (app.now().who.type === "Unmet") askWhoAndWhere();
+// Asked again on each reconnect and return, since a login believed from memory is no answer. An answer that refuses is `Unmet`; no answer at all is the last one heard, or `Unreached` where none was.
+function askWhoAndWhere(): void {
+  me().then(
+    answer => {
+      ownerme.remember(answer);
+      met(answer);
+    },
+    (e: unknown) => {
+      const heard = ownerme.recall();
+      if (!http.unanswered(e)) app.dispatch({ type: "Unmet" });
+      else if (heard === null) app.dispatch({ type: "Unreached" });
+      else met(heard);
+    },
+  );
 }
 
 // Read after `/api/me` and every replica change, so a key that cannot sign is said before the first write.
@@ -559,7 +565,7 @@ const woke = (): void => {
   arm(wake(Date.now(), app.now().zone));
   keyed();
   void builds.check().catch(() => {});
-  askAgain();
+  askWhoAndWhere();
 };
 document.addEventListener("visibilitychange", woke);
 // The page's first show is its load, already asked.
