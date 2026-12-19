@@ -203,7 +203,7 @@ export namespace program {
   }
 
   const handlers: host.Handlers<In, Out, Held> = {
-    Keep: e => (ownWrite(), local.keep(e.register, e.value)),
+    Keep: e => local.keep(e.register, e.value),
     Sync: () => void storesync.sync(),
     Again: e => held(e.path).again(),
     AgainWindow: e => local.againWindow(e.id, e.window),
