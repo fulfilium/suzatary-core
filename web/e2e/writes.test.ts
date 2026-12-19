@@ -178,7 +178,7 @@ app.scene("a recurring todo offers Did it instead of Done, and stays open once t
 // The subtodo scene takes `pack-bags`, the one fixture todo with a checklist: `authoring::update_todo` edits content,
 // which the lifecycle does not gate, so `sync.test.ts` completing it first changes nothing here.
 
-// The preview is the page the worker compiled in the closed typesetter, and the box refuses a failing text in the same words.
+// The preview is the page the worker compiled, and the box refuses a failing text in the same words.
 const typeInto = (selector: string, text: string): Promise<unknown> =>
   app.page.evaluate(`(() => {
     const node = document.querySelector(${JSON.stringify(selector)});
@@ -193,22 +193,22 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
   await openTodo(app.page, id);
   await app.page.waitFor(`document.querySelector(".editbox .fold") !== null`, { timeout: 4000 });
   await tapped(app.page, ".editbox .fold");
-  await app.page.waitFor(`document.querySelector(".editbox .draftbody") !== null`, { timeout: 8000 });
+  await app.page.waitFor(`document.querySelector(".editbox .sourcefield-text") !== null`, { timeout: 8000 });
 
-  await typeInto(".editbox .draftbody", "Renew the *passport* today");
-  await app.page.waitFor(`document.querySelector(".editbox .typedshade .typ-strong")?.textContent?.includes("passport") === true`, {
+  await typeInto(".editbox .sourcefield-text", "Renew the *passport* today");
+  await app.page.waitFor(`[...document.querySelectorAll(".editbox .sourcefield-shade [data-tag]")].some((n) => n.textContent.includes("passport"))`, {
     timeout: 20000,
   });
-  await app.page.waitFor(`document.querySelector(".editbox .typedpreview strong")?.textContent === "passport"`, { timeout: 20000 });
-  assert.ok(await app.page.evaluate<boolean>(`document.querySelector(".editbox .typeddropped li") === null`), "a text with nothing dropped shows no warning");
+  await app.page.waitFor(`document.querySelector(".editbox .sourcefield-preview strong")?.textContent === "passport"`, { timeout: 20000 });
+  assert.ok(await app.page.evaluate<boolean>(`document.querySelector(".editbox .sourcefield-dropped li") === null`), "a text with nothing dropped shows no warning");
 
-  await typeInto(".editbox .draftbody", "Renew the *passport* ] today");
-  await app.page.waitFor(`document.querySelector(".editbox .typedproblems li")?.textContent?.startsWith("1:22: unexpected closing bracket") === true`, {
+  await typeInto(".editbox .sourcefield-text", "Renew the *passport* ] today");
+  await app.page.waitFor(`document.querySelector(".editbox .sourcefield-problems li")?.textContent?.startsWith("1:22: unexpected closing bracket") === true`, {
     timeout: 20000,
   });
-  assert.ok(await app.page.evaluate<boolean>(`document.querySelector(".editbox .typedshade .typedmark")?.textContent === "]"`), "the span is marked");
+  assert.ok(await app.page.evaluate<boolean>(`document.querySelector(".editbox .sourcefield-shade .sourcefield-marked")?.textContent === "]"`), "the span is marked");
   assert.ok(
-    await app.page.evaluate<boolean>(`document.querySelector(".editbox .typedpreview.stale strong")?.textContent === "passport"`),
+    await app.page.evaluate<boolean>(`document.querySelector(".editbox .sourcefield-preview[data-preview=\"Stale\"] strong")?.textContent === "passport"`),
     "the last page that compiled stays, marked stale, so nothing jumps under the cursor",
   );
   await tapped(app.page, ".editbox .addbtn");
@@ -217,12 +217,12 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
   });
 
   const dropping = "Renew the *passport* #circle(radius: 1cm) today";
-  await typeInto(".editbox .draftbody", dropping);
+  await typeInto(".editbox .sourcefield-text", dropping);
   await app.page.waitFor(
-    `document.querySelector(".editbox .typeddropped li")?.textContent === "1:23: circle is not shown: shapes have no HTML form"`,
+    `document.querySelector(".editbox .sourcefield-dropped li")?.textContent === "1:23: circle is not shown: shapes have no HTML form"`,
     { timeout: 20000 },
   );
-  assert.ok(await app.page.evaluate<boolean>(`document.querySelector(".editbox .typedproblems li") === null`), "a warning is no error");
+  assert.ok(await app.page.evaluate<boolean>(`document.querySelector(".editbox .sourcefield-problems li") === null`), "a warning is no error");
   await tapped(app.page, ".editbox .addbtn");
   await app.page.waitFor(`document.querySelector(".todoview .todobody strong")?.textContent === "passport"`, { timeout: 8000 });
   // The chain holds the markup as written, once the push the page drew ahead of has landed.
