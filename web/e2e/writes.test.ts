@@ -234,8 +234,10 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
   await tapped(app.page, ".tilelines .crumbs .back");
   await app.page.reload();
   await app.page.waitFor(`document.querySelector(".tree section.group") !== null`, { timeout: 20000 });
+  // The box's fold, read after the page loads, carries the new row: an outside reading, held behind the updates line until Show.
+  await app.page.waitFor(`([...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click(), document.querySelector("#toast:not([hidden]) .toastact") === null)`, { timeout: 20000 });
   await reveal(app.page, id);
-  await app.page.waitFor(`document.querySelector('${row(id)} .rowtitle strong')?.textContent === "passport"`, { timeout: 20000 });
+  await app.page.waitFor(`([...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click(), document.querySelector('${row(id)} .rowtitle strong')?.textContent === "passport")`, { timeout: 20000 });
 
   await app.page.navigate(`${WRITE_BASE}/#/typst`);
   await app.page.waitFor(
