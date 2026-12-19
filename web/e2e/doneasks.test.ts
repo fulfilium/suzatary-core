@@ -26,6 +26,10 @@ const painted = (): Promise<unknown> =>
 const nudged = (condition: string): Promise<unknown> =>
   app.page.waitFor(`(window.dispatchEvent(new Event("online")), ${condition})`, { timeout: 60000 })
 
+/** `nudged`, and the updates line's Show pressed each poll: the watch's answers come back through readings the page cannot yet tell from an outside writer's. */
+const nudgedShowing = (condition: string): Promise<unknown> =>
+  nudged(`([...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click(), ${condition})`)
+
 const shot = async (name: string): Promise<void> => {
   await painted()
   await app.page.screenshot(join(OUT, `phone-light-doneask-${name}.png`))
@@ -72,17 +76,17 @@ app.scene("a watch's Cancel at rest, waiting, refused and done before the watche
   const resting = await switchTop()
   box("refuse The box holds no such watch.")
   await app.page.click(".watchrow .act-cancel")
-  await nudged(`document.querySelector(".watchrow .watchdoing .problem") !== null`)
+  await nudgedShowing(`document.querySelector(".watchrow .watchdoing .problem") !== null`)
   await shot("watch-refused")
   assert.equal(await switchTop(), resting, "a refusal in the watch row moves the account switch")
   box("hold")
   await app.page.click(".watchrow .act-cancel")
-  await nudged(`document.querySelector(".watchrow .watchdoing")?.textContent.includes("Cancelling")`)
+  await nudgedShowing(`document.querySelector(".watchrow .watchdoing")?.textContent.includes("Cancelling")`)
   await shot("watch-waiting")
   const release = await app.page.holdRequests(["/api/mail/watches"])
   try {
     box("")
-    await nudged(`document.querySelector(".watchrow") !== null && document.querySelector(".watchrow .watchdoing") === null && document.querySelector(".watchrow .act-cancel") === null`)
+    await nudgedShowing(`document.querySelector(".watchrow") !== null && document.querySelector(".watchrow .watchdoing") === null && document.querySelector(".watchrow .act-cancel") === null`)
     await shot("watch-done")
   } finally {
     await release()
