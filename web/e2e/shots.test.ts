@@ -579,7 +579,12 @@ const SHOTS: readonly Shot[] = [
           await page.waitFor(`document.querySelector(".sourcefield-preview")?.textContent?.includes("ok") === true`, { timeout: 30000 });
           await page.evaluate(`(() => { const f = document.querySelector(".sourcefield-text"); f.value = ${JSON.stringify(field.text)}; f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
         } else await page.type(".sourcefield-text", field.text);
-        if ("key" in field) await page.press(field.key);
+        if ("key" in field) {
+          // The key moves the caret only when no menu is open, and the menu opens when the answer to the typing arrives, so the answer is awaited and an open menu shut first.
+          await page.waitFor(`document.querySelector(".sourcefield-preview")?.dataset.preview === "Current"`, { timeout: 30000 });
+          if ((await page.evaluate(`document.querySelector(".sourcefield-menu:not([hidden])") !== null`)) === true) await page.press("Escape");
+          await page.press(field.key);
+        }
         await page.waitFor(field.wait, { timeout: 30000 });
       },
       undo: async (page: Page): Promise<void> => {
