@@ -749,6 +749,8 @@ pub struct Model {
     basis: Basis,
     grown: Drawn,
     wants: Wants,
+    /// The tree ask a person's own step made, while it is out: only its answer, or a step of theirs, asks again.
+    mine: Option<u32>,
     /// The registers this tab keeps that were read back since the page opened.
     restored: BTreeSet<Kept>,
     adding: Adding,
@@ -853,6 +855,7 @@ impl Model {
             basis: Basis::Rows,
             grown: Drawn::Unpriced,
             wants: Wants::Nothing,
+            mine: None,
             restored: BTreeSet::new(),
             adding: Adding::Typing,
             asked: 0,
@@ -1294,8 +1297,21 @@ impl Model {
     }
 
     fn update(&mut self, msg: Msg) -> Vec<Fx> {
+        let theirs = matches!(msg, Msg::Host(_));
         let mut out = self.step(msg);
-        out.extend(self.regrow());
+        // A reading that moves the question while the person's own ask is out waits for its answer: a new ask made
+        // here would be no cause of the person's, and its answer would be held behind the updates line.
+        if theirs && matches!(self.wants, Wants::Asking(n, _) if self.mine == Some(n)) {
+            return out;
+        }
+        let asked = self.regrow();
+        if !theirs {
+            self.mine = match &self.wants {
+                Wants::Asking(n, _) if !asked.is_empty() => Some(*n),
+                Wants::Asking(_, _) | Wants::Nothing => self.mine,
+            };
+        }
+        out.extend(asked);
         out
     }
 
