@@ -101,15 +101,25 @@ function drawn(n: notice.Notice): (string | HTMLElement)[] {
   return [n.message, button];
 }
 
+// How far a composer's top stands above the window's foot. A sticky one stands at its stuck place wherever the page is
+// scrolled, so a line drawn before the page reached its foot still clears it.
+function stands(compose: Element): number {
+  const rect = compose.getBoundingClientRect();
+  const style = getComputedStyle(compose);
+  const stuck = style.position === "sticky" ? Number.parseFloat(style.bottom) : Number.NaN;
+  return Number.isNaN(stuck) ? window.innerHeight - rect.top : stuck + rect.height;
+}
+
 // The tile's span of the window, and how far its foot stands above the window's, as the properties `.toast` reads; the
 // window's own when there is none. A composer in the page of the notice lifts it clear of that composer.
-function anchored(box: HTMLElement, n: notice.Notice): void {
-  const within = n.type === "Act" && n.within?.isConnected === true ? n.within : null;
+function anchored(box: HTMLElement, n: notice.Notice | null): void {
+  const within = n !== null && n.type === "Act" && n.within?.isConnected === true ? n.within : null;
   const tile = within?.getBoundingClientRect() ?? null;
   // A notice no tile claimed (a refusal heard by the drain) clears the composer of the tile the person is working in.
   const page = within ?? document.activeElement?.closest(".tile") ?? document.querySelector("#view:not(.tiled)");
-  const composer = page?.querySelector(".compose")?.getBoundingClientRect() ?? null;
-  const end = tile === null && composer === null ? null : Math.max(tile === null ? 0 : window.innerHeight - tile.bottom, composer === null ? 0 : window.innerHeight - composer.top);
+  const compose = page?.querySelector(".compose") ?? null;
+  const composer = compose === null ? null : stands(compose);
+  const end = tile === null && composer === null ? null : Math.max(tile === null ? 0 : window.innerHeight - tile.bottom, composer ?? 0);
   const props: Record<string, string | null> = {
     "--toast-left": tile && `${Math.max(tile.left, 0)}px`,
     "--toast-width": tile && `${Math.min(tile.right, window.innerWidth) - Math.max(tile.left, 0)}px`,
@@ -133,9 +143,13 @@ function draw(): void {
   const box = byId("toast");
   if (want !== drawnNow) {
     drawnNow = want;
-    if (now !== null) (anchored(box, now), box.replaceChildren(...drawn(now)));
-    else if (line !== null) (box.style.removeProperty("--toast-left"), box.style.removeProperty("--toast-width"), box.style.removeProperty("--toast-end"), box.replaceChildren(...lineDrawn(line.words, line.show)), announce.shared().say(line.words, "Polite"));
+    if (now !== null) box.replaceChildren(...drawn(now));
+    else if (line !== null) (box.replaceChildren(...lineDrawn(line.words, line.show)), announce.shared().say(line.words, "Polite"));
+    else box.replaceChildren();
   }
+  // The line stands over no control either: it clears the composer of the page it speaks of, as a notice does, and the
+  // page may have been drawn anew since the line was.
+  if (want !== null) anchored(box, now);
   box.hidden = want === null;
 }
 
