@@ -110,14 +110,19 @@ function stands(compose: Element): number {
   return Number.isNaN(stuck) ? window.innerHeight - rect.top : stuck + rect.height;
 }
 
+let anchoredTo: { within: Element | null; compose: Element | null; n: notice.Notice | null } = { within: null, compose: null, n: null };
+
 // The tile's span of the window, and how far its foot stands above the window's, as the properties `.toast` reads; the
 // window's own when there is none. A composer in the page of the notice lifts it clear of that composer.
 function anchored(box: HTMLElement, n: notice.Notice | null): void {
   const within = n !== null && n.type === "Act" && n.within?.isConnected === true ? n.within : null;
-  const tile = within?.getBoundingClientRect() ?? null;
   // A notice no tile claimed (a refusal heard by the drain) clears the composer of the tile the person is working in.
   const page = within ?? document.activeElement?.closest(".tile") ?? document.querySelector("#view:not(.tiled)");
   const compose = page?.querySelector(".compose") ?? null;
+  // Measured only when what it is measured against changed: a still frame reads no layout and writes no style.
+  if (anchoredTo.within === within && anchoredTo.compose === compose && anchoredTo.n === n) return;
+  anchoredTo = { within, compose, n };
+  const tile = within?.getBoundingClientRect() ?? null;
   const composer = compose === null ? null : stands(compose);
   const end = tile === null && composer === null ? null : Math.max(tile === null ? 0 : window.innerHeight - tile.bottom, composer ?? 0);
   const props: Record<string, string | null> = {
@@ -143,6 +148,7 @@ function draw(): void {
   const box = byId("toast");
   if (want !== drawnNow) {
     drawnNow = want;
+    anchoredTo = { within: null, compose: null, n: null };
     if (now !== null) box.replaceChildren(...drawn(now));
     else if (line !== null) (box.replaceChildren(...lineDrawn(line.words, line.show)), announce.shared().say(line.words, "Polite"));
     else box.replaceChildren();
