@@ -288,15 +288,13 @@ app.scene("the list draws and the badge is counted with no request for the lines
   // The lines' pulls, never their stream, which a capture would wait on forever.
   const LINES = ["/api/stores/lines/skeleton", "/api/stores/lines/content"]
   const ofLines = (url: string): boolean => LINES.some(l => url.includes(l))
-  // With no lines kept, so the pull counted is whole: a row an earlier scene left would make it a 304 with no body.
-  await app.open(WRITE_BASE)
-  await write("suzatary", "replica", `(s) => s.clear()`)
-  // Nor any content an earlier scene's page kept, so what the secretary reads is fetched by name.
-  await write("suzatary", "content", `(s) => s.clear()`)
+  // From a blank page, so no request the last scene's page left in flight is counted, and its worker, which may still be
+  // landing the lines it pulled, writes before the device is forgotten and never after.
+  await app.page.navigate("about:blank")
+  // A cold device: no lines kept, so the pull counted is whole, and no content an earlier scene's page kept.
+  await app.page.forget(new URL(WRITE_BASE).origin)
   // And with no HTTP cache, so no earlier scene's answer comes back as a 304 the capture cannot read.
   await app.page.cold(true)
-  // From a blank page, so no request the last scene's page left in flight is counted.
-  await app.page.navigate("about:blank")
   const booting = await app.page.captureNetwork([...LINES, "/api/stores/inbox/skeleton", "/api/waiting"])
   await app.open(WRITE_BASE)
   await app.page.waitFor(`performance.getEntriesByType("resource").some((e) => e.name.includes("/api/waiting"))`, { timeout: 15000 })
