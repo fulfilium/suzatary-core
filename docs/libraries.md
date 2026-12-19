@@ -230,7 +230,7 @@ defines that a caller can reach, functions included. Look here before writing a 
 - `viewtree` - A page's view as data, the keyed diff that paints it, and the patches a painter applies: export_application, export_element, export_machine, export_stepper, kinded, view
 - `viewtree::answer` - What a host answers a program's question with: a body, as text that crosses beside the in…: Answer, Beside, Text
 - `viewtree::application` - A program that owns the address: the one that holds the whole window: Application, Navigate, Requested
-- `viewtree::asks` - The asks a program wrote, which its host never reads: the module keeps each ask and hands…: Asks, Handle, Kinded
+- `viewtree::asks` - The asks a program wrote, which its host never reads: the module keeps each ask and hands…: Arrival, Asks, Handle, Kinded
 - `viewtree::contract` - The types a host and a program exchange, as TypeScript: what `web/src/host` and the paint…: declares, declares_in, module, typescript
 - `viewtree::dom` - A DOM kept as data that applies patches as `web/src/painter/painter.ts` does; the painter…: Dom, Seen, Shape, fresh, page_laws
 - `viewtree::host` - A program as a host page drives it: flags and inputs as JSON, events by id, patches as by…: Host, Hosted
@@ -241,8 +241,9 @@ defines that a caller can reach, functions included. Look here before writing a 
 - `viewtree::parts` - A part's view: what a part of the event clock draws, whose handlers answer the part's own…: View
 - `viewtree::patch` - What the painter is told to do, and the bytes `web/src/painter/painter.ts` reads: each pa…: Malformed, Patch, ROOT, decode, encode, typescript
 - `viewtree::presses` - The law "every press answers": a handler of the drawn tree, stepped, either changes what …: Silent, silent_presses, silent_presses_by
-- `viewtree::program` - A program (one model, one pure `update`, a view of the model, the sources it listens to) …: Frame, Program, Runtime, Stepped
+- `viewtree::program` - A program (one model, one pure `update`, a view of the model, the sources it listens to) …: Frame, Hearing, Program, Runtime, Stepped, Whose
 - `viewtree::scroll` - Where a program asks its page's scroll box to go: Scroll
+- `viewtree::still` - The law "a reading never moves the page": a reading is taken at once only when it leaves …: Path, Still, Window, still
 - `viewtree::subpatch` - One change to the sources a program listens to: SubPatch
 - `viewtree::subs` - The sources a program listens to at one model, by slot: Subs
 - `viewtree::verdict` - What a host does with an effect while its page is not the one on screen, declared by the: Owing, Verdict, Verdicts
