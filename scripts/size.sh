@@ -9,7 +9,16 @@
 set -euo pipefail
 
 root=$(git rev-parse --show-toplevel)
-base=${1:-$(git -C "$root" merge-base HEAD origin/master)}
+# The default base is where the change forks from master; on GitHub, which has no `origin/master`,
+# it is the tip of the pull request's base branch.
+base_of() {
+  if [ -n "${GITHUB_BASE_REF:-}" ]; then
+    git -C "$root" fetch -q --depth=1 origin "$GITHUB_BASE_REF" && git -C "$root" rev-parse FETCH_HEAD
+  else
+    git -C "$root" merge-base HEAD origin/master
+  fi
+}
+base=${1:-$(base_of)}
 
 # The tracked files under a path, NUL-separated: a built or vendored copy in the work tree is no
 # production code. The archive of the base holds tracked files alone.

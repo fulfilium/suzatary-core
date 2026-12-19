@@ -10,7 +10,8 @@ manifest=$here/app/Cargo.toml
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-meta=$(cargo metadata --manifest-path "$manifest" --locked --offline --format-version 1)
+meta=$(cargo metadata --manifest-path "$manifest" --locked --offline --format-version 1 \
+  --filter-platform "$(rustc -vV | sed -n 's/^host: //p')")
 # name<TAB>library name<TAB>source, for every library of the two pinned repositories
 crates=$(jq -r '.packages[]
   | select(.source // "" | test("fulfilium/(prosopon|prodrome)"))
