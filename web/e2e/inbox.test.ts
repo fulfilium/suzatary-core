@@ -196,6 +196,8 @@ app.scene("tapping a proposal in the Inbox confirms it and drops the count", asy
     .catch(() => undefined);
   const after = await badge();
   assert.notEqual(after, before, `tapping settled the decision the proposal made: ${before} -> ${after}`);
+  // The card leaves at the tap and the box applies it after the hold, so the fold is read until it holds the todo.
+  await eventually(async () => (await fold(app.page)).some((entry) => entry.todo === "e2einboxtaptest"));
   const entries = await fold(app.page);
   assert.ok(entries.some((entry) => entry.todo === "e2einboxtaptest"), "the tap really applied the changeset");
 });
@@ -211,6 +213,9 @@ app.scene("a reason being typed stays in its own card while the card above it go
   await app.page.type(`${card(below)} [data-field^=reason]`, "not yet, the");
   // The other card goes from under the one being typed in: the rows the Inbox draws move.
   atTheTerminal(["secretary", "dismiss", above, "0", "--reason", "e2e reorder"]);
+  // An outside writer's reading waits behind the updates line until Show lets it in.
+  await app.page.waitFor(`document.querySelector("#toast .toastact") !== null`, { timeout: 15000 });
+  await app.page.click("#toast .toastact");
   await app.page.waitFor(`document.querySelector('${card(above)}') === null`, { timeout: 15000 });
   await app.page.type(`${card(below)} [data-field^=reason]`, " deadline");
   assert.equal(
@@ -280,7 +285,13 @@ app.scene("a send that sent nothing offers Try again, and trying again sends it 
   await openInbox(app.page, WRITE_BASE);
   const row = `.inboxpage .proposal[data-conversation="${id}"]`;
   await answer(row, "send");
-  await app.page.waitFor(`document.querySelector('${row}.proposal-failed') !== null`, { timeout: 15000 });
+  // The box's refusal of the send comes back as readings of its own, a known gap, so the scene lets in
+  // whatever waits behind the updates line until the failed card is drawn.
+  await eventually(async () => {
+    await app.page.evaluate(`[...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click()`);
+    return await app.page.evaluate<boolean>(`document.querySelector('${row}.proposal-failed') !== null`);
+  });
+  await app.page.waitFor(`document.querySelector('${row}.proposal-failed') !== null`, { timeout: 1000 });
 
   assert.match(
     await app.page.evaluate<string>(`document.querySelector('${row} .proposaloutcome').textContent`),

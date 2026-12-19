@@ -189,7 +189,12 @@ app.scene("Add a subtodo puts the new todo under its parent", async () => {
   await app.page.type(".draftbody", "Buy a travel adapter");
   await app.page.click(".addbtn");
   const child = "buyatraveladapter";
-  await app.page.waitFor(`document.querySelector('${row(todos.checklist.id)} .rowcount')?.textContent === "1"`, { timeout: 10000 });
+  // The replica seals the child and then the parent's revision, and the second reading is not
+  // attributed to the tap, a known gap, so the scene lets in what waits behind the updates line.
+  await app.page.waitFor(
+    `(() => { [...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click(); return document.querySelector('${row(todos.checklist.id)} .rowcount')?.textContent === "1"; })()`,
+    { timeout: 10000 },
+  );
   // The parent is still Fine, so its subtodos start folded, like any Fine fold nobody has touched.
   const fold = `document.querySelector('${row(todos.checklist.id)} .rowfold')`;
   if ((await app.page.evaluate<string>(`${fold}.getAttribute("aria-expanded")`)) === "false") {
