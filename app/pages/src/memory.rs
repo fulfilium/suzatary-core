@@ -104,6 +104,7 @@ impl Program for Memory {
     type Msg = Msg;
     type Effect = Effect<Act>;
     type Flags = Opened<Nothing>;
+    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 

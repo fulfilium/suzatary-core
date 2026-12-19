@@ -2050,6 +2050,7 @@ impl Program for Todo {
     type Msg = Msg;
     type Effect = Fx;
     type Flags = Flags;
+    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 

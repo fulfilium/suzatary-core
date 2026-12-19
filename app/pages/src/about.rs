@@ -81,6 +81,7 @@ impl Program for About {
     type Msg = Msg;
     type Effect = Effect<Never>;
     type Flags = Opened<Nothing>;
+    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Never>;
     type Sub = runtime::Sub;
 

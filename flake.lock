@@ -134,17 +134,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1797413169,
-        "narHash": "sha256-ZiX/AuTBDiUEcOEgsu6RXo1SqtvI8wJU7OzrQpbTnVA=",
+        "lastModified": 1797688280,
+        "narHash": "sha256-OgGO2vkPkqfHdXztS5aAljt+a8imFx+LysD6UPwJ3so=",
         "owner": "fulfilium",
         "repo": "prosopon",
-        "rev": "3bffcaae58dea02edcdae6eb850f5ff3810652a4",
+        "rev": "a3edacdb230ee1cfea61d4cfdfa7eb153bb23e56",
         "type": "github"
       },
       "original": {
         "owner": "fulfilium",
         "repo": "prosopon",
-        "rev": "3bffcaae58dea02edcdae6eb850f5ff3810652a4",
+        "rev": "a3edacdb230ee1cfea61d4cfdfa7eb153bb23e56",
         "type": "github"
       }
     },

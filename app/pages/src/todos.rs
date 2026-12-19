@@ -2600,6 +2600,7 @@ impl Program for Todos {
     type Msg = Msg;
     type Effect = Fx;
     type Flags = Flags;
+    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask, Listen>;
     type Sub = runtime::Sub;
 
