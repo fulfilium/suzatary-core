@@ -705,14 +705,19 @@ mod subscription_tests {
 }
 
 /// One web request: a search asks the declared lookup, a fetch reads the page.
-pub(crate) fn web_performed(
+///
+/// # Errors
+/// [`WebFailure::NotSetUp`] when no lookup is declared, and the failure of the page or the
+/// lookup otherwise.
+pub fn web_performed(
     fetcher: &Fetcher,
     lookups: &crate::commands::plugin::mailboxes::Deployed,
     request: &suzatary_services::web::WebRequest,
 ) -> Result<suzatary_services::web::WebAnswer, suzatary_services::web::WebFailure> {
     use suzatary_services::web::{WebAnswer, WebFailure, WebRequest};
-    let WebRequest::Search { query } = request else {
-        return fetcher.perform(request);
+    let query = match request {
+        WebRequest::Fetch { url } => return fetcher.page(url.as_str()),
+        WebRequest::Search { query } => query,
     };
     let (lookup, effects) = lookups
         .lookup()
