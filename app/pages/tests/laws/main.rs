@@ -16,6 +16,7 @@ mod mail;
 mod memory;
 mod message;
 mod needsyou;
+mod pieces;
 mod presses;
 mod reaches;
 mod rehearsals;
