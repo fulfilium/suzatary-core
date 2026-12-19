@@ -449,7 +449,9 @@ app.scene("A rule on a group shows under its heading and on the page of a todo i
   await app.page.navigate(`${WRITE_BASE}/#/`);
   await app.page.reload();
   await untilReplica(app.page);
-  await app.page.waitFor(said(`.tree section.group[data-group$='${group}'] .entries li`), { timeout: 15000 });
+  // The rule was written at the terminal, so the page holds it behind the updates line: Show is pressed as each poll runs.
+  const showing = (condition: string): string => `([...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click(), ${condition})`;
+  await app.page.waitFor(showing(said(`.tree section.group[data-group$='${group}'] .entries li`)), { timeout: 15000 });
 
   await app.page.navigate(`${WRITE_BASE}/#/todo/${todos.checklist.id}`);
   await app.page.reload();
