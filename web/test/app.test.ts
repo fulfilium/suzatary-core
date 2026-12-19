@@ -17,6 +17,7 @@ const arms: { [K in app.Event["type"]]: (r: Rng) => Extract<app.Event, { type: K
   Pinned: r => ({ type: "Pinned", chain: r.pick(CHAINS) }),
   Met: r => ({ type: "Met", me: r.pick<Login>([{ type: "Box" }, { type: "Reads", login: "ada@example.invalid" }, { type: "Writes", login: "grace@example.invalid", actor: "grace" }, ADA]), served: r.array(r.int(3), () => r.pick(["life", "suzatary"])), zone: { name: r.pick(["UTC", "America/New_York", "Europe/London", "Europe/Berlin", "Pacific/Chatham"]) } }),
   Unmet: () => ({ type: "Unmet" }),
+  Unreached: () => ({ type: "Unreached" }),
   Keyed: r => ({ type: "Keyed", key: r.pick<app.Key>([{ type: "Unchecked" }, { type: "Trusted" }, { type: "Untrusted" }, { type: "Revoked" }, { type: "Unsupported", e: "no Ed25519" }]) }),
   Waiting: r => ({ type: "Waiting", waiting: { count: r.int(9) - 3 + r.pick([0, 0.5]), unplaced: {} } }),
   More: r => ({ type: "More", open: r.bool() }),
@@ -170,6 +171,9 @@ test("a tab that may not write says so and where to write from; one still asking
   const toSettings = (b: app.App): boolean => { const r = app.reach(b); return r.type === "Reads" && r.settings }
   assert.deepEqual(app.reach(a), { type: "Waits" }, "nothing is claimed before the box answers")
   assert.match(said(app.step(a, { type: "Unmet" })), /box did not say who this login is/)
+  const lost = said(app.step(a, { type: "Unreached" }))
+  assert.match(lost, /out of reach.*not yet heard who this login is/)
+  assert.equal(/did not say/.test(lost), false, "lost reach is not worded as a refused login")
   assert.match(said(met({ type: "Box" })), /box's own browser.*never write.*Write from/)
   assert.match(said(met({ type: "Reads", login: "reader@example.invalid" })), /reader@example\.invalid.*not write.*Write from/)
   const keyed = (key: app.Key) => app.step(met(ADA), { type: "Keyed", key })
