@@ -31,6 +31,10 @@ const stored = (): string => (existsSync(STORE) ? readFileSync(STORE, "utf8") : 
 const SETUP = ".inboxpage .setupgroup .fold";
 const openSetup = (): Promise<void> => unfolded(app.page, SETUP);
 
+/** The condition, after pressing the updates line's Show if it stands: the box's own filings wait behind it. */
+const showing = (condition: string): string =>
+  `([...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click(), ${condition})`;
+
 /** The box's open card asking for the calendar's link, by its index, or -1 while there is none. */
 const linkCard = `[...document.querySelectorAll('.inboxpage .proposal.proposal-act-secret[data-conversation="setup"]')]
   .filter(card => (card.textContent ?? '').includes("${WORDS}"))
@@ -42,14 +46,15 @@ app.scene("a link from an origin the calendar may not reach is stored nowhere an
   await trustThisDevice(app.page, CONNECT, INSTANCE);
   await app.page.navigate(`${CONNECT}/#/inbox`);
   await openSetup();
-  await app.page.waitFor(`${linkCard} >= 0`, { timeout: 20000 });
+  await app.page.waitFor(showing(`${linkCard} >= 0`), { timeout: 20000 });
   const index = await app.page.evaluate<number>(linkCard);
   const card = `.inboxpage .proposal[data-conversation="setup"][data-proposal="${index}"]`;
   const stopCapture = await app.page.captureNetwork(["/api/"]);
   await app.page.type(`${card} .proposalsecretfield input`, LINK);
   await app.page.click(`${card} .act-store`);
   const grant = '.inboxpage .proposal.proposal-act-grant[data-conversation="setup"]';
-  await app.page.waitFor(`document.querySelector('${grant}') !== null`, { timeout: 20000 });
+  // The box files the grant card after the store: another writer's reading, held behind the updates line until Show.
+  await app.page.waitFor(showing(`document.querySelector('${grant}') !== null`), { timeout: 20000 });
   const traffic = await stopCapture();
 
   notInTheClear(traffic, LINK)
@@ -65,14 +70,14 @@ app.scene("a link from an origin the calendar may not reach is stored nowhere an
   await app.page.click(`${grant} .act-allow`);
   await app.page.click(`${grant} .act-allow.confirming`);
   // The card leaves at the tap; the box allows the origin after it.
-  await app.page.waitFor(`document.querySelector('${grant}') === null`, { timeout: 20000 });
+  await app.page.waitFor(showing(`document.querySelector('${grant}') === null`), { timeout: 20000 });
   for (let waited = 0; !/"https:\/\/cal\.example\.test"/.test(instance()) && waited < 20000; waited += 250) await new Promise((done) => setTimeout(done, 250));
   assert.match(instance(), /"https:\/\/cal\.example\.test"/, "the tap allowed the origin in the instance file");
 
   await app.page.navigate(`${CONNECT}/#/inbox`);
   await app.page.reload();
   const removal = '.inboxpage .proposal.proposal-act-disconnect[data-conversation="connect"]';
-  await app.page.waitFor(`document.querySelector('${removal} .act-remove') !== null`, { timeout: 20000 });
+  await app.page.waitFor(showing(`document.querySelector('${removal} .act-remove') !== null`), { timeout: 20000 });
   assert.match(
     await app.page.evaluate<string>(`document.querySelector('${removal}').textContent`),
     /todos, cards and conversations/,
@@ -86,7 +91,7 @@ app.scene("a link from an origin the calendar may not reach is stored nowhere an
 
   await app.page.reload();
   await app.page.waitFor(`document.querySelector('.inboxpage') !== null`, { timeout: 20000 });
-  await app.page.waitFor(`${linkCard} === -1`, { timeout: 20000 });
+  await app.page.waitFor(showing(`${linkCard} === -1`), { timeout: 20000 });
 });
 
 // The secretary files a Connect card from the box's catalog, and once its tap writes the calendar the box asks for its link.
@@ -107,7 +112,7 @@ app.scene("asked to add a calendar, the secretary files a Connect card whose tap
   const asked = `[...document.querySelectorAll('.inboxpage .proposal.proposal-act-secret[data-conversation="setup"]')]
     .some(card => (card.textContent ?? '').includes("your Family calendar's secret link"))`;
   await openSetup();
-  await app.page.waitFor(asked, { timeout: 20000 });
+  await app.page.waitFor(showing(asked), { timeout: 20000 });
 });
 
 const SENDER = "100000000000";
