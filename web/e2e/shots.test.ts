@@ -346,14 +346,14 @@ function sendingToast(width: number): Shot {
 /** Each card-state shot taps a card of changes of its own, filed for it. */
 let cardRun = 0;
 
-/** The selector of a fresh card of changes in the Inbox, opened at it. */
+/** The selector of a fresh card of changes in the Inbox, opened at it. The box files it, a reading from outside this device, so it waits behind the updates line until Show is pressed. */
 async function cardOfChanges(page: Page): Promise<string> {
   cardRun += 1;
   const name = `e2ecardstate${cardRun}`;
   rerunTriage("--hold", name);
   await openInbox(page, WRITE_BASE);
   const key = await page.evaluate<string>(
-    `new Promise((found) => { const look = () => { const key = [...document.querySelectorAll('.inboxpage .proposal[data-conversation="triage"]')].find((c) => c.textContent.includes("${name}"))?.dataset.key; key ? found(key) : setTimeout(look, 100); }; look(); })`,
+    `new Promise((found) => { const look = () => { [...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click(); const key = [...document.querySelectorAll('.inboxpage .proposal[data-conversation="triage"]')].find((c) => c.textContent.includes("${name}"))?.dataset.key; key ? found(key) : setTimeout(look, 100); }; look(); })`,
   );
   return `.inboxpage .proposal[data-key="${key}"]`;
 }
