@@ -17,6 +17,7 @@ import { toast } from "../view/toast"
 import { UNDO_WINDOW_MS } from "../todo/undo"
 import host from "../prosopon/host"
 import plain from "../prosopon/plain"
+import type run from "../prosopon/run"
 import { VERDICTS } from "../wire/generated/pages"
 import address from "../shell/address"
 import effects from "../prosopon/effects"
@@ -300,6 +301,18 @@ export namespace program {
     }
   }
 
+  // The app has no row to hold still yet: its pages name no cause for the person's own writes, so a reading the box sends after one would wait behind "N updates" for a tap the person never meant to make. Every page tells the framework its window is empty, so a reading goes through as it did before the gate.
+  const unseen = (machine: run.Module): run.Module =>
+    new Proxy(machine, {
+      get: (target, name) => {
+        const member: unknown = Reflect.get(target, name)
+        if (typeof member !== "function") return member
+        return name === "look"
+          ? () => target.look(new Uint32Array())
+          : member.bind(target)
+      },
+    })
+
   // Only the module is awaited: the page draws when the caller calls what this returns.
   export const mount = async <P extends Page>(page: P, args: Args[P], around: Around): Promise<Draw> => {
     const placed = around.placed
@@ -315,7 +328,7 @@ export namespace program {
         {
           page,
           flags: () => JSON.stringify({ ...args, context: context(placed), now: time.now() }),
-          make: flags => new glue[page](flags),
+          make: flags => unseen(new glue[page](flags)),
           parts: parts,
           door,
           layer,
