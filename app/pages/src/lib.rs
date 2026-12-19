@@ -20,7 +20,6 @@ pub mod desk;
 mod destination;
 pub mod digest;
 mod dock;
-mod editor;
 pub mod form;
 mod gives;
 mod groups;
@@ -197,16 +196,15 @@ viewtree::export_application!(Desk = desk::Desk);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_machine!(Onscreen = onscreen::Fold);
 #[cfg(target_arch = "wasm32")]
-viewtree::export_stepper!(Editor = editor::Editing);
+viewtree::export_stepper!(Editor = sourcefield::SourceField);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_stepper!(Stacking = layers::Stack);
 #[cfg(target_arch = "wasm32")]
 viewtree::export_machine!(Settling = components::Settle);
 
-/// The types of `Onscreen` and `Editor`.
+/// The types of `Onscreen`.
 pub fn machines(visit: &mut impl ts_rs::TypeVisitor) {
     viewtree::machine::declare::<onscreen::Fold>(visit);
-    viewtree::machine::declare_stepper::<editor::Editing>(visit);
     viewtree::machine::declare_stepper::<layers::Stack>(visit);
     visit.visit::<layers::Reading>();
 }

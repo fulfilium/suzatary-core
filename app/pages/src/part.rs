@@ -43,9 +43,6 @@ pub enum Part {
     },
     Editor {
         field: String,
-        class: String,
-        label: String,
-        rows: u32,
         text: String,
     },
     Curve {

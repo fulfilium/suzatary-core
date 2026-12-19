@@ -122,16 +122,11 @@ impl Markup {
     pub(crate) fn view<M: 'static>(
         &self,
         name: &str,
-        class: &str,
         label: &str,
-        rows: u32,
         typed: fn(String) -> M,
     ) -> Node<M> {
         let p = crate::part::Part::Editor {
             field: name.to_owned(),
-            class: class.to_owned(),
-            label: label.to_owned(),
-            rows,
             text: self.opening.clone(),
         };
         let field = crate::part::part(format!("{name}/{}", self.openings), &p);

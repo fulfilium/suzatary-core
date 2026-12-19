@@ -2471,7 +2471,7 @@ impl Model {
         ])] };
         let head = view! { Div "pickerhead draftform" [
             subof,
-            s.body.view("sheetbody", "draftfield draftbody", "the todo's action line, in Typst markup", 2, |t| Msg::Sheet(SheetMsg::Body(t))),
+            s.body.view("sheetbody", "the todo's action line, in Typst markup", |t| Msg::Sheet(SheetMsg::Body(t))),
             form::refusal(by(About::Body)),
             para("meta", "Typst markup: *bold*, _emphasis_, #link(\"https://…\")[text]. The preview is what the list shows."),
             form::chips("Add it to a group", &groups, &chosen, |g| Msg::Sheet(SheetMsg::Group(g))),
