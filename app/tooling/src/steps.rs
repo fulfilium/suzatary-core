@@ -232,12 +232,17 @@ pub struct Step {
     /// Empty: nothing.
     pub beside: &'static [Beside],
     pub scripts: Scripts,
+    pub(crate) also: &'static [&'static str],
     pub command: Command,
 }
 
 impl Step {
     const fn running(self, scripts: Scripts) -> Step {
         Step { scripts, ..self }
+    }
+
+    const fn also(self, also: &'static [&'static str]) -> Step {
+        Step { also, ..self }
     }
 
     const fn half(self, half: Half) -> Step {
@@ -271,7 +276,7 @@ impl Step {
                     .collect(),
             ),
         };
-        spec.reading(TABLE)
+        spec.reading(TABLE).reading(self.also)
     }
 
     /// The paths it reads as one unit, before [`Step::own`]: a unit step's when its units cannot
