@@ -114,8 +114,8 @@ tokens = 1863
 # README: the paths of production code that belong to no unit, and the manuals.
 [repository]
 include = ["CLAUDE.md", "AGENTS.md", "README.md", "OPERATOR.md", "SECRETARY.md", "flake.nix", "android", "nix", "scripts", "templates", "tokens.typ", "app/Cargo.toml", "app/wit"]
-# Logs that the manuals cite as a place to append to or search, which no agent reads whole.
-records = ["CHANGELOG.md"]
+# Logs and indexes that the manuals cite as a place to append to or search, which no agent reads whole.
+records = ["CHANGELOG.md", "docs/libraries.md"]
 # The directory of the documents: a bare document name resolves under it, and its dated plans that
 # nothing in the reading set cites are listed.
 documents = "docs"

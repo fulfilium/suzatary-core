@@ -18,6 +18,9 @@ export namespace page {
       // Before the live mark, so the mark stands at the header's end whether this door is drawn or not.
       el("button", { id: "beside", type: "button", class: "secretarytoggle", "aria-label": "Show the secretary", hidden: true }, "Secretary"),
       el("span", { id: "live", class: "live", title: "connecting…", "aria-label": "connecting…" }),
+      // Inside the header, so the sticky header the scroller keeps clear of (`scroll.ts` `covered`) includes it.
+      // The cache is honest only if the page says it is showing one (`shell/stale.ts`).
+      bar("stale", "stalebar"),
     ))
 
   const body = (): Node[] => [
@@ -28,8 +31,6 @@ export namespace page {
     // A refusal and a chain move are announced, not merely drawn: the only place the app says a write was refused.
     bar("toast", "toast"),
     el("div", { id: "needsyou", class: "needsyouhost", "aria-live": "assertive" }),
-    // The cache is honest only if the page says it is showing one (`shell/stale.ts`).
-    bar("stale", "stalebar"),
     // What this device's readings left out, never silently (`shell/leftout.ts`).
     bar("excluded", "excludedbar"),
     // What this device holds that the box has not taken or has refused, in one line with a list (`shell/outbox.ts`).

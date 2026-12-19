@@ -18,6 +18,7 @@ Read these files too:
   it in every brief that touches `web/`.
 - [`docs/WEB-SPEC.md`](docs/WEB-SPEC.md) contains the web app's three doors, the laws no test
   can check, and its vectors. The web's other laws are its tests.
+- [`docs/libraries.md`](docs/libraries.md) lists what each pinned Prosopon and Prodrome crate exports, one line per module. Look there before you write a helper. `scripts/libraries.sh` writes it.
 - [`AGENT.md`](AGENT.md) (no "S") is a different file. Use it only to set up a new deployment.
 
 ## The project's memory

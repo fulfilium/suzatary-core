@@ -312,6 +312,7 @@ footer {
 
 header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3);
   padding: calc(var(--s-2h) + env(safe-area-inset-top)) 0 var(--s-2);
@@ -1697,6 +1698,11 @@ dl.facts dd {
     --dock: 3.25rem;
   }
 
+  /* Scrolled into sight, an opened row's acts stop above the add bar and the tab bar. */
+  .rowacts {
+    scroll-margin-bottom: calc(2 * var(--dock) + var(--s-2) + env(safe-area-inset-bottom));
+  }
+
   /* The add sheet's handle docks above the tab bar, so adding a todo never pushes the list off the screen. */
   .picker {
     position: fixed;
@@ -2785,15 +2791,11 @@ h1[tabindex="-1"]:focus {
 
 /* --- the stale banner ----------------------------------------------------- */
 
-/* Pinned under the header, in the warning colour, and never dismissible: it is
-   not a notification, it is a label on what is underneath it. */
 /* ⚠️ THE SENTENCES ARE `web/src/shell/stale.ts`'S AND ARE TESTED; only the look may
-   change. A notice on the warning tint, sticky under the header and never
+   change. A notice on the warning tint, the last row of the header and never
    dismissible: a number on screen always says where it came from. */
 .stalebar {
-  position: sticky;
-  top: var(--sticky-top);
-  z-index: 20;
+  flex: 1 0 100%;
   display: flex;
   align-items: center;
   gap: var(--s-3);
