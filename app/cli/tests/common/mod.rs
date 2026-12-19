@@ -508,10 +508,10 @@ impl Whois for ThisBoxAt {
     }
 }
 
-/// `router` served on `listener` until the test binary exits.
-fn served(listener: std::net::TcpListener, gated: serve::Gated) {
+/// `gated` served on `listener` by `runtime`, until the runtime drops.
+fn served(runtime: &tokio::runtime::Runtime, listener: std::net::TcpListener, gated: serve::Gated) {
     let service = gated.service();
-    runtime().spawn(async move {
+    runtime.spawn(async move {
         let server = axum_server::from_tcp(listener).expect("wraps the std listener");
         let _ = server.serve(service).await;
     });
@@ -2846,12 +2846,6 @@ impl suzatary_store::store::Doc<suzatary_held::attachment::AttachmentId, Vec<u8>
     }
 }
 
-static RUNTIME: OnceLock<tokio::runtime::Runtime> = OnceLock::new();
-
-fn runtime() -> &'static tokio::runtime::Runtime {
-    RUNTIME.get_or_init(|| tokio::runtime::Runtime::new().expect("a tokio runtime"))
-}
-
 /// A path no build ever writes, so the server serves its "not built" page.
 #[must_use]
 pub fn no_dist() -> PathBuf {
@@ -3189,11 +3183,13 @@ impl Server {
         self
     }
 
-    /// Bind and serve until the process exits; test binaries are short-lived,
-    /// so nothing shuts it down.
+    /// Bind and serve on a runtime of its own, which the running test holds until its thread
+    /// ends: dropping it stops the listener and every task the server spawned, conversation
+    /// workers included, and waits for a blocking round running then.
     #[must_use]
     pub fn start(self) -> Running {
         self.trust_the_phone();
+        let runtime = tokio::runtime::Runtime::new().expect("a tokio runtime");
         let (listener, address) = bound(self.bind);
         let workers = Arc::new(
             self.idle
@@ -3207,7 +3203,7 @@ impl Server {
             });
         let publishing = publishing(self.publishing);
         let drive = Arc::new(self.drive.unwrap_or_else(drive_nowhere).read_only());
-        // The server outlives every test, so its fakes are held for the process.
+        // The server state borrows its fakes for 'static, so they are held for the process.
         let held: &'static Fakes = Box::leak(Box::new(Arc::clone(&self.caps)));
         let signing = Arc::new(serve::sign_ins::SignIns::new(self.models.claude.clone()));
         let acting = performer(
@@ -3268,10 +3264,11 @@ impl Server {
         let state = self.models.serving(state, signing);
         let quiet = Arc::clone(&state.tapping);
         if let Some(path) = self.watching {
-            runtime().spawn(serve::instance_watched(state.clone(), path));
+            runtime.spawn(serve::instance_watched(state.clone(), path));
         }
-        runtime().spawn(serve::executing(state.clone()));
-        served(listener, serve::app(state, &self.dist));
+        runtime.spawn(serve::executing(state.clone()));
+        served(&runtime, listener, serve::app(state, &self.dist));
+        suzatary_testkit::held_until_test_ends(Box::new(runtime));
         let base = format!("http://{address}");
         quiet_of()
             .lock()
