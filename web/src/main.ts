@@ -22,7 +22,7 @@ import { installPresence } from "./app/presence";
 import stay from "./view/stay";
 import { byId, el } from "./view/dom";
 import { announce } from "./view/focus";
-import { aside, toast } from "./view/toast";
+import { aside, ownWrite, toast } from "./view/toast";
 import { installKeyboard } from "./shell/keyboard";
 import sheet from "./shell/sheet";
 import layers from "./shell/layers";
@@ -201,7 +201,8 @@ const leftLine = leftout.install(byId("excluded"), async (copy) => {
 const outboxMark = outbox.install(byId("outbox"), id => void storesync.letGoRow(id).catch(() => {}));
 
 const paint = chrome.painter({
-  nav: (now, was) => nav.paint(byId("tabbar"), now, was, app.dispatch, sheets),
+  // Picking another list is the person's own step: the page it brings is theirs to see at once, not held behind the updates line.
+  nav: (now, was) => nav.paint(byId("tabbar"), now, was, (e) => (e.type === "Pinned" ? ownWrite() : undefined, app.dispatch(e)), sheets),
   beside: (t) => void (byId("beside").hidden = t.type !== "Header"),
   stale: stale.install(byId("stale"), refetchFold),
   excluded: leftLine.draw,
