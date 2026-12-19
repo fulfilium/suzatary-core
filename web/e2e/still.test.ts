@@ -40,6 +40,15 @@ app.scene("Done moves its row into the pile at the tap, and a late answer moves 
   assert.equal((await fold(app.page)).find((e) => e.todo === todos.high.id)?.state, "completed");
 });
 
+// A person lets go of what the box refused; a scene does it so the next opens on a store with nothing left over.
+async function letGoOfRefusals(): Promise<void> {
+  await app.page.resumeRequests();
+  if (!(await app.page.evaluate<boolean>(`document.querySelector("#excluded .sincedismiss") !== null`))) return;
+  await app.page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.open = true; return true; })()`);
+  await app.page.click("#excluded .sincedismiss");
+  await app.page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+}
+
 app.scene("a refused Done brings the row back in the box's words", async () => {
   await app.open(WRITE_BASE);
   await untilReplica(app.page);
@@ -47,6 +56,7 @@ app.scene("a refused Done brings the row back in the box's words", async () => {
   await doneFromList(app.page, todos.flat.id);
   await app.page.waitFor(`document.querySelector('${row(todos.flat.id)} .rowrefused')?.textContent === "Not taken by the box: this device may not complete todos here."`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<string>(piledSays(todos.flat.id)), "", "a refused item leaves the pile");
+  await letGoOfRefusals();
 });
 
 app.scene("a fast double tap on Done never reaches the row that moved under it", async () => {
@@ -88,6 +98,7 @@ app.scene("a Done pressed after a refused Done goes to the pile and stays there,
   await new Promise((later) => setTimeout(later, 1000));
   assert.ok(await gone(todos.urgent.id), "the row stays out of the list");
   assert.match(await app.page.evaluate<string>(piledSays(todos.urgent.id)), /^\d\d:\d\d$/, "the pile shows the time the box took it");
+  await letGoOfRefusals();
 });
 
 // The Inbox half. A changeset card is a one-press answer, so its hold is 5 s; each scene has its own scripted card.
@@ -135,7 +146,7 @@ app.scene("a refused Inbox answer brings the card back in the box's words", asyn
   await app.page.waitFor(`document.querySelector('${card(id)} .problem') !== null`, { timeout: HOLD_MS + 15000 });
   assert.match(await app.page.evaluate<string>(`document.querySelector('${card(id)}').textContent`), /Not taken by the box: this device may not answer cards here\./);
   assert.equal(await app.page.evaluate<number>(`${pileWhen(HELD)} + ${pileWhen("on its way")}`), 0, "a refused answer leaves the pile");
-  await app.page.resumeRequests();
+  await letGoOfRefusals();
 });
 
 app.scene("the foot notice ends with the hold", async () => {
