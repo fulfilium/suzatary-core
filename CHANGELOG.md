@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.540] - 2026-12-19
+
+### Added
+- Plugin contract 0.8.1 adds the `lookup` world: a plugin that answers one question with a list of hits, and `plugin check` holds it to a tape. The change only adds, so a plugin built at 0.8.0 loads as before.
+
 ## [2.1.539] - 2026-12-19
 
 - Completes `openedrowinview`: A row opened in place brings its Open, Done and Ask buttons fully above the add bar and the tab bar

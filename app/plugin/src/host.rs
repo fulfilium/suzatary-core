@@ -14,9 +14,9 @@ use wasmtime_wasi::p2::pipe::MemoryOutputPipe;
 use wasmtime_wasi::{HostWallClock, WasiCtxBuilder};
 
 use crate::budget::{Limits, TICK};
-use crate::call::{Call, Mail, mailbox, sink, source};
+use crate::call::{Call, Mail, lookup, mailbox, sink, source};
 use crate::contract::{self, Built};
-use crate::{Budget, Effects, Hosted, MailSource, Run, RunError, Sink, Synced, Wall};
+use crate::{Budget, Effects, Hosted, Lookup, MailSource, Run, RunError, Sink, Synced, Wall};
 use suzatary_services::plugin::World;
 
 /// The most bytes of standard error a call may write; past it the write traps the plugin.
@@ -66,7 +66,7 @@ pub enum LoadError {
     /// never runs.
     #[error("not a plugin this host runs: {0}")]
     NotASource(String),
-    /// Its manifest says it reaches others, and only a sink can: a source or a mailbox sends no
+    /// Its manifest says it reaches others, and only a sink can: a source, a mailbox or a lookup sends no
     /// request that carries anything of the owner's.
     #[error("its manifest says `reaches = \"others\"`, and a {world} reaches no one but its owner")]
     Reaches {
@@ -171,7 +171,7 @@ impl Host {
     }
 
     /// Compile `component` once and prepare it in the world it exports: a `sync` is a `source`,
-    /// a `pull` a `mailbox` and a `render` a `sink`. `schema` is admitted for a source and read
+    /// a `pull` a `mailbox`, a `render` a `sink` and an `ask` a `lookup`. `schema` is admitted for a source and read
     /// by no mailbox or sink.
     pub fn load_hosted(
         &self,
@@ -189,8 +189,9 @@ impl Host {
                 .prepare_mailbox(&compiled, allowed)
                 .map(Hosted::Mailbox),
             Some(World::Sink) => self.prepare_sink(&compiled, allowed).map(Hosted::Sink),
+            Some(World::Lookup) => self.prepare_lookup(&compiled, allowed).map(Hosted::Lookup),
             None => Err(LoadError::NotASource(
-                "it exports none of `sync`, `pull` and `render`".to_owned(),
+                "it exports none of `sync`, `pull`, `render` and `ask`".to_owned(),
             )),
         }
     }
@@ -208,6 +209,16 @@ impl Host {
             .map_err(unprepared)?;
         let pre = mailbox::MailboxPre::new(prepared).map_err(unprepared)?;
         Ok(MailSource::new(Arc::new(allowed), pre, self.budget))
+    }
+
+    /// A lookup imports what a source does, so it runs on the source linker and under the same
+    /// grant: the same origins and paths, response cap and time.
+    fn prepare_lookup(&self, compiled: &Component, allowed: Allowed) -> Result<Lookup, LoadError> {
+        reaches_only_its_owner(&allowed, "lookup")?;
+        let unprepared = |e: wasmtime::Error| LoadError::NotASource(format!("{e:#}"));
+        let prepared = self.sources.instantiate_pre(compiled).map_err(unprepared)?;
+        let pre = lookup::LookupPre::new(prepared).map_err(unprepared)?;
+        Ok(Lookup::new(allowed, pre, self.budget))
     }
 
     fn prepare_sink(&self, compiled: &Component, allowed: Allowed) -> Result<Sink, LoadError> {
@@ -231,7 +242,7 @@ impl Host {
     }
 }
 
-/// A source and a mailbox reach no one but their owner, so a manifest that says otherwise is for
+/// A source, a mailbox and a lookup reach no one but their owner, so a manifest that says otherwise is for
 /// a plugin of another world.
 fn reaches_only_its_owner(allowed: &Allowed, world: &'static str) -> Result<(), LoadError> {
     match allowed.reaches() {

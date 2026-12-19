@@ -32,7 +32,18 @@ pub(crate) mod mailbox {
         path: "../wit",
         world: "mailbox",
         with: {
-            "suzatary:plugin/fetch@0.8.0": crate::call::source::suzatary::plugin::fetch,
+            "suzatary:plugin/fetch@0.8.1": crate::call::source::suzatary::plugin::fetch,
+        },
+    });
+}
+
+/// The `lookup` world, which shares `fetch` with the `source` and so runs on its linker.
+pub(crate) mod lookup {
+    wasmtime::component::bindgen!({
+        path: "../wit",
+        world: "lookup",
+        with: {
+            "suzatary:plugin/fetch@0.8.1": crate::call::source::suzatary::plugin::fetch,
         },
     });
 }
