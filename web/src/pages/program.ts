@@ -13,7 +13,7 @@ import time from "../app/time"
 import clock from "../algebra/clock"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
-import { toast, updates } from "../view/toast"
+import { ownWrite, toast, updates } from "../view/toast"
 import { UNDO_WINDOW_MS } from "../todo/undo"
 import host from "../prosopon/host"
 import { VERDICTS } from "../wire/generated/pages"
@@ -108,6 +108,9 @@ export namespace program {
   const settled = (p: Promise<text.Text<unknown>>): Promise<Answer> =>
     answer(p).catch((e: unknown): Answer => ({ type: "Refused", status: e instanceof http.ApiError ? e.status : 0, words: lo.reason(e) }))
 
+  // An act of the person, stamped as it starts and again as it ends: what it brings about elsewhere is theirs to see at once.
+  const owned = (p: Promise<text.Text<unknown>>): Promise<Answer> => (ownWrite(), settled(p).finally(ownWrite))
+
   // One register per path, so a page opened again draws what the tab last read.
   const held = asked.family(
     (path: string) => path,
@@ -145,8 +148,10 @@ export namespace program {
       case "Tree":
         return chains.ask({ type: "Tree", basis: q.basis, members: q.members, by: q.by }, lane)
       case "Line":
+        ownWrite()
         return storesync.seal(q.line, time.moment()).then(sealed => text.printed(sealed))
       case "Acted":
+        ownWrite()
         return storesync.acted(q.lines).then(() => text.printed({}))
     }
   }
@@ -192,24 +197,24 @@ export namespace program {
   // What the framework's handlers ask of this application: the box, the notice, and how long an offer stays.
   const ports: effects.Ports = {
     read: path => settled(http.read(path)),
-    post: (path, body) => settled(http.acted(path, body)),
+    post: (path, body) => owned(http.acted(path, body)),
     toast,
     offered: UNDO_WINDOW_MS,
   }
 
   const handlers: host.Handlers<In, Out, Held> = {
-    Keep: e => local.keep(e.register, e.value),
+    Keep: e => (ownWrite(), local.keep(e.register, e.value)),
     Sync: () => void storesync.sync(),
     Again: e => held(e.path).again(),
     AgainWindow: e => local.againWindow(e.id, e.window),
     Rendered: e => void blocks.store.join(rendered.unslotted(e.pairs)).catch(() => []),
-    NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
+    NewKey: (e, at) => void owned(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
     Act: (e, at) => {
       const secret = secretOf(at.field, e.secret)
       if (secret === null) return answered(at, e.ask)({ type: "Refused", status: 0, words: "The value you typed is not kept on this page any more; type it again." })
-      return void settled(acts.keep(e.act, secret.value).then(text.printed)).then(answered(at, e.ask))
+      return void owned(acts.keep(e.act, secret.value).then(text.printed)).then(answered(at, e.ask))
     },
-    Endorse: (e, at) => void settled(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
+    Endorse: (e, at) => void owned(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
     // The put follows at once so a file the box withholds is said while the person is still choosing; where it cannot, the
     // exchange puts it before the line that names it.
     Hold: e =>
@@ -218,7 +223,7 @@ export namespace program {
         () => toast("This device could not keep that file: remove it and pick it again."),
       ),
     LetGo: e => void uploads.release(e.id).catch(() => {}),
-    Put: (e, at) => void settled(uploads.keepPrivate(e.id, e.name)).then(answered(at, e.ask)),
+    Put: (e, at) => void owned(uploads.keepPrivate(e.id, e.name)).then(answered(at, e.ask)),
     Go: (e, at) => at.around.placed.request({ type: "Push", url: e.href }),
     Leave: e => address.leave(e.href),
     Replace: (e, at) => at.around.placed.request({ type: "Replace", url: e.href }),

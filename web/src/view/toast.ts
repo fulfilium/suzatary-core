@@ -150,8 +150,22 @@ export function aside(message: string): void {
   settle({ type: "Offered", notice: { type: "Aside", message }, at: time.now() });
 }
 
+// When this device last began or finished an act of its person. What it brings about on another page (a deferral priced, a rule
+// listed) is the person's own step, not an outside reading: for a few seconds a page that holds such a reading shows it at once.
+const OWN_WRITE_MS = 6000;
+let ownWriteAt = Number.NEGATIVE_INFINITY;
+export function ownWrite(): void {
+  ownWriteAt = time.now();
+}
+
 /** The rows a page holds back, by its root: 0 takes its share of the line away. A notice over the line hides it, and it comes back after. */
 export function updates(rows: number, show: () => void, within: HTMLElement): void {
+  if (rows > 0 && time.now() - ownWriteAt < OWN_WRITE_MS) {
+    waiting.delete(within);
+    queueMicrotask(show);
+    draw();
+    return;
+  }
   rows === 0 ? waiting.delete(within) : waiting.set(within, { rows, show });
   draw();
 }
