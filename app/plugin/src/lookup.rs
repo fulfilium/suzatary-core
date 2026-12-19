@@ -15,8 +15,9 @@ pub const MAX_HITS: usize = 10;
 /// The most bytes one hit may be, its three fields together.
 pub const MAX_HIT: usize = 64 * 1024;
 
-/// One page a lookup found.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// One page a lookup found. A tape's `[[lookup.items]]` reads into it.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Hit {
     pub title: String,
     /// `http` or `https`.

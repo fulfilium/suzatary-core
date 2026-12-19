@@ -30,15 +30,7 @@ pub(crate) struct RawLookup {
     fetches: usize,
     refuses: Option<String>,
     #[serde(default)]
-    items: Vec<RawHit>,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawHit {
-    title: String,
-    url: String,
-    snippet: String,
+    items: Vec<Hit>,
 }
 
 impl RawLookup {
@@ -47,15 +39,7 @@ impl RawLookup {
     /// # Errors
     /// A binary query or hit, or a table that both gives items and refuses.
     pub(crate) fn parse(self) -> Result<Looking, TapeError> {
-        let items: Vec<Hit> = self
-            .items
-            .into_iter()
-            .map(|hit| Hit {
-                title: hit.title,
-                url: hit.url,
-                snippet: hit.snippet,
-            })
-            .collect();
+        let items = self.items;
         let text = |hit: &Hit| plain(&hit.title) && plain(&hit.url) && plain(&hit.snippet);
         if !plain(&self.query) || !items.iter().all(text) {
             return Err(TapeError::LookupBinary);
