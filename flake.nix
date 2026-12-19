@@ -18,7 +18,7 @@
 
     # THE PAGE FRAMEWORK, public under MIT OR Apache-2.0: its crates by `app/Cargo.toml`, its web sources and its generated
     # TypeScript by the outputs below. PINNED TO THE SAME COMMIT as the `rev`s in `app/Cargo.toml` and `app/Cargo.lock`.
-    prosopon.url = "github:fulfilium/prosopon/3bffcaae58dea02edcdae6eb850f5ff3810652a4";
+    prosopon.url = "github:fulfilium/prosopon/113dfad5845877d0700b2df584e53d5a9665d457";
     prosopon.inputs.nixpkgs.follows = "nixpkgs";
     prosopon.inputs.flake-utils.follows = "flake-utils";
     prosopon.inputs.crane.follows = "crane";

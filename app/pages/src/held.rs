@@ -183,3 +183,36 @@ pub(crate) struct Held {
     pub(crate) name: String,
     pub(crate) standing: Standing,
 }
+
+/// The refusal a reading of the unsent acts carries, if it carries one.
+pub(crate) fn refusal_owed(
+    reading: &viewtree::kit::Reading<viewtree::Answer>,
+) -> Vec<crate::runtime::Due> {
+    match prosopon::read::<Unsents>(reading.clone()) {
+        viewtree::kit::Reading::Val { v } if !v.refused.is_empty() => {
+            vec![crate::runtime::Due::Refusal]
+        }
+        viewtree::kit::Reading::Val { .. }
+        | viewtree::kit::Reading::Error { .. }
+        | viewtree::kit::Reading::Loading => Vec::new(),
+    }
+}
+
+/// What a reading of the fold settles: an act's landing, and the return of each todo it shows open.
+pub(crate) fn fold_settles(
+    reading: &viewtree::kit::Reading<viewtree::Answer>,
+) -> Vec<crate::runtime::Due> {
+    use crate::runtime::Due;
+    let mut settled = vec![Due::Landing];
+    if let viewtree::kit::Reading::Val { v: Some(fold) } =
+        prosopon::read::<Option<Folded>>(reading.clone())
+    {
+        settled.extend(
+            fold.entries
+                .iter()
+                .filter(|e| matches!(e.state, suzatary_todo::wire::todo::EntryState::Open))
+                .map(|e| Due::Return(e.todo.clone())),
+        );
+    }
+    settled
+}

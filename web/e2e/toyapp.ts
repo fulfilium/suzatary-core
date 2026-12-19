@@ -42,6 +42,9 @@ class Hello implements run.Module {
     const bytes = utf8.encode(`hello ${this.n}`);
     return new Uint8Array([OP.Retext, 2, bytes.length, ...bytes]);
   };
+  look = (): undefined => undefined;
+  show = (): undefined => undefined;
+  waiting = (): number => 0;
   event = (): undefined => undefined;
   effects = (): string => {
     const now = this.pending;
@@ -81,6 +84,7 @@ export const toy = async (shown: host.Shown): Promise<Report> => {
       hid: () => {},
       showed: () => {},
       painted: () => {},
+      updates: () => {},
     },
     root,
   );

@@ -33,13 +33,18 @@ const rehearse = async (module: WebAssembly.Module): Promise<void> => {
       page.first()
       page.effects()
       page.subs()
+      page.waiting()
       for (const input of inputs) {
         const delivered = written(input)
         named(page, delivered)
         deliver(page, delivered)
         page.effects()
         page.subs()
+        page.waiting()
       }
+      // What the host asks after a step: the readings held back, and the rows in view that let some through.
+      page.look(Uint32Array.of())
+      page.show()
     } catch (e) {
       console.warn("rehearsal", e)
     } finally {

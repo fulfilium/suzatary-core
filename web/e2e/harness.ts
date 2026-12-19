@@ -670,6 +670,7 @@ export async function shownTodos(page: Page): Promise<string[]> {
 }
 
 /** A todo's line in the list, as a selector. */
+
 export const row = (todo: string): string => `.tree .row[data-todo="${todo}"]`;
 
 /** Unfold what hides a todo's line: a Fine fold nobody touched is closed. */

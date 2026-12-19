@@ -39,7 +39,7 @@ use crate::needsyou::Route;
 use crate::pile::{self, Item, Taps};
 use crate::places::{Place as To, Question};
 use crate::runtime::{
-    self, Act, ActName, Added, AppEffect, Context, Core, Effect, Gate, Input, KeyKind, Keyed,
+    self, Act, ActName, Added, AppEffect, Context, Core, Due, Effect, Gate, Input, KeyKind, Keyed,
     Listening, Local, Opens, Placed, PlacedWorth, Register, alert,
 };
 use crate::settings::Section;
@@ -749,6 +749,8 @@ pub struct Model {
     basis: Basis,
     grown: Drawn,
     wants: Wants,
+    /// The tree ask a person's own step made, while it is out: only its answer, or a step of theirs, asks again.
+    mine: Option<u32>,
     /// The registers this tab keeps that were read back since the page opened.
     restored: BTreeSet<Kept>,
     adding: Adding,
@@ -858,6 +860,7 @@ impl Model {
             basis: Basis::Rows,
             grown: Drawn::Unpriced,
             wants: Wants::Nothing,
+            mine: None,
             restored: BTreeSet::new(),
             adding: Adding::Typing,
             asked: 0,
@@ -1304,8 +1307,21 @@ impl Model {
     }
 
     fn update(&mut self, msg: Msg) -> Vec<Fx> {
+        let theirs = matches!(msg, Msg::Host(_));
         let mut out = self.step(msg);
-        out.extend(self.regrow());
+        // A reading that moves the question while the person's own ask is out waits for its answer: a new ask made
+        // here would be no cause of the person's, and its answer would be held behind the updates line.
+        if theirs && matches!(self.wants, Wants::Asking(n, _) if self.mine == Some(n)) {
+            return out;
+        }
+        let asked = self.regrow();
+        if !theirs {
+            self.mine = match &self.wants {
+                Wants::Asking(n, _) if !asked.is_empty() => Some(*n),
+                Wants::Asking(_, _) | Wants::Nothing => self.mine,
+            };
+        }
+        out.extend(asked);
         out
     }
 
@@ -2602,6 +2618,47 @@ impl Program for Todos {
     type Flags = Flags;
     type Slot = Slot<Hold, Ask, Listen>;
     type Sub = runtime::Sub;
+    type Cause = Due;
+
+    fn owes(effect: &Fx) -> Vec<Due> {
+        let mut due = runtime::owes(effect);
+        if let Effect::Other(AppEffect::Core { ask, .. }) = effect {
+            match ask {
+                Ask::Reading { at } => due.push(Due::Read(at.clone())),
+                Ask::Tree { n } => due.push(Due::Drawn(*n)),
+                _ => {}
+            }
+        }
+        if let Effect::Other(AppEffect::Act {
+            act: Act::Add { .. },
+            ..
+        }) = effect
+        {
+            due.push(Due::Added);
+        }
+        due
+    }
+
+    fn settles(msg: &Msg) -> Vec<Due> {
+        let Msg::Host(input) = msg else {
+            return Vec::new();
+        };
+        match &**input {
+            Input::Held { ask, reading, .. } => settles_held(*ask, reading),
+            Input::Answered {
+                ask: Ask::Reading { at },
+                ..
+            } => vec![Due::Read(at.clone())],
+            Input::Answered {
+                ask: Ask::Tree { n },
+                ..
+            } => vec![Due::Drawn(*n)],
+            Input::Answered {
+                ask: Ask::Added, ..
+            } => vec![Due::Added],
+            _ => Vec::new(),
+        }
+    }
 
     fn init(f: Flags) -> (Model, Vec<Fx>) {
         (Model::open(f), Vec::new())
@@ -2623,6 +2680,18 @@ impl Program for Todos {
 /// `aria-expanded` for a header this page draws by hand.
 fn expanded(open: bool) -> &'static str {
     if open { "true" } else { "false" }
+}
+
+fn settles_held(ask: Hold, reading: &viewtree::kit::Reading<viewtree::Answer>) -> Vec<Due> {
+    if matches!(ask, Hold::Fold) {
+        crate::held::fold_settles(reading)
+    } else if matches!(ask, Hold::Unsent) {
+        crate::held::refusal_owed(reading)
+    } else if matches!(ask, Hold::Prices) {
+        vec![Due::Priced]
+    } else {
+        Vec::new()
+    }
 }
 
 #[cfg(test)]

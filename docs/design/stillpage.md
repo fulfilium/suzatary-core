@@ -79,8 +79,9 @@ Laws (property tests, AGENTS.md §8: an order of events, and what the person rea
 2. **Idempotence.** Taking the same reading twice patches nothing the second time.
 3. **Catch-up.** After `Apply` (the person's press, or opening the page), `shown == newest` and the
    count is 0.
-4. **Order.** Readings that wait are folded in order: taking `r1` then `r2` equals taking `r2`. A
-   reading is a whole state, not a delta, so the gate keeps only the newest one.
+4. **Order.** Readings that wait are kept as a queue and folded in order: the gate holds every one.
+   A reading is not always a whole state (an effect's answer is a change to the model), so none may be
+   dropped. The window is judged on the model after the whole queue is folded.
 
 **Evan Czaplicki: the Elm architecture.** A page stays `update` and `view` over its model. The gate
 sits between the sources and `update`: a reading message is held in the runtime, not in the page,
@@ -106,7 +107,7 @@ Prosopon plus a revision bump here.
 |---|---|---|---|
 | 1 | The tap moves the page once, at once: within 100 ms the item leaves the open list, before any network. | The page's `update`, through one function `pile::take(key, way)` in `app/pages/src/pile.rs` (new). The journal keep stays after the move and does not gate it. | `todos.rs` `owed` and the forced-open card. (The Inbox card already leaves at the tap: `Cards::sealing` went with W2.) |
 | 2 | The item goes to one pile on the same page. Its changes of state happen only there. The closed header shows the count, at a fixed height. | `app/pages/src/pile.rs`: `Pile::drawn(items)`. | `inbox.rs` `settled_section` (becomes a use of `Pile`); the chips of `todos.rs` `said` (`Unsent` to chip). |
-| 3 | The box never moves what is on the screen. Off the screen, the reading place is kept. On the screen, the change waits behind one quiet "N updates" control. Opening the page applies it. | Prosopon: `still` in the runtime (Rust) and the window from `scroll.ts`. The browser's anchoring keeps the place off the screen, and the gate makes sure its anchor is never a node the reading changes. The control is a standing line of the foot notice (`toast.ts`). | Each page's own wait, such as the list's `regrow`, which draws the old tree until the worker answers. |
+| 3 | The box never moves what is on the screen. Off the screen, the reading place is kept. On the screen, the change waits behind one quiet "N updates" control. Opening the page applies it. | Prosopon: `still` in the runtime (Rust) and the window from `scroll.ts`. The browser's anchoring keeps the place off the screen, and the gate makes sure its anchor is never a node the reading changes. The control is a standing line of the foot notice (`toast.ts`). | Nothing of a page's own: `regrow` is the cache of the worker's answer, not a wait for a reading (see Stage 4). |
 | 4 | A refusal brings the item back by itself, with its reason, and moves nothing on screen. | The same `Way` reading (`Back`), placed by the gate of rule 3. | The left-out line's word for a refused todo act or card answer (`written.ts` `told`) and the "refused: open it" chip. |
 | 5 | A press on a control that moved in the last 500 ms does nothing. | Prosopon's host, where a press becomes a `Report` (`host.ts`, `pointer.ts`). | Nothing: today no page guards. |
 | 6 | Undo is close to the tap and in the pile. An Inbox answer is held on the device for a few seconds first. | Undo: the foot notice (`toast.ts`, already fixed over the window) and the pile row. The hold: `after` on the journal row (`web/src/prodrome/journal.ts`). | The "done again" toast with no undo. |
@@ -118,8 +119,14 @@ The simple behavior is one rule: **a tap takes**. The item leaves the list at on
 pile. Only a refusal or a loss speaks. The pile is where a person looks if they want to know more.
 They do not have to look.
 
+**The pile row keeps its place when the box answers.** The row of an item on its way holds a ring and
+the words "on its way"; the box's clock time replaces both. Two rules in `web/static/style.css` keep
+the line still: the head centres its content in a fixed minimum height, so a ring taller than the words
+no longer moves their baseline, and the time has the width of "on its way", so the answer narrows
+nothing beside it.
+
 Stage 2 built the Todos half. Stage 3 built the Inbox half, with the hold, as the Inbox table below
-says. Stage 4 builds the updates control; its table is still the design.
+says. Stage 4 built the updates control, as the table below says.
 
 ### Todos: Done (also Cancel, Reopen and Did it), as built in stage 2
 
@@ -130,7 +137,7 @@ says. Stage 4 builds the updates control; its table is still the design.
 | on its way | Nothing else moves. In the pile, when the person opens it, the item has a ring, "on its way" and Undo. | [todos-3-onway](stillpage/todos-3-onway.svg) |
 | kept on the device, box out of reach | The same, including a todo kept until this device is trusted. After 5 s the shell's mark reads "1 not sent yet" (`outbox.rs`, as today). | (as 3) |
 | done | The ring becomes the time, and the item offers Reopen. Nothing else changes. A recurring todo that was done again stays in the pile for the rest of the page's life, with no Undo (the box refuses to undo a tending). | [todos-4-done](stillpage/todos-4-done.svg) |
-| refused | The item leaves the pile and is back in the list where the last tree puts it, with the line "Not taken by the box: this device may not complete todos here." under its title. The refusal is no longer said in a notice; the shell's left-out panel still names it with its way out. The row returns when the reading comes, at the position its price gives, which may move a line on the screen until stage 4 holds it behind "1 update". | [todos-5-refused](stillpage/todos-5-refused.svg) |
+| refused | The item leaves the pile and is back in the list where the last tree puts it, with the line "Not taken by the box: this device may not complete todos here." under its title. The refusal is no longer said in a notice; the shell's left-out panel still names it with its way out. The row returns when the reading comes, at the position its price gives, and if its place is in the window, the runtime holds it behind "1 update" until Show. | [todos-5-refused](stillpage/todos-5-refused.svg) |
 | undone (Undo in the notice or in the pile) | The item is back in the list, and the pile's count falls. The notice reads "Undid: Return the library books". | [todos-6-undone](stillpage/todos-6-undone.svg) |
 
 <img src="stillpage/todos-1-before.svg" width="190" alt="todos-1-before">
@@ -172,14 +179,14 @@ The card asks "Send Ada the quote for the shelf?" with Confirm. The existing two
 | State | What the person sees | Picture |
 |---|---|---|
 | a reading changes only what is off the screen | Nothing moves. The new rows are there when the person scrolls to them. | — |
-| a reading would change what is on the screen | Nothing moves. The foot notice reads "2 updates" with a "Show" button, and stays while the change waits. It is the same fixed box as every notice, so it moves nothing (`noticefixedoverwindow`), and it is near the thumb. An act's notice ("Done: … · Undo") takes the place while it lasts, and the updates line comes back after it. | [updates-1-waiting](stillpage/updates-1-waiting.svg) |
+| a reading would change what is on the screen | Nothing moves. The foot notice reads "2 updates" (or "1 update") with a "Show" button, is announced politely once, and stays while the change waits. Pages that wait at once add their rows. It is the same fixed box as every notice, so it moves nothing (`noticefixedoverwindow`), and it is near the thumb. An act's notice ("Done: … · Undo") takes the place while it lasts, and the updates line comes back after it. | [updates-1-waiting](stillpage/updates-1-waiting.svg) |
 | the person presses Show | The page takes the newest reading. The first row in the window that still exists keeps its place. The line goes. | [updates-2-applied](stillpage/updates-2-applied.svg) |
 | the person leaves and opens the page again | The page opens on the newest reading. No line. | — |
 
 <img src="stillpage/updates-1-waiting.svg" width="190" alt="updates-1-waiting">
 <img src="stillpage/updates-2-applied.svg" width="190" alt="updates-2-applied">
 
-The control counts rows that differ between the shown view and the newest one, not readings. Ten
+Built: `toast.ts` draws the line from the runtime's count (`updates(rows, show, within)`), and the person's own steps are never held, so only readings wait. The control counts rows that differ between the shown view and the newest one, not readings. Ten
 readings that change one row are "1 update". A reading that only changes rows above or below the
 window never shows it. I first drew it as a pill in the header bar. The bar is 30 px high, so the
 pill could not be a 48 px target, and it was moved to the foot.
@@ -295,11 +302,24 @@ rarely, the item back with words. "Undone" is the first state again.
 | `app/pages/src/card.rs` | The act row's own busy spinner for an answer (C2 to C6, C15, C21): the card leaves, so nothing is busy. Fix keeps the host's busy mark. |
 | `web/src/stores/written.ts` | For a todo act and a card answer, the refusal said once in the left-out line (`told`, through `telling`): the item comes back with the words, where the person acted. The left-out line keeps the refusals of writes that have no item on a page (topic writes, lines). A refusal by the device's own keep ("This phone did not keep your answer. Tap again.") stays, because then nothing moved and the person must act. |
 | `web/static/style.css` | `.queuedmark`, `.row.pending` and the `act-*` row classes. |
-| Every page | Its own wait for a reading that would move rows, such as `todos.rs` `regrow`, which keeps the old tree drawn until the worker answers: the gate does it for all. |
+| Every page | Nothing found. The page held no wait of its own for a reading: `todos.rs` `regrow` asks the worker for the tree and keeps the last tree drawn until the answer comes, which the model must do whatever the gate does. The gate holds the reading before `regrow` runs. |
 
 What stays: the shell's outbox mark ("1 not sent yet", `outbox.rs`), because it is one fact about the
 device and not about an item; the foot notice, which is already fixed over the window; and the
 existing confirm for mail.
+
+### Found in stage 4: a keyed node is a row
+
+The gate's window is made of keyed nodes, each with its whole subtree, so a keyed node that wraps
+changing content (a page's body) is a row that differs at every reading and nothing is ever taken.
+`chrome.rs` therefore keys no slot: each slot is always drawn and hidden when empty, so one that
+comes and goes moves nothing. A page that keys its container must key what a person can tell apart,
+the rows, and nothing around them.
+
+A reading that the person's own act causes, a refusal or an Undo's return, must show at once, and a
+fresh page's first readings must apply at once. The framework at the pinned revision cannot tell
+them from any other reading (see the pull request's "Framework needs"), so the scenes for them
+fail until it can. They are kept failing on purpose; no scene presses Show for them.
 
 ## The shared e2e check
 
@@ -325,7 +345,7 @@ The scenes, at `PHONE` (390 × 844), over `WRITE_BASE` and `PROPOSED_BASE`:
 | fast double tap, Inbox | the same, on Confirm's second press | none | held, then refused | One answer is kept, and the next card is unanswered. |
 | the hold survives a reload | Confirm, then reload at 2 s | none | — | After the load the answer is handed over without a second tap, and the Undo is gone. |
 | Undo within the hold | Confirm, then Undo at 2 s | none | — | No request to `/objects` names the card, and the card is back. |
-| the updates control | none | to the middle | the scene appends two todos at the terminal (`atTheTerminal`), one placed in the window and one below it | Nothing moved. The foot notice reads "1 update". Pressing Show applies the reading, and the first row of the window keeps its top. |
+| the updates control, once per page: the Todos list, a todo's page, the Inbox, a conversation, the mail list | none | to the middle | the scene changes what the page shows at the terminal (a todo update, a proposal, a remembered fact); the mail list has no such change and stays quiet | Nothing moved. The foot notice reads "1 update" and the window keeps its old words and top. Pressing Show applies the reading, the same top, the line gone. The mail list shows no line and moves nothing for three seconds. |
 
 Each tap scene runs twice, once with the answer held and once with it refused, as the brief asks;
 the two hold scenes need no answer from the box. The double tap uses touch events, not `click`, because the guard is measured on a pointer press.
@@ -429,15 +449,19 @@ Inbox", "the hold survives a reload" and "Undo within the hold". Files:
 gains `Held`), `app/pages/src/card.rs`, `app/pages/src/waiting.rs`, `app/pages/src/inbox.rs`,
 `web/e2e/still.test.ts`. It runs after the session that holds the card and Inbox drawing now.
 
-**Stage 4. The updates control on every page.** Moves, in Prosopon: the window diff in `viewtree`,
-the `Still` gate in the runtime, the window report in `scroll.ts`, the guard in `host.ts` (taking
-over stage 2's patch), and a standing kind of notice in the runtime's notice effect. Here: the
-revision bump in `app/Cargo.toml` and `flake.nix`, the updates line's words in `toast.ts`, and the
-deletion of each page's own wait (`todos.rs` `regrow`'s old-tree hold). Proof: Prosopon's laws 1 to 4
-above, as property tests over sequences of readings, presses and scrolls, at 20,000 cases once; here
-the scene "the updates control", and every scene of `still.test.ts` run again on the Inbox, the
-todo page, a conversation and the mail list. Files here: `app/Cargo.toml`, `flake.nix`,
-`flake.lock`, `web/src/view/toast.ts`, `app/pages/src/todos.rs`, `web/e2e/still.test.ts`.
+**Stage 4. The updates control on every page (built).** Moves, in Prosopon (PR 48, revision
+`6a6176a`): the window diff in `viewtree`, the `Still` gate in the runtime (a queue of held readings,
+folded in order, and `look`, `show`, `waiting` on each page), the window report in `scroll.ts`, the
+guard in `host.ts`, and a standing kind of notice. Here: the revision bump in `app/Cargo.toml`,
+`flake.nix`, `flake.lock` and `context.toml`; `Clone` on the pages' models, which the gate needs to
+fold a copy; and the updates line's words in `toast.ts`, in the same fixed foot notice as every
+notice, passed to the host as `updates`. The one deletion asked for, `todos.rs` `regrow`'s old-tree
+hold, is not a wait for a reading: the model must draw some tree until the worker answers, so
+`regrow`, `grown` and `wants` stay. The gate holds the reading before `regrow` runs, and the
+worker's answer after Show is the answer to an ask the page made, not a reading to hold again.
+Proof: Prosopon's laws 1 to 4 above; here the scenes "the updates control: <page>", and the scenes of
+`still.test.ts`. Files here: `app/Cargo.toml`, `flake.nix`, `flake.lock`, `web/src/view/toast.ts`,
+`web/src/pages/program.ts`, `web/e2e/still.test.ts`.
 
 [caniuse]: https://caniuse.com/css-overflow-anchor
 [webkit]: https://bugs.webkit.org/show_bug.cgi?id=171099

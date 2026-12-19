@@ -268,6 +268,16 @@ pub enum Msg {
     Card(card::Key, card::Ev),
 }
 
+/// What a step of the person leaves owed on this page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Owed {
+    Overview,
+    Device,
+    Rows,
+    Card,
+    Answer,
+}
+
 #[derive(Debug)]
 pub enum Settings {}
 
@@ -278,6 +288,61 @@ impl Program for Settings {
     type Flags = Flags;
     type Slot = Slot<Hold, Ask, Stream>;
     type Sub = runtime::Sub;
+    type Cause = Owed;
+
+    /// A step of the person on this page, a credential written, a card tapped, a sign-in begun, is
+    /// answered by the overview and the device read again; both are owed.
+    fn owes(effect: &Effect) -> Vec<Owed> {
+        if matches!(
+            effect,
+            Effect::Post { .. }
+                | Effect::Other(
+                    AppEffect::Core { .. }
+                        | AppEffect::NewKey { .. }
+                        | AppEffect::Act { .. }
+                        | AppEffect::Put { .. }
+                        | AppEffect::Endorse { .. }
+                )
+        ) {
+            vec![
+                Owed::Overview,
+                Owed::Device,
+                Owed::Rows,
+                Owed::Card,
+                Owed::Answer,
+            ]
+        } else if matches!(effect, Effect::Again { .. }) {
+            vec![Owed::Overview]
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// The reading of the overview or of the device is what answers such a step.
+    fn settles(msg: &Msg) -> Vec<Owed> {
+        let Msg::Host(input) = msg else {
+            return Vec::new();
+        };
+        match &**input {
+            Input::Held {
+                ask: Hold::Overview,
+                ..
+            } => vec![Owed::Overview],
+            Input::Held {
+                ask: Hold::Device, ..
+            } => vec![Owed::Device],
+            Input::Held {
+                ask: Hold::Rows(_), ..
+            } => vec![Owed::Rows],
+            Input::Held {
+                ask: Hold::Card(_), ..
+            } => vec![Owed::Card],
+            Input::Answered { .. } => vec![Owed::Answer],
+            Input::Context(_) | Input::Heard { .. } | Input::Opened { .. } | Input::Lost { .. } => {
+                Vec::new()
+            }
+        }
+    }
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
         let rows = Readings::of(&[]);

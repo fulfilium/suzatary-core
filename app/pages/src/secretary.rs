@@ -312,6 +312,49 @@ impl Program for Secretary {
     type Flags = Flags;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
+    type Cause = runtime::Due;
+
+    fn owes(effect: &Effect) -> Vec<runtime::Due> {
+        use runtime::Due;
+        match effect {
+            Effect::Other(AppEffect::Act { .. }) => vec![Due::Landing, Due::Refusal],
+            Effect::Other(AppEffect::Core {
+                question: runtime::Core::Line { .. },
+                ..
+            }) => vec![Due::Landing, Due::Refusal, Due::Answer],
+            _ => Vec::new(),
+        }
+    }
+
+    fn settles(msg: &Msg) -> Vec<runtime::Due> {
+        use runtime::Due;
+        let Msg::Host(input) = msg else {
+            return Vec::new();
+        };
+        match &**input {
+            Input::Held {
+                ask: Hold::Stream,
+                reading,
+                ..
+            } => {
+                let mut settled = vec![Due::Landing];
+                if let Reading::Val { v } = read::<StreamRead>(reading.clone()) {
+                    if !v.stream.refused.is_empty() {
+                        settled.push(Due::Refusal);
+                    }
+                    if v.stream.waiting.is_empty()
+                        && v.stream.rounds.last().is_some_and(|r| r.answer.is_some())
+                    {
+                        settled.push(Due::Answer);
+                    }
+                }
+                settled
+            }
+            // An answer of the box does not move the window; the reading after it does, and
+            // it is the one that settles.
+            _ => Vec::new(),
+        }
+    }
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
         let m = Model {

@@ -64,6 +64,7 @@ impl Program for Conversations {
     type Flags = Flags;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
+    type Cause = std::convert::Infallible;
 
     fn init(f: Flags) -> (Model, Vec<Self::Effect>) {
         let m = Model {

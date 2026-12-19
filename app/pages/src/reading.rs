@@ -18,7 +18,7 @@ use crate::zone::Offset;
 use prosopon::{Behind, Never, Slot, hold};
 use viewtree::Answer;
 
-pub trait View {
+pub trait View: Clone {
     type At: std::fmt::Debug + Clone + FromMembers;
     type Of: std::fmt::Debug + Clone;
     const CLASS: &'static str;
@@ -109,6 +109,7 @@ impl<V: View> Program for One<V> {
     type Flags = Opened<V::At>;
     type Slot = Slot<Hold, Never>;
     type Sub = runtime::Sub;
+    type Cause = std::convert::Infallible;
 
     fn init(Opened { context, at }: Opened<V::At>) -> (Model<V>, Vec<Self::Effect>) {
         let m = Model {

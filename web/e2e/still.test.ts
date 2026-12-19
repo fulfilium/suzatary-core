@@ -5,13 +5,24 @@
  */
 
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
-import { OPEN_PILE, ON_ITS_WAY, PHONE, SETTLED, WRITE_BASE, converse, doneFromList, fold, openInPlace, openInbox, piledSays, row, stillAround, suite, tapped, untilReplica } from "./harness";
+import { OPEN_PILE, ON_ITS_WAY, PHONE, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, freshConversation, doneFromList, fold, openInPlace, openInbox, piledSays, row, stillAround, suite, tapped, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos } = cast.world;
 
 const app = await suite("still");
+
+const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
+mkdirSync(OUT, { recursive: true });
+
+const picture = async (page: string, state: string): Promise<void> => {
+  await new Promise((later) => setTimeout(later, 300));
+  await app.page.screenshot(join(OUT, `phone-light-updates-${page.replace(/[^a-z]+/gi, "-")}-${state}.png`));
+};
 
 const gone = async (todo: string): Promise<boolean> => app.page.evaluate<boolean>(`document.querySelector('${row(todo)}') === null`);
 
@@ -40,6 +51,15 @@ app.scene("Done moves its row into the pile at the tap, and a late answer moves 
   assert.equal((await fold(app.page)).find((e) => e.todo === todos.high.id)?.state, "completed");
 });
 
+// A person lets go of what the box refused; a scene does it so the next opens on a store with nothing left over.
+async function letGoOfRefusals(): Promise<void> {
+  await app.page.resumeRequests();
+  if (!(await app.page.evaluate<boolean>(`document.querySelector("#excluded .sincedismiss") !== null`))) return;
+  await app.page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.open = true; return true; })()`);
+  await app.page.click("#excluded .sincedismiss");
+  await app.page.waitFor(`document.getElementById("excluded").hidden === true`, { timeout: 15000 });
+}
+
 app.scene("a refused Done brings the row back in the box's words", async () => {
   await app.open(WRITE_BASE);
   await untilReplica(app.page);
@@ -47,6 +67,7 @@ app.scene("a refused Done brings the row back in the box's words", async () => {
   await doneFromList(app.page, todos.flat.id);
   await app.page.waitFor(`document.querySelector('${row(todos.flat.id)} .rowrefused')?.textContent === "Not taken by the box: this device may not complete todos here."`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<string>(piledSays(todos.flat.id)), "", "a refused item leaves the pile");
+  await letGoOfRefusals();
 });
 
 app.scene("a fast double tap on Done never reaches the row that moved under it", async () => {
@@ -88,6 +109,7 @@ app.scene("a Done pressed after a refused Done goes to the pile and stays there,
   await new Promise((later) => setTimeout(later, 1000));
   assert.ok(await gone(todos.urgent.id), "the row stays out of the list");
   assert.match(await app.page.evaluate<string>(piledSays(todos.urgent.id)), /^\d\d:\d\d$/, "the pile shows the time the box took it");
+  await letGoOfRefusals();
 });
 
 // The Inbox half. A changeset card is a one-press answer, so its hold is 5 s; each scene has its own scripted card.
@@ -135,7 +157,7 @@ app.scene("a refused Inbox answer brings the card back in the box's words", asyn
   await app.page.waitFor(`document.querySelector('${card(id)} .problem') !== null`, { timeout: HOLD_MS + 15000 });
   assert.match(await app.page.evaluate<string>(`document.querySelector('${card(id)}').textContent`), /Not taken by the box: this device may not answer cards here\./);
   assert.equal(await app.page.evaluate<number>(`${pileWhen(HELD)} + ${pileWhen("on its way")}`), 0, "a refused answer leaves the pile");
-  await app.page.resumeRequests();
+  await letGoOfRefusals();
 });
 
 app.scene("the foot notice ends with the hold", async () => {
@@ -176,3 +198,117 @@ app.scene("the foot notice offers Undo for the hold, and its Undo brings the car
   await new Promise((later) => setTimeout(later, HOLD_MS + 1500));
   assert.equal(await todoIn("e2eholdnotice"), false, "the answer never reached the box");
 });
+
+// The updates control, by parameter: what a writer other than this tab adds beside the reader waits behind one standing
+// line on each page that is read, and Show lets it in. A page names how it is opened, which keyed rows stand in its window,
+// what the other writer does, and the words that writer's act puts there. A row's place is measured on the page, so a browser's own scroll adjustment is not a move of the content. A page no outside writer can change at the
+// terminal (the mail list reads the box's mail store) is held to the other half: a quiet page shows no line and moves nothing.
+const WORDS = `document.getElementById("toast")?.hidden === false ? document.getElementById("toast").textContent : ""`;
+
+interface Reading {
+  readonly name: string;
+  /** Open the page and say which keyed row stands in its window and the selector of the words that will change. */
+  readonly open: () => Promise<{ readonly row: string; readonly words: string } | null>;
+  /** What a writer other than this tab does, once; the page then holds one reading. */
+  readonly outside: (() => Promise<void>) | null;
+  /** The words that appear in `words` once Show is pressed. */
+  readonly arrives: string;
+}
+
+const READINGS: readonly Reading[] = [
+  {
+    name: "the Todos list",
+    open: async () => {
+      await app.open(WRITE_BASE);
+      await untilReplica(app.page);
+      await scrolled();
+      const first = await app.page.evaluate<Record<string, number>>(`Object.fromEntries([...document.querySelectorAll(".tree .row[data-todo]")].filter((r) => r.getBoundingClientRect().bottom < window.innerHeight - 40 && r.getBoundingClientRect().top > 0).map((r) => [r.dataset.todo, 1]))`);
+      const seen = Object.keys(first)[0];
+      assert.ok(seen !== undefined, "the scene reads a window with a row in it");
+      seeing = seen;
+      return { row: row(seen), words: row(seen) };
+    },
+    outside: async () => void atTheTerminal(["todo", "update", seeing, "--body", "Changed elsewhere"]),
+    arrives: "Changed elsewhere",
+  },
+  {
+    name: "a todo's page",
+    open: async () => {
+      await app.page.navigate(`${WRITE_BASE}/#/todo/${todos.flat.id}`);
+      await app.page.waitFor(`document.querySelector(".todomast") !== null`, { timeout: 15000 });
+      await untilReplica(app.page);
+      seeing = todos.flat.id;
+      return { row: ".todomast", words: "main" };
+    },
+    outside: async () => void atTheTerminal(["todo", "update", todos.flat.id, "--body", "Changed on its own page"]),
+    arrives: "Changed on its own page",
+  },
+  {
+    name: "the Inbox",
+    open: async () => {
+      await openInbox(app.page, WRITE_BASE);
+      return { row: ".inboxpage .proposals", words: ".inboxpage" };
+    },
+    outside: async () => {
+      const id = await freshConversation(app.page, WRITE_BASE);
+      await openInbox(app.page, WRITE_BASE);
+      await askAtTheTerminal(id, "propose the harrow reply");
+    },
+    arrives: "The deed documents",
+  },
+  {
+    name: "a conversation",
+    open: async () => {
+      const id = await converse(app.page, WRITE_BASE, "remember that I take calls after ten");
+      await app.page.waitFor(`document.querySelectorAll(".turns .turn-model").length > 0`, { timeout: 20000 });
+      seeing = id;
+      return { row: ".turns .turn", words: ".turns" };
+    },
+    outside: async () => void (await askAtTheTerminal(seeing, "remember the garden gate")),
+    arrives: "garden gate",
+  },
+  {
+    name: "the mail list",
+    open: async () => {
+      await app.page.navigate(`${WRITE_BASE}/#/mail?q=*`);
+      await app.page.waitFor(`document.querySelectorAll(".mailpage .mailrow").length > 0`, { timeout: 15000 });
+      return { row: ".mailpage .mailrow", words: ".mailpage" };
+    },
+    outside: null,
+    arrives: "",
+  },
+];
+
+let seeing = "";
+
+for (const page of READINGS) {
+  app.scene(`the updates control: ${page.name}`, async () => {
+    await app.resize(PHONE);
+    await app.open(WRITE_BASE);
+    await untilReplica(app.page);
+    const at = await page.open();
+    if (at === null) return;
+    await picture(page.name, "1-at-rest");
+    const before = await app.page.evaluate<string>(`document.querySelector('${at.words}')?.textContent ?? ""`);
+    const top = await app.page.evaluate<number>(`Math.round((document.querySelector('${at.row}')?.getBoundingClientRect().top ?? -1) + window.scrollY)`);
+    if (page.outside === null) {
+      await new Promise((later) => setTimeout(later, 3000));
+      assert.equal(await app.page.evaluate<string>(WORDS), "", "a quiet page stands no line");
+      assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top + window.scrollY)`), top, "a quiet page moves nothing");
+      return;
+    }
+    await page.outside();
+    await app.page.waitFor(`/^\\d+ update/.test(${WORDS}) || document.querySelector('${at.words}')?.textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 20000 });
+    const said = await app.page.evaluate<string>(WORDS);
+    if (/^\d+ update/.test(said)) {
+      assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`), false, "nothing was put into the window");
+      assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top + window.scrollY)`), top, "the row in the window kept its top while the line stood");
+      await picture(page.name, "2-held");
+      await app.page.click("#toast .toastact");
+      assert.equal(await app.page.evaluate<string>(WORDS), "", "the line is gone once Show is pressed");
+    }
+    await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 8000 });
+    await picture(page.name, "3-shown");
+    assert.notEqual(await app.page.evaluate<string>(`document.querySelector('${at.words}').textContent`), before, "the reading is in once it is let in");
+  });
+}

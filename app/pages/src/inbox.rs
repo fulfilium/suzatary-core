@@ -19,7 +19,7 @@ use crate::chrome::{self, Chrome, Masthead, Shape, Status, link};
 use crate::named::Known;
 use crate::places::Place;
 use crate::restore::{self, Ends, Restore, Restoring};
-use crate::runtime::{self, Context, Listening};
+use crate::runtime::{self, Context, Due, Listening};
 use crate::settings::Section;
 use crate::waiting::{CHAINS, Readings, Reply, Row, Waiting, Watched, unheld};
 use crate::zone;
@@ -128,6 +128,58 @@ impl Program for Inbox {
     type Flags = Flags;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
+    type Cause = Due;
+
+    fn owes(effect: &Effect) -> Vec<Due> {
+        if matches!(effect, Effect::Other(runtime::AppEffect::Undoable { .. })) {
+            return vec![Due::Undo];
+        }
+        let mut due = runtime::owes(effect);
+        if !due.is_empty() {
+            due.push(Due::Standing);
+            due.extend([
+                Due::Verdict,
+                Due::Posting,
+                Due::Taken,
+                Due::Waits,
+                Due::Proposed,
+            ]);
+        }
+        due
+    }
+
+    /// The reading of a conversation's cards carries the verdict on an answer, taken or refused,
+    /// in the one frame.
+    fn settles(msg: &Msg) -> Vec<Due> {
+        let Msg::Host(input) = msg else {
+            return Vec::new();
+        };
+        if let Input::Answered {
+            ask: Ask::LetGo { .. },
+            ..
+        } = &**input
+        {
+            return vec![Due::Undo];
+        }
+        let Input::Held { ask, reading, .. } = &**input else {
+            return Vec::new();
+        };
+        if matches!(ask, Hold::Rows(Watched::Cards(_))) {
+            let mut due = crate::waiting::stages_in_cards(reading);
+            if !due.contains(&Due::Refusal) {
+                due.insert(Due::Landing);
+            }
+            due.into_iter().collect()
+        } else if matches!(ask, Hold::Rows(Watched::Waiting)) {
+            vec![Due::Waits]
+        } else if matches!(ask, Hold::Rows(Watched::Proposals)) {
+            vec![Due::Proposed]
+        } else if matches!(ask, Hold::Card(_)) {
+            vec![Due::Standing]
+        } else {
+            Vec::new()
+        }
+    }
 
     fn init(flags: Flags) -> (Model, Vec<Effect>) {
         let readings = Readings::of(&CHAINS);

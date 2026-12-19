@@ -15,7 +15,7 @@ use viewtree::{Node, Program, view};
 use crate::chrome::{self, Chrome, Masthead, Shape, mark};
 use crate::form;
 use crate::mailrow::{account, arrived, decided, folder, held, remembered, sender, subject, todo};
-use crate::pending::{Asks, Heard};
+use crate::pending::{Asks, Heard, Standing};
 use crate::places::{PAGE, Place, Question};
 use crate::runtime::{
     self, AppEffect, Context, Effect, Gate, Input, Kept, Listening, Local, Secret,
@@ -154,6 +154,66 @@ impl Program for Mail {
     type Flags = Flags;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
+    type Cause = runtime::Due;
+
+    fn owes(effect: &Effect<Ask>) -> Vec<runtime::Due> {
+        let mut due = runtime::owes(effect);
+        if let Effect::Other(runtime::AppEffect::Act {
+            act: runtime::Act::CancelWatch { .. },
+            ..
+        }) = effect
+        {
+            due.push(runtime::Due::Read("watches".to_owned()));
+        }
+        due
+    }
+
+    fn settles(msg: &Msg) -> Vec<runtime::Due> {
+        let Msg::Host(input) = msg else {
+            return Vec::new();
+        };
+        match &**input {
+            // The asks store says a cancel in steps: waiting, then declined or done. Each step
+            // settles only what it tells, so the refusal that follows the waiting is the person's.
+            Input::Held {
+                ask: Hold::Asks,
+                reading,
+                ..
+            } => match read::<Asks>(reading.clone()) {
+                Reading::Val { v } => {
+                    let mut due = Vec::new();
+                    for row in &v.asked {
+                        match row.standing {
+                            Standing::Waiting => due.push(runtime::Due::Landing),
+                            Standing::Done | Standing::Found => {
+                                due.extend([
+                                    runtime::Due::Landing,
+                                    runtime::Due::Refusal,
+                                    runtime::Due::Read("watches".to_owned()),
+                                ]);
+                            }
+                            Standing::Declined { .. } | Standing::Conflict => {
+                                due.push(runtime::Due::Refusal);
+                            }
+                        }
+                    }
+                    due.sort();
+                    due.dedup();
+                    due
+                }
+                _ => Vec::new(),
+            },
+            Input::Held {
+                ask: Hold::Watches, ..
+            } => vec![runtime::Due::Read("watches".to_owned())],
+            Input::Held { .. }
+            | Input::Answered { .. }
+            | Input::Heard { .. }
+            | Input::Opened { .. }
+            | Input::Lost { .. }
+            | Input::Context(_) => Vec::new(),
+        }
+    }
 
     fn init(flags: Flags) -> (Model, Vec<Effect<Ask>>) {
         let model = Model {
