@@ -288,15 +288,15 @@ app.scene("the list draws and the badge is counted with no request for the lines
   // The lines' pulls, never their stream, which a capture would wait on forever.
   const LINES = ["/api/stores/lines/skeleton", "/api/stores/lines/content"]
   const ofLines = (url: string): boolean => LINES.some(l => url.includes(l))
-  // With no lines kept, so the pull counted is whole: a row an earlier scene left would make it a 304 with no body.
-  await app.open(WRITE_BASE)
-  await write("suzatary", "replica", `(s) => s.clear()`)
-  // Nor any content an earlier scene's page kept, so what the secretary reads is fetched by name.
-  await write("suzatary", "content", `(s) => s.clear()`)
-  // And with no HTTP cache, so no earlier scene's answer comes back as a 304 the capture cannot read.
-  await app.page.cold(true)
   // From a blank page, so no request the last scene's page left in flight is counted.
   await app.page.navigate("about:blank")
+  // A document of the origin that runs no app, so no connection of its own holds the device's database: its deletion
+  // settles once the last page's worker has closed its, after the writes it had issued, and never before. The device
+  // key lives in another database and stays, so the scenes after this one still sign as a trusted device.
+  await app.page.navigate(`${WRITE_BASE}/api/waiting`)
+  await app.page.evaluate(`new Promise((ok, no) => { const r = indexedDB.deleteDatabase("suzatary"); r.onsuccess = () => ok(null); r.onerror = () => no(String(r.error)) })`)
+  // And with no HTTP cache, so no earlier scene's answer comes back as a 304 the capture cannot read.
+  await app.page.cold(true)
   const booting = await app.page.captureNetwork([...LINES, "/api/stores/inbox/skeleton", "/api/waiting"])
   await app.open(WRITE_BASE)
   await app.page.waitFor(`performance.getEntriesByType("resource").some((e) => e.name.includes("/api/waiting"))`, { timeout: 15000 })
