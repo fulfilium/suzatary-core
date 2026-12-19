@@ -619,3 +619,35 @@ fn rows_of(seen: &[viewtree::dom::Seen], todo: &str) -> usize {
         })
         .sum()
 }
+
+proptest! {
+    #![proptest_config(ProptestConfig::with_cases(8))]
+
+    /// Law: a Done the person pressed owes the box's verdict, and a refusal reading that names the
+    /// todo is heard as the person's own, once.
+    #[test]
+    fn a_refusal_of_a_pressed_done_is_the_persons_own(entry in list_entry("c", &[])) {
+        use viewtree::program::{Hearing, Whose};
+        let held = |ask: todos::Hold, v: Value| todos::Msg::Host(Box::new(Input::Held {
+            ask,
+            reading: Reading::Val { v: Answer::Done { body: Text::printed(&v) } },
+            behind: None,
+        }));
+        let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
+            context: context(true),
+            chain: "life".to_owned(),
+            served: Vec::new(),
+            now: 1_788_000_000_000,
+        });
+        let mut entry = entry;
+        entry["state"] = json!("open");
+        entry["states"] = json!(["open"]);
+        page.step(held(todos::Hold::Fold, json!({"entries": [entry], "at": "2026-08-29T10:00:00"})));
+        let (sent, _) = page.own(todos::Msg::Act("c".to_owned(), Verb::Done));
+        prop_assume!(sent.effects.iter().any(|e| matches!(e, Effect::Other(AppEffect::Act { .. }))));
+        let refused = json!({"todos": {}, "acts": [], "refused": [{"name": "n", "words": "w", "todo": "c", "why": "no"}],
+            "stranded": 0, "losses": [], "waiting": 0});
+        let (_, whose) = page.hear(held(todos::Hold::Unsent, refused.clone()), Hearing::Reading);
+        prop_assert_eq!(whose, Whose::Person);
+    }
+}
