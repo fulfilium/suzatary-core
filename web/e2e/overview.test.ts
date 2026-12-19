@@ -145,7 +145,7 @@ app.scene("a calendar that lost its link draws its fix card, storing it heals th
   const stopCapture = await app.page.captureNetwork(["/api/stores/inbox/objects", "/api/overview"]);
   await app.page.type(`${boxCard} .proposalsecretfield input`, FIXTURE_VALUE);
   await app.page.click(`${boxCard} .act-store`);
-  await app.page.waitFor(`document.querySelector('${calendarLine}:not(.settingsline-failing)') !== null`, { timeout: 15000 });
+  await app.page.waitFor(`([...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click(), document.querySelector('${calendarLine}:not(.settingsline-failing)') !== null)`, { timeout: 15000 });
   assert.match(await app.page.evaluate<string>(`document.querySelector('${calendarLine} .settingshealth').textContent`), /^Synced /);
 
   // ⚠️ NOT ONLY THE DOM: the one object the tab posts holds the value sealed to the card's key; no request holds it in the clear, and no response does.

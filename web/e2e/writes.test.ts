@@ -6,7 +6,7 @@
 
 import assert from "node:assert/strict";
 
-import { CHAIN_LITERALS, INBOX_HELD, ON_ITS_WAY, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, openInPlace, openTodo, piledSays, reveal, row, suite, tapped, untilReplica } from "./harness";
+import { CHAIN_LITERALS, INBOX_HELD, ON_ITS_WAY, WRITE_BASE, addTodo, answered, atTheTerminal, doneFromList, everyTodo, fold, openInPlace, openTodo, piledSays, row, suite, tapped, untilReplica } from "./harness";
 import cast from "../test/cast";
 
 const { todos, owner } = cast.world;
@@ -235,8 +235,7 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
   await app.page.reload();
   await app.page.waitFor(`document.querySelector(".tree section.group") !== null`, { timeout: 20000 });
   // The box's fold, read after the page loads, carries the new row: an outside reading, held behind the updates line until Show.
-  await app.page.waitFor(`([...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click(), document.querySelector("#toast:not([hidden]) .toastact") === null)`, { timeout: 20000 });
-  await reveal(app.page, id);
+  await app.page.waitFor(`([...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click(), document.querySelectorAll('.tree .groupfold > .fold[aria-expanded="false"], .tree .rowfold[aria-expanded="false"]').forEach((b) => b.click()), document.querySelector('${row(id)}') !== null)`, { timeout: 20000 });
   await app.page.waitFor(`([...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click(), document.querySelector('${row(id)} .rowtitle strong')?.textContent === "passport")`, { timeout: 20000 });
 
   await app.page.navigate(`${WRITE_BASE}/#/typst`);
