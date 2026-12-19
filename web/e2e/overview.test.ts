@@ -225,12 +225,12 @@ app.scene("a key revoked at the terminal is answered with the wipe, and the devi
   await app.page.waitFor(`/^[0-9a-f]{64}$/.test(${shown}) && ${shown} !== ${JSON.stringify(key)}`, { timeout: 15000 });
   await app.page.waitFor(`document.querySelector(".settingskey").textContent.includes("not trusted yet")`, { timeout: 15000 });
 
-  // Trusted at the terminal while the page stays open: the box moves first and the replica takes the key's object after,
+  // Trusted at the terminal while the page stays open, which is an outside writer's act: the updates line holds it until Show is pressed. The box moves first and the replica takes the key's object after,
   // and the section says so when the replica does, with no reload.
   const fresh = await app.page.evaluate<string>(shown);
   const origin = await app.page.evaluate<number>(`performance.timeOrigin`);
   atTheTerminal(["device", "trust", fresh]);
-  await app.page.waitFor(`document.querySelector(".settingskey").textContent.includes("which the chain trusts")`, { timeout: 15000 });
+  await app.page.waitFor(`([...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click(), document.querySelector(".settingskey").textContent.includes("which the chain trusts"))`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<number>(`performance.timeOrigin`), origin, "the page was not loaded again");
 
   // A wipe a reload cut short leaves its mark, and the next load finishes it before it signs anything: the key it had
