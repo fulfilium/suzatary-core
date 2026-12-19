@@ -453,7 +453,7 @@ fn merge_gate_keeps_nothing_for_a_dirty_checkout() {
     let reading_e2e: BTreeSet<String> = tree()
         .filter(|s| {
             s.kept_by(&checkout)
-                .is_none_or(|spec| !spec.skips().iter().any(|p| p == "web/e2e"))
+                .is_none_or(|spec| spec.reads("web/e2e/list.test.ts"))
         })
         .map(|s| s.name.to_owned())
         .collect();
