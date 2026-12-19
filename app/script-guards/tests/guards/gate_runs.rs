@@ -1493,7 +1493,10 @@ fn merge_gate_affected_names_every_step_a_change_reruns() {
     );
     for (path, want) in [
         ("web/test/b.test.ts", None),
-        ("docs/plan.md", Some(names(&["guards", "nix-module"]))),
+        (
+            "docs/plan.md",
+            Some(names(&["guards", "libraries", "nix-module"])),
+        ),
         ("android/app.java", Some(names(&["guards", "nix-module"]))),
         ("unknown/new.txt", Some(tree_names())),
         ("scripts/new.sh", Some(all_scripts.clone())),
