@@ -7,7 +7,8 @@
 /// error, and no filesystem and no sockets, so a component that imports either is refused at load.
 ///
 /// The version is the contract's. A change to any type below is a new version of the package,
-/// and the host loads only the version it was built against.
+/// and the host loads every patch of the minor version it was built against: a plugin built at
+/// 0.8.0 loads at 0.8.1.
 package suzatary:plugin@0.8.1;
 
 /// The one door to the network, held by the host.

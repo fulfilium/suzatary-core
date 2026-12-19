@@ -52,9 +52,9 @@ pub(crate) fn add(
                 let pin = fragment.manifest(release)?.pin().clone();
                 let mut plugin = toml_edit::Table::new();
                 plugin["name"] = toml_edit::value(fragment.plugin.as_str());
-                plugin["from"] = toml_edit::value(pin.from.to_string());
-                plugin["component"] = toml_edit::value(pin.component.to_string());
-                plugin["schema"] = toml_edit::value(pin.schema.to_string());
+                for (key, value) in pin.spelled() {
+                    plugin[key] = toml_edit::value(value);
+                }
                 plugin["origins"] = toml_edit::value(
                     fragment
                         .origins
@@ -423,7 +423,7 @@ inbox_folders = ["Inbox"]
     /// The release as these files pin it: an `ics` bundle, whose digests the tables above spell.
     fn release() -> Release {
         let ics = PluginName::parse("ics").expect("a name");
-        let pin = suzatary_services::plugin::Pin {
+        let pin = suzatary_services::plugin::Pin::Table {
             from: suzatary_services::plugin::Whence::Release(ics.clone()),
             component: suzatary_services::plugin::Digest::parse(
                 "sha256:0000000000000000000000000000000000000000000000000000000000000000",

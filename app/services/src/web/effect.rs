@@ -26,6 +26,9 @@ pub enum WebFailure {
     /// Refused before connecting: the name resolved to this box's network.
     #[error("refused: {0}")]
     Refused(String),
+    /// No `[[plugins]]` table pins a lookup, so a search has nowhere to go.
+    #[error("web search is not set up: no [[plugins]] table declares a lookup")]
+    NotSetUp,
 }
 
 /// The web, as the secretary may read it.

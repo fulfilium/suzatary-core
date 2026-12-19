@@ -80,9 +80,9 @@ pub const SETTINGS_CALENDAR_LINK: &str = "PLUGIN_ICS_WORK";
 fn settings_calendar() -> String {
     let pin = calendar_pin();
     format!(
-        "\n[[plugins]]\nname = \"ics\"\nfrom = \"{}\"\ncomponent = \"{}\"\nschema = \"{}\"\n\
+        "\n[[plugins]]\nname = \"ics\"\n{}\
          origins = [\"https://calendar.example.test\"]\ncredentials = [\"PLUGIN_ICS_WORK\"]\n",
-        pin.from, pin.component, pin.schema
+        spelled(&pin)
     )
 }
 
@@ -130,11 +130,11 @@ fn gmail_tables() -> String {
         .map(|name| {
             let grant = name.to_ascii_uppercase();
             format!(
-                "\n[[plugins]]\nname = \"{name}\"\nfrom = \"{}\"\ncomponent = \"{}\"\nschema = \"{}\"\n\
+                "\n[[plugins]]\nname = \"{name}\"\n{}\
                  origins = [\"https://api.example.test\"]\n\n[[plugins.grants]]\nname = \"PLUGIN_{grant}_ACCOUNT\"\n\
                  flow = {{ kind = \"auth-code\", authorize = \"https://auth.example.test/authorize\", token = \"https://auth.example.test/token\", client-id = \"PLUGIN_GMAIL_CLIENT_ID\", client-secret = \"PLUGIN_GMAIL_CLIENT_SECRET\", parts = [{{ name = \"mail\", sentence = \"its mail\", scopes = [\"https://api.example.test/mail\"] }}] }}\n\
                  purpose = [\"read\", \"send\"]\nparts = [\"mail\"]\norigin = \"https://api.example.test\"\npaths = [\"/mail/v1/\"]\n",
-                pin.from, pin.component, pin.schema
+                spelled(&pin)
             )
         })
         .concat()
@@ -2539,6 +2539,15 @@ impl suzatary_conversations::secretary::model::Model for Scripted {
             &line.reply,
         ))
     }
+}
+
+/// `pin`'s keys as the lines of a `[[plugins]]` table.
+fn spelled(pin: &Pin) -> String {
+    pin.spelled()
+        .iter()
+        .map(|(key, value)| format!("{key} = \"{value}\"\n"))
+        .collect::<Vec<_>>()
+        .concat()
 }
 
 #[cfg(test)]
