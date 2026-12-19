@@ -2629,6 +2629,13 @@ impl Program for Todos {
                 _ => {}
             }
         }
+        if let Effect::Other(AppEffect::Act {
+            act: Act::Add { .. },
+            ..
+        }) = effect
+        {
+            due.push(Due::Added);
+        }
         due
     }
 
@@ -2646,6 +2653,9 @@ impl Program for Todos {
                 ask: Ask::Tree { n },
                 ..
             } => vec![Due::Drawn(*n)],
+            Input::Answered {
+                ask: Ask::Added, ..
+            } => vec![Due::Added],
             _ => Vec::new(),
         }
     }

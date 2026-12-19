@@ -796,6 +796,8 @@ pub enum Due {
     Proposed,
     /// The round a question opened, once the box has no more to say in it.
     Answer,
+    /// The box's answer that it took a new todo, which the person's Add asked for.
+    Added,
 }
 
 /// The causes an effect owes: a person's act owes its landing and its possible refusal, and a
