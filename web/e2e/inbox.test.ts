@@ -372,3 +372,35 @@ app.scene("a tap the box refused for now is posted again and reaches the box", a
   await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "e2epulledtap"))`, { timeout: 40000 });
   assert.ok((await fold(app.page)).some((entry) => entry.todo === "e2epulledtap"), "the box performed the tap once it took posts again");
 });
+
+// Cards of three conversations and the box's own run stand interleaved, as the deployment's Inbox draws them. A dismissal
+// is pressed among them while the cards around it are answered at the terminal: the press lands on the card aimed at,
+// and the card is still where it was when the box's answers are let in.
+app.scene("a dismissal pressed among interleaved cards of several conversations lands on its card", async () => {
+  const first = await propose(WRITE_BASE, "propose the first interleaved reply", 0);
+  const second = await propose(WRITE_BASE, "propose the second interleaved reply", 0);
+  const third = await propose(WRITE_BASE, "propose the third interleaved reply", 0);
+  rerunTriage("--hold", "e2einterleavedone");
+  await openInbox(app.page, WRITE_BASE);
+  const card = (id: string): string => `.inboxpage .proposal[data-conversation="${id}"]`;
+  await app.page.waitFor(
+    `${JSON.stringify([first, second, third])}.every((id) => document.querySelector('.inboxpage .proposal[data-conversation="' + id + '"]') !== null)`,
+    { timeout: 15000 },
+  );
+  const mark = async (): Promise<number> =>
+    app.page.evaluate<number>(`Math.round(document.querySelector('${card(second)}').getBoundingClientRect().top - document.querySelector('.inboxpage').getBoundingClientRect().top)`);
+  await tapped(app.page, `${card(second)} .act-dismiss`);
+  await app.page.waitFor(`document.querySelector('${card(second)} [data-field^=reason]') !== null`, { timeout: 4000 });
+  await app.page.type(`${card(second)} [data-field^=reason]`, "the journey among interleaved cards");
+  const before = await mark();
+  // The cards around it are answered by the box while the reason is typed: their readings wait behind the updates line.
+  atTheTerminal(["secretary", "dismiss", first, "0", "--reason", "e2e interleave"]);
+  atTheTerminal(["secretary", "dismiss", third, "0", "--reason", "e2e interleave"]);
+  await app.page.waitFor(`document.querySelector("#toast:not([hidden]) .toastact") !== null`, { timeout: 15000 });
+  assert.equal(await mark(), before, "the card under the pointer did not move while the readings waited");
+  await tapped(app.page, `${card(second)} .act-dismiss.confirming`);
+  await app.page.waitFor(
+    `(([...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click()), document.querySelector('${card(second)}') === null)`,
+    { timeout: 15000 },
+  );
+});
