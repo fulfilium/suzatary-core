@@ -16,6 +16,7 @@ import once from "../algebra/once"
 import { toast } from "../view/toast"
 import { UNDO_WINDOW_MS } from "../todo/undo"
 import host from "../prosopon/host"
+import plain from "../prosopon/plain"
 import { VERDICTS } from "../wire/generated/pages"
 import address from "../shell/address"
 import effects from "../prosopon/effects"
@@ -330,6 +331,7 @@ export namespace program {
           // Its keys only where no page on screen holds them.
           showed: x => (x.keys.held !== null && keysFree() ? setKeyTarget(x.keys.held) : undefined),
           painted,
+          updates: plain.updates,
         },
         root,
       )
