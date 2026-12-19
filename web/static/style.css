@@ -1553,12 +1553,6 @@ dl.facts dd {
   box-sizing: border-box;
 }
 
-.draftbody {
-  min-height: 5rem;
-  resize: vertical;
-  line-height: 1.45;
-}
-
 .draftrow {
   display: flex;
   flex-wrap: wrap;
