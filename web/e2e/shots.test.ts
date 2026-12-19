@@ -1061,7 +1061,7 @@ const SHOTS: readonly Shot[] = [
       await foldRefused(page);
       await page.click("#view .problem .retry");
       await page.untilFailed();
-      await page.waitFor(FOLD_REFUSED, { timeout: 15000 });
+      await refusedShown(page);
     },
     undo: foldRestored,
   },
@@ -2152,7 +2152,12 @@ async function foldRefused(page: Page): Promise<void> {
   await page.attachWorkers();
   await page.failRequests(["/api/"]);
   await page.navigate(`${BASE}/#/`);
-  await page.waitFor(FOLD_REFUSED, { timeout: 30000 });
+  await refusedShown(page);
+}
+
+/** Polled inside the page: `waitFor` stops a page that says "Could not load", and this one says it a beat before its Retry is drawn. */
+async function refusedShown(page: Page): Promise<void> {
+  await page.evaluate(`new Promise((done, fail) => { const until = Date.now() + 30000; const t = setInterval(() => { if (${FOLD_REFUSED}) { clearInterval(t); done(true); } else if (Date.now() > until) { clearInterval(t); fail(new Error("no refusal line with a Retry")); } }, 50); })`);
 }
 
 
