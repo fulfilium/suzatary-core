@@ -1012,11 +1012,11 @@ templates. `Push` stays the core's printed closed sum.
 - **Done, a shared fold:** `Calendar::of` reads the events of `suzatary_store::store::frontier`, the
   function the weather reading uses. It still belongs in the Prodrome's `prodrome-declared` beside
   `Registers`.
-- **Done (8d, core: the world, hosted and checkable).** Contract 0.9 adds `world lookup`:
+- **Done (8d, core: the world, hosted and checkable).** Contract 0.8.1 adds `world lookup`:
   `ask(query) -> list<hit>` with `fetch` as its one import, and a hit is `{ title, url, snippet }`,
   the shape `io-sources/src/web.rs` returns. A lookup answers one reader on demand and stores
-  nothing. The tree links one contract version, so 0.9 replaces 0.8 (no 0.8 plugin is here to
-  keep).
+  nothing. The change is additive (one interface and one world, no changed type), so it is a patch of 0.8:
+  the host accepts every 0.8.x, and a plugin built at 0.8.0 loads with no rebuild.
   - The host runs a lookup on the `source` linker and grant code (`Hosted::Lookup`,
     `prepare_lookup`), with `source`'s fetch prefixes, fetch count, time and body caps. The answer
     holds at most 10 hits of at most 64 KiB, each with an http(s) URL (`Hits::admit`). The host
@@ -1026,9 +1026,8 @@ templates. `Push` stays the core's printed closed sum.
     and `deterministic`. The tape holds a count of fetches because a recorded fetch holds no URL.
   - The fence fixtures gain a `lookup` guest, so the check has a plugin to run.
 - **Left (8e, plugins repository):** the `lookup` bundle with its tapes, and the move of its pin
-  to contract 0.9.
+  to contract 0.8.1.
 - **Left (8f, core):** the `web` verb asks the declared lookup; `io-sources/src/web.rs` is deleted.
-- **Deleted at the end:** the DuckDuckGo reader.
 - **Deleted at the end:** the DuckDuckGo reader.
 
 **Stage 9. Cleanup.** Drop the last old contract version. Run `context.sh` and record the fall
