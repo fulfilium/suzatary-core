@@ -201,7 +201,7 @@ app.scene("the foot notice offers Undo for the hold, and its Undo brings the car
 
 // The updates control, by parameter: what a writer other than this tab adds beside the reader waits behind one standing
 // line on each page that is read, and Show lets it in. A page names how it is opened, which keyed rows stand in its window,
-// what the other writer does, and the words that writer's act puts there. A page no outside writer can change at the
+// what the other writer does, and the words that writer's act puts there. A row's place is measured on the page, so a browser's own scroll adjustment is not a move of the content. A page no outside writer can change at the
 // terminal (the mail list reads the box's mail store) is held to the other half: a quiet page shows no line and moves nothing.
 const WORDS = `document.getElementById("toast")?.hidden === false ? document.getElementById("toast").textContent : ""`;
 
@@ -290,11 +290,11 @@ for (const page of READINGS) {
     if (at === null) return;
     await picture(page.name, "1-at-rest");
     const before = await app.page.evaluate<string>(`document.querySelector('${at.words}')?.textContent ?? ""`);
-    const top = await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}')?.getBoundingClientRect().top ?? -1)`);
+    const top = await app.page.evaluate<number>(`Math.round((document.querySelector('${at.row}')?.getBoundingClientRect().top ?? -1) + window.scrollY)`);
     if (page.outside === null) {
       await new Promise((later) => setTimeout(later, 3000));
       assert.equal(await app.page.evaluate<string>(WORDS), "", "a quiet page stands no line");
-      assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "a quiet page moves nothing");
+      assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top + window.scrollY)`), top, "a quiet page moves nothing");
       return;
     }
     await page.outside();
@@ -302,7 +302,7 @@ for (const page of READINGS) {
     const said = await app.page.evaluate<string>(WORDS);
     if (/^\d+ update/.test(said)) {
       assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`), false, "nothing was put into the window");
-      assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "the row in the window kept its top while the line stood");
+      assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top + window.scrollY)`), top, "the row in the window kept its top while the line stood");
       await picture(page.name, "2-held");
       await app.page.click("#toast .toastact");
       assert.equal(await app.page.evaluate<string>(WORDS), "", "the line is gone once Show is pressed");
