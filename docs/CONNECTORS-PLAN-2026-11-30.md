@@ -275,7 +275,8 @@ The plugins repository's nightly CI also runs every plugin against core's `maste
 
 **How a plugin pins the contract.** The plugins repository vendors `app/wit/` at
 `wit/deps/suzatary-plugin/`, with a `wit/contract.lock` that names the core tag and the tree's
-sha256. CI refuses vendored text that does not match the lock.
+sha256. CI refuses vendored text that does not match the lock. The lock holds the tree of the
+commit it names and no more: it never has to match `master`.
 
 ### 3.2 The harness: the admission laws on a machine with no box
 
@@ -1025,10 +1026,14 @@ templates. `Push` stays the core's printed closed sum.
     fetches are expected) and `[[lookup.items]]`, or `refuses`. The laws are `replays`, `items`
     and `deterministic`. The tape holds a count of fetches because a recorded fetch holds no URL.
   - The fence fixtures gain a `lookup` guest, so the check has a plugin to run.
-- **Left (8e, plugins repository):** the `lookup` bundle with its tapes, and the move of its pin
-  to contract 0.8.1.
-- **Left (8f, core):** the `web` verb asks the declared lookup; `io-sources/src/web.rs` is deleted.
-- **Deleted at the end:** the DuckDuckGo reader.
+- **Done (8e, plugins repository):** the `duckduckgo` bundle with its tapes, at contract 0.8.1. Its
+  parse is the one core had.
+- **Done (8f, core):** the `web` verb's search asks the declared lookup
+  (`Deployed::lookup`, `interpreters::web_performed`), and answers that web search is not set up
+  when none is declared. A lookup's pin and bundle hold no schema: `Pin` and `bundled::Files` are
+  sums, so a lookup with a schema does not parse. The page fetcher in `io-sources/src/web.rs`
+  stays, because a fetch is no search.
+- **Deleted:** the DuckDuckGo reader. Stage 8 is done.
 
 **Stage 9. Cleanup.** Drop the last old contract version. Run `context.sh` and record the fall
 in the reading set. Look again for any arm of a provider sum that is left.
