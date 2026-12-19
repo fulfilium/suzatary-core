@@ -496,10 +496,19 @@ impl suzatary_server::secretary::routes::Perform for Acting {
                 Acting::NotYet => {
                     not_by_this_build("web requests are not performed by this build", act)
                 }
-                Acting::Real { conversations, .. } => {
+                Acting::Real {
+                    conversations,
+                    sinks,
+                    ..
+                } => {
                     let fetcher =
                         suzatary_io_sources::web::Fetcher::new(std::time::Duration::from_secs(10));
-                    web_turn(conversations, id, request, fetcher.perform(request))
+                    web_turn(
+                        conversations,
+                        id,
+                        request,
+                        crate::interpreters::web_performed(&fetcher, sinks, request),
+                    )
                 }
                 #[cfg(feature = "fixture")]
                 Acting::Recording { conversations, .. } => web_turn(

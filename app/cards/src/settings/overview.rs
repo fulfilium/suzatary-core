@@ -1330,7 +1330,7 @@ pub(crate) mod tests {
         fn a_tables_line_reads_the_register_of_what_runs_it(
             world in world(),
             worlds in proptest::collection::vec(
-                proptest::sample::select(vec![Exports::Source, Exports::Mailbox, Exports::Sink]),
+                proptest::sample::select(vec![Exports::Source, Exports::Mailbox, Exports::Sink, Exports::Lookup]),
                 8,
             ),
         ) {

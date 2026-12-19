@@ -275,7 +275,8 @@ The plugins repository's nightly CI also runs every plugin against core's `maste
 
 **How a plugin pins the contract.** The plugins repository vendors `app/wit/` at
 `wit/deps/suzatary-plugin/`, with a `wit/contract.lock` that names the core tag and the tree's
-sha256. CI refuses vendored text that does not match the lock.
+sha256. CI refuses vendored text that does not match the lock. The lock holds the tree of the
+commit it names and no more: it never has to match `master`.
 
 ### 3.2 The harness: the admission laws on a machine with no box
 
@@ -1012,8 +1013,27 @@ templates. `Push` stays the core's printed closed sum.
 - **Done, a shared fold:** `Calendar::of` reads the events of `suzatary_store::store::frontier`, the
   function the weather reading uses. It still belongs in the Prodrome's `prodrome-declared` beside
   `Registers`.
-- **Left:** the `lookup` plugin and the DuckDuckGo reader's deletion.
-- **Deleted at the end:** the DuckDuckGo reader.
+- **Done (8d, core: the world, hosted and checkable).** Contract 0.8.1 adds `world lookup`:
+  `ask(query) -> list<hit>` with `fetch` as its one import, and a hit is `{ title, url, snippet }`,
+  the shape `io-sources/src/web.rs` returns. A lookup answers one reader on demand and stores
+  nothing. The change is additive (one interface and one world, no changed type), so it is a patch of 0.8:
+  the host accepts every 0.8.x, and a plugin built at 0.8.0 loads with no rebuild.
+  - The host runs a lookup on the `source` linker and grant code (`Hosted::Lookup`,
+    `prepare_lookup`), with `source`'s fetch prefixes, fetch count, time and body caps. The answer
+    holds at most 10 hits of at most 64 KiB, each with an http(s) URL (`Hits::admit`). The host
+    refuses `reaches = "others"` on a lookup.
+  - `plugin check` holds a lookup to a tape with a `[lookup]` table: the query, `fetches` (how many
+    fetches are expected) and `[[lookup.items]]`, or `refuses`. The laws are `replays`, `items`
+    and `deterministic`. The tape holds a count of fetches because a recorded fetch holds no URL.
+  - The fence fixtures gain a `lookup` guest, so the check has a plugin to run.
+- **Done (8e, plugins repository):** the `duckduckgo` bundle with its tapes, at contract 0.8.1. Its
+  parse is the one core had.
+- **Done (8f, core):** the `web` verb's search asks the declared lookup
+  (`Deployed::lookup`, `interpreters::web_performed`), and answers that web search is not set up
+  when none is declared. A lookup's pin and bundle hold no schema: `Pin` and `bundled::Files` are
+  sums, so a lookup with a schema does not parse. The page fetcher in `io-sources/src/web.rs`
+  stays, because a fetch is no search.
+- **Deleted:** the DuckDuckGo reader. Stage 8 is done.
 
 **Stage 9. Cleanup.** Drop the last old contract version. Run `context.sh` and record the fall
 in the reading set. Look again for any arm of a provider sum that is left.

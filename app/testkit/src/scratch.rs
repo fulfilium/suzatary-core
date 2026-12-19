@@ -1,15 +1,13 @@
 //! A test's scratch directories. Each goes when its test ends, a failed test's too, unless
 //! `SUZATARY_KEEP_SCRATCH` is set; each names itself in the test's output, which a failure shows.
 
-use std::cell::OnceCell;
-use std::io::ErrorKind;
+use std::any::Any;
+use std::cell::RefCell;
 use std::path::PathBuf;
 
 use tempfile::TempDir;
 
 const KEEP: &str = "SUZATARY_KEEP_SCRATCH";
-
-const REMOVALS: usize = 100;
 
 /// A fresh directory named after `name`, removed when the value drops.
 ///
@@ -38,37 +36,35 @@ pub fn scratch(name: &str) -> TempDir {
 /// holds its fakes for the process. A thread the test spawns has a directory of its own.
 #[must_use]
 pub fn this_test() -> PathBuf {
-    thread_local! {
-        static DIR: OnceCell<ThisTest> = const { OnceCell::new() };
-    }
-    DIR.with(|dir| {
-        dir.get_or_init(|| ThisTest(scratch("test")))
-            .0
-            .path()
-            .to_path_buf()
-    })
+    DIR.with(|dir| dir.path.path().to_path_buf())
+}
+
+/// `value` is dropped when the running test's thread ends, before the directory goes: a test
+/// server's runtime, whose drop stops its tasks and waits for a running blocking round.
+pub fn held_until_test_ends(value: Box<dyn Any>) {
+    DIR.with(|dir| dir.held.borrow_mut().push(value));
+}
+
+thread_local! {
+    static DIR: ThisTest = ThisTest {
+        held: RefCell::new(Vec::new()),
+        path: scratch("test"),
+    };
 }
 
 fn kept() -> bool {
     std::env::var_os(KEEP).is_some()
 }
 
-struct ThisTest(TempDir);
+struct ThisTest {
+    held: RefCell<Vec<Box<dyn Any>>>,
+    path: TempDir,
+}
 
-/// Removes the directory again, up to [`REMOVALS`] times, while it is not empty: a round the
-/// test's server began can write as the test ends.
+/// Drops what the test holds, then removes the directory. A server holds nothing left running by
+/// then, so nothing writes into the directory again.
 impl Drop for ThisTest {
     fn drop(&mut self) {
-        if kept() {
-            return;
-        }
-        for _ in 0..REMOVALS {
-            let Err(e) = std::fs::remove_dir_all(self.0.path()) else {
-                return;
-            };
-            if e.kind() != ErrorKind::DirectoryNotEmpty {
-                return;
-            }
-        }
+        self.held.get_mut().clear();
     }
 }

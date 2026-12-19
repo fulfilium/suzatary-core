@@ -18,7 +18,7 @@ pub mod pdf;
 mod scratch;
 pub mod world;
 
-pub use scratch::{scratch, this_test};
+pub use scratch::{held_until_test_ends, scratch, this_test};
 pub use tempfile::TempDir;
 
 use std::io::Write as _;

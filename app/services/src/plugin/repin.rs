@@ -7,8 +7,7 @@ use super::{Digest, Pin};
 /// What the host's admission found of a bundle's current files.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found<'a> {
-    pub component: Digest,
-    pub schema: Digest,
+    pub files: Pin,
     pub contract: &'a str,
 }
 
@@ -29,6 +28,8 @@ pub enum Repin {
 pub enum Refusal {
     /// The schema is another text, which is another plugin.
     Schema { pinned: Digest, found: Digest },
+    /// The bundle now has a schema it had none of, or has none it had: another world.
+    Shape,
     /// The component is linked at another contract than the running bundle's.
     Contract {
         pinned: Digest,
@@ -48,29 +49,36 @@ pub fn repin(
     live: impl FnOnce() -> Option<&'static str>,
     found: &Found<'_>,
 ) -> Repin {
-    if found.schema != pinned.schema {
-        return Repin::Refused(Refusal::Schema {
-            pinned: pinned.schema,
-            found: found.schema,
-        });
+    match (pinned, &found.files) {
+        (Pin::Table { schema: was, .. }, Pin::Table { schema: now, .. }) if was != now => {
+            return Repin::Refused(Refusal::Schema {
+                pinned: *was,
+                found: *now,
+            });
+        }
+        (Pin::Table { .. }, Pin::Table { .. }) | (Pin::Lookup { .. }, Pin::Lookup { .. }) => {}
+        (Pin::Table { .. }, Pin::Lookup { .. }) | (Pin::Lookup { .. }, Pin::Table { .. }) => {
+            return Repin::Refused(Refusal::Shape);
+        }
     }
-    if found.component == pinned.component {
+    let (pinned_component, found_component) = (*pinned.component(), *found.files.component());
+    if found_component == pinned_component {
         return Repin::Same;
     }
     match live() {
         None => Repin::Refused(Refusal::NoLive {
-            pinned: pinned.component,
-            found: found.component,
+            pinned: pinned_component,
+            found: found_component,
         }),
         Some(live) if live != found.contract => Repin::Refused(Refusal::Contract {
-            pinned: pinned.component,
-            found: found.component,
+            pinned: pinned_component,
+            found: found_component,
             live: live.to_owned(),
             linked: found.contract.to_owned(),
         }),
         Some(_) => Repin::Component {
-            from: pinned.component,
-            to: found.component,
+            from: pinned_component,
+            to: found_component,
         },
     }
 }
@@ -82,6 +90,10 @@ impl Refusal {
         match self {
             Self::Schema { pinned, found } => format!(
                 "its schema in {} is {found}, and the instance pins {pinned}",
+                dir.display()
+            ),
+            Self::Shape => format!(
+                "its schema file in {} was added or removed since the instance pinned it",
                 dir.display()
             ),
             Self::Contract {
@@ -108,7 +120,7 @@ mod tests {
     use crate::plugin::Whence;
 
     fn pin() -> Pin {
-        Pin {
+        Pin::Table {
             from: Whence::parse("release:ics").expect("a whence"),
             component: Digest::of(b"component"),
             schema: Digest::of(b"schema"),
@@ -117,8 +129,11 @@ mod tests {
 
     fn found(component: &[u8], schema: &[u8], contract: &'static str) -> Found<'static> {
         Found {
-            component: Digest::of(component),
-            schema: Digest::of(schema),
+            files: Pin::Table {
+                from: Whence::parse("release:ics").expect("a whence"),
+                component: Digest::of(component),
+                schema: Digest::of(schema),
+            },
             contract,
         }
     }

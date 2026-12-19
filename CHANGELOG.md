@@ -8,6 +8,31 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.543] - 2026-12-19
+
+- Completes `testserverstops`: A test's server is a value its test holds: when it drops it stops its listener and its conversation workers and waits out a running round, so nothing writes into a test's directory after the test ended.
+
+### Fixed
+- A test's server runs on a runtime its test holds, so the listener and the conversation workers stop and a running round finishes before the test's directory goes, and nothing writes into it afterwards.
+
+## [2.1.542] - 2026-12-19
+
+### Changed
+- The secretary's web search asks the plugin that declares a `lookup`, and says web search is not set up when none does. The built-in DuckDuckGo reader is gone.
+
+## [2.1.541] - 2026-12-19
+
+### Changed
+- The box no longer keeps each row's next change between folds; measured over rows rewritten 20 and 60 times, it saved under 10 ms on a cold opening of any route.
+
+### Fixed
+- The e2e scene that checks the boot pulls no lines starts from a forgotten device, so a late write of the scene before it can no longer land a row it then reads as the boot's own.
+
+## [2.1.540] - 2026-12-19
+
+### Added
+- Plugin contract 0.8.1 adds the `lookup` world: a plugin that answers one question with a list of hits, and `plugin check` holds it to a tape. The change only adds, so a plugin built at 0.8.0 loads as before.
+
 ## [2.1.539] - 2026-12-19
 
 - Completes `openedrowinview`: A row opened in place brings its Open, Done and Ask buttons fully above the add bar and the tab bar
