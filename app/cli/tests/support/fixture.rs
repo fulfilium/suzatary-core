@@ -2541,6 +2541,15 @@ impl suzatary_conversations::secretary::model::Model for Scripted {
     }
 }
 
+/// `pin`'s keys as the lines of a `[[plugins]]` table.
+fn spelled(pin: &Pin) -> String {
+    pin.spelled()
+        .iter()
+        .map(|(key, value)| format!("{key} = \"{value}\"\n"))
+        .collect::<Vec<_>>()
+        .concat()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2730,12 +2739,4 @@ mod tests {
             "a message of it is absent, which the route says is no longer stored"
         );
     }
-}
-
-/// `pin`'s keys as the lines of a `[[plugins]]` table.
-fn spelled(pin: &Pin) -> String {
-    pin.spelled()
-        .iter()
-        .map(|(key, value)| format!("{key} = \"{value}\"\n"))
-        .collect()
 }
