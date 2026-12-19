@@ -1,14 +1,14 @@
 # suzatary-plugin
 
-The plugin host. It runs a WebAssembly component of `app/wit/plugin.wit`'s `source`, `mailbox` or
-`sink` world with its grant, lands the mail a `mailbox` returns, and sends the requests a `sink`
-renders for an object, once.
+The plugin host. It runs a WebAssembly component of `app/wit/plugin.wit`'s `source`, `mailbox`, `sink` or
+`lookup` world with its grant, lands the mail a `mailbox` returns, answers the question a
+`lookup` is asked, and sends the requests a `sink` renders for an object, once.
 
 ## Use
 
 - `Host::new` holds one wasmtime engine and a linker for each world; `Host::load` loads a `source`
   and `Host::load_mailbox` a `mailbox`. Both refuse a component built against a contract version
-  other than the one the host links (`LoadError::Contract`; `CONTRACT`, 0.8.0) or one that imports a
+  outside the 0.x line the host links (`LoadError::Contract`; `CONTRACT`, 0.8.1, any 0.8.x loads) or one that imports a
   WASI filesystem or sockets.
 - `MailSource::pull(effects, opens, ask, cursor)` runs a mailbox. `opens` (`imap::Opens`) is the
   one way `imap.open(grant)` makes a session. The answer is a `Pulled`, and `Pulled::admit(account)`

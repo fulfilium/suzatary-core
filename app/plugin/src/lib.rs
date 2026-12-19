@@ -1,4 +1,4 @@
-//! The plugin host: it runs a component of `app/wit/plugin.wit`'s `source`, `mailbox` or `sink` world
+//! The plugin host: it runs a component of `app/wit/plugin.wit`'s `source`, `mailbox`, `sink` or `lookup` world
 //! with its grant, and lands the mail a `mailbox` returns only when the provenance law admits it.
 //!
 //! One [`Host`] holds one wasmtime `Engine` and one `Linker`. The linker holds `fetch`, which
@@ -30,6 +30,8 @@ pub mod imap;
 mod imap_host;
 pub mod land;
 mod ledger;
+mod looking;
+mod lookup;
 mod mail_source;
 mod object;
 mod pin;
@@ -56,6 +58,7 @@ pub use credential::Credential;
 pub use host::{Host, HostError, LoadError, Source};
 pub use hosted::Hosted;
 pub use ledger::{Claim, Dir, Ledger, LedgerError};
+pub use lookup::{Hit, Hits, Lookup, MAX_HIT, MAX_HITS, Refused, Unasked};
 pub use mail_source::{Ask, MailSource};
 pub use object::Object;
 pub use pin::Pin;
