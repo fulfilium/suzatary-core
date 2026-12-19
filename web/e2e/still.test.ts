@@ -5,6 +5,9 @@
  */
 
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { OPEN_PILE, ON_ITS_WAY, PHONE, SETTLED, WRITE_BASE, askAtTheTerminal, atTheTerminal, converse, freshConversation, doneFromList, fold, openInPlace, openInbox, piledSays, row, stillAround, suite, tapped, untilReplica } from "./harness";
 import cast from "../test/cast";
@@ -12,6 +15,14 @@ import cast from "../test/cast";
 const { todos } = cast.world;
 
 const app = await suite("still");
+
+const OUT = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
+mkdirSync(OUT, { recursive: true });
+
+const picture = async (page: string, state: string): Promise<void> => {
+  await new Promise((later) => setTimeout(later, 300));
+  await app.page.screenshot(join(OUT, `phone-light-updates-${page.replace(/[^a-z]+/gi, "-")}-${state}.png`));
+};
 
 const gone = async (todo: string): Promise<boolean> => app.page.evaluate<boolean>(`document.querySelector('${row(todo)}') === null`);
 
@@ -272,10 +283,12 @@ let seeing = "";
 
 for (const page of READINGS) {
   app.scene(`the updates control: ${page.name}`, async () => {
+    await app.resize(PHONE);
     await app.open(WRITE_BASE);
     await untilReplica(app.page);
     const at = await page.open();
     if (at === null) return;
+    await picture(page.name, "1-at-rest");
     const before = await app.page.evaluate<string>(`document.querySelector('${at.words}')?.textContent ?? ""`);
     const top = await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}')?.getBoundingClientRect().top ?? -1)`);
     if (page.outside === null) {
@@ -290,10 +303,12 @@ for (const page of READINGS) {
     if (/^\d+ update/.test(said)) {
       assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`), false, "nothing was put into the window");
       assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "the row in the window kept its top while the line stood");
+      await picture(page.name, "2-held");
       await app.page.click("#toast .toastact");
       assert.equal(await app.page.evaluate<string>(WORDS), "", "the line is gone once Show is pressed");
     }
     await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 8000 });
+    await picture(page.name, "3-shown");
     assert.notEqual(await app.page.evaluate<string>(`document.querySelector('${at.words}').textContent`), before, "the reading is in once it is let in");
   });
 }
