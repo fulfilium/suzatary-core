@@ -533,7 +533,9 @@ where
             &json!({"type": "Answered", "ask": asks.subscribe(slot)}).to_string(),
         )
         .expect("a reply reads");
-        let msg = P::reply(reply, b"null".to_vec(), |handle| asks.resolve(handle));
+        let msg = P::reply(reply, b"null".to_vec(), |handle| {
+            asks.resolve(handle).map(|(slot, _)| slot)
+        });
         rt.send(msg.expect("a frame it asked for"));
     }
     assert!(
