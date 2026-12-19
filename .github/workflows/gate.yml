@@ -74,6 +74,10 @@ jobs:
           fetch-depth: ${{ github.job == 'gate-pr' && '0' || '2' }}
 
       # `run` is false only when the gate names none of the job's steps; a failed reading runs them.
+      # The reading builds the train's tool with cargo, which fetches crates and the prodrome git
+      # dependency with no total time bound, so a stalled fetch would hold the job to its timeout.
+      # `timeout` ends the reading after ten minutes and kills its process group; the output goes
+      # to a file, since a command substitution waits for every process that holds its pipe.
       - &affected
         id: affected
         name: affected
@@ -83,10 +87,12 @@ jobs:
         run: |
           run=true
           if [[ "$EVENT" == pull_request ]]; then
-            if why="$(scripts/merge-gate.sh --affected HEAD^1 --no-live --steps "$STEPS")"; then
+            out="$RUNNER_TEMP/affected.txt"
+            if timeout --kill-after=15s 10m scripts/merge-gate.sh --affected HEAD^1 --no-live --steps "$STEPS" >"$out"; then
+              why="$(<"$out")"
               if [[ -z "$why" ]]; then run=false; echo "skipped: no affected path"; else echo "$why"; fi
             else
-              echo "::warning::merge-gate.sh --affected failed, so the job runs"
+              echo "::warning::merge-gate.sh --affected failed or took over ten minutes, so the job runs"
             fi
           fi
           echo "run=$run" >>"$GITHUB_OUTPUT"
