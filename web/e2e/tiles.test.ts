@@ -807,10 +807,14 @@ app.scene("fifty opens and Backs at a desk leave no node, listener, measure or r
   };
   // A first round warms the message's code and the readings it holds.
   await go();
+  // The updates line, standing or not, is one button with one listener: it is let in before each count, so the count is of the pages.
+  const letIn = `[...document.querySelectorAll("#toast .toastact")].filter((b) => b.textContent === "Show").forEach((b) => b.click())`;
+  await app.page.evaluate(letIn);
   await app.page.evaluate(SETTLED);
   const measures = `performance.getEntriesByType("measure").length`;
   const before = { ...(await app.page.counts()), measures: await app.page.evaluate<number>(measures) };
   for (let i = 0; i < 50; i += 1) await go();
+  await app.page.evaluate(letIn);
   await app.page.evaluate(SETTLED);
   const after = { ...(await app.page.counts()), measures: await app.page.evaluate<number>(measures) };
   console.log(`fifty opens and Backs: ${JSON.stringify({ before, after })}`);
