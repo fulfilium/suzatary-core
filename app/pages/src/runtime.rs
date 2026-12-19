@@ -794,6 +794,8 @@ pub enum Due {
     Waits,
     /// The box's list of proposals, read again once the answer changed it.
     Proposed,
+    /// The round a question opened, once the box has no more to say in it.
+    Answer,
 }
 
 /// The causes an effect owes: a person's act owes its landing and its possible refusal, and a
