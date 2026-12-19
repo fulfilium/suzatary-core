@@ -42,6 +42,15 @@ const CANCELLED: usize = 200;
 const SMALL: usize = 40;
 const PROPOSALS: usize = 760;
 
+/// How many times each open todo's spec is rewritten, so its row's term holds that many past
+/// pieces; read from `ROUTE_COST_DEPTH`, and 10 and 20 where it is unset.
+fn depths() -> Vec<u32> {
+    std::env::var("ROUTE_COST_DEPTH").map_or_else(
+        |_| vec![10, 20],
+        |text| vec![text.parse().expect("ROUTE_COST_DEPTH is a count")],
+    )
+}
+
 struct Unrendered;
 
 impl Typeset for Unrendered {
@@ -181,8 +190,9 @@ fn priced_as(t: usize) -> Term {
     }
 }
 
-/// The owner's chain: the plan, its situations, the open todos with their moves, and the ended.
-fn life() -> Vec<(Hash, Envelope)> {
+/// The owner's chain: the plan, its situations, the open todos with their moves, and the ended;
+/// each open todo's spec is rewritten `rewrites` times.
+fn life(rewrites: u32) -> Vec<(Hash, Envelope)> {
     let (home, objects) = begun(7);
     let mut events: Vec<TodoEvent> = (0..SITUATIONS)
         .map(|s| {
@@ -218,6 +228,30 @@ fn life() -> Vec<(Hash, Envelope)> {
         let revised =
             mk_effects_revised::<Record>(&format!("t{t}"), at(2), "ada", effects_of(t), "moves");
         preview.ahead(revised.expect("effects")).expect("ahead");
+    }
+    for d in 0..rewrites {
+        let when = Datetime::new(2026, 9, 2, 1, d, 0, 0).expect("an instant");
+        for t in 0..OPEN {
+            let id = format!("t{t}");
+            let spec = priced_as(t + usize::try_from(d).expect("small") + 1);
+            let rewritten = mk_authored(
+                &id,
+                when,
+                "ada",
+                "todo",
+                at(1),
+                MarkupSource::escaped(&format!("Do {id}")),
+                spec,
+                vec![],
+                "",
+                MarkupSource::empty(),
+                None,
+                vec![],
+                vec![],
+                "",
+            );
+            preview.ahead(rewritten.expect("a rewrite")).expect("ahead");
+        }
     }
     for t in OPEN..OPEN + DONE {
         preview
@@ -263,8 +297,15 @@ fn served(set: &ChainSet<'_>) -> Duration {
 #[test]
 #[ignore = "a measurement, printed, not a law"]
 fn measure_the_read_routes_over_a_store_of_the_live_shape() {
+    for depth in depths() {
+        eprintln!("depth {depth}:");
+        routes_at(depth);
+    }
+}
+
+fn routes_at(depth: u32) {
     let chains = [name("life"), name("roadmap"), name("suzatary")];
-    let objects = [life(), plain(8, SMALL), plain(9, SMALL)];
+    let objects = [life(depth), plain(8, SMALL), plain(9, SMALL)];
     let read = Read::of_objects(
         chains
             .iter()
@@ -302,7 +343,6 @@ fn measure_the_read_routes_over_a_store_of_the_live_shape() {
 
 const PARENTS: usize = 20;
 const KIDS: usize = 10;
-const DEPTHS: [u32; 2] = [10, 20];
 
 /// `PARENTS` groups of `KIDS` open todos, each todo rewritten `rewrites` times, so every row's term
 /// holds that many past pieces. With `windows`, every seventh kid is a `Within`, which the core
@@ -358,7 +398,7 @@ fn deep_groups(windows: bool, rewrites: u32) -> Vec<(Hash, Envelope)> {
 #[ignore = "a measurement, printed, not a law"]
 fn measure_next_over_rows_with_a_history() {
     let life = name("life");
-    for (windows, rewrites) in DEPTHS
+    for (windows, rewrites) in depths()
         .into_iter()
         .flat_map(|depth| [(false, depth), (true, depth)])
     {
