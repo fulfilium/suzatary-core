@@ -60,7 +60,7 @@ app.scene("a todo added on suzatary lands there and not in life", async () => {
   await untilReplica(app.page, "suzatary");
   await app.page.click(".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
-  await app.page.type(".draftbody", "Fix the flaky guards test");
+  await app.page.type(".sourcefield-text", "Fix the flaky guards test");
   await app.page.click(".addbtn");
 
   const id = "fixtheflakyguardstest";

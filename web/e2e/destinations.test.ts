@@ -149,7 +149,7 @@ app.scene("a shared link opens the list with the sheet prefilled, once", async (
 
   await share();
   assert.equal(
-    await app.page.evaluate<string>(`document.querySelector(".draftbody").value`),
+    await app.page.evaluate<string>(`document.querySelector(".sourcefield-text").value`),
     "The FPL paper\nhttps://example.test/fpl?v=2",
     "the two shared fields, composed by draft.sharedBody and nothing else",
   );
@@ -168,7 +168,7 @@ app.scene("a shared link opens the list with the sheet prefilled, once", async (
   await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
   await share();
   assert.equal(
-    await app.page.evaluate<string>(`document.querySelector(".draftbody").value`),
+    await app.page.evaluate<string>(`document.querySelector(".sourcefield-text").value`),
     "The FPL paper\nhttps://example.test/fpl?v=2",
   );
 

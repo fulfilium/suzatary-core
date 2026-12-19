@@ -109,7 +109,7 @@ app.scene("a page whose write the box refuses as older is never reloaded under t
   const journal = await app.page.journal();
   await tapped(app.page, ".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
-  await app.page.type(".draftbody", "Water the fern");
+  await app.page.type(".sourcefield-text", "Water the fern");
   await tapped(app.page, ".addbtn");
 
   const refused = (): boolean => journal.lines().some((l) => /< 426 \/api\/\S*objects$/.test(l));
@@ -134,9 +134,9 @@ app.scene("a recurring todo offers Did it instead of Done, and stays open once t
   await app.open(WRITE_BASE);
   await tapped(app.page, ".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
-  await app.page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
+  await app.page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
 
-  await app.page.type(".draftbody", "Restock the printer paper");
+  await app.page.type(".sourcefield-text", "Restock the printer paper");
   await answered(app.page, "After a pass", () => app.page.clickText(".addsheet .choice > *", "After a pass"));
   await app.page.waitFor(`document.querySelector(".addsheet .cyclefields")?.hidden === false`, { timeout: 2000 });
   await app.page.evaluate(`(() => {
@@ -208,7 +208,7 @@ app.scene("the editor highlights markup, previews it live, refuses what does not
   });
   assert.ok(await app.page.evaluate<boolean>(`document.querySelector(".editbox .sourcefield-shade .sourcefield-marked")?.textContent === "]"`), "the span is marked");
   assert.ok(
-    await app.page.evaluate<boolean>(`document.querySelector(".editbox .sourcefield-preview[data-preview=\"Stale\"] strong")?.textContent === "passport"`),
+    await app.page.evaluate<boolean>(`document.querySelector(".editbox .sourcefield-preview[data-preview='Stale'] strong")?.textContent === "passport"`),
     "the last page that compiled stays, marked stale, so nothing jumps under the cursor",
   );
   await tapped(app.page, ".editbox .addbtn");

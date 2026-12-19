@@ -331,7 +331,7 @@ app.scene("at 390 x 470 px the add sheet's button is above the tab bar, and with
   // The keyboard as the browser reports it: the visual viewport is 200 px shorter than the window.
   await app.page.evaluate(`(() => {
     Object.defineProperty(window.visualViewport, "height", { configurable: true, get: () => window.innerHeight - 200 });
-    document.querySelector(".draftbody").focus();
+    document.querySelector(".sourcefield-text").focus();
     window.visualViewport.dispatchEvent(new Event("resize"));
   })()`);
   await app.page.waitFor(`getComputedStyle(document.querySelector(".tabbar")).visibility === "hidden"`);
@@ -667,8 +667,8 @@ app.scene("with the add sheet up, its field takes a real tap at 412 and 960 px, 
     assert.deepEqual([scrim.x, scrim.w, scrim.h], [0, w, 900], `${w} px: the scrim covers the window`);
     // A real press at the field's middle, hit-tested: nothing covers it.
     await app.page.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
-    await app.page.click(".addsheet .draftbody");
-    assert.equal(await app.page.evaluate<boolean>(`document.activeElement?.classList.contains("draftbody") === true`), true, `${w} px: the tap reached the field`);
+    await app.page.click(".addsheet .sourcefield-text");
+    assert.equal(await app.page.evaluate<boolean>(`document.activeElement?.classList.contains("sourcefield-text") === true`), true, `${w} px: the tap reached the field`);
     await app.page.screenshot(join(OUT, `layers-${w}-addsheet.png`));
     await app.page.evaluate(`document.querySelector(".scrim").click()`);
     await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
