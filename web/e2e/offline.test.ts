@@ -8,7 +8,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, chainKept, chainLanded, converse, fold, rerunTriage, shownTodos, suite, tapped, WRITE_BASE } from "./harness";
+import { BASE, chainKept, chainLanded, converse, fold, freshConversation, rerunTriage, shownTodos, suite, tapped, WRITE_BASE } from "./harness";
 
 const app = await suite("offline");
 
@@ -218,4 +218,31 @@ app.scene("a tap made while the inbox does not read is kept, survives a reload a
   await app.page.waitFor(`${JOURNAL}.then((tries) => tries.length === 0)`, { timeout: 60000 });
   assert.equal((await fold(app.page)).filter((entry) => entry.todo === "e2epulledtap").length, 1, "the box performed the tap once the inbox read");
   await app.page.waitFor(`document.querySelector('${card}').textContent.includes("Applied: 1 change")`, { timeout: 15000 });
+});
+
+// The box's answer to "who is this login" is kept on the device, so a reload without the box's reach is still that login:
+// the composer stays and nothing speaks of an identity. A device that never heard says the box is out of reach.
+app.scene("a reload without the box keeps the composer, and a first open without it names the lost reach", async () => {
+  await app.page.resumeRequests();
+  await app.open(WRITE_BASE);
+  await app.page.attachWorkers();
+  const id = await freshConversation(app.page, WRITE_BASE);
+  await app.page.navigate(`${WRITE_BASE}/#/secretary/${id}`);
+  await app.page.waitFor(`document.querySelector("#view #compose") !== null`, { timeout: 15000 });
+  await app.page.waitFor(`window.localStorage.getItem("suzatary.me") !== null`, { timeout: 15000 });
+
+  await app.page.failRequests(["/api/", "/events"]);
+  await app.page.reload();
+  await app.page.waitFor(`document.querySelector("#view #compose") !== null`, { timeout: 20000 });
+  await sleep(2000);
+  assert.equal(await app.page.evaluate<boolean>(`/did not say who this login is|out of reach/.test(document.body.textContent)`), false, "no word of a login problem");
+  await app.page.type("#view #compose", "kept while the box is away");
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector("#view #compose").value === "kept while the box is away"`), true, "the composer takes the words");
+
+  // Never heard: the words name the lost reach, not the login.
+  await app.page.evaluate(`(window.localStorage.removeItem("suzatary.me"), true)`);
+  await app.page.reload();
+  await app.page.waitFor(`/out of reach and this device has not yet heard who this login is/.test(document.body.textContent)`, { timeout: 20000 });
+  assert.equal(await app.page.evaluate<boolean>(`/did not say who this login is/.test(document.body.textContent)`), false);
+  await app.page.resumeRequests();
 });

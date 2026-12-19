@@ -5,7 +5,7 @@ import heads from "../prodrome/heads"
 import routelog from "../shell/routelog"
 import time from "./time"
 import type { WaitingPayload } from "../wire/generated/wire"
-import ownerzone from "./ownerzone"
+import ownerme from "./ownerme"
 import type { Login } from "../wire/generated/pages"
 
 export namespace app {
@@ -25,11 +25,13 @@ export namespace app {
     held: Held
   }
   export type Held = { type: "Kept" } | { type: "Undeleted" }
-  // `Asking` until `/api/me` answers, `Unmet` when it did not. A writer's key is `Unchecked` until the replica has read
+  // `Asking` until `/api/me` answers, `Unmet` when the box answered and did not name the login, `Unreached` when no answer
+  // came and this device had never heard one (with an answer heard before, it is that login, not `Unreached`). A writer's key is `Unchecked` until the replica has read
   // its standing; one the chain does not trust, or a browser that cannot sign, only reads: said, never failed.
   export type Who =
     | { type: "Asking" }
     | { type: "Unmet" }
+    | { type: "Unreached" }
     | { type: "Box" }
     | { type: "Reads"; login: string }
     | { type: "Writes"; login: string; actor: string; key: Key }
@@ -47,6 +49,7 @@ export namespace app {
     | { type: "Pinned"; chain: string }
     | { type: "Met"; me: Login; served: readonly string[]; zone: time.Zone }
     | { type: "Unmet" }
+    | { type: "Unreached" }
     | { type: "Keyed"; key: Key }
     | { type: "Waiting"; waiting: WaitingPayload }
     | { type: "More"; open: boolean }
@@ -105,6 +108,7 @@ export namespace app {
     switch (w.type) {
       case "Asking":
       case "Unmet":
+      case "Unreached":
       case "Box":
       case "Reads":
         return null
@@ -117,6 +121,7 @@ export namespace app {
     switch (w.type) {
       case "Asking":
       case "Unmet":
+      case "Unreached":
       case "Box":
         return was.type === w.type
       case "Reads":
@@ -148,6 +153,8 @@ export namespace app {
         return met(a, whoOf(e.me, a.who), e.served, e.zone)
       case "Unmet":
         return met(a, { type: "Unmet" }, a.served, a.zone)
+      case "Unreached":
+        return met(a, { type: "Unreached" }, a.served, a.zone)
       case "Keyed":
         return a.who.type !== "Writes" || sameKey(e.key, a.who.key) ? a : { ...a, who: { ...a.who, key: e.key } }
       case "Waiting": {
@@ -196,6 +203,8 @@ export namespace app {
         return WAITS
       case "Unmet":
         return reads("The box did not say who this login is, so nothing here writes until it does. This page asks again when it reconnects or comes back.")
+      case "Unreached":
+        return reads("The box is out of reach and this device has not yet heard who this login is, so nothing here writes yet. This page asks again when it reconnects or comes back.")
       case "Box":
         return reads("This is the box's own browser: it can read here and never write. Write from your phone or your computer on the tailnet.")
       case "Reads":
@@ -219,7 +228,7 @@ export namespace app {
   export const apiBase = (a: App): string => `/api/${encodeURIComponent(a.chain)}`
 
   // This tab's App: the shell dispatches, and every other module reads it or hears one value of it move.
-  export const tab = source.create(initial("#/", remembered(), ownerzone.remembered()), step)
+  export const tab = source.create(initial("#/", remembered(), ownerme.zone()), step)
   export const now = (): App => tab.state()
   export const dispatch = (e: Event): void => tab.dispatch(e)
   export const hear = <T>(of: (a: App) => T, heard: (t: T) => void, same: (t: T, was: T) => boolean = Object.is): (() => void) => {

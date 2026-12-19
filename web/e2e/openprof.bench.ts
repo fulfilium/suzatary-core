@@ -35,7 +35,7 @@ const PRESSURE_MS = 2000
 const LATE_FONT = process.env["SUZATARY_OPENPROF_LATE_FONT"] ?? ""
 // By default each warm visit changes only the fragment, so what one opening left in the document meets the next.
 const NEW_DOCUMENT = process.env["SUZATARY_OPENPROF_NEW_DOCUMENT"] === "1"
-// A zone the device remembers before its first visit (`app/ownerzone.ts`), so the box's own zone arrives while the views module loads.
+// A zone the device remembers before its first visit (`app/ownerme.ts`), so the box's own zone arrives while the views module loads.
 const REMEMBERED_ZONE = process.env["SUZATARY_OPENPROF_REMEMBERED_ZONE"] ?? ""
 // Each visit's whole trace, as `<TRACE>.<load>.json`, which DevTools' Performance panel opens.
 const TRACE = process.env["SUZATARY_OPENPROF_TRACE"] ?? ""
@@ -518,7 +518,7 @@ const measuredVisit = async (load: string, stop: () => Promise<readonly TraceEve
 app.scene(`measured: what the page's thread runs inside the longest task of a phase (${PHASE})`, async () => {
   assert.notEqual(LINES_BASE, "", "E2E_BASE_LINES is unset — scripts/web-e2e.sh sets it")
   await trustThisDevice(app.page, LINES_BASE, LINES_INSTANCE)
-  if (REMEMBERED_ZONE !== "") await app.page.evaluate(`localStorage.setItem("suzatary.zone", ${JSON.stringify(REMEMBERED_ZONE)})`)
+  if (REMEMBERED_ZONE !== "") await app.page.evaluate(`localStorage.setItem("suzatary.me", ${JSON.stringify(JSON.stringify({ login: "", actor: null, chains: [], zone: REMEMBERED_ZONE }))})`)
   // The first page's phase begins with the document.
   const unobserve = await app.page.beforeEveryDocument(`${LONG}; ${OBSERVE}${PHASE === "first" ? `; performance.mark(${JSON.stringify(OPEN)})` : ""}`)
   await app.page.throttle(RATE)
