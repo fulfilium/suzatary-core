@@ -14,6 +14,8 @@ pub enum World {
     Mailbox,
     /// Exports `render`.
     Sink,
+    /// Exports `ask`.
+    Lookup,
 }
 
 /// What runs a table.
@@ -25,6 +27,8 @@ pub enum Role {
     Source,
     /// A sink: a delivery runs it, and each delivery records its outcome.
     Sink,
+    /// A lookup: a reader's question runs it, and each answer records its outcome.
+    Asked,
     /// A mailbox that no account reads, so nothing runs it.
     Unread,
 }
@@ -45,6 +49,7 @@ impl Role {
         match world {
             World::Source => Self::Source,
             World::Sink => Self::Sink,
+            World::Lookup => Self::Asked,
             World::Mailbox => Self::Unread,
         }
     }
@@ -54,7 +59,9 @@ impl Role {
     pub fn key(&self, table: &PluginName) -> SourceKey {
         match self {
             Self::Reader(account) => SourceKey::Mail(account.clone()),
-            Self::Source | Self::Sink | Self::Unread => SourceKey::Plugin(table.clone()),
+            Self::Source | Self::Sink | Self::Asked | Self::Unread => {
+                SourceKey::Plugin(table.clone())
+            }
         }
     }
 
@@ -65,6 +72,7 @@ impl Role {
             Self::Reader(_) => "a mail account's reader, which `suzatary sync` runs",
             Self::Source => "a source, which `plugin sync` runs",
             Self::Sink => "a sink, which a delivery runs",
+            Self::Asked => "a lookup, which a reader's question runs",
             Self::Unread => "a mailbox no account reads, so nothing runs it",
         }
     }

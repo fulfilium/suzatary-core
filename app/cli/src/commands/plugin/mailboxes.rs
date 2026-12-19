@@ -111,7 +111,9 @@ impl Sinks for Deployed {
         })?;
         match hosted {
             Hosted::Sink(sink) => Ok((sink, effects)),
-            Hosted::Source(_) | Hosted::Mailbox(_) => Err(format!("plugin {plugin} is not a sink")),
+            Hosted::Source(_) | Hosted::Mailbox(_) | Hosted::Lookup(_) => {
+                Err(format!("plugin {plugin} is not a sink"))
+            }
         }
     }
 }
