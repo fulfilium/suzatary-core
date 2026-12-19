@@ -560,7 +560,7 @@
           '';
           meta.description = "The TypeScript of the pages' boundary, generated from suzatary-pages";
         };
-        # THE FRAMEWORK'S TYPESCRIPT, from its input: the three contract files (`viewtree.ts`, `prosopon.ts`, `components.ts`) that `pages.ts`
+        # THE FRAMEWORK'S TYPESCRIPT, from its input: the four contract files (`viewtree.ts`, `prosopon.ts`, `components.ts`, `sourcefield.ts`) that `pages.ts`
         # and the web import, and the page runtime (`web/src/prosopon`) `scripts/web-inputs.sh` puts in the checkout.
         suzatary-framework-ts = prosopon.packages.${system}.prosopon-ts;
         suzatary-framework-web = pkgs.runCommand "suzatary-framework-web" { } ''
