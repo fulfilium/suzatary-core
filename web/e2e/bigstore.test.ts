@@ -197,16 +197,17 @@ app.scene("a frame of the stream lays out one slice, and the rehearsal compiled 
     const drawn = measured(events, "page:draw").find(([, , d]) => (JSON.parse(d) as { readonly page?: string } | null)?.page === "SecretaryPage")
     assert.ok(drawn !== undefined, "the stream's page was drawn")
     const steps = measured(events, "painter:step")
-    const slices = steps.filter(([, , d]) => SLICE.test((JSON.parse(d) as { readonly step?: string } | null)?.step ?? ""))
+    const isSlice = (detail: string): boolean => SLICE.test((JSON.parse(detail) as { readonly step?: string } | null)?.step ?? "")
+    const slices = steps.filter(([, , d]) => isSlice(d))
     // A layout inside a step is a keeping step's (`run.start`), which lays out what an earlier step left, so only those after count.
-    // A task lays out once, after every animation-frame callback in it: a store's move heard in the same frame
-    // (`storesync.ts`) is another step whose patches that layout holds too, so a frame counts for the stream only
-    // when its slice is the task's one step, and a shared frame is `null`.
+    // A task lays out once, after every animation-frame callback in it. A store's move heard in the same frame
+    // (`storesync.ts`) is a step of another kind whose patches that layout holds too, so a frame shared with one is
+    // `null`. A frame with two slices counts both, which is what the bound is there to refuse.
     const frames = slices.map(([, end]) => {
       const task = complete.find((t) => t.name === "RunTask" && t.ts <= end && end <= t.ts + (t.dur ?? 0))
       if (task === undefined) return null
       const inside = (at: number): boolean => task.ts <= at && at <= task.ts + (task.dur ?? 0)
-      if (steps.filter(([, stepEnd]) => inside(stepEnd)).length > 1) return null
+      if (steps.some(([, stepEnd, d]) => inside(stepEnd) && !isSlice(d))) return null
       const after = complete.filter((e) => e.ts >= end && e.ts + (e.dur ?? 0) <= task.ts + (task.dur ?? 0))
       return layoutsOf(after).reduce((n, l) => n + l.dirty, 0)
     })
