@@ -55,7 +55,7 @@ pub use budget::Budget;
 pub use code_sign_in::{CodeSignIn, Kept};
 pub use contract::VERSION as CONTRACT;
 pub use credential::Credential;
-pub use host::{Host, HostError, LoadError, Source};
+pub use host::{Files, Host, HostError, LoadError, Source};
 pub use hosted::Hosted;
 pub use ledger::{Claim, Dir, Ledger, LedgerError};
 pub use lookup::{Hit, Hits, Lookup, MAX_HIT, MAX_HITS, Refused, Unasked};

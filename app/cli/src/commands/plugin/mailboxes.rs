@@ -73,7 +73,7 @@ impl Deployed {
 impl Mailboxes for Deployed {
     fn load(&self, table: &str) -> Result<(MailSource, Effects), String> {
         self.hosted(table, |host, allowed, files| {
-            host.load_mailbox(allowed, &files.component)
+            host.load_mailbox(allowed, files.component())
         })
     }
 }
@@ -107,7 +107,7 @@ impl Sinks for Deployed {
 
     fn load(&self, plugin: &str) -> Result<(Sink, Effects), String> {
         let (hosted, effects) = self.hosted(plugin, |host, allowed, files| {
-            host.load_hosted(allowed, &files.component, &files.schema)
+            host.load_hosted(allowed, files.loadable())
         })?;
         match hosted {
             Hosted::Sink(sink) => Ok((sink, effects)),

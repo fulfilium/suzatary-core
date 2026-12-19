@@ -41,8 +41,8 @@ pub const FCM: &str = "fcm";
 pub const NTFY_TOPIC: &str = "PLUGIN_NTFY_TOPIC";
 
 pub use allowed::Allowed;
-pub use bundle::Bundle;
-pub(crate) use bundle_path::BundlePath;
+pub use bundle::{Bundle, Shape};
+pub use bundle_path::BundlePath;
 pub use consent::Consent;
 pub use declared::{Declared, RawGrant, RawReach};
 pub use digest::Digest;

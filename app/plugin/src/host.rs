@@ -76,6 +76,36 @@ pub enum LoadError {
     /// Its declared schema breaks a law of admission, which the refusal names.
     #[error("its schema is {0}")]
     Schema(#[from] Refusal),
+    /// A world that writes a table was given no schema.
+    #[error("a {world} writes a table, and its bundle holds no schema")]
+    NoSchema {
+        /// The world the component exports.
+        world: &'static str,
+    },
+    /// A lookup was given a schema, and it writes no table.
+    #[error("a lookup writes no table, and its bundle holds a schema")]
+    ExtraSchema,
+}
+
+/// What a bundle holds of a component: the worlds that write a table bring the schema of the
+/// table, and a lookup writes none, so it cannot bring one.
+#[derive(Debug, Clone, Copy)]
+pub enum Files<'a> {
+    Table {
+        component: &'a [u8],
+        schema: &'a str,
+    },
+    Lookup {
+        component: &'a [u8],
+    },
+}
+
+impl Files<'_> {
+    fn component(&self) -> &[u8] {
+        match self {
+            Self::Table { component, .. } | Self::Lookup { component } => component,
+        }
+    }
 }
 
 /// A `source` component that passed [`Host::load`], ready to instantiate.
@@ -171,25 +201,28 @@ impl Host {
     }
 
     /// Compile `component` once and prepare it in the world it exports: a `sync` is a `source`,
-    /// a `pull` a `mailbox`, a `render` a `sink` and an `ask` a `lookup`. `schema` is admitted for a source and read
-    /// by no mailbox or sink.
-    pub fn load_hosted(
-        &self,
-        allowed: Allowed,
-        component: &[u8],
-        schema: &str,
-    ) -> Result<Hosted, LoadError> {
-        let compiled = self.compile(component)?;
+    /// a `pull` a `mailbox`, a `render` a `sink` and an `ask` a `lookup`. The bundle's schema is admitted for a source and
+    /// read by no mailbox or sink; a lookup has none, and the others need one.
+    pub fn load_hosted(&self, allowed: Allowed, files: Files<'_>) -> Result<Hosted, LoadError> {
+        let compiled = self.compile(files.component())?;
         let names = contract::names(&self.engine, &compiled);
         match contract::world(names.iter().map(String::as_str)) {
             Some(World::Source) => self
-                .prepare_source(&compiled, allowed, schema)
+                .prepare_source(&compiled, allowed, tabled(&files, "source")?)
                 .map(Hosted::Source),
-            Some(World::Mailbox) => self
-                .prepare_mailbox(&compiled, allowed)
-                .map(Hosted::Mailbox),
-            Some(World::Sink) => self.prepare_sink(&compiled, allowed).map(Hosted::Sink),
-            Some(World::Lookup) => self.prepare_lookup(&compiled, allowed).map(Hosted::Lookup),
+            Some(World::Mailbox) => {
+                tabled(&files, "mailbox")?;
+                self.prepare_mailbox(&compiled, allowed)
+                    .map(Hosted::Mailbox)
+            }
+            Some(World::Sink) => {
+                tabled(&files, "sink")?;
+                self.prepare_sink(&compiled, allowed).map(Hosted::Sink)
+            }
+            Some(World::Lookup) => match files {
+                Files::Lookup { .. } => self.prepare_lookup(&compiled, allowed).map(Hosted::Lookup),
+                Files::Table { .. } => Err(LoadError::ExtraSchema),
+            },
             None => Err(LoadError::NotASource(
                 "it exports none of `sync`, `pull`, `render` and `ask`".to_owned(),
             )),
@@ -239,6 +272,14 @@ impl Host {
                 "it names nothing of the plugin contract".to_owned(),
             )),
         }
+    }
+}
+
+/// The schema of a bundle for a world that writes a table.
+fn tabled<'a>(files: &Files<'a>, world: &'static str) -> Result<&'a str, LoadError> {
+    match files {
+        Files::Table { schema, .. } => Ok(schema),
+        Files::Lookup { .. } => Err(LoadError::NoSchema { world }),
     }
 }
 

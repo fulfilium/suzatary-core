@@ -31,8 +31,8 @@ use suzatary_plugin::imap::scripted::{Log, Mailbox as Held, Scripted};
 use suzatary_plugin::imap::{Endpoint, Opens, Reach, Reading, Session, SessionError, Trust};
 use suzatary_plugin::land::{Index, Mailbox, Refused, Role, land};
 use suzatary_plugin::{
-    Ask, Budget, Credential, Effects, Host, Hosted, Keeps, Law, LoadError, MailSource, Object,
-    Pulled, Rotated, Run, RunError, Source, Tape, Unheld, Unperformed, Wall, hold,
+    Ask, Budget, Credential, Effects, Files, Host, Hosted, Keeps, Law, LoadError, MailSource,
+    Object, Pulled, Rotated, Run, RunError, Source, Tape, Unheld, Unperformed, Wall, hold,
 };
 use suzatary_services::plugin::{Admitted, Allowed, Grant, Places, Reaches, Reads, admit};
 
@@ -1078,8 +1078,10 @@ fn a_sink_renders_requests_that_the_manifest_then_admits_or_refuses() {
     let hosted = host()
         .load_hosted(
             allowed.clone(),
-            &read("SUZATARY_FENCE_PLUGINS", "sink.wasm"),
-            "",
+            Files::Table {
+                component: &read("SUZATARY_FENCE_PLUGINS", "sink.wasm"),
+                schema: "",
+            },
         )
         .expect("a sink loads");
     let Hosted::Sink(sink) = hosted else {
@@ -1124,8 +1126,10 @@ fn a_sink_renders_requests_that_the_manifest_then_admits_or_refuses() {
     let others = allowed.reaching(Reaches::Others);
     let sink_of_others = host().load_hosted(
         others.clone(),
-        &read("SUZATARY_FENCE_PLUGINS", "sink.wasm"),
-        "",
+        Files::Table {
+            component: &read("SUZATARY_FENCE_PLUGINS", "sink.wasm"),
+            schema: "",
+        },
     );
     assert!(sink_of_others.is_ok(), "a sink may reach others");
     let source = host().load(
@@ -1148,7 +1152,12 @@ fn a_sink_renders_requests_that_the_manifest_then_admits_or_refuses() {
 fn looked_over(tape: &Tape) -> Result<suzatary_plugin::Held, Unheld> {
     let manifest = manifest("lookup", "https://search.example.test", &[]);
     let hosted = host()
-        .load_hosted(manifest, &read("SUZATARY_FENCE_PLUGINS", "lookup.wasm"), "")
+        .load_hosted(
+            manifest,
+            Files::Lookup {
+                component: &read("SUZATARY_FENCE_PLUGINS", "lookup.wasm"),
+            },
+        )
         .expect("the fence is a lookup");
     assert!(matches!(hosted, Hosted::Lookup(_)), "it exports ask");
     hold(&hosted, tape)

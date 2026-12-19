@@ -22,12 +22,49 @@ pub struct Manifest {
     pin: Pin,
 }
 
-/// The bundle a manifest runs: bytes with another digest are never loaded.
+/// The bundle a manifest runs: bytes with another digest are never loaded. A table that
+/// declares a `schema` is one of the worlds that write a table; one that declares none is a
+/// lookup, which has no table to describe.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Pin {
-    pub from: Whence,
-    pub component: Digest,
-    pub schema: Digest,
+pub enum Pin {
+    Table {
+        from: Whence,
+        component: Digest,
+        schema: Digest,
+    },
+    Lookup {
+        from: Whence,
+        component: Digest,
+    },
+}
+
+impl Pin {
+    #[must_use]
+    pub fn from(&self) -> &Whence {
+        match self {
+            Self::Table { from, .. } | Self::Lookup { from, .. } => from,
+        }
+    }
+
+    #[must_use]
+    pub fn component(&self) -> &Digest {
+        match self {
+            Self::Table { component, .. } | Self::Lookup { component, .. } => component,
+        }
+    }
+
+    /// The keys a `[[plugins]]` table spells this pin by: a lookup has no `schema`.
+    #[must_use]
+    pub fn spelled(&self) -> Vec<(&'static str, String)> {
+        let mut keys = vec![
+            ("from", self.from().to_string()),
+            ("component", self.component().to_string()),
+        ];
+        if let Self::Table { schema, .. } = self {
+            keys.push(("schema", schema.to_string()));
+        }
+        keys
+    }
 }
 
 /// The table as the file spells it.
@@ -37,7 +74,7 @@ struct Raw {
     name: String,
     from: String,
     component: String,
-    schema: String,
+    schema: Option<String>,
     #[serde(default)]
     origins: Vec<String>,
     #[serde(default)]
@@ -105,10 +142,14 @@ impl Raw {
             reaches: self.reaches,
         }
         .unshared(&self.name, from.bundle())?;
-        let pin = Pin {
-            from,
-            component: Digest::parse(&self.component)?,
-            schema: Digest::parse(&self.schema)?,
+        let component = Digest::parse(&self.component)?;
+        let pin = match self.schema {
+            Some(schema) => Pin::Table {
+                from,
+                component,
+                schema: Digest::parse(&schema)?,
+            },
+            None => Pin::Lookup { from, component },
         };
         Ok((unshared, pin))
     }
@@ -119,7 +160,7 @@ impl Raw {
 impl Pin {
     #[must_use]
     pub fn of_nothing(from: Whence) -> Self {
-        Self {
+        Self::Table {
             from,
             component: Digest::of(b""),
             schema: Digest::of(b""),
@@ -204,7 +245,7 @@ impl Manifest {
         }
     }
 
-    /// The table's own name, never its bundle's (`pin().from`): its namespace and its cursor.
+    /// The table's own name, never its bundle's (`pin().from()`): its namespace and its cursor.
     #[must_use]
     pub fn name(&self) -> &PluginName {
         self.allowed.name()

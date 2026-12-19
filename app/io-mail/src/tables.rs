@@ -413,7 +413,7 @@ mod tests {
             ]
         );
         let bundles: Vec<&str> = (tables.manifests().iter())
-            .map(|table| table.pin().from.bundle().as_str())
+            .map(|table| table.pin().from().bundle().as_str())
             .collect();
         assert_eq!(bundles, ["microsoftmail", "microsoftmail"]);
         let borrowed = second.replace("PLUGIN_MICROSOFT2_CALENDAR", "PLUGIN_MICROSOFT_CALENDAR");
