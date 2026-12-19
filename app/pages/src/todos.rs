@@ -826,6 +826,11 @@ pub enum Todos {}
 
 type Fx = Effect<Ask>;
 
+/// The field name of an opened row's acts.
+fn acts_field(id: &str) -> String {
+    format!("acts:{id}")
+}
+
 impl Model {
     fn open(f: Flags) -> Model {
         Model {
@@ -1218,9 +1223,14 @@ impl Model {
     }
 
     /// `rows_to`, kept in this tab.
-    fn open_row(&mut self, to: Option<String>) -> Fx {
+    /// An opened row brings its acts into sight, as far as the bars allow and no further.
+    fn open_row(&mut self, to: Option<String>) -> Vec<Fx> {
         self.rows_to(to.as_deref());
-        self.keep(Kept::Opened, json!(to.unwrap_or_default()))
+        let brought = to.as_deref().map(|id| Effect::Focus {
+            field: acts_field(id),
+        });
+        let kept = self.keep(Kept::Opened, json!(to.unwrap_or_default()));
+        std::iter::once(kept).chain(brought).collect()
     }
 
     fn listed(&self) -> Option<Tree<Line>> {
@@ -1314,7 +1324,7 @@ impl Model {
                     }];
                 }
                 let to = (self.opened().as_ref() != Some(&todo)).then_some(todo);
-                vec![self.open_row(to)]
+                self.open_row(to)
             }
             Msg::Find => {
                 self.find = self.find.flip();
@@ -1836,7 +1846,7 @@ impl Model {
                         href: To::Todo(&id).href(),
                     }]
                 } else {
-                    vec![self.open_row(Some(id))]
+                    self.open_row(Some(id))
                 }
             }
             Some(At::Card(_, true)) | None => Vec::new(),
@@ -1852,7 +1862,7 @@ impl Model {
                 let fk = key(&l.place);
                 let id = todo_of(&l.place).unwrap_or_default().to_owned();
                 if self.opened().as_deref() == Some(id.as_str()) {
-                    vec![self.open_row(None)]
+                    self.open_row(None)
                 } else if l.below && is_open_at(&folds, &fk, &l.worth) {
                     self.step(Msg::Fold(fk, Fold::Shut))
                 } else {
@@ -1925,7 +1935,7 @@ impl Model {
             Keyed::Add => self.raise(),
             Keyed::Escape => {
                 if self.opened().is_some() {
-                    vec![self.open_row(None)]
+                    self.open_row(None)
                 } else {
                     self.cursor.clear();
                     Vec::new()
@@ -2185,7 +2195,7 @@ impl Model {
         let ask = format!("todo:{}/{id}", self.chain);
         view! { Div "rowopen" {Data("depth") => depth.to_string(), Data("todo") => id.to_owned()} [
             waiting.map(|w| view! { P "waiting" [view! { Span "waitlabel" ["waiting on "] }, view! { Span "waitingtext" [crate::todoparts::preview(w)] }] }),
-            view! { Div "rowacts" [
+            view! { Div "rowacts" {Data("field") => acts_field(id)} [
                 view! { A "capsule primary tap" {Href => To::Todo(id).href()} ["Open"] },
                 acts,
                 view! { A "capsule tap" {Href => To::Ask(&ask).href()} ["Ask"] },

@@ -1698,6 +1698,11 @@ dl.facts dd {
     --dock: 3.25rem;
   }
 
+  /* Scrolled into sight, an opened row's acts stop above the add bar and the tab bar. */
+  .rowacts {
+    scroll-margin-bottom: calc(2 * var(--dock) + var(--s-2) + env(safe-area-inset-bottom));
+  }
+
   /* The add sheet's handle docks above the tab bar, so adding a todo never pushes the list off the screen. */
   .picker {
     position: fixed;
