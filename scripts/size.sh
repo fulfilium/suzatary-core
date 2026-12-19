@@ -11,18 +11,24 @@ set -euo pipefail
 root=$(git rev-parse --show-toplevel)
 base=${1:-$(git -C "$root" merge-base HEAD origin/master)}
 
+# The tracked files under a path, NUL-separated: a built or vendored copy in the work tree is no
+# production code. The archive of the base holds tracked files alone.
+files() {
+  if [ -e "$1/.git" ]; then git -C "$1" ls-files -z -- "$2"; else (cd "$1" && find "$2" -type f -print0); fi
+}
+
 rust() {
   local f t
   while IFS= read -r -d '' f; do
-    t=$(grep -n '^#\[cfg(test)\]' "$f" | head -1 | cut -d: -f1 || true)
-    if [ -n "$t" ]; then head -n $((t - 1)) "$f"; else cat "$f"; fi
-  done < <(find "$1/app" -path '*/src/*' -name '*.rs' -print0) |
+    t=$(grep -n '^#\[cfg(test)\]' "$1/$f" | head -1 | cut -d: -f1 || true)
+    if [ -n "$t" ]; then head -n $((t - 1)) "$1/$f"; else cat "$1/$f"; fi
+  done < <(files "$1" app | grep -zE '/src/.*\.rs$') |
     { grep -vE '^\s*$|^\s*//' || true; }
 }
 
 web() {
-  find "$1/web/src" -name '*.ts' ! -name '*.d.ts' ! -path '*/generated/*' -print0 |
-    xargs -0 cat | { grep -vE '^\s*$|^\s*(//|\*|/\*)' || true; }
+  files "$1" web/src | { grep -zE '\.ts$' || true; } | { grep -zvE '\.d\.ts$|/generated/' || true; } |
+    (cd "$1" && xargs -0 cat) | { grep -vE '^\s*$|^\s*(//|\*|/\*)' || true; }
 }
 
 # Characters without whitespace are the primary figure: no formatter's line width moves them.
