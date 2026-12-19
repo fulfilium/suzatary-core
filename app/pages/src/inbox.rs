@@ -137,6 +137,13 @@ impl Program for Inbox {
         let mut due = runtime::owes(effect);
         if !due.is_empty() {
             due.push(Due::Standing);
+            due.extend([
+                Due::Verdict,
+                Due::Posting,
+                Due::Taken,
+                Due::Waits,
+                Due::Proposed,
+            ]);
         }
         due
     }
@@ -158,11 +165,15 @@ impl Program for Inbox {
             return Vec::new();
         };
         if matches!(ask, Hold::Rows(Watched::Cards(_))) {
-            if crate::waiting::refusal_in_cards(reading) {
-                vec![Due::Refusal]
-            } else {
-                vec![Due::Landing]
+            let mut due = crate::waiting::stages_in_cards(reading);
+            if !due.contains(&Due::Refusal) {
+                due.insert(Due::Landing);
             }
+            due.into_iter().collect()
+        } else if matches!(ask, Hold::Rows(Watched::Waiting)) {
+            vec![Due::Waits]
+        } else if matches!(ask, Hold::Rows(Watched::Proposals)) {
+            vec![Due::Proposed]
         } else if matches!(ask, Hold::Card(_)) {
             vec![Due::Standing]
         } else {

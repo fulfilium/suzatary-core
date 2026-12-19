@@ -2088,6 +2088,8 @@ impl Program for Todo {
             crate::held::fold_settles(reading)
         } else if matches!(ask, Hold::Unsent) {
             crate::held::refusal_owed(reading)
+        } else if matches!(ask, Hold::Prices) {
+            vec![Due::Priced]
         } else {
             Vec::new()
         }

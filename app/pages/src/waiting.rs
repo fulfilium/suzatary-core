@@ -11,13 +11,13 @@ use suzatary_conversations::secretary::store::Unheld;
 use suzatary_todo::wire::todo::{Block, Entry, EntryState};
 use suzatary_topics::wire::topics::{
     CardStanding, Decided, InboxProposal, InboxProposalsPayload, InboxState, ProposalRow,
-    UnplacedProposal,
+    ProposalState, UnplacedProposal,
 };
 use ts_rs::TS;
 use viewtree::kit::Reading;
 
 use crate::card::{asker_name, is_setup};
-use crate::runtime::{Listens, Local};
+use crate::runtime::{Due, Listens, Local};
 use crate::zone::{self, Offset};
 use prosopon::{read, watch};
 use viewtree::Answer;
@@ -509,20 +509,31 @@ pub(crate) enum Reply<'a> {
     Answered(Vec<Row<'a>>),
 }
 
-/// Whether a conversation's cards, as read, hold a decision the box refused for good.
+/// The stages of a decision on its way that a conversation's cards, as read, stand at: the
+/// device's hold, the post, the box's taking it and the box's verdict, each of which an answer
+/// owes once.
 #[must_use]
-pub(crate) fn refusal_in_cards(r: &Reading<Answer>) -> bool {
-    match read::<DrawnPayload>(r.clone()) {
-        Reading::Val { v } => v.proposals.iter().any(|p| {
-            matches!(
-                p.decided,
-                Decided::Decided {
-                    standing: CardStanding::Refused { .. }
+pub(crate) fn stages_in_cards(r: &Reading<Answer>) -> BTreeSet<Due> {
+    let Reading::Val { v } = read::<DrawnPayload>(r.clone()) else {
+        return BTreeSet::new();
+    };
+    let mut stages = BTreeSet::new();
+    for p in &v.proposals {
+        if let Decided::Decided { standing } = &p.decided {
+            stages.insert(match standing {
+                CardStanding::Held { .. } | CardStanding::Kept {} | CardStanding::Unmade {} => {
+                    Due::Landing
                 }
-            )
-        }),
-        Reading::Loading | Reading::Error { .. } => false,
+                CardStanding::Sending {} | CardStanding::AwaitingTrust {} => Due::Posting,
+                CardStanding::Taken {} => Due::Taken,
+                CardStanding::Refused { .. } => Due::Refusal,
+            });
+        }
+        if !matches!(p.state, ProposalState::Standing) {
+            stages.insert(Due::Verdict);
+        }
     }
+    stages
 }
 
 #[cfg(test)]

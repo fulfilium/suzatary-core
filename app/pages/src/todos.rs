@@ -2651,6 +2651,8 @@ fn settles_held(ask: Hold, reading: &viewtree::kit::Reading<viewtree::Answer>) -
         crate::held::fold_settles(reading)
     } else if matches!(ask, Hold::Unsent) {
         crate::held::refusal_owed(reading)
+    } else if matches!(ask, Hold::Prices) {
+        vec![Due::Priced]
     } else {
         Vec::new()
     }

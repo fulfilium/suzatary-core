@@ -771,6 +771,8 @@ pub enum Due {
     Landing,
     /// The box's refusal of the act, if it refuses.
     Refusal,
+    /// The box's prices of what the act changed, read again once it landed.
+    Priced,
     /// The todo's return to the open list, if the box refuses its completion: a fold that
     /// shows it open again.
     Return(String),
@@ -782,6 +784,16 @@ pub enum Due {
     Standing,
     /// The person's Undo on the notice that offered it, which takes the answer back.
     Undo,
+    /// The box's own verdict on an answer it carried out: a send that went, failed or stopped.
+    Verdict,
+    /// The answer on its way to the box: the device's post of it.
+    Posting,
+    /// The box's taking of the answer it was posted.
+    Taken,
+    /// The box's list of what waits, read again once the answer changed it.
+    Waits,
+    /// The box's list of proposals, read again once the answer changed it.
+    Proposed,
 }
 
 /// The causes an effect owes: a person's act owes its landing and its possible refusal, and a
@@ -790,7 +802,7 @@ pub(crate) fn owes<A>(effect: &Effect<A>) -> Vec<Due> {
     let prosopon::Effect::Other(AppEffect::Act { act, .. }) = effect else {
         return Vec::new();
     };
-    let mut due = vec![Due::Landing, Due::Refusal];
+    let mut due = vec![Due::Landing, Due::Refusal, Due::Priced];
     if let Act::Lifecycle { todo, .. } | Act::Revise { todo, .. } = act {
         due.push(Due::Return(todo.clone()));
     }
