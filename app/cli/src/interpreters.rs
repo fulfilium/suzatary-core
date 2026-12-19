@@ -349,9 +349,10 @@ pub(crate) fn spawner(instance: &Instance, model: &str) -> ClaudeCli {
 
 /// The web as the secretary may read it, by allow rules reread on every ask (none while the
 /// instance file does not read).
-#[derive(Debug, Clone)]
+#[derive(Clone)]
 pub struct WebAccess {
     fetcher: Fetcher,
+    lookups: std::sync::Arc<crate::commands::plugin::mailboxes::Deployed>,
     instance: std::path::PathBuf,
 }
 
@@ -360,6 +361,9 @@ impl WebAccess {
     pub fn of(instance: &Instance) -> Self {
         Self {
             fetcher: Fetcher::new(std::time::Duration::from_secs(10)),
+            lookups: std::sync::Arc::new(crate::commands::plugin::mailboxes::Deployed::of(
+                instance,
+            )),
             instance: instance.path.clone(),
         }
     }
@@ -376,7 +380,7 @@ impl suzatary_services::web::Web for WebAccess {
         &self,
         request: &suzatary_services::web::WebRequest,
     ) -> Result<suzatary_services::web::WebAnswer, suzatary_services::web::WebFailure> {
-        self.fetcher.perform(request)
+        web_performed(&self.fetcher, &self.lookups, request)
     }
 }
 
@@ -652,6 +656,44 @@ pub fn mirrors(instance: &Instance) -> std::sync::Arc<Mirrors> {
         instance.repos.clone(),
         Box::new(instance.secrets()),
     ))
+}
+/// One web request: a search asks the declared lookup, a fetch reads the page.
+///
+/// # Errors
+/// `WebFailure::NotSetUp` when no lookup is declared, and the failure of the page or the
+/// lookup otherwise.
+pub fn web_performed(
+    fetcher: &Fetcher,
+    lookups: &crate::commands::plugin::mailboxes::Deployed,
+    request: &suzatary_services::web::WebRequest,
+) -> Result<suzatary_services::web::WebAnswer, suzatary_services::web::WebFailure> {
+    use suzatary_services::web::{WebAnswer, WebFailure, WebRequest};
+    let query = match request {
+        WebRequest::Fetch { url } => return fetcher.page(url.as_str()),
+        WebRequest::Search { query } => query,
+    };
+    let (lookup, effects) = lookups
+        .lookup()
+        .ok_or(WebFailure::NotSetUp)?
+        .map_err(WebFailure::Unreachable)?;
+    let hits = lookup
+        .ask(&effects, query.as_str())
+        .map_err(|unasked| WebFailure::Unreachable(unasked.to_string()))?;
+    let text = if hits.as_slice().is_empty() {
+        "no results".to_owned()
+    } else {
+        hits.as_slice()
+            .iter()
+            .enumerate()
+            .map(|(n, hit)| format!("{}. {}\n{}\n{}", n + 1, hit.title, hit.url, hit.snippet))
+            .collect::<Vec<_>>()
+            .join("\n\n")
+    };
+    Ok(WebAnswer {
+        url: request.sentence(),
+        status: 200,
+        text,
+    })
 }
 
 #[cfg(test)]
