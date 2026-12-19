@@ -1344,7 +1344,8 @@ const SHOTS: readonly Shot[] = [
       // The worker's own report of zeros goes with the page's first reads; this one comes after it.
       await page.evaluate(`new Promise((done) => setTimeout(done, 1500))`);
       await page.evaluate(`${SIGNED_POST}("/api/devices/report", JSON.stringify(${JSON.stringify(report)})).then((r) => r.status)`);
-      await page.waitFor(`document.querySelector('.settingsline[data-line^="device:"]') !== null`, { timeout: 15000 });
+      // The report is another writer's, so the page holds it behind the updates line: Show is pressed as each poll runs.
+      await page.waitFor(`([...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click(), document.querySelector('.settingsline[data-line^="device:"]') !== null)`, { timeout: 15000 });
       await page.evaluate(`document.querySelector('.settingsline[data-line^="device:"]').scrollIntoView({ block: "center" })`);
     },
   },
