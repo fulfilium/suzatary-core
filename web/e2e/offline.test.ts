@@ -7,10 +7,18 @@
  */
 
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { BASE, chainKept, chainLanded, converse, fold, freshConversation, rerunTriage, shownTodos, suite, tapped, WRITE_BASE } from "./harness";
 
 const app = await suite("offline");
+
+/** Pictures for the eye, where the gallery files its own. */
+const SHOTS = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
+mkdirSync(SHOTS, { recursive: true });
+const photographed = (name: string): Promise<void> => app.page.screenshot(join(SHOTS, `${name}.png`));
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 
@@ -231,18 +239,32 @@ app.scene("a reload without the box keeps the composer, and a first open without
   await app.page.waitFor(`document.querySelector("#view #compose") !== null`, { timeout: 15000 });
   await app.page.waitFor(`window.localStorage.getItem("suzatary.me") !== null`, { timeout: 15000 });
 
+  await photographed("offline-reload-1-reachable");
   await app.page.failRequests(["/api/", "/events"]);
   await app.page.reload();
   await app.page.waitFor(`document.querySelector("#view #compose") !== null`, { timeout: 20000 });
   await sleep(2000);
+  await photographed("offline-reload-2-composer-kept");
   assert.equal(await app.page.evaluate<boolean>(`/did not say who this login is|out of reach/.test(document.body.textContent)`), false, "no word of a login problem");
-  await app.page.type("#view #compose", "kept while the box is away");
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector("#view #compose").value === "kept while the box is away"`), true, "the composer takes the words");
+  const said = "kept while the box is away";
+  await app.page.type("#view #compose", said);
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector("#view #compose").value === ${JSON.stringify(said)}`), true, "the composer takes the words");
+
+  await app.page.click(".composesend");
+  await app.page.waitFor(`document.querySelector("#compose").value === ""`, { timeout: 8000 });
+  await app.page.waitFor(`(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`, { timeout: 15000 });
+  await photographed("offline-reload-3-write-kept");
+  await app.page.resumeRequests();
+  await app.page.waitFor(`!(document.getElementById("outbox")?.textContent ?? "").includes("not sent yet")`, { timeout: 30000 });
+  await app.page.waitFor(`document.body.textContent.includes(${JSON.stringify(said)})`, { timeout: 30000 });
+  await photographed("offline-reload-4-write-sent");
+  await app.page.failRequests(["/api/", "/events"]);
 
   // Never heard: the words name the lost reach, not the login.
   await app.page.evaluate(`(window.localStorage.removeItem("suzatary.me"), true)`);
   await app.page.reload();
   await app.page.waitFor(`/out of reach and this device has not yet heard who this login is/.test(document.body.textContent)`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<boolean>(`/did not say who this login is/.test(document.body.textContent)`), false);
+  await photographed("offline-reload-5-first-open-unreached");
   await app.page.resumeRequests();
 });
