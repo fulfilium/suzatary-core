@@ -724,7 +724,6 @@ impl ProposalRow {
             | ProposedAct::Noise { .. }
             | ProposedAct::Restore { .. }
             | ProposedAct::SignInCode { .. }
-            | ProposedAct::Retired { .. }
             | ProposedAct::AuthCode { .. }
             | ProposedAct::CalendarEvent { .. }
             | ProposedAct::Remember { .. }

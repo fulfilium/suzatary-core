@@ -250,7 +250,7 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
     if secret_ask {
         a_secret_ask(root)?;
         a_coding_session(root)?;
-        a_retired_card(root)?;
+        a_lease_card(root)?;
         undo_cards(root)?;
     }
     let (open, done) = stock.stands();
@@ -608,19 +608,18 @@ fn standing_cards(root: &Path, connected: Connected) -> anyhow::Result<()> {
     }
 }
 
-/// The conversation the card of a retired kind waits in.
-pub const RETIRED_CONVERSATION: &str = "retired";
+/// The conversation a standing change card waits in.
+pub const LEASE_CONVERSATION: &str = "lease";
 
-/// An add stored with the price a box no longer reads, waiting as a card, as a box that was
-/// deployed before the price changed left it.
-fn a_retired_card(root: &Path) -> anyhow::Result<()> {
+/// An add waiting as a card.
+fn a_lease_card(root: &Path) -> anyhow::Result<()> {
     use suzatary_base::conversation_id::ConversationId;
     use suzatary_conversations::secretary::store::{Entry, Kind};
     use suzatary_inbox::secretary::changes::{Act, Changeset};
     use suzatary_inbox::secretary::proposal::{Proposal, Reasons};
 
     let stored = "Add(todo='lease', body='Renew the *lease*', rationale='it lapses', \
-                  kind='todo', category='home', priority=FlatPrice(percent=40), detail='', \
+                  kind='todo', category='home', priority=None, detail='', \
                   waiting_on='')";
     let words = prodrome_data::event::EventVocabulary::<
         suzatary_inbox::secretary::inbox_event::InboxEvent,
@@ -632,14 +631,14 @@ fn a_retired_card(root: &Path) -> anyhow::Result<()> {
     let store = read.conversation_stores();
     let conversations = store.conversations();
     let inbox = read.inbox_store();
-    let id = ConversationId::new(RETIRED_CONVERSATION)?;
+    let id = ConversationId::new(LEASE_CONVERSATION)?;
     let now = SystemClock.now();
     transcript::start(
         conversations,
         &id,
         &Entry::Opened {
             at: now,
-            title: suzatary_memory::secretary::words::Words::kept("An old change".to_owned()),
+            title: suzatary_memory::secretary::words::Words::kept("A lease change".to_owned()),
             model: "scripted".to_owned(),
             kind: Kind::Topic,
         },
@@ -1932,7 +1931,7 @@ fn bulk_lines(
             }
             if share > 0 {
                 let words = suzatary_lines::secretary::line_shape::split(&entry.entry())
-                    .and_then(|(_, words)| words)
+                    .1
                     .unwrap_or_default();
                 let before = slots.len();
                 slots.extend(keys.into_iter().zip(words).take(share));

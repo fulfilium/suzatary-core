@@ -173,7 +173,6 @@ pub fn of(act: &ProposedAct) -> Card {
             title: "Undo a withdrawal".to_owned(),
             ..changeset(changes, problem)
         },
-        ProposedAct::Retired { sentence } => retired(sentence),
         ProposedAct::AuthCode {
             account,
             consent,
@@ -211,11 +210,6 @@ fn auth_code(account: &str, consent: Option<&str>, sentence: &str) -> Card {
             "sign in",
         )
     }
-}
-
-/// A card of a kind the box no longer files: it states what it was and takes no answer.
-fn retired(sentence: &str) -> Card {
-    card("A retired card", sentence, Vec::new(), "answer")
 }
 
 fn calendar_event(account: &str, event: &str, sentence: &str) -> Card {

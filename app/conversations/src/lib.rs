@@ -7,7 +7,6 @@ pub mod secretary {
     pub mod about;
     pub mod found;
     pub mod model;
-    pub mod model_sessions;
     pub mod outcome;
     pub mod queue;
     pub mod search;

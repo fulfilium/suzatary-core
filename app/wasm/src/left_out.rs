@@ -118,7 +118,7 @@ impl From<Cause> for Row {
             },
             Cause::Aside { chain, what } => Row {
                 chain,
-                why: format!("part of what this device keeps of it did not read ({what}); that part is kept aside and the store works without it, and writing over this copy from the box removes it"),
+                why: format!("part of what this device keeps of it did not read ({what}); that part is kept aside and the store works without it, and a reset of this copy from the box removes it"),
                 cure: Cure::Reset,
             },
         }

@@ -1,8 +1,8 @@
 //! `suzatary-dev fixture-rewrite`: the second world of the scene "a store rewritten under a
-//! replica" (`web/e2e/rewritten.test.ts`). It leaves out the retired card of the fixture's
-//! `retired` conversation, with every inbox object of its proposal, and the line that names it,
+//! replica" (`web/e2e/rewritten.test.ts`). It leaves out the change card of the fixture's
+//! `lease` conversation, with every inbox object of its proposal, and the line that names it,
 //! so every later line of that conversation takes a new name. The plan is the scene's own, and
-//! the scene stays when the migration command is deleted.
+//! a plain `rewrite` of the store library.
 
 use std::path::Path;
 
@@ -16,13 +16,13 @@ use suzatary_lines::secretary::line_shape::LineShape;
 use suzatary_lines::secretary::transcript;
 use suzatary_store::store::Reads as _;
 
-use super::fixture::RETIRED_CONVERSATION;
+use super::fixture::LEASE_CONVERSATION;
 use crate::instance::Instance;
 
 /// Rewrite the inbox and the lines of the fixture at `instance`, and print what was left out.
 ///
 /// # Errors
-/// An instance that does not open, a fixture with no retired card, or a rewrite that refuses.
+/// An instance that does not open, a fixture with no lease card, or a rewrite that refuses.
 pub fn run(instance: &Path) -> anyhow::Result<()> {
     use suzatary_connect::cast::keys::{AGENT, ROOT};
     let signers: Signers = [ROOT, AGENT]
@@ -35,20 +35,20 @@ pub fn run(instance: &Path) -> anyhow::Result<()> {
     let stores = instance.conversation_stores();
     let read = transcript::read(
         stores.conversations(),
-        &ConversationId::new(RETIRED_CONVERSATION)?,
+        &ConversationId::new(LEASE_CONVERSATION)?,
     )?;
     let card = read
         .stored()
         .proposals
         .first()
-        .context("the retired conversation proposed nothing")?
+        .context("the lease conversation proposed nothing")?
         .object
         .clone();
     let line = read
         .lines()
         .iter()
         .find(|written| matches!(written.line.shape(), LineShape::Proposed { .. }))
-        .context("the retired conversation holds no proposal line")?
+        .context("the lease conversation holds no proposal line")?
         .name;
     let inbox = instance.inbox_store();
     let cards: Plan = inbox

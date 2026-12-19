@@ -31,7 +31,6 @@ use suzatary_inbox::secretary::inbox;
 use suzatary_inbox::secretary::inbox_reading::{Reading, Words};
 use suzatary_inbox::secretary::proposal::{Forward, Proposal, Style};
 use suzatary_inbox::secretary::responded::{Done, Responded, Tried, Withdrawal};
-use suzatary_inbox::secretary::retired::Retired;
 use suzatary_inbox::secretary::stamp::stamp;
 use suzatary_inbox::wire::inbox::{
     Cached, Card, CardFile, CodingFile, CodingSession, FileFrom, HeldFrom, HeldIn, ProposedAct,
@@ -203,9 +202,6 @@ fn changes_on_wire(
 ) -> ProposedAct {
     match shown {
         Shown::Rows(changes) => drawn(changes, String::new()),
-        Shown::Retired => ProposedAct::Retired {
-            sentence: Retired::SENTENCE.to_owned(),
-        },
         Shown::Refused(problem) => drawn(Vec::new(), problem),
     }
 }
@@ -1052,9 +1048,6 @@ fn act_on_wire(act: &Act, running: Option<&str>, draws: &dyn Draw) -> ProposedAc
             called: suzatary_connect::connect::plugin_called(plugin.as_str(), draws.release()),
             origin: origin.to_string(),
             sentence: act.sentence(draws.release()),
-        },
-        Act::Retired(_) => ProposedAct::Retired {
-            sentence: Retired::SENTENCE.to_owned(),
         },
         Act::AuthCode { account, .. } => ProposedAct::AuthCode {
             account: account.to_string(),

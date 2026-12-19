@@ -89,9 +89,6 @@ mod memory;
 #[cfg(feature = "fixture")]
 #[path = "migrate_cost.rs"]
 mod migrate_cost;
-#[cfg(feature = "fixture")]
-#[path = "migrate_stores.rs"]
-mod migrate_stores;
 #[path = "objects.rs"]
 mod objects;
 #[path = "operator.rs"]

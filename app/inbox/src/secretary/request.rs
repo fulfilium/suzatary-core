@@ -112,8 +112,7 @@ impl Act {
             | Act::Situation { .. }
             | Act::Moves { .. }
             | Act::Members { .. }
-            | Act::Note { .. }
-            | Act::Retired { .. } => Request::Unpriced(self),
+            | Act::Note { .. } => Request::Unpriced(self),
         }
     }
 }

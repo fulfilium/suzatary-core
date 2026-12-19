@@ -126,7 +126,6 @@ fn conversations_over<'a>(
         keys,
         entropy,
         renders: &suzatary_base::capability::Nothing,
-        sessions: &suzatary_base::capability::Nothing,
         opened: Box::leak(Box::default()),
     }
 }
@@ -899,36 +898,6 @@ fn pinned_with(changed: &Path) -> BTreeMap<String, Vec<u8>> {
 
 fn ics() -> PluginName {
     PluginName::parse("ics").expect("a plugin name")
-}
-
-/// Lines written before an opening stored its kind, `stores-unkinded/`, read whole by this build:
-/// every title opens under the binding it was locked with, and each kind is read off its id.
-#[test]
-fn lines_written_before_kinds_were_stored_read_whole() {
-    let dir = suzatary_testkit::scratch("stores");
-    copy(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/stores-unkinded"),
-        dir.path(),
-    );
-    copy(
-        &Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/stores-changes")
-            .join(LINE_KEYS),
-        &dir.path().join(LINE_KEYS),
-    );
-    let (lines, keys) = lines_at(dir.path());
-    let store = conversations_over(&lines, &keys, &Fixed(0));
-    let names = transcript::keys(store).expect("lists");
-    assert!(!names.is_empty());
-    for name in &names {
-        let stored = suzatary_lines::secretary::conversations::read(store, name).expect("reads");
-        assert!(stored.title.get().is_some(), "{name}'s title opens");
-        assert_eq!(
-            stored.kind,
-            suzatary_lines::secretary::line_shape::unkinded(name),
-            "{name}"
-        );
-    }
 }
 
 /// The lines written by one handle into `dir` and read by another, as the box's serve and a

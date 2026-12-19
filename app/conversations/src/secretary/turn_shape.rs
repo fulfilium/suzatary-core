@@ -27,8 +27,7 @@ pub enum TurnShape {
         calls: Vec<ToolName>,
         /// What its call was sent carried, joined ([`Taint`](crate::secretary::taint::Taint)),
         /// stored with the turn so no later rule, bound, weight or erasure moves it; `None` on a
-        /// turn written before it was stored, and on a turn not split from a line (a whole
-        /// [`Turn::Model`] holds none).
+        /// turn not split from a line (a whole [`Turn::Model`] holds none).
         #[serde(default, skip_serializing_if = "Option::is_none")]
         carries: Option<crate::secretary::taint::Taint>,
     },
@@ -38,8 +37,7 @@ pub enum TurnShape {
         files: Vec<FileShape>,
         /// The answer's class, stored when the box writes it, as a model turn's carry is: a label
         /// is recorded when its line is written, so no later rule or erasure moves it (a `zoom`
-        /// answer's class is in its words). `None` on an older box's answer, which a reader
-        /// classes by its verb ([`crate::secretary::taint::turn`]).
+        /// answer's class is in its words). `None` on a turn not split from a line.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         carries: Option<crate::secretary::taint::Taint>,
     },

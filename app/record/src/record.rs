@@ -746,7 +746,6 @@ mod tests {
             <Source as codec::Record>::CONSTRUCTOR,
             <SubTodo as codec::Record>::CONSTRUCTOR,
             price::FLAT_PRICE,
-            price::DEADLINE_PRICE,
             price::RECUR_PRICE,
             price::PERIODIC_PRICE,
         ]);
@@ -760,7 +759,6 @@ mod tests {
             Source(sender, subject, date, hash, thread_id, message_id)
             SubTodo(body, done)
             FlatPrice(percent)
-            DeadlinePrice(end_date, start_percent, end_percent, lead_up_days, start_date)
             RecurPrice(days, from_percent, to_percent)
             PeriodicPrice(days, from_percent, to_percent)
             ",

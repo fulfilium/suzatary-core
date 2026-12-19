@@ -901,7 +901,6 @@ fn owed_compare_reads_a_copy_and_changes_nothing() {
             dir.join("keys"),
             dir.join("runs"),
             Arc::new(suzatary_base::capability::Nothing),
-            Arc::new(suzatary_base::capability::Nothing),
         );
         let id = ConversationId::new("2026-11-18-1").expect("an id");
         transcript::start(

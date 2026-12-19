@@ -140,6 +140,13 @@ app.scene("a print this device cannot read is left out, the page draws, and one 
 
 const row = (copy: string): string => `#excluded li[data-row="store/chain/${copy}"]`;
 
+// The reset asks first: the question stands in the row, and the second press is the act.
+const reset = async (copy: string): Promise<void> => {
+  await app.page.click(`${row(copy)} button`);
+  await app.page.waitFor(`document.querySelector('${row(copy)} .confirming') !== null`, { timeout: 4000 });
+  await app.page.click(`${row(copy)} .confirming`);
+};
+
 // An earlier build's copy of a store the box alone writes goes without a word, since the store is taken again from the box.
 app.scene("the line stays open while a reset moves it; a log that does not read is set aside and named, and an earlier build's inbox goes unsaid", async () => {
   await app.open(WRITE_BASE);
@@ -158,10 +165,10 @@ app.scene("the line stays open while a reset moves it; a log that does not read 
   await app.page.evaluate(`(() => { const d = document.querySelector("#excluded details"); if (!d.open) d.querySelector("summary").click(); })()`);
   await app.page.waitFor(`document.querySelector("#excluded details")?.open === true`, { timeout: 4000 });
   assert.equal(await app.page.evaluate<number>(`document.querySelectorAll('#excluded li[data-row="store/inbox"]').length`), 0, "the inbox's earlier copy is named nowhere");
-  await app.page.click(`${row("life")} button`);
+  await reset("life");
   await app.page.waitFor(`document.querySelector('${row("life")}') === null`, { timeout: 15000 });
   assert.equal(await app.page.evaluate<boolean>(`document.querySelector("#excluded details").open`), true, "drawn again, the line is as the reader left it");
-  await app.page.click(`${row("suzatary")} button`);
+  await reset("suzatary");
   await app.page.waitFor(`document.querySelector('${row("suzatary")}') === null`, { timeout: 15000 });
   await untilReplica(app.page, "life");
   await untilInbox();

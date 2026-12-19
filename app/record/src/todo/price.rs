@@ -57,21 +57,8 @@ impl Price {
     }
 }
 
-/// `FlatPrice(percent)`: how a reprice card stores a situation's level, and how an older add or
-/// update stored a flat price, which the inbox keeps as a retired act.
+/// `FlatPrice(percent)`: how a reprice card stores a situation's level.
 pub const FLAT_PRICE: Constructor = ("FlatPrice", &["percent"]);
-/// `DeadlinePrice(end_date, start_percent, end_percent, lead_up_days, start_date)`: how an older card
-/// stored a deadline, which the inbox keeps as a retired act.
-pub const DEADLINE_PRICE: Constructor = (
-    "DeadlinePrice",
-    &[
-        "end_date",
-        "start_percent",
-        "end_percent",
-        "lead_up_days",
-        "start_date",
-    ],
-);
 /// `RecurPrice(days, from_percent, to_percent)`.
 pub const RECUR_PRICE: Constructor = ("RecurPrice", &["days", "from_percent", "to_percent"]);
 /// `PeriodicPrice(days, from_percent, to_percent)`.

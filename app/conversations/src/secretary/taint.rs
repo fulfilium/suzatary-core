@@ -127,7 +127,6 @@ pub fn line(entry: &Entry) -> Taint {
         Entry::Proposed { .. }
         | Entry::Stopped { .. }
         | Entry::Rewound { .. }
-        | Entry::Retired { .. }
         | Entry::Scoped { .. }
         | Entry::Erased { .. }
         | Entry::Resealed { .. }

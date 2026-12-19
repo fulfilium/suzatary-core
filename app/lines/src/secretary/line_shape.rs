@@ -8,11 +8,9 @@
 use std::borrow::Borrow;
 use std::collections::BTreeSet;
 
-use suzatary_base::conversation_id::{ConversationId, DEFAULT};
 use suzatary_base::repo_ids::CommitId;
 /// The connection a setup line names, as a sealing reads it.
 pub use suzatary_connect::connect::TemplateId;
-use suzatary_conversations::secretary::model::SessionId;
 use suzatary_conversations::secretary::model::Turn;
 use suzatary_conversations::secretary::store::{
     Covered, Decision, Entry, Kind, Namer, RunId, Scope,
@@ -34,9 +32,8 @@ pub enum LineShape {
     Opened {
         /// The model's name for itself.
         model: String,
-        /// What it is for; `None` on a line that stores no kind, whose kind [`unkinded`] reads
-        /// off its conversation's id.
-        kind: Option<Kind>,
+        /// What it is for.
+        kind: Kind,
     },
     /// A conversation begun on a template's opening, for a topic. Words: its title.
     SetUp { template: TemplateId },
@@ -73,31 +70,6 @@ pub enum LineShape {
         to: usize,
         by: String,
     },
-    /// The memory's version told.
-    MemorySeen { version: u64 },
-    Session {
-        session: SessionId,
-        model: String,
-        cwd: String,
-        /// Its surface digest.
-        surface: Option<String>,
-    },
-    /// A turn a session did not hear.
-    Unheard {
-        session: SessionId,
-        /// Who said it.
-        model: String,
-    },
-    /// A session kept from turn `from`.
-    Kept {
-        session: SessionId,
-        model: String,
-        cwd: String,
-        /// Its surface digest.
-        surface: Option<String>,
-        /// The first turn it was sent.
-        from: usize,
-    },
     /// How the asks send the conversation.
     Scoped { scope: Scope },
     /// A coding session moved on. Words: its report, or why it was dropped.
@@ -132,22 +104,13 @@ pub enum LineShape {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "state", rename_all = "lowercase")]
 pub enum CodingShape {
-    /// Fired, with the link its branch carries. Stored as `started`, since `fired` names the
-    /// older shape below.
+    /// Fired, with the link its branch carries. Stored as `started`.
     #[serde(rename = "started")]
     Fired {
         id: suzatary_inbox::coding::SessionId,
         /// Where it is watched.
         url: SessionUrl,
         link: Link,
-        at: String,
-    },
-    /// Fired before links, so no poll reads the repository it pushed to. Stored lines rest on it,
-    /// and it reads as a retired line.
-    #[serde(rename = "fired")]
-    Unlinked {
-        id: suzatary_inbox::coding::SessionId,
-        url: SessionUrl,
         at: String,
     },
     /// Reported on a branch.
@@ -184,10 +147,6 @@ impl LineShape {
             LineShape::Proposed { .. }
             | LineShape::Stopped { .. }
             | LineShape::Rewound { .. }
-            | LineShape::MemorySeen { .. }
-            | LineShape::Session { .. }
-            | LineShape::Kept { .. }
-            | LineShape::Unheard { .. }
             | LineShape::Scoped { .. }
             | LineShape::Coding { .. }
             | LineShape::Erased { .. }
@@ -216,10 +175,6 @@ impl LineShape {
             LineShape::ReviewFailed { .. } => "ReviewFailed",
             LineShape::Stopped { .. } => "Stopped",
             LineShape::Rewound { .. } => "Rewound",
-            LineShape::MemorySeen { .. } => "MemorySeen",
-            LineShape::Session { .. } => "Session",
-            LineShape::Kept { .. } => "Kept",
-            LineShape::Unheard { .. } => "Unheard",
             LineShape::Scoped { .. } => "Scoped",
             LineShape::Coding { .. } => "Coding",
             LineShape::Erased { .. } => "Erased",
@@ -231,18 +186,18 @@ impl LineShape {
 }
 
 /// A line's shape and its words, one per slot; no words for a line some of whose words are
-/// already gone, which is no line to write; `None` for a retired line, which nothing writes.
+/// already gone, which is no line to write.
 #[must_use]
 #[expect(clippy::too_many_lines, reason = "one arm per kind of line")]
-pub fn split<T: Borrow<Turn>>(entry: &Entry<T>) -> Option<(LineShape, Option<Vec<LineWords>>)> {
+pub fn split<T: Borrow<Turn>>(entry: &Entry<T>) -> (LineShape, Option<Vec<LineWords>>) {
     let one = |words: Option<LineWords>| words.map(|words| vec![words]);
-    Some(match entry {
+    match entry {
         Entry::Opened {
             title, model, kind, ..
         } => (
             LineShape::Opened {
                 model: model.clone(),
-                kind: Some(*kind),
+                kind: *kind,
             },
             one(title.get().map(|title| LineWords::Title {
                 title: title.clone(),
@@ -316,7 +271,6 @@ pub fn split<T: Borrow<Turn>>(entry: &Entry<T>) -> Option<(LineShape, Option<Vec
             },
             Some(Vec::new()),
         ),
-        Entry::Retired { .. } => return None,
         Entry::Scoped { scope, .. } => (LineShape::Scoped { scope: *scope }, Some(Vec::new())),
         Entry::Coding {
             proposal, session, ..
@@ -362,7 +316,7 @@ pub fn split<T: Borrow<Turn>>(entry: &Entry<T>) -> Option<(LineShape, Option<Vec
             },
             Some(Vec::new()),
         ),
-    })
+    }
 }
 
 fn coding(session: &Session) -> (CodingShape, Option<Vec<LineWords>>) {
@@ -405,25 +359,11 @@ fn coding(session: &Session) -> (CodingShape, Option<Vec<LineWords>>) {
     }
 }
 
-/// What a conversation whose opening stores no kind is for, read off its id: the box's rounds
-/// are `<day>-review` and `<day>-sweep`, and any other but [`DEFAULT`] a person opened.
-#[must_use]
-pub fn unkinded(id: &ConversationId) -> Kind {
-    if id == &*DEFAULT {
-        Kind::Default
-    } else if id.daily_round().is_some() {
-        Kind::Review
-    } else {
-        Kind::Topic
-    }
-}
-
-/// The entry a shape of conversation `id`'s, its instant and its slots' words make: a slot whose
+/// The entry a shape, its instant and its slots' words make: a slot whose
 /// words are not of its kind reads as [`Gone::Missing`], since no writer made it.
 #[must_use]
 #[expect(clippy::too_many_lines, reason = "one arm per kind of line")]
 pub fn join(
-    id: &ConversationId,
     shape: LineShape,
     at: suzatary_base::capability::Datetime,
     mut words: Vec<Words<LineWords>>,
@@ -438,7 +378,7 @@ pub fn join(
                 _ => None,
             }),
             model,
-            kind: kind.unwrap_or_else(|| unkinded(id)),
+            kind,
         },
         LineShape::SetUp { template } => Entry::SetUp {
             at,
@@ -498,10 +438,6 @@ pub fn join(
         },
         LineShape::Stopped { by } => Entry::Stopped { at, by },
         LineShape::Rewound { to, by } => Entry::Rewound { to, at, by },
-        LineShape::MemorySeen { .. }
-        | LineShape::Session { .. }
-        | LineShape::Kept { .. }
-        | LineShape::Unheard { .. } => Entry::Retired { at },
         LineShape::Scoped { scope } => Entry::Scoped { at, scope },
         LineShape::Coding { proposal, session } => {
             let coding = |session| Entry::Coding {
@@ -510,7 +446,6 @@ pub fn join(
                 session,
             };
             match session {
-                CodingShape::Unlinked { .. } => Entry::Retired { at },
                 CodingShape::Fired {
                     id,
                     url,
@@ -560,55 +495,5 @@ fn take<T>(
     match slot.next().unwrap_or_else(|| Gone::Missing.into()) {
         Words::Kept { kept } => fits(kept).map_or_else(|| Gone::Missing.into(), Words::kept),
         Words::Gone { gone } => gone.into(),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A line that stores no kind reads its kind off its conversation's id; one that stores a
-    /// kind prints it.
-    #[test]
-    fn an_unkinded_opening_reads_its_kind_off_its_id() {
-        let opened = |id: &str| {
-            let id = ConversationId::new(id).expect("a slug");
-            let shape = LineShape::Opened {
-                model: "m".to_owned(),
-                kind: None,
-            };
-            let title = Words::kept(LineWords::Title {
-                title: "t".to_owned(),
-            });
-            match join(
-                &id,
-                shape,
-                suzatary_base::capability::Datetime::new(2026, 10, 11, 9, 0, 0, 0)
-                    .expect("an instant"),
-                vec![title],
-            ) {
-                Entry::Opened { kind, .. } => kind,
-                other => panic!("an opening joins as one, got {other:?}"),
-            }
-        };
-        assert_eq!(opened("default"), Kind::Default);
-        assert_eq!(opened("2026-10-11-review"), Kind::Review);
-        assert_eq!(opened("2026-10-11-sweep"), Kind::Review);
-        assert_eq!(opened("2026-10-11-1"), Kind::Topic);
-        let (shape, _) = split::<Turn>(&Entry::Opened {
-            at: suzatary_base::capability::Datetime::new(2026, 10, 11, 9, 0, 0, 0)
-                .expect("an instant"),
-            title: Words::kept("t".to_owned()),
-            model: "m".to_owned(),
-            kind: Kind::Topic,
-        })
-        .expect("a written kind");
-        assert!(matches!(
-            shape,
-            LineShape::Opened {
-                kind: Some(Kind::Topic),
-                ..
-            }
-        ));
     }
 }

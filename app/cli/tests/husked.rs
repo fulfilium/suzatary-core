@@ -31,7 +31,6 @@ fn stores_at(root: &Path) -> ConversationStores {
         root.join("secretary-lines-keys"),
         root.join("secretary-lines-runs"),
         Arc::new(suzatary_base::capability::Nothing),
-        Arc::new(suzatary_base::capability::Nothing),
     )
 }
 
@@ -357,7 +356,7 @@ fn chains_written(
             .keys()
             .cloned()
             .collect();
-        let words = split(&entry).and_then(|(_, words)| words).expect("words");
+        let words = split(&entry).1.expect("words");
         for (of, words) in first.into_iter().zip(&words) {
             let mut from = of.clone();
             for _ in 0..*depth {

@@ -325,7 +325,7 @@ fn fresh(line: &LineEvent, held: &Held<'_>) -> Result<(), Inadmissible> {
 fn begins(line: &LineEvent, held: &Held<'_>) -> Result<(), Inadmissible> {
     let conversation = line.conversation();
     match line.shape() {
-        LineShape::Opened { kind, .. } if *kind != Some(Kind::Topic) => Err(Inadmissible::finally(
+        LineShape::Opened { kind, .. } if *kind != Kind::Topic => Err(Inadmissible::finally(
             "a tab opens a topic, and the box opens every other kind of conversation",
         )),
         LineShape::Opened { model, .. } if !model.is_empty() => Err(Inadmissible::finally(
@@ -376,10 +376,6 @@ fn begins(line: &LineEvent, held: &Held<'_>) -> Result<(), Inadmissible> {
         | LineShape::Reviewed { .. }
         | LineShape::ReviewFailed { .. }
         | LineShape::Rewound { .. }
-        | LineShape::MemorySeen { .. }
-        | LineShape::Session { .. }
-        | LineShape::Unheard { .. }
-        | LineShape::Kept { .. }
         | LineShape::Scoped { .. }
         | LineShape::Coding { .. }
         | LineShape::Resealed { .. }
@@ -472,10 +468,6 @@ fn stamped(
         | LineShape::Reviewed { .. }
         | LineShape::ReviewFailed { .. }
         | LineShape::Rewound { .. }
-        | LineShape::MemorySeen { .. }
-        | LineShape::Session { .. }
-        | LineShape::Unheard { .. }
-        | LineShape::Kept { .. }
         | LineShape::Scoped { .. }
         | LineShape::Coding { .. }
         | LineShape::Resealed { .. }
@@ -555,10 +547,6 @@ fn fits(shape: &LineShape, words: &LineWords, world: &dyn World) -> Result<(), I
         | LineShape::ReviewFailed { .. }
         | LineShape::Stopped { .. }
         | LineShape::Rewound { .. }
-        | LineShape::MemorySeen { .. }
-        | LineShape::Session { .. }
-        | LineShape::Unheard { .. }
-        | LineShape::Kept { .. }
         | LineShape::Scoped { .. }
         | LineShape::Coding { .. }
         | LineShape::Erased { .. }

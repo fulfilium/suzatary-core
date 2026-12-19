@@ -96,8 +96,6 @@ impl Proposal {
                 | Act::Connect { .. }
                 | Act::Disconnect { .. }
                 | Act::Grant { .. }
-                // A retired kind keeps the answer it had when it was filed: it was asked again.
-                | Act::Retired(_)
                 | Act::AuthCode { .. } => true,
                 // One key is one registration, however often it asks; one link is one sign-in.
                 Act::Patch { .. }

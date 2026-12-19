@@ -119,7 +119,7 @@ enum WriterForm {
 
 #[derive(Serialize, Deserialize)]
 enum StepForm {
-    Opened { kind: Option<String> },
+    Opened { kind: String },
     Asks,
     Noted,
     Answers,
@@ -307,7 +307,7 @@ fn parsed(form: NodeForm, key_names: &Interned<Name, KeyName>) -> Result<Parsed,
 fn step_form(step: &Step) -> StepForm {
     match step {
         Step::Opened { kind } => StepForm::Opened {
-            kind: kind.map(|kind| kind.as_str().to_owned()),
+            kind: kind.as_str().to_owned(),
         },
         Step::Asks => StepForm::Asks,
         Step::Edits => StepForm::Edits,
@@ -344,14 +344,10 @@ fn step_of(form: StepForm) -> Result<Step, String> {
     let name = key_name;
     Ok(match form {
         StepForm::Opened { kind } => Step::Opened {
-            kind: kind
-                .map(|kind| {
-                    suzatary_conversations::secretary::store::Kind::ALL
-                        .into_iter()
-                        .find(|known| known.as_str() == kind)
-                        .ok_or("an opening's kind is no kind")
-                })
-                .transpose()?,
+            kind: suzatary_conversations::secretary::store::Kind::ALL
+                .into_iter()
+                .find(|known| known.as_str() == kind)
+                .ok_or("an opening's kind is no kind")?,
         },
         StepForm::Asks => Step::Asks,
         StepForm::Edits => Step::Edits,

@@ -52,7 +52,6 @@ fn every_kind() -> Vec<Proposal> {
         "Connect(connection=Connection(template='ics', params=('WORK',)))".to_owned(),
         "Disconnect(connection=Connection(template='bridge', params=('ada@example.test',)))".to_owned(),
         "Grant(plugin='ics', origin='https://cal.example.test')".to_owned(),
-        "GoogleClient(redirect='https://box.example.test/api/oauth/google/callback')".to_owned(),
         "Erase(fact=3, keys=())".to_owned(),
         "Afresh(conversation='default', turn=0)".to_owned(),
         format!("Retract(node='{SHA}')"),
@@ -108,7 +107,6 @@ fn sends(proposal: &Proposal) -> bool {
             | Act::Disconnect { .. }
             | Act::Grant { .. }
             | Act::Retract { .. }
-            | Act::Retired(_)
             | Act::CalendarEvent { .. }
             | Act::Erase { .. }
             | Act::Afresh { .. }

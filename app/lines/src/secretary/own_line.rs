@@ -209,10 +209,6 @@ impl OwnLine {
             | LineShape::Reviewed { .. }
             | LineShape::ReviewFailed { .. }
             | LineShape::Rewound { .. }
-            | LineShape::MemorySeen { .. }
-            | LineShape::Session { .. }
-            | LineShape::Kept { .. }
-            | LineShape::Unheard { .. }
             | LineShape::Scoped { .. }
             | LineShape::Coding { .. }
             | LineShape::Resealed { .. }

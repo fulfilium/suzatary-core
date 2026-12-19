@@ -38,7 +38,6 @@ impl Said {
             | Entry::Reviewed { .. }
             | Entry::ReviewFailed { .. }
             | Entry::Rewound { .. }
-            | Entry::Retired { .. }
             | Entry::Scoped { .. }
             | Entry::Coding { .. }
             | Entry::Erased { .. }

@@ -144,13 +144,8 @@ impl Instance {
     /// The conversations; an erasure empties the answers' cache and the sessions.
     #[must_use]
     pub fn conversation_stores(&self) -> suzatary_io_chains::conversations::ConversationStores {
-        self.secretary.conversation_stores(
-            self.data(),
-            std::sync::Arc::new(self.answers()),
-            std::sync::Arc::new(
-                crate::interpreters::spawner(self, "").sessions(&self.paths.claude_config),
-            ),
-        )
+        self.secretary
+            .conversation_stores(self.data(), std::sync::Arc::new(self.answers()))
     }
 
     /// The script [`crate::paths::RUN_ENV`] names, else the binary on `PATH`.

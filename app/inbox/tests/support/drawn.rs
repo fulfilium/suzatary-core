@@ -45,7 +45,10 @@ pub fn a_response() -> impl Strategy<Value = Responded> {
         (1..4_u32).prop_map(|attempt| Responded::Tried {
             attempt,
             tried: Tried::Lacks {
-                lacking: suzatary_mail::mail::lacking::Lacking::GoogleClient
+                lacking: suzatary_mail::mail::lacking::Lacking::GoogleSend(
+                    suzatary_mail::mail::address::EmailAddress::new("ada@example.test")
+                        .expect("an address")
+                )
             },
         }),
         (1..4_u32).prop_map(|attempt| Responded::Tried {

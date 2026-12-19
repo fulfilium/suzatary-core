@@ -46,7 +46,6 @@ pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
             saying::REVISE_NOTE,
             saying::RETIRE_NOTE,
             price::FLAT_PRICE,
-            price::DEADLINE_PRICE,
             price::RECUR_PRICE,
             price::PERIODIC_PRICE,
         ],
@@ -71,8 +70,6 @@ pub static SIGNATURES: LazyLock<Vec<Constructor>> = LazyLock::new(|| {
             acts::RETRACT,
             acts::NOISE,
             acts::RESTORE,
-            acts::GOOGLE_CLIENT,
-            acts::GOOGLE_SIGN_IN,
             acts::CALENDAR_EVENT,
             acts::CALENDAR_INVITE,
             acts::MICROSOFT_CALENDAR_EVENT,
@@ -127,7 +124,6 @@ mod tests {
             ReviseNote(todo, entry, kind, words)
             RetireNote(todo, entry)
             FlatPrice(percent)
-            DeadlinePrice(end_date, start_percent, end_percent, lead_up_days, start_date)
             RecurPrice(days, from_percent, to_percent)
             PeriodicPrice(days, from_percent, to_percent)
             SubTodo(body, done)
@@ -152,8 +148,6 @@ mod tests {
             Retract(node)
             Noise(sender, message)
             Restore(card)
-            GoogleClient(redirect)
-            GoogleSignIn(account, scopes)
             CalendarEvent(account, title, when, place)
             CalendarInvite(account, title, when, place, attendees)
             MicrosoftCalendarEvent(account, title, when, place)
