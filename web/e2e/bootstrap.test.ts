@@ -21,11 +21,16 @@ const TOKEN = "sk-ant-oat01-E2Efake-token-never-real";
 const connect = '.settingsbody .proposal.proposal-act-sign_in[data-conversation="setup"]';
 const code = '.settingsbody .proposal.proposal-act-sign_in_code[data-conversation="setup"]';
 
+/** The condition, after pressing the updates line's Show if it stands: the box's own filings wait behind it. */
+const showing = (condition: string): string =>
+  `([...document.querySelectorAll("#toast .toastact")].find((b) => b.textContent === "Show")?.click(), ${condition})`;
+
 app.scene("with no model answering, Settings connects one by signing in", async () => {
   await trustThisDevice(app.page, BOOTSTRAP, INSTANCE);
   await app.page.navigate(`${BOOTSTRAP}/#/settings`);
-  // The card draws before the page knows this device may act, and its button once it does.
-  await app.page.waitFor(`document.querySelector('${connect} .act-connect') !== null`, { timeout: 15000 });
+  // The card draws before the page knows this device may act, and its button once it does. The box filed it, so it
+  // is another writer's reading, held behind the updates line until Show is pressed.
+  await app.page.waitFor(showing(`document.querySelector('${connect} .act-connect') !== null`), { timeout: 15000 });
   assert.match(
     await app.page.evaluate<string>(`document.querySelector(".settingsunanswered").textContent`),
     /No model answers/,
@@ -38,7 +43,8 @@ app.scene("with no model answering, Settings connects one by signing in", async 
 
   await app.page.click(`${connect} .act-connect`);
   await app.page.click(`${connect} .act-connect.confirming`);
-  await app.page.waitFor(`document.querySelector('${code} .proposallink') !== null`, { timeout: 30000 });
+  // The code card is filed by the box once the sign-in has begun: another writer's reading again.
+  await app.page.waitFor(showing(`document.querySelector('${code} .proposallink') !== null`), { timeout: 30000 });
   assert.match(
     await app.page.evaluate<string>(`document.querySelector('${code} .proposallink').getAttribute("href")`),
     /^https:\/\/claude\.com\/cai\/oauth\/authorize\?/,
@@ -48,7 +54,7 @@ app.scene("with no model answering, Settings connects one by signing in", async 
   const stopCapture = await app.page.captureNetwork(["/api/"]);
   await app.page.type(`${code} .proposalsecretfield input`, CODE);
   await app.page.click(`${code} .act-finish`);
-  await app.page.waitFor(`document.querySelector(".settingsunanswered") === null`, { timeout: 30000 });
+  await app.page.waitFor(showing(`document.querySelector(".settingsunanswered") === null`), { timeout: 30000 });
 
   const traffic = await stopCapture();
   notInTheClear(traffic, CODE)
