@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.543] - 2026-12-19
+
+- Completes `testserverstops`: A test's server is a value its test holds: when it drops it stops its listener and its conversation workers and waits out a running round, so nothing writes into a test's directory after the test ended.
+
+### Fixed
+- A test's server runs on a runtime its test holds, so the listener and the conversation workers stop and a running round finishes before the test's directory goes, and nothing writes into it afterwards.
+
 ## [2.1.542] - 2026-12-19
 
 ### Changed
