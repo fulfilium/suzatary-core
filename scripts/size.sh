@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The production code a change adds or removes, in non-whitespace characters and in lines,
 # blank and comment lines excluded. Rust is `app/*/src` up to each file's first `#[cfg(test)]`;
-# TypeScript is `web/src` outside `generated/` and `.d.ts`. Informational.
+# TypeScript is `web/src` outside `generated/` and `.d.ts`. Informational; the last line is the
+# two together, before and after.
 #
 #   scripts/size.sh [<base>]   the working tree against <base>
 #                              (default: its merge-base with origin/master)
@@ -40,3 +41,6 @@ measure() {
 }
 echo "size: rust $(measure rust chars) characters, $(measure rust lines) lines;" \
   "web $(measure web chars) characters, $(measure web lines) lines, of production code against ${base:0:8}"
+total() { { rust "$1"; web "$1"; } | lines; }
+now=$(total "$root") was=$(total "$then")
+echo "source lines without tests: $was -> $now ($(delta "$now" "$was"))"
