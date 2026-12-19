@@ -2085,7 +2085,7 @@ impl Program for Todo {
             return Vec::new();
         };
         if matches!(ask, Hold::Fold) {
-            vec![Due::Landing]
+            crate::held::fold_settles(reading)
         } else if matches!(ask, Hold::Unsent) {
             crate::held::refusal_owed(reading)
         } else {

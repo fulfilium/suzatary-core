@@ -131,7 +131,14 @@ impl Program for Inbox {
     type Cause = Due;
 
     fn owes(effect: &Effect) -> Vec<Due> {
-        runtime::owes(effect)
+        if matches!(effect, Effect::Other(runtime::AppEffect::Undoable { .. })) {
+            return vec![Due::Undo];
+        }
+        let mut due = runtime::owes(effect);
+        if !due.is_empty() {
+            due.push(Due::Standing);
+        }
+        due
     }
 
     /// The reading of a conversation's cards carries the verdict on an answer, taken or refused,
@@ -140,11 +147,24 @@ impl Program for Inbox {
         let Msg::Host(input) = msg else {
             return Vec::new();
         };
-        let Input::Held { ask, .. } = &**input else {
+        if let Input::Answered {
+            ask: Ask::LetGo { .. },
+            ..
+        } = &**input
+        {
+            return vec![Due::Undo];
+        }
+        let Input::Held { ask, reading, .. } = &**input else {
             return Vec::new();
         };
         if matches!(ask, Hold::Rows(Watched::Cards(_))) {
-            vec![Due::Landing, Due::Refusal]
+            if crate::waiting::refusal_in_cards(reading) {
+                vec![Due::Refusal]
+            } else {
+                vec![Due::Landing]
+            }
+        } else if matches!(ask, Hold::Card(_)) {
+            vec![Due::Standing]
         } else {
             Vec::new()
         }

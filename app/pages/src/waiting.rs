@@ -10,7 +10,8 @@ use suzatary_base::reference::Reference;
 use suzatary_conversations::secretary::store::Unheld;
 use suzatary_todo::wire::todo::{Block, Entry, EntryState};
 use suzatary_topics::wire::topics::{
-    InboxProposal, InboxProposalsPayload, InboxState, ProposalRow, UnplacedProposal,
+    CardStanding, Decided, InboxProposal, InboxProposalsPayload, InboxState, ProposalRow,
+    UnplacedProposal,
 };
 use ts_rs::TS;
 use viewtree::kit::Reading;
@@ -506,6 +507,22 @@ impl Readings {
 pub(crate) enum Reply<'a> {
     Asking,
     Answered(Vec<Row<'a>>),
+}
+
+/// Whether a conversation's cards, as read, hold a decision the box refused for good.
+#[must_use]
+pub(crate) fn refusal_in_cards(r: &Reading<Answer>) -> bool {
+    match read::<DrawnPayload>(r.clone()) {
+        Reading::Val { v } => v.proposals.iter().any(|p| {
+            matches!(
+                p.decided,
+                Decided::Decided {
+                    standing: CardStanding::Refused { .. }
+                }
+            )
+        }),
+        Reading::Loading | Reading::Error { .. } => false,
+    }
 }
 
 #[cfg(test)]

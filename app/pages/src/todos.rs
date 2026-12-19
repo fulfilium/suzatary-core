@@ -2595,22 +2595,32 @@ impl Program for Todos {
     type Cause = Due;
 
     fn owes(effect: &Fx) -> Vec<Due> {
-        runtime::owes(effect)
+        let mut due = runtime::owes(effect);
+        if let Effect::Other(AppEffect::Core { ask, .. }) = effect {
+            match ask {
+                Ask::Reading { at } => due.push(Due::Read(at.clone())),
+                Ask::Tree { n } => due.push(Due::Drawn(*n)),
+                _ => {}
+            }
+        }
+        due
     }
 
     fn settles(msg: &Msg) -> Vec<Due> {
         let Msg::Host(input) = msg else {
             return Vec::new();
         };
-        let Input::Held { ask, reading, .. } = &**input else {
-            return Vec::new();
-        };
-        if matches!(ask, Hold::Fold) {
-            vec![Due::Landing]
-        } else if matches!(ask, Hold::Unsent) {
-            crate::held::refusal_owed(reading)
-        } else {
-            Vec::new()
+        match &**input {
+            Input::Held { ask, reading, .. } => settles_held(*ask, reading),
+            Input::Answered {
+                ask: Ask::Reading { at },
+                ..
+            } => vec![Due::Read(at.clone())],
+            Input::Answered {
+                ask: Ask::Tree { n },
+                ..
+            } => vec![Due::Drawn(*n)],
+            _ => Vec::new(),
         }
     }
 
@@ -2634,6 +2644,16 @@ impl Program for Todos {
 /// `aria-expanded` for a header this page draws by hand.
 fn expanded(open: bool) -> &'static str {
     if open { "true" } else { "false" }
+}
+
+fn settles_held(ask: Hold, reading: &viewtree::kit::Reading<viewtree::Answer>) -> Vec<Due> {
+    if matches!(ask, Hold::Fold) {
+        crate::held::fold_settles(reading)
+    } else if matches!(ask, Hold::Unsent) {
+        crate::held::refusal_owed(reading)
+    } else {
+        Vec::new()
+    }
 }
 
 #[cfg(test)]

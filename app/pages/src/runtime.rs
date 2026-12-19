@@ -765,20 +765,34 @@ impl Context {
 
 /// What the box owes back after a person's act, so that its answer shows at once and is never held
 /// behind the updates line.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Due {
     /// The act's landing in the fold, or the return of an undo.
     Landing,
     /// The box's refusal of the act, if it refuses.
     Refusal,
+    /// The todo's return to the open list, if the box refuses its completion: a fold that
+    /// shows it open again.
+    Return(String),
+    /// The reading asked as `at`, which a person's step caused.
+    Read(String),
+    /// The tree asked as `n`, drawn from a reading the person's step let through.
+    Drawn(u32),
+    /// The card's own standing, which an answer on it changes: the one reading of it after the answer.
+    Standing,
+    /// The person's Undo on the notice that offered it, which takes the answer back.
+    Undo,
 }
 
-/// The causes an effect owes: a person's act owes its landing and its possible refusal, and nothing
-/// else the page sends owes one.
+/// The causes an effect owes: a person's act owes its landing and its possible refusal, and a
+/// todo's act also the todo's return; nothing else the page sends owes one.
 pub(crate) fn owes<A>(effect: &Effect<A>) -> Vec<Due> {
-    if matches!(effect, prosopon::Effect::Other(AppEffect::Act { .. })) {
-        vec![Due::Landing, Due::Refusal]
-    } else {
-        Vec::new()
+    let prosopon::Effect::Other(AppEffect::Act { act, .. }) = effect else {
+        return Vec::new();
+    };
+    let mut due = vec![Due::Landing, Due::Refusal];
+    if let Act::Lifecycle { todo, .. } | Act::Revise { todo, .. } = act {
+        due.push(Due::Return(todo.clone()));
     }
+    due
 }

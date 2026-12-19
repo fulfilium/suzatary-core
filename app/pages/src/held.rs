@@ -197,3 +197,22 @@ pub(crate) fn refusal_owed(
         | viewtree::kit::Reading::Loading => Vec::new(),
     }
 }
+
+/// What a reading of the fold settles: an act's landing, and the return of each todo it shows open.
+pub(crate) fn fold_settles(
+    reading: &viewtree::kit::Reading<viewtree::Answer>,
+) -> Vec<crate::runtime::Due> {
+    use crate::runtime::Due;
+    let mut settled = vec![Due::Landing];
+    if let viewtree::kit::Reading::Val { v: Some(fold) } =
+        prosopon::read::<Option<Folded>>(reading.clone())
+    {
+        settled.extend(
+            fold.entries
+                .iter()
+                .filter(|e| matches!(e.state, suzatary_todo::wire::todo::EntryState::Open))
+                .map(|e| Due::Return(e.todo.clone())),
+        );
+    }
+    settled
+}
