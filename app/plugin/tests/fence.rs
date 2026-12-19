@@ -1187,3 +1187,38 @@ fn a_lookup_is_held_to_the_hits_its_tape_expects() {
     };
     assert_eq!(law, Law::Items);
 }
+
+/// A patch only adds, so a component built at 0.8.0 loads on the 0.8.1 host. The fixture's names
+/// are the same length at both versions, so setting them back to 0.8.0 is what a build against
+/// the 0.8.0 package would have made.
+#[test]
+fn a_component_built_at_an_earlier_patch_still_loads() {
+    let fixture = Fixture::new();
+    let at_new = read("SUZATARY_FENCE_PLUGINS", "fence.wasm");
+    let (from, to) = (b"suzatary:plugin/", b"@0.8.1");
+    let mut older = at_new.clone();
+    let mut set_back = 0;
+    for start in 0..older.len().saturating_sub(64) {
+        if older[start..].starts_with(from) {
+            let name_end = start
+                + older[start..]
+                    .iter()
+                    .position(|b| *b == b'@')
+                    .expect("a version");
+            if older[name_end..].starts_with(to) {
+                older[name_end + 5] = b'0';
+                set_back += 1;
+            }
+        }
+    }
+    assert!(set_back > 0, "the fixture names no version of the contract");
+    let origin = &fixture.server.origin;
+    let source = host()
+        .load(manifest("fence", origin, &FENCE), &older, FENCE_SCHEMA)
+        .expect("a 0.8.0 component loads");
+    let run = source.sync(
+        &effects(&fixture.secrets),
+        Some(format!("get {origin}/items").as_bytes()),
+    );
+    assert_eq!(run.result.map(|synced| synced.items.len()), Ok(3));
+}

@@ -8,7 +8,7 @@
 ///
 /// The version is the contract's. A change to any type below is a new version of the package,
 /// and the host loads only the version it was built against.
-package suzatary:plugin@0.9.0;
+package suzatary:plugin@0.8.1;
 
 /// The one door to the network, held by the host.
 ///

@@ -32,7 +32,7 @@ pub(crate) mod mailbox {
         path: "../wit",
         world: "mailbox",
         with: {
-            "suzatary:plugin/fetch@0.9.0": crate::call::source::suzatary::plugin::fetch,
+            "suzatary:plugin/fetch@0.8.1": crate::call::source::suzatary::plugin::fetch,
         },
     });
 }
@@ -43,7 +43,7 @@ pub(crate) mod lookup {
         path: "../wit",
         world: "lookup",
         with: {
-            "suzatary:plugin/fetch@0.9.0": crate::call::source::suzatary::plugin::fetch,
+            "suzatary:plugin/fetch@0.8.1": crate::call::source::suzatary::plugin::fetch,
         },
     });
 }

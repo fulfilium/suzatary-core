@@ -5,9 +5,13 @@ use suzatary_services::plugin::World;
 use wasmtime::Engine;
 use wasmtime::component::Component;
 
-/// The one version of the contract this host links. While the version is 0.x, every minor version
-/// is a break.
-pub const VERSION: &str = "0.9.0";
+/// The version of the contract this host links. While the version is 0.x, every minor version is a
+/// break, and a patch only adds: a component built at any `0.8.x` loads, because the linker matches
+/// a name against a definition of the same 0.x line. A lookup needs 0.8.1, where its world began.
+pub const VERSION: &str = "0.8.1";
+
+/// The line of versions the host accepts.
+const LINE: &str = "0.8.";
 
 /// The package of every name in the contract, up to its version.
 const PACKAGE: &str = "suzatary:plugin/";
@@ -15,11 +19,11 @@ const PACKAGE: &str = "suzatary:plugin/";
 /// What `names` say of a component's contract.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Built {
-    /// Every name of the contract carries [`VERSION`].
+    /// Every name of the contract carries a version of [`VERSION`]'s line.
     Current,
     /// No name belongs to the contract.
     Unnamed,
-    /// The first version one name carries that is not [`VERSION`].
+    /// The first version one name carries that is outside [`VERSION`]'s line.
     Refused(String),
 }
 
@@ -30,11 +34,18 @@ pub(crate) fn built<'n>(names: impl IntoIterator<Item = &'n str>) -> Built {
         .filter_map(|name| name.strip_prefix(PACKAGE)?.split_once('@'))
         .map(|(_, version)| version)
         .collect();
-    match versions.iter().find(|version| **version != VERSION) {
+    match versions.iter().find(|version| !on_line(version)) {
         Some(other) => Built::Refused((*other).to_owned()),
         None if versions.is_empty() => Built::Unnamed,
         None => Built::Current,
     }
+}
+
+/// Whether `version` is `0.8.` and a patch number.
+fn on_line(version: &str) -> bool {
+    version
+        .strip_prefix(LINE)
+        .is_some_and(|patch| !patch.is_empty() && patch.bytes().all(|b| b.is_ascii_digit()))
 }
 
 /// The world whose function the export `name` is.
@@ -87,15 +98,17 @@ mod tests {
     }
 
     #[test]
-    fn a_component_is_built_at_the_one_version_all_its_names_carry() {
+    fn a_component_is_built_at_a_version_of_the_line_all_its_names_carry() {
         assert_eq!(read(&at(VERSION)), Built::Current);
-        assert_eq!(read(&at("0.8.0")), Built::Refused("0.8.0".to_owned()));
-        assert_eq!(read(&at("0.10.0")), Built::Refused("0.10.0".to_owned()));
+        assert_eq!(read(&at("0.8.0")), Built::Current);
+        assert_eq!(read(&at("0.7.0")), Built::Refused("0.7.0".to_owned()));
+        assert_eq!(read(&at("0.9.0")), Built::Refused("0.9.0".to_owned()));
+        assert_eq!(read(&at("0.8")), Built::Refused("0.8".to_owned()));
         assert_eq!(built(["wasi:filesystem/preopens@0.2.0"]), Built::Unnamed);
         let mixed = [
             format!("suzatary:plugin/fetch@{VERSION}"),
-            "suzatary:plugin/sync@0.8.0".to_owned(),
+            "suzatary:plugin/sync@0.7.0".to_owned(),
         ];
-        assert_eq!(read(&mixed), Built::Refused("0.8.0".to_owned()));
+        assert_eq!(read(&mixed), Built::Refused("0.7.0".to_owned()));
     }
 }
