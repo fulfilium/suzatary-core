@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.541] - 2026-12-19
+
+### Changed
+- The box no longer keeps each row's next change between folds; measured over rows rewritten 20 and 60 times, it saved under 10 ms on a cold opening of any route.
+
+### Fixed
+- The e2e scene that checks the boot pulls no lines starts from a forgotten device, so a late write of the scene before it can no longer land a row it then reads as the boot's own.
+
 ## [2.1.540] - 2026-12-19
 
 ### Added
