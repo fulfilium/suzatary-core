@@ -660,7 +660,7 @@ pub fn mirrors(instance: &Instance) -> std::sync::Arc<Mirrors> {
 /// One web request: a search asks the declared lookup, a fetch reads the page.
 ///
 /// # Errors
-/// [`WebFailure::NotSetUp`] when no lookup is declared, and the failure of the page or the
+/// `WebFailure::NotSetUp` when no lookup is declared, and the failure of the page or the
 /// lookup otherwise.
 pub fn web_performed(
     fetcher: &Fetcher,

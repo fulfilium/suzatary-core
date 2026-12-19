@@ -186,13 +186,12 @@ fn manifest(origin: &str) -> Manifest {
         r#"
         [[plugins]]
         name = "ics"
-        from = "{}"
-        component = "{}"
-        schema = "{}"
+        from = "{from}"
+        component = "{component}"
+        schema = "{schema}"
         origins = ["{origin}"]
         credentials = ["PLUGIN_ICS_HOME", "PLUGIN_ICS_WORK"]
         "#,
-        from, component, schema
     ))
     .expect("the calendar's manifest")
     .plugins
@@ -270,7 +269,6 @@ fn a_sync_learns_once_keeps_its_health_and_reads_a_cancellation() {
         }
     };
     let sync = || plugin::sync(loaded(), &manifest, &plugins, &effects, &health);
-
     let learnt = |report: &plugin::Report| report.learnt.expect("stored");
     let first = sync();
     assert_eq!(learnt(&first).written, 2, "{}", first.line);
