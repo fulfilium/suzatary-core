@@ -13,8 +13,8 @@ use suzatary_io_local::clock::SystemClock;
 use suzatary_io_local::source_health::Health;
 use suzatary_io_mail::plugged::Mailboxes;
 use suzatary_io_sources::notify::Sinks;
-use suzatary_plugin::{Budget, Effects, Host, Hosted, LoadError, MailSource, Sink};
-use suzatary_services::plugin::{Allowed, Manifest, NTFY, NTFY_TOPIC, Roots, delivered};
+use suzatary_plugin::{Budget, Effects, Host, Hosted, LoadError, Lookup, MailSource, Sink};
+use suzatary_services::plugin::{Allowed, Manifest, NTFY, NTFY_TOPIC, Pin, Roots, delivered};
 
 use super::bundled;
 use crate::instance::Instance;
@@ -67,6 +67,27 @@ impl Deployed {
         let loaded = load(host, manifest.allowed().clone(), &files)
             .map_err(|refused| format!("plugin {table} was not loaded: {refused}"))?;
         Ok((loaded, self.effects.clone()))
+    }
+}
+
+impl Deployed {
+    /// The first declared lookup, loaded; `None` when no table pins one.
+    pub fn lookup(&self) -> Option<Result<(Lookup, Effects), String>> {
+        let declared = (self.manifests.iter())
+            .find(|manifest| matches!(manifest.pin(), Pin::Lookup { .. }))?;
+        let table = declared.name().as_str();
+        let (hosted, effects) = match self.hosted(table, |host, allowed, files| {
+            host.load_hosted(allowed, files.loadable())
+        }) {
+            Ok(loaded) => loaded,
+            Err(refused) => return Some(Err(refused)),
+        };
+        Some(match hosted {
+            Hosted::Lookup(lookup) => Ok((lookup, effects)),
+            Hosted::Source(_) | Hosted::Mailbox(_) | Hosted::Sink(_) => {
+                Err(format!("plugin {table} is not a lookup"))
+            }
+        })
     }
 }
 
