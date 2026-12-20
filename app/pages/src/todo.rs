@@ -1366,12 +1366,9 @@ impl Model {
         Some(view! { Div "editpanels" [editbox, defer, self.level_box(e), self.moves_box(e)] })
     }
 
-    /// Whether the store holds no effects in force, so that a move is written as a link.
+    /// Whether the box says a move is written as a link; false until its page has come.
     fn linked(&self) -> bool {
-        match &self.fold {
-            Reading::Val { v: Some(f) } => f.entries.iter().all(|e| e.moves.is_empty()),
-            Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => false,
-        }
+        self.payload().is_some_and(|p| p.linked)
     }
 
     fn moves_box(&self, e: &Entry) -> Option<Node<Msg>> {

@@ -12,6 +12,7 @@ name = "suzatary_api"
 path = "src/lib.rs"
 
 [dependencies]
+prodrome_reading.workspace = true
 prodrome_json.workspace = true
 prodrome_data.workspace = true
 prodrome_dag.workspace = true
@@ -55,7 +56,6 @@ wasm-bindgen = "=0.2.127"
 [dev-dependencies]
 prodrome_memo.workspace = true
 prodrome_tags.workspace = true
-prodrome_reading.workspace = true
 suzatary-services.workspace = true
 suzatary-stores = { workspace = true, features = ["nothing"] }
 suzatary-cards = { workspace = true, features = ["nothing"] }

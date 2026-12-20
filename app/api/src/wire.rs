@@ -133,6 +133,8 @@ pub struct TodoPayload {
     /// The situations it moves, in words: one list for the effects in force, several for a
     /// conflict; none where it moves nothing.
     pub moves: Vec<Vec<String>>,
+    /// Whether the store holds no effects in force, so that a write of moves is written as links.
+    pub linked: bool,
     /// The entries in force of the todo and of each group and situation above it, nearest first.
     pub context: Vec<Reaching>,
     pub links: TodoLinks,

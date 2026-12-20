@@ -305,6 +305,7 @@ pub fn todo(
         rule: view::rule(row, &by_hash, &titled),
         calibrated: view::calibrated(id, &rows, &by_hash, &titled),
         moves: suzatary_record::moves::shown_in(&rows, &row.key, at, &row.reading.effects),
+        linked: prodrome_reading::link::movers(&rows).is_empty(),
         context,
         links: wire::TodoLinks {
             out: neighbours(refs.get(id)),
