@@ -256,7 +256,7 @@ export namespace program {
   // The heads a reading says it read, as the state it was read at; a reading that names none says nothing, and includes nothing.
   const stateOf = (r: lo.T<Answer>): At | null => {
     if (r.type !== "Val" || r.v.type !== "Done") return null
-    const said: unknown = JSON.parse(new TextDecoder().decode(r.v.body.bytes))
+    const said: unknown = JSON.parse(new TextDecoder().decode(r.v.body))
     if (typeof said !== "object" || said === null || !("read" in said)) return null
     const heads: { [key in string]?: Array<string> } = {}
     for (const [chain, tips] of Object.entries(said.read ?? {})) if (Array.isArray(tips)) heads[chain] = tips.map(String)
