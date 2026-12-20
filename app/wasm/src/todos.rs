@@ -282,7 +282,8 @@ impl Todos {
             sides,
             untrusted: &policy,
         };
-        let set = others.set(moment, Some(own));
+        let asked = others.asked(Some(own));
+        let set = asked.set(moment);
         let fold = routes::fold(&Unrendered, &name, &policy, &set, None)
             .map_err(|e| refused(e.to_string()))?;
         crate::json(&fold)

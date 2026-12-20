@@ -11,7 +11,7 @@
 mod read;
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::sync::{Arc, OnceLock};
 
 use prodrome_dag::dag::Dag;
 use prodrome_dag::registers;
@@ -29,13 +29,16 @@ pub use read::Read;
 /// A member's reading at one instant; `None` for a chain nothing has begun.
 pub type Reading = Result<Option<(Hash, fpl::Member)>, NotAMember>;
 
-/// One chain's last memo, kept with the last event instant it saw; hold it beside exactly the objects it read.
-#[derive(Debug, Default)]
-pub struct Remembered(Mutex<Option<(Option<Datetime>, Memo)>>);
-
 /// What a chain's events up to one instant fix, each made once however many requests ask: the
 /// member's reading, the chain's rows and the words its todos hold. A row reads only its price
 /// from the instant asked, so a set prices the kept rows again.
+///
+/// Only [`Readings::stretch`] makes one:
+///
+/// ```compile_fail
+/// use suzatary_signatures::chain_set::Memo;
+/// let _ = Memo::of(Ok(None));
+/// ```
 #[derive(Debug, Clone)]
 pub struct Memo {
     reading: Reading,
@@ -56,27 +59,81 @@ impl Memo {
     }
 }
 
-impl Remembered {
-    /// A fold reads the events dated at or before its instant and nothing else of the instant, so
-    /// what it reads is the same at every instant from one event to the next: a request at the time
-    /// now finds the memo the last one made.
-    pub fn memo(&self, held: Held<'_>, at: Datetime) -> Memo {
-        let seen = held
-            .sides
-            .0
-            .iter()
-            .filter_map(|node| node.event().map(prodrome_todo::event::TodoEvent::at))
-            .filter(|when| *when <= at)
-            .max();
-        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
-        if let Some((last, memo)) = kept.as_ref()
-            && *last == seen
-        {
-            return memo.clone();
+/// What a chain's reading is of: its name, who is believed and its objects.
+#[derive(Debug, Clone)]
+pub struct Content {
+    pub name: ChainName,
+    pub untrusted: Untrusted,
+    pub dag: Dag<ChainEvent>,
+    /// The todo side of the same objects in causal order, and the bodies they define.
+    pub sides: Sides,
+}
+
+/// A chain's content and every reading of it, made when asked and kept as long as the value
+/// lives. A fold reads the events dated at or before its instant and nothing else of the
+/// instant, so the readings of one chain are one per stretch between two event dates.
+///
+/// A write makes a new `Readings`, never a change to this one. The removed form of a kept
+/// reading does not compile:
+///
+/// ```compile_fail
+/// use suzatary_signatures::chain_set::{ChainSet, Held, Readings};
+/// fn removed<'a>(set: ChainSet<'a>, held: Held<'a>, kept: &Readings) -> ChainSet<'a> {
+///     set.hold_remembered(held, kept)
+/// }
+/// ```
+#[derive(Debug)]
+pub struct Readings {
+    content: Arc<Content>,
+    stretches: OnceLock<Stretches>,
+}
+
+/// The distinct event dates, ascending, and one slot for each stretch they cut: the stretch
+/// before the first date, each between two dates, and the one after the last.
+#[derive(Debug)]
+struct Stretches {
+    knots: Vec<Datetime>,
+    memos: Box<[OnceLock<Memo>]>,
+}
+
+impl Readings {
+    #[must_use]
+    pub fn of(content: Arc<Content>) -> Readings {
+        Readings {
+            content,
+            stretches: OnceLock::new(),
         }
-        let memo = Memo::of(reading(held, at));
-        *kept = Some((seen, memo.clone()));
-        memo
+    }
+
+    #[must_use]
+    pub fn held(&self) -> Held<'_> {
+        Held {
+            name: &self.content.name,
+            dag: &self.content.dag,
+            sides: &self.content.sides,
+            untrusted: &self.content.untrusted,
+        }
+    }
+
+    /// The memo of the stretch `at` lies in, and the event date that ends it: the first date
+    /// after `at`, `None` for the last stretch.
+    pub fn stretch(&self, at: Datetime) -> (&Memo, Option<Datetime>) {
+        let stretches = self.stretches.get_or_init(|| {
+            let knots: Vec<Datetime> = self
+                .content
+                .sides
+                .0
+                .iter()
+                .filter_map(|node| node.event().map(prodrome_todo::event::TodoEvent::at))
+                .collect::<BTreeSet<_>>()
+                .into_iter()
+                .collect();
+            let memos = (0..=knots.len()).map(|_| OnceLock::new()).collect();
+            Stretches { knots, memos }
+        });
+        let index = stretches.knots.partition_point(|knot| *knot <= at);
+        let memo = stretches.memos[index].get_or_init(|| Memo::of(reading(self.held(), at)));
+        (memo, stretches.knots.get(index).copied())
     }
 }
 
@@ -231,21 +288,15 @@ impl<'a> ChainSet<'a> {
     }
 
     #[must_use]
-    pub fn read(chains: impl IntoIterator<Item = Held<'a>>, at: Datetime) -> ChainSet<'a> {
+    pub fn read(chains: impl IntoIterator<Item = &'a Readings>, at: Datetime) -> ChainSet<'a> {
         chains.into_iter().fold(ChainSet::new(at), ChainSet::hold)
     }
 
     /// Never refused: a chain whose reading fails is held as that failure.
     #[must_use]
-    pub fn hold(self, held: Held<'a>) -> ChainSet<'a> {
-        let memo = Memo::of(reading(held, self.at));
-        self.hold_as(held, memo)
-    }
-
-    #[must_use]
-    pub fn hold_remembered(self, held: Held<'a>, remembered: &Remembered) -> ChainSet<'a> {
-        let memo = remembered.memo(held, self.at);
-        self.hold_as(held, memo)
+    pub fn hold(self, readings: &'a Readings) -> ChainSet<'a> {
+        let memo = readings.stretch(self.at).0.clone();
+        self.hold_as(readings.held(), memo)
     }
 
     fn hold_as(mut self, held: Held<'a>, memo: Memo) -> ChainSet<'a> {
