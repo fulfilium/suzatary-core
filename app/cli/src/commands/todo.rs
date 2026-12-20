@@ -155,11 +155,8 @@ pub enum Act {
         /// an objective. 0 is the geometric mean; −4 is strict. Exclusive with every field above.
         #[arg(long, allow_hyphen_values = true, value_parser = exponent, conflicts_with_all = PATCHING)]
         mean: Option<f64>,
-        /// The situations this todo moves, comma-separated: `+s=0.9` holds a situation at or
-        /// above that level once the todo is done, `+s<=0.4` at or below it (a cost), `/b` after
-        /// it names the level if the deadline passes unmet, `@p` how likely the move is (1 when
-        /// absent), and `-s` drops a move: `+s=0.9@0.8,+t<=0.4/1,-u`. The whole map is
-        /// written again. Exclusive with every field above.
+        /// The situations this todo feeds, comma-separated: `+s` links the todo to a situation and
+        /// `-s` drops the link: `+s,+t,-u`. Exclusive with every field above.
         #[arg(
             long,
             value_delimiter = ',',
@@ -921,12 +918,16 @@ pub(crate) fn appended(
                 moves.actor.as_str().to_owned(),
                 None,
             ),
+            TodoEvent::SpecRevised(spec) => (
+                spec.todo.as_str().to_owned(),
+                spec.actor.as_str().to_owned(),
+                None,
+            ),
             TodoEvent::Created(_)
             | TodoEvent::Completed(_)
             | TodoEvent::Cancelled(_)
             | TodoEvent::Reopened(_)
             | TodoEvent::Tended(_)
-            | TodoEvent::SpecRevised(_)
             | TodoEvent::EntryRevised(_) => bail!("authoring answers an Authored or its moves"),
         });
     }
@@ -982,7 +983,7 @@ fn show(
         reading,
         rule: suzatary_todo::view::rule(entry, &by_hash, &titled),
         calibrated: suzatary_todo::view::calibrated(id, &entries, &by_hash, &titled),
-        moves: suzatary_record::moves::shown(&entry.reading.effects),
+        moves: suzatary_record::moves::shown_in(&entries, &entry.key, at, &entry.reading.effects),
         context: suzatary_record::context::of(held.sides, held.untrusted, &entry.key, at),
         shown,
     };

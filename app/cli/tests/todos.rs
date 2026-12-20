@@ -781,8 +781,8 @@ fn moves_shown(instance: &Path, seeds: &[(&str, String)]) -> serde_json::Value {
     printed["moves"].clone()
 }
 
-/// A move is written, changed, given a deadline and removed, each one `EffectsRevised` of the
-/// whole map, and the register reads back what was last written.
+/// A move is written, changed, given a deadline and removed, each a link into a goal's group, and
+/// the deadline is shown for as long as it is in force.
 #[test]
 fn a_todos_moves_are_written_changed_and_removed() {
     let root = scratch("moves-written");
@@ -817,66 +817,61 @@ fn a_todos_moves_are_written_changed_and_removed() {
             "Seen.",
         ]);
     }
-    // A move already in force keeps the store on the form that holds costs and drops.
+    let update = |moves: &str, due: Option<&str>| {
+        let mut args = vec!["todo", "update", "parkingpermit", "--moves", moves];
+        if let Some(due) = due {
+            args.extend(["--due", due]);
+        }
+        run(&args);
+    };
+    update("+calmhome,+quietstreet", Some("2027-01-20"));
+    assert_eq!(
+        moves_shown(&instance, &seeds),
+        serde_json::json!([["due 2027-01-20", "calmhome: linked", "quietstreet: linked"]])
+    );
+
+    update("-quietstreet", None);
+    assert_eq!(
+        moves_shown(&instance, &seeds),
+        serde_json::json!([["due 2027-01-20", "calmhome: linked"]])
+    );
+
+    // The deadline is still in force after the last link goes, and is still shown.
+    update("-calmhome", None);
+    assert_eq!(
+        moves_shown(&instance, &seeds),
+        serde_json::json!([["due 2027-01-20"]])
+    );
+}
+
+/// A store that still holds moves with levels is refused a link, and nothing is written.
+#[test]
+fn a_store_holding_levels_refuses_a_link() {
+    let root = scratch("moves-levels-held");
+    a_chain(&root);
+    a_situation_with(&root, "calmhome", 2, fpl::mk_flat(0.6).expect("a term"));
     appended(
         &root,
         "events",
         a_plain("seeded", "todo", fpl::mk_flat(0.75).expect("a term")),
     );
     appended(&root, "events", moving("seeded", "calmhome"));
-    assert_eq!(moves_shown(&instance, &seeds), serde_json::json!([]));
-
-    run(&[
-        "todo",
-        "update",
-        "parkingpermit",
-        "--moves",
-        "+calmhome=0.9@0.8,+quietstreet<=0.4",
-    ]);
-    assert_eq!(
-        moves_shown(&instance, &seeds),
-        serde_json::json!([[
-            "calmhome: at least 0.9, likelihood 0.8",
-            "quietstreet: at most 0.4"
-        ]])
+    let own = "9".repeat(64);
+    let public = prodrome_dag::sign::Secret::new(&own)
+        .expect("a seed")
+        .public();
+    let instance = a_signing_instance(&root, &public);
+    let seeds = [
+        (suzatary_signatures::signatures::BOX_KEY, own),
+        (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
+    ];
+    let refused = signing(
+        &instance,
+        &["todo", "update", "parkingpermit", "--moves", "+calmhome"],
+        &seeds,
     );
-
-    run(&[
-        "todo",
-        "update",
-        "parkingpermit",
-        "--moves",
-        "+calmhome=1,-quietstreet",
-    ]);
-    assert_eq!(
-        moves_shown(&instance, &seeds),
-        serde_json::json!([["calmhome: at least 1"]])
-    );
-
-    run(&[
-        "todo",
-        "update",
-        "parkingpermit",
-        "--due",
-        "2027-01-20",
-        "--moves",
-        "+calmhome=1/0.5",
-    ]);
-    let due = moves_shown(&instance, &seeds);
-    assert_eq!(
-        due[0][1],
-        "calmhome: at least 1; 0.5 if the deadline passes"
-    );
-
-    run(&[
-        "todo",
-        "update",
-        "parkingpermit",
-        "--due",
-        "none",
-        "--moves",
-        "-calmhome",
-    ]);
+    assert!(!refused.status.success());
+    assert!(String::from_utf8_lossy(&refused.stderr).contains("migrate it first"));
     assert_eq!(moves_shown(&instance, &seeds), serde_json::json!([]));
 }
 
@@ -897,13 +892,7 @@ fn a_move_onto_a_measured_situation_is_refused() {
     ];
     let refused = signing(
         &instance,
-        &[
-            "todo",
-            "update",
-            "parkingpermit",
-            "--moves",
-            "+quietstreet=0.9",
-        ],
+        &["todo", "update", "parkingpermit", "--moves", "+quietstreet"],
         &seeds,
     );
     assert!(!refused.status.success());
@@ -1010,20 +999,7 @@ fn done_writes_the_levels_its_moves_change() {
             "Seen.",
         ]);
     }
-    // A move already in force keeps the store on the form that holds costs and drops.
-    appended(
-        &root,
-        "events",
-        a_plain("seeded", "todo", fpl::mk_flat(0.75).expect("a term")),
-    );
-    appended(&root, "events", moving("seeded", "calmhome"));
-    run(&[
-        "todo",
-        "update",
-        "parkingpermit",
-        "--moves",
-        "+calmhome=0.9,+quietstreet<=0.4,+maybehere=0.9@0.5,+alreadyhigh=0.9",
-    ]);
+    appended(&root, "events", moving_each("parkingpermit"));
     run(&["todo", "done", "parkingpermit"]);
 
     let listed = run(&["todos", "open", "--json"]);
@@ -1220,6 +1196,52 @@ fn a_group_of(
 ) -> suzatary_record::record::TodoEvent {
     let group = prodrome_todo::group::Group::new(-4.0, edges).expect("a group");
     a_plain(id, "todo", group.term().clone())
+}
+
+/// `todo` moves four situations: a gain, a cost, a gain that may not hold and one already met.
+fn moving_each(todo: &str) -> suzatary_record::record::TodoEvent {
+    use prodrome_data::level::{Level, Likelihood};
+    use prodrome_data::moves::{Bound, Move};
+    let level = |value| Level::new(value).expect("a level");
+    let id = |name: &str| prodrome_data::event::TodoId::new(name).expect("an id");
+    let moves = std::collections::BTreeMap::from([
+        (
+            id("calmhome"),
+            Move {
+                bound: Bound::AtLeast { level: level(0.9) },
+                likelihood: Likelihood::CERTAIN,
+            },
+        ),
+        (
+            id("quietstreet"),
+            Move {
+                bound: Bound::AtMost { level: level(0.4) },
+                likelihood: Likelihood::CERTAIN,
+            },
+        ),
+        (
+            id("maybehere"),
+            Move {
+                bound: Bound::AtLeast { level: level(0.9) },
+                likelihood: Likelihood::new(0.5).expect("a likelihood"),
+            },
+        ),
+        (
+            id("alreadyhigh"),
+            Move {
+                bound: Bound::AtLeast { level: level(0.9) },
+                likelihood: Likelihood::CERTAIN,
+            },
+        ),
+    ]);
+    prodrome_todo::event::mk_effects_revised::<suzatary_record::record::Record>(
+        todo,
+        at(2),
+        "ada",
+        prodrome_todo::event::Effects::Open { moves },
+        "moves",
+    )
+    .expect("valid")
 }
 
 pub(crate) fn moving(todo: &str, situation: &str) -> suzatary_record::record::TodoEvent {

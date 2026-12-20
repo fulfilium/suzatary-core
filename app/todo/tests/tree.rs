@@ -499,7 +499,7 @@ fn a_todo_stands_under_each_situation_it_moves_and_one_that_moves_none_stands_la
 #[test]
 fn a_write_of_moves_leaves_a_store_with_no_effects_in_force_without_any() {
     use suzatary_base::zone::{Moment, Zone};
-    use suzatary_record::moves::{Given, MoveEdit, Moving};
+    use suzatary_record::moves::{MoveEdit, Moving};
     use suzatary_record::todo::Patch;
 
     let mut events = vec![
@@ -507,15 +507,9 @@ fn a_write_of_moves_leaves_a_store_with_no_effects_in_force_without_any() {
         todo("system", group(&["gate"])),
         todo("fix", fpl::mk_absent()),
     ];
-    let gain = Move {
-        bound: Bound::AtLeast {
-            level: Level::new(0.9).expect("a level"),
-        },
-        likelihood: Likelihood::CERTAIN,
-    };
     let moving = Moving {
         todo: "fix".to_owned(),
-        edits: vec![MoveEdit::Set(id("gate"), Given::Done(gain))],
+        edits: vec![MoveEdit::Set(id("gate"))],
         due: Patch::Set(suzatary_record::moves::Due::Day(
             chrono::NaiveDate::from_ymd_opt(2030, 1, 1).expect("a day"),
         )),
@@ -543,16 +537,10 @@ fn a_write_of_moves_leaves_a_store_with_no_effects_in_force_without_any() {
 #[test]
 fn a_dropped_move_in_a_store_with_no_effects_in_force_takes_the_todo_out_of_the_goals_group() {
     use suzatary_base::zone::{Moment, Zone};
-    use suzatary_record::moves::{Given, MoveEdit, Moving};
+    use suzatary_record::moves::{MoveEdit, Moving};
     use suzatary_record::todo::Patch;
 
     let mut events = vec![situation("gate", 0.8), todo("fix", fpl::mk_absent())];
-    let gain = Move {
-        bound: Bound::AtLeast {
-            level: Level::new(0.9).expect("a level"),
-        },
-        likelihood: Likelihood::CERTAIN,
-    };
     let revising = |edits, events: &mut Vec<_>, instant| {
         let preview = Preview::chain(events);
         let moving = Moving {
@@ -575,11 +563,7 @@ fn a_dropped_move_in_a_store_with_no_effects_in_force_takes_the_todo_out_of_the_
         events.push(first);
         events.extend(rest);
     };
-    revising(
-        vec![MoveEdit::Set(id("gate"), Given::Done(gain))],
-        &mut events,
-        10,
-    );
+    revising(vec![MoveEdit::Set(id("gate"))], &mut events, 10);
     let held = |events: &[_]| {
         let after = folded_at(events, at(30));
         let gate = after

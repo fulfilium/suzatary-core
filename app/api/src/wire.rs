@@ -133,8 +133,6 @@ pub struct TodoPayload {
     /// The situations it moves, in words: one list for the effects in force, several for a
     /// conflict; none where it moves nothing.
     pub moves: Vec<Vec<String>>,
-    /// Whether the store holds no effects in force, so that a write of moves is written as links.
-    pub linked: bool,
     /// The entries in force of the todo and of each group and situation above it, nearest first.
     pub context: Vec<Reaching>,
     pub links: TodoLinks,
@@ -472,20 +470,14 @@ pub struct Levelled {
     pub why: String,
 }
 
-/// The move a person gives one situation: it holds the situation at or above `done` once the todo
-/// is done, and where the todo has a deadline, at `missed` once the deadline has passed.
+/// A situation a person has the todo move: a link from the todo to it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct Gives {
     pub situation: String,
-    pub done: u8,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[ts(optional)]
-    pub missed: Option<u8>,
 }
 
-/// A todo's moves as a person edits them: `todo update <id> --moves --due`. Each give replaces
-/// the move its situation has, and the moves left out are kept.
+/// A todo's moves as a person edits them: `todo update <id> --moves --due`. The moves left out are kept.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(deny_unknown_fields)]
 pub struct Moved {

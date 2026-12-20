@@ -853,16 +853,10 @@ fn done_writes_the_level_it_moves_in_a_public_store() {
     let (root, instance) = a_box("door-done-level", true);
     appended(&root, "zzsituation", "situation", 0.3);
     appended(&root, "zzaction", "todo", 0.75);
-    // A move already in force keeps the store on the form that holds costs and drops.
     crate::todos::appended(
         &root,
         "events",
-        crate::todos::a_plain("zzother", "todo", fpl::mk_flat(0.75).expect("a term")),
-    );
-    crate::todos::appended(
-        &root,
-        "events",
-        crate::todos::moving("zzother", "zzsituation"),
+        crate::todos::moving("zzaction", "zzsituation"),
     );
     done_moves_the_situation(&instance);
 }
@@ -877,20 +871,10 @@ fn done_writes_the_level_it_moves_in_a_legacy_store() {
     }
     let situation = sealed(&root, None, "zzsituation", "situation", 0.3);
     let action = sealed(&root, Some(situation), "zzaction", "todo", 0.75);
-    // A move already in force keeps the store on the form that holds costs and drops.
-    let other = sealed_event(
-        &root,
-        Some(action),
-        stored(crate::todos::a_plain(
-            "zzother",
-            "todo",
-            fpl::mk_flat(0.75).expect("a term"),
-        )),
-    );
     sealed_event(
         &root,
-        Some(other),
-        stored(crate::todos::moving("zzother", "zzsituation")),
+        Some(action),
+        stored(crate::todos::moving("zzaction", "zzsituation")),
     );
     done_moves_the_situation(&instance);
 }
@@ -898,7 +882,6 @@ fn done_writes_the_level_it_moves_in_a_legacy_store() {
 fn done_moves_the_situation(instance: &Path) {
     let keys = [(suzatary_signatures::signatures::BOX_KEY, SEED.to_owned())];
     let run = |args: &[&str]| took(args[1], &signing(instance, args, &keys));
-    run(&["todo", "update", "zzaction", "--moves", "+zzsituation=0.9"]);
     run(&["todo", "done", "zzaction"]);
     let shown = signing(instance, &["todo", "show", "zzsituation"], &keys);
     took("show", &shown);

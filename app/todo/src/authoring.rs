@@ -5,13 +5,14 @@
 //! them; a blocker stays a string, escaped as data. Callers differ in the actor only, so a
 //! refusal has one spelling.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use chrono::{Duration, NaiveDate};
 use prodrome_dag::policy::Policy;
 use prodrome_data::event::{Hash, TodoId};
-use prodrome_data::moves::{Bound, Move, Outcome, mk_outcome};
+use prodrome_data::level::{Level, Likelihood};
+use prodrome_data::moves::{Bound, Move, mk_outcome};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
 use prodrome_reading::link::{self, Refused};
@@ -35,7 +36,7 @@ use suzatary_signatures::believed::Believed;
 
 use crate::members;
 use crate::waits::Waits;
-use suzatary_record::moves::{Due, Given, MoveEdit, Moving, Unfit, in_force};
+use suzatary_record::moves::{Due, MoveEdit, Moving, Unfit};
 
 /// A todo id, as authoring spells one: narrower than the chain's `[a-z0-9_-]+`, because ids
 /// are referenced by hand forever.
@@ -795,69 +796,46 @@ pub fn revise_effects(
     }
     let rows = prodrome_reading::view::entries(&sides.0, &sides.1, now.at, untrusted)
         .map_err(|e| Refusal::internal(e.to_string()))?;
-    let candidates = in_force(&sides.0, now.at, untrusted)
-        .remove(&todo)
-        .unwrap_or_default();
-    // Under a conflict the edits apply to no moves: the write names every move afresh and settles it.
-    let before = match <[Effects; 1]>::try_from(candidates) {
-        Ok([one]) => one,
-        Err(_) => Effects::default(),
-    };
-    let deadline = match (&moving.due, &before) {
-        (Patch::Set(Due::Day(day)), _) => Some(
+    if !link::movers(&rows).is_empty() {
+        return Err(Refusal::conflict(
+            "this store still holds moves with levels, which a link cannot rewrite: migrate it first",
+        ));
+    }
+    let deadline = match &moving.due {
+        Patch::Set(Due::Day(day)) => Some(
             prodrome_data::instant::datetime_of(now.zone.end(*day))
                 .map_err(|e| Refusal::bad_request(e.to_string()))?,
         ),
-        (Patch::Set(Due::Never), _) | (Patch::Keep, Effects::Open { .. }) => None,
-        (Patch::Keep, Effects::Due { deadline, .. }) => Some(*deadline),
+        Patch::Set(Due::Never) => None,
+        Patch::Keep => suzatary_record::moves::deadline_in_force(&rows, &todo, now.at)
+            .map(prodrome_data::instant::datetime_of)
+            .transpose()
+            .map_err(|e| Refusal::bad_request(e.to_string()))?,
     };
-    let fits = |situation: &TodoId| match Unfit::of(
-        crate::todos::current(&sides.0, now.at, situation.as_str()).as_ref(),
-    ) {
-        None => Ok(()),
-        Some(unfit) => Err(Refusal::bad_request(format!(
-            "{} {}, so {} cannot move it",
-            shown(situation.as_str()),
-            unfit.words(),
-            shown(todo.as_str())
-        ))),
-    };
-    let linking = link::movers(&rows).is_empty();
-    // A link keeps no level, so with no effects in force a deadline asks for no missed one, and a
-    // drop is the todo leaving its goal's group.
-    let (edits, leaving) = if linking {
-        let (leaving, kept): (Vec<_>, Vec<_>) = moving
-            .edits
-            .iter()
-            .partition(|edit| matches!(edit, MoveEdit::Drop(_)));
-        let kept = kept
-            .into_iter()
-            .map(|edit| match deadline {
-                Some(_) => missed_as_done(edit),
-                None => Ok(edit.clone()),
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        (kept, leaving)
-    } else {
-        (moving.edits.clone(), Vec::new())
-    };
-    let effects = match deadline {
-        None => Effects::Open {
-            moves: open_moves(before, &edits, &fits)?,
-        },
-        Some(deadline) => Effects::Due {
-            deadline,
-            moves: due_moves(before, &edits, &fits)?,
-        },
-    };
-    let note = moves_note(moving);
+    let mut goals = BTreeSet::new();
+    let mut leaving = Vec::new();
+    for edit in &moving.edits {
+        match edit {
+            MoveEdit::Set(goal) => {
+                Unfit::of(crate::todos::current(&sides.0, now.at, goal.as_str()).as_ref()).map_or(
+                    Ok(()),
+                    |unfit| {
+                        Err(Refusal::bad_request(format!(
+                            "{} {}, so {} cannot move it",
+                            shown(goal.as_str()),
+                            unfit.words(),
+                            shown(todo.as_str())
+                        )))
+                    },
+                )?;
+                goals.insert(goal.clone());
+            }
+            MoveEdit::Drop(goal) => leaving.push(goal),
+        }
+    }
     let mut leaves = Vec::new();
-    for edit in leaving {
-        let MoveEdit::Drop(goal) = edit else { continue };
-        if edits
-            .iter()
-            .any(|set| matches!(set, MoveEdit::Set(named, _) if named == goal))
-        {
+    for goal in leaving {
+        if goals.contains(goal) {
             return Err(Refusal::bad_request(format!(
                 "{} is both set and dropped",
                 shown(goal.as_str())
@@ -867,11 +845,17 @@ pub fn revise_effects(
             sides, &rows, &todo, goal, now.at, actor, untrusted,
         )?);
     }
-    let writes =
-        !linking || !edits.is_empty() || !matches!(moving.due, Patch::Keep) || leaves.is_empty();
+    let writes = !goals.is_empty() || !matches!(moving.due, Patch::Keep) || leaves.is_empty();
     let linked = if writes {
-        link::write(&rows, now.at, actor, &note, todo.clone(), effects)
-            .map_err(|refused| link_refusal(refused, &todo))?
+        link::write(
+            &rows,
+            now.at,
+            actor,
+            &moves_note(moving),
+            todo.clone(),
+            naming(&goals, deadline)?,
+        )
+        .map_err(|refused| link_refusal(refused, &todo))?
     } else {
         Vec::new()
     };
@@ -884,13 +868,42 @@ pub fn revise_effects(
     Ok((first, events.collect()))
 }
 
+/// The effects that name `goals`, which is how the Prodrome's link writer takes the goals to link
+/// and a deadline for the course. A link keeps no level, so each goal is named with the one move
+/// that the writer drops.
+fn naming(goals: &BTreeSet<TodoId>, deadline: Option<Datetime>) -> Result<Effects, Refusal> {
+    let move_of = |_: &TodoId| Move {
+        bound: Bound::AtLeast { level: Level::ONE },
+        likelihood: Likelihood::CERTAIN,
+    };
+    Ok(match deadline {
+        None => Effects::Open {
+            moves: goals
+                .iter()
+                .map(|goal| (goal.clone(), move_of(goal)))
+                .collect(),
+        },
+        Some(deadline) => Effects::Due {
+            deadline,
+            moves: goals
+                .iter()
+                .map(|goal| {
+                    mk_outcome(move_of(goal), Level::ONE)
+                        .map(|outcome| (goal.clone(), outcome))
+                        .map_err(|e| Refusal::bad_request(e.to_string()))
+                })
+                .collect::<Result<_, _>>()?,
+        },
+    })
+}
+
 /// The note of a write of moves: what it set and dropped, and why.
 fn moves_note(moving: &Moving) -> String {
     let said = moving
         .edits
         .iter()
         .map(|edit| match edit {
-            MoveEdit::Set(situation, _) => format!("+{situation}"),
+            MoveEdit::Set(situation) => format!("+{situation}"),
             MoveEdit::Drop(situation) => format!("-{situation}"),
         })
         .chain(match &moving.due {
@@ -920,51 +933,6 @@ fn link_refusal(refused: Refused, todo: &TodoId) -> Refusal {
     }
 }
 
-/// The moves of a todo with no deadline once `edits` apply to `before`, whose missed levels go
-/// when its deadline does.
-fn open_moves(
-    before: Effects,
-    edits: &[MoveEdit],
-    fits: &dyn Fn(&TodoId) -> Result<(), Refusal>,
-) -> Result<BTreeMap<TodoId, Move>, Refusal> {
-    let mut moves: BTreeMap<TodoId, Move> = match before {
-        Effects::Open { moves } => moves,
-        Effects::Due { moves, .. } => moves
-            .into_iter()
-            .map(|(situation, outcome)| (situation, outcome.done()))
-            .collect(),
-    };
-    for edit in edits {
-        match edit {
-            MoveEdit::Set(situation, Given::Done(done)) => {
-                fits(situation)?;
-                moves.insert(situation.clone(), *done);
-            }
-            MoveEdit::Set(situation, Given::ByDeadline(_)) => {
-                return Err(Refusal::bad_request(format!(
-                    "{} has a missed level, and the todo has no deadline: give --due",
-                    shown(situation.as_str())
-                )));
-            }
-            MoveEdit::Drop(situation) => drop_move(&mut moves, situation)?,
-        }
-    }
-    Ok(moves)
-}
-
-/// The edit with the missed level a deadline asks for given as the done one, which the link drops.
-fn missed_as_done(edit: &MoveEdit) -> Result<MoveEdit, Refusal> {
-    match edit {
-        MoveEdit::Set(situation, Given::Done(done)) => match done.bound {
-            Bound::AtLeast { level } => mk_outcome(*done, level)
-                .map(|outcome| MoveEdit::Set(situation.clone(), Given::ByDeadline(outcome)))
-                .map_err(|e| Refusal::bad_request(e.to_string())),
-            Bound::AtMost { .. } => Ok(edit.clone()),
-        },
-        _ => Ok(edit.clone()),
-    }
-}
-
 /// The revision of the goal `goal` with `todo` out of its group: the way a link is undone.
 fn leaves_group(
     sides: &Sides,
@@ -988,15 +956,13 @@ fn leaves_group(
         )
         .clone();
     }
-    let member = Referent::Here(todo.clone());
-    let linked = Group::of_term(&held.payload.spec)
-        .is_some_and(|group| group.edges().iter().any(|edge| edge.member == member));
-    if !linked {
+    if !link::goals_of(rows, todo, at).contains(goal) {
         return Err(Refusal::bad_request(format!(
             "the todo moves no {}, so there is no move to drop",
             shown(goal.as_str())
         )));
     }
+    let member = Referent::Here(todo.clone());
     let believed = Believed::of(sides, at, untrusted)
         .map_err(|failed| Refusal::internal(failed.to_string()))?;
     members::recompose(
@@ -1008,60 +974,6 @@ fn leaves_group(
         at,
         actor,
     )
-}
-
-/// The moves of a todo with a deadline once `edits` apply to `before`; a move it held without a
-/// missed level must be given one or dropped.
-fn due_moves(
-    before: Effects,
-    edits: &[MoveEdit],
-    fits: &dyn Fn(&TodoId) -> Result<(), Refusal>,
-) -> Result<BTreeMap<TodoId, Outcome>, Refusal> {
-    let (mut moves, unmissed) = match before {
-        Effects::Due { moves, .. } => (moves, BTreeSet::new()),
-        Effects::Open { moves } => (BTreeMap::new(), moves.into_keys().collect()),
-    };
-    for edit in edits {
-        match edit {
-            MoveEdit::Set(situation, Given::ByDeadline(outcome)) => {
-                fits(situation)?;
-                moves.insert(situation.clone(), *outcome);
-            }
-            MoveEdit::Set(situation, Given::Done(_)) => {
-                return Err(Refusal::bad_request(format!(
-                    "{} needs a missed level, since the todo has a deadline: +{situation}=<done>/<missed>",
-                    shown(situation.as_str())
-                )));
-            }
-            MoveEdit::Drop(situation) if unmissed.contains(situation) => {}
-            MoveEdit::Drop(situation) => drop_move(&mut moves, situation)?,
-        }
-    }
-    let left = unmissed
-        .iter()
-        .find(|situation| !moves.contains_key(*situation) && !dropped(edits, situation));
-    if let Some(left) = left {
-        return Err(Refusal::bad_request(format!(
-            "{} has no missed level, and the todo has a deadline now: give it one or drop it",
-            shown(left.as_str())
-        )));
-    }
-    Ok(moves)
-}
-
-fn dropped(edits: &[MoveEdit], situation: &TodoId) -> bool {
-    edits
-        .iter()
-        .any(|edit| matches!(edit, MoveEdit::Drop(gone) if gone == situation))
-}
-
-fn drop_move<A>(moves: &mut BTreeMap<TodoId, A>, situation: &TodoId) -> Result<(), Refusal> {
-    moves.remove(situation).map(|_| ()).ok_or_else(|| {
-        Refusal::bad_request(format!(
-            "the todo moves no {}, so there is no move to drop",
-            shown(situation.as_str())
-        ))
-    })
 }
 
 // Undo and redo are appends, since the chain never rewrites: undo is an involution over a todo's

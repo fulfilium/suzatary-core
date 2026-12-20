@@ -92,7 +92,7 @@ pub enum Act {
     /// `suzatary_record::moves::text`.
     Moves {
         todo: String,
-        /// `+s=0.9,+t<=0.4/1,-u`; "" for no edit, as when only the deadline changes.
+        /// `+s,+t,-u`; "" for no edit, as when only the deadline changes.
         moves: String,
         /// A day, or `none`; kept when absent.
         due: Patch<String>,
@@ -1325,7 +1325,7 @@ mod tests {
         };
         let moves = Act::Moves {
             todo: "gym".to_owned(),
-            moves: "+quietstreet=0.9".to_owned(),
+            moves: "+quietstreet".to_owned(),
             due: Patch::Keep,
             why: "Going keeps the street quiet.".to_owned(),
         };

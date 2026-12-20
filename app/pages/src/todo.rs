@@ -262,8 +262,6 @@ pub enum DeferMsg {
 pub enum MovesMsg {
     Toggle(bool),
     Pick(String),
-    Done(String, String),
-    Missed(String, String),
     Due(String),
     Send,
 }
@@ -743,7 +741,6 @@ impl Model {
             self.moving = Moving::Open(Box::default());
             return Vec::new();
         }
-        let linked = self.linked();
         let Moving::Open(giving) = &mut self.moving else {
             return Vec::new();
         };
@@ -757,19 +754,11 @@ impl Model {
                 giving.pick(situation);
                 Vec::new()
             }
-            MovesMsg::Done(situation, done) => {
-                giving.done(situation, done);
-                Vec::new()
-            }
-            MovesMsg::Missed(situation, missed) => {
-                giving.missed(situation, missed);
-                Vec::new()
-            }
             MovesMsg::Due(due) => {
                 giving.due = due;
                 Vec::new()
             }
-            MovesMsg::Send => match giving.read(linked) {
+            MovesMsg::Send => match giving.read() {
                 Err(words) => {
                     giving.said = Some(words.clone());
                     vec![alert(words)]
@@ -1366,11 +1355,6 @@ impl Model {
         Some(view! { Div "editpanels" [editbox, defer, self.level_box(e), self.moves_box(e)] })
     }
 
-    /// Whether the box says a move is written as a link; false until its page has come.
-    fn linked(&self) -> bool {
-        self.payload().is_some_and(|p| p.linked)
-    }
-
     fn moves_box(&self, e: &Entry) -> Option<Node<Msg>> {
         if !is_open(e) {
             return None;
@@ -1383,10 +1367,10 @@ impl Model {
             Moving::Shut => (false, Giving::default()),
             Moving::Open(giving) => (true, giving.as_ref().clone()),
         };
-        let (today, linked) = (self.today, self.linked());
+        let today = self.today;
         Some(view! { Div "why editbox movesbox" [
             Disclosure::new("Moves…", Fold::of_open(open), "movesbody")
-                .drawn("", Msg::Moves(MovesMsg::Toggle(!open)), move || vec![form.view(&situations, today, linked)]),
+                .drawn("", Msg::Moves(MovesMsg::Toggle(!open)), move || vec![form.view(&situations, today)]),
         ] })
     }
 
