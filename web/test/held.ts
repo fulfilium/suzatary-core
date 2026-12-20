@@ -2,9 +2,8 @@
 // and landed. The test's own reading of an object's parents and prodrome only names what a box serving it would say.
 
 import { readFileSync } from "node:fs"
-import type { ChainNode, ChainSkeleton, InboxNode, InboxSkeleton, StorePayload, StoredObject } from "../src/wire/generated/wire"
-import type { ChainStore, Chains, Core, ObjectStore, Proposals } from "../src/stores/core"
-import type { FoldPayload, Named } from "../src/stores/core"
+import type { ChainNode, ChainSkeleton, FoldPayload, InboxNode, InboxSkeleton, StorePayload, StoredObject } from "../src/wire/generated/wire"
+import type { ChainStore, Chains, Core, Named, ObjectStore, Proposals } from "../src/stores/core"
 import { holdIn, listOf, objectsOf } from "../src/stores/core"
 
 const NAME = /[0-9a-f]{64}/g
