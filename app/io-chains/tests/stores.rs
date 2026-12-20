@@ -449,6 +449,7 @@ fn calendar(root: &Path) {
             "Room 4".to_owned(),
             Attendees::of([CAST.owner.name, CAST.accountant.name], 0),
             status,
+            String::new(),
         )
         .expect("content"),
     };

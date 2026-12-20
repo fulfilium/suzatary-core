@@ -44,6 +44,7 @@ pub struct Content {
     place: String,
     attendees: Attendees,
     status: Status,
+    name: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -80,6 +81,7 @@ impl Content {
         place: String,
         attendees: Attendees,
         status: Status,
+        name: String,
     ) -> Result<Self, NotAnOccurrence> {
         if title.chars().count() > MAX_TEXT {
             return Err(NotAnOccurrence::TooLong("a title"));
@@ -87,12 +89,16 @@ impl Content {
         if place.chars().count() > MAX_TEXT {
             return Err(NotAnOccurrence::TooLong("a place"));
         }
+        if name.chars().count() > MAX_TEXT {
+            return Err(NotAnOccurrence::TooLong("a calendar's name"));
+        }
         Ok(Self {
             title,
             when,
             place,
             attendees,
             status,
+            name,
         })
     }
 
@@ -121,5 +127,11 @@ impl Content {
     #[must_use]
     pub fn status(&self) -> Status {
         self.status
+    }
+
+    /// The name the provider gives its calendar, `""` until a sync has written it.
+    #[must_use]
+    pub fn calendar_name(&self) -> &str {
+        &self.name
     }
 }

@@ -865,7 +865,9 @@ fn a_calendar(read: &crate::instance::Instance) -> anyhow::Result<()> {
     let name = PluginName::parse("ics")?;
     let schema = prodrome_declared::Declaration::admit(suzatary_google::calendar::SCHEMA)
         .map_err(|refused| anyhow::anyhow!("the calendar's schema: {refused}"))?;
-    suzatary_io_chains::plugin_store::PluginStore::at(read.plugins.store(&name)).begin(&schema)?;
+    let begun = suzatary_io_chains::plugin_store::PluginStore::at(read.plugins.store(&name))
+        .begin(&schema)?;
+    two_named_calendars(begun.store(), &schema)?;
     let run = |hour| -> anyhow::Result<LastRun> {
         Ok(LastRun {
             at: chrono::NaiveDate::from_ymd_opt(2026, 10, 8)
@@ -879,6 +881,70 @@ fn a_calendar(read: &crate::instance::Instance) -> anyhow::Result<()> {
     let link = CredentialName::parse(&name, SETTINGS_CALENDAR_LINK)?;
     suzatary_io_local::source_health::beside(&read.mail.heartbeat)
         .join(&run(9)?.health(manifest.allowed(), &[(link, Answer::Status(200))]))?;
+    Ok(())
+}
+
+/// Two calendars of one Google account, each with the name the provider gives it, learned in the
+/// store the fixture declares: a plugin's namespace is its event's actor, whichever store holds it.
+fn two_named_calendars(
+    store: &suzatary_io_chains::objects::Objects<prodrome_declared::Declared>,
+    schema: &prodrome_declared::Declaration,
+) -> anyhow::Result<()> {
+    use suzatary_google::calendar::{
+        Attendees, CalendarName, Content, Occurrence, OccurrenceId, Status, When,
+    };
+    let genesis = prodrome_data::event::Envelope::<prodrome_declared::Declared>::Genesis(
+        prodrome_data::genesis::mk_genesis("plugin", &"0".repeat(32))?,
+    );
+    let name = prodrome_data::event::seal_hash(&genesis);
+    let print = BTreeMap::from([(name, prodrome_data::event::canonical_envelope(&genesis))]);
+    prodrome_store::store::EventStore::<
+        prodrome_declared::Declared,
+        prodrome_data::policy::Untrusted,
+    >::at(
+        store.inner().root(),
+        prodrome_data::policy::Untrusted::none(),
+        prodrome_store::store::Replica::schema(store.inner()).clone(),
+    )
+    .adopt_objects(&print, &name, prodrome_data::husk::Sender::Stranger)?;
+    let google = Actor::new("google")?;
+    let learned = |calendar: &str, named: &str, uid: &str, title: &str, hour: u32| {
+        let begins = chrono::NaiveDate::from_ymd_opt(2026, 10, 8)
+            .and_then(|day| day.and_hms_opt(hour, 0, 0))
+            .context("the fixture's instant")?;
+        let occurrence = Occurrence {
+            id: OccurrenceId::new(
+                CalendarName::parse(calendar)?,
+                uid,
+                &begins.format("%Y%m%dT%H%M%SZ").to_string(),
+            )?,
+            content: Content::new(
+                title.to_owned(),
+                When::timed(begins, begins + Duration::hours(1))?,
+                String::new(),
+                Attendees::of([], 0),
+                Status::Confirmed,
+                named.to_owned(),
+            )?,
+        };
+        let at = prodrome_data::literal::Datetime::new(2026, 10, 8, 9, 0, 0, 0)?;
+        suzatary_store::store::learn(store, vec![occurrence.event(schema, at, &google)?])?;
+        anyhow::Ok(())
+    };
+    learned(
+        "PLUGIN_GOOGLE_ADA_AT_EXAMPLE_TEST",
+        "Ada",
+        "review@example.test",
+        "Quarterly review",
+        10,
+    )?;
+    learned(
+        "PLUGIN_GOOGLE_ADA_AT_EXAMPLE_TEST_1A2B3C4D",
+        "Family",
+        "dinner@example.test",
+        "Dinner at Ada's",
+        18,
+    )?;
     Ok(())
 }
 
