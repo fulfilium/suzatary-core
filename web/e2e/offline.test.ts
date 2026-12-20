@@ -11,6 +11,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { linesHeld } from "./heldlines";
 import { BASE, chainKept, chainLanded, converse, fold, freshConversation, rerunTriage, shownTodos, suite, tapped, WRITE_BASE } from "./harness";
 
 const app = await suite("offline");
@@ -241,13 +242,7 @@ app.scene("a reload without the box keeps the composer, and a first open without
 
   // The box goes away once this device holds every line of the conversation: the worker keeps them after the page is drawn, and a reload
   // before that reads none, so the kept turn has no transcript to be drawn in.
-  await app.page.waitFor(
-    `Promise.all([
-      fetch("/api/stores/lines/skeleton").then((r) => r.json()).then((a) => a.nodes.filter((n) => n.header.node === "line" && n.header.conversation === ${JSON.stringify(id)}).map((n) => n.hash)),
-      new Promise((ok) => { const r = indexedDB.open("suzatary"); r.onsuccess = () => { const q = r.result.transaction("content", "readonly").objectStore("content").getAllKeys(); q.onsuccess = () => (r.result.close(), ok(q.result)); }; }),
-    ]).then(([lines, held]) => lines.length > 0 && lines.every((h) => held.includes(h)))`,
-    { timeout: 15000 },
-  );
+  await app.page.waitFor(linesHeld([id]), { timeout: 15000 });
   await photographed("phone-light-offline-reload-1-reachable");
   await app.page.failRequests(["/api/", "/events"]);
   await app.page.reload();

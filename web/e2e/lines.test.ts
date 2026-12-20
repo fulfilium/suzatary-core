@@ -7,6 +7,7 @@
 import assert from "node:assert/strict"
 
 import type { Recorded } from "./harness"
+import { held, linesHeld, linesOf, rowsOf } from "./heldlines"
 import { LANDED_ROW, PHONE, REPLICA_ROWS, WORKER_MARKS, WORKER_QUESTIONS, WRITE_BASE, snapshotKept, streamAnswered, suite, converse, opened } from "./harness"
 
 const app = await suite("lines")
@@ -17,28 +18,6 @@ const write = async (name: string, store: string, w: string): Promise<void> => {
   await app.page.waitFor(made(name, store))
   await app.page.evaluate(put(name, store, w))
 }
-
-/** Every row of every store of the database `name` but those `but` names, as one string: what the device holds of it. */
-const held = (name: string, but: readonly string[] = []): string => `new Promise((ok, no) => {
-  const r = indexedDB.open(${JSON.stringify(name)})
-  r.onerror = () => no(String(r.error))
-  r.onsuccess = () => {
-    const db = r.result
-    const stores = [...db.objectStoreNames].filter((s) => !${JSON.stringify(but)}.includes(s))
-    if (stores.length === 0) return (db.close(), ok("{}"))
-    const tx = db.transaction(stores, "readonly")
-    const out = {}
-    let left = stores.length
-    for (const s of stores) {
-      const keys = tx.objectStore(s).getAllKeys()
-      const values = tx.objectStore(s).getAll()
-      values.onsuccess = () => {
-        out[s] = keys.result.map((k, i) => [k, values.result[i]])
-        if (--left === 0) (db.close(), ok(JSON.stringify(out)))
-      }
-    }
-  }
-})`
 
 /** The lines' skeleton as the box answers this login: its nodes' names and the keys they name, `{<name>: <hex>}`. */
 const boxLines = `fetch("/api/stores/lines/skeleton").then((r) => r.json()).then((a) => ({ names: a.nodes.map((n) => n.hash), keys: a.keys }))`
@@ -73,8 +52,6 @@ const made = (name: string, store: string): string =>
     r.onerror = () => ok(false)
   }))`
 
-const rowsOf = (name: string, store: string): string =>
-  `${held(name)}.then((all) => JSON.parse(all)[${JSON.stringify(store)}] ?? [])`
 
 /** Whether the device keeps a snapshot of the lines, and which of `hexes`, each bytes in hex, its snapshot or a frame holds. */
 const replicaHolds = (hexes: readonly string[]): string =>
@@ -331,13 +308,7 @@ app.scene("a conversation the device prefetched reads with no network, and one i
   await app.page.navigate(`${WRITE_BASE}/?prefetch=1#/secretary/${lacked}`)
   await app.page.waitFor(`document.querySelector(".turns .turn-person") !== null`, { timeout: 15000 })
   // Every line of both conversations on the device: the content store holds each node the skeleton names for them.
-  const linesOf = (ids: readonly string[]): string =>
-    `fetch("/api/stores/lines/skeleton").then((r) => r.json()).then((a) => a.nodes.filter((n) => n.header.node === "line" && ${JSON.stringify(ids)}.includes(n.header.conversation)).map((n) => n.hash))`
-  const contentNames = `${rowsOf("suzatary", "content")}.then((rows) => rows.map(([k]) => k))`
-  await app.page.waitFor(
-    `Promise.all([${linesOf([kept, lacked])}, ${contentNames}]).then(([lines, held]) => lines.length > 0 && lines.every((h) => held.includes(h)))`,
-    { timeout: 20000 },
-  )
+  await app.page.waitFor(linesHeld([kept, lacked]), { timeout: 20000 })
   // The device keeps each line it wrote as content alone once the box took it and its keys landed: its own record of
   // one is let go then, so content is what a device that did not prefetch the second lacks.
   await app.page.waitFor(
