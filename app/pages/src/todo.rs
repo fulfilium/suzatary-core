@@ -743,6 +743,7 @@ impl Model {
             self.moving = Moving::Open(Box::default());
             return Vec::new();
         }
+        let linked = self.linked();
         let Moving::Open(giving) = &mut self.moving else {
             return Vec::new();
         };
@@ -768,7 +769,7 @@ impl Model {
                 giving.due = due;
                 Vec::new()
             }
-            MovesMsg::Send => match giving.read() {
+            MovesMsg::Send => match giving.read(linked) {
                 Err(words) => {
                     giving.said = Some(words.clone());
                     vec![alert(words)]
@@ -1365,6 +1366,14 @@ impl Model {
         Some(view! { Div "editpanels" [editbox, defer, self.level_box(e), self.moves_box(e)] })
     }
 
+    /// Whether the store holds no effects in force, so that a move is written as a link.
+    fn linked(&self) -> bool {
+        match &self.fold {
+            Reading::Val { v: Some(f) } => f.entries.iter().all(|e| e.moves.is_empty()),
+            Reading::Val { v: None } | Reading::Loading | Reading::Error { .. } => false,
+        }
+    }
+
     fn moves_box(&self, e: &Entry) -> Option<Node<Msg>> {
         if !is_open(e) {
             return None;
@@ -1377,10 +1386,10 @@ impl Model {
             Moving::Shut => (false, Giving::default()),
             Moving::Open(giving) => (true, giving.as_ref().clone()),
         };
-        let today = self.today;
+        let (today, linked) = (self.today, self.linked());
         Some(view! { Div "why editbox movesbox" [
             Disclosure::new("Moves…", Fold::of_open(open), "movesbody")
-                .drawn("", Msg::Moves(MovesMsg::Toggle(!open)), move || vec![form.view(&situations, today)]),
+                .drawn("", Msg::Moves(MovesMsg::Toggle(!open)), move || vec![form.view(&situations, today, linked)]),
         ] })
     }
 

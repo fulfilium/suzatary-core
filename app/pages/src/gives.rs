@@ -18,6 +18,9 @@ use crate::todoparts::kind;
 use viewtree::Attr::Type;
 use viewtree::kit::para;
 
+/// The done level a link carries: a link holds no level, so the one the wire asks for is the whole.
+const FULL: u8 = 100;
+
 /// The levels typed for one situation, as whole percents.
 #[derive(Debug, Clone, Default)]
 struct Levels {
@@ -74,7 +77,7 @@ impl Giving {
 
     /// The moves given and the day typed, in the words of whatever is refused. A missed level
     /// typed before the date was taken away is not sent.
-    pub(crate) fn read(&self) -> Result<(Vec<Gives>, Option<String>), String> {
+    pub(crate) fn read(&self, linked: bool) -> Result<(Vec<Gives>, Option<String>), String> {
         let percent = |what: &str, situation: &str, typed: &str| {
             typed.trim().parse::<u8>().map_err(|_| {
                 format!("Give the {what} level of {situation} as a whole percent, from 0 to 100.")
@@ -90,10 +93,15 @@ impl Giving {
                     typed if dated => Some(percent("missed", situation, typed)?),
                     _ => None,
                 };
+                let done = if linked {
+                    FULL
+                } else {
+                    percent("done", situation, &levels.done)?
+                };
                 Ok(Gives {
                     situation: situation.clone(),
-                    done: percent("done", situation, &levels.done)?,
-                    missed,
+                    done,
+                    missed: missed.filter(|_| !linked),
                 })
             })
             .collect::<Result<Vec<_>, String>>()?;
@@ -108,7 +116,8 @@ impl Giving {
         Ok((gives, due))
     }
 
-    pub(crate) fn view(&self, situations: &[String], today: NaiveDate) -> Node<Msg> {
+    /// `linked`: the store holds no effects, so a move is a link and holds no level to type.
+    pub(crate) fn view(&self, situations: &[String], today: NaiveDate, linked: bool) -> Node<Msg> {
         let pick = |situation: &String| {
             let id = situation.clone();
             let on = Switch::from(self.rows.contains_key(situation));
@@ -116,6 +125,9 @@ impl Giving {
                 .map(move |Press| Msg::Moves(MovesMsg::Pick(id.clone())))
         };
         let levels = |situation: &String, levels: &Levels| {
+            if linked {
+                return view! { Div "draftrow" [view! { Span "givesituation" [situation.as_str()] }] };
+            }
             let (done, missed) = (situation.clone(), situation.clone());
             view! { Div "draftrow" [
                 view! { Span "givesituation" [situation.as_str()] },
@@ -136,7 +148,11 @@ impl Giving {
             ] }
         };
         view! { Div "pickerhead draftform" [
-            para("meta", "Each situation picked is held at or above its done level once the todo is done. Leave out what stays as it is."),
+            para("meta", if linked {
+                "Each situation picked is fed by this todo. Leave out what stays as it is."
+            } else {
+                "Each situation picked is held at or above its done level once the todo is done. Leave out what stays as it is."
+            }),
             (!situations.is_empty()).then(|| view! { Div "chipfield" [
                 para("chipprompt", "Situations"),
                 view! { Div "chiprow" [situations.iter().map(pick).collect::<Vec<_>>()] },
