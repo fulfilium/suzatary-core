@@ -17,7 +17,7 @@ use prodrome_fpl::fpl;
 use prodrome_reading::link::{self, Refused};
 use prodrome_term::term::{KernelF, Member, Term, TermF};
 use prodrome_todo::event::{Effects, mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
-use prodrome_todo::group::Group;
+use prodrome_todo::group::{Group, Referent};
 use prodrome_todo::payload::Payload as _;
 use regex::Regex;
 use suzatary_record::record::{
@@ -33,6 +33,7 @@ use suzatary_base::zone::Moment;
 use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 use suzatary_signatures::believed::Believed;
 
+use crate::members;
 use crate::waits::Waits;
 use suzatary_record::moves::{Due, Given, MoveEdit, Moving, Unfit, in_force};
 
@@ -794,16 +795,6 @@ pub fn revise_effects(
     }
     let rows = prodrome_reading::view::entries(&sides.0, &sides.1, now.at, untrusted)
         .map_err(|e| Refusal::internal(e.to_string()))?;
-    if link::movers(&rows).is_empty()
-        && moving
-            .edits
-            .iter()
-            .any(|edit| matches!(edit, MoveEdit::Drop(_)))
-    {
-        return Err(Refusal::bad_request(
-            "removing a move is not possible in this store yet",
-        ));
-    }
     let candidates = in_force(&sides.0, now.at, untrusted)
         .remove(&todo)
         .unwrap_or_default();
@@ -831,11 +822,24 @@ pub fn revise_effects(
             shown(todo.as_str())
         ))),
     };
-    // A link keeps no level, so with no effects in force a deadline asks for no missed one.
-    let edits = if deadline.is_some() && link::movers(&rows).is_empty() {
-        moving.edits.iter().map(missed_as_done).collect()
+    let linking = link::movers(&rows).is_empty();
+    // A link keeps no level, so with no effects in force a deadline asks for no missed one, and a
+    // drop is the todo leaving its goal's group.
+    let (edits, leaving) = if linking {
+        let (leaving, kept): (Vec<_>, Vec<_>) = moving
+            .edits
+            .iter()
+            .partition(|edit| matches!(edit, MoveEdit::Drop(_)));
+        let kept = kept
+            .into_iter()
+            .map(|edit| match deadline {
+                Some(_) => missed_as_done(edit),
+                None => Ok(edit.clone()),
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        (kept, leaving)
     } else {
-        moving.edits.clone()
+        (moving.edits.clone(), Vec::new())
     };
     let effects = match deadline {
         None => Effects::Open {
@@ -846,6 +850,42 @@ pub fn revise_effects(
             moves: due_moves(before, &edits, &fits)?,
         },
     };
+    let note = moves_note(moving);
+    let mut leaves = Vec::new();
+    for edit in leaving {
+        let MoveEdit::Drop(goal) = edit else { continue };
+        if edits
+            .iter()
+            .any(|set| matches!(set, MoveEdit::Set(named, _) if named == goal))
+        {
+            return Err(Refusal::bad_request(format!(
+                "{} is both set and dropped",
+                shown(goal.as_str())
+            )));
+        }
+        leaves.push(leaves_group(
+            sides, &rows, &todo, goal, now.at, actor, untrusted,
+        )?);
+    }
+    let writes =
+        !linking || !edits.is_empty() || !matches!(moving.due, Patch::Keep) || leaves.is_empty();
+    let linked = if writes {
+        link::write(&rows, now.at, actor, &note, todo.clone(), effects)
+            .map_err(|refused| link_refusal(refused, &todo))?
+    } else {
+        Vec::new()
+    };
+    let mut events = leaves.into_iter().chain(linked);
+    let Some(first) = events.next() else {
+        return Err(Refusal::bad_request(
+            "these moves change nothing in this store",
+        ));
+    };
+    Ok((first, events.collect()))
+}
+
+/// The note of a write of moves: what it set and dropped, and why.
+fn moves_note(moving: &Moving) -> String {
     let said = moving
         .edits
         .iter()
@@ -859,29 +899,25 @@ pub fn revise_effects(
             Patch::Set(Due::Never) => Some("due none".to_owned()),
         })
         .collect::<Vec<_>>();
-    let note = match moving.why.as_str() {
+    match moving.why.as_str() {
         "" => format!("moves {}", said.join(" ")),
         why => format!("moves {}: {why}", said.join(" ")),
-    };
-    let mut events = link::write(&rows, now.at, actor, &note, todo.clone(), effects)
-        .map_err(|refused| match refused {
-            Refused::NoSuchTodo(_) => Refusal::not_found(format!(
-                "no todo with id {} on the chain",
-                shown(todo.as_str())
-            )),
-            Refused::Costs(_) => Refusal::bad_request(
-                "a cost cannot be a link yet, so this store cannot take a move with a cost",
-            ),
-            Refused::Store(e) => Refusal::bad_request(e.to_string()),
-            Refused::Fpl(e) => Refusal::bad_request(e.to_string()),
-        })?
-        .into_iter();
-    let Some(first) = events.next() else {
-        return Err(Refusal::bad_request(
-            "these moves change nothing in this store",
-        ));
-    };
-    Ok((first, events.collect()))
+    }
+}
+
+/// The refusal a link writer's refusal is, said of `todo`.
+fn link_refusal(refused: Refused, todo: &TodoId) -> Refusal {
+    match refused {
+        Refused::NoSuchTodo(_) => Refusal::not_found(format!(
+            "no todo with id {} on the chain",
+            shown(todo.as_str())
+        )),
+        Refused::Costs(_) => Refusal::bad_request(
+            "a cost cannot be a link yet, so this store cannot take a move with a cost",
+        ),
+        Refused::Store(e) => Refusal::bad_request(e.to_string()),
+        Refused::Fpl(e) => Refusal::bad_request(e.to_string()),
+    }
 }
 
 /// The moves of a todo with no deadline once `edits` apply to `before`, whose missed levels go
@@ -917,17 +953,61 @@ fn open_moves(
 }
 
 /// The edit with the missed level a deadline asks for given as the done one, which the link drops.
-fn missed_as_done(edit: &MoveEdit) -> MoveEdit {
+fn missed_as_done(edit: &MoveEdit) -> Result<MoveEdit, Refusal> {
     match edit {
         MoveEdit::Set(situation, Given::Done(done)) => match done.bound {
-            Bound::AtLeast { level } => mk_outcome(*done, level).map_or_else(
-                |_| edit.clone(),
-                |outcome| MoveEdit::Set(situation.clone(), Given::ByDeadline(outcome)),
-            ),
-            Bound::AtMost { .. } => edit.clone(),
+            Bound::AtLeast { level } => mk_outcome(*done, level)
+                .map(|outcome| MoveEdit::Set(situation.clone(), Given::ByDeadline(outcome)))
+                .map_err(|e| Refusal::bad_request(e.to_string())),
+            Bound::AtMost { .. } => Ok(edit.clone()),
         },
-        _ => edit.clone(),
+        _ => Ok(edit.clone()),
     }
+}
+
+/// The revision of the goal `goal` with `todo` out of its group: the way a link is undone.
+fn leaves_group(
+    sides: &Sides,
+    rows: &[prodrome_reading::view::Entry<TodoEvent>],
+    todo: &TodoId,
+    goal: &TodoId,
+    at: Datetime,
+    actor: &str,
+    untrusted: &Untrusted,
+) -> Result<TodoEvent, Refusal> {
+    let mut held = crate::todos::current(&sides.0, at, goal.as_str()).ok_or_else(|| {
+        Refusal::not_found(format!(
+            "no todo with id {} on the chain",
+            shown(goal.as_str())
+        ))
+    })?;
+    if let Some(entry) = rows.iter().find(|entry| &entry.key == goal) {
+        held.payload.spec = prodrome_reading::groups::in_force(
+            entry.spec(),
+            prodrome_data::instant::instant_of(at),
+        )
+        .clone();
+    }
+    let member = Referent::Here(todo.clone());
+    let linked = Group::of_term(&held.payload.spec)
+        .is_some_and(|group| group.edges().iter().any(|edge| edge.member == member));
+    if !linked {
+        return Err(Refusal::bad_request(format!(
+            "the todo moves no {}, so there is no move to drop",
+            shown(goal.as_str())
+        )));
+    }
+    let believed = Believed::of(sides, at, untrusted)
+        .map_err(|failed| Refusal::internal(failed.to_string()))?;
+    members::recompose(
+        &held,
+        &[],
+        &[member],
+        &Patch::Keep,
+        &believed.stores(),
+        at,
+        actor,
+    )
 }
 
 /// The moves of a todo with a deadline once `edits` apply to `before`; a move it held without a

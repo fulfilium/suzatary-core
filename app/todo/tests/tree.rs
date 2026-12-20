@@ -538,3 +538,62 @@ fn a_write_of_moves_leaves_a_store_with_no_effects_in_force_without_any() {
     let after = folded_at(&events, at(20));
     assert!(prodrome_reading::link::movers(&after.entries).is_empty());
 }
+
+/// A move set in a store with no effects in force is undone by a drop: the todo leaves the goal's group.
+#[test]
+fn a_dropped_move_in_a_store_with_no_effects_in_force_takes_the_todo_out_of_the_goals_group() {
+    use suzatary_base::zone::{Moment, Zone};
+    use suzatary_record::moves::{Given, MoveEdit, Moving};
+    use suzatary_record::todo::Patch;
+
+    let mut events = vec![situation("gate", 0.8), todo("fix", fpl::mk_absent())];
+    let gain = Move {
+        bound: Bound::AtLeast {
+            level: Level::new(0.9).expect("a level"),
+        },
+        likelihood: Likelihood::CERTAIN,
+    };
+    let revising = |edits, events: &mut Vec<_>, instant| {
+        let preview = Preview::chain(events);
+        let moving = Moving {
+            todo: "fix".to_owned(),
+            edits,
+            due: Patch::Keep,
+            why: String::new(),
+        };
+        let (first, rest) = suzatary_todo::authoring::revise_effects(
+            preview.sides(),
+            &moving,
+            Moment {
+                at: at(instant),
+                zone: Zone::UTC,
+            },
+            "ada",
+            &Untrusted::none(),
+        )
+        .expect("the moves are written");
+        events.push(first);
+        events.extend(rest);
+    };
+    revising(
+        vec![MoveEdit::Set(id("gate"), Given::Done(gain))],
+        &mut events,
+        10,
+    );
+    let held = |events: &[_]| {
+        let after = folded_at(events, at(30));
+        let gate = after
+            .entries
+            .iter()
+            .find(|entry| entry.key == id("gate"))
+            .expect("the goal");
+        prodrome_todo::group::Group::of_term(prodrome_reading::groups::in_force(
+            gate.spec(),
+            prodrome_data::instant::instant_of(at(30)),
+        ))
+        .map_or(0, |group| group.edges().len())
+    };
+    assert_eq!(held(&events), 1);
+    revising(vec![MoveEdit::Drop(id("gate"))], &mut events, 20);
+    assert_eq!(held(&events), 0);
+}
