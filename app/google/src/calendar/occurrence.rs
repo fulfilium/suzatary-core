@@ -32,6 +32,8 @@ pub struct Said<'a> {
     /// Each attendee's display name, `""` for one with none; an address is never read.
     pub attendees: Vec<&'a str>,
     pub status: Status,
+    /// The provider's name for the calendar, `""` for none.
+    pub calendar: &'a str,
 }
 
 /// The event every occurrence is learned by.
@@ -39,6 +41,9 @@ const LEARNED: &str = "Learned";
 
 /// The registers a calendar reads, each written by the field of its name.
 const REGISTERS: [&str; 6] = ["attendees", "place", "status", "title", "unnamed", "when"];
+
+/// The register a store of an older schema lacks.
+const NAME: &str = "name";
 
 fn text(event: &Declared, field: &'static str) -> Result<String, NotAnOccurrence> {
     match written(event, field)? {
@@ -70,12 +75,14 @@ impl Occurrence {
                 shorten(said.place, MAX_TEXT).to_owned(),
                 Attendees::of(said.attendees, 0),
                 said.status,
+                shorten(said.calendar, MAX_TEXT).to_owned(),
             )
             .ok()?,
         })
     }
 
     /// Whether a store at `schema` is a calendar: its every register is one this reader reads.
+    /// A store from before calendars had names has no `name` and reads with `""`.
     #[must_use]
     pub fn reads(schema: &Declaration) -> bool {
         REGISTERS.iter().all(|name| schema.register(name).is_some())
@@ -109,6 +116,11 @@ impl Occurrence {
             text(event, "place")?,
             attendees,
             Status::parse(&text(event, "status")?)?,
+            if event.schema().register(NAME).is_some() {
+                text(event, NAME)?
+            } else {
+                String::new()
+            },
         )?;
         Ok(Self { id, content })
     }
@@ -150,6 +162,7 @@ impl Occurrence {
             ),
             ("unnamed", Value::int(i64::from(attendees.unnamed()))),
             ("status", Value::str(self.content.status().as_str())),
+            (NAME, Value::str(self.content.calendar_name())),
         ];
         Declared::from_value(
             schema,
@@ -190,6 +203,7 @@ mod tests {
                 String::new(),
                 Attendees::of(attendees.iter().copied(), 1),
                 Status::Confirmed,
+                String::new(),
             )
             .expect("content"),
         }
@@ -237,6 +251,32 @@ mod tests {
             (1, 2),
             "{stored}"
         );
+    }
+
+    /// The stored-format boundary: a store written before calendars carried a name still reads,
+    /// with no name, until its next sync writes one.
+    #[test]
+    fn an_occurrence_stored_before_names_reads_without_one() {
+        let older = Declaration::admit(
+            &crate::calendar::SCHEMA
+                .replace(", Field(name='name', type=Text())", "")
+                .replace(
+                    "Register(name='name', order=Discrete(), inflationary=False, writes=(Write(event='Learned', field='name'),)), ",
+                    "",
+                ),
+        )
+        .expect("lawful");
+        assert!(Occurrence::reads(&older));
+        let ics = Actor::new("ics").expect("an actor");
+        let named = canonical(
+            &standup("Standup", &[], "PLUGIN_ICS_HOME")
+                .event(&schema(), at(), &ics)
+                .expect("an event"),
+        );
+        let stored = named.replace(", name=''", "");
+        assert_ne!(stored, named);
+        let read = Occurrence::of(&parse_event(&older, &stored).expect("parses")).expect("reads");
+        assert_eq!(read.content.calendar_name(), "");
     }
 
     #[test]
