@@ -45,8 +45,8 @@ async function add(title: string, id: string): Promise<void> {
   await untilReplica(app.page);
   await app.page.click(".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null`);
-  await app.page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
-  await app.page.type(".draftbody", typed(title));
+  await app.page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
+  await app.page.type(".sourcefield-text", typed(title));
   await app.page.click(".addbtn");
   await app.page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });
 }

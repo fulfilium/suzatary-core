@@ -84,7 +84,6 @@ esbuild web/src/typst/worker.ts \
   --format=esm \
   --target=es2022 \
   --define:__CONTENT__="$content" \
-  --external:./typeset.js \
   --outfile=web/dist/typstwork.js
 
 esbuild web/src/stores/worker.ts \

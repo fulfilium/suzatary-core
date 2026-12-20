@@ -650,8 +650,8 @@ export const tapped = (page: Page, selector: string): Promise<void> => answered(
 export async function addTodo(page: Page, body: string, cycle = false): Promise<string> {
   await tapped(page, ".picker .pickerhandle");
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
-  await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
-  await page.type(".draftbody", body);
+  await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
+  await page.type(".sourcefield-text", body);
   if (cycle) await page.clickText(".addsheet .choice > *", "After a pass");
   await tapped(page, ".addbtn");
   const id = body.toLowerCase().replace(/[^a-z0-9]+/g, "");

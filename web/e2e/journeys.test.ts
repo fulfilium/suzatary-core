@@ -74,8 +74,8 @@ const unfold = async (panel: string): Promise<void> => {
 /** A todo added from the list's sheet, listed (a line, or a peek in a folded group) and held by the box; its id answers. */
 const add = async (body: string): Promise<string> => {
   await answered(page, "the add handle", () => page.click(".picker .pickerhandle"));
-  await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
-  await page.type(".draftbody", body);
+  await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
+  await page.type(".sourcefield-text", body);
   await answered(page, "Add", () => page.click(".addbtn"));
   const id = body.toLowerCase().replace(/[^a-z0-9]+/g, "");
   await page.waitFor(`document.querySelector('${row(id)}, .peek[data-todo="${id}"]') !== null`);
@@ -330,8 +330,8 @@ app.scene("journey 4: a todo's text and its date are edited on its page, and the
   const authored = (await written(id)).filter((kind) => kind === "Authored").length;
   await openPage(id);
   await unfold(".editbox:not(.deferbox):not(.levelbox):not(.movesbox)");
-  await page.waitFor(`document.querySelector(".editbox .draftbody") !== null`);
-  await fill(".editbox .draftbody", "File the permit, edited");
+  await page.waitFor(`document.querySelector(".editbox .sourcefield-text") !== null`);
+  await fill(".editbox .sourcefield-text", "File the permit, edited");
   await answered(page, "Save", () => page.click(".editbox .addbtn"));
   await page.waitFor(`document.querySelector(".todolead")?.textContent?.includes("edited") === true`);
   await page.waitFor(`fetch("/api/todo/${id}").then((r) => r.json()).then((b) => b.entry.authored.body === "File the permit, edited")`);

@@ -31,6 +31,7 @@ impl Program for Unknown {
     type Msg = Msg;
     type Effect = Effect<Never>;
     type Flags = Opened<At>;
+    type Cause = std::convert::Infallible;
     type Slot = Slot<Never, Never>;
     type Sub = runtime::Sub;
 

@@ -67,7 +67,7 @@ pub enum Hold {
 
 viewtree::kinded!(Hold: Page, Titles, Subject);
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Model<V: View> {
     context: Context,
     at: V::At,
@@ -75,6 +75,20 @@ pub struct Model<V: View> {
     behind: Option<Behind>,
     known: Known,
     folds: Folds<Folded, FOLDS>,
+}
+
+/// Cloned by hand: a derive would ask `V: Clone`, and a view is only ever a marker.
+impl<V: View> Clone for Model<V> {
+    fn clone(&self) -> Self {
+        Self {
+            context: self.context.clone(),
+            at: self.at.clone(),
+            reading: self.reading.clone(),
+            behind: self.behind.clone(),
+            known: self.known.clone(),
+            folds: self.folds.clone(),
+        }
+    }
 }
 
 /// What a fold of a view page is about: the saved briefing's source, the answer's "…" menu and its
@@ -107,6 +121,7 @@ impl<V: View> Program for One<V> {
     type Msg = Msg;
     type Effect = Effect<Never>;
     type Flags = Opened<V::At>;
+    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Never>;
     type Sub = runtime::Sub;
 

@@ -35,7 +35,9 @@ if [[ "$scanned" != "$present" ]]; then
 fi
 echo "==> the one door: $present .ts files, all of them plain text, all of them scanned"
 
-if grep -Rn --binary-files=text --include='*.ts' \
+# The framework's source field draws a preview into a sandboxed iframe (no script, no origin) unless the page supplies its own
+# `preview`, which this app always does (web/src/pages/parts.ts, through the tripwire), so that one file is the one `srcdoc`.
+if grep -Rn --binary-files=text --include='*.ts' --exclude='sourcefield.ts' \
     -e '\.outerHTML' -e 'insertAdjacentHTML' -e 'document\.write' \
     -e 'DOMParser' -e 'createContextualFragment' \
     -e 'setHTMLUnsafe' -e 'parseHTMLUnsafe' -e 'srcdoc' \

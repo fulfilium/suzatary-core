@@ -13,10 +13,10 @@ export function fold_key(known: string): string | undefined;
 /** `suzatary_api::fold_key::until_ms`: the epoch milliseconds a fold's `next.at` names; throws on a text that is no ISO instant. */
 export function fold_until(at: string): number;
 
-/** The machine of one field of Typst source (`app/pages/src/editor.rs`, `viewtree::export_stepper!`): JSON of an `EditEvent` in, of an `EditStep` out. */
+/** The machine of one field of Typst source (`sourcefield::SourceField`, `viewtree::export_stepper!` in `app/pages/src/lib.rs`): JSON of a `SourceEvent` in, of a `SourceStep` out. */
 export class Editor {
   constructor();
-  /** JSON of the `EditReading` it opens with. */
+  /** JSON of the `SourceReading` it opens with. */
   reading(): string;
   step(event: string): string;
   free(): void;
@@ -78,6 +78,12 @@ declare class Page {
   asked(handle: number): string | undefined;
   /** The host will not answer the effect that carries the handle: the patches that clear what waited on it. */
   let_go(handle: number): Uint8Array;
+  /** The painted elements in view, by id; the patches of the held readings that this lets through. */
+  look(ids: Uint32Array): Uint8Array | undefined;
+  /** Takes the held readings, in order, whatever they move. */
+  show(): Uint8Array | undefined;
+  /** How many rows the held reading would change; 0 when none is held. */
+  waiting(): number;
   free(): void;
   /** `{"flags": …, "inputs": […]}` (`Hosted::rehearsal`), or undefined for a page that has none. */
   static rehearsal(): string | undefined;

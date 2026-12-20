@@ -2,7 +2,6 @@
 
 import d from "../wire/decoder"
 import once from "../algebra/once"
-import edit from "./edit"
 
 export namespace compiler {
   // `fetch` ends at the response's headers; `instantiate` is the body's download and its compile, which overlap.
@@ -43,16 +42,26 @@ export namespace compiler {
     return r.v.html !== null && errors.length === 0 ? { type: "Html", html: r.v.html } : { type: "Failed", errors: errors.length === 0 ? ["no html"] : errors }
   }
 
+  // What a call of the module that fails says, as the reason: the module throws the text of its refusal.
+  const refusal = (call: () => void): string | undefined => {
+    try {
+      call()
+      return undefined
+    } catch (e) {
+      return String(e)
+    }
+  }
+
   type Typesetter = InstanceType<(typeof import("./typeset.js"))["Typesetter"]>
 
   // A file the module refuses fails every compile, saying why.
   export const world = (t: Typesetter, files: Files): World => {
-    const refused = Object.entries(files).flatMap(([k, text]) => edit.refusal(() => t.set_file(k, text)) ?? [])
+    const refused = Object.entries(files).flatMap(([k, text]) => refusal(() => t.set_file(k, text)) ?? [])
     const failed = (errors: readonly string[]): Compiled => ({ type: "Failed", errors })
     return {
       compile: (main, state) => {
         if (refused.length > 0) return failed(refused)
-        const stated = edit.refusal(() => t.set_file("/state.json", state))
+        const stated = refusal(() => t.set_file("/state.json", state))
         return stated === undefined ? read(t.compile_html(main)) : failed([stated])
       },
     }

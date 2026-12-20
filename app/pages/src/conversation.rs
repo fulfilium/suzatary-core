@@ -483,6 +483,7 @@ impl Program for Conversation {
     type Msg = Msg;
     type Effect = Effect;
     type Flags = Flags;
+    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask, Stream>;
     type Sub = runtime::Sub;
 

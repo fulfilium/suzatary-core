@@ -80,8 +80,8 @@ async function addedForDemo(page: Page, demo: string): Promise<string> {
   const id = `${demo}demo${word}`;
   await page.click(".picker .pickerhandle");
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
-  await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
-  await page.type(".draftbody", `${demo[0]?.toUpperCase()}${demo.slice(1)} demo ${word}`);
+  await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
+  await page.type(".sourcefield-text", `${demo[0]?.toUpperCase()}${demo.slice(1)} demo ${word}`);
   await page.click(".addbtn");
   await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
   await page.waitFor(`document.querySelector('${row(id)}') !== null && ${ON_ITS_WAY} === 0`, { timeout: 15000 });
@@ -182,17 +182,17 @@ async function keptSteps(page: Page, stage: Stage): Promise<void> {
   const id = `keptdemo${word}`;
   await page.click(".picker .pickerhandle");
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
-  await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
-  await page.type(".draftbody", `Kept demo ${word}`);
+  await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
+  await page.type(".sourcefield-text", `Kept demo ${word}`);
   await page.click(".addbtn");
   await page.waitFor(`document.getElementById("toast")?.textContent === "added ${id}"`, { timeout: 8000 });
   await page.waitFor(`fetch("/api/todo/${id}").then((r) => r.ok)`, { timeout: 15000 });
   await page.evaluate(`(() => { location.hash = "#/todo/${id}"; return true; })()`);
   await page.waitFor(`document.querySelector(".todoview .todobody") !== null`, { timeout: 8000 });
   await page.click(`${EDIT_BOX} .fold`);
-  await page.waitFor(`document.querySelector("${EDIT_BOX} .draftbody") !== null`, { timeout: 8000 });
+  await page.waitFor(`document.querySelector("${EDIT_BOX} .sourcefield-text") !== null`, { timeout: 8000 });
   if (stage === "open") return;
-  await page.type(`${EDIT_BOX} .draftbody`, "!");
+  await page.type(`${EDIT_BOX} .sourcefield-text`, "!");
   await page.waitFor(`document.querySelector("${EDIT_BOX} .markupfield.changed") !== null`, { timeout: 4000 });
   if (stage === "typed") return;
   // The toast of the add stands over the foot of the page, where Save is, until it is put away.
@@ -534,23 +534,70 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       await page.click(".picker .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
-      await page.type(".draftbody", "Renew the lease");
+      await page.type(".sourcefield-text", "Renew the lease");
       await page.evaluate(`document.querySelector(".scrim").click()`);
       await page.waitFor(`document.querySelector(".addsheet.open") === null`);
       await openInPlace(page, todos.checklist.id);
       await page.click(`.rowopen[data-todo="${todos.checklist.id}"] .addsub`);
       await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
-      await page.waitFor(`document.querySelector(".draftbody").value === "Renew the lease"`);
+      await page.waitFor(`document.querySelector(".sourcefield-text").value === "Renew the lease"`);
     },
     undo: async (page: Page): Promise<void> => {
       // The words typed are a draft the device keeps, so they are deleted before the sheet is closed.
-      await page.evaluate(`(() => { const f = document.querySelector(".draftbody"); f.focus(); f.select(); return true; })()`);
+      await page.evaluate(`(() => { const f = document.querySelector(".sourcefield-text"); f.focus(); f.select(); return true; })()`);
       await page.press("Backspace");
-      await page.waitFor(`document.querySelector(".draftbody").value === ""`);
+      await page.waitFor(`document.querySelector(".sourcefield-text").value === ""`);
       await page.evaluate(`document.querySelector(".scrim").click()`);
       await page.waitFor(`document.querySelector(".addsheet.open") === null`);
     },
   },
+  // The source field's states, in the add sheet: a completion open, the hover line, a source that does not compile, and a
+  // compile too slow to be kept (the last page stays, with the field's own words).
+  ...(
+    [
+      { name: "field-completion", text: "#ci", wait: `document.querySelector(".sourcefield-menu:not([hidden]) .sourcefield-item") !== null` },
+      { name: "field-hover", text: "#circle", wait: `(document.querySelector(".sourcefield-hover:not([hidden])")?.textContent ?? "") !== ""`, key: "ArrowLeft" },
+      { name: "field-broken", text: "Renew the *passport* ] today", wait: `document.querySelector(".sourcefield-problems li") !== null` },
+      {
+        name: "field-slow",
+        text: "#let n = 0\n#for i in range(3000) { for j in range(3000) { for k in range(300) { n += 1 } } }",
+        wait: `document.querySelector(".sourcefield-problems")?.textContent?.includes("took too long") === true`,
+      },
+    ] as const
+  ).map(
+    (field): Shot => ({
+      name: field.name,
+      hash: "#/",
+      ready: `document.querySelectorAll(".tree .row").length > 0`,
+      base: WRITE_BASE,
+      phoneOnly: true,
+      act: async (page: Page): Promise<void> => {
+        await page.click(".picker .pickerhandle");
+        await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
+        await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
+        if (field.name === "field-slow") {
+          // A source set whole after the compiler has answered once: its limit starts at the first answer, so keys typed one by one would not reach it.
+          await page.type(".sourcefield-text", "ok");
+          await page.waitFor(`document.querySelector(".sourcefield-preview")?.textContent?.includes("ok") === true`, { timeout: 30000 });
+          await page.evaluate(`(() => { const f = document.querySelector(".sourcefield-text"); f.value = ${JSON.stringify(field.text)}; f.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+        } else await page.type(".sourcefield-text", field.text);
+        if ("key" in field) {
+          // The key moves the caret only when no menu is open, and the menu opens when the answer to the typing arrives, so the answer is awaited and an open menu shut first.
+          await page.waitFor(`document.querySelector(".sourcefield-preview")?.dataset.preview === "Current"`, { timeout: 30000 });
+          if ((await page.evaluate(`document.querySelector(".sourcefield-menu:not([hidden])") !== null`)) === true) await page.press("Escape");
+          await page.press(field.key);
+        }
+        await page.waitFor(field.wait, { timeout: 30000 });
+      },
+      undo: async (page: Page): Promise<void> => {
+        await page.evaluate(`(() => { const f = document.querySelector(".sourcefield-text"); f.focus(); f.select(); return true; })()`);
+        await page.press("Backspace");
+        await page.waitFor(`document.querySelector(".sourcefield-text").value === ""`);
+        await page.evaluate(`document.querySelector(".scrim").click()`);
+        await page.waitFor(`document.querySelector(".addsheet.open") === null`);
+      },
+    }),
+  ),
   // The list's one control opened: the search, the filters and the grouping under the title.
   {
     name: "list-finder",
@@ -706,7 +753,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       await page.click(".picker .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
-      await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
+      await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
       await page.click(".addbtn");
       await page.waitFor(`[...document.querySelectorAll(".addsheet .formrefusal")].some((p) => !p.hidden)`);
     },
@@ -725,7 +772,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       await page.click(".picker .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
-      await page.type(".draftbody", "Renew the lease");
+      await page.type(".sourcefield-text", "Renew the lease");
     },
     undo: async (page: Page): Promise<void> => {
       await page.evaluate(`document.querySelector(".scrim").click()`);
@@ -997,7 +1044,7 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await foldRefused(page);
-      await page.resumeRequests();
+      // Held in place of the refusal with no gap between: a page the box answers again asks for itself, and the line would be gone.
       held = await page.holdRequests(["/api/"]);
       await page.click("#view .problem .retry");
       await page.untilHeld();
@@ -1016,7 +1063,7 @@ const SHOTS: readonly Shot[] = [
       await foldRefused(page);
       await page.click("#view .problem .retry");
       await page.untilFailed();
-      await page.waitFor(FOLD_REFUSED, { timeout: 15000 });
+      await refusedShown(page);
     },
     undo: foldRestored,
   },
@@ -1028,8 +1075,10 @@ const SHOTS: readonly Shot[] = [
     phoneOnly: true,
     act: async (page: Page): Promise<void> => {
       await foldRefused(page);
-      await page.resumeRequests();
+      // Held while Retry is pressed and let through after, for the same reason: no moment when the box answers and the line is not there.
+      const release = await page.holdRequests(["/api/"]);
       await page.click("#view .problem .retry");
+      await release();
       // Polled inside the page: `waitFor` stops a page that says "Could not load", which this one does until the box answers.
       await page.evaluate(`new Promise((done) => { const t = setInterval(() => { if (document.querySelectorAll(".tree .row").length > 0 && document.querySelector("#view .problem") === null) { clearInterval(t); done(true); } }, 50); })`);
     },
@@ -1124,8 +1173,8 @@ const SHOTS: readonly Shot[] = [
       if (!exists) {
         await page.click(".picker .pickerhandle");
         await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
-        await page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
-        await page.type(".draftbody", "Deferral graph demo");
+        await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
+        await page.type(".sourcefield-text", "Deferral graph demo");
         // Only a todo with a term can be deferred, and a new todo has one only as a cycle.
         await page.clickText(".addsheet .choice > *", "After a pass");
         await page.click(".addbtn");
@@ -2107,7 +2156,12 @@ async function foldRefused(page: Page): Promise<void> {
   await page.attachWorkers();
   await page.failRequests(["/api/"]);
   await page.navigate(`${BASE}/#/`);
-  await page.waitFor(FOLD_REFUSED, { timeout: 30000 });
+  await refusedShown(page);
+}
+
+/** Polled inside the page: `waitFor` stops a page that says "Could not load", and this one says it a beat before its Retry is drawn. */
+async function refusedShown(page: Page): Promise<void> {
+  await page.evaluate(`new Promise((done, fail) => { const until = Date.now() + 30000; const t = setInterval(() => { if (${FOLD_REFUSED}) { clearInterval(t); done(true); } else if (Date.now() > until) { clearInterval(t); fail(new Error("no refusal line with a Retry")); } }, 50); })`);
 }
 
 

@@ -152,6 +152,7 @@ impl Program for Mail {
     type Msg = Msg;
     type Effect = Effect<Ask>;
     type Flags = Flags;
+    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 

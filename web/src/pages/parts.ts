@@ -12,15 +12,59 @@ import { percent } from "../view/format"
 import pie from "../view/pie"
 import qr from "../view/qr"
 import settled from "../view/settled"
-import { richOrText } from "../rich"
+import { checked, richOrText } from "../rich"
 import { referenceRun, urlRun } from "../chat/refs"
-import editor from "../typst/editor"
+import loaded from "./loaded"
+import sourcefield from "../prosopon/sourcefield"
+import sourcework from "../prosopon/sourcework"
+import remote from "../stores/remote"
 import curve from "../todo/curve"
 import typstpage from "../typst/page"
 import viewtree from "../typst/tree"
 
 export namespace parts {
   const stops = new WeakMap<Node, () => void>()
+
+  // The one worker every source field asks; it is made when the first field asks.
+  const typesetter = sourcework.client(() => new Worker(new URL("./typstwork.js", import.meta.url), { type: "module" }))
+
+  // A step that changes nothing: the answer to an event the machine is not to hear.
+  const NOTHING = '{"reading":null,"effects":[]}'
+  const PLACE = '"type":"Place"'
+
+  // The field puts a taken completion in its text without an `input` event, so the page's own `@input` would not hear it.
+  // This raises one after the field has placed the text, and keeps the machine from hearing its own placement.
+  const hearing = (node: HTMLElement, machine: sourcefield.Machine): sourcefield.Machine => {
+    let raising = false
+    return {
+      reading: () => machine.reading(),
+      free: () => machine.free(),
+      step: event => {
+        if (raising) return NOTHING
+        const out = machine.step(event)
+        if (out.includes(PLACE))
+          queueMicrotask(() => {
+            raising = true
+            node.querySelector("textarea")?.dispatchEvent(new Event("input", { bubbles: true }))
+            raising = false
+          })
+        return out
+      },
+    }
+  }
+
+  // The preview is typst's HTML, parsed only after the tripwire has passed it; a tripwire that answers late draws nothing over a newer page.
+  const preview = (): ((html: string, into: HTMLElement) => void) => {
+    let latest = ""
+    return (html, into) => {
+      latest = html
+      void remote.core().then(core => {
+        if (latest !== html) return
+        const out = checked(html, core.suspicious)
+        into.replaceChildren(...(out.type === "Elements" ? out.elements : [el("p", { class: "problem" }, out.reason)]))
+      })
+    }
+  }
 
   const elapsed = (lead: string, since: number): Node => {
     const node = el("span", { class: "elapsed" })
@@ -135,11 +179,13 @@ export namespace parts {
       case "Elapsed":
         return elapsed(p.lead, p.since)
       case "Editor": {
-        const c = editor.control({ cls: p.class, label: p.label }, p.rows)
-        c.paint(p.text)
-        c.node.querySelector("textarea")?.setAttribute("data-field", p.field)
-        stops.set(c.node, c.free)
-        return c.node
+        const node = el("div")
+        const machine = new (loaded.views().Editor)()
+        // The field puts a taken completion in the text without an `input` event; the page hears it, as it hears a key.
+        const stop = sourcefield.mount(node, { machine: hearing(node, machine), worker: typesetter, source: p.text, preview: preview() })
+        node.querySelector("textarea")?.setAttribute("data-field", p.field)
+        stops.set(node, stop)
+        return node
       }
       case "TypstView":
         return typstview(p.state)

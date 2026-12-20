@@ -185,8 +185,8 @@ app.scene("Add a subtodo puts the new todo under its parent", async () => {
   await app.page.click(`.rowopen[data-todo="${todos.checklist.id}"] .addsub`);
   await app.page.waitFor(`document.querySelector(".addsheet.open .subof")?.hidden === false`);
   assert.match(await app.page.evaluate<string>(`document.querySelector(".subof").textContent`), new RegExp(`A subtodo of ${todos.checklist.body}`));
-  await app.page.waitFor(`document.activeElement?.className.includes("draftbody") === true`);
-  await app.page.type(".draftbody", "Buy a travel adapter");
+  await app.page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
+  await app.page.type(".sourcefield-text", "Buy a travel adapter");
   await app.page.click(".addbtn");
   const child = "buyatraveladapter";
   await app.page.waitFor(`document.querySelector('${row(todos.checklist.id)} .rowcount')?.textContent === "1"`, { timeout: 10000 });
