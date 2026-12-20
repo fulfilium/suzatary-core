@@ -8,6 +8,27 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.0] - 2026-12-20
+
+### Changed
+- The Typst source fields (the add sheet, a todo's edit box and the Typst page) are Prosopon's source field, and the application's own copy of the editor is deleted. A problem's column now counts characters, a source that cannot be read refuses the whole answer, a completion offers only a label and a detail, the hover line begins with the word at the caret, and the notes sit under the preview so typing moves nothing.
+- Prosopon is pinned at the revision that holds the source field.
+
+## [2.1.546] - 2026-12-20
+
+### Fixed
+- The Inbox no longer reorders its cards just after it is first drawn: a chain the tab has not yet pulled is asked once, for up to a second and a half, before the prices are read, so a card under a press stays where it is.
+- The offline reload scene waits until the device holds every line of the conversation before the box goes away, so a reload reads the transcript whole and the kept turn has somewhere to be drawn.
+
+## [2.1.545] - 2026-12-20
+
+- Completes `calendarname`: Each calendar row on the calendar page names its calendar by the name its provider gives, not by a credential's tail and a digest.
+
+### Changed
+- A calendar row names its calendar by the provider's name for it, not by the account's folder and a code. A calendar whose name is not stored yet reads as before until its next sync.
+- Stored format: the calendar schema gains a `name` field and register, so its content hash moves. Each plugin store at the old schema is emptied and read again by the next sync; no migration runs. Before the deploy, take the counts-only readings of the calendar stores on a scratch copy.
+- A bundle that still pins the old schema keeps its own store at that schema and writes no name, so its calendars read as before until the bundle moves its pin.
+
 ## [2.1.544] - 2026-12-20
 
 ### Changed

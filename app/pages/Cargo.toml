@@ -40,6 +40,7 @@ prodrome_todo.workspace = true
 viewtree = { workspace = true, features = ["host"] }
 tiles.workspace = true
 prosopon.workspace = true
+sourcefield.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 ts-rs.workspace = true

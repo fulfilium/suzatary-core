@@ -117,6 +117,7 @@ impl Program for Message {
     type Msg = Msg;
     type Effect = Fx;
     type Flags = Opened<At>;
+    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 

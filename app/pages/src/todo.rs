@@ -1979,9 +1979,9 @@ impl Edit {
         view! { Div "pickerhead draftform" [
             unconfirmed.then(|| para("meta editprov", "Written by triage and not yet confirmed: saving an edit makes it yours, like confirming it.")),
             self.was_prose.then(|| para("meta", "Saved in plain text before, so it opens the way you would type it; characters like $ # @ * now read in Typst, which the preview shows.")),
-            self.body.view("body", "draftfield draftbody", "the todo's action line, in Typst markup", 2, |t| Msg::Edit(EditMsg::Body(t))),
+            self.body.view("body", "the todo's action line, in Typst markup", |t| Msg::Edit(EditMsg::Body(t))),
             para("meta", "Typst markup: *bold*, _emphasis_, - lists, #link(\"https://…\")[text]. The preview is what the list shows."),
-            self.detail.view("detail", "draftfield", "detail, in Typst markup — empty clears it", 3, |t| Msg::Edit(EditMsg::Detail(t))),
+            self.detail.view("detail", "detail, in Typst markup — empty clears it", |t| Msg::Edit(EditMsg::Detail(t))),
             groups_row(groups),
             form::compact("edit-waiting", "What it is blocked on", "what it is blocked on — empty clears it", &self.waiting, |w| Msg::Edit(EditMsg::Waiting(w))),
             Checkbox::view(&(), &Checkbox::new("change the cycle", Tick::from(Switch::from(self.reprice == Reprice::Moved))))
@@ -2059,6 +2059,7 @@ impl Program for Todo {
     type Msg = Msg;
     type Effect = Fx;
     type Flags = Flags;
+    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 

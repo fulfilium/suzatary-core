@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 /// The schema every item is in, by its content name: the hash of
 /// `app/wit/schemas/calendar.schema`'s text.
-pub const SCHEMA: &str = "71d06919a0112e1917770119830bb9e7d9873bd3c0a9ce208760a8f2fed3f868";
+pub const SCHEMA: &str = "bfa13e6b4a5826a7e78c62ac0f3daf64c5381ce2d26ee904516c961f3ede0621";
 
 /// The most characters of a title, a place or a UID kept.
 pub const MAX_TEXT: usize = 500;
@@ -130,6 +130,7 @@ impl Item {
             ("attendees", attendees),
             ("unnamed", Value::int(i64::from(self.unnamed))),
             ("status", Value::str(self.status.as_str())),
+            ("name", Value::str("")),
         ];
         let fields = fields.map(|(name, value)| (name.to_owned(), value));
         print_literal(&Value::call("Learned", fields.into())).into_bytes()

@@ -126,6 +126,7 @@ impl Program for NeedsYou {
     type Msg = Msg;
     type Effect = Effect;
     type Flags = Flags;
+    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Never>;
     type Sub = runtime::Sub;
 

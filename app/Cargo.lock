@@ -677,7 +677,7 @@ checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 [[package]]
 name = "clocked"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=3bffcaae58dea02edcdae6eb850f5ff3810652a4#3bffcaae58dea02edcdae6eb850f5ff3810652a4"
+source = "git+https://github.com/fulfilium/prosopon?rev=8237962b245d6712e79c4eb9d753400d3ca3ff87#8237962b245d6712e79c4eb9d753400d3ca3ff87"
 
 [[package]]
 name = "cobs"
@@ -745,7 +745,7 @@ dependencies = [
 [[package]]
 name = "components"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=3bffcaae58dea02edcdae6eb850f5ff3810652a4#3bffcaae58dea02edcdae6eb850f5ff3810652a4"
+source = "git+https://github.com/fulfilium/prosopon?rev=8237962b245d6712e79c4eb9d753400d3ca3ff87#8237962b245d6712e79c4eb9d753400d3ca3ff87"
 dependencies = [
  "clocked",
  "scene",
@@ -3431,7 +3431,7 @@ dependencies = [
 [[package]]
 name = "prosopon"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=3bffcaae58dea02edcdae6eb850f5ff3810652a4#3bffcaae58dea02edcdae6eb850f5ff3810652a4"
+source = "git+https://github.com/fulfilium/prosopon?rev=8237962b245d6712e79c4eb9d753400d3ca3ff87#8237962b245d6712e79c4eb9d753400d3ca3ff87"
 dependencies = [
  "prodrome-json",
  "serde",
@@ -3961,7 +3961,7 @@ dependencies = [
 [[package]]
 name = "scene"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=3bffcaae58dea02edcdae6eb850f5ff3810652a4#3bffcaae58dea02edcdae6eb850f5ff3810652a4"
+source = "git+https://github.com/fulfilium/prosopon?rev=8237962b245d6712e79c4eb9d753400d3ca3ff87#8237962b245d6712e79c4eb9d753400d3ca3ff87"
 dependencies = [
  "clocked",
  "serde",
@@ -4269,6 +4269,17 @@ checksum = "c3d1e2c7f27f8d4cb10542a02c49005dbd6e93095799d6f3be745fae9f8fedd4"
 dependencies = [
  "libc",
  "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "sourcefield"
+version = "0.0.0"
+source = "git+https://github.com/fulfilium/prosopon?rev=8237962b245d6712e79c4eb9d753400d3ca3ff87#8237962b245d6712e79c4eb9d753400d3ca3ff87"
+dependencies = [
+ "serde",
+ "serde_json",
+ "ts-rs",
+ "viewtree",
 ]
 
 [[package]]
@@ -5089,6 +5100,7 @@ dependencies = [
  "qrcode",
  "serde",
  "serde_json",
+ "sourcefield",
  "suzatary-api",
  "suzatary-base",
  "suzatary-cards",
@@ -5767,7 +5779,7 @@ dependencies = [
 [[package]]
 name = "tiles"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=3bffcaae58dea02edcdae6eb850f5ff3810652a4#3bffcaae58dea02edcdae6eb850f5ff3810652a4"
+source = "git+https://github.com/fulfilium/prosopon?rev=8237962b245d6712e79c4eb9d753400d3ca3ff87#8237962b245d6712e79c4eb9d753400d3ca3ff87"
 dependencies = [
  "serde",
  "serde_json",
@@ -6133,7 +6145,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 [[package]]
 name = "typeset"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=3bffcaae58dea02edcdae6eb850f5ff3810652a4#3bffcaae58dea02edcdae6eb850f5ff3810652a4"
+source = "git+https://github.com/fulfilium/prosopon?rev=8237962b245d6712e79c4eb9d753400d3ca3ff87#8237962b245d6712e79c4eb9d753400d3ca3ff87"
 dependencies = [
  "serde",
  "serde_json",
@@ -6748,7 +6760,7 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "viewtree"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=3bffcaae58dea02edcdae6eb850f5ff3810652a4#3bffcaae58dea02edcdae6eb850f5ff3810652a4"
+source = "git+https://github.com/fulfilium/prosopon?rev=8237962b245d6712e79c4eb9d753400d3ca3ff87#8237962b245d6712e79c4eb9d753400d3ca3ff87"
 dependencies = [
  "clocked",
  "prodrome-json",

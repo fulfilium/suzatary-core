@@ -11,6 +11,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { linesHeld } from "./heldlines";
 import { BASE, chainKept, chainLanded, converse, fold, freshConversation, rerunTriage, shownTodos, suite, tapped, WRITE_BASE } from "./harness";
 
 const app = await suite("offline");
@@ -239,6 +240,9 @@ app.scene("a reload without the box keeps the composer, and a first open without
   await app.page.waitFor(`document.querySelector("#view #compose") !== null`, { timeout: 15000 });
   await app.page.waitFor(`window.localStorage.getItem("suzatary.me") !== null`, { timeout: 15000 });
 
+  // The box goes away once this device holds every line of the conversation: the worker keeps them after the page is drawn, and a reload
+  // before that reads none, so the kept turn has no transcript to be drawn in.
+  await app.page.waitFor(linesHeld([id]), { timeout: 15000 });
   await photographed("phone-light-offline-reload-1-reachable");
   await app.page.failRequests(["/api/", "/events"]);
   await app.page.reload();

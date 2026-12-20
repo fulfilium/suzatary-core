@@ -78,7 +78,7 @@ pub fn listed(days: &[Day]) -> Value {
                         "time": entry.time(),
                         "title": entry.content.title(),
                         "place": entry.content.place(),
-                        "calendar": entry.id.calendar().label(),
+                        "calendar": entry.calendar(),
                         "status": entry.content.status().as_str(),
                         "attendees": entry.content.attendees().named().iter()
                             .map(AttendeeName::as_str).collect::<Vec<_>>(),

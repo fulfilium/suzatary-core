@@ -6,6 +6,7 @@
  */
 
 import host from "../src/prosopon/host";
+import plain from "../src/prosopon/plain";
 import type drain from "../src/prosopon/drain";
 import painter from "../src/prosopon/painter";
 import type run from "../src/prosopon/run";
@@ -37,6 +38,9 @@ class Hello implements run.Module {
   input = (): Uint8Array => new Uint8Array();
   asked = (): string => "Tick";
   let_go = (): Uint8Array => new Uint8Array();
+  look = (): undefined => undefined;
+  show = (): undefined => undefined;
+  waiting = (): number => 0;
   reply = (): Uint8Array => {
     this.n += 1;
     const bytes = utf8.encode(`hello ${this.n}`);
@@ -81,6 +85,7 @@ export const toy = async (shown: host.Shown): Promise<Report> => {
       hid: () => {},
       showed: () => {},
       painted: () => {},
+      updates: plain.updates,
     },
     root,
   );

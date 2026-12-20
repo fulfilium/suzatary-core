@@ -645,8 +645,6 @@ pre,
 .tdetail,
 .twhy,
 .tcreated,
-.typedfield .typedinput,
-.typedfield .typedshade,
 .watchwhat,
 .rowrule {
   overflow-wrap: anywhere;
@@ -1553,12 +1551,6 @@ dl.facts dd {
   font: inherit;
   font-size: var(--t-body);
   box-sizing: border-box;
-}
-
-.draftbody {
-  min-height: 5rem;
-  resize: vertical;
-  line-height: 1.45;
 }
 
 .draftrow {
@@ -5403,13 +5395,12 @@ h1[tabindex="-1"]:focus {
   color: var(--primary);
 }
 
-/* A round off the screen is not laid out: a stream of rounds costs the
-   layout of those in view, each kept at the height it last had. */
+/* A round's layout is its own: a slice added to the stream lays out its rounds and
+   does not touch those already drawn. */
 .streamround {
   padding: var(--s-3) 0;
   border-top: 1px solid var(--rule);
-  content-visibility: auto;
-  contain-intrinsic-size: auto 12rem;
+  contain: layout style;
 }
 
 .streammeta {
@@ -5968,150 +5959,16 @@ h1[tabindex="-1"]:focus {
   white-space: pre-wrap;
 }
 
-/* THE TYPST EDITOR (web/src/typst/editor.ts): a native textarea, its text
-   transparent, over a shaded twin drawn with the same box and font, so
-   selection, IME and undo stay the browser's and the colours are typst's own
-   highlight classes. The textarea grows with its text instead of scrolling,
-   so the twin never needs a scroll position to agree with, and the preview
-   sits right under the field and keeps its last page while the next one
-   compiles: nothing moves under the cursor. */
-.typed {
-  display: flex;
-  flex-direction: column;
-  gap: var(--s-1);
-}
-
-.typedfield {
-  position: relative;
-}
-
-.typedfield .typedinput,
-.typedfield .typedshade {
-  margin: 0;
-  width: 100%;
-  min-height: var(--tap);
-  padding: var(--s-2) var(--s-3);
-  border: 2px solid var(--line);
-  border-radius: var(--r-card);
-  box-sizing: border-box;
-  font: inherit;
-  font-size: var(--t-body);
-  line-height: 1.45;
-  letter-spacing: normal;
-  white-space: pre-wrap;
-  tab-size: 2;
-}
-
-.typedfield .typedshade {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  pointer-events: none;
-  background: var(--sheet);
-  color: var(--ink);
-}
-
-.typedfield .typedinput {
-  position: relative;
-  display: block;
-  resize: none;
-  overflow: hidden;
-  background: transparent;
-  color: transparent;
-  caret-color: var(--ink);
-}
-
-.typedfield .typedinput::placeholder {
-  color: var(--ink-muted);
-}
-
-.typedfield .typedinput::selection {
-  background: color-mix(in oklch, var(--primary) 25%, transparent);
-  color: transparent;
-}
-
-.typedshade .typ-comment { color: var(--ink-muted); font-style: italic; }
-.typedshade .typ-key,
-.typedshade .typ-marker { color: var(--primary); }
-.typedshade .typ-str { color: oklch(52% 0.12 150); }
-.typedshade .typ-num { color: oklch(58% 0.14 60); }
-.typedshade .typ-func,
-.typedshade .typ-label,
-.typedshade .typ-ref,
-.typedshade .typ-link { color: var(--blue-35); }
-.typedshade .typ-heading,
-.typedshade .typ-strong { font-weight: 700; }
-.typedshade .typ-emph { font-style: italic; }
-.typedshade .typ-raw,
-.typedshade .typ-escape { color: oklch(50% 0.12 300); }
-.typedshade .typ-punct,
-.typedshade .typ-op,
-.typedshade .typ-math-delim,
-.typedshade .typ-math-op { color: var(--ink-muted); }
-.typedshade .typedmark {
-  text-decoration: wavy underline var(--fulfillment-from);
-  text-decoration-skip-ink: none;
-}
-
-.typedoffer {
-  margin: 0;
-  padding: var(--s-1);
-  list-style: none;
-  max-height: 12rem;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
-  background: var(--sheet-solid);
-}
-
-.typedoffer li {
-  min-height: var(--tap);
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  padding: 0 var(--s-2);
-  cursor: pointer;
-}
-
-.typedoffer li[aria-selected="true"] {
-  background: var(--tint);
-}
-
-.typedhover:empty,
-.typedproblems:empty,
-.typeddropped:empty {
-  display: none;
-}
-
-.typedhover {
-  margin: 0;
-  color: var(--ink-muted);
-  font-size: var(--t-small);
-  white-space: pre-wrap;
-}
-
-.typedproblems {
-  margin: 0;
-  padding-left: var(--s-4);
-  color: var(--fulfillment-from);
-  font-size: var(--t-small);
-}
-
-.typeddropped {
-  margin: 0;
-  padding-left: var(--s-4);
-  color: var(--ink-muted);
-  font-size: var(--t-small);
-}
-
-.typedpreview {
-  min-height: 1.45em;
-  padding: var(--s-1) var(--s-2);
-  border-left: 3px solid var(--line);
-}
-
-.typedpreview.stale {
-  opacity: 0.55;
+/* THE TYPST EDITOR is Prosopon's source field (web/src/prosopon/sourcefield.ts, styled by its components.css), which reads the
+   page's colours as custom properties. Each is one of this theme's roles, so the field follows the light and the dark set
+   with no colour of its own: the font, spacing, line, sheet, tint, ink and primary it reads are already the theme's. */
+:root {
+  --paper: var(--sheet-solid);
+  --tag-key: var(--primary);
+  --tag-str: var(--fulfillment-to);
+  --tag-comment: var(--ink-muted);
+  --tag-num: var(--problem);
+  --tag-func: var(--blue-35);
 }
 
 /* WHO ASKED, a tag on the head line: the box's own cards say Setup and a plugin's its name; the

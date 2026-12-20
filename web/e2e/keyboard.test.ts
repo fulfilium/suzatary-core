@@ -254,7 +254,7 @@ app.scene("with the keyboard up on a phone, Add todo and a new conversation's Se
   await app.open(WRITE_BASE);
   await app.page.click(".picker .pickerhandle");
   await app.page.waitFor(`document.querySelector(".addsheet.open") !== null && document.getAnimations().length === 0`);
-  await app.page.evaluate(`document.querySelector(".draftbody").focus()`);
+  await app.page.evaluate(`document.querySelector(".sourcefield-text").focus()`);
   const add = await app.page.evaluate<{ button: boolean; inWindow: boolean; covered: string }>(reached(".addbtn", false));
   assert.ok(add.button && add.inWindow, `Add todo at 400 px tall: ${JSON.stringify(add)}`);
   await app.page.evaluate(`document.querySelector(".scrim").click()`);
