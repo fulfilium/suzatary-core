@@ -246,6 +246,8 @@ const READINGS: readonly Reading[] = [
   {
     name: "the Inbox",
     open: async () => {
+      // The conversation is made first, so that the answer that arrives later touches nothing on the page the reader is on.
+      asking = await freshConversation(app.page, WRITE_BASE);
       await openInbox(app.page, WRITE_BASE);
       await scrolled();
       // A card that stands in the window, found by its own keys, is the place to keep.
@@ -255,9 +257,7 @@ const READINGS: readonly Reading[] = [
       return { row: `.inboxpage .proposal[data-conversation="${conversation}"][data-proposal="${proposal}"]`, words: ".inboxpage" };
     },
     outside: async () => {
-      const id = await freshConversation(app.page, WRITE_BASE);
-      await openInbox(app.page, WRITE_BASE);
-      await askAtTheTerminal(id, "propose the harrow reply");
+      await askAtTheTerminal(asking, "propose the harrow reply");
     },
     arrives: "The deed documents",
   },
@@ -292,6 +292,7 @@ const READINGS: readonly Reading[] = [
 ];
 
 let seeing = "";
+let asking = "";
 
 for (const page of READINGS) {
   app.scene(`the updates control: ${page.name}`, async () => {
