@@ -1,2 +1,2 @@
 ### Changed
-- Writing a todo's moves in a store with no effects in force no longer puts effects back in force: the moves are written as links through the Prodrome's link writer, and dropping a move there takes the todo out of the goal's group. The todo's payload says whether its store writes links, so the page reads it from the box.
+- A todo's moves are links, written through the Prodrome's link writer: a move names the situation the todo feeds and carries no level, and dropping the last link leaves the todo's deadline in force and shown. A store that still holds moves with levels is refused a write of moves until it is migrated.

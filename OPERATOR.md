@@ -122,7 +122,7 @@ no file to open, create or look for.
       todo_id="<short-unique-id>",   # you choose; pass it to `mark --todo-id`
       body="The action, written plainly.",
       rationale="why these moves",
-      moves="+<situation>=0.9",     # situations `context` lists; see below
+      moves="+<situation>",         # situations `context` lists; see below
       parent="<group-id>",           # a group `context` lists; leave out for no group
       chain="life",                  # life (default) | the upkeep chain — see above
       why="A message asks for it.",  # REQUIRED: what the card is for
@@ -208,9 +208,8 @@ Ask which ROW the consequence of missing it belongs to, then pick within it.
 ## Situations, moves and levels
 A SITUATION is a fact about the owner's life with a LEVEL and no price: `context` lists each under
 its component as `id: title — level, last reason`. A level is the scale above read as the STATE
-the situation describes (a missed government filing 35–45%, a lapsed habit 70–85%). A MOVE says what doing a todo does to a situation: `+filing=0.9` holds
-it at or above 0.9 once done, `+budget<=0.4` at or below 0.4 (a cost), `/0.3` is its level if the
-`due` deadline passes unmet, `@0.8` how likely; levels in a move are 0 to 1. Name only situations
+the situation describes (a missed government filing 35–45%, a lapsed habit 70–85%). A MOVE links a todo to a situation it feeds: `+filing` links it, `-filing` drops the link,
+and `due` is the todo's deadline. A move carries no level. Name only situations
 `context` lists. You declare no situation and set no level: the secretary does.
 
 A deadline bounds WHEN a thing can be done, not how much it matters: the level a move names
