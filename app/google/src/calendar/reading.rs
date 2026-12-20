@@ -44,6 +44,15 @@ impl Entry {
             Some((start, end)) => format!("{}–{}", start.format("%H:%M"), end.format("%H:%M")),
         }
     }
+
+    /// The calendar's name: the provider's, once a sync has stored it, else the account's label.
+    #[must_use]
+    pub fn calendar(&self) -> &str {
+        match self.content.calendar_name() {
+            "" => self.id.calendar().label(),
+            named => named,
+        }
+    }
 }
 
 impl Calendar {
