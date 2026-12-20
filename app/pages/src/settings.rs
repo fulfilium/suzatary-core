@@ -293,28 +293,48 @@ impl Program for Settings {
     /// A step of the person on this page, a credential written, a card tapped, a sign-in begun, is
     /// answered by the overview and the device read again; both are owed.
     fn owes(effect: &Effect) -> Vec<Owed> {
-        if matches!(
-            effect,
+        match effect {
             Effect::Post { .. }
-                | Effect::Other(
-                    AppEffect::Core { .. }
-                        | AppEffect::NewKey { .. }
-                        | AppEffect::Act { .. }
-                        | AppEffect::Put { .. }
-                        | AppEffect::Endorse { .. }
-                )
-        ) {
-            vec![
+            | Effect::Other(
+                AppEffect::Core { .. }
+                | AppEffect::NewKey { .. }
+                | AppEffect::Act { .. }
+                | AppEffect::Put { .. }
+                | AppEffect::Endorse { .. },
+            ) => vec![
                 Owed::Overview,
                 Owed::Device,
                 Owed::Rows,
                 Owed::Card,
                 Owed::Answer,
-            ]
-        } else if matches!(effect, Effect::Again { .. }) {
-            vec![Owed::Overview]
-        } else {
-            Vec::new()
+            ],
+            Effect::Again { .. } => vec![Owed::Overview],
+            Effect::Rendered { .. }
+            | Effect::Get { .. }
+            | Effect::Timer { .. }
+            | Effect::Focus { .. }
+            | Effect::Scroll { .. }
+            | Effect::Copy { .. }
+            | Effect::Go { .. }
+            | Effect::Leave { .. }
+            | Effect::Replace { .. }
+            | Effect::Back { .. }
+            | Effect::Toast { .. }
+            | Effect::Announce { .. }
+            | Effect::Offer { .. }
+            | Effect::Mark { .. }
+            | Effect::Release
+            | Effect::Other(
+                AppEffect::AgainWindow { .. }
+                | AppEffect::Keep { .. }
+                | AppEffect::Sync
+                | AppEffect::Hold { .. }
+                | AppEffect::LetGo { .. }
+                | AppEffect::Reset { .. }
+                | AppEffect::Undoable { .. }
+                | AppEffect::Press { .. }
+                | AppEffect::Restore { .. },
+            ) => Vec::new(),
         }
     }
 

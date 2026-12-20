@@ -2626,7 +2626,7 @@ impl Program for Todos {
             match ask {
                 Ask::Reading { at } => due.push(Due::Read(at.clone())),
                 Ask::Tree { n } => due.push(Due::Drawn(*n)),
-                _ => {}
+                Ask::Fold | Ask::Added | Ask::Act(_) => {}
             }
         }
         if let Effect::Other(AppEffect::Act {
@@ -2644,7 +2644,20 @@ impl Program for Todos {
             return Vec::new();
         };
         match &**input {
-            Input::Held { ask, reading, .. } => settles_held(*ask, reading),
+            Input::Held { ask, reading, .. } => {
+                let reads = match ask {
+                    Hold::Fold => crate::held::Reads::Fold,
+                    Hold::Unsent => crate::held::Reads::Unsent,
+                    Hold::Prices => crate::held::Reads::Prices,
+                    Hold::Waiting
+                    | Hold::Route
+                    | Hold::Inset
+                    | Hold::Kept(_)
+                    | Hold::Briefings
+                    | Hold::Overview => crate::held::Reads::Elsewhere,
+                };
+                crate::held::settles(reads, reading)
+            }
             Input::Answered {
                 ask: Ask::Reading { at },
                 ..
@@ -2656,7 +2669,14 @@ impl Program for Todos {
             Input::Answered {
                 ask: Ask::Added, ..
             } => vec![Due::Added],
-            _ => Vec::new(),
+            Input::Answered {
+                ask: Ask::Fold | Ask::Act(_),
+                ..
+            }
+            | Input::Context(_)
+            | Input::Heard { .. }
+            | Input::Opened { .. }
+            | Input::Lost { .. } => Vec::new(),
         }
     }
 
@@ -2680,18 +2700,6 @@ impl Program for Todos {
 /// `aria-expanded` for a header this page draws by hand.
 fn expanded(open: bool) -> &'static str {
     if open { "true" } else { "false" }
-}
-
-fn settles_held(ask: Hold, reading: &viewtree::kit::Reading<viewtree::Answer>) -> Vec<Due> {
-    if matches!(ask, Hold::Fold) {
-        crate::held::fold_settles(reading)
-    } else if matches!(ask, Hold::Unsent) {
-        crate::held::refusal_owed(reading)
-    } else if matches!(ask, Hold::Prices) {
-        vec![Due::Priced]
-    } else {
-        Vec::new()
-    }
 }
 
 #[cfg(test)]

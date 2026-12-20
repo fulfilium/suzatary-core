@@ -184,6 +184,32 @@ pub(crate) struct Held {
     pub(crate) standing: Standing,
 }
 
+/// What a page's held reading settles, as far as a person's act owes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reads {
+    /// The open chain's fold.
+    Fold,
+    /// The acts this tab holds unsent.
+    Unsent,
+    /// The box's prices.
+    Prices,
+    /// A reading no act of the person waits on.
+    Elsewhere,
+}
+
+/// What a reading of `reads` settles.
+pub(crate) fn settles(
+    reads: Reads,
+    reading: &viewtree::kit::Reading<viewtree::Answer>,
+) -> Vec<crate::runtime::Due> {
+    match reads {
+        Reads::Fold => fold_settles(reading),
+        Reads::Unsent => refusal_owed(reading),
+        Reads::Prices => vec![crate::runtime::Due::Priced],
+        Reads::Elsewhere => Vec::new(),
+    }
+}
+
 /// The refusal a reading of the unsent acts carries, if it carries one.
 pub(crate) fn refusal_owed(
     reading: &viewtree::kit::Reading<viewtree::Answer>,

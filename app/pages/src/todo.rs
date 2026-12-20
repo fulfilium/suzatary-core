@@ -2066,15 +2066,15 @@ impl Program for Todo {
         let Input::Held { ask, reading, .. } = &**input else {
             return Vec::new();
         };
-        if matches!(ask, Hold::Fold) {
-            crate::held::fold_settles(reading)
-        } else if matches!(ask, Hold::Unsent) {
-            crate::held::refusal_owed(reading)
-        } else if matches!(ask, Hold::Prices) {
-            vec![Due::Priced]
-        } else {
-            Vec::new()
-        }
+        let reads = match ask {
+            Hold::Fold => crate::held::Reads::Fold,
+            Hold::Unsent => crate::held::Reads::Unsent,
+            Hold::Prices => crate::held::Reads::Prices,
+            Hold::Page | Hold::Proposals | Hold::Asks | Hold::Shelf | Hold::Rested => {
+                crate::held::Reads::Elsewhere
+            }
+        };
+        crate::held::settles(reads, reading)
     }
 
     fn init(f: Flags) -> (Model, Vec<Fx>) {
