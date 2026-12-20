@@ -5469,6 +5469,7 @@ dependencies = [
  "prodrome-digest",
  "prodrome-fpl",
  "prodrome-memo",
+ "prodrome-reading",
  "prodrome-store",
  "prodrome-term",
  "prodrome-todo",

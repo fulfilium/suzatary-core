@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.1] - 2026-12-20
+
+### Changed
+- The box keeps each chain's readings as one value that does not change, and finds the reading of an instant by the dates of the chain's events. Nothing the person sees changes.
+
 ## [2.2.0] - 2026-12-20
 
 ### Changed
