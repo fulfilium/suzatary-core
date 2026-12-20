@@ -171,7 +171,7 @@ fn a_pruned_store_reads_as_it_did_and_a_second_prune_writes_nothing() {
         .into_iter()
         .find_map(|(name, object)| match object {
             prodrome_data::event::Envelope::Change(change)
-                if prodrome_data::husk::Husking::holds_sealed(&change.event) =>
+                if prodrome_data::husk::Husking::holds_sealed(change.event.as_ref()) =>
             {
                 Some((name, prodrome_data::husk::HuskObject::of(&change)?))
             }

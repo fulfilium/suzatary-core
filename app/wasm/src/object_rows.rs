@@ -117,7 +117,6 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     /// The pull's effects for the event `kind` with `arg` (`pulls`), the box's answer in `text`.
     pub fn pull(&mut self, kind: &str, arg: &str, text: &str, at: f64) -> Result<String, JsError> {
         let mut puller = std::mem::replace(&mut self.pull, Puller::new(shape::<E, N>()));
-        // One machine for every schema: a store's step is the same code whatever it holds.
         let replica: &mut dyn Pulled<Answer = N::Answer, Step = Stepped, Refused = String> = self;
         let stepped = crate::pulls::step(&mut puller, replica, (kind, arg, text), at, N::piece);
         self.pull = puller;
@@ -238,8 +237,6 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
             let appended: Appended = parsed("append", &appended)?;
             changes.extend(appended.objects);
         }
-        // The reading holds the changes, which the replica does not until their frame is kept:
-        // the next reading is made afresh.
         if changes.is_empty() {
             self.read = OnceCell::from(Ok(read));
         }
@@ -289,7 +286,7 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
             .find(|o| {
                 matches!(
                     parse_envelope::<E>(&schema, o.node.literal()),
-                    Ok(Envelope::Change(change)) if event_id(&change.event) == id
+                    Ok(Envelope::Change(change)) if event_id(change.event.as_ref()) == id
                 )
             });
         json(&spelled.map_or(Seen::Nowhere, |o| self.replica.seen(o.node.name())))
@@ -389,7 +386,6 @@ impl<E: Opened, N: Rows<E>, const SIGNATURES: bool> Store<E, N, SIGNATURES> {
     }
 
     fn fresh(&self) -> Result<Replica<E>, String> {
-        // No schema a tab holds as objects has husks: each print is read as a stranger's.
         self.standing()
             .and_then(|o| Replica::at(E::vocabulary(), &o, prodrome_wasm_exports::Sender::Stranger))
     }
@@ -666,14 +662,11 @@ macro_rules! objects_store {
         $crate::object_rows::objects_store!($name = $schema, written, unread);
         $crate::object_rows::objects_store!(@readings $name);
     };
-    // A written store whose schema has no JSON view, so no register readings.
     ($name:ident = $schema:ty, written, unread) => {
         $crate::object_rows::objects_store!(@base $name = $schema, suzatary_store::replica::objects::Object, false, Default::default());
         $crate::object_rows::objects_store!(@refusable $name);
         $crate::object_rows::objects_store!(@waiting $name);
     };
-    // A todo chain: a tab writes it, under the policy the box serves it with; the asks name none
-    // of its refusals, which its own receipts carry.
     ($name:ident = $schema:ty, chain) => {
         $crate::object_rows::objects_store!(@base $name = $schema, suzatary_skeleton::replica::Skeletal<suzatary_signatures::chain_skeleton::ChainHeader>, true, suzatary_record::record::chain_vocabulary());
         $crate::object_rows::objects_store!(@waiting $name);
@@ -694,7 +687,6 @@ macro_rules! objects_store {
             }
         }
     };
-    // The inbox: a tab writes its owner's taps, and its skeleton's literals are fetched by name.
     ($name:ident = $schema:ty, inbox) => {
         $crate::object_rows::objects_store!(@base $name = $schema, suzatary_skeleton::replica::Skeletal<suzatary_inbox::wire::skeleton::InboxHeader>, false, suzatary_inbox::secretary::inbox_event::InboxVocabulary);
         $crate::object_rows::objects_store!(@waiting $name);

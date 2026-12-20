@@ -149,7 +149,7 @@ impl Body for Said {
         self.headed_arm()
     }
 
-    fn parse(fields: &Fields<'_>) -> Result<MemoryEvent, ProdromeError> {
+    fn parse(fields: &mut Fields) -> Result<MemoryEvent, ProdromeError> {
         <Self as Stored>::parse_event(fields)
     }
 }

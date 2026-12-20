@@ -165,7 +165,6 @@ impl Connection {
                 credential: CredentialName::link(&fragment.plugin, label),
             }],
             (Table::Folder, _) => vec![SourceKey::Drive],
-            // `Connection::new` refuses the mismatched shapes; the box reads nothing from the rest.
             (
                 Table::Link(_),
                 Params::Nothing
@@ -301,8 +300,8 @@ impl Literal for Connection {
         )
     }
 
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        let fields = Fields::of(value, CONNECTION)?;
+    fn from_value(value: Value) -> Result<Self, ProdromeError> {
+        let mut fields = Fields::of(value, CONNECTION)?;
         Self::parse(
             &fields.get::<String>("template")?,
             &fields.get::<Vec<String>>("params")?,

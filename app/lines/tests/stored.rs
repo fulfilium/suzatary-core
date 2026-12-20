@@ -441,7 +441,7 @@ fn every_stored_line_reads_back() {
         let print = canonical(&line);
         if name.starts_with("husk") {
             let read = LineEvent::read_dropped(
-                &prodrome_data::literal::parse_literal(&print, &HuskVocabulary).expect("a literal"),
+                prodrome_data::literal::parse_literal(&print, &HuskVocabulary).expect("a literal"),
             )
             .expect("a husk reads");
             assert_eq!(read, line, "{name}");

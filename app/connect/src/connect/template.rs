@@ -381,7 +381,7 @@ impl Literal for TemplateId {
         Value::str(self.as_str())
     }
 
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
+    fn from_value(value: Value) -> Result<Self, ProdromeError> {
         Self::parse(&String::from_value(value)?)
             .map_err(|refused| ProdromeError::invalid(refused.to_string()))
     }

@@ -202,7 +202,7 @@ impl<R: Versioned> Literal for Version<R> {
         Value::str(self.hex.as_str())
     }
 
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
+    fn from_value(value: Value) -> Result<Self, ProdromeError> {
         let hex = String::from_value(value)?;
         Self::new(hex).map_err(|refused| ProdromeError::invalid(refused.to_string()))
     }
@@ -351,7 +351,7 @@ mod tests {
     fn a_version_round_trips_as_a_string_and_orders_before_none() {
         let current = Rule::current(false).clone();
         assert_eq!(
-            Version::<Rule>::from_value(&current.to_value()),
+            Version::<Rule>::from_value(current.to_value()),
             Ok(current.clone())
         );
         assert!(Version::<Rule>::new("not hex").is_err());

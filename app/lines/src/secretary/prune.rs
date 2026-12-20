@@ -49,7 +49,7 @@ pub fn census(conversations: Conversations<'_>, large: usize) -> Result<Census, 
     dead.retain(|name| {
         graph.dag().get(name).is_some_and(|object| match object {
             prodrome_data::event::Envelope::Change(change) => {
-                prodrome_data::husk::Husking::holds_sealed(&change.event)
+                prodrome_data::husk::Husking::holds_sealed(change.event.as_ref())
             }
             _ => false,
         })

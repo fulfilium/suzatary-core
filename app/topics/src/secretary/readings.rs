@@ -487,7 +487,6 @@ pub fn conversation(
             .collect(),
         proposals: lines
             .standings()
-            // Mirrors `rounds::grouped`'s placement.
             .filter(|standing| {
                 spans.is_empty()
                     || touched
@@ -733,7 +732,6 @@ pub fn turn<A: Answers + ?Sized>(
         who,
     };
     match &said.turn {
-        // Only a person's words can be queued.
         Turn::Person {
             text,
             references,
@@ -746,7 +744,6 @@ pub fn turn<A: Answers + ?Sized>(
                 queued,
             },
         ),
-        // The box's own note is drawn as the box's, never as the owner's.
         Turn::Act { text, references } => row(text, acted_by(said.by.as_ref(), references.clone())),
         Turn::Model { text, .. } => row(
             text,
@@ -815,7 +812,6 @@ fn erased(
             queued: false,
         },
         TurnShape::Model { .. } => wire::Speaker::Model { blocks: Vec::new() },
-        // A remember answer whose words are erased still names its fact.
         TurnShape::Tool { verb, outcome, .. } => verb_turn(verb, *outcome, memory),
         TurnShape::Act { references } => acted_by(by, references.clone()),
     }
@@ -878,7 +874,6 @@ fn connect_on_wire(connection: &Connection, draws: &dyn Draw, sentence: String) 
             .iter()
             .map(|step| step.sentence(draws.reach()))
             .collect(),
-        // The plugin's origins as declared now, or its template's for a first link.
         reach: match &connection.template().table {
             Table::Link(fragment) | Table::Plugin(fragment, _) => draws
                 .origins(fragment.plugin.as_str())
@@ -1136,7 +1131,6 @@ pub fn state(reading: &Reading) -> (wire::ProposalState, String) {
             wire::ProposalState::Sent,
             format!("already sent, found as {reference}"),
         ),
-        // A chain id is no word of the owner's, so the line counts.
         Some(Responded::Done(Done::Applied { objects, .. })) => (
             wire::ProposalState::Applied,
             if objects.len() == 1 {
@@ -1153,7 +1147,6 @@ pub fn state(reading: &Reading) -> (wire::ProposalState, String) {
             (wire::ProposalState::Checked, check.reason().to_owned())
         }
         Some(Responded::Dismissed { reason }) => (wire::ProposalState::Dismissed, reason.clone()),
-        // The secretary's housekeeping, never the owner's words.
         Some(Responded::Withdrawn(Withdrawal::Superseded | Withdrawal::Replaced { .. })) => {
             (wire::ProposalState::Superseded, String::new())
         }
@@ -1225,7 +1218,6 @@ pub fn proposal(
     draws: &dyn Draw,
     memory: Option<&wire::MemoryPayload>,
 ) -> wire::ProposalRow {
-    // Changes are drawn against the chain now, and only while the proposal stands.
     let settled = Settled(draws);
     let draws: &dyn Draw = if standing.object.reading.performs() {
         draws
@@ -1384,7 +1376,7 @@ mod tests {
                 serde_json::to_value(&shown).expect("serialises")["kind"],
                 slot.kind()
             );
-            let stored = Act::from_value(&act.to_value()).expect("reads back");
+            let stored = Act::from_value(act.to_value()).expect("reads back");
             assert_eq!(stored, act);
         }
     }
@@ -1416,7 +1408,7 @@ mod tests {
         ];
         for line in include_str!("../../../inbox/tests/acts.golden").lines() {
             let stored = prodrome_data::literal::parse_literal(line, &words).expect("a stored act");
-            let proposal = Proposal::from_value(&stored).expect("a proposal");
+            let proposal = Proposal::from_value(stored).expect("a proposal");
             let card = card::of(&proposed(&proposal, &Undrawn, None, None));
             let yes = card
                 .answers
