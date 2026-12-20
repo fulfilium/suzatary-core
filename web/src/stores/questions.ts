@@ -271,6 +271,17 @@ export namespace questions {
       }
       return named
     }
+    // Every chain readable, a chain not yet landed first asked for its skeleton, so a price is read from what the box has said and
+    // not drawn unpriced and moved up when the first pull lands; a box that does not answer within the wait is read without it.
+    const FIRST_PULL_MS = 1500
+    const pulled = (): Promise<readonly chainsync.Chain[]> =>
+      Promise.all(
+        chains.held().map(c =>
+          c.sync.sync.landed()
+            ? Promise.resolve()
+            : Promise.race([chains.exchange(c.name).then(() => undefined, () => undefined), new Promise<void>(done => setTimeout(done, FIRST_PULL_MS))]),
+        ),
+      ).then(allReadable)
     const heldNames = (): string[] => chains.held().flatMap(c => (heldUnder(c) === null ? [] : [c.name]))
     // A chain restored with every other, so what it refers to is read too.
     const chain = (name: string): Promise<chainsync.Chain> => chains.readable(name).then(c => allReadable().then(() => c))
@@ -462,7 +473,7 @@ export namespace questions {
         case "Reset":
           return stores.reset(q.store)
         case "Proposals":
-          return Promise.all([ready("Inbox", turn), allReadable()]).then(() =>
+          return Promise.all([ready("Inbox", turn), pulled()]).then(() =>
             whole(async () => {
               const of = proposals()
               const read = inbox({ version: of.version(), set: setNow(), memory: JSON.stringify(q.memory) }, () => inboxOf(of, q.at, q.memory, set))

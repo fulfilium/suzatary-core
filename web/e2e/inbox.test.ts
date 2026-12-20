@@ -361,3 +361,31 @@ app.scene("a tap the box refused for now is posted again and reaches the box", a
   await app.page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.some((e) => e.todo === "e2epulledtap"))`, { timeout: 40000 });
   assert.ok((await fold(app.page)).some((entry) => entry.todo === "e2epulledtap"), "the box performed the tap once it took posts again");
 });
+
+
+// Cards of three conversations and the box's own run stand interleaved, as the deployment's Inbox draws them. Once the
+// cards are drawn they stay as they were: a card under a press is never carried off by a price that arrives after.
+app.scene("cards of interleaved conversations stay where they were first drawn", async () => {
+  const ids = [
+    await propose(WRITE_BASE, "propose the first interleaved reply", 0),
+    await propose(WRITE_BASE, "propose the second interleaved reply", 0),
+    await propose(WRITE_BASE, "propose the third interleaved reply", 0),
+  ];
+  rerunTriage("--hold", "e2einterleavedone");
+  const stop = await app.page.beforeEveryDocument(`
+    window.__layouts = [];
+    const tick = () => {
+      const page = document.querySelector(".inboxpage");
+      const cards = page === null ? [] : [...page.querySelectorAll(".proposals > *")].map((c) => (c.getAttribute("data-conversation") ?? c.className) + "@" + Math.round(c.getBoundingClientRect().top - page.getBoundingClientRect().top));
+      const shown = ${JSON.stringify(ids)}.every((id) => page !== null && page.querySelector('.proposal[data-conversation="' + id + '"]') !== null);
+      if (shown && cards.join(" ") !== window.__layouts[window.__layouts.length - 1]) window.__layouts.push(cards.join(" "));
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  `);
+  await openInbox(app.page, WRITE_BASE);
+  await new Promise((done) => setTimeout(done, 2500));
+  const layouts = await app.page.evaluate<string[]>(`window.__layouts`);
+  await stop();
+  assert.equal(layouts.length, 1, `the cards moved after they were drawn:\n${layouts.join("\n")}`);
+});
