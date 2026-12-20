@@ -828,8 +828,15 @@ fn appended(root: &Path, id: &str, kind: &str, level: f64) {
 
 /// A legacy object: sealed after `prev`, in no genesis.
 fn sealed(root: &Path, prev: Option<Hash>, id: &str, kind: &str, level: f64) -> Hash {
-    let object: Envelope<suzatary_record::record::ChainEvent> =
-        mk_sealed(prev, authored_event(id, kind, level));
+    sealed_event(root, prev, authored_event(id, kind, level))
+}
+
+fn sealed_event(
+    root: &Path,
+    prev: Option<Hash>,
+    event: suzatary_record::record::ChainEvent,
+) -> Hash {
+    let object: Envelope<suzatary_record::record::ChainEvent> = mk_sealed(prev, event);
     let name = seal_hash(&object);
     std::fs::write(
         root.join("events/objects")
@@ -846,6 +853,17 @@ fn done_writes_the_level_it_moves_in_a_public_store() {
     let (root, instance) = a_box("door-done-level", true);
     appended(&root, "zzsituation", "situation", 0.3);
     appended(&root, "zzaction", "todo", 0.75);
+    // A move already in force keeps the store on the form that holds costs and drops.
+    crate::todos::appended(
+        &root,
+        "events",
+        crate::todos::a_plain("zzother", "todo", fpl::mk_flat(0.75).expect("a term")),
+    );
+    crate::todos::appended(
+        &root,
+        "events",
+        crate::todos::moving("zzother", "zzsituation"),
+    );
     done_moves_the_situation(&instance);
 }
 
@@ -858,7 +876,22 @@ fn done_writes_the_level_it_moves_in_a_legacy_store() {
         std::fs::remove_file(root.join("events/objects").join(name)).expect("an object goes");
     }
     let situation = sealed(&root, None, "zzsituation", "situation", 0.3);
-    sealed(&root, Some(situation), "zzaction", "todo", 0.75);
+    let action = sealed(&root, Some(situation), "zzaction", "todo", 0.75);
+    // A move already in force keeps the store on the form that holds costs and drops.
+    let other = sealed_event(
+        &root,
+        Some(action),
+        stored(crate::todos::a_plain(
+            "zzother",
+            "todo",
+            fpl::mk_flat(0.75).expect("a term"),
+        )),
+    );
+    sealed_event(
+        &root,
+        Some(other),
+        stored(crate::todos::moving("zzother", "zzsituation")),
+    );
     done_moves_the_situation(&instance);
 }
 

@@ -817,6 +817,13 @@ fn a_todos_moves_are_written_changed_and_removed() {
             "Seen.",
         ]);
     }
+    // A move already in force keeps the store on the form that holds costs and drops.
+    appended(
+        &root,
+        "events",
+        a_plain("seeded", "todo", fpl::mk_flat(0.75).expect("a term")),
+    );
+    appended(&root, "events", moving("seeded", "calmhome"));
     assert_eq!(moves_shown(&instance, &seeds), serde_json::json!([]));
 
     run(&[
@@ -1003,6 +1010,13 @@ fn done_writes_the_levels_its_moves_change() {
             "Seen.",
         ]);
     }
+    // A move already in force keeps the store on the form that holds costs and drops.
+    appended(
+        &root,
+        "events",
+        a_plain("seeded", "todo", fpl::mk_flat(0.75).expect("a term")),
+    );
+    appended(&root, "events", moving("seeded", "calmhome"));
     run(&[
         "todo",
         "update",
@@ -1169,14 +1183,14 @@ fn a_replay_at_each_instant_is_the_open_list_at_that_instant() {
 }
 
 /// Appends `event` to the chain kept in `events` under `root`.
-fn appended(root: &Path, events: &str, event: suzatary_record::record::TodoEvent) {
+pub(crate) fn appended(root: &Path, events: &str, event: suzatary_record::record::TodoEvent) {
     let store =
         suzatary_record::record::open(root.join(events), prodrome_data::policy::Untrusted::none());
     suzatary_store::store::append_to(&store, suzatary_record::record::GENESIS, stored(event))
         .expect("appends");
 }
 
-fn a_plain(
+pub(crate) fn a_plain(
     id: &str,
     kind: &str,
     spec: prodrome_term::term::Term,
@@ -1208,7 +1222,7 @@ fn a_group_of(
     a_plain(id, "todo", group.term().clone())
 }
 
-fn moving(todo: &str, situation: &str) -> suzatary_record::record::TodoEvent {
+pub(crate) fn moving(todo: &str, situation: &str) -> suzatary_record::record::TodoEvent {
     let to = prodrome_data::moves::Move {
         bound: prodrome_data::moves::Bound::AtLeast {
             level: prodrome_data::level::Level::new(0.9).expect("a level"),
