@@ -10,7 +10,11 @@ use prodrome_data::moves::{Bound, Move, Outcome};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::instant_of;
 use prodrome_reading::fold::{content, read};
+use prodrome_reading::groups::in_force as spec_in_force;
+use prodrome_reading::link;
+use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::event::Effects;
+use prodrome_todo::group::{Group, Referent};
 use suzatary_base::capability::Datetime;
 
 use crate::level::Level;
@@ -86,6 +90,52 @@ pub fn shown(candidates: &[Effects]) -> Vec<Vec<String>> {
         return Vec::new();
     }
     candidates.iter().map(words).collect()
+}
+
+/// What a todo moves as the rows hold it: the words of its effects where any todo of the store
+/// has effects in force, else its links. In a store with no effects in force a todo moves the goals
+/// whose group has it as a member, and its own course says when it is due.
+#[must_use]
+pub fn shown_in(
+    rows: &[Entry],
+    todo: &TodoId,
+    at: Datetime,
+    candidates: &[Effects],
+) -> Vec<Vec<String>> {
+    if !link::movers(rows).is_empty() {
+        return shown(candidates);
+    }
+    let now = instant_of(at);
+    let goals: Vec<String> = rows
+        .iter()
+        .filter(|goal| {
+            Group::of_term(spec_in_force(goal.spec(), now)).is_some_and(|group| {
+                group
+                    .edges()
+                    .iter()
+                    .any(|edge| edge.member == Referent::Here(todo.clone()))
+            })
+        })
+        .map(|goal| format!("{}: linked", goal.key.as_str()))
+        .collect();
+    if goals.is_empty() {
+        return Vec::new();
+    }
+    let due = rows
+        .iter()
+        .find(|row| &row.key == todo)
+        .and_then(|row| deadline_of(spec_in_force(row.spec(), now)))
+        .map(|deadline| format!("due {}", deadline.date()));
+    vec![due.into_iter().chain(goals).collect()]
+}
+
+/// The deadline that a course carries, where it has one.
+fn deadline_of(course: &Term) -> Option<chrono::NaiveDateTime> {
+    match course.out() {
+        TermF::Kernel(KernelF::Decay { end_date, .. }) => Some(*end_date),
+        TermF::Kernel(KernelF::Offset { term, .. }) => deadline_of(term),
+        _ => None,
+    }
 }
 
 fn move_words(done: Move) -> String {
