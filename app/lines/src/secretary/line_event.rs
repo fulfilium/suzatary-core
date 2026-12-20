@@ -21,7 +21,7 @@ use crate::secretary::saying::Saying;
 use crate::secretary::spoken::{Plain, widened};
 use prodrome_data::fold::sole::{One, Only, Whole};
 use prodrome_data::literal::codec::{
-    Constructor, Fields, Literal, headed_constructors, json_field, no_arm, record,
+    Constructor, Fields, Literal, arm, headed_constructors, json_field, no_arm, record,
 };
 use suzatary_base::capability::Entropy;
 use suzatary_base::conversation_id::ConversationId;
@@ -674,7 +674,7 @@ fn shape_fields(shape: &LineShape) -> Vec<Value> {
 }
 
 /// The shape a stored line spells.
-fn shape_of(fields: Fields<'_>) -> Result<LineShape, ProdromeError> {
+fn shape_of(fields: &mut Fields) -> Result<LineShape, ProdromeError> {
     Ok(match fields.name() {
         "Opened" => LineShape::Opened {
             model: fields.get("model")?,
@@ -810,8 +810,8 @@ impl Literal for SealedSlot {
         }
     }
 
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        let fields = Fields::among(value, "SealedSlot", &[SCRUBBED, LOCKED])?;
+    fn from_value(value: Value) -> Result<Self, ProdromeError> {
+        let mut fields = Fields::among(value, "SealedSlot", &[SCRUBBED, LOCKED])?;
         let sealed = base64::engine::general_purpose::STANDARD
             .decode(fields.get::<String>("box")?)
             .map_err(|failed| ProdromeError::invalid(format!("{}.box: {failed}", fields.name())))?;
@@ -918,9 +918,9 @@ fn line_signature(name: &str) -> Option<prodrome_data::literal::Signature<'stati
 }
 
 /// `value` as a call of a line's constructor.
-fn line_fields(value: &Value) -> Result<Fields<'_>, ProdromeError> {
-    Fields::among(value, "LineEvent", WORDED)
-        .or_else(|_| Fields::among(value, "LineEvent", UNWORDED))
+fn line_fields(value: Value) -> Result<Fields, ProdromeError> {
+    let worded = Table(WORDED).find(arm(&value)?).is_some();
+    Fields::among(value, "LineEvent", if worded { WORDED } else { UNWORDED })
 }
 
 /// The lines' whitelist: their constructors, `Scrubbed`, `Locked` and a claim's `Covered`,
@@ -963,7 +963,7 @@ impl Schema for LineEvent {
         record(signature, values)
     }
 
-    fn from_value(_: &LineVocabulary, value: &Value) -> Result<Self, ProdromeError> {
+    fn from_value(_: &LineVocabulary, value: Value) -> Result<Self, ProdromeError> {
         line_of(value, |fields| fields.get("words"))
     }
 
@@ -1002,13 +1002,13 @@ impl Schema for LineEvent {
 
 /// The line `value` prints, its words read by `words` from its fields.
 fn line_of(
-    value: &Value,
-    words: impl FnOnce(Fields<'_>) -> Result<Vec<SealedSlot>, ProdromeError>,
+    value: Value,
+    words: impl FnOnce(&mut Fields) -> Result<Vec<SealedSlot>, ProdromeError>,
 ) -> Result<LineEvent, ProdromeError> {
-    let fields = line_fields(value)?;
-    let shape = shape_of(fields)?;
+    let mut fields = line_fields(value)?;
+    let shape = shape_of(&mut fields)?;
     let words = if has_words(signature(&shape)) {
-        words(fields)?
+        words(&mut fields)?
     } else {
         Vec::new()
     };
@@ -1048,7 +1048,7 @@ impl prodrome_data::husk::Husking for LineEvent {
         Some(husk)
     }
 
-    fn read_dropped(value: &Value) -> Result<Self, ProdromeError> {
+    fn read_dropped(value: Value) -> Result<Self, ProdromeError> {
         let line = line_of(value, |fields| {
             Ok(fields
                 .get::<Vec<DroppedSlot>>("words")?
@@ -1087,8 +1087,8 @@ impl Literal for DroppedSlot {
         self.0.to_value()
     }
 
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        let fields = Fields::among(value, "DroppedSlot", &[DROPPED, DROPPED_LOCKED])?;
+    fn from_value(value: Value) -> Result<Self, ProdromeError> {
+        let mut fields = Fields::among(value, "DroppedSlot", &[DROPPED, DROPPED_LOCKED])?;
         let under = if fields.name() == DROPPED.0 {
             ScrubbedUnder::Version(fields.get("rules")?)
         } else {
@@ -1103,9 +1103,9 @@ impl Literal for DroppedSlot {
 
 /// The JSON part `name` of a stored line, read back. A part spelled as JSON inside the literal
 /// changes only with a carry that locks every slot again: it moves each slot's binding.
-fn parsed<T: DeserializeOwned>(fields: Fields<'_>, name: &str) -> Result<T, ProdromeError> {
+fn parsed<T: DeserializeOwned>(fields: &mut Fields, name: &str) -> Result<T, ProdromeError> {
     let context = format!("{}.{name}", fields.name());
-    let part = fields.call().field(name).ok_or_else(|| {
+    let part = fields.call().take(name).ok_or_else(|| {
         ProdromeError::invalid(format!("{}(...) is missing {name}", fields.name()))
     })?;
     json_field::from_field(part, &context)

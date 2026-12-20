@@ -1104,7 +1104,9 @@ fn script() -> &'static Script {
         let mut events = Vec::new();
         for (name, object) in writer.objects().expect("reads") {
             match object {
-                prodrome_data::event::Envelope::Change(change) => events.push(change.event),
+                prodrome_data::event::Envelope::Change(change) => {
+                    events.push((*change.event).clone());
+                }
                 prodrome_data::event::Envelope::Genesis(_) => {
                     let file = format!("{}.py", name.to_hex());
                     let bytes = std::fs::read(dir.path().join(LINES).join("objects").join(&file))

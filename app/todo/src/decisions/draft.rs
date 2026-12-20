@@ -136,8 +136,8 @@ impl Literal for Draft {
         )
     }
 
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        let fields = Read::of(value, DECIDE)?;
+    fn from_value(value: Value) -> Result<Self, ProdromeError> {
+        let mut fields = Read::of(value, DECIDE)?;
         let supersedes: Vec<String> = fields.get("supersedes")?;
         Draft::new(
             &fields.get::<String>("id")?,

@@ -166,7 +166,7 @@ impl Occurrence {
         ];
         Declared::from_value(
             schema,
-            &Value::call(
+            Value::call(
                 LEARNED,
                 fields
                     .into_iter()

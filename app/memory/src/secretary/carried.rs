@@ -22,7 +22,7 @@ impl prodrome_data::literal::codec::Literal for Carried {
     }
 
     fn from_value(
-        value: &prodrome_data::literal::Value,
+        value: prodrome_data::literal::Value,
     ) -> Result<Self, prodrome_data::literal::ProdromeError> {
         Ok(Option::<Hash>::from_value(value)?.map_or(Carried::Written, Carried::From))
     }

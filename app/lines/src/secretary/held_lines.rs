@@ -134,10 +134,7 @@ impl Print {
     fn of(envelope: Envelope<LineEvent>) -> Self {
         let parents = parents_of(&envelope);
         match envelope.into_event() {
-            Some(line) => Print::Line {
-                line: Arc::new(line),
-                parents,
-            },
+            Some(line) => Print::Line { line, parents },
             None => Print::Structure { parents },
         }
     }

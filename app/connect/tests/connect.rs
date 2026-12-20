@@ -203,7 +203,7 @@ proptest! {
             Connection::parse(connection.id().as_str(), &connection.params().texts()),
             Ok(connection.clone())
         );
-        prop_assert_eq!(Connection::from_value(&connection.to_value()), Ok(connection.clone()));
+        prop_assert_eq!(Connection::from_value(connection.to_value()), Ok(connection.clone()));
         let json = serde_json::to_string(&connection).expect("it prints");
         prop_assert_eq!(serde_json::from_str::<Connection>(&json).ok(), Some(connection));
     }

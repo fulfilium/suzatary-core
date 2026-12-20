@@ -59,7 +59,7 @@ impl<A: prodrome_data::literal::codec::Literal> prodrome_data::literal::codec::L
     }
 
     fn from_value(
-        value: &prodrome_data::literal::Value,
+        value: prodrome_data::literal::Value,
     ) -> Result<Self, prodrome_data::literal::ProdromeError> {
         Option::<A>::from_value(value).map(Patch::from)
     }

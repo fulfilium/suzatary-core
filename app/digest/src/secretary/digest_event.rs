@@ -255,9 +255,10 @@ impl Body for Said {
         }
     }
 
-    fn parse(fields: &Fields<'_>) -> Result<DigestEvent, ProdromeError> {
-        let said = match fields.name() {
-            name @ ("Summarized" | "SummarizedUnder") => Said::Summarized {
+    fn parse(fields: &mut Fields) -> Result<DigestEvent, ProdromeError> {
+        let name = fields.name().to_owned();
+        let said = match name.as_str() {
+            "Summarized" | "SummarizedUnder" => Said::Summarized {
                 text: fields.get("text")?,
                 over: fields.get("over")?,
                 model: fields.get("model")?,

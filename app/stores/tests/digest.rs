@@ -149,7 +149,7 @@ impl Box {
         let objects = self.lines.lines.objects().expect("objects");
         let lines = objects
             .into_iter()
-            .filter_map(|(name, object)| Some((name, object.into_event()?)));
+            .filter_map(|(name, object)| Some((name, (*object.into_event()?).clone())));
         lines
             .filter(|(_, line)| *line.conversation() == id(conversation))
             .collect()

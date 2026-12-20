@@ -143,7 +143,7 @@ impl Answer {
         ];
         Declared::from_value(
             schema,
-            &Value::call(
+            Value::call(
                 "Learned",
                 fields
                     .into_iter()
