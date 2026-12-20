@@ -516,7 +516,9 @@ fn a_write_of_moves_leaves_a_store_with_no_effects_in_force_without_any() {
     let moving = Moving {
         todo: "fix".to_owned(),
         edits: vec![MoveEdit::Set(id("gate"), Given::Done(gain))],
-        due: Patch::Keep,
+        due: Patch::Set(suzatary_record::moves::Due::Day(
+            chrono::NaiveDate::from_ymd_opt(2030, 1, 1).expect("a day"),
+        )),
         why: String::new(),
     };
     let preview = Preview::chain(&events);
