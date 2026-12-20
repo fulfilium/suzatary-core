@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.544] - 2026-12-20
+
+### Changed
+- A store with no effects in force is now read as a tree of todos, each priced by its own course, and a store is read with fewer copies, because the Prodrome moved to its own-fulfillment reading.
+
 ## [2.1.543] - 2026-12-19
 
 - Completes `testserverstops`: A test's server is a value its test holds: when it drops it stops its listener and its conversation workers and waits out a running round, so nothing writes into a test's directory after the test ended.
