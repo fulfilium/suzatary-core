@@ -285,6 +285,9 @@ pub(crate) struct Readings {
     /// Why the latest ask of a conversation's cards failed where an earlier answer stands: the
     /// rows it holds keep their cards, and the rows it lacks say this.
     refused: BTreeMap<String, String>,
+    /// Every row has been drawn once: a row added after that waits for its card alone, and the
+    /// rows drawn stay, so a reading never empties a list the person is reading.
+    drawn: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -342,6 +345,7 @@ impl Readings {
             cards: BTreeMap::new(),
             asked: BTreeMap::new(),
             refused: BTreeMap::new(),
+            drawn: false,
         }
     }
 
@@ -376,6 +380,7 @@ impl Readings {
             self.asked.entry(c.clone()).or_default().insert(index);
             self.cards.entry(c).or_insert(Reading::Loading);
         }
+        self.drawn = self.drawn || (self.read() && self.resolved());
     }
 
     #[must_use]
@@ -494,7 +499,7 @@ impl Readings {
     /// The rows, once every reading they are drawn from has answered, and not before.
     #[must_use]
     pub(crate) fn reply(&self) -> Reply<'_> {
-        if self.read() && self.resolved() {
+        if self.read() && (self.drawn || self.resolved()) {
             Reply::Answered(self.rows())
         } else {
             Reply::Asking
@@ -502,7 +507,7 @@ impl Readings {
     }
 }
 
-/// What the Inbox may draw: nothing while a reading is out, then every row at once.
+/// What the Inbox may draw: nothing until every first card has answered, then the rows that have one.
 #[derive(Debug)]
 pub(crate) enum Reply<'a> {
     Asking,

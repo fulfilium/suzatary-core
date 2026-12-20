@@ -288,7 +288,7 @@ impl Program for Inbox {
     fn view(m: &Model) -> Node<Msg> {
         let problems = m.readings.problems();
         let problem = (!problems.is_empty()).then(|| problems.join(" "));
-        // Nothing of the list is drawn while a reading is out, so what is drawn first stays where it is.
+        // Nothing is drawn until every first card has arrived; after that a row waits for its card alone.
         let (state, waiting, status, listed) = match m.readings.reply() {
             Reply::Asking => (
                 "Asking",
