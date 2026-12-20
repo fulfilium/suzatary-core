@@ -94,6 +94,7 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
         held::<Hold, Ask, Listen>(Hold::Unsent, list_unsent()).prop_map(host),
         held::<Hold, Ask, Listen>(Hold::Route, route).prop_map(host),
         kept.prop_map(move |(k, v)| host(Input::Held {
+            at: None,
             ask: Hold::Kept(k),
             reading: Reading::Val {
                 v: Answer::Done {
@@ -119,6 +120,7 @@ fn list_host() -> impl Strategy<Value = todos::Msg> {
             json!({"type": "Answered", "answer": {"type": "Taken"}, "held": false})
         ))),
         keys.prop_map(move |k| host(Input::Heard {
+            at: None,
             ask: Listen::Keys,
             frame: k.to_string()
         })),
@@ -181,6 +183,7 @@ proptest! {
     #[test]
     fn a_notice_above_the_list_never_draws_the_list_again(entry in list_entry("c", &[])) {
         let held = |ask: todos::Hold, v: Value| todos::Msg::Host(Box::new(Input::Held {
+            at: None,
             ask,
             reading: Reading::Val { v: Answer::Done { body: Text::printed(&v) } },
             behind: None,
@@ -210,7 +213,7 @@ proptest! {
             ask: todos::Ask::Tree { n },
             answer: Answer::Done { body: Text::printed(&tree) },
         })));
-        let (_, moved) = page.step(todos::Msg::Host(Box::new(Input::Heard {
+        let (_, moved) = page.step(todos::Msg::Host(Box::new(Input::Heard { at: None,
             ask: todos::Listen::Keys,
             frame: json!({"type": "Move", "by": 1}).to_string(),
         })));
@@ -308,6 +311,7 @@ fn drawn_list(
     });
     if !sent.is_empty() {
         page.step(todos::Msg::Host(Box::new(Input::Held {
+            at: None,
             ask: todos::Hold::Prices,
             reading: Reading::Val {
                 v: Answer::Done {
@@ -318,6 +322,7 @@ fn drawn_list(
         })));
     }
     let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held {
+        at: None,
         ask: todos::Hold::Fold,
         reading: Reading::Val {
             v: Answer::Done {
@@ -426,6 +431,7 @@ proptest! {
             now: 1_788_000_000_000,
         });
         let (_, asked) = page.step(todos::Msg::Host(Box::new(Input::Held {
+            at: None,
             ask: todos::Hold::Fold,
             reading: Reading::Val {
                 v: Answer::Done {
@@ -582,6 +588,7 @@ proptest! {
             now: 1_788_000_000_000,
         });
         page.step(todos::Msg::Host(Box::new(Input::Held {
+            at: None,
             ask: todos::Hold::Fold,
             reading: Reading::Val { v: Answer::Done { body: Text::printed(&json!({"entries": [open(a), open(c)], "at": "2026-08-29T10:00:00"})) } },
             behind: None,

@@ -167,9 +167,11 @@ impl Act {
 pub enum Ask {
     Run(Act),
     Card(card::Asking),
+    /// A reading asked again.
+    Reread,
 }
 
-viewtree::kinded!(Ask: Run, Card);
+viewtree::kinded!(Ask: Run, Card, Reread);
 pub(crate) type Effect = runtime::Effect<Ask>;
 pub(crate) type Input = runtime::Input<Hold, Ask, Stream>;
 
@@ -276,7 +278,6 @@ impl Program for Settings {
     type Msg = Msg;
     type Effect = Effect;
     type Flags = Flags;
-    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask, Stream>;
     type Sub = runtime::Sub;
 
@@ -329,6 +330,7 @@ impl Program for Settings {
                     ask,
                     reading,
                     behind,
+                    ..
                 } => {
                     match ask {
                         Hold::Overview => {
@@ -365,6 +367,9 @@ impl Program for Settings {
                 }
                 Input::Heard { frame, .. } => moved(m, &frame),
                 Input::Opened { .. } | Input::Lost { .. } => Vec::new(),
+                Input::Answered {
+                    ask: Ask::Reread, ..
+                } => Vec::new(),
                 Input::Answered {
                     ask: Ask::Run(act),
                     answer,
@@ -475,6 +480,7 @@ fn moved(m: &mut Model, frame: &str) -> Vec<Effect> {
 
 fn again() -> Effect {
     Effect::Again {
+        ask: Ask::Reread,
         path: Question::Overview.path(),
     }
 }

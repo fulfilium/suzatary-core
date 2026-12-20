@@ -128,6 +128,7 @@ fn a_failed_ask_keeps_the_cards_that_stood() {
     };
     let cards = |reading: Reading<Answer>| {
         inbox::Msg::Host(Box::new(Input::Held {
+            at: None,
             ask: inbox::Hold::Rows(Watched::Cards("a".to_owned())),
             reading,
             behind: None,
@@ -309,6 +310,7 @@ proptest! {
                 Standing::Rows(others, at) => rows(&others, at),
                 Standing::Body(Some(state)) => answered(inbox::Hold::Rows(Watched::Cards("s".to_owned())), &json!({"title": "s", "proposals": [secret_card(state)]})),
                 Standing::Body(None) => inbox::Msg::Host(Box::new(Input::Held {
+            at: None,
                     ask: inbox::Hold::Rows(Watched::Cards("s".to_owned())),
                     reading: Reading::Error { e: "the box did not answer".to_owned() },
                     behind: None,
@@ -357,6 +359,7 @@ fn answered(ask: inbox::Hold, body: &Value) -> inbox::Msg {
         body: Text::printed(body),
     };
     inbox::Msg::Host(Box::new(Input::Held {
+        at: None,
         ask,
         reading: Reading::Val { v },
         behind: None,

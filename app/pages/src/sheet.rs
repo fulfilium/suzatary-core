@@ -71,7 +71,6 @@ impl Program for Sheet {
     type Msg = Msg;
     type Effect = Effect<Ask>;
     type Flags = Flags;
-    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask, Never>;
     type Sub = Sub;
 
@@ -343,6 +342,7 @@ mod tests {
     fn msg(act: &Do) -> Msg {
         let read = |ask, body: Value| {
             host(Input::Held {
+                at: None,
                 ask,
                 reading: Reading::Val { v: done(&body) },
                 behind: None,

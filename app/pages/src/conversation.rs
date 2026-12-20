@@ -483,7 +483,6 @@ impl Program for Conversation {
     type Msg = Msg;
     type Effect = Effect;
     type Flags = Flags;
-    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask, Stream>;
     type Sub = runtime::Sub;
 
@@ -2358,6 +2357,7 @@ mod tests {
             "lines": (0..turns).map(|i| format!("{i:064x}")).collect::<Vec<_>>(),
             "proposals": [], "unplaced": [], "waiting": waiting, "state": state, "first": 0, "total": turns, "again": again, "rounds": rounds}, "html": {}, "drawn": []}});
         Msg::Host(Box::new(Input::Held {
+            at: None,
             ask: Hold::Window,
             reading: Reading::Val {
                 v: Answer::Done {
@@ -2455,7 +2455,7 @@ mod tests {
         let question = json!({"type": "Question", "text": "Is the permit due?", "references": ["todo:life/permit"], "files": [], "attachments": []});
         let refused = |words: &serde_json::Value| json!([{"line": nine, "ruling": {"type": "Refused", "why": "say something", "words": words}}]);
         let read_draft = |rt: &mut Runtime<Conversation>| {
-            rt.step(Msg::Host(Box::new(Input::Held {
+            rt.step(Msg::Host(Box::new(Input::Held { at: None,
                 ask: Hold::Draft,
                 reading: Reading::Val {
                     v: Answer::Done {
@@ -2685,7 +2685,7 @@ mod tests {
             "references": [], "files": [], "attachments": []});
         let waiting = json!([{"line": format!("{:064x}", 9), "ruling": {"type": "Refused", "why": "say something", "words": edit}}]);
         let mut rt = page();
-        rt.step(Msg::Host(Box::new(Input::Held {
+        rt.step(Msg::Host(Box::new(Input::Held { at: None,
             ask: Hold::Draft,
             reading: Reading::Val {
                 v: Answer::Done {
@@ -2738,6 +2738,7 @@ mod tests {
     fn scrolled(at: &str) -> Msg {
         let body = json!({"by": "reader", "at": at});
         Msg::Host(Box::new(Input::Held {
+            at: None,
             ask: Hold::Scroll,
             reading: Reading::Val {
                 v: Answer::Done {
@@ -2826,6 +2827,7 @@ mod tests {
         let mut rt = page();
         let said = |frame: serde_json::Value| {
             Msg::Host(Box::new(Input::Heard {
+                at: None,
                 ask: Stream::Conversation,
                 frame: frame.to_string(),
             }))

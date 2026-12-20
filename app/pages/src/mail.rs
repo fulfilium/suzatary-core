@@ -51,9 +51,11 @@ pub enum Ask {
     Cancel {
         id: String,
     },
+    /// A reading asked again.
+    Reread,
 }
 
-viewtree::kinded!(Ask: More, Cancel);
+viewtree::kinded!(Ask: More, Cancel, Reread);
 
 /// `Ended`: the last page came back short.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -152,7 +154,6 @@ impl Program for Mail {
     type Msg = Msg;
     type Effect = Effect<Ask>;
     type Flags = Flags;
-    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
@@ -215,9 +216,11 @@ impl Program for Mail {
             })],
             Msg::Retry => vec![
                 Effect::Again {
+                    ask: Ask::Reread,
                     path: first(&m.flags),
                 },
                 Effect::Again {
+                    ask: Ask::Reread,
                     path: Question::Watches.path(),
                 },
             ],
@@ -277,6 +280,7 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
             ask: Hold::First,
             reading,
             behind,
+            ..
         } => {
             let first = Held::<InboxPayload>::of(reading, behind);
             if let Reading::Val { v } = &first.reading {
@@ -294,6 +298,7 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
             ask: Hold::Watches,
             reading,
             behind,
+            ..
         } => {
             m.watches = Held {
                 reading: read::<WatchesPayload>(reading).map(|p| p.watches),
@@ -301,6 +306,9 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
             };
         }
         Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => match ask {},
+        Input::Answered {
+            ask: Ask::Reread, ..
+        } => {}
         Input::Answered {
             ask: Ask::More { after },
             ..
@@ -328,6 +336,7 @@ fn answer(m: &mut Model, input: Input<Hold, Ask>) -> Vec<Effect<Ask>> {
                 // A watch the box has closed since this page saw it waiting leaves the list it read.
                 if !m.asks.hear(v).is_empty() {
                     keeps.push(Effect::Again {
+                        ask: Ask::Reread,
                         path: Question::Watches.path(),
                     });
                 }

@@ -109,6 +109,7 @@ fn every_arm_of_an_input_and_a_reply_is_read() {
     assert!(matches!(
         &read[3],
         Input::Held {
+            at: None,
             ask: Handle(1),
             reading: Reading::Val {
                 v: Answer::Refused { status: 404, .. }

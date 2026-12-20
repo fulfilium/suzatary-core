@@ -121,9 +121,11 @@ pub enum Ask {
     Fold,
     Added,
     Act(parts::Asked),
+    /// A reading asked again.
+    Reread,
 }
 
-viewtree::kinded!(Ask: Reading, Tree, Fold, Added, Act);
+viewtree::kinded!(Ask: Reading, Tree, Fold, Added, Act, Reread);
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Listen {
@@ -1523,6 +1525,7 @@ impl Model {
             Input::Heard {
                 ask: Listen::Keys,
                 frame,
+                ..
             } => match prodrome_json::from_str::<Keyed>(&frame) {
                 Ok(k) => self.key(k),
                 Err(_) => Vec::new(),
@@ -1693,7 +1696,7 @@ impl Model {
                 })
             })
             .into_iter()
-            .chain(self.prices.again(&self.chain))
+            .chain(self.prices.again(Ask::Reread, &self.chain))
             .collect()
     }
 
@@ -1721,7 +1724,7 @@ impl Model {
             Ask::Reading { at } => self.read_at(&at, answer),
             Ask::Tree { n } => self.tree(n, answer),
             // The fold, or its refusal, arrives through the fold's own watch; the answer only ends the wait.
-            Ask::Fold => Vec::new(),
+            Ask::Fold | Ask::Reread => Vec::new(),
             Ask::Added => match answered::<Added>(answer) {
                 Ok(Added { todo }) => self.added(&todo),
                 Err(words) => {
@@ -2600,7 +2603,6 @@ impl Program for Todos {
     type Msg = Msg;
     type Effect = Fx;
     type Flags = Flags;
-    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask, Listen>;
     type Sub = runtime::Sub;
 

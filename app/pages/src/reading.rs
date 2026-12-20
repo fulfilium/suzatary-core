@@ -15,7 +15,7 @@ use crate::named::{Known, Names};
 use crate::places::Place;
 use crate::runtime::{self, Context, Effect, Input, Listening, Opened};
 use crate::zone::Offset;
-use prosopon::{Behind, Never, Slot, hold};
+use prosopon::{Behind, Slot, hold};
 use viewtree::Answer;
 
 pub trait View {
@@ -56,7 +56,13 @@ pub trait View {
     }
 }
 
-pub type Ask = Never;
+/// The page asks nothing but the same reading again.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Ask {
+    Reread,
+}
+
+viewtree::kinded!(Ask: Reread);
 
 #[derive(Debug, Clone, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
@@ -106,7 +112,7 @@ pub(crate) const FOLDS: usize = 64;
 
 #[derive(Debug, Clone)]
 pub enum Msg {
-    Host(Box<Input<Hold, Never>>),
+    Host(Box<Input<Hold, Ask>>),
     Back,
     Retry,
     Copy(String),
@@ -119,10 +125,9 @@ pub struct One<V>(PhantomData<V>);
 impl<V: View> Program for One<V> {
     type Model = Model<V>;
     type Msg = Msg;
-    type Effect = Effect<Never>;
+    type Effect = Effect<Ask>;
     type Flags = Opened<V::At>;
-    type Cause = std::convert::Infallible;
-    type Slot = Slot<Hold, Never>;
+    type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
     fn init(Opened { context, at }: Opened<V::At>) -> (Model<V>, Vec<Self::Effect>) {
@@ -137,7 +142,7 @@ impl<V: View> Program for One<V> {
         (m, Vec::new())
     }
 
-    fn subscriptions(m: &Model<V>) -> Listening<Hold, Never> {
+    fn subscriptions(m: &Model<V>) -> Listening<Hold, Ask> {
         let mentions = match &m.reading {
             Reading::Val { v } => V::mentions(v),
             Reading::Loading | Reading::Error { .. } => Vec::new(),
@@ -156,6 +161,7 @@ impl<V: View> Program for One<V> {
                     ask: Hold::Page,
                     reading,
                     behind,
+                    ..
                 } => {
                     m.reading = match reading {
                         Reading::Loading => Reading::Loading,
@@ -184,10 +190,12 @@ impl<V: View> Program for One<V> {
                     reading,
                     ..
                 } => m.known.hear_subject(&of, reading),
-                Input::Answered { ask, .. }
-                | Input::Heard { ask, .. }
-                | Input::Opened { ask }
-                | Input::Lost { ask } => match ask {},
+                Input::Answered {
+                    ask: Ask::Reread, ..
+                } => {}
+                Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
+                    match ask {}
+                }
             },
             Msg::Back => {
                 return V::back(&m.at)
@@ -199,6 +207,7 @@ impl<V: View> Program for One<V> {
             }
             Msg::Retry => {
                 return vec![Effect::Again {
+                    ask: Ask::Reread,
                     path: V::path(&m.at),
                 }];
             }
@@ -247,6 +256,7 @@ mod tests {
 
     fn held(ask: Hold, body: &serde_json::Value) -> Msg {
         Msg::Host(Box::new(Input::Held {
+            at: None,
             ask,
             reading: Reading::Val {
                 v: Answer::Done {

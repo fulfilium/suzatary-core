@@ -84,8 +84,9 @@ impl Prices {
     }
 
     /// The effect that asks the box for the prices of `chain` again, where it has sent any.
-    pub(crate) fn again<A>(&self, chain: &str) -> Option<Effect<A>> {
+    pub(crate) fn again<A>(&self, ask: A, chain: &str) -> Option<Effect<A>> {
         (!self.0.is_empty()).then(|| Effect::Again {
+            ask,
             path: Question::Prices { chain }.path(),
         })
     }

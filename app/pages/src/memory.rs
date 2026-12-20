@@ -76,7 +76,14 @@ impl Act {
     }
 }
 
-pub type Ask = Act;
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Ask {
+    Run(Act),
+    /// A reading asked again.
+    Reread,
+}
+
+viewtree::kinded!(Ask: Run, Reread);
 
 #[derive(Debug, Clone)]
 pub struct Model {
@@ -88,7 +95,7 @@ pub struct Model {
 
 #[derive(Debug, Clone)]
 pub enum Msg {
-    Host(Box<Input<Hold, Act>>),
+    Host(Box<Input<Hold, Ask>>),
     Back,
     Retry,
     Run(Act),
@@ -102,9 +109,8 @@ const READS: [Question<'static>; 2] = [Question::Memory, Question::Record];
 impl Program for Memory {
     type Model = Model;
     type Msg = Msg;
-    type Effect = Effect<Act>;
+    type Effect = Effect<Ask>;
     type Flags = Opened<Nothing>;
-    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
@@ -135,11 +141,13 @@ impl Program for Memory {
                     ask: Hold::Memory,
                     reading,
                     behind,
+                    ..
                 } => m.memory = Held::of(reading, behind),
                 Input::Held {
                     ask: Hold::Record,
                     reading,
                     behind,
+                    ..
                 } => m.record = Held::of(reading, behind),
                 Input::Held {
                     ask: Hold::Asks,
@@ -153,7 +161,10 @@ impl Program for Memory {
                             .hear(v)
                             .iter()
                             .filter_map(Act::rereads)
-                            .map(|q| Effect::Again { path: q.path() })
+                            .map(|q| Effect::Again {
+                                ask: Ask::Reread,
+                                path: q.path(),
+                            })
                             .collect();
                     }
                 }
@@ -175,11 +186,18 @@ impl Program for Memory {
                     fallback: Place::Secretary(&[]).href(),
                 }];
             }
-            Msg::Retry => return READS.map(|q| Effect::Again { path: q.path() }).into(),
+            Msg::Retry => {
+                return READS
+                    .map(|q| Effect::Again {
+                        ask: Ask::Reread,
+                        path: q.path(),
+                    })
+                    .into();
+            }
             Msg::Run(act) => {
                 return vec![Effect::Other(AppEffect::Act {
                     act: act.asked(),
-                    ask: act,
+                    ask: Ask::Run(act),
                     secret: Secret::None,
                 })];
             }

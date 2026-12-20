@@ -38,7 +38,14 @@ pub enum Hold {
 
 viewtree::kinded!(Hold: Page, Fold);
 
-pub type Ask = Asked;
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Ask {
+    Act(Asked),
+    /// A reading asked again.
+    Reread,
+}
+
+viewtree::kinded!(Ask: Act, Reread);
 
 /// A 404 is a fact about the maildir (its account removed with its mail, or never synced), drawn
 /// as `Gone`, never a Retry.
@@ -117,7 +124,6 @@ impl Program for Message {
     type Msg = Msg;
     type Effect = Fx;
     type Flags = Opened<At>;
-    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
@@ -150,6 +156,7 @@ impl Program for Message {
                     ask: Hold::Page,
                     reading,
                     behind,
+                    ..
                 } => {
                     m.reading = match reading {
                         Reading::Loading => Reading::Loading,
@@ -180,7 +187,10 @@ impl Program for Message {
                     }
                 }
                 Input::Answered { ask, answer } => {
-                    return ask.answered(&m.at.chain, answer, |asked| asked);
+                    return match ask {
+                        Ask::Act(asked) => asked.answered(&m.at.chain, answer, Ask::Act),
+                        Ask::Reread => Vec::new(),
+                    };
                 }
                 Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
                     match ask {}
@@ -197,6 +207,7 @@ impl Program for Message {
             }
             Msg::Retry => {
                 return vec![Effect::Again {
+                    ask: Ask::Reread,
                     path: Question::Message(&m.at.id).path(),
                 }];
             }
@@ -205,7 +216,7 @@ impl Program for Message {
             }
             Msg::Act(todo, verb) => {
                 return m.entry(&todo).map_or_else(Vec::new, |e| {
-                    press(&m.at.chain, e, m.context.gate, verb, |asked| asked)
+                    press(&m.at.chain, e, m.context.gate, verb, Ask::Act)
                 });
             }
         }
