@@ -97,7 +97,7 @@ mod as_text {
         Value::str(value.print())
     }
 
-    pub fn from_field<T: Text>(value: &Value, context: &dyn Display) -> Result<T, ProdromeError> {
+    pub fn from_field<T: Text>(value: Value, context: &dyn Display) -> Result<T, ProdromeError> {
         T::read(String::from_field(value, context)?).map_err(ProdromeError::invalid)
     }
 

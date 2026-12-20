@@ -253,13 +253,14 @@ impl Body for Said {
         }
     }
 
-    fn parse(fields: &Fields<'_>) -> Result<DecisionEvent, ProdromeError> {
+    fn parse(fields: &mut Fields) -> Result<DecisionEvent, ProdromeError> {
         let (decision, at, actor) = (
             fields.get("decision")?,
             fields.get("at")?,
             fields.get("actor")?,
         );
-        let statement = || -> Result<Statement, ProdromeError> {
+        let name = fields.name().to_owned();
+        let statement = |fields: &mut Fields| -> Result<Statement, ProdromeError> {
             Statement::new(
                 &fields.get::<String>("title")?,
                 MarkupSource::from_chain(fields.get::<String>("body")?),
@@ -267,9 +268,21 @@ impl Body for Said {
             )
             .map_err(invalid)
         };
-        match fields.name() {
-            "Decided" => decided(decision, at, actor, statement()?, fields.get("supersedes")?),
-            "Revised" => revised(decision, at, actor, statement()?, fields.get("supersedes")?),
+        match name.as_str() {
+            "Decided" => decided(
+                decision,
+                at,
+                actor,
+                statement(fields)?,
+                fields.get("supersedes")?,
+            ),
+            "Revised" => revised(
+                decision,
+                at,
+                actor,
+                statement(fields)?,
+                fields.get("supersedes")?,
+            ),
             "Withdrawn" => withdrawn(decision, at, actor, &fields.get::<String>("reason")?),
             "Governs" => governs(decision, at, actor, fields.get("areas")?),
             "Summarized" => {

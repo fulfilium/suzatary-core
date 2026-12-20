@@ -20,7 +20,7 @@ const SHA: &str = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00
 fn read(stored: &str) -> Proposal {
     let words = EventVocabulary::<InboxEvent>::new(&InboxVocabulary);
     let value = parse_literal(stored, &words).unwrap_or_else(|failed| panic!("{stored}: {failed}"));
-    Proposal::from_value(&value).unwrap_or_else(|failed| panic!("{stored}: {failed}"))
+    Proposal::from_value(value).unwrap_or_else(|failed| panic!("{stored}: {failed}"))
 }
 
 /// One proposal of every kind, each act's arm among them.

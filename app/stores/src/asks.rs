@@ -150,9 +150,12 @@ impl Schema for AskEvent {
         }
     }
 
-    fn from_value(_: &AskVocabulary, value: &Value) -> Result<Self, ProdromeError> {
-        let name = value.as_call().map_or("", |call| call.name.as_str());
-        if Table(Refused::<Kind>::EVENTS).find(name).is_some() {
+    fn from_value(_: &AskVocabulary, value: Value) -> Result<Self, ProdromeError> {
+        let name = value
+            .as_call()
+            .map_or("", |call| call.name.as_str())
+            .to_owned();
+        if Table(Refused::<Kind>::EVENTS).find(&name).is_some() {
             RefusalEvent::<Kind>::from_value(&Constructors::default(), value).map(AskEvent::from)
         } else {
             Entry::from_value(value).map(AskEvent::Entry)

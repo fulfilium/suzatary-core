@@ -119,10 +119,10 @@ impl Saying {
     }
 
     /// The todo and the saying that a stored literal holds.
-    pub(crate) fn of_stored(value: &Value) -> Result<(String, Saying), ProdromeError> {
-        Ok(match arm(value)? {
+    pub(crate) fn of_stored(value: Value) -> Result<(String, Saying), ProdromeError> {
+        Ok(match arm(&value)?.to_owned().as_str() {
             "Note" => {
-                let fields = Fields::of(value, NOTE)?;
+                let mut fields = Fields::of(value, NOTE)?;
                 (
                     fields.get("todo")?,
                     Saying::New {
@@ -132,7 +132,7 @@ impl Saying {
                 )
             }
             "ReviseNote" => {
-                let fields = Fields::of(value, REVISE_NOTE)?;
+                let mut fields = Fields::of(value, REVISE_NOTE)?;
                 (
                     fields.get("todo")?,
                     Saying::Revise {
@@ -143,7 +143,7 @@ impl Saying {
                 )
             }
             "RetireNote" => {
-                let fields = Fields::of(value, RETIRE_NOTE)?;
+                let mut fields = Fields::of(value, RETIRE_NOTE)?;
                 (
                     fields.get("todo")?,
                     Saying::Retire {

@@ -141,7 +141,7 @@ fn occurrence(uid: &str, title: &str, status: &str, attendees: &[&str], unnamed:
             .map(|(name, value)| (name.to_owned(), value))
             .collect(),
     );
-    prodrome_data::event::canonical(&Declared::from_value(&schema, &call).expect("an event"))
+    prodrome_data::event::canonical(&Declared::from_value(&schema, call).expect("an event"))
 }
 
 fn calendar(review: &str) -> String {
