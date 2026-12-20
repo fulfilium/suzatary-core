@@ -21,6 +21,8 @@ type Rehearsal = { readonly flags: unknown; readonly inputs: readonly Written[] 
 const rehearse = async (module: WebAssembly.Module): Promise<void> => {
   const glue: Glue = await import("./views.js")
   await glue.default({ module_or_path: module })
+  // The painted elements in view, as many as a tall page shows at once.
+  const inView = Uint32Array.from({ length: 1024 }, (_, i) => i)
   // The stream first: it is the page a visit most often opens on, and its first reading the heaviest.
   for (const Page of [glue.SecretaryPage, glue.TodosPage, glue.ConversationPage, glue.InboxPage, glue.NeedsYouPage, glue.SettingsPage, glue.SheetPage]) {
     const text = Page.rehearsal()
@@ -33,13 +35,18 @@ const rehearse = async (module: WebAssembly.Module): Promise<void> => {
       page.first()
       page.effects()
       page.subs()
+      page.waiting()
       for (const input of inputs) {
         const delivered = written(input)
         named(page, delivered)
         deliver(page, delivered)
         page.effects()
         page.subs()
+        page.waiting()
+        // What the host asks after each step: the rows in view, which let the held readings through.
+        page.look(inView)
       }
+      page.show()
     } catch (e) {
       console.warn("rehearsal", e)
     } finally {
