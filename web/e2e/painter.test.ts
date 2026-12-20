@@ -93,6 +93,7 @@ const held = (r: Rng, ask: Handle, body: unknown): Written => ({
   ask,
   reading: r.pick([{ type: "Loading" }, { type: "Error", e: "no answer" }, { type: "Val", v: { type: "Done", body } }, { type: "Val", v: { type: "Done", body } }]),
   behind: r.bool(0.2) ? { why: r.bool() ? "offline" : null, since: 1_780_000_000_000 } : null,
+  at: null,
 });
 
 const input = (r: Rng, lines: ReadonlyMap<string, readonly OverviewLine[]>): Written => {
@@ -124,7 +125,7 @@ app.scene("a patch applied equals a fresh draw, the same steps paint the same DO
     const lines = pool(r);
     const flags: SettingsFlags = { context: context(r), at: { type: "Top" } };
     // The overview first, so most runs draw the page's body.
-    const first: painterlaws.Step = { type: "input", input: { type: "Held", ask: OVERVIEW, reading: { type: "Val", v: { type: "Done", body: overview(r, lines) } }, behind: null } };
+    const first: painterlaws.Step = { type: "input", input: { type: "Held", ask: OVERVIEW, reading: { type: "Val", v: { type: "Done", body: overview(r, lines) } }, behind: null, at: null } };
     const report = await app.page.evaluate<painterlaws.Report>(
       `window.painterlaws.check(() => new window.__views.SettingsPage(${JSON.stringify(JSON.stringify(flags))}), ${JSON.stringify([first, ...steps(r, lines)])})`,
     );

@@ -202,7 +202,8 @@ export namespace program {
   const handlers: host.Handlers<In, Out, Held> = {
     Keep: e => local.keep(e.register, e.value),
     Sync: () => void storesync.sync(),
-    Again: e => held(e.path).again(),
+    // The re-read comes back through the page's own source; the ask this effect names is let go at once.
+    Again: (e, at) => (held(e.path).again(), at.unasked(e.ask)),
     AgainWindow: e => local.againWindow(e.id, e.window),
     Rendered: e => void blocks.store.join(rendered.unslotted(e.pairs)).catch(() => []),
     NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
@@ -255,7 +256,7 @@ export namespace program {
       case "Hold": {
         const q = held(source.path)
         const tell = (): void => {
-          send({ type: "Held", ask, reading: q.now(), behind: q.behind() })
+          send({ type: "Held", ask, reading: q.now(), behind: q.behind(), at: null })
         }
         const unheard = host.heard(tell, f => q.hear(f))
         tell()
@@ -265,7 +266,7 @@ export namespace program {
         const unwatch = local.watching(source.local, lane)
         const r = local.of(source.local.type, source.local, box(), at.root)
         const tell = (): void => {
-          send({ type: "Held", ask, reading: lo.map(r.now(), (body): Answer => ({ type: "Done", body: body.bytes })), behind: null })
+          send({ type: "Held", ask, reading: lo.map(r.now(), (body): Answer => ({ type: "Done", body: body.bytes })), behind: null, at: null })
         }
         // Where the box rested is told in the task of the pagehide that moved it: a page left at once keeps it.
         const unhear = source.local.type === "Rested" ? r.hear(tell) : host.heard(tell, f => r.hear(f))
@@ -275,7 +276,7 @@ export namespace program {
       case "Stream":
         return sources.open(source.path, ask, send)
       case "Keys": {
-        const press = (key: Keyed) => (): void => send({ type: "Heard", ask, frame: JSON.stringify(key) })
+        const press = (key: Keyed) => (): void => send({ type: "Heard", ask, frame: JSON.stringify(key), at: null })
         const on = new Set(source.keys)
         const target: KeyTarget = {
           ...(on.has("Move") ? { move: (by: number) => press({ type: "Move", by })() } : {}),
