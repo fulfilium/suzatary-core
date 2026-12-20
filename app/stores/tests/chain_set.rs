@@ -440,7 +440,10 @@ proptest::proptest! {
     /// rewrites per todo whose prices move with the instant.
     #[test]
     fn a_kept_memo_reads_each_instant_as_a_fresh_one_does(
-        asked in proptest::collection::vec(0u32..23, 1..12)
+        asked in proptest::collection::vec(
+            (0u32..23, proptest::strategy::Strategy::prop_shuffle(proptest::strategy::Just(vec![0u8, 1, 2, 3]))),
+            1..12,
+        )
     ) {
         let entry = Hash::new("a".repeat(64)).expect("a name");
         let events = (0..10u32)
@@ -468,22 +471,40 @@ proptest::proptest! {
         let untrusted = Untrusted::none();
         let chains = || vec![("life", objects.clone()), ("old", old.clone())];
         let kept = read(chains(), &untrusted);
-        for hour in asked {
+        let life = name("life");
+        for (hour, order) in asked {
             let fresh = read(chains(), &untrusted);
             let (kept, fresh) = (kept.set(at(hour)), fresh.set(at(hour)));
-            for chain in ["life", "old"] {
-                proptest::prop_assert_eq!(
-                    kept.entries(&name(chain)).expect("rows"),
-                    fresh.entries(&name(chain)).expect("rows"),
-                    "{} rows at {}h", chain, hour
-                );
+            // Each ask in the instant's own order: no ask may change what another reads.
+            for ask in order {
+                match ask {
+                    0 => for chain in ["life", "old"] {
+                        proptest::prop_assert_eq!(
+                            kept.entries(&name(chain)).expect("rows"),
+                            fresh.entries(&name(chain)).expect("rows"),
+                            "{} rows at {}h", chain, hour
+                        );
+                    },
+                    1 => proptest::prop_assert_eq!(
+                        kept.noted(&life).expect("held"),
+                        fresh.noted(&life).expect("held"),
+                        "noted at {}h", hour
+                    ),
+                    2 => proptest::prop_assert_eq!(
+                        kept.env(&life).expect("held"),
+                        fresh.env(&life).expect("held"),
+                        "env at {}h", hour
+                    ),
+                    _ => {
+                        let rows = fresh.entries(&life).expect("rows");
+                        proptest::prop_assert_eq!(
+                            kept.next(&life, &rows, Observation::PERCENT).expect("held"),
+                            fresh.next(&life, &rows, Observation::PERCENT).expect("held"),
+                            "next at {}h", hour
+                        );
+                    }
+                }
             }
-            let life = name("life");
-            proptest::prop_assert_eq!(
-                kept.noted(&life).expect("held"),
-                fresh.noted(&life).expect("held"),
-                "noted at {}h", hour
-            );
         }
     }
 
