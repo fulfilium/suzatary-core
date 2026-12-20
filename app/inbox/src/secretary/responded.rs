@@ -335,8 +335,8 @@ impl Literal for Responded {
         record(constructor, values)
     }
 
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        Self::from_arm(prodrome_data::literal::codec::call(value)?)
+    fn from_value(value: Value) -> Result<Self, ProdromeError> {
+        Self::from_arm(&mut prodrome_data::literal::codec::call(value)?)
     }
 }
 
@@ -356,16 +356,20 @@ impl Sum for Responded {
         }
     }
 
-    fn from_arm(call: &Call) -> Result<Self, ProdromeError> {
-        let named = |table: &[Constructor]| table.iter().any(|(name, _)| *name == call.name);
+    fn from_arm(call: &mut Call) -> Result<Self, ProdromeError> {
+        let called = call.name.clone();
+        let named = |table: &[Constructor]| table.iter().any(|(name, _)| *name == called);
         if named(Done::CONSTRUCTORS) {
             return Done::from_arm(call).map(Responded::Done);
         }
         if named(Withdrawal::CONSTRUCTORS) {
             return Withdrawal::from_arm(call).map(Responded::Withdrawn);
         }
-        let value = Value::Call(call.clone());
-        let fields = Fields::among(&value, "Responded", Self::CONSTRUCTORS)?;
+        let value = Value::Call(Call::new(
+            call.name.clone(),
+            std::mem::take(&mut call.fields),
+        ));
+        let mut fields = Fields::among(value, "Responded", Self::CONSTRUCTORS)?;
         match fields.name() {
             "Checked" => Ok(Responded::Checked(())),
             "Dismissed" => Ok(Responded::Dismissed {
@@ -382,7 +386,7 @@ impl Sum for Responded {
                     })?;
                 Ok(Responded::Tried {
                     attempt,
-                    tried: Tried::from_arm(call)?,
+                    tried: Tried::from_arm(fields.call())?,
                 })
             }
         }

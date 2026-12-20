@@ -42,7 +42,6 @@ pub fn value(
     set: &ChainSet<'_>,
 ) -> Option<suzatary_todo::wire::todo::Fulfillment> {
     let price = object.price.as_ref().ok()?;
-    // The price is no todo's function, so its unqualified references name no member.
     match link_term(price, &fpl::Prodrome::Legacy, set.stores())
         .fulfillment(set.instant(), &Env::new())
     {
@@ -89,7 +88,6 @@ impl Price {
     #[must_use]
     pub fn term(&self) -> Term {
         match self {
-            // Not `mk_ref_in`: the reference's types already made its checks.
             Price::Serves(TodoRef { chain, id }) => Term::new(TermF::Ref {
                 store: Some(chain.as_str().to_owned()),
                 entity: id.as_str().to_owned(),
@@ -108,7 +106,7 @@ impl Price {
         }
     }
 
-    fn of_fields(fields: Fields<'_>) -> Result<Self, ProdromeError> {
+    fn of_fields(mut fields: Fields) -> Result<Self, ProdromeError> {
         match (
             fields.get::<Option<TodoRef>>("serves")?,
             spec_field(fields.call(), "spec")?,
@@ -141,8 +139,8 @@ impl Literal for Asked {
         prodrome_data::literal::codec::record(constructor, values)
     }
 
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        Self::from_arm(prodrome_data::literal::codec::call(value)?)
+    fn from_value(value: Value) -> Result<Self, ProdromeError> {
+        Self::from_arm(&mut prodrome_data::literal::codec::call(value)?)
     }
 }
 
@@ -179,14 +177,17 @@ impl Sum for Asked {
         }
     }
 
-    fn from_arm(call: &Call) -> Result<Self, ProdromeError> {
-        let value = Value::Call(call.clone());
-        let fields = Fields::among(&value, "Asked", Self::CONSTRUCTORS)?;
-        let invalid =
-            |failed: String| ProdromeError::invalid(format!("{}: {failed}", fields.name()));
+    fn from_arm(call: &mut Call) -> Result<Self, ProdromeError> {
+        let value = Value::Call(Call::new(
+            call.name.clone(),
+            std::mem::take(&mut call.fields),
+        ));
+        let mut fields = Fields::among(value, "Asked", Self::CONSTRUCTORS)?;
+        let name = fields.name().to_owned();
+        let invalid = |failed: String| ProdromeError::invalid(format!("{name}: {failed}"));
         let reasons = Reasons::new(fields.get::<String>("why")?, fields.get("sources")?)
             .map_err(|failed| invalid(failed.to_string()))?;
-        let proposer = match fields.name() {
+        let proposer = match name.as_str() {
             "Asked" => Proposer::Secretary,
             "Noticed" => Proposer::Box,
             "Triaged" => Proposer::Triage,
@@ -259,9 +260,9 @@ impl Literal for Identity {
         }
     }
 
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        if prodrome_data::literal::codec::arm(value)? == RECURRING.0 {
-            let fields = prodrome_data::literal::codec::Fields::of(value, RECURRING)?;
+    fn from_value(value: Value) -> Result<Self, ProdromeError> {
+        if prodrome_data::literal::codec::arm(&value)? == RECURRING.0 {
+            let mut fields = prodrome_data::literal::codec::Fields::of(value, RECURRING)?;
             Ok(Identity::Recurring {
                 at: fields.get("at")?,
                 proposal: fields.get("act")?,
@@ -462,7 +463,6 @@ fn object(id: &ProposalId, stream: &[Stamp<InboxEvent>]) -> Option<Object> {
             Said::Asked(asked) => Some((stamp.event.at, asked.as_ref().clone())),
             Said::Responded(_) | Said::Tapped(_) | Said::Removed => None,
         })?;
-    // An asking is held, so no price here is an error.
     let price = prodrome_reading::fold::price::<InboxEvent>(&registers).and_then(|price| {
         price.ok_or_else(|| FplError("an asked proposal prices as nothing".to_owned()))
     });
@@ -527,7 +527,6 @@ impl Fold {
         for (id, stream) in folded.entities() {
             match object(id, stream) {
                 Some(object) => {
-                    // A non-recurring asking is the same request as any proposal of its act.
                     let act = ContentId::of(&Identity::Once(object.asked.proposal.clone()));
                     for name in [
                         ProposalId::of(&object.asked, object.at),

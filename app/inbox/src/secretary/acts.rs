@@ -328,7 +328,7 @@ fn event_in(account: &EmailAddress, provider: Provider, event: &NewEvent) -> Str
 }
 
 /// A consent act, which has one field, the account it signs in.
-fn consent_of(value: &Value, slot: Slot) -> Result<Act, ProdromeError> {
+fn consent_of(value: Value, slot: Slot) -> Result<Act, ProdromeError> {
     Ok(Act::Consent {
         slot,
         account: Fields::of(value, slot.constructor())?.get("account")?,
@@ -429,28 +429,28 @@ impl Literal for Act {
         }
     }
 
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        let name = arm(value)?;
-        if let Some(slot) = Slot::of_constructor(name) {
+    fn from_value(value: Value) -> Result<Self, ProdromeError> {
+        let name = arm(&value)?.to_owned();
+        if let Some(slot) = Slot::of_constructor(&name) {
             return consent_of(value, slot);
         }
-        Ok(match name {
+        Ok(match name.as_str() {
             "Secret" => {
-                let fields = Fields::of(value, SECRET)?;
+                let mut fields = Fields::of(value, SECRET)?;
                 Act::Secret {
                     name: fields.get("name")?,
                     why: fields.get("why")?,
                 }
             }
             "Web" => {
-                let fields = Fields::of(value, WEB)?;
+                let mut fields = Fields::of(value, WEB)?;
                 Act::Web {
                     request: fields.get("request")?,
                     rule: fields.get("rule")?,
                 }
             }
             "Patch" => {
-                let fields = Fields::of(value, PATCH)?;
+                let mut fields = Fields::of(value, PATCH)?;
                 Act::Patch {
                     repo: fields.get("repo")?,
                     visibility: fields.get("visibility")?,
@@ -460,7 +460,7 @@ impl Literal for Act {
                 }
             }
             "DriveRead" => {
-                let fields = Fields::of(value, DRIVE_READ)?;
+                let mut fields = Fields::of(value, DRIVE_READ)?;
                 Act::DriveRead {
                     path: fields.get("path")?,
                     size: fields.get("size")?,
@@ -470,7 +470,7 @@ impl Literal for Act {
                 task: Fields::of(value, CODING_SESSION)?.get("task")?,
             },
             "Device" => {
-                let fields = Fields::of(value, DEVICE)?;
+                let mut fields = Fields::of(value, DEVICE)?;
                 Act::Device(Enrolment {
                     actor: prodrome_data::event::Actor::new(fields.get::<String>("actor")?)?,
                     key: prodrome_data::sign::PublicKey::new(fields.get::<String>("key")?)?,
@@ -492,7 +492,7 @@ impl Literal for Act {
                 connection: Fields::of(value, DISCONNECT)?.get("connection")?,
             },
             "Grant" => {
-                let fields = Fields::of(value, GRANT)?;
+                let mut fields = Fields::of(value, GRANT)?;
                 Act::Grant {
                     plugin: fields.get("plugin")?,
                     origin: fields.get("origin")?,
@@ -502,7 +502,7 @@ impl Literal for Act {
                 google(value, arm)?
             }
             "Erase" => {
-                let fields = Fields::of(value, ERASE)?;
+                let mut fields = Fields::of(value, ERASE)?;
                 Act::Erase {
                     fact: memory::FactId(fields.get("fact")?),
                     keys: fields
@@ -526,15 +526,15 @@ impl Literal for Act {
     }
 }
 
-fn afresh(value: &Value) -> Result<Act, ProdromeError> {
-    let fields = Fields::of(value, AFRESH)?;
+fn afresh(value: Value) -> Result<Act, ProdromeError> {
+    let mut fields = Fields::of(value, AFRESH)?;
     Ok(Act::Afresh {
         conversation: fields.get("conversation")?,
         turn: fields.get("turn")?,
     })
 }
 
-fn restore(value: &Value) -> Result<Act, ProdromeError> {
+fn restore(value: Value) -> Result<Act, ProdromeError> {
     Ok(Act::Restore {
         card: Fields::of(value, RESTORE)?
             .get::<String>("card")?
@@ -543,18 +543,18 @@ fn restore(value: &Value) -> Result<Act, ProdromeError> {
     })
 }
 
-fn noise(value: &Value) -> Result<Act, ProdromeError> {
-    let fields = Fields::of(value, NOISE)?;
+fn noise(value: Value) -> Result<Act, ProdromeError> {
+    let mut fields = Fields::of(value, NOISE)?;
     Ok(Act::Noise {
         sender: fields.get("sender")?,
         message: fields.get("message")?,
     })
 }
 
-fn google(value: &Value, arm: &str) -> Result<Act, ProdromeError> {
+fn google(value: Value, arm: &str) -> Result<Act, ProdromeError> {
     Ok(match arm {
         "AuthCode" => {
-            let fields = Fields::of(value, AUTH_CODE)?;
+            let mut fields = Fields::of(value, AUTH_CODE)?;
             Act::AuthCode {
                 grant: fields.get("grant")?,
                 account: fields.get("account")?,
@@ -566,7 +566,7 @@ fn google(value: &Value, arm: &str) -> Result<Act, ProdromeError> {
                 "CalendarInvite" => (Provider::Google, CALENDAR_INVITE),
                 _ => (Provider::Microsoft, MICROSOFT_CALENDAR_EVENT),
             };
-            let fields = Fields::of(value, constructor)?;
+            let mut fields = Fields::of(value, constructor)?;
             let when = suzatary_google::calendar::When::parse(&fields.get::<String>("when")?)
                 .map_err(|refused| ProdromeError::invalid(refused.to_string()))?;
             let attendees = if constructor == CALENDAR_INVITE {
@@ -626,7 +626,7 @@ mod tests {
                 prodrome_data::literal::print_literal(&act.to_value()),
                 printed
             );
-            assert_eq!(Act::from_value(&act.to_value()).as_ref(), Ok(&act));
+            assert_eq!(Act::from_value(act.to_value()).as_ref(), Ok(&act));
         }
     }
 
@@ -648,7 +648,7 @@ mod tests {
                 .expect("a link"),
             },
         ] {
-            assert_eq!(Act::from_value(&act.to_value()).as_ref(), Ok(&act));
+            assert_eq!(Act::from_value(act.to_value()).as_ref(), Ok(&act));
         }
     }
 
@@ -671,12 +671,12 @@ mod tests {
             UNLOCK_STORE,
             vec![prodrome_data::literal::Value::str("the third card")],
         );
-        assert!(Act::from_value(&unparsed).is_err());
+        assert!(Act::from_value(unparsed).is_err());
         let a_todo = record(
             UNLOCK_STORE,
             vec![prodrome_data::literal::Value::str("todo:life/reply")],
         );
-        assert!(Act::from_value(&a_todo).is_err(), "a todo is no card");
+        assert!(Act::from_value(a_todo).is_err(), "a todo is no card");
     }
 
     /// A stored Microsoft event reads back as stored, and a stored event no constructor admits is
@@ -695,7 +695,7 @@ mod tests {
             )
             .expect("an event"),
         };
-        assert_eq!(Act::from_value(&act.to_value()).as_ref(), Ok(&act));
+        assert_eq!(Act::from_value(act.to_value()).as_ref(), Ok(&act));
         let untitled = record(
             CALENDAR_EVENT,
             vec![
@@ -705,7 +705,7 @@ mod tests {
                 Value::str(""),
             ],
         );
-        assert!(Act::from_value(&untitled).is_err());
+        assert!(Act::from_value(untitled).is_err());
     }
 
     /// A stored format: the act of a table's sign-in reads back as printed, and its stored name is
@@ -716,7 +716,7 @@ mod tests {
             grant: "PLUGIN_GMAIL_ACCOUNT".to_owned(),
             account: EmailAddress::new("ada@example.test").expect("an address"),
         };
-        assert_eq!(Act::from_value(&act.to_value()).as_ref(), Ok(&act));
+        assert_eq!(Act::from_value(act.to_value()).as_ref(), Ok(&act));
         assert_eq!(
             prodrome_data::literal::print_literal(&act.to_value()),
             "AuthCode(grant='PLUGIN_GMAIL_ACCOUNT', account='ada@example.test')"
@@ -739,7 +739,7 @@ mod tests {
             ],
         );
         assert_eq!(prodrome_data::literal::print_literal(&value), old);
-        let act = Act::from_value(&value).expect("reads");
+        let act = Act::from_value(value).expect("reads");
         let Act::CalendarEvent { provider, .. } = &act else {
             panic!("{act:?}");
         };
@@ -763,7 +763,7 @@ mod tests {
             crate::secretary::inbox_event::InboxEvent,
         >::new(&crate::secretary::inbox_event::InboxVocabulary);
         let value = prodrome_data::literal::parse_literal(stored, &words).expect("parses");
-        let act = Act::from_value(&value).expect("reads");
+        let act = Act::from_value(value).expect("reads");
         assert_eq!(
             prodrome_data::literal::print_literal(&act.to_value()),
             stored

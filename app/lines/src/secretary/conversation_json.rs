@@ -67,7 +67,7 @@ mod tests {
             let one = said(&text, minute);
             let two = said(&text, minute);
             prop_assert_eq!(one.value(Only), two.value(Only));
-            let back = LineEvent::from_value(&LineVocabulary, &one.to_value()).expect("it reads back");
+            let back = LineEvent::from_value(&LineVocabulary, one.to_value()).expect("it reads back");
             prop_assert_eq!(back, one);
         }
     }

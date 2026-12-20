@@ -75,8 +75,8 @@ fn cycle(signature: Constructor, cycle: &Cycle) -> Value {
     )
 }
 
-fn cycle_of(value: &Value, signature: Constructor) -> Result<Cycle, ProdromeError> {
-    let fields = Fields::of(value, signature)?;
+fn cycle_of(value: Value, signature: Constructor) -> Result<Cycle, ProdromeError> {
+    let mut fields = Fields::of(value, signature)?;
     Ok(Cycle {
         days: fields.get("days")?,
         from_percent: fields.get("from_percent")?,
@@ -111,8 +111,8 @@ impl Literal for Price {
         }
     }
 
-    fn from_value(value: &Value) -> Result<Self, ProdromeError> {
-        Ok(match arm(value)? {
+    fn from_value(value: Value) -> Result<Self, ProdromeError> {
+        Ok(match arm(&value)? {
             "RecurPrice" => Price::Recur(cycle_of(value, RECUR_PRICE)?),
             "PeriodicPrice" => Price::Periodic(cycle_of(value, PERIODIC_PRICE)?),
             other => return Err(no_arm("Price", other)),

@@ -327,8 +327,6 @@ pub struct Record {
     pub note: String,
 }
 
-// --- smart constructors ------------------------------------------------------
-
 /// The message a todo came from. Total: every field is opaque text or a day.
 #[must_use]
 pub fn mk_source(
@@ -460,8 +458,6 @@ pub fn mk_authored(
     )
 }
 
-// --- the literal round trip --------------------------------------------------
-
 /// A field of [`StringSource`]: its text.
 mod stored_text {
     use super::{Literal as _, ProdromeError, StringSource, Value};
@@ -469,7 +465,7 @@ mod stored_text {
     pub(super) use prodrome_data::literal::codec::text_field::to_value;
 
     pub(super) fn from_field(
-        value: &Value,
+        value: Value,
         context: &dyn std::fmt::Display,
     ) -> Result<StringSource, ProdromeError> {
         String::from_field(value, context).map(StringSource::new)
@@ -483,7 +479,7 @@ mod stored_markup {
     pub(super) use prodrome_data::literal::codec::text_field::to_value;
 
     pub(super) fn from_field(
-        value: &Value,
+        value: Value,
         context: &dyn std::fmt::Display,
     ) -> Result<MarkupSource, ProdromeError> {
         Ok(MarkupSource::from_chain(String::from_field(
@@ -505,7 +501,7 @@ mod stored_spec {
     }
 
     pub(super) fn from_field(
-        value: &Value,
+        value: Value,
         context: &dyn std::fmt::Display,
     ) -> Result<Term, ProdromeError> {
         match Option::<Term>::from_field(value, context)? {
@@ -528,13 +524,13 @@ mod authored_subtodos {
     }
 
     pub(super) fn from_field(
-        value: &Value,
+        value: Value,
         context: &dyn std::fmt::Display,
     ) -> Result<Vec<SubTodo>, ProdromeError> {
         codec::tuple(value, context)?
-            .iter()
+            .into_iter()
             .map(|item| {
-                let fields = codec::Fields::of(item, <SubTodo as codec::Record>::CONSTRUCTOR)?;
+                let mut fields = codec::Fields::of(item, <SubTodo as codec::Record>::CONSTRUCTOR)?;
                 mk_subtodo(&fields.get::<String>("body")?, fields.get("done")?)
             })
             .collect()
@@ -593,8 +589,6 @@ impl Payload for Record {
         self.subtodos.len()
     }
 }
-
-// --- the parameter, applied once ---------------------------------------------
 
 /// A stored content record: the database's three fields around a [`Record`].
 pub type Authored = prodrome_todo::event::Authored<Record>;

@@ -17,7 +17,7 @@ fn every_stored_act_reads_back_and_prints_as_stored() {
     for line in include_str!("acts.golden").lines() {
         let value = parse_literal(line, &words).unwrap_or_else(|failed| panic!("{line}: {failed}"));
         let proposal =
-            Proposal::from_value(&value).unwrap_or_else(|failed| panic!("{line}: {failed}"));
+            Proposal::from_value(value).unwrap_or_else(|failed| panic!("{line}: {failed}"));
         assert_eq!(print_literal(&proposal.to_value()), line);
     }
 }
@@ -91,7 +91,7 @@ fn a_stored_consent_of_each_shipped_kind_reads_as_its_slot() {
         ("AuthCalendar(account='her@example.test')", Slot::Calendar),
     ] {
         let value = parse_literal(stored, &words).unwrap_or_else(|failed| panic!("{failed}"));
-        let act = Act::from_value(&value).expect("a stored consent");
+        let act = Act::from_value(value).expect("a stored consent");
         assert!(matches!(&act, Act::Consent { slot: read, .. } if *read == slot));
         assert_eq!(print_literal(&act.to_value()), stored);
     }
