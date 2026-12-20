@@ -3,6 +3,7 @@ use std::collections::BTreeMap as Specs;
 use prodrome_data::event::{Envelope, Hash, mk_sealed, seal_hash};
 use prodrome_data::literal::Datetime;
 use prodrome_fpl::fpl;
+use prodrome_reading::sides::Sided as _;
 use prodrome_term::fpl::{Env, mk_flat, mk_ref_in};
 use prodrome_term::term::Term;
 use prodrome_todo::event::{mk_entry_revised, mk_spec_revised};
@@ -70,6 +71,17 @@ fn read(chains: Vec<(&str, Objects)>, untrusted: &Untrusted) -> Read {
             .into_iter()
             .map(|(chain, objects)| (name(chain), untrusted.clone(), objects)),
     )
+}
+
+fn readings_of(events: Vec<TodoEvent>) -> Readings {
+    let dag = Dag::from_iter(begun(events));
+    let sides = dag.nodes().map(ChainEvent::sides).expect("sides");
+    Readings::of(std::sync::Arc::new(Content {
+        name: name("life"),
+        untrusted: Untrusted::none(),
+        dag,
+        sides,
+    }))
 }
 
 /// What `RefIn(store, todo)` reads through `set` at its instant.
@@ -172,68 +184,6 @@ fn a_broken_member_moves_nothing_that_does_not_refer_into_it() {
         beside.failures().collect::<Vec<_>>().as_slice(),
         [NotAMember::Several(_, 2)]
     ));
-}
-
-/// A write to one chain re-reads that chain alone: the other is the earlier read's own, its
-/// readings kept, and the set reads at every instant as a fresh read of both stores does.
-#[test]
-fn a_write_to_one_chain_rereads_that_chain_alone() {
-    let policy = |chain: &str| suzatary_base::chains::ChainPolicy {
-        name: name(chain),
-        untrusted: Untrusted::none(),
-        roster: std::collections::BTreeSet::new(),
-        root: suzatary_connect::cast::keys::root(),
-        naming: suzatary_base::chains::Naming::AsActs,
-    };
-    let (life, project) = (policy("life"), policy("suzatary"));
-    let (life_store, project_store) = (
-        InMemory::<ChainEvent>::at(chain_vocabulary()).labelled("life"),
-        InMemory::<ChainEvent>::at(chain_vocabulary()).labelled("suzatary"),
-    );
-    let term = fpl::mk_offset(
-        0.1,
-        mk_ref_in("suzatary".to_owned(), "alpha".to_owned()).expect("a ref"),
-    )
-    .expect("an offset");
-    life_store
-        .append(stored(spec("permit", term, 1)))
-        .expect("appends");
-    project_store
-        .append(stored(priced("alpha", 0.6, 1)))
-        .expect("appends");
-    let stores = || {
-        [
-            (
-                &life,
-                &life_store as &dyn suzatary_store::store::Prodrome<ChainEvent>,
-            ),
-            (
-                &project,
-                &project_store as &dyn suzatary_store::store::Prodrome<ChainEvent>,
-            ),
-        ]
-    };
-    let first = Read::of_stores(stores());
-    let before = row(&first.set(at(2)), "life", "permit");
-    project_store
-        .append(stored(priced("alpha", 0.2, 3)))
-        .expect("appends");
-    let second = first.moved(stores());
-    assert!(second.shares(&first, &life.name), "life did not move");
-    assert!(!second.shares(&first, &project.name), "the project did");
-    let fresh = Read::of_stores(stores());
-    for hour in [2, 4] {
-        for _ in 0..2 {
-            assert_eq!(
-                row(&second.set(at(hour)), "life", "permit"),
-                row(&fresh.set(at(hour)), "life", "permit"),
-                "at {hour}h"
-            );
-        }
-    }
-    assert_eq!(row(&second.set(at(2)), "life", "permit"), before);
-    let after = row(&second.set(at(4)), "life", "permit").expect("a number");
-    assert!((after - 0.28).abs() < 1e-9, "{after}");
 }
 
 /// A chain whose policy alone moved is read again, as a fresh read under that policy reads
@@ -535,5 +485,97 @@ proptest::proptest! {
                 "noted at {}h", hour
             );
         }
+    }
+
+    /// A write to one chain re-reads that chain alone: the other is the earlier read's own, its
+    /// readings kept, and the set reads at every instant, in any order, as a fresh read of both
+    /// stores does.
+    #[test]
+    fn a_write_to_one_chain_rereads_that_chain_alone(
+        written in 3u32..22,
+        asked in proptest::collection::vec(0u32..24, 1..8)
+    ) {
+        let policy = |chain: &str| suzatary_base::chains::ChainPolicy {
+            name: name(chain),
+            untrusted: Untrusted::none(),
+            roster: std::collections::BTreeSet::new(),
+            root: suzatary_connect::cast::keys::root(),
+            naming: suzatary_base::chains::Naming::AsActs,
+        };
+        let (life, project) = (policy("life"), policy("suzatary"));
+        let (life_store, project_store) = (
+            InMemory::<ChainEvent>::at(chain_vocabulary()).labelled("life"),
+            InMemory::<ChainEvent>::at(chain_vocabulary()).labelled("suzatary"),
+        );
+        let term = fpl::mk_offset(
+            0.1,
+            mk_ref_in("suzatary".to_owned(), "alpha".to_owned()).expect("a ref"),
+        )
+        .expect("an offset");
+        life_store
+            .append(stored(spec("permit", term, 1)))
+            .expect("appends");
+        project_store
+            .append(stored(priced("alpha", 0.6, 1)))
+            .expect("appends");
+        let stores = || {
+            [
+                (
+                    &life,
+                    &life_store as &dyn suzatary_store::store::Prodrome<ChainEvent>,
+                ),
+                (
+                    &project,
+                    &project_store as &dyn suzatary_store::store::Prodrome<ChainEvent>,
+                ),
+            ]
+        };
+        let first = Read::of_stores(stores());
+        let before = row(&first.set(at(2)), "life", "permit");
+        project_store
+            .append(stored(priced("alpha", 0.2, written)))
+            .expect("appends");
+        let second = first.moved(stores());
+        proptest::prop_assert!(second.shares(&first, &life.name), "life did not move");
+        proptest::prop_assert!(!second.shares(&first, &project.name), "the project did");
+        let fresh = Read::of_stores(stores());
+        for hour in asked {
+            for _ in 0..2 {
+                proptest::prop_assert_eq!(
+                    row(&second.set(at(hour)), "life", "permit"),
+                    row(&fresh.set(at(hour)), "life", "permit"),
+                    "at {}h", hour
+                );
+            }
+        }
+        proptest::prop_assert_eq!(row(&second.set(at(2)), "life", "permit"), before);
+    }
+
+    /// Two instants share a memo exactly when they share the end of their stretch.
+    #[test]
+    fn one_stretch_is_one_reading(
+        hours in proptest::collection::btree_set(1u32..22, 1..8),
+        first in 0u32..23,
+        second in 0u32..23,
+    ) {
+        let readings = readings_of(
+            hours.iter().map(|hour| priced("alpha", 0.5, *hour)).collect(),
+        );
+        let (one, end_one) = readings.stretch(at(first));
+        let (other, end_other) = readings.stretch(at(second));
+        proptest::prop_assert_eq!(std::ptr::eq(one, other), end_one == end_other);
+    }
+
+    /// A stretch ends at the first event date after the instant.
+    #[test]
+    fn a_stretch_ends_at_the_next_event_date(
+        hours in proptest::collection::btree_set(1u32..22, 1..8),
+        asked in 0u32..23,
+    ) {
+        let readings = readings_of(
+            hours.iter().map(|hour| priced("alpha", 0.5, *hour)).collect(),
+        );
+        let next = hours.iter().copied().find(|hour| *hour > asked).map(at);
+        proptest::prop_assert_eq!(readings.stretch(at(asked)).1, next);
     }
 }

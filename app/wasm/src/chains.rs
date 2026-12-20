@@ -4,6 +4,7 @@
 //! nothing that does not refer into it and never refuses an act.
 
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
 use prodrome_data::instant::datetime_of;
 use prodrome_data::literal::Datetime;
@@ -14,7 +15,7 @@ use prodrome_wasm_exports::linked::linked_json;
 use prodrome_wasm_exports::wire::{parse_instant, parse_specs, parse_term, parse_untrusted};
 use prodrome_wasm_exports::{Holds as _, Replica, SideReplica};
 use suzatary_base::chains::ChainName;
-use suzatary_signatures::chain_set::{self, ChainSet, Remembered};
+use suzatary_signatures::chain_set::{self, ChainSet, Content, Readings};
 use suzatary_signatures::wire::signatures::FailedChain;
 use wasm_bindgen::prelude::*;
 
@@ -25,7 +26,7 @@ type Held = Result<(SideReplica<Event>, Untrusted), String>;
 
 #[wasm_bindgen]
 #[derive(Default)]
-pub struct Chains(Vec<(ChainName, Held, Remembered)>);
+pub struct Chains(Vec<(ChainName, Held)>);
 
 #[wasm_bindgen]
 impl Chains {
@@ -56,7 +57,7 @@ impl Chains {
             })
             .unwrap_or_else(|why| serde_json::json!({ "why": why }).to_string());
         self.0.retain(|(held, ..)| *held != name);
-        self.0.push((name, read, Remembered::default()));
+        self.0.push((name, read));
         Ok(answer)
     }
 
@@ -77,7 +78,7 @@ impl Chains {
                 let name = ChainName::new(name).map_err(|e| refused(e.to_string()))?;
                 self.0.retain(|(held, ..)| *held != name);
                 let answer = json(&serde_json::json!({ "why": why }))?;
-                self.0.push((name, Err(why), Remembered::default()));
+                self.0.push((name, Err(why)));
                 Ok(answer)
             }
         }
@@ -136,7 +137,8 @@ impl Linker {
 impl Chains {
     /// The set at `at`, linking a reading whose functions are `specs`.
     pub(crate) fn linker_of(&self, specs: BTreeMap<String, Term>, at: Datetime) -> Linker {
-        let set = self.set(at, None);
+        let asked = self.asked(None);
+        let set = asked.set(at);
         Linker {
             failed: set.failed(),
             stores: set.into_stores().with(
@@ -149,40 +151,49 @@ impl Chains {
         }
     }
 
-    /// The set at `at`: these chains, with `own` in place of the one of its name, read through that chain's memo, so
-    /// `own` must hold the objects the chain was held with.
-    pub(crate) fn set<'s>(
-        &'s self,
-        at: Datetime,
-        own: Option<chain_set::Held<'s>>,
-    ) -> ChainSet<'s> {
-        let others = self
+    /// These chains, with `own` in place of the one of its name, copied for one ask.
+    pub(crate) fn asked(&self, own: Option<chain_set::Held<'_>>) -> Asked {
+        let kept = self
             .0
             .iter()
-            .filter(|(name, ..)| own.is_none_or(|own| own.name != name));
-        let set = others.fold(
-            ChainSet::new(at),
-            |set, (name, read, remembered)| match read.as_ref().map_err(Clone::clone).and_then(
-                |(replica, untrusted)| replica.read().map(|(read, sides)| (read, sides, untrusted)),
-            ) {
-                Ok((read, sides, untrusted)) => set.hold_remembered(
-                    chain_set::Held {
-                        name,
-                        dag: read.dag,
-                        sides,
-                        untrusted,
-                    },
-                    remembered,
-                ),
-                Err(why) => set.fail(name, why),
-            },
-        );
-        match own {
-            Some(own) => match self.0.iter().find(|(name, ..)| *name == *own.name) {
-                Some((.., remembered)) => set.hold_remembered(own, remembered),
-                None => set.hold(own),
-            },
-            None => set,
-        }
+            .filter(|(name, _)| own.is_none_or(|own| own.name != name))
+            .map(|(name, read)| {
+                match read
+                    .as_ref()
+                    .map_err(Clone::clone)
+                    .and_then(|(replica, untrusted)| {
+                        replica.read().map(|(read, sides)| (read, sides, untrusted))
+                    }) {
+                    Ok((read, sides, untrusted)) => Ok(Readings::of(Arc::new(Content {
+                        name: name.clone(),
+                        untrusted: untrusted.clone(),
+                        dag: read.dag.clone(),
+                        sides: sides.clone(),
+                    }))),
+                    Err(why) => Err((name.clone(), why)),
+                }
+            });
+        let own = own.map(|own| {
+            Ok(Readings::of(Arc::new(Content {
+                name: own.name.clone(),
+                untrusted: own.untrusted.clone(),
+                dag: own.dag.clone(),
+                sides: own.sides.clone(),
+            })))
+        });
+        Asked(kept.chain(own).collect())
+    }
+}
+
+pub(crate) struct Asked(Vec<Result<Readings, (ChainName, String)>>);
+
+impl Asked {
+    pub(crate) fn set(&self, at: Datetime) -> ChainSet<'_> {
+        self.0
+            .iter()
+            .fold(ChainSet::new(at), |set, chain| match chain {
+                Ok(readings) => set.hold(readings),
+                Err((name, why)) => set.fail(name, why.as_str()),
+            })
     }
 }
