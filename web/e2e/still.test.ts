@@ -248,7 +248,11 @@ const READINGS: readonly Reading[] = [
     open: async () => {
       await openInbox(app.page, WRITE_BASE);
       await scrolled();
-      return { row: ".inboxpage .proposals", words: ".inboxpage" };
+      // A card that stands in the window, found by its own keys, is the place to keep.
+      const keys = await app.page.evaluate<string>(`(() => { const c = [...document.querySelectorAll(".inboxpage .proposal[data-conversation][data-proposal]")].find((p) => p.getBoundingClientRect().bottom > 40 && p.getBoundingClientRect().top < window.innerHeight - 40); return c === undefined ? "" : c.dataset.conversation + " " + c.dataset.proposal; })()`);
+      const [conversation, proposal] = keys.split(" ");
+      assert.ok(conversation !== undefined && proposal !== undefined && keys !== "", "the scene reads an Inbox with a card in its window");
+      return { row: `.inboxpage .proposal[data-conversation="${conversation}"][data-proposal="${proposal}"]`, words: ".inboxpage" };
     },
     outside: async () => {
       const id = await freshConversation(app.page, WRITE_BASE);
@@ -265,7 +269,10 @@ const READINGS: readonly Reading[] = [
       seeing = id;
       // A reader at the end follows the newest turn by the page's own design; the place worth keeping is the reader who scrolled up.
       await app.resize([PHONE[0], 300]);
+      await app.page.wheel(1000000);
+      await app.page.scrollSettled();
       await app.page.wheel(-1000000);
+      await app.page.scrollSettled();
       await new Promise((later) => setTimeout(later, 600));
       return { row: ".turns .turn", words: ".turns" };
     },
