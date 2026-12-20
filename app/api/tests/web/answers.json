@@ -6474,6 +6474,7 @@
           "unlinked": "",
           "value": 0.66
         },
+        "linked": true,
         "links": {
           "in": [],
           "out": []
