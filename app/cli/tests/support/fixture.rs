@@ -202,10 +202,8 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
     seed_chain(&root.join("events-suzatary"))?;
     seed_chain(&root.join(PUBLIC_EVENTS))?;
     crate::instance::charter::Charter::Public.write(&root.join(PUBLIC_EVENTS))?;
-    // Built before the instance file so the file names a config that already exists.
     let muted = std::env::var_os("SUZATARY_FIXTURE_NO_MAIL").is_some();
     let mail_config = mail_fixture(root, muted)?;
-    // The same typed writer `suzatary init` uses, so fixture and deployment cannot drift.
     instance_file(
         root,
         (scheme, port),
@@ -237,8 +235,6 @@ pub fn build(args: &Args) -> anyhow::Result<()> {
     read.adopt(&signers)
         .whole()
         .context("adopting signatures on every chain")?;
-    // Opt-in, so one server can show the empty Inbox and another a waiting card,
-    // independent of which test ran first.
     if propose {
         triage_run(&root.join("instance.toml"))?;
     }
@@ -368,7 +364,6 @@ fn mail_fixture(root: &Path, muted: bool) -> anyhow::Result<Option<PathBuf>> {
     )
     .context("writing the fixture's own notmuch config")?;
 
-    // Set explicitly rather than inherited, so it can only name the fixture's own config.
     let output = Command::new("notmuch")
         .arg("new")
         .env("NOTMUCH_CONFIG", &config)
@@ -429,7 +424,6 @@ fn write_notice(cur: &Path, notice: &cast::Notice) -> anyhow::Result<()> {
         ..Composed::default()
     })
     .map_err(|failed| anyhow::anyhow!("the fixture's notice: {failed}"))?;
-    // 2025-09-01T10:00:00Z, beside the seed messages.
     let bytes = build_mime(&out, mail.msgid, 1_756_720_800)
         .map_err(|failed| anyhow::anyhow!("building the fixture's notice: {failed}"))?;
     std::fs::write(cur.join(format!("{}:2,S", mail.msgid)), bytes)
@@ -625,7 +619,7 @@ fn a_lease_card(root: &Path) -> anyhow::Result<()> {
         suzatary_inbox::secretary::inbox_event::InboxEvent,
     >::new(&suzatary_inbox::secretary::inbox_event::InboxVocabulary);
     let act = <Act as prodrome_data::literal::codec::Literal>::from_value(
-        &prodrome_data::literal::parse_literal(stored, &words)?,
+        prodrome_data::literal::parse_literal(stored, &words)?,
     )?;
     let read = crate::instance::Instance::open(&root.join("instance.toml"))?;
     let store = read.conversation_stores();
@@ -1128,7 +1122,6 @@ fn seed_chain(events: &Path) -> anyhow::Result<()> {
 
 /// Dates are relative to now so a Decay prices the same each morning.
 fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
-    // Whole seconds, so the chain does not differ from itself between runs.
     let now = fpl::instant_of(SystemClock.now())
         .with_nanosecond(0)
         .expect("zero is always a valid nanosecond");
@@ -1178,7 +1171,6 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
     for todo in stock.kept(todos) {
         write(mk_created(todo.id, born_at, owner, todo.created, "")?)?;
         match todo.id {
-            // Two days from its deadline, so it prices low and sorts first.
             id if id == todos.urgent.id => authored(
                 todo,
                 mk_decay(
@@ -1191,8 +1183,6 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
                 todo.detail,
             )?,
             id if id == todos.flat.id => authored(todo, mk_flat(0.55)?, todo.detail)?,
-            // A reference and an outbound link in one body, so a scene can assert that
-            // `rich.ts` treats the two differently.
             id if id == todos.checklist.id => authored(
                 todo,
                 mk_flat(0.72)?,
@@ -1210,10 +1200,7 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
                     "",
                 )?)?;
             }
-            // High, so "Done" removes a middle card without disturbing the keyboard tests'.
             id if id == todos.high.id => authored(todo, mk_flat(0.88)?, todo.detail)?,
-            // Written as every other todo is, with FPL's `Absent` for its spec: the one spelling of
-            // "nothing prices it", so the fixture's list holds a todo with no value.
             id if id == CAST.unpriced.id => authored(todo, fpl::mk_absent(), todo.detail)?,
             _ => {
                 write(agents_todo(made_at, made)?)?;
@@ -1336,8 +1323,6 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
         record(id, suzatary_record::role::SITUATION, title, mk_flat(level)?)?;
     }
     let to = |id: &str| -> anyhow::Result<Edge> { Ok(Edge::to(TodoId::new(id)?)) };
-    // The unrooted stock has no group over its situations, so the box finds no single root and
-    // sends no price.
     let components = match stock {
         Stock::Planned => vec![
             (
@@ -1431,8 +1416,6 @@ fn write_cast_groups<E: std::error::Error + Send + std::marker::Sync + 'static>(
             .or_default()
             .push(TodoId::new(todo.id)?);
     }
-    // One group alone would be the root, which heads the list with its reading and prices the todos
-    // under it; the cast draws sections, which take two groups.
     if members.len() < 2 {
         return Ok(());
     }
@@ -1618,16 +1601,12 @@ fn instance_file(
             inbox: root.join("inbox"),
             memory: root.join("memory"),
             model: ModelName::parse("scripted").expect("a model name"),
-            // A fake that keeps a private upload and refuses every other read, never the box's
-            // Drive.
             drive_cli: Some(root.join(FAKE_DRIVE)),
             ..Secretary::default()
         },
         agent: crate::instance::Triage::default(),
         persona: suzatary_base::persona::Persona::default(),
-        // Absent, so push setup never reads this box's secret store.
         notify: None,
-        // A routine nothing can fire, so a tapped session fails in words.
         coding: (settings && propose).then(|| suzatary_connect::connect::Coding {
             routine: "trig01fixture".parse().expect("a routine id"),
             repo: "bmabsout/fixture".parse().expect("a repository"),
@@ -1912,10 +1891,8 @@ fn bulk_lines(
         let mut share = reseals.share(sizes, n, resealing);
         let mut slots: Vec<(suzatary_memory::secretary::locked_text::TextKey, LineWords)> =
             Vec::new();
-        // The first conversation's opening line is the store's own, above.
         for line in usize::from(n == 0)..*size {
             written += 1;
-            // Every line a second after the one before, all before now, so none is dated in the future.
             let at = fpl::datetime_of(start + Duration::seconds(i64::from(written)))?;
             let entry = bulk_line(n, line, at);
             let held = u32::try_from(line)?;
@@ -2397,7 +2374,6 @@ pub fn triage(args: &TriageArgs) -> anyhow::Result<()> {
             println!("{}", serde_json::json!({ "ran": true, "refused": "" }));
             Ok(())
         }
-        // A refusal is the answer the scene asks about, so it is printed and exits zero.
         Err(refused) => {
             println!(
                 "{}",
@@ -2518,7 +2494,6 @@ impl suzatary_conversations::secretary::model::Model for Scripted {
             .iter()
             .find(|line| line.when.is_empty() || cue.contains(&line.when))
             .ok_or_else(|| {
-                // An uncovered cue is a test bug, refused rather than improvised.
                 suzatary_conversations::secretary::model::ModelError::Failed(format!(
                     "the script has no line for {cue:?}"
                 ))

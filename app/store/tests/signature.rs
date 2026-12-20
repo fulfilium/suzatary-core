@@ -43,7 +43,7 @@ impl Body for Noted {
         (NOTED, vec![Value::str(&self.text)])
     }
 
-    fn parse(fields: &Fields<'_>) -> Result<Note, ProdromeError> {
+    fn parse(fields: &mut Fields) -> Result<Note, ProdromeError> {
         Ok(Event::of(
             fields.get("key")?,
             fields.get("at")?,

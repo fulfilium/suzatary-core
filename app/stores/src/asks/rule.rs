@@ -27,7 +27,7 @@ impl Admission for AskRule {
 
     fn refuses(change: &Change<AskEvent>, _: &Post<'_, '_, Self>) -> Option<Inadmissible> {
         use prodrome_data::schema::Schema as _;
-        let event = &change.event;
+        let event = change.event.as_ref();
         match event {
             AskEvent::Entry(entry) => match entry.said() {
                 Said::Asked(ask) => (*event.key()

@@ -128,7 +128,7 @@ where
         )
     }
 
-    fn parse(fields: &Fields<'_>) -> Result<RefusalEvent<S>, ProdromeError> {
+    fn parse(fields: &mut Fields) -> Result<RefusalEvent<S>, ProdromeError> {
         let grounds = match fields.name() {
             "Refused" => Grounds::Final,
             "Outdated" => Grounds::Outdated,

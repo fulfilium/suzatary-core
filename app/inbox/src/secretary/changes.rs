@@ -976,7 +976,7 @@ pub const MOVES: Constructor = ("Moves", &["todo", "moves", "due", "why"]);
 pub const MEMBERS: Constructor = ("Members", &["group", "add", "remove"]);
 
 /// A stored `Update`.
-fn updated(fields: Fields<'_>) -> Result<Act, ProdromeError> {
+fn updated(mut fields: Fields) -> Result<Act, ProdromeError> {
     Ok(Act::Update {
         todo: fields.get("todo")?,
         fields: TodoPatch {
@@ -1093,12 +1093,15 @@ impl Literal for Act {
         }
     }
 
-    fn from_value(value: &LiteralValue) -> Result<Self, ProdromeError> {
-        let noted = |signature| -> Result<(String, String), ProdromeError> {
-            let fields = Fields::of(value, signature)?;
+    fn from_value(value: LiteralValue) -> Result<Self, ProdromeError> {
+        fn noted(
+            value: LiteralValue,
+            signature: Constructor,
+        ) -> Result<(String, String), ProdromeError> {
+            let mut fields = Fields::of(value, signature)?;
             Ok((fields.get("todo")?, fields.get("note")?))
-        };
-        let added = |fields: &Fields<'_>, from| -> Result<Act, ProdromeError> {
+        }
+        let added = |fields: &mut Fields, from| -> Result<Act, ProdromeError> {
             Ok(Act::Add {
                 todo: fields.get("todo")?,
                 fields: TodoFields {
@@ -1113,42 +1116,43 @@ impl Literal for Act {
                 from,
             })
         };
-        Ok(match arm(value)? {
-            "Add" => added(&Fields::of(value, ADD)?, Provenance::default())?,
+        Ok(match arm(&value)?.to_owned().as_str() {
+            "Add" => added(&mut Fields::of(value, ADD)?, Provenance::default())?,
             "AddFrom" => {
-                let fields = Fields::of(value, ADD_FROM)?;
+                let mut fields = Fields::of(value, ADD_FROM)?;
                 let from = Provenance {
                     source: fields.get("source")?,
                     created: fields.get("created")?,
                     parent: fields.get("parent")?,
                 };
-                added(&fields, from)?
+                added(&mut fields, from)?
             }
             "Update" => updated(Fields::of(value, UPDATE)?)?,
             "Complete" => {
-                let (todo, note) = noted(COMPLETE)?;
+                let (todo, note) = noted(value, COMPLETE)?;
                 Act::Complete { todo, note }
             }
             "Cancel" => {
-                let (todo, note) = noted(CANCEL)?;
+                let (todo, note) = noted(value, CANCEL)?;
                 Act::Cancel { todo, note }
             }
             "Reopen" => {
-                let (todo, note) = noted(REOPEN)?;
+                let (todo, note) = noted(value, REOPEN)?;
                 Act::Reopen { todo, note }
             }
             "Tend" => {
-                let (todo, note) = noted(TEND)?;
+                let (todo, note) = noted(value, TEND)?;
                 Act::Tend { todo, note }
             }
             // A reprice stores a situation's level as the `FlatPrice` it always was.
             "Reprice" => {
-                let fields = Fields::of(value, REPRICE)?;
+                let mut fields = Fields::of(value, REPRICE)?;
                 let price = fields
                     .call()
                     .fields
                     .iter()
-                    .find_map(|(name, price)| (name == "priority").then_some(price))
+                    .position(|(name, _)| name == "priority")
+                    .map(|at| fields.call().fields.remove(at).1)
                     .ok_or_else(|| ProdromeError::invalid("priority: absent"))?;
                 Act::Reprice {
                     todo: fields.get("todo")?,
@@ -1157,7 +1161,7 @@ impl Literal for Act {
                 }
             }
             "Situation" => {
-                let fields = Fields::of(value, SITUATION)?;
+                let mut fields = Fields::of(value, SITUATION)?;
                 Act::Situation {
                     situation: fields.get("situation")?,
                     title: fields.get("title")?,
@@ -1167,7 +1171,7 @@ impl Literal for Act {
                 }
             }
             "Moves" => {
-                let fields = Fields::of(value, MOVES)?;
+                let mut fields = Fields::of(value, MOVES)?;
                 Act::Moves {
                     todo: fields.get("todo")?,
                     moves: fields.get("moves")?,
@@ -1176,7 +1180,7 @@ impl Literal for Act {
                 }
             }
             "Members" => {
-                let fields = Fields::of(value, MEMBERS)?;
+                let mut fields = Fields::of(value, MEMBERS)?;
                 Act::Members {
                     group: fields.get("group")?,
                     add: fields.get("add")?,

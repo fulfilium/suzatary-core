@@ -90,8 +90,8 @@ impl Schema for InboxEvent {
         )
     }
 
-    fn from_value(_: &InboxVocabulary, value: &Value) -> Result<Self, ProdromeError> {
-        let fields = Fields::among(value, "InboxEvent", SIGNATURES)?;
+    fn from_value(_: &InboxVocabulary, value: Value) -> Result<Self, ProdromeError> {
+        let mut fields = Fields::among(value.clone(), "InboxEvent", SIGNATURES)?;
         Ok(InboxEvent {
             proposal: fields.get("proposal")?,
             at: fields.get("at")?,

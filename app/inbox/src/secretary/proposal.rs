@@ -92,19 +92,16 @@ impl Proposal {
                 | Act::DriveRead { .. }
                 | Act::SignIn { .. }
                 | Act::UnlockStore { .. }
-                // A connection made, removed and made again is three requests.
                 | Act::Connect { .. }
                 | Act::Disconnect { .. }
                 | Act::Grant { .. }
                 | Act::AuthCode { .. } => true,
-                // One key is one registration, however often it asks; one link is one sign-in.
                 Act::Patch { .. }
                 | Act::CodingSession { .. }
                 | Act::Device(_)
                 | Act::Noise { .. }
-| Act::Restore { .. }
+                | Act::Restore { .. }
                 | Act::SignInCode { .. }
-                // An event written twice is two events.
                 | Act::CalendarEvent { .. }
                 | Act::Erase { .. }
                 | Act::Retract { .. }
@@ -143,7 +140,6 @@ impl Proposal {
                     .collect::<Vec<_>>()
                     .join(", ")
             ),
-            // The act's own sentence, so a list and a card cannot print two words for one act.
             Proposal::Act(act) => act.sentence(release),
             Proposal::Remember {
                 text,
@@ -195,14 +191,14 @@ impl prodrome_data::literal::codec::Literal for Proposal {
         }
     }
 
-    fn from_value(value: &Value) -> Result<Self, prodrome_data::literal::ProdromeError> {
+    fn from_value(value: Value) -> Result<Self, prodrome_data::literal::ProdromeError> {
         use prodrome_data::literal::codec::{Fields, arm};
-        Ok(match arm(value)? {
+        Ok(match arm(&value)?.to_owned().as_str() {
             "Email" => Proposal::Email(Draft::from_value(value)?),
             "Forward" => Proposal::Forward(Forward::from_value(value)?),
             "Changes" => Proposal::Changes(Changeset::from_value(value)?),
             "Remember" => {
-                let fields = Fields::of(value, REMEMBER)?;
+                let mut fields = Fields::of(value, REMEMBER)?;
                 Proposal::Remember {
                     text: fields.get("text")?,
                     kind: fields.get("kind")?,
@@ -210,7 +206,7 @@ impl prodrome_data::literal::codec::Literal for Proposal {
                 }
             }
             "Consolidate" => {
-                let fields = Fields::of(value, CONSOLIDATE)?;
+                let mut fields = Fields::of(value, CONSOLIDATE)?;
                 Proposal::Remember {
                     text: fields.get("text")?,
                     kind: fields.get("kind")?,
