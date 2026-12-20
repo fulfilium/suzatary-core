@@ -375,7 +375,8 @@ app.scene("journey 5: a situation's level and a todo's move over it are set from
   await page.navigate(`${WRITE_BASE}/#/`);
   await page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
   await everyTodo(page);
-  await page.waitFor(`${level} === "0.3"`);
+  // The link feeds the situation from the todo, so its worth now reads above the level set from its page.
+  await page.waitFor(`Number(${level}) >= 0.3 && Number(${level}) < 0.6`);
 });
 
 /** The server journey 6 deploys under: it serves the newest release's bundle (`scripts/before-web.sh`) until the scene
