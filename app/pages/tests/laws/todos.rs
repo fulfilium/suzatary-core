@@ -315,7 +315,9 @@ fn drawn_list(
             ask: todos::Hold::Prices,
             reading: Reading::Val {
                 v: Answer::Done {
-                    body: Text::printed(&json!({"at": "2026-08-29T10:00:00", "prices": sent})),
+                    body: Text::printed(
+                        &json!({"at": "2026-08-29T10:00:00", "read": {}, "prices": sent}),
+                    ),
                 },
             },
             behind: None,

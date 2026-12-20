@@ -27,6 +27,7 @@
   },
   {
    "ask": "card:2",
+   "at": null,
    "behind": null,
    "reading": {
     "type": "Val",
@@ -39,6 +40,7 @@
   },
   {
    "ask": "card:1",
+   "at": null,
    "behind": null,
    "reading": {
     "type": "Val",
@@ -51,6 +53,7 @@
   },
   {
    "ask": "card:0",
+   "at": null,
    "behind": null,
    "reading": {
     "type": "Val",
@@ -63,6 +66,7 @@
   },
   {
    "ask": "rows:proposals",
+   "at": null,
    "behind": null,
    "reading": {
     "type": "Val",
@@ -154,6 +158,7 @@
   },
   {
    "ask": "rows:waiting",
+   "at": null,
    "behind": null,
    "reading": {
     "type": "Val",
@@ -169,6 +174,7 @@
   },
   {
    "ask": "overview",
+   "at": null,
    "behind": null,
    "reading": {
     "type": "Val",
@@ -340,6 +346,7 @@
   },
   {
    "ask": "rows:cards:setup",
+   "at": null,
    "behind": null,
    "reading": {
     "type": "Val",
@@ -359,7 +366,6 @@
          "answers": [
           {
            "asks": "value",
-           
            "input": "Your Work calendar's secret link",
            "label": "Try again",
            "verb": "store"
@@ -384,15 +390,17 @@
          "uncertain": "It may have gone through; it is never done again."
         },
         "coding": null,
+        "decided": {
+         "kind": "undecided"
+        },
         "index": 0,
         "outcome": "first allow https://cal.example.test: the link is served from there, which the ics plugin may not reach yet, so nothing was stored",
+        "proposal": "p0",
         "revises": null,
         "sources": [
          "proposal:setup/0"
         ],
         "state": "failed",
-        "proposal": "p0",
-        "decided":{"kind":"undecided"},
         "tries": 1,
         "turn": 1,
         "why": "Nothing is stored for it yet, so what needs it cannot work."
@@ -409,7 +417,6 @@
          "answers": [
           {
            "asks": "confirm",
-           
            "label": "Sign in to send",
            "question": "Sign ada-work@example.test in to send mail? The box shows a code to enter on Microsoft's page; reading is not touched.",
            "verb": "run",
@@ -440,15 +447,17 @@
          "uncertain": "It may have gone through; it is never done again."
         },
         "coding": null,
+        "decided": {
+         "kind": "undecided"
+        },
         "index": 1,
         "outcome": "",
+        "proposal": "p0",
         "revises": null,
         "sources": [
          "proposal:setup/1"
         ],
         "state": "standing",
-        "proposal": "p0",
-        "decided":{"kind":"undecided"},
         "tries": 0,
         "turn": 2,
         "why": "Ada-work@example.test reads its mail and holds no sign-in to send it."
@@ -470,7 +479,6 @@
          "answers": [
           {
            "asks": "confirm",
-           
            "label": "Remove",
            "question": "Remove it from the instance file?",
            "verb": "remove",
@@ -513,15 +521,17 @@
          "uncertain": "It may have gone through; it is never done again."
         },
         "coding": null,
+        "decided": {
+         "kind": "undecided"
+        },
         "index": 2,
         "outcome": "",
+        "proposal": "p0",
         "revises": null,
         "sources": [
          "proposal:setup/2"
         ],
         "state": "standing",
-        "proposal": "p0",
-        "decided":{"kind":"undecided"},
         "tries": 0,
         "turn": 3,
         "why": "Your Work calendar synced last at 2026-10-08 09:00 UTC and holds nothing within 90 days of today."
@@ -540,7 +550,6 @@
          "answers": [
           {
            "asks": "confirm",
-           
            "label": "Allow",
            "question": "Let the calendar fetch from https://cal.example.test?",
            "verb": "allow",
@@ -579,15 +588,17 @@
          "uncertain": "It may have gone through; it is never done again."
         },
         "coding": null,
+        "decided": {
+         "kind": "undecided"
+        },
         "index": 3,
         "outcome": "",
+        "proposal": "p0",
         "revises": null,
         "sources": [
          "proposal:setup/3"
         ],
         "state": "standing",
-        "proposal": "p0",
-        "decided":{"kind":"undecided"},
         "tries": 0,
         "turn": 4,
         "why": "The link is served from https://cal.example.test, which the calendar may not reach yet."
@@ -602,6 +613,7 @@
   },
   {
    "ask": "card:3",
+   "at": null,
    "behind": null,
    "reading": {
     "type": "Val",
@@ -621,6 +633,7 @@
  ],
  "overview_after": {
   "ask": "overview",
+  "at": null,
   "behind": null,
   "reading": {
    "type": "Val",
