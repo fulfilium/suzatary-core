@@ -133,6 +133,7 @@ fn occurrence(uid: &str, title: &str, status: &str, attendees: &[&str], unnamed:
         ),
         ("unnamed", Value::int(unnamed)),
         ("status", Value::str(status)),
+        ("name", Value::str("")),
     ];
     let call = Value::call(
         "Learned",
