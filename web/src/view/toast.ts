@@ -16,8 +16,9 @@ export interface ToastAction {
   readonly lasts?: number;
 }
 
-// The line of readings a page holds back ("2 updates", with Show): it stands in the same box whenever no notice does.
-// Each page that holds some reports its rows by its root; the line counts them all and Show shows them all.
+// The line of readings a page holds back ("Updates", with Show): it stands in the same box whenever no notice does.
+// Each page that holds some reports it by its root; the line has the same words on every page and no number, since a
+// count of held readings is not a count of what the person will see change. Show shows them all.
 const waiting = new Map<Element, { readonly rows: number; readonly show: () => void }>();
 
 // An aside never replaces an act's notice while it dwells: it waits, the newest alone, until that notice ends. An act's
@@ -77,8 +78,7 @@ let drawnNow: notice.Notice | string | null = null;
 const standing = (): { readonly words: string; readonly show: () => void } | null => {
   for (const root of [...waiting.keys()]) if (!root.isConnected) waiting.delete(root);
   const held = [...waiting.values()];
-  const rows = held.reduce((n, h) => n + h.rows, 0);
-  return rows === 0 ? null : { words: `${rows} ${rows === 1 ? "update" : "updates"}`, show: () => held.forEach(h => h.show()) };
+  return held.length === 0 ? null : { words: "Updates", show: () => held.forEach(h => h.show()) };
 };
 
 function lineDrawn(words: string, show: () => void): (string | HTMLElement)[] {

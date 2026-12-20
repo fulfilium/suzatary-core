@@ -247,6 +247,7 @@ const READINGS: readonly Reading[] = [
     name: "the Inbox",
     open: async () => {
       await openInbox(app.page, WRITE_BASE);
+      await scrolled();
       return { row: ".inboxpage .proposals", words: ".inboxpage" };
     },
     outside: async () => {
@@ -262,6 +263,10 @@ const READINGS: readonly Reading[] = [
       const id = await converse(app.page, WRITE_BASE, "remember that I take calls after ten");
       await app.page.waitFor(`document.querySelectorAll(".turns .turn-model").length > 0`, { timeout: 20000 });
       seeing = id;
+      // A reader at the end follows the newest turn by the page's own design; the place worth keeping is the reader who scrolled up.
+      await app.resize([PHONE[0], 300]);
+      await app.page.wheel(-1000000);
+      await new Promise((later) => setTimeout(later, 600));
       return { row: ".turns .turn", words: ".turns" };
     },
     outside: async () => void (await askAtTheTerminal(seeing, "remember the garden gate")),
@@ -290,25 +295,43 @@ for (const page of READINGS) {
     if (at === null) return;
     await picture(page.name, "1-at-rest");
     const before = await app.page.evaluate<string>(`document.querySelector('${at.words}')?.textContent ?? ""`);
-    const top = await app.page.evaluate<number>(`Math.round((document.querySelector('${at.row}')?.getBoundingClientRect().top ?? -1) + window.scrollY)`);
+    const top = await app.page.evaluate<number>(`Math.round((document.querySelector('${at.row}')?.getBoundingClientRect().top ?? -1))`);
     if (page.outside === null) {
       await new Promise((later) => setTimeout(later, 3000));
       assert.equal(await app.page.evaluate<string>(WORDS), "", "a quiet page stands no line");
-      assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top + window.scrollY)`), top, "a quiet page moves nothing");
+      assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "a quiet page moves nothing");
       return;
     }
     await page.outside();
-    await app.page.waitFor(`/^\\d+ update/.test(${WORDS}) || document.querySelector('${at.words}')?.textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 20000 });
+    await app.page.waitFor(`/^Updates/.test(${WORDS}) || document.querySelector('${at.words}')?.textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 20000 });
     const said = await app.page.evaluate<string>(WORDS);
-    if (/^\d+ update/.test(said)) {
+    if (/^Updates/.test(said)) {
       assert.equal(await app.page.evaluate<boolean>(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`), false, "nothing was put into the window");
-      assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top + window.scrollY)`), top, "the row in the window kept its top while the line stood");
+      assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "the row in the window kept its top while the line stood");
       await picture(page.name, "2-held");
       await app.page.click("#toast .toastact");
       assert.equal(await app.page.evaluate<string>(WORDS), "", "the line is gone once Show is pressed");
     }
     await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 8000 });
     await picture(page.name, "3-shown");
+    assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "the row in the window kept its top once Show was pressed");
     assert.notEqual(await app.page.evaluate<string>(`document.querySelector('${at.words}').textContent`), before, "the reading is in once it is let in");
   });
 }
+
+app.scene("the updates control: a reload with a leftover refusal", async () => {
+  await app.resize(PHONE);
+  await app.open(WRITE_BASE);
+  await untilReplica(app.page);
+  await app.page.refuseObjects(["/objects"], "this device may not complete todos here.");
+  await doneFromList(app.page, todos.flat.id);
+  await app.page.waitFor(`document.querySelector('${row(todos.flat.id)} .rowrefused') !== null`, { timeout: 15000 });
+  await app.page.resumeRequests();
+  await app.open(WRITE_BASE);
+  await untilReplica(app.page);
+  await new Promise((later) => setTimeout(later, 2500));
+  const said = await app.page.evaluate<string>(WORDS);
+  await picture("reload", "1-reloaded");
+  await letGoOfRefusals();
+  assert.doesNotMatch(said, /^Updates/, "a page's load is never held, so a reload opens with no updates line");
+});
