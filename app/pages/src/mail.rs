@@ -51,7 +51,6 @@ pub enum Ask {
     Cancel {
         id: String,
     },
-    /// A reading asked again.
     Reread,
 }
 

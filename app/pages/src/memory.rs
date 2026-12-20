@@ -79,7 +79,6 @@ impl Act {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Run(Act),
-    /// A reading asked again.
     Reread,
 }
 

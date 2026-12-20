@@ -167,7 +167,6 @@ impl Act {
 pub enum Ask {
     Run(Act),
     Card(card::Asking),
-    /// A reading asked again.
     Reread,
 }
 

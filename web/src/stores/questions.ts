@@ -249,8 +249,6 @@ export namespace questions {
     const readings = new core.Readings()
 
     const todosOf = chains.todos
-    // Decided when the act is kept: a reading that fails after it answers that the fold follows with the chain's next
-    // move, never that nothing was recorded.
     const acted = (chain: string, event: string, actor: string, at: string): Promise<Acted> =>
       chains.act(chain, event, actor).then(({ chain: c, wrote }) =>
         allReadable()
@@ -258,11 +256,7 @@ export namespace questions {
           .catch((): Listed => ({ type: "Unheld" }))
           .then(listed => ({ listed, wrote })),
       )
-    // Who a chain does not believe, as the box last said for its rows; a chain it has not said that of is read nowhere,
-    // never as one that believes everyone.
     const heldUnder = (c: chainsync.Chain): readonly string[] | null => (c.sync.sync.landed() ? (policyOf(c.store)?.untrusted ?? null) : null)
-    // Every chain held, restored, and readable where it can be, before the set is read: one the box cannot be asked the
-    // rest of is held as a failure, so a reading of another chain still stands.
     const allReadable = (): Promise<readonly chainsync.Chain[]> => Promise.all(chains.held().map(c => chains.readable(c.name).catch(() => chains.ready(c.name))))
     const setNow = (): string => {
       const held = chains.held()
@@ -274,8 +268,6 @@ export namespace questions {
       }
       return named
     }
-    // Every chain readable, a chain not yet landed first asked for its skeleton, so a price is read from what the box has said and
-    // not drawn unpriced and moved up when the first pull lands; a box that does not answer within the wait is read without it.
     const FIRST_PULL_MS = 1500
     const pulled = (): Promise<readonly chainsync.Chain[]> =>
       Promise.all(
@@ -286,12 +278,9 @@ export namespace questions {
         ),
       ).then(allReadable)
     const heldNames = (): string[] => chains.held().flatMap(c => (heldUnder(c) === null ? [] : [c.name]))
-    // A chain restored with every other, so what it refers to is read too.
     const chain = (name: string): Promise<chainsync.Chain> => chains.readable(name).then(c => allReadable().then(() => c))
 
     const held = new core.Lines()
-    // The rendered blocks the device keeps, read and written here alone, of the functions this build keeps blocks of, as
-    // the lines admit them.
     let admit: rendered.Admit | null = null
     const blocks = rendered.device(core, {
       copies: (cs, s) => (admit === null ? Promise.resolve("Behind") : admit.copies(cs, s)),
@@ -327,9 +316,6 @@ export namespace questions {
       )
     admit = sync.admit
     const proposals = stores.proposals
-    // A reading of the inbox is made at once; one that failed for want of literals the core does not hold waits for them
-    // (fetched at each landing, so they are usually held) and is made again. Where the box cannot be asked, it says what it
-    // lacks.
     const whole = async <A>(read: () => Promise<A>): Promise<A> => {
       for (;;) {
         try {
@@ -342,7 +328,6 @@ export namespace questions {
         }
       }
     }
-    // A reading that failed while some of its lines are not on this device failed for want of them.
     const notHere = (scope: SkeletonScope, e: unknown): NotHere => {
       const lacked = sync.lacking(scope)
       if (lacked === 0) throw e
@@ -353,13 +338,11 @@ export namespace questions {
       ready(stores, turn)
         .then(() => sync.over(scope, (): Whole<A> => ({ type: "Held", v: read() })))
         .catch((e: unknown): Whole<A> => notHere(scope(), e))
-    // Read once what the device keeps of `scope` is held, never waiting on the box.
     const local = <A>(turn: Turn, scope: SkeletonScope, read: () => A): Promise<A> =>
       ready("All", turn)
         .then(() => sync.asked(() => scope))
         .then(turn)
         .then(read)
-    // Where the lines hold none of `id`, the device may not have pulled it yet (`seek.rs`).
     const conversation = async <A>(id: string, turn: Turn, read: () => Promise<A> | A): Promise<A | Unheld> => {
       await ready("All", turn)
       const refused = (pulled: boolean): string | undefined => held.refused_topic(id, pulled)
@@ -371,17 +354,13 @@ export namespace questions {
       return after.type === "Say" ? after.said : read()
     }
 
-    // Read again only once the inbox, the chains held or the memory moved; until then an ask gets the first reading,
-    // whose `at` names its instant.
     const inbox = last.of<{ readonly version: number; readonly set: string; readonly memory: string }, Beside<InboxProposalsPayload, InboxProposalsPayload["failed"]>>(
       (a, b) => a.version === b.version && a.set === b.set && a.memory === b.memory,
     )
 
     const refused = new Set<string>()
-    // The reading set whole beside the HTML the device holds of its blocks and the proposals drawn; the blocks it lacks.
     const dressing = async <T>(read: text.Text<T>, bs: readonly AnsweredBlock[], drawn: readonly ProposalRow[]): Promise<Worded<Dressed<T>>> => {
       const got = bs.length === 0 ? [] : await blocks.get(bs.map(b => b.key))
-      // A block held and drawn for a turn is a copy of that turn's words too: its record takes the turn's slot.
       const drawnHeld = bs.flatMap((b, i): rendered.Copy[] => {
         const h = got[i]
         return h === null || h === undefined || b.copied.type === "NoSlot" ? [] : [[b.key, h, b.copied]]
@@ -485,8 +464,6 @@ export namespace questions {
             }),
           )
         case "Conversations":
-          // A row once drawn with its words keeps them: where a line it reads is not here yet, the answer waits for that
-          // row's own lines (or for their fetch to fail), and for no other row's.
           return local(turn, TITLES_SCOPE, () => new core.Relist()).then(relist => {
             const listing = async (): Promise<ConversationsPayload> => {
               const read = await whole(async () => listingOf(held, proposals(), drawnIn(session)))
@@ -521,8 +498,6 @@ export namespace questions {
         }
         case "Window": {
           const { id, window, memory, drawn, offsets } = q
-          // A window about a reference no round held touches is the whole conversation, and says whether a pull has
-          // ended whole since: a reading of the lines held now, asked again as they move.
           const standings = stores.decisions.standings()
           return conversation(id, turn, async () => {
             const own = await standings
@@ -544,7 +519,6 @@ export namespace questions {
         }
         case "Search":
           return local(turn, WHOLE_SCOPE, () => searchOf(held, q.q, sync.whole()))
-        // Asked after a reading, so it says at least what that reading left out.
         case "Left":
           told("store/inbox", excluded.told(stores.inbox.lacking() === 0 ? excludedOf(proposals()) : excluded.NONE))
           told("store/lines", excluded.told(linesLeft(held)))
@@ -568,7 +542,6 @@ export namespace questions {
           return null
         case "BlocksUsage":
           return blocks.usage()
-        // The core's skeleton chooses the rounds; only the lines whose words they read are read.
         case "Stream":
           phases.mark("stream asked")
           return scoped(
@@ -615,19 +588,14 @@ export namespace questions {
 
   type Item = { readonly type: "Ask"; readonly asked: Asked; readonly arrived: number } | { readonly type: "Turn"; readonly go: () => void }
 
-  // How long the queue is served before what came meanwhile is let in, so a page's question that arrived during the
-  // shell's is chosen before the shell's next.
   const SLICE_MS = 8
 
-  // `f` in a task of its own, with no minimum wait.
   const nextTask = (f: () => void): void => {
     const { port1, port2 } = new MessageChannel()
     port1.onmessage = () => (port1.close(), f())
     port2.postMessage(null)
   }
 
-  // A core that did not load fails every question. The queue is served in a later task, so what arrives in the tasks
-  // between is chosen from.
   export const listen = (port: Port<Asked, Answered>, ready: Promise<Answering>, later: (f: () => void) => void = nextTask): void => {
     let queue = lanes.empty<Item>()
     let answering: { readonly type: "Loading" } | { readonly type: "Ready"; readonly answer: Answering } = { type: "Loading" }
@@ -650,9 +618,6 @@ export namespace questions {
       port.postMessage({ id: asked.id, answer })
       schedule()
     }
-    // An answer that waited is sent on its lane's turn, so the page hears the page's answer first. A question is measured
-    // as `question:<lane>` from its arrival to its answer; its detail holds the time before it started and the time it
-    // waited for a turn, so the rest is the time it ran.
     const start = (answer: Answering, asked: Asked, arrived: number): void => {
       queue = lanes.started(queue, asked.lane)
       const began = performance.now()
@@ -683,8 +648,6 @@ export namespace questions {
       const from = performance.now()
       for (let n = lanes.next(queue); n.type === "Serve"; n = lanes.next(queue)) {
         queue = n.q
-        // A question's first step ends in a task of its own, so the reads it began are issued before the next question's
-        // synchronous work (a fold's decode) holds the thread.
         if (n.a.type === "Ask") {
           start(answer, n.a.asked, n.a.arrived)
           return schedule()

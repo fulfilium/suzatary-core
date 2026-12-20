@@ -41,7 +41,6 @@ viewtree::kinded!(Hold: Page, Fold);
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Act(Asked),
-    /// A reading asked again.
     Reread,
 }
 

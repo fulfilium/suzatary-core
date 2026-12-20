@@ -121,7 +121,6 @@ pub enum Ask {
     Fold,
     Added,
     Act(parts::Asked),
-    /// A reading asked again.
     Reread,
 }
 

@@ -56,7 +56,6 @@ pub trait View {
     }
 }
 
-/// The page asks nothing but the same reading again.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Reread,

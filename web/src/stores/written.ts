@@ -82,9 +82,6 @@ export namespace written {
   const TIMERS: clock.Timers = { now: () => Date.now(), set: (k, ms) => Number(setTimeout(k, ms)), clear: h => clearTimeout(h) }
 
   export const of = <N extends string>(core: Core, entry: (name: N) => Entry, say: (why: string) => void, timers: clock.Timers = TIMERS): T<N> => {
-    // One wake per store, armed again after each hand-over and load: its lines dated ahead are posted again when the box
-    // may take them, and a hand-over that stopped is posted again at the pacer's growing pace (a second, doubling to a
-    // minute), so what was written offline goes by itself once the box answers.
     const wakes = new Map<N, (n: clock.Next, k: () => void) => void>()
     const ends = new Map<N, Ended>()
     const retried = (name: N, ended: Ended = ends.get(name) ?? "Whole"): void => {
@@ -97,8 +94,6 @@ export namespace written {
     }
 
     const telling = new core.Telling()
-    // Said, and only then marked told on the device, so a record's words go only after. A store a person's decisions go to is
-    // spoken for by the card and the shell's mark, so no toast says its refusals.
     const told = async (e: Entry, made: Told): Promise<void> => {
       if (e.settle === undefined) for (const sentence of made.said) say(sentence)
       if (made.seen.length > 0) await e.told?.seen(made.seen)
@@ -122,9 +117,6 @@ export namespace written {
       retried(name)
     }
 
-    // Each signature of `changes` made into what the caller keeps: none where the store's writes are unsigned or the
-    // device keeps no key. TOTAL: a throw at any step (reading what to sign, signing, making) answers what was made
-    // before it, so a caller's keep always follows.
     const signing = async <A>(name: N, changes: () => readonly string[], made: (literal: string) => A): Promise<Signed<A>> => {
       const done: A[] = []
       if (entry(name).signs() !== "Signs") return { type: "Signed", made: done }
@@ -141,7 +133,6 @@ export namespace written {
       const e = entry(name)
       return signing(name, () => read("unsigned", Names(e.store.unsigned())), literal => e.store.signed(literal))
     }
-    // Every move made is kept, a signature that failed after them too; the failure is then thrown.
     const signIn = async (name: N): Promise<void> => {
       const signed = await signatures(name)
       for (const step of signed.made) await entry(name).stepped(step)
@@ -155,14 +146,7 @@ export namespace written {
       return { ...signed, changes: changes.map(c => c.hash) }
     }
 
-    // Each piece posted in turn, its receipt kept. What an answer that is no receipt leads to is the core's: one for later
-    // stops the hand-over, said once per tab; a refusal of the post refuses its lines for good, said with their words as a
-    // rule's refusal is, and the hand-over goes on to the next piece, so one post can never hold back the rest.
     //
-    // NO TURN IS HELD ACROSS A REQUEST: what is unsent is signed and read in one of the store's turns, each post goes
-    // outside every turn, and each answer is settled in a turn of its own, so an act, a reset or a compaction never waits
-    // on the network. The hand-overs of one store run one after another on a lane of their own; a receipt for a write
-    // a reset dropped meanwhile names nothing the store holds and is passed over.
     const lanes = new Map<N, Promise<void>>()
     const handOver = (name: N): Promise<void> => {
       const next = (lanes.get(name) ?? Promise.resolve()).then(() => settledThenPosted(name)).then(
@@ -175,15 +159,11 @@ export namespace written {
       lanes.set(name, next.catch(() => {}))
       return next
     }
-    // What the device decided is spelled before what it wrote is posted; a decision that could not be made stops the hand-over
-    // as a post the box did not take does, so the pacer tries both again.
     const settledThenPosted = async (name: N): Promise<Ended> => {
       const unmade = (await entry(name).settle?.()) ?? 0
       const ended = await posted(name)
       return unmade > 0 ? "Stopped" : ended
     }
-    // Nothing is posted before the box has said whether the store's writes are signed: one posted unsigned under a root
-    // it had not named yet would be refused.
     const posted = async (name: N): Promise<Ended> => {
       const e = entry(name)
       if (e.signs() === "Unknown") return "Whole"

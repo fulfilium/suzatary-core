@@ -179,7 +179,6 @@ impl Application for Desk {
     }
 }
 
-/// The desk says nothing about what state it read: it holds no reading.
 impl viewtree::Frontier for Said {
     fn at(&self) -> Option<&viewtree::At> {
         None

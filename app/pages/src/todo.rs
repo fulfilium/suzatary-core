@@ -89,15 +89,10 @@ pub enum Write {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
-    Written {
-        write: Write,
-    },
-    Undo {
-        of: Verb,
-    },
+    Written { write: Write },
+    Undo { of: Verb },
     Built,
     Thirty,
-    /// A reading asked again.
     Reread,
 }
 

@@ -23,7 +23,6 @@ pub enum Hold {
 
 viewtree::kinded!(Hold: About, Releases);
 
-/// The page asks nothing but the same reading again.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Ask {
     Reread,
