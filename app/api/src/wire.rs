@@ -165,6 +165,9 @@ pub struct TreePayload {
 pub struct PricesPayload {
     /// ISO 8601: the instant the prices were read at.
     pub at: String,
+    /// The heads of every chain the box read to price these, as a fold's `read` names them.
+    #[ts(type = "Record<string, Array<string>>")]
+    pub read: BTreeMap<String, Vec<String>>,
     /// Empty where the chain declares no objectives.
     pub prices: Vec<Priced>,
 }

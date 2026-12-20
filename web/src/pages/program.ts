@@ -4,7 +4,7 @@
 
 import type { ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
 import type { Nothing } from "../wire/generated/prosopon"
-import type { Answer, Handle, SubPatch } from "../wire/generated/viewtree"
+import type { Answer, At, Handle, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
 import asked from "../app/asked"
@@ -253,6 +253,16 @@ export namespace program {
     Press: (e, at) => (at.around.placed.release(), queueMicrotask(() => void pass(e.key))),
   }
 
+  // The heads a reading says it read, as the state it was read at; a reading that names none says nothing, and includes nothing.
+  const stateOf = (r: lo.T<Answer>): At | null => {
+    if (r.type !== "Val" || r.v.type !== "Done") return null
+    const said: unknown = JSON.parse(new TextDecoder().decode(r.v.body.bytes))
+    if (typeof said !== "object" || said === null || !("read" in said)) return null
+    const heads: { [key in string]?: Array<string> } = {}
+    for (const [chain, tips] of Object.entries(said.read ?? {})) if (Array.isArray(tips)) heads[chain] = tips.map(String)
+    return { read: heads, waiting: [], refused: [] }
+  }
+
   // A source is turned into its listener here and nowhere else; the slot is the handle of the ask its inputs carry.
   const listen = (ask: Handle, source: Sub, send: (i: In) => void, at: host.Listening<Held>): (() => void) => {
     const { box, lane, keys } = at.around
@@ -260,7 +270,8 @@ export namespace program {
       case "Hold": {
         const q = held(source.path)
         const tell = (): void => {
-          send({ type: "Held", ask, reading: q.now(), behind: q.behind(), at: null })
+          const reading = q.now()
+          send({ type: "Held", ask, reading, behind: q.behind(), at: stateOf(reading) })
         }
         const unheard = host.heard(tell, f => q.hear(f))
         tell()
