@@ -321,7 +321,11 @@ for (const page of READINGS) {
     }
     await app.page.waitFor(`document.querySelector('${at.words}').textContent.includes(${JSON.stringify(page.arrives)})`, { timeout: 8000 });
     await picture(page.name, "3-shown");
-    assert.equal(await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`), top, "the row in the window kept its top once Show was pressed");
+    // Chromium's anchoring keeps a row within a pixel of where it stood (docs/design/stillpage.md measures it): the cards above
+    // it grew by a fraction, and the page rounds each edge.
+    await app.page.scrollSettled();
+    const kept = await app.page.evaluate<number>(`Math.round(document.querySelector('${at.row}').getBoundingClientRect().top)`);
+    assert.ok(Math.abs(kept - top) <= 1, `the row in the window kept its top once Show was pressed (${kept} against ${top})`);
     assert.notEqual(await app.page.evaluate<string>(`document.querySelector('${at.words}').textContent`), before, "the reading is in once it is let in");
   });
 }
