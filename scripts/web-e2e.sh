@@ -269,6 +269,18 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Here is the reply I would send.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The deed documents\", \"body\": \"Sending the documents today, the last one is scanned.\", \"why\": \"Counsel asked for the two remaining exhibits and the last scan finished today.\", \"sources\": \"mail:a1b2c3d4e5f6, todo:life/file-permit\"}}]}"
   },
   {
+    "when": "propose the first interleaved reply",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The first interleaved reply\", \"body\": \"One of three cards of three conversations, answered at the terminal.\", \"why\": \"Testing that a press lands on its own card among cards of several conversations.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose the second interleaved reply",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The second interleaved reply\", \"body\": \"One of three cards of three conversations, answered at the terminal.\", \"why\": \"Testing that a press lands on its own card among cards of several conversations.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
+    "when": "propose the third interleaved reply",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The third interleaved reply\", \"body\": \"One of three cards of three conversations, answered at the terminal.\", \"why\": \"Testing that a press lands on its own card among cards of several conversations.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
     "when": "propose the reply that moves away",
     "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply that moves away\", \"body\": \"This card goes while another card is typed in.\", \"why\": \"Testing that typing stays in its own card when a card above it goes.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
