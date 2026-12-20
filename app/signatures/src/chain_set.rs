@@ -4,9 +4,6 @@
 //!
 //! A chain that does not read is held as that failure: a reference into it reads `∅`, and no
 //! other member's price moves.
-//!
-//! The Prodrome's `fold::stores` takes one policy and leaves out the legacy prodrome, so each
-//! member is keyed here as `nest::Set` keys it, by `Dag::geneses`.
 
 mod read;
 
@@ -29,16 +26,8 @@ pub use read::Read;
 /// A member's reading at one instant; `None` for a chain nothing has begun.
 pub type Reading = Result<Option<(Hash, fpl::Member)>, NotAMember>;
 
-/// What a chain's events up to one instant fix, each made once however many requests ask: the
-/// member's reading, the chain's rows and the words its todos hold. A row reads only its price
-/// from the instant asked, so a set prices the kept rows again.
-///
-/// Only [`Readings::stretch`] makes one:
-///
-/// ```compile_fail
-/// use suzatary_signatures::chain_set::Memo;
-/// let _ = Memo::of(Ok(None));
-/// ```
+/// What a chain's events up to one instant fix: the member's reading, the rows and the words its
+/// todos hold. A row reads its price from the instant asked, so a set prices the kept rows again.
 #[derive(Debug, Clone)]
 pub struct Memo {
     reading: Reading,
@@ -59,22 +48,16 @@ impl Memo {
     }
 }
 
-/// What a chain's reading is of: its name, who is believed and its objects.
 #[derive(Debug, Clone)]
 pub struct Content {
     pub name: ChainName,
     pub untrusted: Untrusted,
     pub dag: Dag<ChainEvent>,
-    /// The todo side of the same objects in causal order, and the bodies they define.
     pub sides: Sides,
 }
 
-/// A chain's content and every reading of it, made when asked and kept as long as the value
-/// lives. A fold reads the events dated at or before its instant and nothing else of the
-/// instant, so the readings of one chain are one per stretch between two event dates.
-///
-/// A write makes a new `Readings`, never a change to this one. The removed form of a kept
-/// reading does not compile:
+/// A chain's content and its readings, one per stretch between two event dates. A write makes a
+/// new `Readings`. The removed form does not compile:
 ///
 /// ```compile_fail
 /// use suzatary_signatures::chain_set::{ChainSet, Held, Readings};
@@ -88,8 +71,7 @@ pub struct Readings {
     stretches: OnceLock<Stretches>,
 }
 
-/// The distinct event dates, ascending, and one slot for each stretch they cut: the stretch
-/// before the first date, each between two dates, and the one after the last.
+/// The distinct event dates, ascending, and a slot for each stretch they cut.
 #[derive(Debug)]
 struct Stretches {
     knots: Vec<Datetime>,
@@ -115,8 +97,7 @@ impl Readings {
         }
     }
 
-    /// The memo of the stretch `at` lies in, and the event date that ends it: the first date
-    /// after `at`, `None` for the last stretch.
+    /// The memo of the stretch `at` lies in, and the date that ends it.
     pub fn stretch(&self, at: Datetime) -> (&Memo, Option<Datetime>) {
         let stretches = self.stretches.get_or_init(|| {
             let knots: Vec<Datetime> = self
@@ -194,8 +175,7 @@ impl<'a> Member<'a> {
         }
     }
 
-    /// What `make` reads of the chain, made once for a priced member however many requests ask. A
-    /// failed member keeps the prices of the instant asked, so it reads each time.
+    /// What `make` reads of the chain; a failed member keeps the prices of the instant asked.
     fn kept<T: Clone>(&self, cell: fn(&Memo) -> &OnceLock<T>, make: impl FnOnce() -> T) -> T {
         match self {
             Member::Priced(_, memo) => cell(memo).get_or_init(make).clone(),
@@ -384,14 +364,12 @@ impl<'a> ChainSet<'a> {
         self.members.values().filter_map(Member::failure)
     }
 
-    /// The prodrome the chain's writers append to, which keys its member and names its rows'
-    /// references.
+    /// The prodrome the chain's writers append to.
     pub fn home(&self, name: &ChainName) -> Result<Option<Hash>, NotAMember> {
         Ok(home_of(self.held(name)?.dag))
     }
 
-    /// The chain's `view::entries`, each priced through the whole set; a failed chain keeps its
-    /// own prices.
+    /// The chain's `view::entries`, each priced through the whole set.
     pub fn entries(&self, name: &ChainName) -> Result<Vec<Entry>, NotAMember> {
         let held = self.held(name)?;
         let mut rows = self.member(name)?.kept(

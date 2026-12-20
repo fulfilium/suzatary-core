@@ -151,9 +151,7 @@ impl Chains {
         }
     }
 
-    /// These chains, with `own` in place of the one of its name, each as a value the set at any
-    /// instant holds. The replica lends its objects, so each is copied for one ask: the cost of
-    /// this call until the tab keeps its chains as `Readings`.
+    /// These chains, with `own` in place of the one of its name, copied for one ask.
     pub(crate) fn asked(&self, own: Option<chain_set::Held<'_>>) -> Asked {
         let kept = self
             .0
@@ -187,11 +185,9 @@ impl Chains {
     }
 }
 
-/// The chains of one ask, read or why not.
 pub(crate) struct Asked(Vec<Result<Readings, (ChainName, String)>>);
 
 impl Asked {
-    /// The set at `at`.
     pub(crate) fn set(&self, at: Datetime) -> ChainSet<'_> {
         self.0
             .iter()

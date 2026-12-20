@@ -551,8 +551,7 @@ proptest::proptest! {
         proptest::prop_assert_eq!(row(&second.set(at(2)), "life", "permit"), before);
     }
 
-    /// One stretch is one reading: two instants between the same two event dates share a memo
-    /// and an end, and instants in different stretches share neither.
+    /// Two instants share a memo exactly when they share the end of their stretch.
     #[test]
     fn one_stretch_is_one_reading(
         hours in proptest::collection::btree_set(1u32..22, 1..8),
@@ -567,7 +566,7 @@ proptest::proptest! {
         proptest::prop_assert_eq!(std::ptr::eq(one, other), end_one == end_other);
     }
 
-    /// The end of a stretch is the first event date after the instant, and the last stretch has none.
+    /// A stretch ends at the first event date after the instant.
     #[test]
     fn a_stretch_ends_at_the_next_event_date(
         hours in proptest::collection::btree_set(1u32..22, 1..8),
