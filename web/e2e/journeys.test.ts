@@ -376,7 +376,8 @@ app.scene("journey 5: a situation's level and a todo's move over it are set from
   await page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
   await everyTodo(page);
   // The link feeds the situation from the todo, so its worth now reads above the level set from its page.
-  await page.waitFor(`Number(${level}) >= 0.3 && Number(${level}) < 0.6`);
+  const owned = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${situation}")?.value)`;
+  await page.waitFor(`${owned}.then((v) => v > 0.3 && ${level} === v.toFixed(2))`);
 });
 
 /** The server journey 6 deploys under: it serves the newest release's bundle (`scripts/before-web.sh`) until the scene
