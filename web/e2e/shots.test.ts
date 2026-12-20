@@ -525,7 +525,7 @@ const SHOTS: readonly Shot[] = [
   ),
   // A store that writes links (no effects in force): a todo's moves from its page, the box taking the form's words as
   // links. The pictures are the form folded, a situation tapped (no level fields), the moves set (the page's own lines),
-  // the todo taken out again, and the form's own refusal of a send that says nothing. The todo and its situation stay.
+  // the link dropped, its due line still shown, and the form's own refusal of a send that says nothing. The todo and its situation stay.
   {
     name: "moves-linked",
     split: true,
@@ -554,12 +554,12 @@ const SHOTS: readonly Shot[] = [
       await page.evaluate(`[...document.querySelectorAll("h2")].find((h) => h.textContent.trim() === "What doing it moves").scrollIntoView({ block: "center" })`);
       await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
       await snap("moves-linked-done");
-      // The page's form only sets moves; a drop is a verb of the box's terminal, and the page reads its result.
+      // The page's form only sets links; a drop is a verb of the box's terminal, and the page reads its result. The deadline stays.
       atTheTerminal(["todo", "update", todo, "--moves", `-${situation}`]);
       await page.navigate(`${WRITE_BASE}/api/about`);
       await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
       await page.waitFor(`document.querySelector(".movesbox .fold") !== null && !document.body.textContent.includes("${situation}: linked")`, { timeout: 15000 });
-      await page.waitFor(`document.querySelector(".todomoves") === null`, { timeout: 15000 });
+      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("due ") === true`, { timeout: 15000 });
       await page.evaluate(`document.querySelector(".movesbox").scrollIntoView({ block: "start" })`);
       await snap("moves-linked-undone");
       await page.click(".movesbox .fold");
