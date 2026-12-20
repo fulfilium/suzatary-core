@@ -11,10 +11,10 @@ use std::sync::LazyLock;
 use chrono::{Duration, NaiveDate};
 use prodrome_dag::policy::Policy;
 use prodrome_data::event::{Hash, TodoId};
-use prodrome_data::moves::{Move, Outcome};
+use prodrome_data::moves::{Bound, Move, Outcome, mk_outcome};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
-use prodrome_reading::link::Refused;
+use prodrome_reading::link::{self, Refused};
 use prodrome_term::term::{KernelF, Member, Term, TermF};
 use prodrome_todo::event::{Effects, mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
 use prodrome_todo::group::Group;
@@ -794,7 +794,7 @@ pub fn revise_effects(
     }
     let rows = prodrome_reading::view::entries(&sides.0, &sides.1, now.at, untrusted)
         .map_err(|e| Refusal::internal(e.to_string()))?;
-    if prodrome_reading::link::movers(&rows).is_empty()
+    if link::movers(&rows).is_empty()
         && moving
             .edits
             .iter()
@@ -831,13 +831,19 @@ pub fn revise_effects(
             shown(todo.as_str())
         ))),
     };
+    // A link keeps no level, so with no effects in force a deadline asks for no missed one.
+    let edits = if deadline.is_some() && link::movers(&rows).is_empty() {
+        moving.edits.iter().map(missed_as_done).collect()
+    } else {
+        moving.edits.clone()
+    };
     let effects = match deadline {
         None => Effects::Open {
-            moves: open_moves(before, &moving.edits, &fits)?,
+            moves: open_moves(before, &edits, &fits)?,
         },
         Some(deadline) => Effects::Due {
             deadline,
-            moves: due_moves(before, &moving.edits, &fits)?,
+            moves: due_moves(before, &edits, &fits)?,
         },
     };
     let said = moving
@@ -857,20 +863,19 @@ pub fn revise_effects(
         "" => format!("moves {}", said.join(" ")),
         why => format!("moves {}: {why}", said.join(" ")),
     };
-    let mut events =
-        prodrome_reading::link::write(&rows, now.at, actor, &note, todo.clone(), effects)
-            .map_err(|refused| match refused {
-                Refused::NoSuchTodo(_) => Refusal::not_found(format!(
-                    "no todo with id {} on the chain",
-                    shown(todo.as_str())
-                )),
-                Refused::Costs(_) => Refusal::bad_request(
-                    "a cost cannot be a link yet, so this store cannot take a move with a cost",
-                ),
-                Refused::Store(e) => Refusal::bad_request(e.to_string()),
-                Refused::Fpl(e) => Refusal::bad_request(e.to_string()),
-            })?
-            .into_iter();
+    let mut events = link::write(&rows, now.at, actor, &note, todo.clone(), effects)
+        .map_err(|refused| match refused {
+            Refused::NoSuchTodo(_) => Refusal::not_found(format!(
+                "no todo with id {} on the chain",
+                shown(todo.as_str())
+            )),
+            Refused::Costs(_) => Refusal::bad_request(
+                "a cost cannot be a link yet, so this store cannot take a move with a cost",
+            ),
+            Refused::Store(e) => Refusal::bad_request(e.to_string()),
+            Refused::Fpl(e) => Refusal::bad_request(e.to_string()),
+        })?
+        .into_iter();
     let Some(first) = events.next() else {
         return Err(Refusal::bad_request(
             "these moves change nothing in this store",
@@ -909,6 +914,20 @@ fn open_moves(
         }
     }
     Ok(moves)
+}
+
+/// The edit with the missed level a deadline asks for given as the done one, which the link drops.
+fn missed_as_done(edit: &MoveEdit) -> MoveEdit {
+    match edit {
+        MoveEdit::Set(situation, Given::Done(done)) => match done.bound {
+            Bound::AtLeast { level } => mk_outcome(*done, level).map_or_else(
+                |_| edit.clone(),
+                |outcome| MoveEdit::Set(situation.clone(), Given::ByDeadline(outcome)),
+            ),
+            Bound::AtMost { .. } => edit.clone(),
+        },
+        _ => edit.clone(),
+    }
 }
 
 /// The moves of a todo with a deadline once `edits` apply to `before`; a move it held without a
