@@ -520,7 +520,7 @@ fn a_write_of_moves_leaves_a_store_with_no_effects_in_force_without_any() {
         why: String::new(),
     };
     let preview = Preview::chain(&events);
-    let written = suzatary_todo::authoring::revise_effects(
+    let (first, rest) = suzatary_todo::authoring::revise_effects(
         preview.sides(),
         &moving,
         Moment {
@@ -531,7 +531,8 @@ fn a_write_of_moves_leaves_a_store_with_no_effects_in_force_without_any() {
         &Untrusted::none(),
     )
     .expect("the moves are written");
-    events.extend(written);
+    events.push(first);
+    events.extend(rest);
     let after = folded_at(&events, at(20));
     assert!(prodrome_reading::link::movers(&after.entries).is_empty());
 }

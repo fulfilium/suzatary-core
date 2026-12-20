@@ -279,15 +279,11 @@ pub fn revise_moves(
         at,
         zone: writing.zone,
     };
-    let mut events =
-        authoring::revise_effects(sides, new, moment, actor, writing.untrusted)?.into_iter();
-    let event = events
-        .next()
-        .ok_or_else(|| Refusal::internal("a revision wrote no event"))?;
+    let (event, follows) = authoring::revise_effects(sides, new, moment, actor, writing.untrusted)?;
     Ok(Written {
         todo: new.todo.clone(),
         event,
-        follows: events.collect(),
+        follows,
     })
 }
 

@@ -777,14 +777,14 @@ pub fn respecified(
     .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// The events that give the todo its whole moves after `moving`, in the order to append them.
+/// The first event that gives the todo its whole moves after `moving`, and the events to append after it.
 pub fn revise_effects(
     sides: &Sides,
     moving: &Moving,
     now: Moment,
     actor: &str,
     untrusted: &Untrusted,
-) -> Result<Vec<TodoEvent>, Refusal> {
+) -> Result<(TodoEvent, Vec<TodoEvent>), Refusal> {
     let todo = TodoId::new(&moving.todo).map_err(|e| Refusal::bad_request(e.to_string()))?;
     if crate::todos::current(&sides.0, now.at, todo.as_str()).is_none() {
         return Err(Refusal::not_found(format!(
@@ -857,24 +857,26 @@ pub fn revise_effects(
         "" => format!("moves {}", said.join(" ")),
         why => format!("moves {}: {why}", said.join(" ")),
     };
-    let events = prodrome_reading::link::write(&rows, now.at, actor, &note, todo.clone(), effects)
-        .map_err(|refused| match refused {
-            Refused::NoSuchTodo(_) => Refusal::not_found(format!(
-                "no todo with id {} on the chain",
-                shown(todo.as_str())
-            )),
-            Refused::Costs(_) => Refusal::bad_request(
-                "a cost cannot be a link yet, so this store cannot take a move with a cost",
-            ),
-            Refused::Store(e) => Refusal::bad_request(e.to_string()),
-            Refused::Fpl(e) => Refusal::bad_request(e.to_string()),
-        })?;
-    if events.is_empty() {
+    let mut events =
+        prodrome_reading::link::write(&rows, now.at, actor, &note, todo.clone(), effects)
+            .map_err(|refused| match refused {
+                Refused::NoSuchTodo(_) => Refusal::not_found(format!(
+                    "no todo with id {} on the chain",
+                    shown(todo.as_str())
+                )),
+                Refused::Costs(_) => Refusal::bad_request(
+                    "a cost cannot be a link yet, so this store cannot take a move with a cost",
+                ),
+                Refused::Store(e) => Refusal::bad_request(e.to_string()),
+                Refused::Fpl(e) => Refusal::bad_request(e.to_string()),
+            })?
+            .into_iter();
+    let Some(first) = events.next() else {
         return Err(Refusal::bad_request(
             "these moves change nothing in this store",
         ));
-    }
-    Ok(events)
+    };
+    Ok((first, events.collect()))
 }
 
 /// The moves of a todo with no deadline once `edits` apply to `before`, whose missed levels go
