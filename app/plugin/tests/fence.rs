@@ -494,6 +494,7 @@ fn occurrence(uid: &str, title: &str) -> String {
             String::new(),
             Attendees::of([], 0),
             Status::Confirmed,
+            String::new(),
         )
         .expect("content"),
     };

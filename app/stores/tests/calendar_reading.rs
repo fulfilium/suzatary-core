@@ -29,6 +29,7 @@ fn occurrence(uid: &str, key: &str, title: &str, when: &str, status: Status) -> 
             String::new(),
             Attendees::of([], 0),
             status,
+            String::new(),
         )
         .expect("content"),
     }
