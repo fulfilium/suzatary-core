@@ -436,6 +436,8 @@ const SHOTS: readonly Shot[] = [
     },
     undo: groupedBy("Groups"),
   },
+  // The fixture's two calendars of one Google account, on the day it learned them.
+  { name: "calendar", hash: "#/calendar/2026-10-08", ready: `document.querySelector(".calendarpage .calendarweek")?.textContent?.includes("Family") === true`, phoneOnly: true },
   // A priced action's own page: its gain and the two situations it moves, by title.
   { name: "todo-planned-roof", hash: "#/todo/roof", base: PLANNED, ready: `document.querySelector(".todoview .todoraised .rowmove") !== null` },
   // An action that moves nothing: no gain, and it says so.
