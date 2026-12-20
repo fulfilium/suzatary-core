@@ -628,3 +628,58 @@ fn rows_of(seen: &[viewtree::dom::Seen], todo: &str) -> usize {
         })
         .sum()
 }
+
+/// Another device's reading is not the answer to this device's act. The act's change is pending; a prices
+/// reading whose heads do not hold it is a reading, held behind what the person sees, and the one whose heads
+/// do hold it is the person's and ends the turn.
+#[test]
+fn another_devices_prices_are_not_the_answer_to_an_act() {
+    use std::collections::BTreeMap;
+    use viewtree::{At, Hearing, Turn, Whose};
+    let (mut page, _) = Runtime::<todos::Todos>::start(todos::Flags {
+        context: context(true),
+        chain: "life".to_owned(),
+        served: Vec::new(),
+        now: 1_788_000_000_000,
+    });
+    let prices = || {
+        todos::Msg::Host(Box::new(Input::Held {
+            at: None,
+            ask: todos::Hold::Prices,
+            reading: Reading::Val {
+                v: Answer::Done {
+                    body: Text::printed(
+                        &json!({"at": "2026-08-29T10:00:00", "read": {}, "prices": []}),
+                    ),
+                },
+            },
+            behind: None,
+        }))
+    };
+    let state = |heads: &[&str]| At {
+        read: [(
+            "life".to_owned(),
+            heads.iter().map(|h| (*h).to_owned()).collect(),
+        )]
+        .into(),
+        waiting: Vec::new(),
+        refused: Vec::new(),
+    };
+    let turn = Turn(1);
+    let mine = BTreeMap::from([(turn, "mine")]);
+    page.pend(turn);
+    let theirs = state(&["theirs"]).named(&mine);
+    let (_, whose) = page.hear(prices(), Hearing::Reading, &theirs);
+    assert_eq!(whose, Whose::Outside);
+    assert!(
+        page.pending().contains(&turn),
+        "their fold does not end my turn"
+    );
+    let joined = state(&["theirs", "mine"]).named(&mine);
+    let (_, whose) = page.hear(prices(), Hearing::Reading, &joined);
+    assert_eq!(whose, Whose::Person);
+    assert!(
+        page.pending().is_empty(),
+        "the state that holds my write ends it"
+    );
+}
