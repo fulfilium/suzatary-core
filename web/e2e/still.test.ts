@@ -333,5 +333,5 @@ app.scene("the updates control: a reload with a leftover refusal", async () => {
   const said = await app.page.evaluate<string>(WORDS);
   await picture("reload", "1-reloaded");
   await letGoOfRefusals();
-  assert.doesNotMatch(said, /^Updates/, "a page's load is never held, so a reload opens with no updates line");
+  assert.equal(/^Updates/.test(said), false, "a page's load is never held, so a reload opens with no updates line");
 });
