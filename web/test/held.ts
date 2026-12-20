@@ -4,7 +4,8 @@
 import { readFileSync } from "node:fs"
 import type { ChainNode, ChainSkeleton, InboxNode, InboxSkeleton, StorePayload, StoredObject } from "../src/wire/generated/wire"
 import type { ChainStore, Chains, Core, ObjectStore, Proposals } from "../src/stores/core"
-import { holdIn } from "../src/stores/core"
+import type { FoldPayload, Named } from "../src/stores/core"
+import { holdIn, listOf, objectsOf } from "../src/stores/core"
 
 const NAME = /[0-9a-f]{64}/g
 const GENESIS = /^Change\(genesis='([0-9a-f]{64})', /
@@ -134,4 +135,22 @@ export const heldChain = (
 export const holdAll = (set: Chains, chains: readonly HeldChain[]): Chains => {
   for (const c of chains) holdIn(set, c.name, c.store)
   return set
+}
+
+// The box's own `GET …/fold` of `chain` made of `links`, as the tab asks it: the chain held in `others` beside the rest.
+export const entriesOf = (
+  core: Core,
+  links: readonly Named[],
+  at: string | null,
+  untrusted: readonly string[],
+  chain: string,
+  others: Chains,
+): FoldPayload => {
+  holdIn(others, chain, heldChain(core, chain, links, untrusted).store)
+  const todos = new core.Todos(objectsOf(links))
+  try {
+    return listOf(todos, at, untrusted, chain, others)
+  } finally {
+    todos.free()
+  }
 }
