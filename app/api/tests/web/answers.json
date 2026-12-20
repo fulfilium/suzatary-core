@@ -5405,16 +5405,30 @@
             },
             "todo": "easyinstall"
           }
-        ]
+        ],
+        "read": {
+          "life": [
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        }
       },
-      "maps": []
+      "maps": [
+        [
+          "read"
+        ]
+      ]
     },
     {
       "value": {
         "at": "2026-12-09T12:00:00",
-        "prices": []
+        "prices": [],
+        "read": {}
       },
-      "maps": []
+      "maps": [
+        [
+          "read"
+        ]
+      ]
     }
   ],
   "ProvenanceRow": [
