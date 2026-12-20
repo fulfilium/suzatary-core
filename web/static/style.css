@@ -5409,13 +5409,12 @@ h1[tabindex="-1"]:focus {
   color: var(--primary);
 }
 
-/* A round off the screen is not laid out: a stream of rounds costs the
-   layout of those in view, each kept at the height it last had. */
+/* A round's layout is its own: a slice added to the stream lays out its rounds and
+   does not touch those already drawn. */
 .streamround {
   padding: var(--s-3) 0;
   border-top: 1px solid var(--rule);
-  content-visibility: auto;
-  contain-intrinsic-size: auto 12rem;
+  contain: layout style;
 }
 
 .streammeta {
