@@ -21,8 +21,9 @@ type Rehearsal = { readonly flags: unknown; readonly inputs: readonly Written[] 
 const rehearse = async (module: WebAssembly.Module): Promise<void> => {
   const glue: Glue = await import("./views.js")
   await glue.default({ module_or_path: module })
-  // The window the app tells the framework: its pages hold no row still, so it is empty (`pages/program.ts`).
-  const inView = new Uint32Array()
+  // The window a visit tells the framework (`prosopon/run.ts`): the elements in view, here the first of the page's painted ids,
+  // so a reading that moves them is held and the path that holds it is compiled before a visit needs it.
+  const inView = Uint32Array.from({ length: 256 }, (_, i) => i)
   // The stream first: it is the page a visit most often opens on, and its first reading the heaviest.
   for (const Page of [glue.SecretaryPage, glue.TodosPage, glue.ConversationPage, glue.InboxPage, glue.NeedsYouPage, glue.SettingsPage, glue.SheetPage]) {
     const text = Page.rehearsal()
@@ -43,10 +44,18 @@ const rehearse = async (module: WebAssembly.Module): Promise<void> => {
         page.effects()
         page.subs()
         page.waiting()
+        // The turn a step of the person's took, as `prosopon/run.ts` asks it after every step.
+        page.turn()
         // What the host asks after each step: the window, through which the held readings pass.
         page.look(inView)
+        // The draw the host makes of each frame: a reading after the first meets a painted tree, the path a visit takes.
+        page.show()
       }
       page.show()
+      // The box's write for a turn, which the tab tells the page once an act's effect has written.
+      page.wrote(0, "")
+      // An ask the host will not answer, as the tab lets go of the one an `Again` names (`prosopon/run.ts`).
+      page.let_go(0)
     } catch (e) {
       console.warn("rehearsal", e)
     } finally {
