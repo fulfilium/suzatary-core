@@ -64,7 +64,7 @@ export namespace chainsync {
     // ended whole.
     readonly exchange: (name: string) => Promise<boolean>
     // `event` sealed onto `name` as `actor`, signed where the box names a root, kept, and handed over behind the answer.
-    readonly act: (name: string, event: string, actor: string) => Promise<Chain>
+    readonly act: (name: string, event: string, actor: string) => Promise<{ readonly chain: Chain; readonly wrote: readonly string[] }>
     // The reading of `c`, made once for each mark of its store and let go when the mark moves: every reader of the chain shares
     // it, so a question that reads it twice in one mark builds it once.
     readonly todos: (c: Chain) => Todos
@@ -246,7 +246,7 @@ export namespace chainsync {
 
     // Sealed, signed and kept in the chain's turn, in one move; once kept the act stands, and a signature that fails is
     // said, never thrown: the next hand-over signs it.
-    const act = async (name: string, event: string, actor: string): Promise<Chain> => {
+    const act = async (name: string, event: string, actor: string): Promise<{ readonly chain: Chain; readonly wrote: readonly string[] }> => {
       if (!idb.available()) throw new Error("this browser keeps nothing (no IndexedDB), so an act here would be forgotten — nothing was recorded")
       const c = await ready(name)
       // What another tab did is read first: a reset there is what the act is sealed onto. A chain this device never
@@ -280,7 +280,7 @@ export namespace chainsync {
       }
       if (signed.type === "Partly") fx.refused(`The act was kept unsigned (${signed.why}); the next sync signs it.`)
       void exchange(name)
-      return c
+      return { chain: c, wrote: signed.changes }
     }
 
     // In the reset's own turn, once the log is read: an act another tab kept and the reader was not shown stops it; what

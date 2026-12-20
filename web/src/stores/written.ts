@@ -48,7 +48,7 @@ export namespace written {
     readonly signatures: (name: N) => Promise<Signed<Stepped>>
     // `events` written into `name` as this tab's own and kept in one frame with their signatures, so no reading holds
     // them unsigned; throws, nothing held, where the frame was not kept.
-    readonly own: (name: N, store: Appends, events: readonly string[], kept: (frame: Uint8Array) => Promise<void>) => Promise<Signed<string>>
+    readonly own: (name: N, store: Appends, events: readonly string[], kept: (frame: Uint8Array) => Promise<void>) => Promise<Signed<string> & { readonly changes: readonly string[] }>
     // The objects `name` holds that the box has not taken, by name.
     readonly held: (name: N) => readonly string[]
     // What `name` holds unsent, signed and posted; an answer kept, a refusal said.
@@ -147,12 +147,12 @@ export namespace written {
       for (const step of signed.made) await entry(name).stepped(step)
       if (signed.type === "Partly") throw new Error(signed.why)
     }
-    const own = async (name: N, store: Appends, events: readonly string[], kept: (frame: Uint8Array) => Promise<void>): Promise<Signed<string>> => {
+    const own = async (name: N, store: Appends, events: readonly string[], kept: (frame: Uint8Array) => Promise<void>): Promise<Signed<string> & { readonly changes: readonly string[] }> => {
       const changes = read("changes", Changes(store.append(JSON.stringify(events))))
-      if (changes.length === 0) return { type: "Signed", made: [] }
+      if (changes.length === 0) return { type: "Signed", made: [], changes: [] }
       const signed = await signing(name, () => changes.map(c => c.hash), literal => literal)
       await kept(store.writing(JSON.stringify([...changes.map(c => c.literal), ...signed.made])))
-      return signed
+      return { ...signed, changes: changes.map(c => c.hash) }
     }
 
     // Each piece posted in turn, its receipt kept. What an answer that is no receipt leads to is the core's: one for later

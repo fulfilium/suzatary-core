@@ -78,7 +78,9 @@ export namespace questions {
   }
 
   export type Writing = Spellable
-  export type Written = { readonly todo: string; readonly listed: Listed }
+  // What an act answers: the fold it shows, and the names of the changes it sealed, the last of which descends from the rest.
+  export type Acted = { readonly listed: Listed; readonly wrote: readonly string[] }
+  export type Written = Acted & { readonly todo: string }
 
   // A chain's fold as the core reads what stands of it: none before a pull of it landed; `settled` while the box holds
   // all of it and nothing it holds is this tab's alone.
@@ -120,9 +122,9 @@ export namespace questions {
     // The box's `GET …/fold` as it sent it, checked here; `early` is the loader's read of it, if it brought one.
     Fold: { q: { readonly chain: string; readonly early: http.Early | null }; a: text.Text<FoldPayload> }
     // Sealed as `actor`'s, kept, and handed over behind the answer: the fold after it.
-    Act: { q: { readonly chain: string; readonly event: string; readonly at: string; readonly actor: string }; a: Listed }
+    Act: { q: { readonly chain: string; readonly event: string; readonly at: string; readonly actor: string }; a: Acted }
     // The event `how` revises a todo by, spelled by the core from the replica, then sealed as `Act` seals it.
-    Revise: { q: { readonly chain: string; readonly todo: string; readonly how: Revision; readonly at: string; readonly actor: string }; a: Listed }
+    Revise: { q: { readonly chain: string; readonly todo: string; readonly how: Revision; readonly at: string; readonly actor: string }; a: Acted }
     // The core spells a todo's events from the replica, and its events are sealed one after another as `Act` seals them.
     Write: { q: { readonly chain: string; readonly write: Writing; readonly setting: Setting; readonly at: string; readonly actor: string }; a: Written }
     // What the tab wrote that the box has not taken.
@@ -249,11 +251,12 @@ export namespace questions {
     const todosOf = chains.todos
     // Decided when the act is kept: a reading that fails after it answers that the fold follows with the chain's next
     // move, never that nothing was recorded.
-    const acted = (chain: string, event: string, actor: string, at: string): Promise<Listed> =>
-      chains.act(chain, event, actor).then(c =>
+    const acted = (chain: string, event: string, actor: string, at: string): Promise<Acted> =>
+      chains.act(chain, event, actor).then(({ chain: c, wrote }) =>
         allReadable()
-          .then(() => listed(c, at))
-          .catch((): Listed => ({ type: "Unheld" })),
+          .then((): Listed => listed(c, at))
+          .catch((): Listed => ({ type: "Unheld" }))
+          .then(listed => ({ listed, wrote })),
       )
     // Who a chain does not believe, as the box last said for its rows; a chain it has not said that of is read nowhere,
     // never as one that believes everyone.
@@ -426,9 +429,9 @@ export namespace questions {
             const untrusted = heldUnder(c)
             if (untrusted === null) throw new Error("this device holds no copy of this chain yet, so it cannot say what to write")
             const spelled = spelledOf(todosOf(c), q.write, q.setting, q.at, q.actor, untrusted)
-            let listed = await acted(q.chain, spelled.event, q.actor, q.at)
-            for (const event of spelled.follows) listed = await acted(q.chain, event, q.actor, q.at)
-            return { todo: spelled.todo, listed }
+            let done = await acted(q.chain, spelled.event, q.actor, q.at)
+            for (const event of spelled.follows) done = await acted(q.chain, event, q.actor, q.at)
+            return { todo: spelled.todo, ...done }
           })
         case "Unsent":
           return chains.ready(q.chain).then(c => unsentIn(c.store))
