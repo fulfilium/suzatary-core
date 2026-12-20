@@ -8,6 +8,12 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.1.546] - 2026-12-20
+
+### Fixed
+- The Inbox no longer reorders its cards just after it is first drawn: a chain the tab has not yet pulled is asked once, for up to a second and a half, before the prices are read, so a card under a press stays where it is.
+- The offline reload scene waits until the device holds every line of the conversation before the box goes away, so a reload reads the transcript whole and the kept turn has somewhere to be drawn.
+
 ## [2.1.545] - 2026-12-20
 
 - Completes `calendarname`: Each calendar row on the calendar page names its calendar by the name its provider gives, not by a credential's tail and a digest.
