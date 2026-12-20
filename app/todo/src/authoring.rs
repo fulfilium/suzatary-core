@@ -14,10 +14,9 @@ use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::moves::{Move, Outcome};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
+use prodrome_reading::link::Refused;
 use prodrome_term::term::{KernelF, Member, Term, TermF};
-use prodrome_todo::event::{
-    Effects, mk_cancelled, mk_completed, mk_effects_revised, mk_reopened, mk_spec_revised,
-};
+use prodrome_todo::event::{Effects, mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
 use prodrome_todo::group::Group;
 use prodrome_todo::payload::Payload as _;
 use regex::Regex;
@@ -778,20 +777,32 @@ pub fn respecified(
     .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// The todo's whole moves after `moving`, as one `EffectsRevised`.
+/// The events that give the todo its whole moves after `moving`, in the order to append them.
 pub fn revise_effects(
     sides: &Sides,
     moving: &Moving,
     now: Moment,
     actor: &str,
     untrusted: &Untrusted,
-) -> Result<TodoEvent, Refusal> {
+) -> Result<Vec<TodoEvent>, Refusal> {
     let todo = TodoId::new(&moving.todo).map_err(|e| Refusal::bad_request(e.to_string()))?;
     if crate::todos::current(&sides.0, now.at, todo.as_str()).is_none() {
         return Err(Refusal::not_found(format!(
             "no todo with id {} on the chain",
             shown(todo.as_str())
         )));
+    }
+    let rows = prodrome_reading::view::entries(&sides.0, &sides.1, now.at, untrusted)
+        .map_err(|e| Refusal::internal(e.to_string()))?;
+    if prodrome_reading::link::movers(&rows).is_empty()
+        && moving
+            .edits
+            .iter()
+            .any(|edit| matches!(edit, MoveEdit::Drop(_)))
+    {
+        return Err(Refusal::bad_request(
+            "removing a move is not possible in this store yet",
+        ));
     }
     let candidates = in_force(&sides.0, now.at, untrusted)
         .remove(&todo)
@@ -846,8 +857,24 @@ pub fn revise_effects(
         "" => format!("moves {}", said.join(" ")),
         why => format!("moves {}: {why}", said.join(" ")),
     };
-    mk_effects_revised(todo.as_str(), now.at, actor, effects, &note)
-        .map_err(|e| Refusal::bad_request(e.to_string()))
+    let events = prodrome_reading::link::write(&rows, now.at, actor, &note, todo.clone(), effects)
+        .map_err(|refused| match refused {
+            Refused::NoSuchTodo(_) => Refusal::not_found(format!(
+                "no todo with id {} on the chain",
+                shown(todo.as_str())
+            )),
+            Refused::Costs(_) => Refusal::bad_request(
+                "a cost cannot be a link yet, so this store cannot take a move with a cost",
+            ),
+            Refused::Store(e) => Refusal::bad_request(e.to_string()),
+            Refused::Fpl(e) => Refusal::bad_request(e.to_string()),
+        })?;
+    if events.is_empty() {
+        return Err(Refusal::bad_request(
+            "these moves change nothing in this store",
+        ));
+    }
+    Ok(events)
 }
 
 /// The moves of a todo with no deadline once `edits` apply to `before`, whose missed levels go

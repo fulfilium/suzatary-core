@@ -494,3 +494,44 @@ fn a_todo_stands_under_each_situation_it_moves_and_one_that_moves_none_stands_la
     );
     assert_eq!(routes("idle"), [["unattached", "t:idle"]]);
 }
+
+/// Prodrome law 236: a write of moves leaves a store with no effects in force without any.
+#[test]
+fn a_write_of_moves_leaves_a_store_with_no_effects_in_force_without_any() {
+    use suzatary_base::zone::{Moment, Zone};
+    use suzatary_record::moves::{Given, MoveEdit, Moving};
+    use suzatary_record::todo::Patch;
+
+    let mut events = vec![
+        situation("gate", 0.8),
+        todo("system", group(&["gate"])),
+        todo("fix", fpl::mk_absent()),
+    ];
+    let gain = Move {
+        bound: Bound::AtLeast {
+            level: Level::new(0.9).expect("a level"),
+        },
+        likelihood: Likelihood::CERTAIN,
+    };
+    let moving = Moving {
+        todo: "fix".to_owned(),
+        edits: vec![MoveEdit::Set(id("gate"), Given::Done(gain))],
+        due: Patch::Keep,
+        why: String::new(),
+    };
+    let preview = Preview::chain(&events);
+    let written = suzatary_todo::authoring::revise_effects(
+        preview.sides(),
+        &moving,
+        Moment {
+            at: at(10),
+            zone: Zone::UTC,
+        },
+        "ada",
+        &Untrusted::none(),
+    )
+    .expect("the moves are written");
+    events.extend(written);
+    let after = folded_at(&events, at(20));
+    assert!(prodrome_reading::link::movers(&after.entries).is_empty());
+}

@@ -434,7 +434,6 @@ impl Act {
                     why: why.clone(),
                 };
                 authoring::revise_effects(sides, &moving, now, by.actor(), untrusted)
-                    .map(|event| vec![event])
             }
             Act::Members { group, add, remove } => {
                 regrouped(group, add, remove, sides, building).map(|event| vec![event])

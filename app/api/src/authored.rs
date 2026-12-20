@@ -264,7 +264,7 @@ pub fn set_level(
     })
 }
 
-/// A todo's moves revised: its whole map of situations rewritten, in one `EffectsRevised`.
+/// A todo's moves revised: its whole map of situations rewritten, in the events of the Prodrome's link writer.
 ///
 /// # Errors
 /// The todo or a situation is refused, in the words a person reads (`authoring::revise_effects`).
@@ -279,10 +279,15 @@ pub fn revise_moves(
         at,
         zone: writing.zone,
     };
+    let mut events =
+        authoring::revise_effects(sides, new, moment, actor, writing.untrusted)?.into_iter();
+    let event = events
+        .next()
+        .ok_or_else(|| Refusal::internal("a revision wrote no event"))?;
     Ok(Written {
         todo: new.todo.clone(),
-        event: authoring::revise_effects(sides, new, moment, actor, writing.untrusted)?,
-        follows: Vec::new(),
+        event,
+        follows: events.collect(),
     })
 }
 
