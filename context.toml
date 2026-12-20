@@ -345,7 +345,7 @@ scripts = []
 name = "api"
 path = "app/api"
 shape = "crate"
-depends = ["base", "cards", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-store", "prodrome-term", "prodrome-todo", "record", "release", "signatures", "skeleton", "store", "stores", "todo", "topics", "triage"]
+depends = ["base", "cards", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-dag", "prodrome-data", "prodrome-fpl", "prodrome-json", "prodrome-reading", "prodrome-store", "prodrome-term", "prodrome-todo", "record", "release", "signatures", "skeleton", "store", "stores", "todo", "topics", "triage"]
 scripts = ["scripts/wire.sh"]
 
 [[unit]]
