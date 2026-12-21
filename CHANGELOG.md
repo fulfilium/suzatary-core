@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.5] - 2026-12-21
+
+- Completes `gatetime`: The gate's gallery is dealt across runners: scripts/e2e-part.sh deals a finer unit (the gallery's width and theme scenes) by measured seconds, so no e2e lane is bounded by one file
+
+### Changed
+- The pull-request gate deals the screenshot gallery across three runners by scene (`phone-light`, `phone-dark`, `middle-wide`) instead of running it whole on one. The numbered e2e parts drop from four to three. Every scene and picture is kept.
+
 ## [2.2.4] - 2026-12-21
 
 - Completes `keptreadings`: A chain's kept readings are one immutable value with lazy stretches (docs/design/keptreadings.md): one door hold(&Readings), and Remembered, hold_remembered, the per-chain mutex and the event scan in next are gone
