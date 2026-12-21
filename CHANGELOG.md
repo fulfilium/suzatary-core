@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.12] - 2026-12-21
+
+- Completes `layerhosts`: Prosopon gets browser hosts for layers, settled marks, focus, stay and toast, and core deletes its copies
+
+### Changed
+- The app's sheets, page layers, settled pie marks, stay, focus and notices now run on Prosopon's browser hosts, and the six copies of that machinery are gone. Nothing the person sees changes.
+
 ## [2.2.11] - 2026-12-21
 
 ### Added
