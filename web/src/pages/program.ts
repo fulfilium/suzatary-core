@@ -16,7 +16,7 @@ import time from "../app/time"
 import clock from "../algebra/clock"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
-import { ownWrite, toast, updates } from "../view/toast"
+import { toast, updates } from "../view/toast"
 import { UNDO_WINDOW_MS } from "../todo/undo"
 import host from "../prosopon/host"
 import { VERDICTS } from "../wire/generated/pages"
@@ -111,9 +111,6 @@ export namespace program {
   const settled = (p: Promise<text.Text<unknown>>): Promise<Answer> =>
     answer(p).catch((e: unknown): Answer => ({ type: "Refused", status: e instanceof http.ApiError ? e.status : 0, words: lo.reason(e) }))
 
-  // An act of the person, stamped as it starts and as it ends: what it brings about on a page is theirs to see at once.
-  const owned = (p: Promise<text.Text<unknown>>): Promise<Answer> => (ownWrite(), settled(p).finally(ownWrite))
-
   // One register per path, so a page opened again draws what the tab last read.
   // The heads a prices reading says it read, kept by the bytes it was read as: the body is decoded once, here.
   const readOf = new WeakMap<Uint8Array, { [chain in string]?: Array<string> }>()
@@ -154,14 +151,11 @@ export namespace program {
       case "Thirty":
         return chains.ask({ type: "Thirty", chain: q.chain, id: q.id, ms: q.ms }, lane)
       case "Tree":
-        ownWrite()
         return chains.ask({ type: "Tree", basis: q.basis, members: q.members, by: q.by }, lane)
       case "Line":
-        ownWrite()
-        return storesync.seal(q.line, time.moment()).then(sealed => text.printed(sealed)).finally(ownWrite)
+        return storesync.seal(q.line, time.moment()).then(sealed => text.printed(sealed))
       case "Acted":
-        ownWrite()
-        return storesync.acted(q.lines).then(() => text.printed({})).finally(ownWrite)
+        return storesync.acted(q.lines).then(() => text.printed({}))
     }
   }
 
@@ -206,7 +200,7 @@ export namespace program {
   // What the framework's handlers ask of this application: the box, the notice, and how long an offer stays.
   const ports: effects.Ports = {
     read: path => settled(http.read(path)),
-    post: (path, body) => owned(http.acted(path, body)),
+    post: (path, body) => settled(http.acted(path, body)),
     toast,
     offered: UNDO_WINDOW_MS,
   }
@@ -218,7 +212,7 @@ export namespace program {
     Again: (e, at) => (held(e.path).again(), at.unasked(e.ask)),
     AgainWindow: e => local.againWindow(e.id, e.window),
     Rendered: e => void blocks.store.join(rendered.unslotted(e.pairs)).catch(() => []),
-    NewKey: (e, at) => void owned(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
+    NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
     Act: (e, at) => {
       const secret = secretOf(at.field, e.secret)
       if (secret === null) return answered(at, e.ask)({ type: "Refused", status: 0, words: "The value you typed is not kept on this page any more; type it again." })
@@ -226,9 +220,9 @@ export namespace program {
         if (k.wrote !== undefined && k.wrote !== null) at.wrote(k.wrote)
         return text.printed(k.todo === undefined ? {} : { todo: k.todo })
       })
-      return void owned(kept).then(answered(at, e.ask))
+      return void settled(kept).then(answered(at, e.ask))
     },
-    Endorse: (e, at) => void owned(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
+    Endorse: (e, at) => void settled(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
     // The put follows at once so a file the box withholds is said while the person is still choosing; where it cannot, the
     // exchange puts it before the line that names it.
     Hold: e =>
@@ -237,7 +231,7 @@ export namespace program {
         () => toast("This device could not keep that file: remove it and pick it again."),
       ),
     LetGo: e => void uploads.release(e.id).catch(() => {}),
-    Put: (e, at) => void owned(uploads.keepPrivate(e.id, e.name)).then(answered(at, e.ask)),
+    Put: (e, at) => void settled(uploads.keepPrivate(e.id, e.name)).then(answered(at, e.ask)),
     Go: (e, at) => at.around.placed.request({ type: "Push", url: e.href }),
     Leave: e => address.leave(e.href),
     Replace: (e, at) => at.around.placed.request({ type: "Replace", url: e.href }),
@@ -329,14 +323,22 @@ export namespace program {
   const TOUCHES: readonly string[] = ["pointerdown", "wheel", "touchstart", "keydown"]
 
   // Until the person first touches the page it reports no rows in view: what fills a page in as it opens is taken at once.
-  const opening = (machine: run.Module, opened: () => boolean): run.Module =>
-    new Proxy(machine, {
+  // The run loop tells a window only when it changes, so the touch itself gives the machine the rows last seen.
+  const opening = (machine: run.Module, opened: () => boolean, onTouch: (f: () => void) => void): run.Module => {
+    let seen: Uint32Array<ArrayBuffer> = new Uint32Array()
+    let freed = false
+    onTouch(() => (freed ? undefined : void machine.look(seen)))
+    return new Proxy(machine, {
       get: (target, name) => {
         const member: unknown = Reflect.get(target, name)
         if (typeof member !== "function") return member
-        return name === "look" ? (ids: Uint32Array) => target.look(opened() ? ids : new Uint32Array()) : member.bind(target)
+        if (name === "free") return () => ((freed = true), target.free())
+        return name === "look"
+          ? (ids: Uint32Array<ArrayBuffer>) => ((seen = ids), target.look(opened() ? ids : new Uint32Array()))
+          : member.bind(target)
       },
     })
+  }
 
   // Only the module is awaited: the page draws when the caller calls what this returns.
   export const mount = async <P extends Page>(page: P, args: Args[P], around: Around): Promise<Draw> => {
@@ -348,8 +350,10 @@ export namespace program {
       const mine: Held = { box, lane: around.lane ?? lanes.FIRST, placed, keys: { held: null } }
       const keeps = (e: Out): boolean => e.type === "Scroll" && e.to.type === "Keep"
       let touched = false
+      const touches: (() => void)[] = []
       const touch = (): void => {
         touched = true
+        touches.forEach(f => f())
         for (const kind of TOUCHES) window.removeEventListener(kind, touch, true)
       }
       for (const kind of TOUCHES) window.addEventListener(kind, touch, { capture: true, passive: true })
@@ -359,7 +363,7 @@ export namespace program {
         {
           page,
           flags: () => JSON.stringify({ ...args, context: context(placed), now: time.now() }),
-          make: flags => opening(new glue[page](flags), () => touched),
+          make: flags => opening(new glue[page](flags), () => touched, f => touches.push(f)),
           parts: parts,
           door,
           layer,
