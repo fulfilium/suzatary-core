@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, converse, PHONE, PROPOSED_BASE, required, suite, topicRounds, WRITE_BASE } from "./harness";
+import { BASE, converse, digestCard, PHONE, PROPOSED_BASE, required, suite, topicRounds, WRITE_BASE } from "./harness";
 import type { Page } from "./cdp";
 import layoutlaws from "./layoutlaws";
 
@@ -26,6 +26,16 @@ const PAGES: readonly ListPage[] = [
   { name: "Todos of a store that prices", base: required("E2E_BASE_PLANNED"), hash: "#/", rows: ".tree .row", title: ".rowtitle", world: asIs },
   { name: "Inbox", base: PROPOSED_BASE, hash: "#/inbox", rows: ".proposal", title: ".proposalact", world: asIs },
   { name: "Inbox of a writer", base: WRITE_BASE, hash: "#/inbox", rows: ".proposal", title: ".proposalact", world: asIs },
+  {
+    name: "Inbox with a long token",
+    base: WRITE_BASE,
+    hash: "#/inbox",
+    rows: ".proposal",
+    title: ".proposalact",
+    world: async (page) => {
+      await digestCard(page);
+    },
+  },
   { name: "Secretary", base: PROPOSED_BASE, hash: "#/secretary", rows: ".streamround", title: ".streammeta a, .streamtitle a", world: asIs },
   { name: "Secretary with topics", base: WRITE_BASE, hash: "#/secretary", rows: ".streamround", title: ".streammeta a, .streamtitle a", world: topicRounds },
   { name: "Conversations", base: WRITE_BASE, hash: "#/conversations", rows: ".chatrow", title: ".chattitle", world: asIs },

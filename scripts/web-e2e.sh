@@ -327,6 +327,10 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply whose answer is lost\", \"body\": \"This one goes, and the page never hears back.\", \"why\": \"Testing that a card asks the box what a lost tap did.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
+    "when": "propose the reply quoting a digest",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply quoting a digest\", \"body\": \"The file's digest is 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 and it matches.\", \"why\": \"Counsel asked for the digest 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 of the file.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
     "when": "propose_email",
     "reply": "{\"say\": \"Proposed. Tap it when you are happy with the wording.\"}"
   },

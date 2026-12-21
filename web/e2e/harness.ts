@@ -308,6 +308,13 @@ export async function converse(page: Page, base: string, said: string, title = "
   return id;
 }
 
+/** A card whose why and body quote a 64-character digest, drawn in the writer's Inbox; resolves to its conversation. */
+export async function digestCard(page: Page): Promise<string> {
+  const id = await converse(page, WRITE_BASE, "propose the reply quoting a digest");
+  await page.waitFor(`document.querySelector('.proposal[data-proposal="0"]') !== null`, { timeout: 20000 });
+  return id;
+}
+
 /**
  * A press on `selector` where a thumb meets it on a phone: the page is scrolled so the control's lower edge stands just
  * above the composer or the tab bar, and it is pressed there. `Page.click` centres the control first, which hides every
