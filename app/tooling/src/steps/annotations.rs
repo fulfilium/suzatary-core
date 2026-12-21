@@ -1,17 +1,13 @@
-//! A failing step's lines where a reviewer of a pull request sees them first: an `::error`
-//! workflow command, which GitHub shows on the job's check, and the job's summary page.
-
 use std::fs::OpenOptions;
 use std::io::Write as _;
 use std::path::PathBuf;
 
-/// The gate runs on GitHub Actions, and this is the file its summary page is read from.
 pub(super) struct Annotations {
     summary: PathBuf,
 }
 
 impl Annotations {
-    /// `None` off GitHub Actions, where the report says nothing more.
+    /// `None` off GitHub Actions.
     pub(super) fn from_env() -> Option<Self> {
         (std::env::var("GITHUB_ACTIONS").as_deref() == Ok("true")).then_some(())?;
         let summary = std::env::var_os("GITHUB_STEP_SUMMARY")?;
@@ -19,8 +15,6 @@ impl Annotations {
             summary: summary.into(),
         })
     }
-
-    /// Prints the workflow command and appends the same lines to the summary.
     pub(super) fn failed(&self, step: &str, lines: &[&str]) {
         eprintln!("{}", command(step, lines));
         let written = OpenOptions::new()
