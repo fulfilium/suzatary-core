@@ -27,7 +27,7 @@ const tapped = (topic: string): string => `new Promise((done) => {
   document.querySelector("[data-layer=topic] .act-topicwrite").click()
   const look = () => {
     const now = performance.now()
-    if (closed === null && document.querySelector(".topicsheet") === null) closed = now - start
+    if (closed === null && document.querySelector("[data-layer=topic]") === null) closed = now - start
     const drawn = [...document.querySelectorAll(".streamrounds .roundtopic")].some((c) => c.textContent === ${JSON.stringify(topic)})
     if (closed !== null && drawn) return done({ closed, drawn: now - start })
     if (now - start > 60000) return done({ closed: closed ?? -1, drawn: -1 })

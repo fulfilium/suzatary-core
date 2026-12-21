@@ -16,7 +16,7 @@ import questions from "../src/stores/questions"
 import type { PostedObjects, ReceiptPayload, StoredObject } from "../src/wire/generated/wire"
 import { fakeIndexedDB } from "./fakeidb"
 import { forAllAsync } from "./gen"
-import { notice } from "../src/view/toast"
+import toast from "../src/prosopon/toast"
 import heads from "../src/prodrome/heads"
 import { chainContentOf, chainSkeletonOf, entriesOf, headsOf, heldChain, holdAll } from "./held"
 
@@ -193,7 +193,7 @@ const orders = <T>(tokens: readonly T[], after: readonly (readonly [T, T])[]): T
 }
 
 // The page of tab `one`, as `main.ts` hears the box's stream and the act's answer: a tip is judged by `Elsewhere`, and
-// what the page shows is `notice.step` over what it was offered, one millisecond a step, all within one dwell.
+// what the page shows is `toast.step` over what it was offered, one millisecond a step, all within one dwell.
 test("law: a tab's own write is never announced back to it and another's is announced once, whatever order the act's answer, the box's word and a second tab's write come in", async () => {
   type Token = "Answer" | "Tip" | "Other" | "OtherTip"
   const cases = [
@@ -226,7 +226,7 @@ test("law: a tab's own write is never announced back to it and another's is anno
       if (receiptFirst) release()
       let theirs: string[] = []
       let otherTip = heads.NONE
-      let shown: notice.T = notice.HIDDEN
+      let shown: toast.T = toast.HIDDEN
       const announced: string[][] = []
       let at = 0
       const heard = async (now: heads.Heads): Promise<void> => {
@@ -235,12 +235,12 @@ test("law: a tab's own write is never announced back to it and another's is anno
         was = now
         if (news.length === 0) return
         announced.push([...news])
-        shown = notice.step(shown, { type: "Offered", notice: { type: "Aside", message: "updated with changes made elsewhere" }, at: (at += 1) })
+        shown = toast.step(shown, { type: "Offered", notice: { type: "Aside", message: "updated with changes made elsewhere" }, at: (at += 1) })
       }
       for (const token of o)
         switch (token) {
           case "Answer":
-            shown = notice.step(shown, { type: "Offered", notice: { type: "Act", message: "added a" }, at: (at += 1) })
+            shown = toast.step(shown, { type: "Offered", notice: { type: "Act", message: "added a" }, at: (at += 1) })
             break
           case "Tip":
             if (!coalesced) await heard(tip)
@@ -264,7 +264,7 @@ test("law: a tab's own write is never announced back to it and another's is anno
       assert.deepEqual(announced.flat().filter(h => ours.includes(h)), [], `one's own write is not announced: ${where}`)
       assert.deepEqual(announced, o.includes("Other") ? [theirs] : [], `the other tab's write is announced once: ${where}`)
       if (o.includes("Answer"))
-        assert.deepEqual(notice.shown(shown), { type: "Act", message: "added a" }, `the act's own notice stands through its dwell: ${where}`)
+        assert.deepEqual(toast.shown(shown), { type: "Act", message: "added a" }, `the act's own notice stands through its dwell: ${where}`)
       await settled()
     }
 })

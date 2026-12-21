@@ -210,7 +210,7 @@ One table per page or part. Line numbers are in `app/pages/src/<file>` unless a 
 | 17 | Section chips (finder, Groups only) | `Narrow(Section)` | R: chips "All", groups (2242-2266) | R: chip lit and cards filtered in `cards()` at once (1198) | X | X | X | R | X | 2 | `preselect` uses it for the add sheet (1306) |
 | 18 | Kind chips (finder, >1 kind) | `Narrow(Kind)` | R (2335) | R | R | X | X | R | X | 2 | — |
 | 19 | Group by Groups/Urgency/Flat | `By(g)` | R: choice (2338) | R: pick lit; `data-by` lags until the tree answers (2463) | R: old tree drawn in the old grouping until the worker answers | X | X | R | X | 2 | — |
-| 20 | Add sheet handle (`pickerhandle`; also the sheet's own head, scrim, Escape via web/src/shell/layers.ts:82) | `Sheet(Handle)` | R: "+ Add a todo" (2438) | R: sheet up/down, focus in body (1291-1302, 1325-1329); lowering drops the chosen parent (1327) | X | X | X | R | X | 2 | `n` (#40) only raises |
+| 20 | Add sheet handle (`pickerhandle`; also the sheet's own head, scrim, Escape via prosopon/layers.ts) | `Sheet(Handle)` | R: "+ Add a todo" (2438) | R: sheet up/down, focus in body (1291-1302, 1325-1329); lowering drops the chosen parent (1327) | X | X | X | R | X | 2 | `n` (#40) only raises |
 | 21 | Sheet body (Typst editor) | `Sheet(Body)` | R: editor (2416) | R: typed text; draft kept in tab (1338) | X | X | W: an old "Say what the todo is." stays under the field while typing until the next Add (`said` is never cleared, 1350) | R | X | 2 | — |
 | 22 | Sheet group chips | `Sheet(Group)` | R: chips, prompt (form.rs:73-92) | R: chip lit; "A subtodo of …" appears (1355, 2409) | X | X | X | R | X | 2 | `×` (#28) clears the same parent but is not drafted |
 | 23 | Cycle kind None/After a pass/On the calendar | `Price(Kind)` | R (form.rs:320) | R: cycle fields appear (form.rs:311-318) | X | X | X | R | X | 2 | todo page edit form, same `Pricing` |
@@ -231,7 +231,7 @@ One table per page or part. Line numbers are in `app/pages/src/<file>` unless a 
 | 38 | `U` Redo | `Keyed::Redo` | X | N: as #37 | N | R: chip | R: Error toast | N: as #37 | X | 2 | — |
 | 39 | `/` search | `Keyed::Search` | X | R: finder opens, focus in search (1863-1867) | X | X | X | R | X | 1 | Find button (#11) |
 | 40 | `n` add | `Keyed::Add` | X | R: sheet up, focus (1869) | X | X | X | R | X | 1 | Handle (#20); Add a subtodo (#10) wipes the draft, `n` does not |
-| 41 | Escape | `Keyed::Escape` (+ shell layers for the sheet) | X | R: closes the in-place row, else clears the cursor (1870-1877); the sheet closes via layers.ts:82 | X | X | X | R | X | 1 | — |
+| 41 | Escape | `Keyed::Escape` (+ shell layers for the sheet) | X | R: closes the in-place row, else clears the cursor (1870-1877); the sheet closes via prosopon/layers.ts | X | X | X | R | X | 1 | — |
 | 42 | Head links ("N waits on you", "Finish setting up", "Today's briefing") | — (href) | R (2375, 2496, 2500) | R: navigation | X | X | X | R | X | 1 | — |
 
 #### How a row draws `Unsent` (todos.rs:2031-2059, 2092)
@@ -515,7 +515,7 @@ One table per page or part. Line numbers are in `app/pages/src/<file>` unless a 
 | P5 | ↑ / ↓ in the palette | `Ev::Move` | R: chosen row lit (411) | R: moves, wraps (340-345) | X | X | X | R | X | 1 | — |
 | P6 | Enter / tap a row (page, todo, conversation, mail) | `Ev::Enter` / `Chose` | R: rows | R: sheet goes, address pushed (sheet.rs:232-234; sheet.ts:25) | R: placeholder | X | R: page-load failure line | R: page | X | 3 | S1 bar tab goes through `desk.requested` (push or replace chosen by `tiles::entry`); palette and `g` always push via `address.navigate` |
 | P7 | "New todo" / "Search this list" rows | `Then::Press` | R: offered only when the page answers it (palette.rs:175-189) | R: sheet goes, key passed (program.ts Press) | X | X | X | R: the page acts | X | 1 | the `n` and `/` keys |
-| P8 | Close the sheet (header, Escape, tap on scrim) | `Msg::Close` | R: header button (sheet.rs:246) | R: Release; focus returns to opener (layers.ts:58-63) | X | X | X | R | X | 1 | More sheet closes by the same stack |
+| P8 | Close the sheet (header, Escape, tap on scrim) | `Msg::Close` | R: header button (sheet.rs:246) | R: Release; focus returns to opener (prosopon/layers.ts) | X | X | X | R | X | 1 | More sheet closes by the same stack |
 
 #### Desk and shell (`desk.rs`, `web/src/shell/*`, `view/toast.ts`, `view/act.ts`, `app/newbuild.ts`, `app/theme.ts`)
 

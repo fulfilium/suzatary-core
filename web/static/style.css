@@ -48,7 +48,7 @@
 }
 
 :root {
-  /* --- motion: one time for each kind of movement, which `web/src/view/settled.ts` reads too. Reduced motion
+  /* --- motion: one time for each kind of movement, which `web/src/prosopon/settled.ts` reads too. Reduced motion
      sets each to 0s (below), and `scripts/web-static.sh` fails on a time in a transition or an animation that
      is no token. */
   --motion-press: 0.12s;
@@ -2547,7 +2547,7 @@ body:has(#view.tiled) {
 }
 
 /* The router puts the keyboard on the new page's heading so a screen reader
-   announces it (web/src/view/focus.ts). That focus is programmatic, and a ring
+   announces it (web/src/prosopon/focus.ts). That focus is programmatic, and a ring
    around a whole heading nobody asked to focus reads as a bug — :focus-visible
    is not matched for it, and this makes sure of it. */
 main:focus,

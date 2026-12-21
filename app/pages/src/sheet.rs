@@ -6,6 +6,7 @@ use std::collections::BTreeSet;
 use crate::layers::Sheeted;
 use components::layers::Opener;
 use components::sheet::Sheet as Panel;
+use components::stack::Named as _;
 use components::{Fold, Inset, Share};
 use prodrome_json::FromJson;
 use suzatary_topics::wire::topics::ConversationsPayload;
@@ -247,7 +248,7 @@ fn frame(inset: Inset, label: &str, body: Node<Msg>) -> Node<Msg> {
         inset,
         Opener::Page,
     );
-    view! { Div {Data("sheet") => "Find", Data("field") => BOX, Tabindex => "-1"} [slot(panel.drawn(Msg::Close, || vec![body]))] }
+    view! { Div {Data("field") => BOX, Tabindex => "-1"} [slot(panel.drawn(Msg::Close, || vec![body]))] }
 }
 
 fn shortcuts() -> Node<Msg> {

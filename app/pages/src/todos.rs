@@ -5,6 +5,7 @@ use crate::layers::Sheeted;
 use crate::part::{Mark, PieKind};
 use components::layers::Opener;
 use components::sheet::Sheet as Panel;
+use components::stack::Named as _;
 use components::{
     Chosen, Component, Disclosure, Fold, Folds, Header, Inset, Pick, Press, Role, Share, Switch,
     Toggle,
@@ -2507,7 +2508,7 @@ impl Model {
                 ] },
             ] },
             // Drawn in the window's layer, which stands above the page's header and tab bar.
-            view! { Div {Class => if open { "addsheet open" } else { "addsheet" }, Id => "addsheet", Data("layer") => "window", Data("sheet") => if open { "Add" } else { "" }, Data("opener") => ADD_HANDLE} [
+            view! { Div {Class => if open { "addsheet open" } else { "addsheet" }, Id => "addsheet"} [
                 slot(panel.drawn(Msg::Sheet(SheetMsg::Handle), || vec![head])),
             ] },
         ]

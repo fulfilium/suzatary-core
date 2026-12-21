@@ -87,21 +87,21 @@ export namespace nav {
   const sameBut = (was: NavView, now: NavView) =>
     JSON.stringify({ ...was, more: { ...was.more, open: now.more.open } }) === JSON.stringify(now);
 
-  /** Put `now` in the bar, and the More sheet in its own host: a sheet of the stack (`layers.ts`) stands outside the bar, whose blur would hold it. A toggle of the sheet alone keeps the nodes. */
+  /** Put `now` in the bar, and the More sheet in its own host: a sheet of the stack (`prosopon/layers.ts`) stands outside the bar, whose blur would hold it. A toggle of the sheet alone keeps the nodes. */
   export function paint(bar: HTMLElement, now: NavView, was: NavView | null, dispatch: (e: app.Event) => void, sheets: Sheets): void {
     const host = byId("morelayer");
     const sheet = host.querySelector<HTMLElement>(".sheet-layer");
     const button = bar.querySelector<HTMLElement>("button.tab");
     if (was !== null && sheet !== null && button !== null && sameBut(was, now)) {
       sheet.hidden = !now.more.open;
-      if (now.more.open) sheet.dataset.sheet = "More";
-      else delete sheet.dataset.sheet;
+      if (now.more.open) sheet.dataset.layer = "more";
+      else delete sheet.dataset.layer;
       button.setAttribute("aria-expanded", now.more.open ? "true" : "false");
       return;
     }
     const more = el(
       "div",
-      { class: "sheet-layer moresheet", id: "moresheet", hidden: !now.more.open, "data-sheet": now.more.open ? "More" : null, "data-opener": "more" },
+      { class: "sheet-layer moresheet", id: "moresheet", hidden: !now.more.open, "data-layer": now.more.open ? "more" : null, "data-opener": "more" },
       el("div", { class: "scrim" }),
       el(
         "div",
@@ -126,7 +126,7 @@ export namespace nav {
         "aria-expanded": now.more.open ? "true" : "false",
         "aria-controls": "moresheet",
         "data-field": "more",
-        "data-dismisses": "More",
+        "data-dismisses": "more",
         onclick: () => {
           dispatch({ type: "More", open: !app.now().more });
         },

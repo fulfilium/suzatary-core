@@ -2013,7 +2013,7 @@ const SHOTS: readonly Shot[] = [
     },
     undo: async (page: Page): Promise<void> => {
       await page.click("[data-layer=topic] .act:not(.act-topicwrite)");
-      await page.waitFor(`document.querySelector(".topicsheet") === null`, { timeout: 8000 });
+      await page.waitFor(`document.querySelector("[data-layer=topic]") === null`, { timeout: 8000 });
     },
   },
   {
@@ -2049,7 +2049,7 @@ const SHOTS: readonly Shot[] = [
     },
     undo: async (page: Page): Promise<void> => {
       await page.press("Escape");
-      await page.waitFor(`document.querySelector("#sheet [data-sheet]") === null`);
+      await page.waitFor(`document.querySelector("#sheet [data-layer]") === null`);
     },
   })),
   // An answer's Copy where the device refuses the clipboard.
