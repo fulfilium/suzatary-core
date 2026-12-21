@@ -190,7 +190,7 @@ impl Run {
         let behind = self.history.at.checked_sub(1).map(|i| {
             let mut cold = Model::new().expect("the destinations are a home");
             let _ = Desk::update(&mut cold, Msg::Changed(self.history.entries[i].clone()));
-            cold.tiles().focused().page().href()
+            Route::parse(&cold.tiles().focused().page().page()).href()
         });
         let d = self.desk.drawing(self.room).drawing;
         for c in d
