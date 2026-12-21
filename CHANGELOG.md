@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.11] - 2026-12-21
+
+### Added
+- `suzatary todos migrate-links --drop-costs` removes the cost moves (`AtMost`) of the chain in the same signed write and prints how many, so a chain that holds one can be migrated.
+
 ## [2.2.10] - 2026-12-21
 
 ### Added

@@ -73,8 +73,12 @@ pub enum Action {
     Gaps,
     /// Replace the effects of the store `--chain` names by links, in one signed write under the
     /// chain's lock, and print counts only, never a title or an id. A chain with a cost move
-    /// (`AtMost`) is refused with the count and nothing is written.
+    /// (`AtMost`) is refused with the count and nothing is written, unless `--drop-costs` removes
+    /// those moves in the same write.
     MigrateLinks {
+        /// Drop every cost move (`AtMost`) in the same write, and print how many.
+        #[arg(long)]
+        drop_costs: bool,
         /// The writer; the chain's owner when absent.
         #[arg(long)]
         actor: Option<String>,
@@ -174,9 +178,16 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
                 objective.as_ref(),
             )
         }
-        Action::MigrateLinks { actor } => {
-            migrate_links::run(path, args.chain.as_deref(), actor.as_deref())
-        }
+        Action::MigrateLinks { actor, drop_costs } => migrate_links::run(
+            path,
+            args.chain.as_deref(),
+            actor.as_deref(),
+            if *drop_costs {
+                migrate_links::OnCosts::Drop
+            } else {
+                migrate_links::OnCosts::Refuse
+            },
+        ),
         Action::Gaps => gaps(&read, args.chain.as_deref(), args.at.or_now()),
         Action::Trial {
             jitter,
