@@ -6,16 +6,16 @@
 use prodrome_json::FromJson;
 use serde::{Deserialize, Serialize};
 use tiles::{
-    Act, Arranged, At, Axis, Entry, Fit, Home, Id, Leaf, Measures, Node, Page, Part, Pin, Policy,
-    Px, Rect, RootRow, Share, Tiles, Tree, Unfit, Viewport,
+    Act, Axis, Entry, Fit, Home, Id, Leaf, Measures, Node, Page, Part, Pin, Policy, Px, RootRow,
+    Share, Tiles, Tree, Unfit, Viewport,
 };
+use tileshost::{Dressed, Painted, Shares, Way};
 use ts_rs::TS;
 use viewtree::{Application, Navigate, Program, Requested};
 
 use crate::destination::{self, Bar};
 use crate::measure;
 use crate::route::{Fold, Kind, Route};
-use crate::runtime::Opens;
 use prosopon::Never;
 
 pub struct Desk;
@@ -23,9 +23,8 @@ pub struct Desk;
 #[derive(Clone)]
 pub struct Model {
     tiles: Tiles<Route>,
-    /// The shares set at dividers in this tab, each row a resize left, drawn on every node whose
-    /// children are of its kinds. The address does not carry them.
-    resized: Vec<Resized>,
+    /// The shares set at dividers in this tab. The address does not carry them.
+    shares: Shares<Kind>,
     dock: Dock,
     room: Viewport,
     /// The focused page of the history's entry before the reader's, where it has one.
@@ -136,11 +135,9 @@ impl Program for Desk {
             Msg::Said(Said::Resize {
                 before,
                 after,
-                shares: [b, a],
+                shares,
             }) => {
-                if let (Some(b), Some(a)) = (share(b), share(a)) {
-                    m.reshare(before, after, [b, a]);
-                }
+                m.shares.set(&m.tiles, before, after, shares);
                 Vec::new()
             }
             Msg::Said(Said::Room { w, h }) => {
@@ -204,16 +201,6 @@ impl viewtree::host::Hosted for Desk {
     }
 }
 
-/// A row of shares a resize left, keyed by the kinds of the node's free children, so the
-/// secretary docked beside them or not changes nothing a person set; the share of the child that
-/// holds the secretary is kept beside them.
-#[derive(Clone)]
-struct Resized {
-    kinds: Vec<Kind>,
-    free: Vec<Share>,
-    pinned: Option<Share>,
-}
-
 /// Where the secretary stands beside the focused workspace's pages (`dock::of`).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, FromJson, TS)]
 #[serde(tag = "type")]
@@ -225,172 +212,59 @@ pub enum Dock {
     Held { about: String },
 }
 
-/// What the host draws, every rectangle in the room's frame: the box the tiles stand in, under
-/// the window's chrome and its bar.
+/// What the app adds to each leaf the host draws: its address, its label, its route as data and whether
+/// that page draws the shell's fold.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub struct Drawing {
-    pub scroll: Scroller,
-    pub tiles: Vec<Drawn>,
-    /// Every other leaf, in the tree's order. A host keeps a page it runs while its leaf is here.
-    pub behind: Vec<Undrawn>,
-    /// How many of them a host keeps running at most.
-    #[ts(type = "number")]
-    pub keep: usize,
-    pub rows: Vec<Crumbs>,
-    pub dividers: Vec<Line>,
-    pub pinned: Pinned,
-    pub bar: Bar,
-    pub here: Here,
-}
-
-/// A leaf's route, as its print and as data, and whether its page draws the shell's fold.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub(crate) struct Here {
+#[ts(rename = "DeskLeaf")]
+pub struct Face {
     href: String,
+    label: String,
     route: Route,
     fold: Fold,
 }
 
-impl Here {
-    fn of(route: &Route) -> Here {
-        Here {
+impl Face {
+    /// The leaf that stands for `route` itself: the focused leaf, which carries what the address says.
+    fn of(route: &Route) -> Face {
+        Face {
             href: route.href(),
+            label: destination::word(route).to_owned(),
             route: route.clone(),
             fold: route.fold(),
         }
     }
+
+    /// The address the leaf stands at.
+    #[must_use]
+    pub fn href(&self) -> &str {
+        &self.href
+    }
 }
 
-/// Where the focused workspace's pinned leaf stands.
+impl Dressed for Route {
+    type Leaf = Face;
+
+    /// A page is one running page whatever the address adds to it (`Route::page`), and the host keeps a page by its leaf.
+    fn leaf(&self) -> Face {
+        Face::of(&Route::parse(&self.page()))
+    }
+
+    fn href(&self) -> String {
+        Route::href(self)
+    }
+
+    fn subject(&self) -> Option<Route> {
+        Route::subject(self)
+    }
+}
+
+/// What the desk's view hands the host: the host's drawing, the bar beside it and the focused
+/// leaf.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-#[serde(tag = "type")]
-pub enum Pinned {
-    /// Drawn in the tile `key`; `without` is the address of the tree without it, the focus where
-    /// it stood or on the page before it, and, where it stands alone in its workspace, the page it
-    /// is about (else the workspace's home), which `under` names.
-    Drawn {
-        #[ts(type = "number")]
-        key: u64,
-        route: Route,
-        without: String,
-        under: Route,
-    },
-    /// Behind the drawn tiles; `to` is the address of the tree focused on it.
-    Behind {
-        to: String,
-    },
-    None,
-}
-
-/// A drawn tile; `key` names its element and its program across drawings.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub struct Drawn {
-    #[ts(type = "number")]
-    pub key: u64,
-    pub href: String,
-    pub route: Route,
-    pub page: String,
-    pub rect: Area,
-    /// Where the page stands in `rect`: all of it, for every page this app has.
-    pub fill: Area,
-    pub opens: Opens,
-}
-
-/// A leaf the tree holds that is not drawn.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub struct Undrawn {
-    #[ts(type = "number")]
-    pub key: u64,
-    pub href: String,
-    pub route: Route,
-    pub page: String,
-}
-
-/// A rectangle in pixels at the 16px root, from the room's top left corner.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-pub struct Area {
-    pub x: u32,
-    pub y: u32,
-    pub w: u32,
-    pub h: u32,
-}
-
-/// One tile alone scrolls the document; tiles drawn together each scroll themselves.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-pub enum Scroller {
-    Document,
-    Tiles,
-}
-
-/// A node's crumb row, named by each child's index from the root down.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub struct Crumbs {
-    #[ts(type = "number[]")]
-    pub node: Vec<usize>,
-    pub rect: Area,
-    /// Every child of the row's node, in its order.
-    pub crumbs: Vec<Crumb>,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub struct Crumb {
-    /// The leaf a tap on it reaches, and the address of the tree focused on it.
-    pub href: String,
-    pub label: String,
-    pub to: String,
-    pub at: Stands,
-}
-
-/// Where a crumb's child stands against the drawn ones; `Back` is the last before them where
-/// Back lands on its page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-pub enum Stands {
-    Before,
-    Back,
-    Drawn,
-    After,
-}
-
-/// A divider between two drawn children of the node at `node`, named by the tiles either side.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
-pub struct Line {
-    #[ts(type = "number[]")]
-    pub node: Vec<usize>,
-    #[ts(type = "number")]
-    pub before: u64,
-    #[ts(type = "number")]
-    pub after: u64,
-    pub rect: Area,
-    pub axis: Along,
-    /// Where it may stand, in order along its axis; `now` indexes the one it stands at.
-    pub stops: Vec<Notch>,
-    #[ts(type = "number")]
-    pub now: usize,
-    pub told: String,
-}
-
-/// A place a divider snaps to, and the weights either side of it there (`Said::Resize`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-pub struct Notch {
-    pub at: u32,
-    pub shares: [u32; 2],
-}
-
-fn weight(s: Share) -> u32 {
-    u32::from(s.weight())
-}
-
-/// The share of `weight`; none for a weight above the desk's steps.
-#[must_use]
-pub fn share(weight: u32) -> Option<Share> {
-    let share = Share::of(u8::try_from(weight).ok()?)?;
-    (share <= Policy::default().steps()).then_some(share)
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
-pub enum Along {
-    Across,
-    Down,
+pub struct Shown {
+    pub drawing: tileshost::Drawing<Face>,
+    pub bar: Bar,
+    pub here: Face,
 }
 
 /// The arrangement's lengths, from the tokens.
@@ -426,7 +300,7 @@ impl Model {
         );
         Tiles::new(home, Policy::default()).map(|tiles| Model {
             tiles,
-            resized: Vec::new(),
+            shares: Shares::default(),
             dock: Dock::Absent,
             room: Viewport { w: Px(0), h: Px(0) },
             behind: None,
@@ -470,7 +344,7 @@ impl Model {
         };
         let page = Route::parse(&href).forwarded();
         let leaf = match from {
-            Origin::Tile { key } => self.leaf(key),
+            Origin::Tile { key } => self.tiles.by_key(key),
             Origin::Outside => None,
         };
         let target = match (from, leaf, self.left(&page)) {
@@ -488,7 +362,15 @@ impl Model {
         let m = measures();
         match (
             push,
-            tiles::entry(&self.shown(), &target, band(self.room, &m), &m),
+            tiles::entry(
+                &self.shares.shown(&self.tiles),
+                &target,
+                Viewport {
+                    w: self.room.w,
+                    h: self.room.h + m.row,
+                },
+                &m,
+            ),
         ) {
             (true, Entry::Push) => Navigate::Push { url },
             (true, Entry::Replace) | (false, _) => Navigate::Replace { url },
@@ -544,278 +426,37 @@ impl Model {
         format!("#{}", tiles::print(tiles))
     }
 
-    /// The divider between the tiles `before` and `after` set to `shares`: the two children
-    /// beside it take them, and every other child of their node keeps its share. The row of shares
-    /// that leaves is what the desk keeps, for every node whose free children are of those kinds,
-    /// so a later resize of another divider of the row starts from the row as it stands, no pair
-    /// set apart from its row undoes another, and the secretary coming or going keeps them.
-    fn reshare(&mut self, before: u64, after: u64, shares: [Share; 2]) {
-        let (Some(b), Some(a)) = (self.leaf(before), self.leaf(after)) else {
-            return;
-        };
-        let acted = tiles::act(
-            self.shown(),
-            Act::Resize {
-                before: b,
-                after: a,
-                shares,
-            },
-        );
-        if let Some(row) = row(acted.root(), b, a) {
-            let (kinds, free, pinned) = split(row);
-            let kept = self
-                .resized
-                .iter()
-                .position(|r| r.kinds == kinds)
-                .map(|i| self.resized.remove(i));
-            self.resized.push(Resized {
-                kinds,
-                free,
-                pinned: pinned.or(kept.and_then(|r| r.pinned)),
-            });
-        }
-    }
-
     #[must_use]
     pub fn tiles(&self) -> &Tiles<Route> {
         &self.tiles
     }
 
-    fn leaf(&self, key: u64) -> Option<Id> {
-        self.tiles
-            .root()
-            .parts()
-            .flat_map(|p| p.tree.leaves())
-            .map(tiles::Leaf::id)
-            .find(|id| id.key() == key)
-    }
-
-    /// The tree with the rows of shares set in this tab.
-    fn shown(&self) -> Tiles<Route> {
-        self.tiles.clone().reshared(&|n: &Node<Leaf<Route>>| {
-            let (kinds, _, _) = split(n);
-            let r = self.resized.iter().find(|r| r.kinds == kinds)?;
-            let mut free = r.free.iter();
-            n.parts()
-                .map(|p| {
-                    if p.holds_pinned() {
-                        Some(r.pinned.unwrap_or(p.share))
-                    } else {
-                        free.next().copied()
-                    }
-                })
-                .collect()
-        })
-    }
-
-    /// The address of the tree focused on the leaf `id`.
-    fn focused_on(&self, id: Id) -> String {
-        address(&tiles::act(self.tiles.clone(), Act::Focus(id)))
-    }
-
-    /// A crumb of a row: its leaf's route, and the address of the tree focused on that leaf.
-    fn crumb(&self, c: &tiles::Crumb<Route>, last: bool) -> Crumb {
-        let back = last && self.behind.as_ref().is_none_or(|b| *b == c.page);
-        Crumb {
-            href: c.page.href(),
-            label: destination::word(&c.page).to_owned(),
-            to: self.focused_on(c.to),
-            at: match (c.at, back) {
-                (At::Before, true) => Stands::Back,
-                (At::Before, false) => Stands::Before,
-                (At::Drawn, _) => Stands::Drawn,
-                (At::After, _) => Stands::After,
-            },
-        }
-    }
-
-    /// Where the focused workspace's pinned leaf stands in a drawing of `drawn` leaves.
-    fn pinned(&self, drawn: &[Id]) -> Pinned {
-        let leaves = self.tiles.root().focus.tree.leaves();
-        let Some(pin) = leaves.last().filter(|l| l.page().pin() == Pin::Pinned) else {
-            return Pinned::None;
-        };
-        let focused = self.tiles.focused().id() == pin.id();
-        let drawn_ = |without: String, under: &Route| Pinned::Drawn {
-            key: pin.id().key(),
-            route: pin.page().clone(),
-            without,
-            under: under.clone(),
-        };
-        match (drawn.contains(&pin.id()), focused, leaves.len()) {
-            (true, true, 1) => {
-                let under = pin
-                    .page()
-                    .subject()
-                    .unwrap_or_else(|| self.tiles.workspace());
-                drawn_(under.href(), &under)
-            }
-            (true, true, _) => {
-                let closed = tiles::act(self.tiles.clone(), Act::Close);
-                drawn_(Model::print(&closed), closed.focused().page())
-            }
-            (true, false, _) => drawn_(self.address(), self.tiles.focused().page()),
-            (false, _, _) => Pinned::Behind {
-                to: Model::print(&tiles::act(self.tiles.clone(), Act::Focus(pin.id()))),
-            },
-        }
-    }
-
-    /// `arrange` for the room the tiles stand in, with each tile's route.
+    /// The tiles as the room draws them, with the bar and the focused leaf beside.
     #[must_use]
-    pub fn drawing(&self, room: Viewport) -> Drawing {
-        let m = measures();
-        let at = band(room, &m);
-        let shown = self.shown();
-        let Arranged {
-            tiles,
-            dividers,
-            rows,
-        } = tiles::arrange(&shown, at, &m);
-        let area = |r: Rect| Area {
-            x: r.x.0,
-            y: (r.y - m.row).0,
-            w: r.w.0,
-            h: r.h.0,
-        };
-        let scroll = if tiles.len() == 1 {
-            Scroller::Document
-        } else {
-            Scroller::Tiles
-        };
-        let behind = shown
-            .root()
-            .parts()
-            .flat_map(|p| p.tree.leaves())
-            .filter(|l| tiles.iter().all(|t| t.id != l.id()))
-            .map(|l| Undrawn {
-                key: l.id().key(),
-                href: l.page().href(),
-                route: l.page().clone(),
-                page: l.page().page(),
-            })
-            .collect();
-        let drawn: Vec<Id> = tiles.iter().map(|t| t.id).collect();
-        Drawing {
-            scroll,
-            behind,
-            keep: Route::destinations().len() - 1 + usize::from(shown.policy().most().get()),
-            pinned: self.pinned(&drawn),
-            bar: bar(&rows),
-            here: Here::of(self.tiles.focused().page()),
-            tiles: tiles
-                .into_iter()
-                .map(|t| Drawn {
-                    key: t.id.key(),
-                    href: t.page.href(),
-                    route: t.page.clone(),
-                    page: t.page.page(),
-                    rect: area(t.rect),
-                    fill: area(t.fill),
-                    opens: match t.opens {
-                        tiles::Opens::Beside => Opens::Beside,
-                        tiles::Opens::Over => Opens::Over,
-                    },
+    pub fn drawing(&self, room: Viewport) -> Shown {
+        let Painted { drawing, root } = tileshost::draw(
+            &self.tiles,
+            &self.shares,
+            room,
+            &Way {
+                measures: measures(),
+                print: &Model::print,
+                behind: self.behind.as_ref(),
+                kept: Route::destinations().len() - 1,
+            },
+        );
+        let tab = |c: &tiles::Crumb<Route>| destination::tab(&c.page, c.at == tiles::At::Drawn);
+        Shown {
+            drawing,
+            bar: root
+                .map(|r| Bar {
+                    shown: r.shown.iter().map(tab).collect(),
+                    more: r.more.iter().map(tab).collect(),
                 })
-                .collect(),
-            rows: rows
-                .into_iter()
-                .filter(|r| !r.node.is_empty())
-                .map(|r| {
-                    let all: Vec<&tiles::Crumb<Route>> = r.shown.iter().chain(&r.more).collect();
-                    let last = all.iter().rposition(|c| c.at == At::Before);
-                    Crumbs {
-                        rect: area(r.rect),
-                        crumbs: all
-                            .iter()
-                            .enumerate()
-                            .map(|(i, c)| self.crumb(c, Some(i) == last))
-                            .collect(),
-                        node: r.node,
-                    }
-                })
-                .collect(),
-            dividers: dividers
-                .into_iter()
-                .map(|d| {
-                    let rect = area(d.rect);
-                    line(d, m.row, rect)
-                })
-                .collect(),
+                .unwrap_or_default(),
+            here: Face::of(self.tiles.focused().page()),
         }
     }
-}
-
-/// The root's crumb row as the bar draws it.
-fn bar(rows: &[tiles::Row<Route>]) -> Bar {
-    let tab = |c: &tiles::Crumb<Route>| destination::tab(&c.page, c.at == At::Drawn);
-    rows.iter()
-        .find(|r| r.node.is_empty())
-        .map(|r| Bar {
-            shown: r.shown.iter().map(tab).collect(),
-            more: r.more.iter().map(tab).collect(),
-        })
-        .unwrap_or_default()
-}
-
-/// The viewport `arrange` is given for a room: the bar's band stands above it.
-fn band(room: Viewport, m: &Measures) -> Viewport {
-    Viewport {
-        w: room.w,
-        h: room.h + m.row,
-    }
-}
-
-/// A divider as the host draws it, its stops in the room's frame: one across stands in the room's
-/// frame already, and one down is a crumb row's height lower.
-fn line(d: tiles::Divider, row: Px, rect: Area) -> Line {
-    let row = match d.axis {
-        Axis::Across => Px(0),
-        Axis::Down => row,
-    };
-    Line {
-        told: told(d.axis, d.stops.get(d.now).map(|s| s.shares.map(weight))),
-        before: d.before.key(),
-        after: d.after.key(),
-        rect,
-        axis: match d.axis {
-            Axis::Across => Along::Across,
-            Axis::Down => Along::Down,
-        },
-        now: d.now,
-        stops: d
-            .stops
-            .into_iter()
-            .map(|s| Notch {
-                at: (s.at - row).0,
-                shares: s.shares.map(weight),
-            })
-            .collect(),
-        node: d.node,
-    }
-}
-
-/// Where a divider stands, in a person's words, from the weights either side of its stop, left
-/// to right and top to bottom; a right-to-left page is not handled.
-fn told(axis: Axis, shares: Option<[u32; 2]>) -> String {
-    let [a, b] = shares.unwrap_or([1, 1]);
-    // Weights of 1 to 3 share no factor but when equal.
-    let g = if a == b { a } else { 1 };
-    let part = match (a / g, b / g) {
-        (1, 3) => "a quarter".to_owned(),
-        (1, 2) => "a third".to_owned(),
-        (2, 3) => "two fifths".to_owned(),
-        (1, 1) => "half".to_owned(),
-        (3, 2) => "three fifths".to_owned(),
-        (2, 1) => "two thirds".to_owned(),
-        (3, 1) => "three quarters".to_owned(),
-        _ => format!("{a} to {b}"),
-    };
-    let first = match axis {
-        Axis::Across => "The left page",
-        Axis::Down => "The upper page",
-    };
-    format!("{first} takes {part}")
 }
 
 /// `url` with its head forwarded (`Route::forwarded`): the head is the text before the last `~`
@@ -850,33 +491,4 @@ fn settled(tiles: Tiles<Route>, dock: &Dock) -> Tiles<Route> {
         }),
     };
     tiles::act(tiles, act)
-}
-
-/// A node's free children by the kind of the leaf each shows, their shares, and the share of the
-/// child that holds the secretary.
-fn split(n: &Node<Leaf<Route>>) -> (Vec<Kind>, Vec<Share>, Option<Share>) {
-    let (pinned, free): (Vec<_>, Vec<_>) = n.parts().partition(|p| p.holds_pinned());
-    (
-        free.iter()
-            .map(|p| p.tree.focused().page().kind())
-            .collect(),
-        free.iter().map(|p| p.share).collect(),
-        pinned.first().map(|p| p.share),
-    )
-}
-
-/// The node whose child holding `before` stands right before its child holding `after`.
-fn row(n: &Node<Leaf<Route>>, before: Id, after: Id) -> Option<&Node<Leaf<Route>>> {
-    let holds = |id: Id| {
-        n.parts()
-            .position(|p| p.tree.leaves().iter().any(|l| l.id() == id))
-    };
-    match (holds(before), holds(after)) {
-        (Some(i), Some(j)) if j == i + 1 => Some(n),
-        (Some(i), Some(j)) if i == j => n.parts().nth(i).and_then(|p| match &p.tree {
-            Tree::Node(c) => row(c, before, after),
-            Tree::Leaf(_) => None,
-        }),
-        (Some(_) | None, Some(_) | None) => None,
-    }
 }

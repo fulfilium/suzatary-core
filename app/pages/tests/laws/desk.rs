@@ -151,14 +151,14 @@ proptest! {
                 }
                 Step::Asked(tile, href, entry) => {
                     let from = tile.map_or(Origin::Outside, |i| {
-                        let keys: Vec<u64> = desk.drawing(room).tiles.iter().map(|t| t.key).collect();
+                        let keys: Vec<u64> = desk.drawing(room).drawing.tiles.iter().map(|t| t.key).collect();
                         Origin::Tile { key: keys[i.index(keys.len())] }
                     });
                     let to = if entry { Navigate::Push { url: href } } else { Navigate::Replace { url: href } };
-                    let (was, drawn, tiles) = (desk.address(), desk.drawing(room), desk.tiles().clone());
+                    let (was, drawn, tiles) = (desk.address(), desk.drawing(room).drawing, desk.tiles().clone());
                     let answer = Desk::update(&mut desk, Msg::Requested(Requested { from, to: to.clone() }));
                     prop_assert_eq!(desk.address(), was.clone());
-                    prop_assert_eq!(desk.drawing(room), drawn);
+                    prop_assert_eq!(desk.drawing(room).drawing, drawn);
                     prop_assert_eq!(answer.len(), 1);
                     let pushed = matches!(answer[0], Navigate::Push { .. });
                     prop_assert!(entry || !pushed);

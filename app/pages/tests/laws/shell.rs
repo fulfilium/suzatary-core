@@ -10,9 +10,10 @@ use std::collections::BTreeMap;
 
 use proptest::prelude::*;
 use proptest::sample::Index;
-use suzatary_pages::desk::{Desk, Dock, Model, Msg, Origin, Said, Stands};
+use suzatary_pages::desk::{Desk, Dock, Model, Msg, Origin, Said};
 use suzatary_pages::route::Route;
 use tiles::Viewport;
+use tileshost::Stands;
 use viewtree::{Navigate, Program, Requested};
 
 use super::route::{hash, link, viewport};
@@ -123,6 +124,7 @@ impl Run {
                     let keys: Vec<u64> = self
                         .desk
                         .drawing(self.room)
+                        .drawing
                         .tiles
                         .iter()
                         .map(|t| t.key)
@@ -190,7 +192,7 @@ impl Run {
             let _ = Desk::update(&mut cold, Msg::Changed(self.history.entries[i].clone()));
             cold.tiles().focused().page().href()
         });
-        let d = self.desk.drawing(self.room);
+        let d = self.desk.drawing(self.room).drawing;
         for c in d
             .rows
             .iter()
@@ -198,9 +200,9 @@ impl Run {
             .filter(|c| c.at == Stands::Back)
         {
             prop_assert!(
-                behind.as_ref().is_none_or(|b| *b == c.href),
+                behind.as_ref().is_none_or(|b| b == c.leaf.href()),
                 "Back lands on {} where {:?} is behind",
-                c.href,
+                c.leaf.href().to_owned(),
                 behind
             );
         }

@@ -28,7 +28,8 @@ import sheet from "./shell/sheet";
 import layers from "./shell/layers";
 import nav from "./shell/nav";
 import talk from "./chat/talk";
-import tiles from "./shell/tiles";
+import tiles from "./prosopon/tiles";
+import spec from "./shell/spec";
 import pages from "./pages/table";
 import tokens from "./view/tokens";
 import address from "./shell/address";
@@ -44,7 +45,7 @@ import readings from "./stores/readings";
 import heads from "./prodrome/heads";
 import { hearTheme, restoreTheme, theme } from "./app/theme";
 import { banner, store, wake } from "./app/store";
-import type { DeskSay, Here, Login, OutboxStepped, ShellHeader, StreamLink, Talk, UnsentOutbox } from "./wire/generated/pages";
+import type { DeskLeaf, DeskSay, Login, OutboxStepped, ShellHeader, StreamLink, Talk, UnsentOutbox } from "./wire/generated/pages";
 import type { MePayload } from "./wire/generated/wire";
 import desk from "./shell/desk";
 import outbox from "./shell/outbox";
@@ -86,19 +87,35 @@ const say = (): DeskSay => ({
 // Whether the address the desk reads next was entered by a new entry of the history, rather than Back or Forward to it.
 let entering = true;
 let arrivedAt: string | null = null;
-const host = tiles.install(byId("view"), byId("layers"), () => views, {
-  moved: () => repaint(app.now()),
+// The desk the host last arrived at an address with.
+let current: desk.T | null = null;
+const host = tiles.install(byId("view"), byId("layers"), spec.of(byId("view"), () => views, {
+  behind: () => {
+    const log = app.now().log;
+    return log.entries[log.at - 1] ?? null;
+  },
   say,
-  arrived: (here, desk) => arrive(here, desk),
+  moved: () => repaint(app.now()),
+  arrived: (d) => {
+    current = d;
+    arrive(d.shown().here, d);
+  },
   release: (key) => void hide(key),
-});
+}));
+// What the host drew and the desk that drew it, once it has read an address.
+const committed = () => {
+  const pinned = host.pinned();
+  return current === null || pinned === null ? null : { here: current.shown().here, pinned, desk: current };
+};
+// The secretary's say on the page in view, told to the desk between moves of the address.
+const dock = () => host.settle(() => current?.said({ type: "Dock", dock: current.dock(current.shown().here.route, say()).dock }));
 
 const sheets = sheet.sheets(host.request);
 
 // The talk the say on the page in view reads, asked anew at each arrival and heard as it moves; only an answer that
 // moves it tells the desk.
 const listen = (arrived: boolean): void => {
-  const asks = host.said()?.asks ?? null;
+  const asks = current === null ? null : current.dock(current.shown().here.route, say()).asks;
   if (!arrived && (heard?.about ?? null) === asks) return;
   heard?.unhear();
   heard = null;
@@ -106,23 +123,23 @@ const listen = (arrived: boolean): void => {
   const unhear = talk.listen(asks, (t) => {
     if (heard === null || heard.about !== asks || heard.talk === t) return;
     heard = { ...heard, talk: t };
-    void host.dock();
+    void dock();
   });
   heard = { about: asks, talk: null, unhear };
 };
 wide.addEventListener("change", () => {
   listen(false);
-  void host.dock();
+  void dock();
 });
 // A page that names itself once its reading lands: the say and its talk are asked again about that name.
 new MutationObserver(() => {
-  const href = host.here()?.href ?? "";
+  const href = current?.shown().here.href ?? "";
   const e = byId("view").querySelector<HTMLElement>(`[data-about][data-for="${CSS.escape(href)}"]`);
   const now = e === null ? null : { at: href, about: e.dataset.about ?? "" };
   if (now?.about === named?.about && now?.at === named?.at) return;
   named = now;
   listen(false);
-  void host.dock();
+  void dock();
 }).observe(byId("view"), { subtree: true, childList: true, attributes: true, attributeFilter: ["data-about", "data-for"] });
 
 // In a window short enough for a keyboard to fill it (the media query of `style.css` that hides the bar), a press on Send
@@ -140,7 +157,7 @@ const focusAfter = async (to: "Secretary" | "Door"): Promise<void> => {
   const mine = ++pressed;
   const own = host.goes();
   await host.idle();
-  const c = host.committed();
+  const c = committed();
   if (mine !== pressed || host.goes() !== own || c === null) return;
   const drawn = c.pinned.type === "Drawn";
   const target = to === "Secretary" ? (drawn ? document.querySelector<HTMLElement>("#view .panelbody") : null) : !drawn && c.desk.dock(c.here.route, say()).door.type === "Header" ? byId("beside") : null;
@@ -151,12 +168,12 @@ const focusAfter = async (to: "Secretary" | "Door"): Promise<void> => {
 // address names the secretary only where it has the focus.
 const show = async (): Promise<void> => {
   await host.idle();
-  const c = host.committed();
+  const c = committed();
   const door = c === null ? null : c.desk.dock(c.here.route, say()).door;
   if (door === null || door.type === "None") return;
   presses.set(door.shows);
   listen(false);
-  const p = await host.dock();
+  const p = await dock();
   if (p.type === "Behind") address.navigate({ type: "Push", url: p.to });
   await focusAfter("Secretary");
 };
@@ -166,13 +183,13 @@ byId("beside").addEventListener("click", () => void show());
 // entry before, else in its place), so Back never shows it again; unfocused beside the page, no entry.
 const hide = async (key: number): Promise<void> => {
   await host.idle();
-  const c = host.committed();
+  const c = committed();
   if (c === null || c.pinned.type !== "Drawn" || c.pinned.key !== key) return;
-  const leaf = c.pinned.route;
+  const leaf = c.pinned.leaf.route;
   if (leaf.type !== "aside") return;
-  presses.set(c.desk.hidden(leaf.about, c.pinned.under, say()));
+  presses.set(c.desk.hidden(leaf.about, c.pinned.under.route, say()));
   listen(false);
-  if (c.here.route.type !== "aside") await host.dock();
+  if (c.here.route.type !== "aside") await dock();
   else await address.close(c.pinned.without);
   await focusAfter("Door");
 };
@@ -378,11 +395,11 @@ void views.then((viewsGlue) => {
 const streamOf = (l: app.Link): StreamLink => (l.type === "Named" ? { type: "Named", heads: [...l.heads] } : l);
 // The door is the drawing's on screen: none where it draws the secretary.
 const chromeOf = (g: desk.Asks, a: app.App): chrome.Chrome => {
-  const c = host.committed();
+  const c = committed();
   const link = streamOf(a.stream.link);
   const header = desk.ask<ShellHeader>(g, {
     type: "Header",
-    bar: host.bar() ?? { shown: [], more: [] },
+    bar: current?.shown().bar ?? { shown: [], more: [] },
     standing: {
       waiting: a.waiting?.count ?? 0,
       picks: a.served.length < 2 ? [] : a.served.map((name) => ({ name, here: name === a.chain })),
@@ -411,12 +428,12 @@ const idle = (f: () => void): void => void ("requestIdleCallback" in window ? re
 // The shell's own reads wait until a page has drawn and the thread is idle.
 shellAsksAfter(program.firstDrawn.then(() => new Promise<void>((done) => idle(done))));
 // Before the desk has read the address no page waits on the fold, so it is the shell's to ask.
-foldWhere(() => (host.here()?.fold === "Shown" ? "Page" : "Shell"));
+foldWhere(() => (current?.shown().here.fold === "Shown" ? "Page" : "Shell"));
 
 // The desk read an address: a page arrived at hears its talk anew, and the secretary arrived at by a new entry of the
 // history is asked for beside the page it is about; Back and Forward to it ask nothing. The box's fold, which carries
 // what it rendered, is asked for beside a page's module, not after it (once per tab).
-function arrive(here: Here, desk: desk.T): void {
+function arrive(here: DeskLeaf, desk: desk.T): void {
   address.read.dispatch(here.route);
   beacon.at(here.route);
   if (here.fold === "Shown") void ensureFold().catch(() => {});
@@ -442,8 +459,8 @@ function draw(a: app.App): void {
     go(a, moved, true, !moved && a.again);
   // The served chains land after the first paint, and the list is titled by them, wherever the list is drawn.
   else if (was.served.join(" ") !== a.served.join(" ")) {
-    if (host.drawn().some(pages.lists)) go(a, true, false, true);
-    else host.forget(pages.lists);
+    if (host.drawn().some((l) => pages.lists(l.route))) go(a, true, false, true);
+    else host.forget((l) => pages.lists(l.route));
   }
 }
 
