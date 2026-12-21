@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OPEN_PILE, BASE, atTheTerminal, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
+import { OPEN_PILE, BASE, atTheTerminal, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, digestCard, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
 import type { Press } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -878,6 +878,21 @@ const SHOTS: readonly Shot[] = [
     hash: "#/inbox",
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"] .proposal') !== null`,
     base: WRITE_BASE,
+  },
+  // A card that quotes a 64-character digest, its details open: nothing passes the card's edge.
+  {
+    name: "inbox-long-token",
+    hash: "#/inbox",
+    ready: `document.querySelector("#view h1") !== null`,
+    base: WRITE_BASE,
+    act: async (page: Page): Promise<void> => {
+      const id = await digestCard(page);
+      await page.navigate(`${WRITE_BASE}/#/inbox`);
+      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+      await page.waitFor(`document.querySelector('${card} .proposaldetails .fold') !== null`, { timeout: 20000 });
+      await tapped(page, `${card} .proposaldetails .fold`);
+      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "start" })`);
+    },
   },
   // The secretary's withdrawals offered back: one whose changes build, one whose changes no longer build (no yes), and
   // one the box refused for good after a tap (no Try again).
