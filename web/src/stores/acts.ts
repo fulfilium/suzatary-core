@@ -57,44 +57,49 @@ export namespace acts {
     }
   }
 
-  // The todo a new one is; every other act has no answer beyond its being kept.
-  const perform = async (a: Act, secret: string | undefined): Promise<string | void> => {
+  // What an act answers: the todo a new one is, and the last change it sealed into a chain; the acts into the other
+  // stores name no object here, so their turns end with their own answer.
+  const perform = async (a: Act, secret: string | undefined): Promise<Kept> => {
     switch (a.type) {
       case "Add":
-        return writeAct(a)
       case "Update":
       case "Membership":
       case "Level":
-      case "Moves":
-        return void (await writeAct(a))
+      case "Moves": {
+        const { todo, wrote } = await writeAct(a)
+        return a.type === "Add" ? { todo, wrote } : { wrote }
+      }
       case "Lifecycle":
         return a.kind === "Completed" || a.kind === "Cancelled"
-          ? void (await writeAct({ type: a.kind === "Completed" ? "Complete" : "Cancel", todo: a.todo, note: a.note }))
+          ? writeAct({ type: a.kind === "Completed" ? "Complete" : "Cancel", todo: a.todo, note: a.note }).then(({ wrote }) => ({ wrote }))
           : appendAct(lifecycleEvent(await remote.core(), a.kind, a.todo, time.moment(), app.actor(app.now()) ?? "", a.note))
       case "Revise":
         return reviseAct(a.todo, a.how)
       case "Topic":
-        return storesync.write(a.write, time.moment())
+        await storesync.write(a.write, time.moment())
+        return {}
       case "Answer": {
         const { conversation, index, proposal } = a.at
         const value = secret === undefined ? undefined : { text: secret, to: await keyOf(`${conversation}/${index}`) }
-        return storesync.tap(proposal, taking(a.answer, value), time.moment(), a.hold_ms)
+        await storesync.tap(proposal, taking(a.answer, value), time.moment(), a.hold_ms)
+        return {}
       }
       case "LetGo":
-        return void (await storesync.letGo(a.at.proposal))
+        await storesync.letGo(a.at.proposal)
+        return {}
       case "Forget":
       case "Retract":
       case "CancelWatch":
       case "Build":
       case "Replace":
-        return storesync.ask(a, time.moment())
+        await storesync.ask(a, time.moment())
+        return {}
     }
   }
 
+  export type Kept = { readonly todo?: string; readonly wrote?: string | null }
+
   // Resolves once the replica holds the write; rejects in the words of whatever refused to keep it.
-  export const keep = async (a: Act, secret: string | undefined): Promise<{ readonly todo?: string }> => {
-    const todo = await perform(a, secret)
-    return todo === undefined ? {} : { todo }
-  }
+  export const keep = (a: Act, secret: string | undefined): Promise<Kept> => perform(a, secret)
 }
 export default acts

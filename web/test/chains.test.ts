@@ -346,7 +346,7 @@ test("an act is sealed, kept and drawn while a post is held open at the box", as
   await posting
   atPost = () => {}
   const second = await Promise.race([
-    t.ask({ type: "Act", chain: "life", event: act(9601), at: AT, actor: "owner" }).then(listed => listed.type),
+    t.ask({ type: "Act", chain: "life", event: act(9601), at: AT, actor: "owner" }).then(done => done.listed.type),
     new Promise<string>(go => setTimeout(() => go("waited on the post"), 2000)),
   ])
   assert.equal(second, "Read", "the second act is answered with the fold while the first post is open")

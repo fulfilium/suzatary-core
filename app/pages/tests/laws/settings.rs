@@ -123,6 +123,7 @@ fn a_card_that_changes_asks_the_overview_again() {
         let body = json!({"id": "setup", "title": "Setup", "model": "", "opened": "", "turns": [], "proposals": [r],
             "unplaced": [], "state": "idle", "first": 0, "total": 0, "again": null});
         settings::Msg::Host(Box::new(Input::Held {
+            at: None,
             ask: settings::Hold::Rows(Watched::Cards("setup".to_owned())),
             reading: Reading::Val {
                 v: Answer::Done {
@@ -135,7 +136,7 @@ fn a_card_that_changes_asks_the_overview_again() {
     let again = |effects: &[Effect<settings::Ask>]| {
         effects
             .iter()
-            .any(|e| matches!(e, Effect::Again { path } if path == "/api/overview"))
+            .any(|e| matches!(e, Effect::Again { path, .. } if path == "/api/overview"))
     };
     let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
         context: context(true),
@@ -183,7 +184,7 @@ fn a_card_tap_answered_asks_the_overview_again() {
     assert!(
         effects
             .iter()
-            .any(|e| matches!(e, Effect::Again { path } if path == "/api/overview")),
+            .any(|e| matches!(e, Effect::Again { path, .. } if path == "/api/overview")),
         "{effects:?}"
     );
 }
@@ -205,6 +206,7 @@ fn scene_input(one: &Value) -> settings::Msg {
             _ => Reading::Loading,
         };
         Input::Held {
+            at: None,
             ask,
             reading,
             behind: None,
@@ -346,7 +348,7 @@ proptest! {
         use proptest::strategy::ValueTree as _;
         use viewtree::Program;
         const FIELD: &str = "secret/setup/1";
-        let held = |ask: settings::Hold, reading: Reading<Answer>| settings::Msg::Host(Box::new(Input::Held { ask, reading, behind: None }));
+        let held = |ask: settings::Hold, reading: Reading<Answer>| settings::Msg::Host(Box::new(Input::Held { at: None, ask, reading, behind: None }));
         let done = |body: &Value| Reading::Val { v: Answer::Done { body: Text::printed(body) } };
         let mut secret = proposal(1).new_tree(&mut proptest::test_runner::TestRunner::deterministic()).expect("a row").current();
         secret["state"] = json!("standing");
@@ -405,6 +407,7 @@ proptest! {
 fn a_moved_register_digest_asks_the_overview_again() {
     let heard = |digest: &str| {
         settings::Msg::Host(Box::new(Input::Heard {
+            at: None,
             ask: settings::Stream::Overview,
             frame: json!({ "digest": digest }).to_string(),
         }))
@@ -412,7 +415,7 @@ fn a_moved_register_digest_asks_the_overview_again() {
     let again = |effects: &[Effect<settings::Ask>]| {
         effects
             .iter()
-            .any(|e| matches!(e, Effect::Again { path } if path == "/api/overview"))
+            .any(|e| matches!(e, Effect::Again { path, .. } if path == "/api/overview"))
     };
     let (mut rt, _) = Runtime::<settings::Settings>::start(settings::Flags {
         context: context(true),

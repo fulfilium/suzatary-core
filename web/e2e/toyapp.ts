@@ -38,6 +38,8 @@ class Hello implements run.Module {
   input = (): Uint8Array => new Uint8Array();
   asked = (): string => "Tick";
   let_go = (): Uint8Array => new Uint8Array();
+  turn = (): number | undefined => undefined;
+  wrote = (): void => {};
   look = (): undefined => undefined;
   show = (): undefined => undefined;
   waiting = (): number => 0;

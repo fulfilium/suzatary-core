@@ -76,6 +76,10 @@ declare class Page {
   subs(): string;
   /** The name of the ask a handle stands for; undefined once it stands for none. */
   asked(handle: number): string | undefined;
+  /** The turn of the person's own step just taken, once; none for any other step. */
+  turn(): number | undefined;
+  /** The box wrote `object` for the turn: the turn is pending until a state it holds ends it. */
+  wrote(turn: number, object: string): void;
   /** The host will not answer the effect that carries the handle: the patches that clear what waited on it. */
   let_go(handle: number): Uint8Array;
   /** The painted elements in view, by id; the patches of the held readings that this lets through. */

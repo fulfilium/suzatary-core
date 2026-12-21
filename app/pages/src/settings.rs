@@ -167,9 +167,10 @@ impl Act {
 pub enum Ask {
     Run(Act),
     Card(card::Asking),
+    Reread,
 }
 
-viewtree::kinded!(Ask: Run, Card);
+viewtree::kinded!(Ask: Run, Card, Reread);
 pub(crate) type Effect = runtime::Effect<Ask>;
 pub(crate) type Input = runtime::Input<Hold, Ask, Stream>;
 
@@ -276,7 +277,6 @@ impl Program for Settings {
     type Msg = Msg;
     type Effect = Effect;
     type Flags = Flags;
-    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask, Stream>;
     type Sub = runtime::Sub;
 
@@ -329,6 +329,7 @@ impl Program for Settings {
                     ask,
                     reading,
                     behind,
+                    ..
                 } => {
                     match ask {
                         Hold::Overview => {
@@ -364,7 +365,11 @@ impl Program for Settings {
                     }
                 }
                 Input::Heard { frame, .. } => moved(m, &frame),
-                Input::Opened { .. } | Input::Lost { .. } => Vec::new(),
+                Input::Opened { .. }
+                | Input::Lost { .. }
+                | Input::Answered {
+                    ask: Ask::Reread, ..
+                } => Vec::new(),
                 Input::Answered {
                     ask: Ask::Run(act),
                     answer,
@@ -372,17 +377,7 @@ impl Program for Settings {
                 Input::Answered {
                     ask: Ask::Card(asking),
                     answer,
-                } => {
-                    grant_taken(m, &asking, &answer);
-                    let readings = &m.rows;
-                    let mut outs = m.cards.asked(asking, answer, |k| readings.card(k));
-                    outs.extend(performed(m));
-                    // The box checks a stored link inside the tap, so the line's health is
-                    // read again once the tap is answered, whatever else moves after it.
-                    let mut effects = out(outs);
-                    effects.push(again());
-                    effects
-                }
+                } => card_answered(m, asking, answer),
             },
             Msg::Run(act) => {
                 if act == Act::Renew {
@@ -475,6 +470,7 @@ fn moved(m: &mut Model, frame: &str) -> Vec<Effect> {
 
 fn again() -> Effect {
     Effect::Again {
+        ask: Ask::Reread,
         path: Question::Overview.path(),
     }
 }
@@ -535,6 +531,17 @@ fn shown(m: &Model, o: &Overview) -> Node<Msg> {
 /// A refusal is said in its words, a conversation begun is gone to, and the overview is asked
 /// again after the acts that move it. An ask to trust this device that got no answer is left
 /// standing to be asked again; one the box took waits for the chain to say the key is trusted.
+/// A tap's answer, then a fresh look at the line's health: the box checks a stored link inside the tap.
+fn card_answered(m: &mut Model, asking: card::Asking, answer: Answer) -> Vec<Effect> {
+    grant_taken(m, &asking, &answer);
+    let readings = &m.rows;
+    let mut outs = m.cards.asked(asking, answer, |k| readings.card(k));
+    outs.extend(performed(m));
+    let mut effects = out(outs);
+    effects.push(again());
+    effects
+}
+
 fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
     if *act == Act::Renew {
         m.renewal = Pressing::Idle;

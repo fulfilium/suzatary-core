@@ -4,9 +4,10 @@
 
 import type { ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
 import type { Nothing } from "../wire/generated/prosopon"
-import type { Answer, Handle, SubPatch } from "../wire/generated/viewtree"
+import type { Answer, At, Handle, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
+import payload from "../wire/generated/payload"
 import asked from "../app/asked"
 import app from "../app/app"
 import time from "../app/time"
@@ -111,9 +112,14 @@ export namespace program {
     answer(p).catch((e: unknown): Answer => ({ type: "Refused", status: e instanceof http.ApiError ? e.status : 0, words: lo.reason(e) }))
 
   // One register per path, so a page opened again draws what the tab last read.
+  // The heads a prices reading says it read, kept by the bytes it was read as: the body is decoded once, here.
+  const readOf = new WeakMap<Uint8Array, { [chain in string]?: Array<string> }>()
+  const isPrices = (path: string): boolean => path.split("?")[0]?.endsWith("/prices") === true
+  const priced = (path: string): Promise<text.Text<unknown>> =>
+    http.readDecoded(path, payload.PricesPayload).then(({ text: t, value }) => (readOf.set(t.bytes, value.read), t))
   const held = asked.family(
     (path: string) => path,
-    (path: string) => answer(http.read(path)),
+    (path: string) => answer(isPrices(path) ? priced(path) : http.read(path)),
   )
 
   // Kept in this tab's memory only (no register, replica or storage) so a later act resends it; the page never holds it.
@@ -202,14 +208,19 @@ export namespace program {
   const handlers: host.Handlers<In, Out, Held> = {
     Keep: e => local.keep(e.register, e.value),
     Sync: () => void storesync.sync(),
-    Again: e => held(e.path).again(),
+    // The re-read comes back through the page's own source; the ask this effect names is let go at once.
+    Again: (e, at) => (held(e.path).again(), at.unasked(e.ask)),
     AgainWindow: e => local.againWindow(e.id, e.window),
     Rendered: e => void blocks.store.join(rendered.unslotted(e.pairs)).catch(() => []),
     NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
     Act: (e, at) => {
       const secret = secretOf(at.field, e.secret)
       if (secret === null) return answered(at, e.ask)({ type: "Refused", status: 0, words: "The value you typed is not kept on this page any more; type it again." })
-      return void settled(acts.keep(e.act, secret.value).then(text.printed)).then(answered(at, e.ask))
+      const kept = acts.keep(e.act, secret.value).then(k => {
+        if (k.wrote !== undefined && k.wrote !== null) at.wrote(k.wrote)
+        return text.printed(k.todo === undefined ? {} : { todo: k.todo })
+      })
+      return void settled(kept).then(answered(at, e.ask))
     },
     Endorse: (e, at) => void settled(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
     // The put follows at once so a file the box withholds is said while the person is still choosing; where it cannot, the
@@ -248,6 +259,13 @@ export namespace program {
     Press: (e, at) => (at.around.placed.release(), queueMicrotask(() => void pass(e.key))),
   }
 
+  // The heads a reading says it read, as the state it was read at; a reading that names none says nothing, and includes nothing.
+  const stateOf = (r: lo.T<Answer>): At | null => {
+    if (r.type !== "Val" || r.v.type !== "Done") return null
+    const read = readOf.get(r.v.body)
+    return read === undefined ? null : { read, waiting: [], refused: [] }
+  }
+
   // A source is turned into its listener here and nowhere else; the slot is the handle of the ask its inputs carry.
   const listen = (ask: Handle, source: Sub, send: (i: In) => void, at: host.Listening<Held>): (() => void) => {
     const { box, lane, keys } = at.around
@@ -255,7 +273,8 @@ export namespace program {
       case "Hold": {
         const q = held(source.path)
         const tell = (): void => {
-          send({ type: "Held", ask, reading: q.now(), behind: q.behind() })
+          const reading = q.now()
+          send({ type: "Held", ask, reading, behind: q.behind(), at: stateOf(reading) })
         }
         const unheard = host.heard(tell, f => q.hear(f))
         tell()
@@ -265,7 +284,7 @@ export namespace program {
         const unwatch = local.watching(source.local, lane)
         const r = local.of(source.local.type, source.local, box(), at.root)
         const tell = (): void => {
-          send({ type: "Held", ask, reading: lo.map(r.now(), (body): Answer => ({ type: "Done", body: body.bytes })), behind: null })
+          send({ type: "Held", ask, reading: lo.map(r.now(), (body): Answer => ({ type: "Done", body: body.bytes })), behind: null, at: null })
         }
         // Where the box rested is told in the task of the pagehide that moved it: a page left at once keeps it.
         const unhear = source.local.type === "Rested" ? r.hear(tell) : host.heard(tell, f => r.hear(f))
@@ -275,7 +294,7 @@ export namespace program {
       case "Stream":
         return sources.open(source.path, ask, send)
       case "Keys": {
-        const press = (key: Keyed) => (): void => send({ type: "Heard", ask, frame: JSON.stringify(key) })
+        const press = (key: Keyed) => (): void => send({ type: "Heard", ask, frame: JSON.stringify(key), at: null })
         const on = new Set(source.keys)
         const target: KeyTarget = {
           ...(on.has("Move") ? { move: (by: number) => press({ type: "Move", by })() } : {}),

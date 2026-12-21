@@ -115,7 +115,6 @@ impl Program for Desk {
     type Msg = Msg;
     type Effect = Navigate<String>;
     type Flags = Flags;
-    type Cause = std::convert::Infallible;
     type Slot = Never;
     type Sub = Never;
 
@@ -177,6 +176,12 @@ impl Application for Desk {
 
     fn url_requested(request: Requested<String, Origin>) -> Msg {
         Msg::Requested(request)
+    }
+}
+
+impl viewtree::Frontier for Said {
+    fn at(&self) -> Option<&viewtree::At> {
+        None
     }
 }
 

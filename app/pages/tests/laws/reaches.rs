@@ -177,6 +177,7 @@ proptest! {
             "headline": "", "by": {"kind": "secretary"}, "why": "", "state": {"kind": "open"}, "value": null,
             "at": "2026-10-05T04:00:00"}], "failed": []}, "held": []});
         let held = |ask, body: &Value| inbox::Msg::Host(Box::new(Input::Held {
+            at: None,
             ask,
             reading: Reading::Val { v: Answer::Done { body: Text::printed(body) } },
             behind: None,

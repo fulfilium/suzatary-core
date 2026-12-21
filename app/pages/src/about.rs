@@ -13,7 +13,7 @@ use crate::releases;
 use crate::runtime::Opened;
 use crate::runtime::{self, Context, Effect, Input, Listening};
 use prosopon::Nothing;
-use prosopon::{Held, Never, Slot, hold};
+use prosopon::{Held, Slot, hold};
 
 #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Ord, Eq)]
 pub enum Hold {
@@ -23,7 +23,12 @@ pub enum Hold {
 
 viewtree::kinded!(Hold: About, Releases);
 
-pub type Ask = Never;
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Ask {
+    Reread,
+}
+
+viewtree::kinded!(Ask: Reread);
 
 #[derive(Debug, Clone)]
 pub struct Model {
@@ -34,7 +39,7 @@ pub struct Model {
 
 #[derive(Debug, Clone)]
 pub enum Msg {
-    Host(Box<Input<Hold, Never>>),
+    Host(Box<Input<Hold, Ask>>),
     Retry,
 }
 
@@ -79,10 +84,9 @@ fn version(p: &AboutPayload) -> Node<Msg> {
 impl Program for About {
     type Model = Model;
     type Msg = Msg;
-    type Effect = Effect<Never>;
+    type Effect = Effect<Ask>;
     type Flags = Opened<Nothing>;
-    type Cause = std::convert::Infallible;
-    type Slot = Slot<Hold, Never>;
+    type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
     fn init(o: Opened<Nothing>) -> (Model, Vec<Self::Effect>) {
@@ -94,7 +98,7 @@ impl Program for About {
         (m, Vec::new())
     }
 
-    fn subscriptions(_: &Model) -> Listening<Hold, Never> {
+    fn subscriptions(_: &Model) -> Listening<Hold, Ask> {
         [
             hold(Hold::About, Question::About.path()),
             hold(Hold::Releases, Question::Releases.path()),
@@ -111,20 +115,27 @@ impl Program for About {
                     ask: Hold::About,
                     reading,
                     behind,
+                    ..
                 } => m.running = Held::of(reading, behind),
                 Input::Held {
                     ask: Hold::Releases,
                     reading,
                     behind,
+                    ..
                 } => m.releases = Held::of(reading, behind),
-                Input::Answered { ask, .. }
-                | Input::Heard { ask, .. }
-                | Input::Opened { ask }
-                | Input::Lost { ask } => match ask {},
+                Input::Answered {
+                    ask: Ask::Reread, ..
+                } => {}
+                Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
+                    match ask {}
+                }
             },
             Msg::Retry => {
                 return [Question::About, Question::Releases]
-                    .map(|q| Effect::Again { path: q.path() })
+                    .map(|q| Effect::Again {
+                        ask: Ask::Reread,
+                        path: q.path(),
+                    })
                     .into();
             }
         }

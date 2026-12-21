@@ -2712,6 +2712,7 @@ fn the_answers_vector_holds_every_answer() {
     samples.add([
         api::PricesPayload {
             at: "2026-12-09T12:00:00".to_owned(),
+            read: BTreeMap::from([("life".to_owned(), vec!["a".repeat(64)])]),
             prices: vec![
                 api::Priced {
                     todo: "portsuites".to_owned(),
@@ -2727,6 +2728,7 @@ fn the_answers_vector_holds_every_answer() {
         },
         api::PricesPayload {
             at: "2026-12-09T12:00:00".to_owned(),
+            read: BTreeMap::new(),
             prices: Vec::new(),
         },
     ]);

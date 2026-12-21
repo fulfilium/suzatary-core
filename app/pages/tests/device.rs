@@ -15,6 +15,7 @@ fn model(signing: &serde_json::Value) -> Model {
 
 fn held(ask: Hold, body: &serde_json::Value) -> Msg {
     Msg::Host(Box::new(Input::Held {
+        at: None,
         ask,
         reading: Reading::Val {
             v: Answer::Done {
