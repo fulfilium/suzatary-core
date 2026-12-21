@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.7] - 2026-12-21
+
+### Changed
+- A todo's moves are links, written through the Prodrome's link writer: a move names the situation the todo feeds and carries no level, and dropping the last link leaves the todo's deadline in force and shown. A store that still holds moves with levels is refused a write of moves until it is migrated.
+
 ## [2.2.6] - 2026-12-21
 
 - Completes `watchrowswitchflake`: The doneasks scene "a refusal in the watch row moves the account switch" passes every time on gate (e2e-2): find why the account switch top reads 330.7 instead of 400.7 on some runs and fix the cause, without loosening the check
