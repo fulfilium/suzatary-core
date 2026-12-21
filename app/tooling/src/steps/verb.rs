@@ -1,6 +1,7 @@
 //! `train merge-gate`: the merge gate's flags, `--list`, `--affected` and the run of its steps,
 //! as `scripts/merge-gate.sh` runs it.
 
+use super::annotations::Annotations;
 use super::kept::{Keeping, Keys, Pass, Planned, Planner, Reading, Scope, keeping};
 use super::run::{
     Builds, By, Done, Evidence, Outcome, Prepared, Program, Run, Settings, Sharing, Stops,
@@ -625,6 +626,7 @@ fn report(root: &Path, logs: &Path, selection: &Selection, mut done: BTreeMap<us
     if !failures.is_empty() {
         // A test run's last lines are its passing tail, so the lines naming a failure come first.
         eprintln!("==> the failing steps' last lines");
+        let annotations = Annotations::from_env();
         for (name, evidence) in &failures {
             eprintln!("--- {name}");
             if let Some(evidence) = evidence {
@@ -634,8 +636,13 @@ fn report(root: &Path, logs: &Path, selection: &Selection, mut done: BTreeMap<us
                 );
             }
             let log = std::fs::read(logs.join(name)).unwrap_or_default();
-            for line in last_lines(&String::from_utf8_lossy(&log)) {
+            let log = String::from_utf8_lossy(&log);
+            let lines = last_lines(&log);
+            for line in &lines {
                 eprintln!("{line}");
+            }
+            if let Some(annotations) = &annotations {
+                annotations.failed(name, &lines);
             }
         }
     }
