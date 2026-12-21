@@ -15,28 +15,22 @@ memory schema.
 - The keyed answer: the Prodrome's `answers` module (`Question`, `Asked`, `Answer`, `Answers::newest`).
 - The gate: the `/api/act/*` door, which stays the only way a Forget or Retract is performed.
 
-## Where the work stands
+## Where the work stands (round 5)
 
-The pins have moved: Prosopon 7e193f5 and the Prodrome 997699d, one Prodrome source in `Cargo.lock`, no `[patch]`.
-`flake.lock` still names the old revision, because this session cannot reach those repositories; the box runs
+Done: master merged; Prosopon pinned at d35d874 (#69, `Shelf<Commands<_>>`) and the Prodrome at 997699d, one source in
+`Cargo.lock`, no `[patch]`; `cargo check --workspace --all-targets --features suzatary/fixture` passes on that tree.
+`flake.lock` still names the old revisions (this session cannot reach them); the box runs
 `nix flake lock --update-input prodrome --update-input prosopon`.
 
-What stops the page itself is a piece that neither library has. `viewtree::page::Page` needs a `Store` for the
-page's shared parts, and `prosopon-store` offers one only, `Shelf<R: Recorded>`, whose writes are events printed
-in a Prodrome schema. A Forget or a Retract is no such event: it is a command the `/api/act/*` gate performs or
-refuses. The page needs a store whose object is a command and whose refusal is the gate's words (the shape of the
-test-only `Held` in Prosopon's `viewtree/tests/toy`: `seal`, `object`, `join`, `own`, `heads`, `frontier`, `under`,
-`descends`, `Answers`). That is the library's lack to name: a command store in `prosopon-store`, with its answer
-type (`objects`, `heads`, `refused`, `values`). Written here it would be the "replicated-store gap module" the
-brief counts, and it is not Memory's.
+Stopped, with a lack to name. `Commands<C>` objects are `hash([actor, ms, text])` with no signature. The app's rule is
+that every writer signs and every write route asks `Trust::admits`; today a Forget or Retract is sealed in the tab
+(`acts.keep`, `web/src/stores/acts.ts`) as a signed object of the asks store, which the box performs and answers there.
+A new box route fed by command objects would perform a delete of the owner's memory on a tailnet whois and a CSRF header
+alone, a second, weaker door beside the signed one. To move Memory the command store needs a door that carries the
+writer's signature (a `Signed` wrapper or a `Door` hook that `Trust::admits` can read), or the page must keep the signed
+asks store and fold its answer as one more shared part. Either is a decision for the library and the owner, not a patch
+here.
 
-Behind it stands the application's glue, none of which exists today: the old pages host (`export_element!`,
-`runtime::Sub`, `web/src/pages/program.ts`) knows no `Syncing` source, so the web needs a `store` branch over
-`sources.store`; `app/wasm` needs a `HostedPage` export; the box needs the one route taking
-`{objects, readings}` and answering `{objects, heads, values}` through `prodrome::answers`; wire types and the
-`surface.golden` follow. The page's context (the gate) reaches it as an input of its own.
-
-## Result
-
-Experiment does not win. `app/pages/src/memory.rs` is unchanged at 422 lines, and no page code moved. What landed is
-the pin move and the three `Panel::new` call sites it needed.
+Win gate: `app/pages/src/memory.rs` is unchanged (422 lines), so it did not get smaller. Experiment does not win.
+No framework lines were added in this repository; the app-side glue (a `store` branch in `web/src/pages/program.ts`,
+a `HostedPage` export, one `{objects, readings}` route with wire types and `surface.golden`) is not written.
