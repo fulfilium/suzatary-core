@@ -52,10 +52,8 @@ impl Verb for ProposeChanges {
         situation, a fact with a level): `level` as a whole percentage ('35%') and `rationale`, the \
         reason for it; a `situation` declares one, with `todo` its new id, `title` (Typst markup), \
         `component` (the group that holds it), `level` ('70%') and `why`, in one act; a `moves` \
-        gives a todo its moves: `moves` is the text `+s=0.9,+t<=0.4/1,-u` (`+s=0.9` holds \
-        situation s at or above 0.9 once the todo is done, `<=` at or below it, `/0.3` the level \
-        if the deadline passes unmet, `@0.8` how likely, `-s` drops a move), `due` a day or \
-        `none` (absent keeps the deadline) and `why` the reason; a situation whose level a \
+        gives a todo its moves: `moves` is the text `+s,+t,-u` (`+s` links the todo \
+        to situation s, `-s` drops the link), `due` a day (absent keeps the deadline) and `why` the reason; a situation whose level a \
         measure writes is refused; a `members` names a GROUP as its `todo` and the todos to attach to \
         it (`add`) and detach from it (`remove`), both optional lists of ids — it is how a todo \
         moves between groups; a `note` records on its `todo`, usually a group, an entry that every \

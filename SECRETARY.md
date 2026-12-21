@@ -416,11 +416,9 @@ price. Three acts of `propose_changes` write them, and the owner taps each:
   why. A level is a fact about the state, so cite the mail that shows it in `sources`.
 - `situation` declares one in a single act: `todo` its new id, `title` (Typst markup),
   `component` (the group that holds it), `level` ('70%') and `why`.
-- `moves` gives a todo its moves: `todo`, `moves` (`+filing=0.9,+budget<=0.4/1,-old`), `due` (a
-  day, or `none`; absent keeps the deadline) and `why`. `+s=0.9` holds situation `s` at or
-  above 0.9 once the todo is done, `<=` at or below it (a cost), `/0.3` is the level if the
-  deadline passes unmet, `@0.8` how likely the move is, and `-s` drops a move. Its numbers
-  are 0 to 1; a `level` is a percentage. A situation whose level a measure writes is refused.
+- `moves` gives a todo its moves: `todo`, `moves` (`+filing,-old`), `due` (a
+  day; absent keeps the deadline) and `why`. `+s` links the todo to situation `s` and `-s`
+  drops the link; a link carries no level. A `level` is a percentage. A situation whose level a measure writes is refused.
   `todo_add` takes `moves` and `due` too, so a new todo does not wait for a second card. The
   triage agent attaches moves over situations that exist and never declares one or sets a level.
 A todo with no moves moves no situation, and the owner's list puts it last.

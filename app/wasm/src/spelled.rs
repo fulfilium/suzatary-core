@@ -376,13 +376,9 @@ mod tests {
                     why: why.to_owned(),
                 })
             });
-        let give = (situation(), 0u8..=100, prop::option::of(0u8..=100)).prop_map(
-            |(situation, done, missed)| Gives {
-                situation: situation.to_owned(),
-                done,
-                missed,
-            },
-        );
+        let give = situation().prop_map(|situation| Gives {
+            situation: situation.to_owned(),
+        });
         let moves = (
             prop::sample::select(vec![
                 "paytherent",

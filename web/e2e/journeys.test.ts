@@ -367,18 +367,16 @@ app.scene("journey 5: a situation's level and a todo's move over it are set from
   await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
   await unfold(".movesbox");
   await answered(page, `the situation ${situation}`, () => page.clickText(".movesbox [role=switch]", situation));
-  await page.waitFor(`document.getElementById("give-done-${situation}") !== null`);
-  await fill(`#give-done-${situation}`, "80");
   await fill("#give-due", new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
-  await page.waitFor(`document.getElementById("give-missed-${situation}") !== null`);
-  await fill(`#give-missed-${situation}`, "20");
   await answered(page, "Set moves", () => page.click(".movesbox .addbtn"));
-  await page.waitFor(`fetch("/api/todo/${todo}").then((r) => r.json()).then((b) => b.moves.flat().some((line) => line.includes("${situation}: at least 0.8")))`);
+  await page.waitFor(`fetch("/api/todo/${todo}").then((r) => r.json()).then((b) => b.moves.flat().some((line) => line === "${situation}: linked"))`);
 
   await page.navigate(`${WRITE_BASE}/#/`);
   await page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
   await everyTodo(page);
-  await page.waitFor(`${level} === "0.3"`);
+  // The link feeds the situation from the todo, so its worth now reads above the level set from its page.
+  const owned = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${situation}")?.value)`;
+  await page.waitFor(`${owned}.then((v) => v > 0.3 && ${level} === v.toFixed(2))`);
 });
 
 /** The server journey 6 deploys under: it serves the newest release's bundle (`scripts/before-web.sh`) until the scene
