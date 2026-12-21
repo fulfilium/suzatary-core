@@ -263,8 +263,6 @@ pub enum DeferMsg {
 pub enum MovesMsg {
     Toggle(bool),
     Pick(String),
-    Done(String, String),
-    Missed(String, String),
     Due(String),
     Send,
 }
@@ -758,14 +756,6 @@ impl Model {
             }
             MovesMsg::Pick(situation) => {
                 giving.pick(situation);
-                Vec::new()
-            }
-            MovesMsg::Done(situation, done) => {
-                giving.done(situation, done);
-                Vec::new()
-            }
-            MovesMsg::Missed(situation, missed) => {
-                giving.missed(situation, missed);
                 Vec::new()
             }
             MovesMsg::Due(due) => {

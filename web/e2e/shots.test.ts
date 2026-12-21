@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OPEN_PILE, BASE, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
+import { OPEN_PILE, BASE, atTheTerminal, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
 import type { Press } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -523,6 +523,51 @@ const SHOTS: readonly Shot[] = [
       undo: keptLetGo,
     }),
   ),
+  // A store that writes links (no effects in force): a todo's moves from its page, the box taking the form's words as
+  // links. The pictures are the form folded, a situation tapped (no level fields), the moves set (the page's own lines),
+  // the link dropped, its due line still shown, and the form's own refusal of a send that says nothing. The todo and its situation stay.
+  {
+    name: "moves-linked",
+    split: true,
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
+      const [situation, todo] = ["tidiness", "sweepyard"];
+      atTheTerminal(["situation", "add", situation, "--body", "Tidiness", "--level", "0.6", "--why", "Declared by the gallery."]);
+      atTheTerminal(["todo", "add", todo, "--body", "Sweep the yard"]);
+      await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
+      await page.waitFor(`document.querySelector(".movesbox .fold") !== null`);
+      await page.click(".movesbox .fold");
+      await page.waitFor(`document.querySelector(".movesbox .chiprow") !== null`);
+      await page.evaluate(`document.querySelector(".movesbox").scrollIntoView({ block: "start" })`);
+      await snap("moves-linked-before");
+      await page.clickText(".movesbox [role=switch]", situation);
+      const due = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      await page.evaluate(`(() => { const n = document.getElementById("give-due"); n.value = "${due}"; n.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
+      await snap("moves-linked-tapped");
+      await page.click(".movesbox .addbtn");
+      await page.waitFor(`fetch("/api/todo/${todo}").then((r) => r.json()).then((b) => b.moves.flat().some((line) => line === "${situation}: linked"))`, { timeout: 15000 });
+      await page.waitFor(`[...document.querySelectorAll("h2")].some((h) => h.textContent.trim() === "What doing it moves")`, { timeout: 15000 });
+      await page.evaluate(`[...document.querySelectorAll("h2")].find((h) => h.textContent.trim() === "What doing it moves").scrollIntoView({ block: "center" })`);
+      await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
+      await snap("moves-linked-done");
+      // The page's form only sets links; a drop is a verb of the box's terminal, and the page reads its result. The deadline stays.
+      atTheTerminal(["todo", "update", todo, "--moves", `-${situation}`]);
+      await page.navigate(`${WRITE_BASE}/api/about`);
+      await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
+      await page.waitFor(`document.querySelector(".movesbox .fold") !== null && !document.body.textContent.includes("${situation}: linked")`, { timeout: 15000 });
+      await page.waitFor(`document.querySelector(".todomoves")?.textContent.includes("due ") === true`, { timeout: 15000 });
+      await page.evaluate(`document.querySelector(".movesbox").scrollIntoView({ block: "start" })`);
+      await snap("moves-linked-undone");
+      await page.click(".movesbox .fold");
+      await page.waitFor(`document.querySelector(".movesbox .chiprow") !== null`);
+      await page.click(".movesbox .addbtn");
+      await page.waitFor(`document.querySelector(".movesbox .formrefusal:not([hidden])") !== null`, { timeout: 15000 });
+      await snap("moves-linked-refused");
+    },
+  },
   // Add a subtodo over typed words: the sheet keeps them.
   {
     name: "add-subtodo-kept",
