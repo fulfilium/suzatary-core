@@ -600,3 +600,31 @@ proptest::proptest! {
         proptest::prop_assert_eq!(readings.stretch(at(asked)).1, next);
     }
 }
+
+proptest::proptest! {
+    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+
+    /// The set ends at the earliest end of its members' stretches.
+    #[test]
+    fn the_sets_end_is_the_earliest_member_end(
+        life in proptest::collection::btree_set(1u32..22, 1..6),
+        project in proptest::collection::btree_set(1u32..22, 1..6),
+        asked in 0u32..23,
+    ) {
+        let events = |hours: &std::collections::BTreeSet<u32>| -> Vec<TodoEvent> {
+            hours.iter().map(|hour| priced("alpha", 0.5, *hour)).collect()
+        };
+        let read = read(
+            vec![("life", begun(events(&life))), ("suzatary", begun(events(&project)))],
+            &Untrusted::none(),
+        );
+        let set = read.set(at(asked));
+        let answer = set.next(&name("life"), &[], Observation::PERCENT).expect("held");
+        let ends = [&life, &project].map(|hours| readings_of(events(hours)).stretch(at(asked)).1);
+        let by_stretch = NextChange {
+            at: ends.into_iter().flatten().min().map(fpl::instant_of),
+            exact: true,
+        };
+        proptest::prop_assert_eq!(answer, by_stretch);
+    }
+}
