@@ -27,6 +27,7 @@ use suzatary_signatures::chain_set::{ChainSet, home};
 use suzatary_signatures::chain_set::{NotAMember, Read};
 use suzatary_todo::shown::{Priority, gain, percent};
 
+mod migrate_links;
 mod moves;
 
 use super::at::At;
@@ -70,6 +71,14 @@ pub enum Action {
     /// gap is a prompt to write two or three actions that move the situation. It has no price and
     /// never stands among the actions of `todos open`.
     Gaps,
+    /// Replace the effects of the store `--chain` names by links, in one signed write under the
+    /// chain's lock, and print counts only, never a title or an id. A chain with a cost move
+    /// (`AtMost`) is refused with the count and nothing is written.
+    MigrateLinks {
+        /// The writer; the chain's owner when absent.
+        #[arg(long)]
+        actor: Option<String>,
+    },
     /// The open todos of the store `--chain` names priced twice, by today's reading and by the
     /// links of `docs/CHORES-PLAN-2026-12-16.md`, and how the two lists differ. It prints counts
     /// only, never a title or an id, and writes nothing.
@@ -164,6 +173,9 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
                 shape,
                 objective.as_ref(),
             )
+        }
+        Action::MigrateLinks { actor } => {
+            migrate_links::run(path, args.chain.as_deref(), actor.as_deref())
         }
         Action::Gaps => gaps(&read, args.chain.as_deref(), args.at.or_now()),
         Action::Trial {
