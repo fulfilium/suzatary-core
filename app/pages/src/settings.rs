@@ -559,23 +559,19 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
             m.pairing.lost();
             Vec::new()
         }
+        Answer::Refused { words, .. } if matches!(act, Act::Pair { .. }) => {
+            m.pairing.refused(&words);
+            Vec::new()
+        }
         Answer::Refused { words, .. } => {
-            match act {
-                Act::Pair { .. } => {
-                    m.pairing.refused(&words);
-                    return Vec::new();
-                }
-                _ => {}
-            }
             let said = Effect::Toast { words, kind: ToastKind::Error };
             match act {
                 Act::AskTrust { .. } => {
                     m.pairing.refused("");
                     vec![said, again()]
                 }
-                Act::Pair { .. } => Vec::new(),
                 Act::Renew | Act::Replace { .. } => vec![said, again()],
-                Act::Begin { .. } => vec![said],
+                Act::Begin { .. } | Act::Pair { .. } => vec![said],
             }
         }
         Answer::Done { body } => match act {

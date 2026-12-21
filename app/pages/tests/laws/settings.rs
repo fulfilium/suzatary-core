@@ -104,7 +104,7 @@ fn settings_msg() -> impl Strategy<Value = settings::Msg> {
         prop::sample::select(vec!["", "BCDF"]).prop_map(|c| settings::Msg::Pairing(
             settings::Pairing::Open {
                 code: c.to_owned(),
-                said: Default::default()
+                said: suzatary_pages::form::Refusal::default()
             }
         )),
         Just(settings::Msg::Retry),
