@@ -1260,10 +1260,25 @@ fn moving_each(todo: &str) -> suzatary_record::record::TodoEvent {
 }
 
 pub(crate) fn moving(todo: &str, situation: &str) -> suzatary_record::record::TodoEvent {
+    moving_by(todo, situation, |level| {
+        prodrome_data::moves::Bound::AtLeast { level }
+    })
+}
+
+/// `todo` is a cost against `situation`: doing it holds the situation at most at 0.9.
+pub(crate) fn costing(todo: &str, situation: &str) -> suzatary_record::record::TodoEvent {
+    moving_by(todo, situation, |level| {
+        prodrome_data::moves::Bound::AtMost { level }
+    })
+}
+
+fn moving_by(
+    todo: &str,
+    situation: &str,
+    bound: fn(prodrome_data::level::Level) -> prodrome_data::moves::Bound,
+) -> suzatary_record::record::TodoEvent {
     let to = prodrome_data::moves::Move {
-        bound: prodrome_data::moves::Bound::AtLeast {
-            level: prodrome_data::level::Level::new(0.9).expect("a level"),
-        },
+        bound: bound(prodrome_data::level::Level::new(0.9).expect("a level")),
         likelihood: prodrome_data::level::Likelihood::CERTAIN,
     };
     prodrome_todo::event::mk_effects_revised::<suzatary_record::record::Record>(
