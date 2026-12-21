@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.4] - 2026-12-21
+
+- Completes `keptreadings`: A chain's kept readings are one immutable value with lazy stretches (docs/design/keptreadings.md): one door hold(&Readings), and Remembered, hold_remembered, the per-chain mutex and the event scan in next are gone
+
+### Changed
+- The calendar reads one stored schema, the one with a name for each calendar. Nothing the person sees changes.
+- The set of chains reads its next change from each chain's stretch, not from a scan of every event. Nothing the person sees changes.
+
 ## [2.2.3] - 2026-12-21
 
 ### Changed
