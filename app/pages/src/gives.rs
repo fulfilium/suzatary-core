@@ -12,7 +12,7 @@ use suzatary_record::level::Level;
 use suzatary_todo::wire::todo::{Entry, EntryState};
 use viewtree::{Node, view};
 
-use crate::form;
+use crate::form::{self, Refusal};
 use crate::todo::{MovesMsg, Msg};
 use crate::todoparts::kind;
 use viewtree::Attr::Type;
@@ -30,7 +30,7 @@ struct Levels {
 pub(crate) struct Giving {
     rows: BTreeMap<String, Levels>,
     pub(crate) due: String,
-    pub(crate) said: Option<String>,
+    pub(crate) said: Refusal,
 }
 
 /// The open situations whose level a person judged: the ones a move may name.
@@ -142,9 +142,9 @@ impl Giving {
                 view! { Div "chiprow" [situations.iter().map(pick).collect::<Vec<_>>()] },
             ] }),
             self.rows.iter().map(|(situation, l)| levels(situation, l)).collect::<Vec<_>>(),
-            form::day("give-due", "Date", Some(today), &self.due, None, |d| Msg::Moves(MovesMsg::Due(d))),
+            form::day("give-due", "Date", Some(today), &self.due, &Refusal::default(), |d| Msg::Moves(MovesMsg::Due(d)), Msg::Moves(MovesMsg::Send)),
             view! { Button "addbtn" {Type => "button"} @click(Msg::Moves(MovesMsg::Send)) ["Set moves"] },
-            form::refusal(self.said.as_deref()),
+            self.said.view(),
         ] }
     }
 }
@@ -162,7 +162,8 @@ fn typed(
         &Field::new(id, label, form::LINE, v).prompt(prompt),
         move |heard| match heard {
             Heard::Typed(Typed(text)) => make(text),
-            Heard::Enter | Heard::Escape => make(words.clone()),
+            Heard::Enter => Msg::Moves(MovesMsg::Send),
+            Heard::Escape => make(words.clone()),
         },
     )
 }
