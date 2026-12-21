@@ -49,7 +49,7 @@ flowchart LR
   app -->|"your tap, and only your tap"| out["Mail sent · a sign-in started"]
 ```
 
-1. **Mail is synced** every five minutes, plus a push wake for IMAP accounts.
+1. **Mail is synced** every five minutes, plus a push wake for Microsoft accounts (IMAP IDLE).
 2. **The triage agent** reads each new message and writes what it implies —
    a new todo, a change of deadline, a completion — as a *card in your Inbox*.
    Nothing reaches your todos until you tap the card. It runs behind a fence
@@ -93,9 +93,8 @@ Each of those is a mechanism, not a rule someone must remember:
   Suzatary's own verbs, including tools that do not exist yet: deny by
   default, never a blocklist.
 - **Provisional writes.** What the agent writes is a card in your Inbox, and
-  nothing reaches a chain until you tap it. Its record holds its chain as a read-only
-  store, with no write reachable from it. The fold keeps both readings of older agent text:
-  what is believed and what was merely claimed.
+  nothing reaches a chain until you tap it. Every reader marks the agent's todos
+  `(unconfirmed)` until you confirm them; nothing hides them.
 - **The tap.** Only a request from a named login on your tailnet, carrying
   the browser's anti-forgery headers, can turn a stored proposal into an
   act. The tap carries an index, never a body, so what is sent is exactly
@@ -103,8 +102,8 @@ Each of those is a mechanism, not a rule someone must remember:
   loopback, which can never tap.
 - **The closed Typst world.** Every piece of text anyone writes — you, the
   secretary, the agent — is Typst markup, compiled in a world with no HTML
-  element, no plugin, no file, no package and no clock, killed after a few
-  seconds, and checked by a tripwire before the browser shows it.
+  element and no plugin, killed if it runs too long, and checked by a
+  tripwire before the browser shows it.
 
 [`SECURITY.md`](SECURITY.md) says how to report a vulnerability, and
 [`CLAUDE.md`](CLAUDE.md)'s *Containment* and *Irreversibles* sections are
@@ -149,13 +148,16 @@ there is no login page and no public endpoint, by design.
 
 | | |
 |---|---|
-| `app/` | The Rust workspace: `core` (meaning, no I/O), `os` and `io-*` (the interpreters), `cli` (the one binary), `wasm` (the same core for the browser), `plugin` (WebAssembly plugins) |
-| `web/` | The TypeScript app: no framework, no npm, one esbuild bundle |
+| `app/` | The Rust workspace, one crate per concern (`context.toml` names each and what it depends on): `record`, `store`, `inbox` and `secretary` hold the meaning; `os` and `io-*` hold the effects; `server` and `cli` (the one binary) run it; `pages` holds the app's pages; `wasm` is the same core for the browser; `plugin` hosts WebAssembly plugins and `plugin-ics` is the calendar one |
+| `web/` | The browser shell: TypeScript in one esbuild bundle, no framework, no npm. It paints the view trees that `app/pages` compiles to wasm |
 | `android/` | The portal: a WebView onto your box, holding nothing |
 | `nix/` | The NixOS module and the service derivations |
 | `scripts/` | The operator's shell, the merge gate, the tests' drivers |
-| `*.typ` | The Typst documents and templates |
+| `templates/user/` | The template of your user repository: your data, and a flake whose lock pins the app you run |
+| `docs/`, `memory/` | The guide and design notes; the project's recorded decisions |
+| `tokens.typ`, `web/typst/` | The Typst tokens and the app's Typst kit |
 | `OPERATOR.md`, `SECRETARY.md` | The triage agent's and the secretary's manuals |
+| `CLAUDE.md`, `AGENTS.md` | The rules every session obeys; the style guide |
 
 [`docs/README.md`](docs/README.md) is the map of the documentation:
 [`CLAUDE.md`](CLAUDE.md), the project's constitution, and
@@ -166,9 +168,11 @@ there is no login page and no public endpoint, by design.
 - **[Prodrome](https://github.com/fulfilium/prodrome)** — the database: a
   temporal, content-addressed event store with fulfillment semantics, its
   laws tested in its own repository. Its `SPEC.md` is the contract.
+- **[Prosopon](https://github.com/fulfilium/prosopon)** — the page framework: the view trees `app/pages` builds, and the TypeScript that paints them. Taken by revision, as the Prodrome is.
 - **[typst-design](https://github.com/bmabsout/typst-design)** — the design
   system: the documents' template, the marks and the colour ramps the app's
   tokens are sampled from.
+- **[suzatary-plugins](https://github.com/fulfilium/suzatary-plugins)** — the public repository whose flake builds the plugin bundles a deployment may pin.
 - **[Typst](https://typst.app)** — every page you read, compiled on the box
   or in your browser.
 
