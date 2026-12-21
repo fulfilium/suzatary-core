@@ -127,15 +127,20 @@ fn member(env: &Env) -> Member {
     }
 }
 
+/// Whether `entries` hold no effects in force: a tree of links, which the library reads with no
+/// moves. The plan and the prices both ask this one question.
+fn linked(entries: &[Entry]) -> bool {
+    Moves::of(entries).is_empty()
+}
+
 /// The rows of `stores` as one set, and the situations that their records name.
 fn read_of<'a>(stores: &'a [Rows<'_>]) -> (Cow<'a, [Entry]>, Moves) {
     let set: Cow<'_, [Entry]> = match stores {
         [one] => Cow::Borrowed(one.entries),
         many => Cow::Owned(many.iter().flat_map(|rows| rows.entries).cloned().collect()),
     };
-    let held = Moves::of(&set);
-    let moves = if held.is_empty() {
-        held
+    let moves = if linked(&set) {
+        std::iter::empty().collect()
     } else {
         stores.iter().flat_map(Rows::situated).collect()
     };
@@ -204,7 +209,8 @@ pub fn prices(rows: &Rows<'_>, now: Instant) -> BTreeMap<TodoId, Priced> {
         .map_or_else(BTreeMap::new, |plan| priced(rows.entries, &plan, now))
 }
 
-/// The price of each open todo of `entries` that moves a situation (every one in a linked store), against `plan`.
+/// The price of each open todo of `entries` that moves a situation (every one in a linked store),
+/// against `plan`.
 #[must_use]
 pub fn priced(entries: &[Entry], plan: &Plan, now: Instant) -> BTreeMap<TodoId, Priced> {
     priced_by(entries, now, |at| plan.price(at))
@@ -218,15 +224,20 @@ pub fn priced_by(
     now: Instant,
     price: impl Fn(&Located) -> Option<f64>,
 ) -> BTreeMap<TodoId, Priced> {
-    let linked = link::movers(entries).is_empty();
-    let at = datetime_of(now).ok();
+    let at = if linked(entries) {
+        match datetime_of(now) {
+            Ok(at) => Some(at),
+            Err(_) => return BTreeMap::new(),
+        }
+    } else {
+        None
+    };
     entries
         .iter()
         .filter(|entry| entry.is_open())
         .filter_map(|entry| {
             let price = price(&located(entry))?;
-            let (missed, moves) = if linked {
-                let at = at?;
+            let (missed, moves) = if let Some(at) = at {
                 let goals = link::goals_of(entries, &entry.key, at)
                     .into_iter()
                     .collect();
@@ -245,7 +256,8 @@ pub fn priced_by(
             } else {
                 Price::Open(price)
             };
-            (linked || !moves.is_empty()).then(|| (entry.key.clone(), Priced { price, moves }))
+            (at.is_some() || !moves.is_empty())
+                .then(|| (entry.key.clone(), Priced { price, moves }))
         })
         .collect()
 }
