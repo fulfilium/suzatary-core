@@ -71,7 +71,7 @@ proptest! {
     fn memory_laws(writes: bool, msgs in proptest::collection::vec(prop_oneof![
         held::<memory::Hold, memory::Ask, _>(memory::Hold::Memory, memory_payload()).prop_map(|i| memory::Msg::Host(Box::new(i))),
         held::<memory::Hold, memory::Ask, _>(memory::Hold::Record, record_payload()).prop_map(|i| memory::Msg::Host(Box::new(i))),
-        answered::<memory::Hold, memory::Act>(act()).prop_map(|i| memory::Msg::Host(Box::new(i))),
+        answered::<memory::Hold, memory::Ask>(act().prop_map(memory::Ask::Run)).prop_map(|i| memory::Msg::Host(Box::new(i))),
         any::<bool>().prop_map(|w| memory::Msg::Host(Box::new(Input::Context(context(w))))),
         act().prop_map(memory::Msg::Run),
         Just(memory::Msg::Back),
@@ -93,7 +93,7 @@ proptest! {
     ) {
         let (mut rt, _) = Runtime::<memory::Memory>::start(opened(true, Nothing {}));
         let held = |ask, reading| {
-            memory::Msg::Host(Box::new(Input::Held { ask, reading, behind: None }))
+            memory::Msg::Host(Box::new(Input::Held { at: None, ask, reading, behind: None }))
         };
         let answered = Reading::Val { v: Answer::Done { body: Text::printed(&facts.clone()) } };
         rt.step(held(memory::Hold::Memory, answered));

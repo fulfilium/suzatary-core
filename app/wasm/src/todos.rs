@@ -19,7 +19,6 @@ use wasm_bindgen::prelude::*;
 
 use suzatary_api::routes;
 use suzatary_base::chains::ChainName;
-use suzatary_signatures::chain_set::Held;
 
 use prodrome_data::event::canonical;
 use prodrome_data::instant::{Instant, datetime_of};
@@ -261,8 +260,8 @@ impl Todos {
 
 #[wasm_bindgen]
 impl Todos {
-    /// The box's `GET …/fold` answered from these objects as the chain `chain`, priced with every
-    /// other chain `others` holds, its fields' keys beside no HTML.
+    /// The box's `GET …/fold` answered from these objects as the chain `chain`, priced with the
+    /// chains `others` holds, this one among them, its fields' keys beside no HTML.
     pub fn list(
         &self,
         at: Option<String>,
@@ -270,20 +269,13 @@ impl Todos {
         chain: &str,
         others: &Chains,
     ) -> Result<String, JsError> {
-        let (read, sides) = self.0.read().map_err(refused)?;
+        let (read, _) = self.0.read().map_err(refused)?;
         let policy = parse_untrusted(untrusted).map_err(refused)?;
         let moment = read
             .moment(parse_moment("at", at).map_err(refused)?)
             .map_err(refused)?;
         let name = ChainName::new(chain).map_err(|e| refused(e.to_string()))?;
-        let own = Held {
-            name: &name,
-            dag: read.dag,
-            sides,
-            untrusted: &policy,
-        };
-        let asked = others.asked(Some(own));
-        let set = asked.set(moment);
+        let set = others.set(moment);
         let fold = routes::fold(&Unrendered, &name, &policy, &set, None)
             .map_err(|e| refused(e.to_string()))?;
         crate::json(&fold)
@@ -325,10 +317,10 @@ mod tests {
         serde_json::Value::Array(objects).to_string()
     }
 
-    /// A `List` after other asks of the same chain, at other instants, answers as the first `List` of
-    /// a chain held again: the memo the chain keeps between asks changes no answer.
+    /// Law 1 in the tab: any sequence of asks of one kept `Todos` and `Chains`, at any instants of
+    /// the pinned chain, answers each as the same ask of a chain held anew for it.
     #[test]
-    fn a_list_after_others_answers_as_a_fresh_one() {
+    fn a_kept_chain_answers_each_ask_as_a_fresh_one() {
         let written = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../io-chains/tests/fixtures/written-0.11");
         let objects = written_objects(&written);
@@ -338,24 +330,35 @@ mod tests {
             chains.hold("life", &objects, untrusted).expect("holds");
             (Todos::new(&objects).expect("reads"), chains)
         };
-        let (todos, chains) = held();
         let pinned = std::fs::read_to_string(written.join("readings.txt")).expect("the pin");
-        let mut instants: Vec<&str> = pinned
+        let instants: Vec<&str> = pinned
             .lines()
             .filter_map(|l| l.split('\t').next())
+            .collect::<std::collections::BTreeSet<_>>()
+            .into_iter()
             .collect();
-        instants.dedup();
-        instants.reverse();
-        for at in instants {
-            let (fresh, again) = held();
-            let kept = todos
-                .list(Some(at.to_owned()), untrusted, "life", &chains)
-                .expect("lists");
-            let new = fresh
-                .list(Some(at.to_owned()), untrusted, "life", &again)
-                .expect("lists");
-            assert_eq!(kept, new, "at {at}");
-        }
+        let (todos, chains) = held();
+        let ask = |todos: &Todos, chains: &Chains, at: &str, entries: bool| {
+            if entries {
+                todos.entries(Some(at.to_owned()), untrusted)
+            } else {
+                todos.list(Some(at.to_owned()), untrusted, "life", chains)
+            }
+            .unwrap_or_else(|_| panic!("answers at {at}"))
+        };
+        proptest::proptest!(|(asks in proptest::collection::vec(
+            (0..instants.len(), proptest::bool::ANY),
+            1..12,
+        ))| {
+            for (at, entries) in asks {
+                let (fresh, again) = held();
+                proptest::prop_assert_eq!(
+                    ask(&todos, &chains, instants[at], entries),
+                    ask(&fresh, &again, instants[at], entries),
+                    "at {}", instants[at]
+                );
+            }
+        });
     }
 
     /// The fixture `suzatary-io-chains`' `a_chain_the_last_pin_wrote_reads_the_same_at_the_composed_schema`

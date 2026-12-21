@@ -11,14 +11,14 @@ import { createHash } from "node:crypto"
 import { createRequire } from "node:module"
 
 import type { Core } from "../src/stores/core"
-import { entriesOf, objectsOf } from "../src/stores/core"
+import { objectsOf } from "../src/stores/core"
 import questions from "../src/stores/questions"
 import type { PostedObjects, ReceiptPayload, StoredObject } from "../src/wire/generated/wire"
 import { fakeIndexedDB } from "./fakeidb"
 import { forAllAsync } from "./gen"
 import { notice } from "../src/view/toast"
 import heads from "../src/prodrome/heads"
-import { chainContentOf, chainSkeletonOf, headsOf, heldChain, holdAll } from "./held"
+import { chainContentOf, chainSkeletonOf, entriesOf, headsOf, heldChain, holdAll } from "./held"
 
 const built = process.env["SUZATARY_PRODROME_WASM"]
 if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")
@@ -346,7 +346,7 @@ test("an act is sealed, kept and drawn while a post is held open at the box", as
   await posting
   atPost = () => {}
   const second = await Promise.race([
-    t.ask({ type: "Act", chain: "life", event: act(9601), at: AT, actor: "owner" }).then(listed => listed.type),
+    t.ask({ type: "Act", chain: "life", event: act(9601), at: AT, actor: "owner" }).then(done => done.listed.type),
     new Promise<string>(go => setTimeout(() => go("waited on the post"), 2000)),
   ])
   assert.equal(second, "Read", "the second act is answered with the fold while the first post is open")

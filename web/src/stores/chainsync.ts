@@ -64,7 +64,7 @@ export namespace chainsync {
     // ended whole.
     readonly exchange: (name: string) => Promise<boolean>
     // `event` sealed onto `name` as `actor`, signed where the box names a root, kept, and handed over behind the answer.
-    readonly act: (name: string, event: string, actor: string) => Promise<Chain>
+    readonly act: (name: string, event: string, actor: string) => Promise<{ readonly chain: Chain; readonly wrote: readonly string[] }>
     // The reading of `c`, made once for each mark of its store and let go when the mark moves: every reader of the chain shares
     // it, so a question that reads it twice in one mark builds it once.
     readonly todos: (c: Chain) => Todos
@@ -133,15 +133,12 @@ export namespace chainsync {
       fx.refused,
     )
 
-    // A chain is made the first time anything names it.
     const of1 = (name: string): Chain => {
       const known = chains.get(name)
       if (known !== undefined) return known
       const store = new core.Chain()
       const said = (): void => fx.said({ type: "Chain", chain: name, box: boxHeadsIn(store) })
       const fetcher = literals.fetcher(store, `the chain ${name}`, new core.Fetches(), hashes => storereads.chainContent(name, hashes), NO_BARS, () => {})
-      // A reading waits for every literal, so the page is told once they are all held, never at each answer: a page that
-      // reads again at each of many answers asks the worker for a reading it cannot yet make.
       const whole = async (): Promise<void> => {
         const lacked = literals.lacking(store) > 0
         await literals.whole(fetcher, store)
@@ -154,8 +151,6 @@ export namespace chainsync {
           ask: since => storereads.chainSkeletonText(name, since),
           form: bytes => replicalog.formOf(core.chain_form(bytes)),
           holds: "OwnWrites",
-          // After the last landing the content no skeleton names is let go, and the content the landing named is
-          // fetched at once: a reading then finds it held. A fetch that fails is asked again by the reading that needs it.
           own: {
             ...replicasync.NO_OWN,
             landed: async () => {
@@ -170,7 +165,6 @@ export namespace chainsync {
         {
           ...copies.words(copies.chain(name), fx.told),
           bars: () => {},
-          // Every move is said, even one that moved no reading: what is unsent and the box's heads are read too.
           moved: said,
           replaced: () => {},
         },
@@ -193,18 +187,12 @@ export namespace chainsync {
       })
       return c
     }
-    // What another tab let go or wrote is read before anything is posted; nothing is posted before the box named the
-    // chain's root, so what a pull names it for goes after the pull.
     const pull = async (name: string): Promise<boolean> => {
       const c = await ready(name)
       await c.sync.caughtUp()
-      // The hand-over goes beside the pull, never before it: a post the box is slow to answer delays no pull.
       const handed = writes.handOver(name).catch(() => {})
       const whole = await c.sync.want()
-      // What the pull landed is fetched before the exchange ends, so a device that goes offline after it still reads the
-      // chain. A fetch that fails is asked again by the reading that needs it.
       await c.whole().catch(() => {})
-      // What waited for the box to name the chain's root goes once a pull has named it, on the same lane, after the first.
       await handed
       await writes.handOver(name).catch(() => {})
       return whole
@@ -228,8 +216,6 @@ export namespace chainsync {
       return root === null ? null : standingIn(todos(c), root, actor, key)
     }
 
-    // Under a root nothing is sealed that this device cannot sign with a key the chain trusts, as the core reads it:
-    // the box would refuse it. A key trusted since the last pull reads trusted after one exchange.
     const admission = async (name: string, actor: string, key: string | undefined): Promise<lo.Settled<Admission>> => Admitted((await readable(name)).store.admission(actor, key))
     const trusted = async (name: string, actor: string): Promise<void> => {
       const key = (await signer.existing())?.public
@@ -239,37 +225,27 @@ export namespace chainsync {
       if (after.v.type !== "Admitted") throw new Error(after.v.why)
     }
 
-    // An act is sealed over the literals the core holds, so one that cannot be read while the box is out of reach is refused whole.
     const unrecorded = (e: unknown): never => {
       throw new Error(`${e instanceof Error ? e.message : String(e)} — nothing was recorded`)
     }
 
-    // Sealed, signed and kept in the chain's turn, in one move; once kept the act stands, and a signature that fails is
-    // said, never thrown: the next hand-over signs it.
-    const act = async (name: string, event: string, actor: string): Promise<Chain> => {
+    const act = async (name: string, event: string, actor: string): Promise<{ readonly chain: Chain; readonly wrote: readonly string[] }> => {
       if (!idb.available()) throw new Error("this browser keeps nothing (no IndexedDB), so an act here would be forgotten — nothing was recorded")
       const c = await ready(name)
-      // What another tab did is read first: a reset there is what the act is sealed onto. A chain this device never
-      // landed, or one a reset started over, is filled from the box before anything is sealed onto it.
       await c.sync.caughtUp()
       if (!c.sync.sync.landed()) await exchange(name)
       if (!c.sync.sync.landed()) throw new Error(UNLANDED)
       await trusted(name, actor).catch(unrecorded)
-      // A turn is never held across a request: the turn that finds a literal lacking ends, the literals another tab landed
-      // since are fetched, and the act is tried again.
       const sealed = () => c.sync.exclusive(async () => {
-        // Read again in the act's own turn, so the plan is made over what the device holds now.
         await c.sync.read()
         if (!c.sync.sync.landed()) throw new Error(UNLANDED)
         if (literals.lacking(c.store) > 0) return null
         const before = unsentNames(c.store)
-        // The core's refusal of the act passes in its own words; only a keep that failed is the browser's.
         const kept = (frame: Uint8Array): Promise<void> =>
           c.sync.kept(frame).catch((e: unknown) => {
             throw new Error(`this browser could not keep the act (${e instanceof Error ? e.message : String(e)}) — nothing was recorded`)
           })
         const signed = await writes.own(name, c.store, [event], kept)
-        // The change and its signature, kept in the one frame.
         for (const n of unsentNames(c.store)) if (!before.has(n)) c.made.add(n)
         return signed
       })
@@ -280,11 +256,9 @@ export namespace chainsync {
       }
       if (signed.type === "Partly") fx.refused(`The act was kept unsigned (${signed.why}); the next sync signs it.`)
       void exchange(name)
-      return c
+      return { chain: c, wrote: signed.changes }
     }
 
-    // In the reset's own turn, once the log is read: an act another tab kept and the reader was not shown stops it; what
-    // the reader was shown is let go and kept before anything is dropped.
     const reset = async (name: string, shown: ReadonlySet<string>): Promise<readonly string[]> => {
       const c = await ready(name).catch(() => of1(name))
       return c.sync.resetAfter(async () => {

@@ -93,9 +93,10 @@ pub enum Ask {
     Undo { of: Verb },
     Built,
     Thirty,
+    Reread,
 }
 
-viewtree::kinded!(Ask: Written, Undo, Built, Thirty);
+viewtree::kinded!(Ask: Written, Undo, Built, Thirty, Reread);
 
 /// Whether the box's page is owed a fetch: a write to this todo, this tab's answered or one the
 /// replica shows unsent, that the page drawn may not hold. Settled by a fetch once the replica
@@ -500,7 +501,10 @@ impl Model {
     pub(crate) fn update(&mut self, msg: Msg) -> Vec<Fx> {
         match msg {
             Msg::Host(input) => self.heard(*input),
-            Msg::Retry => vec![Effect::Again { path: self.path() }],
+            Msg::Retry => vec![Effect::Again {
+                ask: Ask::Reread,
+                path: self.path(),
+            }],
             Msg::Note(words) => {
                 self.note = words;
                 Vec::new()
@@ -918,6 +922,7 @@ impl Model {
                 ask: Hold::Page,
                 reading,
                 behind,
+                ..
             } => {
                 self.page = Held::of(reading, behind);
                 self.reread();
@@ -938,7 +943,7 @@ impl Model {
                 let effects = self.resample();
                 effects
                     .into_iter()
-                    .chain(self.prices.again(&self.chain))
+                    .chain(self.prices.again(Ask::Reread, &self.chain))
                     .collect()
             }
             Input::Held {
@@ -1001,6 +1006,7 @@ impl Model {
 
     fn answered(&mut self, ask: Ask, answer: Answer) -> Vec<Fx> {
         match ask {
+            Ask::Reread => Vec::new(),
             Ask::Thirty => {
                 self.thirty = match answered::<Sampled>(answer) {
                     Err(e) => Thirty::Failed(e),
@@ -1102,7 +1108,10 @@ impl Model {
             }
             Reading::Val { .. } if self.owed == Owed::Write => {
                 self.owed = after;
-                vec![Effect::Again { path: self.path() }]
+                vec![Effect::Again {
+                    ask: Ask::Reread,
+                    path: self.path(),
+                }]
             }
             Reading::Val { .. } | Reading::Loading | Reading::Error { .. } => Vec::new(),
         }
@@ -2040,7 +2049,6 @@ impl Program for Todo {
     type Msg = Msg;
     type Effect = Fx;
     type Flags = Flags;
-    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
@@ -2099,6 +2107,7 @@ mod tests {
         use viewtree::{Answer, Text};
         let unsent = |todos: serde_json::Value| {
             Msg::Host(Box::new(Input::Held {
+                at: None,
                 ask: Hold::Unsent,
                 reading: Reading::Val {
                     v: Answer::Done {

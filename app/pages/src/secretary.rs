@@ -310,7 +310,6 @@ impl Program for Secretary {
     type Msg = Msg;
     type Effect = Effect;
     type Flags = Flags;
-    type Cause = std::convert::Infallible;
     type Slot = Slot<Hold, Ask>;
     type Sub = runtime::Sub;
 
@@ -1235,6 +1234,7 @@ mod tests {
             "drawn": [],
         });
         rt.step(Msg::Host(Box::new(Input::Held {
+            at: None,
             ask: Hold::Placed,
             reading: Reading::Val {
                 v: Answer::Done {

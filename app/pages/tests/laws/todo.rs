@@ -153,6 +153,7 @@ proptest! {
             now: 1_788_000_000_000,
         });
         page.step(todo::Msg::Host(Box::new(Input::Held {
+            at: None,
             ask: todo::Hold::Page,
             reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
             behind: None,
@@ -183,6 +184,7 @@ proptest! {
             now: 1_788_000_000_000,
         });
         page.step(todo::Msg::Host(Box::new(Input::Held {
+            at: None,
             ask: todo::Hold::Page,
             reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
             behind: None,
@@ -211,6 +213,7 @@ proptest! {
             now: 1_788_000_000_000,
         });
         page.step(todo::Msg::Host(Box::new(Input::Held {
+            at: None,
             ask: todo::Hold::Page,
             reading: Reading::Val { v: Answer::Done { body: Text::printed(&payload) } },
             behind: None,
@@ -238,6 +241,7 @@ proptest! {
         }
         if read {
             page.step(todo::Msg::Host(Box::new(Input::Held {
+            at: None,
                 ask: todo::Hold::Page,
                 reading: Reading::Val { v: Answer::Done { body: Text::printed(&reread) } },
                 behind: None,
@@ -262,6 +266,7 @@ fn drawn_with_fold(payload: &Value, entry: &Value) -> String {
         now: 1_788_000_000_000,
     });
     page.step(todo::Msg::Host(Box::new(Input::Held {
+        at: None,
         ask: todo::Hold::Page,
         reading: Reading::Val {
             v: Answer::Done {
@@ -271,6 +276,7 @@ fn drawn_with_fold(payload: &Value, entry: &Value) -> String {
         behind: None,
     })));
     page.step(todo::Msg::Host(Box::new(Input::Held {
+        at: None,
         ask: todo::Hold::Fold,
         reading: Reading::Val {
             v: Answer::Done {
@@ -324,6 +330,7 @@ proptest! {
         });
         let read = |page: &mut Runtime<todo::Todo>, payload: &Value| {
             page.step(todo::Msg::Host(Box::new(Input::Held {
+            at: None,
                 ask: todo::Hold::Page,
                 reading: Reading::Val { v: Answer::Done { body: Text::printed(payload) } },
                 behind: None,

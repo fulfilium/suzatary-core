@@ -23,11 +23,13 @@ fn mail_msg() -> impl Strategy<Value = mail::Msg> {
     let host = |i: Input<mail::Hold, mail::Ask>| mail::Msg::Host(Box::new(i));
     prop_oneof![
         (reading(listing()), behind()).prop_map(move |(reading, behind)| host(Input::Held {
+            at: None,
             ask: mail::Hold::First,
             reading,
             behind
         })),
         (reading(watches()), behind()).prop_map(move |(reading, behind)| host(Input::Held {
+            at: None,
             ask: mail::Hold::Watches,
             reading,
             behind
@@ -66,6 +68,7 @@ fn mail_msg() -> impl Strategy<Value = mail::Msg> {
                 })
                 .collect();
             host(Input::Held {
+                at: None,
                 ask: mail::Hold::Asks,
                 reading: Reading::Val {
                     v: Answer::Done {
@@ -109,6 +112,7 @@ fn a_cancel_is_drawn_from_where_its_asking_stands() {
     });
     let held = |ask, v: &Value| {
         mail::Msg::Host(Box::new(Input::Held {
+            at: None,
             ask,
             reading: Reading::Val {
                 v: Answer::Done {

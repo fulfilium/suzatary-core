@@ -8,7 +8,7 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
 import type { Core } from "../src/stores/core"
-import { entriesOf } from "../src/stores/core"
+import { entriesOf } from "./held"
 import memo from "../src/algebra/memo"
 import table from "../src/algebra/table"
 import time from "../src/app/time"

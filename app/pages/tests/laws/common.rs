@@ -147,6 +147,7 @@ pub(crate) fn held<H: Clone + std::fmt::Debug + 'static, A: std::fmt::Debug, S: 
     answer: impl Strategy<Value = Value>,
 ) -> impl Strategy<Value = Input<H, A, S>> {
     (reading(answer), behind()).prop_map(move |(reading, behind)| Input::Held {
+        at: None,
         ask: ask.clone(),
         reading,
         behind,

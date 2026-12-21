@@ -1875,6 +1875,10 @@ pub fn prices(name: &ChainName, set: &ChainSet<'_>) -> Answered<wire::PricesPayl
     };
     Ok(wire::PricesPayload {
         at: fpl::iso(now),
+        read: set
+            .read_heads()
+            .map(|(chain, tips)| (chain.to_string(), names(&tips)))
+            .collect(),
         prices: priced
             .into_iter()
             .map(|(todo, priced)| wire::Priced {

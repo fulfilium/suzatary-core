@@ -162,36 +162,43 @@ async function fetchFold(chain: string): Promise<FoldPayload> {
 /** The box's fold of a chain, one per chain while nothing it read has moved. */
 export const boxFolds: folds.Cache = folds.cache(boxHeads, folds.keyOf, folds.untilOf, fetchFold, time.now)
 
+/** The last change an act sealed, which descends from the rest it made; absent where it made none. */
+export type Wrote = { readonly wrote: string | null }
+
+async function shown(done: questions.Acted, chain: string): Promise<Wrote> {
+  if (done.listed.type === "Read") await showFold(done.listed, chain)
+  return { wrote: done.wrote.at(-1) ?? null }
+}
+
 /**
  * `event` sealed by the worker as this tab's act onto the open chain, kept, and handed over behind the answer; the fold
  * it answers is shown at once, and with no network the act simply stays unsent.
  */
-export async function appendAct(event: string): Promise<void> {
+export async function appendAct(event: string): Promise<Wrote> {
   const actor = app.actor(app.now())
   if (actor === null) throw new Error("this device only reads, so it acts on nothing")
   const chain = app.now().chain
-  const listed = await ask({ type: "Act", chain, event, at: time.moment(), actor }, "Page")
-  if (listed.type === "Read") await showFold(listed, chain)
+  const done = await ask({ type: "Act", chain, event, at: time.moment(), actor }, "Page")
+  return shown(done, chain)
 }
 
 /** The core spells how `how` revises todo `todo` from what this tab holds of it, and the worker seals it as `appendAct` does. */
-export async function reviseAct(todo: string, how: Revision): Promise<void> {
+export async function reviseAct(todo: string, how: Revision): Promise<Wrote> {
   const actor = app.actor(app.now())
   if (actor === null) throw new Error("this device only reads, so it acts on nothing")
   const chain = app.now().chain
-  const listed = await ask({ type: "Revise", chain, todo, how, at: time.moment(), actor }, "Page")
-  if (listed.type === "Read") await showFold(listed, chain)
+  const done = await ask({ type: "Revise", chain, todo, how, at: time.moment(), actor }, "Page")
+  return shown(done, chain)
 }
 
 /** The core spells `write` from the replica and the worker seals it; the todo it is about. */
-export async function writeAct(write: questions.Writing): Promise<string> {
+export async function writeAct(write: questions.Writing): Promise<Wrote & { readonly todo: string }> {
   const actor = app.actor(app.now())
   if (actor === null) throw new Error("this device only reads, so it acts on nothing")
   const { chain, zone } = app.now()
   const setting = { chain, zone: zone.name }
-  const { todo, listed } = await ask({ type: "Write", chain, write, setting, at: time.moment(), actor }, "Page")
-  if (listed.type === "Read") await showFold(listed, chain)
-  return todo
+  const done = await ask({ type: "Write", chain, write, setting, at: time.moment(), actor }, "Page")
+  return { todo: done.todo, ...(await shown(done, chain)) }
 }
 
 /** One exchange of the open chain: what the tab wrote handed over, then pulled. Never throws: the banner is the report. */

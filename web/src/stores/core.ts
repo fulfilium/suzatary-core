@@ -582,17 +582,6 @@ export function listOf(todos: Todos, at: string | null, untrusted: readonly stri
   return checked("list", todos.list(at, JSON.stringify(untrusted), chain, others), payload.FoldPayload);
 }
 
-export function entriesOf(
-  core: Core,
-  links: readonly Named[],
-  at: string | null,
-  untrusted: readonly string[],
-  chain: string,
-  others: Chains,
-): FoldPayload {
-  return asked(core.Todos, links, (t) => listOf(t, at, untrusted, chain, others));
-}
-
 
 /** `Tended` is a pass at a recurring todo; a completion and a cancellation are spelled by `Spellable`. */
 export type Lifecycle = "Completed" | "Cancelled" | "Reopened" | "Tended";

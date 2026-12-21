@@ -116,7 +116,7 @@ impl Proposals {
         let at = parse_instant("at", at).map_err(refused)?;
         let now = datetime_of(at).map_err(|e| refused(format!("at: {e}")))?;
         let memory = memory_of(memory)?;
-        let inbox = readings::inbox(&self.fold()?, &chains.asked(None).set(now), memory.as_ref());
+        let inbox = readings::inbox(&self.fold()?, &chains.set(now), memory.as_ref());
         read(&inbox, &inbox.failed)
     }
 
