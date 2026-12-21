@@ -776,14 +776,14 @@ pub(crate) fn added(
         }
         Err(refusal) => bail!("{}", refusal.message()),
     };
-    appended(
+    printed(appended(
         &store,
         &chain.policy.untrusted,
         &mut preview,
         written.into_events(),
         now,
-    )
-    .map(|()| Added::Filed)
+    )?);
+    Ok(Added::Filed)
 }
 
 fn update(
@@ -822,6 +822,20 @@ pub(crate) fn written_by(
         suzatary_base::capability::Datetime,
     ) -> Result<authored::Written, suzatary_base::refusal::Refusal>,
 ) -> anyhow::Result<()> {
+    printed(written_silently(chain, keys, actor, spell)?);
+    Ok(())
+}
+
+/// [`written_by`] that hands back the lines it would print.
+pub(crate) fn written_silently(
+    chain: &ChainDir,
+    keys: &Signers,
+    actor: &str,
+    spell: impl FnOnce(
+        &suzatary_record::record::Sides,
+        suzatary_base::capability::Datetime,
+    ) -> Result<authored::Written, suzatary_base::refusal::Refusal>,
+) -> anyhow::Result<Vec<serde_json::Value>> {
     let store = writer(chain, keys, actor)?;
     let now = SystemClock.now();
     let _held = store.locked().context("taking the chain's write lock")?;
@@ -887,13 +901,14 @@ fn recomposed(
             .stores();
     let event = suzatary_todo::members::recompose(&parent, add, remove, mean, &stores, now, actor)
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
-    appended(
+    printed(appended(
         &store,
         &chain.policy.untrusted,
         &mut preview,
         vec![event],
         now,
-    )
+    )?);
+    Ok(())
 }
 
 /// Render against the chain as it would be, then append: a block that does not render is not
@@ -904,7 +919,7 @@ pub(crate) fn appended(
     preview: &mut Preview,
     written: Vec<suzatary_record::record::TodoEvent>,
     now: suzatary_base::capability::Datetime,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Vec<serde_json::Value>> {
     for event in &written {
         preview.ahead(event.clone())?;
     }
@@ -940,19 +955,24 @@ pub(crate) fn appended(
             | TodoEvent::EntryRevised(_) => bail!("authoring answers an Authored or its moves"),
         });
     }
+    let mut lines = Vec::with_capacity(blocks.len());
     for ((todo, actor, block), event) in blocks.into_iter().zip(written) {
         let digest = store.append(stored(event)).context("appending")?;
-        println!(
-            "{}",
-            serde_json::json!({
-                "tip": digest.to_hex(),
-                "todo": todo,
-                "actor": actor,
-                "block": block,
-            })
-        );
+        lines.push(serde_json::json!({
+            "tip": digest.to_hex(),
+            "todo": todo,
+            "actor": actor,
+            "block": block,
+        }));
     }
-    Ok(())
+    Ok(lines)
+}
+
+/// One line a written event.
+fn printed(lines: Vec<serde_json::Value>) {
+    for line in lines {
+        println!("{line}");
+    }
 }
 
 fn show(
