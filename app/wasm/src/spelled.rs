@@ -180,7 +180,7 @@ impl Todos {
                 zone: setting.zone,
             },
         )
-        .map_err(|e| refused(e.to_string()))?;
+        .map_err(|e| refused(e.message()))?;
         json(&written.spelled())
     }
 }
