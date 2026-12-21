@@ -19,13 +19,12 @@ import stores from "./stores/stores";
 import once from "./algebra/once";
 import program from "./pages/program";
 import { installPresence } from "./app/presence";
-import stay from "./view/stay";
 import { byId, el } from "./view/dom";
-import { announce } from "./view/focus";
+import focus from "./prosopon/focus";
 import { aside, toast } from "./view/toast";
 import { installKeyboard } from "./shell/keyboard";
 import sheet from "./shell/sheet";
-import layers from "./shell/layers";
+import hosts from "./shell/hosts";
 import nav from "./shell/nav";
 import talk from "./chat/talk";
 import tiles from "./prosopon/tiles";
@@ -251,7 +250,7 @@ async function mount(a: app.App, fresh: boolean, heard: boolean, again: boolean,
   if (turn !== latest || made.length === 0) return;
   // In its own task, since focusing the heading lays the page out; a page that took the focus keeps it, and so does the
   // header's door a hide gave it.
-  if (heard) setTimeout(() => (view.contains(document.activeElement) || document.activeElement === byId("beside") ? undefined : announce(made[made.length - 1] ?? view)), 0);
+  if (heard) setTimeout(() => (view.contains(document.activeElement) || document.activeElement === byId("beside") ? undefined : focus.heading(made[made.length - 1] ?? view)), 0);
 }
 
 // A page whose code would not load is never drawn as the error (`newbuild.lost`); its Reload is a reload, as a browser
@@ -497,7 +496,7 @@ http.signWith(async () => {
 // Kept once the replica holds the ask, which the box performs and answers whenever it is reached.
 pushtoken.install(token => storesync.ask({ type: "Register", platform: "android", token }, time.moment()));
 installKeyboard(address.here, views, sheets);
-layers.install();
+hosts.layersOn();
 tab.install();
 // The first route may pin another chain than the remembered one the replica was loaded with.
 const loaded = app.now();
@@ -589,7 +588,7 @@ window.addEventListener("pageshow", (e) => void (e.persisted ? woke() : undefine
 draw(app.now());
 connect();
 installPresence();
-stay.install();
+hosts.stayOn();
 signer.watch(keyed);
 // The loader brings the app in after the document's own load.
 document.documentElement.dataset["started"] = "app";

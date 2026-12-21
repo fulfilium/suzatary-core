@@ -3,7 +3,9 @@
 
 import { svg } from "./dom"
 import fulfillment from "../todo/fulfillment"
-import type { PieKind } from "../wire/generated/pages"
+import loaded from "../pages/loaded"
+import settled from "../prosopon/settled"
+import type { PieKind, PieMotion } from "../wire/generated/pages"
 
 export namespace pie {
   // A judgement (a todo's fulfillment, an allowance left) wears the fulfillment scale at its own value; anything else
@@ -46,6 +48,20 @@ export namespace pie {
   export const set = (el: SVGSVGElement, share: number): void => {
     el.querySelector(".piefill")?.setAttribute("stroke-dasharray", `${share} 1`)
     if (!el.classList.contains("pieneutral")) el.style.color = fulfillment.colour(share)
+  }
+
+  const mark = (kind: Kind): settled.Mark => ({ kind: kind.type, paint: (el, share) => void (el instanceof SVGSVGElement && set(el, share)) })
+
+  // A pie that settles to a new share (`prosopon/settled.ts`) instead of jumping, once the views module is here.
+  export const watch = (el: SVGSVGElement, share: number, kind: Kind): void => settled.watch(el, share, mark(kind))
+
+  // Whether the node is a pie of this kind that is watched, now drawn at `share` and read as `said`; else the page draws it again.
+  export const retarget = (el: Node, share: number, kind: Kind, motion: PieMotion, said: string): boolean => {
+    const glue = loaded.peek()
+    const how: settled.Motion = glue === null || motion.type === "Follows" ? { type: "Follows" } : { type: "Settles", make: () => new glue.Settling() }
+    const moved = settled.retarget(el, share, kind.type, how)
+    if (moved && el instanceof Element) el.setAttribute("aria-label", said)
+    return moved
   }
 
   // The loading mark is this pie, in the accent since a wait judges nothing: it fills and fades again and again, and

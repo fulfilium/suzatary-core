@@ -32,7 +32,7 @@ export class Onscreen {
   free(): void;
 }
 
-/** The app's one stack of sheets (`app/pages/src/layers.rs`, `viewtree::export_stepper!`): JSON of a `StackEvent` in, of a `StackTold` out. */
+/** The app's one stack of sheets (`app/pages/src/layers.rs`, `export_stepper!`): JSON of a stack event in, of what it tells out. */
 export class Stacking {
   constructor();
   /** JSON of the `StackReading` it opens with. */

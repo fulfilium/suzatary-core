@@ -137,10 +137,10 @@ app.scene("a recurring todo offers Did it instead of Done, and stays open once t
   await app.page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
 
   await app.page.type(".sourcefield-text", "Restock the printer paper");
-  await answered(app.page, "After a pass", () => app.page.clickText(".addsheet .choice > *", "After a pass"));
-  await app.page.waitFor(`document.querySelector(".addsheet .cyclefields")?.hidden === false`, { timeout: 2000 });
+  await answered(app.page, "After a pass", () => app.page.clickText("[data-layer=add] .choice > *", "After a pass"));
+  await app.page.waitFor(`document.querySelector("[data-layer=add] .cyclefields")?.hidden === false`, { timeout: 2000 });
   await app.page.evaluate(`(() => {
-    const days = document.querySelector(".addsheet .cyclefields .draftdays");
+    const days = document.querySelector("[data-layer=add] .cyclefields .draftdays");
     days.value = "14";
     days.dispatchEvent(new Event("input", { bubbles: true }));
     return true;

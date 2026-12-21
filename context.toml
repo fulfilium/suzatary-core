@@ -480,7 +480,7 @@ path = "web"
 shape = "web"
 # The modules the page and the service worker load; their exports are the web unit's interface.
 entries = ["web/src/boot.ts", "web/src/main.ts", "web/src/sw.ts", "web/src/typst/worker.ts", "web/src/stores/worker.ts"]
-depends = ["api", "components", "pages", "typeset", "typst-design", "viewtree", "wasm"]
+depends = ["api", "pages", "typeset", "typst-design", "viewtree", "wasm"]
 scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh", "scripts/web-static.sh", "scripts/web-test.sh", "scripts/web-e2e.sh", "scripts/e2e-servers.sh", "scripts/wire.sh", "scripts/gen-tokens.mjs", "scripts/typst-packages.mjs"]
 
 [unit.witnesses]
@@ -626,7 +626,7 @@ use = 9991
 
 [[library]]
 source = "https://github.com/fulfilium/prosopon"
-rev = "55818fbf2339d27f905414fe5052017ad3ef6682"
+rev = "4068f33b91823f6e2cea8b8b5769a4a4e95fd578"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]

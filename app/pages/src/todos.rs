@@ -1,9 +1,11 @@
 //! Home: the open chain's todos as one tree, grown and priced by the core in the tab's worker.
 //! The last tree drawn stays while the next is asked.
 
+use crate::layers::Sheeted;
 use crate::part::{Mark, PieKind};
 use components::layers::Opener;
 use components::sheet::Sheet as Panel;
+use components::stack::Named as _;
 use components::{
     Chosen, Component, Disclosure, Fold, Folds, Header, Inset, Pick, Press, Role, Share, Switch,
     Toggle,
@@ -2489,6 +2491,7 @@ impl Model {
         let open = self.lift == Fold::Open;
         let shown = if open { Share::FULL } else { Share::EMPTY };
         let panel = Panel::new(
+            Sheeted::Add.id(),
             "Add a todo",
             self.lift,
             "addsheetbody",
@@ -2505,7 +2508,7 @@ impl Model {
                 ] },
             ] },
             // Drawn in the window's layer, which stands above the page's header and tab bar.
-            view! { Div {Class => if open { "addsheet open" } else { "addsheet" }, Id => "addsheet", Data("layer") => "window", Data("sheet") => if open { "Add" } else { "" }, Data("opener") => ADD_HANDLE} [
+            view! { Div {Class => if open { "addsheet open" } else { "addsheet" }, Id => "addsheet"} [
                 slot(panel.drawn(Msg::Sheet(SheetMsg::Handle), || vec![head])),
             ] },
         ]

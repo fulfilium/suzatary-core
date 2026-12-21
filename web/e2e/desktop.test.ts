@@ -56,7 +56,7 @@ app.scene("More opens the palette, for a device with no keyboard", async () => {
   await app.page.clickNode(`document.querySelector(".moresheet .moreopen")`);
   await app.page.waitFor(`document.querySelector(".moresheet")?.hidden === true && document.querySelector('#sheet input[placeholder^="Go to a page"]') !== null`);
   await app.page.press("Escape");
-  await app.page.waitFor(`document.querySelector("#sheet [data-sheet]") === null`);
+  await app.page.waitFor(`document.querySelector("#sheet [data-layer]") === null`);
 });
 
 // First in the file that touches the secretary, so the person has said nothing yet.

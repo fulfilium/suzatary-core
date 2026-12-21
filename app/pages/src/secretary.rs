@@ -1,10 +1,12 @@
 //! The secretary: every conversation's rounds as one stream, filtered by the address's topics.
 
+use crate::layers::Sheeted;
 use crate::part::Tag;
 use crate::part::{Mark, PieKind, PieMotion};
 use chrono::NaiveDate;
 use components::layers::Opener;
 use components::sheet::Sheet as Panel;
+use components::stack::Named as _;
 use components::{
     Count, Disclosure, Field, Fold, Folds, Heard, Inset, Label, PlacedToggle, Role as ToggleRole,
     Share, Switch, Typed,
@@ -1096,9 +1098,9 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
     let breaks = matches!(check, Check::Breaks(_));
     let heading = renaming.map_or_else(|| "Add a topic".to_owned(), |t| format!("Rename “{t}”"));
     let opener = match &m.sheet {
-        Sheet::Closed => String::new(),
-        Sheet::Renaming { topic, .. } => format!("topicrename:{topic}"),
-        Sheet::Adding { target, .. } => format!("topicadd:{target}"),
+        Sheet::Closed => Opener::Page,
+        Sheet::Renaming { topic, .. } => Opener::Field(format!("topicrename:{topic}")),
+        Sheet::Adding { target, .. } => Opener::Field(format!("topicadd:{target}")),
     };
     let offers = (!offered.is_empty()).then(|| view! { Div "chiprow topicoffers" [offered.iter().map(|t| view! { Button "chipbtn" {Type => "button"} @click(Msg::Write(t.topic.clone())) [t.topic.as_str()] }).collect::<Vec<_>>()] });
     let name = Field::new(
@@ -1122,18 +1124,17 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
     ] };
     let said = view! { P {Class => if breaks { "topicsaid problem" } else { "topicsaid legend" }, Role => "status"} [words] };
     let panel = Panel::new(
+        Sheeted::Topic.id(),
         heading,
         Fold::Open,
         "topicsheetbody",
         Share::FULL,
         m.inset,
-        Opener::Page,
+        opener,
     );
-    Some(
-        view! { Div "topicsheet" {Data("layer") => "window", Data("sheet") => "Topic", Data("opener") => opener} [
-            slot(panel.drawn(Msg::Close, || [offers, Some(form), Some(said)].into_iter().flatten().collect())),
-        ] },
-    )
+    Some(view! { Div "topicsheet" [
+        slot(panel.drawn(Msg::Close, || [offers, Some(form), Some(said)].into_iter().flatten().collect())),
+    ] })
 }
 
 #[cfg(test)]
