@@ -9,14 +9,13 @@ use viewtree::Program;
 const KNOWN: &[(&[&str], &[&str], &str)] = &[
     (
         &["Conversations", "Secretary", "Settings", "Todo"],
-        &[
-            "Search",
-            "BCDF-GHJK",
-            "Why, or what next",
-            "what it is blocked on — empty clears it",
-            "why this cycle",
-        ],
-        "Enter and Escape in `form::field` say the words again; what they should do in a line is a design of its own",
+        &["Search"],
+        "a search has no act to send: Enter and Escape say the words again",
+    ),
+    (
+        &["Todo"],
+        &["Why, or what next"],
+        "the row beside it holds several acts, so Enter has no one action to take",
     ),
     (
         &["Todo"],

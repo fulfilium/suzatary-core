@@ -2,7 +2,6 @@
 //! nowhere else; and the code from the box only to a key nobody trusts yet. A copy kept from before
 //! the last change of form is said there once, quietly, asking nothing of the owner.
 
-use prosopon::ToastKind;
 use suzatary_pages::runtime::{Context, Gate, Input, Reach};
 use suzatary_pages::settings::{Flags, Hold, Model, Msg, Section, Settings};
 use viewtree::kit::Reading;
@@ -198,10 +197,12 @@ fn an_ask_to_trust_is_drawn_from_the_act_and_ends_on_the_chain() {
     );
     assert_eq!(
         said,
-        vec![Effect::Toast {
-            words: "That code is wrong. 4 tries left.".to_owned(),
-            kind: ToastKind::Error,
-        }]
+        Vec::new(),
+        "the refusal is drawn under the code, not toasted"
+    );
+    assert_eq!(
+        classed(&m, "field-said"),
+        ["That code is wrong. 4 tries left."]
     );
     assert!(classed(&m, "settingsasked").is_empty());
     assert_eq!(classed(&m, "act-paircode").len(), 1);

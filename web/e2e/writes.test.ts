@@ -319,9 +319,13 @@ app.scene("a deferral to a date not after today is refused in the box's own word
     return true;
   })()`);
   await tapped(app.page, ".deferbox .addbtn");
-  await app.page.waitFor(`document.getElementById("toast")?.textContent?.includes("defer to a date after today") === true`, {
+  await app.page.waitFor(`document.querySelector(".deferbox .field-said")?.textContent?.includes("defer to a date after today") === true`, {
     timeout: 4000,
   });
+  assert.ok(
+    !(await app.page.evaluate<string>(`document.getElementById("toast")?.textContent ?? ""`)).includes("defer to a date after today"),
+    "the refusal is under the field, not in a toast",
+  );
   assert.equal(await stateOf(id), "open");
 });
 

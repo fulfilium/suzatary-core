@@ -1589,6 +1589,12 @@ dl.facts dd {
   flex: none;
 }
 
+/* A field in a row takes the width the row gives it, whatever its refusal says, so the words wrap under it and the
+   button beside it stays where it is. */
+.draftrow > .field {
+  flex: 1 1 9rem;
+}
+
 .draftrow .draftfield {
   width: auto;
   flex: 1 1 auto;

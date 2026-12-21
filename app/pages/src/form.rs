@@ -31,41 +31,58 @@ pub(crate) fn heard<M: 'static>(field: &Field, heard: impl Fn(Heard) -> M + 'sta
 }
 
 /// A field for a page that cares only for the words: Enter and Escape say `words` again.
-pub(crate) fn field<M: 'static>(field: &Field, words: &str, typed: fn(String) -> M) -> Node<M> {
+pub(crate) fn field<M: Clone + 'static>(
+    field: &Field,
+    words: &str,
+    typed: fn(String) -> M,
+) -> Node<M> {
+    submits(field, words, typed, None)
+}
+
+/// A line that has one action does it on Enter; with none, Enter says the words again, as Escape does.
+pub(crate) fn submits<M: Clone + 'static>(
+    field: &Field,
+    words: &str,
+    typed: fn(String) -> M,
+    enter: Option<M>,
+) -> Node<M> {
     let words = words.to_owned();
     Field::view(&(), field).map(move |heard| match heard {
         Heard::Typed(Typed(words)) => typed(words),
-        Heard::Enter | Heard::Escape => typed(words.clone()),
+        Heard::Enter => enter.clone().unwrap_or_else(|| typed(words.clone())),
+        Heard::Escape => typed(words.clone()),
     })
 }
 
-/// A line of words in a row of controls: its label is for a screen reader, its prompt is what a person sees, and it
-/// takes the row's slack.
-pub(crate) fn compact<M: 'static>(
+/// A line of words in a row of controls whose one action, if it has one, is `enter`: its label is for a screen reader, its prompt is
+/// what a person sees, and it takes the row's slack.
+pub(crate) fn compact<M: Clone + 'static>(
     id: &str,
     label: &str,
     prompt: &str,
     v: &str,
     typed: fn(String) -> M,
+    enter: Option<M>,
 ) -> Node<M> {
-    view! { Div "textline" [field(&Field::new(id, label, LINE, v).prompt(prompt), v, typed)] }
+    view! { Div "textline" [submits(&Field::new(id, label, LINE, v).prompt(prompt), v, typed, enter)] }
 }
 
 /// A day's field, named `id`, no earlier than `min` where one is given.
-pub(crate) fn day<M: 'static>(
+pub(crate) fn day<M: Clone + 'static>(
     id: &str,
     label: &str,
     min: Option<NaiveDate>,
     v: &str,
-    said: Option<&str>,
+    said: &Refusal,
     typed: fn(String) -> M,
+    enter: M,
 ) -> Node<M> {
     let min = min.and_then(|d| Date::parse(&d.to_string()));
-    let said = said.map_or(Said::Quiet, |words| Said::Refused(words.to_owned()));
-    field(
-        &Field::new(id, label, Takes::Day { min }, v).said(said),
+    submits(
+        &Field::new(id, label, Takes::Day { min }, v).said(said.said()),
         v,
         typed,
+        Some(enter),
     )
 }
 
@@ -324,8 +341,34 @@ impl Pricing {
     }
 }
 
-/// What a form says beside its button: nothing, or why what was sent was refused.
-#[must_use]
-pub(crate) fn refusal<M>(said: Option<&str>) -> Node<M> {
-    view! { P "formrefusal" {Role => "alert", Hidden => said.is_none()} [said.unwrap_or_default()] }
+/// What a form says of what it refused: its words stand under the form until the next edit of it.
+///
+/// A form holds one of these and draws it once, with `view` under the controls or with `said` under the field the
+/// words are about; `edited` is the form's next edit.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Refusal(Option<String>);
+
+impl Refusal {
+    /// The form is refused, for `words`.
+    pub(crate) fn say(&mut self, words: &str) {
+        self.0 = Some(words.to_owned());
+    }
+
+    /// The form is edited, or sent: what it was refused for is no longer what it holds.
+    pub(crate) fn edited(&mut self) {
+        self.0 = None;
+    }
+
+    /// The words, as a field draws them under itself.
+    #[must_use]
+    pub(crate) fn said(&self) -> Said {
+        self.0.clone().map_or(Said::Quiet, Said::Refused)
+    }
+
+    /// The words, drawn once under the controls they are about; nothing, hidden, when there are none.
+    #[must_use]
+    pub(crate) fn view<M>(&self) -> Node<M> {
+        let words = self.0.as_deref();
+        view! { P "formrefusal" {Role => "alert", Hidden => words.is_none()} [words.unwrap_or_default()] }
+    }
 }

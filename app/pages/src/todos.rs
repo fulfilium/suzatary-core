@@ -32,7 +32,7 @@ use viewtree::{Node, Program, view};
 
 use crate::chrome::{self, Chrome, Masthead, Shape, Width, chip, empty, mark, percent, value};
 
-use crate::form::{self, Markup, PriceMsg, Pricing};
+use crate::form::{self, Markup, PriceMsg, Pricing, Refusal};
 use crate::held::{Folded, Prices, Unsents};
 use crate::needs::{Listed, Needs};
 use crate::needsyou::Route;
@@ -680,7 +680,7 @@ struct Sheet {
     price: Pricing,
     rationale: String,
     parent: Option<Parent>,
-    said: Option<(About, String)>,
+    said: (About, Refusal),
 }
 
 /// Whether the sheet's last todo is asked of the tab and not yet kept.
@@ -697,7 +697,7 @@ impl Sheet {
             price: Pricing::default(),
             rationale: String::new(),
             parent: None,
-            said: None,
+            said: (About::Whole, Refusal::default()),
         }
     }
 
@@ -1401,6 +1401,9 @@ impl Model {
             m,
             SheetMsg::Body(_) | SheetMsg::Group(_) | SheetMsg::Rationale(_) | SheetMsg::Unparent
         );
+        if !matches!(m, SheetMsg::Handle | SheetMsg::Add) {
+            self.sheet.said.1.edited();
+        }
         let mut out = self.sheet_step(m);
         if typed {
             out.push(self.draft());
@@ -1451,7 +1454,8 @@ impl Model {
         let body = s.body.text.trim();
         match s.read() {
             Err((about, why)) => {
-                self.sheet.said = Some((about, why.clone()));
+                self.sheet.said = (about, Refusal::default());
+                self.sheet.said.1.say(&why);
                 vec![alert(why)]
             }
             Ok(price) => {
@@ -1468,7 +1472,7 @@ impl Model {
                     id: None,
                     parent: s.parent.as_ref().map(|p| p.todo.clone()),
                 };
-                self.sheet.said = None;
+                self.sheet.said.1.edited();
                 self.adding = Adding::Writing;
                 vec![Effect::Other(AppEffect::Act {
                     ask: Ask::Added,
@@ -1728,7 +1732,8 @@ impl Model {
                 Ok(Added { todo }) => self.added(&todo),
                 Err(words) => {
                     self.adding = Adding::Typing;
-                    self.sheet.said = Some((About::Whole, words.clone()));
+                    self.sheet.said = (About::Whole, Refusal::default());
+                    self.sheet.said.1.say(&words);
                     vec![alert(words)]
                 }
             },
@@ -2461,12 +2466,8 @@ impl Model {
             .as_ref()
             .filter(|p| groups.contains(&p.todo))
             .map_or_else(String::new, |p| p.todo.clone());
-        let by = |a: About| {
-            s.said
-                .as_ref()
-                .filter(|(b, _)| *b == a)
-                .map(|(_, w)| w.as_str())
-        };
+        let quiet = Refusal::default();
+        let by = |a: About| if s.said.0 == a { &s.said.1 } else { &quiet };
         let subof = view! { P "subof" {Hidden => s.parent.is_none()} [s.parent.as_ref().map(|p| vec![
             viewtree::node::text("A subtodo of "),
             view! { Strong [p.title.as_str()] },
@@ -2475,13 +2476,13 @@ impl Model {
         let head = view! { Div "pickerhead draftform" [
             subof,
             s.body.view("sheetbody", "the todo's action line, in Typst markup", |t| Msg::Sheet(SheetMsg::Body(t))),
-            form::refusal(by(About::Body)),
+            by(About::Body).view(),
             para("meta", "Typst markup: *bold*, _emphasis_, #link(\"https://…\")[text]. The preview is what the list shows."),
             form::chips("Add it to a group", &groups, &chosen, |g| Msg::Sheet(SheetMsg::Group(g))),
             s.price.view().map(|p| Msg::Sheet(SheetMsg::Price(p))),
-            form::refusal(by(About::Price)),
-            form::compact("sheet-why", "Why this cycle", "why this cycle (optional)", &s.rationale, |r| Msg::Sheet(SheetMsg::Rationale(r))),
-            form::refusal(by(About::Whole)),
+            by(About::Price).view(),
+            form::compact("sheet-why", "Why this cycle", "why this cycle (optional)", &s.rationale, |r| Msg::Sheet(SheetMsg::Rationale(r)), Some(Msg::Sheet(SheetMsg::Add))),
+            by(About::Whole).view(),
             crate::chats::readonly(&self.context.reach),
             view! { Button "addbtn" {Type => "button", Disabled => self.adding != Adding::Typing || !self.writes()} @click(Msg::Sheet(SheetMsg::Add)) [mark(Mark::Plus), "Add todo"] },
         ] };
