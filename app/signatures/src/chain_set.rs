@@ -155,30 +155,38 @@ pub struct ChainSet<'a> {
 /// A `Failed` chain's rows still read, at its own prices.
 #[derive(Debug, Clone)]
 enum Member<'a> {
-    Priced(Held<'a>, Memo),
-    Failed(Held<'a>, NotAMember),
+    Priced(Held<'a>, Memo, Option<Datetime>),
+    Failed(Held<'a>, NotAMember, Option<Datetime>),
     Unread(NotAMember),
 }
 
 impl<'a> Member<'a> {
     fn held(&self) -> Result<&Held<'a>, &NotAMember> {
         match self {
-            Member::Priced(held, _) | Member::Failed(held, _) => Ok(held),
+            Member::Priced(held, ..) | Member::Failed(held, ..) => Ok(held),
             Member::Unread(why) => Err(why),
+        }
+    }
+
+    /// The date the stretch this member was read in ends, if any event is dated after it.
+    fn end(&self) -> Option<Datetime> {
+        match self {
+            Member::Priced(.., end) | Member::Failed(_, _, end) => *end,
+            Member::Unread(_) => None,
         }
     }
 
     fn failure(&self) -> Option<&NotAMember> {
         match self {
             Member::Priced(..) => None,
-            Member::Failed(_, why) | Member::Unread(why) => Some(why),
+            Member::Failed(_, why, _) | Member::Unread(why) => Some(why),
         }
     }
 
     /// What `make` reads of the chain; a failed member keeps the prices of the instant asked.
     fn kept<T: Clone>(&self, cell: fn(&Memo) -> &OnceLock<T>, make: impl FnOnce() -> T) -> T {
         match self {
-            Member::Priced(_, memo) => cell(memo).get_or_init(make).clone(),
+            Member::Priced(_, memo, _) => cell(memo).get_or_init(make).clone(),
             Member::Failed(..) | Member::Unread(_) => make(),
         }
     }
@@ -275,11 +283,11 @@ impl<'a> ChainSet<'a> {
     /// Never refused: a chain whose reading fails is held as that failure.
     #[must_use]
     pub fn hold(self, readings: &'a Readings) -> ChainSet<'a> {
-        let memo = readings.stretch(self.at).0.clone();
-        self.hold_as(readings.held(), memo)
+        let (memo, end) = readings.stretch(self.at);
+        self.hold_as(readings.held(), memo.clone(), end)
     }
 
-    fn hold_as(mut self, held: Held<'a>, memo: Memo) -> ChainSet<'a> {
+    fn hold_as(mut self, held: Held<'a>, memo: Memo, end: Option<Datetime>) -> ChainSet<'a> {
         let member = match memo.reading.clone() {
             Ok(Some((genesis, member))) => {
                 self.displaced.remove(held.name);
@@ -293,12 +301,12 @@ impl<'a> ChainSet<'a> {
                 self.stores = held
                     .priced(std::mem::take(&mut self.stores), &genesis, member)
                     .named(held.name.as_str(), genesis);
-                Member::Priced(held, memo)
+                Member::Priced(held, memo, end)
             }
             // No member prices these rows, so each keeps the price it was read at: they are read
             // each time, from a memo no request shares.
-            Ok(None) => Member::Priced(held, Memo::of(Ok(None))),
-            Err(failure) => Member::Failed(held, failure),
+            Ok(None) => Member::Priced(held, Memo::of(Ok(None)), end),
+            Err(failure) => Member::Failed(held, failure, end),
         };
         self.members.insert(held.name.clone(), member);
         self
@@ -459,11 +467,9 @@ impl<'a> ChainSet<'a> {
             at: self
                 .members
                 .values()
-                .filter_map(|member| member.held().ok())
-                .flat_map(|held| &held.sides.0)
-                .filter_map(|node| node.event().map(|event| fpl::instant_of(event.at())))
-                .filter(|at| *at > now)
-                .min(),
+                .filter_map(Member::end)
+                .min()
+                .map(fpl::instant_of),
             exact: true,
         };
         let home = home_of(self.held(name)?.dag);
