@@ -1,9 +1,7 @@
 //! The price of each open todo of a store: the Prodrome's `groups::Plan` read with the moves that
 //! the todos state and against the plan as it is (`docs/SITUATIONS-PLAN-2026-12-12.md`, section 4).
 //! A store with no effects in force is a tree of links and reads as the library reads it, with no
-//! moves: every open todo prices itself under the root. A store that holds effects names its
-//! situations by their records' roles, and every other open todo is an action priced by what it
-//! moves.
+//! moves. A store that holds effects names its situations by their records' roles.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -135,9 +133,6 @@ fn read_of<'a>(stores: &'a [Rows<'_>]) -> (Cow<'a, [Entry]>, Moves) {
         [one] => Cow::Borrowed(one.entries),
         many => Cow::Owned(many.iter().flat_map(|rows| rows.entries).cloned().collect()),
     };
-    // A store with no effects in force is a tree of links: the library's own reading (no moves)
-    // prices every open todo as an action raising itself. Effects held, the roles name the
-    // situations, as before.
     let held = Moves::of(&set);
     let moves = if held.is_empty() {
         held
@@ -201,21 +196,22 @@ fn named_in(shape: &Shape, stores: &mut BTreeSet<Prodrome>) {
 }
 
 /// The price of each open todo of `rows` that moves a situation, under its store's own root, read
-/// at `now`. A todo whose effects name no situation has no entry, and a store without a root has
-/// none.
+/// at `now`. In a store with effects, a todo that names no situation has no entry; a store without a
+/// root has none.
 #[must_use]
 pub fn prices(rows: &Rows<'_>, now: Instant) -> BTreeMap<TodoId, Priced> {
     rows.own(now)
         .map_or_else(BTreeMap::new, |plan| priced(rows.entries, &plan, now))
 }
 
-/// The price of each open todo of `entries` that moves a situation, against `plan`.
+/// The price of each open todo of `entries` that moves a situation (every one in a linked store), against `plan`.
 #[must_use]
 pub fn priced(entries: &[Entry], plan: &Plan, now: Instant) -> BTreeMap<TodoId, Priced> {
     priced_by(entries, now, |at| plan.price(at))
 }
 
-/// The price of each open todo of `entries` that moves a situation, as `price` gives it.
+/// The price of each open todo of `entries`, as `price` gives it: in a store with effects, those
+/// that move a situation; in a linked store, all.
 #[must_use]
 pub fn priced_by(
     entries: &[Entry],
