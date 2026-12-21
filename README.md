@@ -75,7 +75,7 @@ flowchart LR
 
 The pictures are of the test suite's fixture deployment, taken with its
 browser client: Ada and her made-up correspondents, never a real person.
-`scripts/web-e2e.sh shots` photographs every page at both widths and in both
+`scripts/web-e2e.sh shots` photographs every page at three widths and in both
 themes.
 
 ## The safety model
@@ -148,7 +148,7 @@ there is no login page and no public endpoint, by design.
 
 | | |
 |---|---|
-| `app/` | The Rust workspace, one crate per concern (`context.toml` names each and what it depends on): `record`, `store`, `inbox` and `secretary` hold the meaning; `os` and `io-*` hold the effects; `server` and `cli` (the one binary) run it; `pages` holds the app's pages; `wasm` is the same core for the browser; `plugin` hosts WebAssembly plugins and `plugin-ics` is the calendar one |
+| `app/` | The Rust workspace, one crate per concern (`context.toml` at the repository root names each and what it depends on): `record`, `store`, `inbox` and `secretary` hold the meaning; `os` and `io-*` hold the effects; `server` and `cli` (the one binary) run it; `pages` holds the app's pages; `wasm` is the same core for the browser; `plugin` hosts WebAssembly plugins and `plugin-ics` is the calendar one |
 | `web/` | The browser shell: TypeScript in one esbuild bundle, no framework, no npm. It paints the view trees that `app/pages` compiles to wasm |
 | `android/` | The portal: a WebView onto your box, holding nothing |
 | `nix/` | The NixOS module and the service derivations |

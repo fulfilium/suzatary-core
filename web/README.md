@@ -17,7 +17,7 @@ the laws no test can check, and `docs/TS-STYLE.md` its layout rules.
 - `app/api`: the generated wire types (`src/wire/generated/`).
 - `app/wasm`: the evaluator the tab runs (`prodrome_bg.wasm`), the same core as the box.
 - `app/pages` and the framework `viewtree`: the pages compiled to wasm (`views_bg.wasm`) and the patches
-  `src/painter` applies.
+  the painter applies (`src/prosopon/painter`, written by `scripts/web-inputs.sh`, not committed).
 - `typeset` (`typeset_bg.wasm`) and the design system `typst-design`.
 
 ## Develop
