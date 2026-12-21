@@ -335,7 +335,7 @@ app.scene("at 390 x 470 px the add sheet's button is above the tab bar, and with
     window.visualViewport.dispatchEvent(new Event("resize"));
   })()`);
   await app.page.waitFor(`getComputedStyle(document.querySelector(".tabbar")).visibility === "hidden"`);
-  const foot = await app.page.evaluate<number>(`Math.round(document.querySelector(".addsheet .sheet").getBoundingClientRect().bottom)`);
+  const foot = await app.page.evaluate<number>(`Math.round(document.querySelector("[data-layer=add] .sheet").getBoundingClientRect().bottom)`);
   assert.equal(foot, 270, "the sheet's foot is where the keyboard begins");
   await app.page.evaluate(`document.querySelector(".scrim").click()`);
   await app.page.waitFor(`document.querySelector(".addsheet.open") === null`);
@@ -661,13 +661,13 @@ app.scene("with the add sheet up, its field takes a real tap at 412 and 960 px, 
     const scrim = await app.page.evaluate<{ sibling: boolean; x: number; w: number; h: number }>(`(() => {
       const s = document.querySelector(".scrim");
       const r = s.getBoundingClientRect();
-      return { sibling: s.parentElement === document.querySelector(".addsheet .sheet").parentElement, x: r.x, w: r.width, h: r.height };
+      return { sibling: s.parentElement === document.querySelector("[data-layer=add] .sheet").parentElement, x: r.x, w: r.width, h: r.height };
     })()`);
     assert.equal(scrim.sibling, true, `${w} px: the scrim is its sheet's sibling, in the one layer`);
     assert.deepEqual([scrim.x, scrim.w, scrim.h], [0, w, 900], `${w} px: the scrim covers the window`);
     // A real press at the field's middle, hit-tested: nothing covers it.
     await app.page.evaluate(`document.activeElement instanceof HTMLElement && document.activeElement.blur()`);
-    await app.page.click(".addsheet .sourcefield-text");
+    await app.page.click("[data-layer=add] .sourcefield-text");
     assert.equal(await app.page.evaluate<boolean>(`document.activeElement?.classList.contains("sourcefield-text") === true`), true, `${w} px: the tap reached the field`);
     await app.page.screenshot(join(OUT, `layers-${w}-addsheet.png`));
     await app.page.evaluate(`document.querySelector(".scrim").click()`);
@@ -685,20 +685,20 @@ app.scene("on a tile narrower than the window, the topic sheet stands above the 
   await app.page.waitFor(`document.querySelector(".topicsheet") !== null`, { timeout: 8000 });
   await app.page.evaluate(SETTLED);
   const sheet = await app.page.evaluate<{ inTile: boolean; inLayer: boolean; middle: number; tile: number; inner: number }>(`(() => {
-    const s = document.querySelector(".topicsheet");
+    const s = document.querySelector("[data-layer=topic] .sheet");
     const r = s.getBoundingClientRect();
     return { inTile: s.closest(".tile") !== null, inLayer: s.closest("#layers") !== null, middle: r.x + r.width / 2, tile: document.querySelector("#view > .tile").getBoundingClientRect().width, inner: innerWidth };
   })()`);
   assert.deepEqual({ inTile: sheet.inTile, inLayer: sheet.inLayer }, { inTile: false, inLayer: true }, "the topic sheet is the window's");
   assert.ok(sheet.tile < sheet.inner, `the stream's tile (${sheet.tile} px) is narrower than the window`);
   assert.ok(Math.abs(sheet.middle - sheet.inner / 2) <= 1, `the sheet stands at the window's middle (${sheet.middle} of ${sheet.inner})`);
-  assert.equal(await app.page.evaluate<boolean>(`document.activeElement?.matches(".topicsheet .field-input") === true`), true, "its field takes the keyboard");
+  assert.equal(await app.page.evaluate<boolean>(`document.activeElement?.matches("[data-layer=topic] .field-input") === true`), true, "its field takes the keyboard");
   await app.page.screenshot(join(OUT, "layers-1440-topicsheet.png"));
   await app.resize([1920, 900]);
   await app.page.evaluate(SETTLED);
-  assert.ok(Math.abs(await app.page.evaluate<number>(`(() => { const r = document.querySelector(".topicsheet").getBoundingClientRect(); return r.x + r.width / 2 - innerWidth / 2; })()`)) <= 1, "at 1,920 px too");
+  assert.ok(Math.abs(await app.page.evaluate<number>(`(() => { const r = document.querySelector("[data-layer=topic] .sheet").getBoundingClientRect(); return r.x + r.width / 2 - innerWidth / 2; })()`)) <= 1, "at 1,920 px too");
   await app.page.screenshot(join(OUT, "layers-1920-topicsheet.png"));
-  await app.page.click(".topicsheet .act:not(.act-topicwrite)");
+  await app.page.click("[data-layer=topic] .act:not(.act-topicwrite)");
   await app.page.waitFor(`document.querySelector(".topicsheet") === null`, { timeout: 8000 });
   await app.resize(PHONE);
 });

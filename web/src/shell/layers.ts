@@ -11,7 +11,8 @@ export namespace layers {
   type Machine = InstanceType<typeof import("../pages/views.js").Stacking>
 
   const SHEETS: readonly Sheeted[] = ["Add", "Find", "Topic", "More"]
-  const named = (sheet: Sheeted): HTMLElement | null => document.querySelector<HTMLElement>(`[data-sheet="${sheet}"]`)
+  // A sheet stands as its panel's layer, which the page names by the sheet's lowercase name.
+  const named = (sheet: Sheeted): HTMLElement | null => document.querySelector<HTMLElement>(`.sheet-layer[data-layer="${sheet.toLowerCase()}"]`)
 
   // The control that shuts a sheet: the one that names it in `data-dismisses`, else the header button of its disclosure,
   // which is open while the sheet is.

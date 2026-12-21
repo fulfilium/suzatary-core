@@ -800,7 +800,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
       await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
       await page.click(".addbtn");
-      await page.waitFor(`[...document.querySelectorAll(".addsheet .formrefusal")].some((p) => !p.hidden)`);
+      await page.waitFor(`[...document.querySelectorAll("[data-layer=add] .formrefusal")].some((p) => !p.hidden)`);
     },
     undo: async (page: Page): Promise<void> => {
       await page.evaluate(`document.querySelector(".scrim").click()`);
@@ -1221,7 +1221,7 @@ const SHOTS: readonly Shot[] = [
         await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
         await page.type(".sourcefield-text", "Deferral graph demo");
         // Only a todo with a term can be deferred, and a new todo has one only as a cycle.
-        await page.clickText(".addsheet .choice > *", "After a pass");
+        await page.clickText("[data-layer=add] .choice > *", "After a pass");
         await page.click(".addbtn");
         await page.waitFor(`document.querySelector('.tree .row[data-todo="${id}"]') !== null`, { timeout: 8000 });
         // The row is the replica's, drawn before the push, and the todo page asks the box: without the toast it can open on a 404.
@@ -1580,8 +1580,8 @@ const SHOTS: readonly Shot[] = [
       await page.click(".picker .pickerhandle");
       await page.waitFor(`document.querySelector(".addsheet.open") !== null && document.querySelector(".addbtn")?.disabled === true`);
       // The sheet scrolls under its button: the words that say why the device cannot write are brought into view.
-      await page.waitFor(`document.querySelector(".addsheet .readonly") !== null`, { timeout: 8000 });
-      await page.evaluate(`document.querySelector(".addsheet .readonly").scrollIntoView({ block: "center" })`);
+      await page.waitFor(`document.querySelector("[data-layer=add] .readonly") !== null`, { timeout: 8000 });
+      await page.evaluate(`document.querySelector("[data-layer=add] .readonly").scrollIntoView({ block: "center" })`);
     },
     undo: async (page: Page): Promise<void> => {
       await page.evaluate(`document.querySelector(".scrim").click()`);
@@ -2007,12 +2007,12 @@ const SHOTS: readonly Shot[] = [
     base: WRITE_BASE,
     act: async (page: Page): Promise<void> => {
       await page.click(".topicbar .topicrename");
-      await page.waitFor(`document.activeElement?.matches(".topicsheet .field-input") === true`, { timeout: 8000 });
-      await page.evaluate(`(() => { const f = document.querySelector(".topicsheet .field-input"); f.value = "trip"; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-      await page.waitFor(`document.querySelector(".topicsheet .topicsaid")?.textContent.includes("one topic") === true`, { timeout: 8000 });
+      await page.waitFor(`document.activeElement?.matches("[data-layer=topic] .field-input") === true`, { timeout: 8000 });
+      await page.evaluate(`(() => { const f = document.querySelector("[data-layer=topic] .field-input"); f.value = "trip"; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+      await page.waitFor(`document.querySelector("[data-layer=topic] .topicsaid")?.textContent.includes("one topic") === true`, { timeout: 8000 });
     },
     undo: async (page: Page): Promise<void> => {
-      await page.click(".topicsheet .act:not(.act-topicwrite)");
+      await page.click("[data-layer=topic] .act:not(.act-topicwrite)");
       await page.waitFor(`document.querySelector(".topicsheet") === null`, { timeout: 8000 });
     },
   },
