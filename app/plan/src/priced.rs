@@ -1,17 +1,18 @@
 //! The price of each open todo of a store: the Prodrome's `groups::Plan` read with the moves that
 //! the todos state and against the plan as it is (`docs/SITUATIONS-PLAN-2026-12-12.md`, section 4).
-//! The situations are the todos whose record's role says so; every other open todo is an action,
-//! priced by the situations it moves.
+//! A store with no effects in force is a tree of links and reads as the library reads it, with no
+//! moves. A store that holds effects names its situations by their records' roles.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
 use prodrome_data::event::{Hash, TodoId};
-use prodrome_data::instant::instant_of;
+use prodrome_data::instant::{datetime_of, instant_of};
 use prodrome_fpl::fpl::{Env, Instant, Member, Prodrome, Stores};
 use prodrome_reading::groups::{Gap, Groups, Located, Moves, Plan, Root, Shape, Step, located};
+use prodrome_reading::link;
 use prodrome_todo::event::Effects;
-use suzatary_record::moves::moves_of;
+use suzatary_record::moves::{deadline_in_force, moves_of};
 use suzatary_record::record::{Authored, Entry};
 
 /// An open todo that moves a situation: what it costs, and the situations its effects name, in id
@@ -126,13 +127,23 @@ fn member(env: &Env) -> Member {
     }
 }
 
+/// Whether `entries` hold no effects in force: a tree of links, which the library reads with no
+/// moves. The plan and the prices both ask this one question.
+fn linked(entries: &[Entry]) -> bool {
+    Moves::of(entries).is_empty()
+}
+
 /// The rows of `stores` as one set, and the situations that their records name.
 fn read_of<'a>(stores: &'a [Rows<'_>]) -> (Cow<'a, [Entry]>, Moves) {
     let set: Cow<'_, [Entry]> = match stores {
         [one] => Cow::Borrowed(one.entries),
         many => Cow::Owned(many.iter().flat_map(|rows| rows.entries).cloned().collect()),
     };
-    let moves: Moves = stores.iter().flat_map(Rows::situated).collect();
+    let moves = if linked(&set) {
+        std::iter::empty().collect()
+    } else {
+        stores.iter().flat_map(Rows::situated).collect()
+    };
     (set, moves)
 }
 
@@ -190,43 +201,63 @@ fn named_in(shape: &Shape, stores: &mut BTreeSet<Prodrome>) {
 }
 
 /// The price of each open todo of `rows` that moves a situation, under its store's own root, read
-/// at `now`. A todo whose effects name no situation has no entry, and a store without a root has
-/// none.
+/// at `now`. In a store with effects, a todo that names no situation has no entry; a store without a
+/// root has none.
 #[must_use]
 pub fn prices(rows: &Rows<'_>, now: Instant) -> BTreeMap<TodoId, Priced> {
     rows.own(now)
         .map_or_else(BTreeMap::new, |plan| priced(rows.entries, &plan, now))
 }
 
-/// The price of each open todo of `entries` that moves a situation, against `plan`.
+/// The price of each open todo of `entries` that moves a situation (every one in a linked store),
+/// against `plan`.
 #[must_use]
 pub fn priced(entries: &[Entry], plan: &Plan, now: Instant) -> BTreeMap<TodoId, Priced> {
     priced_by(entries, now, |at| plan.price(at))
 }
 
-/// The price of each open todo of `entries` that moves a situation, as `price` gives it.
+/// The price of each open todo of `entries`, as `price` gives it: in a store with effects, those
+/// that move a situation; in a linked store, all.
 #[must_use]
 pub fn priced_by(
     entries: &[Entry],
     now: Instant,
     price: impl Fn(&Located) -> Option<f64>,
 ) -> BTreeMap<TodoId, Priced> {
+    let at = if linked(entries) {
+        match datetime_of(now) {
+            Ok(at) => Some(at),
+            Err(_) => return BTreeMap::new(),
+        }
+    } else {
+        None
+    };
     entries
         .iter()
         .filter(|entry| entry.is_open())
         .filter_map(|entry| {
             let price = price(&located(entry))?;
-            let missed = entry.reading.effects.iter().all(|effects| match effects {
-                Effects::Due { deadline, .. } => instant_of(*deadline) <= now,
-                Effects::Open { .. } => false,
-            });
-            let moves = moves_of(entry);
+            let (missed, moves) = if let Some(at) = at {
+                let goals = link::goals_of(entries, &entry.key, at)
+                    .into_iter()
+                    .collect();
+                let late = deadline_in_force(entries, &entry.key, at)
+                    .is_some_and(|deadline| deadline <= now);
+                (late, goals)
+            } else {
+                let missed = entry.reading.effects.iter().all(|effects| match effects {
+                    Effects::Due { deadline, .. } => instant_of(*deadline) <= now,
+                    Effects::Open { .. } => false,
+                });
+                (missed, moves_of(entry))
+            };
             let price = if missed {
                 Price::Missed
             } else {
                 Price::Open(price)
             };
-            (!moves.is_empty()).then(|| (entry.key.clone(), Priced { price, moves }))
+            (at.is_some() || !moves.is_empty())
+                .then(|| (entry.key.clone(), Priced { price, moves }))
         })
         .collect()
 }

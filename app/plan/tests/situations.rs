@@ -11,7 +11,9 @@ use prodrome_data::level::{Level, Likelihood};
 use prodrome_data::literal::Datetime;
 use prodrome_data::moves::{Bound, Move, mk_outcome};
 use prodrome_data::policy::Untrusted;
-use prodrome_fpl::fpl::Prodrome;
+use prodrome_fpl::fpl::{Member, Prodrome, Stores};
+use prodrome_reading::groups::{Groups, Moves, Plan, Root};
+use prodrome_reading::link;
 use prodrome_term::fpl;
 use prodrome_term::term::Term;
 use prodrome_todo::event::{Effects, mk_completed, mk_effects_revised};
@@ -345,4 +347,68 @@ fn a_group_emptied_and_dropped_is_an_action_to_the_list_and_the_plan() {
         .find(|row| row.row.id == "a")
         .expect("a row");
     assert_ne!(a.reading, Urgency::Unpriced);
+}
+
+/// A store migrated from effects to links holds no effects in force, and the app prices each of
+/// its open todos exactly as the library's own reading does: the same plan under the same root,
+/// with no moves named.
+#[test]
+fn a_migrated_store_reads_through_the_app_as_through_the_library() {
+    let chain = chain();
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), example())]);
+    let before = read.set(at(3));
+    let held = link::movers(&before.entries(&chain).expect("it reads"));
+    let mut preview = Preview::of(example()).expect("a history");
+    let rows = before.entries(&chain).expect("it reads");
+    let links = link::link(&rows, at(3), "ada", "links", &held).expect("links");
+    let cleared = link::cleared::<Record>(&held, at(3), "ada", "links").expect("cleared");
+    for event in links.events.into_iter().chain(cleared) {
+        preview.ahead(event).expect("written ahead");
+    }
+    let migrated = preview.objects().to_vec();
+    let read = Read::of_objects([(chain.clone(), Untrusted::none(), migrated.clone())]);
+    let set = read.set(at(4));
+    let entries = set.entries(&chain).expect("it reads");
+    assert!(link::movers(&entries).is_empty());
+
+    let app = prices(migrated, 4);
+    let env = set.env(&chain).expect("it reads").expect("an env");
+    let home = Prodrome::Genesis(set.home(&chain).expect("it reads").expect("a genesis"));
+    let stores = Stores::new().with(
+        home.clone(),
+        Member {
+            env,
+            ..Member::default()
+        },
+    );
+    let Root::One(root) = Groups::read(&entries, set.instant(), &stores).root(&home) else {
+        panic!("one root");
+    };
+    let plan = Plan::read_with(
+        &entries,
+        &(home.clone(), root),
+        set.instant(),
+        &Moves::of(&entries),
+        &stores,
+    )
+    .expect("a plan");
+    let library: BTreeMap<String, f64> = entries
+        .iter()
+        .filter(|entry| entry.is_open())
+        .filter_map(|entry| {
+            let price = plan.price(&(home.clone(), entry.key.clone()))?;
+            Some((entry.key.as_str().to_owned(), price))
+        })
+        .collect();
+    assert!(
+        ["a", "b", "f", "n"]
+            .iter()
+            .all(|name| library.contains_key(*name))
+    );
+    assert_eq!(
+        app.iter()
+            .map(|(todo, price)| (todo.clone(), open(price)))
+            .collect::<BTreeMap<_, _>>(),
+        library
+    );
 }
