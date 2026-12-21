@@ -7,7 +7,7 @@
 
 import assert from "node:assert/strict";
 
-import { notInTheClear, suite, trustThisDevice } from "./harness";
+import { letIn, notInTheClear, suite, trustThisDevice } from "./harness";
 
 const app = await suite("bootstrap");
 
@@ -38,7 +38,7 @@ app.scene("with no model answering, Settings connects one by signing in", async 
 
   await app.page.click(`${connect} .act-connect`);
   await app.page.click(`${connect} .act-connect.confirming`);
-  await app.page.waitFor(`document.querySelector('${code} .proposallink') !== null`, { timeout: 30000 });
+  await app.page.waitFor(letIn(`document.querySelector('${code} .proposallink') !== null`), { timeout: 30000 });
   assert.match(
     await app.page.evaluate<string>(`document.querySelector('${code} .proposallink').getAttribute("href")`),
     /^https:\/\/claude\.com\/cai\/oauth\/authorize\?/,
@@ -48,7 +48,7 @@ app.scene("with no model answering, Settings connects one by signing in", async 
   const stopCapture = await app.page.captureNetwork(["/api/"]);
   await app.page.type(`${code} .proposalsecretfield input`, CODE);
   await app.page.click(`${code} .act-finish`);
-  await app.page.waitFor(`document.querySelector(".settingsunanswered") === null`, { timeout: 30000 });
+  await app.page.waitFor(letIn(`document.querySelector(".settingsunanswered") === null`), { timeout: 30000 });
 
   const traffic = await stopCapture();
   notInTheClear(traffic, CODE)

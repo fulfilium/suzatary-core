@@ -8,7 +8,7 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 
-import { notInTheClear, suite, trustThisDevice } from "./harness";
+import { letIn, notInTheClear, suite, trustThisDevice } from "./harness";
 
 const app = await suite("links");
 
@@ -42,7 +42,7 @@ app.scene("a link from a new origin is allowed on its own card, sent once, and c
   const stopCapture = await app.page.captureNetwork(["/api/"]);
   await app.page.type(`${linkCard} .proposalsecretfield input`, LINK);
   await app.page.click(`${linkCard} .act-store`);
-  await app.page.waitFor(`document.querySelector('${allow} .act-allow') !== null`, { timeout: 20000 });
+  await app.page.waitFor(letIn(`document.querySelector('${allow} .act-allow') !== null`), { timeout: 20000 });
   assert.match(await text(`${linkCard} .proposaloutcome`), /first allow https:\/\/cal\.example\.test/, "the refusal is a step");
   assert.match(await text(allow), /https:\/\/cal\.example\.test/, "the Allow card names the origin");
   assert.equal(stored().includes(LINK), false, "nothing is stored before the origin is allowed");
@@ -50,7 +50,7 @@ app.scene("a link from a new origin is allowed on its own card, sent once, and c
   await app.page.click(`${allow} .act-allow`);
   await app.page.click(`${allow} .act-allow.confirming`);
   // The tab sends the link it kept with the Allow: no second paste.
-  await app.page.waitFor(`document.querySelector('${work} .settingshealth')?.textContent.includes("could not be reached") === true`, {
+  await app.page.waitFor(letIn(`document.querySelector('${work} .settingshealth')?.textContent.includes("could not be reached") === true`), {
     timeout: 30000,
   });
   const traffic = await stopCapture();
@@ -63,7 +63,7 @@ app.scene("a link from a new origin is allowed on its own card, sent once, and c
   const health = await text(`${work} .settingshealth`);
   assert.match(health, /its address could not be reached/, health);
   assert.equal(/\blost\b/.test(health), false, health);
-  await app.page.waitFor(`document.querySelector('${linkCard}.proposal-standing .proposalsecretfield input') !== null`, { timeout: 20000 });
+  await app.page.waitFor(letIn(`document.querySelector('${linkCard}.proposal-standing .proposalsecretfield input') !== null`), { timeout: 20000 });
 
   await openSettings(work);
   const home = line("credential:ics/home");
@@ -72,6 +72,6 @@ app.scene("a link from a new origin is allowed on its own card, sent once, and c
   const one = `credentials = ["PLUGIN_ICS_WORK"]`;
   assert.ok(declared.includes(one), "the fixture declares its calendar inline");
   writeFileSync(INSTANCE, declared.replace(one, `credentials = ["PLUGIN_ICS_WORK", "PLUGIN_ICS_HOME"]`));
-  await app.page.waitFor(`document.querySelector('${home} .proposal.proposal-act-secret') !== null`, { timeout: 30000 });
+  await app.page.waitFor(letIn(`document.querySelector('${home} .proposal.proposal-act-secret') !== null`), { timeout: 30000 });
   assert.equal(await text(`${home} h3`), "Home");
 });

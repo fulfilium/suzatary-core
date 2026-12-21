@@ -1025,3 +1025,8 @@ export async function stillAround(page: Page, act: () => Promise<void>, gone: re
   for (const [name, top] of Object.entries(before)) if (!gone.includes(name)) assert.equal(later[name], top, `${name} was at ${top} and is now at ${later[name]}`);
   assert.deepEqual(await page.evaluate<string[]>(`window.__shifts`), [], "a layout shift with no input of the reader's");
 }
+
+// A condition that lets in what the page holds back when it is not yet true: a card that moved after a tap is a reading,
+// and a reading waits behind the updates line until the person shows it.
+export const letIn = (condition: string): string =>
+  `(() => { const ok = (${condition}); if (!ok) { const show = document.querySelector("#toast .toastact"); if (show?.textContent === "Show") show.click() } return ok })()`
