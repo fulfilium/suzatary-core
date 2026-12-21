@@ -8,6 +8,14 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.13] - 2026-12-21
+
+### Added
+- `suzatary todo update <id> --percent N --rationale "…"` writes a todo's own percent in one signed write, so a migrated chain that holds a signing key can price a todo. A todo with a deadline keeps it. Its links do not change.
+
+### Fixed
+- A long token, such as a 64-character digest, now wraps inside a proposed-change card on the Inbox instead of running past its right edge.
+
 ## [2.2.12] - 2026-12-21
 
 - Completes `layerhosts`: Prosopon gets browser hosts for layers, settled marks, focus, stay and toast, and core deletes its copies
