@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.10] - 2026-12-21
+
+### Added
+- `suzatary todos migrate-links --chain <name>` replaces the effects of a chain by links in one signed write, so a chain whose actors hold keys takes the migration. It prints counts only and refuses a chain with a cost move.
+
+## [2.2.9] - 2026-12-21
+
+### Changed
+- The app builds against one copy of the Prodrome: the Prosopon pin moves to 55818fb, which pins the same Prodrome revision, and the stopgap patch is gone. Nothing a person sees changes.
+- `suzatary todo show` prints a todo as text a person reads: its name, state and price, the body and detail of each candidate, what it waits on and its moves. `--json` prints the object it printed before.
+
 ## [2.2.8] - 2026-12-21
 
 - Completes `gatereports`: The gate says why a step is red, and a passing fetch failure does not make one

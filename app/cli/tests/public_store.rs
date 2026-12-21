@@ -895,3 +895,30 @@ fn done_moves_the_situation(instance: &Path) {
         "{said}"
     );
 }
+
+/// The Prodrome's migration writes unsigned objects, which a chain with keyed actors refuses: the
+/// core's verb signs them, so the chain still verifies and no effects stay in force.
+#[test]
+fn migrate_links_signs_what_it_writes() {
+    let (root, instance) = a_box("migrate-links", false);
+    appended(&root, "zzsituation", "situation", 0.3);
+    appended(&root, "zzaction", "todo", 0.75);
+    crate::todos::appended(
+        &root,
+        "events",
+        crate::todos::moving("zzaction", "zzsituation"),
+    );
+    let keys = [
+        (suzatary_signatures::signatures::BOX_KEY, SEED.to_owned()),
+        (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
+    ];
+    let migrated = signing(
+        &instance,
+        &["todos", "migrate-links", "--chain", "life"],
+        &keys,
+    );
+    took("migrate-links", &migrated);
+    let said = String::from_utf8_lossy(&migrated.stdout);
+    assert!(said.contains("effects in force after 0"), "{said}");
+    took("verify", &signing(&instance, &["verify"], &keys));
+}
