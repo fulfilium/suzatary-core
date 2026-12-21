@@ -5,9 +5,7 @@ use crate::part::{Mark, PieKind};
 use prosopon::ToastKind;
 
 use chrono::NaiveDate;
-use components::{
-    Checkbox, Component, Disclosure, Fold, Folds, Press, Role as ToggleRole, Switch, Tick, Toggle,
-};
+use components::{Disclosure, Fold, Folds, Go, Role as ToggleRole, Switch, Tick, checkbox, toggle};
 use prodrome_json::FromJson;
 use std::collections::BTreeMap;
 use suzatary_api::wire::{Attachment, Levelled, Membership, Moved, TodoPayload, UpdateTodo};
@@ -1471,10 +1469,7 @@ impl Model {
         let line = |(i, s): (usize, &SubTodo)| {
             let item = if self.writes() {
                 let tick = Tick::from(Switch::from(s.done));
-                vec![
-                    Checkbox::view(&(), &Checkbox::new(s.body.as_str(), tick))
-                        .map(move |Press| Msg::Tick(i)),
-                ]
+                vec![checkbox(s.body.as_str(), tick, Msg::Tick(i))]
             } else {
                 vec![
                     view! { Span "box" [if s.done { "✓" } else { "" }] },
@@ -1983,8 +1978,7 @@ impl Edit {
             self.detail.view("detail", "detail, in Typst markup — empty clears it", |t| Msg::Edit(EditMsg::Detail(t))),
             groups_row(groups),
             form::compact("edit-waiting", "What it is blocked on", "what it is blocked on — empty clears it", &self.waiting, |w| Msg::Edit(EditMsg::Waiting(w)), Some(Msg::Edit(EditMsg::Save))),
-            Checkbox::view(&(), &Checkbox::new("change the cycle", Tick::from(Switch::from(self.reprice == Reprice::Moved))))
-                .map(move |Press| e(EditMsg::Reprice)),
+            checkbox("change the cycle", Tick::from(Switch::from(self.reprice == Reprice::Moved)), e(EditMsg::Reprice)),
             (self.reprice == Reprice::Moved).then(|| view! { Div "editprice" [
                 self.price.view().map(|p| Msg::Edit(EditMsg::Price(p))),
                 form::compact("edit-why", "Why the new cycle", "why this cycle", &self.rationale, |r| Msg::Edit(EditMsg::Rationale(r)), Some(Msg::Edit(EditMsg::Save))),
@@ -2003,8 +1997,12 @@ fn groups_row(groups: &[Chip]) -> Option<Node<Msg>> {
     let chip = |c: &Chip| {
         let (group, tap) = (c.group.clone(), c.tap);
         let on = Switch::from(tap == Attachment::Detach);
-        Toggle::view(&(), &Toggle::new(ToggleRole::Switch, c.group.as_str(), on))
-            .map(move |Press| Msg::Regroup(group.clone(), tap))
+        toggle(
+            ToggleRole::Switch,
+            c.group.as_str(),
+            on,
+            Go::Act(Msg::Regroup(group, tap)),
+        )
     };
     (!groups.is_empty()).then(|| view! { Div "chipfield" [
         para("chipprompt", "Groups"),
