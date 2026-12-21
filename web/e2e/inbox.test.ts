@@ -339,6 +339,21 @@ app.scene("a triage card and a changeset open on their summary, and a tap perfor
   // Nothing of this scene is left standing for a later file.
 });
 
+app.scene("a long digest in a card wraps inside the card, closed and opened, at phone width", async () => {
+  const id = await propose(WRITE_BASE, "propose a changeset holding a long digest", 0);
+  await openInbox(app.page, WRITE_BASE);
+  const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+  const PAST = `(() => { const c = document.querySelector('${card}'); const edge = c.getBoundingClientRect().right; return [...c.querySelectorAll("*")].filter((e) => e.getBoundingClientRect().right > edge + 1).map((e) => e.className); })()`;
+  await app.page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 10000 });
+  assert.deepEqual(await app.page.evaluate<string[]>(PAST), [], "nothing in the closed card passes its edge");
+  await shoot(card, "digest-folded");
+  await tapped(app.page, `${card} .proposaldetails .fold`);
+  await app.page.waitFor(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
+  await shoot(card, "digest-open");
+  assert.deepEqual(await app.page.evaluate<string[]>(PAST), [], "nothing in the opened card passes its edge");
+  await dismissed(card, "e2e cleanup");
+});
+
 // A 403 is the box's word that it does not take the post for now, which is no verdict on the tap: the page keeps it
 // unsent and posts it again, so lifting the refusal is all it needs.
 app.scene("a tap the box refused for now is posted again and reaches the box", async () => {
