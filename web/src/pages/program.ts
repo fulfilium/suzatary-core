@@ -154,6 +154,7 @@ export namespace program {
       case "Thirty":
         return chains.ask({ type: "Thirty", chain: q.chain, id: q.id, ms: q.ms }, lane)
       case "Tree":
+        ownWrite()
         return chains.ask({ type: "Tree", basis: q.basis, members: q.members, by: q.by }, lane)
       case "Line":
         ownWrite()

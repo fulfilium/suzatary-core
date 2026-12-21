@@ -75,17 +75,18 @@ export const toast = (message: string, action?: { readonly label: string; readon
 /** What moved without the person. */
 export const aside = host.aside;
 
-// When this device last began or finished an act of its person. What that act brings about (a refusal, a price) is the
-// person's own step, not an outside reading: for a few seconds a page that holds such a reading shows it at once.
-const OWN_WRITE_MS = 6000;
-let ownWriteAt = Number.NEGATIVE_INFINITY;
+// While this device has an act of its person in flight or just answered, what that act brings about (a refusal, a price,
+// a healed line) is the person's own step, not an outside reading, however late it comes: a page that holds such a
+// reading shows it at once. The person scrolling takes the door shut again, for then they are reading, not waiting.
+let answering = false;
 export function ownWrite(): void {
-  ownWriteAt = time.now();
+  answering = true;
 }
+for (const kind of ["wheel", "touchmove"]) window.addEventListener(kind, () => (answering = false), { capture: true, passive: true });
 
 /** The rows a page holds back, by its root: 0 takes its share of the line away. */
 export function updates(rows: number, show: () => void, within: HTMLElement): void {
-  if (rows > 0 && time.now() - ownWriteAt < OWN_WRITE_MS) {
+  if (rows > 0 && answering) {
     waiting.delete(within);
     queueMicrotask(show);
   } else if (rows === 0) waiting.delete(within);
