@@ -1122,6 +1122,7 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
     ] };
     let said = view! { P {Class => if breaks { "topicsaid problem" } else { "topicsaid legend" }, Role => "status"} [words] };
     let panel = Panel::new(
+        crate::layers::Sheeted::Topic.id(),
         heading,
         Fold::Open,
         "topicsheetbody",

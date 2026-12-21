@@ -2489,6 +2489,7 @@ impl Model {
         let open = self.lift == Fold::Open;
         let shown = if open { Share::FULL } else { Share::EMPTY };
         let panel = Panel::new(
+            crate::layers::Sheeted::Add.id(),
             "Add a todo",
             self.lift,
             "addsheetbody",

@@ -236,6 +236,7 @@ fn go(route: &Route) -> Vec<Effect<Ask>> {
 /// The sheet's frame: a `components::Sheet` of the app's stack, named `Find` there.
 fn frame(inset: Inset, label: &str, body: Node<Msg>) -> Node<Msg> {
     let panel = Panel::new(
+        crate::layers::Sheeted::Find.id(),
         label,
         Fold::Open,
         "sheetbody",
