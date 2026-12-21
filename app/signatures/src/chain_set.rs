@@ -168,7 +168,7 @@ impl<'a> Member<'a> {
         }
     }
 
-    /// The date the stretch this member was read in ends, if any event is dated after it.
+    /// The date that ends the stretch this member was read in.
     fn end(&self) -> Option<Datetime> {
         match self {
             Member::Priced(.., end) | Member::Failed(_, _, end) => *end,

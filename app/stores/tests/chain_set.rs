@@ -604,8 +604,7 @@ proptest::proptest! {
 proptest::proptest! {
     #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
 
-    /// The set's end is the earliest end of its members' stretches: the least event date after the
-    /// instant in any member.
+    /// The set ends at the earliest end of its members' stretches.
     #[test]
     fn the_sets_end_is_the_earliest_member_end(
         life in proptest::collection::btree_set(1u32..22, 1..6),
