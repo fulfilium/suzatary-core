@@ -2,7 +2,7 @@
 //! the list (or the stream) while words are typed.
 
 use chrono::NaiveDate;
-use components::{Choice, Chosen, Component, Pick};
+use components::{Chosen, Go, choice};
 use suzatary_conversations::secretary::search::{Hit, Side};
 use suzatary_conversations::secretary::store::Kind;
 use suzatary_topics::wire::topics::{ConversationRow, Counted, RowWords, SearchPayload};
@@ -403,18 +403,19 @@ pub(crate) fn view<M: Clone + 'static>(
     // Instants and ids are ASCII, so their bytes order them.
     rows.sort_by(|a, b| b.last_at.cmp(&a.last_at).then_with(|| a.id.cmp(&b.id)));
     let reviews = all.iter().filter(|r| r.kind == Kind::Review).count();
-    let filters = Choice::new(
+    let filters = choice(
         "Which conversations",
-        Chosen::Required(l.filter),
+        &Chosen::Required(l.filter),
         [
             (Filter::Topics, "Topics".into()),
             (Filter::Reviews, format!("Reviews · {reviews}").into()),
         ],
+        move |f| Go::Act(ev(Ev::Filtered(*f))),
     );
     let older = rows.len().saturating_sub(l.shown);
     view! { Div "chatsections" [
         card(pinned.iter().map(|r| row(r, current, offsets, today)).collect()),
-        Choice::view(&(), &filters).map(move |Pick(f)| ev(Ev::Filtered(f))),
+        filters,
         if rows.is_empty() {
             chrome::empty(match l.filter {
                 Filter::Topics => "No topics yet.",

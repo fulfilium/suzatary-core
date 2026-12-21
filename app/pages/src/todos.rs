@@ -7,8 +7,7 @@ use components::layers::Opener;
 use components::sheet::Sheet as Panel;
 use components::stack::Named as _;
 use components::{
-    Chosen, Component, Disclosure, Fold, Folds, Header, Inset, Pick, Press, Role, Share, Switch,
-    Toggle,
+    Chosen, Disclosure, Fold, Folds, Go, Header, Inset, Role, Share, Switch, choice, toggle,
 };
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
@@ -2335,19 +2334,19 @@ impl Model {
     }
 
     fn finder(&self) -> Node<Msg> {
-        let toggle = |label: &str, on: bool, m: Msg| {
-            Toggle::view(&(), &Toggle::new(Role::Pressed, label, Switch::from(on)))
-                .map(move |Press| m.clone())
+        let pressed = |label: &str, on: bool, m: Msg| {
+            toggle(Role::Pressed, label, Switch::from(on), Go::Act(m))
         };
-        let states = components::Choice::new(
+        let states = choice(
             "state",
-            Chosen::Required(self.filter.states),
+            &Chosen::Required(self.filter.states),
             [
                 (States::Open, "Open"),
                 (States::Done, "Done"),
                 (States::All, "All"),
             ]
             .map(|(s, label)| (s, label.into())),
+            |s| Go::Act(Msg::Narrow(Narrow::States(*s))),
         );
         let chips = |values: Vec<String>,
                      any: &str,
@@ -2378,10 +2377,11 @@ impl Model {
             },
             &[],
         );
-        let by = components::Choice::new(
+        let by = choice(
             "group by",
-            Chosen::Required(self.by),
+            &Chosen::Required(self.by),
             GROUPINGS.map(|(g, label)| (g, label.into())),
+            |g| Go::Act(Msg::By(*g)),
         );
         view! { Div "finder" {Id => "finder", Hidden => self.find == Fold::Shut} [
             view! { Div "filterbar" [
@@ -2393,17 +2393,17 @@ impl Model {
                     ),
                 ] },
                 view! { Div "filterline" [
-                    components::Choice::view(&(), &states).map(|Pick(s)| Msg::Narrow(Narrow::States(s))),
-                    toggle("Needs a look", self.filter.attention, Msg::Narrow(Narrow::Attention)),
-                    toggle("Waiting", self.filter.waiting, Msg::Narrow(Narrow::Waiting)),
-                    toggle("Dated", self.filter.dated, Msg::Narrow(Narrow::Dated)),
+                    states,
+                    pressed("Needs a look", self.filter.attention, Msg::Narrow(Narrow::Attention)),
+                    pressed("Waiting", self.filter.waiting, Msg::Narrow(Narrow::Waiting)),
+                    pressed("Dated", self.filter.dated, Msg::Narrow(Narrow::Dated)),
                 ] },
                 view! { Div "facets" [
                     self.section_chips(),
                     (kinds.len() > 1).then(|| chips(kinds, "Any kind", "no kind", &self.filter.kind, &|c| Msg::Narrow(Narrow::Kind(c)))),
                 ] },
             ] },
-            view! { Div "groupby" [view! { Span "groupbylabel" ["Group by"] }, components::Choice::view(&(), &by).map(|Pick(g)| Msg::By(g))] },
+            view! { Div "groupby" [view! { Span "groupbylabel" ["Group by"] }, by] },
         ] }
     }
 

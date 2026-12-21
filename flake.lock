@@ -107,17 +107,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1797839213,
-        "narHash": "sha256-KLdBtrtv/tfpMGrEzbiE8bzUlSmO5iZxBbX7YJM8WrU=",
+        "lastModified": 1797852409,
+        "narHash": "sha256-MZcy+Bgret2yg7rF7af3XP2TzNzzrVrLGIY9GbMEVkA=",
         "owner": "fulfilium",
         "repo": "prodrome",
-        "rev": "abdcc9f98c660bc06d62c6f7a1b938f9e187b51b",
+        "rev": "997699dca0b654c2c4e74df30831c39faa70a8e9",
         "type": "github"
       },
       "original": {
         "owner": "fulfilium",
         "repo": "prodrome",
-        "rev": "abdcc9f98c660bc06d62c6f7a1b938f9e187b51b",
+        "rev": "997699dca0b654c2c4e74df30831c39faa70a8e9",
         "type": "github"
       }
     },
@@ -134,17 +134,17 @@
         ]
       },
       "locked": {
-        "lastModified": 1797854220,
-        "narHash": "sha256-fxSdRNTGN/QwSELOvcZdsbTP3I7p/HbnbZQOVQ9ZTSA=",
+        "lastModified": 1797880908,
+        "narHash": "sha256-hi+IEbib2+VALyKk8JtiBC9sPySTFmEjmFSoiOxe/pk=",
         "owner": "fulfilium",
         "repo": "prosopon",
-        "rev": "4068f33b91823f6e2cea8b8b5769a4a4e95fd578",
+        "rev": "7b890198926f5f98591ecc68b39c61fa86d2c8bd",
         "type": "github"
       },
       "original": {
         "owner": "fulfilium",
         "repo": "prosopon",
-        "rev": "4068f33b91823f6e2cea8b8b5769a4a4e95fd578",
+        "rev": "7b890198926f5f98591ecc68b39c61fa86d2c8bd",
         "type": "github"
       }
     },
