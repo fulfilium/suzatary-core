@@ -7,6 +7,7 @@ import type { Nothing } from "../wire/generated/prosopon"
 import type { Answer, At, Handle, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
+import payload from "../wire/generated/payload"
 import asked from "../app/asked"
 import app from "../app/app"
 import time from "../app/time"
@@ -111,9 +112,14 @@ export namespace program {
     answer(p).catch((e: unknown): Answer => ({ type: "Refused", status: e instanceof http.ApiError ? e.status : 0, words: lo.reason(e) }))
 
   // One register per path, so a page opened again draws what the tab last read.
+  // The heads a prices reading says it read, kept by the bytes it was read as: the body is decoded once, here.
+  const readOf = new WeakMap<Uint8Array, { [chain in string]?: Array<string> }>()
+  const isPrices = (path: string): boolean => path.split("?")[0]?.endsWith("/prices") === true
+  const priced = (path: string): Promise<text.Text<unknown>> =>
+    http.readDecoded(path, payload.PricesPayload).then(({ text: t, value }) => (readOf.set(t.bytes, value.read), t))
   const held = asked.family(
     (path: string) => path,
-    (path: string) => answer(http.read(path)),
+    (path: string) => answer(isPrices(path) ? priced(path) : http.read(path)),
   )
 
   // Kept in this tab's memory only (no register, replica or storage) so a later act resends it; the page never holds it.
@@ -256,11 +262,8 @@ export namespace program {
   // The heads a reading says it read, as the state it was read at; a reading that names none says nothing, and includes nothing.
   const stateOf = (r: lo.T<Answer>): At | null => {
     if (r.type !== "Val" || r.v.type !== "Done") return null
-    const said: unknown = JSON.parse(new TextDecoder().decode(r.v.body))
-    if (typeof said !== "object" || said === null || !("read" in said)) return null
-    const heads: { [key in string]?: Array<string> } = {}
-    for (const [chain, tips] of Object.entries(said.read ?? {})) if (Array.isArray(tips)) heads[chain] = tips.map(String)
-    return { read: heads, waiting: [], refused: [] }
+    const read = readOf.get(r.v.body)
+    return read === undefined ? null : { read, waiting: [], refused: [] }
   }
 
   // A source is turned into its listener here and nowhere else; the slot is the handle of the ask its inputs carry.

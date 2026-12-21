@@ -117,6 +117,7 @@ export namespace written {
       retried(name)
     }
 
+    // TOTAL: a throw at any step answers what was made before it, so a caller's keep always follows.
     const signing = async <A>(name: N, changes: () => readonly string[], made: (literal: string) => A): Promise<Signed<A>> => {
       const done: A[] = []
       if (entry(name).signs() !== "Signs") return { type: "Signed", made: done }
@@ -146,7 +147,7 @@ export namespace written {
       return { ...signed, changes: changes.map(c => c.hash) }
     }
 
-    //
+    // NO TURN IS HELD ACROSS A REQUEST: each post goes outside every turn and each answer settles in a turn of its own.
     const lanes = new Map<N, Promise<void>>()
     const handOver = (name: N): Promise<void> => {
       const next = (lanes.get(name) ?? Promise.resolve()).then(() => settledThenPosted(name)).then(

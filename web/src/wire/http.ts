@@ -224,6 +224,12 @@ export namespace http {
     return text.of(early.bytes)
   }
 
+  // A read the decoder accepted, with the value it decoded: the one parse of the body, at the edge.
+  export const readDecoded = async <A>(path: string, decoder: d.Decoder<A>): Promise<{ readonly text: text.Text<A>; readonly value: A }> => {
+    const t = await body(path, WALL, "Kept")
+    return { text: text.said(t), value: parsed(path, decoder, t) }
+  }
+
   // The box's body as it came, for a reader that parses it itself.
   export const read = (path: string, bound: Bound = WALL, keeping: Keeping = "Kept"): Promise<text.Text<unknown>> => body(path, bound, keeping).then(text.said)
 
