@@ -85,6 +85,19 @@ pub(crate) fn alert<A>(words: String) -> Effect<A> {
 
 pub type Input<H, A, S = Never, B = Text> = prosopon::Input<Context, H, A, S, B>;
 
+/// The `Program::holds` of a page whose messages carry the host's inputs as `Msg::Host`: a reading
+/// of the context or of a held ask waits as the newest of its source, and every other message is a
+/// change.
+macro_rules! holds_input {
+    () => {
+        fn holds(msg: &Msg) -> Option<viewtree::Source<Self::Slot>> {
+            let Msg::Host(input) = msg else { return None };
+            input.reading_of()
+        }
+    };
+}
+pub(crate) use holds_input;
+
 /// A page's flags: this application's context, and where the page was opened.
 pub type Opened<A> = prosopon::Opened<Context, A>;
 

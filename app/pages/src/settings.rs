@@ -317,6 +317,8 @@ impl Program for Settings {
         (model, Vec::new())
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Stream> {
         let rows = m.rows.rows();
         let cards = card::listening(

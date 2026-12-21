@@ -2613,6 +2613,8 @@ impl Program for Todos {
         (Model::open(f), Vec::new())
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(m: &Model) -> Listening<Hold, Ask, Listen> {
         m.listening()
     }

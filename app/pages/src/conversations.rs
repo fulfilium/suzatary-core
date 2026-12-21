@@ -76,6 +76,8 @@ impl Program for Conversations {
         (m, Vec::new())
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         [
             Some(watch(Hold::Chats, Local::Conversations)),

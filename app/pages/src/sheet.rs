@@ -100,6 +100,8 @@ impl Program for Sheet {
         )
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         let inset = watch(Hold::Inset, Local::Inset);
         match &m.page {

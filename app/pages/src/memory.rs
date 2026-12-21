@@ -123,6 +123,8 @@ impl Program for Memory {
         (m, Vec::new())
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(_: &Model) -> Listening<Hold, Ask> {
         [Hold::Memory, Hold::Record]
             .into_iter()

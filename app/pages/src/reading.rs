@@ -141,6 +141,8 @@ impl<V: View> Program for One<V> {
         (m, Vec::new())
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(m: &Model<V>) -> Listening<Hold, Ask> {
         let mentions = match &m.reading {
             Reading::Val { v } => V::mentions(v),

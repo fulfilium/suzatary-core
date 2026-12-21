@@ -98,6 +98,8 @@ impl Program for About {
         (m, Vec::new())
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(_: &Model) -> Listening<Hold, Ask> {
         [
             hold(Hold::About, Question::About.path()),

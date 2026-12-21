@@ -2065,6 +2065,8 @@ impl Program for Todo {
         (Model::open(f), Vec::new())
     }
 
+    crate::runtime::holds_input!();
+
     fn subscriptions(m: &Model) -> Listening<Hold, Ask> {
         m.listening()
     }
