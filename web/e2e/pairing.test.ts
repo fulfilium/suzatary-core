@@ -7,6 +7,9 @@
  */
 
 import assert from "node:assert/strict";
+import { mkdirSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { atTheTerminal, pairAtTheBox, PHONE, SIGNED_POST, suite, unfolded, WRITE_BASE } from "./harness";
 
@@ -59,9 +62,14 @@ app.scene("an untrusted device is trusted with the code from the box, its card l
   await app.page.waitFor(`document.querySelector(".settingshere #device") !== null`);
   await app.page.type(".settingshere #device", code === "ZZZZ-ZZZZ" ? "XXXX-XXXX" : "ZZZZ-ZZZZ");
   await app.page.click(".settingshere .act-paircode");
-  await app.page.waitFor(`(${toast}).includes("4 tries left")`, { timeout: 20000 });
+  await app.page.waitFor(`(document.querySelector(".settingshere .field-said")?.textContent ?? "").includes("4 tries left")`, { timeout: 20000 });
+  assert.equal(await app.page.evaluate<string>(toast), "", "a wrong code is said under its field, not in a toast");
+  const shots = process.env["SUZATARY_SHOTS"] ?? join(tmpdir(), "suzatary-shots");
+  mkdirSync(shots, { recursive: true });
+  await app.page.screenshot(join(shots, "phone-light-settings-code-refused.png"));
 
   await app.page.evaluate(`(() => { const f = document.querySelector(".settingshere #device"); f.value = ""; f.dispatchEvent(new Event("input")); return true })()`);
+  await app.page.waitFor(`document.querySelector(".settingshere .field-said") === null`, { timeout: 4000 });
   await app.page.type(".settingshere #device", code.toLowerCase());
   // The box takes the code and its answer is lost: the page goes on from the chain, and nothing it asked is left standing.
   await app.page.loseResponses(["/api/devices/ask"]);
