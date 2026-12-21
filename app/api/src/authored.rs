@@ -284,6 +284,34 @@ pub fn revise_moves(
     })
 }
 
+/// A todo's own percent as a person set it, through the function `todo update --percent` runs.
+///
+/// # Errors
+/// The percent is outside 0 to 100, or `authoring::revise_percent` refuses the todo.
+pub fn percent(
+    sides: &Sides,
+    todo: &str,
+    percent: u8,
+    why: &str,
+    at: Datetime,
+    actor: &str,
+    writing: Writing<'_>,
+) -> Result<Written, Refusal> {
+    let moment = Moment {
+        at,
+        zone: writing.zone,
+    };
+    let level = prodrome_data::level::Level::new(f64::from(percent) / 100.0)
+        .map_err(|e| Refusal::bad_request(e.to_string()))?;
+    let event =
+        authoring::revise_percent(sides, todo, level, why, moment, actor, writing.untrusted)?;
+    Ok(Written {
+        todo: todo.to_owned(),
+        event,
+        follows: Vec::new(),
+    })
+}
+
 /// A situation's level as a person set it, through the function `situation set` runs.
 ///
 /// # Errors
