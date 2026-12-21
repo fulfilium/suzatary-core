@@ -92,7 +92,7 @@ pub enum Act {
     /// `suzatary_record::moves::text`.
     Moves {
         todo: String,
-        /// `+s=0.9,+t<=0.4/1,-u`; "" for no edit, as when only the deadline changes.
+        /// `+s,+t,-u`; "" for no edit, as when only the deadline changes.
         moves: String,
         /// A day, or `none`; kept when absent.
         due: Patch<String>,
@@ -434,7 +434,7 @@ impl Act {
                     why: why.clone(),
                 };
                 authoring::revise_effects(sides, &moving, now, by.actor(), untrusted)
-                    .map(|event| vec![event])
+                    .map(|(first, rest)| std::iter::once(first).chain(rest).collect())
             }
             Act::Members { group, add, remove } => {
                 regrouped(group, add, remove, sides, building).map(|event| vec![event])
@@ -1325,7 +1325,7 @@ mod tests {
         };
         let moves = Act::Moves {
             todo: "gym".to_owned(),
-            moves: "+quietstreet=0.9".to_owned(),
+            moves: "+quietstreet".to_owned(),
             due: Patch::Keep,
             why: "Going keeps the street quiet.".to_owned(),
         };

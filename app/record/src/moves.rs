@@ -6,10 +6,13 @@ use chrono::NaiveDate;
 use prodrome_dag::registers::fold;
 use prodrome_data::event::TodoId;
 use prodrome_data::level::Likelihood;
-use prodrome_data::moves::{Bound, Move, Outcome};
+use prodrome_data::moves::{Bound, Move};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::instant_of;
 use prodrome_reading::fold::{content, read};
+use prodrome_reading::groups::in_force as spec_in_force;
+use prodrome_reading::link;
+use prodrome_term::term::{KernelF, Term, TermF};
 use prodrome_todo::event::Effects;
 use suzatary_base::capability::Datetime;
 
@@ -33,18 +36,10 @@ pub struct Moving {
 /// One change to the map of situations a todo moves.
 #[derive(Debug, Clone)]
 pub enum MoveEdit {
-    /// The situation's move, which replaces any it has.
-    Set(TodoId, Given),
+    /// The todo moves the situation: a link into its group.
+    Set(TodoId),
     /// The situation leaves the map.
     Drop(TodoId),
-}
-
-/// The move a person gives one situation: with a deadline, also its level once the deadline has
-/// passed.
-#[derive(Debug, Clone, Copy)]
-pub enum Given {
-    Done(Move),
-    ByDeadline(Outcome),
 }
 
 /// The deadline of a todo that moves situations, or none.
@@ -86,6 +81,56 @@ pub fn shown(candidates: &[Effects]) -> Vec<Vec<String>> {
         return Vec::new();
     }
     candidates.iter().map(words).collect()
+}
+
+/// What a todo moves as the rows hold it: the words of its effects where any todo of the store
+/// has effects in force, else the goals whose group holds it, and its own course's deadline
+/// whether or not it moves any.
+#[must_use]
+pub fn shown_in(
+    rows: &[Entry],
+    todo: &TodoId,
+    at: Datetime,
+    candidates: &[Effects],
+) -> Vec<Vec<String>> {
+    if !link::movers(rows).is_empty() {
+        return shown(candidates);
+    }
+    let lines: Vec<String> = deadline_in_force(rows, todo, at)
+        .map(|deadline| format!("due {}", (deadline - chrono::Duration::seconds(1)).date()))
+        .into_iter()
+        .chain(
+            link::goals_of(rows, todo, at)
+                .into_iter()
+                .map(|goal| format!("{goal}: linked")),
+        )
+        .collect();
+    if lines.is_empty() {
+        Vec::new()
+    } else {
+        vec![lines]
+    }
+}
+
+/// The deadline that the course of `todo` in force at `at` carries, where it has one.
+#[must_use]
+pub fn deadline_in_force(
+    rows: &[Entry],
+    todo: &TodoId,
+    at: Datetime,
+) -> Option<chrono::NaiveDateTime> {
+    rows.iter()
+        .find(|row| &row.key == todo)
+        .and_then(|row| deadline_of(spec_in_force(row.spec(), instant_of(at))))
+}
+
+/// The deadline that a course carries, where it has one.
+fn deadline_of(course: &Term) -> Option<chrono::NaiveDateTime> {
+    match course.out() {
+        TermF::Kernel(KernelF::Decay { end_date, .. }) => Some(*end_date),
+        TermF::Kernel(KernelF::Offset { term, .. }) => deadline_of(term),
+        _ => None,
+    }
 }
 
 fn move_words(done: Move) -> String {

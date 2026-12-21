@@ -109,15 +109,12 @@ impl Holds for TriageSurface {
         gains a reference to this one in the same write, so its value composes \
         this one's. A todo with no `parent` is in no group: the owner sees it under \
         \"Not attached\". `context` lists the groups.\n\
-        `moves`: the situations this todo moves once it is done, over situations that already \
+        `moves`: the situations this todo feeds once it is done, over situations that already \
         exist (`context` lists each with its level and its last reason). A term is \
-        `+<situation>=<level>` (the situation is held at or above that level once the todo is \
-        done) or `+<situation><=<level>` (at or below it, a cost), with `/<level>` after it for \
-        the level if the deadline passes unmet and `@<chance>` for how likely the move is, \
-        terms separated by commas: `+filing=0.9,+budget<=0.4/1`. Levels are numbers from 0 to \
-        1, low is urgent. A situation whose level a measure writes is refused. `due`: the \
-        deadline those moves read, a day or `none`; with a deadline every move names its missed \
-        level. You declare no situation and set no level: the secretary does. A todo with no `moves` \
+        `+<situation>` (the todo feeds it) or `-<situation>` (it no longer does), terms \
+        separated by commas: `+filing,-old`. A situation whose level a measure writes is \
+        refused. `due`: the deadline of the todo, a day; it stays while the todo feeds no \
+        situation. You declare no situation and set no level: the secretary does. A todo with no `moves` \
         moves no situation and has no price.\n\
         `chain`: WHICH LIST it goes in, and this is a decision, not a detail. \
         Leave it out for the owner's own todos — mail, deadlines, people, money, \
