@@ -12,7 +12,7 @@ use suzatary_record::level::Level;
 use suzatary_todo::wire::todo::{Entry, EntryState};
 use viewtree::{Node, view};
 
-use crate::form;
+use crate::form::{self, Refusal};
 use crate::todo::{MovesMsg, Msg};
 use crate::todoparts::kind;
 use viewtree::Attr::Type;
@@ -23,7 +23,7 @@ use viewtree::kit::para;
 pub(crate) struct Giving {
     picked: BTreeSet<String>,
     pub(crate) due: String,
-    pub(crate) said: Option<String>,
+    pub(crate) said: Refusal,
 }
 
 /// The open situations whose level a person judged: the ones a move may name.
@@ -90,9 +90,9 @@ impl Giving {
                 para("chipprompt", "Situations"),
                 view! { Div "chiprow" [situations.iter().map(pick).collect::<Vec<_>>()] },
             ] }),
-            form::day("give-due", "Date", Some(today), &self.due, None, |d| Msg::Moves(MovesMsg::Due(d))),
+            form::day("give-due", "Date", Some(today), &self.due, &self.said, |d| Msg::Moves(MovesMsg::Due(d)), Msg::Moves(MovesMsg::Send)),
             view! { Button "addbtn" {Type => "button"} @click(Msg::Moves(MovesMsg::Send)) ["Set moves"] },
-            form::refusal(self.said.as_deref()),
+            self.said.view(),
         ] }
     }
 }

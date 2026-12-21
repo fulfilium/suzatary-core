@@ -1247,6 +1247,54 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector(".curvebox .curveplot") !== null`, { timeout: 8000 });
     },
   },
+  // A deferral the box refuses, on the todo `deferred-graph` made: typing, refused (the box's words under the date, the
+  // page where it was), the next edit (the words gone). Taken after `deferred-graph`, which authors the todo.
+  {
+    name: "defer-done",
+    hash: "#/todo/deferralgraphdemo",
+    ready: `document.querySelector(".deferbox .fold") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
+      const open = `document.querySelector(".deferbox .fold")?.getAttribute("aria-expanded") === "true"`;
+      if (!(await page.evaluate<boolean>(open))) await page.click(".deferbox .fold");
+      await page.waitFor(open, { timeout: 2000 });
+      const day = (value: string): string => `(() => {
+        const node = document.querySelector(".deferbox input[type=date]");
+        node.value = "${value}";
+        node.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      })()`;
+      await page.evaluate(day("2020-01-01"));
+      await toastAway(page);
+      await snap("defer-typing");
+      await page.click(".deferbox .addbtn");
+      await page.waitFor(`document.querySelector(".deferbox .field-said") !== null`, { timeout: 4000 });
+      await snap("defer-refused");
+      await page.evaluate(day("2020-01-02"));
+      await page.waitFor(`document.querySelector(".deferbox .field-said") === null`, { timeout: 4000 });
+      await snap("defer-edited");
+      await page.evaluate(day(new Date(Date.now() + 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)));
+      await page.click(".deferbox .addbtn");
+      await page.waitFor(`document.getElementById("toast")?.textContent?.includes("deferred") === true`, { timeout: 4000 });
+    },
+  },
+  // The conversation's rename open: its field, Rename and the new Cancel.
+  {
+    name: "conversation-rename",
+    hash: "#/secretary/default",
+    ready: `document.querySelector(".convhead .act-rename") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page): Promise<void> => {
+      await page.click(".convhead .act-rename");
+      await page.waitFor(`document.querySelector(".convhead .act-cancelrename") !== null`, { timeout: 4000 });
+    },
+    undo: async (page: Page): Promise<void> => {
+      await page.click(".convhead .act-cancelrename");
+      await page.waitFor(`document.querySelector(".convhead .act-rename") !== null`, { timeout: 4000 });
+    },
+  },
   // The fixture's `repo` is a temp dir, so no secretspec and no endpoint: the ceiling is absent here.
   { name: "about", hash: "#/about", ready: `document.querySelector(".aboutversion") !== null` },
   { name: "briefings", hash: "#/briefings", ready: `document.querySelector("#view .pagetitle")?.textContent === "Briefings"` },

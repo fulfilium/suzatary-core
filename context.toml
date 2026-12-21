@@ -436,7 +436,7 @@ scripts = ["scripts/web-inputs.sh"]
 name = "pages"
 path = "app/pages"
 shape = "crate"
-depends = ["api", "base", "cards", "components", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-data", "prodrome-json", "prodrome-todo", "prosopon", "record", "release", "tiles", "todo", "topics", "triage", "viewtree"]
+depends = ["api", "base", "cards", "components", "connect", "conversations", "health", "held", "inbox", "lines", "mail", "memory", "plan", "prodrome-data", "prodrome-json", "prodrome-todo", "prosopon", "record", "release", "tiles", "tileshost", "todo", "topics", "triage", "viewtree"]
 scripts = ["scripts/wire.sh", "scripts/web-inputs.sh"]
 
 [[unit]]
@@ -626,32 +626,38 @@ use = 9991
 
 [[library]]
 source = "https://github.com/fulfilium/prosopon"
-rev = "bfb76dea4aaed3208aeaf0a9e19772283d2b84f1"
+rev = "e954bd2b5037015aea3ae278f4d36fbcb9507bcb"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
 name = "viewtree"
 path = "crates/viewtree"
 shape = "crate"
-use = 15034
+use = 26937
 
 [[library.external]]
 name = "tiles"
 path = "crates/tiles"
 shape = "crate"
-use = 12630
+use = 12693
+
+[[library.external]]
+name = "tileshost"
+path = "crates/tileshost"
+shape = "crate"
+use = 2936
 
 [[library.external]]
 name = "prosopon"
 path = "crates/prosopon"
 shape = "crate"
-use = 4656
+use = 5092
 
 [[library.external]]
 name = "components"
 path = "crates/components"
 shape = "crate"
-use = 3591
+use = 14350
 
 [[library.external]]
 name = "typeset"

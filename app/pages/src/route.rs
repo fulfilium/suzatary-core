@@ -313,7 +313,8 @@ impl Route {
     /// The page a tile of this route mounts, `#` first: a page takes a move to another route of
     /// its own on itself and stays mounted, the list a share opens and the address it puts back,
     /// and the Typst list's open todo; every other route is a page of its own.
-    pub(crate) fn page(&self) -> String {
+    #[must_use]
+    pub fn page(&self) -> String {
         match self {
             Route::Todos | Route::Add { .. } => Route::Todos.href(),
             Route::Typst { .. } => Route::Typst {

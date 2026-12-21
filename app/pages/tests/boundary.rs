@@ -1,4 +1,3 @@
-use prosopon::ToastKind;
 use suzatary_api::wire::{Declarations, exported};
 use ts_rs::TypeVisitor;
 use viewtree::Runtime;
@@ -55,7 +54,7 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::todos::Flags>();
     d.visit::<runtime::Keyed>();
     d.visit::<suzatary_pages::typstlist::Flags>();
-    d.visit::<suzatary_pages::desk::Drawing>();
+    d.visit::<suzatary_pages::desk::Shown>();
     d.visit::<suzatary_pages::desk::Dock>();
     d.visit::<suzatary_pages::desk::Opening>();
     d.visit::<suzatary_pages::desk::Said>();
@@ -65,16 +64,25 @@ fn generates_the_pages_boundary_types() {
     d.visit::<suzatary_pages::shell::Pressed>();
     d.visit::<viewtree::Navigate<String>>();
     d.visit::<viewtree::Requested<String, suzatary_pages::desk::Origin>>();
+    let hosted = {
+        let mut h = Declarations::default();
+        h.visit::<tileshost::Drawing<()>>();
+        h.out
+    };
     let mut out = String::from(
         "// GENERATED FROM app/pages/src BY `cargo test -p suzatary-pages`. DO NOT EDIT.\n",
     );
     out.push_str("import type { Verdicts } from \"./viewtree\"\n");
     out.push_str("import type * as prosopon from \"./prosopon\"\n");
+    out.push_str("import type { Drawing, Opens } from \"./tileshost\"\n");
     out.push_str("\nexport ");
     out.push_str(suzatary_api::wire::SPEC_NODE);
     out.push('\n');
-    d.out
-        .retain(|decl| !viewtree::contract::declares(decl) && !prosopon::contract::declares(decl));
+    d.out.retain(|decl| {
+        !viewtree::contract::declares(decl)
+            && !prosopon::contract::declares(decl)
+            && !viewtree::contract::declares_in(&hosted, decl)
+    });
     exported(&mut out, d.out);
     out.push_str(APPLICATION);
     out.push_str(&suzatary_pages::verdict::typescript());
@@ -118,11 +126,10 @@ fn a_refused_act_says_so_and_may_be_tapped_again() {
     let (_, said) = rt.step(Msg::Host(Box::new(answered)));
     assert_eq!(
         said,
-        vec![Effect::Toast {
-            words: "That code is used.".to_owned(),
-            kind: ToastKind::Error,
-        }]
+        Vec::new(),
+        "the refusal is drawn under the code, not toasted"
     );
+    assert!(format!("{:?}", rt.model()).contains("That code is used."));
     let (_, again) = rt.step(Msg::Run(pair()));
     assert_eq!(again.len(), 1, "a refused act may be tapped again");
 }

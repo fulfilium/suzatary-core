@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Generates the browser's wire into web/src/wire/generated/ (git-ignored): wire.ts (the types of
 # app/api/src/wire.rs and core's wire/, via ts-rs), payload.ts (their decoders), pages.ts (each
-# page's host contract) and viewtree.ts, prosopon.ts, components.ts and sourcefield.ts (the framework's own, from its flake input: what a host
+# page's host contract) and viewtree.ts, prosopon.ts, components.ts, sourcefield.ts and tileshost.ts (the framework's own, from its flake input: what a host
 # and a program exchange, the second with the application's types as parameters, the third the types of `components`, the fourth those of the source field).
 # The wire is declared once, in Rust.
 #
@@ -25,12 +25,12 @@ else
     echo "wire.sh: generating wire.ts failed — run inside 'nix develop .#triage', or set SUZATARY_WIRE_TS" >&2
     exit 1
   fi
-  cp -t "$wire_dir" "$(nix build "$root#suzatary-framework-ts" --no-link --print-out-paths)"/{viewtree,prosopon,components,sourcefield}.ts
+  cp -t "$wire_dir" "$(nix build "$root#suzatary-framework-ts" --no-link --print-out-paths)"/{viewtree,prosopon,components,sourcefield,tileshost}.ts
 fi
 generated=web/src/wire/generated
 rm -rf "$generated"
 mkdir -p "$generated"
-for file in wire.ts payload.ts pages.ts viewtree.ts prosopon.ts components.ts sourcefield.ts; do
+for file in wire.ts payload.ts pages.ts viewtree.ts prosopon.ts components.ts sourcefield.ts tileshost.ts; do
   test -s "$wire_dir/$file" || {
     echo "wire.sh: $wire_dir/$file is missing or empty" >&2
     exit 1

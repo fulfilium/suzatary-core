@@ -966,7 +966,7 @@ fn coding(
                 }) =>
         {
             vec![
-                reason(key, ui, "Why not? (done by hand, wrong task…)"),
+                reason(key, ui, "Why not? (done by hand, wrong task…)", Ev::Drop),
                 button("act act-drop confirming", "Dismiss", Ev::Drop),
                 button("act act-keep", "Keep", Ev::Close),
             ]
@@ -980,13 +980,14 @@ fn coding(
     ] }
 }
 
-fn reason(key: &Key, ui: &Ui, placeholder: &str) -> Node<Ev> {
+fn reason(key: &Key, ui: &Ui, placeholder: &str, submit: Ev) -> Node<Ev> {
     form::compact(
         &key.field("reason"),
         "Why not?",
         placeholder,
         &ui.text,
         Ev::Typed,
+        Some(submit),
     )
 }
 
@@ -1181,11 +1182,17 @@ fn acts(
                     "Why, or what next",
                     &ui.text,
                     Ev::Typed,
+                    Some(Ev::Yes(*n)),
                 ),
             ]
         }
         Acting::Saying => vec![
-            reason(key, ui, "Why not? (wrong person, already sent, not yet…)"),
+            reason(
+                key,
+                ui,
+                "Why not? (wrong person, already sent, not yet…)",
+                Ev::Dismiss,
+            ),
             button("act act-dismiss confirming", "Dismiss", Ev::Dismiss),
             button("act act-canceldismiss", "Keep", Ev::Close),
         ],

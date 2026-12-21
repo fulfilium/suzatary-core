@@ -2,6 +2,7 @@
 //! passes it keeps (`kept`) and the run of its steps (`run`), reached by `train merge-gate`
 //! (`verb`), which `scripts/merge-gate.sh` runs.
 
+mod annotations;
 mod kept;
 mod run;
 pub mod spec;

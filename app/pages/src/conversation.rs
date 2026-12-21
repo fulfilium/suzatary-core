@@ -1463,6 +1463,10 @@ const NAME: components::Kind = components::Kind::Line {
     most: std::num::NonZeroU16::new(80),
 };
 
+fn act(class: &str, label: &str, msg: Msg) -> Node<Msg> {
+    view! { Button {Type => "button", Class => class} @click(msg) [label] }
+}
+
 /// The model's name is only a tooltip.
 fn head(m: &Model) -> Node<Msg> {
     let model = payload(m)
@@ -1479,15 +1483,14 @@ fn head(m: &Model) -> Node<Msg> {
                     components::Heard::Enter => Msg::Named(Some(named.clone())),
                     components::Heard::Escape => Msg::Named(None),
                 },
-            )] }
+            ), act("act act-cancelrename", "Cancel", Msg::Named(None))] }
         }
         None => {
             view! { H1 {Class => if waiting { "pagetitle pagewaiting" } else { "pagetitle" }, Title => model} [title(m)] }
         }
     };
-    let rename = (writes(m) && m.renaming.is_none()).then(
-        || view! { Button "act act-rename" {Type => "button"} @click(Msg::Rename) ["Rename"] },
-    );
+    let rename =
+        (writes(m) && m.renaming.is_none()).then(|| act("act act-rename", "Rename", Msg::Rename));
     view! { Div "convhead" [heading, view! { Span "convwrites" [rename] }] }
 }
 

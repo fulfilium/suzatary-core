@@ -33,7 +33,7 @@ use crate::chrome::{
     placeholder, value,
 };
 
-use crate::form::{self, Kind, Markup, PriceMsg, Pricing};
+use crate::form::{self, Kind, Markup, PriceMsg, Pricing, Refusal};
 use crate::gives::{Giving, situations};
 use crate::groups::Chip;
 use crate::held::{Folded, Prices, Unsents};
@@ -171,7 +171,7 @@ struct Edit {
     price: Pricing,
     rationale: String,
     note: String,
-    said: Option<String>,
+    said: Refusal,
 }
 
 #[derive(Debug, Clone)]
@@ -183,7 +183,7 @@ enum Editing {
 #[derive(Debug, Clone)]
 enum Deferring {
     Shut,
-    Open { day: String, said: Option<String> },
+    Open { day: String, said: Refusal },
 }
 
 #[derive(Debug, Clone)]
@@ -192,7 +192,7 @@ enum Levelling {
     Open {
         percent: String,
         why: String,
-        said: Option<String>,
+        said: Refusal,
     },
 }
 
@@ -663,16 +663,17 @@ impl Model {
             }
             (EditMsg::Save, Editing::Open(e)) => match e.read() {
                 Err(why) => {
-                    e.said = Some(why.clone());
+                    e.said.say(&why);
                     vec![alert(why)]
                 }
                 Ok(update) => {
-                    e.said = None;
+                    e.said.edited();
                     let note = e.note.trim().to_owned();
                     self.update_todo(Write::Save, update, note)
                 }
             },
             (m, Editing::Open(e)) => {
+                e.said.edited();
                 e.typed(m);
                 Vec::new()
             }
@@ -696,7 +697,7 @@ impl Model {
         {
             self.defer = Deferring::Open {
                 day: self.tomorrow(),
-                said: None,
+                said: Refusal::default(),
             };
         }
         let Deferring::Open { day, said } = &mut self.defer else {
@@ -709,17 +710,18 @@ impl Model {
                 Vec::new()
             }
             DeferMsg::Day(d) => {
+                said.edited();
                 *day = d;
                 Vec::new()
             }
             DeferMsg::Send => match suzatary_base::day::parse_day(day) {
                 Err(_) => {
                     let words = "Pick a date to defer to.".to_owned();
-                    *said = Some(words.clone());
+                    said.say(&words);
                     vec![alert(words)]
                 }
                 Ok(to) => {
-                    *said = None;
+                    said.edited();
                     self.update_todo(
                         Write::Defer,
                         TodoPatch {
@@ -755,20 +757,22 @@ impl Model {
                 Vec::new()
             }
             MovesMsg::Pick(situation) => {
+                giving.said.edited();
                 giving.pick(situation);
                 Vec::new()
             }
             MovesMsg::Due(due) => {
+                giving.said.edited();
                 giving.due = due;
                 Vec::new()
             }
             MovesMsg::Send => match giving.read() {
                 Err(words) => {
-                    giving.said = Some(words.clone());
+                    giving.said.say(&words);
                     vec![alert(words)]
                 }
                 Ok((gives, due)) => {
-                    giving.said = None;
+                    giving.said.edited();
                     let act = Act::Moves {
                         chain: self.chain.clone(),
                         moves: Box::new(Moved {
@@ -788,7 +792,7 @@ impl Model {
             self.level = Levelling::Open {
                 percent: self.level_now(),
                 why: String::new(),
-                said: None,
+                said: Refusal::default(),
             };
             return Vec::new();
         }
@@ -802,21 +806,23 @@ impl Model {
                 Vec::new()
             }
             LevelMsg::Percent(p) => {
+                said.edited();
                 *percent = p;
                 Vec::new()
             }
             LevelMsg::Why(w) => {
+                said.edited();
                 *why = w;
                 Vec::new()
             }
             LevelMsg::Send => match percent.trim().parse::<u8>() {
                 Err(_) => {
                     let words = "Give the level as a whole percent, from 0 to 100.".to_owned();
-                    *said = Some(words.clone());
+                    said.say(&words);
                     vec![alert(words)]
                 }
                 Ok(percent) => {
-                    *said = None;
+                    said.edited();
                     let act = Act::Level {
                         chain: self.chain.clone(),
                         level: Box::new(Levelled {
@@ -1040,12 +1046,15 @@ impl Model {
         }
         let form = match (write, &mut self.edit, &mut self.level, &mut self.moving) {
             (Write::Save, Editing::Open(e), _, _) => Some(&mut e.said),
+            (Write::Defer, _, _, _) => match &mut self.defer {
+                Deferring::Open { said, .. } => Some(said),
+                Deferring::Shut => None,
+            },
             (Write::Level, _, Levelling::Open { said, .. }, _) => Some(said),
             (Write::Moves, _, _, Moving::Open(giving)) => Some(&mut giving.said),
             (
                 Write::Act { .. }
                 | Write::Save
-                | Write::Defer
                 | Write::Tick { .. }
                 | Write::Regroup
                 | Write::Level
@@ -1055,7 +1064,7 @@ impl Model {
         };
         match form {
             Some(said) => {
-                *said = Some(words.clone());
+                said.say(&words);
                 vec![alert(words)]
             }
             None => vec![Effect::Toast {
@@ -1329,7 +1338,7 @@ impl Model {
         Some(view! { Div "actrow" [
             acts(e, self.context.gate, "", Msg::Run),
             build,
-            form::compact("note", "Why, or what next", "Why, or what next", &self.note, Msg::Note),
+            form::compact("note", "Why, or what next", "Why, or what next", &self.note, Msg::Note, None),
         ] })
     }
 
@@ -1346,13 +1355,14 @@ impl Model {
         ] };
         let defer = is_open(e).then(|| {
             let tomorrow = self.tomorrow();
+            let quiet = Refusal::default();
             let (open, day, said) = match &self.defer {
-                Deferring::Shut => (false, &tomorrow, None),
-                Deferring::Open { day, said } => (true, day, said.as_deref()),
+                Deferring::Shut => (false, &tomorrow, &quiet),
+                Deferring::Open { day, said } => (true, day, said),
             };
             let inner = vec![
                 view! { Div "draftrow" [
-                    form::day("defer-day", "Defer to this date", Some(self.today), day, said, |d| Msg::Defer(DeferMsg::Day(d))),
+                    form::day("defer-day", "Defer to this date", Some(self.today), day, said, |d| Msg::Defer(DeferMsg::Day(d)), Msg::Defer(DeferMsg::Send)),
                     view! { Button "addbtn" {Type => "button"} @click(Msg::Defer(DeferMsg::Send)) ["Defer"] },
                 ] },
             ];
@@ -1385,19 +1395,18 @@ impl Model {
 
     fn level_box(&self, e: &Entry) -> Option<Node<Msg>> {
         e.authored.as_ref().filter(|a| kind(a) == "situation")?;
+        let quiet = Refusal::default();
         let (open, percent, why, said) = match &self.level {
-            Levelling::Shut => (false, "", "", None),
-            Levelling::Open { percent, why, said } => {
-                (true, percent.as_str(), why.as_str(), said.as_deref())
-            }
+            Levelling::Shut => (false, "", "", &quiet),
+            Levelling::Open { percent, why, said } => (true, percent.as_str(), why.as_str(), said),
         };
         let inner = vec![
             view! { Div "draftrow" [
-                form::compact("level-percent", "Level, a whole percent", "level, 0 to 100", percent, |p| Msg::Level(LevelMsg::Percent(p))),
-                form::compact("level-why", "Why this level", "why this level", why, |w| Msg::Level(LevelMsg::Why(w))),
+                form::compact("level-percent", "Level, a whole percent", "level, 0 to 100", percent, |p| Msg::Level(LevelMsg::Percent(p)), Some(Msg::Level(LevelMsg::Send))),
+                form::compact("level-why", "Why this level", "why this level", why, |w| Msg::Level(LevelMsg::Why(w)), Some(Msg::Level(LevelMsg::Send))),
                 view! { Button "addbtn" {Type => "button"} @click(Msg::Level(LevelMsg::Send)) ["Set level"] },
             ] },
-            form::refusal(said),
+            said.view(),
         ];
         Some(view! { Div "why editbox levelbox" [
             Disclosure::new("Set the level…", Fold::of_open(open), "levelbody")
@@ -1899,7 +1908,7 @@ impl Edit {
             price,
             rationale: String::new(),
             note: String::new(),
-            said: None,
+            said: Refusal::default(),
             of: a,
         }
     }
@@ -1973,19 +1982,19 @@ impl Edit {
             para("meta", "Typst markup: *bold*, _emphasis_, - lists, #link(\"https://…\")[text]. The preview is what the list shows."),
             self.detail.view("detail", "detail, in Typst markup — empty clears it", |t| Msg::Edit(EditMsg::Detail(t))),
             groups_row(groups),
-            form::compact("edit-waiting", "What it is blocked on", "what it is blocked on — empty clears it", &self.waiting, |w| Msg::Edit(EditMsg::Waiting(w))),
+            form::compact("edit-waiting", "What it is blocked on", "what it is blocked on — empty clears it", &self.waiting, |w| Msg::Edit(EditMsg::Waiting(w)), Some(Msg::Edit(EditMsg::Save))),
             Checkbox::view(&(), &Checkbox::new("change the cycle", Tick::from(Switch::from(self.reprice == Reprice::Moved))))
                 .map(move |Press| e(EditMsg::Reprice)),
             (self.reprice == Reprice::Moved).then(|| view! { Div "editprice" [
                 self.price.view().map(|p| Msg::Edit(EditMsg::Price(p))),
-                form::compact("edit-why", "Why the new cycle", "why this cycle", &self.rationale, |r| Msg::Edit(EditMsg::Rationale(r))),
+                form::compact("edit-why", "Why the new cycle", "why this cycle", &self.rationale, |r| Msg::Edit(EditMsg::Rationale(r)), Some(Msg::Edit(EditMsg::Save))),
             ] }),
             view! { Div "editactions" [
                 view! { Button "cancelbtn" {Type => "button"} @click(e(EditMsg::Cancel)) ["Cancel"] },
                 view! { Button "addbtn" {Type => "button"} @click(e(EditMsg::Save)) ["Save changes"] },
-                form::compact("edit-note", "Why, or what next", "Why, or what next", &self.note, |n| Msg::Edit(EditMsg::Note(n))),
+                form::compact("edit-note", "Why, or what next", "Why, or what next", &self.note, |n| Msg::Edit(EditMsg::Note(n)), Some(Msg::Edit(EditMsg::Save))),
             ] },
-            form::refusal(self.said.as_deref()),
+            self.said.view(),
         ] }
     }
 }

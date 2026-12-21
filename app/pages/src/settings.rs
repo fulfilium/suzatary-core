@@ -18,7 +18,7 @@ use viewtree::{Node, Program, view};
 
 use crate::card::{self, Cards, Drawn, Placed};
 use crate::chrome::{self, Chrome, Masthead, Pressing, Shape};
-use crate::form;
+use crate::form::{self, Refusal};
 use crate::pairlink::PairLink;
 use crate::part::part;
 use crate::places::{Place, Question};
@@ -179,6 +179,7 @@ pub enum Pairing {
     Closed,
     Open {
         code: String,
+        said: Refusal,
     },
     /// An ask that trusts this device went to the box. It stands until the chain reads this key as
     /// trusted, whatever the box answered.
@@ -224,12 +225,30 @@ impl Pairing {
         }
     }
 
-    fn refused(&mut self) {
-        if let Pairing::Asked { trust, .. } = self {
-            *self = match trust {
-                Trust::Code(code) => Pairing::Open { code: code.clone() },
-                Trust::Key(_) => Pairing::Closed,
+    /// A wrong code, said under the code's field, which stays open.
+    fn refused(&mut self, words: &str) {
+        if let Pairing::Asked {
+            trust: Trust::Code(code),
+            ..
+        } = self
+        {
+            let mut said = Refusal::default();
+            said.say(words);
+            *self = Pairing::Open {
+                code: code.clone(),
+                said,
             };
+        }
+    }
+
+    /// A key's ask the box refused: it has no field to say it under, so the card closes and a toast says it.
+    fn dropped(&mut self) {
+        if let Pairing::Asked {
+            trust: Trust::Key(_),
+            ..
+        } = self
+        {
+            *self = Pairing::Closed;
         }
     }
 }
@@ -551,19 +570,19 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
             m.pairing.lost();
             Vec::new()
         }
+        Answer::Refused { words, .. } if matches!(act, Act::Pair { .. }) => {
+            m.pairing.refused(&words);
+            Vec::new()
+        }
         Answer::Refused { words, .. } => {
             let said = Effect::Toast { words, kind: ToastKind::Error };
             match act {
                 Act::AskTrust { .. } => {
-                    m.pairing.refused();
+                    m.pairing.dropped();
                     vec![said, again()]
                 }
-                Act::Pair { .. } => {
-                    m.pairing.refused();
-                    vec![said]
-                }
                 Act::Renew | Act::Replace { .. } => vec![said, again()],
-                Act::Begin { .. } => vec![said],
+                Act::Begin { .. } | Act::Pair { .. } => vec![said],
             }
         }
         Answer::Done { body } => match act {
@@ -1054,7 +1073,10 @@ fn said(s: &Signing) -> String {
 }
 
 fn code(code: String) -> Msg {
-    Msg::Pairing(Pairing::Open { code })
+    Msg::Pairing(Pairing::Open {
+        code,
+        said: Refusal::default(),
+    })
 }
 
 fn pairing(m: &Model) -> Node<Msg> {
@@ -1062,12 +1084,15 @@ fn pairing(m: &Model) -> Node<Msg> {
         Pairing::Closed => {
             view! { Div "pairing" [leading("act act-pair", "Enter the code from the box", code(String::new()))] }
         }
-        Pairing::Open { code: typed } => view! { Div "pairing" [
+        Pairing::Open { code: typed, said } => view! { Div "pairing" [
             para("settingsmeta", "At the box, run suzatary device pair, then type the code it prints. It works once, for 10 minutes."),
-            form::field(
-                &components::Field::new(FIRST_CONTROL, "The code from the box", form::CODE, typed).prompt("BCDF-GHJK"),
+            form::submits(
+                &components::Field::new(FIRST_CONTROL, "The code from the box", form::CODE, typed)
+                    .prompt("BCDF-GHJK")
+                    .said(said.said()),
                 typed,
                 code,
+                Some(Msg::Run(Act::Pair { code: typed.clone() })),
             ),
             view! { Button "act act-paircode" {Type => "button", Disabled => typed.trim().is_empty()} @click(Msg::Run(Act::Pair { code: typed.clone() })) ["Trust this device"] },
             button("act act-cancelpair", "Cancel", Msg::Pairing(Pairing::Closed)),
