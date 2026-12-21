@@ -1,5 +1,6 @@
 //! The secretary: every conversation's rounds as one stream, filtered by the address's topics.
 
+use crate::layers::Sheeted;
 use crate::part::Tag;
 use crate::part::{Mark, PieKind, PieMotion};
 use chrono::NaiveDate;
@@ -1122,6 +1123,7 @@ fn sheet(m: &Model, bar: &[TopicInUse]) -> Option<Node<Msg>> {
     ] };
     let said = view! { P {Class => if breaks { "topicsaid problem" } else { "topicsaid legend" }, Role => "status"} [words] };
     let panel = Panel::new(
+        Sheeted::Topic.id(),
         heading,
         Fold::Open,
         "topicsheetbody",

@@ -24,7 +24,7 @@ pub(crate) enum Sheeted {
 const ALL: [Sheeted; 4] = [Sheeted::Add, Sheeted::Find, Sheeted::Topic, Sheeted::More];
 
 impl Sheeted {
-    const fn id(self) -> LayerId {
+    pub(crate) const fn id(self) -> LayerId {
         LayerId(match self {
             Sheeted::Add => "add",
             Sheeted::Find => "find",

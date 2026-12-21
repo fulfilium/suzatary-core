@@ -3,6 +3,7 @@
 
 use std::collections::BTreeSet;
 
+use crate::layers::Sheeted;
 use components::layers::Opener;
 use components::sheet::Sheet as Panel;
 use components::{Fold, Inset, Share};
@@ -236,6 +237,7 @@ fn go(route: &Route) -> Vec<Effect<Ask>> {
 /// The sheet's frame: a `components::Sheet` of the app's stack, named `Find` there.
 fn frame(inset: Inset, label: &str, body: Node<Msg>) -> Node<Msg> {
     let panel = Panel::new(
+        Sheeted::Find.id(),
         label,
         Fold::Open,
         "sheetbody",
