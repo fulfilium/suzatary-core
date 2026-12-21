@@ -1823,10 +1823,6 @@ footer {
    drawn together (only under the wide chrome) stand in what the chrome leaves
    of the window, each scrolling itself. */
 
-.tile {
-  container: tile / inline-size;
-}
-
 /* Tiles drawn together take what the window's chrome leaves of the window:
    the body is a column one window tall, and `main` its rest. */
 body:has(#view.tiled) {
@@ -1852,8 +1848,6 @@ body:has(#view.tiled) {
 .tiled > .tile {
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* Room for a focus ring against the scroller. */
-  padding: 0 var(--s-1h);
 }
 
 /* With no crumb row and no divider, the layer holds no box at all. */
