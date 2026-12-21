@@ -2203,6 +2203,7 @@ impl Model {
                 view! { A "capsule tap" {Href => To::Ask(&ask).href()} ["Ask"] },
                 (self.writes() && is_open(e)).then(|| view! { Button "capsule addsub tap" {Type => "button"} @click(Msg::Under(id.to_owned())) ["Add a subtodo"] }),
             ] },
+            crate::chats::readonly(&self.context.reach),
         ] }
     }
 
