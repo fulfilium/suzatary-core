@@ -7,7 +7,8 @@ import { createRequire } from "node:module"
 import { readdirSync, readFileSync } from "node:fs"
 
 import type { Core } from "../src/stores/core"
-import { entriesOf, verifyObjects } from "../src/stores/core"
+import { verifyObjects } from "../src/stores/core"
+import { entriesOf } from "./held"
 import { foldObjects } from "./evaluate"
 
 const core = (): Core => {

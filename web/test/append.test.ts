@@ -9,6 +9,7 @@ import { readFileSync } from "node:fs"
 import type { Core, Named, Todos } from "../src/stores/core"
 import { appendTo, lifecycleEvent, objectsOf, verifyObjects } from "../src/stores/core"
 import cast from "./cast"
+import { entriesOf } from "./held"
 import { forAll, type Rng } from "./gen"
 
 const core = ((): Core => {
@@ -37,14 +38,7 @@ const writing = <T>(held: readonly Named[], write: (append: (event: string) => N
   }
 }
 
-const listed = (held: readonly Named[]): string => {
-  const t = new core.Todos(objectsOf(held))
-  try {
-    return t.list(AT, JSON.stringify(chain.untrusted), "life", new core.Chains())
-  } finally {
-    t.free()
-  }
-}
+const listed = (held: readonly Named[]): string => JSON.stringify(entriesOf(core, held, AT, chain.untrusted, "life", new core.Chains()))
 
 const tips = (held: readonly Named[]): string[] => [...verifyObjects(core, held).tips].sort()
 
