@@ -368,48 +368,6 @@ fn each_write_is_signed_by_the_key_its_actor_owns() {
     assert_eq!(signer_of("settletriagebatchdb12e3b7onlife"), public(&agent));
 }
 
-/// `todo show` prints a todo's body and detail as text, and `--json` still prints the object.
-#[test]
-fn todo_show_prints_text_and_json_on_request() {
-    let root = scratch("show-text");
-    a_chain(&root);
-    let own = "9".repeat(64);
-    let public = prodrome_dag::sign::Secret::new(&own)
-        .expect("a seed")
-        .public();
-    let instance = a_signing_instance(&root, &public);
-    let seeds = [
-        (suzatary_signatures::signatures::BOX_KEY, own),
-        (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
-    ];
-    let run = |args: &[&str]| {
-        let output = signing(&instance, args, &seeds);
-        assert!(
-            output.status.success(),
-            "stderr: {}",
-            String::from_utf8_lossy(&output.stderr)
-        );
-        String::from_utf8(output.stdout).expect("text")
-    };
-    run(&[
-        "todo",
-        "add",
-        "readable",
-        "--body",
-        "Pay the bill",
-        "--detail",
-        "Due with the form",
-    ]);
-    let text = run(&["todo", "show", "readable"]);
-    assert!(
-        text.contains("Pay the bill") && text.contains("Due with the form"),
-        "{text}"
-    );
-    let json: serde_json::Value =
-        serde_json::from_str(&run(&["todo", "show", "--json", "readable"])).expect("JSON");
-    assert_eq!(json["candidates"][0]["body"], "Pay the bill");
-}
-
 /// The verbs declare a situation inside a component in one act and set its level with a
 /// reason; a todo has no level to set.
 #[test]

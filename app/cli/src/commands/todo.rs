@@ -2,10 +2,9 @@
 //! confirm its own writes has confirmed nothing.
 
 use std::path::Path;
-use suzatary_base::escape::string_text;
 use suzatary_base::zone::Moment;
 use suzatary_inbox::situations::Ending;
-use suzatary_record::record::{stored, todo_event};
+use suzatary_record::record::stored;
 use suzatary_signatures::believed::ChainSides as _;
 
 use anyhow::{Context, bail};
@@ -1000,19 +999,7 @@ fn show(
     };
     match form {
         Form::Json => println!("{}", serde_json::to_string(&printed)?),
-        Form::Text => {
-            let waits = entry
-                .content()
-                .iter()
-                .filter_map(|name| match todo_event(by_hash.get(name)?)? {
-                    TodoEvent::Authored(record) => {
-                        Some(string_text(record.payload.waiting_on.as_str()))
-                    }
-                    _ => None,
-                })
-                .map(|text| Some(text).filter(|text| !text.is_empty()));
-            print!("{}", printed.text(waits));
-        }
+        Form::Text => print!("{}", printed.text()),
     }
     Ok(())
 }
@@ -1027,7 +1014,7 @@ enum Form {
 impl Printed<suzatary_todo::shown::Shown> {
     /// The todo as a person reads it: its name, state and price, then each candidate's body, detail,
     /// what it waits on and the moves in words.
-    fn text(&self, waits: impl Iterator<Item = Option<String>>) -> String {
+    fn text(&self) -> String {
         use std::fmt::Write as _;
         let shown = &self.shown;
         let mut out = format!(
@@ -1037,7 +1024,7 @@ impl Printed<suzatary_todo::shown::Shown> {
             super::todos::price_word(&self.reading)
         );
         let conflict = shown.candidates.len() > 1;
-        for (candidate, waits) in shown.candidates.iter().zip(waits) {
+        for candidate in &shown.candidates {
             if conflict {
                 let _ = writeln!(out, "\n-- candidate {}", candidate.object);
             }
@@ -1045,7 +1032,7 @@ impl Printed<suzatary_todo::shown::Shown> {
             if !candidate.detail.is_empty() {
                 let _ = writeln!(out, "\n{}", candidate.detail);
             }
-            if let Some(waits) = waits {
+            if let Some(waits) = &candidate.waiting_on {
                 let _ = writeln!(out, "\nwaits on: {waits}");
             }
         }
