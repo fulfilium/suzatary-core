@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.15] - 2026-12-21
+
+### Fixed
+- A fold you close on the Inbox, a conversation or a todo right after it opens is no longer opened again by the saved places arriving late.
+
 ## [2.2.14] - 2026-12-21
 
 ### Fixed
