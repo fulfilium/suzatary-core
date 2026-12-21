@@ -1,0 +1,20 @@
+// The framework's browser hosts that need this application's words: which Escape a page takes itself, and which press
+// moves the list under a finger. The hosts are `prosopon/layers.ts` and `prosopon/stay.ts`.
+
+import layers from "../prosopon/layers"
+import stay from "../prosopon/stay"
+import loaded from "../pages/loaded"
+
+export namespace hosts {
+  // The stack of sheets (`app/pages/src/layers.rs`) once its module is here. A Typst editor with its completions open
+  // takes the Escape that closes them.
+  export const layersOn = (): void =>
+    void loaded.ready.then(glue =>
+      layers.install(new glue.Stacking(), { claims: event => event.key === "Escape" && document.querySelector(".sourcefield-menu:not([hidden])") !== null }),
+    )
+
+  // A press on a row's button that closes the list up over the row moves what stands below it.
+  export const stayOn = (): void =>
+    stay.install({ controls: "button, a[href], [data-intent]", marks: control => (control.classList.contains("act") ? control.closest(".rowopen") : null) })
+}
+export default hosts

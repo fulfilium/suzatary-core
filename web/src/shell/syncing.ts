@@ -1,7 +1,7 @@
 import { el } from "../view/dom"
 import { percent } from "../view/format"
 import pie from "../view/pie"
-import settled from "../view/settled"
+import settled from "../prosopon/settled"
 import type { BarLine } from "../stores/core"
 
 export namespace syncing {
@@ -11,7 +11,7 @@ export namespace syncing {
 
   const row = (l: BarLine): Row => {
     const mark = pie.view(share(l), pie.neutral, `${percent(share(l))} synced`)
-    settled.watch(mark, share(l), pie.neutral)
+    pie.watch(mark, share(l), pie.neutral)
     const said = el("span", null, l.said)
     return { node: el("div", { class: "syncline" }, mark, said), pie: mark, said }
   }
@@ -29,7 +29,7 @@ export namespace syncing {
           bar.append(made.node)
           return
         }
-        settled.retarget(r.pie, share(l), pie.neutral, { type: "Settles" }, `${percent(share(l))} synced`)
+        pie.retarget(r.pie, share(l), pie.neutral, { type: "Settles" }, `${percent(share(l))} synced`)
         r.said.textContent = l.said
       })
       rows.splice(lines.length).forEach(r => (settled.release(r.pie), r.node.remove()))

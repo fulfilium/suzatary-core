@@ -913,14 +913,14 @@ app.scene("two topics chosen show the rounds holding both, and a topic added by 
   await app.page.waitFor(`${shown}.length === 1`, { timeout: 8000 });
 
   await app.page.click(".streamround .roundtopicadd");
-  await app.page.waitFor(`document.activeElement?.matches(".topicsheet .field-input") === true`, { timeout: 8000 });
-  await app.page.type(".topicsheet .field-input", "Trip");
-  await app.page.waitFor(`document.querySelector(".topicsheet .topicsaid.problem")?.textContent.includes("lowercase") === true`, { timeout: 8000 });
-  assert.equal(await app.page.evaluate<boolean>(`document.querySelector(".topicsheet .act-topicwrite").disabled`), true, "nothing the type refuses is written");
-  await app.page.evaluate(`(() => { const f = document.querySelector(".topicsheet .field-input"); f.value = "trip"; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
-  await app.page.waitFor(`document.querySelector(".topicsheet .act-topicwrite")?.disabled === false`, { timeout: 8000 });
-  await app.page.click(".topicsheet .act-topicwrite");
-  await app.page.waitFor(`document.querySelector(".topicsheet") === null && ${shown}.join("|") === "garden invoices trip"`, { timeout: 15000 });
+  await app.page.waitFor(`document.activeElement?.matches("[data-layer=topic] .field-input") === true`, { timeout: 8000 });
+  await app.page.type("[data-layer=topic] .field-input", "Trip");
+  await app.page.waitFor(`document.querySelector("[data-layer=topic] .topicsaid.problem")?.textContent.includes("lowercase") === true`, { timeout: 8000 });
+  assert.equal(await app.page.evaluate<boolean>(`document.querySelector("[data-layer=topic] .act-topicwrite").disabled`), true, "nothing the type refuses is written");
+  await app.page.evaluate(`(() => { const f = document.querySelector("[data-layer=topic] .field-input"); f.value = "trip"; f.dispatchEvent(new Event("input", { bubbles: true })); })()`);
+  await app.page.waitFor(`document.querySelector("[data-layer=topic] .act-topicwrite")?.disabled === false`, { timeout: 8000 });
+  await app.page.click("[data-layer=topic] .act-topicwrite");
+  await app.page.waitFor(`document.querySelector("[data-layer=topic]") === null && ${shown}.join("|") === "garden invoices trip"`, { timeout: 15000 });
   await app.page.waitFor(
     `fetch("/api/stores/topics/objects").then((r) => r.json()).then((b) => b.objects.filter((o) => o.literal.includes("'trip'")).length === 2)`,
     { timeout: 15000 },
@@ -938,9 +938,9 @@ app.scene("a topic post the box will not take is said in words, stays, and lands
   const before = await app.page.evaluate<number>(tagged("garden"));
   await app.page.refuseRequests(["/api/stores/topics/objects"], "this device is not trusted to write topics");
   await app.page.evaluate(`${alone}.querySelector(".roundtopicadd").click()`);
-  await app.page.waitFor(`document.querySelector(".topicsheet .topicoffers") !== null`, { timeout: 8000 });
-  await app.page.evaluate(`[...document.querySelectorAll(".topicsheet .topicoffers .chipbtn")].find((b) => b.textContent === "garden").click()`);
-  await app.page.waitFor(`document.querySelector(".topicsheet") === null`, { timeout: 8000 });
+  await app.page.waitFor(`document.querySelector("[data-layer=topic] .topicoffers") !== null`, { timeout: 8000 });
+  await app.page.evaluate(`[...document.querySelectorAll("[data-layer=topic] .topicoffers .chipbtn")].find((b) => b.textContent === "garden").click()`);
+  await app.page.waitFor(`document.querySelector("[data-layer=topic]") === null`, { timeout: 8000 });
   await app.page.waitFor(`document.getElementById("toast")?.textContent.includes("The box did not take a post of this tab's writes yet: this device is not trusted to write topics") === true`, { timeout: 15000 });
   assert.match(await app.page.evaluate<string>(`[...document.querySelectorAll(".streamrounds .streamround")].map((r) => [...r.querySelectorAll(".roundtopic")].map((c) => c.textContent).join(" ")).join("|")`), /garden trip|trip garden/, "the topic stays on its round");
   await app.page.resumeRequests();
