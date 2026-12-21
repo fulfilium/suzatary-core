@@ -370,7 +370,7 @@ proptest::proptest! {
         let mut pages = vec![index];
         for id in IDS.into_iter().chain([ANCHOR]) {
             let page = std::fs::read_to_string(site.join(format!("todo/{id}.html"))).ok();
-            let shown = reads(&["todo", "show", "--store", &s, "--at", AT, id]).ok();
+            let shown = reads(&["todo", "show", "--json", "--store", &s, "--at", AT, id]).ok();
             match (page, shown) {
                 (Some(page), Some(shown)) => {
                     let shown: serde_json::Value = serde_json::from_str(&shown).expect("JSON");
