@@ -18,7 +18,7 @@
 
     # THE PAGE FRAMEWORK, public under MIT OR Apache-2.0: its crates by `app/Cargo.toml`, its web sources and its generated
     # TypeScript by the outputs below. PINNED TO THE SAME COMMIT as the `rev`s in `app/Cargo.toml` and `app/Cargo.lock`.
-    prosopon.url = "github:fulfilium/prosopon/bfb76dea4aaed3208aeaf0a9e19772283d2b84f1";
+    prosopon.url = "github:fulfilium/prosopon/e954bd2b5037015aea3ae278f4d36fbcb9507bcb";
     prosopon.inputs.nixpkgs.follows = "nixpkgs";
     prosopon.inputs.flake-utils.follows = "flake-utils";
     prosopon.inputs.crane.follows = "crane";
@@ -563,7 +563,7 @@
           '';
           meta.description = "The TypeScript of the pages' boundary, generated from suzatary-pages";
         };
-        # THE FRAMEWORK'S TYPESCRIPT, from its input: the four contract files (`viewtree.ts`, `prosopon.ts`, `components.ts`, `sourcefield.ts`) that `pages.ts`
+        # THE FRAMEWORK'S TYPESCRIPT, from its input: the five contract files (`viewtree.ts`, `prosopon.ts`, `components.ts`, `sourcefield.ts`, `tileshost.ts`) that `pages.ts`
         # and the web import, and the page runtime (`web/src/prosopon`) `scripts/web-inputs.sh` puts in the checkout.
         suzatary-framework-ts = prosopon.packages.${system}.prosopon-ts;
         suzatary-framework-web = pkgs.runCommand "suzatary-framework-web" { } ''
