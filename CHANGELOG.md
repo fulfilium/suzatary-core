@@ -8,6 +8,15 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.6] - 2026-12-21
+
+- Completes `watchrowswitchflake`: The doneasks scene "a refusal in the watch row moves the account switch" passes every time on gate (e2e-2): find why the account switch top reads 330.7 instead of 400.7 on some runs and fix the cause, without loosening the check
+
+### Fixed
+- README and web/README state what master holds: the page framework, the layout, and the painter's path.
+- The gate scene for a refused watch cancel no longer fails on some runs: it read the switch before the sync bar and the "asking the box again" line had settled. Nothing the person sees changes.
+- An opened row on a device that cannot write now says why it has no Done, with the same line the Add sheet shows, instead of quietly offering fewer buttons.
+
 ## [2.2.5] - 2026-12-21
 
 - Completes `gatetime`: The gate's gallery is dealt across runners: scripts/e2e-part.sh deals a finer unit (the gallery's width and theme scenes) by measured seconds, so no e2e lane is bounded by one file
