@@ -842,6 +842,16 @@ fn a_todos_moves_are_written_changed_and_removed() {
         moves_shown(&instance, &seeds),
         serde_json::json!([["due 2027-01-20"]])
     );
+
+    // The Prodrome's writer changes a deadline on a todo that already has a course, and clears it.
+    update("+calmhome", Some("2027-02-03"));
+    assert_eq!(
+        moves_shown(&instance, &seeds),
+        serde_json::json!([["due 2027-02-03", "calmhome: linked"]])
+    );
+
+    update("-calmhome", Some("none"));
+    assert_eq!(moves_shown(&instance, &seeds), serde_json::json!([]));
 }
 
 /// A store that still holds moves with levels is refused a link, and nothing is written.
