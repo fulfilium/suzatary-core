@@ -11,7 +11,7 @@ import time from "../app/time"
 import { percent } from "../view/format"
 import pie from "../view/pie"
 import qr from "../view/qr"
-import settled from "../view/settled"
+import settled from "../prosopon/settled"
 import { checked, richOrText } from "../rich"
 import { referenceRun, urlRun } from "../chat/refs"
 import loaded from "./loaded"
@@ -137,7 +137,7 @@ export namespace parts {
   // The Typst view keeps what it drew, and a pie settles to its new share.
   export const refresh = (node: Node, _kind: string, _key: string, props: string): boolean => {
     const p = parsed(props)
-    if (p.type === "Pie") return settled.retarget(node, p.share, p.kind, p.motion, said(p))
+    if (p.type === "Pie") return pie.retarget(node, p.share, p.kind, p.motion, said(p))
     const update = p.type === "TypstView" ? islands.get(node) : undefined
     if (update === undefined || p.type !== "TypstView") return false
     update(p.state)
@@ -151,7 +151,7 @@ export namespace parts {
         return mark(p.mark)
       case "Pie": {
         const el = pie.view(p.share, p.kind, said(p))
-        settled.watch(el, p.share, p.kind)
+        pie.watch(el, p.share, p.kind)
         stops.set(el, () => settled.release(el))
         return el
       }

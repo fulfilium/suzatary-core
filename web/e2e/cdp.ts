@@ -279,7 +279,7 @@ export type Input = "Mouse" | "Finger";
 
 /**
  * Until half a second has passed since an element last left the page or an act on an opened line was pressed: the page ignores a press on a control that moved
- * in that time (`web/src/view/stay.ts`), as it ignores a second aim at what stood there before, and a press of a scene
+ * in that time (`web/src/prosopon/stay.ts`), as it ignores a second aim at what stood there before, and a press of a scene
  * is aimed at what the scene saw. The observer is put in at the first press, so a page that has never lost an element
  * waits for nothing.
  */

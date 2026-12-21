@@ -39,7 +39,7 @@ export namespace page {
     bar("signing", "excludedbar signingbar"),
     // The build this page started on, or a newer one to load (`app/newbuild.ts`).
     bar("updated", "excludedbar updatedbar"),
-    // tabindex=-1 so the router can put the keyboard here when a page has no heading of its own (`view/focus.ts`).
+    // tabindex=-1 so the router can put the keyboard here when a page has no heading of its own (`prosopon/focus.ts`).
     el("main", { id: "view", tabindex: "-1" }),
     // What a page draws as the window's (a sheet, a scrim), above every tile (`prosopon/tiles.ts`).
     el("div", { id: "layers" }),

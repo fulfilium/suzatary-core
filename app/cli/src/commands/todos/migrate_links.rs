@@ -8,8 +8,10 @@ use std::path::Path;
 use anyhow::bail;
 use prodrome_data::event::TodoId;
 use prodrome_data::instant::instant_of;
+use prodrome_data::moves::{Bound, Move};
 use prodrome_reading::groups::in_force;
-use prodrome_reading::link::{DEFAULT_PERCENT, cleared, costs, link, movers};
+use prodrome_reading::link::{DEFAULT_PERCENT, Mover, cleared, costs, link, movers};
+use prodrome_todo::event::Effects;
 use prodrome_todo::group::Group;
 use suzatary_api::authored::Written;
 use suzatary_base::refusal::Refusal;
@@ -22,6 +24,13 @@ use crate::instance::{ChainDir, Instance};
 
 const NOTE: &str = "migrate effects to links";
 
+/// What a cost move (`AtMost`) does to the migration: it has no link.
+#[derive(Clone, Copy)]
+pub enum OnCosts {
+    Refuse,
+    Drop,
+}
+
 /// What the one write read before it wrote.
 struct Before {
     moves: usize,
@@ -30,10 +39,16 @@ struct Before {
     written: usize,
     kept: usize,
     defaulted: usize,
+    dropped: usize,
 }
 
 /// Replace the effects of every todo of `--chain` by links, in one signed write, and print counts.
-pub fn run(path: &Path, chain: Option<&str>, actor: Option<&str>) -> anyhow::Result<()> {
+pub fn run(
+    path: &Path,
+    chain: Option<&str>,
+    actor: Option<&str>,
+    on_costs: OnCosts,
+) -> anyhow::Result<()> {
     let Some(name) = chain else {
         bail!("migrate-links writes one chain: name it with --chain");
     };
@@ -45,7 +60,7 @@ pub fn run(path: &Path, chain: Option<&str>, actor: Option<&str>) -> anyhow::Res
     let mut at = None;
     written_silently(chain, &keys, &actor, |sides, now| {
         at = Some(now);
-        let (written, read) = spelled(chain, sides, now, &actor)?;
+        let (written, read) = spelled(chain, sides, now, &actor, on_costs)?;
         before = Some(read);
         Ok(written)
     })?;
@@ -80,7 +95,7 @@ pub fn run(path: &Path, chain: Option<&str>, actor: Option<&str>) -> anyhow::Res
         })
         .count();
     println!(
-        "moves in force {}\nlinks written {}\ntodos with effects before {}\ntodos linked after {}\neffects in force after {effects_after}\ngoals before {}\ngoals after {}\nown courses kept {}\ntodos given the default {DEFAULT_PERCENT} {}\ngoals with a judged row {}",
+        "moves in force {}\nlinks written {}\ntodos with effects before {}\ntodos linked after {}\neffects in force after {effects_after}\ngoals before {}\ngoals after {}\nown courses kept {}\ntodos given the default {DEFAULT_PERCENT} {}\ngoals with a judged row {}\ncost moves dropped {}",
         before.moves,
         before.written,
         before.movers,
@@ -93,6 +108,7 @@ pub fn run(path: &Path, chain: Option<&str>, actor: Option<&str>) -> anyhow::Res
             .iter()
             .filter(|group| group.judged().is_some())
             .count(),
+        before.dropped,
     );
     Ok(())
 }
@@ -104,19 +120,30 @@ fn spelled(
     sides: &Sides,
     at: suzatary_base::capability::Datetime,
     actor: &str,
+    on_costs: OnCosts,
 ) -> Result<(Written, Before), Refusal> {
     let refused = |why: String| Refusal::bad_request(why);
     let rows = prodrome_reading::view::entries(&sides.0, &sides.1, at, &chain.policy.untrusted)
         .map_err(|error| refused(error.to_string()))?;
     let movers = movers(&rows);
-    let costs = costs(&movers);
-    if costs > 0 {
-        return Err(refused(format!(
-            "the chain holds {costs} cost moves (AtMost), and a cost has no link: nothing was written"
-        )));
-    }
-    let links =
-        link(&rows, at, actor, NOTE, &movers).map_err(|error| refused(error.to_string()))?;
+    let dropped = costs(&movers);
+    let linking = match (dropped, on_costs) {
+        (0, _) => None,
+        (_, OnCosts::Drop) => Some(without_costs(&movers)),
+        (dropped, OnCosts::Refuse) => {
+            return Err(refused(format!(
+                "the chain holds {dropped} cost moves (AtMost), and a cost has no link: nothing was written"
+            )));
+        }
+    };
+    let links = link(
+        &rows,
+        at,
+        actor,
+        NOTE,
+        linking.as_deref().unwrap_or(&movers),
+    )
+    .map_err(|error| refused(error.to_string()))?;
     let clearing = cleared(&movers, at, actor, NOTE).map_err(|error| refused(error.to_string()))?;
     let (written, kept, defaulted) = (links.written, links.kept, links.defaulted);
     let mut events: Vec<TodoEvent> = links.events.into_iter().chain(clearing).collect();
@@ -153,6 +180,38 @@ fn spelled(
             written,
             kept,
             defaulted,
+            dropped,
         },
     ))
+}
+
+/// The movers with every cost move removed; a mover left with no move is left out.
+fn without_costs(movers: &[Mover]) -> Vec<Mover> {
+    let gain = |mv: &Move| !matches!(mv.bound, Bound::AtMost { .. });
+    movers
+        .iter()
+        .filter_map(|mover| {
+            let effects = match &mover.effects {
+                Effects::Open { moves } => Effects::Open {
+                    moves: moves
+                        .iter()
+                        .filter(|(_, mv)| gain(mv))
+                        .map(|(goal, mv)| (goal.clone(), *mv))
+                        .collect(),
+                },
+                Effects::Due { deadline, moves } => Effects::Due {
+                    deadline: *deadline,
+                    moves: moves
+                        .iter()
+                        .filter(|(_, outcome)| gain(&outcome.done()))
+                        .map(|(goal, outcome)| (goal.clone(), *outcome))
+                        .collect(),
+                },
+            };
+            (!effects.situations().is_empty()).then(|| Mover {
+                todo: mover.todo.clone(),
+                effects,
+            })
+        })
+        .collect()
 }
