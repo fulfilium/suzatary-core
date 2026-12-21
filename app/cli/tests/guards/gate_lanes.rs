@@ -143,7 +143,8 @@ fn train_runs_every_live_step_once_in_two_runs() {
     assert_eq!(named.len(), held.len(), "each once: {named:?}");
 }
 
-/// The timed scenes' part, the journeys' part and the parts 1/n to n/n of one n, and only they run e2e.
+/// The timed scenes' part, the journeys' part, the gallery's parts and the parts 1/n to n/n of one n, and only
+/// they run e2e.
 #[test]
 fn gate_yml_e2e_jobs_are_every_part_once() {
     let jobs = jobs();
@@ -152,7 +153,8 @@ fn gate_yml_e2e_jobs_are_every_part_once() {
         .filter(|(s, _)| s.iter().any(|s| s == "e2e"))
         .map(|(_, part)| part.as_str())
         .collect();
-    let n = parts.len() - 2;
+    let gallery = parts.iter().filter(|p| p.starts_with("gallery:")).count();
+    let n = parts.len() - 2 - gallery;
     assert!(n > 1, "the scenes are split: {parts:?}");
     let want: BTreeSet<String> = (1..=n)
         .map(|k| format!("{k}/{n}"))
@@ -161,6 +163,7 @@ fn gate_yml_e2e_jobs_are_every_part_once() {
     assert_eq!(
         parts
             .iter()
+            .filter(|p| !p.starts_with("gallery:"))
             .map(|p| (*p).to_owned())
             .collect::<BTreeSet<_>>(),
         want
@@ -170,6 +173,36 @@ fn gate_yml_e2e_jobs_are_every_part_once() {
             .all(|(s, part)| s.iter().any(|s| s == "e2e") || part.is_empty()),
         "a part only on an e2e job"
     );
+}
+
+/// Each gallery scene runs in exactly one `gallery:` part: a scene no pattern names is never drawn, and one two
+/// patterns name is drawn twice. A name is the suite prefix `shots: ` that harness.ts adds, then the scene, because node matches the whole name. The scenes are `web/e2e/shots.test.ts`'s `app.scene` calls, counted below.
+#[test]
+fn gallery_parts_hold_every_scene_once() {
+    let patterns: Vec<regex::Regex> = jobs()
+        .values()
+        .filter_map(|(_, part)| part.strip_prefix("gallery:"))
+        .map(|pattern| regex::Regex::new(pattern).expect("a pattern"))
+        .collect();
+    let mut scenes: Vec<String> = Vec::new();
+    for width in ["phone", "middle", "wide"] {
+        for theme in ["light", "dark"] {
+            scenes.push(format!("shots: {width}, {theme}"));
+        }
+    }
+    for theme in ["light", "dark"] {
+        scenes.push(format!("shots: phone cards, {theme}"));
+    }
+    scenes.push("shots: phone, light, small fixes".to_owned());
+    assert_eq!(
+        read("web/e2e/shots.test.ts").matches("app.scene(").count(),
+        3,
+        "a scene call was added or removed: name its scenes above"
+    );
+    for scene in &scenes {
+        let holding = patterns.iter().filter(|p| p.is_match(scene)).count();
+        assert_eq!(holding, 1, "{scene:?} runs in {holding} gallery parts");
+    }
 }
 
 /// gate.yml's `on:`: a train's gate branch, a pull request to master, and the nightly on master.
@@ -366,7 +399,7 @@ fn gate_passes_yml_takes_passes_from_this_repositorys_gate_pushes_alone() {
 }
 
 /// `scripts/e2e-part.sh <k>/<n>`: the same files on every run, `timed` those that read the page's
-/// clock, `journeys` the journeys' file alone, and a part that is no part refused.
+/// clock, `journeys` the journeys' file alone, `gallery:<pattern>` the gallery's alone, and a part that is no part refused.
 #[test]
 fn e2e_parts_hold_every_file_once() {
     let scratch = Scratch::new("e2e-part");
@@ -391,6 +424,7 @@ fn e2e_parts_hold_every_file_once() {
         "const ms = performance.now() - start",
     )
     .expect("the journeys");
+    std::fs::write(e2e.join("shots.test.ts"), "the gallery").expect("the gallery");
     let part = |arg: &str| {
         let out = Command::new(repo().join("scripts/e2e-part.sh"))
             .arg(arg)
@@ -407,6 +441,11 @@ fn e2e_parts_hold_every_file_once() {
     };
     assert_eq!(part("timed"), (Some(0), vec!["clock".to_owned()]));
     assert_eq!(part("journeys"), (Some(0), vec!["journeys".to_owned()]));
+    assert_eq!(
+        part("gallery:^phone"),
+        (Some(0), vec!["shots".to_owned()]),
+        "the gallery runs in a gallery part alone"
+    );
     let mut seen = Vec::new();
     for k in 1..=4 {
         let (code, names) = part(&format!("{k}/4"));
@@ -421,7 +460,7 @@ fn e2e_parts_hold_every_file_once() {
         files.into_iter().collect::<Vec<_>>(),
         "each file once"
     );
-    for bad in ["5/4", "0/4", "1", "a/b", ""] {
+    for bad in ["5/4", "0/4", "1", "a/b", "gallery:", ""] {
         assert_eq!(part(bad).0, Some(64), "{bad:?} is refused");
     }
 }
