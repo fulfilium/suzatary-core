@@ -386,11 +386,14 @@ jobs:
       matrix:
         include:
           # Each part runs web-inputs and build-web for e2e; scripts/e2e-part.sh deals the untimed
-          # scenes to the parts and the timed ones to `timed`.
-          - { lane: e2e-1, steps: 'web-inputs,build-web,e2e', part: '1/4', builds: 'build-web-dev', deps: true, wasm: development }
-          - { lane: e2e-2, steps: 'web-inputs,build-web,e2e', part: '2/4', builds: 'build-web-dev', deps: true, wasm: development }
-          - { lane: e2e-3, steps: 'web-inputs,build-web,e2e', part: '3/4', builds: 'build-web-dev', deps: true, wasm: development }
-          - { lane: e2e-4, steps: 'web-inputs,build-web,e2e', part: '4/4', builds: 'build-web-dev', deps: true, wasm: development }
+          # files to the numbered parts, the timed ones to `timed`, and the gallery's scenes (the
+          # longest file, which no numbered part holds) by name to the three `gallery:` parts.
+          - { lane: e2e-1, steps: 'web-inputs,build-web,e2e', part: '1/3', builds: 'build-web-dev', deps: true, wasm: development }
+          - { lane: e2e-2, steps: 'web-inputs,build-web,e2e', part: '2/3', builds: 'build-web-dev', deps: true, wasm: development }
+          - { lane: e2e-3, steps: 'web-inputs,build-web,e2e', part: '3/3', builds: 'build-web-dev', deps: true, wasm: development }
+          - { lane: phone-light, steps: 'web-inputs,build-web,e2e', part: 'gallery:^phone( cards)?, light', builds: 'build-web-dev', deps: true, wasm: development }
+          - { lane: phone-dark, steps: 'web-inputs,build-web,e2e', part: 'gallery:^phone( cards)?, dark', builds: 'build-web-dev', deps: true, wasm: development }
+          - { lane: middle-wide, steps: 'web-inputs,build-web,e2e', part: 'gallery:^(middle|wide), ', builds: 'build-web-dev', deps: true, wasm: development }
     steps: *lane
 
   # The deploy's bundle reads the optimised modules alone.

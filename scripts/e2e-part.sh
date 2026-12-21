@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 # Part <k> of <n> of the browser suite's files, or those that read the page's clock to bound a task
 # (`timed`), or the core journeys, web/e2e/journeys.test.ts, which run apart on the build a deploy
-# ships (`journeys`), one name a line (`list` for web/e2e/list.test.ts). Dealt largest first to the
+# ships (`journeys`), or the gallery, web/e2e/shots.test.ts, which is too long for one lane and so
+# runs as `gallery:<pattern>`: the scenes whose names match the pattern (`web-e2e.sh` hands it to
+# $SUZATARY_E2E_SCENES). One name a line (`list` for web/e2e/list.test.ts). Dealt largest first to the
 # lightest part by bytes, so every machine deals the same parts.
 #
-#   scripts/e2e-part.sh <k>/<n> | timed | journeys [<name>...]   from the repository's root; 64 on a bad part
+#   scripts/e2e-part.sh <k>/<n> | timed | journeys | gallery:<pattern> [<name>...]   from the repository's root; 64 on a bad part
 set -euo pipefail
 
 part="${1:-}"
-if [[ "$part" != timed && "$part" != journeys ]] && { [[ ! "$part" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || ((BASH_REMATCH[1] > BASH_REMATCH[2])); }; then
-  echo "e2e-part.sh: a part is <k>/<n> with 1 <= k <= n, timed or journeys, not '$part'" >&2
+if [[ "$part" != timed && "$part" != journeys && "$part" != gallery:?* ]] && { [[ ! "$part" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]] || ((BASH_REMATCH[1] > BASH_REMATCH[2])); }; then
+  echo "e2e-part.sh: a part is <k>/<n> with 1 <= k <= n, timed, journeys or gallery:<pattern>, not '$part'" >&2
   exit 64
 fi
 shift
@@ -21,13 +23,15 @@ untimed=()
 for name in "${names[@]}"; do
   if [[ "$name" == journeys ]]; then
     [[ "$part" != journeys ]] || echo "$name"
+  elif [[ "$name" == shots ]]; then
+    [[ "$part" != gallery:* ]] || echo "$name"
   elif grep -qF 'performance.now()' "web/e2e/$name.test.ts"; then
     [[ "$part" != timed ]] || echo "$name"
   else
     untimed+=("$name")
   fi
 done
-[[ "$part" != timed && "$part" != journeys ]] || exit 0
+[[ "$part" != timed && "$part" != journeys && "$part" != gallery:* ]] || exit 0
 [[ "$part" =~ ^([1-9][0-9]*)/([1-9][0-9]*)$ ]]
 k="${BASH_REMATCH[1]}" n="${BASH_REMATCH[2]}"
 for name in "${untimed[@]}"; do echo "$(wc -c <"web/e2e/$name.test.ts") $name"; done |
