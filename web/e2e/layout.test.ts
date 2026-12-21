@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 
-import { BASE, converse, PHONE, PROPOSED_BASE, required, suite, topicRounds, WRITE_BASE } from "./harness";
+import { BASE, converse, longDigestCard, PHONE, PROPOSED_BASE, required, suite, tapped, topicRounds, WRITE_BASE } from "./harness";
 import type { Page } from "./cdp";
 import layoutlaws from "./layoutlaws";
 
@@ -44,6 +44,21 @@ const PAGES: readonly ListPage[] = [
   { name: "Briefings", base: PROPOSED_BASE, hash: "#/briefings", rows: ".briefingrow", title: ".briefingtitle", world: asIs },
   { name: "Settings", base: WRITE_BASE, hash: "#/settings", rows: ".settingsline", title: "h3", world: asIs },
   { name: "Typst", base: BASE, hash: "#/typst", rows: ".trow", title: ".ttitle", world: asIs },
+  {
+    name: "Inbox with a long token, its details open",
+    base: WRITE_BASE,
+    hash: "#/inbox",
+    rows: ".proposal",
+    title: ".proposalact",
+    world: async (page: Page): Promise<void> => {
+      const id = await longDigestCard(page);
+      await page.navigate(`${WRITE_BASE}/#/inbox`);
+      const fold = `.inboxpage .proposal[data-conversation="${id}"] .proposaldetails .fold`;
+      await page.waitFor(`document.querySelector('${fold}') !== null`, { timeout: 15000 });
+      await tapped(page, fold);
+      await page.waitFor(`document.querySelector('${fold}').getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
+    },
+  },
 ];
 
 /** The rows once two measures of them, 300 ms apart, are the same, or the last measure after 20 s. */
