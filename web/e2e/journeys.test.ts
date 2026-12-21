@@ -367,7 +367,6 @@ app.scene("journey 5: a situation's level and a todo's move over it are set from
   await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
   await unfold(".movesbox");
   await answered(page, `the situation ${situation}`, () => page.clickText(".movesbox [role=switch]", situation));
-  await page.waitFor(`document.querySelector(".movesbox .givesituation") !== null`);
   await fill("#give-due", new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
   await answered(page, "Set moves", () => page.click(".movesbox .addbtn"));
   await page.waitFor(`fetch("/api/todo/${todo}").then((r) => r.json()).then((b) => b.moves.flat().some((line) => line === "${situation}: linked"))`);

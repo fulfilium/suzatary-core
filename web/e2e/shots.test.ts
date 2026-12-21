@@ -544,7 +544,6 @@ const SHOTS: readonly Shot[] = [
       await page.evaluate(`document.querySelector(".movesbox").scrollIntoView({ block: "start" })`);
       await snap("moves-linked-before");
       await page.clickText(".movesbox [role=switch]", situation);
-      await page.waitFor(`document.querySelector(".movesbox .givesituation") !== null`);
       const due = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
       await page.evaluate(`(() => { const n = document.getElementById("give-due"); n.value = "${due}"; n.dispatchEvent(new Event("input", { bubbles: true })); return true; })()`);
       await snap("moves-linked-tapped");
