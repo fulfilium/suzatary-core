@@ -549,7 +549,7 @@ pub(crate) fn held(set: &ChainSet<'_>, stores: &[(ChainName, Kept)]) -> Held {
 }
 
 /// What a reading shows in the price column.
-fn price_word(reading: &Urgency) -> String {
+pub(crate) fn price_word(reading: &Urgency) -> String {
     match reading {
         Urgency::Priced { price } | Urgency::Raised { price, .. } => gain(*price),
         Urgency::Missed => "missed".to_owned(),

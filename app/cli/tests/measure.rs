@@ -131,7 +131,7 @@ fn written(case: &Case) -> (String, String) {
         String::from_utf8_lossy(&measured.stderr)
     );
     let shown = crate::binary::keyed_dev()
-        .args(["--instance", &instance, "todo", "show", "speed"])
+        .args(["--instance", &instance, "todo", "show", "--json", "speed"])
         .output()
         .expect("the binary runs");
     (

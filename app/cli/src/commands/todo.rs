@@ -58,6 +58,9 @@ pub enum Action {
         store: StoreAt,
         #[command(flatten)]
         at: super::at::At,
+        /// Print the answer as one JSON object, for a program to read.
+        #[arg(long)]
+        json: bool,
     },
     #[command(flatten)]
     Act(Box<Act>),
@@ -459,18 +462,24 @@ pub struct Lifecycle {
 
 pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
     match args.action {
-        Action::Show { id, store, at } => {
+        Action::Show {
+            id,
+            store,
+            at,
+            json,
+        } => {
+            let form = if json { Form::Json } else { Form::Text };
             let at = at.or_now();
             match shown_as(&id, args.chain.as_deref())? {
                 Named::Here(chain, id) => {
                     let (_, name) = store.todos(path, chain.as_deref())?;
                     let super::store_at::Every { read, stores } = store.every(path)?;
-                    show(&read, &stores, &name, at, &id)
+                    show(&read, &stores, &name, at, &id, form)
                 }
                 Named::Global(global) => {
                     let super::store_at::Every { read, stores } = store.every(path)?;
                     let (name, id) = in_genesis(&read, &stores, &global, at)?;
-                    show(&read, &stores, &name, at, &id)
+                    show(&read, &stores, &name, at, &id, form)
                 }
             }
         }
@@ -952,6 +961,7 @@ fn show(
     name: &ChainName,
     at: prodrome_data::literal::Datetime,
     id: &str,
+    form: Form,
 ) -> anyhow::Result<()> {
     let set = read.set(at);
     let (held, entries, at_row) = held_entry(&set, name, id)?;
@@ -987,8 +997,61 @@ fn show(
         context: suzatary_record::context::of(held.sides, held.untrusted, &entry.key, at),
         shown,
     };
-    println!("{}", serde_json::to_string(&printed)?);
+    match form {
+        Form::Json => println!("{}", serde_json::to_string(&printed)?),
+        Form::Text => print!("{}", printed.text()),
+    }
     Ok(())
+}
+
+/// How `todo show` prints its answer.
+#[derive(Clone, Copy)]
+enum Form {
+    Json,
+    Text,
+}
+
+impl Printed<suzatary_todo::shown::Shown> {
+    /// The todo as a person reads it: its name, state and price, then each candidate's body, detail,
+    /// what it waits on and the moves in words.
+    fn text(&self) -> String {
+        use std::fmt::Write as _;
+        let shown = &self.shown;
+        let mut out = format!(
+            "{}  {}  {}\n",
+            self.name,
+            shown.state,
+            super::todos::price_word(&self.reading)
+        );
+        let conflict = shown.candidates.len() > 1;
+        for candidate in &shown.candidates {
+            if conflict {
+                let _ = writeln!(out, "\n-- candidate {}", candidate.object);
+            }
+            let _ = writeln!(out, "\n{}", candidate.body);
+            if !candidate.detail.is_empty() {
+                let _ = writeln!(out, "\n{}", candidate.detail);
+            }
+            if let Some(waits) = &candidate.waiting_on {
+                let _ = writeln!(out, "\nwaits on: {waits}");
+            }
+        }
+        for (at, moves) in self.moves.iter().enumerate() {
+            let _ = writeln!(
+                out,
+                "\nmoves{}:",
+                if self.moves.len() > 1 {
+                    format!(" (candidate {})", at + 1)
+                } else {
+                    String::new()
+                }
+            );
+            for line in moves {
+                let _ = writeln!(out, "  {line}");
+            }
+        }
+        out
+    }
 }
 
 /// `todo show`'s answer: the todo's name in every store beside what the chain holds of it.

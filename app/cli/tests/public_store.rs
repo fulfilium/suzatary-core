@@ -612,7 +612,7 @@ fn a_public_store_refuses_the_secretary_and_every_signature() {
 
 /// The name `todo show` prints for `reference`.
 fn todo_name(instance: &Path, reference: &str) -> String {
-    let shown = signing(instance, &["todo", "show", reference], &[]);
+    let shown = signing(instance, &["todo", "show", "--json", reference], &[]);
     took("shown", &shown);
     let shown: serde_json::Value =
         serde_json::from_slice(&shown.stdout).expect("todo show prints JSON");
@@ -883,7 +883,7 @@ fn done_moves_the_situation(instance: &Path) {
     let keys = [(suzatary_signatures::signatures::BOX_KEY, SEED.to_owned())];
     let run = |args: &[&str]| took(args[1], &signing(instance, args, &keys));
     run(&["todo", "done", "zzaction"]);
-    let shown = signing(instance, &["todo", "show", "zzsituation"], &keys);
+    let shown = signing(instance, &["todo", "show", "--json", "zzsituation"], &keys);
     took("show", &shown);
     let said = String::from_utf8_lossy(&shown.stdout);
     assert!(

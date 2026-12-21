@@ -123,8 +123,7 @@ pub fn open_row(entry: &Entry, record: &Authored, groups: &Groups) -> OpenRow {
             .map(|(_, group)| group.as_str().to_owned())
             .collect(),
         body: markup_text(record.payload.body.as_str()),
-        waiting_on: Some(string_text(record.payload.waiting_on.as_str()))
-            .filter(|text| !text.is_empty()),
+        waiting_on: waiting_on(record),
         authored_by: record.actor.as_str().to_owned(),
         unconfirmed: entry.confidence.is_provisional(),
     }
@@ -155,6 +154,16 @@ pub struct Candidate {
     pub detail: String,
     /// The record as its block shows it, priced, with its lifecycle.
     pub block: String,
+    /// What it waits on, in words. The text of `todo show` reads it; the JSON never carried it.
+    #[serde(skip)]
+    #[schemars(skip)]
+    pub waiting_on: Option<String>,
+}
+
+/// What an authored record waits on, in words; `None` when it waits on nothing.
+#[must_use]
+pub fn waiting_on(record: &Authored) -> Option<String> {
+    Some(string_text(record.payload.waiting_on.as_str())).filter(|text| !text.is_empty())
 }
 
 /// One object of a todo's history.
@@ -194,6 +203,7 @@ pub fn shown(
                 body: record.payload.body.as_str().to_owned(),
                 detail: record.payload.detail.as_str().to_owned(),
                 block: crate::todos::render_todo(record, state, value)?,
+                waiting_on: waiting_on(record),
             })
         })
         .collect::<Result<Vec<_>, Refusal>>()?;

@@ -316,14 +316,14 @@ fn a_followed_store_is_read_and_never_written() {
     assert_eq!(library["reading"]["type"], "Raised", "{library}");
     assert_eq!(library["reading"]["by"], "todo:life/ship");
     assert_eq!(printed["open"][0]["id"], "ship", "the most urgent first");
-    let shown = run(&["todo", "--chain", "library", "show", "libtask"]);
+    let shown = run(&["todo", "--chain", "library", "show", "--json", "libtask"]);
     ok(&shown);
     let reading = &json(&shown)["reading"];
     assert_eq!(reading["type"], "Raised", "{reading}");
     let price = reading["price"].as_f64().expect("a price");
     assert!((price - 0.2).abs() < 1e-9, "{price}");
     assert_eq!(reading["by"], "todo:life/ship");
-    let own = run(&["todo", "show", "ship"]);
+    let own = run(&["todo", "show", "--json", "ship"]);
     ok(&own);
     assert_eq!(json(&own)["reading"]["type"], "Priced");
     let issue = printed["open"]
@@ -341,7 +341,7 @@ fn a_followed_store_is_read_and_never_written() {
         "raised through libtask: {issue}"
     );
     let named = issue["name"].as_str().expect("its name").to_owned();
-    let shown = run(&["todo", "show", &named]);
+    let shown = run(&["todo", "show", "--json", &named]);
     ok(&shown);
     assert_eq!(json(&shown)["name"], named.as_str());
     assert_eq!(
