@@ -2,7 +2,7 @@
 
 use chrono::NaiveDate;
 use components::{
-    Case, Choice, Chosen, Component, Date, Field, Heard, Kind as Takes, Pick, Said, Typed,
+    Case, Chosen, Date, Field, Go, Heard, Kind as Takes, Said, Typed, choice, field as field_node,
 };
 use suzatary_record::todo::{Cycle, Price};
 use viewtree::Attr::{AriaLabel, AriaPressed, Class, Hidden, Max, Min, Role, Step, Type, Value};
@@ -27,7 +27,7 @@ pub(crate) const CODE: Takes = Takes::Verbatim {
 
 /// A field, with all that a person does in it given to `heard`.
 pub(crate) fn heard<M: 'static>(field: &Field, heard: impl Fn(Heard) -> M + 'static) -> Node<M> {
-    Field::view(&(), field).map(heard)
+    field_node(field, heard)
 }
 
 /// A field for a page that cares only for the words: Enter and Escape say `words` again.
@@ -47,7 +47,7 @@ pub(crate) fn submits<M: Clone + 'static>(
     enter: Option<M>,
 ) -> Node<M> {
     let words = words.to_owned();
-    Field::view(&(), field).map(move |heard| match heard {
+    field_node(field, move |heard| match heard {
         Heard::Typed(Typed(words)) => typed(words),
         Heard::Enter => enter.clone().unwrap_or_else(|| typed(words.clone())),
         Heard::Escape => typed(words.clone()),
@@ -313,10 +313,11 @@ impl Pricing {
 
     #[must_use]
     pub(crate) fn view(&self) -> Node<PriceMsg> {
-        let kinds = Choice::new(
+        let kinds = choice(
             "how this todo cycles",
-            Chosen::Required(self.kind()),
+            &Chosen::Required(self.kind()),
             KINDS.map(|(k, label)| (k, label.into())),
+            |k| Go::Act(PriceMsg::Kind(*k)),
         );
         let range = |label: &str, v: f64, f: fn(String) -> PriceMsg| {
             view! { Input {Type => "range", Class => "draftrange", Min => "0", Max => "100", Step => "1", AriaLabel => label.to_owned(), Value => whole(v).to_string()} @input(f) }
@@ -335,7 +336,7 @@ impl Pricing {
             ] }),
         };
         view! { Div "pricefields" [
-            Choice::view(&(), &kinds).map(|Pick(k)| PriceMsg::Kind(k)),
+            kinds,
             rows,
         ] }
     }

@@ -937,3 +937,51 @@ fn migrate_links_signs_what_it_writes() {
     assert!(said.contains("todos linked after 1"), "{said}");
     took("verify", &signing(&instance, &["verify"], &keys));
 }
+
+/// A keyed chain that was migrated takes a todo's own percent from `todo update --percent`: a todo
+/// with no deadline reads the percent, and one with a deadline keeps its deadline.
+#[test]
+fn percent_signs_a_todos_own_price() {
+    let (root, instance) = a_box("own-percent", false);
+    appended(&root, "zzsituation", "situation", 0.3);
+    for id in ["zzopen", "zzdue"] {
+        appended(&root, id, "todo", 0.75);
+    }
+    crate::todos::appended(
+        &root,
+        "events",
+        crate::todos::moving("zzopen", "zzsituation"),
+    );
+    let keys = [
+        (suzatary_signatures::signatures::BOX_KEY, SEED.to_owned()),
+        (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
+    ];
+    let run = |args: &[&str]| took(args[1], &signing(&instance, args, &keys));
+    run(&["todos", "migrate-links", "--chain", "life"]);
+    run(&["todo", "update", "zzdue", "--due", "2027-01-20"]);
+    for id in ["zzopen", "zzdue"] {
+        run(&[
+            "todo",
+            "update",
+            id,
+            "--percent",
+            "20",
+            "--rationale",
+            "A filing with a cost.",
+        ]);
+    }
+    took("verify", &signing(&instance, &["verify"], &keys));
+    let shown = |id: &str| {
+        let output = signing(&instance, &["todo", "show", "--json", id], &keys);
+        took("show", &output);
+        String::from_utf8_lossy(&output.stdout).into_owned()
+    };
+    let open = shown("zzopen");
+    assert!(
+        open.contains(r#""priority":{"type":"Percent","percent":"20.00%"}"#),
+        "{open}"
+    );
+    let due = shown("zzdue");
+    assert!(due.contains(r#""moves":[["due 2027-01-20"]]"#), "{due}");
+    assert!(!due.contains(r#""percent":"20.00%""#), "{due}");
+}

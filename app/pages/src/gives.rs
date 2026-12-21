@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
-use components::{Component, Press, Role, Switch, Toggle};
+use components::{Go, Role, Switch, toggle};
 use suzatary_api::wire::Gives;
 use suzatary_base::day::parse_day;
 use suzatary_base::term_json;
@@ -81,8 +81,12 @@ impl Giving {
         let pick = |situation: &String| {
             let id = situation.clone();
             let on = Switch::from(self.picked.contains(situation));
-            Toggle::view(&(), &Toggle::new(Role::Switch, situation.as_str(), on))
-                .map(move |Press| Msg::Moves(MovesMsg::Pick(id.clone())))
+            toggle(
+                Role::Switch,
+                situation.as_str(),
+                on,
+                Go::Act(Msg::Moves(MovesMsg::Pick(id))),
+            )
         };
         view! { Div "pickerhead draftform" [
             para("meta", "Each situation picked is fed by this todo. Leave out what stays as it is."),

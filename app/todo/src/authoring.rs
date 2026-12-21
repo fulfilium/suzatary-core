@@ -11,12 +11,15 @@ use std::sync::LazyLock;
 use chrono::{Duration, NaiveDate};
 use prodrome_dag::policy::Policy;
 use prodrome_data::event::{Hash, TodoId};
+use prodrome_data::instant::instant_of;
 use prodrome_data::level::{Level, Likelihood};
 use prodrome_data::moves::{Bound, Move, mk_outcome};
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
+use prodrome_fpl::plan::translate;
 use prodrome_reading::link::{self, Refused};
-use prodrome_term::term::{KernelF, Member, Term, TermF};
+use prodrome_term::fpl::{delta_from_hours, mk_decay, mk_flat};
+use prodrome_term::term::{Closed, KernelF, Member, Term, TermF};
 use prodrome_todo::event::{Effects, mk_cancelled, mk_completed, mk_reopened, mk_spec_revised};
 use prodrome_todo::group::{Group, Referent};
 use prodrome_todo::payload::Payload as _;
@@ -866,6 +869,65 @@ pub fn revise_effects(
         ));
     };
     Ok((first, events.collect()))
+}
+
+/// What a course with a deadline reads before its lead-up: the Prodrome's own figure, which its
+/// link writer keeps private.
+const BEFORE_LEAD: f64 = 0.98;
+
+/// The shortest lead-up of a course, in hours, as the Prodrome's link writer takes it.
+const SHORTEST_LEAD_HOURS: f64 = 1.0;
+
+/// The event that gives `todo` the own percent `percent`: its course is the constant percent, or,
+/// where it has a deadline, the same decay to the same deadline and with the lead-up that the
+/// Prodrome's link writer gives a course from its filing. The todo's links are untouched.
+pub fn revise_percent(
+    sides: &Sides,
+    todo: &str,
+    percent: Level,
+    why: &str,
+    now: Moment,
+    actor: &str,
+    untrusted: &Untrusted,
+) -> Result<TodoEvent, Refusal> {
+    let todo = TodoId::new(todo).map_err(|e| Refusal::bad_request(e.to_string()))?;
+    let rows = prodrome_reading::view::entries(&sides.0, &sides.1, now.at, untrusted)
+        .map_err(|e| Refusal::internal(e.to_string()))?;
+    let Some(entry) = rows.iter().find(|entry| entry.key == todo) else {
+        return Err(Refusal::not_found(format!(
+            "no todo with id {} on the chain",
+            shown(todo.as_str())
+        )));
+    };
+    let at = instant_of(now.at);
+    if Group::of_term(prodrome_reading::groups::in_force(entry.spec(), at)).is_some() {
+        return Err(Refusal::conflict(format!(
+            "{} is a group, which reads its members and has no percent of its own",
+            shown(todo.as_str())
+        )));
+    }
+    let own = percent.get();
+    let authored = match link::deadline_of(entry, now.at) {
+        None => mk_flat(own),
+        Some(deadline) => {
+            let minutes = (deadline - instant_of(entry.begun)).num_minutes();
+            let hours = (f64::from(i32::try_from(minutes).unwrap_or(i32::MAX)) / 60.0)
+                .max(SHORTEST_LEAD_HOURS);
+            mk_decay(
+                BEFORE_LEAD.max(own),
+                own,
+                deadline,
+                delta_from_hours(hours),
+                None,
+            )
+        }
+    }
+    .map_err(|e| Refusal::bad_request(e.to_string()))?;
+    let course = Closed::of(&authored)
+        .and_then(|closed| translate(&closed))
+        .map_or(authored, |closed| closed.term());
+    mk_spec_revised(todo.as_str(), now.at, actor, course, why)
+        .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
 /// The effects that name `goals`, which is how the Prodrome's link writer takes the goals to link

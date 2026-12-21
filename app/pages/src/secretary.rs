@@ -8,8 +8,8 @@ use components::layers::Opener;
 use components::sheet::Sheet as Panel;
 use components::stack::Named as _;
 use components::{
-    Count, Disclosure, Field, Fold, Folds, Heard, Inset, Label, PlacedToggle, Role as ToggleRole,
-    Share, Switch, Typed,
+    Count, Disclosure, Field, Fold, Folds, Go, Heard, Inset, Label, Role as ToggleRole, Share,
+    Switch, Typed, toggle,
 };
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
@@ -932,7 +932,7 @@ fn topic_bar(topics: &[TopicInUse], chosen: &[String], writes: bool) -> Node<Msg
         let on = chosen.contains(&t.topic);
         let disputed = !t.disputed.is_empty();
         view! { Span {Class => if on { "topicchip on" } else { "topicchip" }, Data("topic") => &t.topic} [
-            PlacedToggle::new(
+            toggle(
                 ToggleRole::Pressed,
                 Label::counted(
                     t.topic.as_str(),
@@ -942,9 +942,8 @@ fn topic_bar(topics: &[TopicInUse], chosen: &[String], writes: bool) -> Node<Msg
                     },
                 ),
                 Switch::from(on),
-                Place::Secretary(&toggled(chosen, &t.topic)).href(),
-            )
-            .view(),
+                Go::Link(Place::Secretary(&toggled(chosen, &t.topic)).href()),
+            ),
             disputed.then(|| view! { Span "topicdisputed" {Title => format!("Renamed apart, also called {}: rename it to settle", and(&t.disputed))} ["≠"] }),
             (writes && (on || disputed)).then(|| view! { Button "topicrename" {Type => "button", AriaLabel => format!("Rename {}", t.topic), Data("field") => format!("topicrename:{}", t.topic)} @click(Msg::Rename(t.topic.clone())) ["Rename"] }),
         ] }

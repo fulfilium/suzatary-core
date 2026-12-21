@@ -172,6 +172,16 @@ pub enum Act {
         /// todo with a deadline names its missed level.
         #[arg(long, value_parser = suzatary_record::moves::text::due, conflicts_with_all = NOT_WITH_MOVES)]
         due: Option<Due>,
+        /// The todo's own percent, from 0 to 100: its course becomes the constant percent, or,
+        /// with a deadline, keeps the deadline and reads the percent at it. Its links are
+        /// untouched. Needs `--rationale`; exclusive with every other field.
+        #[arg(
+            long,
+            value_parser = clap::value_parser!(u8).range(0..=100),
+            requires = "rationale",
+            conflicts_with_all = NOT_WITH_PERCENT,
+        )]
+        percent: Option<u8>,
         /// Who is authoring; the chain's owner when absent.
         #[arg(long)]
         actor: Option<String>,
@@ -205,6 +215,21 @@ const PATCHING: [&str; 8] = [
     "clear_waiting_on",
     "recur_days",
     "periodic_days",
+];
+
+/// The flags of `update` that `--percent` does not share a write with.
+const NOT_WITH_PERCENT: [&str; 11] = [
+    "body",
+    "detail",
+    "detail_append",
+    "waiting_on",
+    "clear_waiting_on",
+    "recur_days",
+    "periodic_days",
+    "members",
+    "mean",
+    "moves",
+    "due",
 ];
 
 /// What `--moves` and `--due` do not combine with: the other writes of `update`.
@@ -532,6 +557,13 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
         }
         Act::Update {
             id,
+            rationale: Some(why),
+            percent: Some(percent),
+            actor,
+            ..
+        } => moves::percent(instance, chain, actor.as_deref(), &id, percent, &why),
+        Act::Update {
+            id,
             moves,
             due,
             actor,
@@ -553,6 +585,7 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             mean: _,
             moves: _,
             due: _,
+            percent: _,
             actor,
         } => update(
             instance,

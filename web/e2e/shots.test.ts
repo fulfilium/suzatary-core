@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OPEN_PILE, BASE, atTheTerminal, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
+import { OPEN_PILE, BASE, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
 import type { Press } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -878,6 +878,26 @@ const SHOTS: readonly Shot[] = [
     hash: "#/inbox",
     ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"] .proposal') !== null`,
     base: WRITE_BASE,
+  },
+  // A card holding a 64-character digest, folded and with its details open: the token wraps inside the card at phone width.
+  {
+    name: "inbox-long-token",
+    split: true,
+    hash: "#/inbox",
+    ready: `document.querySelector("#view h1") !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
+      const id = await longDigestCard(page, click);
+      await page.navigate(`${WRITE_BASE}/#/inbox`);
+      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+      await page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 20000 });
+      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+      await snap("inbox-long-token-folded");
+      await page.click(`${card} .proposaldetails .fold`);
+      await page.waitFor(`document.querySelector('${card} .proposaldetails .fold').getAttribute("aria-expanded") === "true"`, { timeout: 4000 });
+      await snap("inbox-long-token-open");
+    },
   },
   // The secretary's withdrawals offered back: one whose changes build, one whose changes no longer build (no yes), and
   // one the box refused for good after a tap (no Try again).

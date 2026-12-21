@@ -1,7 +1,7 @@
 //! Mail by date or any notmuch query, and the owner's watches on mail. Triage's reading is a
 //! badge, never a filter, so what it dismissed stays visible. Every string from mail is text.
 
-use components::{Chosen, PlacedChoice};
+use components::{Chosen, Go, choice};
 use prodrome_json::FromJson;
 use prosopon::ToastKind;
 use suzatary_api::wire::InboxPayload;
@@ -411,22 +411,19 @@ fn row(m: &Model, r: &MailRow) -> Node<Msg> {
 
 // From the box's roster, so a filter can find what is not shown.
 fn accounts(m: &Model, accounts: &[String]) -> Node<Msg> {
-    let option = |value: &str, label: &str| {
-        let href = Place::Mail {
-            query: &m.flags.query,
-            account: value,
-        }
-        .href();
-        (value.to_owned(), label.into(), href)
+    let options =
+        std::iter::once(("", "All")).chain(accounts.iter().map(|a| (a.as_str(), a.as_str())));
+    let options = options.map(|(value, label)| (value.to_owned(), label.into()));
+    let link = |value: &String| {
+        Go::Link(
+            Place::Mail {
+                query: &m.flags.query,
+                account: value,
+            }
+            .href(),
+        )
     };
-    let all = std::iter::once(option("", "All"));
-    let options = all.chain(accounts.iter().map(|a| option(a, a)));
-    let choice = PlacedChoice::new(
-        "Account",
-        Chosen::Required(m.flags.account.clone()),
-        options,
-    );
-    view! { Div "facets" [choice.view()] }
+    view! { Div "facets" [choice("Account", &Chosen::Required(m.flags.account.clone()), options, link)] }
 }
 
 fn listing(m: &Model, first: &InboxPayload, watches: &[MailWatch]) -> Vec<Node<Msg>> {

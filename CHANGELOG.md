@@ -8,6 +8,31 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.15] - 2026-12-21
+
+### Fixed
+- A fold you close on the Inbox, a conversation or a todo right after it opens is no longer opened again by the saved places arriving late.
+
+## [2.2.14] - 2026-12-21
+
+### Fixed
+- A store with no effects in force, such as one migrated by `todos migrate-links`, prices every open todo in the app, in `todos open`, `todos replay` and on every page, as the Prodrome's own list does. A linked todo no longer reads "Moves no situation"; a store that still holds effects reads as before.
+
+## [2.2.13] - 2026-12-21
+
+### Added
+- `suzatary todo update <id> --percent N --rationale "…"` writes a todo's own percent in one signed write, so a migrated chain that holds a signing key can price a todo. A todo with a deadline keeps it. Its links do not change.
+
+### Fixed
+- A long token, such as a 64-character digest, now wraps inside a proposed-change card on the Inbox instead of running past its right edge.
+
+## [2.2.12] - 2026-12-21
+
+- Completes `layerhosts`: Prosopon gets browser hosts for layers, settled marks, focus, stay and toast, and core deletes its copies
+
+### Changed
+- The app's sheets, page layers, settled pie marks, stay, focus and notices now run on Prosopon's browser hosts, and the six copies of that machinery are gone. Nothing the person sees changes.
+
 ## [2.2.11] - 2026-12-21
 
 ### Added
