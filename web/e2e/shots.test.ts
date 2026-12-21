@@ -10,7 +10,7 @@ import { mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { OPEN_PILE, BASE, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
+import { OPEN_PILE, BASE, atTheTerminal, longDigestCard, doneFromList, MIDDLE, ON_ITS_WAY, letIn, openFinder, openInbox, openInPlace, PHONE, piledSays, PROPOSED_BASE, releaseModel, required, row, SIGNED_POST, suite, switchChain, topicRounds, TYPST_MODULE, WIDE, WRITE_BASE, converse, freshConversation, opened, rerunTriage, tapAtTheFoot, tapped } from "./harness";
 import type { Press } from "./harness";
 import type { Page } from "./cdp";
 import cast from "../test/cast";
@@ -2172,7 +2172,7 @@ const SHOTS: readonly Shot[] = [
       await page.waitFor(`document.querySelector('${card}') === null`, { timeout: 4000 });
       if (name === "card-tapped") await page.evaluate(`window.scrollTo(0, ${place})`);
       if (name === "card-refused") {
-        await page.waitFor(`document.querySelector('${card} .problem')?.textContent?.startsWith("Not taken by the box")`, { timeout: 20000 });
+        await page.waitFor(letIn(`document.querySelector('${card} .problem')?.textContent?.startsWith("Not taken by the box")`), { timeout: 20000 });
         await page.waitFor(`document.getElementById("toast")?.hidden !== false`, { timeout: 15000 });
         await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
       }
