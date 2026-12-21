@@ -656,7 +656,7 @@ run_scenes() {
     env "${e2e_env[@]}" "${writer_env[@]}" "${trust[@]}" SUZATARY_E2E_SHOTS="$shots" \
       node --test --test-timeout="${SUZATARY_E2E_SCENE_MS:-300000}" ${SUZATARY_E2E_SCENES:+"--test-name-pattern=$SUZATARY_E2E_SCENES"} "$out/$(basename "$file" .ts).mjs" 2>&1 | tee "$out/$stem.log" || failed=1
     # A gallery part that ran no scene drew no picture and must not pass.
-    if [[ "${SUZATARY_E2E_PART:-}" == gallery:* ]] && ! grep -Eq '^ *ok [0-9]+ - shots: ' "$out/$stem.log"; then
+    if [[ "${SUZATARY_E2E_PART:-}" == gallery:* ]] && ! grep -Eq '^ *(ok [0-9]+ -|✔) shots: ' "$out/$stem.log"; then
       echo "web-e2e.sh: gallery part $SUZATARY_E2E_PART matched no test" >&2; failed=1
     fi
     if [[ -z "${SUZATARY_E2E_LIVE:-}" ]]; then stop_writer "$stem" || failed=1; fi
