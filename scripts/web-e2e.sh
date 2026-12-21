@@ -27,6 +27,7 @@ set -euo pipefail
 
 # $SUZATARY_E2E_SCENES, a pattern, runs only the scenes whose names match it.
 # $SUZATARY_E2E_PART=<k>/<n> runs only the k-th of n parts of the files (below); empty, every file.
+# $SUZATARY_E2E_PART=gallery:<pattern> runs the gallery's scenes whose names match the pattern, as $SUZATARY_E2E_SCENES.
 # $SUZATARY_E2E_SHUFFLE=<seed> runs the files, and the scenes inside each file, in that seed's order, to find one that needs another.
 # $SUZATARY_E2E_TRACE_REQUESTS=1 logs every request, read or signed. A live run also has the pages scene print the box's time per route.
 # $SUZATARY_E2E_PAGES_LINES=1 (with SUZATARY_E2E_FIXTURES="lines proposed") has the pages scene run over the lines fixture alone, sized by
@@ -52,6 +53,7 @@ fi
 
 if [[ -n "${SUZATARY_E2E_PART:-}" ]]; then
   part="$(scripts/e2e-part.sh "$SUZATARY_E2E_PART" "$@")" || exit $?
+  [[ "$SUZATARY_E2E_PART" != gallery:* ]] || export SUZATARY_E2E_SCENES="${SUZATARY_E2E_PART#gallery:}"
   echo "==> part $SUZATARY_E2E_PART: $(paste -sd' ' <<<"$part")"
   [[ -n "$part" ]] || exit 0
   mapfile -t parted <<<"$part"
@@ -652,7 +654,11 @@ run_scenes() {
     writer_env=()
     if [[ -z "${SUZATARY_E2E_LIVE:-}" ]]; then own_writer "$stem"; fi
     env "${e2e_env[@]}" "${writer_env[@]}" "${trust[@]}" SUZATARY_E2E_SHOTS="$shots" \
-      node --test --test-timeout="${SUZATARY_E2E_SCENE_MS:-300000}" ${SUZATARY_E2E_SCENES:+"--test-name-pattern=$SUZATARY_E2E_SCENES"} "$out/$(basename "$file" .ts).mjs" || failed=1
+      node --test --test-timeout="${SUZATARY_E2E_SCENE_MS:-300000}" ${SUZATARY_E2E_SCENES:+"--test-name-pattern=$SUZATARY_E2E_SCENES"} "$out/$(basename "$file" .ts).mjs" 2>&1 | tee "$out/$stem.log" || failed=1
+    # A gallery part that ran no scene drew no picture and must not pass.
+    if [[ "${SUZATARY_E2E_PART:-}" == gallery:* ]] && ! grep -Eq '^ *(ok [0-9]+ -|✔) shots: ' "$out/$stem.log"; then
+      echo "web-e2e.sh: gallery part $SUZATARY_E2E_PART matched no test" >&2; failed=1
+    fi
     if [[ -z "${SUZATARY_E2E_LIVE:-}" ]]; then stop_writer "$stem" || failed=1; fi
   done
   return "$failed"
