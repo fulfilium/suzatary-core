@@ -97,8 +97,8 @@ the card forced open while owed, the left-out line's word for a refused item, an
 See "What this deletes" below.
 
 **Order of the work.** First the pile and the tap's one move on Todos (the defect the person names),
-then the Inbox with the hold, then the gate and the guard for every page. Stage 4 is upstream work in
-Prosopon plus a revision bump here.
+then the Inbox with the hold, then the gate and the guard for every page. Stage 4 was upstream work in
+Prosopon plus a revision bump here, and is built.
 
 ## The rules, each with one owner
 
@@ -119,7 +119,7 @@ pile. Only a refusal or a loss speaks. The pile is where a person looks if they 
 They do not have to look.
 
 Stage 2 built the Todos half. Stage 3 built the Inbox half, with the hold, as the Inbox table below
-says. Stage 4 builds the updates control; its table is still the design.
+says. Stage 4 built the updates control, as its table below says.
 
 ### Todos: Done (also Cancel, Reopen and Did it), as built in stage 2
 
@@ -175,6 +175,9 @@ The card asks "Send Ada the quote for the shelf?" with Confirm. The existing two
 | a reading would change what is on the screen | Nothing moves. The foot notice reads "2 updates" with a "Show" button, and stays while the change waits. It is the same fixed box as every notice, so it moves nothing (`noticefixedoverwindow`), and it is near the thumb. An act's notice ("Done: … · Undo") takes the place while it lasts, and the updates line comes back after it. | [updates-1-waiting](stillpage/updates-1-waiting.svg) |
 | the person presses Show | The page takes the newest reading. The first row in the window that still exists keeps its place. The line goes. | [updates-2-applied](stillpage/updates-2-applied.svg) |
 | the person leaves and opens the page again | The page opens on the newest reading. No line. | — |
+| the person acts (a tap, a send) | What the act brings back is let in at once, for six seconds after it ends, so the person sees the answer to what they did. | — |
+
+A page reports an empty window until the person first touches it, so what it opens with is never held. Every page that holds readings says so through one macro, `holds_input!`, which marks `Context` and `Held` as readings and every other input as a change.
 
 <img src="stillpage/updates-1-waiting.svg" width="190" alt="updates-1-waiting">
 <img src="stillpage/updates-2-applied.svg" width="190" alt="updates-2-applied">
