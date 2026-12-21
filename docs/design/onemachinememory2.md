@@ -15,30 +15,28 @@ memory schema.
 - The keyed answer: the Prodrome's `answers` module (`Question`, `Asked`, `Answer`, `Answers::newest`).
 - The gate: the `/api/act/*` door, which stays the only way a Forget or Retract is performed.
 
-## Where the work stopped
+## Where the work stands
 
-The pins cannot move as the brief asks. The Prodrome's `answers` module is in 997699d. Every Prosopon revision from
-0788991 to master (4068f33) pins the Prodrome at abdcc9f in its own `Cargo.toml` (`prodrome_json`, `prodrome` and
-`prodrome_wasm_exports`, three `rev`s). The application would hold two Prodrome sources, one with `answers` and one
-the Prosopon crates link. Its rule is one source, and a type of one source is not a type of the other, so
-`viewtree::page::Page` and `prodrome::answers` cannot meet in one crate.
+The pins have moved: Prosopon 7e193f5 and the Prodrome 997699d, one Prodrome source in `Cargo.lock`, no `[patch]`.
+`flake.lock` still names the old revision, because this session cannot reach those repositories; the box runs
+`nix flake lock --update-input prodrome --update-input prosopon`.
 
-The missing piece is in Prosopon: a revision whose workspace `Cargo.toml` and `flake.nix` pin the Prodrome at
-997699d or later. A `[patch]` of the Prodrome would hide the split and is not used.
+What stops the page itself is a piece that neither library has. `viewtree::page::Page` needs a `Store` for the
+page's shared parts, and `prosopon-store` offers one only, `Shelf<R: Recorded>`, whose writes are events printed
+in a Prodrome schema. A Forget or a Retract is no such event: it is a command the `/api/act/*` gate performs or
+refuses. The page needs a store whose object is a command and whose refusal is the gate's words (the shape of the
+test-only `Held` in Prosopon's `viewtree/tests/toy`: `seal`, `object`, `join`, `own`, `heads`, `frontier`, `under`,
+`descends`, `Answers`). That is the library's lack to name: a command store in `prosopon-store`, with its answer
+type (`objects`, `heads`, `refused`, `values`). Written here it would be the "replicated-store gap module" the
+brief counts, and it is not Memory's.
 
-## What the rest needs, once that revision exists
-
-All of it is the application's own glue:
-
-- A `HostedPage` export of Memory from `app/wasm`.
-- One box route, for any page, that takes `{objects, readings}` and answers `{objects, heads, values}`, with each
-  value kept through `prodrome::answers`. The act door answers a refused Forget or Retract with its words, which
-  becomes the gap's `Refused`. The Android portal's path list is checked when the route lands.
-- The kept readings (`ChainSet::hold`) key on events read, policy and function. Whether they can use
-  `prodrome::answers` as the key is settled when that code is written.
-- The deletions: `Act::rereads`, `Hold::{Memory, Record, Asks}`, the `Held::loading` pairs and the asks only Memory
-  used.
+Behind it stands the application's glue, none of which exists today: the old pages host (`export_element!`,
+`runtime::Sub`, `web/src/pages/program.ts`) knows no `Syncing` source, so the web needs a `store` branch over
+`sources.store`; `app/wasm` needs a `HostedPage` export; the box needs the one route taking
+`{objects, readings}` and answering `{objects, heads, values}` through `prodrome::answers`; wire types and the
+`surface.golden` follow. The page's context (the gate) reaches it as an input of its own.
 
 ## Result
 
-Experiment does not win. `app/pages/src/memory.rs` is unchanged at 422 lines, and no code moved.
+Experiment does not win. `app/pages/src/memory.rs` is unchanged at 422 lines, and no page code moved. What landed is
+the pin move and the three `Panel::new` call sites it needed.
