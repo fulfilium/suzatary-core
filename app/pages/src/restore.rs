@@ -135,6 +135,8 @@ enum Stage {
     Drawn,
     /// The shelf holds a place for the route, and the content is not drawn.
     Waiting(Rested),
+    /// The owner changed a fold before the shelf was read, so the shelf is read for the others' places and restores nothing.
+    Acted,
     /// Nothing is left to place; places are recorded.
     Watching,
 }
@@ -196,7 +198,7 @@ impl Restore {
                 self.stage = Stage::Waiting(was);
                 None
             }
-            (Stage::Reading | Stage::Drawn, None) | (Stage::Watching, _) => None,
+            (Stage::Reading | Stage::Drawn, None) | (Stage::Acted | Stage::Watching, _) => None,
         }
     }
 
@@ -208,6 +210,10 @@ impl Restore {
                 None
             }
             Stage::Waiting(rested) => Some(self.placed(&rested)),
+            Stage::Acted => {
+                self.stage = Stage::Acted;
+                None
+            }
             Stage::Watching => None,
         }
     }
@@ -231,6 +237,9 @@ impl Restore {
 
     /// The folds the page has open, kept with the place the box last rested at.
     pub(crate) fn opened<A>(&mut self, open: Vec<String>) -> Vec<Effect<A>> {
+        if self.stage == Stage::Drawn && open != self.open {
+            self.stage = Stage::Acted;
+        }
         self.open = open;
         let (y, at) = self
             .shelf
@@ -254,7 +263,53 @@ impl Restore {
                     value: serde_json::to_value(&self.shelf.0).unwrap_or(serde_json::Value::Null),
                 })]
             }
-            Stage::Watching | Stage::Reading | Stage::Drawn | Stage::Waiting(_) => Vec::new(),
+            Stage::Watching | Stage::Reading | Stage::Drawn | Stage::Acted | Stage::Waiting(_) => {
+                Vec::new()
+            }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use viewtree::Text;
+
+    fn shelf_of(route: &str, open: &[&str]) -> Reading<Answer> {
+        let entries = serde_json::json!([{
+            "route": route,
+            "rested": { "y": 0, "at": "above", "open": open },
+        }]);
+        Reading::Val {
+            v: Answer::Done {
+                body: Text::printed(&entries),
+            },
+        }
+    }
+
+    /// The shelf is read from the device and can answer after the page is drawn, and the owner may
+    /// have changed a fold by then, so what the shelf says about the folds never overrides it.
+    #[test]
+    fn a_late_shelf_never_undoes_what_the_owner_did_first() {
+        let shelf = || shelf_of("inbox", &["card"]);
+        let owner_acts: [&[Vec<String>]; 3] = [
+            &[vec!["card".into()], vec![]],
+            &[vec!["card".into()]],
+            &[vec!["other".into()]],
+        ];
+        for acts in owner_acts {
+            let mut r = Restore::new("inbox".into(), Ends::Top);
+            assert!(r.drawn().is_none());
+            for open in acts {
+                r.opened::<()>(open.clone());
+            }
+            assert!(r.shelf(shelf()).is_none(), "{acts:?}");
+        }
+        let mut r = Restore::new("inbox".into(), Ends::Top);
+        assert!(r.drawn().is_none());
+        let restoring = r
+            .shelf(shelf())
+            .expect("an owner who did nothing is restored");
+        assert_eq!(restoring.open(), ["card".to_owned()]);
     }
 }
