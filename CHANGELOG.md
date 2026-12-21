@@ -8,6 +8,19 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.8] - 2026-12-21
+
+- Completes `gatereports`: The gate says why a step is red, and a passing fetch failure does not make one
+- Completes `formrefusal`: One place for a form's refusal, under its field and cleared on the next edit; Enter submits a one-line field with one action; the conversation's rename gets Cancel
+- Completes `tileshost`: Prosopon gets a browser host for its tiles crate, and core deletes its copy (web/src/shell/tiles.ts, placing.ts and the generic drawing in app/pages/src/desk.rs)
+
+### Changed
+- A form's refusal is drawn in one place, under its field, and the next edit clears it: the Add sheet, Defer, Save, Level and Moves. A wrong pairing code now shows under the code field instead of in a toast that fades.
+- Enter in a one-line field with one action now does it: the reason on a card, a note, the pairing code, the level, the defer date and the new todo's why. Escape still says the words again.
+- Renaming a conversation has a Cancel button.
+- A red gate job on GitHub names each failed step and its failing lines in the check's annotation and in the job summary, so a reviewer no longer searches the job log. Nothing the person sees in the app changes.
+- The desk of pages is drawn by the framework's tiles host instead of the application's own copy. A page drawn alone now stands 6 px in from each side of the window, as it does beside another page, so on a phone a long title may wrap a word earlier.
+
 ## [2.2.7] - 2026-12-21
 
 ### Changed
