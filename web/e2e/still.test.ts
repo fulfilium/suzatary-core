@@ -237,6 +237,8 @@ const READINGS: readonly Reading[] = [
       await app.page.navigate(`${WRITE_BASE}/#/todo/${todos.flat.id}`);
       await app.page.waitFor(`document.querySelector(".todomast") !== null`, { timeout: 15000 });
       await untilReplica(app.page);
+      // A touch ends the page's opening; the masthead stays where it is.
+      await app.page.wheel(1);
       seeing = todos.flat.id;
       return { row: ".todomast", words: "main" };
     },
