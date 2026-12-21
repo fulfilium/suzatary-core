@@ -652,7 +652,7 @@ export async function addTodo(page: Page, body: string, cycle = false): Promise<
   await page.waitFor(`document.querySelector(".addsheet.open") !== null`);
   await page.waitFor(`document.activeElement?.className.includes("sourcefield-text") === true`);
   await page.type(".sourcefield-text", body);
-  if (cycle) await page.clickText(".addsheet .choice > *", "After a pass");
+  if (cycle) await page.clickText("[data-layer=add] .choice > *", "After a pass");
   await tapped(page, ".addbtn");
   const id = body.toLowerCase().replace(/[^a-z0-9]+/g, "");
   await page.waitFor(`document.querySelector('${row(id)}') !== null`, { timeout: 8000 });

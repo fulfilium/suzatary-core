@@ -1,5 +1,5 @@
 // The one sheet over the page, the palette or the shortcuts: a Rust program (`app/pages/src/sheet.rs`) drawn into `#sheet`.
-// This holds the box and the keys the page below gave up; what the sheet says and does is the program's, and its focus is the stack's (`layers.ts`).
+// This holds the box and the keys the page below gave up; what the sheet says and does is the program's, and its focus is the stack's (`prosopon/layers.ts`).
 
 import type { Navigate, SheetFlags } from "../wire/generated/pages"
 import program from "../pages/program"
