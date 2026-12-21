@@ -1,4 +1,3 @@
-use prosopon::ToastKind;
 use suzatary_api::wire::{Declarations, exported};
 use ts_rs::TypeVisitor;
 use viewtree::Runtime;
@@ -118,11 +117,10 @@ fn a_refused_act_says_so_and_may_be_tapped_again() {
     let (_, said) = rt.step(Msg::Host(Box::new(answered)));
     assert_eq!(
         said,
-        vec![Effect::Toast {
-            words: "That code is used.".to_owned(),
-            kind: ToastKind::Error,
-        }]
+        Vec::new(),
+        "the refusal is drawn under the code, not toasted"
     );
+    assert!(format!("{:?}", rt.model()).contains("That code is used."));
     let (_, again) = rt.step(Msg::Run(pair()));
     assert_eq!(again.len(), 1, "a refused act may be tapped again");
 }
