@@ -400,7 +400,8 @@ fn the_situation_verbs_declare_and_set_a_level() {
         "The household",
     ]));
     let added: serde_json::Value =
-        serde_json::from_slice(&ok(run(&["todo", "show", "household"])).stdout).expect("JSON");
+        serde_json::from_slice(&ok(run(&["todo", "show", "--json", "household"])).stdout)
+            .expect("JSON");
     assert_eq!(
         added["priority"]["type"], "Absent",
         "a new todo has no term"
@@ -654,7 +655,7 @@ fn context_of(
     seeds: &[(&str, String)],
     todo: &str,
 ) -> Vec<(String, String, String)> {
-    let shown = signing(instance, &["todo", "show", todo], seeds);
+    let shown = signing(instance, &["todo", "show", "--json", todo], seeds);
     assert!(
         shown.status.success(),
         "stderr: {}",
@@ -771,7 +772,11 @@ fn a_measure() -> prodrome_term::term::Term {
 
 /// What `todo show` prints of the moves of `parkingpermit`.
 fn moves_shown(instance: &Path, seeds: &[(&str, String)]) -> serde_json::Value {
-    let shown = signing(instance, &["todo", "show", "parkingpermit"], seeds);
+    let shown = signing(
+        instance,
+        &["todo", "show", "--json", "parkingpermit"],
+        seeds,
+    );
     assert!(
         shown.status.success(),
         "{}",

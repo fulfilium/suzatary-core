@@ -612,7 +612,7 @@ fn a_public_store_refuses_the_secretary_and_every_signature() {
 
 /// The name `todo show` prints for `reference`.
 fn todo_name(instance: &Path, reference: &str) -> String {
-    let shown = signing(instance, &["todo", "show", reference], &[]);
+    let shown = signing(instance, &["todo", "show", "--json", reference], &[]);
     took("shown", &shown);
     let shown: serde_json::Value =
         serde_json::from_slice(&shown.stdout).expect("todo show prints JSON");
@@ -883,7 +883,7 @@ fn done_moves_the_situation(instance: &Path) {
     let keys = [(suzatary_signatures::signatures::BOX_KEY, SEED.to_owned())];
     let run = |args: &[&str]| took(args[1], &signing(instance, args, &keys));
     run(&["todo", "done", "zzaction"]);
-    let shown = signing(instance, &["todo", "show", "zzsituation"], &keys);
+    let shown = signing(instance, &["todo", "show", "--json", "zzsituation"], &keys);
     took("show", &shown);
     let said = String::from_utf8_lossy(&shown.stdout);
     assert!(
@@ -894,4 +894,31 @@ fn done_moves_the_situation(instance: &Path) {
         said.contains("todo:+") && said.contains("/zzaction"),
         "{said}"
     );
+}
+
+/// The Prodrome's migration writes unsigned objects, which a chain with keyed actors refuses: the
+/// core's verb signs them, so the chain still verifies and no effects stay in force.
+#[test]
+fn migrate_links_signs_what_it_writes() {
+    let (root, instance) = a_box("migrate-links", false);
+    appended(&root, "zzsituation", "situation", 0.3);
+    appended(&root, "zzaction", "todo", 0.75);
+    crate::todos::appended(
+        &root,
+        "events",
+        crate::todos::moving("zzaction", "zzsituation"),
+    );
+    let keys = [
+        (suzatary_signatures::signatures::BOX_KEY, SEED.to_owned()),
+        (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
+    ];
+    let migrated = signing(
+        &instance,
+        &["todos", "migrate-links", "--chain", "life"],
+        &keys,
+    );
+    took("migrate-links", &migrated);
+    let said = String::from_utf8_lossy(&migrated.stdout);
+    assert!(said.contains("effects in force after 0"), "{said}");
+    took("verify", &signing(&instance, &["verify"], &keys));
 }
