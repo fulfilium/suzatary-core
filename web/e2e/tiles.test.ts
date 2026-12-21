@@ -471,7 +471,7 @@ app.scene("pictures of the list, a todo and Back at 390, 988, 1100 with the secr
     await app.page.waitFor(listed);
     if (panel) await panelOpen(true);
     await app.page.evaluate(SETTLED);
-    await app.page.screenshot(join(OUT, `tiles-${w}-list.png`));
+    await app.page.screenshot(join(OUT, `phone-light-tiles-${w}-list.png`));
     await reveal(app.page, todos.urgent.id);
     await app.page.evaluate(`location.hash = "#/todo/${todos.urgent.id}"`);
     await app.page.waitFor(todoDrawn, { timeout: 20000 });
@@ -479,13 +479,13 @@ app.scene("pictures of the list, a todo and Back at 390, 988, 1100 with the secr
     if (panel) await panelOpen(true);
     await app.page.evaluate(SETTLED);
     agree(await seen(), `${w} px`, panel);
-    await app.page.screenshot(join(OUT, `tiles-${w}-todo.png`));
+    await app.page.screenshot(join(OUT, `phone-light-tiles-${w}-todo.png`));
     // Hidden again on the todo, so no later scene meets this tab's press there.
     if (panel) await panelOpen(false);
     await app.page.evaluate(`history.back()`);
     await app.page.waitFor(`location.hash === "#/" && document.querySelector(".todoview") === null && ${listed}`);
     await app.page.evaluate(SETTLED);
-    await app.page.screenshot(join(OUT, `tiles-${w}-back.png`));
+    await app.page.screenshot(join(OUT, `phone-light-tiles-${w}-back.png`));
     if (panel) await panelOpen(false);
   }
   await app.resize(PHONE);
@@ -524,7 +524,7 @@ app.scene("at a desk's width, a message opened from a todo stands beside it, and
     assert.ok((opened[2]?.x ?? 0) > (opened[1]?.x ?? 0), `${w} px: the message stands after the todo`);
     assert.equal(await app.page.evaluate<boolean>(`window.__todoTile.isConnected && window.__todoTile.parentElement.id === "view"`), true, "the todo's tile is the same element");
     assert.match(await app.page.evaluate<string>(`location.hash`), /^#\/mail\/[0-9a-f]{64}~/, "the address names the message, and the tiles it stands among");
-    await app.page.screenshot(join(OUT, `open-${w}-beside.png`));
+    await app.page.screenshot(join(OUT, `phone-light-open-${w}-beside.png`));
     await app.page.evaluate(`history.back()`);
     await app.page.waitFor(`location.hash === "#/todo/${todos.agents.id}" && document.querySelectorAll("#view > .tile").length === 2`, { timeout: 20000 });
     await app.page.evaluate(SETTLED);
@@ -533,7 +533,7 @@ app.scene("at a desk's width, a message opened from a todo stands beside it, and
     assert.equal(await app.page.evaluate<boolean>(`window.__todoTile.isConnected`), true, "Back keeps the todo's tile");
     assert.equal(back[1]?.scroll, opened[1]?.scroll, "the todo is scrolled where it was");
     assert.equal(back[1]?.w, before[1]?.w, "the todo is as wide as it was");
-    await app.page.screenshot(join(OUT, `open-${w}-back.png`));
+    await app.page.screenshot(join(OUT, `phone-light-open-${w}-back.png`));
   }
   await app.resize(PHONE);
 });
@@ -552,11 +552,11 @@ app.scene("at a phone's width and under a phone's chrome, a message opened from 
       ["Todos", "Todo"],
       `${w} px: the crumbs name what is behind`,
     );
-    await app.page.screenshot(join(OUT, `open-${w}-over.png`));
+    await app.page.screenshot(join(OUT, `phone-light-open-${w}-over.png`));
     await app.page.click(".tilelines .crumbs > button.back");
     await app.page.waitFor(`location.hash === "#/todo/${todos.agents.id}" && ${source} !== null`, { timeout: 20000 });
     assert.equal(await whats(), todo, `${w} px: Back is the todo`);
-    await app.page.screenshot(join(OUT, `open-${w}-back.png`));
+    await app.page.screenshot(join(OUT, `phone-light-open-${w}-back.png`));
   }
   await app.resize(PHONE);
 });
@@ -754,13 +754,13 @@ app.scene("on a phone, a half-typed note survives its todo going behind a messag
   await app.page.type(field, "half a thought");
   await app.page.click(`.tile .todoview .sourcelink`);
   await app.page.waitFor(`location.hash.startsWith("#/mail/") && !window.__todo.isConnected && ${running} === ${3}`, { timeout: 20000 });
-  await app.page.screenshot(join(OUT, "kept-412-behind.png"));
+  await app.page.screenshot(join(OUT, "phone-light-kept-412-behind.png"));
   // The crumb is Back to the todo: a real press.
   await app.page.clickText(".crumbs .back", "Todo");
   await app.page.waitFor(`location.hash === "#/todo/${todos.agents.id}" && window.__todo.isConnected && ${running} === ${2}`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<boolean>(`window.__todo.querySelector("#note") === document.querySelector("${field}")`), true, "the note is the field it was");
   assert.equal(await app.page.evaluate<string>(`document.querySelector("${field}").value`), "half a thought", "what was typed is there");
-  await app.page.screenshot(join(OUT, "kept-412-back.png"));
+  await app.page.screenshot(join(OUT, "phone-light-kept-412-back.png"));
   await app.page.evaluate(`history.back()`);
   await app.page.waitFor(`location.hash === "#/" && window.__list.isConnected`, { timeout: 20000 });
   assert.equal(await app.page.evaluate<number>(running), 1, "the todo Back left is let go");

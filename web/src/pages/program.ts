@@ -2,8 +2,9 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`prosopon/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Opens, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
 import type { Nothing } from "../wire/generated/prosopon"
+import type { Opens } from "../wire/generated/tileshost"
 import type { Answer, At, Handle, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
 import http from "../wire/http"

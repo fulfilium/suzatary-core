@@ -421,7 +421,7 @@ export function pairAtTheBox(): string {
  * skips for a file against a server whose writer is nobody (the live smoke), where trusting would fail. */
 export type Reach = "Reads" | "Writes"
 
-/** Two frames and a task: the tiles' host arranges a resized room in the frame after it hears it (`shell/tiles.ts`). */
+/** Two frames and a task: the tiles' host arranges a resized room in the frame after it hears it (`prosopon/tiles.ts`). */
 export const SETTLED = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(done, 0))))`;
 
 /**

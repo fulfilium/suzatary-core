@@ -677,7 +677,7 @@ checksum = "c8d4a3bb8b1e0c1050499d1815f5ab16d04f0959b233085fb31653fbfc9d98f9"
 [[package]]
 name = "clocked"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=bfb76dea4aaed3208aeaf0a9e19772283d2b84f1#bfb76dea4aaed3208aeaf0a9e19772283d2b84f1"
+source = "git+https://github.com/fulfilium/prosopon?rev=e954bd2b5037015aea3ae278f4d36fbcb9507bcb#e954bd2b5037015aea3ae278f4d36fbcb9507bcb"
 
 [[package]]
 name = "cobs"
@@ -745,7 +745,7 @@ dependencies = [
 [[package]]
 name = "components"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=bfb76dea4aaed3208aeaf0a9e19772283d2b84f1#bfb76dea4aaed3208aeaf0a9e19772283d2b84f1"
+source = "git+https://github.com/fulfilium/prosopon?rev=e954bd2b5037015aea3ae278f4d36fbcb9507bcb#e954bd2b5037015aea3ae278f4d36fbcb9507bcb"
 dependencies = [
  "clocked",
  "scene",
@@ -3431,7 +3431,7 @@ dependencies = [
 [[package]]
 name = "prosopon"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=bfb76dea4aaed3208aeaf0a9e19772283d2b84f1#bfb76dea4aaed3208aeaf0a9e19772283d2b84f1"
+source = "git+https://github.com/fulfilium/prosopon?rev=e954bd2b5037015aea3ae278f4d36fbcb9507bcb#e954bd2b5037015aea3ae278f4d36fbcb9507bcb"
 dependencies = [
  "prodrome-json",
  "serde",
@@ -3961,7 +3961,7 @@ dependencies = [
 [[package]]
 name = "scene"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=bfb76dea4aaed3208aeaf0a9e19772283d2b84f1#bfb76dea4aaed3208aeaf0a9e19772283d2b84f1"
+source = "git+https://github.com/fulfilium/prosopon?rev=e954bd2b5037015aea3ae278f4d36fbcb9507bcb#e954bd2b5037015aea3ae278f4d36fbcb9507bcb"
 dependencies = [
  "clocked",
  "serde",
@@ -4274,7 +4274,7 @@ dependencies = [
 [[package]]
 name = "sourcefield"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=bfb76dea4aaed3208aeaf0a9e19772283d2b84f1#bfb76dea4aaed3208aeaf0a9e19772283d2b84f1"
+source = "git+https://github.com/fulfilium/prosopon?rev=e954bd2b5037015aea3ae278f4d36fbcb9507bcb#e954bd2b5037015aea3ae278f4d36fbcb9507bcb"
 dependencies = [
  "serde",
  "serde_json",
@@ -5119,6 +5119,7 @@ dependencies = [
  "suzatary-topics",
  "suzatary-triage",
  "tiles",
+ "tileshost",
  "ts-rs",
  "viewtree",
  "wasm-bindgen",
@@ -5780,11 +5781,22 @@ dependencies = [
 [[package]]
 name = "tiles"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=bfb76dea4aaed3208aeaf0a9e19772283d2b84f1#bfb76dea4aaed3208aeaf0a9e19772283d2b84f1"
+source = "git+https://github.com/fulfilium/prosopon?rev=e954bd2b5037015aea3ae278f4d36fbcb9507bcb#e954bd2b5037015aea3ae278f4d36fbcb9507bcb"
 dependencies = [
  "serde",
  "serde_json",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "tileshost"
+version = "0.0.0"
+source = "git+https://github.com/fulfilium/prosopon?rev=e954bd2b5037015aea3ae278f4d36fbcb9507bcb#e954bd2b5037015aea3ae278f4d36fbcb9507bcb"
+dependencies = [
+ "serde",
+ "tiles",
+ "ts-rs",
+ "viewtree",
 ]
 
 [[package]]
@@ -6146,7 +6158,7 @@ checksum = "b6f5e870be6c3b371b77fe0ee0bafb859fa4964b4404c27de1d380043c4dda20"
 [[package]]
 name = "typeset"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=bfb76dea4aaed3208aeaf0a9e19772283d2b84f1#bfb76dea4aaed3208aeaf0a9e19772283d2b84f1"
+source = "git+https://github.com/fulfilium/prosopon?rev=e954bd2b5037015aea3ae278f4d36fbcb9507bcb#e954bd2b5037015aea3ae278f4d36fbcb9507bcb"
 dependencies = [
  "serde",
  "serde_json",
@@ -6761,13 +6773,24 @@ checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
 [[package]]
 name = "viewtree"
 version = "0.0.0"
-source = "git+https://github.com/fulfilium/prosopon?rev=bfb76dea4aaed3208aeaf0a9e19772283d2b84f1#bfb76dea4aaed3208aeaf0a9e19772283d2b84f1"
+source = "git+https://github.com/fulfilium/prosopon?rev=e954bd2b5037015aea3ae278f4d36fbcb9507bcb#e954bd2b5037015aea3ae278f4d36fbcb9507bcb"
 dependencies = [
  "clocked",
  "prodrome-json",
  "serde",
  "serde_json",
  "ts-rs",
+ "viewtree-derive",
+]
+
+[[package]]
+name = "viewtree-derive"
+version = "0.0.0"
+source = "git+https://github.com/fulfilium/prosopon?rev=e954bd2b5037015aea3ae278f4d36fbcb9507bcb#e954bd2b5037015aea3ae278f4d36fbcb9507bcb"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.119",
 ]
 
 [[package]]

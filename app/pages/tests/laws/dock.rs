@@ -5,11 +5,12 @@
 use proptest::prelude::*;
 use proptest::sample::Index;
 use proptest::strategy::ValueTree;
-use suzatary_pages::desk::{Dock, Model, Pinned, share};
+use suzatary_pages::desk::{Dock, Model};
+use tileshost::Pinned;
 
 use super::desk::Host;
 use suzatary_pages::route::{Kind, Route};
-use tiles::{Act, Dir, Leaf, Node, Page, Pin, Px, Tiles, Tree, Viewport};
+use tiles::{Act, Dir, Leaf, Node, Page, Pin, Px, Share, Tiles, Tree, Viewport};
 
 /// The shell's say on the secretary.
 #[derive(Debug, Clone)]
@@ -262,12 +263,12 @@ const WIDE: Viewport = Viewport {
 /// The dividers between two of a person's pages on a room that draws every tile: their pages
 /// either side, and the weights of their shares.
 fn dividers(desk: &Model) -> Vec<(String, String, [u32; 2])> {
-    let d = desk.drawing(WIDE);
+    let d = desk.drawing(WIDE).drawing;
     let href = |k: u64| {
         d.tiles
             .iter()
             .find(|t| t.key == k)
-            .map(|t| t.href.clone())
+            .map(|t| t.leaf.href().to_owned())
             .unwrap_or_default()
     };
     let aside = |h: &str| matches!(Route::parse(h), Route::Aside { .. });
@@ -312,8 +313,8 @@ fn key(l: &Leaf<Route>) -> u32 {
 }
 
 fn keys_of(desk: &Model, before: &str, after: &str) -> Option<(u32, u32)> {
-    let d = desk.drawing(WIDE);
-    let k = |h: &str| d.tiles.iter().find(|t| t.href == h).map(|t| t.key);
+    let d = desk.drawing(WIDE).drawing;
+    let k = |h: &str| d.tiles.iter().find(|t| t.leaf.href() == h).map(|t| t.key);
     let line = d
         .dividers
         .iter()
@@ -356,7 +357,7 @@ fn before_aside(said: &Tiles<Route>, bare: &Model) -> Option<String> {
 fn hidden(desk: &Model) -> Option<String> {
     match (
         desk.tiles().focused().page().pin(),
-        desk.drawing(ROOMS[0]).pinned,
+        desk.drawing(ROOMS[0]).drawing.pinned,
     ) {
         (Pin::Pinned, Pinned::Drawn { without, .. }) => Some(without),
         (Pin::Pinned | Pin::Free, Pinned::Drawn { .. } | Pinned::Behind { .. } | Pinned::None) => {
@@ -429,6 +430,7 @@ fn crumb(said: &mut Model, bare: &mut Model, i: Index, w: Index) {
     let room = ROOMS[w.index(ROOMS.len())];
     let crumbs: Vec<_> = said
         .drawing(room)
+        .drawing
         .rows
         .into_iter()
         .flat_map(|r| r.crumbs)
@@ -437,7 +439,7 @@ fn crumb(said: &mut Model, bare: &mut Model, i: Index, w: Index) {
         return;
     }
     let c = &crumbs[i.index(crumbs.len())];
-    let to_b = match Route::parse(&c.href) {
+    let to_b = match Route::parse(c.leaf.href()) {
         Route::Aside { .. } => before_aside(said.tiles(), bare),
         page => {
             let named: Vec<_> = free(bare.tiles())
@@ -466,7 +468,9 @@ fn resize(said: &mut Model, bare: &mut Model, i: Index, weights: [u32; 2]) {
     if let (Some((sb, sa)), Some((bb, ba))) =
         (keys_of(said, before, after), keys_of(bare, before, after))
     {
-        let shares = weights.map(|w| share(w).expect("a weight of 1 to 3"));
+        let shares = weights.map(|w| {
+            Share::of(u8::try_from(w).expect("a small weight")).expect("a weight of 1 to 3")
+        });
         said.resize(sb, sa, shares);
         bare.resize(bb, ba, shares);
     }
@@ -474,11 +478,11 @@ fn resize(said: &mut Model, bare: &mut Model, i: Index, weights: [u32; 2]) {
 
 /// The divider beside the secretary set, in the world that holds it alone.
 fn resize_aside(said: &mut Model, weights: [u32; 2]) -> Shares {
-    let d = said.drawing(WIDE);
+    let d = said.drawing(WIDE).drawing;
     let aside = |k: u64| {
         d.tiles
             .iter()
-            .any(|t| t.key == k && matches!(Route::parse(&t.href), Route::Aside { .. }))
+            .any(|t| t.key == k && matches!(Route::parse(t.leaf.href()), Route::Aside { .. }))
     };
     let Some(l) = d
         .dividers
@@ -497,7 +501,9 @@ fn resize_aside(said: &mut Model, weights: [u32; 2]) -> Shares {
     said.resize(
         b4,
         af,
-        weights.map(|w| share(w).expect("a weight of 1 to 3")),
+        weights.map(|w| {
+            Share::of(u8::try_from(w).expect("a small weight")).expect("a weight of 1 to 3")
+        }),
     );
     Shares::Reached(kinds)
 }
@@ -564,7 +570,7 @@ fn both(
         }
         Step::Show => {
             if let (Pinned::Behind { to }, Some(to_b)) = (
-                said.drawing(ROOMS[0]).pinned,
+                said.drawing(ROOMS[0]).drawing.pinned,
                 before_aside(said.tiles(), bare),
             ) {
                 said.go(&to);

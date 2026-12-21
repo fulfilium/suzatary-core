@@ -41,7 +41,7 @@ export namespace page {
     bar("updated", "excludedbar updatedbar"),
     // tabindex=-1 so the router can put the keyboard here when a page has no heading of its own (`view/focus.ts`).
     el("main", { id: "view", tabindex: "-1" }),
-    // What a page draws as the window's (a sheet, a scrim), above every tile (`shell/tiles.ts`).
+    // What a page draws as the window's (a sheet, a scrim), above every tile (`prosopon/tiles.ts`).
     el("div", { id: "layers" }),
     // The More sheet, which is a sheet of the stack and so stands outside the tab bar (`shell/nav.ts`).
     el("div", { id: "morelayer" }),
