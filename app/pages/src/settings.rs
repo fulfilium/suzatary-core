@@ -225,19 +225,30 @@ impl Pairing {
         }
     }
 
+    /// A wrong code, said under the code's field, which stays open.
     fn refused(&mut self, words: &str) {
-        if let Pairing::Asked { trust, .. } = self {
-            *self = match trust {
-                Trust::Code(code) => {
-                    let mut said = Refusal::default();
-                    said.say(words);
-                    Pairing::Open {
-                        code: code.clone(),
-                        said,
-                    }
-                }
-                Trust::Key(_) => Pairing::Closed,
+        if let Pairing::Asked {
+            trust: Trust::Code(code),
+            ..
+        } = self
+        {
+            let mut said = Refusal::default();
+            said.say(words);
+            *self = Pairing::Open {
+                code: code.clone(),
+                said,
             };
+        }
+    }
+
+    /// A key's ask the box refused: it has no field to say it under, so the card closes and a toast says it.
+    fn dropped(&mut self) {
+        if let Pairing::Asked {
+            trust: Trust::Key(_),
+            ..
+        } = self
+        {
+            *self = Pairing::Closed;
         }
     }
 }
@@ -567,7 +578,7 @@ fn answered(m: &mut Model, act: &Act, answer: Answer) -> Vec<Effect> {
             let said = Effect::Toast { words, kind: ToastKind::Error };
             match act {
                 Act::AskTrust { .. } => {
-                    m.pairing.refused("");
+                    m.pairing.dropped();
                     vec![said, again()]
                 }
                 Act::Renew | Act::Replace { .. } => vec![said, again()],
