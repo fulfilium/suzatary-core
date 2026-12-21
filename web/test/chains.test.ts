@@ -11,14 +11,14 @@ import { createHash } from "node:crypto"
 import { createRequire } from "node:module"
 
 import type { Core } from "../src/stores/core"
-import { entriesOf, objectsOf } from "../src/stores/core"
+import { objectsOf } from "../src/stores/core"
 import questions from "../src/stores/questions"
 import type { PostedObjects, ReceiptPayload, StoredObject } from "../src/wire/generated/wire"
 import { fakeIndexedDB } from "./fakeidb"
 import { forAllAsync } from "./gen"
 import { notice } from "../src/view/toast"
 import heads from "../src/prodrome/heads"
-import { chainContentOf, chainSkeletonOf, headsOf, heldChain, holdAll } from "./held"
+import { chainContentOf, chainSkeletonOf, entriesOf, headsOf, heldChain, holdAll } from "./held"
 
 const built = process.env["SUZATARY_PRODROME_WASM"]
 if (built === undefined || built === "") throw new Error("SUZATARY_PRODROME_WASM is unset — run scripts/web-test.sh")

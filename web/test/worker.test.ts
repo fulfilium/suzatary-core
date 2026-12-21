@@ -9,14 +9,14 @@ import { createRequire } from "node:module"
 import { readFileSync } from "node:fs"
 
 import type { Core, Named, Todos } from "../src/stores/core"
-import { entriesOf, objectsOf, thirtyOf, verifyObjects } from "../src/stores/core"
+import { objectsOf, thirtyOf, verifyObjects } from "../src/stores/core"
 import { foldObjects, linked, linker, linkerOf } from "./evaluate"
 import questions from "../src/stores/questions"
 import remote from "../src/stores/remote"
 import lo from "../src/algebra/lo"
 import time from "../src/app/time"
 import { forAllAsync } from "./gen"
-import { chainContentOf, chainSkeletonOf, heldChain, holdAll } from "./held"
+import { chainContentOf, chainSkeletonOf, entriesOf, heldChain, holdAll } from "./held"
 import type text from "../src/wire/text"
 
 type Priced = { readonly type: "Value"; readonly v: number | null } | { readonly type: "Refused"; readonly why: string }
