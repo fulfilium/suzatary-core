@@ -379,7 +379,7 @@ fn restored(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
     let Some(restoring) = restoring else {
         return folded(m);
     };
-    m.folds.open_named(restoring.open()).ok();
+    restore::open_unset(&mut m.folds, restoring.open());
     m.cards.open_named(restoring.open());
     let mut effects = folded(m);
     effects.extend(restore::effects(Some(restoring)));

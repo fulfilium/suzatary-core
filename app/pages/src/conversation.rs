@@ -1110,7 +1110,7 @@ fn landed(m: &mut Model, restoring: Option<Restoring>) -> Vec<Effect> {
         m.anchor = Anchor::Drifted;
     }
     if let Some(restoring) = &restoring {
-        m.folds.open_named(restoring.open()).ok();
+        restore::open_unset(&mut m.folds, restoring.open());
         m.cards.open_named(restoring.open());
     }
     let mut effects = restore::effects(restoring);

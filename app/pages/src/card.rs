@@ -29,6 +29,7 @@ use crate::form::{self, SECRET};
 use crate::named::Names;
 use crate::pending::Pending;
 use crate::places::Place;
+use crate::restore;
 use crate::runtime::{
     Act, Answering, AppEffect, Asked, Kept, Local, Reach, Register, Secret, Untrusted,
 };
@@ -391,9 +392,9 @@ impl Cards {
         self.details.open_names()
     }
 
-    /// Opens the details that `names` print.
+    /// Opens the details that `names` print and the person has not set.
     pub(crate) fn open_named(&mut self, names: &[String]) {
-        self.details.open_named(names).ok();
+        restore::open_unset(&mut self.details, names);
     }
 
     fn entry(&self, key: &Key) -> Entry {

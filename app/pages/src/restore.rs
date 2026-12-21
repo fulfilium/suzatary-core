@@ -15,7 +15,10 @@ use viewtree::Answer;
 use viewtree::kit::Reading;
 
 use crate::runtime::{AppEffect, Effect, Local, Place, Register};
+use components::{Fold, Folds};
 use prosopon::read;
+use std::fmt::Display;
+use std::str::FromStr;
 
 /// The register of this device that holds the shelf.
 const SHELF: &str = "places";
@@ -79,6 +82,20 @@ impl Restoring {
 
     fn effect<A>(self) -> Effect<A> {
         Effect::Other(AppEffect::Restore { lands: self.lands })
+    }
+}
+
+/// Opens the folds `names` print that nobody has set yet: the shelf is read after the first draw, so a fold the person
+/// already tapped is theirs and a restore leaves it as it stands.
+pub(crate) fn open_unset<K: Ord + Clone + Display + FromStr, const N: usize>(
+    folds: &mut Folds<K, N>,
+    names: &[String],
+) {
+    let set = folds.set_ones();
+    for key in names.iter().filter_map(|name| name.parse::<K>().ok()) {
+        if !set.contains_key(&key) {
+            folds.set(key, Fold::Open).ok();
+        }
     }
 }
 
