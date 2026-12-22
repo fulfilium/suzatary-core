@@ -13,6 +13,8 @@ if [ "$2" = draw ]; then
   echo picture >"$store/roadmap.svg"
   echo picture >"$store/roadmap-dark.svg"
 fi
+# Unread, `todo keep`'s input can break the writer's pipe.
+if [ "$2" = keep ]; then cat >/dev/null; fi
 "#;
 
 /// A store with a `claims/` store beside it: only the claims store's objects are published, never

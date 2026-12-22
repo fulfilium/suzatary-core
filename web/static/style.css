@@ -404,8 +404,7 @@ header::before {
   background: var(--rule);
 }
 
-/* THE BAR: words, fixed to a phone's foot; the page in view is its primary
-   word, led by the diamond (web/src/shell/nav.ts). */
+/* THE BAR at a phone's foot (web/src/shell/nav.ts). */
 .tabbar {
   position: fixed;
   left: 0;
@@ -437,11 +436,12 @@ header::before {
   white-space: nowrap;
 }
 
-/* A word a slot cannot hold is cut with an ellipsis, so the bar never runs past the window. */
+/* Ellipsis for a word too wide; the taller line box keeps descenders unclipped. */
 .tab > .tablabel {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
+  line-height: 1.4;
 }
 
 .tab.active {
