@@ -1,6 +1,9 @@
 # One fulfillment per todo, linked into the goals it affects
 
-> The verb `todos trial` of section 6 answered its question and is gone.
+**The form of a link has changed since this plan.** A link is stored with the todo, as the part of
+the goal's shortfall that the todo closes, and a goal's own term is its own reading alone. The
+Prodrome's SPEC §7.6 defines it. The verb `todos trial` of section 6 compared the forms before it
+and is gone.
 
 Roadmap row habits, stage 1. This document is the plan only. It changes no code, and no migration
 runs before the owner decides on the switch (section 8).
