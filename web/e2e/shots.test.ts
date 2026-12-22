@@ -293,6 +293,9 @@ async function proposedSend(page: Page): Promise<string> {
   return sendConversation;
 }
 
+/** A conversation's card in the Inbox. */
+const inboxCard = (conversation: string): string => `.inboxpage .proposal[data-conversation="${conversation}"]`;
+
 /** No, then the details shut: the card as the next shot finds it. */
 async function closeSend(page: Page, card: string): Promise<void> {
   await page.click(`${card} .act-cancelsend`);
@@ -360,6 +363,7 @@ async function cardOfChanges(page: Page): Promise<string> {
 
 /** The same card in the Inbox. */
 function sendInInbox(width: number): Shot {
+  let card: string;
   return {
     name: `inbox-send-${width}`,
     hash: "#/inbox",
@@ -369,12 +373,12 @@ function sendInInbox(width: number): Shot {
     act: async (page: Page): Promise<void> => {
       const id = await proposedSend(page);
       await page.navigate(`${WRITE_BASE}/#/inbox`);
-      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+      card = inboxCard(id);
       await page.waitFor(`document.querySelector('${card} .act-send') !== null`, { timeout: 20000 });
       await tapAtTheFoot(page, `${card} .act-send`);
       await page.waitFor(`document.querySelector('${card} .proposalconfirm') !== null`, { timeout: 4000 });
     },
-    undo: (page: Page): Promise<void> => closeSend(page, ".inboxpage .proposal"),
+    undo: (page: Page): Promise<void> => closeSend(page, card),
   };
 }
 
@@ -890,7 +894,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
       const id = await longDigestCard(page, click);
       await page.navigate(`${WRITE_BASE}/#/inbox`);
-      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+      const card = inboxCard(id);
       await page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 20000 });
       await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
       await snap("inbox-long-token-folded");
@@ -1192,7 +1196,7 @@ const SHOTS: readonly Shot[] = [
     act: async (page: Page): Promise<void> => {
       const id = await proposedSend(page);
       await page.navigate(`${WRITE_BASE}/#/inbox`);
-      const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+      const card = inboxCard(id);
       await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 20000 });
       await page.refuseObjects(["/api/stores/inbox/objects"], stage === "refused" ? "this device may not answer cards here" : "this device is not trusted yet", stage === "refused" ? "final" : "trust");
       await page.click(`${card} .act-dismiss`);
@@ -2307,7 +2311,7 @@ async function answerable(page: Page): Promise<string> {
   await page.attachWorkers();
   await page.navigate(`${WRITE_BASE}/#/inbox`);
   await page.reload();
-  const card = `.inboxpage .proposal[data-conversation="${id}"]`;
+  const card = inboxCard(id);
   await page.waitFor(`document.querySelector('${card} .act-dismiss') !== null`, { timeout: 15000 });
   return card;
 }
