@@ -66,6 +66,7 @@ history holds it. Newest first.
 
 | Date | Plan | About |
 |---|---|---|
+| 2026-12-22 | [ANYLINUX](ANYLINUX-PLAN-2026-12-22.md) | Running on a Linux that is not NixOS |
 | 2026-10-21 | [TOPICS](TOPICS-PLAN-2026-10-21.md) | One stream of rounds, with topics that merge |
 | 2026-10-21 | [LAZYSYNC](LAZYSYNC-PLAN-2026-10-21.md) | A store's skeleton eagerly, its content by hash on demand |
 | 2026-10-02 | [PLUGINS](PLUGINS-PLAN-2026-10-02.md) | The outside world behind WebAssembly interfaces |
