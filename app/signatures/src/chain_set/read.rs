@@ -152,6 +152,17 @@ impl Read {
             })
     }
 
+    /// Whether some chain's history holds the object `name`.
+    #[must_use]
+    pub fn holds(&self, name: &Hash) -> bool {
+        self.0.iter().any(|chain| {
+            chain
+                .read
+                .as_ref()
+                .is_ok_and(|readings| readings.held().dag.get(name).is_some())
+        })
+    }
+
     /// Whether `other` holds the same reading of chain `name`, not a copy.
     #[cfg(any(test, feature = "nothing"))]
     #[must_use]

@@ -39,6 +39,7 @@ mod executor;
 mod fresh;
 mod guard;
 mod held;
+pub mod holding;
 pub mod listening;
 pub mod live;
 pub(crate) mod locks;
@@ -974,6 +975,10 @@ pub fn app(state: State, dist: &std::path::Path) -> Gated {
     // Browsers cache no API answer but an object's literal; fastest compression on a tailnet.
     Gated(
         api.layer(axum::middleware::from_fn(validated::revalidated))
+            .layer(axum::middleware::from_fn_with_state(
+                state.clone(),
+                holding::said,
+            ))
             .layer(SetResponseHeaderLayer::overriding(
                 header::CACHE_CONTROL,
                 HeaderValue::from_static("no-store"),

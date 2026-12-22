@@ -8,7 +8,7 @@ import type { Opens } from "../wire/generated/tileshost"
 import type { Answer, At, Handle, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
-import payload from "../wire/generated/payload"
+import data from "../algebra/data"
 import asked from "../app/asked"
 import app from "../app/app"
 import time from "../app/time"
@@ -113,14 +113,16 @@ export namespace program {
     answer(p).catch((e: unknown): Answer => ({ type: "Refused", status: e instanceof http.ApiError ? e.status : 0, words: lo.reason(e) }))
 
   // One register per path, so a page opened again draws what the tab last read.
-  // The heads a prices reading says it read, kept by the bytes it was read as: the body is decoded once, here.
-  const readOf = new WeakMap<Uint8Array, { [chain in string]?: Array<string> }>()
-  const isPrices = (path: string): boolean => path.split("?")[0]?.endsWith("/prices") === true
-  const priced = (path: string): Promise<text.Text<unknown>> =>
-    http.readDecoded(path, payload.PricesPayload).then(({ text: t, value }) => (readOf.set(t.bytes, value.read), t))
+  // With each answer, the tab's writes its state holds: the same words at a state that holds one more are a new reading.
+  type Read = { readonly answer: Answer; readonly holds: readonly string[] }
   const held = asked.family(
     (path: string) => path,
-    (path: string) => answer(isPrices(path) ? priced(path) : http.read(path)),
+    async (path: string): Promise<Read> => {
+      const read = http.read(path)
+      const said = await answer(read.then(r => r.text))
+      return { answer: said, holds: said.type === "Done" ? (await read).holds : [] }
+    },
+    (next, was) => data.same(next.answer, was.answer) && next.holds.every(name => was.holds.includes(name)),
   )
 
   // Kept in this tab's memory only (no register, replica or storage) so a later act resends it; the page never holds it.
@@ -200,7 +202,7 @@ export namespace program {
 
   // What the framework's handlers ask of this application: the box, the notice, and how long an offer stays.
   const ports: effects.Ports = {
-    read: path => settled(http.read(path)),
+    read: path => settled(http.read(path).then(r => r.text)),
     post: (path, body) => settled(http.acted(path, body)),
     toast,
     offered: UNDO_WINDOW_MS,
@@ -260,13 +262,6 @@ export namespace program {
     Press: (e, at) => (at.around.placed.release(), queueMicrotask(() => void pass(e.key))),
   }
 
-  // The heads a reading says it read, as the state it was read at; a reading that names none says nothing, and includes nothing.
-  const stateOf = (r: lo.T<Answer>): At | null => {
-    if (r.type !== "Val" || r.v.type !== "Done") return null
-    const read = readOf.get(r.v.body)
-    return read === undefined ? null : { read, waiting: [], refused: [] }
-  }
-
   // A source is turned into its listener here and nowhere else; the slot is the handle of the ask its inputs carry.
   const listen = (ask: Handle, source: Sub, send: (i: In) => void, at: host.Listening<Held>): (() => void) => {
     const { box, lane, keys } = at.around
@@ -274,8 +269,9 @@ export namespace program {
       case "Hold": {
         const q = held(source.path)
         const tell = (): void => {
-          const reading = q.now()
-          send({ type: "Held", ask, reading, behind: q.behind(), at: stateOf(reading) })
+          const r = q.now()
+          const at: At | null = r.type === "Val" ? { read: { box: [...r.v.holds] }, waiting: [], refused: [] } : null
+          send({ type: "Held", ask, reading: lo.map(r, v => v.answer), behind: q.behind(), at })
         }
         const unheard = host.heard(tell, f => q.hear(f))
         tell()
@@ -285,7 +281,7 @@ export namespace program {
         const unwatch = local.watching(source.local, lane)
         const r = local.of(source.local.type, source.local, box(), at.root)
         const tell = (): void => {
-          send({ type: "Held", ask, reading: lo.map(r.now(), (body): Answer => ({ type: "Done", body: body.bytes })), behind: null, at: null })
+          send({ type: "Held", ask, reading: lo.map(r.now(), (body): Answer => ({ type: "Done", body: body.bytes })), behind: null, at: local.stateOf(source.local.type) })
         }
         // Where the box rested is told in the task of the pagehide that moved it: a page left at once keeps it.
         const unhear = source.local.type === "Rested" ? r.hear(tell) : host.heard(tell, f => r.hear(f))
