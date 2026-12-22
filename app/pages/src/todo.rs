@@ -38,7 +38,8 @@ use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{
-    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret, alert,
+    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Offered,
+    Secret, alert,
 };
 use crate::todoparts::{
     Acting, Standing, Verb, acts, begin, chips, conflicts, gained, headline, is_open, kind, markup,
@@ -1029,7 +1030,14 @@ impl Model {
                     }]
                 }
             },
-            Ask::Undo { of } => self.run(Acting::Undo(of)),
+            Ask::Undo { of } => match answered::<Offered>(answer) {
+                Ok(Offered::Pressed) => self.run(Acting::Undo(of)),
+                Ok(Offered::Lapsed) => Vec::new(),
+                Err(words) => vec![Effect::Toast {
+                    words,
+                    kind: ToastKind::Error,
+                }],
+            },
             Ask::Written { write } => match answered::<Kept>(answer) {
                 Ok(Kept {}) => self.done(write),
                 Err(words) => self.refused(write, words),

@@ -30,7 +30,7 @@ use crate::named::Names;
 use crate::pending::Pending;
 use crate::places::Place;
 use crate::runtime::{
-    Act, Answering, AppEffect, Asked, Kept, Local, Reach, Register, Secret, Untrusted,
+    Act, Answering, AppEffect, Asked, Kept, Local, Offered, Reach, Register, Secret, Untrusted,
 };
 use crate::settings::Section;
 use crate::zone::{Offset, when};
@@ -1532,18 +1532,22 @@ impl Cards {
                 note,
                 at,
             } => self.endorsed(&key, (at, note, then), a),
-            Asking::LetGo { key } => row(&key)
-                .map(|row| {
-                    vec![Out::Act(
-                        key.clone(),
-                        Act::LetGo {
-                            at: asked(&key, row),
-                        },
-                        Secret::None,
-                        Then { yes: false },
-                    )]
-                })
-                .unwrap_or_default(),
+            Asking::LetGo { key } => match answered::<Offered>(a) {
+                Ok(Offered::Pressed) => row(&key)
+                    .map(|row| {
+                        vec![Out::Act(
+                            key.clone(),
+                            Act::LetGo {
+                                at: asked(&key, row),
+                            },
+                            Secret::None,
+                            Then { yes: false },
+                        )]
+                    })
+                    .unwrap_or_default(),
+                Ok(Offered::Lapsed) => Vec::new(),
+                Err(words) => vec![Out::Toast(ToastKind::Error, words)],
+            },
         }
     }
 

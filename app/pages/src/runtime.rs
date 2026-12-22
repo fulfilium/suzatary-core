@@ -147,6 +147,7 @@ pub enum AppEffect<A> {
     Core { ask: A, question: Core },
     /// Write the open chain's replica over from the box, dropping exactly the unsent objects named.
     Reset { losses: Vec<String> },
+    /// Say `words` with an Undo for `lasts_ms`, answered once as [`Input::Answered`] with an [`Offered`].
     Undoable {
         ask: A,
         words: String,
@@ -202,6 +203,15 @@ impl<A, B> prosopon::Asks<A, B> for AppEffect<A> {
             AppEffect::Restore { lands } => AppEffect::Restore { lands },
         }
     }
+}
+
+/// How the notice of an [`AppEffect::Undoable`] ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, FromJson, TS)]
+#[serde(tag = "type")]
+pub enum Offered {
+    Pressed,
+    /// The window passed with no press.
+    Lapsed,
 }
 
 /// A question the core in the tab's worker answers (`web/src/stores/questions.ts`).

@@ -9,7 +9,7 @@ import app from "../app/app"
 import tab from "../app/tab"
 import registers from "../app/registers"
 import time from "../app/time"
-import { atOf, boxFolds, ensureFold, signingHere, late, unsent, unsentAt, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
+import { boxFolds, ensureFold, signingHere, late, unsent, unsentAt, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
 import onscreen, { store } from "../app/store"
 import remote from "../stores/remote"
 import signer from "../stores/signer"
@@ -322,7 +322,7 @@ export namespace local {
   const foldAt = (): At | null => {
     const f = store.state()
     if (f.type !== "Shown" || f.by.type !== "Now") return null
-    return f.by.reader.type === "Local" ? atOf(f.by.reader.writes) : { read: { tab: f.by.heads }, waiting: [], refused: [] }
+    return f.by.reader.type === "Local" ? f.by.reader.writes : { read: { tab: f.by.heads }, waiting: [], refused: [] }
   }
   const states: { readonly [K in Kind]?: () => At | null } = { Fold: foldAt, Unsent: unsentAt }
   export const stateOf = (kind: Kind): At | null => states[kind]?.() ?? null

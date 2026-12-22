@@ -170,7 +170,14 @@ impl Program for Memory {
                 Input::Heard { ask, .. } | Input::Opened { ask } | Input::Lost { ask } => {
                     match ask {}
                 }
-                Input::Answered { answer, .. } => {
+                // What it read arrives through the watch; the answer only ends the wait.
+                Input::Answered {
+                    ask: Ask::Reread, ..
+                } => {}
+                Input::Answered {
+                    ask: Ask::Run(_),
+                    answer,
+                } => {
                     return match answered::<Kept>(answer) {
                         Ok(Kept {}) => Vec::new(),
                         Err(words) => vec![Effect::Toast {
