@@ -184,7 +184,7 @@ pub fn in_force(
 pub enum Unfit {
     Unknown,
     NotASituation,
-    /// Its term is a measure or a group: a level written over it would erase the measure.
+    /// Its term holds no judged level: a level written over it would erase what it reads.
     Measured,
 }
 
@@ -198,7 +198,7 @@ impl Unfit {
         let term = &record.payload.spec;
         if Role::of(record.payload.kind.as_str(), term) != Role::Situation {
             Some(Unfit::NotASituation)
-        } else if Level::written_as(term) {
+        } else if Level::judged(term).is_some() {
             None
         } else {
             Some(Unfit::Measured)

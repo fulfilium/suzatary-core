@@ -12,6 +12,7 @@ use prodrome_data::policy::Untrusted;
 use suzatary_api::authored::{self, Levelling};
 use suzatary_base::capability::Clock as _;
 use suzatary_base::repo_ids::RepoName;
+use suzatary_inbox::situations::Situation;
 use suzatary_io_local::clock::SystemClock;
 use suzatary_plan::came_true::{CameTrue, DEFAULT_AFTER, Window as Moves};
 use suzatary_plan::ledger::Ledger;
@@ -34,6 +35,8 @@ const TOKEN: &str = "SUZATARY_MEASURE_TOKEN";
 enum Unset {
     #[error("the store holds no situation of that key")]
     NotASituation,
+    #[error("{0}")]
+    NoLevel(String),
     #[error(transparent)]
     Unanchored(#[from] Unanchored),
     #[error(transparent)]
@@ -103,6 +106,16 @@ fn set(
     };
     let level =
         Level::new(wrote.level).map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let held = Situation::read(
+        &sides,
+        &before.todo,
+        SystemClock.now(),
+        &chain.policy.untrusted,
+    )
+    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    if let Some(Err(refusal)) = held.map(|held| held.at_level(&level)) {
+        return Ok(Err(Unset::NoLevel(refusal.message().to_owned())));
+    }
     written_by(chain, keys, &actor, |sides, now| {
         authored::set_level(
             sides,

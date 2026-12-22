@@ -15,8 +15,7 @@ use suzatary_base::thirty::{Span, Thirty as Sampled};
 use suzatary_record::todo::{Cycle, Patch, TodoPatch};
 use suzatary_record::wire::record::SubTodo;
 use suzatary_todo::wire::todo::{
-    Authored, AuthoredSource, Calibrated, Entry, FieldChange, Fulfillment, Holds, Link, Neighbour,
-    Reverses,
+    Authored, AuthoredSource, Calibrated, Entry, FieldChange, Holds, Link, Neighbour, Reverses,
 };
 use suzatary_topics::secretary::build;
 use suzatary_topics::wire::topics::InboxState;
@@ -32,7 +31,7 @@ use crate::chrome::{
 };
 
 use crate::form::{self, Kind, Markup, PriceMsg, Pricing, Refusal};
-use crate::gives::{Giving, situations};
+use crate::gives::{Giving, judged, situations};
 use crate::groups::Chip;
 use crate::held::{Folded, Prices, Unsents};
 use crate::pending::{Asks, Heard, Pending};
@@ -734,10 +733,10 @@ impl Model {
     }
 
     fn level_now(&self) -> String {
-        match self.entry().and_then(|e| e.value) {
-            Some(Fulfillment::Number(v)) => format!("{:.0}", v * 100.0),
-            Some(Fulfillment::Absent(_)) | None => String::new(),
-        }
+        self.entry()
+            .and_then(|e| e.authored.as_ref())
+            .and_then(judged)
+            .map_or_else(String::new, |level| format!("{:.0}", level * 100.0))
     }
 
     fn moved(&mut self, m: MovesMsg) -> Vec<Fx> {
