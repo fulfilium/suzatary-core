@@ -192,6 +192,7 @@ const orders = <T>(tokens: readonly T[], after: readonly (readonly [T, T])[]): T
   return all(tokens).filter(o => after.every(([a, b]) => !o.includes(a) || !o.includes(b) || o.indexOf(a) < o.indexOf(b)))
 }
 
+const DWELL_MS = 5000 // the library's --m-toast, five seconds
 // The page of tab `one`, as `main.ts` hears the box's stream and the act's answer: a tip is judged by `Elsewhere`, and
 // what the page shows is `toast.step` over what it was offered, one millisecond a step, all within one dwell.
 test("law: a tab's own write is never announced back to it and another's is announced once, whatever order the act's answer, the box's word and a second tab's write come in", async () => {
@@ -235,12 +236,12 @@ test("law: a tab's own write is never announced back to it and another's is anno
         was = now
         if (news.length === 0) return
         announced.push([...news])
-        shown = toast.step(shown, { type: "Offered", notice: { type: "Aside", message: "updated with changes made elsewhere" }, at: (at += 1) })
+        shown = toast.step(shown, { type: "Offered", notice: { type: "Aside", message: "updated with changes made elsewhere" }, at: (at += 1) }, DWELL_MS)
       }
       for (const token of o)
         switch (token) {
           case "Answer":
-            shown = toast.step(shown, { type: "Offered", notice: { type: "Act", message: "added a" }, at: (at += 1) })
+            shown = toast.step(shown, { type: "Offered", notice: { type: "Act", message: "added a" }, at: (at += 1) }, DWELL_MS)
             break
           case "Tip":
             if (!coalesced) await heard(tip)

@@ -1321,6 +1321,44 @@ const SHOTS: readonly Shot[] = [
   },
   // The fixture's `repo` is a temp dir, so no secretspec and no endpoint: the ceiling is absent here.
   { name: "about", hash: "#/about", ready: `document.querySelector(".aboutversion") !== null` },
+  // The page of reads in each standing it can be in: shown (the shot above), loading while the box holds the answer, refused
+  // in the box's words, and with only its releases refused.
+  {
+    name: "about-standings",
+    hash: "#/about",
+    ready: `document.querySelector(".aboutversion") !== null`,
+    phoneOnly: true,
+    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
+      const fresh = async (): Promise<void> => {
+        await page.navigate("about:blank");
+        await page.navigate(`${BASE}/#/about`);
+      };
+      // The box not being reached is the page saying "Could not load" to the harness, which ends every other wait; here it is the picture.
+      app.page.endWaitsWhen(null);
+      held = await page.holdRequests(["/api/about", "/api/releases"]);
+      await fresh();
+      await page.waitFor(`document.querySelector(".readspage .placeholder") !== null && document.querySelector(".readspage .pagetitle") !== null`, { timeout: 20000 });
+      await snap("about-loading");
+      await held();
+      held = async () => {};
+      await page.waitFor(`document.querySelector(".aboutversion") !== null`, { timeout: 20000 });
+      // About refused in the box's words: its question stands in them, and nothing else on the page is taken offline.
+      await page.answerAsUnprocessable(["/api/about"], "The box does not say what it runs.");
+      await fresh();
+      await page.waitFor(`document.querySelector(".readspage .problem") !== null`, { timeout: 20000 });
+      await snap("about-refused");
+      // Only the releases refused: the other answer stays on the page.
+      await page.resumeRequests();
+      await page.answerAsUnprocessable(["/api/releases"], "The box does not list its releases.");
+      await fresh();
+      await page.waitFor(`document.querySelector(".aboutversion") !== null && document.querySelector(".readspage .settingshealth-failing") !== null`, { timeout: 20000 });
+      await snap("about-releases-refused");
+      // Behind, the tab's last reading under the line that says the box could not be reached, is not drawn here: the harness
+      // cannot lose the box while the page holds an answer (every try to fail it ends in the page that could not load).
+      await page.resumeRequests();
+      app.page.endWaitsWhen(COULD_NOT_LOAD);
+    },
+  },
   { name: "briefings", hash: "#/briefings", ready: `document.querySelector("#view .pagetitle")?.textContent === "Briefings"` },
   // What is connected, by group, as a writer sees it: Ask, the lines, a card on the line it is about, Change folded.
   {
@@ -2370,13 +2408,14 @@ const routed = async (page: Page, ready: string): Promise<boolean> => {
 const app = await suite("shots");
 await app.journal();
 // A page that says it could not load fails the wait it is in at once, with the state of the browser.
-app.page.endWaitsWhen({
+const COULD_NOT_LOAD = {
   when: FAILED,
   error: async () => {
     const state = await app.page.evaluate<unknown>(BROWSER_STATE).catch((e: unknown) => `unreadable: ${String(e)}`);
     return new Error(`the page could not load\n  browser state ${JSON.stringify(state)}`);
   },
-});
+};
+app.page.endWaitsWhen(COULD_NOT_LOAD);
 
 /** One scene's pictures: the shots `pick` keeps, at one width and theme. */
 const gallery = async (stop: AbortSignal, label: string, size: readonly [number, number], theme: "light" | "dark", pick: (shot: Shot) => boolean): Promise<void> => {

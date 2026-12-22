@@ -5,7 +5,7 @@
 import type { ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
 import type { Nothing } from "../wire/generated/prosopon"
 import type { Opens } from "../wire/generated/tileshost"
-import type { Answer, At, Handle, SubPatch } from "../wire/generated/viewtree"
+import type { Answer, At, Fetching, Handle, SubPatch } from "../wire/generated/viewtree"
 import type { Draw } from "../view/page"
 import http from "../wire/http"
 import data from "../algebra/data"
@@ -186,7 +186,8 @@ export namespace program {
     readonly SheetPage: SheetFlags
   }
   export type Page = keyof Args
-  type In = Input<Handle, Handle, Handle>
+  type In = Input<Handle, Handle, Handle> | sources.Stored
+  type Source = Sub | Fetching
   type Out = Effect<Handle>
 
   // The scroll box is the document's, or one the page draws itself, found once drawn; `lane` is the shell's behind the page;
@@ -263,9 +264,27 @@ export namespace program {
   }
 
   // A source is turned into its listener here and nowhere else; the slot is the handle of the ask its inputs carry.
-  const listen = (ask: Handle, source: Sub, send: (i: In) => void, at: host.Listening<Held>): (() => void) => {
+  const listen = (ask: Handle, source: Source, send: (i: In) => void, at: host.Listening<Held>): (() => void) => {
     const { box, lane, keys } = at.around
     switch (source.type) {
+      // A page of reads asks for a path: the app's own register of it answers, the text as it came. What the box said no to is
+      // told as a refusal, with its words, and the page stays reached; only no answer, or a body held while the box is not
+      // reached, is told as not reached.
+      case "Get": {
+        const q = held(source.path)
+        const tell = (): void => {
+          const reading = lo.map(q.now(), v => v.answer)
+          const behind = q.behind()
+          if (reading.type === "Val" && reading.v.type === "Done") send({ type: "Stored", ask, body: reading.v.body, at: behind === null ? time.now() : behind.since })
+          if (reading.type === "Val" && reading.v.type === "Refused") send({ type: "Refused", ask, words: reading.v.words })
+          if (reading.type === "Error" || behind !== null) send({ type: "Unreached", ask })
+        }
+        const unheard = host.heard(tell, f => q.hear(f))
+        tell()
+        return unheard
+      }
+      case "Wait":
+        return sources.fetching(source, ask, send)
       case "Hold": {
         const q = held(source.path)
         const tell = (): void => {
@@ -330,7 +349,12 @@ export namespace program {
     })
 
   // Only the module is awaited: the page draws when the caller calls what this returns.
-  export const mount = async <P extends Page>(page: P, args: Args[P], around: Around): Promise<Draw> => {
+  export const mount = <P extends Page>(page: P, args: Args[P], around: Around): Promise<Draw> => open(page, args, around, false)
+
+  // A page of reads is told only the offsets its instants are said by, and no surroundings: what it reads it asks for. The table says which pages are read so.
+  export const read = <P extends Page>(page: P, args: Args[P], around: Around): Promise<Draw> => open(page, args, around, true)
+
+  const open = async <P extends Page>(page: P, args: Args[P], around: Around, reads: boolean): Promise<Draw> => {
     const placed = around.placed
     const layer = around.layer ?? null
     const glue = await module()
@@ -338,12 +362,12 @@ export namespace program {
       const box = around.box ?? page_
       const mine: Held = { box, lane: around.lane ?? lanes.FIRST, placed, keys: { held: null } }
       const keeps = (e: Out): boolean => e.type === "Scroll" && e.to.type === "Keep"
-      const painted = (input: In | null, patched: readonly SubPatch<Handle, Sub>[]): void =>
-        (input === null ? !patched.some(p => p.type === "Start") : input.type === "Held" && input.reading.type !== "Loading") ? drew() : undefined
-      return host.mount<In, Out, Handle, Sub, Held>(
+      const painted = (input: In | null, patched: readonly SubPatch<Handle, Source>[]): void =>
+        (input === null ? !patched.some(p => p.type === "Start") : input.type === "Stored" || input.type === "Refused" || input.type === "Unreached" || input.type === "Held" && input.reading.type !== "Loading") ? drew() : undefined
+      return host.mount<In, Out, Handle, Source, Held>(
         {
           page,
-          flags: () => JSON.stringify({ ...args, context: context(placed), now: time.now() }),
+          flags: () => (reads ? JSON.stringify([...rehearsal.offsetsOf(app.now().zone)]) : JSON.stringify({ ...args, context: context(placed), now: time.now() })),
           make: flags => unseen(new glue[page](flags)),
           parts: parts,
           door,
@@ -355,7 +379,7 @@ export namespace program {
           handlers,
           keeps,
           listen,
-          surroundings: { input: () => ({ type: "Context", ...context(placed) }), hear: [f => app.hear(whoOf, f, same), f => http.heardClock(f)] },
+          ...(reads ? {} : { surroundings: { input: (): In => ({ type: "Context", ...context(placed) }), hear: [f => app.hear(whoOf, f, same), f => http.heardClock(f)] } }),
           hid: x => (x.keys.held === null ? undefined : clearKeyTarget(x.keys.held)),
           // Its keys only where no page on screen holds them.
           showed: x => (x.keys.held !== null && keysFree() ? setKeyTarget(x.keys.held) : undefined),
