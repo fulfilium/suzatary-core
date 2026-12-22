@@ -1,6 +1,6 @@
 # The background class for a script a person runs at a terminal. A script that builds or tests
 # sources this file and runs `background "$0" "$@"` before its first heavy command; the box's
-# serving units (nix/nixos-module.nix) then keep the cores whenever the two compete.
+# serving units (nix/units.nix) then keep the cores whenever the two compete.
 #
 # The class is the user slice `suzatary-background.slice` (a low CPU and I/O weight, which share
 # the cores by weight only under contention), with `nice` 19 and idle I/O inside it. Where

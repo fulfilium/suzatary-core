@@ -15,62 +15,32 @@
 let
   cfg = config.services.suzatary;
 
-  services = import ./services.nix { inherit pkgs; };
-  inherit (services) runtimeDeps;
-
-  # THE TWO CLASSES of work on this box, and the one place that says what each is. A unit that
-  # answers a person (the web, the mail path) is SERVING; everything the box runs for itself is
-  # BACKGROUND. The weights split the cores and the disk only while the two compete, so a
-  # background job still uses all of an idle box. `unitOf` is the only way a unit is made, and
-  # `baseUnit`, which a new unit reaches for, is the background class: a unit is serving only by
-  # saying so. scripts/background.sh is the same class for a script run at a terminal.
-  classes = {
-    serving = {
-      Slice = "suzatary-serving.slice";
+  unitFiles = import ./units.nix {
+    inherit pkgs;
+    settings = cfg;
+    host = {
+      nix = config.nix.package;
+      systemd = config.systemd.package;
+      # What NixOS gives every unit: the locale archive and the zone files.
+      environment = config.systemd.globalEnvironment;
     };
-    background = {
-      Slice = "suzatary-background.slice";
-      Nice = 19;
-      IOSchedulingClass = "idle";
-    };
-  };
-
-  # ConditionUser: NixOS renders systemd.user.* into every user's manager, and root autologs in
-  # on the console, where a second Proton Bridge would fight over vault.enc. The substituter gate
-  # lives in the wrappers (nix/services.nix): `network-online.target` does not exist in a user
-  # manager.
-  unitOf = class: description: serviceConfig: {
-    inherit description;
-    path = runtimeDeps;
-    unitConfig.ConditionUser = cfg.user;
-    # SUZATARY_REPO is each wrapper's own: the app's store path (nix/services.nix).
-    environment.SUZATARY_USER_REPO = cfg.userRepo;
-    environment.SUZATARY_INSTANCE = "${cfg.userRepo}/instance.toml";
-    # The units' root links; unset, scripts link into `roots-dev`, so a dev build never repoints them.
-    environment.SUZATARY_ROOTS = cfg.rootsDir;
-    # These jobs write what quotes mail: files 0600 whatever a script forgets, and a /tmp of their
-    # own.
-    serviceConfig = { PrivateTmp = true; UMask = "0077"; } // classes.${class} // serviceConfig;
-  };
-  baseUnit = unitOf "background";
-  servesUnit = unitOf "serving";
-
-  # A long-running unit runs the app it started with, so it is PartOf the target scripts/deploy.sh
-  # try-restarts; nix/module-check.nix fails on one that is not.
-  servingUnit = description: serviceConfig: servesUnit description serviceConfig // {
-    partOf = [ "suzatary-app.target" ];
-    wantedBy = [ "default.target" ];
   };
 in
 {
   imports = [ ./options.nix ];
+
+  options.services.suzatary.units = lib.mkOption {
+    type = lib.types.attrsOf (lib.types.attrsOf (lib.types.attrsOf lib.types.anything));
+    internal = true;
+    description = "The user units as data (nix/units.nix), which this module prints.";
+  };
 
   config = lib.mkMerge [
     {
       services.suzatary.rootsDir =
         lib.mkOptionDefault "${config.users.users.${cfg.user}.home}/.local/state/suzatary/roots";
     }
-    (  lib.mkIf cfg.enable {
+    (lib.mkIf cfg.enable {
       # User units inherit the user's keyring/GPG/pass environment, and a user manager exists at
       # boot only if the user lingers.
       users.users.${cfg.user}.linger = true;
@@ -116,200 +86,19 @@ in
       # slices' weights need; without a controller a weight is ignored.
       systemd.services."user@".serviceConfig.Delegate = "io";
 
-      systemd.user.slices.suzatary-serving.sliceConfig = { CPUWeight = 800; IOWeight = 800; };
-      systemd.user.slices.suzatary-background.sliceConfig = { CPUWeight = 10; IOWeight = 10; };
-
       # Nix builds run under the daemon, outside any user's slice: they are the box's own work too.
       systemd.services.nix-daemon.serviceConfig = {
         CPUWeight = lib.mkDefault 10;
         IOWeight = lib.mkDefault 10;
       };
 
-      systemd.user.services.proton-bridge = lib.mkIf cfg.protonBridge.enable (servesUnit
-        "Proton Mail Bridge (localhost IMAP 1143 / SMTP 1025)"
-        {
-          # Bridge is Proton's only IMAP path, so every other mail job is downstream of it: always.
-          Restart = "always";
-          RestartSec = "10";
-          # A store path, so a start evaluates nothing; the .#triage shell's bridge, which wrote vault.enc.
-          ExecStart = "${services.protonBridge}/bin/suzatary-proton-bridge";
-        } // {
-          wantedBy = [ "default.target" ];
-        });
+      services.suzatary.units = unitFiles.units;
 
-      # Serving: a person waits for the mail this pass files, and its work is mostly the network.
-      systemd.user.services.suzatary-triage = servesUnit
-        "Suzatary mail sync + triage (every 5 min)"
-        {
-          Type = "oneshot";
-          ExecStart = "${services.triage}/bin/suzatary-triage";
-        };
-
-      systemd.user.timers.suzatary-triage = {
-        # The journal's "Starting …" line is the evidence of the cadence: keep it in step with OnCalendar.
-        description = "Run Suzatary triage every 5 minutes";
-        wantedBy = [ "timers.target" ];
-        timerConfig = {
-          # The fallback beside the IDLE watcher, which does not watch every account and can drop.
-          OnCalendar = "*:0/5";
-          # Catch up after downtime rather than silently skipping the missed hour.
-          Persistent = true;
-        };
-      };
-
-      # A plugin sync is monotone and idempotent, so it needs no lock and no ordering with anything here.
-      systemd.user.services.suzatary-plugins = baseUnit
-        "Suzatary plugin sync (calendars into the cache tier, every 15 min)"
-        {
-          Type = "oneshot";
-          ExecStart = "${services.plugins}/bin/suzatary-plugins";
-        };
-
-      systemd.user.timers.suzatary-plugins = {
-        description = "Run Suzatary's plugin sync every 15 minutes";
-        wantedBy = [ "timers.target" ];
-        timerConfig = {
-          # Odd minutes, off the 5-minute triage ticks.
-          OnCalendar = "*:02/15";
-          Persistent = true;
-        };
-      };
-
-      # A fetch only gains objects, under the copy's own lock, so it needs no ordering with anything here.
-      systemd.user.services.suzatary-follows = baseUnit
-        "Suzatary followed stores' fetch (every hour)"
-        {
-          Type = "oneshot";
-          ExecStart = "${services.follows}/bin/suzatary-follows";
-        };
-
-      systemd.user.timers.suzatary-follows = {
-        description = "Fetch Suzatary's followed stores every hour";
-        wantedBy = [ "timers.target" ];
-        timerConfig = {
-          # An hour bounds how stale a followed store's rows read; every reading dates the copy.
-          OnCalendar = "*:37";
-          Persistent = true;
-        };
-      };
-
-      # A measure sets only the situations `[[measures]]` names, each from its own reading, so it needs no ordering with anything here.
-      systemd.user.services.suzatary-measure = baseUnit
-        "Suzatary measuring job (the levels of measured situations, daily)"
-        {
-          Type = "oneshot";
-          ExecStart = "${services.measure}/bin/suzatary-measure";
-        };
-
-      systemd.user.timers.suzatary-measure = {
-        description = "Measure Suzatary's declared situations once a day";
-        wantedBy = [ "timers.target" ];
-        timerConfig = {
-          # Once a day, because every reading covers a window of days; an odd minute, off the triage ticks and the vault's 04:17.
-          OnCalendar = "*-*-* 03:29:00";
-          Persistent = true;
-        };
-      };
-
-      # IMAP IDLE for each Microsoft account, starting the triage on a debounced wake; it never syncs.
-      # A watch that ends fails and restarts; a roster with no such account exits 0 and stays down.
-      systemd.user.services.suzatary-mail-idle = servingUnit
-        "Suzatary IMAP IDLE watcher (lowers triage latency; the 5-minute timer stays the fallback)"
-        {
-          Restart = "on-failure";
-          RestartSec = "10";
-          ExecStart = "${services.mailIdle}/bin/suzatary-mail-idle";
-        };
-
-      # Nothing starts it; it is the list a deploy restarts, and stopping it would stop every unit on it.
-      systemd.user.targets.suzatary-app = {
-        description = "Suzatary: the long-running units that run the app the lock names";
-        unitConfig = { RefuseManualStart = true; RefuseManualStop = true; };
-      };
-
-      # BUILD WHEN THE LOCK MOVES, NOT WHEN THE BOX IS ASKED: the user repository's flake.lock IS
-      # the deployment's version, moved only by scripts/deploy.sh, in a commit.
-      systemd.user.paths.suzatary-roots = {
-        description = "Suzatary roots: build the app the user repository's lock names";
-        unitConfig.ConditionUser = cfg.user;
-        pathConfig.PathChanged = [ "${cfg.userRepo}/flake.lock" ];
-        wantedBy = [ "paths.target" ];
-      };
-
-      systemd.user.services.suzatary-roots = baseUnit
-        "Suzatary roots: build the app the user repository's lock names"
-        {
-          Type = "oneshot";
-          # systemd coalesces PathChanged activations against an already-active unit, so this never
-          # overlaps itself and needs no lock file.
-          ExecStart = "${services.roots}/bin/suzatary-roots";
-        };
-
-      systemd.user.services.suzatary-web = servingUnit
-        "Suzatary web app on the tailnet (https on web.port)"
-        {
-          # On-failure, not always: nothing is downstream of it, and a crash loop shows as a FAILED unit.
-          Type = "simple";
-          Restart = "on-failure";
-          RestartSec = "10";
-          # scripts/serve-web.sh refuses to start without the tailnet address or a certificate; the
-          # two variables are what the module decides and the instance file cannot.
-          ExecStart = "${services.web}/bin/suzatary-web";
-          Environment = [
-            "SUZATARY_TLS_DIR=${cfg.web.tlsDir}"
-            "SUZATARY_WEB_PORT=${toString cfg.web.port}"
-          ];
-        };
-
-      systemd.user.services.suzatary-vault = lib.mkIf cfg.vault.enable (baseUnit
-        "Encrypted state snapshot to Proton Drive"
-        {
-          Type = "oneshot";
-          # Encrypts to the vault PUBLIC key (the private half is off-box), so this unit carries no
-          # secret; it needs the Drive CLI session in the pass store (proton-drive auth login).
-          ExecStart = "${services.vault}/bin/suzatary-vault";
-        });
-
-      systemd.user.timers.suzatary-vault = lib.mkIf cfg.vault.enable {
-        description = "Daily encrypted state snapshot to Proton Drive";
-        wantedBy = [ "timers.target" ];
-        timerConfig = {
-          # Daily, because what was written since the last snapshot is lost with the box; pruned to a
-          # week, so a forgotten fact's words leave the backups within seven days; an odd minute, so
-          # it never lands on a triage tick.
-          OnCalendar = "*-*-* 04:17:00";
-          Persistent = true;
-        };
-      };
-
-      # No baseUnit: the train refuses an inherited variable the gate reads, so this sets the
-      # instance alone, never SUZATARY_ROOTS.
-      systemd.user.services.suzatary-nightly-gate = lib.mkIf (cfg.nightlyGate.checkout != null) {
-        description = "Suzatary nightly gate: the live half, full, on origin/master";
-        unitConfig.ConditionUser = cfg.user;
-        path = [ config.nix.package pkgs.git pkgs.bash pkgs.coreutils pkgs.util-linux pkgs.openssh pkgs.secretspec ];
-        environment.SUZATARY_INSTANCE = "${cfg.userRepo}/instance.toml";
-        serviceConfig = classes.background // {
-          Type = "oneshot";
-          WorkingDirectory = cfg.nightlyGate.checkout;
-          ExecStart = "${config.nix.package}/bin/nix develop .#triage --command scripts/train.sh nightly";
-          # The live half, and the wait for a train before it, ends within hours.
-          TimeoutStartSec = "3h";
-          PrivateTmp = true;
-          UMask = "0077";
-        };
-      };
-
-      systemd.user.timers.suzatary-nightly-gate = lib.mkIf (cfg.nightlyGate.checkout != null) {
-        description = "Run Suzatary's nightly gate at 01:43";
-        wantedBy = [ "timers.target" ];
-        timerConfig = {
-          # An odd minute, so it never lands on a triage tick, and long before the vault's 04:17.
-          OnCalendar = "*-*-* 01:43:00";
-          # A night missed is not run in the day, beside the trains.
-          Persistent = false;
-        };
-      };
+      # NixOS does not act on [Install]: `wantedBy` makes the links, from the same data.
+      systemd.user.units = lib.mapAttrs (_: unit: {
+        text = unitFiles.print unit;
+        wantedBy = unit.Install.WantedBy or [ ];
+      }) cfg.units;
     })
   ];
 }

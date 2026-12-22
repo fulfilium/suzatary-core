@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # `suzatary up` — converge the fetcher's services and health-check everything.
-# It generates no units: they are declared in nix/nixos-module.nix.
+# It generates no units: nix/units.nix declares them and the NixOS module prints them.
 set -euo pipefail
 
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
