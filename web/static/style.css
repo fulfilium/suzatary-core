@@ -534,6 +534,11 @@ header::before {
   color: var(--primary);
 }
 
+/* The library pads a notice at its sides alone: a long refusal, which has no press to give it height, touched its border. */
+.toast:not(:has(button)) {
+  padding-block: var(--s-2);
+}
+
 [hidden] {
   display: none !important;
 }
