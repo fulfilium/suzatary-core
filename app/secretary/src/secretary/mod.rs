@@ -12,6 +12,7 @@ pub mod answering;
 pub mod briefings;
 pub mod briefs;
 mod call;
+pub mod conditions;
 pub mod daily;
 pub(crate) mod file_query;
 pub mod file_search;
