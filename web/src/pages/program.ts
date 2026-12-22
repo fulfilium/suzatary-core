@@ -32,7 +32,7 @@ import acts from "../stores/acts"
 import uploads from "../stores/uploads"
 import vouch from "../stores/vouch"
 import storesync from "../stores/storesync"
-import chains, { refetchFold, resetReplica } from "../stores/sync"
+import chains, { refetchFold, resetReplica, unsent, watchUnsent } from "../stores/sync"
 import lanes from "../prodrome/lanes"
 import parts from "./parts"
 import loaded from "./loaded"
@@ -153,9 +153,9 @@ export namespace program {
       case "Tree":
         return chains.ask({ type: "Tree", basis: q.basis, members: q.members, by: q.by }, lane)
       case "Line":
-        return storesync.seal(q.line, time.moment()).then(sealed => text.printed(sealed))
+        return writing(storesync.seal(q.line, time.moment())).then(sealed => text.printed(sealed))
       case "Acted":
-        return storesync.acted(q.lines).then(() => text.printed({}))
+        return writing(storesync.acted(q.lines)).then(() => text.printed({}))
     }
   }
 
@@ -200,7 +200,7 @@ export namespace program {
   // What the framework's handlers ask of this application: the box, the notice, and how long an offer stays.
   const ports: effects.Ports = {
     read: path => settled(http.read(path)),
-    post: (path, body) => settled(http.acted(path, body)),
+    post: (path, body) => writing(settled(http.acted(path, body))),
     toast,
     offered: UNDO_WINDOW_MS,
   }
@@ -212,11 +212,12 @@ export namespace program {
     Again: (e, at) => (held(e.path).again(), at.unasked(e.ask)),
     AgainWindow: e => local.againWindow(e.id, e.window),
     Rendered: e => void blocks.store.join(rendered.unslotted(e.pairs)).catch(() => []),
-    NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
+    NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(a => (answered(at, e.ask)(a), answeredAfter())),
     Act: (e, at) => {
       const secret = secretOf(at.field, e.secret)
       if (secret === null) return answered(at, e.ask)({ type: "Refused", status: 0, words: "The value you typed is not kept on this page any more; type it again." })
-      const kept = acts.keep(e.act, secret.value).then(k => {
+      // Every act is a write of this tab, whichever store it goes to, and what the page then draws of it is the person's.
+      const kept = writing(acts.keep(e.act, secret.value)).then(k => {
         if (k.wrote !== undefined && k.wrote !== null) at.wrote(k.wrote)
         return text.printed(k.todo === undefined ? {} : { todo: k.todo })
       })
@@ -245,7 +246,14 @@ export namespace program {
           () => effects.notice(toast, "Copied", "Polite", undefined, at.root),
           () => effects.notice(toast, "This device would not copy that. Select the words and copy them by hand.", "Assertive", undefined, at.root),
         ),
-    Core: (e, at) => void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)),
+    // What the person's own step asked of the core comes back as theirs: the window stays empty until its answer is in.
+    Core: (e, at) => {
+      // An ask made while one of the person's is out is theirs too: the page asks again when what it asked about moved.
+      const mine = stepping || owned > 0
+      if (mine) owned++
+      const done = (): void => void (mine ? (owned = Math.max(0, owned - 1)) : undefined)
+      return void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)).then(done, done)
+    },
     Reset: e => void resetReplica(new Set(e.losses)),
     Release: (_e, at) => at.around.placed.release(),
     Undoable: (e, at) => {
@@ -259,12 +267,44 @@ export namespace program {
     Press: (e, at) => (at.around.placed.release(), queueMicrotask(() => void pass(e.key))),
   }
 
-  // The heads a reading says it read, as the state it was read at; a reading that names none says nothing, and includes nothing.
+  // The heads a reading says it read, with what this tab has still open or been refused, as the state it was read at; a reading that names none says nothing, and includes nothing.
   const stateOf = (r: lo.T<Answer>): At | null => {
     if (r.type !== "Val" || r.v.type !== "Done") return null
     const read = readOf.get(r.v.body)
-    return read === undefined ? null : { read, waiting: [], refused: [] }
+    if (read === undefined) return null
+    const { acts, refused } = unsent()
+    // A refused object is one the box has had its last word on: the state names it, so the reading that says so answers the act.
+    const named = refused.map(x => x.name)
+    return { read: named.length === 0 ? read : { ...read, refused: named }, waiting: acts.map(a => a.name), refused: named }
   }
+
+  // Whether this tab owes a write: one it has open, or sent and not yet seen come back from the box. While it does the page reports no
+  // rows in view: a reading that follows the person's own write is theirs, never news to hold behind "N updates".
+  let owed = false
+  // The write has left the unsent list; the answer that comes after that is the box's reading of it.
+  let sent = false
+  const owe = (): void => {
+    owed = true
+    sent = false
+  }
+  // A write this tab makes is owed from the moment it starts, and sent when it ends, however it ends.
+  const writing = <A>(p: Promise<A>): Promise<A> => (owe(), p.finally(() => void (sent = true)))
+  const settle = (): void => {
+    if (unsent().acts.length > 0) owe()
+    else if (owed) sent = true
+  }
+  const answeredAfter = (): void => {
+    if (!sent) return
+    sent = false
+    owed = false
+  }
+  // How many sources have asked the box and not yet had their answer. The answer to a page's own asking (a new filter, a new
+  // page) is the person's too, so the window stays empty until it is in.
+  let loading = 0
+  // True from the person's step until the effects it asked for have been handled.
+  let stepping = false
+  // How many questions of the core that the person's step began are still out.
+  let owned = 0
 
   // A source is turned into its listener here and nowhere else; the slot is the handle of the ask its inputs carry.
   const listen = (ask: Handle, source: Sub, send: (i: In) => void, at: host.Listening<Held>): (() => void) => {
@@ -272,13 +312,29 @@ export namespace program {
     switch (source.type) {
       case "Hold": {
         const q = held(source.path)
+        let counted = false
         const tell = (): void => {
           const reading = q.now()
+          const waiting = reading.type === "Loading"
+          if (waiting && !counted) {
+            counted = true
+            loading++
+          }
           send({ type: "Held", ask, reading, behind: q.behind(), at: stateOf(reading) })
+          if (!waiting && counted) {
+            counted = false
+            loading--
+          }
+          answeredAfter()
         }
         const unheard = host.heard(tell, f => q.hear(f))
         tell()
-        return unheard
+        return () => {
+          unheard()
+          if (!counted) return
+          counted = false
+          loading--
+        }
       }
       case "Watch": {
         const unwatch = local.watching(source.local, lane)
@@ -321,21 +377,53 @@ export namespace program {
   }
 
   const TOUCHES: readonly string[] = ["pointerdown", "wheel", "touchstart", "keydown"]
+  let listening = false
 
-  // Until the person first touches the page it reports no rows in view: what fills a page in as it opens is taken at once.
-  // The run loop tells a window only when it changes, so the touch itself gives the machine the rows last seen.
-  const opening = (machine: run.Module, opened: () => boolean, onTouch: (f: () => void) => void): run.Module => {
+  // Until the person first touches THIS page it reports no rows in view: what fills a page in as it opens is taken at once. The same
+  // while this tab owes a write or a source is asking: what comes back then is the person's own. The window is told to the machine
+  // just before each reading it decides, so what that tells lets through is painted with the reading, never dropped.
+  const opening = (machine: run.Module, root: Element): run.Module => {
+    if (!listening) {
+      listening = true
+      watchUnsent(settle)
+    }
+    let touched = false
+    // The rows the run loop last saw in view, and the ones the machine was last told.
     let seen: Uint32Array<ArrayBuffer> = new Uint32Array()
-    let freed = false
-    onTouch(() => (freed ? undefined : void machine.look(seen)))
+    let told: Uint32Array<ArrayBuffer> = new Uint32Array()
+    const touch = (e: Event): void => {
+      if (e.target instanceof Node && !root.contains(e.target) && e.target !== document.body && e.target !== document.documentElement) return
+      touched = true
+      for (const kind of TOUCHES) window.removeEventListener(kind, touch, true)
+    }
+    for (const kind of TOUCHES) window.addEventListener(kind, touch, { capture: true, passive: true })
+    const joined = (first: Uint8Array | undefined, then: Uint8Array | undefined): Uint8Array | undefined => {
+      if (first === undefined) return then
+      if (then === undefined) return first
+      const both = new Uint8Array(first.length + then.length)
+      both.set(first)
+      both.set(then, first.length)
+      return both
+    }
+    const window_ = (): Uint32Array<ArrayBuffer> => (touched && !owed && loading === 0 && owned === 0 ? seen : new Uint32Array())
+    const same = (x: Uint32Array, y: Uint32Array): boolean => x.length === y.length && x.every((v, i) => v === y[i])
+    const sync = (target: run.Module): Uint8Array | undefined => {
+      const want = window_()
+      if (same(want, told)) return undefined
+      told = want
+      return target.look(want)
+    }
     return new Proxy(machine, {
       get: (target, name) => {
         const member: unknown = Reflect.get(target, name)
         if (typeof member !== "function") return member
-        if (name === "free") return () => ((freed = true), target.free())
-        return name === "look"
-          ? (ids: Uint32Array<ArrayBuffer>) => ((seen = ids), target.look(opened() ? ids : new Uint32Array()))
-          : member.bind(target)
+        if (name === "free") return () => (TOUCHES.forEach(kind => window.removeEventListener(kind, touch, true)), target.free())
+        if (name === "look") return (ids: Uint32Array<ArrayBuffer>) => ((seen = ids), (told = window_()), target.look(told))
+        if (name === "event") return (...a: Parameters<run.Module["event"]>) => ((stepping = true), target.event(...a))
+        if (name === "effects") return () => (queueMicrotask(() => (stepping = false)), target.effects())
+        if (name === "input") return (json: string) => joined(sync(target), target.input(json))
+        if (name === "reply") return (json: string, text: Uint8Array) => joined(sync(target), target.reply(json, text))
+        return member.bind(target)
       },
     })
   }
@@ -349,21 +437,13 @@ export namespace program {
       const box = around.box ?? page_
       const mine: Held = { box, lane: around.lane ?? lanes.FIRST, placed, keys: { held: null } }
       const keeps = (e: Out): boolean => e.type === "Scroll" && e.to.type === "Keep"
-      let touched = false
-      const touches: (() => void)[] = []
-      const touch = (): void => {
-        touched = true
-        touches.forEach(f => f())
-        for (const kind of TOUCHES) window.removeEventListener(kind, touch, true)
-      }
-      for (const kind of TOUCHES) window.addEventListener(kind, touch, { capture: true, passive: true })
       const painted = (input: In | null, patched: readonly SubPatch<Handle, Sub>[]): void =>
         (input === null ? !patched.some(p => p.type === "Start") : input.type === "Held" && input.reading.type !== "Loading") ? drew() : undefined
       return host.mount<In, Out, Handle, Sub, Held>(
         {
           page,
           flags: () => JSON.stringify({ ...args, context: context(placed), now: time.now() }),
-          make: flags => opening(new glue[page](flags), () => touched, f => touches.push(f)),
+          make: flags => opening(new glue[page](flags), root),
           parts: parts,
           door,
           layer,

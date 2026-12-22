@@ -398,6 +398,10 @@ app.scene("the updates control: two outside writes count as two updates", async 
   await scrolled();
   await touched();
   await app.page.scrollSettled();
+  await app.page.evaluate(`window.scrollTo(0, 0)`);
+  await app.page.evaluate(`document.querySelector('button.fold[data-key="unattached"][aria-expanded="false"]')?.click()`);
+  await app.page.scrollSettled();
+  await app.page.scrollSettled();
   const [one, two] = await app.page.evaluate<string[]>(rowsOfTwoGroups);
   assert.ok(one !== undefined && two !== undefined, "the window holds rows of two groups");
   atTheTerminal(["todo", "update", one, "--body", "Changed once elsewhere"]);

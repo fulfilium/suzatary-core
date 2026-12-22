@@ -687,7 +687,7 @@ export async function reveal(page: Page, todo: string): Promise<void> {
       `document.querySelectorAll('.tree .groupfold > .fold[aria-expanded="false"], .tree .rowfold[aria-expanded="false"]').forEach((b) => b.click())`,
     );
   }
-  await page.waitFor(letIn(`document.querySelector('${row(todo)}') !== null`), { timeout: 4000 });
+  await page.waitFor(`document.querySelector('${row(todo)}') !== null`, { timeout: 4000 });
 }
 
 /** Lets the scripted model's running "take your time" round answer: it waits for this file or a Stop, never for a
