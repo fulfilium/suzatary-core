@@ -342,6 +342,16 @@ impl Pricing {
     }
 }
 
+/// A level as a person types it, a whole percent.
+pub(crate) fn percent(words: &str) -> Result<u8, &'static str> {
+    words
+        .trim()
+        .parse()
+        .ok()
+        .filter(|percent| *percent <= 100)
+        .ok_or("Give the level as a whole percent, from 0 to 100.")
+}
+
 /// What a form says of what it refused: its words stand under the form until the next edit of it.
 ///
 /// A form holds one of these and draws it once, with `view` under the controls or with `said` under the field the
