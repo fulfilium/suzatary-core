@@ -758,6 +758,69 @@ fn a_situation_with(root: &Path, id: &str, day: u32, spec: prodrome_term::term::
     .expect("appends");
 }
 
+/// A todo that reaches a level of its goal: `todo show` prints the pair, and finishing it writes
+/// nothing on the goal, whose level the plan then reads as the one that was stated.
+#[test]
+fn a_finished_todo_raises_its_goal_with_no_event_of_the_goal() {
+    let root = scratch("link-journey");
+    a_chain(&root);
+    let own = "9".repeat(64);
+    let public = prodrome_dag::sign::Secret::new(&own)
+        .expect("a seed")
+        .public();
+    let instance = a_signing_instance(&root, &public);
+    let seeds = [
+        (suzatary_signatures::signatures::BOX_KEY, own),
+        (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
+    ];
+    let run = |args: &[&str]| {
+        let output = signing(&instance, args, &seeds);
+        assert!(
+            output.status.success(),
+            "{args:?}: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+        String::from_utf8(output.stdout).expect("text")
+    };
+    let of_the_goal = || {
+        objects(&root)
+            .iter()
+            .filter_map(todo_event)
+            .filter(|event| event.todo().as_str() == "calmhome")
+            .count()
+    };
+    run(&[
+        "situation",
+        "add",
+        "calmhome",
+        "--body",
+        "The home is calm",
+        "--level",
+        "0.6",
+        "--why",
+        "Two loud evenings a week.",
+    ]);
+    run(&[
+        "todo",
+        "add",
+        "hangcurtains",
+        "--body",
+        "Hang the curtains",
+        "--moves",
+        "+calmhome=0.7",
+    ]);
+    assert!(run(&["todo", "show", "hangcurtains"]).contains("60 → 70%"));
+
+    let before = of_the_goal();
+    run(&["todo", "done", "hangcurtains"]);
+    assert_eq!(of_the_goal(), before);
+    let listed: serde_json::Value =
+        serde_json::from_str(&run(&["todo", "show", "--json", "calmhome"])).expect("JSON");
+    assert_eq!(listed["reading"]["level"], "70.00%", "{listed}");
+    let block = listed["candidates"][0]["block"].as_str().expect("a block");
+    assert!(block.contains("priority: 70.00%"), "{block}");
+}
+
 /// A group `id` over the single member `member`, written straight into the chain on `day`.
 fn a_group_over(root: &Path, id: &str, member: &str, day: u32) {
     let store = suzatary_record::record::open(

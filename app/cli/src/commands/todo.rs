@@ -86,33 +86,7 @@ pub enum Act {
         note: String,
     },
     /// Author a new todo from fields — the same builder the agent's verb uses.
-    Add {
-        /// The id, 3-64 lowercase letters and digits starting with a letter.
-        id: String,
-        /// The action line, as Typst markup, checked in the closed world before it is stored.
-        #[arg(long)]
-        body: String,
-        /// Why that cycle, in one sentence. A todo with no cycle has no number to explain.
-        #[arg(long, value_parser = non_blank)]
-        rationale: Option<String>,
-        /// `todo`.
-        #[arg(long, default_value = "todo")]
-        kind: String,
-        /// A cycle it restarts on, in at most one spelling. A todo with none moves situations
-        /// (`update --moves`) and has no term of its own.
-        #[command(flatten)]
-        price: PriceFlags,
-        /// The optional second paragraph, as Typst markup.
-        #[arg(long, default_value = "")]
-        detail: String,
-        /// What it is blocked on — only when there is nothing we can do. A todo it waits on is
-        /// `todo:<chain>/<id>`, or `todo:+<genesis>/<id>`, the one form a public chain takes.
-        #[arg(long, default_value = "")]
-        waiting_on: String,
-        /// Who is authoring; the chain's owner when absent.
-        #[arg(long)]
-        actor: Option<String>,
-    },
+    Add(Adding),
     /// Change fields on a todo that already exists.
     Update {
         /// The todo.
@@ -412,6 +386,47 @@ pub struct UndoRedo {
     actor: Option<String>,
 }
 
+/// What `add` takes: the new todo, and what it does for its goals.
+#[derive(Debug, clap::Args)]
+pub struct Adding {
+    /// The id, 3-64 lowercase letters and digits starting with a letter.
+    id: String,
+    /// The action line, as Typst markup, checked in the closed world before it is stored.
+    #[arg(long)]
+    body: String,
+    /// Why that cycle, in one sentence. A todo with no cycle has no number to explain.
+    #[arg(long, value_parser = non_blank)]
+    rationale: Option<String>,
+    /// `todo`.
+    #[arg(long, default_value = "todo")]
+    kind: String,
+    /// A cycle it restarts on, in at most one spelling. A todo with none moves situations
+    /// (`--moves`) and has no term of its own.
+    #[command(flatten)]
+    price: PriceFlags,
+    /// What it does for its goals, as `update --moves` takes it.
+    #[arg(
+        long,
+        value_delimiter = ',',
+        allow_hyphen_values = true,
+        value_parser = suzatary_record::moves::text::move_edit,
+    )]
+    moves: Vec<MoveEdit>,
+    /// Its deadline, as `update --due` takes it.
+    #[arg(long, value_parser = suzatary_record::moves::text::due)]
+    due: Option<Due>,
+    /// The optional second paragraph, as Typst markup.
+    #[arg(long, default_value = "")]
+    detail: String,
+    /// What it is blocked on — only when there is nothing we can do. A todo it waits on is
+    /// `todo:<chain>/<id>`, or `todo:+<genesis>/<id>`, the one form a public chain takes.
+    #[arg(long, default_value = "")]
+    waiting_on: String,
+    /// Who is authoring; the chain's owner when absent.
+    #[arg(long)]
+    actor: Option<String>,
+}
+
 /// What `note` takes: the words of an entry under the word of its kind, or the retirement of one.
 #[derive(Debug, clap::Args)]
 pub struct Noting {
@@ -530,30 +545,7 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
     let who = |actor: Option<String>| named(chain, actor.as_deref());
     match act {
         Act::Confirm { id, actor, note } => confirm(chain, keys, &id, &who(actor)?, &note),
-        Act::Add {
-            id,
-            body,
-            rationale,
-            kind,
-            price,
-            detail,
-            waiting_on,
-            actor,
-        } => add(
-            instance,
-            chain,
-            keys,
-            &Authoring {
-                id,
-                body,
-                rationale: rationale.unwrap_or_default(),
-                kind,
-                price: price.price(),
-                detail,
-                waiting_on,
-                actor: who(actor)?,
-            },
-        ),
+        Act::Add(new) => add(instance, chain, keys, new),
         Act::Update {
             id,
             members,
@@ -671,20 +663,6 @@ fn confirm(
     Ok(())
 }
 
-pub(crate) struct Authoring {
-    pub(crate) id: String,
-    /// Typst markup, admitted by the builder's door.
-    pub(crate) body: String,
-    pub(crate) rationale: String,
-    pub(crate) kind: String,
-    pub(crate) price: Option<todo::Price>,
-    /// Typst markup.
-    pub(crate) detail: String,
-    /// Plain text.
-    pub(crate) waiting_on: String,
-    pub(crate) actor: String,
-}
-
 /// The name `actor` (the chain's owner when absent) writes under on `chain`: on a public store its
 /// public name, and refused where it has none (`ChainPolicy::named`).
 pub(crate) fn named(chain: &ChainDir, actor: Option<&str>) -> anyhow::Result<String> {
@@ -735,14 +713,10 @@ pub(crate) fn writing<'a>(instance: &Instance, chain: &'a ChainDir) -> Writing<'
     }
 }
 
-/// Add the todo `new` names under the chain's write lock.
-fn add(
-    instance: &Instance,
-    chain: &ChainDir,
-    keys: &Signers,
-    new: &Authoring,
-) -> anyhow::Result<()> {
-    let store = writer(chain, keys, &new.actor)?;
+/// Add the todo `new` names, with what it does for its goals, under the chain's write lock.
+fn add(instance: &Instance, chain: &ChainDir, keys: &Signers, new: Adding) -> anyhow::Result<()> {
+    let actor = named(chain, new.actor.as_deref())?;
+    let store = writer(chain, keys, &actor)?;
     let now = SystemClock.now();
 
     // Under the write lock from check to append, so the id is not taken between.
@@ -751,13 +725,13 @@ fn add(
         Preview::of(store.objects().context("reading the chain")?).context("reading the chain")?;
     let request = NewTodo {
         fields: todo::TodoFields {
-            body: new.body.clone(),
-            rationale: new.rationale.clone(),
-            kind: new.kind.clone(),
+            body: new.body,
+            rationale: new.rationale.unwrap_or_default(),
+            kind: new.kind,
             category: String::new(),
-            price: new.price.clone(),
-            detail: new.detail.clone(),
-            waiting_on: new.waiting_on.clone(),
+            price: new.price.price(),
+            detail: new.detail,
+            waiting_on: new.waiting_on,
         },
         id: Some(new.id.clone()),
         parent: None,
@@ -766,16 +740,33 @@ fn add(
         preview.sides(),
         &request,
         now,
-        &new.actor,
+        &actor,
         writing(instance, chain),
         &suzatary_io_typeset::typeset::Closed::this_binary(),
     )
     .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+    let mut events = written.into_events();
+    if !new.moves.is_empty() || new.due.is_some() {
+        let mut with_it = preview.clone();
+        for event in &events {
+            with_it.ahead(event.clone())?;
+        }
+        let moving = moves::moving(new.id, new.moves, new.due);
+        let moved = authored::revise_moves(
+            with_it.sides(),
+            &moving,
+            now,
+            &actor,
+            writing(instance, chain),
+        )
+        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
+        events.extend(moved.into_events());
+    }
     printed(appended(
         &store,
         &chain.policy.untrusted,
         &mut preview,
-        written.into_events(),
+        events,
         now,
     )?);
     Ok(())

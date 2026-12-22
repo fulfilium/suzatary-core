@@ -5,6 +5,10 @@
 - `suzatary todos replay --moves` and the measure of what came true compare the level a completion claimed with the next judgment of the goal.
 - A page built before this release must reload before it can write.
 
+### Added
+
+- `suzatary todo add` takes `--moves` and `--due`, as `todo update` does.
+
 ### Removed
 
 - `suzatary todos migrate-links` and `suzatary todos trial`.
