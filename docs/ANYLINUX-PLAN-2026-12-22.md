@@ -24,8 +24,9 @@ Hardening is the same for all of them: `PrivateTmp`, `UMask=0077`, and one of
 two classes. `serving` is a slice with high CPU and IO weight. `background` is a
 slice with low weight, `Nice=19` and idle IO. No unit has more than this.
 
-Every row needs Nix at run time, because its script builds or enters the pinned
-application with `nix`.
+No row needs NixOS for what it runs. Every script comes from Nix. Most also build
+or enter the pinned application with `nix` at run time. `suzatary-tls` and
+`proton-bridge` do not.
 
 | Unit | When | Runs | Writes | Secrets it uses |
 |---|---|---|---|---|
