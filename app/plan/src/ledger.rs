@@ -10,9 +10,9 @@ use prodrome_data::moves::Move;
 use prodrome_data::policy::Untrusted;
 use prodrome_reading::fold::readings;
 use prodrome_term::fpl::Outcome;
-use prodrome_term::term::{KernelF, TermF};
 use prodrome_todo::event::Effects;
 use prodrome_todo::todo::Registers;
+use suzatary_record::level::Level;
 use suzatary_record::record::{Node, Record};
 
 /// An action's moves, each as `(situation, move)`.
@@ -72,10 +72,10 @@ impl Ledger {
             let Ok([record]) = <[_; 1]>::try_from(registers.records()) else {
                 continue;
             };
-            if let TermF::Kernel(KernelF::Flat { value }) = record.payload.spec.out()
+            if let Some(value) = Level::judged(&record.payload.spec)
                 && record.payload.is_situation()
             {
-                written.insert(instant_of(record.at), *value);
+                written.insert(instant_of(record.at), value);
             }
         }
         if !written.is_empty() {

@@ -36,7 +36,9 @@ use suzatary_mail::mail::address::EmailAddress;
 use suzatary_mail::mail::oauth::{Consent, OauthError};
 use suzatary_plugin::Dir;
 use suzatary_secretary::secretary;
+use suzatary_secretary::secretary::conditions::{Reading, Verdict, Write};
 use suzatary_secretary::secretary::daily::Run;
+use suzatary_secretary::secretary::keep::{Evidence, OnClosed};
 use suzatary_secretary::secretary::review::{Noticed, Pass};
 use suzatary_secretary::secretary::{Answered, Asker, Bound, Saying, Secretary};
 use suzatary_server::serve::Workers;
@@ -1765,6 +1767,37 @@ impl Wired {
     }
 }
 
+/// Keep the upkeep chain's rows true to `reading`, saying what was written.
+pub(crate) fn keep(
+    instance: &Instance,
+    reading: &Reading<Evidence>,
+    on_closed: OnClosed,
+) -> anyhow::Result<()> {
+    let Some(upkeep) = &instance.deployment.upkeep else {
+        let unfiled = reading
+            .said
+            .values()
+            .any(|v| matches!(v, Verdict::Broken(_)));
+        if unfiled {
+            println!("the instance names no [upkeep] chain, so no todo is filed");
+        }
+        return Ok(());
+    };
+    let wired = wired(instance, None)?;
+    let written = secretary::keep::keep(&wired.bound(), &instance.deployment, reading, on_closed)
+        .map_err(|refused| anyhow::anyhow!("{}", refused.message()))?;
+    for (id, write) in written {
+        let did = match write {
+            Write::Add(_) => "filed",
+            Write::Say(_) => "updated",
+            Write::Reopen(_) => "reopened",
+            Write::Complete => "completed",
+        };
+        println!("{did} todo:{upkeep}/{id}");
+    }
+    Ok(())
+}
+
 /// One scripted-model round, its verbs run for real.
 #[cfg(feature = "fixture")]
 pub fn scripted_round(
@@ -1847,17 +1880,6 @@ pub fn scripted_brief(
     let mut wired = wired(instance, None)?;
     wired.brain = Brain::Scripted(script);
     run_brief(instance, &wired, title, true).map(|_| ())
-}
-
-fn unasked(instance: &Instance, chains: &[Bound<'_>], id: &ConversationId) {
-    if let Err(refusal) =
-        secretary::mail_health::propose_persistent(chains, &instance.deployment, id)
-    {
-        eprintln!(
-            "secretary: the mail health proposal was refused: {}",
-            refusal.message()
-        );
-    }
 }
 
 fn brief(
@@ -1965,8 +1987,6 @@ fn run_brief(
         &wired.opened.remembering.conversations,
         &id,
     );
-
-    unasked(instance, &chains, &id);
 
     // The day's withdrawals of triage cards, each offered back for the owner to undo.
     if let Err(failed) = offer_withdrawn(instance, (caps, &chains), &id) {

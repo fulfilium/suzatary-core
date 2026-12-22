@@ -13,7 +13,7 @@ use serde_json::{Map, Value};
 
 use crate::priced::Priced;
 use crate::secretary::saying::{Said, Saying};
-use crate::situations::{self, Ending};
+use crate::situations::{self, Ending, Situation};
 use prodrome_data::literal::codec::{Constructor, Fields, Literal, arm, no_arm, record};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::refusal::{Refusal, shown as quoted};
@@ -389,14 +389,13 @@ impl Act {
                 level,
                 rationale,
             } => {
-                let before = existing(nodes, at, todo)?;
-                if !before.payload.is_situation() {
+                if !existing(nodes, at, todo)?.payload.is_situation() {
                     return Err(Refusal::bad_request(format!(
                         "{} is not a situation, and only a situation has a level to reprice",
                         quoted(todo)
                     )));
                 }
-                levelled(&before, *level, rationale, chain, sides, building)
+                levelled(todo, *level, rationale, chain, sides, building)
             }
             Act::Situation {
                 situation,
@@ -634,7 +633,7 @@ fn declared(
     };
     let record = situations::build(
         &new,
-        level_of(*level)?,
+        &level_of(*level)?,
         building.now,
         building.by.actor(),
         &waits,
@@ -644,18 +643,25 @@ fn declared(
     Ok(vec![record, member])
 }
 
-/// The situation `before` at the level `reprice` names, for the reason `why`.
+/// The situation `todo` at the level `reprice` names, for the reason `why`.
 fn levelled(
-    before: &suzatary_record::record::Authored,
+    todo: &str,
     level: u32,
     why: &str,
     chain: &str,
     sides: &Sides,
     building: &Building<'_>,
 ) -> Result<Vec<TodoEvent>, Refusal> {
+    let key = TodoId::new(todo).map_err(|failed| Refusal::bad_request(failed.to_string()))?;
+    let Some(before) = Situation::read(sides, &key, building.now.at, building.untrusted)? else {
+        return Err(Refusal::not_found(format!(
+            "no todo with id {} on the chain",
+            quoted(todo)
+        )));
+    };
     situations::set_level(
-        before,
-        level_of(level)?,
+        &before,
+        &level_of(level)?,
         why,
         building.now,
         building.by.actor(),

@@ -185,7 +185,8 @@ in
         The code checkout where `scripts/train.sh nightly` runs each night: a clone
         of the public repository, whose `origin/master` it gates in the live half
         alone (the tree half runs on GitHub, on a schedule) and whose red files a
-        todo on the upkeep chain. Null runs no nightly gate.
+        todo on the upkeep chain, which its next green completes. Null runs no nightly
+        gate.
       '';
     };
   };
