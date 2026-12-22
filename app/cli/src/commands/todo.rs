@@ -62,6 +62,9 @@ pub enum Action {
         #[arg(long)]
         json: bool,
     },
+    /// Keep the upkeep chain's rows true to a reading of conditions, one JSON object on stdin
+    /// (`secretary::conditions`): a row for each broken one, none open for one that holds.
+    Keep,
     #[command(flatten)]
     Act(Box<Act>),
 }
@@ -487,6 +490,11 @@ pub struct Lifecycle {
 
 pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
     match args.action {
+        Action::Keep => {
+            let reading = serde_json::from_reader(std::io::stdin().lock())
+                .context("reading the reading on stdin")?;
+            super::secretary::keep(&Instance::open(path)?, &reading)
+        }
         Action::Show {
             id,
             store,
@@ -674,38 +682,6 @@ pub(crate) struct Authoring {
     pub(crate) actor: String,
 }
 
-/// How an add ended.
-pub(crate) enum Added {
-    Filed,
-    /// A todo of that id exists, with the refusal's words.
-    Taken(String),
-}
-
-/// File `fields` as the todo `id` on the instance's `[upkeep]` chain, as the box's own writer; a
-/// todo the chain already holds under that id stands. Gives the chain beside how the add ended.
-pub(crate) fn filed_on_upkeep(
-    instance: &Instance,
-    id: String,
-    fields: suzatary_record::todo::TodoFields,
-) -> anyhow::Result<(&ChainDir, Added)> {
-    let Some(upkeep) = &instance.deployment.upkeep else {
-        bail!("the instance names no [upkeep] chain");
-    };
-    let chain = instance.chain(Some(upkeep.as_str()))?;
-    let authoring = Authoring {
-        id,
-        body: fields.body,
-        rationale: fields.rationale,
-        kind: fields.kind,
-        price: fields.price,
-        detail: fields.detail,
-        waiting_on: fields.waiting_on,
-        actor: suzatary_secretary::secretary::WRITES_AS.actor().to_owned(),
-    };
-    let added = added(instance, chain, &instance.signers(), &authoring)?;
-    Ok((chain, added))
-}
-
 /// The name `actor` (the chain's owner when absent) writes under on `chain`: on a public store its
 /// public name, and refused where it has none (`ChainPolicy::named`).
 pub(crate) fn named(chain: &ChainDir, actor: Option<&str>) -> anyhow::Result<String> {
@@ -756,25 +732,13 @@ pub(crate) fn writing<'a>(instance: &Instance, chain: &'a ChainDir) -> Writing<'
     }
 }
 
+/// Add the todo `new` names under the chain's write lock.
 fn add(
     instance: &Instance,
     chain: &ChainDir,
     keys: &Signers,
     new: &Authoring,
 ) -> anyhow::Result<()> {
-    match added(instance, chain, keys, new)? {
-        Added::Filed => Ok(()),
-        Added::Taken(words) => bail!("{words}"),
-    }
-}
-
-/// Add the todo `new` names under the chain's write lock.
-pub(crate) fn added(
-    instance: &Instance,
-    chain: &ChainDir,
-    keys: &Signers,
-    new: &Authoring,
-) -> anyhow::Result<Added> {
     let store = writer(chain, keys, &new.actor)?;
     let now = SystemClock.now();
 
@@ -795,20 +759,15 @@ pub(crate) fn added(
         id: Some(new.id.clone()),
         parent: None,
     };
-    let written = match authored::add(
+    let written = authored::add(
         preview.sides(),
         &request,
         now,
         &new.actor,
         writing(instance, chain),
         &suzatary_io_typeset::typeset::Closed::this_binary(),
-    ) {
-        Ok(written) => written,
-        Err(taken) if taken.status() == suzatary_base::refusal::Status::Conflict => {
-            return Ok(Added::Taken(taken.message().to_owned()));
-        }
-        Err(refusal) => bail!("{}", refusal.message()),
-    };
+    )
+    .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     printed(appended(
         &store,
         &chain.policy.untrusted,
@@ -816,7 +775,7 @@ pub(crate) fn added(
         written.into_events(),
         now,
     )?);
-    Ok(Added::Filed)
+    Ok(())
 }
 
 fn update(
