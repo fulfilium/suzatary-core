@@ -6,6 +6,7 @@
 
 import type { FoldPayload, Order } from "../wire/generated/wire"
 import type { Held, Revision, UnsentRead } from "../wire/generated/pages"
+import http from "../wire/http"
 import primed from "../app/primed"
 import lease from "../app/lease"
 import { cacheKey, fits, parseFold, printFold } from "../app/cache"
@@ -166,6 +167,7 @@ export const boxFolds: folds.Cache = folds.cache(boxHeads, folds.keyOf, folds.un
 export type Wrote = { readonly wrote: string | null }
 
 async function shown(done: questions.Acted, chain: string): Promise<Wrote> {
+  done.wrote.forEach(http.wrote)
   if (done.listed.type === "Read") await showFold(done.listed, chain)
   return { wrote: done.wrote.at(-1) ?? null }
 }
