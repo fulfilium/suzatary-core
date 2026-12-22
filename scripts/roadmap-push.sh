@@ -14,8 +14,8 @@
 # a person's, since door 2 reads each commit's author. Pushes with the credential git already
 # holds for the clone's `origin`. The store's upkeep row (`todo keep`) is open while the scan
 # refuses, naming each hit's `file:line` (never the word), and the next pass with something to push
-# that door 2 does not refuse completes it (a quiet pass runs no app). Exits 1 when the scan refused; 2 when something else stopped it, the row's write
-# included.
+# that door 2 does not refuse completes it (a quiet pass runs no app). Exits 1 when the scan refused;
+# 2 when something else stopped it, the row's write included.
 set -euo pipefail
 
 say() { printf 'roadmap-push: %s\n' "$*" >&2; }
