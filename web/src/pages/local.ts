@@ -1,6 +1,7 @@
 // What a page watches of the tab's own (`Local` in `app/pages/src/runtime.rs`), each read again when what it reads moves.
 
 import type { Local, LocalAnswers, Nameable, Register, Route } from "../wire/generated/pages"
+import type { At } from "../wire/generated/viewtree"
 import type { DrawnPayload } from "../wire/generated/wire"
 import device from "../app/device"
 import asked from "../app/asked"
@@ -8,7 +9,7 @@ import app from "../app/app"
 import tab from "../app/tab"
 import registers from "../app/registers"
 import time from "../app/time"
-import { boxFolds, ensureFold, signingHere, late, unsent, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
+import { atOf, boxFolds, ensureFold, signingHere, late, unsent, unsentAt, watchLate, watchOthers, watchReplica, watchUnsent } from "../stores/sync"
 import onscreen, { store } from "../app/store"
 import remote from "../stores/remote"
 import signer from "../stores/signer"
@@ -316,6 +317,15 @@ export namespace local {
   }
 
   export const of = <K extends Kind>(kind: K, l: Of[K], box: Element, root: Element): reading.Reading<text.Text<Answer<K>>> => readers[kind](l, box, root)
+
+  // The box's fold says its heads; the tab's own, what waits and what was refused. The rest hold no write of a chain.
+  const foldAt = (): At | null => {
+    const f = store.state()
+    if (f.type !== "Shown" || f.by.type !== "Now") return null
+    return f.by.reader.type === "Local" ? atOf(f.by.reader.writes) : { read: { tab: f.by.heads }, waiting: [], refused: [] }
+  }
+  const states: { readonly [K in Kind]?: () => At | null } = { Fold: foldAt, Unsent: unsentAt }
+  export const stateOf = (kind: Kind): At | null => states[kind]?.() ?? null
 
   const drafted = d.obj({ type: d.oneOf({ Typed: null, Settled: null }), draft: question.decode })
 

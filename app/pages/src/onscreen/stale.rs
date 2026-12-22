@@ -32,7 +32,7 @@ impl Fold {
         let why = match by {
             By::Cached { fetched_at } => Some(Why::Old { since: *fetched_at }),
             By::Now(Now {
-                reader: Reader::Local,
+                reader: Reader::Local { .. },
                 ..
             }) => (live == Live::Off).then_some(Why::Offline),
             By::Now(Now {

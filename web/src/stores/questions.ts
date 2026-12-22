@@ -84,7 +84,7 @@ export namespace questions {
 
   // A chain's fold as the core reads what stands of it: none before a pull of it landed; `settled` while the box holds
   // all of it and nothing it holds is this tab's alone.
-  export type Listed = { readonly type: "Unheld" } | { readonly type: "Read"; readonly fold: FoldPayload; readonly settled: boolean }
+  export type Listed = { readonly type: "Unheld" } | { readonly type: "Read"; readonly fold: FoldPayload; readonly settled: boolean; readonly unsent: UnsentRead }
 
   // `set` names the version of every chain held.
   export type Name = { readonly chain: string; readonly set: string; readonly at: string }
@@ -377,7 +377,7 @@ export namespace questions {
       const untrusted = heldUnder(c)
       if (untrusted === null) return { type: "Unheld" }
       setNow()
-      return { type: "Read", fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled() }
+      return { type: "Read", fold: listOf(todosOf(c), at, untrusted, c.name, set), settled: c.store.settled(), unsent: unsentIn(c.store) }
     }
     const reading = (c: chainsync.Chain, at: string): text.Text<Read> => {
       const untrusted = heldUnder(c)
