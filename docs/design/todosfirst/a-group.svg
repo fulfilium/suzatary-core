@@ -1,0 +1,83 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="390" height="844" viewBox="0 0 390 844">
+<style>.s{font-family:"Source Serif 4",Georgia,"DejaVu Serif",serif}.n{font-family:"Source Sans 3",Helvetica,Arial,"DejaVu Sans",sans-serif}</style>
+<rect width="390" height="844" fill="#fdf8f5"/>
+<rect x="0" y="0" width="390" height="32" rx="0" fill="#fffdfc"/>
+<text x="14" y="20.4" font-size="13" font-weight="600" fill="#6e0b26" class="n" textLength="56.9" lengthAdjust="spacingAndGlyphs">SUZATARY</text>
+<rect x="366" y="11" width="10" height="10" rx="5" fill="#6e0b26"/>
+<text x="20" y="57.5" font-size="18" font-weight="600" fill="#2b2b2b" class="s" textLength="144.7" lengthAdjust="spacingAndGlyphs">How things stand</text>
+<text x="336.7" y="58.5" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">65%</text>
+<rect x="12" y="69.5" width="366" height="807.2" rx="10" fill="#fffdfc" stroke="#f0dedd" stroke-width="1"/>
+<svg x="27" y="85.5" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(98,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 3.84 13.12Z" fill="hsl(98,52%,38%)"/></svg>
+<text x="55" y="100.1" font-size="17" fill="#2b2b2b" class="s" textLength="80.8" lengthAdjust="spacingAndGlyphs">The house</text>
+<text x="313.7" y="99.3" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">61%</text>
+<svg x="351" y="88.5" width="12" height="12" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
+<path d="M13 118.5h364" stroke="#f3e7e5"/>
+<svg x="43" y="134" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(83,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 5.96 14.28Z" fill="hsl(83,52%,38%)"/></svg>
+<text x="71" y="148.6" font-size="17" fill="#2b2b2b" class="s" textLength="144.5" lengthAdjust="spacingAndGlyphs">The kitchen works</text>
+<text x="313.7" y="147.8" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">55%</text>
+<svg x="351" y="137" width="12" height="12" viewBox="0 0 12 12"><path d="M2 4l4 4 4-4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
+<path d="M13 166.5h364" stroke="#f3e7e5"/>
+<rect x="53" y="177.5" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
+<text x="86" y="193.2" font-size="17" fill="#2b2b2b" class="s" textLength="253" lengthAdjust="spacingAndGlyphs">Order the replacement hinge for</text>
+<text x="86" y="215.2" font-size="17" fill="#2b2b2b" class="s" textLength="107.9" lengthAdjust="spacingAndGlyphs">the oven door</text>
+<text x="86" y="234.9" font-size="14.5" fill="#575757" class="n" textLength="245.5" lengthAdjust="spacingAndGlyphs">Lets you: Collect the oven hinge from the</text>
+<text x="86" y="253.9" font-size="14.5" fill="#575757" class="n" textLength="35.8" lengthAdjust="spacingAndGlyphs">depot</text>
+<text x="86" y="272.9" font-size="14.5" fill="#575757" class="n" textLength="61.1" lengthAdjust="spacingAndGlyphs">55 → 80%</text>
+<path d="M13 286.5h364" stroke="#f3e7e5"/>
+<rect x="53" y="297.5" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
+<text x="86" y="313.2" font-size="17" fill="#2b2b2b" class="s" textLength="245.9" lengthAdjust="spacingAndGlyphs">Collect the oven hinge from the</text>
+<text x="86" y="335.2" font-size="17" fill="#2b2b2b" class="s" textLength="44.2" lengthAdjust="spacingAndGlyphs">depot</text>
+<text x="86" y="354.9" font-size="14.5" fill="#575757" class="n" textLength="274.7" lengthAdjust="spacingAndGlyphs">Waits on: Order the replacement hinge for the</text>
+<text x="86" y="373.9" font-size="14.5" fill="#575757" class="n" textLength="61.3" lengthAdjust="spacingAndGlyphs">oven door</text>
+<text x="86" y="392.9" font-size="14.5" fill="#575757" class="n" textLength="61.1" lengthAdjust="spacingAndGlyphs">55 → 85%</text>
+<path d="M13 406.5h364" stroke="#f3e7e5"/>
+<rect x="53" y="417.5" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
+<text x="86" y="433.2" font-size="17" fill="#2b2b2b" class="s" textLength="217.8" lengthAdjust="spacingAndGlyphs">Fix the dripping kitchen tap</text>
+<text x="86" y="452.9" font-size="14.5" fill="#575757" class="n" textLength="61.1" lengthAdjust="spacingAndGlyphs">55 → 72%</text>
+<path d="M13 466.5h364" stroke="#f3e7e5"/>
+<rect x="53" y="477.5" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
+<text x="86" y="493.2" font-size="17" fill="#2b2b2b" class="s" textLength="188" lengthAdjust="spacingAndGlyphs">Regrout behind the sink</text>
+<text x="86" y="512.9" font-size="14.5" fill="#575757" class="n" textLength="61.1" lengthAdjust="spacingAndGlyphs">55 → 64%</text>
+<path d="M13 526.5h364" stroke="#f3e7e5"/>
+<svg x="43" y="542" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(101,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 3.48 12.81Z" fill="hsl(101,52%,38%)"/></svg>
+<text x="71" y="556.6" font-size="17" fill="#2b2b2b" class="s" textLength="168.7" lengthAdjust="spacingAndGlyphs">The rooms stay warm</text>
+<text x="313.7" y="555.8" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">62%</text>
+<svg x="351" y="545" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
+<path d="M13 574.5h364" stroke="#f3e7e5"/>
+<svg x="43" y="596.6" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(122,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 1.72 10.04Z" fill="hsl(122,52%,38%)"/></svg>
+<text x="71" y="600.2" font-size="17" fill="#2b2b2b" class="s" textLength="188.4" lengthAdjust="spacingAndGlyphs">The house keeps out the</text>
+<text x="71" y="622.3" font-size="17" fill="#2b2b2b" class="s" textLength="63.6" lengthAdjust="spacingAndGlyphs">weather</text>
+<text x="313.7" y="610.4" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">70%</text>
+<svg x="351" y="599.6" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
+<path d="M13 635.7h364" stroke="#f3e7e5"/>
+<svg x="27" y="651.2" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(98,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 3.83 13.11Z" fill="hsl(98,52%,38%)"/></svg>
+<text x="55" y="665.8" font-size="17" fill="#2b2b2b" class="s" textLength="126.9" lengthAdjust="spacingAndGlyphs">The market stall</text>
+<text x="313.7" y="665" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">61%</text>
+<svg x="351" y="654.2" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
+<path d="M13 683.7h364" stroke="#f3e7e5"/>
+<svg x="27" y="699.2" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(107,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 2.80 12.06Z" fill="hsl(107,52%,38%)"/></svg>
+<text x="55" y="713.8" font-size="17" fill="#2b2b2b" class="s" textLength="52.6" lengthAdjust="spacingAndGlyphs">Health</text>
+<text x="313.7" y="713" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">64%</text>
+<svg x="351" y="702.2" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
+<path d="M13 731.7h364" stroke="#f3e7e5"/>
+<svg x="27" y="747.2" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(124,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 1.64 9.77Z" fill="hsl(124,52%,38%)"/></svg>
+<text x="55" y="761.8" font-size="17" fill="#2b2b2b" class="s" textLength="144.5" lengthAdjust="spacingAndGlyphs">Papers and money</text>
+<text x="313.7" y="761" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">71%</text>
+<svg x="351" y="750.2" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
+<path d="M13 779.7h364" stroke="#f3e7e5"/>
+<svg x="27" y="795.2" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(113,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 2.34 11.39Z" fill="hsl(113,52%,38%)"/></svg>
+<text x="55" y="809.8" font-size="17" fill="#2b2b2b" class="s" textLength="109.8" lengthAdjust="spacingAndGlyphs">The allotment</text>
+<text x="313.7" y="809" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">66%</text>
+<svg x="351" y="798.2" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
+<path d="M13 827.7h364" stroke="#f3e7e5"/>
+<svg x="27" y="843.2" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(121,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 1.80 10.26Z" fill="hsl(121,52%,38%)"/></svg>
+<text x="55" y="857.8" font-size="17" fill="#2b2b2b" class="s" textLength="75.3" lengthAdjust="spacingAndGlyphs">The choir</text>
+<text x="313.7" y="857" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">69%</text>
+<rect x="0" y="788" width="390" height="56" rx="0" fill="#fffdfc"/>
+<path d="M0 788h390" stroke="#ecd3d6"/>
+<text x="13.8" y="821.1" font-size="15.5" font-weight="700" fill="#6e0b26" class="s" textLength="44.8" lengthAdjust="spacingAndGlyphs">Todos</text>
+<text x="86.2" y="821.1" font-size="15.5" fill="#575757" class="s" textLength="42.3" lengthAdjust="spacingAndGlyphs">Inbox</text>
+<text x="156.1" y="821.1" font-size="15.5" fill="#575757" class="s" textLength="68.9" lengthAdjust="spacingAndGlyphs">Secretary</text>
+<text x="252.6" y="821.1" font-size="15.5" fill="#575757" class="s" textLength="58.2" lengthAdjust="spacingAndGlyphs">Briefing</text>
+<text x="338.4" y="821.1" font-size="15.5" fill="#575757" class="s" textLength="37.9" lengthAdjust="spacingAndGlyphs">More</text>
+</svg>
