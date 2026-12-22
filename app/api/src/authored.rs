@@ -9,7 +9,7 @@ use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::day::parse_day;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::{Moment, Zone};
-use suzatary_inbox::situations::{self, Ending};
+use suzatary_inbox::situations::{self, Ending, Situation};
 use suzatary_record::level::Level;
 use suzatary_record::moves::{Due, MoveEdit, Moving};
 use suzatary_record::record::{Sides, TodoEvent};
@@ -187,7 +187,7 @@ pub fn add_situation(
         return Err(Refusal::internal("an authored todo is an Authored event"));
     };
     let written = Written {
-        event: situations::levelled(record, new.level.clone(), at, actor)?,
+        event: situations::levelled(record, &new.level, at, actor)?,
         ..written
     };
     let revision = new
@@ -235,7 +235,8 @@ pub fn set_level(
 ) -> Result<Written, Refusal> {
     let Levelling { todo, level, why } = new;
     let id = todo_id(todo)?;
-    let Some(before) = suzatary_todo::todos::current(&sides.0, at, id) else {
+    let key = TodoId::new(id).map_err(|e| Refusal::bad_request(e.to_string()))?;
+    let Some(before) = Situation::read(sides, &key, at, writing.untrusted)? else {
         return Err(Refusal::not_found(format!(
             "no todo with id {} on the chain",
             shown(id)
@@ -244,7 +245,7 @@ pub fn set_level(
     capped("rationale", why, MAX_RATIONALE_CHARS)?;
     let event = situations::set_level(
         &before,
-        level.clone(),
+        level,
         why,
         Moment {
             at,

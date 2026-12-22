@@ -13,6 +13,7 @@ use prodrome_todo::event::{EntryState, Word as _};
 use prodrome_todo::payload::Payload as _;
 
 use crate::wire::inbox as wire;
+use suzatary_record::level::Level;
 use suzatary_record::record::{Authored, Node, TodoEvent};
 use suzatary_signatures::believed::records;
 
@@ -192,11 +193,14 @@ fn price(record: &Authored) -> String {
     let now = fpl::instant_of(record.at);
     // A spec that refers to other todos has no value on its own; the diff
     // shows none rather than link against a chain it does not hold.
-    let number = fpl::Closed::of(term).map(|closed| {
-        fpl::fulfillment(&closed, now, &fpl::Env::new()).map_or_else(
-            || "unpriced".to_owned(),
-            |value| format!("{:.0}%", value * 100.0),
-        )
+    // A goal with links has no value on its own either, so its judged level stands for it.
+    let number = Level::words(term).or_else(|| {
+        fpl::Closed::of(term).map(|closed| {
+            fpl::fulfillment(&closed, now, &fpl::Env::new()).map_or_else(
+                || "unpriced".to_owned(),
+                |value| format!("{:.0}%", value * 100.0),
+            )
+        })
     });
     [
         number,

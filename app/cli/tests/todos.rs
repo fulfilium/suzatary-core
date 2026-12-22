@@ -786,6 +786,53 @@ fn moves_shown(instance: &Path, seeds: &[(&str, String)]) -> serde_json::Value {
     printed["moves"].clone()
 }
 
+/// A level set on a goal keeps the todo linked to it.
+#[test]
+fn a_level_set_on_a_goal_keeps_its_links() {
+    let root = scratch("level-keeps-links");
+    a_chain(&root);
+    let own = "9".repeat(64);
+    let public = prodrome_dag::sign::Secret::new(&own)
+        .expect("a seed")
+        .public();
+    let instance = a_signing_instance(&root, &public);
+    let seeds = [
+        (suzatary_signatures::signatures::BOX_KEY, own),
+        (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
+    ];
+    let ok = |args: &[&str]| {
+        let output = signing(&instance, args, &seeds);
+        assert!(
+            output.status.success(),
+            "stderr: {}",
+            String::from_utf8_lossy(&output.stderr)
+        );
+    };
+    ok(&[
+        "situation",
+        "add",
+        "calmhome",
+        "--body",
+        "The house is calm",
+        "--level",
+        "0.8",
+        "--why",
+        "Nothing is pressing.",
+    ]);
+    ok(&["todo", "update", "parkingpermit", "--moves", "+calmhome"]);
+    let linked = moves_shown(&instance, &seeds);
+    ok(&[
+        "situation",
+        "set",
+        "calmhome",
+        "0.4",
+        "--why",
+        "The roof leaks.",
+    ]);
+    assert_eq!(moves_shown(&instance, &seeds), linked);
+    assert!(linked.to_string().contains("calmhome"), "{linked}");
+}
+
 /// A move is written, changed, given a deadline and removed, each a link into a goal's group, and
 /// the deadline is shown for as long as it is in force.
 #[test]

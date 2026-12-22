@@ -37,7 +37,7 @@ pub(crate) fn situations(entries: &[Entry]) -> Vec<String> {
                     && a.spec
                         .as_deref()
                         .and_then(|spec| term_json::from_json(spec).ok())
-                        .is_some_and(|term| Level::written_as(&term))
+                        .is_some_and(|term| Level::judged(&term).is_some())
             })
         })
         .map(|e| e.todo.clone())
