@@ -18,7 +18,7 @@ Read these files too:
   it in every brief that touches `web/`.
 - [`docs/WEB-SPEC.md`](docs/WEB-SPEC.md) contains the web app's three doors, the laws no test
   can check, and its vectors. The web's other laws are its tests.
-- [`docs/libraries.md`](docs/libraries.md) lists what each pinned Prosopon and Prodrome crate exports, one line per module. Look there before you write a helper. `scripts/libraries.sh` writes it.
+- Before you write a helper, look at what the pinned libraries export: `cat $(nix build --no-link --print-out-paths --inputs-from . prosopon#catalogue)`, and `prodrome#catalogue`. A pin older than a library's catalogue does not have it.
 - [`AGENT.md`](AGENT.md) (no "S") is a different file. Use it only to set up a new deployment.
 
 ## The project's memory
@@ -56,7 +56,7 @@ says what was decided, who decided it, when, and why. `CLAUDE.md` names a rule's
    (the proxy refuses Nix's own download of them) and warms the builds in the background. Wait
    for it before your first Nix or cargo command:
    `until grep -q '^session-start: finished' app/target/session-start.log; do sleep 10; done`.
-   After a merge that moves `flake.lock`, run `scripts/prefetch-inputs.sh`. If a Nix command
+   A library's pin moves with `scripts/pin.sh <library> <rev>`. After a merge that moves `flake.lock`, run `scripts/prefetch-inputs.sh`. If a Nix command
    still fails, say so in the pull request, name it, and do not claim its check.
 2. Before you push, run `nix develop .#triage -c scripts/merge-gate.sh --no-live`.
 3. While you work, run only the step that you change: `cargo test -p <crate>`,
