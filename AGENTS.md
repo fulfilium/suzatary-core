@@ -56,7 +56,7 @@ says what was decided, who decided it, when, and why. `CLAUDE.md` names a rule's
    (the proxy refuses Nix's own download of them) and warms the builds in the background. Wait
    for it before your first Nix or cargo command:
    `until grep -q '^session-start: finished' app/target/session-start.log; do sleep 10; done`.
-   After a merge that moves `flake.lock`, run `scripts/prefetch-inputs.sh`. If a Nix command
+   A library's pin moves with `scripts/pin.sh <library> <rev>`. After a merge that moves `flake.lock`, run `scripts/prefetch-inputs.sh`. If a Nix command
    still fails, say so in the pull request, name it, and do not claim its check.
 2. Before you push, run `nix develop .#triage -c scripts/merge-gate.sh --no-live`.
 3. While you work, run only the step that you change: `cargo test -p <crate>`,

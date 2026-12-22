@@ -21,9 +21,9 @@ license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 # Renamed from `prodrome`, its `[lib] name`, so the code spells it one way. ⚠️ BY REVISION,
-# NEVER BY BRANCH: the fifteen `rev`s here, `app/Cargo.lock`, `flake.nix`'s `inputs.prodrome.url`
-# and `flake.lock` move together, ONE sha, so the binary and the browser's wasm read SPEC.md
-# alike. ⚠️ No default features: the reference payload is not linked; the record is ours.
+# NEVER BY BRANCH: the `rev`s here, `app/Cargo.lock`, `flake.nix`'s `inputs.prodrome.url` and
+# `flake.lock` hold ONE sha, which `scripts/pin.sh` moves, so the binary and the browser's wasm
+# read SPEC.md alike. ⚠️ No default features: the reference payload is not linked; the record is ours.
 prodrome_core = { package = "prodrome-core", git = "https://github.com/fulfilium/prodrome", rev = "997699dca0b654c2c4e74df30831c39faa70a8e9", default-features = false }
 # The data a store holds, which the core re-exports; derive with `#[literal(crate = prodrome_data)]`.
 prodrome_data = { package = "prodrome-data", git = "https://github.com/fulfilium/prodrome", rev = "997699dca0b654c2c4e74df30831c39faa70a8e9" }
