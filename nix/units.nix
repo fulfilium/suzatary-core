@@ -147,7 +147,7 @@ let
     # secretary's sync starts the triage (`systemctl`).
     "suzatary-web.service" = longRunning "Suzatary web app on the tailnet (https on web.port)"
       {
-        runs = [ host.systemd ];
+        runs = [ host.systemd host.tailscale ];
         variables = { SUZATARY_TLS_DIR = cfg.web.tlsDir; SUZATARY_WEB_PORT = toString cfg.web.port; };
       }
       { Type = "simple"; Restart = "on-failure"; RestartSec = 10; ExecStart = "${services.web}/bin/suzatary-web"; };

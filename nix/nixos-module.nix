@@ -21,6 +21,7 @@ let
     host = {
       nix = config.nix.package;
       systemd = config.systemd.package;
+      tailscale = config.services.tailscale.package;
       # What NixOS gives every unit: the locale archive and the zone files.
       environment = config.systemd.globalEnvironment;
     };
