@@ -583,7 +583,7 @@ export async function suite(prefix: string, size: readonly [number, number] = PH
       if (process.env["SUZATARY_E2E_TRACE_REQUESTS"] === "1") await page.evaluate(`localStorage.setItem("suzatary.debug.requests", "1")`);
       // A fresh profile draws the fold's own rows first and the composed groups once the replica has pulled.
       await page.waitFor(
-        `document.querySelectorAll(".tree .row").length > 0 && (document.querySelector(".tree")?.getAttribute("data-at") ?? "") !== ""`,
+        `document.querySelector(".tree :is(.row, .peek)") !== null && (document.querySelector(".tree")?.getAttribute("data-at") ?? "") !== ""`,
       );
     },
     trust: () => (trusted ??= trustThisDevice(page, WRITE_BASE)),
