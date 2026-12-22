@@ -401,7 +401,7 @@ header::before {
 }
 
 .live.off {
-  background: var(--line);
+  background: var(--rule);
 }
 
 /* THE BAR: words, fixed to a phone's foot; the page in view is its primary
@@ -532,6 +532,15 @@ header::before {
   border-radius: var(--r-sm);
   background: var(--sheet-solid);
   font-size: var(--t-small);
+  /* What the library's notice sets and this one leaves as it was: the span is the left and the width above. */
+  right: auto;
+  margin: 0;
+  max-width: none;
+  min-height: 0;
+  color: inherit;
+  font-family: inherit;
+  font-weight: inherit;
+  line-height: inherit;
 }
 
 /* Over a tile's foot it takes no tap but its own button's. */
@@ -547,9 +556,17 @@ header::before {
   padding-block: 0;
 }
 
-.toastact {
+.toast .toastact {
   min-height: var(--tap);
   min-width: var(--tap);
+  padding: var(--s-1h) var(--s-4);
+  border: 2px solid var(--rule);
+  background: transparent;
+  color: var(--primary);
+  font: inherit;
+  font-size: max(16px, var(--t-body));
+  font-weight: 600;
+  text-decoration: none;
 }
 
 @media (min-width: 62rem) {
@@ -719,7 +736,7 @@ a {
   height: 4px;
   overflow: visible;
   margin: var(--s-1h) 0 var(--s-4);
-  stroke: var(--rule);
+  stroke: var(--hair);
 }
 
 /* The CV's diamond, identical in both themes (DESIGN-DECISIONS §E). */
@@ -852,7 +869,7 @@ a {
 .card {
   position: relative;
   background: var(--sheet);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   margin: var(--s-2) 0;
   overflow: hidden;
@@ -975,7 +992,7 @@ a {
   gap: var(--s-2);
   min-height: var(--tap);
   padding: 0 var(--s-4);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-pill);
   background: transparent;
   color: var(--primary);
@@ -1026,7 +1043,7 @@ a {
   margin: var(--s-3) 0 var(--s-2h);
   padding: var(--s-2) 0;
   background: var(--ground);
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--hair);
 }
 
 .actrow .act {
@@ -1048,7 +1065,7 @@ textarea {
 input,
 select {
   padding: var(--s-1h) var(--s-2h);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--sheet);
   color: var(--ink);
@@ -1065,7 +1082,7 @@ details:not([open]) > :not(summary) {
 button {
   cursor: pointer;
   padding: var(--s-1h) var(--s-4);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-pill);
   background: transparent;
   color: var(--primary);
@@ -1227,7 +1244,7 @@ button {
   display: flex;
   gap: var(--s-2);
   padding: var(--s-1) 0;
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--hair);
   font-size: var(--t-body);
 }
 
@@ -1242,7 +1259,7 @@ button {
   flex: none;
   width: 1.15rem;
   height: 1.15rem;
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-sm);
   text-align: center;
   line-height: 1.05rem;
@@ -1281,7 +1298,7 @@ button {
   align-items: center;
   justify-content: center;
   min-height: var(--tap);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-pill);
   background: transparent;
   color: var(--primary);
@@ -1290,7 +1307,7 @@ button {
 }
 
 .why {
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--sheet);
   margin: var(--s-4) 0;
@@ -1313,7 +1330,7 @@ button {
   list-style: none;
   margin: var(--s-2h) 0 0 var(--s-1h);
   padding: 0 0 0 var(--s-6);
-  border-left: 2px solid var(--line);
+  border-left: 2px solid var(--rule);
 }
 
 .tlitem {
@@ -1400,7 +1417,7 @@ dl.diff code.literal {
   font-family: var(--f-mono);
   font-size: var(--t-tiny);
   padding: var(--s-1) var(--s-1h);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--hair);
   border-radius: var(--r-sm);
   background: var(--sheet);
 }
@@ -1470,7 +1487,7 @@ dl.facts dd {
   gap: var(--s-2);
   min-height: var(--tap);
   padding: var(--s-1h) var(--s-2h);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--sheet);
   color: inherit;
@@ -1499,7 +1516,7 @@ dl.facts dd {
 }
 
 .picker {
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--sheet);
 }
@@ -1545,7 +1562,7 @@ dl.facts dd {
   width: 100%;
   min-height: var(--tap);
   padding: var(--s-2) var(--s-3);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--sheet);
   color: var(--ink);
@@ -1638,6 +1655,11 @@ dl.facts dd {
   padding: 0 var(--s-3);
 }
 
+/* In a sheet the library pads the title; the form under it takes the same edge, so the title, the fields and the button line up. */
+.sheet .pickerhead {
+  padding-inline: 0;
+}
+
 .sheetspacer {
   height: 3.5rem;
 }
@@ -1653,7 +1675,7 @@ dl.facts dd {
   max-width: 38rem;
   margin-inline: auto;
   padding: 0 var(--s-4) var(--s-4);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card) var(--r-card) 0 0;
   /* Opaque: the translucent glass of `components.css` let the page's rows read through the sheet's field and chips. */
   background: var(--sheet-solid);
@@ -1763,7 +1785,7 @@ th,
 td {
   text-align: left;
   padding: var(--s-1h) var(--s-2);
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--hair);
   vertical-align: top;
   white-space: nowrap;
 }
@@ -1791,7 +1813,7 @@ tr.focused > td {
 
 pre {
   background: var(--sheet);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   padding: var(--s-2h) var(--s-3);
   overflow-x: auto;
@@ -1804,7 +1826,7 @@ ul.tree ul {
   list-style: none;
   margin: 0;
   padding-left: var(--s-3h);
-  border-left: 1px solid var(--rule);
+  border-left: 1px solid var(--hair);
 }
 
 ul.tree > li {
@@ -1819,7 +1841,7 @@ footer {
   color: var(--ink-muted);
   font-size: var(--t-small);
   margin-top: var(--s-8);
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--hair);
   padding-top: var(--s-2h);
 }
 
@@ -1891,12 +1913,12 @@ body:has(#view.tiled) {
 }
 
 .tileline[data-axis="Across"] {
-  background: linear-gradient(var(--rule), var(--rule)) center / 1px 100% no-repeat;
+  background: linear-gradient(var(--hair), var(--hair)) center / 1px 100% no-repeat;
 }
 
 .tileline[data-axis="Down"] {
   cursor: row-resize;
-  background: linear-gradient(var(--rule), var(--rule)) center / 100% 1px no-repeat;
+  background: linear-gradient(var(--hair), var(--hair)) center / 100% 1px no-repeat;
 }
 
 .tileline::after {
@@ -1907,7 +1929,7 @@ body:has(#view.tiled) {
   width: var(--tap);
   height: var(--tap);
   transform: translate(-50%, -50%);
-  background: linear-gradient(var(--rule), var(--rule)) center / var(--s-1) var(--s-6) no-repeat;
+  background: linear-gradient(var(--hair), var(--hair)) center / var(--s-1) var(--s-6) no-repeat;
 }
 
 .tileline[data-axis="Down"]::after {
@@ -2035,7 +2057,7 @@ body:has(#view.tiled) {
   /* A monospace face looks a size larger than the serif beside it. */
   font-size: 0.875em;
   background: var(--tint);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-sm);
   padding: 0.05em 0.3em; /* em: beside a glyph */
 }
@@ -2046,7 +2068,7 @@ body:has(#view.tiled) {
   margin: 0.5em 0 0.75em;
   padding: var(--s-2) var(--s-3);
   background: var(--tint);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-sm);
   overflow-x: auto;
 }
@@ -2061,7 +2083,7 @@ body:has(#view.tiled) {
 .rich blockquote {
   margin: 0.5em 0 0.75em;
   padding: 0.125em 0 0.125em var(--s-3);
-  border-left: 3px solid var(--line);
+  border-left: 3px solid var(--rule);
   color: var(--ink-muted);
 }
 
@@ -2127,7 +2149,7 @@ body:has(#view.tiled) {
 .mailrow {
   display: block;
   background: var(--sheet);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   padding: var(--s-2) var(--s-3);
   color: inherit;
@@ -2197,7 +2219,7 @@ body:has(#view.tiled) {
   gap: var(--s-2);
   min-height: var(--tap);
   padding: 0 var(--s-4);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-pill);
   background: var(--sheet);
   color: var(--ink);
@@ -2226,7 +2248,7 @@ body:has(#view.tiled) {
   line-height: 1.55;
   font-size: var(--t-body);
   background: var(--sheet);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   padding: var(--s-3) var(--s-3h);
   margin: var(--s-1h) 0 var(--s-3);
@@ -2297,7 +2319,7 @@ body:has(#view.tiled) {
   gap: var(--s-2);
   flex-wrap: wrap;
   background: var(--sheet);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   padding: var(--s-2) var(--s-3);
   margin: var(--s-1h) 0 var(--s-1);
@@ -2343,7 +2365,7 @@ body:has(#view.tiled) {
    one page. Absent entirely on a deployment serving one chain. */
 .chainrow {
   padding: var(--s-2) var(--s-3);
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--hair);
   background: var(--ground);
 }
 
@@ -2359,7 +2381,7 @@ body:has(#view.tiled) {
 }
 
 .morelink + .morelink {
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--hair);
 }
 
 .morelink.active {
@@ -2370,7 +2392,7 @@ body:has(#view.tiled) {
 /* THIS APP'S OWN PAGES, apart from the owner's places (the 2026-10-13 audit,
    X15): a rule and a small heading above them, the theme at their foot. */
 .moreapp {
-  border-top: 2px solid var(--line);
+  border-top: 2px solid var(--rule);
 }
 
 .morehead {
@@ -2383,7 +2405,7 @@ body:has(#view.tiled) {
 }
 
 .moreapp .morelink + .morelink {
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--hair);
 }
 
 .themelabel {
@@ -2403,7 +2425,7 @@ body:has(#view.tiled) {
   align-items: center;
   gap: var(--s-2);
   padding: var(--s-2) var(--s-3) var(--s-2) 0;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--hair);
   background: var(--ground);
 }
 
@@ -2451,7 +2473,7 @@ body:has(#view.tiled) {
 #sheet .shortcutlist code {
   font: var(--t-small)/1.4 var(--f-mono);
   background: var(--tint);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-sm);
   padding: var(--s-0h) var(--s-1h);
   white-space: nowrap;
@@ -2580,7 +2602,7 @@ h1[tabindex="-1"]:focus {
 }
 
 .sincedismiss {
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-pill);
   background: transparent;
   color: var(--primary);
@@ -2676,7 +2698,7 @@ h1[tabindex="-1"]:focus {
 .briefingrow {
   display: block;
   background: var(--sheet);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   padding: var(--s-2) var(--s-3);
   color: inherit;
@@ -2893,7 +2915,7 @@ h1[tabindex="-1"]:focus {
 }
 
 .updateddismiss {
-  border-color: var(--line);
+  border-color: var(--rule);
   color: var(--ink);
 }
 
@@ -2924,7 +2946,7 @@ h1[tabindex="-1"]:focus {
    secretary's on the left, and a verb's answer is full width. */
 .turn {
   max-width: 88%;
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   padding: var(--s-2) var(--s-3);
   background: var(--sheet);
@@ -3149,7 +3171,7 @@ h1[tabindex="-1"]:focus {
 .roundfold {
   align-self: flex-start;
   max-width: 88%;
-  border: 1px dashed var(--line);
+  border: 1px dashed var(--rule);
   border-radius: var(--r-card);
   background: var(--tint);
   padding: var(--s-1) var(--s-2);
@@ -3201,7 +3223,7 @@ h1[tabindex="-1"]:focus {
   margin-bottom: var(--s-2);
   min-height: var(--tap);
   padding: 0 var(--s-3h);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-pill);
   background: var(--sheet);
   color: inherit;
@@ -3322,7 +3344,7 @@ h1[tabindex="-1"]:focus {
 .proposal-failed,
 .proposal-dismissed,
 .proposal-superseded {
-  border-color: var(--line);
+  border-color: var(--rule);
   opacity: 0.75;
 }
 
@@ -3446,7 +3468,7 @@ h1[tabindex="-1"]:focus {
   align-items: baseline;
   gap: var(--s-2);
   padding: var(--s-1h) var(--s-2h);
-  border: 1px solid var(--line);
+  border: 1px solid var(--rule);
   border-radius: var(--r-card);
   font-size: var(--t-small);
   min-width: 0;
@@ -3487,7 +3509,7 @@ h1[tabindex="-1"]:focus {
 .codingsession {
   margin-top: var(--s-2h);
   padding-top: var(--s-2);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--rule);
   font-size: var(--t-small);
 }
 
@@ -3524,7 +3546,7 @@ h1[tabindex="-1"]:focus {
   align-items: baseline;
   gap: 0.4em; /* em: beside a glyph */
   padding: 0 0.4em; /* em: beside a glyph */
-  border: 1px solid var(--line);
+  border: 1px solid var(--rule);
   border-radius: var(--r-pill);
   font-family: var(--f-mono);
   font-size: var(--t-small);
@@ -3691,7 +3713,7 @@ h1[tabindex="-1"]:focus {
 .readonly {
   margin: 0;
   padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--rule);
+  border: 1px solid var(--hair);
   border-radius: var(--r-sm);
   color: var(--ink-muted);
   font-size: var(--t-small);
@@ -3786,7 +3808,7 @@ h1[tabindex="-1"]:focus {
   align-items: flex-end;
   gap: var(--s-0h);
   padding: var(--s-0h);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   /* Concentric with the round buttons inside: their radius, plus this padding and the 2px border. */
   border-radius: calc(var(--tap) / 2 + var(--s-1));
   background: var(--sheet);
@@ -3886,7 +3908,7 @@ h1[tabindex="-1"]:focus {
   justify-content: center;
   width: 4rem;
   height: 4rem;
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   overflow: hidden;
 }
@@ -3912,7 +3934,7 @@ h1[tabindex="-1"]:focus {
   display: block;
   max-width: min(16rem, 100%);
   max-height: 16rem;
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   object-fit: contain;
 }
@@ -3925,7 +3947,7 @@ h1[tabindex="-1"]:focus {
   gap: var(--s-1);
   max-width: min(16rem, 100%);
   padding: var(--s-1) var(--s-2);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   font-size: var(--t-small);
 }
@@ -3962,7 +3984,7 @@ h1[tabindex="-1"]:focus {
   display: grid;
   gap: var(--s-2);
   padding: var(--s-3);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   font-size: var(--t-small);
 }
@@ -3992,7 +4014,7 @@ h1[tabindex="-1"]:focus {
 }
 
 .composeheldrop {
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   background: none;
   color: inherit;
 }
@@ -4030,7 +4052,7 @@ h1[tabindex="-1"]:focus {
 .pricebox {
   margin: var(--s-3) 0 var(--s-6);
   padding: var(--s-3);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--sheet);
 }
@@ -4141,7 +4163,7 @@ h1[tabindex="-1"]:focus {
 .filterbar {
   margin: var(--s-2) 0 var(--s-3);
   padding: var(--s-2);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--sheet);
 }
@@ -4181,7 +4203,7 @@ h1[tabindex="-1"]:focus {
 .empty {
   margin: var(--s-4) 0;
   padding: var(--s-8) var(--s-4);
-  border: 1px dashed var(--line);
+  border: 1px dashed var(--rule);
   border-radius: var(--r-card);
   text-align: center;
   color: var(--ink-muted);
@@ -4374,7 +4396,7 @@ h1[tabindex="-1"]:focus {
 
 
 .batch {
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--sheet);
   padding: var(--s-2h) var(--s-3) var(--s-3);
@@ -4385,7 +4407,7 @@ h1[tabindex="-1"]:focus {
    them. Those batches are gone from both stores by now, so each row is the
    review line and nothing else. */
 .settledtoday {
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--sheet);
   padding: var(--s-2) var(--s-3);
@@ -4394,7 +4416,7 @@ h1[tabindex="-1"]:focus {
 
 .settledbatch {
   padding: var(--s-2) 0 var(--s-0h);
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--hair);
 }
 
 .settledbatch:last-of-type {
@@ -4437,7 +4459,7 @@ h1[tabindex="-1"]:focus {
 
 .proposedobject {
   padding: var(--s-2) 0 var(--s-0h);
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 1px solid var(--hair);
 }
 
 .proposedobject:last-of-type {
@@ -4548,7 +4570,7 @@ h1[tabindex="-1"]:focus {
 .cardmeta .cardid { color: var(--ink-muted); }
 
 /* --- about (docs/AUDIT-UX-2026-09-12.md findings 3 and 6) ------------------- */
-.aboutpage h2 { margin: var(--s-6) 0 var(--s-1h); font-size: var(--t-body); }
+.readspage h2 { margin: var(--s-6) 0 var(--s-1h); font-size: var(--t-body); }
 .aboutprose { font-size: var(--t-body); line-height: 1.55; margin: var(--s-1h) 0; }
 
 /* --- the Todos list: one tree of terms (docs/REDESIGN-PLAN-2026-09-25.md) --- */
@@ -4954,7 +4976,7 @@ h1[tabindex="-1"]:focus {
   align-items: center;
   gap: var(--s-1h);
   padding: 0 var(--s-4);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-pill);
   background: transparent;
   color: var(--primary);
@@ -5029,7 +5051,7 @@ h1[tabindex="-1"]:focus {
   padding: var(--s-1) var(--s-3);
   margin-block: calc(-1 * var(--s-1));
   border: 0;
-  box-shadow: inset 0 0 0 2px var(--line);
+  box-shadow: inset 0 0 0 2px var(--rule);
   border-radius: var(--r-pill);
   background: var(--ground);
   color: var(--primary);
@@ -5108,7 +5130,7 @@ h1[tabindex="-1"]:focus {
   flex: none;
   min-height: var(--tap);
   padding: 0 var(--s-3);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-pill);
   background: var(--ground);
   color: var(--primary);
@@ -5204,7 +5226,7 @@ h1[tabindex="-1"]:focus {
 .memorygroup,
 .recordpending {
   margin: 0 0 var(--s-3);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--sheet);
   overflow: hidden;
@@ -5234,7 +5256,7 @@ h1[tabindex="-1"]:focus {
 }
 
 .memoryfact + .memoryfact {
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--hair);
 }
 
 .memoryfacttext {
@@ -5277,7 +5299,7 @@ h1[tabindex="-1"]:focus {
   margin: var(--s-2) 0;
   line-height: 1.9;
   padding: var(--s-2) var(--s-3);
-  border-left: 3px solid var(--line);
+  border-left: 3px solid var(--rule);
   background: var(--tint);
   border-radius: 0 var(--r-sm) var(--r-sm) 0;
   font-size: var(--t-small);
@@ -5406,7 +5428,7 @@ h1[tabindex="-1"]:focus {
    does not touch those already drawn. */
 .streamround {
   padding: var(--s-3) 0;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--hair);
   contain: layout style;
 }
 
@@ -5472,7 +5494,7 @@ h1[tabindex="-1"]:focus {
 /* The secretary's guess: an outline, not a fill, until the owner keeps it. */
 .roundtopic.suggested {
   background: none;
-  box-shadow: inset 0 0 0 1px var(--rule);
+  box-shadow: inset 0 0 0 1px var(--hair);
   font-style: italic;
 }
 
@@ -5531,7 +5553,7 @@ h1[tabindex="-1"]:focus {
 .chatcard {
   display: flex;
   flex-direction: column;
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--sheet);
   overflow: hidden;
@@ -5551,7 +5573,7 @@ h1[tabindex="-1"]:focus {
 }
 
 .chatrow + .chatrow {
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--hair);
 }
 
 .chatrow:active,
@@ -5649,7 +5671,7 @@ h1[tabindex="-1"]:focus {
 
 .settingsline {
   padding: var(--s-3) var(--s-4);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--sheet);
 }
@@ -5673,7 +5695,7 @@ h1[tabindex="-1"]:focus {
 
 .release {
   padding: var(--s-3) var(--s-4);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--sheet);
 }
@@ -5898,7 +5920,7 @@ h1[tabindex="-1"]:focus {
   min-width: var(--tap);
   min-height: var(--tap);
   padding: 0 var(--s-3);
-  border: 1px solid var(--line);
+  border: 1px solid var(--rule);
   border-radius: var(--r-pill);
   background: var(--sheet-solid);
   color: var(--primary);
@@ -5982,7 +6004,7 @@ h1[tabindex="-1"]:focus {
    secretary's cards carry none. */
 .proposaltag {
   padding: 0 var(--s-2);
-  border: 1px solid var(--line);
+  border: 1px solid var(--rule);
   border-radius: var(--r-pill);
   font-size: var(--t-tiny);
   color: var(--ink-muted);
@@ -5990,7 +6012,7 @@ h1[tabindex="-1"]:focus {
 
 /* The box's own setup cards, one row after the work, opened in place. */
 .setupgroup {
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   background: var(--sheet);
   padding: 0 var(--s-3);
@@ -6043,7 +6065,7 @@ h1[tabindex="-1"]:focus {
   align-items: center;
   gap: var(--s-3);
   background: var(--tint);
-  border: 2px solid var(--line);
+  border: 2px solid var(--rule);
   border-radius: var(--r-card);
   padding: var(--s-2) var(--s-3);
   font-size: var(--t-small);
@@ -6094,7 +6116,7 @@ h1[tabindex="-1"]:focus {
   min-height: var(--tap);
   padding: 0 var(--s-4);
   border: 0;
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid var(--hair);
   background: none;
   color: var(--ink);
   font: inherit;
