@@ -1,5 +1,5 @@
-# The settings of a Suzatary box, `services.suzatary`: nix/nixos-module.nix imports them as
-# NixOS options.
+# The settings of a Suzatary box, `services.suzatary`: nix/nixos-module.nix declares them as NixOS
+# options, and the flake's `lib.<system>.units` evaluates them alone.
 { lib, ... }:
 
 let
@@ -50,7 +50,9 @@ in
         Where the units' GC-rooted links live (`app`, `app-bin`, `web-dist` and
         each long-running unit's serving roots), set as `SUZATARY_ROOTS` for
         every unit. A shell without it links into `roots-dev` beside it, so
-        a dev build cannot repoint what the units run.
+        a dev build cannot repoint what the units run. The NixOS module
+        gives it the default; the flake's `units` function has no home
+        directory to read and takes it as given.
       '';
     };
 

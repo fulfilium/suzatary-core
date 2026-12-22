@@ -129,7 +129,8 @@ the agent's fence (`tool-guard.sh`, `triage-fence.sh`), the web build and tests
 
 **nix** (`flake.nix`, `nix/`). The build and the deployment. The flake builds every package
 (`.#suzatary`, `.#suzatary-wasm`, `.#suzatary-plugins`, the APK) and the dev shells (`.#triage`
-is the operator's). `nix/nixos-module.nix` declares the user units: `suzatary-web`,
+is the operator's). `nix/units.nix` holds the user units as data, which `nix/nixos-module.nix`
+and the flake's `lib.<system>.units` print: `suzatary-web`,
 `suzatary-triage` (its timer), `suzatary-plugins`, `suzatary-mail-idle`, `suzatary-roots`,
 `suzatary-vault` and `proton-bridge`.
 
