@@ -1307,6 +1307,58 @@ fn public_scan_reads_each_commit_s_author_and_committer() {
     }
 }
 
+/// What a merge takes unchanged from a parent `origin/master` holds is public, so it is not read
+/// again. Everything else a merge holds is read, and so is all of it where there is no
+/// `origin/master`.
+#[test]
+fn public_scan_does_not_read_again_what_a_merge_takes_from_master() {
+    let scratch = Scratch::new("public-scan-merge");
+    let instance = throwaway_deployment(&scratch);
+    let scanned = Scanned::new(&scratch);
+    for (branch, file) in [
+        ("change", "note.md"),
+        ("main", "master.txt"),
+        ("side", "side.txt"),
+    ] {
+        scanned.git(&["checkout", "-q", "-B", branch, "base"]);
+        scanned.commit(file, &opaque(file), "a file");
+    }
+    scanned.git(&["update-ref", "refs/remotes/origin/master", "main"]);
+    let merge = |branch: &str, other: &str, own: Option<&str>| {
+        scanned.git(&["checkout", "-q", "-b", branch, "change"]);
+        scanned.git(&["merge", "-q", "--no-ff", "--no-commit", other]);
+        if let Some(path) = own {
+            scanned.write(path, &opaque("the merge's own"));
+            scanned.git(&["add", "."]);
+        }
+        scanned.git(&["commit", "-q", "-m", "merge"]);
+    };
+    merge("takes", "main", None);
+    merge("adds", "main", Some("own.txt"));
+    merge("edits", "main", Some("master.txt"));
+    merge("unheld", "side", None);
+    // The files the scan names at the branch's tip, which is its merge commit.
+    let read_at_the_merge = |from: &str, branch: &str, expected: &[&str]| {
+        let range = format!("{from}..{branch}");
+        let out = scanned
+            .scan(&instance, &[], &range)
+            .output()
+            .expect("public-scan.sh runs");
+        let tip = scanned.git(&["rev-parse", branch]);
+        let said = stderr(&out);
+        for file in ["master.txt", "side.txt", "own.txt"] {
+            let hit = said.contains(&format!("-{}: {file}:0", &tip[..12]));
+            assert_eq!(hit, expected.contains(&file), "{branch}, {file}: {said}");
+        }
+    };
+    read_at_the_merge("origin/master", "takes", &[]);
+    read_at_the_merge("origin/master", "adds", &["own.txt"]);
+    read_at_the_merge("origin/master", "edits", &["master.txt"]);
+    read_at_the_merge("origin/master", "unheld", &["side.txt"]);
+    scanned.git(&["update-ref", "-d", "refs/remotes/origin/master"]);
+    read_at_the_merge("base", "takes", &["master.txt"]);
+}
+
 /// A commit message is words a person wrote, never admitted: an opaque one is a hit, and
 /// `--admit message` names no file of the range, even at a terminal.
 #[test]
