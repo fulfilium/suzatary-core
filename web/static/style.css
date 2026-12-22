@@ -512,11 +512,21 @@ header::before {
   }
 }
 
-/* The library places a notice (`components.css`); a phone's tab bar and home indicator are this application's, so the
-   notice stands above them. */
+/* The library places a notice (`components.css`). This application adds three things: a tab bar and home indicator
+   on a phone, the span of the tile the notice came from and the composer it stands above (`--toast-*`, view/toast.ts),
+   and the sheet's colours, on which the Undo's accent can be read. */
+.toast {
+  --toast-foot: calc(var(--pinned, 0px) + var(--s-4) + env(safe-area-inset-bottom));
+  inset-inline: calc(var(--toast-left, 0px) + var(--s-3)) calc(var(--toast-right, 0px) + var(--s-3));
+  bottom: max(var(--toast-foot), calc(var(--toast-end, 0px) + var(--s-2)));
+  border: 1px solid var(--primary);
+  background: var(--sheet-solid);
+  color: inherit;
+}
+
 @media (max-width: 61.99rem) {
   .toast {
-    bottom: calc(var(--pinned, 0px) + var(--tabbar) + env(safe-area-inset-bottom) + var(--s-2));
+    --toast-foot: calc(var(--pinned, 0px) + var(--tabbar) + env(safe-area-inset-bottom) + var(--s-2));
   }
 }
 
@@ -1687,7 +1697,7 @@ dl.facts dd {
   }
 
   body:has(#view .picker) .toast {
-    bottom: calc(var(--pinned, 0px) + var(--tabbar) + var(--dock) + env(safe-area-inset-bottom) + var(--s-2));
+    --toast-foot: calc(var(--pinned, 0px) + var(--tabbar) + var(--dock) + env(safe-area-inset-bottom) + var(--s-2));
   }
 
   /* Tiles under a phone's bar end above the add sheet's docked handle, which is the window's. */
@@ -3692,7 +3702,7 @@ h1[tabindex="-1"]:focus {
 .conversation > .pagebody > .compose,
 .secretarystream > .pagebody > .compose {
   position: sticky;
-  bottom: max(var(--covered), var(--floor, 0px));
+  bottom: var(--covered);
   z-index: 2;
   padding: var(--s-2) 0;
   background: var(--ground);
