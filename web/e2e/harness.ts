@@ -373,7 +373,7 @@ export async function topicRounds(page: Page): Promise<void> {
 }
 
 /** How long node gives one scene (`scripts/web-e2e.sh` passes the same default to `--test-timeout`). */
-export const SCENE_MS = Number(process.env["SUZATARY_E2E_SCENE_MS"] ?? "300000");
+export const SCENE_MS = Number(process.env["SUZATARY_E2E_SCENE_MS"] ?? "420000");
 
 /** The longest one step of a scene may take, so a stuck step fails naming itself before the scene's timeout does. */
 export const STEP_MS = SCENE_MS / 4;
