@@ -8,6 +8,15 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.20] - 2026-12-22
+
+- Completes `mergescan`: The pull request scan reads a merge of master as what the merge adds
+- Completes `journeyfolded`: The scenes' open accepts a Todos page whose groups are all folded, so a deploy is not refused for it
+
+### Fixed
+- A deploy no longer fails when every group of the Todos list is folded: the check that opens the page accepts a folded group as drawn.
+- The check of a pull request before a merge no longer refuses a file that the branch only took from master when it merged master in.
+
 ## [2.2.19] - 2026-12-22
 
 ### Changed
