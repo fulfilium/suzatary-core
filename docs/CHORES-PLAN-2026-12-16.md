@@ -1,5 +1,7 @@
 # One fulfillment per todo, linked into the goals it affects
 
+> The verb `todos trial` of section 6 answered its question and is gone.
+
 Roadmap row habits, stage 1. This document is the plan only. It changes no code, and no migration
 runs before the owner decides on the switch (section 8).
 

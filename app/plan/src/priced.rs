@@ -73,11 +73,6 @@ impl<'a> Rows<'a> {
         self.entries.first().map(|entry| located(entry).0)
     }
 
-    #[must_use]
-    pub(crate) fn env(&self) -> &'a Env {
-        self.env
-    }
-
     /// The todos of these rows whose record's role says they are situations.
     pub(crate) fn situated(&self) -> impl Iterator<Item = Located> + use<'a> {
         let (entries, records) = (self.entries, self.records);
