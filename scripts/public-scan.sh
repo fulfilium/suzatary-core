@@ -18,6 +18,8 @@
 # chartered commit changes is also read as door 1 reads it (`suzatary prodrome texts`): its
 # strings and what its markup draws, beside it as `<object>.texts`; an object whose markup does
 # not draw is a hit by its path.
+# A path of a merge commit is not read when another parent that origin/master reaches holds the
+# same blob and mode there: those bytes are public already.
 set -Eeuo pipefail
 # 2 when the scan could not run, 1 only for a hit.
 trap 'exit 2' ERR
@@ -77,17 +79,44 @@ mkdir -p "$scan/tree"
 # reads `pull-request: description:<line>`, its title the first line. An unreadable file is
 # a scan that did not run (2), never a file skipped.
 empty="$(git -C "$repo" hash-object -t tree /dev/null)"
+# Empty when the repository has no origin/master: `rev-parse` then exits 1, and nothing else does.
+master="$(git -C "$repo" rev-parse --verify --quiet refs/remotes/origin/master)" || (($? == 1)) || {
+  echo "public-scan: could not read origin/master" >&2
+  exit 2
+}
 git -C "$repo" rev-list --reverse "$range" >"$scan/commits"
 n=0
 while IFS= read -r commit; do
   n=$((n + 1))
   tree="$scan/files/$n-${commit:0:12}" said="$scan/text/$n-${commit:0:12}"
   mkdir -p "$tree" "$said"
-  parent="$(git -C "$repo" rev-parse --verify --quiet "$commit^")" || parent="$empty"
+  line="$(git -C "$repo" rev-list --parents -n 1 "$commit")"
+  read -r -a parents <<<"$line"
+  parents=("${parents[@]:1}")
+  parent="${parents[0]:-$empty}"
   git -C "$repo" -c core.quotePath=false diff -z --name-only --diff-filter=d "$parent" "$commit" >"$scan/paths" || {
     echo "public-scan: could not list what ${commit:0:12} changes" >&2
     exit 2
   }
+  # Only takes paths away: one stays unless a parent master holds has its mode and blob there.
+  for other in "${parents[@]:1}"; do
+    [ -n "$master" ] || break
+    held=0
+    git -C "$repo" merge-base --is-ancestor "$other" "$master" || held=$?
+    ((held < 2)) || {
+      echo "public-scan: could not tell whether origin/master holds ${other:0:12}" >&2
+      exit 2
+    }
+    ((held == 0)) || continue
+    git -C "$repo" diff-tree -r -z --name-only --no-renames "$other" "$commit" >"$scan/differs" || {
+      echo "public-scan: could not compare ${commit:0:12} with ${other:0:12}" >&2
+      exit 2
+    }
+    LC_ALL=C sort -z -o "$scan/paths" "$scan/paths"
+    LC_ALL=C sort -z -o "$scan/differs" "$scan/differs"
+    LC_ALL=C comm -z -12 "$scan/paths" "$scan/differs" >"$scan/kept"
+    mv "$scan/kept" "$scan/paths"
+  done
   if git -C "$repo" cat-file -e "$commit:.gitleaksignore" 2>/dev/null; then
     printf '.gitleaksignore\0' >>"$scan/paths"
   fi

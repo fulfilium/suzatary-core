@@ -486,39 +486,76 @@ fn public_tree_guard_refuses_a_path_holding_a_newline() {
     );
 }
 
+/// A repository to scan, whose `main` holds one clean commit tagged `base`.
+struct Scanned(PathBuf);
+
+impl Scanned {
+    fn new(scratch: &Path) -> Self {
+        let scanned = Scanned(scratch.join("repo"));
+        std::fs::create_dir_all(&scanned.0).expect("repo dir");
+        scanned.git(&["init", "-q", "-b", "main"]);
+        scanned.commit("start.md", "nothing\n", "start");
+        scanned.git(&["tag", "base"]);
+        scanned
+    }
+
+    fn command(&self) -> Command {
+        let mut command = Command::new("git");
+        command.arg("-C").arg(&self.0).args([
+            "-c",
+            "user.name=t",
+            "-c",
+            "user.email=t@example.invalid",
+        ]);
+        command
+    }
+
+    fn git(&self, args: &[&str]) -> String {
+        let out = self.command().args(args).output().expect("git runs");
+        assert!(out.status.success(), "git {args:?}: {}", stderr(&out));
+        String::from_utf8_lossy(&out.stdout).trim().to_owned()
+    }
+
+    fn write(&self, path: &str, contents: &str) {
+        std::fs::write(self.0.join(path), contents).expect("a file");
+    }
+
+    fn commit(&self, path: &str, contents: &str, message: &str) {
+        self.write(path, contents);
+        self.git(&["add", "."]);
+        self.git(&["commit", "-q", "-m", message]);
+    }
+
+    /// `public-scan.sh <flags> <repository> <range>`, with no terminal to admit at.
+    fn scan(&self, instance: &Path, flags: &[&str], range: &str) -> Command {
+        let mut command = Command::new(repo().join("scripts/public-scan.sh"));
+        command
+            .args(flags)
+            .arg(&self.0)
+            .arg(range)
+            .env(suzatary_cli::instance::ENV, instance)
+            .env("SUZATARY_BIN", binary::path())
+            .stdin(std::process::Stdio::null());
+        command
+    }
+}
+
+/// A line the guard reads as opaque.
+fn opaque(words: &str) -> String {
+    use base64::Engine as _;
+    let blob = base64::engine::general_purpose::STANDARD.encode(words.repeat(16));
+    format!("{blob}\n")
+}
+
 /// A file whose name git would quote is read, never skipped.
 #[test]
 fn public_scan_reads_a_file_whose_name_git_would_quote() {
     let scratch = Scratch::new("public-scan-quoted");
-    let (data, scanned) = (scratch.join("data"), scratch.join("repo"));
-    std::fs::create_dir_all(data.join("local")).expect("the box-local tier");
-    std::fs::write(data.join("instance.toml"), "repo = \"/srv/code\"\n").expect("instance");
-    std::fs::write(data.join("local/personal-terms.txt"), "zzperson\n").expect("terms");
-    std::fs::write(data.join("local/context-terms.txt"), "zzcontext\n").expect("context");
-    std::fs::create_dir_all(&scanned).expect("repo dir");
-    let git = |args: &[&str]| {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(&scanned)
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
-            .args(args)
-            .output()
-            .expect("git runs");
-        assert!(out.status.success(), "git {args:?}: {}", stderr(&out));
-    };
-    git(&["init", "-q", "-b", "main"]);
-    std::fs::write(scanned.join("start.md"), "nothing\n").expect("a file");
-    git(&["add", "."]);
-    git(&["commit", "-q", "-m", "start"]);
-    git(&["tag", "base"]);
-    std::fs::write(scanned.join("zoë.md"), "a note about zzperson\n").expect("a file");
-    git(&["add", "."]);
-    git(&["commit", "-q", "-m", "a note"]);
-    let out = Command::new(repo().join("scripts/public-scan.sh"))
-        .arg(&scanned)
-        .arg("base..main")
-        .env(suzatary_cli::instance::ENV, data.join("instance.toml"))
-        .env("SUZATARY_BIN", binary::path())
+    let instance = throwaway_deployment(&scratch);
+    let scanned = Scanned::new(&scratch);
+    scanned.commit("zoë.md", "a note about zzperson\n", "a note");
+    let out = scanned
+        .scan(&instance, &[], "base..main")
         .output()
         .expect("public-scan.sh runs");
     assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
@@ -527,20 +564,15 @@ fn public_scan_reads_a_file_whose_name_git_would_quote() {
     // A scan that could not run is a 2, never a hit's 1: no instance to find the lists by, and
     // a pull request it cannot read (this repository has no origin to name it by).
     let scan = |instance: &Path, pr: Option<&str>| {
-        let mut command = Command::new(repo().join("scripts/public-scan.sh"));
-        command.arg(&scanned).arg("base..main").args(pr);
-        command
-            .env(suzatary_cli::instance::ENV, instance)
-            .env("SUZATARY_BIN", binary::path())
+        scanned
+            .scan(instance, &[], "base..main")
+            .args(pr)
             .output()
             .expect("public-scan.sh runs")
     };
     for (what, out) in [
         ("no instance", scan(&scratch.join("nowhere.toml"), None)),
-        (
-            "an unread pull request",
-            scan(&data.join("instance.toml"), Some("7")),
-        ),
+        ("an unread pull request", scan(&instance, Some("7"))),
     ] {
         assert_eq!(out.status.code(), Some(2), "{what}: {}", stderr(&out));
     }
@@ -1127,55 +1159,21 @@ fn public_tree_guard_admits_opaque_files_by_digest() {
 /// it admits the file's bytes at the tip for that scan.
 #[test]
 fn public_scan_shares_the_guard_and_admits_at_a_terminal() {
-    use base64::Engine as _;
     let scratch = Scratch::new("public-scan-guard");
     let instance = throwaway_deployment(&scratch);
-    let scanned = scratch.join("repo");
-    std::fs::create_dir_all(&scanned).expect("repo dir");
-    let git = |args: &[&str]| {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(&scanned)
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
-            .args(args)
-            .output()
-            .expect("git runs");
-        assert!(out.status.success(), "git {args:?}: {}", stderr(&out));
-    };
-    git(&["init", "-q", "-b", "main"]);
-    std::fs::write(scanned.join("start.md"), "nothing\n").expect("a file");
-    git(&["add", "."]);
-    git(&["commit", "-q", "-m", "start"]);
-    git(&["tag", "base"]);
-    let blob = base64::engine::general_purpose::STANDARD.encode("a vector of bytes, ".repeat(16));
-    std::fs::write(scanned.join("vector.txt"), format!("{blob}\n")).expect("a blob");
-    git(&["add", "."]);
-    git(&["commit", "-q", "-m", "a vector"]);
-    git(&["tag", "blob"]);
-    std::fs::write(
-        scanned.join("token.txt"),
-        format!(
+    let scanned = Scanned::new(&scratch);
+    scanned.commit("vector.txt", &opaque("a vector of bytes, "), "a vector");
+    scanned.git(&["tag", "blob"]);
+    scanned.commit(
+        "token.txt",
+        &format!(
             "token = {}{}\n",
             concat!("gh", "p_"),
             noise(0x0BAD_5EED, 36)
         ),
-    )
-    .expect("a token");
-    git(&["add", "."]);
-    git(&["commit", "-q", "-m", "a token"]);
-    let scan = |range: &str, admit: &[&str]| {
-        let mut command = Command::new(repo().join("scripts/public-scan.sh"));
-        for path in admit {
-            command.args(["--admit", path]);
-        }
-        command
-            .arg(&scanned)
-            .arg(range)
-            .env(suzatary_cli::instance::ENV, &instance)
-            .env("SUZATARY_BIN", binary::path())
-            .stdin(std::process::Stdio::null());
-        command
-    };
+        "a token",
+    );
+    let scan = |range: &str, flags: &[&str]| scanned.scan(&instance, flags, range);
     let out = scan("base..main", &[])
         .output()
         .expect("public-scan.sh runs");
@@ -1183,7 +1181,7 @@ fn public_scan_shares_the_guard_and_admits_at_a_terminal() {
     for hit in ["vector.txt:0", "token.txt:1"] {
         assert!(stderr(&out).contains(hit), "{hit}: {}", stderr(&out));
     }
-    let scripted = scan("base..blob", &["vector.txt"])
+    let scripted = scan("base..blob", &["--admit", "vector.txt"])
         .output()
         .expect("public-scan.sh runs");
     assert_eq!(scripted.status.code(), Some(2), "{}", stderr(&scripted));
@@ -1192,7 +1190,7 @@ fn public_scan_shares_the_guard_and_admits_at_a_terminal() {
         "{}",
         stderr(&scripted)
     );
-    let command = scan("base..blob", &["vector.txt"]);
+    let command = scan("base..blob", &["--admit", "vector.txt"]);
     let line = std::iter::once(command.get_program())
         .chain(command.get_args())
         .map(|word| format!("'{}'", word.to_string_lossy()))
@@ -1218,41 +1216,18 @@ fn public_scan_shares_the_guard_and_admits_at_a_terminal() {
 fn public_scan_reads_every_commit_of_the_range() {
     let scratch = Scratch::new("public-scan-every-commit");
     let instance = throwaway_deployment(&scratch);
-    let scanned = scratch.join("repo");
-    std::fs::create_dir_all(&scanned).expect("repo dir");
-    let git = |args: &[&str]| {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(&scanned)
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
-            .args(args)
-            .output()
-            .expect("git runs");
-        assert!(out.status.success(), "git {args:?}: {}", stderr(&out));
-    };
-    git(&["init", "-q", "-b", "main"]);
-    std::fs::write(scanned.join("note.md"), "nothing\n").expect("a file");
-    git(&["add", "."]);
-    git(&["commit", "-q", "-m", "start"]);
-    git(&["tag", "base"]);
-    std::fs::write(scanned.join("note.md"), "a note about zzperson\n").expect("a term");
-    git(&["commit", "-q", "-am", "a note"]);
-    std::fs::write(scanned.join("note.md"), "nothing again\n").expect("no term");
-    git(&["commit", "-q", "-am", "and gone"]);
+    let scanned = Scanned::new(&scratch);
+    scanned.commit("note.md", "a note about zzperson\n", "a note");
+    scanned.commit("note.md", "nothing again\n", "and gone");
     // A file at the path the scan once wrote a commit's message to is read as the file it is.
-    std::fs::create_dir_all(scanned.join(".public-scan")).expect("a dir");
-    std::fs::write(
-        scanned.join(".public-scan/message"),
+    std::fs::create_dir_all(scanned.0.join(".public-scan")).expect("a dir");
+    scanned.commit(
+        ".public-scan/message",
         "another note about zzperson\n",
-    )
-    .expect("a term");
-    git(&["add", "."]);
-    git(&["commit", "-q", "-m", "a quiet message"]);
-    let out = Command::new(repo().join("scripts/public-scan.sh"))
-        .arg(&scanned)
-        .arg("base..main")
-        .env(suzatary_cli::instance::ENV, &instance)
-        .env("SUZATARY_BIN", binary::path())
+        "a quiet message",
+    );
+    let out = scanned
+        .scan(&instance, &[], "base..main")
         .output()
         .expect("public-scan.sh runs");
     assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
@@ -1271,17 +1246,15 @@ fn public_scan_reads_every_commit_of_the_range() {
 fn public_scan_reads_each_commit_s_author_and_committer() {
     let scratch = Scratch::new("public-scan-identity");
     let instance = throwaway_deployment(&scratch);
-    let scanned = scratch.join("repo");
-    std::fs::create_dir_all(&scanned).expect("repo dir");
+    let scanned = Scanned::new(&scratch);
     let git = |args: &[&str], author: &str, committer: &str| {
         let person = |who: &str| -> (String, String) {
             let (name, email) = who.split_once(" <").expect("a name and an address");
             (name.to_owned(), email.trim_end_matches('>').to_owned())
         };
         let ((an, ae), (cn, ce)) = (person(author), person(committer));
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(&scanned)
+        let out = scanned
+            .command()
             .args(args)
             .env("GIT_AUTHOR_NAME", an)
             .env("GIT_AUTHOR_EMAIL", ae)
@@ -1293,16 +1266,14 @@ fn public_scan_reads_each_commit_s_author_and_committer() {
         String::from_utf8_lossy(&out.stdout).trim().to_owned()
     };
     let clean = "T <t@example.invalid>";
-    git(&["init", "-q", "-b", "main"], clean, clean);
-    std::fs::write(
-        scanned.join(".mailmap"),
+    scanned.write(
+        ".mailmap",
         "Clean <clean@example.invalid> <who@zzcontext.example>\n",
-    )
-    .expect("a mailmap");
-    std::fs::write(scanned.join("note.md"), "nothing\n").expect("a file");
+    );
+    scanned.write("note.md", "nothing\n");
     git(&["add", "."], clean, clean);
     git(&["commit", "-q", "-m", "start"], clean, clean);
-    git(&["tag", "base"], clean, clean);
+    git(&["tag", "-f", "base"], clean, clean);
     let mut expected = Vec::new();
     for (n, author, committer, line) in [
         (1, "Ada Zzperson <ada@example.invalid>", clean, Some(1)),
@@ -1310,7 +1281,7 @@ fn public_scan_reads_each_commit_s_author_and_committer() {
         (3, "Ada <who@zzcontext.example>", clean, Some(1)),
         (4, clean, clean, None),
     ] {
-        std::fs::write(scanned.join("note.md"), format!("nothing, {n}\n")).expect("a file");
+        scanned.write("note.md", &format!("nothing, {n}\n"));
         git(
             &["commit", "-q", "-am", "a quiet message"],
             author,
@@ -1319,11 +1290,8 @@ fn public_scan_reads_each_commit_s_author_and_committer() {
         let sha = git(&["rev-parse", "HEAD"], clean, clean);
         expected.push((format!("{n}-{}: identity", &sha[..12]), line));
     }
-    let out = Command::new(repo().join("scripts/public-scan.sh"))
-        .arg(&scanned)
-        .arg("base..main")
-        .env(suzatary_cli::instance::ENV, &instance)
-        .env("SUZATARY_BIN", binary::path())
+    let out = scanned
+        .scan(&instance, &[], "base..main")
         .output()
         .expect("public-scan.sh runs");
     assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
@@ -1339,6 +1307,58 @@ fn public_scan_reads_each_commit_s_author_and_committer() {
     }
 }
 
+/// What a merge takes unchanged from a parent `origin/master` holds is public, so it is not read
+/// again. Everything else a merge holds is read, and so is all of it where there is no
+/// `origin/master`.
+#[test]
+fn public_scan_does_not_read_again_what_a_merge_takes_from_master() {
+    let scratch = Scratch::new("public-scan-merge");
+    let instance = throwaway_deployment(&scratch);
+    let scanned = Scanned::new(&scratch);
+    for (branch, file) in [
+        ("change", "note.md"),
+        ("main", "master.txt"),
+        ("side", "side.txt"),
+    ] {
+        scanned.git(&["checkout", "-q", "-B", branch, "base"]);
+        scanned.commit(file, &opaque(file), "a file");
+    }
+    scanned.git(&["update-ref", "refs/remotes/origin/master", "main"]);
+    let merge = |branch: &str, other: &str, own: Option<&str>| {
+        scanned.git(&["checkout", "-q", "-b", branch, "change"]);
+        scanned.git(&["merge", "-q", "--no-ff", "--no-commit", other]);
+        if let Some(path) = own {
+            scanned.write(path, &opaque("the merge's own"));
+            scanned.git(&["add", "."]);
+        }
+        scanned.git(&["commit", "-q", "-m", "merge"]);
+    };
+    merge("takes", "main", None);
+    merge("adds", "main", Some("own.txt"));
+    merge("edits", "main", Some("master.txt"));
+    merge("unheld", "side", None);
+    // The files the scan names at the branch's tip, which is its merge commit.
+    let read_at_the_merge = |from: &str, branch: &str, expected: &[&str]| {
+        let range = format!("{from}..{branch}");
+        let out = scanned
+            .scan(&instance, &[], &range)
+            .output()
+            .expect("public-scan.sh runs");
+        let tip = scanned.git(&["rev-parse", branch]);
+        let said = stderr(&out);
+        for file in ["master.txt", "side.txt", "own.txt"] {
+            let hit = said.contains(&format!("-{}: {file}:0", &tip[..12]));
+            assert_eq!(hit, expected.contains(&file), "{branch}, {file}: {said}");
+        }
+    };
+    read_at_the_merge("origin/master", "takes", &[]);
+    read_at_the_merge("origin/master", "adds", &["own.txt"]);
+    read_at_the_merge("origin/master", "edits", &["master.txt"]);
+    read_at_the_merge("origin/master", "unheld", &["side.txt"]);
+    scanned.git(&["update-ref", "-d", "refs/remotes/origin/master"]);
+    read_at_the_merge("base", "takes", &["master.txt"]);
+}
+
 /// A commit message is words a person wrote, never admitted: an opaque one is a hit, and
 /// `--admit message` names no file of the range, even at a terminal.
 #[test]
@@ -1346,37 +1366,13 @@ fn public_scan_never_admits_a_message() {
     use base64::Engine as _;
     let scratch = Scratch::new("public-scan-message");
     let instance = throwaway_deployment(&scratch);
-    let scanned = scratch.join("repo");
-    std::fs::create_dir_all(&scanned).expect("repo dir");
-    let git = |args: &[&str]| {
-        let out = Command::new("git")
-            .arg("-C")
-            .arg(&scanned)
-            .args(["-c", "user.name=t", "-c", "user.email=t@example.invalid"])
-            .args(args)
-            .output()
-            .expect("git runs");
-        assert!(out.status.success(), "git {args:?}: {}", stderr(&out));
-    };
-    git(&["init", "-q", "-b", "main"]);
-    std::fs::write(scanned.join("note.md"), "nothing\n").expect("a file");
-    git(&["add", "."]);
-    git(&["commit", "-q", "-m", "start"]);
-    git(&["tag", "base"]);
-    std::fs::write(scanned.join("note.md"), "nothing new\n").expect("a file");
+    let scanned = Scanned::new(&scratch);
+    scanned.write("start.md", "nothing new\n");
     let blob = base64::engine::general_purpose::STANDARD.encode("a message, encoded. ".repeat(16));
-    git(&["commit", "-q", "-am", &blob]);
+    scanned.git(&["commit", "-q", "-am", &blob]);
     let command = |admit: bool| {
-        let mut command = Command::new(repo().join("scripts/public-scan.sh"));
-        if admit {
-            command.args(["--admit", "message"]);
-        }
-        command
-            .arg(&scanned)
-            .arg("base..main")
-            .env(suzatary_cli::instance::ENV, &instance)
-            .env("SUZATARY_BIN", binary::path());
-        command
+        let flags: &[&str] = if admit { &["--admit", "message"] } else { &[] };
+        scanned.scan(&instance, flags, "base..main")
     };
     let out = command(false).output().expect("public-scan.sh runs");
     assert_eq!(out.status.code(), Some(1), "{}", stderr(&out));
