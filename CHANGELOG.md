@@ -8,6 +8,13 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.19] - 2026-12-22
+
+### Changed
+- The About page is a page of reads: its two readings are questions and its view is a function of their answers. Its loading, behind and refused standings are drawn by one shared frame, and the title and claims stand from the start.
+- A sheet's header has a cross, and its title is in ink; the phone's column is 2px wider.
+- The library's colour tokens are linked before the app's own, so its fields keep their sans face, background and border, and its switch its thumb.
+
 ## [2.2.18] - 2026-12-22
 
 - Completes `proposalfoldflake`: The Inbox scene "shots: phone, light" passes every time: find why the proposal details fold does not answer its tap within 4 s on some runs and fix the cause, without a longer timeout
