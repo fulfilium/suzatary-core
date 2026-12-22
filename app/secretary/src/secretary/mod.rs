@@ -17,6 +17,7 @@ pub mod daily;
 pub(crate) mod file_query;
 pub mod file_search;
 pub mod gate;
+pub mod keep;
 #[cfg(any(test, feature = "nothing"))]
 pub mod live_shape;
 pub mod mail_health;
