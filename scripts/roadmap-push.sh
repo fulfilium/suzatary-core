@@ -12,9 +12,10 @@
 # Without a subject the commit is the box's ordinary writes, under a fixed subject of its own: a
 # public commit's message holds nothing a private caller wrote. Commits as a fixed identity, never
 # a person's, since door 2 reads each commit's author. Pushes with the credential git already
-# holds for the clone's `origin`. Exits 1 when the scan refused, after one upkeep todo names each
-# hit's `file:line` (never the word), filed once for those hits so a pass after it adds nothing;
-# 2 when something else stopped it, the filing included.
+# holds for the clone's `origin`. The store's upkeep row (`todo keep`) is open while the scan
+# refuses, naming each hit's `file:line` (never the word), and the next pass with something to push
+# that door 2 does not refuse completes it (a quiet pass runs no app). Exits 1 when the scan refused; 2 when something else stopped it, the row's write
+# included.
 set -euo pipefail
 
 say() { printf 'roadmap-push: %s\n' "$*" >&2; }
@@ -106,6 +107,35 @@ join() {
   "${git[@]}" commit --quiet --no-edit -m "Join $upstream" || die "the join did not commit."
 }
 
+json() {
+  local text="${1//\\/\\\\}"
+  printf '"%s"' "${text//\"/\\\"}"
+}
+
+# The row of this store's push on the instance's upkeep chain, by the store it is about.
+row="publicpush$(printf '%s' "$store" | sha256sum | cut -c1-8)"
+# kept <what was read> <the row's verdict, as JSON>. `doortwo<8 hex>` rows are completed with it.
+kept() {
+  printf '{"read":%s,"said":{"%s":%s},"cleared":[{"prefix":"doortwo","digits":8}]}\n' "$(json "$1")" "$row" "$2" |
+    "$bin" todo keep >&2
+}
+passed() {
+  kept "Door 2 refuses nothing that $store holds." '"holds"' || die "the push's upkeep todo could not be completed (above)."
+}
+# refused <door 2's stderr>: the range stays unpushed until a person mends the clone, and the
+# instance's upkeep chain says where.
+refused() {
+  local hits upkeep detail
+  hits="$(sed -nE 's/^public-scan: [0-9]+-[0-9a-f]{12}: ([^ ]+:[0-9]+)$/\1/p' "$1" | LC_ALL=C sort -u)"
+  upkeep="$("$bin" instance get --or-empty upkeep.chain)" || die "door 2 refused, and the upkeep chain could not be read."
+  [[ -n "$upkeep" ]] || die "door 2 refused, and the instance names no [upkeep] chain to say so on."
+  detail="The clone at \`$clone\` holds commits its origin lacks, and door 2 refused them at $(sed 's/.*/`&`/' <<<"$hits" | paste -sd, - | sed 's/,/, /g'). Nothing is pushed from it until they are mended there."
+  kept "Door 2 refused the push." \
+    "{\"broken\":{\"body\":\"Door 2 refused the push of a public store's clone.\",\"detail\":$(json "$detail")}}" ||
+    die "door 2 refused, and its todo could not be filed (above)."
+  die "door 2 refused a commit of $upstream..HEAD (above), so nothing is pushed; todo:$upkeep/$row says where." 1
+}
+
 [[ ! -e "$owed" ]] || record
 # Read against the local $upstream, so a quiet pass reaches no remote and draws nothing.
 if [[ -z "$("${tree[@]}" status --porcelain --untracked-files=all -- "${carried[@]}" .gitignore)" &&
@@ -113,25 +143,6 @@ if [[ -z "$("${tree[@]}" status --porcelain --untracked-files=all -- "${carried[
   say "nothing to push"
   exit 0
 fi
-# refused <door 2's stderr>: the range stays unpushed until a person mends the clone, and the
-# instance's upkeep chain says where, once for the same hits.
-refused() {
-  local hits upkeep id
-  hits="$(sed -nE 's/^public-scan: [0-9]+-[0-9a-f]{12}: ([^ ]+:[0-9]+)$/\1/p' "$1" | LC_ALL=C sort -u)"
-  upkeep="$("$bin" instance get --or-empty upkeep.chain)" || die "door 2 refused, and the upkeep chain could not be read."
-  [[ -n "$upkeep" ]] || die "door 2 refused, and the instance names no [upkeep] chain to say so on."
-  id="doortwo$(printf '%s\n' "$hits" | sha256sum | cut -c1-8)"
-  if "$bin" todo show --chain "$upkeep" "$id" >/dev/null 2>&1; then
-    die "door 2 still refuses $upstream..HEAD; todo:$upkeep/$id says where." 1
-  fi
-  "$bin" todo add --chain "$upkeep" --actor assistant "$id" \
-    --body "Door 2 refused the push of a public store's clone." \
-    --detail "The clone at \`$clone\` holds commits its origin lacks, and door 2 refused them at $(sed 's/.*/`&`/' <<<"$hits" | paste -sd, - | sed 's/,/, /g'). Nothing is pushed from it until they are mended there." \
-    --rationale "A public store that cannot be pushed goes stale: what a visitor reads stops being true." >&2 ||
-    die "door 2 refused, and its todo could not be filed (above)."
-  die "door 2 refused a commit of $upstream..HEAD (above), so nothing is pushed; filed todo:$upkeep/$id." 1
-}
-
 "${git[@]}" fetch --quiet origin "$branch" || die "the store's origin could not be fetched."
 commit "$@"
 said="$(mktemp)"
@@ -139,7 +150,7 @@ trap 'rm -f "$said"' EXIT
 for _ in 1 2 3; do
   join
   [[ "$("${git[@]}" rev-parse HEAD)" != "$("${git[@]}" rev-parse "$upstream")" ]] \
-    || { say "nothing to push"; exit 0; }
+    || { say "nothing to push"; passed; exit 0; }
   code=0
   SUZATARY_BIN="$bin" "$scripts/public-scan.sh" --store "$directory" "$clone" "$upstream"..HEAD 2>"$said" || code=$?
   cat "$said" >&2
@@ -150,6 +161,7 @@ for _ in 1 2 3; do
   esac
   if "${git[@]}" push --quiet origin HEAD:"$branch"; then
     say "pushed $("${git[@]}" rev-parse --short HEAD)"
+    passed
     exit 0
   fi
   "${git[@]}" fetch --quiet origin "$branch" || die "the store's origin could not be fetched after a refused push."

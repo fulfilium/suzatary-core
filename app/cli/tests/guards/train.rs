@@ -338,7 +338,7 @@ fn published_roadmap(data: &Path, name: &str) -> PathBuf {
 }
 
 /// A commit holding a term the lists name stays in the clone and the push names where, never the
-/// word, filing one upkeep todo however many pushes it refuses.
+/// word, filing one upkeep todo however many pushes it refuses, which the next push completes.
 #[test]
 fn roadmap_push_refuses_a_range_door_2_refuses() {
     let scratch = Scratch::new("train-roadmap-push-refused");
@@ -383,7 +383,7 @@ fn roadmap_push_refuses_a_range_door_2_refuses() {
                 e,
             ) {
                 Some(suzatary_record::record::TodoEvent::Authored(made))
-                    if made.todo.as_str().starts_with("doortwo") =>
+                    if made.todo.as_str().starts_with("publicpush") =>
                 {
                     Some(made.payload.detail.as_str().to_owned())
                 }
@@ -405,6 +405,17 @@ fn roadmap_push_refuses_a_range_door_2_refuses() {
         filed().len(),
         1,
         "a refusal of the same hits files nothing more"
+    );
+    run_git(&roadmap, &["reset", "-q", "--hard", "origin/master"]);
+    write(&roadmap, "notes.md", "a note\n");
+    run_git(&roadmap, &["add", "notes.md"]);
+    run_git(&roadmap, &["commit", "-q", "-m", "a note"]);
+    let mended = push();
+    assert!(mended.status.success(), "{}", text(&mended.stderr));
+    assert!(
+        text(&mended.stderr).contains("completed todo:ops/publicpush"),
+        "{}",
+        text(&mended.stderr)
     );
 }
 
@@ -650,13 +661,15 @@ impl Night {
         run_git(&author, &["push", "-q", "origin", "master"]);
     }
 
-    fn origin_master(&self) -> String {
-        run_git(&self.scratch.join("origin.git"), &["rev-parse", "master"])
+    fn master_drops(&self, path: &str) {
+        let author = self.author();
+        run_git(&author, &["rm", "-q", path]);
+        run_git(&author, &["commit", "-q", "-m", "master drops a file"]);
+        run_git(&author, &["push", "-q", "origin", "master"]);
     }
 
-    /// `git <args>` in the operator's clone, its stdout trimmed.
-    fn git(&self, args: &[&str]) -> String {
-        run_git(&self.work(), args)
+    fn origin_master(&self) -> String {
+        run_git(&self.scratch.join("origin.git"), &["rev-parse", "master"])
     }
 
     fn probes(&self) -> PathBuf {
@@ -765,10 +778,10 @@ fn nightly_gates_master_whole_and_files_nothing_when_green() {
 }
 
 /// A red night files one todo naming the failing steps on
-/// the upkeep chain and on no other (THE ROUTING BOUNDARY), and files it once however many nights
-/// find it red.
+/// the upkeep chain and on no other (THE ROUTING BOUNDARY), a second red night leaves it, and the
+/// green night after completes it.
 #[test]
-fn nightly_red_files_one_todo_naming_the_failing_steps() {
+fn nightly_red_files_one_todo_that_the_green_night_closes() {
     let (night, data, env) = a_night("red");
     let env: Vec<(&str, &str)> = env.iter().map(|(k, v)| (*k, v.as_str())).collect();
     night.master_moves(&[("broken", "x\n"), ("broken-live", "x\n")]); // the tree half never reads `broken`
@@ -779,14 +792,13 @@ fn nightly_red_files_one_todo_naming_the_failing_steps() {
         1,
         "the live half ran, and the tree half did not"
     );
-    let tree = night.git(&["rev-parse", "--short=8", "origin/master^{tree}"]);
     let filed = nightly_todos_in(&data, "events-ops");
     assert_eq!(
         filed.keys().cloned().collect::<BTreeSet<_>>(),
-        BTreeSet::from([format!("nightly{tree}")])
+        BTreeSet::from(["nightly".to_owned()])
     );
     assert!(
-        text(&out.stderr).contains(&format!("filed todo:ops/nightly{tree} for stub")),
+        text(&out.stderr).contains("filed todo:ops/nightly"),
         "{}",
         text(&out.stderr)
     );
@@ -811,7 +823,19 @@ fn nightly_red_files_one_todo_naming_the_failing_steps() {
     }
     let again = night.train(&["nightly"], &env);
     assert!(!again.status.success());
-    assert_eq!(nightly_todos_in(&data, "events-ops").len(), 1, "filed once");
+    assert!(
+        !text(&again.stderr).contains("todo:ops/nightly"),
+        "the same red writes nothing: {}",
+        text(&again.stderr)
+    );
+    night.master_drops("broken-live");
+    let mended = night.train(&["nightly"], &env);
+    assert!(mended.status.success(), "{}", text(&mended.stderr));
+    assert!(
+        text(&mended.stderr).contains("completed todo:ops/nightly"),
+        "{}",
+        text(&mended.stderr)
+    );
 }
 
 /// With no `[upkeep]`, a red night files nothing anywhere, says so, and still fails.
