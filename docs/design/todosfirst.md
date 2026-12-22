@@ -2,11 +2,13 @@
 
 Task `todosfirst`. This document is a design and changes no code. The pictures are in
 [`todosfirst/`](todosfirst/), 390 × 844 unless the name says wide. They are drawings, not
-screenshots. Two stores are drawn: the `planned` stock of the test world (nine actions, three
-situations), and an invented store of 60 todos with four deadlines, one of them missed, blocked
-todos, and a todo that serves two goals. The drawing script orders the actions with a small copy of
-the price formula (the power mean, the root now over the root after). The shipped page takes the
-order from the core.
+screenshots. They draw an invented store of 60 todos with four deadlines, two of them missed, blocked
+todos, and a todo that serves two goals. The first five actions have titles of 140, 115, 110, 170
+and 30 characters, because real titles are long. The levels in the pictures are invented too. They
+show where a number stands and not how large it is.
+
+The drawing script orders the actions with a small copy of the price formula (the power mean, the
+root now over the root after). The shipped page takes the order from the core.
 
 ## What is wrong today
 
@@ -27,9 +29,10 @@ The page has two parts, because it holds two kinds of thing.
 - **How things stand** is the goals' tree: each group on one line with its level. A group opens to
   its situations, and a situation opens to its actions.
 
-An action shows a checkbox, its whole title, its due date if it has one, and what it does to each
-goal it serves, as that goal's level now and after. No number stands at its head. The pie is drawn
-only beside a group or a situation, so it has one meaning: how well this stands.
+An action shows a checkbox, at most three lines of its title, its due date if it has one, and what
+it does to each goal it serves, as that goal's level now and after. The opened row shows the whole
+title. No number stands at its head. The pie is drawn only beside a group or a situation, so it has
+one meaning: how well this stands.
 
 | A. Actions first (chosen) | B. One card for each goal | C. One action at a time |
 |---|---|---|
@@ -48,14 +51,15 @@ only beside a group or a situation, so it has one meaning: how well this stands.
 
 The owner's lean was A. I kept its shape and changed three things after drawing it: the overall
 level moved from the head of the page to "How things stand", because it answers that question and
-not the first one; actions that wait on something left the list; and a missed deadline has a line of
-its own.
+not the first one; actions that wait on another open todo left the list; and a missed deadline has a
+line of its own, above the actions.
 
-The same page over the `planned` stock, at desktop width, and with a group open:
+The second part of the page, with a group open. A situation with no open action says "Nothing
+planned", and it has no arrow, because there is nothing to open:
 
-| Over `planned` | A group open |
-|---|---|
-| <img src="todosfirst/a-planned.svg" width="260" alt="A over the planned stock"> | <img src="todosfirst/a-group.svg" width="260" alt="The house open, and the kitchen open in it"> |
+<img src="todosfirst/a-group.svg" width="260" alt="The house open, and the kitchen open in it">
+
+At desktop width:
 
 <img src="todosfirst/a-wide.svg" width="900" alt="A at desktop width: actions on the left, how things stand on the right">
 
@@ -68,10 +72,10 @@ place there too, as on the phone. The separate pane beside the list goes.
 
 ```text
 order(r)   = the rows of `todos open` for this store   (suzatary_plan: prices, then waits::readings)
-page(r)    = (next, past, waiting, stand)
-next       = order(r), without the rows that wait and the rows past their deadline
+page(r)    = (past, next, waiting, stand)
 past       = order(r), only the rows past their deadline
-waiting    = order(r), only the rows that wait and are not past it
+waiting    = order(r), only the rows that wait on another open todo and are not in past
+next       = order(r), without past and waiting
 stand      = the tree of the groups, each node with its level now
 ```
 
@@ -80,14 +84,28 @@ that `suzatary todos open` sorts by. The page filters that list and never sorts 
 property to test: the actions the page lists are a subsequence of `todos open`.
 
 **A missed deadline** is a state a person must understand, because there is something to decide. The
-line "Past the deadline · 1" is on the first screen, and red appears nowhere else in the list. The
-row reads "Was due 20 Dec" and what settling it does: `The shelves are stocked 66 → 60%`. That fall
-is true. `situations::ended` writes the missed level whether the person presses Done or Cancel.
+red line "Past the deadline · 2" stands above the actions. Below them it would be off the first
+screen, because five rows with long titles fill it.
 
-**A blocked row** is not something to do next, so it leaves the list for the closed line
-"Waiting · 3". Inside, it says what it waits on. The row that unblocks it takes its price already
-(`waits::readings`), and now says so: "Lets you: File the tax return". Without that line, a person
-sees `68 → 70%` in second place and does not know why.
+A past row has no checkbox, because one tap cannot say which of two things happened. It says
+"Was due 20 Dec", gives both levels (`The shelves are stocked 78% in time, 60% missed`), and has
+three buttons:
+
+- **Done in time** asks for the day, with the day of the deadline filled in and no later day offered.
+  Save records the completion at that day, because the completion event carries its instant. The goal
+  then reads its `done` level.
+- **Missed** closes the todo as cancelled. The goal keeps its `missed` level. A thing that was done
+  after the deadline is also "Missed" here, because the deadline is what the goal needed.
+- **New date** opens the date field, and the row goes back to its place among the actions.
+
+**A row that waits on another open todo** is not something to do next, and its price has passed to
+that todo (`waits::readings`). So it leaves the list for the closed line "Waiting · 2", and inside
+it says what it waits on. The todo that unblocks it says "Lets you: File the tax return". Without
+that line, a person sees `68 → 70%` in second place and does not know why.
+
+**A row that waits in words** ("Waits on: a reply") has passed its price to nothing. It keeps its
+price and its place among the actions, and shows the words. So nothing urgent is behind the closed
+line.
 
 **A tie** is not shown. Two rows that tie are equally good to do next, so either order is right.
 `todos open` breaks the tie the same way each time, so the rows do not swap.
@@ -98,39 +116,37 @@ chips, the kind chips and the toggles Needs a look, Waiting and Dated go too. Th
 one search field. It searches every todo, open ones first in the page's order, then settled ones.
 The mark `(unconfirmed)` stays on the row, where the constitution wants it.
 
-**The first screen by size of store.**
+**Long text.** A closed row shows at most three lines of the title and ends them with "…". The open
+row shows all of it, up to the longest of about 400 characters. A goal stands on one line with its
+numbers. Where they do not fit, the goal's name is cut and the numbers never are:
+`The spring concert is r… 72% in time, 65% missed`. The same holds for a group's line and its
+percent.
 
-| 3 todos | None open | 60 todos, or 300 |
-|---|---|---|
-| <img src="todosfirst/a-three.svg" width="260" alt="Three actions and one group"> | <img src="todosfirst/a-none.svg" width="260" alt="Nothing to do now, and a button to add a todo"> | <img src="todosfirst/a-first.svg" width="260" alt="Five actions, then the closed lines"> |
+**The first screen by size of store.** With 60 todos and long titles, the red line, five actions and
+"More actions" fit. "How things stand" starts just below. With 300 the picture is the same, and only
+the counts grow. With 3 todos all of them show, and "How things stand" is on the first screen. With
+nothing to do now, the card says "Nothing to do now" and has the button "Add a todo". A line whose
+count is zero is not drawn. The line "Today's briefing" goes, because Briefing is a tab. A new
+store's "Finish setting up" line stays above everything until the setup is done.
 
-With 300 the picture is the one with 60, and "More actions" reads 291. A line whose count is zero is
-not drawn. A store with no todo at all has no groups either, so only the card with the button stands.
-The line "Today's briefing" goes, because Briefing is a tab. A new store's "Finish setting up" line stays above the actions until the setup is done.
+**Where the numbers come from.** The link from a todo to its goal states the goal's level with the
+todo done and, for a todo with a deadline, the level once it is missed. The goal reads its level
+now, exactly `done` when the todo is done, and exactly `missed` after a miss. Finishing a todo
+writes nothing on the goal. The Prodrome is changing its composition so that this holds, and until
+then the present reading does not give these numbers. The page computes none of them. It draws
+three: now, then, and if missed.
 
-**Where the level pair comes from.** For each goal that a todo serves, read that goal's own tree at
-one instant, with nothing done and then with this todo done. The core has the function:
-`Objective::reading(plan, at)`, called on the tree of the goal and not on the root's.
-
-- *A store with effects.* The goal is the situation the todo moves, and its tree is a leaf, so the
-  pair is the situation's level and the level the effect promises.
-- *A store with groups only.* The goal is the group that holds the todo (`link::goals_of`), and the
-  pair is that group's mean before and after. It is never the root: at the root the difference is
-  the 1e-11 that nobody can read.
-- *Two goals.* One line each, the larger rise first. With more than two, two lines and "and 3 more";
-  the opened row shows all.
+- *A deadline.* `The stall may trade 60 → 90%, 10% if missed`.
+- *A pair that rounds to one number* prints one number: `The kitchen works 55%`. With a deadline,
+  `The books balance 60%, 10% if missed`. Many todos only keep a level, and the missed level is the
+  one way to say why they matter.
+- *Two goals.* One line each, the larger rise first. With more than two, two lines and "and 3 more".
+  The opened row shows all.
 - *Through a group.* The nearest one. The levels above it are in "How things stand".
-- *A pair that rounds to equal numbers* prints one level and no arrow: "Helps: The kitchen works, 55%".
-- *A deadline.* The missed level follows: `The stall may trade 60 → 90%, 10% if missed`. Many such
-  todos only keep a level, and this is the only way to say why they matter:
-  `The books balance 60%, 10% if missed`.
-- *An effect that is only likely* adds "if it works". Completing it writes no level today, so the
-  page must not promise one.
 - *A todo that serves nothing* says "Serves no goal yet" and stands at the end of the order.
 
-The first number of a pair must be the number drawn beside that goal below. Today a group's percent
-is its value over the next 32 days (`Plan::reading`), and a pair is about now. So "How things stand"
-reads each group now. What the coming weeks threaten is said by the order and by "if missed".
+The first number of a pair is the number drawn beside that goal in "How things stand". Both are the
+goal's level now. What the coming weeks threaten is said by the order and by "if missed".
 
 **The terminal.** `todos open` prints the same pair, from the same function, where it prints `+0‰`:
 
@@ -152,7 +168,7 @@ The behavior is one rule, from [`stillpage.md`](stillpage.md): the tap took.
 | just tapped (100 ms) | The row is gone, and the sixth action joins at the foot, so five remain. "Settled today · 1" counts it. The notice reads "Done: Send the stall licence renewal… · Undo" for 8 s. | [a-tapped](todosfirst/a-tapped.svg) |
 | on its way | Nothing more. | (the same) |
 | kept on the device, box out of reach | Nothing more. After 5 s the shell's mark reads "1 not sent yet", as today. | (the same) |
-| refused | The row is back in its place with "Not taken by the box: this device may not complete todos here." | [a-refused](todosfirst/a-refused.svg) |
+| refused | The row is back in its place with "Not taken by the box: this device may not complete todos here." | (in words) |
 | done | Nothing more. In the opened pile, the row has its time and Reopen. | (the same) |
 | undone | The row is back in its place, and the count falls. | [a-first](todosfirst/a-first.svg) |
 
@@ -160,9 +176,9 @@ The levels in "How things stand" move with the tap, because the tab's own fold h
 are below the list. When the box's answer would change what is on the screen, it waits behind
 "N updates", as PR 516 builds.
 
-| Just tapped | Refused | A row open | Past and waiting open |
-|---|---|---|---|
-| <img src="todosfirst/a-tapped.svg" width="200" alt="Just tapped"> | <img src="todosfirst/a-refused.svg" width="200" alt="Refused"> | <img src="todosfirst/a-row.svg" width="200" alt="A row open"> | <img src="todosfirst/a-late.svg" width="200" alt="Past the deadline and Waiting open"> |
+| Just tapped | A row open | Past the deadline open |
+|---|---|---|
+| <img src="todosfirst/a-tapped.svg" width="260" alt="Just tapped"> | <img src="todosfirst/a-row.svg" width="260" alt="A row open, with its whole title"> | <img src="todosfirst/a-late.svg" width="260" alt="Past the deadline open: the first row asks for the day it was done"> |
 
 **Can a tap go wrong?** The checkbox is new on the row, and a finger that scrolls can touch it. Its
 target is the 48 px column at the left edge, away from the title, which opens the row. After a tap
@@ -178,18 +194,19 @@ sheet. The fixed bar goes, and the tab bar gets a solid ground, so no text shows
 
 - *For the person, simpler*: one order, no setting to choose, no number that reads zero, one tap to
   complete where there were two (open, then Done). *More complicated*: one new line, "Past the
-  deadline", and adding a todo is at the top of the screen, farther from the thumb.
+  deadline", with three answers in place of one tap, and adding a todo is at the top of the screen,
+  farther from the thumb.
 - *In the code, simpler*: one list and one tree in place of three trees, and no head column. *More*:
   one function in the library and one field on the wire.
 
 ## The design note, by person
 
 **Conal Elliott: the meaning.** A gain is an order, so the page spends it on order alone. A level is
-a quantity a person knows, so it is the only number printed. A pair is two readings of one tree at
-one instant, under two plans.
+a quantity a person knows, so it is the only number printed. A pair is a goal's level now and the
+level its link states for the todo done.
 
 **Alexis King: states that cannot be wrong.** A row is in one of three lists, and what is printed
-beside a goal depends on its deadline. Both are sums:
+beside a goal depends on whether the todo has a deadline. This is what the page needs:
 
 ```rust
 /// What settling one todo does to one goal it serves (prodrome, reading/src/groups.rs).
@@ -198,17 +215,17 @@ pub struct Lift { pub goal: Located, pub now: Level, pub then: Then }
 pub enum Then {
     Open { done: Level },
     Due { done: Level, missed: Level },
-    Past { missed: Level },
 }
 ```
 
-A past row has no `done`, so no page can promise one. `Listed` on the page becomes the three lists,
-each holding its rows, and the page has no flag for "waiting".
+A todo with no deadline has no `missed`, so no page can print one. A past row is a `Due` row in the
+list `past`, and only that list draws the three buttons in place of the checkbox. `Listed` on the
+page becomes the three lists, each holding its rows, and the page has no flag for "waiting".
 
-**Edward Kmett and Justin Le: the one general piece.** `Plan::lifts(&Located) -> &[Lift]` serves
-both kinds of store, because a situation is a tree with one leaf. It names no Suzatary type, so it
-goes to the Prodrome, in `reading/src/groups.rs`. Its law: after the act is written and nothing else
-changes, the goal's level now is the `done` that was promised. The law is tested there.
+**Edward Kmett and Justin Le: the one general piece.** `Plan::lifts(&Located) -> &[Lift]` names
+no Suzatary type, so it belongs to the Prodrome, which builds it after its change to the composition.
+Its laws: once the todo is done and nothing else changes, the goal reads `done`; once the deadline
+has passed with the todo not done, it reads `missed`. They are tested there.
 
 **Evan Czaplicki: the page.** The model keeps the search words, which lines are open, which row is
 open, and the sheet. `Grouping`, `Band`, `Worth` and most of `Filter` go, with their messages.
@@ -221,19 +238,21 @@ control and an opening title is missing, it is a gap in Prosopon and is named in
 ## Before adding a concept
 
 1. **Meaning.** `Lift` is a goal's level now and after one act. There is no other new concept.
-2. **Already there.** The order (`waits::readings`), the reading of a tree at an instant
-   (`Objective::reading`), a todo's goals (`Moves`, `link::goals_of`), the pile, the notice.
-3. **Law.** The promise law above, and the order property of the page.
-4. **By construction.** A past row cannot show a gain, and the page cannot sort: it receives a
+2. **Already there.** The order (`waits::readings`), a todo's goals (`Moves`, `link::goals_of`), the
+   instant on a completion event, the pile, the notice.
+3. **Law.** The two laws above, and the order property of the page.
+4. **By construction.** A past row cannot be completed by one tap, and the page cannot sort: it receives a
    list, and it has no comparison to sort with.
 5. **What goes.** In `app/pages/src/todos.rs`: `Grouping`, `Band`, `Worth`, the sections, the facet
    chips, the head column, the rule lines, the wide pane, the picker bar. Then `gained` in
    `todoparts.rs`, `gain` in `app/todo/src/shown.rs`, and the register `todos.by`. The wire's list
    of moved ids becomes the list of lifts.
 
-## The order of work, after the review
+## The order of work
 
-1. Prodrome: `Plan::lifts` with its law. Then move the pin.
+The build is a separate task. It waits for the Prodrome's change and for PR 516.
+
+1. Prodrome: the composition, then `Plan::lifts` with its laws. Then move the pin.
 2. The wire: `Priced` carries lifts. The terminal prints them, and `gain` goes.
 3. The page, on master after PR 516, with everything it replaces deleted in the same change.
 4. The shots, and the journey: open the page, the most urgent action is on the first screen,

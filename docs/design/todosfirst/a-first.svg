@@ -7,68 +7,54 @@
 <text x="20" y="67.4" font-size="28" font-weight="600" fill="#2b2b2b" class="s" textLength="74" lengthAdjust="spacingAndGlyphs">Todos</text>
 <svg x="297" y="47" width="22" height="22" viewBox="0 0 22 22"><circle cx="9.5" cy="9.5" r="6" fill="none" stroke="#6e0b26" stroke-width="1.8"/><path d="M14 14l5 5" stroke="#6e0b26" stroke-width="1.8"/></svg>
 <svg x="341" y="47" width="22" height="22" viewBox="0 0 22 22"><path d="M11 3v16M3 11h16" stroke="#6e0b26" stroke-width="2"/></svg>
-<rect x="12" y="84" width="366" height="584" rx="10" fill="#fffdfc" stroke="#f0dedd" stroke-width="1"/>
-<rect x="25" y="95" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
-<text x="58" y="110.7" font-size="17" fill="#2b2b2b" class="s" textLength="300.6" lengthAdjust="spacingAndGlyphs">Send the stall licence renewal with the</text>
-<text x="58" y="132.7" font-size="17" fill="#2b2b2b" class="s" textLength="198.3" lengthAdjust="spacingAndGlyphs">new insurance certificate</text>
-<text x="58" y="152.4" font-size="14.5" font-weight="600" fill="#2b2b2b" class="n" textLength="66.5" lengthAdjust="spacingAndGlyphs">Due Friday</text>
-<text x="58" y="171.4" font-size="14.5" fill="#575757" class="n" textLength="114.9" lengthAdjust="spacingAndGlyphs">The stall may trade</text>
-<text x="175.8" y="171.4" font-size="14.5" fill="#575757" class="n" textLength="150.5" lengthAdjust="spacingAndGlyphs">60 → 90%, 10% if missed</text>
-<text x="58" y="190.4" font-size="14.5" fill="#575757" class="n" textLength="89.4" lengthAdjust="spacingAndGlyphs">We are insured</text>
-<text x="150.3" y="190.4" font-size="14.5" fill="#575757" class="n" textLength="61.1" lengthAdjust="spacingAndGlyphs">74 → 80%</text>
-<path d="M13 204h364" stroke="#f3e7e5"/>
-<rect x="25" y="215" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
-<text x="58" y="230.7" font-size="17" fill="#2b2b2b" class="s" textLength="287" lengthAdjust="spacingAndGlyphs">Find the letter with the tax reference</text>
-<text x="58" y="250.4" font-size="14.5" fill="#575757" class="n" textLength="163" lengthAdjust="spacingAndGlyphs">Lets you: File the tax return</text>
-<text x="58" y="269.4" font-size="14.5" fill="#575757" class="n" textLength="85.4" lengthAdjust="spacingAndGlyphs">Taxes are filed</text>
-<text x="146.3" y="269.4" font-size="14.5" fill="#575757" class="n" textLength="61.1" lengthAdjust="spacingAndGlyphs">68 → 70%</text>
-<path d="M13 283h364" stroke="#f3e7e5"/>
-<rect x="25" y="294" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
-<text x="58" y="309.7" font-size="17" fill="#2b2b2b" class="s" textLength="126.9" lengthAdjust="spacingAndGlyphs">Book the dentist</text>
-<text x="58" y="329.4" font-size="14.5" font-weight="600" fill="#2b2b2b" class="n" textLength="60.5" lengthAdjust="spacingAndGlyphs">Due 7 Jan</text>
-<text x="58" y="348.4" font-size="14.5" fill="#575757" class="n" textLength="149.5" lengthAdjust="spacingAndGlyphs">My teeth are looked after</text>
-<text x="210.5" y="348.4" font-size="14.5" fill="#575757" class="n" textLength="150.5" lengthAdjust="spacingAndGlyphs">64 → 85%, 50% if missed</text>
-<path d="M13 362h364" stroke="#f3e7e5"/>
-<rect x="25" y="373" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
-<text x="58" y="388.7" font-size="17" fill="#2b2b2b" class="s" textLength="282.3" lengthAdjust="spacingAndGlyphs">Order the replacement hinge for the</text>
-<text x="58" y="410.7" font-size="17" fill="#2b2b2b" class="s" textLength="78.7" lengthAdjust="spacingAndGlyphs">oven door</text>
-<text x="58" y="430.4" font-size="14.5" fill="#575757" class="n" textLength="284.2" lengthAdjust="spacingAndGlyphs">Lets you: Collect the oven hinge from the depot</text>
-<text x="58" y="449.4" font-size="14.5" fill="#575757" class="n" textLength="110.2" lengthAdjust="spacingAndGlyphs">The kitchen works</text>
-<text x="171.2" y="449.4" font-size="14.5" fill="#575757" class="n" textLength="61.1" lengthAdjust="spacingAndGlyphs">55 → 80%</text>
-<path d="M13 463h364" stroke="#f3e7e5"/>
-<rect x="25" y="474" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
-<text x="58" y="489.7" font-size="17" fill="#2b2b2b" class="s" textLength="217.8" lengthAdjust="spacingAndGlyphs">Fix the dripping kitchen tap</text>
-<text x="58" y="509.4" font-size="14.5" fill="#575757" class="n" textLength="110.2" lengthAdjust="spacingAndGlyphs">The kitchen works</text>
-<text x="171.2" y="509.4" font-size="14.5" fill="#575757" class="n" textLength="61.1" lengthAdjust="spacingAndGlyphs">55 → 72%</text>
-<path d="M13 523h364" stroke="#f3e7e5"/>
-<text x="27" y="552.6" font-size="15.5" fill="#2b2b2b" class="n" textLength="82.8" lengthAdjust="spacingAndGlyphs">More actions</text>
-<text x="326.1" y="552.3" font-size="15" fill="#575757" class="n" textLength="14.9" lengthAdjust="spacingAndGlyphs">51</text>
-<svg x="351" y="541.5" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
-<path d="M13 571h364" stroke="#f3e7e5"/>
-<text x="27" y="600.6" font-size="15.5" font-weight="600" fill="#8a1230" class="n" textLength="114.6" lengthAdjust="spacingAndGlyphs">Past the deadline</text>
-<text x="333.3" y="600.3" font-size="15" font-weight="600" fill="#575757" class="n" textLength="7.7" lengthAdjust="spacingAndGlyphs">1</text>
-<svg x="351" y="589.5" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
-<path d="M13 619h364" stroke="#f3e7e5"/>
-<text x="27" y="648.6" font-size="15.5" fill="#2b2b2b" class="n" textLength="48.9" lengthAdjust="spacingAndGlyphs">Waiting</text>
-<text x="333.5" y="648.3" font-size="15" fill="#575757" class="n" textLength="7.5" lengthAdjust="spacingAndGlyphs">3</text>
-<svg x="351" y="637.5" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
-<text x="20" y="701.5" font-size="18" font-weight="600" fill="#2b2b2b" class="s" textLength="144.7" lengthAdjust="spacingAndGlyphs">How things stand</text>
-<text x="336.7" y="702.5" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">65%</text>
-<rect x="12" y="713.5" width="366" height="290" rx="10" fill="#fffdfc" stroke="#f0dedd" stroke-width="1"/>
-<svg x="27" y="729.5" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(98,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 3.84 13.12Z" fill="hsl(98,52%,38%)"/></svg>
-<text x="55" y="744.1" font-size="17" fill="#2b2b2b" class="s" textLength="80.8" lengthAdjust="spacingAndGlyphs">The house</text>
-<text x="313.7" y="743.3" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">61%</text>
-<svg x="351" y="732.5" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
-<path d="M13 762.5h364" stroke="#f3e7e5"/>
-<svg x="27" y="778" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(98,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 3.83 13.11Z" fill="hsl(98,52%,38%)"/></svg>
-<text x="55" y="792.6" font-size="17" fill="#2b2b2b" class="s" textLength="126.9" lengthAdjust="spacingAndGlyphs">The market stall</text>
-<text x="313.7" y="791.8" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">61%</text>
-<svg x="351" y="781" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
-<path d="M13 810.5h364" stroke="#f3e7e5"/>
-<svg x="27" y="826" width="18" height="18" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(107,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 2.80 12.06Z" fill="hsl(107,52%,38%)"/></svg>
-<text x="55" y="840.6" font-size="17" fill="#2b2b2b" class="s" textLength="52.6" lengthAdjust="spacingAndGlyphs">Health</text>
-<text x="313.7" y="839.8" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">64%</text>
-<svg x="351" y="829" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
+<rect x="12" y="84" width="366" height="717" rx="10" fill="#fffdfc" stroke="#f0dedd" stroke-width="1"/>
+<path d="M13 85h364" stroke="#f3e7e5"/>
+<text x="27" y="114.6" font-size="15.5" font-weight="600" fill="#8a1230" class="n" textLength="114.6" lengthAdjust="spacingAndGlyphs">Past the deadline</text>
+<text x="333.3" y="114.3" font-size="15" font-weight="600" fill="#575757" class="n" textLength="7.7" lengthAdjust="spacingAndGlyphs">2</text>
+<svg x="351" y="103.5" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
+<path d="M13 133h364" stroke="#f3e7e5"/>
+<rect x="25" y="144" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
+<text x="58" y="159.7" font-size="17" fill="#2b2b2b" class="s" textLength="280.7" lengthAdjust="spacingAndGlyphs">Send the stall licence renewal to the</text>
+<text x="58" y="181.7" font-size="17" fill="#2b2b2b" class="s" textLength="250.9" lengthAdjust="spacingAndGlyphs">council, with the new insurance</text>
+<text x="58" y="203.7" font-size="17" fill="#2b2b2b" class="s" textLength="298.6" lengthAdjust="spacingAndGlyphs">certificate and the signed form in on…</text>
+<text x="58" y="223.4" font-size="14.5" font-weight="600" fill="#2b2b2b" class="n" textLength="66.5" lengthAdjust="spacingAndGlyphs">Due Friday</text>
+<text y="242.4" x="58"><tspan class="n" font-size="14.5" fill="#575757">The stall may trade</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">60 → 90%, 10% if missed</tspan></text>
+<text y="261.4" x="58"><tspan class="n" font-size="14.5" fill="#575757">We are insured</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">74 → 80%</tspan></text>
+<path d="M13 275h364" stroke="#f3e7e5"/>
+<rect x="25" y="286" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
+<text x="58" y="301.7" font-size="17" fill="#2b2b2b" class="s" textLength="291.8" lengthAdjust="spacingAndGlyphs">Find the letter with the tax reference,</text>
+<text x="58" y="323.7" font-size="17" fill="#2b2b2b" class="s" textLength="288.7" lengthAdjust="spacingAndGlyphs">in the blue folder or in the box under</text>
+<text x="58" y="345.7" font-size="17" fill="#2b2b2b" class="s" textLength="295.8" lengthAdjust="spacingAndGlyphs">the stairs, and copy the number down</text>
+<text x="58" y="365.4" font-size="14.5" fill="#575757" class="n" textLength="163" lengthAdjust="spacingAndGlyphs">Lets you: File the tax return</text>
+<text y="384.4" x="58"><tspan class="n" font-size="14.5" fill="#575757">Taxes are filed</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">68 → 70%</tspan></text>
+<path d="M13 398h364" stroke="#f3e7e5"/>
+<rect x="25" y="409" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
+<text x="58" y="424.7" font-size="17" fill="#2b2b2b" class="s" textLength="291.8" lengthAdjust="spacingAndGlyphs">Book the dentist for the check-up and</text>
+<text x="58" y="446.7" font-size="17" fill="#2b2b2b" class="s" textLength="290" lengthAdjust="spacingAndGlyphs">ask whether the broken filling can be</text>
+<text x="58" y="468.7" font-size="17" fill="#2b2b2b" class="s" textLength="258.3" lengthAdjust="spacingAndGlyphs">repaired at the same visit instead</text>
+<text x="58" y="488.4" font-size="14.5" font-weight="600" fill="#2b2b2b" class="n" textLength="60.5" lengthAdjust="spacingAndGlyphs">Due 7 Jan</text>
+<text y="507.4" x="58"><tspan class="n" font-size="14.5" fill="#575757">My teeth are look…</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">64 → 85%, 50% if missed</tspan></text>
+<path d="M13 521h364" stroke="#f3e7e5"/>
+<rect x="25" y="532" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
+<text x="58" y="547.7" font-size="17" fill="#2b2b2b" class="s" textLength="282.3" lengthAdjust="spacingAndGlyphs">Order the replacement hinge for the</text>
+<text x="58" y="569.7" font-size="17" fill="#2b2b2b" class="s" textLength="302.5" lengthAdjust="spacingAndGlyphs">oven door from the maker's shop, after</text>
+<text x="58" y="591.7" font-size="17" fill="#2b2b2b" class="s" textLength="300" lengthAdjust="spacingAndGlyphs">measuring the old one, because the f…</text>
+<text x="58" y="611.4" font-size="14.5" fill="#575757" class="n" textLength="284.2" lengthAdjust="spacingAndGlyphs">Lets you: Collect the oven hinge from the depot</text>
+<text y="630.4" x="58"><tspan class="n" font-size="14.5" fill="#575757">The kitchen works</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">55 → 80%</tspan></text>
+<path d="M13 644h364" stroke="#f3e7e5"/>
+<rect x="25" y="655" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
+<text x="58" y="670.7" font-size="17" fill="#2b2b2b" class="s" textLength="237.7" lengthAdjust="spacingAndGlyphs">Match receipts to the accounts</text>
+<text y="690.4" x="58"><tspan class="n" font-size="14.5" fill="#575757">The books balance</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">58 → 83%</tspan></text>
+<path d="M13 704h364" stroke="#f3e7e5"/>
+<text x="27" y="733.6" font-size="15.5" fill="#2b2b2b" class="n" textLength="82.8" lengthAdjust="spacingAndGlyphs">More actions</text>
+<text x="326.1" y="733.3" font-size="15" fill="#575757" class="n" textLength="14.9" lengthAdjust="spacingAndGlyphs">51</text>
+<svg x="351" y="722.5" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
+<path d="M13 752h364" stroke="#f3e7e5"/>
+<text x="27" y="781.6" font-size="15.5" fill="#2b2b2b" class="n" textLength="48.9" lengthAdjust="spacingAndGlyphs">Waiting</text>
+<text x="333.5" y="781.3" font-size="15" fill="#575757" class="n" textLength="7.5" lengthAdjust="spacingAndGlyphs">2</text>
+<svg x="351" y="770.5" width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="#575757" stroke-width="1.6"/></svg>
+<text x="20" y="834.5" font-size="18" font-weight="600" fill="#2b2b2b" class="s" textLength="144.7" lengthAdjust="spacingAndGlyphs">How things stand</text>
+<text x="336.7" y="835.5" font-size="15" fill="#575757" class="n" textLength="27.3" lengthAdjust="spacingAndGlyphs">65%</text>
 <rect x="0" y="788" width="390" height="56" rx="0" fill="#fffdfc"/>
 <path d="M0 788h390" stroke="#ecd3d6"/>
 <text x="13.8" y="821.1" font-size="15.5" font-weight="700" fill="#6e0b26" class="s" textLength="44.8" lengthAdjust="spacingAndGlyphs">Todos</text>

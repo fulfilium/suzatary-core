@@ -7,10 +7,10 @@
 <text x="20" y="67.4" font-size="28" font-weight="600" fill="#2b2b2b" class="s" textLength="74" lengthAdjust="spacingAndGlyphs">Todos</text>
 <svg x="341" y="47" width="22" height="22" viewBox="0 0 22 22"><circle cx="9.5" cy="9.5" r="6" fill="none" stroke="#6e0b26" stroke-width="1.8"/><path d="M14 14l5 5" stroke="#6e0b26" stroke-width="1.8"/></svg>
 <text x="20" y="98.4" font-size="14.5" fill="#575757" class="n" textLength="314.4" lengthAdjust="spacingAndGlyphs">65% overall · 4 need attention · nothing waits on you</text>
-<rect x="12" y="113" width="366" height="620" rx="10" fill="#fffdfc" stroke="#f0dedd" stroke-width="1"/>
+<rect x="12" y="113" width="366" height="658" rx="10" fill="#fffdfc" stroke="#f0dedd" stroke-width="1"/>
 <path d="M13 114h364" stroke="#f3e7e5"/>
-<svg x="21" y="125" width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(98,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 3.84 13.12Z" fill="hsl(98,52%,38%)"/></svg>
-<text x="35" y="139.5" font-size="15" fill="#575757" class="n" textLength="30.3" lengthAdjust="spacingAndGlyphs"> 61%</text>
+<svg x="21" y="125" width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(101,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 3.49 12.82Z" fill="hsl(101,52%,38%)"/></svg>
+<text x="35" y="139.5" font-size="15" fill="#575757" class="n" textLength="30.3" lengthAdjust="spacingAndGlyphs"> 62%</text>
 <text x="113" y="140.7" font-size="17" fill="#2b2b2b" class="s" textLength="80.8" lengthAdjust="spacingAndGlyphs">The house</text>
 <text x="348.1" y="138.5" font-size="15" fill="#575757" class="n" textLength="14.9" lengthAdjust="spacingAndGlyphs">11</text>
 <text x="35" y="173.4" font-size="14.5" fill="#575757" class="n" textLength="310.9" lengthAdjust="spacingAndGlyphs">The rooms stay warm: matters little: cannot pull the</text>
@@ -24,7 +24,7 @@
 <path d="M13 265h364" stroke="#f3e7e5"/>
 <text x="49" y="290.5" font-size="15" fill="#575757" class="n" textLength="29.9" lengthAdjust="spacingAndGlyphs">+0‰</text>
 <text x="141" y="291.7" font-size="17" fill="#2b2b2b" class="s" textLength="177.8" lengthAdjust="spacingAndGlyphs">Order the replacement</text>
-<text x="141" y="313.7" font-size="17" fill="#2b2b2b" class="s" textLength="183.2" lengthAdjust="spacingAndGlyphs">hinge for the oven door</text>
+<text x="141" y="313.7" font-size="17" fill="#2b2b2b" class="s" textLength="213.3" lengthAdjust="spacingAndGlyphs">hinge for the oven door fr…</text>
 <text x="141" y="333.4" font-size="14.5" fill="#575757" class="n" textLength="152.9" lengthAdjust="spacingAndGlyphs">moves The kitchen works</text>
 <path d="M13 347h364" stroke="#f3e7e5"/>
 <text x="49" y="372.5" font-size="15" fill="#575757" class="n" textLength="29.9" lengthAdjust="spacingAndGlyphs">+0‰</text>
@@ -48,15 +48,19 @@
 <path d="M13 609h364" stroke="#f3e7e5"/>
 <svg x="35" y="620" width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(122,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 1.72 10.04Z" fill="hsl(122,52%,38%)"/></svg>
 <text x="49" y="634.5" font-size="15" fill="#575757" class="n" textLength="30.3" lengthAdjust="spacingAndGlyphs"> 70%</text>
-<text x="127" y="635.7" font-size="17" fill="#2b2b2b" class="s" textLength="188.4" lengthAdjust="spacingAndGlyphs">The house keeps out the</text>
-<text x="127" y="657.7" font-size="17" fill="#2b2b2b" class="s" textLength="63.6" lengthAdjust="spacingAndGlyphs">weather</text>
-<text x="127" y="677.4" font-size="14.5" fill="#575757" class="n" textLength="66.1" lengthAdjust="spacingAndGlyphs">SITUATION</text>
+<text x="127" y="635.7" font-size="17" fill="#2b2b2b" class="s" textLength="138.6" lengthAdjust="spacingAndGlyphs">The rain stays out</text>
+<text x="127" y="655.4" font-size="14.5" fill="#575757" class="n" textLength="66.1" lengthAdjust="spacingAndGlyphs">SITUATION</text>
 <text x="355.5" y="633.5" font-size="15" fill="#575757" class="n" textLength="7.5" lengthAdjust="spacingAndGlyphs">5</text>
-<path d="M13 691h364" stroke="#f3e7e5"/>
-<svg x="21" y="702" width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(98,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 3.83 13.11Z" fill="hsl(98,52%,38%)"/></svg>
-<text x="35" y="716.5" font-size="15" fill="#575757" class="n" textLength="30.3" lengthAdjust="spacingAndGlyphs"> 61%</text>
-<text x="113" y="717.7" font-size="17" fill="#2b2b2b" class="s" textLength="126.9" lengthAdjust="spacingAndGlyphs">The market stall</text>
-<text x="348.1" y="715.5" font-size="15" fill="#575757" class="n" textLength="14.9" lengthAdjust="spacingAndGlyphs">12</text>
+<path d="M13 669h364" stroke="#f3e7e5"/>
+<svg x="35" y="680" width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(112,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 2.43 11.54Z" fill="hsl(112,52%,38%)"/></svg>
+<text x="49" y="694.5" font-size="15" fill="#575757" class="n" textLength="30.3" lengthAdjust="spacingAndGlyphs"> 66%</text>
+<text x="127" y="695.7" font-size="17" fill="#2b2b2b" class="s" textLength="204.4" lengthAdjust="spacingAndGlyphs">Every room has good light</text>
+<text x="127" y="715.4" font-size="14.5" fill="#575757" class="n" textLength="66.1" lengthAdjust="spacingAndGlyphs">SITUATION</text>
+<path d="M13 729h364" stroke="#f3e7e5"/>
+<svg x="21" y="740" width="14" height="14" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="#f6ebe8" stroke="hsl(94,52%,38%)" stroke-width="1.2"/><path d="M8 8V1.4A6.6 6.6 0 1 1 4.36 13.51Z" fill="hsl(94,52%,38%)"/></svg>
+<text x="35" y="754.5" font-size="15" fill="#575757" class="n" textLength="30.3" lengthAdjust="spacingAndGlyphs"> 59%</text>
+<text x="113" y="755.7" font-size="17" fill="#2b2b2b" class="s" textLength="126.9" lengthAdjust="spacingAndGlyphs">The market stall</text>
+<text x="348.1" y="753.5" font-size="15" fill="#575757" class="n" textLength="14.9" lengthAdjust="spacingAndGlyphs">12</text>
 <rect x="0" y="736" width="390" height="52" rx="0" fill="rgba(255, 253, 252, 0.85)"/>
 <path d="M0 736h390" stroke="#ecd3d6"/>
 <text x="18" y="768.7" font-size="17" fill="#2b2b2b" class="s" textLength="17" lengthAdjust="spacingAndGlyphs">＋</text>
