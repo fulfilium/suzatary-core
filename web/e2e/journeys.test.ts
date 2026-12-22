@@ -161,6 +161,7 @@ async function pressEveryAct(key: string, acts: readonly string[]): Promise<void
   for (const act of acts) {
     await press(`${card} .${act}`, act);
     if (act === "act-dismiss") {
+      assert.ok(!(await seen(key)).includes("Say why first"), "no earlier refusal is on screen");
       await press(`${card} .act-dismiss.confirming`, "a dismissal with no reason");
       assert.match(await seen(key), /Say why first/);
       await press(`${card} .act-canceldismiss`, "keeping the card");
