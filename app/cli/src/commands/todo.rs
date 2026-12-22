@@ -519,18 +519,16 @@ pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
         } => {
             let form = if json { Form::Json } else { Form::Text };
             let at = at.or_now();
-            let zone = Instance::open(path)?.persona.zone;
-            let now = Moment { at, zone };
             match shown_as(&id, args.chain.as_deref())? {
                 Named::Here(chain, id) => {
                     let (_, name) = store.todos(path, chain.as_deref())?;
-                    let super::store_at::Every { read, stores } = store.every(path)?;
-                    show(&read, &stores, &name, now, &id, form)
+                    let super::store_at::Every { read, stores, zone } = store.every(path)?;
+                    show(&read, &stores, &name, Moment { at, zone }, &id, form)
                 }
                 Named::Global(global) => {
-                    let super::store_at::Every { read, stores } = store.every(path)?;
+                    let super::store_at::Every { read, stores, zone } = store.every(path)?;
                     let (name, id) = in_genesis(&read, &stores, &global, at)?;
-                    show(&read, &stores, &name, now, &id, form)
+                    show(&read, &stores, &name, Moment { at, zone }, &id, form)
                 }
             }
         }
