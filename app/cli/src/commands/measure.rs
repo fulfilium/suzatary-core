@@ -18,10 +18,11 @@ use suzatary_plan::ledger::Ledger;
 use suzatary_plan::measured::{self, Reading, Unanchored, Unread, Window};
 use suzatary_record::level::Level;
 use suzatary_record::record::Node;
-use suzatary_record::todo::TodoFields;
+use suzatary_secretary::secretary::conditions::{self, Verdict};
+use suzatary_secretary::secretary::keep::{Evidence, OnClosed};
 use suzatary_signatures::believed::ChainSides as _;
 
-use super::todo::{Added, filed_on_upkeep, named, written_by};
+use super::todo::{named, written_by};
 use crate::instance::{Instance, Measure, Reads, Remote};
 use suzatary_plan::measured::ACTOR;
 
@@ -50,10 +51,13 @@ pub fn run(path: &Path) -> anyhow::Result<()> {
     for measure in &instance.measures {
         let at = format!("{}/{}", measure.store.as_str(), measure.situation);
         match set(&instance, measure, window_end)? {
-            Ok(reason) => println!("{at}: {reason}"),
+            Ok(reason) => {
+                println!("{at}: {reason}");
+                keep(&instance, measure, None)?;
+            }
             Err(unset) => {
                 println!("{at}: not set, {unset}");
-                file(&instance, measure, &unset)?;
+                keep(&instance, measure, Some(&unset))?;
             }
         }
     }
@@ -186,27 +190,30 @@ fn github(
     })
 }
 
-/// File the refusal on the upkeep chain, once for each situation: a todo filed by an earlier run
-/// stands.
-fn file(instance: &Instance, measure: &Measure, unset: &Unset) -> anyhow::Result<()> {
+/// The upkeep chain's row of `measure` kept true to this run: broken while its level cannot be
+/// set.
+fn keep(instance: &Instance, measure: &Measure, unset: Option<&Unset>) -> anyhow::Result<()> {
     let at = format!("{}/{}", measure.store.as_str(), measure.situation);
     let id = format!(
         "measure{}{}",
         measure.store.as_str().replace('-', ""),
         measure.situation
     );
-    let fields = TodoFields {
-        body: format!("The measuring job did not set {at}: {unset}."),
-        rationale: "A level the job cannot read is left as it was, and nobody sees why unless \
-                    this says so."
-            .to_owned(),
-        kind: "todo".to_owned(),
-        category: String::new(),
-        price: None,
-        detail: String::new(),
-        waiting_on: String::new(),
-    };
-    match filed_on_upkeep(instance, id, fields)?.1 {
-        Added::Filed | Added::Taken(_) => Ok(()),
-    }
+    let verdict = unset.map_or(Verdict::Holds, |unset| {
+        Verdict::Broken(Evidence::plain(
+            &format!("The measuring job did not set {at}: {unset}."),
+            "A level the job cannot read is left as it was, and nobody sees why unless this \
+             says so.",
+            None,
+        ))
+    });
+    super::secretary::keep(
+        instance,
+        &conditions::Reading {
+            read: format!("The measuring job set {at}."),
+            said: [(id, verdict)].into(),
+            cleared: Vec::new(),
+        },
+        OnClosed::Reopens,
+    )
 }

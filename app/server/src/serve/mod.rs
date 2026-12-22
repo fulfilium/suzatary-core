@@ -19,7 +19,7 @@ use suzatary_io_local::nodes::Nodes;
 use suzatary_io_local::requests::Requests;
 use suzatary_lines::parts::{Parts, part, scoped};
 use suzatary_lines::secretary::transcript::Retry;
-use suzatary_secretary::secretary::Bound;
+use suzatary_secretary::secretary::{Bound, keep, mail_health};
 use suzatary_services::plugin::Plugins;
 use suzatary_signatures::chain_set;
 use suzatary_signatures::epoch::Epochs;
@@ -732,7 +732,21 @@ impl State {
             .map(|healths| healths.standings(now))
     }
 
-    /// File owed cards, withdraw the rest; failures are logged.
+    /// The stalled sources' rows kept true to the health register; failures are logged.
+    fn keep_sources(&self, health: &health::Healths<SourceKey>, now: health::Instant) {
+        let reading = mail_health::reading(health, now, self.deployment.zone);
+        match part("rows", || {
+            let chains = self.every_chain();
+            keep::keep(&chains, &self.deployment, &reading, keep::OnClosed::Reopens)
+                .map(|written| written.len())
+        }) {
+            Ok(0) => {}
+            Ok(written) => tracing::info!(written, "noticed: the sources' rows moved"),
+            Err(failed) => tracing::warn!("noticed: the sources' rows: {}", failed.message()),
+        }
+    }
+
+    /// File owed cards, withdraw the rest, and keep the stalled sources' rows; failures are logged.
     pub fn notice(&self) {
         match self.filing {
             noticing::Noticing::Files => {}
@@ -778,6 +792,9 @@ impl State {
                     "noticed: sources failing past their bounds"
                 );
             }
+        }
+        if let Some(health) = &health {
+            self.keep_sources(health, now);
         }
         let model = part("model", || self.models.recorded());
         locks::held(&self.secrets_answered).forget();

@@ -1,6 +1,8 @@
 //! The read-back of the calendar events a tap sent: after a sync of an account's calendar, each
 //! card sent into the span the read lists is judged against what the store holds, and one the
-//! calendar does not hold is a todo on the upkeep chain that names the card.
+//! calendar does not hold has an open todo on the upkeep chain that names the card.
+
+use std::collections::BTreeMap;
 
 use chrono::NaiveDateTime;
 use prodrome_data::instant::instant_of;
@@ -12,11 +14,10 @@ use suzatary_inbox::secretary::inbox_reading::Reading;
 use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::responded::{Done, Responded};
 use suzatary_mail::mail::account::MailAccount;
-use suzatary_record::moves::Due;
-use suzatary_record::todo::TodoFields;
+use suzatary_secretary::secretary::conditions::{self, Verdict};
+use suzatary_secretary::secretary::keep::{Due, Evidence, OnClosed};
 use suzatary_services::plugin::Manifest;
 
-use crate::commands::todo::{Added, filed_on_upkeep};
 use crate::instance::Instance;
 
 /// A performed calendar card, as the read-back judges it.
@@ -68,43 +69,46 @@ fn performed(
         .collect()
 }
 
-/// The cards `read` does not find though it lists their span and began long enough after them.
-fn missing<'c>(cards: &'c [Card], read: calendar::Read<'_>) -> Vec<&'c Card> {
+/// The row of each card `read` judges, under an id of the card: broken while the calendar does
+/// not hold its event, and unread while the read cannot say.
+fn judged(cards: &[Card], read: calendar::Read<'_>) -> BTreeMap<String, Verdict<Evidence>> {
     cards
         .iter()
-        .filter(|card| card.sent.read_back(read) == ReadBack::Missing)
+        .map(|card| {
+            let verdict = match card.sent.read_back(read) {
+                ReadBack::Found(_) => Verdict::Holds,
+                ReadBack::Missing => Verdict::Broken(evidence(card)),
+                ReadBack::Waiting | ReadBack::Unlisted => Verdict::Unread,
+            };
+            (format!("calendarmissing{}", card.id), verdict)
+        })
         .collect()
 }
 
-/// The todo that names a card whose event the calendar does not hold, under an id of the card, so
-/// a later read files nothing again.
-fn filing(card: &Card) -> (String, TodoFields, chrono::NaiveDate) {
+/// What a card's row says, due on the day of its event.
+fn evidence(card: &Card) -> Evidence {
     let day = match card.sent.when {
         calendar::When::Timed { start, .. } => start.date(),
         calendar::When::AllDay { start, .. } => start,
     };
-    let id = format!("calendarmissing{}", card.id);
-    let fields = TodoFields {
-        body: format!("Check that the calendar holds the event of {}", card.asked),
-        rationale: String::new(),
-        kind: "todo".to_owned(),
-        category: String::new(),
-        price: None,
-        detail: format!(
+    Evidence::plain(
+        &format!("Check that the calendar holds the event of {}", card.asked),
+        &format!(
             "The card {} added event {} to the calendar of {}, and a read of that calendar ten \
-             minutes or more later does not list it. Look in the calendar, and add the event by \
-             hand if it is not there. A tap on the card again sends it again under the same \
-             name, so the calendar holds it once.",
+             minutes or more later does not list it. A tap on the card again sends it again under \
+             the same name, so the calendar holds it once.",
             card.asked, card.sent.event, card.whose
         ),
-        waiting_on: String::new(),
-    };
-    (id, fields, day)
+        Some(Due {
+            day,
+            why: "The event is on this day.".to_owned(),
+        }),
+    )
 }
 
 /// After a sync of the calendar table `table` whose read began at `began` and was stored: judge
-/// each calendar card a tap sent into the span the read lists, and file a todo on the upkeep chain
-/// for each the calendar does not hold. The lines say what could not be done, never what went well.
+/// each calendar card a tap sent into the span the read lists, and keep the upkeep chain's row of
+/// each true to it. The lines say what could not be done.
 pub(crate) fn read_back(
     instance: &Instance,
     table: &Manifest,
@@ -143,124 +147,18 @@ pub(crate) fn read_back(
         to,
         held: &held,
     };
-    let mut lines = Vec::new();
-    for account in accounts {
-        let cards = performed(&fold, (account, provider), from);
-        for card in missing(&cards, read) {
-            lines.extend(file(instance, card).err());
-        }
-    }
-    lines
-}
-
-/// File the todo for `card` on the upkeep chain; a todo filed by an earlier read stands.
-fn file(instance: &Instance, card: &Card) -> Result<(), String> {
-    let (id, fields, day) = filing(card);
-    // The date goes in the todo's moves, once, with the todo; a todo filed before keeps its own.
-    let ended = filed_on_upkeep(instance, id.clone(), fields).and_then(|(chain, added)| {
-        if let Added::Filed = added {
-            crate::commands::moves::moved(
-                instance,
-                chain,
-                &instance.signers(),
-                suzatary_secretary::secretary::WRITES_AS.actor(),
-                id,
-                Vec::new(),
-                Some(Due::Day(day)),
-            )?;
-        }
-        Ok(())
-    });
-    ended.map_err(|unfiled| {
-        format!(
-            "{} is missing, and its todo was not filed: {unfiled}",
-            card.asked
-        )
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use chrono::{Duration, NaiveDate};
-    use suzatary_api::authored::{self, Writing};
-    use suzatary_api::wire::NewTodo;
-    use suzatary_base::capability::{Datetime, Parses};
-    use suzatary_base::effect_name::EffectName;
-    use suzatary_base::refusal::Status;
-    use suzatary_google::calendar::{CalendarName, OccurrenceId, When};
-    use suzatary_signatures::believed::Preview;
-
-    use super::*;
-
-    fn instant(day: u32, hour: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(2026, 12, day)
-            .and_then(|day| day.and_hms_opt(hour, 0, 0))
-            .expect("an instant")
-    }
-
-    fn card(proposal: &str) -> Card {
-        Card {
-            asked: ProposalRef {
-                conversation: suzatary_base::conversation_id::DEFAULT.clone(),
-                index: 0,
-            },
-            id: ProposalId::new(proposal).expect("an id"),
-            sent: calendar::Sent {
-                event: EffectName::of_proposal(proposal),
-                when: When::timed(instant(14, 9), instant(14, 10)).expect("a span"),
-                at: instant(11, 9),
-            },
-            whose: "ada@example.test".to_owned(),
-        }
-    }
-
-    /// After a sync, a card whose event the store holds is found and files nothing; one it does
-    /// not hold is missing and files a todo of its own on the upkeep chain, which a later read of
-    /// the same card does not file again.
-    #[test]
-    fn a_card_the_calendar_does_not_hold_files_one_upkeep_todo() {
-        let (found, lost) = (
-            card("p0123456789abcdef0123456789abcdef"),
-            card("p1123456789abcdef0123456789abcdef"),
-        );
-        let calendar = CalendarName::parse("PLUGIN_GOOGLECALENDAR_ADA").expect("a calendar");
-        let held = [OccurrenceId::new(
-            calendar,
-            &format!("{}@example.test", found.sent.event),
-            "20261214T090000Z",
-        )
-        .expect("an id")];
-        let began = instant(11, 12);
-        let read = calendar::Read {
-            began,
-            from: began - Duration::days(7),
-            to: began + Duration::days(90),
-            held: &held,
-        };
-        let cards = [found, lost.clone()];
-        assert_eq!(missing(&cards, read), [&lost]);
-
-        let (id, fields, _) = filing(&lost);
-        let new = NewTodo {
-            fields,
-            id: Some(id),
-            parent: None,
-        };
-        let at = Datetime::new(2026, 12, 11, 12, 0, 0, 0).expect("an instant");
-        let untrusted = prodrome_data::policy::Untrusted::none();
-        let writing = Writing {
-            chain: "ops",
-            untrusted: &untrusted,
-            zone: suzatary_base::zone::Zone::UTC,
-        };
-        let mut chain = Preview::chain(&[]);
-        let filed = authored::add(chain.sides(), &new, at, "assistant", writing, &Parses)
-            .expect("the todo is admitted");
-        for event in filed.into_events() {
-            chain.ahead(event).expect("it lands");
-        }
-        let again = authored::add(chain.sides(), &new, at, "assistant", writing, &Parses)
-            .expect_err("the card's todo exists");
-        assert_eq!(again.status(), Status::Conflict);
+    let cards: Vec<Card> = accounts
+        .into_iter()
+        .flat_map(|account| performed(&fold, (account, provider), from))
+        .collect();
+    let reading = conditions::Reading {
+        read: "A read of the calendar lists the event.".to_owned(),
+        said: judged(&cards, read),
+        cleared: Vec::new(),
+    };
+    // A person may have deleted the event on purpose, so a closed row is their answer.
+    match crate::commands::secretary::keep(instance, &reading, OnClosed::Stays) {
+        Ok(()) => Vec::new(),
+        Err(unkept) => said(format!("its missing events were not filed: {unkept}")),
     }
 }
