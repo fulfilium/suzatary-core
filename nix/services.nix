@@ -1,4 +1,4 @@
-# What a Suzatary service needs and its executable; nix/nixos-module.nix says when and under
+# What a Suzatary service needs and its executable; nix/units.nix says when and under
 # whom it runs. Every wrapper but `roots` execs its script, read-only, from the tree `roots`
 # links at `$SUZATARY_ROOTS/app`.
 { pkgs }:

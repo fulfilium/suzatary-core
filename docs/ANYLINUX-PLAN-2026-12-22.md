@@ -4,14 +4,14 @@ Roadmap row `nonnixosdeploy`, under the goal "a stranger can install it on an
 ordinary Linux". This plan decides how a person with Debian, Fedora or a rented
 server runs the application. It changes no code.
 
-## 1. What the NixOS module does today
+## 1. What the NixOS module did before stage 1
 
-The files are [`nix/services.nix`](../nix/services.nix) (what each job runs)
+The files were [`nix/services.nix`](../nix/services.nix) (what each job runs)
 and [`nix/nixos-module.nix`](../nix/nixos-module.nix) (when, and under whom).
 
 `services.nix` needs Nix only. It builds one start script for each job. The
-module wraps each script in a systemd unit with NixOS option syntax. So each
-declaration needs NixOS today, and what it declares needs Nix or neither.
+module wrapped each script in a systemd unit with NixOS option syntax. So each
+declaration needed NixOS, and what it declared needed Nix or neither.
 
 ### 1.1 The units
 
@@ -62,7 +62,7 @@ the user's own secretspec configuration. That needs neither Nix nor NixOS.
 start with `/usr/bin/env`. We found one NixOS path in them: `serve-web.sh`
 looks for `tailscale` on `PATH` and then in `/run/current-system`. The web
 unit's `PATH` holds no `tailscale`, so on another Linux the web app would refuse
-to start. Stage 1 fixes this.
+to start. Stage 1 fixed this.
 
 ## 2. The candidates
 
@@ -177,6 +177,9 @@ Each is one pull request. The level is where the goal stands after the stage,
 starting from 0.18.
 
 ### Stage 1: the definitions as data (level 0.40)
+
+Done. [`nix/units.nix`](../nix/units.nix) holds the units and
+`lib.<system>.units` in `flake.nix` builds them.
 
 - **Changes:** `nix/units.nix` and its printer. The module uses their text. A
   flake function builds the user units for given settings. `tailscale` joins the
