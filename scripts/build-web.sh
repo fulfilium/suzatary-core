@@ -116,10 +116,12 @@ esbuild web/src/sw.ts \
   --outfile=web/dist/sw.js
 
 echo "==> static files"
-cp web/static/index.html web/static/tokens.css web/static/manifest.webmanifest web/static/icon.svg web/static/icon-192.png web/static/icon-512.png web/dist/
+cp web/static/index.html web/static/manifest.webmanifest web/static/icon.svg web/static/icon-192.png web/static/icon-512.png web/dist/
 # The parts' look (`.tap`, `.choice`, `.toggle`) is the framework's, over custom properties that `tokens.css` and `style.css` set; it
 # comes first, so a rule of ours on the same element wins.
 cat web/src/prosopon/components.css web/static/style.css >web/dist/style.css
+# The library's tokens come before the app's own in the one file, so every name the library reads has a value and the app's values win.
+cat web/src/prosopon/tokens.css web/static/tokens.css >web/dist/tokens.css
 
 # Android fetches /.well-known/assetlinks.json over https to let the APK open this host's links;
 # the platform fixes that path.

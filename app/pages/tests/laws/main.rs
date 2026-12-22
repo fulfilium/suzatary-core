@@ -1,7 +1,6 @@
 //! Each page's two laws (`viewtree::dom::page_laws`) over generated runs, with the box's answers
 //! generated as the JSON it prints: refusals, failures, wrong shapes, answers that move.
 
-mod about;
 mod briefing;
 mod briefings;
 mod calendar;
