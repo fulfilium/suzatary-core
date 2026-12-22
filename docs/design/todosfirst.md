@@ -88,14 +88,16 @@ red line "Past the deadline · 2" stands above the actions. Below them it would 
 screen, because five rows with long titles fill it.
 
 A past row has no checkbox, because one tap cannot say which of two things happened. It says
-"Was due 20 Dec", gives both levels (`The shelves are stocked 78% in time, 60% missed`), and has
+"Was due 20 Dec", gives both levels (`The shelves are stocked 78% in time, 60% if not`), and has
 three buttons:
 
-- **Done in time** asks for the day, with the day of the deadline filled in and no later day offered.
-  Save records the completion at that day, because the completion event carries its instant. The goal
-  then reads its `done` level.
-- **Missed** closes the todo as cancelled. The goal keeps its `missed` level. A thing that was done
-  after the deadline is also "Missed" here, because the deadline is what the goal needed.
+- **Done** asks for the day, with the day of the deadline filled in, and takes any day up to today.
+  One line for each goal stands under the field and changes with the day: "The shelves are stocked:
+  78%" for a day up to the deadline, "The shelves are stocked: 60%, it was late" for a later one.
+  Save records the completion at that day, because the completion event carries its instant. The
+  goal's level is derived from that day, so a thing done late is done, and its goal still reads the
+  `missed` level.
+- **Not done** closes the todo as cancelled. The goal stays at its `missed` level.
 - **New date** opens the date field, and the row goes back to its place among the actions.
 
 **A row that waits on another open todo** is not something to do next, and its price has passed to
@@ -118,8 +120,8 @@ The mark `(unconfirmed)` stays on the row, where the constitution wants it.
 
 **Long text.** A closed row shows at most three lines of the title and ends them with "…". The open
 row shows all of it, up to the longest of about 400 characters. A goal stands on one line with its
-numbers. Where they do not fit, the goal's name is cut and the numbers never are:
-`The spring concert is r… 72% in time, 65% missed`. The same holds for a group's line and its
+numbers. Where they do not fit, as in a wide font, the goal's name is cut and the numbers never are:
+`The spring concert is r… 72% in time, 65% if not`. The same holds for a group's line and its
 percent.
 
 **The first screen by size of store.** With 60 todos and long titles, the red line, five actions and
@@ -129,12 +131,14 @@ nothing to do now, the card says "Nothing to do now" and has the button "Add a t
 count is zero is not drawn. The line "Today's briefing" goes, because Briefing is a tab. A new
 store's "Finish setting up" line stays above everything until the setup is done.
 
-**Where the numbers come from.** The link from a todo to its goal states the goal's level with the
-todo done and, for a todo with a deadline, the level once it is missed. The goal reads its level
-now, exactly `done` when the todo is done, and exactly `missed` after a miss. Finishing a todo
-writes nothing on the goal. The Prodrome is changing its composition so that this holds, and until
-then the present reading does not give these numbers. The page computes none of them. It draws
-three: now, then, and if missed.
+**Where the numbers come from.** The levels are the todo's `Effects`, which exist: `Open { moves }`
+for a todo with no deadline, and `Due { deadline, moves }` for one with a deadline, where each move
+also holds the level if missed. The plan reads the effects by SPEC 7.6's link reading. The pair on a
+row is that reading: the goal's level now, and its level with this todo done. For a goal with one
+todo, the second number is the level typed in the Edit sheet. Where another todo of the goal was
+done since the goal was last judged, both count, and the number can be higher. Finishing a todo
+writes nothing on the goal. The page computes none of the numbers. It draws three: now, then, and if
+missed.
 
 - *A deadline.* `The stall may trade 60 → 90%, 10% if missed`.
 - *A pair that rounds to one number* prints one number: `The kitchen works 55%`. With a deadline,
@@ -155,8 +159,33 @@ File the annual return    due 27 Dec    The household papers are filed 45 → 10
 ```
 
 **The sentence about an offset** ("matters little: cannot pull the group below 0.3") leaves the page,
-and so does the group's rule. It is said where the number is set, in words that are true: "However
-badly X stands, the group counts it as at least 30%."
+and so does the group's rule. It is said where a group's members are set, in words that are true:
+"However badly X stands, the group counts it as at least 30%."
+
+**The Edit sheet** is the one place where a person types what a todo does:
+
+<img src="todosfirst/a-edit.svg" width="260" alt="The Edit sheet: the todo's words, its deadline, and two goals with a level done and a level if missed">
+
+- *No percent of the todo's own.* Nothing reads one once a link states levels. The last two in
+  today's form are the sliders of a cycle, and they go.
+- *The deadline* is one field of the todo, above the goals. A todo has a deadline, or repeats, or
+  neither, and the three buttons choose which.
+- *Each goal* shows its level now as plain text, because this sheet does not set it. "With this done"
+  is a field. "If missed" is a second field only where the todo has a deadline.
+- *"Add a goal"* searches the goals and adds the one chosen. Both fields start at the goal's level
+  now, which says that the todo changes nothing, until the person types a level.
+- *A level that cannot be meant.* "If missed" above "With this done" is refused under the field,
+  because the store refuses it too. "With this done" below the level now is allowed, since a goal can
+  rise after the todo was written, and the line under it says "Already at 60%, so this adds nothing".
+- *How likely the todo is to work* is not asked. A stored value stays, and a new link holds 1.
+
+*A todo that repeats* has the field "Repeats every N days" in place of the deadline, so no goal has
+"If missed". "With this done" is the goal's level just after each time it is done. The level then
+falls until the next time, and the sheet says so once, under the days: "Each goal falls again until
+the next time." This is the course that `docs/CHORES-PLAN-2026-12-16.md` sets from the days alone.
+
+*A goal's own level* is set on the goal's line in "How things stand": open the line, "Set the level",
+a percent and the reason, which is required as today.
 
 ## What the person sees
 
@@ -194,22 +223,24 @@ sheet. The fixed bar goes, and the tab bar gets a solid ground, so no text shows
 
 - *For the person, simpler*: one order, no setting to choose, no number that reads zero, one tap to
   complete where there were two (open, then Done). *More complicated*: one new line, "Past the
-  deadline", with three answers in place of one tap, and adding a todo is at the top of the screen,
-  farther from the thumb.
+  deadline", with three answers in place of one tap. The Edit sheet asks for two levels per goal
+  where there is a deadline, in place of a cycle's two percents that nothing read. Adding a todo is
+  at the top of the screen, farther from the thumb.
 - *In the code, simpler*: one list and one tree in place of three trees, and no head column. *More*:
   one function in the library and one field on the wire.
 
 ## The design note, by person
 
 **Conal Elliott: the meaning.** A gain is an order, so the page spends it on order alone. A level is
-a quantity a person knows, so it is the only number printed. A pair is a goal's level now and the
-level its link states for the todo done.
+a quantity a person knows, so it is the only number printed. A pair is a goal's level now and its
+level with the todo done.
 
 **Alexis King: states that cannot be wrong.** A row is in one of three lists, and what is printed
 beside a goal depends on whether the todo has a deadline. This is what the page needs:
 
 ```rust
-/// What settling one todo does to one goal it serves (prodrome, reading/src/groups.rs).
+/// The effects in force of one todo on one goal, read beside the goal's level now
+/// (prodrome, reading/src/groups.rs).
 pub struct Lift { pub goal: Located, pub now: Level, pub then: Then }
 
 pub enum Then {
@@ -218,14 +249,16 @@ pub enum Then {
 }
 ```
 
-A todo with no deadline has no `missed`, so no page can print one. A past row is a `Due` row in the
+`Then` has the two constructors of `Effects`, one goal at a time, so nothing is stored for it. A todo
+with no deadline has no `missed`, so no page can print one. A past row is a `Due` row in the
 list `past`, and only that list draws the three buttons in place of the checkbox. `Listed` on the
 page becomes the three lists, each holding its rows, and the page has no flag for "waiting".
 
 **Edward Kmett and Justin Le: the one general piece.** `Plan::lifts(&Located) -> &[Lift]` names
-no Suzatary type, so it belongs to the Prodrome, which builds it after its change to the composition.
-Its laws: once the todo is done and nothing else changes, the goal reads `done`; once the deadline
-has passed with the todo not done, it reads `missed`. They are tested there.
+no Suzatary type, so it belongs to the Prodrome, beside the link reading that it calls. Its laws,
+where nothing else changes: once the todo is done by its deadline, the goal reads `done`; once the
+deadline has passed with the todo not done, or done on a later day, the goal reads `missed`. The day
+is the completion's own, never the day it was recorded. They are tested there.
 
 **Evan Czaplicki: the page.** The model keeps the search words, which lines are open, which row is
 open, and the sheet. `Grouping`, `Band`, `Worth` and most of `Filter` go, with their messages.
@@ -238,22 +271,26 @@ control and an opening title is missing, it is a gap in Prosopon and is named in
 ## Before adding a concept
 
 1. **Meaning.** `Lift` is a goal's level now and after one act. There is no other new concept.
-2. **Already there.** The order (`waits::readings`), a todo's goals (`Moves`, `link::goals_of`), the
-   instant on a completion event, the pile, the notice.
+2. **Already there.** `Effects` and its link reading, the order (`waits::readings`), a todo's goals
+   (`Moves`, `link::goals_of`), the instant on a completion event, the pile, the notice.
 3. **Law.** The two laws above, and the order property of the page.
 4. **By construction.** A past row cannot be completed by one tap, and the page cannot sort: it receives a
    list, and it has no comparison to sort with.
 5. **What goes.** In `app/pages/src/todos.rs`: `Grouping`, `Band`, `Worth`, the sections, the facet
-   chips, the head column, the rule lines, the wide pane, the picker bar. Then `gained` in
+   chips, the head column, the rule lines, the wide pane, the picker bar. In the Edit sheet: the
+   two percents of a cycle, in `form.rs`. In `app/inbox/src/situations.rs`: the levels that
+   `ended` writes on the goals. Then `gained` in
    `todoparts.rs`, `gain` in `app/todo/src/shown.rs`, and the register `todos.by`. The wire's list
    of moved ids becomes the list of lifts.
 
 ## The order of work
 
-The build is a separate task. It waits for the Prodrome's change and for PR 516.
+The build is a separate task. It waits for PR 516.
 
-1. Prodrome: the composition, then `Plan::lifts` with its laws. Then move the pin.
+1. Prodrome: `Plan::lifts` with its laws, over the link reading it has. Then move the pin.
 2. The wire: `Priced` carries lifts. The terminal prints them, and `gain` goes.
-3. The page, on master after PR 516, with everything it replaces deleted in the same change.
+   Settling a todo stops writing levels.
+3. The page and the Edit sheet, on master after PR 516, with everything they replace deleted in the
+   same change.
 4. The shots, and the journey: open the page, the most urgent action is on the first screen,
    complete it, find it in the pile, undo.

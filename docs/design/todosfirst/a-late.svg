@@ -7,7 +7,7 @@
 <text x="20" y="67.4" font-size="28" font-weight="600" fill="#2b2b2b" class="s" textLength="74" lengthAdjust="spacingAndGlyphs">Todos</text>
 <svg x="297" y="47" width="22" height="22" viewBox="0 0 22 22"><circle cx="9.5" cy="9.5" r="6" fill="none" stroke="#6e0b26" stroke-width="1.8"/><path d="M14 14l5 5" stroke="#6e0b26" stroke-width="1.8"/></svg>
 <svg x="341" y="47" width="22" height="22" viewBox="0 0 22 22"><path d="M11 3v16M3 11h16" stroke="#6e0b26" stroke-width="2"/></svg>
-<rect x="12" y="84" width="366" height="1031" rx="10" fill="#fffdfc" stroke="#f0dedd" stroke-width="1"/>
+<rect x="12" y="84" width="366" height="1056" rx="10" fill="#fffdfc" stroke="#f0dedd" stroke-width="1"/>
 <path d="M13 85h364" stroke="#f3e7e5"/>
 <text x="27" y="114.6" font-size="15.5" font-weight="600" fill="#8a1230" class="n" textLength="114.6" lengthAdjust="spacingAndGlyphs">Past the deadline</text>
 <text x="333.3" y="114.3" font-size="15" font-weight="600" fill="#575757" class="n" textLength="7.7" lengthAdjust="spacingAndGlyphs">2</text>
@@ -15,11 +15,11 @@
 <path d="M13 133h364" stroke="#f3e7e5"/>
 <text x="27" y="159.7" font-size="17" fill="#2b2b2b" class="s" textLength="214.8" lengthAdjust="spacingAndGlyphs">Return the borrowed scales</text>
 <text x="27" y="179.4" font-size="14.5" font-weight="600" fill="#8a1230" class="n" textLength="95.4" lengthAdjust="spacingAndGlyphs">Was due 20 Dec</text>
-<text y="198.4" x="27"><tspan class="n" font-size="14.5" fill="#575757">The shelves are stocked</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">78% in time, 60% missed</tspan></text>
+<text y="198.4" x="27"><tspan class="n" font-size="14.5" fill="#575757">The shelves are stocked</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">78% in time, 60% if not</tspan></text>
 <rect x="27" y="211" width="106.7" height="44" rx="22" fill="#6e0b26" stroke="#6e0b26" stroke-width="1"/>
-<text x="39.5" y="237.5" font-size="15" font-weight="600" fill="#ffffff" class="n" textLength="81.5" lengthAdjust="spacingAndGlyphs">Done in time</text>
+<text x="63.5" y="237.5" font-size="15" font-weight="600" fill="#ffffff" class="n" textLength="33.6" lengthAdjust="spacingAndGlyphs">Done</text>
 <rect x="141.7" y="211" width="106.7" height="44" rx="22" fill="none" stroke="#6e0b26" stroke-width="1"/>
-<text x="172.9" y="237.5" font-size="15" font-weight="600" fill="#6e0b26" class="n" textLength="44.1" lengthAdjust="spacingAndGlyphs">Missed</text>
+<text x="165.5" y="237.5" font-size="15" font-weight="600" fill="#6e0b26" class="n" textLength="58.9" lengthAdjust="spacingAndGlyphs">Not done</text>
 <rect x="256.3" y="211" width="106.7" height="44" rx="22" fill="none" stroke="#6e0b26" stroke-width="1"/>
 <text x="279.5" y="237.5" font-size="15" font-weight="600" fill="#6e0b26" class="n" textLength="60.4" lengthAdjust="spacingAndGlyphs">New date</text>
 <text x="27" y="289.5" font-size="15" fill="#2b2b2b" class="n" textLength="52.3" lengthAdjust="spacingAndGlyphs">Done on</text>
@@ -27,39 +27,39 @@
 <text x="100.3" y="289.5" font-size="15" fill="#2b2b2b" class="n" textLength="81.9" lengthAdjust="spacingAndGlyphs">20 December</text>
 <rect x="279" y="263" width="84" height="44" rx="22" fill="#6e0b26" stroke="#6e0b26" stroke-width="1"/>
 <text x="305.6" y="289.5" font-size="15" font-weight="600" fill="#ffffff" class="n" textLength="30.9" lengthAdjust="spacingAndGlyphs">Save</text>
-<path d="M13 316h364" stroke="#f3e7e5"/>
-<text x="27" y="342.7" font-size="17" fill="#2b2b2b" class="s" textLength="328.6" lengthAdjust="spacingAndGlyphs">Send the choir's programme to the printer</text>
-<text x="27" y="362.4" font-size="14.5" font-weight="600" fill="#8a1230" class="n" textLength="95.4" lengthAdjust="spacingAndGlyphs">Was due 21 Dec</text>
-<text y="381.4" x="27"><tspan class="n" font-size="14.5" fill="#575757">The spring concert is r…</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">72% in time, 65% missed</tspan></text>
-<rect x="27" y="394" width="106.7" height="44" rx="22" fill="none" stroke="#6e0b26" stroke-width="1"/>
-<text x="39.5" y="420.5" font-size="15" font-weight="600" fill="#6e0b26" class="n" textLength="81.5" lengthAdjust="spacingAndGlyphs">Done in time</text>
-<rect x="141.7" y="394" width="106.7" height="44" rx="22" fill="none" stroke="#6e0b26" stroke-width="1"/>
-<text x="172.9" y="420.5" font-size="15" font-weight="600" fill="#6e0b26" class="n" textLength="44.1" lengthAdjust="spacingAndGlyphs">Missed</text>
-<rect x="256.3" y="394" width="106.7" height="44" rx="22" fill="none" stroke="#6e0b26" stroke-width="1"/>
-<text x="279.5" y="420.5" font-size="15" font-weight="600" fill="#6e0b26" class="n" textLength="60.4" lengthAdjust="spacingAndGlyphs">New date</text>
-<path d="M13 447h364" stroke="#f3e7e5"/>
-<rect x="25" y="458" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
-<text x="58" y="473.7" font-size="17" fill="#2b2b2b" class="s" textLength="280.7" lengthAdjust="spacingAndGlyphs">Send the stall licence renewal to the</text>
-<text x="58" y="495.7" font-size="17" fill="#2b2b2b" class="s" textLength="250.9" lengthAdjust="spacingAndGlyphs">council, with the new insurance</text>
-<text x="58" y="517.7" font-size="17" fill="#2b2b2b" class="s" textLength="298.6" lengthAdjust="spacingAndGlyphs">certificate and the signed form in on…</text>
-<text x="58" y="537.4" font-size="14.5" font-weight="600" fill="#2b2b2b" class="n" textLength="66.5" lengthAdjust="spacingAndGlyphs">Due Friday</text>
-<text y="556.4" x="58"><tspan class="n" font-size="14.5" fill="#575757">The stall may trade</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">60 → 90%, 10% if missed</tspan></text>
-<text y="575.4" x="58"><tspan class="n" font-size="14.5" fill="#575757">We are insured</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">74 → 80%</tspan></text>
-<path d="M13 589h364" stroke="#f3e7e5"/>
-<rect x="25" y="600" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
-<text x="58" y="615.7" font-size="17" fill="#2b2b2b" class="s" textLength="291.8" lengthAdjust="spacingAndGlyphs">Find the letter with the tax reference,</text>
-<text x="58" y="637.7" font-size="17" fill="#2b2b2b" class="s" textLength="288.7" lengthAdjust="spacingAndGlyphs">in the blue folder or in the box under</text>
-<text x="58" y="659.7" font-size="17" fill="#2b2b2b" class="s" textLength="295.8" lengthAdjust="spacingAndGlyphs">the stairs, and copy the number down</text>
-<text x="58" y="679.4" font-size="14.5" fill="#575757" class="n" textLength="163" lengthAdjust="spacingAndGlyphs">Lets you: File the tax return</text>
-<text y="698.4" x="58"><tspan class="n" font-size="14.5" fill="#575757">Taxes are filed</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">68 → 70%</tspan></text>
-<path d="M13 712h364" stroke="#f3e7e5"/>
-<rect x="25" y="723" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
-<text x="58" y="738.7" font-size="17" fill="#2b2b2b" class="s" textLength="291.8" lengthAdjust="spacingAndGlyphs">Book the dentist for the check-up and</text>
-<text x="58" y="760.7" font-size="17" fill="#2b2b2b" class="s" textLength="290" lengthAdjust="spacingAndGlyphs">ask whether the broken filling can be</text>
-<text x="58" y="782.7" font-size="17" fill="#2b2b2b" class="s" textLength="258.3" lengthAdjust="spacingAndGlyphs">repaired at the same visit instead</text>
-<text x="58" y="802.4" font-size="14.5" font-weight="600" fill="#2b2b2b" class="n" textLength="60.5" lengthAdjust="spacingAndGlyphs">Due 7 Jan</text>
-<text y="821.4" x="58"><tspan class="n" font-size="14.5" fill="#575757">My teeth are look…</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">64 → 85%, 50% if missed</tspan></text>
-<path d="M13 835h364" stroke="#f3e7e5"/>
+<text x="27" y="327.4" font-size="14.5" fill="#575757" class="n" textLength="175.8" lengthAdjust="spacingAndGlyphs">The shelves are stocked: 78%</text>
+<path d="M13 341h364" stroke="#f3e7e5"/>
+<text x="27" y="367.7" font-size="17" fill="#2b2b2b" class="s" textLength="328.6" lengthAdjust="spacingAndGlyphs">Send the choir's programme to the printer</text>
+<text x="27" y="387.4" font-size="14.5" font-weight="600" fill="#8a1230" class="n" textLength="95.4" lengthAdjust="spacingAndGlyphs">Was due 21 Dec</text>
+<text y="406.4" x="27"><tspan class="n" font-size="14.5" fill="#575757">The spring concert is ready</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">72% in time, 65% if not</tspan></text>
+<rect x="27" y="419" width="106.7" height="44" rx="22" fill="none" stroke="#6e0b26" stroke-width="1"/>
+<text x="63.5" y="445.5" font-size="15" font-weight="600" fill="#6e0b26" class="n" textLength="33.6" lengthAdjust="spacingAndGlyphs">Done</text>
+<rect x="141.7" y="419" width="106.7" height="44" rx="22" fill="none" stroke="#6e0b26" stroke-width="1"/>
+<text x="165.5" y="445.5" font-size="15" font-weight="600" fill="#6e0b26" class="n" textLength="58.9" lengthAdjust="spacingAndGlyphs">Not done</text>
+<rect x="256.3" y="419" width="106.7" height="44" rx="22" fill="none" stroke="#6e0b26" stroke-width="1"/>
+<text x="279.5" y="445.5" font-size="15" font-weight="600" fill="#6e0b26" class="n" textLength="60.4" lengthAdjust="spacingAndGlyphs">New date</text>
+<path d="M13 472h364" stroke="#f3e7e5"/>
+<rect x="25" y="483" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
+<text x="58" y="498.7" font-size="17" fill="#2b2b2b" class="s" textLength="280.7" lengthAdjust="spacingAndGlyphs">Send the stall licence renewal to the</text>
+<text x="58" y="520.7" font-size="17" fill="#2b2b2b" class="s" textLength="250.9" lengthAdjust="spacingAndGlyphs">council, with the new insurance</text>
+<text x="58" y="542.7" font-size="17" fill="#2b2b2b" class="s" textLength="298.6" lengthAdjust="spacingAndGlyphs">certificate and the signed form in on…</text>
+<text x="58" y="562.4" font-size="14.5" font-weight="600" fill="#2b2b2b" class="n" textLength="66.5" lengthAdjust="spacingAndGlyphs">Due Friday</text>
+<text y="581.4" x="58"><tspan class="n" font-size="14.5" fill="#575757">The stall may trade</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">60 → 90%, 10% if missed</tspan></text>
+<text y="600.4" x="58"><tspan class="n" font-size="14.5" fill="#575757">We are insured</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">74 → 80%</tspan></text>
+<path d="M13 614h364" stroke="#f3e7e5"/>
+<rect x="25" y="625" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
+<text x="58" y="640.7" font-size="17" fill="#2b2b2b" class="s" textLength="291.8" lengthAdjust="spacingAndGlyphs">Find the letter with the tax reference,</text>
+<text x="58" y="662.7" font-size="17" fill="#2b2b2b" class="s" textLength="288.7" lengthAdjust="spacingAndGlyphs">in the blue folder or in the box under</text>
+<text x="58" y="684.7" font-size="17" fill="#2b2b2b" class="s" textLength="295.8" lengthAdjust="spacingAndGlyphs">the stairs, and copy the number down</text>
+<text x="58" y="704.4" font-size="14.5" fill="#575757" class="n" textLength="163" lengthAdjust="spacingAndGlyphs">Lets you: File the tax return</text>
+<text y="723.4" x="58"><tspan class="n" font-size="14.5" fill="#575757">Taxes are filed</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">68 → 70%</tspan></text>
+<path d="M13 737h364" stroke="#f3e7e5"/>
+<rect x="25" y="748" width="22" height="22" rx="6" fill="none" stroke="#a8868c" stroke-width="1"/>
+<text x="58" y="763.7" font-size="17" fill="#2b2b2b" class="s" textLength="291.8" lengthAdjust="spacingAndGlyphs">Book the dentist for the check-up and</text>
+<text x="58" y="785.7" font-size="17" fill="#2b2b2b" class="s" textLength="290" lengthAdjust="spacingAndGlyphs">ask whether the broken filling can be</text>
+<text x="58" y="807.7" font-size="17" fill="#2b2b2b" class="s" textLength="258.3" lengthAdjust="spacingAndGlyphs">repaired at the same visit instead</text>
+<text x="58" y="827.4" font-size="14.5" font-weight="600" fill="#2b2b2b" class="n" textLength="60.5" lengthAdjust="spacingAndGlyphs">Due 7 Jan</text>
+<text y="846.4" x="58"><tspan class="n" font-size="14.5" fill="#575757">My teeth are look…</tspan><tspan class="n" font-size="14.5" fill="#575757" dx="6">64 → 85%, 50% if missed</tspan></text>
 <rect x="0" y="788" width="390" height="56" rx="0" fill="#fffdfc"/>
 <path d="M0 788h390" stroke="#ecd3d6"/>
 <text x="13.8" y="821.1" font-size="15.5" font-weight="700" fill="#6e0b26" class="s" textLength="44.8" lengthAdjust="spacingAndGlyphs">Todos</text>
