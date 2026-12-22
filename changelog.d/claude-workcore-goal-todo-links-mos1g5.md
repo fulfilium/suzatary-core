@@ -8,6 +8,7 @@
 ### Added
 
 - `suzatary todo add` takes `--moves` and `--due`, as `todo update` does.
+- `suzatary todos migrate-work --chain NAME [--levels FILE]` moves the links that a goal's spec holds to the todos. Run it once for each store. The next release removes it.
 
 ### Removed
 

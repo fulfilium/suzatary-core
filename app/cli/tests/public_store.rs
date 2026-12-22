@@ -6,18 +6,22 @@
 //! and from anyone no signature object. A private store takes the same writes. The lists are
 //! scratch ones written here, and every sample is cut in two so no line of this file holds one.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use suzatary_record::record::stored;
 
 use prodrome_data::event::{Envelope, canonical_envelope, seal_hash};
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
+use prodrome_fpl::fpl::Stores;
+use prodrome_reading::view;
 use prodrome_term::fpl;
+use prodrome_term::term::{Member, Term};
 use prodrome_todo::event::mk_completed;
 use suzatary_cli::commands::door::{Door, Opened};
 use suzatary_cli::instance::Instance;
 use suzatary_record::record::{GENESIS, MarkupSource, mk_authored, open};
+use suzatary_signatures::believed::Preview;
 use suzatary_store::store::append_to;
 use suzatary_store::store::{Prodrome as _, Shut};
 
@@ -824,6 +828,92 @@ fn authored_event(id: &str, kind: &str, level: f64) -> suzatary_record::record::
 fn appended(root: &Path, id: &str, kind: &str, level: f64) {
     let events = open(root.join("events"), Untrusted::none());
     append_to(&events, GENESIS, authored_event(id, kind, level)).expect("appends");
+}
+
+/// The Prodrome's migration, signed: a chain of keyed actors that holds a link in the goal's
+/// function reads, after the verb, as the library's own events make it read.
+#[test]
+fn migrate_work_signs_the_events_of_the_library() {
+    let (root, instance) = a_box("migrate-work", false);
+    appended(&root, "zzaction", "todo", 0.75);
+    let goal = crate::todos::a_plain("zzgoal", "situation", judged_with_a_link(0.3, "zzaction"));
+    crate::todos::appended(&root, "events", goal);
+    let read = || {
+        let store = open(root.join("events"), Untrusted::none());
+        let dag = store.dag().expect("the objects");
+        let held = dag
+            .objects()
+            .iter()
+            .map(|(name, object)| (*name, object.clone()));
+        Preview::of(held.collect()).expect("a history")
+    };
+    let mut expected = read();
+    let before = held(&root);
+
+    let keys = [
+        (suzatary_signatures::signatures::BOX_KEY, SEED.to_owned()),
+        (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
+    ];
+    let run = |args: &[&str]| took(args[0], &signing(&instance, args, &keys));
+    run(&["todos", "migrate-work", "--chain", "life"]);
+    run(&["verify"]);
+
+    let migrated = read();
+    let written = migrated
+        .sides()
+        .0
+        .iter()
+        .filter(|node| !before.contains(&format!("{}.py", node.name().to_hex())))
+        .find_map(|node| node.event())
+        .map(|event| (event.at(), event.actor().as_str().to_owned()));
+    let (at, actor) = written.expect("the verb wrote");
+    let sides = expected.sides();
+    let rows = view::read_with(&sides.0, &sides.1, at, &Untrusted::none(), &Stores::new())
+        .expect("the rows");
+    let library = prodrome_reading::migrate::migrate(
+        &sides.0,
+        &rows.entries,
+        &rows.set,
+        &Untrusted::none(),
+        at,
+        &actor,
+        "a migration",
+        BTreeMap::new(),
+    )
+    .expect("the chain migrates");
+    assert!(!library.events.is_empty());
+    for event in library.events {
+        expected.ahead(event).expect("the event lands");
+    }
+    assert_eq!(rows_of(&migrated, at), rows_of(&expected, at));
+}
+
+/// A goal as the release before this one stored it: its own level, and the mean of its links, here
+/// one that leaves half of the shortfall.
+fn judged_with_a_link(level: f64, todo: &str) -> Term {
+    let row = |term| Member { weight: 1.0, term };
+    let link = fpl::mk_offset(0.5, fpl::mk_ref(todo.to_owned()).expect("a reference"));
+    let links = fpl::mk_mean(vec![row(link.expect("a link"))], -4.0).expect("the links");
+    let own = fpl::mk_flat(level).expect("a level");
+    fpl::mk_mean(vec![row(own), row(links)], -4.0).expect("a goal")
+}
+
+/// The rows at `at` without the names of the objects behind them, which hold the writer's note.
+fn rows_of(history: &Preview, at: Datetime) -> Vec<String> {
+    let sides = history.sides();
+    view::read_with(&sides.0, &sides.1, at, &Untrusted::none(), &Stores::new())
+        .expect("the rows")
+        .entries
+        .iter()
+        .map(|row| {
+            let (spec, reading) = (row.spec(), &row.reading);
+            let (effects, judged) = (&reading.effects, &reading.judged);
+            format!(
+                "{} {spec:?} {effects:?} {judged:?} {:?}",
+                row.key, row.price
+            )
+        })
+        .collect()
 }
 
 /// A keyed chain takes a todo's own percent from `todo update --percent`: a todo
