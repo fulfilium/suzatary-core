@@ -9,7 +9,7 @@ use suzatary_api::wire::Gives;
 use suzatary_base::day::parse_day;
 use suzatary_base::term_json;
 use suzatary_record::level::Level;
-use suzatary_todo::wire::todo::{Entry, EntryState};
+use suzatary_todo::wire::todo::{Authored, Entry, EntryState};
 use viewtree::{Node, view};
 
 use crate::form::{self, Refusal};
@@ -26,19 +26,21 @@ pub(crate) struct Giving {
     pub(crate) said: Refusal,
 }
 
+/// The level a person judged, where the record holds one.
+pub(crate) fn judged(authored: &Authored) -> Option<f64> {
+    let term = term_json::from_json(authored.spec.as_deref()?).ok()?;
+    Level::judged(&term)
+}
+
 /// The open situations whose level a person judged: the ones a move may name.
 pub(crate) fn situations(entries: &[Entry]) -> Vec<String> {
     entries
         .iter()
         .filter(|e| e.state == EntryState::Open)
         .filter(|e| {
-            e.authored.as_ref().is_some_and(|a| {
-                kind(a) == "situation"
-                    && a.spec
-                        .as_deref()
-                        .and_then(|spec| term_json::from_json(spec).ok())
-                        .is_some_and(|term| Level::judged(&term).is_some())
-            })
+            e.authored
+                .as_ref()
+                .is_some_and(|a| kind(a) == "situation" && judged(a).is_some())
         })
         .map(|e| e.todo.clone())
         .collect()
