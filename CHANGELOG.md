@@ -8,6 +8,17 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.18] - 2026-12-22
+
+- Completes `proposalfoldflake`: The Inbox scene "shots: phone, light" passes every time: find why the proposal details fold does not answer its tap within 4 s on some runs and fix the cause, without a longer timeout
+
+### Changed
+- Every answer of the box to a read now says which of the tab's own writes it already contains, so a page can tell the answer to what you just did from news made elsewhere. Nothing looks different yet: the change that keeps a page still while you read it uses this next.
+
+### Fixed
+- The screenshot run of the Inbox's send card closes the card it opened, so the
+  phone lanes of the gate no longer fail on some runs.
+
 ## [2.2.17] - 2026-12-22
 
 ### Changed
