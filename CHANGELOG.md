@@ -8,6 +8,16 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.17] - 2026-12-22
+
+### Changed
+- A stalled mail account or device files its row at once; no card asks first.
+
+### Fixed
+- A row the box opens about its own state (a red nightly gate, a stalled mail account or device, a level it could not set, a sent event the calendar does not hold, a refused public push) now closes when that state is mended, and the same row reopens if it breaks again. A calendar row that was closed stays closed.
+- Setting the level of a goal keeps the todos linked to it. The page, `suzatary situation set`, the secretary and the daily measuring job change only the judged level.
+- A goal that is a mean of other goals or of subtodos, with no judged level, refuses a level and names its parts.
+
 ## [2.2.16] - 2026-12-21
 
 ### Changed
