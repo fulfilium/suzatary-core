@@ -1849,17 +1849,6 @@ pub fn scripted_brief(
     run_brief(instance, &wired, title, true).map(|_| ())
 }
 
-fn unasked(instance: &Instance, chains: &[Bound<'_>], id: &ConversationId) {
-    if let Err(refusal) =
-        secretary::mail_health::propose_persistent(chains, &instance.deployment, id)
-    {
-        eprintln!(
-            "secretary: the mail health proposal was refused: {}",
-            refusal.message()
-        );
-    }
-}
-
 fn brief(
     instance: &Instance,
     title: &str,
@@ -1965,8 +1954,6 @@ fn run_brief(
         &wired.opened.remembering.conversations,
         &id,
     );
-
-    unasked(instance, &chains, &id);
 
     // The day's withdrawals of triage cards, each offered back for the owner to undo.
     if let Err(failed) = offer_withdrawn(instance, (caps, &chains), &id) {
