@@ -4,8 +4,6 @@
 # It binds the tailnet address, never 0.0.0.0, and with none it refuses to start: a loopback
 # bind would hand the socket to whatever proxies to it on this box, and an address is not an
 # identity. The bind decides who may append, not only who may look.
-#
-# `tailscale` is not in runtimeDeps, so it resolves through the system profile or not at all.
 set -euo pipefail
 
 REPO="${SUZATARY_REPO:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
@@ -13,17 +11,7 @@ cd "$REPO"
 
 PORT="${SUZATARY_WEB_PORT:-8787}"
 
-tailscale_bin=""
-if command -v tailscale >/dev/null 2>&1; then
-  tailscale_bin="tailscale"
-elif [ -x /run/current-system/sw/bin/tailscale ]; then
-  tailscale_bin="/run/current-system/sw/bin/tailscale"
-fi
-
-HOST=""
-if [ -n "$tailscale_bin" ]; then
-  HOST="$("$tailscale_bin" ip -4 2>/dev/null | head -n1 || true)"
-fi
+HOST="$(tailscale ip -4 2>/dev/null | head -n1 || true)"
 
 if [ -z "$HOST" ]; then
   echo "serve-web: no tailscale IPv4 (binary or tailnet missing); refusing to start rather than bind loopback." >&2
@@ -33,7 +21,7 @@ fi
 
 # A `tailscale serve` or funnel on this port would put a proxy before the gate; refuse to start
 # beside one, so the mistake is a failed unit, not a log.
-if served="$("$tailscale_bin" serve status 2>&1)"; then
+if served="$(tailscale serve status 2>&1)"; then
   if grep -Eq ":${PORT}([^0-9]|$)" <<<"$served"; then
     echo "serve-web: \`tailscale serve status\` names port $PORT; refusing to start behind a proxy:" >&2
     echo "$served" >&2

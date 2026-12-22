@@ -714,6 +714,31 @@
           TYPST_FONT_PATHS = pkgs.lib.concatStringsSep ":" fontPaths;
           TYPST_PACKAGE_PATH = "${typstPackages}";
         };
+
+        # The user units as a directory of files, for settings named as `services.suzatary`'s. The
+        # programs are Nix's but for `systemctl` and `tailscale`, which talk to daemons the host
+        # runs, so they are the host's.
+        unitsDirectory = settings:
+          let
+            unitFiles = import ./nix/units.nix {
+              inherit pkgs;
+              settings = (pkgs.lib.evalModules {
+                modules = [ ./nix/options.nix { services.suzatary = settings; } ];
+              }).config.services.suzatary;
+              host = {
+                inherit (pkgs) nix;
+                systemd = hostProgram "systemctl";
+                tailscale = hostProgram "tailscale";
+                environment = {
+                  LOCALE_ARCHIVE = "${pkgs.glibcLocales}/lib/locale/locale-archive";
+                  TZDIR = "${pkgs.tzdata}/share/zoneinfo";
+                };
+              };
+            };
+            hostProgram = name: pkgs.linkFarm "host-${name}" { "bin/${name}" = "/usr/bin/${name}"; };
+          in
+          pkgs.linkFarm "suzatary-units"
+            (pkgs.lib.mapAttrs (name: unit: pkgs.writeText name (unitFiles.print unit)) unitFiles.units);
       in
       {
         packages = {
@@ -777,12 +802,29 @@
             workspace = cargoVendorDir;
             anAppBuild = suzatary-junk-seed;
           };
+          # systemd reads every unit, all the optional ones included. It only warns of a key or a
+          # value it ignores, so any word from it fails.
+          suzatary-units = pkgs.runCommand "suzatary-units-verified" { nativeBuildInputs = [ pkgs.systemd ]; } ''
+            export XDG_RUNTIME_DIR=$TMPDIR SYSTEMD_UNIT_PATH=${unitsDirectory {
+              user = "ada";
+              userRepo = "/home/ada/suzatary-data";
+              rootsDir = "/home/ada/.local/state/suzatary/roots";
+              protonBridge.enable = true;
+              vault.enable = true;
+              nightlyGate.checkout = "/home/ada/src/suzatary";
+            }}:${pkgs.systemd}/example/systemd/user
+            said=$(systemd-analyze verify --user --man=no ''${SYSTEMD_UNIT_PATH%%:*}/* 2>&1) && [ -z "$said" ] \
+              || { echo "$said"; exit 1; }
+            touch $out
+          '';
         };
 
         # A person's user repository builds its own APK from the profile it holds:
         # `inputs.suzatary.lib.<system>.apk { profile = ./apk.toml; }` is the unsigned APK, which that
         # repository's workflow signs with its own key (`apps.apk-sign-secrets`).
         lib.apk = { profile }: apk.unsigned (apkProfile profile);
+        # `inputs.suzatary.lib.<system>.units { user = …; userRepo = …; rootsDir = …; }`.
+        lib.units = unitsDirectory;
 
         apps.apk-sign = {
           type = "app";
