@@ -8,6 +8,11 @@ PATCH the releases since MINOR moved.
 
 ## [Unreleased]
 
+## [2.2.16] - 2026-12-21
+
+### Changed
+- The interface libraries move to their latest revisions; the pages' buttons, toggles, choices and fields are drawn by the library's new functions.
+
 ## [2.2.15] - 2026-12-21
 
 ### Fixed
