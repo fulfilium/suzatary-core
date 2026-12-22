@@ -137,7 +137,11 @@ export namespace chainsync {
       const known = chains.get(name)
       if (known !== undefined) return known
       const store = new core.Chain()
-      const said = (): void => fx.said({ type: "Chain", chain: name, box: boxHeadsIn(store) })
+      // The core reports each applied move, also one that changed nothing here; every reader of the chain asks again on a
+      // message, so one is sent only where what they read differs.
+      const news = last.of<string, void>((a, b) => a === b)
+      const read = (): string => JSON.stringify([store.version(), store.since(), store.settled(), store.unsent(), store.unsigned(), store.held_writes(), store.box_heads()])
+      const said = (): void => news(read(), () => fx.said({ type: "Chain", chain: name, box: boxHeadsIn(store) }))
       const fetcher = literals.fetcher(store, `the chain ${name}`, new core.Fetches(), hashes => storereads.chainContent(name, hashes), NO_BARS, () => {})
       const whole = async (): Promise<void> => {
         const lacked = literals.lacking(store) > 0

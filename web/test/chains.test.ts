@@ -269,6 +269,24 @@ test("law: a tab's own write is never announced back to it and another's is anno
     }
 })
 
+test("an exchange that brings nothing new says no move of the chain, and one that brings an act says it", async () => {
+  fakeIndexedDB()
+  held = [...start]
+  down = false
+  let moves = 0
+  const [one, other] = [await tab(s => void (s.type === "Chain" && (moves += 1))), await tab()]
+  await one.ask({ type: "Exchange", chain: "life" })
+  moves = 0
+  await one.ask({ type: "Exchange", chain: "life" })
+  await one.ask({ type: "Exchange", chain: "life" })
+  assert.equal(moves, 0)
+  await other.ask({ type: "Act", chain: "life", event: act(9_100), at: AT, actor: "owner" })
+  await other.ask({ type: "Exchange", chain: "life" })
+  await one.ask({ type: "Exchange", chain: "life" })
+  assert.ok(moves > 0)
+  await settled()
+})
+
 test("a reset lets go only what the reader was shown: an act sealed since stops it, and once shown both are let go everywhere", async () => {
   fakeIndexedDB()
   held = [...start]
