@@ -130,7 +130,7 @@ refused() {
   upkeep="$("$bin" instance get --or-empty upkeep.chain)" || die "door 2 refused, and the upkeep chain could not be read."
   [[ -n "$upkeep" ]] || die "door 2 refused, and the instance names no [upkeep] chain to say so on."
   detail="The clone at \`$clone\` holds commits its origin lacks, and door 2 refused them at $(sed 's/.*/`&`/' <<<"$hits" | paste -sd, - | sed 's/,/, /g'). Nothing is pushed from it until they are mended there."
-  kept "Door 2 refused the push." \
+  kept "" \
     "{\"broken\":{\"body\":\"Door 2 refused the push of a public store's clone.\",\"detail\":$(json "$detail")}}" ||
     die "door 2 refused, and its todo could not be filed (above)."
   die "door 2 refused a commit of $upstream..HEAD (above), so nothing is pushed; todo:$upkeep/$row says where." 1

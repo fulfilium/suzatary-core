@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use prodrome_data::event::TodoId;
 use serde::{Deserialize, Serialize};
-use suzatary_base::escape::escape_markup;
+use suzatary_base::escape::{Escaped, escape_markup, unescape_markup};
 use suzatary_base::refusal::Refusal;
 use suzatary_base::zone::Zone;
 use suzatary_connect::deployment::Deployment;
@@ -49,6 +49,15 @@ impl Evidence {
     }
 }
 
+/// What a closed row does when its condition is read broken.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnClosed {
+    /// It opens again: the condition is about the box itself, so only its mending ends it.
+    Reopens,
+    /// It stays closed, whoever closed it: a person who closes it has answered it.
+    Stays,
+}
+
 /// A row's words as the chain holds them.
 struct Held {
     body: String,
@@ -61,7 +70,8 @@ pub(crate) fn on_the_owners_clock(zone: Zone, at: suzatary_health::health::Insta
     format!("{wall} {}", zone.name())
 }
 
-fn acts(id: &str, write: &Write<'_, Evidence>, note: &str) -> Vec<Act> {
+/// The acts of `write`; `read` is what a completed row says and `when` the instant of the reading.
+fn acts(id: &str, write: &Write<'_, Evidence>, read: &str, when: &str) -> Vec<Act> {
     let todo = id.to_owned();
     match write {
         Write::Add(evidence) => {
@@ -95,13 +105,18 @@ fn acts(id: &str, write: &Write<'_, Evidence>, note: &str) -> Vec<Act> {
                 ..TodoPatch::default()
             },
         }],
-        Write::Reopen => vec![Act::Reopen {
-            todo,
-            note: note.to_owned(),
-        }],
+        Write::Reopen(evidence) => {
+            // A note is prose; markup that is more than escaped prose is quoted as it stands.
+            let body = unescape_markup(&Escaped::from_chain(evidence.body.as_str()))
+                .unwrap_or_else(|_| evidence.body.clone());
+            vec![Act::Reopen {
+                todo,
+                note: format!("Broken again: {body} Read {when}."),
+            }]
+        }
         Write::Complete => vec![Act::Complete {
             todo,
-            note: note.to_owned(),
+            note: format!("{read} Read {when}."),
         }],
     }
 }
@@ -112,6 +127,7 @@ pub fn keep<'r>(
     chains: &[Bound<'_>],
     deployment: &Deployment,
     reading: &'r Reading<Evidence>,
+    on_closed: OnClosed,
 ) -> Result<Vec<(String, Write<'r, Evidence>)>, Refusal> {
     let Some(bound) = upkeep(chains, deployment)? else {
         return Ok(Vec::new());
@@ -142,18 +158,18 @@ pub fn keep<'r>(
         .filter_map(|todo| row(&todo))
         .chain(covered.filter_map(row))
         .collect();
-    let written = writes(reading, &rows, |held, evidence| {
+    let mut written = writes(reading, &rows, |held, evidence| {
         held.body == evidence.body && held.detail == evidence.detail
     });
+    match on_closed {
+        OnClosed::Reopens => {}
+        OnClosed::Stays => written.retain(|(id, _)| !matches!(rows.get(id), Some(Row::Closed(_)))),
+    }
     let now = prodrome_data::instant::instant_of(caps.clock.now());
-    let note = format!(
-        "{} Read {}.",
-        reading.read,
-        on_the_owners_clock(deployment.zone, now)
-    );
+    let when = on_the_owners_clock(deployment.zone, now);
     let acts: Vec<Act> = written
         .iter()
-        .flat_map(|(id, write)| acts(id, write, &note))
+        .flat_map(|(id, write)| acts(id, write, &reading.read, &when))
         .collect();
     let Ok(changeset) = Changeset::new(policy.name.as_str(), acts) else {
         return Ok(written);

@@ -21,6 +21,7 @@ use suzatary_io_local::clock::SystemClock;
 use suzatary_record::entries;
 use suzatary_record::moves::{Due, MoveEdit};
 use suzatary_record::todo;
+use suzatary_secretary::secretary::keep::OnClosed;
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::signatures::Signers;
 use suzatary_store::store::{Prodrome, Signing};
@@ -493,7 +494,7 @@ pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
         Action::Keep => {
             let reading = serde_json::from_reader(std::io::stdin().lock())
                 .context("reading the reading on stdin")?;
-            super::secretary::keep(&Instance::open(path)?, &reading)
+            super::secretary::keep(&Instance::open(path)?, &reading, OnClosed::Reopens)
         }
         Action::Show {
             id,

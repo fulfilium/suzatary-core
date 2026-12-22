@@ -19,7 +19,7 @@ use suzatary_plan::measured::{self, Reading, Unanchored, Unread, Window};
 use suzatary_record::level::Level;
 use suzatary_record::record::Node;
 use suzatary_secretary::secretary::conditions::{self, Verdict};
-use suzatary_secretary::secretary::keep::Evidence;
+use suzatary_secretary::secretary::keep::{Evidence, OnClosed};
 use suzatary_signatures::believed::ChainSides as _;
 
 use super::todo::{named, written_by};
@@ -214,5 +214,6 @@ fn keep(instance: &Instance, measure: &Measure, unset: Option<&Unset>) -> anyhow
             said: [(id, verdict)].into(),
             cleared: Vec::new(),
         },
+        OnClosed::Reopens,
     )
 }

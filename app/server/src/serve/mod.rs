@@ -736,7 +736,9 @@ impl State {
     fn keep_sources(&self, health: &health::Healths<SourceKey>, now: health::Instant) {
         let reading = mail_health::reading(health, now, self.deployment.zone);
         match part("rows", || {
-            keep::keep(&self.every_chain(), &self.deployment, &reading).map(|written| written.len())
+            let chains = self.every_chain();
+            keep::keep(&chains, &self.deployment, &reading, keep::OnClosed::Reopens)
+                .map(|written| written.len())
         }) {
             Ok(0) => {}
             Ok(written) => tracing::info!(written, "noticed: the sources' rows moved"),

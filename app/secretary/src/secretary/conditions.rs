@@ -37,7 +37,7 @@ impl Family {
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Reading<E> {
-    /// What was read: the note a row takes when it is completed or reopened.
+    /// What was read where a condition holds: the note a row takes when it is completed.
     pub read: String,
     pub said: BTreeMap<String, Verdict<E>>,
     pub cleared: Vec<Family>,
@@ -74,7 +74,8 @@ pub enum Write<'r, E> {
     Add(&'r E),
     /// Say this evidence on the row in place of what it holds.
     Say(&'r E),
-    Reopen,
+    /// Broken again, with what is wrong now.
+    Reopen(&'r E),
     Complete,
 }
 
@@ -99,8 +100,8 @@ pub fn writes<'r, E, H>(
                 None => vec![Write::Add(evidence)],
                 Some(Row::Open(held)) if says(held, evidence) => Vec::new(),
                 Some(Row::Open(_)) => vec![Write::Say(evidence)],
-                Some(Row::Closed(held)) if says(held, evidence) => vec![Write::Reopen],
-                Some(Row::Closed(_)) => vec![Write::Reopen, Write::Say(evidence)],
+                Some(Row::Closed(held)) if says(held, evidence) => vec![Write::Reopen(evidence)],
+                Some(Row::Closed(_)) => vec![Write::Reopen(evidence), Write::Say(evidence)],
             },
             Verdict::Holds => match row {
                 Some(Row::Open(_)) => vec![Write::Complete],
@@ -165,7 +166,7 @@ mod tests {
         for (id, write) in writes {
             let next = match (write, rows.get(id)) {
                 (Write::Add(e), None) | (Write::Say(e), Some(Row::Open(_))) => Row::Open(**e),
-                (Write::Reopen, Some(Row::Closed(held))) => Row::Open(*held),
+                (Write::Reopen(_), Some(Row::Closed(held))) => Row::Open(*held),
                 (Write::Complete, Some(Row::Open(held))) => Row::Closed(*held),
                 (write, row) => panic!("{write:?} does not apply to {row:?}"),
             };

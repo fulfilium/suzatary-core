@@ -15,7 +15,7 @@ use suzatary_inbox::secretary::proposal::Proposal;
 use suzatary_inbox::secretary::responded::{Done, Responded};
 use suzatary_mail::mail::account::MailAccount;
 use suzatary_secretary::secretary::conditions::{self, Verdict};
-use suzatary_secretary::secretary::keep::{Due, Evidence};
+use suzatary_secretary::secretary::keep::{Due, Evidence, OnClosed};
 use suzatary_services::plugin::Manifest;
 
 use crate::instance::Instance;
@@ -156,7 +156,8 @@ pub(crate) fn read_back(
         said: judged(&cards, read),
         cleared: Vec::new(),
     };
-    match crate::commands::secretary::keep(instance, &reading) {
+    // A person may have deleted the event on purpose, so a closed row is their answer.
+    match crate::commands::secretary::keep(instance, &reading, OnClosed::Stays) {
         Ok(()) => Vec::new(),
         Err(unkept) => said(format!("its missing events were not filed: {unkept}")),
     }
