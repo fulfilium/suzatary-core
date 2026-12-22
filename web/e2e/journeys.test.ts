@@ -364,7 +364,7 @@ app.scene("journey 4: a todo's text and its date are edited on its page, and the
   const id = todos.high.id;
   const authored = (await written(id)).filter((kind) => kind === "Authored").length;
   await openPage(id);
-  await unfold(".editbox:not(.deferbox):not(.levelbox):not(.movesbox)");
+  await unfold(".editbox:not(.deferbox):not(.levelbox)");
   await page.waitFor(`document.querySelector(".editbox .sourcefield-text") !== null`);
   await fill(".editbox .sourcefield-text", "File the permit, edited");
   await answered(page, "Save", () => page.click(".editbox .addbtn"));
@@ -385,7 +385,7 @@ app.scene("journey 4: a todo's text and its date are edited on its page, and the
   done("the date is set and the list drawn");
 });
 
-app.scene("journey 5: a situation's level and a todo's move over it are set from their pages, and the list draws the new level", async () => {
+app.scene("journey 5: a situation's level is set from its page, and the list draws the level that its finished work gives it", async () => {
   const done = laps(5);
   await cold();
   done("the page loads cold");
@@ -405,20 +405,15 @@ app.scene("journey 5: a situation's level and a todo's move over it are set from
   await page.waitFor(`fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${situation}")?.value === 0.3)`);
 
   done("the level is set");
-  await page.navigate(`${WRITE_BASE}/#/todo/${todo}`);
-  await unfold(".movesbox");
-  await answered(page, `the situation ${situation}`, () => page.clickText(".movesbox [role=switch]", situation));
-  await fill("#give-due", new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
-  await answered(page, "Set moves", () => page.click(".movesbox .addbtn"));
-  await page.waitFor(`fetch("/api/todo/${todo}").then((r) => r.json()).then((b) => b.moves.flat().some((line) => line === "${situation}: linked"))`);
+  atTheTerminal(["todo", "update", todo, "--moves", `+${situation}=0.7`]);
+  atTheTerminal(["todo", "done", todo]);
 
-  done("the move is set");
+  done("the todo is linked and done");
   await page.navigate(`${WRITE_BASE}/#/`);
   await page.waitFor(`document.querySelectorAll(".tree .row").length > 0`);
   await everyTodo(page);
-  // The link feeds the situation from the todo, so its worth now reads above the level set from its page.
-  const owned = `fetch("/api/fold").then((r) => r.json()).then((b) => b.entries.find((e) => e.todo === "${situation}")?.value)`;
-  await page.waitFor(`${owned}.then((v) => v > 0.3 && ${level} === v.toFixed(2))`);
+  // Finishing the todo writes nothing on the situation: the plan reads the completion.
+  await page.waitFor(`${level} === "0.70"`);
   done("the list draws the level");
 });
 

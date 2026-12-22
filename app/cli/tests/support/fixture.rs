@@ -1351,6 +1351,22 @@ const ACTIONS: [Action; 9] = [
     },
 ];
 
+/// The link that moves `situation` of the stock from its own level to `level`.
+fn reach(situation: &str, level: f64) -> anyhow::Result<prodrome_data::moves::Move> {
+    use prodrome_data::level::{Likelihood, Share};
+    use prodrome_data::moves::{Bound, Move};
+    let (.., now) = SITUATIONS
+        .iter()
+        .find(|(id, ..)| *id == situation)
+        .context("a situation of the stock")?;
+    Ok(Move {
+        bound: Bound::Closes {
+            share: Share::new((level - now) / (1.0 - now))?,
+        },
+        likelihood: Likelihood::CERTAIN,
+    })
+}
+
 /// The planned stock's store: three situations under two components and one root, so the box
 /// prices each action by the situations it moves, and nine actions.
 fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
@@ -1360,8 +1376,8 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
     born_at: prodrome_data::literal::Datetime,
     made_at: prodrome_data::literal::Datetime,
 ) -> anyhow::Result<()> {
-    use prodrome_data::level::{Level, Likelihood};
-    use prodrome_data::moves::{Bound, Move, mk_outcome};
+    use prodrome_data::level::Level;
+    use prodrome_data::moves::mk_outcome;
     use prodrome_todo::event::{Effects, mk_effects_revised};
     use suzatary_record::record::{MarkupSource, Record};
     let owner = CAST.owner.actor;
@@ -1414,14 +1430,6 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
             Group::new(PRIORITY_POWER, members)?.term().clone(),
         )?;
     }
-    let reach = |level: f64| -> anyhow::Result<Move> {
-        Ok(Move {
-            bound: Bound::AtLeast {
-                level: Level::new(level)?,
-            },
-            likelihood: Likelihood::CERTAIN,
-        })
-    };
     for action in ACTIONS {
         let spec = if action.moves.is_empty() {
             mk_flat(0.9)?
@@ -1437,7 +1445,7 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
                 moves: action
                     .moves
                     .iter()
-                    .map(|(s, level)| Ok((TodoId::new(*s)?, reach(*level)?)))
+                    .map(|(s, level)| Ok((TodoId::new(*s)?, reach(s, *level)?)))
                     .collect::<anyhow::Result<_>>()?,
             },
             Some(days) => Effects::Due {
@@ -1448,7 +1456,7 @@ fn write_plan<E: std::error::Error + Send + std::marker::Sync + 'static>(
                     .map(|(s, level)| {
                         Ok((
                             TodoId::new(*s)?,
-                            mk_outcome(reach(*level)?, Level::new(0.2)?)?,
+                            mk_outcome(reach(s, *level)?, Level::new(0.2)?)?,
                         ))
                     })
                     .collect::<anyhow::Result<_>>()?,

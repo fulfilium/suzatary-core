@@ -10,7 +10,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use suzatary_record::record::stored;
 
-use prodrome_data::event::{Envelope, Hash, canonical_envelope, mk_sealed, seal_hash};
+use prodrome_data::event::{Envelope, canonical_envelope, seal_hash};
 use prodrome_data::literal::Datetime;
 use prodrome_data::policy::Untrusted;
 use prodrome_term::fpl;
@@ -826,138 +826,19 @@ fn appended(root: &Path, id: &str, kind: &str, level: f64) {
     append_to(&events, GENESIS, authored_event(id, kind, level)).expect("appends");
 }
 
-/// A legacy object: sealed after `prev`, in no genesis.
-fn sealed(root: &Path, prev: Option<Hash>, id: &str, kind: &str, level: f64) -> Hash {
-    sealed_event(root, prev, authored_event(id, kind, level))
-}
-
-fn sealed_event(
-    root: &Path,
-    prev: Option<Hash>,
-    event: suzatary_record::record::ChainEvent,
-) -> Hash {
-    let object: Envelope<suzatary_record::record::ChainEvent> = mk_sealed(prev, event);
-    let name = seal_hash(&object);
-    std::fs::write(
-        root.join("events/objects")
-            .join(format!("{}.py", name.to_hex())),
-        canonical_envelope(&object),
-    )
-    .expect("an object");
-    name
-}
-
-/// Completing a todo that certainly moves a situation writes the level in a public store.
-#[test]
-fn done_writes_the_level_it_moves_in_a_public_store() {
-    let (root, instance) = a_box("door-done-level", true);
-    appended(&root, "zzsituation", "situation", 0.3);
-    appended(&root, "zzaction", "todo", 0.75);
-    crate::todos::appended(
-        &root,
-        "events",
-        crate::todos::moving("zzaction", "zzsituation"),
-    );
-    done_moves_the_situation(&instance);
-}
-
-/// A legacy store holds no genesis among its nodes, so the todo is named by the chain's home, as
-/// `todo show` names it.
-#[test]
-fn done_writes_the_level_it_moves_in_a_legacy_store() {
-    let (root, instance) = a_box("door-done-legacy", true);
-    for name in held(&root) {
-        std::fs::remove_file(root.join("events/objects").join(name)).expect("an object goes");
-    }
-    let situation = sealed(&root, None, "zzsituation", "situation", 0.3);
-    let action = sealed(&root, Some(situation), "zzaction", "todo", 0.75);
-    sealed_event(
-        &root,
-        Some(action),
-        stored(crate::todos::moving("zzaction", "zzsituation")),
-    );
-    done_moves_the_situation(&instance);
-}
-
-fn done_moves_the_situation(instance: &Path) {
-    let keys = [(suzatary_signatures::signatures::BOX_KEY, SEED.to_owned())];
-    let run = |args: &[&str]| took(args[1], &signing(instance, args, &keys));
-    run(&["todo", "done", "zzaction"]);
-    let shown = signing(instance, &["todo", "show", "--json", "zzsituation"], &keys);
-    took("show", &shown);
-    let said = String::from_utf8_lossy(&shown.stdout);
-    assert!(
-        said.contains(r#""reading":{"type":"Level","level":"90.00%"}"#),
-        "the level was not written: {said}"
-    );
-    assert!(
-        said.contains("todo:+") && said.contains("/zzaction"),
-        "{said}"
-    );
-}
-
-/// The Prodrome's migration writes unsigned objects, which a chain with keyed actors refuses: the
-/// core's verb signs them, so the chain still verifies and no effects stay in force. A cost move
-/// is refused, and with `--drop-costs` it leaves in the same write, so only the target is linked.
-#[test]
-fn migrate_links_signs_what_it_writes() {
-    let (root, instance) = a_box("migrate-links", false);
-    appended(&root, "zzsituation", "situation", 0.3);
-    appended(&root, "zzaction", "todo", 0.75);
-    crate::todos::appended(
-        &root,
-        "events",
-        crate::todos::moving("zzaction", "zzsituation"),
-    );
-    appended(&root, "zzcost", "todo", 0.75);
-    crate::todos::appended(
-        &root,
-        "events",
-        crate::todos::costing("zzcost", "zzsituation"),
-    );
-    let keys = [
-        (suzatary_signatures::signatures::BOX_KEY, SEED.to_owned()),
-        (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
-    ];
-    let refused = signing(
-        &instance,
-        &["todos", "migrate-links", "--chain", "life"],
-        &keys,
-    );
-    assert!(!refused.status.success(), "a cost move was migrated");
-    let migrated = signing(
-        &instance,
-        &["todos", "migrate-links", "--chain", "life", "--drop-costs"],
-        &keys,
-    );
-    took("migrate-links", &migrated);
-    let said = String::from_utf8_lossy(&migrated.stdout);
-    assert!(said.contains("effects in force after 0"), "{said}");
-    assert!(said.contains("cost moves dropped 1"), "{said}");
-    assert!(said.contains("todos linked after 1"), "{said}");
-    took("verify", &signing(&instance, &["verify"], &keys));
-}
-
-/// A keyed chain that was migrated takes a todo's own percent from `todo update --percent`: a todo
+/// A keyed chain takes a todo's own percent from `todo update --percent`: a todo
 /// with no deadline reads the percent, and one with a deadline keeps its deadline.
 #[test]
 fn percent_signs_a_todos_own_price() {
     let (root, instance) = a_box("own-percent", false);
-    appended(&root, "zzsituation", "situation", 0.3);
     for id in ["zzopen", "zzdue"] {
         appended(&root, id, "todo", 0.75);
     }
-    crate::todos::appended(
-        &root,
-        "events",
-        crate::todos::moving("zzopen", "zzsituation"),
-    );
     let keys = [
         (suzatary_signatures::signatures::BOX_KEY, SEED.to_owned()),
         (suzatary_signatures::signatures::AGENT_KEY, "8".repeat(64)),
     ];
     let run = |args: &[&str]| took(args[1], &signing(&instance, args, &keys));
-    run(&["todos", "migrate-links", "--chain", "life"]);
     run(&["todo", "update", "zzdue", "--due", "2027-01-20"]);
     for id in ["zzopen", "zzdue"] {
         run(&[
@@ -977,11 +858,12 @@ fn percent_signs_a_todos_own_price() {
         String::from_utf8_lossy(&output.stdout).into_owned()
     };
     let open = shown("zzopen");
-    assert!(
-        open.contains(r#""priority":{"type":"Percent","percent":"20.00%"}"#),
-        "{open}"
-    );
     let due = shown("zzdue");
-    assert!(due.contains(r#""moves":[["due 2027-01-20"]]"#), "{due}");
-    assert!(!due.contains(r#""percent":"20.00%""#), "{due}");
+    for shown in [&open, &due] {
+        assert!(
+            shown.contains(r#""priority":{"type":"Percent","percent":"20.00%"}"#),
+            "{shown}"
+        );
+    }
+    assert!(due.contains(r#""moves":[{"due":"2027-01-20""#), "{due}");
 }

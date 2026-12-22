@@ -19,7 +19,9 @@ use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::{self, Prodrome, Stores};
 use prodrome_fpl::observe::{self, NextChange, Observation};
 use prodrome_reading::fold;
-use prodrome_reading::view::Price;
+use prodrome_reading::groups::{Moves, Plan, located};
+use prodrome_reading::view::{Price, Unlinked};
+use prodrome_todo::event::Effects;
 
 pub use read::Read;
 
@@ -54,6 +56,31 @@ pub struct Content {
     pub untrusted: Untrusted,
     pub dag: Dag<ChainEvent>,
     pub sides: Sides,
+}
+
+/// What the rows of one chain read: the home their references are named from, and the plan that
+/// holds their levels. A goal's own term does not say what the work finished since its judgment
+/// did for it, so a reader asks for a value here and not of the row.
+#[derive(Debug, Clone, Default)]
+pub struct Levels {
+    pub home: Option<Hash>,
+    plan: Option<Plan>,
+}
+
+impl Levels {
+    /// The level of `row`, which is one of the rows these levels were read from. A group keeps its
+    /// own value, because the rows of one chain do not hold its members in other chains. So does a
+    /// todo that is not open: the plan counts it as done where one of its candidate states is.
+    pub fn value<'e>(&self, row: &'e Entry) -> Result<Option<f64>, Unlinked<'e>> {
+        let own = row.value()?;
+        let at = located(row);
+        let level = self
+            .plan
+            .as_ref()
+            .filter(|plan| row.is_open() && plan.group(&at).is_none())
+            .and_then(|plan| plan.level(&at));
+        Ok(own.map(|own| level.unwrap_or(own)))
+    }
 }
 
 /// A chain's content and its readings, one per stretch between two event dates. A write makes a
@@ -406,6 +433,18 @@ impl<'a> ChainSet<'a> {
         Ok(rows)
     }
 
+    /// The levels of `rows`, which are the chain `name`'s.
+    pub fn levels(&self, name: &ChainName, rows: &[Entry]) -> Result<Levels, NotAMember> {
+        let home = self.home(name)?;
+        let stores = self.stores_of(name);
+        let plan = rows.first().and_then(|row| {
+            let (_, member) = node_of(&stores, row, home.as_ref())?;
+            let own = Stores::clone(&stores).with(located(row).0, member.clone());
+            Plan::read_unpriced(rows, self.instant(), &Moves::of(rows), &own).ok()
+        });
+        Ok(Levels { home, plan })
+    }
+
     /// The entries each todo of chain `name` holds itself, for the todos that hold any.
     pub fn noted(&self, name: &ChainName) -> Result<Noted, NotAMember> {
         let held = self.held(name)?;
@@ -454,8 +493,9 @@ impl<'a> ChainSet<'a> {
         )
     }
 
-    /// The first of every row's next change and every later object stamp, since a fold believes
-    /// an event from its `at` on (SPEC §1); never late, possibly early.
+    /// The first of every row's next change, every later deadline of an open todo, which lowers
+    /// the goals it is missed for, and every later object stamp, since a fold believes an event
+    /// from its `at` on (SPEC §1); never late, possibly early.
     pub fn next(
         &self,
         name: &ChainName,
@@ -468,8 +508,9 @@ impl<'a> ChainSet<'a> {
                 .members
                 .values()
                 .filter_map(Member::end)
-                .min()
-                .map(fpl::instant_of),
+                .map(fpl::instant_of)
+                .chain(deadlines(rows).filter(|deadline| *deadline > now))
+                .min(),
             exact: true,
         };
         let home = home_of(self.held(name)?.dag);
@@ -490,6 +531,16 @@ impl<'a> ChainSet<'a> {
             ))
         }))
     }
+}
+
+fn deadlines(rows: &[Entry]) -> impl Iterator<Item = Instant> {
+    rows.iter()
+        .filter(|row| row.is_open())
+        .flat_map(|row| &row.reading.effects)
+        .filter_map(|effects| match effects {
+            Effects::Due { deadline, .. } => Some(fpl::instant_of(*deadline)),
+            Effects::Open { .. } => None,
+        })
 }
 
 /// Whether `first.sooner(answer)` is `first` for the answer of `linked`, known without asking

@@ -1,5 +1,5 @@
-//! `suzatary todos replay --moves`: each store's moves checked against the levels it later held.
-//! It prints counts and situation ids, never a row's text or a reason.
+//! `suzatary todos replay --moves`: each store's links checked against the levels it later held.
+//! It prints counts and goal ids, never a row's text or a reason.
 
 use std::num::NonZeroU32;
 
@@ -12,7 +12,7 @@ use suzatary_plan::tally::Tally;
 
 use super::Listing;
 
-/// The moves of every store `read` holds (or of `only`), read as the stores stand at `until`.
+/// The links of every store `read` holds (or of `only`), read as the stores stand at `until`.
 pub(super) fn run(
     read: &Listing,
     only: Option<&str>,
@@ -27,7 +27,7 @@ pub(super) fn run(
     };
     let set = read.read.set(until);
     println!(
-        "moves of actions closed after {} and read {after} days later, up to {}",
+        "links of todos done after {} and read {after} days later, up to {}",
         fpl::iso(window.from),
         fpl::iso(window.until)
     );
@@ -36,44 +36,30 @@ pub(super) fn run(
             continue;
         }
         let held = set.held(chain)?;
-        let came = CameTrue::of(
-            &Ledger::of(&held.sides.0, window.until, held.untrusted),
-            window,
-        );
+        let ledger = Ledger::of(held.sides, window.from, window.until, held.untrusted)?;
+        let came = CameTrue::of(&ledger, window);
         println!("{}", chain.as_str());
-        let all = came.overall();
-        print_moved("all", &all.gains, &all.costs);
-        for (situation, moved) in &came.situations {
-            print_moved(situation.as_str(), &moved.gains, &moved.costs);
+        if !came.situations.is_empty() {
+            println!("  all: {}", counts(&came.overall()));
+        }
+        for (goal, tally) in &came.situations {
+            println!("  {goal}: {}", counts(tally));
         }
     }
     Ok(())
 }
 
-fn print_moved(name: &str, gains: &Tally, costs: &Tally) {
-    for (word, tally) in [("gains", gains), ("costs", costs)] {
-        if tally.known + tally.unknown > 0 {
-            println!("  {name} {word}: {}", counts(tally));
-        }
-    }
-}
-
 fn counts(tally: &Tally) -> String {
-    let number = |value: Option<f64>, sign: &str| {
-        value.map_or("-".to_owned(), |value| match sign {
-            "+" => format!("{value:+.2}"),
-            _ => format!("{value:.2}"),
-        })
-    };
     format!(
-        "known {}, came true {}, unknown {}, share {}, gap {}, weighted gap {}, brier {}, base {}",
+        "known {}, came true {}, unknown {}, share {}, gap {}",
         tally.known,
         tally.came_true,
         tally.unknown,
-        number(tally.share(), ""),
-        number(tally.mean_gap(), "+"),
-        number(tally.weighted_gap(), "+"),
-        number(tally.brier(), ""),
-        number(tally.share().map(|share| share * (1.0 - share)), ""),
+        tally
+            .share()
+            .map_or("-".to_owned(), |share| format!("{share:.2}")),
+        tally
+            .mean_gap()
+            .map_or("-".to_owned(), |gap| format!("{gap:+.2}")),
     )
 }

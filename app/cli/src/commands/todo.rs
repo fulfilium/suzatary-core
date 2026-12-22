@@ -2,8 +2,6 @@
 //! confirm its own writes has confirmed nothing.
 
 use std::path::Path;
-use suzatary_base::zone::Moment;
-use suzatary_inbox::situations::Ending;
 use suzatary_record::record::stored;
 use suzatary_signatures::believed::ChainSides as _;
 
@@ -12,7 +10,7 @@ use clap::Subcommand;
 use prodrome_data::event::{Actor, Hash, TodoId};
 use prodrome_data::policy::Untrusted;
 use prodrome_todo::event::{EntryKind, TodoEvent};
-use prodrome_todo::event::{mk_reopened, mk_tended};
+use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_tended};
 use prodrome_todo::group::{Edge, Referent};
 use suzatary_api::authored::{self, Writing};
 use suzatary_api::wire::{NewTodo, UpdateTodo};
@@ -32,6 +30,7 @@ use super::store_at::StoreAt;
 use crate::instance::{ChainDir, Instance};
 use suzatary_base::chains::ChainName;
 use suzatary_base::reference::{GenesisPrefix, GlobalTodo, Reference, TodoRef};
+use suzatary_base::zone::Moment;
 use suzatary_plan::listed::Urgency;
 use suzatary_plan::wait::{Audience, Kept};
 use suzatary_signatures::chain_set::Read;
@@ -162,8 +161,9 @@ pub enum Act {
         /// an objective. 0 is the geometric mean; −4 is strict. Exclusive with every field above.
         #[arg(long, allow_hyphen_values = true, value_parser = exponent, conflicts_with_all = PATCHING)]
         mean: Option<f64>,
-        /// The situations this todo feeds, comma-separated: `+s` links the todo to a situation and
-        /// `-s` drops the link: `+s,+t,-u`. Exclusive with every field above.
+        /// What this todo does for its goals, comma-separated: `+goal=0.7` states the level of the
+        /// goal once the todo is done, `+goal=0.7/0.4` also its level if the todo misses its
+        /// deadline, and `-goal` drops the link. Exclusive with every field above.
         #[arg(
             long,
             value_delimiter = ',',
@@ -172,13 +172,13 @@ pub enum Act {
             conflicts_with_all = NOT_WITH_MOVES,
         )]
         moves: Vec<MoveEdit>,
-        /// The todo's deadline: a day, which ends in the owner's zone, or `none`. A move of a
-        /// todo with a deadline names its missed level.
+        /// The todo's deadline: a day, which ends in the owner's zone, or `none`. Each goal of a
+        /// todo with a deadline has a level if the deadline is missed.
         #[arg(long, value_parser = suzatary_record::moves::text::due, conflicts_with_all = NOT_WITH_MOVES)]
         due: Option<Due>,
-        /// The todo's own percent, from 0 to 100: its course becomes the constant percent, or,
-        /// with a deadline, keeps the deadline and reads the percent at it. Its links are
-        /// untouched. Needs `--rationale`; exclusive with every other field.
+        /// The todo's own percent, from 0 to 100: its course becomes the constant percent. Refused
+        /// for a todo with goals: state the level of a goal once the todo is done, with `--moves`.
+        /// Needs `--rationale`; exclusive with every other field.
         #[arg(
             long,
             value_parser = clap::value_parser!(u8).range(0..=100),
@@ -504,16 +504,18 @@ pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
         } => {
             let form = if json { Form::Json } else { Form::Text };
             let at = at.or_now();
+            let zone = Instance::open(path)?.persona.zone;
+            let now = Moment { at, zone };
             match shown_as(&id, args.chain.as_deref())? {
                 Named::Here(chain, id) => {
                     let (_, name) = store.todos(path, chain.as_deref())?;
                     let super::store_at::Every { read, stores } = store.every(path)?;
-                    show(&read, &stores, &name, at, &id, form)
+                    show(&read, &stores, &name, now, &id, form)
                 }
                 Named::Global(global) => {
                     let super::store_at::Every { read, stores } = store.every(path)?;
                     let (name, id) = in_genesis(&read, &stores, &global, at)?;
-                    show(&read, &stores, &name, at, &id, form)
+                    show(&read, &stores, &name, now, &id, form)
                 }
             }
         }
@@ -616,8 +618,8 @@ fn act_on(path: &Path, chain: Option<&str>, act: Act) -> anyhow::Result<()> {
             },
         ),
         Act::Note(noting) => noted(chain, keys, &noting),
-        Act::Done(event) => end(instance, chain, keys, "done", Ending::Completed, &event),
-        Act::Cancel(event) => end(instance, chain, keys, "cancel", Ending::Cancelled, &event),
+        Act::Done(event) => single(chain, keys, "done", mk_completed, &event),
+        Act::Cancel(event) => single(chain, keys, "cancel", mk_cancelled, &event),
         Act::Reopen(event) => single(chain, keys, "reopen", mk_reopened, &event),
         Act::Tend(event) => single(chain, keys, "tend", mk_tended, &event),
         Act::Undo(UndoRedo { id, actor }) => undo_redo(chain, keys, Turn::Undo, &id, &who(actor)?),
@@ -972,10 +974,11 @@ fn show(
     read: &Read,
     stores: &[(ChainName, Kept)],
     name: &ChainName,
-    at: prodrome_data::literal::Datetime,
+    now: Moment,
     id: &str,
     form: Form,
 ) -> anyhow::Result<()> {
+    let at = now.at;
     let set = read.set(at);
     let (held, entries, at_row) = held_entry(&set, name, id)?;
     let entry = &entries[at_row];
@@ -985,18 +988,25 @@ fn show(
         .iter()
         .map(|(name, envelope)| (*name, envelope))
         .collect();
-    let home = suzatary_signatures::chain_set::home_of(held.dag);
+    let levels = set.levels(name, &entries)?;
     let titled = suzatary_todo::view::titled(&entries, &by_hash);
-    let Some(shown) = suzatary_todo::shown::shown(entry, &by_hash, &titled)
+    let Some(shown) = suzatary_todo::shown::shown(entry, &levels, &by_hash, &titled)
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
     else {
         bail!("no todo with id {id:?} on the chain");
     };
     let prodrome = entry
         .genesis
-        .or(home)
+        .or(levels.home)
         .context("a store that holds a todo holds its prodrome")?;
     let reading = super::todos::reading_of(&set, stores, name, id);
+    let world = prodrome_reading::view::read_with(
+        &held.sides.0,
+        &held.sides.1,
+        at,
+        held.untrusted,
+        &prodrome_fpl::fpl::Stores::new(),
+    )?;
     let printed = Printed {
         name: GlobalTodo {
             genesis: GenesisPrefix::whole(&prodrome),
@@ -1006,7 +1016,7 @@ fn show(
         reading,
         rule: suzatary_todo::view::rule(entry, &by_hash, &titled),
         calibrated: suzatary_todo::view::calibrated(id, &entries, &by_hash, &titled),
-        moves: suzatary_record::moves::shown_in(&entries, &entry.key, at, &entry.reading.effects),
+        moves: suzatary_record::moves::shown(&world.entries, &entry.key, now, &world.set)?,
         context: suzatary_record::context::of(held.sides, held.untrusted, &entry.key, at),
         shown,
     };
@@ -1059,7 +1069,7 @@ impl Printed<suzatary_todo::shown::Shown> {
                     String::new()
                 }
             );
-            for line in moves {
+            for line in moves.lines() {
                 let _ = writeln!(out, "  {line}");
             }
         }
@@ -1077,9 +1087,9 @@ struct Printed<T> {
     rule: Vec<String>,
     /// What the groups that hold it changed in calibration, oldest first.
     calibrated: Vec<suzatary_todo::wire::todo::Calibrated>,
-    /// The situations it moves, in words: one list for the effects in force, several for a
-    /// conflict; none where it moves nothing.
-    moves: Vec<Vec<String>>,
+    /// What it does for its goals: one reading for the effects in force, several for a conflict;
+    /// none where it moves nothing.
+    moves: Vec<suzatary_record::wire::Work>,
     /// The entries in force of the todo and of each group above it, nearest first.
     context: Vec<suzatary_record::context::Reaching>,
     #[serde(flatten)]
@@ -1124,39 +1134,6 @@ type Build =
     ) -> Result<suzatary_record::record::TodoEvent, prodrome_data::literal::ProdromeError>;
 
 /// A trusted lifecycle event, binding at once; an id no event mentions is refused as a typo.
-/// `todo done` and `todo cancel`: the ending and the levels its moves write.
-fn end(
-    instance: &Instance,
-    chain: &ChainDir,
-    keys: &Signers,
-    kind: &str,
-    how: Ending,
-    event: &Lifecycle,
-) -> anyhow::Result<()> {
-    lifecycle(chain, keys, kind, event, |sides, home, now, actor| {
-        suzatary_inbox::situations::ended(
-            sides,
-            &event.id,
-            how,
-            &event.note,
-            &suzatary_inbox::situations::Closing {
-                chain: chain.policy.name.as_str(),
-                now: Moment {
-                    at: now,
-                    zone: instance.persona.zone,
-                },
-                actor,
-                untrusted: &chain.policy.untrusted,
-                typeset: &suzatary_io_typeset::typeset::Closed::this_binary(),
-                home,
-            },
-        )
-        .map(|(ended, levels)| std::iter::once(ended).chain(levels).collect())
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))
-    })
-}
-
-/// A lifecycle event that writes nothing else.
 fn single(
     chain: &ChainDir,
     keys: &Signers,
@@ -1164,47 +1141,21 @@ fn single(
     build: Build,
     event: &Lifecycle,
 ) -> anyhow::Result<()> {
-    lifecycle(chain, keys, kind, event, |_, _, now, actor| {
-        build(&event.id, now, actor, &event.note)
-            .map(|event| vec![event])
-            .map_err(|e| anyhow::anyhow!("{e}"))
-    })
-}
-
-/// A lifecycle act: the events `events` builds over the chain, appended in order under the write
-/// lock.
-fn lifecycle(
-    chain: &ChainDir,
-    keys: &Signers,
-    kind: &str,
-    event: &Lifecycle,
-    events: impl FnOnce(
-        &suzatary_record::record::Sides,
-        Option<prodrome_data::event::Hash>,
-        prodrome_data::literal::Datetime,
-        &str,
-    ) -> anyhow::Result<Vec<suzatary_record::record::TodoEvent>>,
-) -> anyhow::Result<()> {
-    let Lifecycle { id, actor, .. } = event;
+    let Lifecycle { id, actor, note } = event;
     let actor = &named(chain, actor.as_deref())?;
     let store = writer(chain, keys, actor)?;
     let now = SystemClock.now();
     let _held = store.locked().context("taking the chain's write lock")?;
     let sides = store.sides().context("reading the chain")?;
     let nodes = &sides.0;
-    let home =
-        suzatary_signatures::chain_set::home_of(store.graph().context("reading the chain")?.dag());
     if !view::events_of(nodes)
         .iter()
         .any(|e| e.todo().as_str() == id)
     {
         bail!("unknown todo id {id:?} — no event in the chain mentions it");
     }
-    let mut digest = None;
-    for event in events(&sides, home, now, actor)? {
-        digest = Some(store.append(stored(event)).context("appending")?);
-    }
-    let digest = digest.context("a lifecycle act writes an event")?;
+    let event = build(id, now, actor, note).map_err(|e| anyhow::anyhow!("{e}"))?;
+    let digest = store.append(stored(event)).context("appending")?;
     let after = store.sides().context("re-reading the chain")?;
     let todo = TodoId::new(id).map_err(|e| anyhow::anyhow!("{e}"))?;
     let state = suzatary_signatures::believed::spelled(

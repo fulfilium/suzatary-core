@@ -25,7 +25,6 @@ use suzatary_signatures::chain_set::{ChainSet, home};
 use suzatary_signatures::chain_set::{NotAMember, Read};
 use suzatary_todo::shown::{Priority, gain, percent};
 
-mod migrate_links;
 mod moves;
 
 use super::at::At;
@@ -69,27 +68,15 @@ pub enum Action {
     /// gap is a prompt to write two or three actions that move the situation. It has no price and
     /// never stands among the actions of `todos open`.
     Gaps,
-    /// Replace the effects of the store `--chain` names by links, in one signed write under the
-    /// chain's lock, and print counts only, never a title or an id. A chain with a cost move
-    /// (`AtMost`) is refused with the count and nothing is written, unless `--drop-costs` removes
-    /// those moves in the same write.
-    MigrateLinks {
-        /// Drop every cost move (`AtMost`) in the same write, and print how many.
-        #[arg(long)]
-        drop_costs: bool,
-        /// The writer; the chain's owner when absent.
-        #[arg(long)]
-        actor: Option<String>,
-    },
     /// The same readings at each instant from `--from` to `--at` (default now), `--every` apart:
     /// the value of each store's root and of each group, and the open rows by price. It only reads.
     /// With `--json`, one record per line.
     ///
-    /// With `--moves`, no frames: each action closed done after `--from` is read `--after` days
-    /// past its close, and the moves it predicted (a situation held at or above, or at or below, a
-    /// level) are counted as came true, did not, or unknown where no level was written since.
-    /// Only an action whose `--after` days have passed by `--at` is read. It prints counts and
-    /// situation ids only.
+    /// With `--moves`, no frames: each todo done after `--from` claims, for each goal that it
+    /// moves, the level that the plan gives the goal just after the completion. The next judgment
+    /// of that goal within `--after` days answers: the claim came true, did not, or is unknown
+    /// where nobody judged the goal. Only a todo whose `--after` days have passed by `--at` is
+    /// read. It prints counts and goal ids only.
     Replay {
         /// The first instant, an ISO date or instant (UTC).
         #[arg(long, value_name = "INSTANT", value_parser = super::at::instant)]
@@ -100,10 +87,10 @@ pub enum Action {
         /// Print each instant as one JSON record.
         #[arg(long, conflicts_with = "moves")]
         json: bool,
-        /// Check the moves of closed actions against the levels the store later read.
+        /// Check the levels that finished todos claimed against the next judgment of each goal.
         #[arg(long)]
         moves: bool,
-        /// Days past each close at which the level is read; default 7.
+        /// Days past each completion in which a judgment answers; default 7.
         #[arg(long, value_name = "DAYS", requires = "moves")]
         after: Option<NonZeroU32>,
     },
@@ -157,16 +144,6 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
                 objective.as_ref(),
             )
         }
-        Action::MigrateLinks { actor, drop_costs } => migrate_links::run(
-            path,
-            args.chain.as_deref(),
-            actor.as_deref(),
-            if *drop_costs {
-                migrate_links::OnCosts::Drop
-            } else {
-                migrate_links::OnCosts::Refuse
-            },
-        ),
         Action::Gaps => gaps(&read, args.chain.as_deref(), args.at.or_now()),
         Action::Replay {
             from,

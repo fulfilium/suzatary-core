@@ -21,6 +21,7 @@ use crate::verb::{Surface, verbs};
 use suzatary_base::chains::ChainPolicy;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::writer::Writer;
+use suzatary_base::zone::Zone;
 use suzatary_conversations::secretary::tool_name::ToolName;
 use suzatary_conversations::secretary::verb_name::{Binding, VerbName};
 use suzatary_digest::secretary::compaction::Reading;
@@ -123,6 +124,10 @@ impl Holds for SecretarySurface {
 
     fn chain<'a>(call: &Self::Call<'a>) -> &'a ChainPolicy {
         call.chain
+    }
+
+    fn zone(call: &Self::Call<'_>) -> Zone {
+        call.deployment.zone
     }
 
     fn write(call: &Call<'_>, acts: Vec<Act>, carded: IfCarded) -> Result<Value, Refusal> {

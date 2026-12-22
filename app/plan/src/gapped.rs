@@ -7,7 +7,7 @@
 use std::cmp::Ordering;
 
 use prodrome_data::event::TodoId;
-use prodrome_reading::groups::Step;
+use prodrome_reading::groups::{Step, located};
 use suzatary_base::chains::ChainName;
 use suzatary_record::decoration::records_of;
 use suzatary_signatures::chain_set::{ChainSet, NotAMember};
@@ -49,9 +49,15 @@ fn read(set: &ChainSet<'_>, chain: &ChainName) -> Result<Vec<Gapped>, NotAMember
         return Ok(Vec::new());
     };
     let records = records_of(&held.sides.0);
-    let rows = Rows::new(&entries, &records, &env);
-    Ok(rows
-        .own_gaps(set.instant(), Step::DEFAULT)
+    let situations = entries
+        .iter()
+        .filter(|entry| {
+            let written = entry.content().first().and_then(|name| records.get(name));
+            written.is_some_and(|record| record.payload.is_situation())
+        })
+        .map(located);
+    Ok(Rows::new(&entries, &env)
+        .own_gaps(situations, set.instant(), Step::DEFAULT)
         .into_iter()
         .flatten()
         .map(|((_, situation), gap)| Gapped {
