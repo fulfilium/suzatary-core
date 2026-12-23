@@ -264,6 +264,7 @@ const PRICED = `document.querySelectorAll(".tree .row .markpct").length > 0`;
 
 /** The store whose situations stand under no group: no root, so the box sends no price. */
 const UNROOTED = required("E2E_BASE_UNROOTED");
+const SPLIT = required("E2E_BASE_SPLIT");
 const WEIGHTED = required("E2E_BASE_WEIGHTED");
 /** The store of one todo that two writers changed apart, in its words and in its number. */
 const APART = required("E2E_BASE_APART");
@@ -424,6 +425,8 @@ const SHOTS: readonly Shot[] = [
   { name: "list-planned", hash: "#/", base: PLANNED, ready: PRICED },
   // A store that sends no price: a situation no group holds is a section of its own, the todos that move it stand under it, and the page waits until no chain is reported unread.
   { name: "list-unrooted", hash: "#/", base: UNROOTED, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
+  // Two goals at the top: the list says why nothing is ranked.
+  { name: "list-split", hash: "#/", base: SPLIT, ready: `document.querySelectorAll(".tree .row").length > 0 && !document.body.innerText.includes("could not be read")` },
   { name: "list-weighted", hash: "#/", base: WEIGHTED, ready: `document.body.innerText.includes("matters little")` },
   // A weighted group's own page: how it is composed, its rule line and the note on the member with an offset.
   { name: "todo-weighted-group", hash: "#/todo/home", base: WEIGHTED, ready: `document.querySelector(".todoview .grouprule .rationale") !== null` },

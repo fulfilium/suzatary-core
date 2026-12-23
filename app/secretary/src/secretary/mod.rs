@@ -22,6 +22,7 @@ pub mod keep;
 pub mod live_shape;
 pub mod mail_health;
 pub mod opening;
+pub mod ranking;
 pub mod read_holders;
 mod record;
 pub mod review;
