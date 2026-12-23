@@ -22,4 +22,5 @@ export const GALLERY: readonly GalleryScene[] = [
   { name: "phone cards, dark", width: "phone", theme: "dark", takes: "cards" },
   // The phone scene alone runs close to the test's time limit.
   { name: "phone, light, small fixes", width: "phone", theme: "light", takes: "split" },
+  { name: "phone, dark, small fixes", width: "phone", theme: "dark", takes: "split" },
 ];
