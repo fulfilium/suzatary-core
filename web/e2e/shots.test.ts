@@ -567,6 +567,30 @@ const SHOTS: readonly Shot[] = [
       await snap("moves-linked-due");
     },
   },
+  // The thirty days of a goal whose finished linked work moved its level, and of a todo that nothing moves.
+  {
+    name: "thirty",
+    split: true,
+    hash: "#/",
+    ready: `document.querySelectorAll(".tree .row").length > 0`,
+    base: WRITE_BASE,
+    act: async (page: Page, snap: (name: string) => Promise<void>): Promise<void> => {
+      const [goal, work, still] = ["tidyrooms", "scrubfloor", "waterplant"];
+      atTheTerminal(["situation", "add", goal, "--body", "Tidy rooms", "--level", "0.3", "--why", "Declared by the gallery."]);
+      atTheTerminal(["todo", "add", work, "--body", "Scrub the floor"]);
+      atTheTerminal(["todo", "update", work, "--moves", `+${goal}=0.7`]);
+      atTheTerminal(["todo", "done", work]);
+      atTheTerminal(["todo", "add", still, "--body", "Water the plant", "--periodic-days", "20", "--from", "90", "--to", "30", "--rationale", "It dries out."]);
+      for (const [id, name] of [[goal, "thirty-goal"], [still, "thirty-still"]] as const) {
+        await page.navigate(`${WRITE_BASE}/api/about`);
+        await page.navigate(`${WRITE_BASE}/#/todo/${id}`);
+        await page.waitFor(`document.querySelector(".curvebox svg") !== null`, { timeout: 30000 });
+        await snap(`${name}-top`);
+        await page.evaluate(`document.querySelector(".pricebox").scrollIntoView({ block: "center" })`);
+        await snap(name);
+      }
+    },
+  },
   // The form that states what a todo does for its goals: shut, nothing linked, a refusal, two goals with a date, just tapped, on its way, saved, a goal taken off, kept with the box out of reach, and undone.
   {
     name: "moves-form",

@@ -417,28 +417,49 @@ cargo tree --manifest-path app/Cargo.toml -p suzatary -e normal --prefix none | 
 cargo tree --manifest-path app/Cargo.toml -p suzatary-wasm -e normal --prefix none | sort -u
 ```
 
-## 12. Done: the two lane splits and the `e2e` read (PR #555)
+## 12. Done: the pins
+
+`nix/deps.nix` builds the registry crates in a layer of their own, below each dependency layer. That
+layer is given the lock and the manifests with the revision of every library of ours replaced by
+zeros, and empty sources for those libraries, so a moved pin leaves its derivation as it was.
+
+Measured on x86_64, `Compiling` lines after a move of the `prodrome` pin, `master` then the layering:
+
+| layer | `master` | layered | registry crates among them, layered |
+|---|---|---|---|
+| `suzatary-deps` | 809 | 115 | 0 |
+| `suzatary-model-deps` | 175 | 40 | 0 |
+| `suzatary-wasm-deps` | 172 | 55 | 0 |
+| `suzatary-wasm-dev-deps` | 172 | 55 | 0 |
+
+The two layers together are larger than the one they replace by 24 MiB, summed over the four.
+
+Not covered: the typesetter's dependency layer is built by Prosopon's own flake, keyed by Prosopon's
+lock, so section 7's ten minutes of `build (web)` stay until that flake does the same.
+
+## 13. Done: the two lane splits and the `e2e` read (PR #555)
 
 The timed scenes run in `e2e-timed-1` and `e2e-timed-2`, each gallery lane's shards share the
 gallery scene by scene, and `e2e` reads the server its scenes drive.
 
-Work of each lane in run 51308327204, one gate, beside the medians of section 3, in minutes:
+Work of each lane in two gates, beside the medians of section 3, in minutes:
 
-| lane | before | run 51308327204 |
-|---|---|---|
-| `middle-wide` | 17.2 | 11.0 |
-| `phone-light` | 13.1 | 12.0 |
-| `phone-dark` | 12.6 | 12.1 |
-| `e2e-timed-1` | 18.4 (as `e2e-timed`) | 17.1 |
-| `e2e-timed-2` | | 11.2 (one scene failed) |
+| lane | before | run 51308327204 | run 51319973487 |
+|---|---|---|---|
+| `middle-wide` | 17.2 | 11.0 | 11.1 |
+| `phone-light` | 13.1 | 12.0 | 12.1 |
+| `phone-dark` | 12.6 | 12.1 | 11.8 |
+| `e2e-timed-1` | 18.4 (as `e2e-timed`) | 17.1 | 13.4 |
+| `e2e-timed-2` | | 11.2 (one scene failed) | 8.2 |
 
-`middle-wide` is within the 12 minutes of section 8. `e2e-timed-1` is over its 13 minutes:
+`middle-wide` is within the 12 minutes of section 8. `e2e-timed-1` is over its 13 minutes in both
+gates, by 4.1 and by 0.4:
 
-- about 4 minutes pass before the `e2e` step starts, and about 4.5 minutes of the step are outside
-  the scenes (in both timed lanes);
-- the scenes are divided by position, not by length: 584 seconds of them fell to the first lane and
-  274 to the second. `tiles` took 377 seconds in the first, 178 of them in one scene, and `bigstore`
-  ran alone after the shards for 89.
+- the scenes are divided by position, not by length: the first lane ran them for 584 and 500 seconds,
+  the second for 274 and 210;
+- the two gates differ mostly outside the scenes: the `e2e` step spent about 270 and 160 seconds
+  there, and about 4.1 and 3.4 minutes passed before it started;
+- in the second gate `tiles` took 332 of the first lane's seconds, and `bigstore` ran alone after
+  the shards for 80.
 
-Even halves would put a timed lane near 15 minutes, so dividing the scenes does not reach 13 by
-itself. No timeout or bound was raised.
+No timeout or bound was raised.
