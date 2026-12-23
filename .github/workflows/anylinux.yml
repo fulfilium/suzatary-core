@@ -106,8 +106,13 @@ jobs:
 
       - name: A foreign file in /etc is refused before anything moves
         run: |
-          printf '#!/bin/sh\n# cert --cert-file CERT --key-file KEY DOMAIN\necho "cert of $6" >"$3"; umask 077; echo key >"$5"\n' |
-            sudo tee /usr/bin/tailscale >/dev/null
+          sudo tee /usr/bin/tailscale >/dev/null <<'STUB'
+          #!/bin/sh
+          # cert --cert-file CERT --key-file KEY DOMAIN
+          echo "cert of $6" >"$3"
+          umask 077
+          echo key >"$5"
+          STUB
           sudo chmod 755 /usr/bin/tailscale
           sed -i 's/^}/  web.tlsDomain = "box.example.test";\n}/' "$HOME/.config/suzatary/box.nix"
           echo '# someone else made this' | sudo tee /etc/sysctl.d/50-suzatary.conf
