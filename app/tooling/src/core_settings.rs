@@ -1,14 +1,12 @@
-//! `train core-settings`: the settings that let core (the public repository) run the gate and its
-//! merge queue, set once by the operator at a terminal. Idempotent. Only an administrator may move
-//! master, else a gate branch's workflow could move master and run its own code beside the cache
-//! token, and the token goes to GitHub on stdin, so it is in no argument, file or printed line.
+//! `train core-settings`: the settings that let core (the public repository) run the gate, set once
+//! by the operator at a terminal. Idempotent. Only an administrator may move master, else a gate
+//! branch's workflow could move master and run its own code beside the cache token, and the token
+//! goes to GitHub on stdin, so it is in no argument, file or printed line.
 //!
 //! Every call goes through `Hub`, which names a read and a write apart, so `--dry` sends the
 //! reads and prints the writes by what each call is, never by reading its arguments.
 
 use crate::Error;
-use crate::live::Touch;
-use crate::settings::RULESET;
 use serde_json::{Value, json};
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -26,20 +24,14 @@ const UPDATE_RULES: &str = "master-updates-admin-only";
 const ENVIRONMENT: &str = "cachix";
 const TOKEN: &str = "CACHIX_AUTH_TOKEN";
 
-/// Core's merge queue, left as it is, set in shadow with its ruleset, or deleted.
-pub enum Queue {
-    Untouched,
-    Shadow(Value),
-    Off,
-}
-
 /// The token, which no print can show.
 pub(crate) struct Token(String);
 
-/// What the operator asked of the settings.
-pub struct Settle {
-    pub repo: String,
-    pub queue: Queue,
+/// Whether the writes are sent, or printed and not sent.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Touch {
+    Dry,
+    Post,
 }
 
 /// `gh`, by what a call does to GitHub.
@@ -422,44 +414,13 @@ fn cache_token(
     Ok(())
 }
 
-fn merge_queue(hub: &mut impl Hub, repo: &str, queue: &Queue) -> Result<(), Error> {
-    match queue {
-        Queue::Untouched => {}
-        Queue::Shadow(ruleset) => {
-            say(&format!(
-                "the ruleset {RULESET}: the merge queue on, the status live not required"
-            ));
-            put_ruleset(hub, repo, RULESET, ruleset)?;
-        }
-        Queue::Off => {
-            say(&format!(
-                "the ruleset {RULESET} deleted: the merge queue off"
-            ));
-            if let Some(id) = ruleset_id(hub, repo, RULESET)? {
-                hub.write(
-                    &[
-                        "api",
-                        "--silent",
-                        "-X",
-                        "DELETE",
-                        &format!("repos/{repo}/rulesets/{id}"),
-                    ],
-                    None,
-                )?;
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Core's settings made as `settle` asks. Nothing is set where the repository is private, whose
+/// Core's settings made. Nothing is set where the repository is private, whose
 /// runners are not free.
 pub(crate) fn settle_with(
     hub: &mut impl Hub,
-    settle: &Settle,
+    repo: &str,
     token: &mut dyn FnMut() -> Result<Token, Error>,
 ) -> Result<(), Error> {
-    let repo = &settle.repo;
     let visibility = hub.read(&[
         "repo",
         "view",
@@ -476,28 +437,27 @@ pub(crate) fn settle_with(
     }
     actions(hub, repo)?;
     workflows(hub, repo)?;
-    // The train's publish pushes as the owner, an administrator; a run's token never is one.
+    // The maintainer merges as an administrator; a run's token never is one.
     // Core's fast-forward ruleset is left as it is.
     say(&format!(
         "the ruleset {UPDATE_RULES}, under which only an administrator may move master"
     ));
     put_ruleset(hub, repo, UPDATE_RULES, &update_rules())?;
     cache_token(hub, repo, token)?;
-    merge_queue(hub, repo, &settle.queue)?;
     say("done");
     Ok(())
 }
 
-/// Core's settings made as `settle` asks, with `gh` and secretspec; sends no write when `touch` is dry.
-pub fn run(settle: &Settle, touch: Touch) -> Result<u8, Error> {
+/// The settings of `repo` made, with `gh` and secretspec; sends no write when `touch` is dry.
+pub fn run(repo: &str, touch: Touch) -> Result<u8, Error> {
     if touch == Touch::Post && crate::admitted::Terminal::stdin().is_none() {
         return Err(Error::Said(
             "the operator runs this at a terminal, once; it is never run by a script.".into(),
         ));
     }
     match touch {
-        Touch::Post => settle_with(&mut Gh, settle, &mut read_token)?,
-        Touch::Dry => settle_with(&mut Dry(Gh), settle, &mut read_token)?,
+        Touch::Post => settle_with(&mut Gh, repo, &mut read_token)?,
+        Touch::Dry => settle_with(&mut Dry(Gh), repo, &mut read_token)?,
     }
     Ok(0)
 }
@@ -507,7 +467,9 @@ mod tests {
     use super::*;
     use crate::fixture::Fake;
 
-    fn core(queue: Queue) -> (Fake, Settle) {
+    const REPO: &str = "example/core";
+
+    fn core() -> Fake {
         let mut hub = Fake::default();
         hub.says.insert("repo view".into(), "PUBLIC".into());
         hub.says.insert(
@@ -519,13 +481,7 @@ mod tests {
             "7\tbranch\tmaster\n8\tbranch\tgate/x\n".into(),
         );
         hub.says.insert("secret list".into(), format!("{TOKEN}\n"));
-        (
-            hub,
-            Settle {
-                repo: "example/core".into(),
-                queue,
-            },
-        )
+        hub
     }
 
     /// Master moves only for an administrator, and the cache token is held by the one
@@ -533,8 +489,8 @@ mod tests {
     /// token with code of its own.
     #[test]
     fn only_an_administrator_moves_master_and_only_master_reaches_the_token() {
-        let (mut hub, settle) = core(Queue::Untouched);
-        settle_with(&mut hub, &settle, &mut || Ok(Token("secret".into()))).expect("settled");
+        let mut hub = core();
+        settle_with(&mut hub, REPO, &mut || Ok(Token("secret".into()))).expect("settled");
         let log = hub.logged();
         let rules = log
             .iter()
@@ -569,9 +525,9 @@ mod tests {
     /// A private repository is left alone, whose runners are not free.
     #[test]
     fn a_private_repository_is_left_alone() {
-        let (mut hub, settle) = core(Queue::Untouched);
+        let mut hub = core();
         hub.says.insert("repo view".into(), "PRIVATE".into());
-        settle_with(&mut hub, &settle, &mut || Ok(Token("secret".into()))).expect_err("refused");
+        settle_with(&mut hub, REPO, &mut || Ok(Token("secret".into()))).expect_err("refused");
         assert!(
             hub.logged().iter().all(|call| call.starts_with("read")),
             "{:?}",
@@ -582,9 +538,8 @@ mod tests {
     /// `--dry` sends the reads and no write, and never reads the secret.
     #[test]
     fn a_dry_run_sends_no_write_and_reads_no_secret() {
-        let (hub, settle) = core(Queue::Off);
-        let mut dry = Dry(hub);
-        settle_with(&mut dry, &settle, &mut || panic!("the secret was read")).expect("settled");
+        let mut dry = Dry(core());
+        settle_with(&mut dry, REPO, &mut || panic!("the secret was read")).expect("settled");
         assert!(
             dry.0.logged().iter().all(|call| call.starts_with("read")),
             "{:?}",

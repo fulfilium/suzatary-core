@@ -94,8 +94,8 @@ refuses each of these:
 
 The check also refuses a file that it cannot read as words, such as a binary file or a long
 run of base64 or hex. To admit such a file, add the line that `sha256sum <path>` prints to
-`scripts/public-admitted.sha256`. The maintainer admits the file when
-reviewing the pull request.
+`scripts/public-admitted.sha256`. The maintainer reads that line in your
+pull request.
 
 ## Licence
 

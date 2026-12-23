@@ -1,26 +1,23 @@
-//! The one runner of the train's children: each in a process group of its own, signalled as a
-//! group, and every reap, timer and signal received on one channel.
+//! The one runner of the train's children: one at a time, each in a process group of its own,
+//! signalled as a group; its end and every signal come on one channel.
 
 use rustix::event::{PollFd, PollFlags};
 use rustix::process::{Pid, Signal, WaitOptions};
-use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::os::fd::AsFd;
 use std::os::unix::process::CommandExt;
-use std::path::PathBuf;
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
 
-/// What the runner tells its client, one at a time.
-pub enum Event<K, A> {
-    /// Every process of the child's group is gone: its leader's status.
-    Exited {
-        key: K,
-        status: Status,
-    },
+/// What stopped a child before its own end.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(crate) enum Cut {
+    /// It ran past its bound.
+    Bound,
+    /// The first signal this process was sent, whether or not the bound had passed.
     Signal(Signal),
-    Woke(A),
 }
 
 /// A leader's exit status, as a shell gives it (128 plus the signal that killed it), read from
@@ -55,8 +52,10 @@ pub fn keep_children() -> std::io::Result<()> {
 /// gate's own, so a gate told to stop has stopped its lanes before the train kills it.
 pub(crate) const GRACE: Duration = Duration::from_secs(10);
 
-enum Mail<K, A> {
-    Event(Event<K, A>),
+enum Mail {
+    /// Every process of the child's group is gone: its leader's status.
+    Exited(Status),
+    Signal(Signal),
     Value(Box<dyn std::any::Any + Send>),
 }
 
@@ -89,15 +88,12 @@ impl Child {
     }
 }
 
-pub(crate) struct Supervisor<K, A> {
-    to: Sender<Mail<K, A>>,
-    mail: Receiver<Mail<K, A>>,
-    alarms: Vec<(Instant, A)>,
-    /// Events that came while `until` waited, for `recv`.
-    kept: VecDeque<Event<K, A>>,
+pub(crate) struct Supervisor {
+    to: Sender<Mail>,
+    mail: Receiver<Mail>,
 }
 
-impl<K: Send + 'static, A: Send + 'static> Supervisor<K, A> {
+impl Supervisor {
     /// The runner of this process, made once: HUP, INT and TERM become events, and the process
     /// is its children's subreaper, so a group's orphans are reaped here and a group is gone only
     /// when the last of them is.
@@ -113,24 +109,35 @@ impl<K: Send + 'static, A: Send + 'static> Supervisor<K, A> {
         std::thread::spawn(move || {
             for raw in signals.forever() {
                 if let Some(signal) = Signal::from_named_raw(raw) {
-                    let _ = said.send(Mail::Event(Event::Signal(signal)));
+                    let _ = said.send(Mail::Signal(signal));
                 }
             }
         });
-        Ok(Supervisor {
-            to,
-            mail,
-            alarms: Vec::new(),
-            kept: VecDeque::new(),
-        })
+        Ok(Supervisor { to, mail })
     }
 
-    /// Starts `cmd` as `key`, its output written to the file `log` and shown on stderr, as `tee`;
-    /// its `Exited` comes once its whole group is gone. When the leader
-    /// ends, the rest of its group is stopped (TERM, then KILL after `GRACE`), as the shell's
-    /// `group_wait` did, and its output is read only until the group is gone, whatever else still
-    /// holds the pipe. A command that cannot start ends at once, its status unread.
-    pub fn start(&mut self, key: K, mut cmd: Command, log: PathBuf) -> Option<Child> {
+    /// Runs `cmd` to its end, its output written to the file `log` and shown on stderr, as `tee`;
+    /// `started` is handed the group once it runs. Gives its status and what cut it: the group is
+    /// sent TERM past `bound` or at a signal, whichever comes first, and KILL `GRACE` after that.
+    /// A command that cannot start is said, and its status is `Unread`.
+    pub fn run(
+        &mut self,
+        cmd: Command,
+        log: &Path,
+        bound: Option<Duration>,
+        started: impl FnOnce(&Child),
+    ) -> (Status, Option<Cut>) {
+        let Some(child) = self.start(cmd, log) else {
+            return (Status::Unread, None);
+        };
+        started(&child);
+        self.end(child, bound)
+    }
+
+    /// When the leader ends, the rest of its group is stopped (TERM, then KILL
+    /// after `GRACE`), and its output is read only until the group is gone, whatever else still
+    /// holds the pipe.
+    fn start(&self, mut cmd: Command, log: &Path) -> Option<Child> {
         cmd.process_group(0).stdin(Stdio::null());
         let spawned = (|| {
             let (read, write) = std::io::pipe()?;
@@ -144,10 +151,6 @@ impl<K: Send + 'static, A: Send + 'static> Supervisor<K, A> {
             Ok(spawned) => spawned,
             Err(e) => {
                 eprintln!("train: {} did not start: {e}", cmd.get_program().display());
-                self.post(Event::Exited {
-                    key,
-                    status: Status::Unread,
-                });
                 return None;
             }
         };
@@ -166,47 +169,44 @@ impl<K: Send + 'static, A: Send + 'static> Supervisor<K, A> {
             let status = reap_group(pid, GRACE);
             drop(wake);
             let _ = reader.join();
-            let _ = to.send(Mail::Event(Event::Exited { key, status }));
+            let _ = to.send(Mail::Exited(status));
         });
         Some(Child(pid))
     }
 
-    /// `alarm` comes as an event once `after` has passed.
-    pub fn wake(&mut self, after: Duration, alarm: A) {
-        self.alarms.push((Instant::now() + after, alarm));
-    }
-
-    /// An event as if the runner had seen it: a child that could not even be prepared.
-    pub fn post(&self, event: Event<K, A>) {
-        let _ = self.to.send(Mail::Event(event));
-    }
-
-    /// The next event; nothing else waits.
-    pub fn recv(&mut self) -> Event<K, A> {
-        if let Some(event) = self.kept.pop_front() {
-            return event;
-        }
+    fn end(&mut self, child: Child, bound: Option<Duration>) -> (Status, Option<Cut>) {
+        let mut cut = None;
+        let mut alarm = bound.map(|bound| Instant::now() + bound);
         loop {
-            let soonest = (0..self.alarms.len()).min_by_key(|&at| self.alarms[at].0);
-            let mail = match soonest {
+            let mail = match alarm {
                 None => self.mail.recv().map_err(|_| RecvTimeoutError::Disconnected),
                 Some(at) => self
                     .mail
-                    .recv_timeout(self.alarms[at].0.saturating_duration_since(Instant::now())),
+                    .recv_timeout(at.saturating_duration_since(Instant::now())),
             };
-            match (mail, soonest) {
-                (Ok(Mail::Event(event)), _) => return event,
-                (Err(RecvTimeoutError::Timeout), Some(at)) => {
-                    return Event::Woke(self.alarms.swap_remove(at).1);
+            let now = match (mail, cut) {
+                (Ok(Mail::Exited(status)), _) => return (status, cut),
+                (Ok(Mail::Signal(signal)), None | Some(Cut::Bound)) => Cut::Signal(signal),
+                (Err(RecvTimeoutError::Timeout), None) => Cut::Bound,
+                (Err(RecvTimeoutError::Timeout), Some(_)) => {
+                    child.signal(Signal::KILL);
+                    alarm = None;
+                    continue;
                 }
-                // The channel's senders live as long as the runner: neither happens.
-                (Ok(Mail::Value(_)) | Err(_), _) => {}
+                // Told already; and the channel's senders live as long as the runner.
+                (Ok(Mail::Signal(_)), Some(Cut::Signal(_)))
+                | (Ok(Mail::Value(_)) | Err(RecvTimeoutError::Disconnected), _) => continue,
+            };
+            if cut.is_none() {
+                child.signal(Signal::TERM);
+                alarm = Some(Instant::now() + GRACE);
             }
+            cut = Some(now);
         }
     }
 
-    /// `work`'s value, or the first signal that comes before it; events of children are kept
-    /// for later. For a wait with no child, as the nightly's for the lock.
+    /// `work`'s value, or the first signal that comes before it: a wait with no child, as the
+    /// nightly's for the lock.
     pub fn until<T: Send + 'static>(
         &mut self,
         work: impl FnOnce() -> T + Send + 'static,
@@ -220,9 +220,8 @@ impl<K: Send + 'static, A: Send + 'static> Supervisor<K, A> {
                         return Ok(*value);
                     }
                 }
-                Ok(Mail::Event(Event::Signal(signal))) => return Err(signal),
-                Ok(Mail::Event(event)) => self.kept.push_back(event),
-                Err(_) => {}
+                Ok(Mail::Signal(signal)) => return Err(signal),
+                Ok(Mail::Exited(_)) | Err(_) => {}
             }
         }
     }

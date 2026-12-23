@@ -50,8 +50,7 @@ The command sets:
   secret.
 
 A second ruleset keeps `master` fast-forward only and undeletable; no script sets
-it. `core-settings --queue shadow|off` sets or deletes a third, `master-merge-queue`,
-which turns GitHub's merge queue on ([`app/tooling/README.md`](../app/tooling/README.md)).
+it.
 
 The update rule matters because `default_workflow_permissions=read` is only a
 default. A workflow file on a pushed branch runs on that push, and it may ask for

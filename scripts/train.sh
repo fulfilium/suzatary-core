@@ -1,17 +1,11 @@
 #!/usr/bin/env bash
-# The box's gates on core's master: the nightly gate, and the live half of the merge queue's heads.
+# The box's own verbs on core's master: the nightly gate, a release, and two set-up verbs.
 #
 #   nightly [--instance <file>]
 #                    the live half, full, on origin/master; a red one files a todo
-#   live [--dry] [--watch] [--instance <file>]
-#                    core's merge queue polled: the live half of the head the poller names, and a
-#                    status `live` on each head; no lock but while it judges (the tool's `live`)
-#   admit <pr> <commit>
-#                    at a terminal: the maintainer read <pr> at its head <commit>, so `live` may run
-#                    a queue head that merges it
 #   release          the release of what origin/master holds, cut by the maintainer in a clean
 #                    clone of the public repository before a deploy (app/tooling/src/release.rs)
-#   core-settings [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>]
+#   core-settings [--dry] [<owner>/<repo>]
 #                    core's repository settings, set once by the operator at a terminal
 #   adopt-signatures device signatures adopted on the fetcher, after a deploy that signs
 #
@@ -40,7 +34,7 @@ die() {
 }
 say() { printf 'train: %s\n' "$*" >&2; }
 usage() {
-  echo "usage: scripts/train.sh nightly [--instance <file>] | live [--dry] [--watch] [--instance <file>] | admit <pr> <commit> | release | core-settings [--dry] [--queue shadow|off [--timeout <minutes>]] [<owner>/<repo>] | adopt-signatures" >&2
+  echo "usage: scripts/train.sh nightly [--instance <file>] | release | core-settings [--dry] [<owner>/<repo>] | adopt-signatures" >&2
   exit 64
 }
 
@@ -63,12 +57,12 @@ mkdir -p "$state"
 # The train's tool, built from this checkout before anything else into its own target under .git,
 # so a change to the tool is gated by it; under a test seam, apart, with seams.
 case "${1:-}" in
-  nightly | live | admit | release | core-settings | adopt-signatures)
+  nightly | release | core-settings | adopt-signatures)
     tool="$(git rev-parse --path-format=absolute --git-common-dir)/train/tool" features=()
     if [[ -n "${!SUZATARY_TRAIN_*}" ]]; then tool+=-seams && features=(--features seams); fi
     # Every verb but `nightly` takes no lock, so none builds into the target whose binary a locked
     # train execs.
-    [[ "$1" == nightly ]] || tool+=-live
+    [[ "$1" == nightly ]] || tool+=-unlocked
     # The account's cargo home, whatever HOME the train was handed: another registry path makes every
     # dependency dirty, and the next build compiles them all again.
     account="$(getent passwd "$(id -u)" | cut -d: -f6)" || account="$HOME"
@@ -95,7 +89,7 @@ case "${1:-}" in
 esac
 
 case "${1:-}" in
-  nightly | live | admit | release | core-settings | adopt-signatures)
+  nightly | release | core-settings | adopt-signatures)
     SUZATARY_SCRIPTS="$scripts" exec "$tool" "$@" ;;
   *) usage ;;
 esac

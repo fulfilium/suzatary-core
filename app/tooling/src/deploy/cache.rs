@@ -1,7 +1,7 @@
 use super::host::Wait;
 use super::revision::Revision;
 use super::{Deploy, refused, say};
-use crate::Error;
+use crate::{Error, git};
 use std::path::Path;
 use std::process::{Command, ExitStatus, Stdio};
 
@@ -155,7 +155,7 @@ impl Deploy {
     fn published(&self, revision: &Revision) -> Result<(), Error> {
         let e = &self.environment;
         let (remote, core) = (&revision.remote, &revision.core);
-        let Some(publications) = e.publications.clone().or_else(|| github(remote)) else {
+        let Some(publications) = e.publications.clone().or_else(|| git::github_repo(remote)) else {
             return refused(format!(
                 "no binary cache holds the builds of {}, and no publication run fills it: {remote} \
                  is not on GitHub (see SUZATARY_DEPLOY_PUBLICATIONS). Nothing moved.",
@@ -211,14 +211,4 @@ impl Deploy {
             )),
         }
     }
-}
-
-/// `owner/name` of a GitHub repository's URL, as its publication runs are asked by.
-fn github(remote: &str) -> Option<String> {
-    let (owner, name) = remote
-        .strip_prefix("https://github.com/")?
-        .split_once('/')?;
-    let name = name.strip_suffix(".git").unwrap_or(name);
-    (!owner.is_empty() && !name.is_empty() && !name.contains('/'))
-        .then(|| format!("{owner}/{name}"))
 }

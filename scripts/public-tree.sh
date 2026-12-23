@@ -292,7 +292,7 @@ check() {
 case "${1:-}" in
   --check)
     shift
-    rules=whole strict="" admitted="" admit_by=train full="${SUZATARY_GUARD_FULL:+1}"
+    rules=whole strict="" admitted="" admit_by=manifest full="${SUZATARY_GUARD_FULL:+1}"
     if [ "${1:-}" = --full ]; then full=1 && shift; fi
     case "${1:-}" in
       --lists) rules=lists && shift ;;

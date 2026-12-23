@@ -4,8 +4,7 @@
 
 use crate::gate_run::{Train, said};
 use crate::oid::Oid;
-use crate::verbs::NIGHTLY;
-use crate::{Error, Half};
+use crate::{Error, Outcome};
 use serde_json::json;
 use std::fmt::Write as _;
 use std::io::Write as _;
@@ -26,25 +25,25 @@ impl Train {
         crate::deployed::app(&self.scripts)
     }
 
-    /// The steps that failed in the red `halves` of `commit` (the halves themselves where no
-    /// step row names one), and the todo's detail: the logs, the red scenes and the evidence kept.
-    fn detail(&self, commit: &Oid, halves: &[Half]) -> Result<(Vec<String>, String), Error> {
-        let (mut logs, mut steps, mut scenes) = (Vec::new(), Vec::new(), Vec::new());
-        for half in halves {
-            logs.extend(self.red_logs(*half, commit)?);
-            let red = self.red(*half, commit)?;
-            steps.extend(red.steps);
-            scenes.extend(red.scenes);
+    /// The steps that failed in the red half of `commit` (the half itself where no step row names
+    /// one), and the todo's detail: its log, the red scenes and the evidence kept.
+    fn detail(&self, commit: &Oid) -> Result<(Vec<String>, String), Error> {
+        let log = self.log(commit)?;
+        let log = log.strip_prefix(&self.root).unwrap_or(&log);
+        let mut red = self.red(commit)?;
+        if red.steps.is_empty() {
+            red.steps.push("live".into());
         }
-        if steps.is_empty() {
-            steps = halves.iter().map(|half| half.name().to_owned()).collect();
-        }
-        let mut detail = format!("The gate's logs are in {}.", logs.join(" "));
-        if !scenes.is_empty() {
-            let named: Vec<String> = scenes.iter().map(|scene| format!("`{scene}`")).collect();
+        let mut detail = format!("The gate's logs are in {}.", log.display());
+        if !red.scenes.is_empty() {
+            let named: Vec<String> = red
+                .scenes
+                .iter()
+                .map(|scene| format!("`{scene}`"))
+                .collect();
             let _ = write!(detail, " The red scenes: {}.", named.join(", "));
         }
-        for step in &steps {
+        for step in &red.steps {
             let kept = self
                 .state
                 .join("logs/evidence")
@@ -58,32 +57,29 @@ impl Train {
                 );
             }
         }
-        Ok((steps, detail))
+        Ok((red.steps, detail))
     }
 
-    /// What `commit`'s halves said, and the upkeep chain's one row of the gate kept true to it:
-    /// open with the failing steps while a half is red, completed by a green night. The status
+    /// What the live half of `commit` said, and the upkeep chain's one row of the gate kept true
+    /// to it: open with the failing steps while it is red, completed by a green night. The status
     /// the nightly exits with.
-    pub(crate) fn report_nightly(&self, commit: &Oid, reds: &[Half]) -> Result<u8, Error> {
-        for half in NIGHTLY {
-            say(&format!(
-                "{} half: {}",
-                half.name(),
-                self.reading(half, commit)?
-            ));
-        }
+    pub(crate) fn report_nightly(&self, commit: &Oid, outcome: Outcome) -> Result<u8, Error> {
+        say(&format!("live half: {}", outcome.word()));
         let short = commit.short();
-        let (verdict, status) = if reds.is_empty() {
-            say(&format!(
-                "the nightly gate's live half passed origin/master {short}"
-            ));
-            (json!("holds"), 0)
-        } else {
-            let (steps, detail) = self.detail(commit, reds)?;
-            let steps = steps.join(" ");
-            say(&format!("red: {steps}"));
-            let body = format!("The nightly gate is red on master {short}: {steps}.");
-            (json!({"broken": {"body": body, "detail": detail}}), 1)
+        let (verdict, status) = match outcome {
+            Outcome::Green => {
+                say(&format!(
+                    "the nightly gate's live half passed origin/master {short}"
+                ));
+                (json!("holds"), 0)
+            }
+            Outcome::Red => {
+                let (steps, detail) = self.detail(commit)?;
+                let steps = steps.join(" ");
+                say(&format!("red: {steps}"));
+                let body = format!("The nightly gate is red on master {short}: {steps}.");
+                (json!({"broken": {"body": body, "detail": detail}}), 1)
+            }
         };
         // A row for each tree is what `cleared` completes: the gate's condition is one.
         let reading = json!({
