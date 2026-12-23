@@ -51,11 +51,13 @@ export namespace literals {
   })
 
   // Settles once the core holds the literal of every object a reading reads: what it reads first is fetched beside the
-  // rest, and the loop asks again. Rejects where the box cannot be asked.
-  export const whole = (fetcher: content.Fetcher<content.Named>, store: Literals): Promise<void> =>
-    content.until(
+  // rest, and the loop asks again. Whether any was lacking at first. Rejects where the box cannot be asked.
+  export const whole = async (fetcher: content.Fetcher<content.Named>, store: Literals): Promise<boolean> => {
+    let asks = 0
+    await content.until(
       fetcher,
       () => {
+        asks += 1
         const { first, rest } = lackingLiterals(store)
         return [
           ["First", first],
@@ -64,6 +66,8 @@ export namespace literals {
       },
       () => undefined,
     )
+    return asks > 1
+  }
 
   // How many objects a reading reads that the core does not hold the literal of.
   export const lacking = (store: Literals): number => {
