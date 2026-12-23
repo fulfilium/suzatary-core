@@ -162,7 +162,9 @@ File the annual return    due 27 Dec    The household papers are filed 45 → 10
 and so does the group's rule. It is said where a group's members are set, in words that are true:
 "However badly X stands, the group counts it as at least 30%."
 
-**The Edit sheet** is the one place where a person types what a todo does:
+**The Edit sheet** is the one place where a person types what a todo does. The form of its goals and
+its deadline is on the page now, as the box "What it does for goals…" (`app/pages/src/serves.rs`).
+The rest is still a plan. The drawing says "With this done" where the page says "Once done":
 
 <img src="todosfirst/a-edit.svg" width="260" alt="The Edit sheet: the todo's words, its deadline, and two goals with a level done and a level if missed">
 
@@ -170,17 +172,19 @@ and so does the group's rule. It is said where a group's members are set, in wor
   today's form are the sliders of a cycle, and they go.
 - *The deadline* is one field of the todo, above the goals. A todo has a deadline, or repeats, or
   neither, and the three buttons choose which.
-- *Each goal* shows its level now as plain text, because this sheet does not set it. "With this done"
-  is a field. "If missed" is a second field only where the todo has a deadline.
-- *"Add a goal"* searches the goals and adds the one chosen. Both fields start at the goal's level
-  now, which says that the todo changes nothing, until the person types a level.
-- *A level that cannot be meant.* "If missed" above "With this done" is refused under the field,
-  because the store refuses it too. "With this done" below the level now is allowed, since a goal can
-  rise after the todo was written, and the line under it says "Already at 60%, so this adds nothing".
+- *Each goal* shows its level now as plain text, because this sheet does not set it. "Once done"
+  is a field. "If missed" is a second field only where the todo has a deadline. Each goal needs it then,
+  and an empty one is refused under the field: "With a date, give the level if it is missed."
+- *"Add a goal"* searches the goals and adds the one chosen. Its field is empty until the person types
+  a level, and a goal whose levels nobody changed is not in what is sent.
+- *A level that cannot be meant.* "If missed" above "Once done" is refused under the field,
+  because the store refuses it too. "Once done" at or below the level now is refused there as well: "At
+  60% now, so once done it must be above 60%." The link is stored as a part of what the goal lacks, so
+  it stays true when the goal rises later.
 - *How likely the todo is to work* is not asked, and a link does not hold it.
 
 *A todo that repeats* has the field "Repeats every N days" in place of the deadline, so no goal has
-"If missed". "With this done" is the goal's level just after each time it is done. The level then
+"If missed". "Once done" is the goal's level just after each time it is done. The level then
 falls until the next time, and the sheet says so once, under the days: "Each goal falls again until
 the next time." This is the course that `docs/CHORES-PLAN-2026-12-16.md` sets from the days alone.
 

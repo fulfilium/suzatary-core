@@ -705,6 +705,7 @@ fn a_sink_tape_holds_a_flowless_grant_to_its_paths() {
 #[test]
 fn a_web_search_is_answered_by_the_declared_lookup() {
     use suzatary_cli::commands::plugin::mailboxes::Deployed;
+    use suzatary_io_sources::web::Pass;
     use suzatary_services::web::{SearchQuery, WebFailure, WebRequest};
 
     let feed =
@@ -744,14 +745,14 @@ fn a_web_search_is_answered_by_the_declared_lookup() {
         query: SearchQuery::try_from(format!("{}/hits", feed.origin)).expect("a query"),
     };
 
-    let answered = suzatary_cli::web_performed(&fetcher, &deployed(vec![manifest]), &search)
-        .expect("the lookup answers");
+    let asked = |manifests| {
+        suzatary_cli::web_performed(&fetcher, &deployed(manifests), &search, Pass::Tapped)
+    };
+
+    let answered = asked(vec![manifest]).expect("the lookup answers");
     assert_eq!(
         answered.text,
         "1. Ada\nhttps://example.test/ada\nA first note\n\n2. Bo\nhttps://example.test/bo\n"
     );
-    assert_eq!(
-        suzatary_cli::web_performed(&fetcher, &deployed(vec![]), &search).expect_err("no lookup"),
-        WebFailure::NotSetUp
-    );
+    assert_eq!(asked(vec![]).expect_err("no lookup"), WebFailure::NotSetUp);
 }
