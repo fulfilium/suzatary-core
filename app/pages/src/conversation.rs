@@ -2156,15 +2156,10 @@ fn transcript(m: &Model) -> Node<Msg> {
         bool,
         Option<Node<Msg>>,
     );
-    let unreached = matches!((&m.held, m.connection), (Held::Unheard, Connection::Lost));
-    let coming = matches!(m.held, Held::Loading | Held::Unheard) && !unreached && m.sent.is_none();
     let (problem, nothere, unplaced, earlier, rounds_node): Parts = match &m.held {
         Held::Loading | Held::Unheard => (
             None,
-            unreached.then(|| {
-                "This conversation is not on this device yet. It opens when the box answers."
-                    .to_owned()
-            }),
+            None,
             Vec::new(),
             false,
             m.sent.as_deref().map(sending),
@@ -2210,9 +2205,11 @@ fn transcript(m: &Model) -> Node<Msg> {
             )
         }
     };
+    let coming = (matches!(m.held, Held::Loading | Held::Unheard) && m.sent.is_none())
+        .then(|| chrome::placeholder(Shape::Turns));
     let held = matches!(m.anchor, Anchor::Question(_));
     view! { Div "transcriptcontent" [
-        coming.then(|| chrome::placeholder(Shape::Turns)),
+        coming,
         view! { P "problem" {Hidden => problem.is_none()} [problem] },
         view! { P "nothere" {Hidden => nothere.is_none()} [nothere] },
         view! { Div "unplaced" [unplaced] },
