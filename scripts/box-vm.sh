@@ -13,9 +13,10 @@ die() {
 }
 
 # name, checksum, address, the SELinux mode it boots in (`-`: it has none), the packages that
-# give it a Nix with a daemon.
+# the box needs there beside its own: a Nix with a daemon, and on Debian the user's D-Bus, through
+# which the certificate unit restarts the web unit.
 images='
-debian sha512:95353a3ba8480eb3560ccbb6cff82738d9d0fb066cc30fff9ce8d6978468f8cb82d5b935b8f150d3f481f33dba62be6b2236e7a79111e33569762269867a2e42 https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-genericcloud-amd64-20261217-2695.qcow2 - nix-setup-systemd
+debian sha512:95353a3ba8480eb3560ccbb6cff82738d9d0fb066cc30fff9ce8d6978468f8cb82d5b935b8f150d3f481f33dba62be6b2236e7a79111e33569762269867a2e42 https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-genericcloud-amd64-20261217-2695.qcow2 - nix-setup-systemd,dbus-user-session
 fedora sha256:50bdc5e70f6a24f540932d15411c1c6ae9fcfa40fb990d876d83c5cc823b2ad0 https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2 Enforcing nix-daemon,policycoreutils-python-utils
 '
 
