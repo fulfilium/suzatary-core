@@ -16,9 +16,8 @@ import clock from "../algebra/clock"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
 import tokens from "../prosopon/tokens"
-import { toast } from "../view/toast"
+import { toast, updates } from "../view/toast"
 import host from "../prosopon/host"
-import plain from "../prosopon/plain"
 import type run from "../prosopon/run"
 import { VERDICTS } from "../wire/generated/pages"
 import address from "../shell/address"
@@ -342,17 +341,30 @@ export namespace program {
     }
   }
 
-  // The app has no row to hold still yet: its pages name no cause for the person's own writes, so a reading the box sends after one would wait behind "N updates" for a tap the person never meant to make. Every page tells the framework its window is empty, so a reading goes through as it did before the gate.
-  const unseen = (machine: run.Module): run.Module =>
-    new Proxy(machine, {
+  const TOUCHES: readonly string[] = ["pointerdown", "wheel", "touchstart", "keydown"]
+  // Until the person first touches THIS page it reports no rows in view: what fills a page in as it opens is taken at once.
+  const opening = (machine: run.Module, root: Element): run.Module => {
+    let touched = false
+    let seen: Uint32Array<ArrayBuffer> = new Uint32Array()
+    const letGo = (): void => TOUCHES.forEach(kind => window.removeEventListener(kind, touch, true))
+    const touch = (e: Event): void => {
+      if (e.target instanceof Node && !root.contains(e.target) && e.target !== document.body && e.target !== document.documentElement) return
+      touched = true
+      letGo()
+      // Nothing is held while no row is in view, so the wider window lets nothing through.
+      machine.look(seen)
+    }
+    for (const kind of TOUCHES) window.addEventListener(kind, touch, { capture: true, passive: true })
+    return new Proxy(machine, {
       get: (target, name) => {
         const member: unknown = Reflect.get(target, name)
         if (typeof member !== "function") return member
-        return name === "look"
-          ? () => target.look(new Uint32Array())
-          : member.bind(target)
+        if (name === "free") return () => (letGo(), target.free())
+        if (name === "look") return (ids: Uint32Array<ArrayBuffer>) => ((seen = ids), target.look(touched ? ids : new Uint32Array()))
+        return member.bind(target)
       },
     })
+  }
 
   // Only the module is awaited: the page draws when the caller calls what this returns.
   export const mount = <P extends Page>(page: P, args: Args[P], around: Around): Promise<Draw> => open(page, args, around, false)
@@ -374,7 +386,7 @@ export namespace program {
         {
           page,
           flags: () => (reads ? JSON.stringify([...rehearsal.offsetsOf(app.now().zone)]) : JSON.stringify({ ...args, context: context(placed), now: time.now() })),
-          make: flags => unseen(new glue[page](flags)),
+          make: flags => opening(new glue[page](flags), root),
           parts: parts,
           door,
           layer,
@@ -390,7 +402,7 @@ export namespace program {
           // Its keys only where no page on screen holds them.
           showed: x => (x.keys.held !== null && keysFree() ? setKeyTarget(x.keys.held) : undefined),
           painted,
-          updates: plain.updates,
+          updates,
         },
         root,
       )

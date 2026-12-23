@@ -10,7 +10,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { notInTheClear, suite, trustThisDevice, converse, unfolded } from "./harness";
+import { letIn, notInTheClear, suite, trustThisDevice, converse, unfolded } from "./harness";
 
 const app = await suite("connections");
 
@@ -49,7 +49,7 @@ app.scene("a link from an origin the calendar may not reach is stored nowhere an
   await app.page.type(`${card} .proposalsecretfield input`, LINK);
   await app.page.click(`${card} .act-store`);
   const grant = '.inboxpage .proposal.proposal-act-grant[data-conversation="setup"]';
-  await app.page.waitFor(`document.querySelector('${grant}') !== null`, { timeout: 20000 });
+  await app.page.waitFor(letIn(`document.querySelector('${grant}') !== null`), { timeout: 20000 });
   const traffic = await stopCapture();
 
   notInTheClear(traffic, LINK)
@@ -65,14 +65,14 @@ app.scene("a link from an origin the calendar may not reach is stored nowhere an
   await app.page.click(`${grant} .act-allow`);
   await app.page.click(`${grant} .act-allow.confirming`);
   // The card leaves at the tap; the box allows the origin after it.
-  await app.page.waitFor(`document.querySelector('${grant}') === null`, { timeout: 20000 });
+  await app.page.waitFor(letIn(`document.querySelector('${grant}') === null`), { timeout: 20000 });
   for (let waited = 0; !/"https:\/\/cal\.example\.test"/.test(instance()) && waited < 20000; waited += 250) await new Promise((done) => setTimeout(done, 250));
   assert.match(instance(), /"https:\/\/cal\.example\.test"/, "the tap allowed the origin in the instance file");
 
   await app.page.navigate(`${CONNECT}/#/inbox`);
   await app.page.reload();
   const removal = '.inboxpage .proposal.proposal-act-disconnect[data-conversation="connect"]';
-  await app.page.waitFor(`document.querySelector('${removal} .act-remove') !== null`, { timeout: 20000 });
+  await app.page.waitFor(letIn(`document.querySelector('${removal} .act-remove') !== null`), { timeout: 20000 });
   assert.match(
     await app.page.evaluate<string>(`document.querySelector('${removal}').textContent`),
     /todos, cards and conversations/,
@@ -80,7 +80,7 @@ app.scene("a link from an origin the calendar may not reach is stored nowhere an
   );
   await app.page.click(`${removal} .act-remove`);
   await app.page.click(`${removal} .act-remove.confirming`);
-  await app.page.waitFor(`document.querySelector('${removal}') === null`, { timeout: 20000 });
+  await app.page.waitFor(letIn(`document.querySelector('${removal}') === null`), { timeout: 20000 });
   for (let waited = 0; instance().includes(NAME) && waited < 20000; waited += 250) await new Promise((done) => setTimeout(done, 250));
   assert.equal(instance().includes(NAME), false, "the link's table is gone");
 
