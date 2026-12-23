@@ -175,7 +175,7 @@ agent todo_add [moves garbled] refused 400: act 2 (moves beta) was refused, so n
 agent todo_add [parent given] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [parent null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [parent mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_add [parent garbled] refused 404: act 1 (add beta) was refused, so nothing was appended: no todo with id '?' on the chain
+agent todo_add [parent garbled] refused 400: act 1 (add beta) was refused, so nothing was appended: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
 agent todo_add [periodic_every_days given] refused 400: `periodic_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
 agent todo_add [periodic_every_days null] answered {"acts":1,"filed":"proposal:triage/0","next":"Filed as a card in the owner's Inbox. Nothing is on the chain until he taps it; a later todo_update or record on this todo joins this card."}
 agent todo_add [periodic_every_days mistyped] refused 400: invalid type: string "7", expected usize
@@ -292,7 +292,7 @@ agent todo_update [sources garbled] refused 400: sources: a reference is todo:<c
 agent todo_update [todo_id missing] refused 400: todo_id is required
 agent todo_update [todo_id null] refused 400: invalid type: unit value, expected a string
 agent todo_update [todo_id mistyped] refused 400: invalid type: integer `7`, expected a string
-agent todo_update [todo_id garbled] refused 404: act 1 (update ?) was refused, so nothing was appended: no todo with id '?' on the chain
+agent todo_update [todo_id garbled] refused 400: act 1 (update ?) was refused, so nothing was appended: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
 agent todo_update [waiting_on given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
 agent todo_update [waiting_on null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
 agent todo_update [waiting_on mistyped] refused 400: invalid type: integer `7`, expected a string
@@ -583,7 +583,7 @@ secretary todo_add [moves garbled] refused 400: act 2 (moves beta) was refused, 
 secretary todo_add [parent given] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [parent null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [parent mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_add [parent garbled] refused 404: act 1 (add beta) was refused, so nothing was appended: no todo with id '?' on the chain
+secretary todo_add [parent garbled] refused 400: act 1 (add beta) was refused, so nothing was appended: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
 secretary todo_add [periodic_every_days given] refused 400: `periodic_every_days` needs both ends of its cycle: `cycle_from_priority` and `cycle_to_priority`
 secretary todo_add [periodic_every_days null] answered {"chain":"life","next":"This round holds words that are not the owner's own, so the write is a card they tap and nothing is on the chain until then. Say so in one clause.","proposed":0}
 secretary todo_add [periodic_every_days mistyped] refused 400: invalid type: string "7", expected usize
@@ -700,7 +700,7 @@ secretary todo_update [sources garbled] refused 400: sources: a reference is tod
 secretary todo_update [todo_id missing] refused 400: todo_id is required
 secretary todo_update [todo_id null] refused 400: invalid type: unit value, expected a string
 secretary todo_update [todo_id mistyped] refused 400: invalid type: integer `7`, expected a string
-secretary todo_update [todo_id garbled] refused 404: act 1 (update ?) was refused, so nothing was appended: no todo with id '?' on the chain
+secretary todo_update [todo_id garbled] refused 400: act 1 (update ?) was refused, so nothing was appended: todo id must match ^[a-z0-9_-]+$ (nonempty), got "?"
 secretary todo_update [waiting_on given] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
 secretary todo_update [waiting_on null] refused 400: act 1 (update alpha) was refused, so nothing was appended: 'alpha' has no priority to annotate
 secretary todo_update [waiting_on mistyped] refused 400: invalid type: integer `7`, expected a string

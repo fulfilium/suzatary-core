@@ -1740,7 +1740,7 @@ fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
         states,
         candidates,
         list,
-        para("conflictwhat", "Two writers changed this at once. Every version stands until one is chosen, and the number is the most urgent version's. Any change you make now settles it."),
+        para("conflictwhat", "Two writers changed this at once. Every version stands until one is chosen, and the number is the most urgent version's. An edit of the words settles the words, and a new priority settles the number."),
     ] })
 }
 

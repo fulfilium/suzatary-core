@@ -7,10 +7,11 @@ use prodrome_term::term::Term;
 use prodrome_todo::group::{Edge, Group, Referent};
 use suzatary_base::capability::Datetime;
 use suzatary_base::refusal::{Refusal, shown};
-use suzatary_record::record::{Authored, TodoEvent};
+use suzatary_record::record::TodoEvent;
 use suzatary_record::todo::Patch;
 
 use crate::authoring::{Composed, off_loop, respecified};
+use crate::held::Held;
 
 /// What a revision of members starts from.
 enum Parent {
@@ -42,7 +43,7 @@ fn edge(member: &str, weight: f64, offset: f64) -> Result<Edge, Refusal> {
 /// `parent` with `add` attached or changed and `remove` detached, and, given a `mean`, made only
 /// the mean of its members. A member `add` names with the offset it has is refused.
 pub fn recompose(
-    parent: &Authored,
+    parent: &Held,
     add: &[Edge],
     remove: &[Referent],
     mean: &Patch<f64>,
@@ -50,17 +51,17 @@ pub fn recompose(
     at: Datetime,
     actor: &str,
 ) -> Result<TodoEvent, Refusal> {
-    let parent_id = parent.todo.as_str();
+    let parent_id = parent.record().todo.as_str();
     if add.is_empty() && remove.is_empty() && mean.is_keep() {
         return Err(Refusal::bad_request(format!(
             "recomposing {} names no member to add or remove and no mean",
             shown(parent_id)
         )));
     }
-    let spec = match (Parent::of(&parent.payload.spec), mean) {
+    let spec = parent.respec(|spec| match (Parent::of(spec), mean) {
         (Parent::Group { exponent, edges }, mean) => {
             let exponent = mean.set().copied().unwrap_or(exponent);
-            regroup(parent_id, exponent, edges, add, remove, mean)?
+            regroup(parent_id, exponent, edges, add, remove, mean)
         }
         (Parent::Priced(composed), Patch::Set(p)) => {
             let edges = composed
@@ -68,10 +69,10 @@ pub fn recompose(
                 .iter()
                 .map(|(member, weight)| edge(member, f64::from(*weight), 0.0))
                 .collect::<Result<_, _>>()?;
-            regroup(parent_id, *p, edges, add, remove, mean)?
+            regroup(parent_id, *p, edges, add, remove, mean)
         }
-        (Parent::Priced(composed), Patch::Keep) => beside_price(parent_id, composed, add, remove)?,
-    };
+        (Parent::Priced(composed), Patch::Keep) => beside_price(parent_id, composed, add, remove),
+    })?;
     off_loop(stores, parent_id, &spec, at)
         .map_err(|looped| format!("recomposing {} would put it {looped}", shown(parent_id)))
         .map_err(Refusal::conflict)?;
@@ -82,7 +83,7 @@ pub fn recompose(
         .chain(mean.set().map(|p| format!("mean {p}")))
         .collect::<Vec<_>>();
     respecified(
-        parent,
+        parent.record(),
         spec,
         at,
         actor,

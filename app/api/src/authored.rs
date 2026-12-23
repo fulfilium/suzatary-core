@@ -9,13 +9,14 @@ use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::day::parse_day;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::{Moment, Zone};
-use suzatary_inbox::situations::{self, Ending, Situation};
+use suzatary_inbox::situations::{self, Ending};
 use suzatary_record::level::Level;
 use suzatary_record::moves::{Due, MoveEdit, Moving};
 use suzatary_record::record::{Sides, TodoEvent};
 use suzatary_record::todo::Patch;
 use suzatary_signatures::believed::Believed;
 use suzatary_todo::authoring;
+use suzatary_todo::held::Held;
 use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
 
@@ -129,17 +130,12 @@ pub fn add(
             follows: Vec::new(),
         });
     };
-    let Some(record) = suzatary_todo::todos::current(&sides.0, at, todo_id(parent)?) else {
-        return Err(Refusal::not_found(format!(
-            "no todo with id {} on the chain to be a parent",
-            shown(parent)
-        )));
-    };
     let believed =
         Believed::of(sides, at, writing.untrusted).map_err(|e| Refusal::internal(e.to_string()))?;
+    let held = Held::of(&believed, todo_id(parent)?)?;
     let (event, revision) = authoring::build_subtodo(
         &new_todo,
-        &record,
+        &held,
         &believed.stores(),
         now,
         actor,
@@ -231,30 +227,12 @@ pub fn set_level(
     at: Datetime,
     actor: &str,
     writing: Writing<'_>,
-    typeset: &dyn Typeset,
 ) -> Result<Written, Refusal> {
     let Levelling { todo, level, why } = new;
     let id = todo_id(todo)?;
-    let key = TodoId::new(id).map_err(|e| Refusal::bad_request(e.to_string()))?;
-    let Some(before) = Situation::read(sides, &key, at, writing.untrusted)? else {
-        return Err(Refusal::not_found(format!(
-            "no todo with id {} on the chain",
-            shown(id)
-        )));
-    };
+    let before = Held::read(sides, id, at, writing.untrusted)?.stretch(at);
     capped("rationale", why, MAX_RATIONALE_CHARS)?;
-    let event = situations::set_level(
-        &before,
-        level,
-        why,
-        Moment {
-            at,
-            zone: writing.zone,
-        },
-        actor,
-        &Waits::of(writing.chain, sides, at, writing.untrusted)?,
-        typeset,
-    )?;
+    let event = situations::set_level(&before, level, why, at, actor)?;
     Ok(Written {
         todo: id.to_owned(),
         event,
@@ -323,7 +301,6 @@ pub fn level(
     at: Datetime,
     actor: &str,
     writing: Writing<'_>,
-    typeset: &dyn Typeset,
 ) -> Result<Written, Refusal> {
     let Levelled {
         situation,
@@ -335,7 +312,7 @@ pub fn level(
         level: Level::new(f64::from(*percent) / 100.0)?,
         why: why.clone(),
     };
-    set_level(sides, &new, at, actor, writing, typeset)
+    set_level(sides, &new, at, actor, writing)
 }
 
 /// A todo's moves as a person edited them, through the function `todo update --moves` runs.
@@ -394,7 +371,6 @@ pub fn end(
     at: Datetime,
     actor: &str,
     writing: Writing<'_>,
-    typeset: &dyn Typeset,
 ) -> Result<Written, Refusal> {
     let Close {
         todo,
@@ -415,14 +391,12 @@ pub fn end(
         how,
         note,
         &situations::Closing {
-            chain: writing.chain,
             now: Moment {
                 at,
                 zone: writing.zone,
             },
             actor,
             untrusted: writing.untrusted,
-            typeset,
             home,
         },
     )?;
@@ -447,12 +421,7 @@ pub fn update(
 ) -> Result<Written, Refusal> {
     let UpdateTodo { todo, patch, note } = request;
     let id = todo_id(todo)?.to_owned();
-    let Some(before) = suzatary_todo::todos::current(&sides.0, at, &id) else {
-        return Err(Refusal::not_found(format!(
-            "no todo with id {} on the chain",
-            shown(&id)
-        )));
-    };
+    let before = Held::read(sides, &id, at, writing.untrusted)?;
     capped_patch(patch)?;
     let event = authoring::update_todo(
         &before,
@@ -511,16 +480,10 @@ fn recomposed(
     actor: &str,
     writing: Writing<'_>,
 ) -> Result<TodoEvent, Refusal> {
-    let Some(parent) = suzatary_todo::todos::current(&sides.0, at, group) else {
-        return Err(Refusal::not_found(format!(
-            "no todo with id {} on the chain",
-            shown(group)
-        )));
-    };
     let believed =
         Believed::of(sides, at, writing.untrusted).map_err(|e| Refusal::internal(e.to_string()))?;
     members::recompose(
-        &parent,
+        &Held::of(&believed, group)?,
         add,
         remove,
         &Patch::Keep,

@@ -8,7 +8,7 @@ use prodrome_data::event::TodoId;
 use prodrome_data::level::Likelihood;
 use prodrome_data::moves::{Bound, Move};
 use prodrome_data::policy::Untrusted;
-use prodrome_fpl::fpl::instant_of;
+use prodrome_fpl::fpl::{Instant, instant_of};
 use prodrome_reading::fold::{content, read};
 use prodrome_reading::groups::in_force as spec_in_force;
 use prodrome_reading::link;
@@ -18,7 +18,6 @@ use suzatary_base::capability::Datetime;
 
 use crate::level::Level;
 use crate::record::{Authored, Entry, Node};
-use crate::role::Role;
 use crate::todo::Patch;
 
 pub mod text;
@@ -189,16 +188,17 @@ pub enum Unfit {
 }
 
 impl Unfit {
-    /// What stops `record`, the situation's record in force, from taking a move.
+    /// What stops a situation from taking a move at `now`: its record in force, and each candidate
+    /// of its spec in force.
     #[must_use]
-    pub fn of(record: Option<&Authored>) -> Option<Unfit> {
+    pub fn of(record: Option<&Authored>, specs: &[Term], now: Instant) -> Option<Unfit> {
         let Some(record) = record else {
             return Some(Unfit::Unknown);
         };
-        let term = &record.payload.spec;
-        if Role::of(record.payload.kind.as_str(), term) != Role::Situation {
+        let judged = |spec| Level::judged(spec_in_force(spec, now)).is_some();
+        if !record.payload.is_situation() {
             Some(Unfit::NotASituation)
-        } else if Level::judged(term).is_some() {
+        } else if !specs.is_empty() && specs.iter().all(judged) {
             None
         } else {
             Some(Unfit::Measured)
@@ -226,13 +226,26 @@ pub fn stale(nodes: &[Node], at: Datetime, untrusted: &Untrusted) -> Vec<String>
         .values()
         .flat_map(|prodrome| content(prodrome, now))
         .collect();
+    let specs: BTreeMap<TodoId, Vec<Term>> = fold(nodes)
+        .prodromes()
+        .values()
+        .flat_map(|prodrome| prodrome.iter())
+        .map(|(todo, stream)| {
+            let registers = read(stream, Some(now), untrusted);
+            (
+                todo.clone(),
+                registers.specs().into_iter().cloned().collect(),
+            )
+        })
+        .collect();
     let mut found = Vec::new();
     for (todo, candidates) in in_force(nodes, at, untrusted) {
         let situations: BTreeSet<&TodoId> =
             candidates.iter().flat_map(Effects::situations).collect();
         for situation in situations {
             let record = records.get(situation).and_then(|held| held.first());
-            if let Some(unfit) = Unfit::of(record) {
+            let specs = specs.get(situation).map_or(&[][..], Vec::as_slice);
+            if let Some(unfit) = Unfit::of(record, specs, now) {
                 found.push(format!("{todo} moves {situation}, which {}", unfit.words()));
             }
         }

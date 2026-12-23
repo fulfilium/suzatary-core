@@ -14,9 +14,10 @@ use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::instant::instant_of;
 use prodrome_data::level::{Level, Likelihood};
 use prodrome_data::moves::{Bound, Move, mk_outcome};
-use prodrome_data::policy::Untrusted;
+use prodrome_data::policy::{Everything, Untrusted};
 use prodrome_fpl::fpl;
 use prodrome_fpl::plan::translate;
+use prodrome_reading::fold;
 use prodrome_reading::link::{self, Refused};
 use prodrome_term::fpl::{delta_from_hours, mk_decay, mk_flat};
 use prodrome_term::term::{Closed, KernelF, Member, Term, TermF};
@@ -37,6 +38,7 @@ use suzatary_base::zone::Moment;
 use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
 use suzatary_signatures::believed::Believed;
 
+use crate::held::Held;
 use crate::members;
 use crate::waits::Waits;
 use suzatary_record::moves::{Due, MoveEdit, Moving, Unfit};
@@ -140,7 +142,7 @@ pub struct NewTodo {
 
 /// The rationale as comment lines of about 72 columns. Required: it is the only record of why
 /// a number is what it is.
-pub(crate) fn wrap(rationale: &str) -> Result<Vec<String>, Refusal> {
+pub fn wrap(rationale: &str) -> Result<Vec<String>, Refusal> {
     if rationale.trim().is_empty() {
         return Err(Refusal::bad_request(
             "rationale is required: say WHY this priority, in one sentence. It is \
@@ -333,17 +335,22 @@ fn created_on(now: Moment) -> Result<Datetime, Refusal> {
         .map_err(|e| Refusal::bad_request(e.to_string()))
 }
 
-/// A price and the reason for it, which move together or not at all.
+/// A price and the reason for it.
 type Priced = (Term, Vec<String>);
 
-/// The new price and its reason, if the change moves either; a new price needs a fresh rationale,
-/// since the old sentence beside a new number reads as reviewed reasoning and is not.
-fn repricing(
-    before: &Authored,
-    own: &Term,
-    edit: &TodoPatch,
-    now: Moment,
-) -> Result<Option<Priced>, Refusal> {
+/// The spec the change writes, and the rationale of its record. A change that states no number
+/// writes no spec, a new rationale alone included: the reason is words of the record, and a spec
+/// written beside it would judge the todo anew. A new price needs a fresh rationale, since the
+/// old sentence beside a new number reads as reviewed reasoning and is not.
+fn repricing(before: &Held, edit: &TodoPatch, now: Moment) -> Result<Priced, Refusal> {
+    let todo = before.record().todo.as_str();
+    let own = |edit: &dyn Fn(&Term) -> Result<Term, Refusal>| {
+        before.respec(|spec| {
+            let composed = Composed::of(spec);
+            let own = edit(&composed.own)?;
+            Ok(Composed { own, ..composed }.spec())
+        })
+    };
     if let Patch::Set(to) = edit.defer_to {
         if !edit.price.is_keep() {
             return Err(Refusal::bad_request(
@@ -352,26 +359,32 @@ fn repricing(
                  land on one edit",
             ));
         }
-        if is_absent(own) {
-            return Err(Refusal::bad_request(format!(
-                "{} has no priority to defer",
-                shown(before.todo.as_str())
-            )));
-        }
-        let deferred = defer(own, to, now)?;
-        return Ok(Some((deferred, wrap(&format!("deferred to {to}"))?)));
+        let deferred = own(&|own| {
+            if is_absent(own) {
+                return Err(Refusal::bad_request(format!(
+                    "{} has no priority to defer",
+                    shown(todo)
+                )));
+            }
+            defer(own, to, now)
+        })?;
+        return Ok((deferred, wrap(&format!("deferred to {to}"))?));
     }
     let Patch::Set(price) = &edit.price else {
         let Patch::Set(rationale) = &edit.rationale else {
-            return Ok(None);
+            return Ok((fpl::mk_absent(), before.record().payload.rationale.clone()));
         };
-        if is_absent(own) {
+        if before
+            .specs()
+            .iter()
+            .all(|spec| is_absent(&Composed::of(spec).own))
+        {
             return Err(Refusal::bad_request(format!(
                 "{} has no priority to annotate",
-                shown(before.todo.as_str())
+                shown(todo)
             )));
         }
-        return Ok(Some((own.clone(), wrap(rationale)?)));
+        return Ok((fpl::mk_absent(), wrap(rationale)?));
     };
     let Some(rationale) = edit.rationale.set().filter(|r| !r.trim().is_empty()) else {
         return Err(Refusal::bad_request(
@@ -380,10 +393,10 @@ fn repricing(
              new number misrepresents it as reviewed",
         ));
     };
-    Ok(Some((
-        price.term(before.todo.as_str(), now, (!is_absent(own)).then_some(own))?,
+    Ok((
+        own(&|own| price.term(todo, now, (!is_absent(own)).then_some(own)))?,
         wrap(rationale)?,
-    )))
+    ))
 }
 
 /// A deferral: `Piecewise(Flat(1.0), [(to, term)])` with `term` unshifted; deferring again
@@ -427,7 +440,7 @@ fn already_deferred(term: &Term) -> Option<&Term> {
 ///
 /// `note` is the write's own why (`Record.note`); only a person's edit in the app passes one.
 pub fn update_todo(
-    before: &Authored,
+    held: &Held,
     edit: &TodoPatch,
     now: Moment,
     actor: &str,
@@ -446,14 +459,8 @@ pub fn update_todo(
              append cannot both land on one edit",
         ));
     }
-    let composed = Composed::of(&before.payload.spec);
-    let (spec, rationale) = match repricing(before, &composed.own, edit, now)? {
-        Some((own, rationale)) => (Composed { own, ..composed }.spec(), rationale),
-        None => (
-            before.payload.spec.clone(),
-            before.payload.rationale.clone(),
-        ),
-    };
+    let before = held.record();
+    let (spec, rationale) = repricing(held, edit, now)?;
     let body = match &edit.body {
         Patch::Keep => before.payload.body.clone(),
         Patch::Set(text) if text.trim().is_empty() => {
@@ -639,7 +646,7 @@ fn whole_weight(weight: f64) -> Option<u32> {
 /// chain as [`Believed::stores`] keys it.
 pub fn build_subtodo(
     new: &NewTodo,
-    parent: &Authored,
+    parent: &Held,
     stores: &fpl::Stores,
     now: Moment,
     actor: &str,
@@ -653,23 +660,25 @@ pub fn build_subtodo(
 }
 
 pub(crate) fn add_subtodo(
-    parent: &Authored,
+    parent: &Held,
     child: &str,
     stores: &fpl::Stores,
     at: Datetime,
     actor: &str,
 ) -> Result<TodoEvent, Refusal> {
-    let parent_id = parent.todo.as_str();
-    let mut composed = Composed::of(&parent.payload.spec);
-    if composed.holds(child) {
-        return Err(Refusal::conflict(format!(
-            "{} is already a subtodo of {}",
-            shown(child),
-            shown(parent_id)
-        )));
-    }
-    composed.attach(child);
-    let spec = composed.spec();
+    let parent_id = parent.record().todo.as_str();
+    let spec = parent.respec(|spec| {
+        let mut composed = Composed::of(spec);
+        if composed.holds(child) {
+            return Err(Refusal::conflict(format!(
+                "{} is already a subtodo of {}",
+                shown(child),
+                shown(parent_id)
+            )));
+        }
+        composed.attach(child);
+        Ok(composed.spec())
+    })?;
     off_loop(stores, parent_id, &spec, at)
         .map_err(|looped| {
             format!(
@@ -679,7 +688,13 @@ pub(crate) fn add_subtodo(
             )
         })
         .map_err(Refusal::conflict)?;
-    respecified(parent, spec, at, actor, &format!("subtodo {child}"))
+    respecified(
+        parent.record(),
+        spec,
+        at,
+        actor,
+        &format!("subtodo {child}"),
+    )
 }
 
 /// `stores` with `term` as `todo`'s function in the chain's member.
@@ -718,17 +733,29 @@ pub(crate) fn off_loop(
 }
 
 /// A confirmation: the latest provisional record re-appended, same content, by a trusted actor,
-/// with no new event kind or flag, since the authorship projection reads the latest writer.
+/// with no new event kind or flag, since the authorship projection reads the latest writer. It
+/// holds the number in force only where an untrusted actor wrote that number: a number a trusted
+/// actor stated is not in doubt, and writing it again would be a new judgment of the todo.
 ///
-/// The two refusals are the policy: content a trusted actor already wrote has nothing in
-/// doubt, and a provisional actor confirming is an agent agreeing with itself.
+/// The two refusals of an actor are the policy: content a trusted actor already wrote has nothing
+/// in doubt, and a provisional actor confirming is an agent agreeing with itself.
+///
+/// # Errors
+/// Those two, a todo with no record, or a number in conflict that an untrusted actor wrote.
 pub fn confirm_todo(
-    before: &Authored,
+    sides: &Sides,
+    todo: &str,
     at: Datetime,
     actor: &str,
     untrusted: &Untrusted,
     note: &str,
 ) -> Result<TodoEvent, Refusal> {
+    let Some(before) = crate::todos::current(&sides.0, at, todo) else {
+        return Err(Refusal::not_found(format!(
+            "no todo with id {} on the chain",
+            shown(todo)
+        )));
+    };
     let is_untrusted = |name: &str| untrusted.actors().iter().any(|a| a.as_str() == name);
     if !is_untrusted(before.actor.as_str()) {
         return Err(Refusal::conflict(format!(
@@ -743,19 +770,45 @@ pub fn confirm_todo(
             shown(actor)
         )));
     }
-    revise(before, at, actor, note)
+    let spec = claimed_number(sides, &before.todo, at, is_untrusted)?;
+    respecified(&before, spec, at, actor, note)
 }
 
-/// A new `Authored` for the same todo with only `at`, `actor` and `note` changed.
-pub fn revise(
-    before: &Authored,
+/// The number of `todo` where an untrusted actor wrote it, a revision its policy does not let
+/// bind included, and `Absent` where a trusted actor did.
+fn claimed_number(
+    sides: &Sides,
+    todo: &TodoId,
     at: Datetime,
-    actor: &str,
-    note: &str,
-) -> Result<TodoEvent, Refusal> {
-    respecified(before, before.payload.spec.clone(), at, actor, note)
+    is_untrusted: impl Fn(&str) -> bool,
+) -> Result<Term, Refusal> {
+    let folded = prodrome_dag::registers::fold(&sides.0);
+    let written: Vec<_> = folded
+        .prodromes()
+        .values()
+        .filter_map(|prodrome| prodrome.get(todo))
+        .map(|stream| fold::read(stream, Some(instant_of(at)), &Everything))
+        .collect();
+    if !written
+        .iter()
+        .flat_map(fold::Registers::spec_writes)
+        .any(|stamp| is_untrusted(stamp.event.actor().as_str()))
+    {
+        return Ok(fpl::mk_absent());
+    }
+    let mut numbers = written.iter().flat_map(fold::Registers::specs);
+    let number = numbers.next().cloned().unwrap_or_else(fpl::mk_absent);
+    if numbers.any(|other| *other != number) {
+        return Err(Refusal::conflict(format!(
+            "{} holds two priorities written apart: set its priority, then confirm it",
+            shown(todo.as_str())
+        )));
+    }
+    Ok(number)
 }
 
+/// A new `Authored` of the content of `before`, whose spec `Absent` leaves the spec in force
+/// alone.
 pub fn respecified(
     before: &Authored,
     spec: Term,
@@ -815,12 +868,15 @@ pub fn revise_effects(
             .transpose()
             .map_err(|e| Refusal::bad_request(e.to_string()))?,
     };
+    let believed = Believed::of(sides, now.at, untrusted)
+        .map_err(|failed| Refusal::internal(failed.to_string()))?;
     let mut goals = BTreeSet::new();
     let mut leaving = Vec::new();
     for edit in &moving.edits {
         match edit {
             MoveEdit::Set(goal) => {
-                Unfit::of(crate::todos::current(&sides.0, now.at, goal.as_str()).as_ref()).map_or(
+                let specs = believed.specs.get(goal).map_or(&[][..], Vec::as_slice);
+                Unfit::of(believed.record(goal), specs, instant_of(now.at)).map_or(
                     Ok(()),
                     |unfit| {
                         Err(Refusal::bad_request(format!(
@@ -1005,19 +1061,6 @@ fn leaves_group(
     actor: &str,
     untrusted: &Untrusted,
 ) -> Result<TodoEvent, Refusal> {
-    let mut held = crate::todos::current(&sides.0, at, goal.as_str()).ok_or_else(|| {
-        Refusal::not_found(format!(
-            "no todo with id {} on the chain",
-            shown(goal.as_str())
-        ))
-    })?;
-    if let Some(entry) = rows.iter().find(|entry| &entry.key == goal) {
-        held.payload.spec = prodrome_reading::groups::in_force(
-            entry.spec(),
-            prodrome_data::instant::instant_of(at),
-        )
-        .clone();
-    }
     if !link::goals_of(rows, todo, at).contains(goal) {
         return Err(Refusal::bad_request(format!(
             "the todo moves no {}, so there is no move to drop",
@@ -1028,7 +1071,7 @@ fn leaves_group(
     let believed = Believed::of(sides, at, untrusted)
         .map_err(|failed| Refusal::internal(failed.to_string()))?;
     members::recompose(
-        &held,
+        &Held::of(&believed, goal.as_str())?.stretch(at),
         &[],
         &[member],
         &Patch::Keep,
@@ -1053,6 +1096,14 @@ fn created_cannot_be_undone(todo: &str) -> Refusal {
     Refusal::conflict(format!(
         "Created cannot be undone: undoing {}'s Created would leave the id \
          dangling with no record — cancel it instead if it should not stand",
+        shown(todo)
+    ))
+}
+
+/// A todo's first priority cannot be undone: a record with none leaves the priority in force.
+fn first_number_cannot_be_undone(todo: &str) -> Refusal {
+    Refusal::conflict(format!(
+        "the first priority of {} cannot be undone: set another one instead",
         shown(todo)
     ))
 }
@@ -1279,10 +1330,17 @@ fn inverse_of_last(
                 .map_err(|e| Refusal::bad_request(e.to_string())),
             None => Err(nothing_to_undo(todo)),
         },
-        TodoEvent::Authored(_) => match authored_before(prefix) {
-            Some(previous) => revise(&previous, at, actor, ""),
-            None => Err(nothing_to_undo(todo)),
-        },
+        TodoEvent::Authored(undone) => {
+            let Some(previous) = authored_before(prefix) else {
+                return Err(nothing_to_undo(todo));
+            };
+            let spec = match undone.payload.spec() {
+                None => fpl::mk_absent(),
+                Some(_) => spec_before(prefix, untrusted)
+                    .ok_or_else(|| first_number_cannot_be_undone(todo))?,
+            };
+            respecified(&previous, spec, at, actor, "")
+        }
     }
 }
 
@@ -1290,7 +1348,7 @@ fn inverse_of_last(
 ///
 /// `stream` is this todo's own events in causal order, never filtered by a moment: undo reads
 /// what the chain holds, not what an instant believes. `untrusted` says which earlier revision
-/// binds when undoing a `SpecRevised`.
+/// binds when undoing a write of the spec.
 pub fn undo(
     stream: &[(Hash, TodoEvent)],
     todo: &str,
@@ -1444,12 +1502,18 @@ mod tests {
         }
     }
 
+    /// `id` as a history of `events` holds it, read after all of them.
+    fn held_in(id: &str, events: &[TodoEvent]) -> Held {
+        let chain = suzatary_signatures::believed::Preview::chain(events);
+        Held::read(chain.sides(), id, far(), &untrusted()).expect("a todo")
+    }
+
     /// An appended detail is checked as the whole detail it makes.
     #[test]
     fn an_appended_detail_is_checked_whole() {
-        let append = |before: &Authored, text: &str, day: u32| {
+        let append = |events: &[TodoEvent], text: &str, day: u32| {
             update_todo(
-                before,
+                &held_in("filething", events),
                 &TodoPatch {
                     detail_append: Patch::Set(text.to_owned()),
                     ..TodoPatch::default()
@@ -1461,11 +1525,11 @@ mod tests {
                 &Parses,
             )
         };
-        let before = authored_of(adding("Renew it", "ada", &Parses).expect("a record"));
-        let once = authored_of(append(&before, "First *note*", 8).expect("appends"));
-        let twice = authored_of(append(&once, "Second", 9).expect("appends"));
+        let mut events = vec![adding("Renew it", "ada", &Parses).expect("a record")];
+        events.push(append(&events, "First *note*", 8).expect("appends"));
+        let twice = authored_of(append(&events, "Second", 9).expect("appends"));
         assert_eq!(twice.payload.detail.as_str(), "First *note*\n\nSecond");
-        assert!(append(&once, "x ]", 9).is_err());
+        assert!(append(&events, "x ]", 9).is_err());
     }
 
     /// Confirmation is a trusted re-append of the same content, with a new actor and instant;
@@ -1473,10 +1537,12 @@ mod tests {
     #[test]
     fn confirming_re_appends_the_same_content_under_the_trusted_actor() {
         let theirs = built(&a_todo(), 7, "triage");
-        let mine = authored_of(
-            confirm_todo(&theirs, at(8), "ada", &untrusted(), "checked the deadline")
-                .expect("confirms"),
-        );
+        let confirm = |record: &Authored, actor: &str, note: &str| {
+            let events = [TodoEvent::Authored(Box::new(record.clone()))];
+            let chain = suzatary_signatures::believed::Preview::chain(&events);
+            confirm_todo(chain.sides(), "filething", at(8), actor, &untrusted(), note)
+        };
+        let mine = authored_of(confirm(&theirs, "ada", "checked the deadline").expect("confirms"));
         assert_eq!(mine.actor.as_str(), "ada");
         assert_eq!(mine.payload.body.as_str(), theirs.payload.body.as_str());
         assert_eq!(mine.payload.spec, theirs.payload.spec);
@@ -1486,15 +1552,11 @@ mod tests {
         assert_ne!(mine.at, theirs.at);
 
         assert_eq!(
-            confirm_todo(&mine, at(8), "ada", &untrusted(), "")
-                .unwrap_err()
-                .message(),
+            confirm(&mine, "ada", "").unwrap_err().message(),
             "'filething' was last authored by 'ada', a trusted actor — there is nothing to confirm"
         );
         assert_eq!(
-            confirm_todo(&theirs, at(8), "triage", &untrusted(), "")
-                .unwrap_err()
-                .message(),
+            confirm(&theirs, "triage", "").unwrap_err().message(),
             "cannot confirm as 'triage' — a provisional actor cannot confirm its own content"
         );
     }
@@ -1659,9 +1721,10 @@ mod tests {
     fn appending_a_paragraph_keeps_existing_markup_byte_for_byte() {
         let markup = "*strong* and _emph_ and #quote[Rena's words]";
         let before = hand_authored_detail(markup);
+        let id = before.todo.as_str().to_owned();
         let after = authored_of(
             update_todo(
-                &before,
+                &held_in(&id, &[TodoEvent::Authored(Box::new(before))]),
                 &TodoPatch {
                     detail_append: Patch::Set("Confirmed on 2026-09-11.".to_owned()),
                     ..TodoPatch::default()
@@ -1700,18 +1763,6 @@ mod tests {
         prop_oneof![
             proptest::option::of(0.0f64..1.0).prop_map(Step::Author),
             (0.0f64..1.0).prop_map(Step::Reprice),
-            Just(Step::Complete),
-            Just(Step::Cancel),
-            any::<bool>().prop_map(Step::ResolveThenReopen),
-        ]
-    }
-
-    /// [`step`] without `Reprice` and with every `Author` spec `None`: the spec register reads
-    /// any `Authored` spec, so undoing a content-only edit could expose an older spec.
-    fn step_no_reprice() -> impl proptest::strategy::Strategy<Value = Step> {
-        use proptest::prelude::*;
-        prop_oneof![
-            Just(Step::Author(None)),
             Just(Step::Complete),
             Just(Step::Cancel),
             any::<bool>().prop_map(Step::ResolveThenReopen),
@@ -1842,10 +1893,12 @@ mod tests {
             .get(&todo)
             .and_then(|specs| specs.first())
             .cloned();
-        // `note` is blanked, as `same_content` ignores it, since `Reading` uses derived equality.
+        // `note` is blanked, as `same_content` ignores it; `spec` is what the event wrote, and the
+        // register's is read above.
         let content = believed.record(&todo).map(|record| {
             let mut payload = record.payload.clone();
             payload.note = String::new();
+            payload.spec = fpl::mk_absent();
             payload
         });
         Reading {
@@ -1875,7 +1928,7 @@ mod tests {
 
         /// Undo∘act restores the fold's reading for that todo, at a moment after everything.
         #[test]
-        fn undo_restores_the_folds_reading(steps in proptest::collection::vec(step_no_reprice(), 1..6)) {
+        fn undo_restores_the_folds_reading(steps in proptest::collection::vec(step(), 1..6)) {
             let id = "alpha";
             let stream = stream_of(id, &normalize(steps));
             let before = reading_of(&events_of(&stream[..stream.len() - 1]), far(), &untrusted(), id);
@@ -1891,7 +1944,7 @@ mod tests {
 
         /// Redo∘undo restores the reading right after the original last event.
         #[test]
-        fn redo_after_undo_restores_the_folds_reading(steps in proptest::collection::vec(step_no_reprice(), 1..6)) {
+        fn redo_after_undo_restores_the_folds_reading(steps in proptest::collection::vec(step(), 1..6)) {
             let id = "alpha";
             let stream = stream_of(id, &normalize(steps));
             let original = reading_of(&events_of(&stream), far(), &untrusted(), id);
@@ -1990,12 +2043,12 @@ mod tests {
     }
 
     /// The parent, then each named subtodo added to it in turn.
-    fn parent_with(children: &[&str]) -> Authored {
-        let mut parent = built(&a_todo(), 7, "ada");
+    fn parent_with(children: &[&str]) -> Held {
+        let mut events = vec![TodoEvent::Authored(Box::new(built(&a_todo(), 7, "ada")))];
         for id in children {
             let (_, revision) = build_subtodo(
                 &child(id),
-                &parent,
+                &held_in("filething", &events),
                 &fpl::Stores::new(),
                 moment(8),
                 "ada",
@@ -2003,9 +2056,9 @@ mod tests {
                 &Parses,
             )
             .expect("a subtodo");
-            parent = authored_of(revision);
+            events.push(revision);
         }
-        parent
+        held_in("filething", &events)
     }
 
     #[test]

@@ -12,6 +12,7 @@ use suzatary_record::record::{Authored, MarkupSource, TodoEvent, mk_authored};
 use suzatary_record::todo::Patch;
 use suzatary_signatures::believed::Preview;
 use suzatary_todo::calibration::between;
+use suzatary_todo::held::Held;
 use suzatary_todo::members::recompose;
 
 fn at(day: u32) -> Datetime {
@@ -55,8 +56,17 @@ fn edge(member: &str, weight: f64, offset: f64) -> Edge {
 
 /// `group` revised to hold `edges` as a group at the exponent "all of", on day 2.
 fn grouped(group: &Authored, edges: &[Edge]) -> Authored {
+    let events = [TodoEvent::Authored(Box::new(group.clone()))];
+    let chain = Preview::chain(&events);
+    let held = Held::read(
+        chain.sides(),
+        group.todo.as_str(),
+        at(2),
+        &Untrusted::default(),
+    )
+    .expect("the group");
     let TodoEvent::Authored(revised) = recompose(
-        group,
+        &held,
         edges,
         &[],
         &Patch::Set(ALL_OF),

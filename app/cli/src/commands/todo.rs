@@ -649,13 +649,12 @@ fn confirm(
     // Under the write lock from read to append, so the record is not re-authored between.
     let _held = store.locked().context("taking the chain's write lock")?;
     let sides = store.sides().context("reading the chain")?;
-    let nodes = &sides.0;
     TodoId::new(id).map_err(|e| anyhow::anyhow!("{id:?} is not a todo id: {e}"))?;
-    let Some(before) = suzatary_todo::todos::current(nodes, now, id) else {
+    let Some(before) = suzatary_todo::todos::current(&sides.0, now, id) else {
         bail!("unknown todo id {id:?} — the chain holds no content for it");
     };
     let from = before.actor.as_str().to_owned();
-    let confirmed = authoring::confirm_todo(&before, now, actor, &chain.policy.untrusted, note)
+    let confirmed = authoring::confirm_todo(&sides, id, now, actor, &chain.policy.untrusted, note)
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     let digest = store.append(stored(confirmed)).context("appending")?;
     println!(
@@ -887,13 +886,13 @@ fn recomposed(
     let now = SystemClock.now();
     let _held = store.locked()?;
     let mut preview = Preview::of(store.objects()?)?;
-    let Some(parent) = suzatary_todo::todos::current(&preview.sides().0, now, id) else {
-        bail!("unknown todo id {id:?}: the chain holds no content for it");
-    };
-    let stores =
-        suzatary_signatures::believed::Believed::of(preview.sides(), now, &chain.policy.untrusted)?
-            .stores();
-    let event = suzatary_todo::members::recompose(&parent, add, remove, mean, &stores, now, actor)
+    let believed =
+        suzatary_signatures::believed::Believed::of(preview.sides(), now, &chain.policy.untrusted)?;
+    let event = suzatary_todo::held::Held::of(&believed, id)
+        .and_then(|parent| {
+            let stores = believed.stores();
+            suzatary_todo::members::recompose(&parent, add, remove, mean, &stores, now, actor)
+        })
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     printed(appended(
         &store,
@@ -1147,14 +1146,12 @@ fn end(
             how,
             &event.note,
             &suzatary_inbox::situations::Closing {
-                chain: chain.policy.name.as_str(),
                 now: Moment {
                     at: now,
                     zone: instance.persona.zone,
                 },
                 actor,
                 untrusted: &chain.policy.untrusted,
-                typeset: &suzatary_io_typeset::typeset::Closed::this_binary(),
                 home,
             },
         )

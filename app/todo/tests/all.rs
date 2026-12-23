@@ -6,6 +6,8 @@
 
 #[path = "decisions_schema.rs"]
 mod decisions_schema;
+#[path = "edits.rs"]
+mod edits;
 #[path = "members.rs"]
 mod members;
 #[path = "tree.rs"]

@@ -2,25 +2,23 @@
 //! whether the writer is the API or a card the owner taps.
 
 use prodrome_data::event::{Hash, TodoId};
-use prodrome_data::instant::instant_of;
 use prodrome_data::level::Likelihood;
 use prodrome_data::moves::Bound;
 use prodrome_data::policy::Untrusted;
-use prodrome_reading::groups;
-use prodrome_term::term::Term;
 use prodrome_todo::event::{Effects, mk_cancelled, mk_completed};
 use suzatary_base::capability::{Datetime, Typeset};
 use suzatary_base::reference::{GenesisPrefix, GlobalTodo};
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::Moment;
 use suzatary_record::level::Level;
-use suzatary_record::moves::{Unfit, in_force};
+use suzatary_record::moves::in_force;
 use suzatary_record::record::{Authored, Sides, TodoEvent};
 use suzatary_record::role::SITUATION;
-use suzatary_record::todo::{Patch, TodoFields, TodoPatch};
+use suzatary_record::todo::TodoFields;
 
-use suzatary_signatures::believed::{Believed, records};
+use suzatary_signatures::believed::records;
 use suzatary_todo::authoring::{self, NewTodo};
+use suzatary_todo::held::Held;
 use suzatary_todo::waits::Waits;
 
 /// The fields of a new situation: its title, and `why` as the reason for its level.
@@ -34,46 +32,6 @@ pub fn fields(title: &str, why: &str) -> TodoFields {
         price: None,
         detail: String::new(),
         waiting_on: String::new(),
-    }
-}
-
-/// A situation as a level write finds it: its record, and each candidate of its spec in force.
-/// The record alone is stale, since a link revises the spec and leaves the record.
-pub struct Situation {
-    record: Authored,
-    specs: Vec<Term>,
-}
-
-impl Situation {
-    /// `todo` at `at` under `untrusted`, or none where the chain holds no record of it.
-    ///
-    /// # Errors
-    /// The chain does not fold.
-    pub fn read(
-        sides: &Sides,
-        todo: &TodoId,
-        at: Datetime,
-        untrusted: &Untrusted,
-    ) -> Result<Option<Situation>, Refusal> {
-        let mut believed = Believed::of(sides, at, untrusted)
-            .map_err(|failed| Refusal::internal(failed.to_string()))?;
-        let specs = believed.specs.remove(todo).unwrap_or_default();
-        let specs = specs
-            .iter()
-            .map(|spec| groups::in_force(spec, instant_of(at)).clone())
-            .collect();
-        Ok(believed
-            .record(todo)
-            .cloned()
-            .map(|record| Situation { record, specs }))
-    }
-
-    /// The spec this situation takes at `level`.
-    ///
-    /// # Errors
-    /// As [`Level::over`].
-    pub fn at_level(&self, level: &Level) -> Result<Term, Refusal> {
-        level.over(self.record.todo.as_str(), &self.specs)
     }
 }
 
@@ -115,34 +73,23 @@ pub fn build(
 /// # Errors
 /// `before` is not a situation, or the level or the reason is refused.
 pub fn set_level(
-    before: &Situation,
+    before: &Held,
     level: &Level,
     why: &str,
-    now: Moment,
+    at: Datetime,
     actor: &str,
-    waits: &Waits,
-    typeset: &dyn Typeset,
 ) -> Result<TodoEvent, Refusal> {
-    let mut record = before.record.clone();
+    let mut record = before.record().clone();
+    let todo = record.todo.as_str();
     if !record.payload.is_situation() {
         return Err(Refusal::bad_request(format!(
             "{} is not a situation, so it has no level to set",
-            shown(record.todo.as_str())
+            shown(todo)
         )));
     }
-    record.payload.spec = before.at_level(level)?;
-    authoring::update_todo(
-        &record,
-        &TodoPatch {
-            rationale: Patch::Set(why.to_owned()),
-            ..TodoPatch::default()
-        },
-        now,
-        actor,
-        waits,
-        "",
-        typeset,
-    )
+    let spec = level.over(todo, before.specs())?;
+    record.payload.rationale = authoring::wrap(why)?;
+    authoring::respecified(&record, spec, at, actor, "")
 }
 
 /// How a todo ends: done, or given up.
@@ -163,11 +110,9 @@ impl Ending {
 
 /// Who ends a todo, where and when.
 pub struct Closing<'a> {
-    pub chain: &'a str,
     pub now: Moment,
     pub actor: &'a str,
     pub untrusted: &'a Untrusted,
-    pub typeset: &'a dyn Typeset,
     /// The chain's home prodrome, `suzatary_signatures::chain_set::home` of its dag, which names
     /// the todo in a reason. A dag with several geneses has none.
     pub home: Option<Hash>,
@@ -193,11 +138,9 @@ pub fn ended(
     by: &Closing<'_>,
 ) -> Result<(TodoEvent, Vec<TodoEvent>), Refusal> {
     let Closing {
-        chain,
         now,
         actor,
         untrusted,
-        typeset,
         home,
     } = *by;
     let id = TodoId::new(todo).map_err(|failed| Refusal::bad_request(failed.to_string()))?;
@@ -239,7 +182,6 @@ pub fn ended(
     if held.is_empty() {
         return Ok((completion, Vec::new()));
     }
-    let waits = Waits::of(chain, sides, now.at, untrusted)?;
     let genesis = home
         .as_ref()
         .map(GenesisPrefix::whole)
@@ -256,10 +198,8 @@ pub fn ended(
         let Ok([record]) = <[Authored; 1]>::try_from(candidates) else {
             continue;
         };
-        let Some(before) = Situation::read(sides, &situation, now.at, untrusted)? else {
-            continue;
-        };
-        let [spec] = before.specs.as_slice() else {
+        let before = Held::read(sides, situation.as_str(), now.at, untrusted)?.stretch(now.at);
+        let [spec] = before.specs() else {
             continue;
         };
         let Some(value) = Level::judged(spec) else {
@@ -269,17 +209,15 @@ pub fn ended(
             Bound::AtLeast { level } => (level.get(), level.get() > value),
             Bound::AtMost { level } => (level.get(), level.get() < value),
         };
-        if !changes || Unfit::of(Some(&record)).is_some() {
+        if !changes || !record.payload.is_situation() {
             continue;
         }
         levels.push(set_level(
             &before,
             &Level::new(target)?,
             &why,
-            now,
+            now.at,
             actor,
-            &waits,
-            typeset,
         )?);
     }
     Ok((completion, levels))

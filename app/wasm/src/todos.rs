@@ -103,14 +103,8 @@ impl Todos {
         note: &str,
     ) -> Result<String, JsError> {
         let (at, untrusted) = revising(at, untrusted)?;
-        let (_, (nodes, _)) = self.0.read().map_err(refused)?;
-        let before = suzatary_todo::todos::current(nodes, at, id).ok_or_else(|| {
-            refused(format!(
-                "the chain holds no content for todo {}",
-                suzatary_base::refusal::shown(id)
-            ))
-        })?;
-        let event = authoring::confirm_todo(&before, at, actor, &untrusted, note)
+        let (_, sides) = self.0.read().map_err(refused)?;
+        let event = authoring::confirm_todo(sides, id, at, actor, &untrusted, note)
             .map_err(|e| refused(e.to_string()))?;
         Ok(canonical(&event))
     }
