@@ -5,7 +5,7 @@
  */
 
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -306,8 +306,10 @@ app.scene("a tap whose receipt is lost is taken once, and the card follows what 
     await app.page.resumeRequests();
   }
   // The card leaves at the tap, so the box performs it after this point: wait for the send, then see it was not repeated.
+  const recorded = process.env["SUZATARY_E2E_SENT"] ?? "";
+  assert.notEqual(recorded, "", "the suite names a recorder file");
   const sentOnce = (): number =>
-    readFileSync(process.env["SUZATARY_E2E_SENT"] ?? "", "utf8")
+    (existsSync(recorded) ? readFileSync(recorded, "utf8") : "")
       .split("\n")
       .filter(Boolean)
       .filter((line) => (JSON.parse(line) as { subject?: string }).subject === lost).length;
