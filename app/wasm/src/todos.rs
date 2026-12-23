@@ -70,6 +70,7 @@ impl Todos {
         let rows = set.entries(&name).map_err(|e| refused(e.to_string()))?;
         let Some(row) = rows.iter().find(|row| row.key.as_str() == id) else {
             return crate::json(&thirty::Days {
+                stream: Vec::new(),
                 own: Thirty::Unheld,
                 goals: Vec::new(),
             });
@@ -102,6 +103,7 @@ impl Todos {
             .filter_map(Result::transpose)
             .collect::<Result<_, JsError>>()?;
         crate::json(&thirty::Days {
+            stream: row.stream.iter().map(|name| name.to_hex()).collect(),
             own: if f.flat.keys().any(|todo| todo.as_str() == id) {
                 through(row, &left)?
             } else {

@@ -197,7 +197,7 @@ pub(crate) fn todo_asked() -> impl Strategy<Value = (todo::Ask, Answer)> {
         json!({"type": "Nothing"}),
         json!({"type": "Drawn", "drawn": drawn}),
     ])
-    .prop_map(|own| json!({"own": own, "goals": []}));
+    .prop_map(|own| json!({"stream": ["a1"], "own": own, "goals": []}));
     (todo_write(), 0u8..3, any::<bool>(), thirty).prop_map(move |(write, which, ok, thirty)| {
         let (ask, done) = match which {
             0 => (todo::Ask::Written { write }, taken.clone()),

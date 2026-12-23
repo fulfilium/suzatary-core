@@ -42,6 +42,8 @@ pub struct Drawn {
 /// works for.
 #[derive(Debug, Clone, PartialEq, Serialize, FromJson, TS)]
 pub struct Days {
+    /// The todo's events it was read from, in causal order, by hash; as an entry's `stream`.
+    pub stream: Vec<String>,
     pub own: Thirty,
     pub goals: Vec<Goal>,
 }

@@ -1626,14 +1626,16 @@ impl Model {
         ] }
     }
 
-    /// The two lines of a goal, once they are read; the numbers stand without them.
+    /// The two lines of a goal, once they are read from the events its numbers were read from; the
+    /// numbers stand without them.
     fn fork(&self, goal: &str) -> Option<&Fork> {
+        let numbers = &self.payload()?.entry.stream;
         match &self.thirty {
-            Thirty::Answered { said: Ok(days), .. } => {
+            Thirty::Answered { said: Ok(days), .. } if days.stream == *numbers => {
                 let of = days.goals.iter().find(|of| of.goal == goal);
                 of.map(|of| &of.fork)
             }
-            Thirty::Unasked | Thirty::Asked(_) | Thirty::Answered { said: Err(_), .. } => None,
+            Thirty::Unasked | Thirty::Asked(_) | Thirty::Answered { .. } => None,
         }
     }
 
