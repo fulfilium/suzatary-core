@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use anyhow::Context as _;
+use suzatary_os::present::Present as _;
 
 pub(crate) const FILE: &str = suzatary_io_chains::ignores::CHARTER;
 
@@ -24,11 +25,8 @@ impl Charter {
     /// The charter of the store at `store`: one `public = true|false`, and nothing else.
     pub(crate) fn read(store: &Path) -> anyhow::Result<Charter> {
         let path = store.join(FILE);
-        let text = match std::fs::read_to_string(&path) {
-            Err(absent) if absent.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(Charter::Private);
-            }
-            read => read?,
+        let Some(text) = std::fs::read_to_string(&path).present()? else {
+            return Ok(Charter::Private);
         };
         let File { public } =
             toml::from_str(&text).with_context(|| format!("reading {}", path.display()))?;
