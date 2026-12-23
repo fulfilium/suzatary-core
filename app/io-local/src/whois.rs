@@ -56,7 +56,28 @@ impl Whois for Tailscaled {
     }
 }
 
+/// What the daemon says of this box's node.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Daemon {
+    Running,
+    /// It answers, and the node is logged out or stopped.
+    Down,
+    /// Nothing answers on the socket.
+    Silent,
+}
+
 impl Tailscaled {
+    #[must_use]
+    pub fn daemon(&self) -> Daemon {
+        let Ok(raw) = self.exchange("/localapi/v0/status?peers=false") else {
+            return Daemon::Silent;
+        };
+        match split_head_body(&raw) {
+            Some((head, body)) if status_ok(head) => up(body),
+            Some(_) | None => Daemon::Silent,
+        }
+    }
+
     /// The daemon's response body to `path`; any failure is `Unreachable` about `peer`.
     fn get(&self, path: &str, peer: IpAddr) -> Result<String, WhoisError> {
         let fail = |reason: String| WhoisError::Unreachable { peer, reason };
@@ -119,6 +140,19 @@ fn node_of(body: &str) -> Option<String> {
     let data: serde_json::Value = serde_json::from_str(body).ok()?;
     let id = data.get("Node")?.get("StableID")?.as_str()?;
     (!id.is_empty()).then(|| id.to_owned())
+}
+
+/// The node's state in the daemon's status: `BackendState`.
+fn up(body: &[u8]) -> Daemon {
+    let status: Result<serde_json::Value, _> = serde_json::from_slice(body);
+    match status {
+        Ok(status)
+            if status.get("BackendState").and_then(|state| state.as_str()) == Some("Running") =>
+        {
+            Daemon::Running
+        }
+        Ok(_) | Err(_) => Daemon::Down,
+    }
 }
 
 /// This box's own node's stable identity, from the daemon's status: `Self.ID`.

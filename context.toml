@@ -501,7 +501,7 @@ scripts = ["scripts/build-web.sh", "scripts/web-dist.sh", "scripts/web-inputs.sh
 
 [[library]]
 source = "https://github.com/fulfilium/prodrome"
-rev = "05eb80fc7621627f0394fd5d80f5120280d744c5"
+rev = "3ee59da1c0afe10c834d5ea48c7cf52d027b6ed8"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]
@@ -536,7 +536,7 @@ path = "store"
 shape = "crate"
 # Its `store` re-exports the data crate's husk types and `Sender`, its `snapshot` the data crate's.
 reexports = ["prodrome-data"]
-use = 26067
+use = 26081
 
 [[library.external]]
 name = "prodrome-json"
@@ -587,7 +587,7 @@ shape = "crate"
 # Its `event` re-exports the data crate's.
 # The library's own figure is 5,043.
 reexports = ["prodrome-data"]
-use = 11412
+use = 11550
 
 [[library.external]]
 name = "prodrome-reading"
@@ -596,7 +596,7 @@ shape = "crate"
 # Its `fold` re-exports the DAG crate's, its `schema` the data crate's and its `todo` the todo crate's.
 # The library's own figure is 4,077.
 reexports = ["prodrome-data", "prodrome-dag", "prodrome-todo"]
-use = 28021
+use = 28427
 
 [[library.external]]
 name = "prodrome-core"
@@ -611,7 +611,7 @@ use = 12662
 name = "prodrome-wasm-exports"
 path = "wasm/exports"
 shape = "crate"
-use = 11088
+use = 11139
 
 [[library]]
 source = "https://github.com/bmabsout/typst-design"
@@ -626,7 +626,7 @@ use = 9991
 
 [[library]]
 source = "https://github.com/fulfilium/prosopon"
-rev = "6e746fbe2157a156b30577b2a9db96178940b07f"
+rev = "b0ba859d58f70d334e857ce67207d4548fb0c07b"
 pinned_in = "app/Cargo.toml"
 
 [[library.external]]

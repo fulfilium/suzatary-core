@@ -73,11 +73,12 @@ fn shown_todos<'a>(
     entries: &'a [Entry],
     levels: &Levels,
     by_hash: &BTreeMap<Hash, &Envelope>,
+    untrusted: &prodrome_data::policy::Untrusted,
 ) -> anyhow::Result<Vec<(&'a TodoId, Shown)>> {
     let titled = suzatary_todo::view::titled(entries, by_hash);
     let mut todos = Vec::new();
     for entry in entries {
-        let one = shown(entry, levels, by_hash, &titled)
+        let one = shown(entry, levels, by_hash, untrusted, &titled)
             .map_err(|r| anyhow::anyhow!("{}", r.message()))?;
         if let Some(one) = one {
             todos.push((&entry.key, one));
@@ -105,7 +106,7 @@ fn site(
         .map(|(name, envelope)| (*name, envelope))
         .collect();
     let levels = set.levels(&name, &entries).context("reading the levels")?;
-    let todos = shown_todos(&entries, &levels, &by_hash)?;
+    let todos = shown_todos(&entries, &levels, &by_hash, held.untrusted)?;
     let links: Vec<Linked> = todos
         .iter()
         .map(|(id, _)| Linked {

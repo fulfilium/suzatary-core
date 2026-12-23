@@ -1290,7 +1290,60 @@ fn build_chain(root: &Path, stock: Stock) -> anyhow::Result<Option<Hash>> {
         }
     }
     write_cast_groups(&write, stock, born_at, made_at)?;
+    if matches!(stock, Stock::Apart) {
+        changed_apart(root, &store, made)?;
+    }
     Ok(linearised(&store)?.pop().map(|(name, _)| name))
+}
+
+/// The one todo of the apart stock, changed in its words and its number by two writers, neither of
+/// whom held the other's change: one record appended to the store, and one to a copy of it taken
+/// before, which the store then adopts.
+fn changed_apart(
+    root: &Path,
+    store: &suzatary_record::record::EventStore,
+    made: fpl::Instant,
+) -> anyhow::Result<()> {
+    let todo = &CAST.todos.flat;
+    let untrusted = prodrome_data::policy::Untrusted::of([Actor::new("triage")?]);
+    let apart = root.join("events-apart");
+    super::fixture_live::copy_tree(&root.join("events"), &apart, Path::new(""))?;
+    let replica = suzatary_record::record::open(apart, untrusted);
+    let write = |held: &suzatary_record::record::EventStore, days, actor, body, level| {
+        let at = fpl::datetime_of(made + Duration::days(days))?;
+        let record = mk_authored(
+            todo.id,
+            at,
+            actor,
+            "todo",
+            at,
+            suzatary_record::record::MarkupSource::from_chain(body),
+            mk_flat(level)?,
+            vec!["the fare changed".to_owned()],
+            "",
+            suzatary_record::record::MarkupSource::empty(),
+            None,
+            Vec::new(),
+            Vec::new(),
+            "",
+        )?;
+        anyhow::Ok(append_to(
+            held,
+            suzatary_record::record::GENESIS,
+            suzatary_record::record::stored(record),
+        )?)
+    };
+    let owner = CAST.owner.actor;
+    write(store, 5, owner, "Book the morning flight to Oslo", 0.45)?;
+    let theirs = write(
+        &replica,
+        6,
+        "assistant",
+        "Book the flight to Oslo, with one bag",
+        0.65,
+    )?;
+    store.adopt(&replica, &theirs, prodrome_data::husk::Sender::Stranger)?;
+    Ok(())
 }
 
 /// A situation of the planned stock: its id, its title and its level now.
@@ -1409,7 +1462,8 @@ fn components(stock: Stock) -> anyhow::Result<Vec<(&'static str, &'static str, V
         | Stock::Weighted
         | Stock::Calm
         | Stock::Settled
-        | Stock::Lone => Vec::new(),
+        | Stock::Lone
+        | Stock::Apart => Vec::new(),
     })
 }
 
@@ -2413,6 +2467,8 @@ pub enum Stock {
     /// Every todo of the cast, the first member of the first group counting little to it, so the
     /// list draws that group's note.
     Weighted,
+    /// One open todo that two writers changed apart, so its page draws the notice of a conflict.
+    Apart,
 }
 
 impl Stock {
@@ -2424,7 +2480,7 @@ impl Stock {
             }
             Stock::Calm => vec![&todos.flat, &todos.checklist, &todos.high],
             Stock::Settled => vec![&todos.resolved],
-            Stock::Lone => vec![&todos.flat],
+            Stock::Lone | Stock::Apart => vec![&todos.flat],
             Stock::Planned | Stock::Unrooted | Stock::Split => Vec::new(),
         }
     }

@@ -111,7 +111,6 @@ pub fn run(path: &Path, args: Args) -> anyhow::Result<()> {
                     now,
                     &actor,
                     super::todo::writing(instance, chain),
-                    &suzatary_io_typeset::typeset::Closed::this_binary(),
                 )
             })
         }

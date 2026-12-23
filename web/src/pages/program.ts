@@ -2,7 +2,7 @@
 // (`app/pages/src/runtime.rs`), registered by name with the host (`prosopon/host.ts`), and the turning of a source into a
 // listener. The same for each page; nothing here knows a page.
 
-import type { ActName, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
+import type { ActName, Offered, Sub, BriefingAt, CalendarAt, Context, ConversationFlags, ConversationsFlags, Core, Effect, InboxFlags, Input, MailFlags, MessageAt, Navigate, NeedsYouFlags, Secret, SecretaryFlags, SettingsFlags, ThreadAt, TodoFlags, TodosFlags, TypstFlags, UnknownAt, Keyed, SheetFlags } from "../wire/generated/pages"
 import type { Nothing } from "../wire/generated/prosopon"
 import type { Opens } from "../wire/generated/tileshost"
 import type { Answer, At, Fetching, Handle, SubPatch } from "../wire/generated/viewtree"
@@ -15,15 +15,14 @@ import time from "../app/time"
 import clock from "../algebra/clock"
 import lo from "../algebra/lo"
 import once from "../algebra/once"
+import tokens from "../prosopon/tokens"
 import { toast } from "../view/toast"
-import { UNDO_WINDOW_MS } from "../todo/undo"
 import host from "../prosopon/host"
 import plain from "../prosopon/plain"
 import type run from "../prosopon/run"
 import { VERDICTS } from "../wire/generated/pages"
 import address from "../shell/address"
 import effects from "../prosopon/effects"
-import announce from "../prosopon/announce"
 import sources from "../prosopon/sources"
 import blocks from "../app/blocks"
 import rendered from "../app/rendered"
@@ -201,29 +200,29 @@ export namespace program {
 
   const { answered } = effects
 
-  // What the framework's handlers ask of this application: the box, the notice, and how long an offer stays.
+  // The application's notice as the framework asks for it, one with a button standing for `lasts` ms.
+  const lasting = (lasts: number): effects.Ports["toast"] => (words, action, within) =>
+    toast(words, action && { ...action, lasts }, within)
+
+  // What the framework's handlers ask of this application: the box and the notice.
   const ports: effects.Ports = {
     read: path => settled(http.read(path).then(r => r.text)),
     post: (path, body) => settled(http.acted(path, body)),
-    toast,
-    offered: UNDO_WINDOW_MS,
+    toast: lasting(tokens.ms("--m-toast")),
   }
 
   const handlers: host.Handlers<In, Out, Held> = {
     Keep: e => local.keep(e.register, e.value),
     Sync: () => void storesync.sync(),
-    // The re-read comes back through the page's own source; the ask this effect names is let go at once.
-    Again: (e, at) => (held(e.path).again(), at.unasked(e.ask)),
+    // The re-read comes back through the page's own source, so the ask is answered at once with nothing.
+    Again: (e, at) => (held(e.path).again(), answered(at, e.ask)(effects.done({}))),
     AgainWindow: e => local.againWindow(e.id, e.window),
     Rendered: e => void blocks.store.join(rendered.unslotted(e.pairs)).catch(() => []),
     NewKey: (e, at) => void settled(signer.renew().then(() => text.printed(null))).then(answered(at, e.ask)),
     Act: (e, at) => {
       const secret = secretOf(at.field, e.secret)
       if (secret === null) return answered(at, e.ask)({ type: "Refused", status: 0, words: "The value you typed is not kept on this page any more; type it again." })
-      const kept = acts.keep(e.act, secret.value).then(k => {
-        if (k.wrote !== undefined && k.wrote !== null) at.wrote(k.wrote)
-        return text.printed(k.todo === undefined ? {} : { todo: k.todo })
-      })
+      const kept = acts.keep(e.act, secret.value).then(k => text.printed(k.todo === undefined ? {} : { todo: k.todo }))
       return void settled(kept).then(answered(at, e.ask))
     },
     Endorse: (e, at) => void settled(vouch.endorsement(e.actor, e.key).then(text.printed)).then(answered(at, e.ask)),
@@ -246,17 +245,23 @@ export namespace program {
       void Promise.resolve()
         .then(() => navigator.clipboard.writeText(e.text))
         .then(
-          () => effects.notice(toast, "Copied", "Polite", undefined, at.root),
-          () => effects.notice(toast, "This device would not copy that. Select the words and copy them by hand.", "Assertive", undefined, at.root),
+          () => effects.notice(ports.toast, "Copied", "Polite", undefined, at.root),
+          () => effects.notice(ports.toast, "This device would not copy that. Select the words and copy them by hand.", "Assertive", undefined, at.root),
         ),
     Core: (e, at) => void settled(core(e.question, at.around.lane)).then(answered(at, e.ask)),
     Reset: e => void resetReplica(new Set(e.losses)),
     Release: (_e, at) => at.around.placed.release(),
+    // Answered once, at the press or when the time is up. The timer is the window's own, not the page's, so it still answers
+    // after the page is left, and the notice's button stays good for as long.
     Undoable: (e, at) => {
-      at.lived("Offered")
-      setTimeout(() => (at.unasked(e.ask), at.lived("Expired")), Number(e.lasts_ms))
-      toast(e.words, { label: "Undo", lasts: Number(e.lasts_ms), onClick: () => answered(at, e.ask)(effects.done(null)) }, at.root)
-      announce.shared().say(e.words, "Polite")
+      let open = true
+      const end = (how: Offered): void => {
+        if (!open) return
+        open = false
+        answered(at, e.ask)(effects.done(how))
+      }
+      setTimeout(() => end({ type: "Lapsed" }), Number(e.lasts_ms))
+      effects.notice(lasting(Number(e.lasts_ms)), e.words, "Polite", { label: "Undo", onClick: () => end({ type: "Pressed" }) }, at.root)
     },
     Restore: (e, at) => rested.restore(at.around.box(), e),
     // The page below holds the keys again once this one is let go, and gets this one after the sheet has gone, so its focus is not on the sheet.

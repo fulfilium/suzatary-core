@@ -8,6 +8,7 @@ use suzatary_signatures::believed::ChainSides as _;
 use anyhow::{Context, bail};
 use clap::Subcommand;
 use prodrome_data::event::{Actor, Hash, TodoId};
+use prodrome_data::instant::instant_of;
 use prodrome_data::policy::Untrusted;
 use prodrome_todo::event::{EntryKind, TodoEvent};
 use prodrome_todo::event::{mk_cancelled, mk_completed, mk_reopened, mk_tended};
@@ -640,13 +641,12 @@ fn confirm(
     // Under the write lock from read to append, so the record is not re-authored between.
     let _held = store.locked().context("taking the chain's write lock")?;
     let sides = store.sides().context("reading the chain")?;
-    let nodes = &sides.0;
     TodoId::new(id).map_err(|e| anyhow::anyhow!("{id:?} is not a todo id: {e}"))?;
-    let Some(before) = suzatary_todo::todos::current(nodes, now, id) else {
+    let Some(before) = suzatary_todo::todos::current(&sides.0, now, id) else {
         bail!("unknown todo id {id:?} — the chain holds no content for it");
     };
     let from = before.actor.as_str().to_owned();
-    let confirmed = authoring::confirm_todo(&before, now, actor, &chain.policy.untrusted, note)
+    let confirmed = authoring::confirm_todo(&sides, id, now, actor, &chain.policy.untrusted, note)
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     let digest = store.append(stored(confirmed)).context("appending")?;
     println!(
@@ -877,13 +877,13 @@ fn recomposed(
     let now = SystemClock.now();
     let _held = store.locked()?;
     let mut preview = Preview::of(store.objects()?)?;
-    let Some(parent) = suzatary_todo::todos::current(&preview.sides().0, now, id) else {
-        bail!("unknown todo id {id:?}: the chain holds no content for it");
-    };
-    let stores =
-        suzatary_signatures::believed::Believed::of(preview.sides(), now, &chain.policy.untrusted)?
-            .stores();
-    let event = suzatary_todo::members::recompose(&parent, add, remove, mean, &stores, now, actor)
+    let believed =
+        suzatary_signatures::believed::Believed::of(preview.sides(), now, &chain.policy.untrusted)?;
+    let event = suzatary_todo::held::Held::of(&believed, id)
+        .and_then(|parent| {
+            let stores = believed.stores();
+            suzatary_todo::members::recompose(&parent, add, remove, mean, &stores, now, actor)
+        })
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?;
     printed(appended(
         &store,
@@ -979,8 +979,9 @@ fn show(
         .collect();
     let levels = set.levels(name, &entries)?;
     let titled = suzatary_todo::view::titled(&entries, &by_hash);
-    let Some(shown) = suzatary_todo::shown::shown(entry, &levels, &by_hash, &titled)
-        .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
+    let Some(shown) =
+        suzatary_todo::shown::shown(entry, &levels, &by_hash, held.untrusted, &titled)
+            .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
     else {
         bail!("no todo with id {id:?} on the chain");
     };
@@ -1003,8 +1004,14 @@ fn show(
         }
         .to_string(),
         reading,
-        rule: suzatary_todo::view::rule(entry, &by_hash, &titled),
-        calibrated: suzatary_todo::view::calibrated(id, &entries, &by_hash, &titled),
+        rule: suzatary_todo::view::rule(entry, &by_hash, held.untrusted, instant_of(at), &titled),
+        calibrated: suzatary_todo::view::calibrated(
+            id,
+            &entries,
+            &by_hash,
+            held.untrusted,
+            &titled,
+        ),
         moves: suzatary_record::moves::shown(&world.entries, &entry.key, now, &world.set)?,
         context: suzatary_record::context::of(held.sides, held.untrusted, &entry.key, at),
         shown,

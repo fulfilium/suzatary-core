@@ -24,7 +24,7 @@ is this repository's public roadmap.
 a side file has no history, no author and no signature, does not replicate, and is a second
 source of truth.) The term language already says everything an objective needs. A todo's term
 `Conj([Ref a, Ref b, …], p)` is the power mean, with exponent `p`, of the functions of `a`, `b`,
-…. That is the shape a subtodo already gives its parent (`authoring::Composed`), so attaching a
+…. That is the shape a subtodo already gives its parent (`members::Composed`), so attaching a
 todo to an objective is the ordinary edge from parent to child: a `Ref` in the parent's term.
 Nothing new is stored, and the library needs no change.
 

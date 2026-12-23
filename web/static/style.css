@@ -512,67 +512,33 @@ header::before {
   }
 }
 
-/* The notice stands over the foot of the window and takes no room: above a phone's tab bar and its home indicator, and
-   above the composer of the page that made it. A notice reads that page's span (`--toast-*`, view/toast.ts): a
-   tile's left and width, and its foot or its composer's top where that is higher than the window's. */
-.toast {
-  --toast-foot: calc(var(--tabbar) + env(safe-area-inset-bottom) + var(--s-2));
-  position: fixed;
-  left: calc(var(--toast-left, 0px) + var(--s-2));
-  width: calc(var(--toast-width, 100%) - 2 * var(--s-2));
-  bottom: max(var(--toast-foot), calc(var(--toast-end, 0px) + var(--s-2)));
-  box-sizing: border-box;
-  z-index: 21;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-3);
-  padding: var(--s-2) var(--s-3);
-  border: 1px solid var(--primary);
-  border-radius: var(--r-sm);
-  background: var(--sheet-solid);
-  font-size: var(--t-small);
-  /* What the library's notice sets and this one leaves as it was: the span is the left and the width above. */
-  right: auto;
-  margin: 0;
-  max-width: none;
-  min-height: 0;
-  color: inherit;
-  font-family: inherit;
-  font-weight: inherit;
-  line-height: inherit;
-}
-
-/* Over a tile's foot it takes no tap but its own button's. */
+/* Over the library's notice: the tab bar, its tile and composer (view/toast.ts), a layer under an open sheet, colours
+   Undo reads on, and no tap taken but its button's. */
 .toast {
   pointer-events: none;
+  z-index: 21;
+  --toast-foot: calc(var(--s-4) + env(safe-area-inset-bottom));
+  inset-inline: calc(var(--toast-left, 0px) + var(--s-3)) calc(var(--toast-right, 0px) + var(--s-3));
+  bottom: max(var(--toast-foot), calc(var(--toast-end, 0px) + var(--s-2)));
+  border: 1px solid var(--primary);
+  background: var(--sheet-solid);
+  color: inherit;
 }
 
-.toastact {
-  pointer-events: auto;
-}
-
-.toast:has(.toastact) {
-  padding-block: 0;
-}
-
-.toast .toastact {
-  min-height: var(--tap);
-  min-width: var(--tap);
-  padding: var(--s-1h) var(--s-4);
-  border: 2px solid var(--rule);
-  background: transparent;
-  color: var(--primary);
-  font: inherit;
-  font-size: max(16px, var(--t-body));
-  font-weight: 600;
-  text-decoration: none;
-}
-
-@media (min-width: 62rem) {
+@media (max-width: 61.99rem) {
   .toast {
-    --toast-foot: calc(var(--s-4) + env(safe-area-inset-bottom));
+    --toast-foot: calc(var(--tabbar) + env(safe-area-inset-bottom) + var(--s-2));
   }
+}
+
+.toast button {
+  pointer-events: auto;
+  color: var(--primary);
+}
+
+/* With no press to give it height, the library's notice has no padding above its words. */
+.toast:not(:has(button)) {
+  padding-block: var(--s-2);
 }
 
 [hidden] {

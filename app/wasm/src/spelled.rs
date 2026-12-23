@@ -116,7 +116,7 @@ impl Todos {
     ) -> Result<String, JsError> {
         let levelled: Levelled = parsed("the level", levelled)?;
         self.writing(setting, at, untrusted, |sides, at, writing| {
-            authored::level(sides, &levelled, at, actor, writing, &Parsing)
+            authored::level(sides, &levelled, at, actor, writing)
         })
     }
 
@@ -478,7 +478,7 @@ mod tests {
             for step in steps {
                 let sides = store.sides().expect("the chain reads");
                 let boxed = match &step {
-                    Touch::Level(set) => authored::level(&sides, set, at, "ada", writing(), &Parses),
+                    Touch::Level(set) => authored::level(&sides, set, at, "ada", writing()),
                     Touch::Moves(moved) => authored::moves(&sides, moved, at, "ada", writing()),
                 };
                 // A refusal is the box's own words; the tab cannot make a `JsError` off the wasm target.

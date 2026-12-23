@@ -38,7 +38,8 @@ use crate::pending::{Asks, Heard, Pending};
 use crate::places::{Place, Question};
 use crate::restore::{self, Ends, Restore, Restoring};
 use crate::runtime::{
-    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret, alert,
+    self, Act, AppEffect, Context, Core, Effect, Gate, Input, Kept, Listening, Local, Secret,
+    alert, pressed,
 };
 use crate::todoparts::{
     Acting, Standing, Verb, acts, begin, chips, conflicts, gained, headline, is_open, kind, markup,
@@ -944,7 +945,6 @@ impl Model {
 
     fn answered(&mut self, ask: Ask, answer: Answer) -> Vec<Fx> {
         match ask {
-            Ask::Reread => Vec::new(),
             Ask::Thirty => {
                 self.thirty = match answered::<Sampled>(answer) {
                     Err(e) => Thirty::Failed(e),
@@ -964,7 +964,8 @@ impl Model {
                     }]
                 }
             },
-            Ask::Undo { of } => self.run(Acting::Undo(of)),
+            Ask::Undo { of } if pressed(&answer) => self.run(Acting::Undo(of)),
+            Ask::Reread | Ask::Undo { .. } => Vec::new(),
             Ask::Written { write } => match answered::<Kept>(answer) {
                 Ok(Kept {}) => self.done(write),
                 Err(words) => self.refused(write, words),
@@ -1647,7 +1648,7 @@ fn conflicts_block(e: &Entry) -> Option<Node<Msg>> {
         states,
         candidates,
         list,
-        para("conflictwhat", "Two writers changed this at once. Every version stands until one is chosen, and the number is the most urgent version's. Any change you make now settles it."),
+        para("conflictwhat", "Two writers changed this at once, and every version stands until it is settled. Under Edit, changing the words settles the words, and a new cycle “On the calendar” settles the number. A plain number is set at the terminal: suzatary todo update --percent. Until then the number is the most urgent version's."),
     ] })
 }
 

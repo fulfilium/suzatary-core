@@ -486,7 +486,7 @@ pub(crate) enum Delivered {
 pub(crate) fn delivered(input: &Value) -> Delivered {
     match (&input["type"], &input["reading"]["v"], &input["answer"]) {
         (t, v, _) if t == "Held" && v["type"] == "Done" => Delivered::Reply(
-            json!({"type": "Held", "ask": input["ask"], "behind": input["behind"]}),
+            json!({"type": "Held", "ask": input["ask"], "behind": input["behind"], "at": input["at"]}),
             v["body"].to_string().into_bytes(),
         ),
         (t, _, a) if t == "Answered" && a["type"] == "Done" => Delivered::Reply(
