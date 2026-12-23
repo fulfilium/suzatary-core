@@ -22,6 +22,7 @@ use candidates::{Candidate, Match, OpenTodo, Subject};
 use prodrome_data::event::TodoId;
 use prodrome_data::instant::instant_of;
 use prodrome_data::instant::iso;
+use prodrome_todo::todo::Write;
 use suzatary_base::capability::Datetime;
 use suzatary_base::conversation_id::{ConversationId, Daily};
 use suzatary_base::refusal::{Refusal, shown as quoted};
@@ -290,8 +291,11 @@ fn gather(chain: &Bound<'_>, zone: suzatary_base::zone::Zone) -> Result<Bounded,
         )
         .map_err(|failed| Refusal::internal(failed.to_string()))?;
         let (subject, since) = if record.payload.is_situation() {
-            match Level::words(&record.payload.spec) {
-                Some(level) => (Subject::Situation { level }, record.at),
+            match Level::words(suzatary_todo::one_store::in_force(&entry)) {
+                Some(level) => (
+                    Subject::Situation { level },
+                    judged(&events, &entry.key, created, &chain.policy.untrusted),
+                ),
                 // A level a measure writes is the measure's, not the mail's.
                 None => continue,
             }
@@ -339,13 +343,35 @@ fn since(
     created: Datetime,
     untrusted: &prodrome_data::policy::Untrusted,
 ) -> Datetime {
+    latest(events, todo, created, |event| {
+        matches!(event, TodoEvent::Reopened(_)) && !untrusted.actors().contains(event.actor())
+    })
+}
+
+/// The instant a situation's mail counts from: the last write of its level, since rewriting its
+/// words judges nothing. An untrusted record's level binds; an untrusted revision only claims one.
+fn judged(
+    events: &[TodoEvent],
+    todo: &TodoId,
+    created: Datetime,
+    untrusted: &prodrome_data::policy::Untrusted,
+) -> Datetime {
+    latest(events, todo, created, |event| {
+        Write::of(event).any(|write| matches!(write, Write::Spec(_)))
+            && (matches!(event, TodoEvent::Authored(_))
+                || !untrusted.actors().contains(event.actor()))
+    })
+}
+
+fn latest(
+    events: &[TodoEvent],
+    todo: &TodoId,
+    created: Datetime,
+    counts: impl Fn(&TodoEvent) -> bool,
+) -> Datetime {
     events
         .iter()
-        .filter(|event| {
-            matches!(event, TodoEvent::Reopened(_))
-                && event.todo() == todo
-                && !untrusted.actors().contains(event.actor())
-        })
+        .filter(|event| event.todo() == todo && counts(event))
         .map(TodoEvent::at)
         .fold(created, std::cmp::max)
 }

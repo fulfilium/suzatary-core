@@ -10,6 +10,7 @@ use suzatary_signatures::believed::ChainSides as _;
 use anyhow::{Context, bail};
 use clap::Subcommand;
 use prodrome_data::event::{Actor, Hash, TodoId};
+use prodrome_data::instant::instant_of;
 use prodrome_data::policy::Untrusted;
 use prodrome_todo::event::{EntryKind, TodoEvent};
 use prodrome_todo::event::{mk_reopened, mk_tended};
@@ -987,7 +988,7 @@ fn show(
         .collect();
     let home = suzatary_signatures::chain_set::home_of(held.dag);
     let titled = suzatary_todo::view::titled(&entries, &by_hash);
-    let Some(shown) = suzatary_todo::shown::shown(entry, &by_hash, &titled)
+    let Some(shown) = suzatary_todo::shown::shown(entry, &by_hash, held.untrusted, &titled)
         .map_err(|refusal| anyhow::anyhow!("{}", refusal.message()))?
     else {
         bail!("no todo with id {id:?} on the chain");
@@ -1004,8 +1005,14 @@ fn show(
         }
         .to_string(),
         reading,
-        rule: suzatary_todo::view::rule(entry, &by_hash, &titled),
-        calibrated: suzatary_todo::view::calibrated(id, &entries, &by_hash, &titled),
+        rule: suzatary_todo::view::rule(entry, &by_hash, held.untrusted, instant_of(at), &titled),
+        calibrated: suzatary_todo::view::calibrated(
+            id,
+            &entries,
+            &by_hash,
+            held.untrusted,
+            &titled,
+        ),
         moves: suzatary_record::moves::shown_in(&entries, &entry.key, at, &entry.reading.effects),
         context: suzatary_record::context::of(held.sides, held.untrusted, &entry.key, at),
         shown,

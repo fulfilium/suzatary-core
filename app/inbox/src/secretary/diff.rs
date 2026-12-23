@@ -8,44 +8,64 @@
 use std::collections::BTreeMap;
 
 use prodrome_data::event::TodoId;
+use prodrome_data::instant::FplError;
+use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl;
 use prodrome_todo::event::{EntryState, Word as _};
 use prodrome_todo::payload::Payload as _;
 
 use crate::wire::inbox as wire;
 use suzatary_record::level::Level;
-use suzatary_record::record::{Authored, Node, TodoEvent};
-use suzatary_signatures::believed::records;
+use suzatary_record::record::{Authored, TodoEvent};
+use suzatary_signatures::believed::{Believed, Preview};
+use suzatary_todo::view::holding;
 
 /// Every row of one changeset, read in order, so a todo added and then edited shows the first
 /// row's after as the second row's before.
-#[must_use]
-pub fn shown(nodes: &[Node], rows: &[TodoEvent]) -> Vec<wire::ProposedObject> {
+///
+/// # Errors
+/// The chain does not fold.
+pub fn shown(
+    chain: &Preview,
+    rows: &[TodoEvent],
+    untrusted: &Untrusted,
+) -> Result<Vec<wire::ProposedObject>, FplError> {
     // Folded at the latest claimed instant, not a clock, so "before" does not depend on when the
     // page was opened.
-    let horizon = nodes
+    let horizon = chain
+        .sides()
+        .0
         .iter()
         .filter_map(|node| node.event())
         .map(TodoEvent::at)
         .chain(rows.iter().map(TodoEvent::at))
         .max();
-    let mut current: BTreeMap<TodoId, Authored> = horizon
-        .map(|at| {
-            records(nodes, at)
-                .into_iter()
-                .filter_map(|(todo, candidates)| Some((todo, candidates.into_iter().next()?)))
-                .collect()
-        })
-        .unwrap_or_default();
+    let mut current: BTreeMap<TodoId, Authored> = match horizon {
+        Some(at) => standing(&Believed::of(chain.sides(), at, untrusted)?),
+        None => BTreeMap::new(),
+    };
     // Fixed before the walk, so an earlier row filling `current` cannot make a later one look
     // settled.
     let on_chain: std::collections::BTreeSet<TodoId> = current.keys().cloned().collect();
     // Filled as the walk goes: acting on a todo this same proposal adds is self-contained.
     let mut authored: std::collections::BTreeSet<TodoId> = std::collections::BTreeSet::new();
-    rows.iter()
+    Ok(rows
+        .iter()
         .enumerate()
         .map(|(index, event)| {
             shown_object(index + 1, event, &mut current, &on_chain, &mut authored)
+        })
+        .collect())
+}
+
+/// Each todo's record with its spec in force, the first candidate of each.
+fn standing(believed: &Believed) -> BTreeMap<TodoId, Authored> {
+    believed
+        .content
+        .iter()
+        .filter_map(|(todo, candidates)| {
+            let spec = believed.specs.get(todo).and_then(|specs| specs.first());
+            Some((todo.clone(), holding(candidates.first()?, spec)))
         })
         .collect()
 }
@@ -77,8 +97,18 @@ fn shown_object(
     let act = match event {
         TodoEvent::Authored(record) => {
             let before = current.get(&todo).cloned();
-            let changes = changed(before.as_ref(), record);
-            current.insert(todo.clone(), (**record).clone());
+            let spec = record
+                .payload
+                .spec()
+                .or_else(|| before.as_ref().and_then(|held| held.payload.spec()));
+            let after = holding(record, spec);
+            // Both sides at the row's instant: a price that only time moved is no change of the row.
+            let was = before.as_ref().map(|held| Authored {
+                at: record.at,
+                ..held.clone()
+            });
+            let changes = changed(was.as_ref(), &after);
+            current.insert(todo.clone(), after);
             authored.insert(todo.clone());
             let todo = about(current, authored);
             if before.is_none() {
@@ -115,10 +145,15 @@ fn shown_object(
             todo: about(current, authored),
             note: e.note.clone(),
         },
-        TodoEvent::SpecRevised(e) => wire::ObjectAct::Respecified {
-            todo: about(current, authored),
-            note: e.note.clone(),
-        },
+        TodoEvent::SpecRevised(e) => {
+            if let Some(held) = current.get_mut(&todo) {
+                held.payload.spec = e.spec.clone();
+            }
+            wire::ObjectAct::Respecified {
+                todo: about(current, authored),
+                note: e.note.clone(),
+            }
+        }
         // What doing the todo moves, as it stands after this row; the row before it is not kept.
         TodoEvent::EffectsRevised(revised) => wire::ObjectAct::Edited {
             todo: about(current, authored),

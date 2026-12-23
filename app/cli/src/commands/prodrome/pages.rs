@@ -72,11 +72,13 @@ pub(super) fn run(paging: &Paging) -> anyhow::Result<()> {
 fn shown_todos<'a>(
     entries: &'a [Entry],
     by_hash: &BTreeMap<Hash, &Envelope>,
+    untrusted: &prodrome_data::policy::Untrusted,
 ) -> anyhow::Result<Vec<(&'a TodoId, Shown)>> {
     let titled = suzatary_todo::view::titled(entries, by_hash);
     let mut todos = Vec::new();
     for entry in entries {
-        let one = shown(entry, by_hash, &titled).map_err(|r| anyhow::anyhow!("{}", r.message()))?;
+        let one = shown(entry, by_hash, untrusted, &titled)
+            .map_err(|r| anyhow::anyhow!("{}", r.message()))?;
         if let Some(one) = one {
             todos.push((&entry.key, one));
         }
@@ -102,7 +104,7 @@ fn site(
         .iter()
         .map(|(name, envelope)| (*name, envelope))
         .collect();
-    let todos = shown_todos(&entries, &by_hash)?;
+    let todos = shown_todos(&entries, &by_hash, held.untrusted)?;
     let links: Vec<Linked> = todos
         .iter()
         .map(|(id, _)| Linked {

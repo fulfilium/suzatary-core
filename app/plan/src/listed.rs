@@ -190,7 +190,7 @@ pub fn listed(set: &ChainSet<'_>, stores: &[Store<'_>], objective: &Objective) -
     for (place, store) in stores.iter().enumerate() {
         let read = set.held(store.chain).and_then(|chain| {
             let entries = set.entries(store.chain)?;
-            let calibrated = recalibrated(&entries, &objects(chain.dag), now);
+            let calibrated = recalibrated(&entries, &objects(chain.dag), chain.untrusted, now);
             Ok((
                 records_of(&chain.sides.0),
                 entries,

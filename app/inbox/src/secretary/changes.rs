@@ -880,7 +880,10 @@ impl Shown {
 #[must_use]
 pub fn shown(changeset: &Changeset, chain: &Preview, building: &Building<'_>) -> Shown {
     match build(changeset, chain, building) {
-        Ok(built) => Shown::Rows(crate::secretary::diff::shown(&chain.sides().0, &built)),
+        Ok(built) => match crate::secretary::diff::shown(chain, &built, building.untrusted) {
+            Ok(rows) => Shown::Rows(rows),
+            Err(failed) => Shown::Refused(failed.to_string()),
+        },
         Err((index, failed)) => Shown::Refused(
             named(index, &changeset.acts()[index], &failed)
                 .message()
