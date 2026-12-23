@@ -7,22 +7,19 @@ use std::collections::BTreeMap;
 use prodrome_data::change::mk_change;
 use prodrome_data::event::{Hash, TodoId, seal_hash};
 use prodrome_data::genesis::mk_genesis;
-use prodrome_data::level::{Level, Likelihood};
+use prodrome_data::level::{Level, Likelihood, Share};
 use prodrome_data::literal::Datetime;
 use prodrome_data::moves::{Bound, Move, mk_outcome};
 use prodrome_data::policy::Untrusted;
-use prodrome_fpl::fpl::{Member, Prodrome, Stores};
-use prodrome_reading::groups::{Groups, Moves, Plan, Root};
-use prodrome_reading::link;
+use prodrome_fpl::fpl::Prodrome;
 use prodrome_term::fpl;
 use prodrome_term::term::Term;
 use prodrome_todo::event::{Effects, mk_completed, mk_effects_revised};
 use prodrome_todo::group::{Edge, Group};
 use suzatary_base::chains::ChainName;
-use suzatary_plan::listed::{Composition, Listed, Store, Urgency, listed};
+use suzatary_plan::listed::{Composition, Listed, Root, Store, Urgency, listed};
 use suzatary_plan::priced::{self, Objective, Price};
 use suzatary_plan::wait::Kept;
-use suzatary_record::decoration::records_of;
 use suzatary_record::record::{Envelope, MarkupSource, Record, TodoEvent, mk_authored, stored};
 use suzatary_signatures::believed::Preview;
 use suzatary_signatures::chain_set::Read;
@@ -60,9 +57,12 @@ pub(crate) fn level(value: f64) -> Level {
     Level::new(value).expect("a level")
 }
 
-pub(crate) fn gain(to: f64) -> Move {
+/// A move that closes `share` of what the situation still lacks.
+pub(crate) fn gain(share: f64) -> Move {
     Move {
-        bound: Bound::AtLeast { level: level(to) },
+        bound: Bound::Closes {
+            share: Share::new(share).expect("a share"),
+        },
         likelihood: Likelihood::CERTAIN,
     }
 }
@@ -93,12 +93,12 @@ pub(crate) fn open_moves(moves: Vec<(&str, Move)>) -> Effects {
 /// Section 4's store: the root "all of" over `system` (the backlog and the gate) and `paperwork`
 /// (the filing, at the offset 0.5), and the todos `a`, `b`, `f` and `n`. `f` is due on day 7.
 fn example() -> Vec<(Hash, Envelope)> {
-    world(7, 0.5, 0.9)
+    world(7, 0.5, 0.8)
 }
 
 /// The example's store begun by the genesis of `seed`, with the backlog at `backlog` and the
-/// todo `a` moving it to at least `to`.
-fn world(seed: u128, backlog: f64, to: f64) -> Vec<(Hash, Envelope)> {
+/// todo `a` closing `share` of what it lacks.
+fn world(seed: u128, backlog: f64, share: f64) -> Vec<(Hash, Envelope)> {
     let begun = Envelope::Genesis(mk_genesis("todos", &format!("{seed:032x}")).expect("a genesis"));
     let home = seal_hash(&begun);
     let mut objects = vec![(home, begun)];
@@ -136,10 +136,10 @@ fn world(seed: u128, backlog: f64, to: f64) -> Vec<(Hash, Envelope)> {
     let due = mk_outcome(gain(1.0), level(0.1)).expect("an outcome");
     let mut preview = Preview::of(objects).expect("a history");
     for event in [
-        effects("a", open_moves(vec![("backlog", gain(to))])),
+        effects("a", open_moves(vec![("backlog", gain(share))])),
         effects(
             "b",
-            open_moves(vec![("backlog", gain(0.6)), ("gate", gain(1.0))]),
+            open_moves(vec![("backlog", gain(0.2)), ("gate", gain(1.0))]),
         ),
         effects(
             "f",
@@ -164,10 +164,8 @@ fn prices(objects: Vec<(Hash, Envelope)>, day: u32) -> BTreeMap<String, Price> {
     let read = Read::of_objects([(chain.clone(), Untrusted::none(), objects)]);
     let set = read.set(at(day));
     let entries = set.entries(&chain).expect("it reads");
-    let held = set.held(&chain).expect("it is held");
     let env = set.env(&chain).expect("it reads").expect("an env");
-    let records = records_of(&held.sides.0);
-    priced::prices(&priced::Rows::new(&entries, &records, &env), set.instant())
+    priced::prices(&priced::Rows::new(&entries, &env), set.instant())
         .into_iter()
         .map(|(todo, priced)| (todo.as_str().to_owned(), priced.price))
         .collect()
@@ -192,8 +190,7 @@ fn the_worked_example_prices_each_todo_against_the_plan() {
     assert!(!priced.contains_key("n"));
 }
 
-/// The list orders the priced todos by price, and a todo that moves no situation stands after
-/// them and says so.
+/// The list orders the todos by price, so a todo that moves nothing comes last.
 #[test]
 fn the_list_orders_by_price_and_a_todo_that_moves_nothing_comes_last() {
     let chain = chain();
@@ -228,14 +225,14 @@ proptest::proptest! {
     #[test]
     fn under_one_stores_root_its_rows_read_as_by_default_and_the_other_reads_outside(
         backlogs in (0.1..0.9f64, 0.1..0.9f64),
-        to in (0.3..1.0f64, 0.3..1.0f64),
+        shares in (0.1..1.0f64, 0.1..1.0f64),
         day in 1u32..10,
         chosen in 0usize..2,
     ) {
         let names = [chain(), ChainName::new("upkeep").expect("a slug")];
         let read = Read::of_objects([
-            (names[0].clone(), Untrusted::none(), world(7, backlogs.0, to.0)),
-            (names[1].clone(), Untrusted::none(), world(8, backlogs.1, to.1)),
+            (names[0].clone(), Untrusted::none(), world(7, backlogs.0, shares.0)),
+            (names[1].clone(), Untrusted::none(), world(8, backlogs.1, shares.1)),
         ]);
         let set = read.set(at(day));
         let stores: Vec<Store<'_>> = names
@@ -285,7 +282,7 @@ fn a_group_emptied_and_dropped_is_an_action_to_the_list_and_the_plan() {
             -4.0,
             vec![Edge::to(id("child")), Edge::to(id("backlog"))],
         ),
-        effects("a", open_moves(vec![("backlog", gain(0.9))])),
+        effects("a", open_moves(vec![("backlog", gain(0.8))])),
         mk_completed::<Record>("m1", at(2), "ada", "").expect("completed"),
         mk_completed::<Record>("m2", at(2), "ada", "").expect("completed"),
         record_at("todo", "child", fpl::mk_absent(), 3),
@@ -337,8 +334,7 @@ fn a_group_emptied_and_dropped_is_an_action_to_the_list_and_the_plan() {
     }
     let read = Read::of_objects([(chain.clone(), Untrusted::none(), preview.objects().to_vec())]);
     let done = listed(&read.set(at(6)), &stores, &Objective::Own);
-    let root = done.values[0].root.as_ref().map(|root| root.id.as_str());
-    assert_eq!(root, Ok("root"));
+    assert!(matches!(&done.values[0].root, Root::One(value) if value.id == "root"));
     assert!(done.values[0].components.is_empty());
     assert_eq!(shown(&done, "child"), Composition::Leaf);
     let a = done
@@ -347,68 +343,4 @@ fn a_group_emptied_and_dropped_is_an_action_to_the_list_and_the_plan() {
         .find(|row| row.row.id == "a")
         .expect("a row");
     assert_ne!(a.reading, Urgency::Unpriced);
-}
-
-/// A store migrated from effects to links holds no effects in force, and the app prices each of
-/// its open todos exactly as the library's own reading does: the same plan under the same root,
-/// with no moves named.
-#[test]
-fn a_migrated_store_reads_through_the_app_as_through_the_library() {
-    let chain = chain();
-    let read = Read::of_objects([(chain.clone(), Untrusted::none(), example())]);
-    let before = read.set(at(3));
-    let held = link::movers(&before.entries(&chain).expect("it reads"));
-    let mut preview = Preview::of(example()).expect("a history");
-    let rows = before.entries(&chain).expect("it reads");
-    let links = link::link(&rows, at(3), "ada", "links", &held).expect("links");
-    let cleared = link::cleared::<Record>(&held, at(3), "ada", "links").expect("cleared");
-    for event in links.events.into_iter().chain(cleared) {
-        preview.ahead(event).expect("written ahead");
-    }
-    let migrated = preview.objects().to_vec();
-    let read = Read::of_objects([(chain.clone(), Untrusted::none(), migrated.clone())]);
-    let set = read.set(at(4));
-    let entries = set.entries(&chain).expect("it reads");
-    assert!(link::movers(&entries).is_empty());
-
-    let app = prices(migrated, 4);
-    let env = set.env(&chain).expect("it reads").expect("an env");
-    let home = Prodrome::Genesis(set.home(&chain).expect("it reads").expect("a genesis"));
-    let stores = Stores::new().with(
-        home.clone(),
-        Member {
-            env,
-            ..Member::default()
-        },
-    );
-    let Root::One(root) = Groups::read(&entries, set.instant(), &stores).root(&home) else {
-        panic!("one root");
-    };
-    let plan = Plan::read_with(
-        &entries,
-        &(home.clone(), root),
-        set.instant(),
-        &Moves::of(&entries),
-        &stores,
-    )
-    .expect("a plan");
-    let library: BTreeMap<String, f64> = entries
-        .iter()
-        .filter(|entry| entry.is_open())
-        .filter_map(|entry| {
-            let price = plan.price(&(home.clone(), entry.key.clone()))?;
-            Some((entry.key.as_str().to_owned(), price))
-        })
-        .collect();
-    assert!(
-        ["a", "b", "f", "n"]
-            .iter()
-            .all(|name| library.contains_key(*name))
-    );
-    assert_eq!(
-        app.iter()
-            .map(|(todo, price)| (todo.clone(), open(price)))
-            .collect::<BTreeMap<_, _>>(),
-        library
-    );
 }

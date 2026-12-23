@@ -92,6 +92,12 @@ impl Zone {
             .map_or(NaiveDateTime::MAX, |next| self.start(next))
     }
 
+    /// The owner's last day before `end`, which is the day that `end` gave.
+    #[must_use]
+    pub fn last_day(self, end: NaiveDateTime) -> NaiveDate {
+        self.day(end - Duration::nanoseconds(1))
+    }
+
     /// Hours east of UTC at `instant`, which a zone with daylight saving changes twice a year.
     #[must_use]
     pub fn east_at(self, instant: NaiveDateTime) -> i32 {
@@ -221,6 +227,7 @@ mod tests {
                     zone.start(today) <= instant && instant < zone.end(today),
                     "{name} {instant}"
                 );
+                assert_eq!(zone.last_day(zone.end(today)), today, "{name} {instant}");
             }
         }
     }

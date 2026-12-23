@@ -8,8 +8,6 @@ mod listed;
 mod measured;
 #[path = "situations.rs"]
 mod situations;
-#[path = "trial.rs"]
-mod trial;
 #[path = "wait.rs"]
 mod wait;
 #[path = "waits.rs"]

@@ -5,7 +5,7 @@
 use std::num::NonZeroU32;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, bail};
+use anyhow::bail;
 use clap::Subcommand;
 use prodrome_data::event::TodoId;
 use prodrome_data::instant::{datetime_of, instant_of};
@@ -17,19 +17,17 @@ use suzatary_plan::came_true::DEFAULT_AFTER;
 use suzatary_plan::gapped::gapped;
 use suzatary_plan::grouped::{Placed, grouped};
 use suzatary_plan::listed::{
-    Calibration, Composition, ListRow, Listed, Store, Unresolved, Urgency, Value, Values, listed,
-    todos,
+    Calibration, Composition, ListRow, Listed, Root, Store, Unresolved, Urgency, Value, Values,
+    listed, todos,
 };
-use suzatary_plan::priced::{Objective, Rows};
+use suzatary_plan::priced::Objective;
 use suzatary_plan::replay::{Frame, frame};
-use suzatary_plan::trial::{Jitter, Reader, Study};
 use suzatary_plan::wait::{Audience, Held, Kept, Missing, Wait, blocker};
-use suzatary_record::decoration::records_of;
 use suzatary_signatures::chain_set::{ChainSet, home};
 use suzatary_signatures::chain_set::{NotAMember, Read};
 use suzatary_todo::shown::{Priority, gain, percent};
 
-mod migrate_links;
+mod migrate_work;
 mod moves;
 
 use super::at::At;
@@ -73,46 +71,27 @@ pub enum Action {
     /// gap is a prompt to write two or three actions that move the situation. It has no price and
     /// never stands among the actions of `todos open`.
     Gaps,
-    /// Replace the effects of the store `--chain` names by links, in one signed write under the
-    /// chain's lock, and print counts only, never a title or an id. A chain with a cost move
-    /// (`AtMost`) is refused with the count and nothing is written, unless `--drop-costs` removes
-    /// those moves in the same write.
-    MigrateLinks {
-        /// Drop every cost move (`AtMost`) in the same write, and print how many.
-        #[arg(long)]
-        drop_costs: bool,
+    /// Move each link of a goal of the store `--chain` names from the function of the goal to the
+    /// effects of the todo, in one signed write under the chain's lock, and print the counts and
+    /// the links that need a person. It runs once for each store, and the next release removes it.
+    MigrateWork {
+        /// The levels of the goals with a todo done, one `GOAL<TODO LEVEL` on each line. Each link
+        /// that states no gain of its goal needs one, and the refusal names those links.
+        #[arg(long, value_name = "FILE")]
+        levels: Option<PathBuf>,
         /// The writer; the chain's owner when absent.
         #[arg(long)]
         actor: Option<String>,
-    },
-    /// The open todos of the store `--chain` names priced twice, by today's reading and by the
-    /// links of `docs/CHORES-PLAN-2026-12-16.md`, and how the two lists differ. It prints counts
-    /// only, never a title or an id, and writes nothing.
-    ///
-    /// With `--jitter`, it also moves each situation's level by a uniform draw in
-    /// `[-SPREAD, +SPREAD]`, clamped to `[0, 1]`, `--draws` times from `--seed`, and prints for each
-    /// reading in how many draws the first row stays first and how many of its top ten stay in the
-    /// top ten. With `--against`, it also prints how many pairs of the ids in FILE (one a line, in a
-    /// reader's order) each reading, and the order by date filed, puts in the same order.
-    Trial {
-        #[arg(long, value_name = "SPREAD", requires_all = ["draws", "seed"])]
-        jitter: Option<f64>,
-        #[arg(long, value_name = "N", requires = "jitter")]
-        draws: Option<NonZeroU32>,
-        #[arg(long, value_name = "U64", requires = "jitter")]
-        seed: Option<u64>,
-        #[arg(long, value_name = "FILE")]
-        against: Option<PathBuf>,
     },
     /// The same readings at each instant from `--from` to `--at` (default now), `--every` apart:
     /// the value of each store's root and of each group, and the open rows by price. It only reads.
     /// With `--json`, one record per line.
     ///
-    /// With `--moves`, no frames: each action closed done after `--from` is read `--after` days
-    /// past its close, and the moves it predicted (a situation held at or above, or at or below, a
-    /// level) are counted as came true, did not, or unknown where no level was written since.
-    /// Only an action whose `--after` days have passed by `--at` is read. It prints counts and
-    /// situation ids only.
+    /// With `--moves`, no frames: each todo done after `--from` claims, for each goal that it
+    /// moves, the level that the plan gives the goal just after the completion. The next judgment
+    /// of that goal within `--after` days answers: the claim came true, did not, or is unknown
+    /// where nobody judged the goal. Only a todo whose `--after` days have passed by `--at` is
+    /// read. It prints counts and goal ids only.
     Replay {
         /// The first instant, an ISO date or instant (UTC).
         #[arg(long, value_name = "INSTANT", value_parser = super::at::instant)]
@@ -123,10 +102,10 @@ pub enum Action {
         /// Print each instant as one JSON record.
         #[arg(long, conflicts_with = "moves")]
         json: bool,
-        /// Check the moves of closed actions against the levels the store later read.
+        /// Check the levels that finished todos claimed against the next judgment of each goal.
         #[arg(long)]
         moves: bool,
-        /// Days past each close at which the level is read; default 7.
+        /// Days past each completion in which a judgment answers; default 7.
         #[arg(long, value_name = "DAYS", requires = "moves")]
         after: Option<NonZeroU32>,
     },
@@ -180,37 +159,13 @@ pub fn run(path: &Path, args: &Args) -> anyhow::Result<()> {
                 objective.as_ref(),
             )
         }
-        Action::MigrateLinks { actor, drop_costs } => migrate_links::run(
+        Action::MigrateWork { levels, actor } => migrate_work::run(
             path,
             args.chain.as_deref(),
+            levels.as_deref(),
             actor.as_deref(),
-            if *drop_costs {
-                migrate_links::OnCosts::Drop
-            } else {
-                migrate_links::OnCosts::Refuse
-            },
         ),
         Action::Gaps => gaps(&read, args.chain.as_deref(), args.at.or_now()),
-        Action::Trial {
-            jitter,
-            draws,
-            seed,
-            against,
-        } => {
-            let jitter = match (jitter, draws, seed) {
-                (Some(spread), Some(draws), Some(seed)) => {
-                    Some(Jitter::new(*spread, *draws, *seed)?)
-                }
-                _ => None,
-            };
-            trial(
-                &read,
-                args.chain.as_deref(),
-                args.at.or_now(),
-                jitter.as_ref(),
-                against.as_deref(),
-            )
-        }
         Action::Replay {
             from,
             every,
@@ -328,13 +283,16 @@ fn print_frame(frame: &Frame) {
         };
         let components: Vec<String> = values.components.iter().map(value).collect();
         match &values.root {
-            Ok(root) => println!(
+            Root::One(root) => println!(
                 "  {}: {}; {}",
                 values.chain,
                 value(root),
                 components.join(", ")
             ),
-            Err(why) => println!("  {}: {}", values.chain, why.sentence(ToString::to_string)),
+            Root::NoGoals => println!("  {}: no root; {}", values.chain, components.join(", ")),
+            Root::Unranked(why) => {
+                println!("  {}: {}", values.chain, why.sentence(ToString::to_string));
+            }
         }
     }
     for row in &frame.open {
@@ -459,10 +417,10 @@ fn say_unranked(values: &[Values], rows: &[ListRow]) {
                 .map_or_else(|| goal.to_string(), |row| row.row.body.clone())
         };
         match &store.root {
-            Err(why) if held().next().is_some() => {
+            Root::Unranked(why) if held().next().is_some() => {
                 println!("{}: {}", store.chain, why.sentence(title));
             }
-            Ok(_) | Err(_) => {}
+            Root::NoGoals | Root::One(_) | Root::Unranked(_) => {}
         }
     }
 }
@@ -683,45 +641,4 @@ pub(crate) fn reading_of(
         .into_iter()
         .find(|row| row.chain == *chain && row.row.id == id)
         .map_or(Urgency::Unpriced, |row| row.reading)
-}
-
-/// The counts of the trial of the link reading on the store `only` names.
-fn trial(
-    read: &Listing,
-    only: Option<&str>,
-    at: Datetime,
-    jitter: Option<&Jitter>,
-    against: Option<&Path>,
-) -> anyhow::Result<()> {
-    let Some(name) = only else {
-        bail!("trial reads one store: name it with --chain");
-    };
-    let chain = ChainName::new(name)?;
-    let set = read.read.set(at);
-    let held = set.held(&chain)?;
-    let entries = set.entries(&chain)?;
-    let Some(env) = set.env(&chain)? else {
-        bail!("{name} has no environment to read");
-    };
-    let records = records_of(&held.sides.0);
-    let rows = Rows::new(&entries, &records, &env);
-    let Some(study) = Study::of(&rows, &held.sides.0, held.untrusted, instant_of(at)) else {
-        bail!("{name} has no one root, so nothing is priced under it");
-    };
-    let trial = study.trial();
-    println!("{}", trial.counts());
-    if let Some(path) = against {
-        let text =
-            std::fs::read_to_string(path).with_context(|| format!("reading {}", path.display()))?;
-        let reader = Reader::parse(&text, |id| trial.filed.contains_key(id))
-            .with_context(|| format!("{} is not a reader's order", path.display()))?;
-        println!("{}", trial.against(&reader));
-    }
-    if let Some(jitter) = jitter {
-        let Some(jittered) = study.jittered(jitter) else {
-            bail!("no todo is priced by both readings, so no order is drawn");
-        };
-        println!("{jitter}\n{jittered}");
-    }
-    Ok(())
 }

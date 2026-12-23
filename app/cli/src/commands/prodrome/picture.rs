@@ -268,6 +268,7 @@ fn listed(store: &Path, typeset: &dyn Typeset) -> anyhow::Result<Listed> {
     let set = read.set(at);
     let nodes = &set.held(&name).context("reading the store")?.sides.0;
     let entries = set.entries(&name).context("folding the store")?;
+    let levels = set.levels(&name, &entries).context("reading the levels")?;
     let records = suzatary_record::decoration::records_of(nodes);
     let open = suzatary_todo::shown::open(&entries, &records);
     let more = open.len().saturating_sub(ROWS);
@@ -276,7 +277,7 @@ fn listed(store: &Path, typeset: &dyn Typeset) -> anyhow::Result<Listed> {
         .take(ROWS)
         .map(|(entry, record)| Line {
             title: title(record.payload.body.as_str(), typeset),
-            price: match entry.value() {
+            price: match levels.value(entry) {
                 Ok(Some(value)) => Price::Valued { value },
                 Ok(None) => Price::Absent,
                 Err(_) => Price::Unlinked,

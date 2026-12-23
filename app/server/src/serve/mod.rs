@@ -391,7 +391,7 @@ fn ranked(
     let records = records_of(&set.held(&chain)?.sides.0);
     let entries = set.entries(&chain)?;
     let top = set.env(&chain)?.map_or(Top::NoGoals, |env| {
-        priced::Rows::new(&entries, &records, &env).top(set.instant())
+        priced::Rows::new(&entries, &env).top(set.instant())
     });
     let title = |goal: &TodoId| {
         entries

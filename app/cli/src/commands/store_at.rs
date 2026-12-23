@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context as _, bail};
 use prodrome_data::policy::Untrusted;
 use suzatary_base::chains::ChainName;
+use suzatary_base::zone::Zone;
 use suzatary_plan::wait::Kept;
 use suzatary_signatures::chain_set::Read;
 use suzatary_store::store::Reads as _;
@@ -91,12 +92,14 @@ impl StoreAt {
                 Ok(Every {
                     read,
                     stores: vec![(name, Kept::Followed)],
+                    zone: Zone::UTC,
                 })
             },
             |instance| {
                 Ok(Every {
                     read: super::plan_read(&instance),
                     stores: super::todos::kept(&instance),
+                    zone: instance.persona.zone,
                 })
             },
         )
@@ -107,6 +110,8 @@ impl StoreAt {
 pub(crate) struct Every {
     pub read: Read,
     pub stores: Vec<(ChainName, Kept)>,
+    /// Whose days a reading prints: the owner's, or UTC for a store read by its path.
+    pub zone: Zone,
 }
 
 /// The store at `dir` read alone, believing every writer, and the name it is read under.

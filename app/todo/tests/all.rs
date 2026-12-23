@@ -8,5 +8,7 @@
 mod decisions_schema;
 #[path = "members.rs"]
 mod members;
+#[path = "moves.rs"]
+mod moves;
 #[path = "tree.rs"]
 mod tree;

@@ -22,7 +22,6 @@ pub mod digest;
 mod dock;
 pub mod form;
 pub mod frame;
-mod gives;
 mod groups;
 mod header;
 pub mod held;

@@ -1070,23 +1070,25 @@ impl Model {
     /// The worker's tree as the list draws it: each node's worth, children ascending. A todo's
     /// line is its row's loop where it is on one, since its term `Ref(todo)` reads the loop as `∅`.
     fn lines(&self, g: Grown, needs: &Needs) -> Tree<Line> {
-        let on_loop = todo_of(&g.place)
-            .and_then(|todo| self.entry(todo))
-            .and_then(|e| e.on_loop.as_ref());
-        // A situation has a level and no price, so no wait raises it.
-        let listed = match &g.place {
-            Place::Todo(todo) => needs.listed(todo).cloned(),
-            Place::All
-            | Place::Sections
-            | Place::Root(_)
-            | Place::Unattached
-            | Place::Band(_)
-            | Place::Situation(_) => None,
+        let row = todo_of(&g.place).and_then(|todo| self.entry(todo));
+        let on_loop = row.and_then(|e| e.on_loop.as_ref());
+        // A situation has a level and no price, so no wait raises it. Its row holds the level: its
+        // term is its latest judgment, without the work finished since.
+        let (listed, level) = match &g.place {
+            Place::Todo(todo) => (needs.listed(todo).cloned(), None),
+            Place::Situation(_) => (
+                None,
+                row.and_then(|e| e.value).and_then(Fulfillment::number),
+            ),
+            Place::All | Place::Sections | Place::Root(_) | Place::Unattached | Place::Band(_) => {
+                (None, None)
+            }
         };
-        let worth = match (listed, on_loop) {
-            (Some(listed), _) => Worth::Listed(listed),
-            (None, Some(on_loop)) => Worth::OnLoop(on_loop.text.clone()),
-            (None, None) => self.worth(g.priced, &g.term),
+        let worth = match (listed, on_loop, level) {
+            (Some(listed), _, _) => Worth::Listed(listed),
+            (None, Some(on_loop), _) => Worth::OnLoop(on_loop.text.clone()),
+            (None, None, Some(level)) => Worth::Value(whole(level)),
+            (None, None, None) => self.worth(g.priced, &g.term),
         };
         let mut children: Vec<Tree<Line>> = g
             .children

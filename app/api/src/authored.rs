@@ -1,17 +1,18 @@
 //! A todo written from the fields a person typed, spelled by the one function a tab's worker and
 //! the box's tests both run. Nothing here appends; the caller seals what it spelled.
 
+use prodrome_data::event::TodoId;
 use prodrome_data::event::canonical;
-use prodrome_data::event::{Hash, TodoId};
 use prodrome_data::policy::Untrusted;
+use prodrome_reading::work::Link;
+use prodrome_todo::event::{mk_cancelled, mk_completed};
 use prodrome_todo::group::{Edge, Referent};
 use suzatary_base::capability::{Datetime, Typeset};
-use suzatary_base::day::parse_day;
 use suzatary_base::refusal::{Refusal, shown};
 use suzatary_base::zone::{Moment, Zone};
-use suzatary_inbox::situations::{self, Ending, Situation};
+use suzatary_inbox::situations::{self, Situation};
 use suzatary_record::level::Level;
-use suzatary_record::moves::{Due, MoveEdit, Moving};
+use suzatary_record::moves::{self, MoveEdit, Moving};
 use suzatary_record::record::{Sides, TodoEvent};
 use suzatary_record::todo::Patch;
 use suzatary_signatures::believed::Believed;
@@ -20,7 +21,7 @@ use suzatary_todo::members;
 use suzatary_todo::waits::Waits;
 
 use crate::routes::todo_id;
-use crate::wire::{Attachment, Levelled, Membership, Moved, NewTodo, Spelled, UpdateTodo};
+use crate::wire::{Attachment, Gives, Levelled, Membership, Moved, NewTodo, Spelled, UpdateTodo};
 
 /// What a write is judged against besides the chain's own events.
 #[derive(Clone, Copy)]
@@ -35,8 +36,7 @@ pub struct Writing<'a> {
 pub struct Written {
     pub todo: String,
     pub event: TodoEvent,
-    /// The events sealed after it, in order: a subtodo's parent revision, or the levels a completion
-    /// writes.
+    /// The events sealed after it, in order: a subtodo's parent revision.
     pub follows: Vec<TodoEvent>,
 }
 
@@ -262,7 +262,7 @@ pub fn set_level(
     })
 }
 
-/// A todo's moves revised: its whole map of situations rewritten, in the events of the Prodrome's link writer.
+/// A todo's moves revised, in one event that states all its effects.
 ///
 /// # Errors
 /// The todo or a situation is refused, in the words a person reads (`authoring::revise_effects`).
@@ -277,11 +277,11 @@ pub fn revise_moves(
         at,
         zone: writing.zone,
     };
-    let (event, follows) = authoring::revise_effects(sides, new, moment, actor, writing.untrusted)?;
+    let event = authoring::revise_effects(sides, new, moment, actor, writing.untrusted)?;
     Ok(Written {
         todo: new.todo.clone(),
         event,
-        follows,
+        follows: Vec::new(),
     })
 }
 
@@ -349,16 +349,14 @@ pub fn moves(
     actor: &str,
     writing: Writing<'_>,
 ) -> Result<Written, Refusal> {
-    let Moved { todo, gives, due } = moved;
-    let edits = gives
+    let Moved { todo, edits, due } = moved;
+    let edits = edits
         .iter()
-        .map(|give| Ok(MoveEdit::Set(situation_id(&give.situation)?)))
+        .map(move_edit)
         .collect::<Result<_, Refusal>>()?;
     let due = match due {
         None => Patch::Keep,
-        Some(day) => Patch::Set(Due::Day(
-            parse_day(day).map_err(|e| Refusal::bad_request(e.to_string()))?,
-        )),
+        Some(day) => Patch::Set(moves::text::due(day).map_err(Refusal::bad_request)?),
     };
     let moving = Moving {
         todo: todo.clone(),
@@ -369,8 +367,31 @@ pub fn moves(
     revise_moves(sides, &moving, at, actor, writing)
 }
 
-fn situation_id(text: &str) -> Result<TodoId, Refusal> {
-    TodoId::new(text).map_err(|e| Refusal::bad_request(e.to_string()))
+fn move_edit(said: &Gives) -> Result<MoveEdit, Refusal> {
+    let goal = |text: &str| TodoId::new(text).map_err(|e| Refusal::bad_request(e.to_string()));
+    let level = |percent: u8| {
+        prodrome_data::level::Level::new(f64::from(percent) / 100.0)
+            .map_err(|e| Refusal::bad_request(e.to_string()))
+    };
+    Ok(match said {
+        Gives::Set {
+            goal: id,
+            done,
+            missed,
+        } => MoveEdit::Set(Link {
+            goal: goal(id)?,
+            done: level(*done)?,
+            missed: missed.map(level).transpose()?,
+        }),
+        Gives::Drop { goal: id } => MoveEdit::Drop(goal(id)?),
+    })
+}
+
+/// How a todo ends: done, or given up.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ending {
+    Completed,
+    Cancelled,
 }
 
 /// What ends a todo, and how.
@@ -379,29 +400,19 @@ pub struct Close<'a> {
     pub todo: &'a str,
     pub how: Ending,
     pub note: &'a str,
-    /// The chain's home prodrome, as [`situations::Closing::home`] says.
-    pub home: Option<Hash>,
 }
 
-/// A todo ended: its completion or cancellation, then the levels its moves write
-/// (`situations::ended`).
+/// A todo ended: its completion or its cancellation. The plan reads what that does for its goals.
 ///
 /// # Errors
-/// The todo is not on the chain, or a level is refused, in the words a person reads.
+/// The todo is not on the chain, or the event is refused, in the words a person reads.
 pub fn end(
     sides: &Sides,
     close: &Close<'_>,
     at: Datetime,
     actor: &str,
-    writing: Writing<'_>,
-    typeset: &dyn Typeset,
 ) -> Result<Written, Refusal> {
-    let Close {
-        todo,
-        how,
-        note,
-        home,
-    } = *close;
+    let Close { todo, how, note } = *close;
     let id = todo_id(todo)?;
     if suzatary_todo::todos::current(&sides.0, at, id).is_none() {
         return Err(Refusal::not_found(format!(
@@ -409,27 +420,15 @@ pub fn end(
             shown(id)
         )));
     }
-    let (event, follows) = situations::ended(
-        sides,
-        todo,
-        how,
-        note,
-        &situations::Closing {
-            chain: writing.chain,
-            now: Moment {
-                at,
-                zone: writing.zone,
-            },
-            actor,
-            untrusted: writing.untrusted,
-            typeset,
-            home,
-        },
-    )?;
+    let event = match how {
+        Ending::Completed => mk_completed(id, at, actor, note),
+        Ending::Cancelled => mk_cancelled(id, at, actor, note),
+    }
+    .map_err(|failed| Refusal::bad_request(failed.to_string()))?;
     Ok(Written {
         todo: id.to_owned(),
         event,
-        follows,
+        follows: Vec::new(),
     })
 }
 

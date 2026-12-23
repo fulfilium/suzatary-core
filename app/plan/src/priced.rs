@@ -1,23 +1,19 @@
 //! The price of each open todo of a store: the Prodrome's `groups::Plan` read with the moves that
-//! the todos state and against the plan as it is (`docs/SITUATIONS-PLAN-2026-12-12.md`, section 4).
-//! A store with no effects in force is a tree of links and reads as the library reads it, with no
-//! moves. A store that holds effects names its situations by their records' roles.
+//! the todos state and against the plan as it is.
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 
-use prodrome_data::event::{Hash, TodoId};
-use prodrome_data::instant::{datetime_of, instant_of};
+use prodrome_data::event::TodoId;
+use prodrome_data::instant::instant_of;
 use prodrome_fpl::fpl::{Env, Instant, Member, Prodrome, Stores};
 use prodrome_reading::groups::{Gap, Groups, Located, Moves, Plan, Shape, Step, located};
-use prodrome_reading::link;
 use prodrome_todo::event::Effects;
-use suzatary_record::moves::{deadline_in_force, moves_of};
-use suzatary_record::record::{Authored, Entry};
+use suzatary_record::moves::moves_of;
+use suzatary_record::record::Entry;
 use suzatary_todo::one_store::{self, Top};
 
-/// An open todo that moves a situation: what it costs, and the situations its effects name, in id
-/// order.
+/// An open todo: what it costs, and the goals its effects name, in id order.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Priced {
     pub price: Price,
@@ -33,11 +29,10 @@ pub enum Price {
     Missed,
 }
 
-/// One store as a plan reads it: its rows, their records and the environment that prices them.
+/// One store as a plan reads it: its rows and the environment that prices them.
 #[derive(Clone, Copy)]
 pub struct Rows<'a> {
     entries: &'a [Entry],
-    records: &'a BTreeMap<Hash, &'a Authored>,
     env: &'a Env,
 }
 
@@ -52,16 +47,8 @@ pub enum Objective {
 
 impl<'a> Rows<'a> {
     #[must_use]
-    pub fn new(
-        entries: &'a [Entry],
-        records: &'a BTreeMap<Hash, &'a Authored>,
-        env: &'a Env,
-    ) -> Self {
-        Rows {
-            entries,
-            records,
-            env,
-        }
+    pub fn new(entries: &'a [Entry], env: &'a Env) -> Self {
+        Rows { entries, env }
     }
 
     #[must_use]
@@ -74,63 +61,69 @@ impl<'a> Rows<'a> {
         self.entries.first().map(|entry| located(entry).0)
     }
 
-    #[must_use]
-    pub(crate) fn env(&self) -> &'a Env {
-        self.env
-    }
-
-    /// The todos of these rows whose record's role says they are situations.
-    pub(crate) fn situated(&self) -> impl Iterator<Item = Located> + use<'a> {
-        let (entries, records) = (self.entries, self.records);
-        entries
-            .iter()
-            .filter(move |entry| {
-                entry
-                    .content()
-                    .first()
-                    .and_then(|name| records.get(name))
-                    .is_some_and(|record| record.payload.is_situation())
-            })
-            .map(located)
-    }
-
     /// What stands at the top of this store's groups, read at `now`. A store with no rows has no
     /// group.
     #[must_use]
     pub fn top(&self, now: Instant) -> Top {
-        self.home().map_or(Top::NoGoals, |home| {
-            let groups = Groups::read(self.entries, now, &self.stores(&home));
-            one_store::top(&groups, &home)
-        })
+        self.alone(now).map_or(Top::NoGoals, |(.., top)| top)
     }
 
-    fn stores(&self, home: &Prodrome) -> Stores {
-        Stores::new().with(home.clone(), member(self.env))
-    }
-
-    /// The prodrome of the store and its one root, the objective of its own plan. A store with no
-    /// one root has none.
-    pub(crate) fn own_root(&self, now: Instant) -> Option<(Stores, Located)> {
+    /// The store alone, its prodrome, and what stands at the top of its groups. A store with no
+    /// rows has none.
+    fn alone(&self, now: Instant) -> Option<(Stores, Prodrome, Top)> {
         let home = self.home()?;
-        match self.top(now) {
-            Top::One(root) => Some((self.stores(&home), (home, root))),
-            Top::NoGoals | Top::Unranked(_) => None,
+        let stores = Stores::new().with(home.clone(), member(self.env));
+        let top = one_store::top(&Groups::read(self.entries, now, &stores), &home);
+        Some((stores, home, top))
+    }
+
+    /// The plan of this store alone: the levels of its goals, and the prices of its todos under its
+    /// own root. A store with no one root has the levels and no price, and one with no rows has no
+    /// plan.
+    #[must_use]
+    pub fn own(&self, now: Instant) -> Option<Plan> {
+        let (stores, home, top) = self.alone(now)?;
+        match top {
+            Top::One(root) => plan(&[*self], &stores, &(home, root), now),
+            Top::NoGoals | Top::Unranked(_) => {
+                Plan::read_unpriced(self.entries, now, &Moves::of(self.entries), &stores).ok()
+            }
         }
     }
 
-    /// The plan of this store alone under its own root. A store with no one root has none.
+    /// The pull and the cover, under this store's own root, of each of `situations` and of each todo
+    /// that an open todo moves. A store with no one root has none.
+    ///
+    /// An open todo outside the moved set raises itself to 1, which covers it whole. A situation
+    /// that nothing moves is what a gap shows, so this reading names the situations as moved.
     #[must_use]
-    pub fn own(&self, now: Instant) -> Option<Plan> {
-        let (stores, root) = self.own_root(now)?;
-        plan(&[*self], &stores, &root, now)
-    }
-
-    /// The pull and the cover of each situation of this store under its own root, read from the
-    /// same rows and moves as [`Rows::own`]. A store with no one root has none.
-    #[must_use]
-    pub fn own_gaps(&self, now: Instant, step: Step) -> Option<BTreeMap<Located, Gap>> {
-        let (stores, root) = self.own_root(now)?;
-        gaps(&[*self], &stores, &root, now, step)
+    pub fn own_gaps(
+        &self,
+        situations: impl IntoIterator<Item = Located>,
+        now: Instant,
+        step: Step,
+    ) -> Option<BTreeMap<Located, Gap>> {
+        let (stores, home, top) = self.alone(now)?;
+        let root = match top {
+            Top::One(root) => (home, root),
+            Top::NoGoals | Top::Unranked(_) => return None,
+        };
+        let goals: BTreeSet<Located> = self
+            .entries
+            .iter()
+            .filter(|entry| entry.is_open())
+            .flat_map(|entry| {
+                let (store, _) = located(entry);
+                moves_of(entry)
+                    .into_iter()
+                    .map(move |goal| (store.clone(), goal))
+            })
+            .chain(situations)
+            .collect();
+        let moves = goals.iter().cloned().collect();
+        let mut gaps = Plan::gaps_with(self.entries, &root, now, &moves, &stores, step).ok()?;
+        gaps.retain(|at, _| goals.contains(at));
+        Some(gaps)
     }
 }
 
@@ -141,29 +134,16 @@ fn member(env: &Env) -> Member {
     }
 }
 
-/// Whether `entries` hold no effects in force: a tree of links, which the library reads with no
-/// moves. The plan and the prices both ask this one question.
-fn linked(entries: &[Entry]) -> bool {
-    Moves::of(entries).is_empty()
-}
-
-/// The rows of `stores` as one set, and the situations that their records name.
-fn read_of<'a>(stores: &'a [Rows<'_>]) -> (Cow<'a, [Entry]>, Moves) {
-    let set: Cow<'_, [Entry]> = match stores {
+/// The rows of `stores` as one set.
+fn set_of<'a>(stores: &'a [Rows<'_>]) -> Cow<'a, [Entry]> {
+    match stores {
         [one] => Cow::Borrowed(one.entries),
         many => Cow::Owned(many.iter().flat_map(|rows| rows.entries).cloned().collect()),
-    };
-    let moves = if linked(&set) {
-        std::iter::empty().collect()
-    } else {
-        stores.iter().flat_map(Rows::situated).collect()
-    };
-    (set, moves)
+    }
 }
 
-/// The plan of `stores`, read at `now` against `against` under `objective`. The situations are the
-/// todos whose record's role says so. The library refuses a plan only for a term that
-/// `Group::new` did not check, which no store gives.
+/// The plan of `stores`, read at `now` against `against` under `objective`. The library refuses a
+/// plan only for a term that `Group::new` did not check, which no store gives.
 #[must_use]
 pub fn plan(
     stores: &[Rows<'_>],
@@ -171,22 +151,8 @@ pub fn plan(
     objective: &Located,
     now: Instant,
 ) -> Option<Plan> {
-    let (set, moves) = read_of(stores);
-    Plan::read_with(&set, objective, now, &moves, against).ok()
-}
-
-/// The pull and the cover of each situation of `objective`, read as [`plan`] reads: the same rows,
-/// moves and stores.
-#[must_use]
-pub fn gaps(
-    stores: &[Rows<'_>],
-    against: &Stores,
-    objective: &Located,
-    now: Instant,
-    step: Step,
-) -> Option<BTreeMap<Located, Gap>> {
-    let (set, moves) = read_of(stores);
-    Plan::gaps_with(&set, objective, now, &moves, against, step).ok()
+    let set = set_of(stores);
+    Plan::read_with(&set, objective, now, &Moves::of(&set), against).ok()
 }
 
 /// The stores that the tree below `objective` names, the objective's own among them.
@@ -214,64 +180,38 @@ fn named_in(shape: &Shape, stores: &mut BTreeSet<Prodrome>) {
     }
 }
 
-/// The price of each open todo of `rows` that moves a situation, under its store's own root, read
-/// at `now`. In a store with effects, a todo that names no situation has no entry; a store without a
-/// root has none.
+/// The price of each open todo of `rows` that moves something, under its store's own root, read at
+/// `now`. A store without a root has none.
 #[must_use]
 pub fn prices(rows: &Rows<'_>, now: Instant) -> BTreeMap<TodoId, Priced> {
     rows.own(now)
         .map_or_else(BTreeMap::new, |plan| priced(rows.entries, &plan, now))
 }
 
-/// The price of each open todo of `entries` that moves a situation (every one in a linked store),
-/// against `plan`.
+/// The price of each open todo of `entries` that moves something, against `plan`. A todo that names
+/// no goal and gains nothing has no entry; a member of a group gains without naming one.
 #[must_use]
 pub fn priced(entries: &[Entry], plan: &Plan, now: Instant) -> BTreeMap<TodoId, Priced> {
-    priced_by(entries, now, |at| plan.price(at))
-}
-
-/// The price of each open todo of `entries`, as `price` gives it: in a store with effects, those
-/// that move a situation; in a linked store, all.
-#[must_use]
-pub fn priced_by(
-    entries: &[Entry],
-    now: Instant,
-    price: impl Fn(&Located) -> Option<f64>,
-) -> BTreeMap<TodoId, Priced> {
-    let at = if linked(entries) {
-        match datetime_of(now) {
-            Ok(at) => Some(at),
-            Err(_) => return BTreeMap::new(),
-        }
-    } else {
-        None
-    };
     entries
         .iter()
         .filter(|entry| entry.is_open())
         .filter_map(|entry| {
-            let price = price(&located(entry))?;
-            let (missed, moves) = if let Some(at) = at {
-                let goals = link::goals_of(entries, &entry.key, at)
-                    .into_iter()
-                    .collect();
-                let late = deadline_in_force(entries, &entry.key, at)
-                    .is_some_and(|deadline| deadline <= now);
-                (late, goals)
-            } else {
-                let missed = entry.reading.effects.iter().all(|effects| match effects {
+            let price = plan.price(&located(entry))?;
+            let moves = moves_of(entry);
+            if moves.is_empty() && price >= 1.0 {
+                return None;
+            }
+            let missed = !entry.reading.effects.is_empty()
+                && entry.reading.effects.iter().all(|effects| match effects {
                     Effects::Due { deadline, .. } => instant_of(*deadline) <= now,
                     Effects::Open { .. } => false,
                 });
-                (missed, moves_of(entry))
-            };
             let price = if missed {
                 Price::Missed
             } else {
                 Price::Open(price)
             };
-            (at.is_some() || !moves.is_empty())
-                .then(|| (entry.key.clone(), Priced { price, moves }))
+            Some((entry.key.clone(), Priced { price, moves }))
         })
         .collect()
 }
