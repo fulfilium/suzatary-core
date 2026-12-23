@@ -104,6 +104,12 @@ export namespace reading {
     return { now: () => read(r.now()), hear: r.hear, again: r.again, behind: r.behind }
   }
 
+  // A null answer is one still on its way: the box's copy is not here enough to say anything.
+  export const arrived = <V>(r: Reading<V | null>): Reading<V> => {
+    const read = last((l: lo.T<V | null>): lo.T<V> => lo.bind(l, v => (v === null ? lo.loading : lo.val(v))))
+    return { now: () => read(r.now()), hear: r.hear, again: r.again, behind: r.behind }
+  }
+
   // The same reading never waited on, its value where it stands (on its way, failed or here): a page reading it
   // beside another draws once the other arrives, and this part fills in later.
   export const unwaited = <V>(r: Reading<V>): Reading<lo.T<V>> => {

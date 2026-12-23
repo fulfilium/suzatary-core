@@ -257,7 +257,7 @@ pub(crate) fn skeleton(
         &call.params.0,
         call.state.books(),
         call.state.first.caps.secretary.clock.now(),
-        routes::Cut::PIECE,
+        routes::Cut::piece(),
     )
     .map(Json)
 }
