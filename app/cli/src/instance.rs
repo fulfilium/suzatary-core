@@ -22,6 +22,7 @@ pub(crate) mod project;
 mod pushed;
 pub(crate) mod repin;
 mod roots;
+mod text;
 
 pub use chain_dir::{ChainDir, ChainDirs, Charted};
 pub use edits::{InstanceEdits, editing};

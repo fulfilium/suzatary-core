@@ -8,7 +8,11 @@ use suzatary_connect::connect::{Connection, Declared, Fragment, Params, Table};
 use suzatary_connect::settings::EditError;
 use suzatary_health::health::plugin::{Origin, PluginName};
 use suzatary_services::plugin::Release;
-use toml_edit::{ArrayOfTables, DocumentMut, Item, TableLike, Value};
+use toml_edit::{DocumentMut, Item};
+
+use super::text::{
+    append, named, not_a, parse, plugin_mut, plugins_mut, pull, pull_top, push, table_mut, take,
+};
 
 pub(crate) fn add(
     path: &Path,
@@ -93,25 +97,10 @@ pub(crate) fn remove(
     let mut doc = parse(text)?;
     let key = connection.key();
     match &connection.template().table {
-        Table::Proton => {
-            let mail = table_mut(&mut doc, "mail")?;
-            let left = take(mail, "accounts", |held| {
-                held.get("email").and_then(Item::as_str) == Some(key.name.as_str())
-            })?;
-            // The roster is a required key: none left is the empty list, spelled.
-            if left == 0 {
-                mail.insert("accounts", toml_edit::value(toml_edit::Array::new()));
-            }
-        }
+        Table::Proton => take_account(&mut doc, &key.name)?,
         Table::Plugin(..) => {
             let read_by = before.table_of(&key.name).map(str::to_owned);
-            let mail = table_mut(&mut doc, "mail")?;
-            let left = take(mail, "accounts", |held| {
-                held.get("email").and_then(Item::as_str) == Some(key.name.as_str())
-            })?;
-            if left == 0 {
-                mail.insert("accounts", toml_edit::value(toml_edit::Array::new()));
-            }
+            take_account(&mut doc, &key.name)?;
             let plugins = plugins_mut(&mut doc)?;
             plugins.retain(|held| read_by.as_deref().is_none_or(|table| !named(held, table)));
         }
@@ -154,17 +143,9 @@ pub(crate) fn add_origin(
         return Ok(text.to_owned());
     }
     let mut doc = parse(text)?;
-    let table = plugins_mut(&mut doc)?
-        .iter_mut()
-        .find(|held| named(held, plugin.as_str()))
+    let table = plugin_mut(&mut doc, plugin.as_str())
         .ok_or_else(|| not_a("plugins", "table naming the plugin"))?;
-    match table.get_mut("origins") {
-        Some(Item::Value(Value::Array(origins))) => origins.push(origin.to_string()),
-        Some(_) => return Err(not_a("plugins.origins", "list")),
-        None => {
-            table["origins"] = toml_edit::value(toml_edit::Array::from_iter([origin.to_string()]));
-        }
-    }
+    push(table, "origins", &origin.to_string())?;
     written(path, &doc, &expected)
 }
 
@@ -180,6 +161,19 @@ pub(crate) fn declared(path: &Path, text: &str, release: &Release) -> Result<Dec
             ..instance.declared()
         })
         .map_err(|failed| EditError::Malformed(format!("{failed:#}")))
+}
+
+/// Removes the roster entry of the account `email`.
+fn take_account(doc: &mut DocumentMut, email: &str) -> Result<(), EditError> {
+    let mail = table_mut(doc, "mail")?;
+    let left = take(mail, "accounts", |held| {
+        held.get("email").and_then(Item::as_str) == Some(email)
+    })?;
+    // The roster is a required key: none left is the empty list, spelled.
+    if left == 0 {
+        mail.insert("accounts", toml_edit::value(toml_edit::Array::new()));
+    }
+    Ok(())
 }
 
 /// Appends the `[[plugins]]` table of a plugin account and the roster entry that names it.
@@ -216,11 +210,6 @@ fn add_plugin_account(
     Ok(())
 }
 
-fn parse(text: &str) -> Result<DocumentMut, EditError> {
-    text.parse()
-        .map_err(|failed: toml_edit::TomlError| EditError::Malformed(failed.to_string()))
-}
-
 fn written(path: &Path, doc: &DocumentMut, expected: &Declared) -> Result<String, EditError> {
     let text = doc.to_string();
     if declared(path, &text, &expected.release)? == *expected {
@@ -238,107 +227,6 @@ fn link(connection: &Connection) -> Result<String, EditError> {
         .into_iter()
         .next()
         .ok_or_else(|| EditError::Malformed(format!("{} names no link", connection.key())))
-}
-
-fn not_a(key: &str, what: &str) -> EditError {
-    EditError::Malformed(format!("{key} is present but is not a {what}"))
-}
-
-fn named(plugin: &toml_edit::Table, name: &str) -> bool {
-    plugin.get("name").and_then(Item::as_str) == Some(name)
-}
-
-/// The top-level table `key`, made at the end of the file when it has none.
-fn table_mut<'d>(doc: &'d mut DocumentMut, key: &str) -> Result<&'d mut dyn TableLike, EditError> {
-    doc.entry(key)
-        .or_insert_with(toml_edit::table)
-        .as_table_like_mut()
-        .ok_or_else(|| not_a(key, "table"))
-}
-
-/// `[[plugins]]`, made at the end of the file when it has none.
-fn plugins_mut(doc: &mut DocumentMut) -> Result<&mut ArrayOfTables, EditError> {
-    doc.entry("plugins")
-        .or_insert_with(|| Item::ArrayOfTables(ArrayOfTables::new()))
-        .as_array_of_tables_mut()
-        .ok_or_else(|| not_a("plugins", "list of tables"))
-}
-
-/// `table` appended to the list of tables `key` of `parent`, as that list is spelled (tables,
-/// or one inline list), made as tables when absent.
-fn append(parent: &mut dyn TableLike, key: &str, table: toml_edit::Table) -> Result<(), EditError> {
-    match parent.get_mut(key) {
-        Some(Item::ArrayOfTables(list)) => list.push(table),
-        Some(Item::Value(Value::Array(list))) => {
-            list.push(Value::InlineTable(table.into_inline_table()));
-        }
-        Some(_) => return Err(not_a(key, "list of tables")),
-        None => {
-            let mut list = ArrayOfTables::new();
-            list.push(table);
-            parent.insert(key, Item::ArrayOfTables(list));
-        }
-    }
-    Ok(())
-}
-
-/// Sets the `sync` of the account `email`, keeping its comments and other keys.
-/// Removes every table `is` picks from the list `key`; answers how many are left.
-fn take(
-    parent: &mut dyn TableLike,
-    key: &str,
-    is: impl Fn(&dyn TableLike) -> bool,
-) -> Result<usize, EditError> {
-    match parent.get_mut(key) {
-        Some(Item::ArrayOfTables(list)) => {
-            list.retain(|held| !is(held));
-            Ok(list.len())
-        }
-        Some(Item::Value(Value::Array(list))) => {
-            list.retain(|held| !held.as_inline_table().is_some_and(|held| is(held)));
-            Ok(list.len())
-        }
-        _ => Err(not_a(key, "list of tables")),
-    }
-}
-
-/// `text` appended to the list of strings `key` of `parent`, made when absent.
-fn push(parent: &mut dyn TableLike, key: &str, text: &str) -> Result<(), EditError> {
-    parent
-        .entry(key)
-        .or_insert(toml_edit::value(toml_edit::Array::new()))
-        .as_array_mut()
-        .ok_or_else(|| not_a(key, "list"))?
-        .push(text);
-    Ok(())
-}
-
-/// Removes every string `is` picks from the list `key`; a list left empty goes.
-fn pull(parent: &mut dyn TableLike, key: &str, is: impl Fn(&str) -> bool) -> Result<(), EditError> {
-    let list = parent
-        .get_mut(key)
-        .and_then(Item::as_array_mut)
-        .ok_or_else(|| not_a(key, "list"))?;
-    list.retain(|value| !value.as_str().is_some_and(&is));
-    if list.is_empty() {
-        parent.remove(key);
-    }
-    Ok(())
-}
-
-/// [`pull`] from the top-level table `table`, which goes too when it is left empty.
-fn pull_top(
-    doc: &mut DocumentMut,
-    table: &str,
-    key: &str,
-    is: impl Fn(&str) -> bool,
-) -> Result<(), EditError> {
-    let held = table_mut(doc, table)?;
-    pull(held, key, is)?;
-    if held.is_empty() {
-        doc.remove(table);
-    }
-    Ok(())
 }
 
 #[cfg(test)]
