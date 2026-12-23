@@ -2425,6 +2425,31 @@ const SHOTS: readonly Shot[] = [
       await dropReplica(page, "inbox", false);
     },
   })),
+  // A card read while the box is away (`card-box-away`), and the same card once the box is back, with no reload between.
+  {
+    name: "card-box-back",
+    hash: "#/inbox",
+    ready: `document.querySelector('.inboxpage .proposals[data-box="Answered"]') !== null`,
+    base: WRITE_BASE,
+    phoneOnly: true,
+    cards: true,
+    act: async (page: Page, snap): Promise<void> => {
+      const card = await cardOfChanges(page);
+      await page.navigate(`${WRITE_BASE}/#/`);
+      await page.failRequests(["/events", "/drawn"]);
+      await page.navigate(`${WRITE_BASE}/#/inbox`);
+      await page.reload();
+      // Unread, the card has no key yet: it is found by the todo its title names, not by any card an earlier shot left.
+      const unread = `[...document.querySelectorAll(".inboxpage .decision-unresolved")].find((c) => c.textContent.includes("e2ecardstate${cardRun}") && c.textContent.includes("the box could not be reached"))`;
+      await page.waitFor(`${unread} !== undefined`, { timeout: 15000 });
+      await page.evaluate(`${unread}.scrollIntoView({ block: "center" })`);
+      await snap("card-box-away");
+      await page.resumeRequests();
+      await page.waitFor(`document.querySelector('${card} .act-confirm') !== null`, { timeout: 45000 });
+      await page.evaluate(`document.querySelector('${card}').scrollIntoView({ block: "center" })`);
+    },
+    undo: (page: Page): Promise<void> => page.resumeRequests(),
+  },
   // A card answered while the inbox does not read: the phone keeps the answer, the card stays gone and the mark lists it with
   // "Let it go"; and after that button, the card as it was.
   ...(["card-unmade", "card-let-go"] as const).map((name): Shot => ({

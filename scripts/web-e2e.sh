@@ -320,6 +320,10 @@ cat > "$script" <<'SCRIPT'
     "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply opened by its question\", \"body\": \"This card opens when Send asks its question.\", \"why\": \"Testing that a card asks its yes with every field on screen.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
   {
+    "when": "propose the reply met while the box restarts",
+    "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply met while the box restarts\", \"body\": \"This card is read while the box restarts.\", \"why\": \"Testing that a card read while the box is away is read once it is back.\", \"sources\": \"todo:life/file-permit\"}}]}"
+  },
+  {
     "when": "propose the reply seen on a phone",
     "reply": "{\"say\": \"Here is the reply.\", \"calls\": [{\"verb\": \"propose_email\", \"args\": {\"account\": \"her@example.invalid\", \"to\": \"counsel@example.test\", \"subject\": \"The reply seen on a phone\", \"body\": \"This card is tapped near the foot of a phone, where opening its details pushes the question that asks for the second tap below the screen.\", \"why\": \"Testing that the question is brought into view.\", \"sources\": \"todo:life/file-permit\"}}]}"
   },
