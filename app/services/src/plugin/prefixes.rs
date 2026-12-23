@@ -82,6 +82,7 @@ pub(crate) fn stays(path: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use proptest::prelude::*;
 
     fn paths(prefixes: &[&str]) -> Prefixes {
         let prefixes: Vec<String> = prefixes.iter().map(|p| (*p).to_owned()).collect();
@@ -140,6 +141,52 @@ mod tests {
                 PathPrefix::parse(bad),
                 Err(ManifestError::BadPath(bad.to_owned())),
                 "{bad}"
+            );
+        }
+    }
+
+    /// A segment, as it is written and as a server reads it.
+    fn segment() -> impl Strategy<Value = (String, String)> {
+        let piece = prop::sample::select(vec![
+            ("a", "a"),
+            ("%61", "a"),
+            ("%25", "%"),
+            (".", "."),
+            ("%2e", "."),
+            ("%2E", "."),
+            ("%2f", "/"),
+            ("%5C", "/"),
+            ("\\", "/"),
+        ]);
+        prop::collection::vec(piece, 0..4).prop_map(|pieces| pieces.into_iter().unzip())
+    }
+
+    /// The segments that a server which resolves `.` and `..` arrives at.
+    fn resolved(path: &str) -> Vec<&str> {
+        path.split('/').fold(Vec::new(), |mut at, segment| {
+            match segment {
+                "." => {}
+                ".." => {
+                    at.pop();
+                }
+                name => at.push(name),
+            }
+            at
+        })
+    }
+
+    proptest! {
+        /// A path stays exactly when each of its segments, read by a server, is still in its
+        /// place. So a path that stays is under every prefix it is written under.
+        #[test]
+        fn a_path_stays_when_a_server_finds_each_segment_in_its_place(
+            segments in prop::collection::vec(segment(), 1..6),
+        ) {
+            let (written, read): (Vec<String>, Vec<String>) = segments.into_iter().unzip();
+            prop_assert_eq!(
+                stays(&written.join("/")),
+                resolved(&read.join("/")) == read,
+                "{}", written.join("/")
             );
         }
     }
