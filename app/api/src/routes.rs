@@ -25,6 +25,7 @@ use suzatary_triage::mail::gone::SAID;
 
 use prodrome_data::policy::Untrusted;
 use prodrome_fpl::observe::Observation;
+use prodrome_reading::groups::located;
 use prodrome_term::fpl;
 use prodrome_todo::event;
 use suzatary_record::record::{ChainEvent, TodoEvent};
@@ -268,12 +269,21 @@ pub fn todo(
         .collect();
     let entry = view::entry(render, row, &rows.levels, &by_hash, untrusted, at, noted);
     let tree = view::explain(row, at, &env).map(reading::Explained::of);
+    let account = set
+        .account(&chain.name, &rows, &rows.levels, row)
+        .map_err(not_a_member)?;
     let why = reading::why(
         zone,
-        match (&tree, &entry.on_loop) {
-            (Some(tree), _) => reading::Explaining::Tree(tree),
-            (None, Some(on_loop)) => reading::Explaining::OnLoop(&on_loop.text),
-            (None, None) => reading::Explaining::Unlinked,
+        match (&tree, &account, &entry.on_loop) {
+            (Some(tree), Some(account), _) => reading::Explaining::Planned(tree, account),
+            (Some(tree), None, _) => reading::Explaining::Tree(tree),
+            (None, _, Some(on_loop)) => reading::Explaining::OnLoop(&on_loop.text),
+            (None, _, None) => reading::Explaining::Unlinked,
+        },
+        &titled,
+        &|member| {
+            let row = rows.iter().find(|row| located(row) == *member)?;
+            view::explain(row, at, &env).map(reading::Explained::of)
         },
     );
     let world = prodrome_reading::view::read_with(
