@@ -512,11 +512,12 @@ header::before {
   }
 }
 
-/* Over the library's notice: the tab bar, its tile and composer (view/toast.ts), colours Undo reads on, and no tap taken
-   but its button's. */
+/* Over the library's notice: the tab bar, its tile and composer (view/toast.ts), a layer under an open sheet, colours
+   Undo reads on, and no tap taken but its button's. */
 .toast {
   pointer-events: none;
-  --toast-foot: calc(var(--pinned, 0px) + var(--s-4) + env(safe-area-inset-bottom));
+  z-index: 21;
+  --toast-foot: calc(var(--s-4) + env(safe-area-inset-bottom));
   inset-inline: calc(var(--toast-left, 0px) + var(--s-3)) calc(var(--toast-right, 0px) + var(--s-3));
   bottom: max(var(--toast-foot), calc(var(--toast-end, 0px) + var(--s-2)));
   border: 1px solid var(--primary);
@@ -526,7 +527,7 @@ header::before {
 
 @media (max-width: 61.99rem) {
   .toast {
-    --toast-foot: calc(var(--pinned, 0px) + var(--tabbar) + env(safe-area-inset-bottom) + var(--s-2));
+    --toast-foot: calc(var(--tabbar) + env(safe-area-inset-bottom) + var(--s-2));
   }
 }
 
@@ -1703,7 +1704,7 @@ dl.facts dd {
   }
 
   body:has(#view .picker) .toast {
-    --toast-foot: calc(var(--pinned, 0px) + var(--tabbar) + var(--dock) + env(safe-area-inset-bottom) + var(--s-2));
+    --toast-foot: calc(var(--tabbar) + var(--dock) + env(safe-area-inset-bottom) + var(--s-2));
   }
 
   /* Tiles under a phone's bar end above the add sheet's docked handle, which is the window's. */

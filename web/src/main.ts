@@ -21,7 +21,6 @@ import program from "./pages/program";
 import { installPresence } from "./app/presence";
 import { byId, el } from "./view/dom";
 import focus from "./prosopon/focus";
-import floor from "./prosopon/floor";
 import { aside, toast } from "./view/toast";
 import { installKeyboard } from "./shell/keyboard";
 import sheet from "./shell/sheet";
@@ -193,8 +192,6 @@ const hide = async (key: number): Promise<void> => {
   else await address.close(c.pinned.without);
   await focusAfter("Door");
 };
-
-floor.watch();
 
 const leftLine = leftout.install(byId("excluded"), async (copy) => {
   const named = storesync.named(copy);

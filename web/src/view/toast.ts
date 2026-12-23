@@ -27,11 +27,8 @@ function anchored(box: HTMLElement, n: notices.Notice): void {
       "--toast-right": tile ? `${Math.max(window.innerWidth - tile.right, 0)}px` : "",
       "--toast-end": under.length === 0 ? "" : `${Math.max(...under)}px`,
     };
-    const moved = Object.entries(props).filter(([name, value]) => box.style.getPropertyValue(name) !== value);
     // An empty value removes the property.
-    for (const [name, value] of moved) box.style.setProperty(name, value);
-    // `floor.watch` reads where a notice stands when the page's elements change, not its style.
-    if (moved.length > 0) (box.append(""), box.lastChild?.remove());
+    for (const [name, value] of Object.entries(props)) box.style.setProperty(name, value);
     // What grows above a composer that is not yet stuck to the foot moves it down, so its parent is followed too.
     for (const e of [within, ...composers, ...composers.map((c) => c.parentElement)]) if (e) sizes.observe(e);
   };
