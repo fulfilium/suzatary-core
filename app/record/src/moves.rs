@@ -1,25 +1,22 @@
-//! A todo's moves as a person asks for them and as they read: the edits, the deadline and the words.
+//! What a todo does for its goals: the edits a person asks for, and the levels a person reads.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::borrow::Cow;
+use std::collections::BTreeSet;
 
 use chrono::NaiveDate;
-use prodrome_dag::registers::fold;
 use prodrome_data::event::TodoId;
-use prodrome_data::level::Likelihood;
-use prodrome_data::moves::{Bound, Move};
-use prodrome_data::policy::Untrusted;
-use prodrome_fpl::fpl::instant_of;
-use prodrome_reading::fold::{content, read};
-use prodrome_reading::groups::in_force as spec_in_force;
-use prodrome_reading::link;
-use prodrome_term::term::{KernelF, Term, TermF};
+use prodrome_data::instant::{FplError, instant_of};
+use prodrome_data::level::Level;
+use prodrome_fpl::fpl::Stores;
+use prodrome_reading::groups::{Moves, Plan};
+use prodrome_reading::work::{Function, Link};
 use prodrome_todo::event::Effects;
-use suzatary_base::capability::Datetime;
+use suzatary_base::day::day_text;
+use suzatary_base::zone::Moment;
 
-use crate::level::Level;
-use crate::record::{Authored, Entry, Node};
-use crate::role::Role;
+use crate::record::Entry;
 use crate::todo::Patch;
+use crate::wire::{Does, Work};
 
 pub mod text;
 
@@ -33,16 +30,16 @@ pub struct Moving {
     pub why: String,
 }
 
-/// One change to the map of situations a todo moves.
-#[derive(Debug, Clone)]
+/// One change to what a todo does for its goals.
+#[derive(Debug, Clone, PartialEq)]
 pub enum MoveEdit {
-    /// The todo moves the situation: a link into its group.
-    Set(TodoId),
-    /// The situation leaves the map.
+    /// The level of a goal once the todo is done, and its level if the todo misses its deadline.
+    Set(Link<Level>),
+    /// The todo does nothing for the goal.
     Drop(TodoId),
 }
 
-/// The deadline of a todo that moves situations, or none.
+/// The deadline of a todo, or none.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Due {
     /// The end of the owner's day.
@@ -50,102 +47,61 @@ pub enum Due {
     Never,
 }
 
-/// The effects as lines of words, one for the deadline (an instant in UTC) where there is one
-/// and one for each move.
-#[must_use]
-fn words(effects: &Effects) -> Vec<String> {
-    match effects {
-        Effects::Open { moves } => moves
-            .iter()
-            .map(|(situation, done)| format!("{situation}: {}", move_words(*done)))
-            .collect(),
-        Effects::Due { deadline, moves } => {
-            std::iter::once(format!("due {}", deadline.isoformat()))
-                .chain(moves.iter().map(|(situation, outcome)| {
-                    format!(
-                        "{situation}: {}; {} if the deadline passes",
-                        move_words(outcome.done()),
-                        outcome.missed().get()
-                    )
-                }))
+/// What `todo` does for its goals at `now`, one reading for each candidate of its effects: two
+/// writers that disagree are both shown. Empty for a todo with no goal and no deadline.
+///
+/// # Errors
+/// What the plan refuses.
+pub fn shown(
+    rows: &[Entry],
+    todo: &TodoId,
+    now: Moment,
+    stores: &Stores,
+) -> Result<Vec<Work>, FplError> {
+    let at = instant_of(now.at);
+    let Some(place) = rows.iter().position(|row| row.key == *todo) else {
+        return Ok(Vec::new());
+    };
+    let candidates = &rows[place].reading.effects;
+    let mut works = Vec::with_capacity(candidates.len());
+    for effects in candidates {
+        let deadline = match (effects, Function::of(rows[place].spec(), at)) {
+            (Effects::Due { deadline, .. }, _) => Some(instant_of(*deadline)),
+            (Effects::Open { .. }, Function::Due(end)) => Some(end),
+            (Effects::Open { .. }, Function::Open | Function::Parts | Function::More) => None,
+        };
+        let goals = if effects.situations().is_empty() {
+            Vec::new()
+        } else {
+            let world = if candidates.len() == 1 {
+                Cow::Borrowed(rows)
+            } else {
+                let mut world = rows.to_vec();
+                world[place].reading.effects = vec![effects.clone()];
+                Cow::Owned(world)
+            };
+            Plan::moved_with(&world, &world[place], at, &Moves::of(&world), stores)?
+                .into_iter()
+                .map(|(goal, moved)| Does {
+                    goal: goal.to_string(),
+                    now: moved.now,
+                    done: moved.done,
+                    missed: moved.missed.map(Level::get),
+                })
                 .collect()
+        };
+        let work = Work {
+            due: deadline.map(|end| day_text(now.zone.last_day(end))),
+            goals,
+        };
+        if work != Work::default() {
+            works.push(work);
         }
     }
+    Ok(works)
 }
 
-/// What the register shows of a todo: the words of each candidate, none for a todo that moves
-/// nothing and has no deadline.
-#[must_use]
-pub fn shown(candidates: &[Effects]) -> Vec<Vec<String>> {
-    if candidates == [Effects::default()] {
-        return Vec::new();
-    }
-    candidates.iter().map(words).collect()
-}
-
-/// What a todo moves as the rows hold it: the words of its effects where any todo of the store
-/// has effects in force, else the goals whose group holds it, and its own course's deadline
-/// whether or not it moves any.
-#[must_use]
-pub fn shown_in(
-    rows: &[Entry],
-    todo: &TodoId,
-    at: Datetime,
-    candidates: &[Effects],
-) -> Vec<Vec<String>> {
-    if !link::movers(rows).is_empty() {
-        return shown(candidates);
-    }
-    let lines: Vec<String> = deadline_in_force(rows, todo, at)
-        .map(|deadline| format!("due {}", (deadline - chrono::Duration::seconds(1)).date()))
-        .into_iter()
-        .chain(
-            link::goals_of(rows, todo, at)
-                .into_iter()
-                .map(|goal| format!("{goal}: linked")),
-        )
-        .collect();
-    if lines.is_empty() {
-        Vec::new()
-    } else {
-        vec![lines]
-    }
-}
-
-/// The deadline that the course of `todo` in force at `at` carries, where it has one.
-#[must_use]
-pub fn deadline_in_force(
-    rows: &[Entry],
-    todo: &TodoId,
-    at: Datetime,
-) -> Option<chrono::NaiveDateTime> {
-    rows.iter()
-        .find(|row| &row.key == todo)
-        .and_then(|row| deadline_of(spec_in_force(row.spec(), instant_of(at))))
-}
-
-/// The deadline that a course carries, where it has one.
-fn deadline_of(course: &Term) -> Option<chrono::NaiveDateTime> {
-    match course.out() {
-        TermF::Kernel(KernelF::Decay { end_date, .. }) => Some(*end_date),
-        TermF::Kernel(KernelF::Offset { term, .. }) => deadline_of(term),
-        _ => None,
-    }
-}
-
-fn move_words(done: Move) -> String {
-    let bound = match done.bound {
-        Bound::AtLeast { level } => format!("at least {}", level.get()),
-        Bound::AtMost { level } => format!("at most {}", level.get()),
-    };
-    if done.likelihood == Likelihood::CERTAIN {
-        bound
-    } else {
-        format!("{bound}, likelihood {}", done.likelihood.get())
-    }
-}
-
-/// The situations that an open todo's effects name, in id order.
+/// The goals that a todo's effects name, in every candidate.
 #[must_use]
 pub fn moves_of(entry: &Entry) -> BTreeSet<TodoId> {
     entry
@@ -155,87 +111,4 @@ pub fn moves_of(entry: &Entry) -> BTreeSet<TodoId> {
         .flat_map(Effects::situations)
         .cloned()
         .collect()
-}
-
-/// Every todo's effects in force at `at`: one candidate, or the candidates of a conflict.
-#[must_use]
-pub fn in_force(
-    nodes: &[Node],
-    at: Datetime,
-    untrusted: &Untrusted,
-) -> BTreeMap<TodoId, Vec<Effects>> {
-    let now = instant_of(at);
-    fold(nodes)
-        .prodromes()
-        .values()
-        .flat_map(|prodrome| {
-            prodrome.iter().map(|(todo, stream)| {
-                (
-                    todo.clone(),
-                    read(stream, Some(now), untrusted).effects_in_force(),
-                )
-            })
-        })
-        .collect()
-}
-
-/// Why a todo cannot hold a move of a situation.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Unfit {
-    Unknown,
-    NotASituation,
-    /// Its term holds no judged level: a level written over it would erase what it reads.
-    Measured,
-}
-
-impl Unfit {
-    /// What stops `record`, the situation's record in force, from taking a move.
-    #[must_use]
-    pub fn of(record: Option<&Authored>) -> Option<Unfit> {
-        let Some(record) = record else {
-            return Some(Unfit::Unknown);
-        };
-        let term = &record.payload.spec;
-        if Role::of(record.payload.kind.as_str(), term) != Role::Situation {
-            Some(Unfit::NotASituation)
-        } else if Level::judged(term).is_some() {
-            None
-        } else {
-            Some(Unfit::Measured)
-        }
-    }
-
-    /// The reason, to follow the situation's name.
-    #[must_use]
-    pub fn words(self) -> &'static str {
-        match self {
-            Unfit::Unknown => "is not on the chain",
-            Unfit::NotASituation => "is not a situation",
-            Unfit::Measured => "has a measured term, not a level a person judged",
-        }
-    }
-}
-
-/// Each move whose situation can no longer take one, as a sentence: a term revised to a measure
-/// after the move was written leaves it stale.
-#[must_use]
-pub fn stale(nodes: &[Node], at: Datetime, untrusted: &Untrusted) -> Vec<String> {
-    let now = instant_of(at);
-    let records: BTreeMap<TodoId, Vec<Authored>> = fold(nodes)
-        .prodromes()
-        .values()
-        .flat_map(|prodrome| content(prodrome, now))
-        .collect();
-    let mut found = Vec::new();
-    for (todo, candidates) in in_force(nodes, at, untrusted) {
-        let situations: BTreeSet<&TodoId> =
-            candidates.iter().flat_map(Effects::situations).collect();
-        for situation in situations {
-            let record = records.get(situation).and_then(|held| held.first());
-            if let Some(unfit) = Unfit::of(record) {
-                found.push(format!("{todo} moves {situation}, which {}", unfit.words()));
-            }
-        }
-    }
-    found
 }
