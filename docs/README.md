@@ -60,3 +60,5 @@ Each guides one open task of the roadmap, and leaves the tree when the task comp
 - [`design/writepath.md`](design/writepath.md): what a person decides on a device, from the tap to
   the box.
 - [`design/gatework.md`](design/gatework.md): a pull request's gate within 20 minutes.
+- [`design/accountreads.md`](design/accountreads.md): how the assistant asks a person for a page of
+  their own account.
