@@ -13,7 +13,7 @@ name: Gate store
 # gate's verdict.
 #
 # THE CARGO LANES' BUILD. The same job runs the gate's cargo steps and keeps the whole of
-# `app/target` through the cargo-target action (`for: gate`), which gate.yml's cargo and e2e
+# `app/target` through the cargo-target action, which gate.yml's cargo and e2e
 # lanes restore; a lane then compiles only what its pull request changed and what depends on it.
 #
 # WHO REACHES WHAT. Only a push to master runs this; it names no
@@ -155,7 +155,7 @@ jobs:
         if: ${{ !cancelled() }}
         continue-on-error: true
         uses: ./.github/actions/cargo-target
-        with: { for: gate, mode: restore }
+        with: { mode: restore }
 
       # A build made with other flags (another lock, manifest or gate script) would keep its units
       # beside the new ones in every entry after it, so the build starts from none.
@@ -177,7 +177,7 @@ jobs:
       - name: Save the cargo lanes' build
         if: ${{ !cancelled() && steps.built.outcome == 'success' }}
         uses: ./.github/actions/cargo-target
-        with: { for: gate, mode: save }
+        with: { mode: save }
 
       # Past 2.5 GB the step fails, which keeps two of the entry beside two stores inside the 10 GB.
       - name: Purge the older builds, and the entry's size

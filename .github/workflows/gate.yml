@@ -127,7 +127,7 @@ jobs:
         if: steps.affected.outputs.run == 'true' && matrix.deps
         continue-on-error: true
         uses: ./.github/actions/cargo-target
-        with: { for: gate, mode: restore }
+        with: { mode: restore }
 
       # A lane that finds none of its builds builds what it reads itself: slower, never red.
       - name: the builds
