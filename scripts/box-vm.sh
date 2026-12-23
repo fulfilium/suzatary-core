@@ -16,7 +16,7 @@ die() {
 # give it a Nix with a daemon.
 images='
 debian sha512:95353a3ba8480eb3560ccbb6cff82738d9d0fb066cc30fff9ce8d6978468f8cb82d5b935b8f150d3f481f33dba62be6b2236e7a79111e33569762269867a2e42 https://cloud.debian.org/images/cloud/trixie/20261217-2695/debian-13-genericcloud-amd64-20261217-2695.qcow2 - nix-setup-systemd
-fedora sha256:50bdc5e70f6a24f540932d15411c1c6ae9fcfa40fb990d876d83c5cc823b2ad0 https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2 Enforcing nix-daemon
+fedora sha256:50bdc5e70f6a24f540932d15411c1c6ae9fcfa40fb990d876d83c5cc823b2ad0 https://download.fedoraproject.org/pub/fedora/linux/releases/45/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-45-1.4.x86_64.qcow2 Enforcing nix-daemon,policycoreutils-python-utils
 '
 
 [ $# = 1 ] || die "usage: box-vm.sh IMAGE"
@@ -44,7 +44,7 @@ port=$((20000 + RANDOM % 20000))
 ssh-keygen -q -t ed25519 -N '' -f "$work/key"
 
 guest() {
-  ssh -i "$work/key" -p "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+  ssh -F /dev/null -i "$work/key" -p "$port" -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
     -o LogLevel=ERROR -o ConnectTimeout=10 -o ServerAliveInterval=30 "$1@127.0.0.1" "${@:2}"
 }
 # A script from stdin, run in the guest by that user with any arguments.
@@ -58,7 +58,7 @@ stop() {
       tail -n 80 "$work/console.log" || true
   fi
   [ ! -e "$work/qemu.pid" ] || kill "$(cat "$work/qemu.pid")" || true
-  rm -r -- "$work"
+  rm -rf -- "$work" # qemu removes its pidfile as it exits
 }
 trap stop EXIT
 
@@ -79,6 +79,9 @@ packages: [$packages]
 runcmd:
   - echo 'experimental-features = nix-command flakes' >>/etc/nix/nix.conf
   - if getent group nix-users; then usermod -aG nix-users ada; fi
+  # Fedora's policy gives the daemon's socket no label, and systemd may not create it under the
+  # default one.
+  - if command -v semanage; then semanage fcontext -a -t var_run_t '/nix/var/nix/daemon-socket(/.*)?'; restorecon -RF /nix/var/nix/daemon-socket; fi
   - systemctl enable nix-daemon.socket
   - systemctl restart nix-daemon.socket
   - systemctl try-restart nix-daemon.service
