@@ -6,12 +6,14 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use prodrome_data::event::Actor;
 use prodrome_data::instant::datetime_of;
 use prodrome_data::literal::Datetime;
+use prodrome_data::policy::Untrusted;
 use prodrome_fpl::fpl::{self, Stores, link_term};
 use prodrome_term::term::Term;
 use prodrome_wasm_exports::linked::linked_json;
-use prodrome_wasm_exports::wire::{parse_instant, parse_specs, parse_term, parse_untrusted};
+use prodrome_wasm_exports::wire::{parse_instant, parse_specs, parse_term};
 use prodrome_wasm_exports::{Replica, SideReplica};
 use suzatary_base::chains::ChainName;
 use suzatary_signatures::chain_set::{ChainSet, Content, Readings};
@@ -49,13 +51,14 @@ impl Chains {
             return json(&"Unheard");
         };
         let name = ChainName::new(name).map_err(|e| refused(e.to_string()))?;
-        let untrusted: Vec<&String> = policy.untrusted.iter().collect();
-        let read = chain
-            .0
-            .kept()
-            .map_err(str::to_owned)
-            .and_then(|replica| Ok((replica, Marks::of(chain.0.standing_rows()?))));
-        Ok(self.hold(name, read, &json(&untrusted)?))
+        let read = chain.0.kept().map_err(str::to_owned).and_then(|replica| {
+            let marks = Marks::of(chain.0.standing_rows()?);
+            let actors = policy.untrusted.iter().map(|a| Actor::new(a.clone()));
+            let actors: Result<Vec<_>, _> = actors.collect();
+            let actors = actors.map_err(|e| format!("untrusted: {e}"))?;
+            Ok((replica, marks, Untrusted::of(actors)))
+        });
+        Ok(self.hold(name, read))
     }
 
     /// Hold the chain `name` no more: every reference into it reads `∅`.
@@ -109,16 +112,14 @@ impl Linker {
 }
 
 impl Chains {
-    /// Hold `name` as `read` reads under `untrusted` (a JSON array of actor names), its marks
-    /// saying which names it leaves out the box refused. Answers as [`Chains::hold_chain`].
+    /// Hold `name` as `read` reads under its policy, its marks saying which names it leaves out
+    /// the box refused. Answers as [`Chains::hold_chain`].
     pub(crate) fn hold(
         &mut self,
         name: ChainName,
-        read: Result<(&Replica<Event>, Marks), String>,
-        untrusted: &str,
+        read: Result<(&Replica<Event>, Marks, Untrusted), String>,
     ) -> String {
-        let read = read.and_then(|(replica, marks)| {
-            let untrusted = parse_untrusted(untrusted)?;
+        let read = read.and_then(|(replica, marks, untrusted)| {
             let tips = left_out::cured(&prodrome_wasm_exports::tips(replica)?, &marks)?;
             let replica = SideReplica::<Event>::of(replica.clone());
             let (read, sides) = replica.read()?;

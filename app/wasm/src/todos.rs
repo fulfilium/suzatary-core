@@ -333,7 +333,9 @@ mod tests {
             let mut chains = Chains::new();
             let name = ChainName::new("life").expect("a name");
             let replica = Replica::composed(&objects, Sender::Stranger).expect("reads");
-            chains.hold(name, Ok((&replica, Marks::default())), untrusted);
+            let actor = prodrome_data::event::Actor::new("triage").expect("an actor");
+            let policy = prodrome_data::policy::Untrusted::of([actor]);
+            chains.hold(name, Ok((&replica, Marks::default(), policy)));
             (Todos::new(&objects).expect("reads"), chains)
         };
         let pinned = std::fs::read_to_string(written.join("readings.txt")).expect("the pin");
