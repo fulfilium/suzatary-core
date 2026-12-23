@@ -96,7 +96,8 @@ fi
 # shard reads what another writes; the run fails if any shard does.
 #
 # What is dealt is a file and a slice of its scenes, `<name>:<k>/<n>`: every file whole (1/1), but the
-# gallery's part is one file, so each of its shards takes a slice of it.
+# gallery's part is one file, so each of its shards takes a slice of it, and it has no more shards
+# than it has scenes to deal.
 # Files are dealt longest first to the least-loaded shard, by each file's last time in $durations
 # (by size until every file has one).
 durations="${SUZATARY_E2E_DURATIONS:-$(git rev-parse --path-format=absolute --git-common-dir)/gate/durations/e2e}"
@@ -112,6 +113,10 @@ for name in "${names[@]}"; do
 done
 gallery=0
 [[ "${SUZATARY_E2E_PART:-}" != gallery:* ]] || gallery=1
+if ((gallery && shards > 1)); then
+  scenes="$(esbuild web/e2e/shots.count.ts --bundle --platform=node --format=esm --log-level=warning | node --input-type=module)"
+  ((shards <= scenes)) || shards=$scenes
+fi
 if ((shards > 1 && ${#shared[@]} > 0 && (${#names[@]} > 1 || gallery))); then
   cuts=1
   if ((gallery)); then cuts=$shards; else ((shards <= ${#shared[@]})) || shards=${#shared[@]}; fi
@@ -170,7 +175,7 @@ if ((shards > 1 && ${#shared[@]} > 0 && (${#names[@]} > 1 || gallery))); then
     cat "$dealt/alone.log"
     ((code == 0)) || failed=1
   fi
-  # A gallery part that ran no scene drew no picture and must not pass; one shard of it may hold none.
+  # A gallery part that ran no scene drew no picture and must not pass.
   if ((gallery)) && ! grep -Ehq '^ *(ok [0-9]+ -|✔) shots: ' "$dealt"/[0-9]*.log; then
     echo "web-e2e.sh: gallery part $SUZATARY_E2E_PART matched no test" >&2
     failed=1
