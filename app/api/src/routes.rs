@@ -279,7 +279,7 @@ pub fn todo(
             (None, _, Some(on_loop)) => reading::Explaining::OnLoop(&on_loop.text),
             (None, _, None) => reading::Explaining::Unlinked,
         },
-        &view::titled_closed_too(&rows, &by_hash),
+        &titled,
     );
     let world = prodrome_reading::view::read_with(
         &sides.0,
