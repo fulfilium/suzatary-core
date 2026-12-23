@@ -38,19 +38,12 @@ $ nix develop .#triage -c scripts/merge-gate.sh --no-live
 ```
 
 The gate runs every step, even after a step fails. It prints the result and the time of each
-step. The steps are:
-
-- `cargo fmt`;
-- Clippy at `pedantic -D warnings`, with and without the fixture feature;
-- `cargo doc`;
-- the workspace's tests and the plugin fences;
-- the web app's pure tests, its type check and its build;
-- the whole browser suite against real fixture servers;
-- the Nix build of the frontend.
+step.
 
 `scripts/merge-gate.sh --list` prints every step, its lane and the files that it reads. The
-steps are a table in the train's tool, `app/tooling/src/steps/table.rs`. The gate records each passing step with a hash of the files that the step reads. If those files
-have not changed, the next run in a clean checkout skips the step. In a checkout with
+steps are a table in the repository's own tool, `app/tooling/src/steps/table.rs`. The gate
+records each passing step with a hash of the files that the step reads. If those files have not
+changed, the next run in a clean checkout skips the step. In a checkout with
 uncommitted changes, the gate runs every step and records nothing. If you delete `.git/gate/`,
 the next run takes longer, but its results do not change.
 
@@ -75,9 +68,9 @@ the wire, the page or the docs. Each commit must build and pass its tests on its
   `scripts/check-commits.sh origin/master..HEAD`.
 - If you change `app/` or `web/`, add your entry as a new file, `changelog.d/<branch>.md`: Keep a
   Changelog `### <kind>` headings over `- ` lines. Never edit `CHANGELOG.md`.
-- If your change completes a todo on the project chain, write `Completes: <todo>` on its own
-  line in the pull request. The train records the todo done and sets the version; never set
-  the version yourself.
+- If your change completes a todo of the public roadmap, write `Completes: <todo>` on its own
+  line in the pull request. The maintainer's release marks the todo done and sets the version;
+  never set the version yourself.
 - Do not keep backward compatibility. Rename and delete freely, and update every caller in the
   same series. If you change the format of stored data, write an explicit migration.
 - In the pull request, say what changed and why in two or three plain sentences. Then add one
@@ -101,7 +94,8 @@ refuses each of these:
 
 The check also refuses a file that it cannot read as words, such as a binary file or a long
 run of base64 or hex. To admit such a file, add the line that `sha256sum <path>` prints to
-`scripts/public-admitted.sha256`. The maintainer admits the file when it is published.
+`scripts/public-admitted.sha256`. The maintainer admits the file when
+reviewing the pull request.
 
 ## Licence
 
