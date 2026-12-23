@@ -52,7 +52,7 @@ impl Provider {
 
     /// The directory name of the bundle that reads this provider's calendars.
     #[must_use]
-    pub const fn calendar_bundle(self) -> &'static str {
+    pub(crate) const fn calendar_bundle(self) -> &'static str {
         match self {
             Provider::Google => "googlecalendar",
             Provider::Microsoft => "graphcalendar",
@@ -124,7 +124,7 @@ impl Provider {
     /// The provider whose calendars a plugin table keeps: the one whose `bundles` list the table's
     /// bundle directory name, whatever the table is named. A bundle in no list has no provider.
     #[must_use]
-    pub fn of_table(table: &Manifest) -> Option<Self> {
+    pub(crate) fn of_table(table: &Manifest) -> Option<Self> {
         let bundle = table.pin().from.bundle().as_str();
         Self::ALL
             .into_iter()

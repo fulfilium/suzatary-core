@@ -110,7 +110,7 @@ impl Tables {
     /// # Errors
     /// [`OauthError::Refused`] naming a table or a slot with no grant, or a grant that is no device
     /// code, and the provider's refusal, among them [`OauthError::AdminApproval`].
-    pub fn begin_sign_in(&self, by: &ByPlugin, slot: Slot) -> Result<SignIn, OauthError> {
+    pub(crate) fn begin_sign_in(&self, by: &ByPlugin, slot: Slot) -> Result<SignIn, OauthError> {
         let grant = self.grant(by, slot).ok_or_else(|| OauthError::Refused {
             code: "grant".to_owned(),
             description: format!(

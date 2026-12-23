@@ -403,7 +403,7 @@ impl Notmuch {
 
     /// The message whose canonical hash is exactly `hash`, found by the locator its listing
     /// recorded, so a marked message answers as a queued one does.
-    pub fn summary_of_hash(&self, hash: &str) -> Result<Option<verbs::Summary>, MailError> {
+    pub(crate) fn summary_of_hash(&self, hash: &str) -> Result<Option<verbs::Summary>, MailError> {
         let Some(prefix) = HashPrefix::parse(hash) else {
             return Ok(None);
         };
@@ -420,7 +420,7 @@ impl Notmuch {
 
     /// One message in full, by notmuch id or by canonical hash (bridged through the listed
     /// hashes' locators, since notmuch indexes only `Message-ID`s).
-    pub fn full_message(&self, id: &str) -> Result<verbs::Show, MailError> {
+    pub(crate) fn full_message(&self, id: &str) -> Result<verbs::Show, MailError> {
         Ok(match self.shown_by(id)? {
             Lookup::Shown(shown) => verbs::Show::Shown(Self::message_of(shown)),
             Lookup::Absent => verbs::Show::NotFound { id: id.to_owned() },
@@ -566,7 +566,7 @@ struct Source {
 fn epoch_of(message: &CanonicalMessage) -> i64 {
     message
         .timestamp
-        .and_then(|p| p.epoch_seconds())
+        .and_then(dedup::ParsedDate::epoch_seconds)
         .unwrap_or(0)
 }
 
@@ -583,7 +583,9 @@ fn row_of(message: &CanonicalMessage, state: Option<&Known>) -> MailRow {
         id: primary.native_id.clone(),
         sender: message.sender.clone(),
         subject: message.title.clone(),
-        date: message.timestamp.and_then(|p| p.to_naive_datetime()),
+        date: message
+            .timestamp
+            .and_then(dedup::ParsedDate::to_naive_datetime),
         container: primary.container.clone(),
         account: primary.account.clone(),
         disposition,
