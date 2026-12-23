@@ -346,7 +346,7 @@ impl ClaudeCli {
         let usage = ended
             .usage
             .ok_or_else(|| ModelError::Failed("the model's result carried no usage".to_owned()))?;
-        Ok(usage.input_tokens + usage.cache_creation_input_tokens + usage.cache_read_input_tokens)
+        Ok(usage.fresh + usage.cache_written + usage.cache_read)
     }
 
     fn unframed(&self, system: &ForModel, cache: Cache, stdin: Stdin) -> Result<Ended, ModelError> {
@@ -583,7 +583,7 @@ pub fn stdin_for(prompt: &Prompt, files: &Blocks) -> Stdin {
         content.push(text(turn));
     }
     // The newest turn's files, and any of a turn the prompt holds no block for.
-    content.extend(files.from_turn(prompt.round.len()));
+    content.extend(files.since_turn(prompt.round.len()));
     if let Some(newest) = &prompt.newest {
         let mut marked = text(newest);
         marked["cache_control"] = serde_json::json!({ "type": "ephemeral", "ttl": "1h" });

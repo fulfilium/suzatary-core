@@ -97,7 +97,7 @@ impl Blocks {
 
     /// The blocks of turn `at` and every later one, oldest first.
     #[must_use]
-    pub(crate) fn from_turn(&self, at: usize) -> Vec<Value> {
+    pub(crate) fn since_turn(&self, at: usize) -> Vec<Value> {
         self.0
             .iter()
             .filter(|(turn, _)| *turn >= at)
@@ -213,7 +213,9 @@ mod tests {
             handed(&stores, "notice.pdf", PDF),
             handed(&stores, "scan.png", PNG),
         ];
-        let content = Blocks::of(&stores, &turns).expect("both read").from_turn(0);
+        let content = Blocks::of(&stores, &turns)
+            .expect("both read")
+            .since_turn(0);
         assert_eq!(content.len(), 2);
         assert_eq!(content[0]["type"], "document");
         assert_eq!(content[0]["source"]["type"], "base64");
@@ -245,7 +247,7 @@ mod tests {
             },
             handed(&stores, "notice.pdf", PDF),
         ];
-        let content = Blocks::of(&stores, &turns).expect("read").from_turn(0);
+        let content = Blocks::of(&stores, &turns).expect("read").since_turn(0);
         assert_eq!(content[0]["type"], "image");
         assert_eq!(content[1]["type"], "document");
     }
@@ -267,7 +269,7 @@ mod tests {
             }
         };
         let turns: Vec<Turn> = (0..6u8).map(upload).collect();
-        let content = Blocks::of(&stores, &turns).expect("read").from_turn(0);
+        let content = Blocks::of(&stores, &turns).expect("read").since_turn(0);
         assert!(
             content[..FILES_PER_EXCHANGE]
                 .iter()
@@ -289,7 +291,7 @@ mod tests {
         let dir = suzatary_testkit::scratch("blocks");
         let stores = stores(dir.path());
         let turns = [handed(&stores, "W-2 SSN 000-12-3456.pdf", PDF)];
-        let content = Blocks::of(&stores, &turns).expect("read").from_turn(0);
+        let content = Blocks::of(&stores, &turns).expect("read").since_turn(0);
         assert_eq!(content[0]["title"], "W-2 SSN ….pdf");
     }
 
@@ -300,7 +302,7 @@ mod tests {
         let turns: Vec<Turn> = (0..6u8)
             .map(|n| handed(&stores, &format!("{n}.pdf"), &[PDF, &[n]].concat()))
             .collect();
-        let content = Blocks::of(&stores, &turns).expect("read").from_turn(0);
+        let content = Blocks::of(&stores, &turns).expect("read").since_turn(0);
         let titles: Vec<&str> = content
             .iter()
             .filter_map(|block| block["title"].as_str())
@@ -328,7 +330,7 @@ mod tests {
                 }
             })
             .collect();
-        let content = Blocks::of(&stores, &turns).expect("read").from_turn(0);
+        let content = Blocks::of(&stores, &turns).expect("read").since_turn(0);
         assert_eq!(content.len(), PHOTOS_PER_EXCHANGE);
         let last = base64::engine::general_purpose::STANDARD.encode([PNG, &[9]].concat());
         assert_eq!(content[PHOTOS_PER_EXCHANGE - 1]["source"]["data"], last);
